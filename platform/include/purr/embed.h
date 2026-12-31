@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 72u
+#define PURR_EMBED_ABI 73u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -147,6 +147,7 @@ typedef struct purr_embed_status {
     uint8_t consensus;
     uint8_t purr_pad[1];
     char room[PURR_NETWORK_ADDRESS_BYTES]; // The code others join the match by, as Session.room says; "" for none
+    char region[PURR_REGION_BYTES]; // Where the Consensus room it's in is, like "france", as Session.region says; "" for none
     // What was said with `reason`: a kick's or a ban's message, the words of a network that failed
     // (purr_embed_network_failed), "" for none. Both are the game's Disconnected's, for code no handler of the
     // game's reaches, from that event until this machine is in a match again. In a match, why it couldn't be opened to
@@ -185,7 +186,7 @@ typedef struct purr_embed_status {
 
 #define PURR_EMBED_RATE_SECONDS 0.25
 
-_Static_assert(sizeof(purr_embed_status) == 60 + PURR_NETWORK_ADDRESS_BYTES + PURR_MESSAGE_BYTES + 36,
+_Static_assert(sizeof(purr_embed_status) == 60 + PURR_NETWORK_ADDRESS_BYTES + PURR_REGION_BYTES + PURR_MESSAGE_BYTES + 36,
                "purr_embed_status has no padding the compiler adds");
 
 // Starts the game, and the match its command line asks for or Main's, as

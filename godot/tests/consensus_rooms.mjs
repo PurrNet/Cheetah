@@ -28,7 +28,7 @@ cpSync(join(here, '../addons/purrnet'), join(root, 'addons/purrnet'), { recursiv
 const project = 'pk_pub_' + randomBytes(32).toString('hex');
 const account = 'pk_' + randomBytes(32).toString('hex');
 const publisher = 'pcp_' + randomBytes(32).toString('hex');
-const lay = await createConsensus({ projects: [project], registered: [] });
+const lay = await createConsensus({ projects: [project], registered: [], regions: ['far', 'local'], hosts: { far: 'far.invalid' } });
 const registry = await consensusBuilds({ tokens: { [account]: 'account', [publisher]: 'publisher' }, projects: [project], registered: lay.registered });
 const { asked } = registry;
 
@@ -121,7 +121,7 @@ region="local"
     await tell(at, 'game', { do: 'open' });
     let said = await until(editor, 'refused', g => g.problems.length > 0);
     assert.match(said.problems.join('\n'), /Sign in to PurrNet as a member of this project/);
-    assert(said.server && said.consensus === 0 && asked.length === 0, JSON.stringify(said));
+    assert(said.server && said.consensus === 0 && said.region === '' && asked.length === 0, JSON.stringify(said));
     await until(editor, 'the match goes on', g => g.ticks > said.ticks + 30);
     step('signed out, the room is refused with what to do');
 
@@ -132,7 +132,7 @@ region="local"
     assert.match(said.notices.join('\n'), /Session\.open: "FRIDAY" can't be a room's code\. A code has 6 characters/);
     await tell(at, 'game', { do: 'open', code: 'frx day' });
     said = await until(editor, 'in its room', g => g.consensus === 2 && g.players === 1);
-    assert(!said.server && said.room === 'FRXDAY' && said.problems.length === 0, JSON.stringify(said));
+    assert(!said.server && said.room === 'FRXDAY' && said.region === 'local' && said.problems.length === 0, JSON.stringify(said));
     assert.equal(asked.length, 1);
     assert(asked[0].by === 'account' && asked[0].maxPlayers === 16 && asked[0].build.length === 64, JSON.stringify(asked));
     step('the editor registered the build a room waited for');
@@ -140,7 +140,7 @@ region="local"
     const second = godot(['--max-fps', '60'], { TEST_PLAY: join(work, 'second') });
     await until(second, 'the second plays', g => g.ticks > 10);
     await tell(second.at, 'game', { do: 'join', port: said.room });
-    await until(second, 'two in the room', g => g.consensus === 2 && g.players === 2);
+    await until(second, 'two in the room, with its region', g => g.consensus === 2 && g.players === 2 && g.region === 'local');
     await until(editor, 'the first sees it', g => g.players === 2);
 
     // Everyone in the room runs the same code: both games are of one project, so a save goes into their match at one tick
@@ -160,7 +160,7 @@ region="local"
     await tell(second.at, 'game', { do: 'quit' });
     await second.ended;
     step('the match went on when the game that opened it left');
-    said = await until(editor, 'in no match, having left', g => g.state === 0 && g.tick === 0);
+    said = await until(editor, 'in no match, having left', g => g.state === 0 && g.tick === 0 && g.region === '');
     await tell(at, 'game', { do: 'start' });
     await until(editor, 'a match of its own, of the new code', g => g.server && g.ticks > 100000, 30);
     await tell(at, 'editor', { do: 'quit' });

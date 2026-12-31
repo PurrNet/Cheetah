@@ -12,8 +12,11 @@ static func body(b: Dictionary) -> String:
 		{"Area": "area", "Static": "still", "Kinematic": "still", "Character": "still"}.get(b.get("type", ""), "solid")]
 
 
-## ...and that of a shape past its first of a kind, an entity of its own (a Part)
-static func part(b: Dictionary) -> String:
+## ...and that of a shape past its first of a kind, an entity of its own (a Part): its body's, or its own where the shape
+## has a layer and mask itself (a TileMapLayer's, of another physics layer than its first)
+static func part(b: Dictionary, shape := {}) -> String:
+	if shape.has("layer"):
+		return apart({"layer": shape.layer, "mask": shape.mask, "type": b.get("type", "")})
 	return body(b).trim_suffix("@@") + "-part@@"
 
 

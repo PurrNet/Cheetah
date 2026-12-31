@@ -16,6 +16,7 @@ const SETTLES := 1.0   # ...and a change is in a room's match well before this: 
 var tell := func(path: String, fields: PackedStringArray, why: String) -> void: EngineDebugger.send_message(NAME + ":shown", [path, fields, why])
 ## ...and that a change wasn't made
 var refuse := func(why: String) -> void: EngineDebugger.send_message(NAME + ":refused", [why])
+var _heard := PurrFromEditor.new()
 var _runner: Node   # the PurrRunner: not named, as the runner names this class, and a cycle of names leaks both at exit
 var _path := ""      # The node the Inspector shows, "" for none
 var _told := []      # ...and what was told of it last
@@ -31,6 +32,7 @@ func follow(runner: Node) -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -1   # A change is in the match before the runner's frame, which gives the nodes what the match has
 	if EngineDebugger.is_active() and not EngineDebugger.has_capture(NAME):
 		EngineDebugger.register_message_capture(NAME, hear)
 		EngineDebugger.send_message(NAME + ":ready", [])
@@ -42,6 +44,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_heard.each(_do)
 	for one: Array in _changed.keys():
 		_changed[one] -= delta
 		if _changed[one] <= 0.0:
@@ -63,9 +66,18 @@ func _process(delta: float) -> void:
 
 
 ## What the editor says: "look" and the path of the node its Inspector shows, or "changed", a property, what each of the
-## nodes was given by its instance id, and what of the property was changed ("x"), "" for all of it. False for a word it
-## doesn't know.
+## nodes was given by its instance id, and what of the property was changed ("x"), "" for all of it
 func hear(what: String, data: Array) -> bool:
+	if what == "changed" and data[2] != "":
+		# Godot has given the nodes the value with that part changed. What the match has can take its place before this is done
+		for id: int in data[1]:
+			var node := _node(id)
+			if node != null:
+				data[1][id] = node.get(_field(data[0]))
+	return _heard.hear(what, data)
+
+
+func _do(what: String, data: Array) -> void:
 	match what:
 		"look":
 			_path = data[0]
@@ -73,10 +85,15 @@ func hear(what: String, data: Array) -> bool:
 			_fixed = HELD   # What is so as a node is first looked at is no news to wait for
 		"changed":
 			for id: int in data[1]:
-				_change(instance_from_id(id) as Node if is_instance_id_valid(id) else null, StringName(data[0].trim_prefix("Members/")), data[1][id], data[2])
-		_:
-			return false
-	return true
+				_change(_node(id), _field(data[0]), _with_nodes(data[1][id]))
+
+
+static func _node(id: int) -> Node:
+	return instance_from_id(id) as Node if is_instance_id_valid(id) else null
+
+
+static func _field(property: String) -> StringName:
+	return StringName(property.trim_prefix("Members/"))
 
 
 # A value the editor sent, with its nodes
@@ -94,10 +111,10 @@ static func _with_nodes(v: Variant) -> Variant:
 
 
 # Godot has given the node the value already
-func _change(node: Node, field: StringName, v: Variant, part: String) -> void:
+func _change(node: Node, field: StringName, v: Variant) -> void:
 	if node == null or not _runner._game_fields(node).has(field):
 		return   # A plain variable or property, which Godot alone has
-	var why: String = _runner._change_field(node, field, _with_nodes(v) if part == "" else node.get(field))
+	var why: String = _runner._change_field(node, field, v)
 	if why == "":
 		_changed[[node.get_instance_id(), field]] = SETTLES
 		return

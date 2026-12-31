@@ -1,6 +1,10 @@
 // From Assets/Fixture/Joints2D.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 2, "3f6c2d9e8b1a4c7d9e0f1a2b3c4d5e6f", "Assets/Fixture/Joints2D.unity", "", "", "112380643", "Swing", "2142096710", "Limited", "1309158149", "Spinner", "1384364305", "Pendulum", "1628643006", "Roped",
+    "1276093289", "Sprung", "1386862539", "Welded", "178724997", "WeldedTo", "1977290051", "WeldFloor", "1347018273", "Slid", "1733816378", "Axle",
+    "1900136541", "Wheel", "528958981", "Braked", "32955386", "Soft", "8112380643", "Tethered", "6112380643", "Brittle", "52142096710", "Wide",
+    "4112380643", "Off", "3178724997", "Bumped", "2112380643", "Targeted", "1112380643", "Held", "91347018273", "Slanted")]
 prefab Joints2D
 {
     UnityEngine.Source { asset = 2, node = 0 };

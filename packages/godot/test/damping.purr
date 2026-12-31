@@ -1,0 +1,92 @@
+// Bodies with a Linear and an Angular Damp, as Godot has them (Physics.dampFirst): each does in the match what it did in
+// Godot 4.7.2, in both dimensions (damping_test.c)
+
+scene Main { }
+
+enum Way
+{
+    Falls,
+    Forced,  // apply_central_force and apply_torque, each tick
+    Kicked,  // apply_central_impulse and apply_torque_impulse, once
+    Asleep,  // The same of one that's asleep
+    Thrown,  // Its speeds set, once
+    KickedAt // apply_impulse at a place, once
+}
+
+component Damped
+{
+    Way way;
+    float damping;
+    int at; // The tick it's pushed in, or first pushed in: the one it's made in, or a later one
+}
+
+const float[3] DAMPINGS = [2, 6, 100];
+
+singleton Ticks { int now; }
+
+// Boxes of a kilogram, of a meter and of 50 px, each far from every other
+event(EarlySpawned) Setup(with Main, mut Box3D.Physics solids, mut Box2D.Physics flats)
+{
+    solids.gravity = float3(0, -9.8, 0);
+    solids.dampFirst = true;
+    flats.gravity = float2(0, 980);
+    flats.dampFirst = true;
+    for (int i = 0; i < 36; i++)
+    {
+        bool asleep = Way(i % 6) == Way.Asleep; // One made asleep is still that in its first step, whatever pushes it
+        var its = Damped { way = Way(i % 6), damping = DAMPINGS[i / 6 % 3], at = asleep ? 2 : i < 18 ? 1 : 3 };
+        float weight = its.way == Way.Falls ? 1.0 : 0.0;
+        Spawn(Box3D.Body { position = float3(i * 50, 0, 0), linearDamping = its.damping, angularDamping = its.damping, mass = 1, gravityScale = weight,
+                asleep = asleep }, Box3D.Box { size = float3(1, 1, 1) }, its);
+        Spawn(Box2D.Body { position = float2(i * 2000, 0), linearDamping = its.damping, angularDamping = its.damping, gravityScale = weight, asleep = asleep },
+            Box2D.Weight { mass = 1 }, Box2D.Box { size = float2(50, 50) }, its);
+    }
+}
+
+[Tick]
+system Count(mut Ticks ticks) { ticks.now += 1; }
+
+// What a script's calls are in the match
+[Tick, After(Count)]
+system PushSolid(Ticks ticks, Time time, Box3D.Physics physics, mut Box3D.Body body, Damped its)
+{
+    if (its.way == Way.Forced && ticks.now >= its.at)
+    {
+        body.impulse += float3(0, 3, 0) * time.dt;
+        body.angularImpulse += float3(0, 0.5, 0) * time.dt;
+    }
+    if (ticks.now != its.at) return;
+    if (its.way == Way.Kicked || its.way == Way.Asleep)
+    {
+        body.impulse += float3(0, 3, 0) * Godot.Kept(body.linearDamping, time.dt);
+        body.angularImpulse += float3(0, 0.5, 0) * Godot.Kept(body.angularDamping, time.dt);
+    }
+    if (its.way == Way.Thrown)
+    {
+        body.velocity = float3(0, 3, 0);
+        body.angularVelocity = float3(0, 3, 0);
+    }
+    if (its.way == Way.KickedAt) Godot.ImpulseAt(physics, body, float3(0, 0, -3), float3(1.0 / 6.0, 0, 0), time.dt);
+}
+
+[Tick, After(Count)]
+system PushFlat(Ticks ticks, Time time, Box2D.Physics physics, mut Box2D.Body body, Damped its)
+{
+    if (its.way == Way.Forced && ticks.now >= its.at)
+    {
+        body.impulse += float2(300, 0) * time.dt;
+        body.turn += 3000 * time.dt;
+    }
+    if (ticks.now != its.at) return;
+    if (its.way == Way.Kicked || its.way == Way.Asleep)
+    {
+        body.impulse += float2(300, 0) * Godot.Kept(body.linearDamping, time.dt);
+        body.turn += 3000 * Godot.Kept(body.angularDamping, time.dt);
+    }
+    if (its.way == Way.Thrown)
+    {
+        body.velocity = float2(300, 0);
+        body.spin = 7.2;
+    }
+    if (its.way == Way.KickedAt) Godot.ImpulseAt(physics, body, float2(300, 0), float2(0, -10), time.dt);
+}

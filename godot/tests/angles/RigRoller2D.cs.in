@@ -1,0 +1,24 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// roller2d.gd in C#: a wheel that rolls by an angle of its own, or a door that counts its rounds
+public partial class RigRoller2D : SimulatedIdentity2D
+{
+    [Export] public float By;
+    public int Ticks;
+    public int Rounds;
+    public float Angles;
+
+    [Simulate]
+    void Roll()
+    {
+        Rotation += By * Match.DeltaTime;
+        if (RotationDegrees >= 360f)
+        {
+            RotationDegrees -= 360f;
+            Rounds++;
+        }
+        Ticks++;
+        Angles = Rotation;
+    }
+}

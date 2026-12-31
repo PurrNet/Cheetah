@@ -201,6 +201,7 @@ typedef struct b3ContactConstraintWide
 	b3FloatW tangentVelocity1;
 	b3FloatW tangentVelocity2;
 	b3FloatW restitution;
+	b3FloatW bounceImpulse; // Purr: how hard the points of each bounced apart in the last pass of restitution
 
 	b3Manifold* manifolds[B3_SIMD_WIDTH];
 
@@ -688,6 +689,7 @@ void B3_WIDE( b3PrepareContacts_Convex )( b3SolverBlock block, b3StepContext* co
 			c->normal = normal;
 			c->tangent1 = tangent1;
 			c->tangent2 = tangent2;
+			c->bounceImpulse = zeroW;
 			c->tangentVelocity1 = b3DotW( tangentVelocity, tangent1 );
 			c->tangentVelocity2 = b3DotW( tangentVelocity, tangent2 );
 
@@ -1221,6 +1223,12 @@ void B3_WIDE( b3SolveContacts_Convex )( b3SolverBlock block, b3StepContext* cont
 	b3TracyCZoneEnd( solve_contact );
 }
 
+// Purr: b where the mask is set and a where it isn't
+static inline b3Vec3W b3BlendVW( b3Vec3W a, b3Vec3W b, b3FloatW mask )
+{
+	return (b3Vec3W){ b3BlendW( a.X, b.X, mask ), b3BlendW( a.Y, b.Y, mask ), b3BlendW( a.Z, b.Z, mask ) };
+}
+
 void B3_WIDE( b3ApplyRestitution_Convex )( b3SolverBlock block, b3StepContext* context )
 {
 	b3TracyCZoneNC( restitution, "Restitution", b3_colorDodgerBlue, true );
@@ -1254,6 +1262,46 @@ void B3_WIDE( b3ApplyRestitution_Convex )( b3SolverBlock block, b3StepContext* c
 		b3Vec3W dp = b3SubVW( bB.dp, bA.dp );
 		b3Matrix3W dqA = b3MakeMatrixFromQuatW( bA.dq );
 		b3Matrix3W dqB = b3MakeMatrixFromQuatW( bB.dq );
+
+		// Purr: the friction of a bounce (box3d/CHANGES.md): the two rub on each other as they're pushed apart too, by as
+		// much as the last pass's push allows, before this one's, which so has the last word on how they part. It isn't kept
+		// for the next step's warm start, whose friction it's no part of.
+		b3FloatW maxFriction = b3MulW( c->friction, c->bounceImpulse );
+		if ( b3AllZeroW( maxFriction ) == false )
+		{
+			b3Vec3W tangent1 = c->tangent1;
+			b3Vec3W tangent2 = c->tangent2;
+			b3Vec3W rA = c->centerA;
+			b3Vec3W rB = c->centerB;
+
+			b3Vec3W vrA = b3AddVW( bA.v, b3CrossW( bA.w, rA ) );
+			b3Vec3W vrB = b3AddVW( bB.v, b3CrossW( bB.w, rB ) );
+			b3Vec3W vr = b3SubVW( vrB, vrA );
+			b3Vec2W vt = {
+				b3SubW( b3DotW( vr, tangent1 ), c->tangentVelocity1 ),
+				b3SubW( b3DotW( vr, tangent2 ), c->tangentVelocity2 ),
+			};
+
+			b3Vec2W impulse = b3MulMV2W( c->tangentMass, vt );
+			impulse = (b3Vec2W){ b3NegW( impulse.x ), b3NegW( impulse.y ) };
+			b3FloatW lengthSquared = b3AddW( b3MulW( impulse.x, impulse.x ), b3MulW( impulse.y, impulse.y ) );
+			b3FloatW mask = b3GreaterThanW( lengthSquared, b3MulW( maxFriction, maxFriction ) );
+
+			// Epsilon to avoid a divide by zero
+			b3FloatW normalize = b3DivW( maxFriction, b3AddW( b3SqrtW( lengthSquared ), b3SplatW( FLT_EPSILON ) ) );
+			b3FloatW scale = b3BlendW( b3SplatW( 1.0f ), normalize, mask );
+			b3Vec3W P = b3AddVW( b3MulSVW( b3MulW( scale, impulse.x ), tangent1 ), b3MulSVW( b3MulW( scale, impulse.y ), tangent2 ) );
+
+			// One that didn't bounce keeps its bits, whichever it's solved beside: adding nothing can turn a -0 into 0
+			b3FloatW bounced = b3GreaterThanW( maxFriction, zeroW );
+			bA.w = b3BlendVW( bA.w, b3MulSubMVW( bA.w, c->invIA, b3CrossW( rA, P ) ), bounced );
+			bA.v = b3BlendVW( bA.v, b3MulSubSVW( bA.v, c->invMassA, P ), bounced );
+			bB.w = b3BlendVW( bB.w, b3MulAddMVW( bB.w, c->invIB, b3CrossW( rB, P ) ), bounced );
+			bB.v = b3BlendVW( bB.v, b3MulAddSVW( bB.v, c->invMassB, P ), bounced );
+		}
+
+		// Purr: how hard the points of each bounce apart now, which friction goes by in the next pass
+		b3FloatW bounceImpulse = zeroW;
 
 		for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
 		{
@@ -1290,6 +1338,7 @@ void B3_WIDE( b3ApplyRestitution_Convex )( b3SolverBlock block, b3StepContext* c
 				b3SubW( b3MulW( c->restitution, b3AddW( compressionImpulse, approachImpulse ) ), cp->restitutionImpulses );
 			b3FloatW maxImpulse = b3AddW( approachImpulse, b3MaxW( allowance, zeroW ) );
 			impulse = b3BlendW( impulse, b3MinW( impulse, maxImpulse ), armed );
+			bounceImpulse = b3AddW( bounceImpulse, b3BlendW( zeroW, b3MaxW( impulse, zeroW ), armed ) );
 
 			cp->normalImpulses = b3AddW( cp->normalImpulses, impulse );
 			cp->restitutionImpulses = b3AddW( cp->restitutionImpulses, b3SubW( impulse, approachImpulse ) );
@@ -1302,6 +1351,7 @@ void B3_WIDE( b3ApplyRestitution_Convex )( b3SolverBlock block, b3StepContext* c
 			bB.v = b3MulAddSVW( bB.v, c->invMassB, P );
 		}
 
+		c->bounceImpulse = bounceImpulse;
 		b3ScatterBodies( states, c->indexA, &bA );
 		b3ScatterBodies( states, c->indexB, &bB );
 	}

@@ -8,7 +8,7 @@ extends RefCounted
 
 
 ## {path, class, fields, parent, flat: true, position (Vector2), angle, scale (Vector2), body ({} for none)}; a Joint2D's
-## {path, class, joint}; {} for a node the match hasn't. A TileMapLayer's physics layers after its first are in `more`.
+## {path, class, joint}; {} for a node the match hasn't.
 static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed := {}, has_component := false) -> Dictionary:
 	if node is Joint2D:
 		return _joint(root, node as Joint2D)
@@ -23,29 +23,23 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 	var put := place_of(root, node)
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "links": _build().links(root, fields), "parent": "", "flat": true,
 		"position": put.position, "angle": put.angle, "scale": put.scale}
-	var layers := _tiles(root, node as TileMapLayer) if node is TileMapLayer else []
+	if node != root and absf(node.rotation) > 3.14:
+		d["turned"] = node.rotation   # whole rounds and all, which `put` leaves out
+	var tiles := _tiles(root, node as TileMapLayer) if node is TileMapLayer else {}
 	if node is TileMapLayer:
 		var its := PurrBuildTiles.describe(node as TileMapLayer, _frame(root, node).affine_inverse() * world_of(root, node))
 		if not its.is_empty():
 			d["tilemap"] = its
-		if layers.is_empty() and its.get("collides", false):   # It has nothing to collide with till a tile is put in it
-			layers = [{"type": "Static", "layer": 1, "mask": 1, "shapes": [], "tiles": 0}]
+		if tiles.is_empty() and its.get("collides", false):   # It has nothing to collide with till a tile is put in it
+			tiles = {"type": "Static", "layer": 1, "mask": 1, "shapes": [], "tiles": 0}
 			if not pointed.has(node) and not has_component and cls == "":
 				d["only"] = true
-		if layers.is_empty() and not pointed.has(node) and not has_component and cls == "":
+		if tiles.is_empty() and not pointed.has(node) and not has_component and cls == "":
 			return {}
-	if not layers.is_empty():
-		d["body"] = layers[0]
-		d["carried"] = PurrLowerCarried.above(root, node, simulated, layers[0], pointed)
+	if not tiles.is_empty():
+		d["body"] = tiles
+		d["carried"] = PurrLowerCarried.above(root, node, simulated, tiles, pointed)
 		d["above"] = _build().above_in_match(root, node, simulated, pointed)
-		var more := []
-		for i in range(1, layers.size()):
-			var m := d.duplicate()
-			m.erase("tilemap")
-			m["path"] = "%s#%d" % [d.path, i]
-			m["body"] = layers[i]
-			more.append(m)
-		d["more"] = more
 		return d
 	var body := _body(root, node)
 	var spawner := PurrLowerSpawner.is_spawner(node)
@@ -119,6 +113,8 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"pushed": r.constant_force != Vector2.ZERO or r.constant_torque != 0.0}
 		if r.freeze:
 			b.type = "Static" if r.freeze_mode == RigidBody2D.FREEZE_MODE_STATIC else "Kinematic"
+			if b.type == "Kinematic":
+				b["synced"] = false   # Godot leaves its node where code put it, so the angles set stay
 	elif node is CharacterBody2D:
 		var c := node as CharacterBody2D
 		b = {"type": "Character", "character": {"up": c.up_direction, "floor_max_angle": c.floor_max_angle,
@@ -127,7 +123,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"wall_min_slide": c.wall_min_slide_angle, "on_leave": c.platform_on_leave,
 			"velocity": c.velocity}}
 	elif node is AnimatableBody2D:
-		b = {"type": "Kinematic", "animatable": true}
+		b = {"type": "Kinematic", "animatable": true, "synced": (node as AnimatableBody2D).sync_to_physics}
 	elif node is StaticBody2D:
 		b = {"type": "Static"}
 	elif node is Area2D:
@@ -282,19 +278,20 @@ static func _area(points: Array) -> float:
 	return s / 2.0
 
 
-# A TileMapLayer's tiles, a static body a physics layer of its TileSet (its collision layer, mask and material): each
-# tile's collision polygons where the TileSet puts them, and the tiles whose one polygon is their whole square as one
-# surface: the outline about them, so nothing catches between two that lie flat, and boxes for their inside. [] where it
-# collides with nothing.
-static func _tiles(root: Node, layer: TileMapLayer) -> Array:
+# A TileMapLayer's tiles, a static body: each tile's collision polygons where the TileSet puts them, and the tiles whose
+# one polygon is their whole square as one surface: the outline about them, so nothing catches between two that lie flat,
+# and boxes for their inside. The body is on the first of the TileSet's physics layers with a tile here. The shapes of
+# another say its collision layer and mask themselves: Godot has one node to touch and to leave, whatever they are on.
+# {} where it collides with nothing.
+static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 	var set := layer.tile_set
 	if set == null or not layer.collision_enabled:
-		return []
+		return {}
 	var frame := _frame(root, layer)
 	var local := frame.affine_inverse() * world_of(root, layer)
 	var size := Vector2(set.tile_size)
 	var square := set.tile_shape == TileSet.TILE_SHAPE_SQUARE
-	var out := []
+	var out := {}
 	for l in set.get_physics_layers_count():
 		var full := {}   # Vector2i: true, a tile whose collision is its whole square
 		var ledges := {}   # ...and one-way, by row: merged along it only, since each row is stood on from above
@@ -350,8 +347,16 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Array:
 			s["friction"] = material.friction if material else 1.0
 			if material and material.bounce != 0.0:
 				s["bounce"] = material.bounce
-		out.append({"type": "Static", "layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l),
-			"shapes": shapes, "tiles": tiles})
+		var on := {"layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l)}
+		if out.is_empty():
+			out = {"type": "Static", "shapes": shapes, "tiles": tiles}
+			out.merge(on)
+			continue
+		if on.layer != out.layer or on.mask != out.mask:
+			for s: Dictionary in shapes:
+				s.merge(on)
+		out.shapes.append_array(shapes)
+		out.tiles += tiles
 	return out
 
 

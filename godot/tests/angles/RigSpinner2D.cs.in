@@ -1,0 +1,30 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// spinner2d.gd in C#: turns two TileMapLayers by the angle each has, the tiles of one solid, by one name of it and then the other
+public partial class RigSpinner2D : SimulatedIdentity2D
+{
+    [Export] public TileMapLayer Ground;
+    [Export] public TileMapLayer Plants;
+    public int Ticks;
+    public float GroundAngles;
+    public float PlantsAngles;
+
+    [Simulate]
+    void Spin()
+    {
+        if (Ticks % 3 == 0)
+        {
+            Ground.Rotation += 0.4f;
+            Plants.Rotation -= 0.4f;
+        }
+        else
+        {
+            Ground.RotationDegrees += 20f;
+            Plants.RotationDegrees -= 20f;
+        }
+        Ticks++;
+        GroundAngles = Ground.Rotation;
+        PlantsAngles = Plants.Rotation;
+    }
+}

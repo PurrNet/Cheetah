@@ -27,7 +27,7 @@ namespace PurrNet.Cheetah.Editor
     // Exporting a map exports its tiles too, where theirs is missing or stale, so that the build after it has all of them.
     static class PurrTiles
     {
-        internal const string MapHead = "PURRTILES 1", TileHead = "PURRTILE 1";
+        internal const string MapHead = "PURRTILES 2", TileHead = "PURRTILE 1";
         const int Side = 16; // A chunk's cells along x and y (packages/tiles' SIDE)
 
         [Flags]
@@ -260,11 +260,19 @@ namespace PurrNet.Cheetah.Editor
             if (shapes.TryGetValue(sprite, out var known)) return known;
             Begin();
             var rings = new List<List<Vector2>>();
+#if UNITY_7000_0_OR_NEWER
+            var count = sprite.GetPhysicsOutlineCount();
+#else
             var count = sprite.GetPhysicsShapeCount();
+#endif
             for (var i = 0; i < count; i++)
             {
                 var points = new List<Vector2>();
+#if UNITY_7000_0_OR_NEWER
+                sprite.GetPhysicsOutline(i, points);
+#else
                 sprite.GetPhysicsShape(i, points);
+#endif
                 rings.Add(points);
             }
             if (count == 0) rings = Outlines(sprite);
@@ -391,6 +399,31 @@ namespace PurrNet.Cheetah.Editor
         }
 
         static readonly int[] usual = { 0, 1, 2 };
+        static bool? asided;
+
+        // Whether a tile that collides as its whole cell has it about what the tile is placed by, its cell's middle there, as
+        // Unity 2022.3 does, rather than where the cell is. Asked of a tile that's placed by its cell's first corner
+        static bool Asided()
+        {
+            if (asided is bool known) return known;
+            var grid = Made<Grid>("Grid");
+            var its = Made<Tilemap>("Asked");
+            its.transform.SetParent(grid.transform, false);
+            its.tileAnchor = Vector3.zero;
+            var tile = ScriptableObject.CreateInstance<Tile>();
+            tile.colliderType = Tile.ColliderType.Grid;
+            its.SetTile(Vector3Int.zero, tile);
+            var collider = its.gameObject.AddComponent<TilemapCollider2D>();
+            collider.ProcessTilemapChanges();
+            var group = new PhysicsShapeGroup2D();
+            if (collider.shapeCount > 0) collider.GetShapes(group);
+            var points = Enumerable.Range(0, group.shapeCount).SelectMany(i => Enumerable.Range(0, group.GetShape(i).vertexCount).Select(k => group.localToWorldMatrix.MultiplyPoint3x4(group.GetShapeVertex(i, k)))).ToList();
+            UnityEngine.Object.DestroyImmediate(grid.gameObject);
+            UnityEngine.Object.DestroyImmediate(tile);
+            if (points.Count == 0) throw new InvalidOperationException("Unity says no shape for a tile that collides as its whole cell");
+            asided = points.Min(p => p.x) < -0.25f;
+            return asided.Value;
+        }
 
         // Where the cells are, as packages/tiles' Layout has it: a cell's place and those after it, and where a tile is put in one,
         // asked of the map's own Grid
@@ -431,7 +464,6 @@ namespace PurrNet.Cheetah.Editor
             if (on.cellSwizzle == GridLayout.CellSwizzle.YXZ) outline = outline.Select(p => new Vector2(p.y, p.x)).Reverse().ToArray();
             text.Append("\noutline ").Append(I(outline.Length));
             foreach (var p in outline) Add(text, p.x, p.y);
-            text.Append("\nlattice ").Append(hexes ? '0' : '1');
             var anchor = Vector3.zero;
             if (of is Tilemap placing)
             {
@@ -443,9 +475,16 @@ namespace PurrNet.Cheetah.Editor
                 }
                 anchor = on.CellToLocalInterpolated(anchor);
             }
+            var middle = of is Tilemap tiled ? tiled.GetCellCenterLocal(Vector3Int.zero) : on.GetCellCenterLocal(Vector3Int.zero);
+            if (flat && of is Tilemap && Asided())
+            {
+                var cells = on.GetCellCenterLocal(Vector3Int.zero); // (a Tilemap's own is where it places a tile)
+                text.Append("\naside");
+                Add(text, anchor.x - cells.x, anchor.y - cells.y);
+            }
+            text.Append("\nlattice ").Append(hexes ? '0' : '1');
             text.Append("\nanchor");
             Add(text, anchor.x, anchor.y);
-            var middle = of is Tilemap tiled ? tiled.GetCellCenterLocal(Vector3Int.zero) : on.GetCellCenterLocal(Vector3Int.zero);
             text.Append("\nmiddle");
             Add(text, middle.x, middle.y, middle.z);
             text.Append("\ndepth");

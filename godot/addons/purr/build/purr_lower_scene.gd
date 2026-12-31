@@ -97,7 +97,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var flat: bool = n.get("flat", false)
 		var at: String = lower._float2(n.position) if flat else lower._float3(n.position)
 		var turn: String = lower._float(n.angle) if flat else lower._quat(n.rotation)
-		var parts: Array = lower._place(n, at, turn)
+		var up: String = names.get(n.get("parent", ""), "")
+		var parts: Array = lower._place(n, at, turn, up != "")
 		if parts.is_empty():
 			continue
 		var has_body: bool = not n.get("body", {}).is_empty()
@@ -122,7 +123,6 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		lower.carried = lower.carried or goes or takes
 		_beside(lower, says, n, names, parts, true)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
-		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
@@ -152,6 +152,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		# One that nothing else needs, and that needs nothing else
 		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and not ties.has(n.path) and
 			not shaped and not _has_heights(n))
+		if n.get("region", {}).has("loses"):   # (the packages have what does so where a game's own Purr names it)
+			out.append("// Freed with what it's under, its ground is closed by Navigation.SetLayers")
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
 		if goes:
@@ -542,13 +544,14 @@ static func pixels(lower: RefCounted) -> String:
 	return PIXELS.replace("\r", "") % [meter, meter]
 
 
-## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), and in 2D the world's
-## speeds, Box2D's own a meter
+## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
+## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, and in 2D the
+## world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant) -> PackedStringArray:
 	if gravity is Vector3:
-		return ["physics.gravity = %s;" % lower._float3(gravity)]
+		return ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
+	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
 		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
 
 
@@ -558,9 +561,60 @@ static func walked(lower: RefCounted, path: String) -> PackedStringArray:
 	return PackedStringArray([] if surfaces == "" else ["this.Add(%s); // its NavigationRegion3Ds" % surfaces])
 
 
-## The scene simulated code changes to as number `k`, its file at `path`, and the head of its fill
+## The scene simulated code changes to as number `k`, its file at `path`
 static func level(k: int, path: String) -> String:
-	return "[SceneNumber(%d)] scene GodotLevel%d { } // %s, which simulated code changes to\n\nevent(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k, path, k, k]
+	return "[SceneNumber(%d, \"%s\", \"%s\")] scene GodotLevel%d { } // %s, which simulated code changes to\n\n%s" % [
+		k, _text(key_of(path)), _text(path), k, path, numbered_level(k, path)]
+
+
+## Which scene the number of its own entity stands for (stands_for)
+static func numbered_level(k: int, path: String) -> String:
+	return "[Numbered(\"GodotSource\", %d, \"%s\", \"%s\")]" % [-2 - k, _text(key_of(path)), _text(path)]
+
+
+## ...and the head of its fill
+static func level_fill(k: int) -> String:
+	return "event(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k]
+
+
+static func _text(said: String) -> String:
+	return said.c_escape()
+
+
+## What a scene file keeps while other scenes come and go, and while it is moved: its UID, or its path where it has none
+static func key_of(path: String) -> String:
+	if path.begins_with("uid://"):
+		return path
+	var id := ResourceLoader.get_resource_uid(path)
+	if id == ResourceUID.INVALID_ID and path.ends_with(".tscn"):   # Godot knows those the editor saw last: one moved since says it itself
+		var head := FileAccess.open(path, FileAccess.READ)
+		var said := head.get_line().get_slice(" uid=\"", 1) if head else ""
+		id = ResourceUID.text_to_id(said.get_slice("\"", 0)) if said.begins_with("uid://") else ResourceUID.INVALID_ID
+		if ResourceUID.has_id(id) and FileAccess.file_exists(ResourceUID.get_id_path(id)):   # a copy of the one that has it
+			id = ResourceUID.INVALID_ID
+	return ResourceUID.id_to_text(id) if id != ResourceUID.INVALID_ID else path
+
+
+## Which scene code made is number `i` (GodotScene), and the nodes under its root in the order of their numbers (Godot.ScenePart):
+## a match saved in a build with one scene more or less finds each by these (purrc's numberings.c)
+static func numbered_scene(i: int, path: String, parts: Array) -> String:
+	var its := PackedStringArray([_text(key_of(path)), _text(path)])
+	for part: Dictionary in parts:
+		its.append_array([_text(part.path), _text(part.path)])
+	return "[Numbered(\"GodotScene\", %d, \"%s\")]" % [i, "\", \"".join(its)]
+
+
+## Which node of a scene is number `id` (GodotSource): the one at `path` in the main scene, or in the level whose file is at
+## `level`. The number is made of both paths, and a level's file can be moved: its own key says which it is
+static func numbered_node(id: int, path: String, level := "") -> String:
+	var key := path if level == "" else "%s::%s" % [key_of(level), path]
+	return "[Numbered(\"GodotSource\", %d, \"%s\", \"%s\")]" % [id, _text(key), _text(path if level == "" else "%s::%s" % [level, path])]
+
+
+## The components that say which node an entity stands for. A node's number is its path's, and a scene's its place among the
+## build's: a scene that's gone from a later build is none, -1
+const SOURCE := "component GodotSource { [Number(\"GodotSource\", -1)] int node = -1; }"
+const SCENE := "component GodotScene { [Number(\"GodotScene\")] int scene = -1; }"
 
 
 ## The mark of the scene's own entity, whose number says which it is: the runner shows the scene it stands for

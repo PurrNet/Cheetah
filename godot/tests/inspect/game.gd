@@ -7,9 +7,14 @@ const FIELDS := ["health", "speed", "speed_in", "open", "open_in", "words", "wor
 	"prices", "prices_in", "friends_in", "chosen", "nobody_in", "strength", "strength_in", "steps", "heard", "was", "_mine"]
 
 var _files := Files.new("game")
+var _busy := false
 
 
 func _process(_delta: float) -> void:
+	if _busy:   # Godot looks for the editor's messages every 2048 lines of a game's scripts too
+		var until := Time.get_ticks_msec() + 10
+		while Time.get_ticks_msec() < until:
+			pass
 	var runner := get_node("/root/Purr") as PurrRunner
 	if runner.packet == null or get_tree().current_scene == null:
 		return
@@ -24,6 +29,8 @@ func _process(_delta: float) -> void:
 				runner.request(PurrRunner.Request.JOIN, "127.0.0.1:%d" % order.port)
 		"start":
 			Session.start()
+		"busy":
+			_busy = true
 		"pause":
 			runner.pause()
 		"resume":

@@ -17,7 +17,7 @@ export async function page(): Promise<void> {
     Session.open({ code: "K7QF2M" });
     // @ts-expect-error a code is text
     Session.open({ code: 7777 });
-    const sessionRoom: string = Session.room;
+    const sessionRoom: string = Session.room, sessionRegion: string = Session.region;
     sim.models(Runner, (entity: Entity) => (entity.isOwner ? new Mesh() : new Mesh()));
     const crowd: InstancedMesh = sim.instances(Runner, new BoxGeometry(), new MeshBasicMaterial());
     crowd.setColorAt(0, new Color("red"));
@@ -30,10 +30,11 @@ export async function page(): Promise<void> {
     sim.frame();
     const status: Status = sim.status;
     const room: string = status.room;
+    const region: string = status.region;
     const team: Team = "Red";
     const speed: Runner["speed"] = 4;
     const joined: Tally["joined"] = 1;
-    void [room, sessionRoom, team, speed, joined];
+    void [room, region, sessionRoom, sessionRegion, team, speed, joined];
 
     // Reading the match, and sending commands
     const canvas = document.createElement("canvas");

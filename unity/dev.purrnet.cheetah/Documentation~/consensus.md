@@ -162,6 +162,35 @@ These rooms connect the same way: over UDP, or WebRTC in a browser, and over sec
   and run the same build on both machines. A restarted app loses its private seat token. A room
   that everyone left has closed. Create it again with `StartHost()`.
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```csharp
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class RegionLabel : MonoBehaviour
+{
+    Text label;
+
+    void Awake() => label = GetComponent<Text>();
+
+    void Update()
+    {
+        var runner = PurrRunner.current;                         // null while no match runs
+        label.text = runner != null ? runner.roomRegion : "";    // "france"
+    }
+}
+```
+
+It's the same with a NetworkManager whose PurrTransport is set to Consensus. A `[View]` method reads it as `Session.region`.
+`PurrRunner.region` is the setting for where new rooms open, not where this one is.
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater
@@ -228,12 +257,16 @@ others later, not only what was caught in a stall. With 90 ms stalls twice a sec
 The ping doesn't show this, since it leaves out the time an input waits at the relay. If a player looks late to everyone
 while their ping is low, try a cable, or turn off what makes the Wi-Fi stall, such as AirDrop on a Mac.
 
+A player the relay hears nothing from for the game's [timeout](settings.md), 5 seconds unless you change it, leaves the
+match. They're back in it as soon as it hears them again: [When a player's game freezes](network.md#when-a-players-game-freezes).
+
 To see it, subtract `verifiedTick` from `predictedTick` in [the runner's status](network.md#reading-the-runners-network-status):
 that's how many ticks the player is ahead.
 
 ## What a room takes
 
-- 2 to 64 players, at 1 to 120 ticks a second.
+- 2 to 64 players, at 1 to 120 ticks a second. Once every seat has had a player, somebody new gets the seat of the one
+  who left longest ago ([When a player number is reused](who-joins.md#when-a-player-number-is-reused)).
 - Up to 254 bytes of input from each player every tick.
 - Players up to about 400 ms from the room's region. Farther away, their inputs come too late to count: they move on
   their own screen and are put back. The machine it happens on warns about it. Pick a region near all the players.

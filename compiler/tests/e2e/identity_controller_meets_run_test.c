@@ -115,9 +115,9 @@ PURR_TEST(identity_controller_meets_run_falls_walks_and_meets)
     ticks(&w, 50);
     said(&w, "tick 100");
     // Up the step 0.25 high at full speed; the one whose offset is 0.1 at the step, the round of its lower sphere on the
-    // step's edge, which is at x 4: the sphere's center 0.33 below the edge, its radius and skin from it
+    // step's edge, which is at x 4: the sphere's center 0.33 above the edge, its radius from it, and its skin less far along
     PURR_CHECK(near(at(&w, 0).x, 78 * 0.06f, 1e-3f) && near(at(&w, 0).y, 0.33f, 0.002f) && of(&w, 0).grounded);
-    PURR_CHECK(near(at(&w, 1).x, 3.522f, 0.003f) && near(at(&w, 1).y, 0.08f, 0.002f));
+    PURR_CHECK(near(at(&w, 1).x, 3.544f, 0.003f) && near(at(&w, 1).y, 0.08f, 0.002f));
     // Through the trigger: it heard the strider come in and go out, once each, and the strider heard it
     PURR_CHECK(purr_get_Gate(&w, gate(&w)).entered == 1 && purr_get_Gate(&w, gate(&w)).left == 1 && of(&w, 0).gates == 1);
     // Off, it stayed where it was, and the box fell through it to the floor

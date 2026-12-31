@@ -155,6 +155,7 @@ func _ready() -> void:
 - **In simulated code**, use the match's own events: [Events](events.md).
 
 A guest can read the joined code in `Session.room` (C# `Session.Room`) once connected. Use it for the room label.
+In a Consensus room, `Session.region` (C# `Session.Region`) is [where the room is](consensus.md#show-the-rooms-region).
 A solo match can have an empty code. `Session.join` returns `true` once the join is asked for, not once it worked: await
 `Session.join_async` (C# `Session.JoinAsync`) for that.
 
@@ -315,8 +316,14 @@ What a longer freeze does depends on who runs the match:
 
 | Freeze longer than the timeout | In a [Consensus room](consensus.md) | In a match a player hosts |
 |---|---|---|
-| A guest | Stays in, and catches up. If the room does lose them, joining with the same code gives their seat back | The host drops them |
+| A guest | Leaves the match for everyone. They're back by themselves as the same player when their game goes on | The host drops them |
 | The host | Nobody hosts: like any other player | The guests lose the match, or move to a new host with host migration |
+
+In a Consensus room, the timeout is that of whoever opened the room. The match gets `PlayerLeft` for the frozen player, and
+`PlayerJoined` with `rejoined`, the second parameter of a `player_joined` handler, true when they're back, so [their character can wait for them](events.md#a-player-who-comes-back).
+A player whose connection is lost for that long leaves too: joining with the same code gives them their seat back. Pausing
+the game in the editor or stopping at a breakpoint is a freeze as well. After two more minutes the room lets them go, and
+they have to join again. A player who is alone in the match is never dropped.
 
 After a freeze longer than the timeout in a match with others, that machine logs a warning with how long it lasted. If a
 player times out, look for that warning on both machines before you suspect the network or the relay. Shorter

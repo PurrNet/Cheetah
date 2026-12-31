@@ -1,6 +1,8 @@
 // From Assets/Unit.prefab, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.Prefabs;
 
+[Numbered("UnityEngine.Source", 8, "a0000000000000000000000000000001", "Assets/Unit.prefab", "8739761762190934273", "", "2295443249831423715", "Child", "998378507893238381", "Child/GrandChild", "2824233991388357475", "Other",
+    "3663921059834834496", "Plain/Deep")]
 prefab Unit
 {
     UnityEngine.Source { asset = 8, node = 0 };

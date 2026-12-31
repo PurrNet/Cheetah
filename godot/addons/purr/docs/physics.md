@@ -466,8 +466,9 @@ func _entered(body: Node3D) -> void:
 ```
 
 A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a function with `#@on(body_entered)` above it runs as
-another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Add `@local` for
-what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
+another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
+each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
+two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
 where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
 match only where a simulated field is set to it (nothing else would hear it).
 
@@ -655,6 +656,8 @@ space it gives casts `intersect_ray`, `intersect_shape` and `cast_motion` as the
 
 - **Godot's own physics doesn't move a simulated body.** The runner freezes each `RigidBody3D` it shows and sets its
   place from the match, with the scale the scene gives it.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far, whatever its Linear Damp.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:

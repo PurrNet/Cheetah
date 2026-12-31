@@ -1,0 +1,3 @@
+// expect: [Numbered] takes a numbering's name, a number in it, and the key and the name of what that stands for
+scene Main { }
+[Numbered("Assets", 4)] component Ball { }

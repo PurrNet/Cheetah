@@ -281,9 +281,10 @@ system PlaceAgents(mut Agent agent, mut Transform at, World world, without Off)
     if (agent.updatePosition || agent.warps) at.position = Goes(agent);
     if (agent.updateRotation && Turns(agent))
     {
-        float4x4 over = world.ParentToWorld(this);
-        quaternion parent = quaternion.LookRotation(over.c2.xyz, over.c1.xyz);
-        at.localRotation = Math.Normalize(Math.Mul(Math.Mul(Math.Inverse(parent), Math.Mul(agent.turn, parent)), at.localRotation));
+        quaternion parent = world.ParentTurn(this);
+        // The turn in the world, as it is under what's above
+        quaternion under = Flipped(Math.Mul(Math.Inverse(parent), Math.Mul(agent.turn, parent)), world.ParentFlips(this));
+        at.localRotation = Math.Normalize(Math.Mul(under, at.localRotation));
     }
 #if PACKAGE_BOX3D
     if (IsBodys(this)) return; // Its body goes there too

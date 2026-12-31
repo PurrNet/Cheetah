@@ -80,7 +80,7 @@ PURR_TEST(the_packet_presents_a_correction_as_views_do_and_eases_it_out)
     // The frame drew the body at 12 (10 to 14, half way); the server's world puts it at 6 (4 to 8): six to ease out
     scalar(&previous, 10); scalar(&before, 14);
     scalar(&after_previous, 4); scalar(&after, 8);
-    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, 0.5f, false, false};
+    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, 0.5f, false, false, NULL, 0};
     purr_local_correct(&local, &c);
     view(&after, &after_previous, 0.5f);
     Body body;
@@ -113,7 +113,7 @@ PURR_TEST(verified_packet_blends_confirmed_ticks_without_borrowing_or_clearing_p
     scalar(&previous, 10); scalar(&before, 14);
     scalar(&after_previous, 4); scalar(&after, 8);
     previous.Camera.angle = before.Camera.angle = 0.75f;
-    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, 0.5f, false, false};
+    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, 0.5f, false, false, NULL, 0};
     purr_local_correct(&local, &c);
 
     // Reuse the two old worlds as the confirmed pair, with the same entity and snap counters.
@@ -145,7 +145,7 @@ PURR_TEST(the_packet_with_no_correction_is_the_exact_blend)
     start();
     scalar(&previous, 1); scalar(&before, 3);
     purr_world_copy(&after_previous, &previous); purr_world_copy(&after, &before);
-    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, 0.333f, false, false};
+    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, 0.333f, false, false, NULL, 0};
     purr_local_correct(&local, &c);
     view(&after, &after_previous, 0.333f);
     Body body;

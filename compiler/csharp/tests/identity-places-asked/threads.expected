@@ -6,6 +6,6 @@ Hull_Tow (per entity): on one thread: it changes Transform and reads it through 
 Link_Drift (per entity): on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
 Link_Hang (per entity): across threads
 Link_Sway (per entity): on one thread: it changes Transform, and its entities can be under one another, where position of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
-Link_Turn (per entity): on one thread: it changes Transform, and its entities can be under one another, where world.ParentToWorld(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
+Link_Turn (per entity): on one thread: it changes Transform, and its entities can be under one another, where world.ParentTurn(this) of the one below reads it (give the ones below a component of their own, and a system for each kind would run across threads): a (Link, Transform) can be under a (Link, Transform), by the parent given here
 Turret_Aim (per entity): across threads
 Turret_Mount (per entity): across threads

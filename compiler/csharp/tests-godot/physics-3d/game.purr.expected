@@ -52,11 +52,11 @@ event(EarlySpawned) Crate3D_Setup(with Main)
 }
 
 [Tick]
-system Crate3D_Step(mut Box3D.Body body, mut Crate3D crate3D, Box3D.Physics physics)
+system Crate3D_Step(mut Box3D.Body body, mut Crate3D crate3D, Time time, Box3D.Physics physics)
 {
     crate3D.YawRadians = Godot.Euler(body.rotation).y;
     crate3D.GateOpen = Godot.Euler(body.rotation).z < -1.0;
-    body.impulse += float3(0, 1, 0) * 0.5;
+    body.impulse += (float3(0, 1, 0) * 0.5) * Godot.Kept(body.linearDamping, time.dt);
     mut float3 query_from = body.position;
     mut float3 query_to = body.position + float3(0, -1, 0) * 2.0;
     mut long query_mask = long(6) & 0xFFFFFFFFL;
@@ -76,15 +76,15 @@ event(Spawned) StaticBounce_SetupBody(mut Box3D.Body body, with Crate3D)
 }
 
 [Each]
-event(PlayerJoined) StaticBounce_Join(mut Box3D.Body body, with Crate3D)
+event(PlayerJoined) StaticBounce_Join(mut Box3D.Body body, Time time, with Crate3D)
 {
-    body.impulse += float3(0, 1, 0);
+    body.impulse += (float3(0, 1, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Tick]
-system StaticBounce_BounceEq(mut Box3D.Body body, mut Crate3D ownBody)
+system StaticBounce_BounceEq(mut Box3D.Body body, mut Crate3D ownBody, Time time)
 {
-    body.impulse += float3(0, 1, 0) * 10;
+    body.impulse += (float3(0, 1, 0) * 10) * Godot.Kept(body.linearDamping, time.dt);
     ownBody.Grounded = true;
 }
 

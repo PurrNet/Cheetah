@@ -343,6 +343,8 @@ typedef struct purr_consensus_room {
     uint32_t tick_rate; // The game's: how many ticks the relay closes a second
     bool early; // Its players hear each other's inputs before their ticks close (purr_game_hears_early)
     int32_t late_join;  // How this machine joins a match under way (purr_session_late_join), 0 for PURR_LATE_JOIN_DEFAULT
+    uint32_t timeout;   // The seconds after which a player the relay hears nothing of leaves the match of a room opened here,
+                        // until it hears of them again (purr_client_desc.timeout). 0 for PURR_TIMEOUT_DEFAULT
     const char *region; // Where to open it, as PurrLay names it: "" or NULL for the one that answers first
     bool registers; // The program registers a build the project doesn't know (purr_platform_consensus_registered)
     // What the match of a room opened here opens with, a purr_start's opening (purr_session_join_consensus): sent right
@@ -363,6 +365,9 @@ purr_consensus_state purr_platform_consensus_state(void); // Moves it on: call i
 const char *purr_platform_consensus_why(void);
 void purr_platform_consensus_code(char *out, size_t size); // "" until it's admitted. Of a pass, the match's part alone:
 void purr_platform_consensus_hide(char *room); // ...which this leaves of it, and all of any other room's name
+// Where the room is, as PurrLay names it, like "france": "" until it's admitted, and until it's known, which for a player who
+// joined can be a moment later. A relay with no balancer has none. PURR_REGION_BYTES (purr/network.h) hold any
+void purr_platform_consensus_region(char *out, size_t size);
 // The next change of who is in a room of another program's network: a bit each for the players in the match, and for
 // those who left and may come back. False for none.
 bool purr_platform_consensus_roster(uint64_t *here, uint64_t *returning);

@@ -686,6 +686,12 @@ namespace PurrNet.Cheetah
         public string room;
 
         /// <summary>
+        /// Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none.
+        /// After a join it can take a moment to be known.
+        /// </summary>
+        public string region;
+
+        /// <summary>
         /// What to send others so they can join: a link on the web, a code elsewhere.
         /// </summary>
         public string invite;

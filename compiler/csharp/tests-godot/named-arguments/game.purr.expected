@@ -22,12 +22,12 @@ system Shooter_Moves(Box3D.Body body, mut Shooter shooter)
 }
 
 [Tick]
-system Shooter_Pushes(mut Box3D.Body body, mut Shooter shooter, Time time)
+system Shooter_Pushes(mut Box3D.Body body, mut Shooter shooter, Time time, Box3D.Physics physics)
 {
     var position2 = float3(0, 1, 0) * Shooter_Next();
     var force2 = float3(0, 0, -1) * Shooter_Next();
-    GodotPushAt3D(body, (force2) * time.dt, position2);
-    GodotPushAt3D(body, float3(0, 0, -1) * Shooter_Next(), float3(0, 1, 0));
+    Godot.PushAt(physics, body, (force2) * time.dt, position2);
+    Godot.ImpulseAt(physics, body, float3(0, 0, -1) * Shooter_Next(), float3(0, 1, 0), time.dt);
     while (shooter.Reach > Math.Min(Shooter_InOrder(Shooter_Next(), Shooter_Next(), out var b2), b2) && shooter.Calls < 500) shooter.Reach -= 1;
 }
 
@@ -66,11 +66,4 @@ float Shooter_InOrder(float b, float a, out float bOut)
 {
     bOut = b;
     return a;
-}
-
-// Godot's ApplyImpulse (ApplyForce: a tick's worth) beside the body's middle: the push, and the turn it makes
-void GodotPushAt3D(mut Box3D.Body body, float3 push, float3 at)
-{
-    body.impulse += push;
-    body.angularImpulse += Math.Cross(at, push);
 }

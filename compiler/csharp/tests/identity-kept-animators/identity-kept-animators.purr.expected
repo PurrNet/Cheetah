@@ -151,7 +151,7 @@ system Hero_Watch(mut Hero hero, query (with Animator.Animated) everyPurrAnimato
     hero.frames = state.normalizedTime;
     hero.standing = AnimatorIsName(state, -1518848078);
     hero.foot = AnimatorBonePosition(world.LocalToWorld(hero.model), world.Get<Animator.Animated>(hero.model), Animator.HumanBone(world.Get<Animator.Animated>(hero.model).controller, 5));
-    hero.moved = AnimatorMoved(world.LocalToWorld(hero.model), world.Get<Animator.Animated>(hero.model).rootPosition);
+    hero.moved = Animator.RootMoves(world, hero.model, world.Get<Animator.Animated>(hero.model), world.Get<Transform>(hero.model));
     hero.there = hero.found == hero.model;
     hero.onRoot = world.Has<Animator.Animated>(this);
     hero.count = CountOfAnimatorAnimated(everyPurrAnimator) + world.Get<Animator.Animated>(hero.model).controller.layers.count;
@@ -276,12 +276,6 @@ float3 AnimatorIKPlace(float4x4 world, float3 position)
 bool AnimatorIsName(Animator.StateInfo info, int hash)
 {
     return info.state >= 0 && (info.shortNameHash == hash || info.fullPathHash == hash);
-}
-
-// Unity's Animator.deltaPosition: this tick's root motion, in the object's space, as the world sees it.
-float3 AnimatorMoved(float4x4 world, float3 moved)
-{
-    return Math.Mul(world, float4(moved, 0)).xyz;
 }
 
 // Unity's float.NegativeInfinity of Play and CrossFade, "no time": the animator's NaN, which keeps the state's own.

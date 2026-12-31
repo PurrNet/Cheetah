@@ -36,7 +36,7 @@ PURR_TEST(identity_casts2d_run_the_box_casts)
     purr_world_init(&world, 1.0f / 50.0f);
     purr_world_tick(&world);
     PURR_REQUIRE(purr_has_Caster(&world, the_Caster()));
-    while (purr_get_Caster(&world, the_Caster()).ticks < 2) purr_world_tick(&world);
+    while (purr_get_Caster(&world, the_Caster()).ticks < 4) purr_world_tick(&world);
     const Caster c = purr_get_Caster(&world, the_Caster());
     printf("    cast %d: %.6g (%.6g) at (%.6g, %.6g) normal (%.6g, %.6g) centroid (%.6g, %.6g) the trigger %d\n", c.casts,
            (double)c.castDistance, (double)c.castFraction, (double)c.castPoint.x, (double)c.castPoint.y, (double)c.castNormal.x,
@@ -49,6 +49,8 @@ PURR_TEST(identity_casts2d_run_the_box_casts)
            (double)c.rayNormal.y, c.knobFirst, c.wet, (double)c.wetDistance, (double)c.wetFraction);
     printf("    the circle's %d: %.6g the box %d; down %d; fitted %d; kept %d: %.6g\n", c.knobRays, (double)c.knobDistance, c.boxMet, c.down,
            c.fitted, c.kept, (double)c.keptFirst);
+    printf("    in the wall %d: %.6g normal (%.6g, %.6g); a box in its foot %.6g normal (%.6g, %.6g)\n", c.deepCasts, (double)c.deepDistance,
+           (double)c.deepNormal.x, (double)c.deepNormal.y, (double)c.deepBoxDistance, (double)c.deepBoxNormal.x, (double)c.deepBoxNormal.y);
     // The box meets the trigger, the wall on 2, the water, the wall, its circle passed over: the first 0.005 short of
     // its face, at the middle of where the faces meet, the box's body moved along to it
     PURR_CHECK(c.casts == 4);
@@ -73,5 +75,8 @@ PURR_TEST(identity_casts2d_run_the_box_casts)
     PURR_CHECK(c.fitted == 1);
     // An array kept in a field is filled as one made there: the body's first two
     PURR_CHECK(c.kept == 2 && near(c.keptFirst, 1.655f));
+    // Sunk in the wall's top, it meets the wall where it starts, its normal up out of it and not against the way, and a box in its foot down
+    PURR_CHECK(c.deepCasts == 1 && c.deepDistance == 0.0f && at(c.deepNormal, 0, 1));
+    PURR_CHECK(c.deepBoxDistance == 0.0f && at(c.deepBoxNormal, 0, -1));
     purr_world_free(&world);
 }

@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; yDown = true; meter = 100; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Arena
 {
@@ -16,12 +16,13 @@ system Arena__step(mut Arena arena, Transform transform, mut World world, query 
     foreach (var snake in everySnake)
     {
         arena.nearest = Math.Distance(transform.localPosition.xy, Godot.LocalPositionOf2D(world, snake.entity));
-        arena.turned = Godot.AngleOf2D(world, snake.entity) + (Godot.GlobalAngleOf2D(world, snake.entity) * 57.29577951308232);
+        arena.turned = Godot.Angle(world, snake.entity, Godot.AngleOf2D(world, snake.entity)) + (Godot.Wrapped(Godot.GlobalAngleOf2D(world, snake.entity)) * 57.29577951308232);
         Godot.SetLocalPositionOf2D(world, snake.entity, float2(4, 8));
         { mut var placed_16_9 = Godot.LocalPositionOf2D(world, snake.entity); placed_16_9.y = 3.0; Godot.SetLocalPositionOf2D(world, snake.entity, placed_16_9); }
         Godot.SetPositionOf2D(world, snake.entity, Godot.PositionOf2D(world, snake.entity) + (float2(1, 0)));
-        Godot.SetAngleOf2D(world, snake.entity, 0.5);
+        Godot.SetAngleOf2D(world, snake.entity, Godot.Faced(world, snake.entity, 0.5));
         Godot.SetGlobalAngleOf2D(world, snake.entity, ((Godot.GlobalAngleOf2D(world, snake.entity) * 57.29577951308232) + (10.0)) * 0.017453292519943295);
+        Godot.ForgetAngle(world, snake.entity);
         snake.entity.Snap();
     }
 }
@@ -98,3 +99,4 @@ namespace Godot
         world.Edit<Transform>(e, t) { t.localRotation = turn; }
     }
 }
+// No node of the scenes has a Godot.KeptAngle

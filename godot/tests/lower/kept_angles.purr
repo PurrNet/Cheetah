@@ -1,0 +1,281 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://bolt.tscn", "res://bolt.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event landed {  }
+}
+
+component Bolt
+{
+    float heading = 0.0;
+}
+
+[Tick]
+system Bolt__fly(mut Bolt bolt, Transform transform, Godot.KeptAngles keptAngles)
+{
+    bolt.heading = Godot.Angles(keptAngles, transform.localRotation).y;
+}
+
+component Door
+{
+    int rounds = 0;
+}
+
+[Tick]
+system Door__turn(mut Door door, mut Transform transform, mut Godot.KeptAngles keptAngles, Time time)
+{
+    float delta = time.delta;
+    { mut var turned_11_2 = (Godot.Angles(keptAngles, transform.localRotation) * 57.29577951308232); turned_11_2.y += 360.0 * delta; transform.localRotation = Godot.Turned(keptAngles, (turned_11_2) * 0.017453292519943295); }
+    if ((Godot.Angles(keptAngles, transform.localRotation) * 57.29577951308232).y >= 360.0)
+    {
+        { mut var turned_13_3 = (Godot.Angles(keptAngles, transform.localRotation) * 57.29577951308232); turned_13_3.y -= 360.0; transform.localRotation = Godot.Turned(keptAngles, (turned_13_3) * 0.017453292519943295); }
+        door.rounds += 1;
+    }
+}
+
+component Gun
+{
+    int shots = 0;
+}
+
+component Head
+{
+    bool tired = false;
+}
+
+component Hero
+{
+}
+
+[Tick]
+system Hero__walk(with Hero, mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+{
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    for (mut int i = 0; i < character.slid.count; i++)
+    {
+        if (character.slid[i].normal.y > 0.5)
+        {
+            this.Send(Godot.Signals.landed {  });
+        }
+    }
+    { mut var turned_15_2 = Godot.Euler(body.rotation); turned_15_2.x = character.velocity.y * 0.3; body.rotation = quaternion.Euler(turned_15_2); }
+}
+
+const float Looker_MOST = 1.5;
+
+component Looker
+{
+    Entity head;
+    float speed = 0.0;
+}
+
+[Tick]
+system Looker__look(Looker looker, mut Transform transform, Time time, mut World world)
+{
+    float delta = time.delta;
+    { mut var turned_13_2 = Godot.Euler(transform.localRotation); turned_13_2.y -= looker.speed * delta; transform.localRotation = quaternion.Euler(turned_13_2); }
+    { mut var turned_14_7 = Godot.Euler(Godot.RotationOf(world, looker.head)); turned_14_7.x = Math.Clamp(Godot.Euler(Godot.RotationOf(world, looker.head)).x - looker.speed * delta, -Looker_MOST, Looker_MOST); Godot.SetRotationOf(world, looker.head, quaternion.Euler(turned_14_7)); }
+    transform.localPosition += (quaternion.AxisAngle(float3(0, 1, 0), Godot.Euler(transform.localRotation).y) * float3(0, 0, -1)) * delta;
+}
+
+event(Spawned) Looker__begin(mut Looker looker, query (with Head) everyHead)
+{
+    foreach (var one in everyHead)
+    {
+        looker.head = one.entity;
+    }
+}
+
+component Rack
+{
+    List<Entity> spokes;
+}
+
+event(Spawned) Rack__begin(mut Rack rack, query (with Spoke) everySpoke)
+{
+    foreach (var one in everySpoke)
+    {
+        rack.spokes.Add(one.entity);
+    }
+}
+
+[Tick]
+system Rack__spin(Rack rack, Time time, mut World world)
+{
+    float delta = time.delta;
+    foreach (var one in rack.spokes)
+    {
+        { mut var turned_18_7 = Godot.Angles(world, one, Godot.RotationOf(world, one)); turned_18_7.x += delta; Godot.SetRotationOf(world, one, Godot.Turned(world, one, turned_18_7)); }
+    }
+}
+
+component Raft
+{
+    float tilt = 0.0;
+}
+
+[Tick]
+system Raft__rock(mut Raft raft, mut Box3D.Body body, mut Godot.KeptAngles keptAngles, Time time)
+{
+    float delta = time.delta;
+    { mut var turned_11_2 = Godot.Angles(keptAngles, body.rotation); turned_11_2.z += delta; body.rotation = Godot.Turned(keptAngles, turned_11_2); }
+    raft.tilt = Godot.Angles(keptAngles, body.rotation).z;
+    { mut var turned_13_2 = Godot.Euler(body.rotation); turned_13_2.y += delta; body.rotation = quaternion.Euler(turned_13_2); }
+    Godot.Forget(keptAngles);
+}
+
+component Spoke
+{
+    int number = 0;
+}
+
+
+component Turret
+{
+    Entity gun;
+    float3 seen = float3(0, 0, 0);
+}
+
+[Tick]
+system Turret__aim(mut Turret turret, mut Transform transform, mut Godot.KeptAngles keptAngles, Time time, mut World world)
+{
+    float delta = time.delta;
+    { mut var turned_13_6 = Godot.Angles(world, turret.gun, Godot.RotationOf(world, turret.gun)); turned_13_6.x += delta; Godot.SetRotationOf(world, turret.gun, Godot.Turned(world, turret.gun, turned_13_6)); }
+    Turret_raise(turret.gun, delta);
+    mut float3 turned = Godot.Angles(keptAngles, transform.localRotation);
+    turned.x += delta;
+    transform.localRotation = Godot.Turned(keptAngles, turned);
+    turret.seen = Godot.Angles(keptAngles, transform.localRotation);
+    transform.localRotation = Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), delta) * transform.localRotation);
+    Godot.Forget(keptAngles);
+    turret.seen = Godot.Angles(keptAngles, transform.localRotation);
+    transform.localRotation = transform.localRotation;
+    Godot.Forget(keptAngles);
+    turret.seen = Godot.Angles(keptAngles, transform.localRotation);
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.LookRotation(transform.position - (Godot.PositionOf(world, turret.gun)), float3(0.0, 1.0, 0.0)));
+    Godot.Forget(keptAngles);
+    turret.seen = Godot.Angles(keptAngles, transform.localRotation);
+}
+
+event(Spawned) Turret__begin(mut Turret turret, mut World world, query (with Gun) everyGun)
+{
+    foreach (var one in everyGun)
+    {
+        turret.gun = one.entity;
+    }
+    Bolt made = GodotScenes.Bolt(0, out var made__position, out mut var made__rotation);
+    mut Godot.KeptAngles made__angles = default;
+    made__rotation = Godot.Turned(made__angles, float3(0, 7, 0));
+    var made__ent = GodotScenes.SpawnBolt(0, made__position, made__rotation, made, false, default, made__angles);
+    Godot.PutUnder(world, made__ent, this);
+    Bolt other = GodotScenes.Bolt(0, out var other__position, out var other__rotation);
+    var other__ent = GodotScenes.SpawnBolt(0, other__position, other__rotation, other, false, default, default);
+    Godot.PutUnder(world, other__ent, this);
+}
+
+void Turret_raise(Entity what, float by) given (mut World world)
+{
+    { mut var turned_28_7 = (Godot.Angles(world, what, Godot.RotationOf(world, what)) * 57.29577951308232); turned_28_7.x += by; Godot.SetRotationOf(world, what, Godot.Turned(world, what, (turned_28_7) * 0.017453292519943295)); }
+}
+
+component Wheel
+{
+}
+
+[Tick]
+system Wheel__roll(with Wheel, mut Transform transform, mut Godot.KeptAngles keptAngles, Time time)
+{
+    float delta = time.delta;
+    { mut var turned_9_2 = Godot.Angles(keptAngles, transform.localRotation); turned_9_2.x += 3.0 * delta; transform.localRotation = Godot.Turned(keptAngles, turned_9_2); }
+}
+
+[Tick]
+system Tower_lean(with Raft, mut Box3D.Body body, Time time, mut World world)
+{
+    { mut var turned_9_7 = Godot.Angles(world, this, body.rotation); turned_9_7.z -= time.delta * 0.5; body.rotation = Godot.Turned(world, this, turned_9_7); }
+    body.rotation = quaternion.identity;
+    Godot.Forget(world, this);
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    Bolt Bolt(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Bolt {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Bolt { };
+    }
+    Entity SpawnBolt(int scene, float3 position, quaternion rotation, Bolt value, bool owned, PlayerID owner, Godot.KeptAngles angles)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, angles, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, angles, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a Bolt at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.rotation = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+}

@@ -407,7 +407,7 @@ static void put_cuts(lowering *l)
         "$            scale = UnrealBy(float3(Math.Min(by.x, Math.Min(by.y, by.z))), whole);",
         "$        }",
         "$        place.localPosition = spot.at + Math.Rotate(spot.turn, spot.scale * cut.At);",
-        "$        place.localRotation = Math.Normalize(Math.Mul(spot.turn, cut.Turn));",
+        "$        place.localRotation = Math.Normalize(UnrealTurned(spot.turn, UnrealFlips(spot.scale), cut.Turn));",
         "$        place.localScale = scale;",
         "$    }",
         "%    if (world.TryGet<UnrealSized>(cut.Of, out var how) && how.kind != 0 && grows)",

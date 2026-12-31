@@ -1,6 +1,6 @@
 { "version": 1, "assembly": "Game",
   "identities": [
-    { "name": "Caster", "class": "Caster", "file": "Caster.cs", "line": 15, "transform": false,
+    { "name": "Caster", "class": "Caster", "file": "Caster.cs", "line": 16, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "casts", "key": "casts", "kind": "state", "serialized": true, "shape": 0 },
@@ -35,10 +35,15 @@
         { "name": "triggerFirst", "key": "triggerFirst", "kind": "state", "serialized": true, "shape": 3 },
         { "name": "kept", "key": "kept", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "keptFirst", "key": "keptFirst", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "deepCasts", "key": "deepCasts", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "deepDistance", "key": "deepDistance", "kind": "state", "serialized": true, "shape": 1, "default": "1" },
+        { "name": "deepBoxDistance", "key": "deepBoxDistance", "kind": "state", "serialized": true, "shape": 1, "default": "1" },
+        { "name": "deepNormal", "key": "deepNormal", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "deepBoxNormal", "key": "deepBoxNormal", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "keep", "key": "keep", "kind": "state", "serialized": false, "shape": 5, "default": "[default, default]" }
       ],
       "requires": ["Box2D.Body"],
-      "methods": [{ "purr": "Caster_Ask", "method": "Ask", "kind": "simulate", "line": 27 }],
+      "methods": [{ "purr": "Caster_Ask", "method": "Ask", "kind": "simulate", "line": 31 }],
       "commands": [] }
   ],
   "shapes": [

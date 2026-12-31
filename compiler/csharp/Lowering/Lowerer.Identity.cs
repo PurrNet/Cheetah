@@ -865,6 +865,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
+                if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)
+                    text += GodotPutFlat(turned) ? ", Godot.KeptAngle" : ", Godot.KeptAngles";
                 // Direct spawns have no PackedScene to attach the default Godot layer and mask.
                 if (godotHasLayers && (has2D || has3D))
                 {
@@ -999,6 +1001,7 @@ namespace PurrNet.Cheetah.CSharp
             if (method.IsStatic || !IsIdentity(method.ContainingType) || !IsAuthoringMessage(method.Name))
             {
                 PlainWrites(body, m, method, name, state, named);
+                PlainHeldWrites(body, m, method, name, state, named); // (Identity.Plain.Held)
                 PlainDestroys(body, m, method, name);
                 PlainKeeps(body, m, method, name); // (Identity.Woken)
                 PlainStatics(body, m, method, name, statically);
@@ -1055,7 +1058,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...of what Godot's own nodes have in the match: its body, its character, its layers, its car
         static bool GodotWrites(Facts f) =>
             f.GodotBody3D == Access.Write || f.GodotBody2D == Access.Write || f.GodotChar3D == Access.Write || f.GodotChar2D == Access.Write
-            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write;
+            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write || f.GodotAngles == Access.Write;
 
         // (`names`: those of the file that are spelled as state is)
         void PlainWrites(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> state, SimpleNameSyntax[] names)
@@ -1095,51 +1098,63 @@ namespace PurrNet.Cheetah.CSharp
                         Report(named, "PCS0945", InspectorsWords(inspectors, its)); // (Lowerer.Godot.Components.cs)
                         break;
                     }
-                    if (named != null && state.Contains(named.Identifier.ValueText) && m.GetSymbolInfo(e).Symbol is ISymbol symbol
-                        && (symbol is IFieldSymbol || symbol is IPropertySymbol set && (IsAutoProperty(set) || IsOwnProperty(set))) && !symbol.IsStatic && IsIdentity(symbol.ContainingType)
-                        && (FieldKind(symbol) == "state" || FieldKind(symbol) == "prefab"))
+                    if (named != null && state.Contains(named.Identifier.ValueText) && m.GetSymbolInfo(e).Symbol is ISymbol symbol && IsMatchField(symbol))
                     {
-                        if (GodotReadies(target)) // (Lowerer.Godot.Shapes.cs)
-                            break;
-                        bool message = IsHostMessage(method);
-                        string local = $" If `{symbol.Name}` is only for display, mark it [Local].";
-                        if (MovedToPlain(method))
-                        {
-                            Report(target, "PCS0506", $"`{symbol.Name}` is simulation state, and {ViewKind(method)} can't change it. Change it in a [Simulate], [On<T>] or [Command] method.{local}");
-                            break;
-                        }
-                        // A [ViewCall] is called from the code that may: the change goes there (Identity.ViewCall)
-                        if (IsCalledView(method))
-                        {
-                            Report(target, "PCS0506", $"`{symbol.Name}` is simulation state, and a [ViewCall] method can't change it. Change it in simulated code, before the call of `{name}`.{local}");
-                            break;
-                        }
-                        bool own = !method.IsStatic && IsIdentity(method.ContainingType) && method.MethodKind == MethodKind.Ordinary;
-                        string ask = $"Change it in a [Command] and call that here: `[Command] void Set{Capitalize(symbol.Name)}(..., [Sender] PlayerID sender = default)`";
-                        // ...but one the Inspector may yet wire to a UnityEvent the simulation raises is a hint, so it
-                        // compiles and can be wired (Identity.Events.Inspector)
-                        if (!message && own && InspectorMayWire(method))
-                        {
-                            InspectorPending(method, symbol.Name);
-                            break;
-                        }
-                        // A message a PlayerInput sends with an action's value (`void OnMove(InputValue value)`)
-                        if (method.Parameters.Any(p => IsInputAction(p.Type)))
-                        {
-                            if (!HandlesAction(method))
-                                Report(target, "PCS0506", $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`. {ActionHandlerAdvice(method)}{local}");
-                            break;
-                        }
-                        Report(target, "PCS0506", message
-                            ? $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`. {InsteadOfMessage(name, symbol.Name, method) ?? ask}.{local}"
-                            : !own
-                            ? $"`{symbol.Name}` is simulation state, and nothing the simulation runs reaches this code. {ask}.{local}"
-                            : $"`{symbol.Name}` is simulation state, and nothing the simulation runs calls `{name}`. Call it from a [Simulate] method, or make it a command: `[Command] void {name}(..., [Sender] PlayerID sender = default)`.{InspectorCaution(method)}{local}");
+                        if (!GodotReadies(target)) // (Lowerer.Godot.Shapes.cs)
+                            PlainWritten(target, symbol, method, name);
                         break;
                     }
                     e = e is MemberAccessExpressionSyntax access ? HeldBy(access, m, method) : e is ElementAccessExpressionSyntax element ? Strip(element.Expression) : null;
                 }
             }
+        }
+
+        // Whether a member is a field of a simulated class that the match keeps
+        bool IsMatchField(ISymbol symbol) =>
+            (symbol is IFieldSymbol || symbol is IPropertySymbol set && (IsAutoProperty(set) || IsOwnProperty(set))) && !symbol.IsStatic && IsIdentity(symbol.ContainingType)
+            && (FieldKind(symbol) == "state" || FieldKind(symbol) == "prefab");
+
+        // PCS0506 of one write of the match's field in plain C#. `by`: the local that holds an object of the field's
+        void PlainWritten(ExpressionSyntax target, ISymbol symbol, IMethodSymbol method, string name, string by = null)
+        {
+            bool message = IsHostMessage(method);
+            if (by == symbol.Name)
+                by = null;
+            string its = by == null ? $"`{symbol.Name}`" : $"`{by}` comes from `{symbol.Name}`, which";
+            string where = by == null ? "" : $", which `{by}` comes from";
+            string local = $" If `{symbol.Name}` is only for display, mark it [Local].";
+            if (MovedToPlain(method))
+            {
+                Report(target, "PCS0506", $"{its} is simulation state, and {ViewKind(method)} can't change it. Change it in a [Simulate], [On<T>] or [Command] method.{local}");
+                return;
+            }
+            // A [ViewCall] is called from the code that may: the change goes there (Identity.ViewCall)
+            if (IsCalledView(method))
+            {
+                Report(target, "PCS0506", $"{its} is simulation state, and a [ViewCall] method can't change it. Change it in simulated code, before the call of `{name}`.{local}");
+                return;
+            }
+            bool own = !method.IsStatic && IsIdentity(method.ContainingType) && method.MethodKind == MethodKind.Ordinary;
+            string ask = $"Change it in a [Command] and call that here: `[Command] void Set{Capitalize(symbol.Name)}(..., [Sender] PlayerID sender = default)`";
+            // ...but one the Inspector may yet wire to a UnityEvent the simulation raises is a hint, so it
+            // compiles and can be wired (Identity.Events.Inspector)
+            if (!message && own && InspectorMayWire(method))
+            {
+                InspectorPending(method, symbol.Name);
+                return;
+            }
+            // A message a PlayerInput sends with an action's value (`void OnMove(InputValue value)`)
+            if (method.Parameters.Any(p => IsInputAction(p.Type)))
+            {
+                if (!HandlesAction(method))
+                    Report(target, "PCS0506", $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`{where}. {ActionHandlerAdvice(method)}{local}");
+                return;
+            }
+            Report(target, "PCS0506", message
+                ? $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`{where}. {InsteadOfMessage(name, symbol.Name, method) ?? ask}.{local}"
+                : !own
+                ? $"{its} is simulation state, and nothing the simulation runs reaches this code. {ask}.{local}"
+                : $"{its} is simulation state, and nothing the simulation runs calls `{name}`. Call it from a [Simulate] method, or make it a command: `[Command] void {name}(..., [Sender] PlayerID sender = default)`.{InspectorCaution(method)}{local}");
         }
 
         // What each call of `body` changes of what it's called on: `items` of `items.Add(x)` and of `items?.Add(x)`

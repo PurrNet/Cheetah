@@ -391,6 +391,14 @@ typedef struct purr_game {
     // Adds the movement in `missed` to `input`'s: what a client whose input came too late for its tick does with the
     // next one it samples, so no movement is lost and none counts twice. NULL with spend_input.
     void (*owe_input)(const void *missed, void *input);
+    // What a player can press: the bools of an input and the devices' buttons the game reads, each with a number under
+    // `presses`. Not the bools that add up, which are movement, nor those marked [Absolute], which say what is and not
+    // that it was pressed. A press that reached the match too late in all its ticks is made once more by the client that
+    // sampled it, for one tick. pressed() sets in `down` the bits of those that are down in `input`, 64 to a number, and
+    // press() turns those of `turned` over: up where they're down, and down where they're up. 0 and NULL: none.
+    uint32_t presses;
+    void (*pressed)(const void *input, uint64_t *down);
+    void (*press)(void *input, const uint64_t *turned);
     // What a client's guess comes to once it has gone on long enough
     // (purr_client_desc.guess_seconds): every slot's input but `keep`'s as if
     // its player had let go, each field back to its default but those the
@@ -537,9 +545,10 @@ static inline const uint8_t *purr_game_simulation(const purr_game *game)
     return game->simulation ? game->simulation : none;
 }
 
-// Shard messages a server takes into one tick (purr_server_inject), and the
-// most bytes one carries in the tick's frame: a bigger one goes to every
-// player first, as a big command does, and into a tick once they all have it.
+// Shard messages a server takes into one tick (purr_server_inject). Those of up
+// to 16 KB go in the tick's frame, and past 16 KB in one tick the rest waits for
+// the next. A bigger one goes to every player first, as a big command does, and
+// into a tick once they all have it, or half a second past what sending it takes.
 #define PURR_SHARD_MESSAGES_PER_TICK 64u
 // What loads and listings of the store found (purr/storage.h) that a server takes into one tick, in a game whose
 // players are sent projections: their frames carry none of it (what an answer changes reaches them as state), so
@@ -648,6 +657,10 @@ typedef struct purr_view_correction {
     // From a shard beside the one this machine plays in (purr_client_set_beside):
     // only that world's own entities' errors count, and it never resets the rest.
     bool beside;
+    // In a sharded match, every shard's of this update, this one among them: what is in this one now can have been
+    // drawn from another. NULL for none.
+    const struct purr_view_correction *shards;
+    uint32_t shard_count;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
@@ -1197,6 +1210,10 @@ float purr_client_ease_seconds(const purr_client *c);
 // A sharded match's client of a shard beside the one its machine plays in
 // (purr/shard_client.h): what it corrects says so (purr_view_correction.beside).
 void purr_client_set_beside(purr_client *c, bool beside);
+// The clients of a sharded match's shards that one machine follows, by shard (NULL for one it doesn't), once they were
+// updated: what one's world as predicted sent into another's shard is in that one's as predicted from then on, as its
+// server will have it (engine/src/session_arriving.h).
+void purr_clients_hand_over(purr_client *const *clients, uint32_t count);
 
 // ---------------------------------------------------------------------------
 // Session: what a host program uses. Start runs a server with this machine's

@@ -134,7 +134,7 @@ namespace PurrNet.Cheetah.CSharp
                         "    if (Vehicles." + of + "(world, wheel, out _, out var turned)) return turned;\n" +
                         "    return quaternion.identity;\n" +
                         "}\n") + "(" + world + ", " + wheel + ")";
-                    return name == "Quaternion" ? turned : GodotRotationAngles(turned);
+                    return name == "Quaternion" ? turned : GodotAngles("Rotation", turned, false, false, null);
                 }
             }
             return RefuseAt(m, "PGC0011", $"`{name}` of a VehicleWheel3D isn't part of the match. Simulated code has its `EngineForce`, `Steering`, `Brake`, settings (`WheelRadius`, `SuspensionStiffness`, ...), place and contact: `IsInContact()`, `GetSkidinfo()`, `GetRpm()`. Change what only shows on screen in a [View] method.");

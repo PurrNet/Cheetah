@@ -183,11 +183,11 @@ namespace WeaverTests
             Program.Same(CodeOf(bare, "compiled without"), "PCS0607", "no facts");
             Program.Same(ofGame.Count, 7, "what is said of the game" + Program.Told(ofGame));
             // A field plain C# reads and isn't shown: said once, where it is read, with what it is
-            Place(ofGame, "Body.names is read", "lists of lists", "Body.cs", 122, 122);
+            Place(ofGame, "Body.names is read", "Action values", "Body.cs", 122, 122);
             // A list of structs of the game's own is shown (collections.md): nothing is said of it
             Program.Check(!ofGame.Any(m => m.Text.Contains("Body.customs")) && !bare.Any(m => m.Text.Contains("Body.customs")), "a list of the game's own structs is not said" + Program.Told(ofGame));
             // ...a struct one of whose fields isn't shown is not shown at all
-            Place(ofGame, "Body.odd is read", "arrays", "Body.cs", 122, 122);
+            Place(ofGame, "Body.odd is read", "Action values", "Body.cs", 122, 122);
             // ...and text the code reads as a tag, which the match keeps as which tag it holds: the object's own value
             Place(ofGame, "Body.aims is read", "text of tag fields", "Body.cs", 122, 122);
             // A helper reached only from a simulated coroutine's or async method's steps is the simulation's
@@ -209,7 +209,7 @@ namespace WeaverTests
             Program.Same(ofOther.Count, 2, "what is said of the other assembly" + Program.Told(ofOther));
             // ...and what it reads that plain C# isn't shown, said where it reads it (the trial's tower defense read a
             // list from its Tests assembly with nothing said)
-            Place(ofOther, "Body.names is read", "lists of lists", "Hud.cs", 38, 38);
+            Place(ofOther, "Body.names is read", "Action values", "Hud.cs", 38, 38);
             Program.Check(bare.Any(m => m.Text.Contains("Body.names is read") && m.File != null && m.File.EndsWith("Hud.cs", StringComparison.Ordinal)), "...with no facts too" + Program.Told(bare));
             Place(ofOther, "Body.drawn is set", "call a [Command]", "Hud.cs", 34, 34);
             // ...and nothing of what is no value of the match's: Unity's object the Inspector set, and a curve's keys (the

@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/angles/turner.gd" id="turner"]
+[ext_resource type="Script" path="res://tests/angles/roller.gd" id="roller"]
+[ext_resource type="Script" path="res://tests/angles/walker.gd" id="walker"]
+[ext_resource type="Script" path="res://tests/angles/raft.gd" id="raft"]
+[ext_resource type="PackedScene" path="res://tests/angles/bolt.tscn" id="bolt"]
+
+[sub_resource type="SphereShape3D" id="ball"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Turner1" type="Node3D" parent="." node_paths=PackedStringArray("arm")]
+position = Vector3(20, 0, 0)
+rotation = Vector3(0, 0.7, 0)
+script = ExtResource("turner")
+arm = NodePath("Arm")
+bolt = ExtResource("bolt")
+
+[node name="Arm" type="Node3D" parent="Turner1"]
+
+[node name="Turner2" type="Node3D" parent="." node_paths=PackedStringArray("arm")]
+position = Vector3(30, 0, 0)
+rotation = Vector3(0, 0.7, 0)
+script = ExtResource("turner")
+arm = NodePath("Arm")
+bolt = ExtResource("bolt")
+first = 3
+
+[node name="Arm" type="Node3D" parent="Turner2"]
+
+[node name="Turner3" type="Node3D" parent="." node_paths=PackedStringArray("arm")]
+position = Vector3(40, 0, 0)
+rotation = Vector3(0, 0.7, 0)
+script = ExtResource("turner")
+arm = NodePath("Arm")
+bolt = ExtResource("bolt")
+first = 6
+
+[node name="Arm" type="Node3D" parent="Turner3"]
+
+[node name="Wheel" type="Node3D" parent="."]
+position = Vector3(60, 0, 0)
+rotation = Vector3(0, 0.6981317, 0)
+script = ExtResource("roller")
+by = Vector3(3, 0, 0)
+
+[node name="Door" type="Node3D" parent="."]
+position = Vector3(70, 0, 0)
+script = ExtResource("roller")
+by = Vector3(0, 6.1, 0)
+
+[node name="Walker" type="CharacterBody3D" parent="."]
+position = Vector3(80, 0, 0)
+script = ExtResource("walker")
+
+[node name="Shape" type="CollisionShape3D" parent="Walker"]
+shape = SubResource("ball")
+
+[node name="Slider" type="CharacterBody3D" parent="."]
+position = Vector3(90, 0, 0)
+script = ExtResource("walker")
+slides = 12
+
+[node name="Shape" type="CollisionShape3D" parent="Slider"]
+shape = SubResource("ball")
+
+[node name="Raft" type="AnimatableBody3D" parent="."]
+position = Vector3(100, 0, 0)
+script = ExtResource("raft")
+sync_to_physics = false
+
+[node name="Shape" type="CollisionShape3D" parent="Raft"]
+shape = SubResource("ball")

@@ -1,0 +1,17 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// raft2d.gd in C#: a body that code turns, past a quarter
+public partial class RigRaft2D : SimulatedAnimatableBody2D
+{
+    public int Ticks;
+    public float Angles;
+
+    [Simulate]
+    void Rock()
+    {
+        Rotation += 0.1f;
+        Ticks++;
+        Angles = Rotation;
+    }
+}

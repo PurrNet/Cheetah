@@ -33,6 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/network.h"
 #include "purr/platform.h"
 #include "purr/session.h"
 #include "purr/time.h"
@@ -47,11 +48,12 @@
 #define KNOWN_SECONDS 600.0 // How long the order the regions answered in is kept for the next room
 #define ENTER_SECONDS 30.0 // From asking until the relay's welcome
 #define REGISTER_SECONDS 30.0 // How long the program has to register the build
-#define LEAVE_SECONDS 2.0  // A room left: how long its goodbye has to reach the relay
 #define CODE_TRIES 5
 #define MEET_SECONDS 0.5 // Between two tries at a room the game asked for by its code (`meets`)
 #define CHANGE_SECONDS 1.0 // ...and at one whose players just changed the game's code
 #define REGIONS_MOST 32u
+#define LISTS_MOST 3u    // How often a player who joined asks where the relays are...
+#define LIST_SECONDS 5.0 // ...and how long after a list without theirs
 #define SEATS_MOST 8u
 #define PLAYERS_MOST 64u
 #define PACKET_MOST 1200u
@@ -134,8 +136,12 @@ typedef struct lay_room {
     uint8_t simulation[32];
     uint32_t players, tick_rate;
     int32_t late; // How it joins a match under way, as the relay takes it (say_hello)
+    uint32_t timeout; // Seconds of a player's silence the match of a room it opens waits for
     lay_region regions[REGIONS_MOST];
     uint32_t region_count, region; // `region`: the one asked for the room
+    char host[256], place[PURR_REGION_BYTES]; // Its relay's, as the ticket names it, and the region that is in: "" for unknown
+    uint32_t listing, lists; // Where the relays are, asked beside everything else (find_place), and how often so far
+    double list_again;
     uint32_t answers;              // How many of them have answered
     bool pinging, known;           // `known`: their order is from an earlier room
     double pinged, waited; // When they were last looked at, and how long they were waited for
@@ -182,6 +188,12 @@ static lay_room *room;
 static uint32_t rooms_opened;
 static lay_seat seats[SEATS_MOST];
 static lay_seat *last_seat; // Of the room this program was in last, or NULL
+// Which region each relay is in, as a balancer last listed them: the ticket of a player who joins names the host alone
+static struct {
+    char balancer[256];
+    struct { char host[256], region[PURR_REGION_BYTES]; } relays[REGIONS_MOST];
+    uint32_t count;
+} places;
 // The regions as they answered, for the next room of this program: asking them is a third of the wait
 static struct {
     lay_region regions[REGIONS_MOST];
@@ -194,6 +206,7 @@ static struct {
     char name[NAME_MOST + 1u], balancer[256], project[128];
     double until;
 } departed;
+double lay_leave_seconds = 2.0;
 static lay_socket *leaving; // The last room's, until its goodbye is out
 static double leaving_since;
 static lay_room *unseated; // ...whose player left before the relay said which seat they have (hear_late), or NULL
@@ -370,6 +383,43 @@ static void list_regions(lay_room *r)
 
 static void connect_relay(lay_room *r);
 
+static void keep_places(const lay_room *r, const char *text)
+{
+    const rtc_json servers = rtc_json_get(rtc_json_of(text, strlen(text)), "servers");
+    const char *at = NULL;
+    rtc_json server;
+    snprintf(places.balancer, sizeof places.balancer, "%s", r->balancer);
+    places.count = 0;
+    while (places.count < REGIONS_MOST && rtc_json_next(servers, &at, &server)) {
+        if (rtc_json_string(rtc_json_get(server, "region"), places.relays[places.count].region, PURR_REGION_BYTES)
+            && header_safe(places.relays[places.count].region)
+            && rtc_json_string(rtc_json_get(server, "host"), places.relays[places.count].host, sizeof places.relays[0].host)) places.count++;
+    }
+}
+
+// The region of the relay this room is on, for the game to show. Nothing waits for it, and a balancer that doesn't say
+// leaves it unknown
+static void find_place(lay_room *r)
+{
+    int32_t status = 0;
+    char *text = NULL;
+    if (r->listing && lay_got(r->listing, &status, &text)) {
+        r->listing = 0;
+        r->list_again = lay_now() + LIST_SECONDS;
+        if (status == 200) keep_places(r, text);
+        free(text);
+    }
+    if (r->place[0] || !r->host[0]) return;
+    for (uint32_t i = 0; i < places.count && !r->place[0] && strcmp(places.balancer, r->balancer) == 0; i++) {
+        if (strcmp(places.relays[i].host, r->host) == 0) snprintf(r->place, sizeof r->place, "%s", places.relays[i].region);
+    }
+    if (r->place[0] || r->listing || r->lists == LISTS_MOST || lay_now() < r->list_again) return;
+    char url[300];
+    snprintf(url, sizeof url, "%s/servers", r->balancer);
+    r->listing = lay_get(url, "", ASK_SECONDS);
+    r->lists++;
+}
+
 static void begin(lay_room *r)
 {
     if (!r->balancer[0]) { // The relay on this machine, which wants no ticket
@@ -459,6 +509,7 @@ static void drop_early(lay_room *r)
 
 static void read_servers(lay_room *r, const char *text)
 {
+    keep_places(r, text);
     const rtc_json servers = rtc_json_get(rtc_json_of(text, strlen(text)), "servers");
     const char *at = NULL;
     rtc_json server;
@@ -779,6 +830,9 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
         return;
     }
     memcpy(r->ticket, ticket, sizeof r->ticket);
+    snprintf(r->host, sizeof r->host, "%s", host);
+    // Opened where it was asked for, but a match a studio's server made has a region of its own
+    snprintf(r->place, sizeof r->place, "%s", r->create && !r->pass && r->region_count ? r->regions[r->region].name : "");
     read_direct(r, m, host);
     connect_relay(r);
 }
@@ -800,10 +854,11 @@ static void say_hello(lay_room *r)
     int n = snprintf(hello, sizeof hello,
                      "{\"protocol\":2,\"room\":\"%s\",\"build\":\"%s\",\"create\":%s,\"recovery\":3,\"capacity\":%u,"
                      "\"inline\":%u,\"rate\":%u,\"snapshotBytes\":%u,\"worlds\":1,\"ready\":1,\"omit\":1,\"packets\":1,"
-                     "\"late\":%d%s",
+                     "\"seats\":1," // A seat its player left can be somebody else's: the closed ticks say so
+                     "\"late\":%d,\"timeout\":%u%s",
                      r->code, r->build, r->create ? "true" : "false", (unsigned)r->players,
                      (unsigned)INPUT_MOST, (unsigned)r->tick_rate, (unsigned)PURR_CONSENSUS_SNAPSHOT_BYTES,
-                     (int)r->late, MARGIN(r->hears));
+                     (int)r->late, (unsigned)r->timeout, MARGIN(r->hears));
     if (r->ticket[0]) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"batch\":1,\"ticket\":\"%s\"", r->ticket);
     if (r->over_direct) n += snprintf(hello + n, sizeof hello - (size_t)n, ",\"loose\":1");
     if (r->claims) {
@@ -841,15 +896,9 @@ static void admit(lay_room *r, const uint8_t *m, const uint32_t size)
         fail(r, "The relay didn't give this player a seat. Update PurrNet Cheetah and try again.");
         return;
     }
+    // Somebody else may have the seat they had by now, and they are somebody new
+    if (r->claims && memcmp(m + 1, r->token, sizeof r->token) != 0) r->claims = false;
     if (!r->claims) keep_seat(r, m + 1);
-    else {
-        uint8_t other = 0;
-        for (int i = 0; i < 32; i++) other |= (uint8_t)(m[1 + i] ^ r->token[i]);
-        if (other) {
-            fail(r, "The relay gave this player another seat than they had. Join the room again.");
-            return;
-        }
-    }
     // It answers at once, whatever the player waits for after it: the link's round trip
     r->trip = (uint32_t)((lay_now() - r->helloed) * 1000.0 + 0.5);
     go(r, WELCOME);
@@ -886,7 +935,7 @@ static void hear_margin(lay_room *r, const uint8_t *m, const uint32_t size)
 
 static void step_leaving(const bool now)
 {
-    if (!leaving || !lay_socket_finish(leaving, now || lay_now() - leaving_since > LEAVE_SECONDS)) return;
+    if (!leaving || !lay_socket_finish(leaving, now || lay_now() - leaving_since > lay_leave_seconds)) return;
     leaving = NULL;
     free(unseated);
     unseated = NULL;
@@ -904,8 +953,8 @@ static void lost(lay_room *r)
         ask_again(r, true, MEET_SECONDS);
     } else if (r->stage == ADMIT && r->claims) {
         drop_seat(r);
-        fail(r, "The seat this player had is gone: the room closed and another has its place now, or they are still in it "
-                "elsewhere. Join again to take a new one.");
+        fail(r, "The seat this player had is gone: the room closed and another has its place now, or another player has the "
+                "seat. Join again to take a new one.");
     } else if (r->stage == CONNECT) {
         fail(r, "Couldn't reach PurrLay's relay. Check the network connection and try again.");
     } else if (r->stage == ADMIT && r->create) {
@@ -936,6 +985,7 @@ static void step(lay_room *r)
         return;
     }
     hear_pings(r);
+    find_place(r);
     switch (r->stage) {
     case WAIT: // The relay has to hear this player left before their seat is free
         if (!leaving) begin(r);
@@ -1151,8 +1201,9 @@ static void room_send(void *self, const purr_address to, const void *data, const
         return;
     }
     if (r && !r->failed && r->stage >= WELCOME && size <= PACKET_MOST
-        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)))) {
-        // One tool to another, and the players' packets: apart from the match's own, which wait for the frame
+        && ((size > 2u && m[0] == 0x1bu) || (size && (m[0] == 0x1fu || m[0] == 0x20u)) || (size == 1u && m[0] == 0x21u))) {
+        // One tool to another, the players' packets, and that this machine is here with nothing else to say: apart from the
+        // match's own, which wait for the frame
         if (m[0] == 0x20u && r->loose && size <= LOOSE_MOST && lay_socket_send_loose(r->socket, m, size)) return;
         lay_socket_send(r->socket, m, size);
         return;
@@ -1235,6 +1286,8 @@ static void close_room(void)
         departed.until = lay_now() + FREED_SECONDS;
     }
     if (r->ask) lay_forget(r->ask);
+    if (r->listing) lay_forget(r->listing);
+    r->listing = 0;
     forget_pings(r);
     drop_early(r);
     const bool awaits = r->socket && r->stage == ADMIT && !r->claims;
@@ -1286,6 +1339,7 @@ bool purr_platform_consensus_begin(const purr_consensus_room *want, purr_transpo
     r->tick_rate = want->tick_rate;
     // The relay's: the seconds it may take to run every tick since the start, 0 for no such time, -1 for as long as it takes
     r->late = want->late_join == PURR_LATE_JOIN_NEVER ? 0 : want->late_join ? want->late_join : PURR_LATE_JOIN_DEFAULT;
+    r->timeout = want->timeout ? want->timeout : PURR_TIMEOUT_DEFAULT;
     r->began = lay_now();
     memcpy(r->simulation, want->simulation, 32);
     to_hex(r->build, want->simulation);
@@ -1439,6 +1493,11 @@ void purr_platform_consensus_code(char *out, const size_t size)
     if (!size) return;
     snprintf(out, size, "%s", room && !room->failed && room->stage >= WELCOME ? room->code : "");
     purr_platform_consensus_hide(out);
+}
+
+void purr_platform_consensus_region(char *out, const size_t size)
+{
+    if (size) snprintf(out, size, "%s", room && !room->failed && room->stage >= WELCOME ? room->place : "");
 }
 
 void purr_platform_consensus_hide(char *name)
@@ -1643,7 +1702,7 @@ const char *lay_insecure(void)
 #endif
 
 // The program or its game ends: a room left just before is told so, or it would wait two minutes for a player who left
-// on purpose. LEAVE_SECONDS at most, and a few milliseconds where the relay answers.
+// on purpose. lay_leave_seconds at most, and a few milliseconds where the relay answers.
 void purr_platform_consensus_finish(void)
 {
     close_room();

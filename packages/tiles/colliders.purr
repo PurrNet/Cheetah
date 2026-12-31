@@ -52,7 +52,7 @@ struct Grid
     int2 stepZ;
     int2 oddRow;
     int2 oddColumn;
-    List<int2> outline;
+    List<int2> outline; // Of what's solid in a whole one
     List<int4> beside; // How far the cell beside each side of the outline is, from one of an even row or column, and from an odd
     bool square; // Its cells fill rows and columns, so that many are one shape
 }
@@ -78,7 +78,7 @@ Grid GridOf(Layout layout)
     mut var grid = Grid { unit = unit, stepX = int2(Math.Round(stepX / unit)), stepY = int2(Math.Round(stepY / unit)),
         stepZ = int2(Math.Round(Flat(layout, layout.stepZ, layout.axes.z == 2 ? 0 : layout.depth) / unit)),
         oddRow = int2(Math.Round(Flat(layout, layout.oddRow, 0) / unit)), oddColumn = int2(Math.Round(Flat(layout, layout.oddColumn, 0) / unit)) };
-    foreach (float2 corner in layout.outline) if (layout.axes.z == 2) grid.outline.Add(int2(Math.Round(corner / unit)));
+    foreach (float2 corner in layout.outline) if (layout.axes.z == 2) grid.outline.Add(int2(Math.Round((corner + layout.aside) / unit)));
 
     int count = grid.outline.count;
     bool columns = grid.oddColumn != int2(0);
@@ -150,7 +150,8 @@ int FormOf(Tilemap map, Grid grid, int number, int look, int layer, bool joined,
     float4 turn = TurnOf(kind);
     float2 move = MoveOf(kind).xy;
     bool cell = ColliderOf(kind) == TileCollider.Cell;
-    if (cell && (grid.outline.count == 0 || turn == float4(1, 0, 0, 1) && move == float2(0, 0))) form.whole = grid.outline.count > 0;
+    bool still = !kind.tile.drawn && (kind.own & int(Looks.Shape)) == 0; // With no sprite there's nothing to turn: Unity has the cell as it is
+    if (cell && (grid.outline.count == 0 || still || turn == float4(1, 0, 0, 1) && move == float2(0, 0))) form.whole = grid.outline.count > 0;
     else if (ColliderOf(kind) != TileCollider.None)
     {
         // A whole cell that's turned is its outline, turned about what its tile is placed by

@@ -40,7 +40,7 @@ system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut Worl
         {
             purrWorld.Edit<UPhysicsConstraintComponent>(self.Hold, purrOther) { purrOther.Turns.z = 0; purrOther.Angles.z = 0; purrOther.Changed = true; }
         }
-        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, self.Hook);
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, self.Hook);
         if (self.Which != 5)
         {
             Scene.Keep(purrMe);
@@ -65,15 +65,15 @@ system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut Worl
     }
     if ((At == 20) && (self.Which == 3))
     {
-        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Bare, self.Hook);
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, self.Bare, self.Hook);
     }
     if ((At == 20) && (self.Which == 6))
     {
-        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, default);
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, default);
     }
     if ((At == 20) && (self.Which == 8))
     {
-        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, self.Hook);
+        UnrealHold(purrWorld, self.Hold, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, self.Crate, self.Hook);
     }
     if ((At != 25) && (At != 45) && (At != 60))
     {
@@ -127,7 +127,7 @@ void ADoor_Hang() given (Entity purrMe, Transform purrPlace, mut World purrWorld
     purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Which = 9; }
     purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Crate = Crate; }
     purrWorld.Edit<ACrane>(Crane, purrOther) { purrOther.Hook = Hook; }
-    UnrealHold(purrWorld, purrWorld.Get<ACrane>(Crane).Hold, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, Crate, Hook);
+    UnrealHold(purrWorld, purrWorld.Get<ACrane>(Crane).Hold, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, Crate, Hook);
     Scene.Keep(Crane);
     UnrealKeepShapes();
     Scene.Keep(Crate);
@@ -147,6 +147,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -250,9 +251,11 @@ struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identi
 UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
 {
     if (e != default && e == self.who) return self;
-    if (!world.Has<Transform>(e)) return UnrealStands { };
+    if (!world.TryGet<Transform>(e, out var its)) return UnrealStands { };
     float4x4 on = world.LocalToWorld(e);
-    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+    float3 signs = world.ParentFlips(e);
+    float3 size = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz));
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealTurned(world.ParentTurn(e), signs, its.localRotation), scale = signs * UnrealFlips(its.localScale) * size };
 }
 
 Entity UnrealConstraintOf(World world, Entity on)
@@ -278,7 +281,8 @@ float3 UnrealConstraintAt(World world, Entity e, UnrealStands self)
 
 quaternion UnrealConstraintTurn(World world, Entity e, UnrealStands self)
 {
-    return Math.Mul(UnrealStandsAt(world, world.Parent(e), self).turn, world.Get<UPhysicsConstraintComponent>(e).Turn);
+    var on = UnrealStandsAt(world, world.Parent(e), self);
+    return UnrealTurned(on.turn, UnrealFlips(on.scale), world.Get<UPhysicsConstraintComponent>(e).Turn);
 }
 
 void UnrealPutConstraint(mut World world, Entity e, UnrealStands self, float3 at)
@@ -291,7 +295,7 @@ void UnrealPutConstraint(mut World world, Entity e, UnrealStands self, float3 at
 void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaternion turn)
 {
     var on = UnrealStandsAt(world, world.Parent(e), self);
-    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }
+    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(UnrealTurnedUnder(on.turn, UnrealFlips(on.scale), turn)); }
 }
 
 // It holds these two from where they are now, its joint made anew as the tick's code ends. None is the one it had, and
@@ -620,7 +624,19 @@ event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World wo
     if (its.Holds && !its.Tied) UnrealHold(world, this, UnrealStands { }, default, default);
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 // Seconds as ticks, a whole number of them where it's that but for how a float holds it
 double UnrealTimerTicks(float seconds, float dt)
 {
@@ -778,10 +794,10 @@ void UnrealKeepShapes()
 #endif
 }
 
-component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
+component UnrealLevel { [Number("SceneLoads")] int which; } // The level a scene of the match is, by its number in SceneLoads
 singleton UnrealOpening
 {
-    int level; // The one its opening says, until it's open
+    [Number("SceneLoads")] int level; // The one its opening says, until it's open
     bool began;
     bool opened;
 }
@@ -791,7 +807,7 @@ event(EarlySpawned) UnrealLevel0(with Main, mut UnrealOpening opening)
     if (opening.level > 0) SceneLoads.To(opening.level); // In this one's place, whose Actors don't come (PurrLevel)
     else this.Add(UnrealLevel { which = 0 });
 }
-[SceneNumber(1)] scene UnrealLevel1 { } // /Engine/Maps/Entry
+[SceneNumber(1, "/Engine/Maps/Entry")] scene UnrealLevel1 { }
 event(EarlySpawned) UnrealLevel1Shown(with UnrealLevel1) { this.Add(UnrealLevel { which = 1 }); }
 event(SceneLoads.Open) UnrealLevelOpened(mut UnrealOpening opening)
 {

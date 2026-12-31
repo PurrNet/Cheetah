@@ -576,6 +576,53 @@ PURR_TEST(embed_shown_as_a_part_says)
     PURR_CHECK(right);
 }
 
+// Another build that numbers a scene and the parts of one otherwise, as the match does with it: said which was which, no entity
+// goes or comes for it. One whose number is gone from that build goes, and so do the parts shown with it
+PURR_TEST(embed_shown_stays_as_its_numbers_change)
+{
+    enum { GONE = 1 }; // The scene that the other build hasn't
+    static const int32_t scenes[][2] = {{0, 2}, {2, 0}}, parts[][2] = {{0, 7}, {1, 0}, {2, 1}, {3, 9}};
+    PURR_REQUIRE(begin(61, 40));
+    purr_shown *s = purr_shown_new();
+    purr_packet raw = {0};
+    purr_view_packet packet;
+    asked much;
+    purr_shown_class classes[8];
+    purr_shown_follow(s, builds[0].schema, classes, follow(&builds[0], classes, false), PURR_SHOWN_LOCAL);
+    for (uint32_t frame = 0; frame < 4; frame++) { // Until all are held
+        write_packet(&raw, &builds[0], frame);
+        PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0) && tell(s, &builds[0], &packet, PURR_SHOWN_LOCAL, false, &much));
+    }
+    uint32_t some = 0;
+    for (int i = 0; i < count; i++) {
+        entity *e = &world[i];
+        int32_t *scene = &e->values[SCENE][0], *node = &e->values[PART][4];
+        if (e->has[SCENE] && *scene >= 0) some++, *scene = *scene == GONE ? -1 : *scene == 0 ? 2 : 0;
+        if (e->has[PART] && *node >= 0) some++, *node = parts[*node][1];
+    }
+    uint32_t go = 0, come_again = 0; // Those of the scene that's gone; the parts of one of those, shown without it from now on
+    for (uint32_t i = 0; i < SLOTS; i++) {
+        shows *is = &has_shown[i];
+        if (!is->used) continue;
+        if (is->kind == SCENE && is->as == GONE) go++;
+        else if (is->kind == SCENE) is->as = is->as == 0 ? 2 : 0;
+        if (is->kind != PART) continue;
+        is->as = parts[is->as][1];
+        for (uint32_t k = 0; is->root && k < SLOTS; k++)
+            come_again += has_shown[k].used && has_shown[k].which == is->root && has_shown[k].kind == SCENE && has_shown[k].as == GONE;
+    }
+    purr_shown_renumber(s, builds[0].type[SCENE], scenes, 2);
+    purr_shown_renumber(s, builds[0].type[PART], parts, 4);
+    for (int i = 0; i <= KINDS; i++) said_of[i].stamp = 0;
+    purr_shown_follow(s, builds[1].schema, classes, follow(&builds[1], classes, false), PURR_SHOWN_LOCAL);
+    write_packet(&raw, &builds[1], 4);
+    PURR_REQUIRE(purr_shown_open(s, &packet, raw.bytes, raw.size, NULL, 0) && tell(s, &builds[1], &packet, PURR_SHOWN_LOCAL, false, &much));
+    PURR_CHECK(go > 0 && go + come_again < some / 2);
+    PURR_CHECK(much.gone == go + come_again && much.came == come_again);
+    purr_shown_free(s);
+    end(&raw);
+}
+
 // A game with nothing a program shows (its match is data alone) follows no class: no entity comes, and nothing fails.
 // Following some later shows them
 PURR_TEST(embed_shown_follows_nothing)

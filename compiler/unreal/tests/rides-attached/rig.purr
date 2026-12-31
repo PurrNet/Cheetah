@@ -1,0 +1,23 @@
+// Each lane twice: 1, 3 and 5 on a ship that moves before its sailor, and 2, 4 and 6 on one that moves after them
+event(EarlySpawned) Rig(with Main)
+{
+    Sails(1, float3(300, 0, 0));  // Along
+    Sails(3, float3(0, 0, 300));  // Up
+    Sails(5, float3(0, 0, -100)); // Down
+}
+
+void Sails(int lane, float3 speed)
+{
+    for (int late = 0; late < 2; late++)
+    {
+        float y = 500 * (lane + late);
+        Spawn(ASimulatedActor, ASailor { Lane = lane + late }, UPurrCharacterMovement, Transform { localPosition = float3(0, y, 211) },
+              Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+              Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+        mut Entity ship;
+        if (late == 1) ship = Spawn(ASimulatedActor, ALateShip { Speed = speed }, Transform { localPosition = float3(-1000, y, 0) });
+        else ship = Spawn(ASimulatedActor, AShip { Speed = speed }, Transform { localPosition = float3(-1000, y, 0) });
+        Spawn(ASimulatedActor, ADeck { Ship = ship }, Transform { localPosition = float3(0, y, 100) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+              Box3D.Box { size = float3(1000, 250, 40) });
+    }
+}
