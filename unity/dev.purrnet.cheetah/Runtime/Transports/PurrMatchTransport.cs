@@ -17,7 +17,7 @@ namespace PurrNet.Cheetah.Unity
     /// </summary>
     [AddComponentMenu("PurrNet Cheetah/Match Transport")]
     [DisallowMultipleComponent]
-    public unsafe class PurrMatchTransport : MonoBehaviour, IPurrNetworkSaysLost, IPurrNetworkJoins, IPurrNetworkTakesCodes
+    public unsafe class PurrMatchTransport : MonoBehaviour, IPurrNetworkSaysLost, IPurrNetworkFlushes, IPurrNetworkJoins, IPurrNetworkTakesCodes
     {
         [Tooltip("The PurrNet transport that carries the game's matches. Leave empty to use the one on this GameObject.")]
         public GenericTransport transport;
@@ -178,7 +178,7 @@ namespace PurrNet.Cheetah.Unity
             {
                 runner.NetworkFailed(acted, PurrDisconnect.Failed,
                     "The match's transport was disabled or destroyed. Keep the Match Transport and its transport on a GameObject that lasts as long as the match, like the runner's.");
-                Flush(runner);
+                Flush(runner, Time.unscaledDeltaTime);
             }
             Halt();
             GiveBack();
@@ -253,7 +253,7 @@ namespace PurrNet.Cheetah.Unity
                 else from.NetworkPeer(end.serial, end.peer, false);
             }
             ended.Clear();
-            Flush(from);
+            Flush(from, Time.unscaledDeltaTime);
             from.NetworkState(out var state);
             if (state.serial != acted) Follow(from, ref state);
             if (migrates && !named && up && doing == PurrNetworkAsk.Host) Name(from);
@@ -261,7 +261,7 @@ namespace PurrNet.Cheetah.Unity
 
         public void Stop(PurrRunner from)
         {
-            Flush(from);
+            Flush(from, Time.unscaledDeltaTime);
             Halt();
             GiveBack();
             ended.Clear();
@@ -270,14 +270,16 @@ namespace PurrNet.Cheetah.Unity
         }
 
         // What the match wrote goes out now, on the transport as it is
-        void Flush(PurrRunner from)
+        void IPurrNetworkFlushes.Flush(PurrRunner from) => Flush(from, 0f); // This frame's time went with its own
+
+        void Flush(PurrRunner from, float seconds)
         {
             var records = from.NetworkOut(out var size);
             if (net == null || doing == PurrNetworkAsk.Idle) return;
             try
             {
                 if (records != null && size > 0) Send(records, (int)size);
-                net.SendMessages(Time.unscaledDeltaTime);
+                net.SendMessages(seconds);
             }
             catch (Exception e)
             {

@@ -142,3 +142,6 @@ export class It extends Simulated { out: string[] = []; @on(Events.Spawned) run(
 ### AnothersOwnKey
 export class ItUnit extends Simulated { seen = new Map<string, i32>(); name = "x"; keys: string[] = ["k", "x"]; }
 export class It extends Simulated { out: string[] = []; @on(Events.Spawned) run() { const a = ItUnit.spawn(); a.seen.set(a.name, 2); a.seen.set(a.keys[0]!, (a.seen.get(a.name) ?? 0) + 1); a.keys[a.seen.get("x")! - 1] = a.name + "!"; this.out.push(`${a.seen.get("k")!} ${a.keys[1]!}`); } }
+### OwnAlive
+export class ItUnit extends Simulated { hp: i32 = 2; hurt(): boolean { if (!this.alive) return false; this.hp--; return this.alive && this.hp > 0; } }
+export class It extends Simulated { out: string[] = []; @on(Events.Spawned) run() { const a = ItUnit.spawn(); this.out.push(`${this.alive} ${a.alive} ${a.hurt()} ${a.hurt()} ${a.hp}`); } }
