@@ -125,9 +125,9 @@ void Hull_constructor(int? size) given (mut Hull purrSelf)
     purrSelf.twice = purrOwn_size * 2;
 }
 
-void Engine_constructor() given (mut Engine purrSelf)
+void Engine_constructor() given (mut Engine purrSelf, Time purrTime)
 {
-    purrSelf.power = Math.Max(2.0, 3.0);
+    purrSelf.power = Math.Max(2.0, purrTime.now);
     purrSelf.kept = 2;
 }
 

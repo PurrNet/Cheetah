@@ -293,7 +293,7 @@ export class Frontend {
         const checker = oneEach(program.getTypeChecker()), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
         const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
-        addConstructors(checker, classes);
+        addConstructors(classes);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
         const refusals = sources.filter(file => withClasses.has(file) || shared.named(file.text)).flatMap(file => shared.refusals(checker, file));
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
@@ -648,7 +648,7 @@ class Writer {
         private readonly settings: Settings,
     ) {
         this.sharing = new Sharing(checker, classes, helpers, helpers.sources);
-        this.constants = new Constants(checker, classes, problems);
+        this.constants = new Constants(classes, problems);
     }
 
     write(): Out {

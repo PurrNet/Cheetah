@@ -14,6 +14,7 @@ import { Havings } from "./having.js";
 import { Names } from "./names.js";
 import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
 import type { Tree } from "./tree.js";
+import { Wholes } from "./wholes.js";
 
 /** Something a body does, where it's written, and how a sentence says it: "changes gold", "uses document". */
 export interface Use {
@@ -90,10 +91,12 @@ export class Helpers {
     private readonly plain = new Set<ts.Node>();
     readonly naming: Names;
     readonly having: Havings;
+    readonly wholes: Wholes;
 
     constructor(private readonly checker: ts.TypeChecker, private readonly classes: Classes, private readonly tree: Tree,
                 readonly sources: readonly ts.SourceFile[]) {
         this.naming = new Names(checker, classes, this);
+        this.wholes = new Wholes(checker, classes);
         this.having = new Havings(checker, classes, this, sources);
         for (const cls of classes.all) {
             for (const m of cls.methods) {
@@ -1265,6 +1268,7 @@ export class Helpers {
         if (!symbol || !declared || inside(declared)) return null;
         const own = ownName(this.checker, symbol);
         if (own) return own === "Session" || own === "Workers" ? { node: n, said: `uses ${own}` } : null;
+        if (this.wholes.has(n)) return null; // A constant's, which the match has too
         if (symbol.flags & (ts.SymbolFlags.Enum | ts.SymbolFlags.EnumMember) || this.classes.classOf(symbol) || this.classes.entityOf(symbol)
             || this.classes.shared.name(this.checker, symbol)) return null;
         const file = declared.getSourceFile();
@@ -1276,7 +1280,6 @@ export class Helpers {
             if (ts.getCombinedNodeFlags(declared) & ts.NodeFlags.Const) {
                 if (this.classes.byAnimatorControllerNode.has(declared)) return null;
                 if (declared.initializer) {
-                    if (this.constant(declared.initializer)) return null;
                     const made = bare(declared.initializer);
                     if (ts.isArrowFunction(made) || ts.isFunctionExpression(made)) return this.functionUse(n, made);
                     if (this.checker.getTypeAtLocation(n).flags & ts.TypeFlags.NumberLike) return { node: n, said: `uses ${n.text}`, plain: true };
@@ -1301,7 +1304,7 @@ export class Helpers {
                 const from = declared?.getSourceFile();
                 if (declared && from && !(from === of.getSourceFile() && declared.pos >= of.pos && declared.end <= of.end) && !FRAMEWORK.test(from.fileName)
                     && !COUNTS.has(x.text) && !PLAIN.has(x.text)
-                    && !(ts.isVariableDeclaration(declared) && declared.initializer && this.constant(declared.initializer))) page = true;
+                    && !this.wholes.has(x)) page = true;
             }
             ts.forEachChild(x, visit);
         };
@@ -1334,10 +1337,6 @@ export class Helpers {
         return found;
     }
 
-    private constant(node: ts.Expression): boolean {
-        return isConstant(this.classes, node);
-    }
-
     /** "changes gold (Purse.ts:12)": where, for a use said at another's line. */
     private said(use: Use): string {
         return `${use.said} (${placeOf(use.node)})`;
@@ -1356,26 +1355,7 @@ export function inside(n: ts.Node, root: ts.Node): boolean {
 }
 
 export function isConstant(classes: Classes, node: ts.Expression): boolean {
-    node = bare(node);
-    if (ts.isAsExpression(node)) return isConstant(classes, node.expression);
-    if (classes.enumMember(node)) return true;
-    if (ts.isNumericLiteral(node) || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
-        || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-        return true;
-    }
-    if (ts.isPrefixUnaryExpression(node) && (node.operator === ts.SyntaxKind.MinusToken || node.operator === ts.SyntaxKind.TildeToken)) {
-        return isConstant(classes, node.operand);
-    }
-    if (ts.isBinaryExpression(node)) {
-        const op = node.operatorToken.kind;
-        if (op === ts.SyntaxKind.LessThanLessThanToken || op === ts.SyntaxKind.GreaterThanGreaterThanToken
-            || op === ts.SyntaxKind.BarToken || op === ts.SyntaxKind.AmpersandToken
-            || op === ts.SyntaxKind.CaretToken || op === ts.SyntaxKind.PlusToken
-            || op === ts.SyntaxKind.MinusToken || op === ts.SyntaxKind.AsteriskToken) {
-            return isConstant(classes, node.left) && isConstant(classes, node.right);
-        }
-    }
-    return false;
+    return classes.outside.value(node) !== undefined;
 }
 
 /** The lines that a variable made at `n` can be named in. */

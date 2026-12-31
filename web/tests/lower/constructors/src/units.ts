@@ -1,7 +1,7 @@
 // What makes an object of a simulated class: `new` and `spawn` run its constructor and the starts of its fields that are
 // worked out, before any event of it. compiler/tests/e2e/web_constructors_run_test.c runs it. What JavaScript has of it too,
 // the order above all, is compared with JavaScript itself: tests/same_answers/cases/typescript/constructors.txt
-import { defineEntity, Events, on, onChanged, Physics3D, Simulated, Vec3, View, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
+import { defineEntity, Events, Match, on, onChanged, Physics3D, Simulated, Vec3, View, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
 
 export class Unit extends Simulated {
     hp: i32 = 10;
@@ -59,7 +59,7 @@ export class Hull extends Simulated {
     }
 }
 export class Engine extends Simulated {
-    power: f32 = Math.max(2, 3);
+    power: f32 = Math.max(2, Match.time);
     kept: i32 = 2;
 }
 export class Bare extends Simulated { n: i32 = 5; }

@@ -15,7 +15,7 @@ export class Ferry extends Simulated {
     @simulate static voyage() {}
 
     @simulate @after(Ferry) sail() { // expect: PTS0004 includes: @after(() => Ferry.voyage)
-        this.remaining = TRANSIT_TICKS; // expect: PTS0003 includes: TRANSIT_TICKS is computed on the page. Use a numeric literal
+        this.remaining = TRANSIT_TICKS;
     }
 }
 
@@ -54,7 +54,7 @@ export class Crate extends Simulated {
         console.log("tick"); // expect: PTS0003
         this.hp = this.hp / 2; // expect: PTS0005
         pageCount += 1; // expect: PTS0003
-        this.speed = TAU; // expect: PTS0003 includes: Use a numeric literal for the shared constant. You can use Math.PI directly
+        this.speed = TAU;
         this.glow = 1; // expect: PTS0002
         const scene = new THREE.Scene(); // expect: PTS0002
         if (this.position === Vec3.zero) return; // expect: PTS0002

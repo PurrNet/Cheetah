@@ -15,6 +15,7 @@ import { NAV_PARTS, navNamed } from "./agents.js";
 import { isConstant } from "./helpers.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
+import { Outside } from "./outside.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
     articled, CARRIED, docOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameKept, sameType, schemaName, spoken,
@@ -253,11 +254,15 @@ export class Classes {
     /** What a reference whose type doesn't say is where it names nothing. */
     readonly nones: Nones;
 
+    /** The constants outside the classes. */
+    readonly outside: Outside;
+
     /** `files`: those with simulated code. `sources`: every file of the project's own, which may name a collider. */
     constructor(private readonly checker: ts.TypeChecker, private readonly files: readonly ts.SourceFile[], readonly shared: Shared,
                 private readonly sources: readonly ts.SourceFile[] = files, readonly defines = true, readonly options: ts.CompilerOptions = { strict: true }) {
         this.functions = new FunctionNames(this.all);
         this.nones = new Nones(checker, sources, options);
+        this.outside = new Outside(checker, sources, e => this.enumNumber(e), cls => this.byNode.has(cls));
         this.families = new Families(checker, symbol => this.gamesNode(symbol), () => this.byNode.keys(), sources);
         this.pageTypes = new PageTypes(checker, isGames, ({ symbol }) => !!symbol && (!!this.classOf(symbol) || !!this.entityOf(symbol) || !!shared.name(checker, symbol)
             || !!symbol.declarations?.some(d => FRAMEWORK_FILE.test(d.getSourceFile().fileName))));
@@ -787,18 +792,20 @@ export class Classes {
         if (!this.structNode(node.name && this.checker.getSymbolAtLocation(node.name))) return false;
         if (this.structs.has(node)) return true;
         let can = this.plainAsked.get(node);
-        if (can === undefined) {
-            // Read as it would be, and forgotten
-            const structs = new Set(this.structs.keys()), enums = new Set(this.enums), said = this.problems.length;
-            const { physics, physicsOrigin, usesAnimator } = this;
-            can = !this.plainOf(node, node).of.broken;
-            for (const made of [...this.structs.keys()]) if (!structs.has(made)) this.structs.delete(made);
-            for (const made of [...this.enums]) if (!enums.has(made)) this.enums.delete(made);
-            this.problems.length = said;
-            Object.assign(this, { physics, physicsOrigin, usesAnimator });
-            this.plainAsked.set(node, can);
-        }
+        if (can === undefined) this.plainAsked.set(node, can = this.tried(() => !this.plainOf(node, node).of.broken));
         return can;
+    }
+
+    /** What `ask` gives, with what it declared for the match and said forgotten, but where it `keeps`. */
+    tried<T>(ask: () => T, keeps: (got: T) => boolean = () => false): T {
+        const structs = new Set(this.structs.keys()), enums = new Set(this.enums), said = this.problems.length;
+        const { physics, physicsOrigin, usesAnimator } = this, got = ask();
+        if (keeps(got) && this.problems.length === said) return got;
+        for (const made of [...this.structs.keys()]) if (!structs.has(made)) this.structs.delete(made);
+        for (const made of [...this.enums]) if (!enums.has(made)) this.enums.delete(made);
+        this.problems.length = said;
+        Object.assign(this, { physics, physicsOrigin, usesAnimator });
+        return got;
     }
 
     /** Whether `node` is a place that keeps a value: a variable, a field, an element. */
@@ -873,6 +880,8 @@ export class Classes {
         const whole = ts.isBindingElement(made) ? made.parent.parent : made;
         if (!ts.isVariableDeclaration(whole)) return null;
         const loop = whole.parent.parent;
+        const from = ts.isForOfStatement(loop) ? loop.expression : whole.initializer, constant = from && this.outside.root(from);
+        if (constant && !this.outside.changed(constant)) return null; // (Nothing changes a constant, so a copy of one is as good)
         if (ts.isForOfStatement(loop)) {
             const copied = this.copiedList(loop.expression);
             return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };
@@ -2529,6 +2538,15 @@ export class Classes {
         }
         this.refuseType(node.getText(), at, this.checker.getTypeAtLocation(node));
         return null;
+    }
+
+    /** The type written at `node`, or `type` as an expression there has it. Null, with no word, where the match has none. */
+    typeQuietly(node: ts.Node, type?: ts.Type): PType | null {
+        const before = this.problems.length, asked = this.tried(() => {
+            const got = type ? this.typeOfType(this.checker.getBaseTypeOfLiteralType(type), node) : this.typeOfNode(node as ts.TypeNode, node);
+            return this.problems.length === before ? got : null;
+        }, got => !!got);
+        return asked;
     }
 
     /** A type TypeScript worked out (a field's initializer's). */
