@@ -1485,9 +1485,15 @@ export class Code {
             if (this.assigned(name)) throw this.refuse("PTS0002", name, `${name.text} can't be changed. Copy it to a new variable first.`);
             // (By the number it had as the loop began, which is worked out once: `this.rows[this.next()]!.items.forEach(...)`)
             if (this.keeps(iterated) && (callsIn(iterated) || this.ctx.helpers.naming.shifts(node.statement, iterated))) this.holdStill(iterated);
-            const list = this.iterated(this.expression(iterated), iterated, node, indent);
+            let list = this.iterated(this.expression(iterated), iterated, node, indent);
             if (list.type.k !== "list") throw this.refuse("PTS0002", iterated, "for ... of only works on a list, Map, Set or Runner.findAll()");
             const of = list.type.of;
+            // (`(on ? this.k : this.list()).forEach(...)` may go over the match's own there, which the loop can make longer: found once, under a name)
+            if (saysCopies && callsIn(iterated) && !this.keeps(iterated) && !/^\w+$/.test(list.code) && goesNoFurther(node) && this.ctx.helpers.doing(node.statement, addsTo, []).length) {
+                const over = `purrOver${++this.temps}`;
+                this.out.line(indent, `${purrType(list.type)} ${over} = ${list.code};`, node);
+                list = { ...list, code: over, strength: undefined };
+            }
             if (of.k === "struct") this.unchangedFrom(name, this.listsOf(iterated), node.statement);
             this.scoped(() => {
                 const purr = this.declare(name.text, of, name, list.rounded, true), upTo = this.noFurther(node, list.code, indent), turn = upTo?.replace("UpTo", "Turn");
@@ -1534,7 +1540,7 @@ export class Code {
     /** How many `list` has as the loop `node` begins, where its body may make a list longer and a `forEach` goes no further: null where nothing does. */
     private noFurther(node: ts.ForOfStatement, list: string, indent: number): string | null {
         const kept = this.placeName(node.expression);
-        if (callsIn(node.expression) && !this.keeps(node.expression)) return null; // (A list made for the loop: nothing else has it)
+        if (callsIn(node.expression) && !this.keeps(node.expression) && !(saysCopies && /^\w+$/.test(list))) return null; // (A list made for the loop: nothing else has it)
         if (!goesNoFurther(node) || !this.ctx.helpers.doing(node.statement, addsTo, kept ? [kept] : []).length) return null;
         const upTo = `purrUpTo${++this.temps}`;
         this.out.line(indent, `int ${upTo} = ${list}.count;`, node);
