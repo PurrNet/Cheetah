@@ -3,6 +3,7 @@
 
 static purr_world p, q;
 static Controls before[4]; // What all press in the tick before, as to own something
+static Controls also;      // ...and the first player beside `its`
 
 // Whether the predicted ticks stand after one where the second player pressed something, which the first player's machine
 // couldn't know. What `known` pressed, both know.
@@ -14,6 +15,7 @@ static bool stands_after(const uint32_t known, const Controls its, const Control
     memcpy(q.inputs, before, sizeof before);
     purr_world_tick(&q);
     memset(q.inputs, 0, sizeof before);
+    q.inputs[0] = also;
     q.inputs[known] = its;
     purr_world_copy(&p, &q);
     PURR_CHECK(purr_game_api.predict_far(&p, me, &near));
@@ -115,6 +117,11 @@ PURR_TEST(predict_edge_others_things)
     before[3] = (Controls){0}; // Who had nothing near
     PURR_CHECK(!stands_after(2, own(1, 3), push));
     PURR_CHECK(!stands_after(2, own(1, 3), (Controls){0}));
+    also = lay;
+    PURR_CHECK(stands_after(2, own(1, 2), push));
+    PURR_CHECK(!stands_after(2, own(1, 3), push));
+    PURR_CHECK(!stands_after(2, own(1, 3), (Controls){0}));
+    also = (Controls){0};
     memset(before, 0, sizeof before);
 }
 
