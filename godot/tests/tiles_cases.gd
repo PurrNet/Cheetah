@@ -147,6 +147,12 @@ func _with_none_to_hit() -> void:
 	# ...and asks where they are, in a game with no 2D body to say it's one
 	var asks := _script("extends SimulatedIdentity2D\n\n@onready var ground: TileMapLayer = $Ground\nvar at := Vector2.ZERO" + TICKS + "\tat = ground.to_global(ground.map_to_local(ground.local_to_map(ground.to_local(at))))\n")
 	_case("...where a place in it is", _lower(_root([_node(Node2D.new(), "Asks", asks, [_layer("Ground", set, {Vector2i(0, 0): 0})])], true), [asks]), ["Godot.OutOfLayer(", "Godot.IntoLayer("])
+	# ...and one with a script of its own stays for that one, where another's text happens to have its name
+	var grows := _script("extends SimulatedIdentity2D\n\nvar ticks := 0" + TICKS + "\tticks += 1\n")
+	var digs := _script(DIGS.replace("Ground", "Dirt") + "\t# (not the Ground)\n")
+	var ground := _layer("Ground", set, {Vector2i(0, 0): 0})
+	ground.set_script(load(grows.path))
+	_case("...one with a script of its own", _lower(_root([_node(Node2D.new(), "Digger", digs, [_layer("Dirt", set, {Vector2i(0, 0): 0})]), ground], true), [digs, grows]), ["Tiles.Cells.Map1", "Tiles.Cells.Map2"])
 
 
 # One that is off, or only its colliders are
@@ -329,6 +335,13 @@ func _made() -> void:
 	var room := _script("class_name CaseRoom\nextends SimulatedIdentity2D" + TICKS + "\t$Ground.erase_cell(Vector2i.ZERO)\n")
 	var maker := _maker("CaseRoom", _node(Node2D.new(), "CaseRoom", room, [_layer("Ground", set, {Vector2i(0, 0): 0})]))
 	_case("a layer of a scene that code makes", _lower(_root([maker[0]], true), [room, maker[1]]), ["Tiles.TileColliders { all = [", "Tiles.Tilemap { layout"])
+	var bare := _tiles_of([[]])
+	var chunk := _script("class_name CaseChunk\nextends SimulatedIdentity2D\n\nvar age := 0" + TICKS + "\tage += 1\n")
+	for asks: String in ["..", "Lost"]:
+		var part := _script("extends SimulatedIdentity2D" + TICKS + "\t$\"%s\".erase_cell(Vector2i.ZERO)\n" % asks)
+		maker = _maker("CaseChunk", _node(_layer("CaseChunk", bare, {Vector2i(0, 0): 0}), "CaseChunk", chunk, [_node(Node2D.new(), "Part", part, [])]))
+		_case("...one that is its root, by its path" if asks == ".." else "...which a path to none names", _lower(_root([maker[0]], true), [chunk, part, maker[1]]),
+			["Tiles.Tilemap { layout"] if asks == ".." else [], [] if asks == ".." else [" from Part. The scene has one at its root. Name one by its path from there."])
 
 
 # Cells whose tile was deleted from the TileSet
