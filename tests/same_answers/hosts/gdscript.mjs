@@ -12,6 +12,7 @@ import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./gdscript/effects.mjs";
+import * as given from "./gdscript/given.mjs";
 import made, { SCENES, UNIT } from "./gdscript/made.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -188,6 +189,7 @@ export default function gdscript(options) {
         host,
         match,
         also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }, made,
+            { made: given.given, source: given.source, smaller: () => [], refusable: 0.4 },
             { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.gdscript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }],
         effects,
     };

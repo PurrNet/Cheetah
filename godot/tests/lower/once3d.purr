@@ -84,8 +84,8 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     ball.power = list__64_34[list__64_34.count - 1];
     mut List<float3> at__65_30 = world.Get<Ball>(Godot.PopFront_Entity(ball.friends)).pushes;
     ball.power = Godot.PopBack_float3(at__65_30);
-    mut List<float3> at__66_36 = world.Get<Ball>(Godot.PopFront_Entity(ball.friends)).pushes;
-    ball.calls = Ball_grown(at__66_36);
+    mut List<float3> handed__66_36 = world.Get<Ball>(Godot.PopFront_Entity(ball.friends)).pushes;
+    ball.calls = Ball_grown(handed__66_36);
     mut Entity of__67_18 = Godot.PopFront_Entity(ball.friends);
     ball.power = (Godot.PositionOf(world, of__67_18) + Godot.GlobalBasisOf(world, of__67_18, Ball_next_push()));
     mut Entity of__68_19 = Godot.PopFront_Entity(ball.friends);

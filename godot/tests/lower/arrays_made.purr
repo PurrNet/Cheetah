@@ -89,7 +89,7 @@ int ArraysMade_filled(mut List<int> items)
 
 List<int> ArraysMade_given() given (ArraysMade arraysMade)
 {
-    return arraysMade.bytes.Copy();
+    return arraysMade.bytes;
 }
 
 bool ArraysMade_swapped() given (mut ArraysMade arraysMade)

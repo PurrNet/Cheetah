@@ -579,7 +579,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if not data.prepare(self, parsed.filter(func(c): return not c in stateless), stateless):
 		return false
 	if texts.values().any(func(text: String) -> bool: return "Packed" in text):
-		PurrLowerPacked.new().prepare(self, parsed)
+		PurrLowerPacked.new().prepare(self, parsed, texts.values())
 	var ordered := []
 	var system_scripts := []
 	var waiting := parsed.duplicate()

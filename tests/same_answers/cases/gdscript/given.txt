@@ -1,0 +1,136 @@
+### GivePlusPop
+var a: Array[int] = [1, 2]
+var c: Array[int] = [1, 2]
+func go() -> void:
+	var b := a
+	a += [b.pop_back()]
+	print("GivePlusPop ", a, " ", b)
+	var d := c
+	c += [c.pop_back()]
+	print("GivePlusPop ", c, " ", d)
+
+### GivePlusKept
+var a: Array[int] = [1, 2]
+var kept: Array[int] = []
+func keep() -> int:
+	kept = a
+	return 3
+func go() -> void:
+	a += [keep()]
+	kept.append(9)
+	print("GivePlusKept ", a, " ", kept)
+
+### GivePlusItself
+class Row:
+	var xs: Array[int] = [1, 2]
+	var n := 0
+var rows: Array[Row] = []
+func other() -> int:
+	rows[0].xs = [7]
+	return 3
+func go() -> void:
+	rows.append(Row.new())
+	rows[0].xs += [other(), rows[0].xs.size()]
+	print("GivePlusItself ", rows[0].xs)
+
+### GiveRows
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+var more: Array[PackedInt32Array] = []
+var most: Array[PackedInt32Array] = []
+func go() -> void:
+	rows += [a]
+	more.assign([a])
+	most.append_array([a, a])
+	a.clear()
+	print("GiveRows ", rows[0].size(), " ", more[0].size(), " ", most[1].size())
+	rows[0].append(5)
+	print("GiveRows ", rows[0].size(), " ", a.size())
+
+### GiveFloats
+var a: Array[float] = [1.5]
+var v: Array[Vector2] = [Vector2(1, 2)]
+var rows: Array[PackedFloat32Array] = []
+var ways: Array[PackedVector2Array] = []
+func go() -> void:
+	rows += [a]
+	ways.assign([v])
+	a.clear()
+	v.clear()
+	print("GiveFloats ", rows[0].size(), " ", ways[0].size())
+
+### GiveMaps
+var a: Array[int] = [1]
+var m: Dictionary[int, PackedInt32Array] = {}
+var n: Dictionary[int, PackedInt32Array] = {}
+var o: Dictionary[int, PackedInt32Array] = {}
+func go() -> void:
+	m.merge({0: a})
+	n.assign({0: a})
+	o = o.merged({0: a})
+	o.get_or_add(1, a)
+	a.clear()
+	print("GiveMaps ", m[0].size(), " ", n[0].size(), " ", o[0].size(), " ", o[1].size())
+
+### GiveInline
+var a: Array[int] = [1]
+func mine() -> Array[int]:
+	return [a][0]
+func go() -> void:
+	var v: PackedInt32Array = [a][0]
+	var w: PackedInt32Array = [a].front()
+	var x: PackedInt32Array = {0: a}[0]
+	var y: PackedInt32Array = [a].map(func(r): return r)[0]
+	var z: PackedInt32Array = [a].slice(0, 1)[0]
+	var u: PackedInt32Array = mine()
+	for each: PackedInt32Array in [v, w, x, y, z, u]:
+		each.clear()
+	print("GiveInline ", a.size(), " ", v.size(), " ", u.size())
+
+### GiveSame
+var a: Array[int] = [1]
+var p := PackedInt32Array([1])
+func take(q: PackedInt32Array) -> PackedInt32Array:
+	return q
+func go() -> void:
+	var v: Array[int] = [a][0]
+	v.append(2)
+	var w := take([p][0])
+	w.append(2)
+	w.append(3)
+	print("GiveSame ", a.size(), " ", p.size())
+
+### GiveChanged
+class Bag:
+	var tags: Array[int] = [1]
+	var n := 0
+var a: Array[int] = [1]
+var bag := Bag.new()
+func got() -> Bag:
+	bag.n += 1
+	return bag
+func add(to: Array[int]) -> void:
+	to.append(6)
+func go() -> void:
+	var by_lambda := func(to: Array[int]) -> void: to.append(7)
+	add([a][0])
+	by_lambda.call([a][0])
+	add(got().tags)
+	add({3: bag}[3].tags)
+	print("GiveChanged ", a, " ", bag.tags, " ", bag.n)
+
+### GiveEither: refused PGD0139
+var a: Array[int] = [1]
+var p := PackedInt32Array([1])
+func go() -> void:
+	var rows := [a, p]
+	var v: PackedInt32Array = rows[0]
+	v.clear()
+	print("GiveEither ", a.size())
+
+### GiveSet: refused PGD0022
+var a: Array[int] = [1]
+var m: Dictionary[int, PackedInt32Array] = {}
+func go() -> void:
+	m.set(0, a)
+	print("GiveSet ", m[0].size())

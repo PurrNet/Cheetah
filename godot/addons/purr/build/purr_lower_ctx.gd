@@ -6535,7 +6535,8 @@ func _called(e: Dictionary) -> Array:
 		return ["", ""]
 	if _without(e, o[1] + "." + name):
 		return ["", ""]
-	err(e, "PGD0022", "Cannot call `%s.%s` in simulation. Move local work to a view or `_process`." % [o[1], name])
+	if not (e.has("makes") and o[1] == "?"):   # (a copy PurrLowerPacked wrote, of what was said to need a type)
+		err(e, "PGD0022", "Cannot call `%s.%s` in simulation. Move local work to a view or `_process`." % [o[1], name])
 	return ["", ""]
 
 
@@ -7689,7 +7690,7 @@ func _handed_itself(a: Dictionary, p_ctx: String, given := []) -> Array:
 	while a.k == "paren":
 		a = a.e
 	a = _getter_called(a)
-	var place: bool = a.k in ["name", "attr", "index"]
+	var place: bool = a.k in ["name", "attr", "index"] and not _in_made(a)
 	var r := expr(a, true) if place or given.is_empty() and a.k == "data_some" else expr(a) if given.is_empty() else given
 	if r[0] == "" or a.k == "data_raw" and _kept.has(r[0]) or place and not r[0].contains("world.Get<") and (event == "" or not r[0].begins_with(event + ".")):
 		return r
@@ -7699,10 +7700,15 @@ func _handed_itself(a: Dictionary, p_ctx: String, given := []) -> Array:
 # An array or an object that a call or a choice gives, or that is in one, `get_bag().tags.append(3)`: Purr changes one that
 # has a name
 func _changeable(e: Dictionary, r: Array) -> Array:
+	return r if r[0] == "" or not _in_made(e) or _kept.has(r[0]) or r[0].begins_with("edited.") else _named_ahead(e, r[0], r[1], "given")
+
+
+# Whether `e` is, or is in, what a call, a choice or a literal gives: `[bag][0].tags`
+static func _in_made(e: Dictionary) -> bool:
 	var from := PurrLowerLists.written(e)
 	while from.k in ["attr", "index"]:
 		from = PurrLowerLists.written(from.obj)
-	return r if r[0] == "" or not from.k in ["call", "ternary", "array", "dictionary", "binary"] or _kept.has(r[0]) or r[0].begins_with("edited.") else _named_ahead(e, r[0], r[1], "given")
+	return from.k in ["call", "ternary", "array", "dictionary", "binary"]
 
 
 # What Godot has as one mesh and Purr, where a mesh is a value, would have as two: said, and true
@@ -7735,7 +7741,7 @@ func _join_ahead(e: Dictionary, to: String, type: String, r: Array, from: Dictio
 		var adds := []
 		for i in list.items.size():
 			var text := _kept_as([list.texts[i], list.types[i]], elem)
-			if list.items.size() > 1 and not _stays(list.items[i]):
+			if (anew or list.items.size() > 1) and not _stays(list.items[i]):   # (worked out before the array is another)
 				var one := _named_once("part__%d_%d" % [list.items[i].line, list.items[i].col])
 				_ahead.append({"text": "%s %s = %s;" % [lower.purr_of_ctx(elem), one, text], "line": e.line})
 				text = one
@@ -8806,6 +8812,13 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 			return ["%s.IndexOf(%s)" % [recv, elem_arg.call(0)], "int"]
 		"duplicate":
 			return [PurrLowerLists.copied(self, recv, arr_type, _once(e.args[0], texts[0], "bool", "deep") if args.size() == 1 else "false"), arr_type]
+		"get" when args.size() == 1:   # (as `tags[i]`)
+			if args[0][1] == "PlayerID":
+				err(e.args[0], "PGD0014", "A player isn't an array index. Use a `Dictionary[int, ...]` keyed by player instead of indexing an `Array` with one.")
+				return ["", ""]
+			if _has_call(recv_node) and not _above_zero(e.args[0], recv_node):   # (it's named again for its count)
+				recv = _once(e, recv, arr_type, "list")
+			return ["%s[%s]" % [recv, _at_index(e.args[0], args[0], recv + ".count", recv_node)], elem_ctx]
 		"front":
 			return ["%s[0]" % recv, elem_ctx]
 		"back":
@@ -8846,6 +8859,8 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 	var more := PurrLowerLists.method(self, e, recv, arr_type, name, texts, elem_arg)
 	if not more.is_empty():
 		return more
+	if name == "set" and args.size() == 2:
+		return _set_written(e)
 	err(e, "PGD0022", "Cannot call `%s.%s` in simulation. Move local work to a view or `_process`." % [arr_type, name])
 	return ["", ""]
 
@@ -8929,7 +8944,15 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 	var more := PurrLowerLists.map_method(self, e, recv, dict_type, name, args, texts, key_arg, val_arg)
 	if not more.is_empty():
 		return more
+	if name == "set" and args.size() == 2:
+		return _set_written(e)
 	err(e, "PGD0022", "Cannot call `%s.%s` in simulation. Move local work to a view or `_process`." % [dict_type, name])
+	return ["", ""]
+
+
+# `tags.set(0, 3)`
+func _set_written(e: Dictionary) -> Array:
+	err(e, "PGD0022", "Simulated code doesn't have `set`. Write `%s[...] = ...`." % _place_text(e.callee.obj))
 	return ["", ""]
 
 

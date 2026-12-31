@@ -168,6 +168,8 @@ Unicode, the same on every machine: every capital comes before every small lette
 |---|---|---|
 | `var items := []`, `var bag: Dictionary = {}` | the match holds a collection of one type | `var items: Array[int] = []`, `var bag: Dictionary[int, String] = {}` |
 | a method not in the table above | it isn't the match's | a `for` loop, or the call in a view or `_process` |
+| `tags.set(0, 3)`, `names.set(id, "Ada")` | it isn't the match's | `tags[0] = 3`, `names[id] = "Ada"` |
+| `var path: PackedInt32Array = rows[0]` after `var rows := [steps, packed]`, an `Array[int]` and a Packed array (`PGD0139`) | Godot copies the one and not the other | two names, or two arrays |
 | a function of several lines inside `items.filter(...)` and the like | the call becomes a loop around one value | a function of your script, by its name: `items.filter(is_heavy)`, or one a local keeps |
 | `step = func(n: int) -> int: return n * 3` of a local that keeps another (`PGD0127`), `var step: Callable` in the script (`PGD0005`) | the match's state holds values, not functions | a local for each function, or a field that says which, and an `if` or a `match` where you call it |
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |

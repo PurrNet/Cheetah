@@ -46,8 +46,9 @@ system NoScene__lists(mut NoScene noScene)
     noScene.scenes = [-1, noScene.big];
     noScene.scenes.Add(-1);
     Godot.Resize_scene(noScene.scenes, 5);
+    int part__47_13 = -1;
     noScene.scenes = noScene.scenes.Copy();
-    noScene.scenes.Add(-1);
+    noScene.scenes.Add(part__47_13);
     noScene.seen += Godot.CountOf_int(noScene.scenes, -1) + noScene.scenes.IndexOf(-1);
     if ([-1].Contains(noScene.held) || noScene.scenes.Contains(-1))
     {
