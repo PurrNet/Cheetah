@@ -397,9 +397,10 @@ typedef struct found {
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
-    uint32_t waited_most, waited_frames;         // Ticks one waited, and frames in a row it was drawn elsewhere
+    uint32_t waited_most;                        // Ticks one waited
     uint64_t waited_tenth, waited_half, waited_unit; // ...those off by more than a tenth of a unit, than half a one and than one
-    double waited_off, waited_own, waited_long;  // How far, how far something of the player's own was meanwhile, and for how many seconds
+    double waited_off, waited_own;               // How far one was drawn from where it is, and how far something of the player's own
+    double waited_long, waited_lit;              // For how many seconds, and how many of them confirmed ticks came in
     uint64_t handed;                             // Another's rows whose inputs the two guess otherwise, in a sharded world
     double waited_near;                          // How near the player's own one was that was off by more than a tenth
     uint64_t waited_seed;
@@ -799,7 +800,9 @@ typedef struct watched {
     seen now[2], before[2];
     purr_entity *odd; // Far or marked in either's predicted world of the frame before: an event heard now may be of that one
     uint32_t odds, odd_room;
-    struct { purr_entity entity; uint32_t frames; double from; } off[WAITING]; // What waited and was drawn elsewhere in the last frame
+    // What waited and was drawn elsewhere in the last frame: since when in this run of predicted ticks, and how long of that no
+    // confirmed tick came though one was due, which leaves all that is predicted as it is, in every mode
+    struct off { purr_entity entity; int32_t run; uint32_t sure; double from, stood, dark; } off[WAITING];
     uint32_t offs;
 } watched;
 
@@ -1765,10 +1768,8 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     }
     // How far off what waits is drawn, and the player's own meanwhile
     uint32_t offs = 0;
-    static uint32_t frames[WAITING];
-    static double from[WAITING];
     const box own = any_waits ? box_of(nk, vk.current, k.player) : (box){0};
-    static purr_entity off[WAITING];
+    static struct off off[WAITING];
     for (uint32_t i = 0; any_waits && i < dk->count; i++) {
         const purr_entity e = purr_packet_entity(dk->match.bytes, dk->match.size, i, NULL);
         const uint32_t j = place_in(da, e);
@@ -1781,11 +1782,17 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         if (!waits || by < 0.001) continue;
         all.waited_drawn++;
         if (by > all.waited_off) all.waited_off = by, all.waited_seed = now_seed;
-        off[offs] = e;
-        frames[offs] = 1;
-        from[offs] = now_time;
-        for (uint32_t n = 0; n < w->offs; n++) if (purr_entity_equal(w->off[n].entity, e)) frames[offs] += w->off[n].frames, from[offs] = w->off[n].from;
-        if (now_time - from[offs] > all.waited_long) all.waited_long = now_time - from[offs];
+        struct off *const o = &off[offs++];
+        *o = (struct off){e, run->number, k.verified_tick, now_time, now_time, 0.0};
+        for (uint32_t n = 0; n < w->offs; n++) if (purr_entity_equal(w->off[n].entity, e) && w->off[n].run == run->number) *o = w->off[n];
+        if (o->sure != k.verified_tick) {
+            o->dark += fmax(0.0, now_time - o->stood - (double)(k.verified_tick - o->sure) * tick_seconds);
+            o->sure = k.verified_tick;
+            o->stood = now_time;
+        }
+        const double dark = o->dark + fmax(0.0, now_time - o->stood - tick_seconds);
+        all.waited_long = fmax(all.waited_long, now_time - o->from);
+        all.waited_lit = fmax(all.waited_lit, now_time - o->from - dark);
         if (by > 0.1) {
             double apart = 0.0; // As predictionRange goes: along the axis it is farthest on
             for (int a2 = 0; a2 < 3; a2++) apart = fmax(apart, fmax(own.lo[a2] + RANGE - at[a2], at[a2] - own.hi[a2] + RANGE));
@@ -1793,14 +1800,8 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             all.waited_half += by > 0.5;
             all.waited_unit += by > 1.0;
         }
-        if (frames[offs] > all.waited_frames) all.waited_frames = frames[offs];
-        offs++;
     }
-    for (uint32_t n = 0; n < offs; n++) {
-        w->off[n].entity = off[n];
-        w->off[n].frames = frames[n];
-        w->off[n].from = from[n];
-    }
+    memcpy(w->off, off, offs * sizeof *off);
     w->offs = offs;
     uint8_t *how = kinds_of(dk, da, bk->there ? bk : NULL, ba->there ? ba : NULL, (const seen *const[2]){nk, na}, sure, vk.current, va.current, k.player, "drawn");
     for (uint32_t i = 0; i < dk->count; i++) if (how[i] == 3) how[i] = 1; // From the confirmed worlds, which are the same for both
@@ -2098,10 +2099,10 @@ int main(const int argc, char **argv)
            (unsigned long long)all.marked, (unsigned long long)all.marked_off);
     printf("  %.2f%% of the near rows compared\n", all.rows ? 100.0 * (double)all.rows / (double)(all.rows + all.marked) : 0.0);
     if (all.waited) {
-        printf("  %llu waited at the edge, in %llu ticks kept, %u ticks at most; %llu drawn elsewhere, %.3f at most (seed %llu), %u frames and %.2f s in a row,\n"
+        printf("  %llu waited at the edge, in %llu ticks kept, %u ticks at most; %llu drawn elsewhere, %.3f at most (seed %llu), for %.2f s, %.2f of them with ticks coming,\n"
                "  %llu by over 0.1, the nearest %.1f from the player, %llu by over 0.5, %llu by over 1; the player's own by %.3f\n",
                (unsigned long long)all.waited, (unsigned long long)all.waited_ticks, all.waited_most, (unsigned long long)all.waited_drawn, all.waited_off,
-               (unsigned long long)all.waited_seed, all.waited_frames, all.waited_long, (unsigned long long)all.waited_tenth, all.waited_near,
+               (unsigned long long)all.waited_seed, all.waited_long, all.waited_lit, (unsigned long long)all.waited_tenth, all.waited_near,
                (unsigned long long)all.waited_half, (unsigned long long)all.waited_unit, all.waited_own);
     }
     if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);

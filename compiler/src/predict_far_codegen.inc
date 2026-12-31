@@ -195,8 +195,9 @@ static bool edge_waits(const gen *g)
 // purr_row_waits(edge, e): whether what differs of `e` between the predicted world and the confirmed one may stay
 // until the predicted ticks run again for their age (FAR_STALE_SECONDS in session.c). It may in the outermost tenth of the
 // range, in both worlds, no farther from its place in one than a hundredth of the range in the other, and only values: whose
-// it is, its scene and which components it has count at once. So does all of the player's own. (Of a player not in
-// `near` nothing waits: purr_same_live asks that of each row, and so do the rows of Owner where a tick wrote one.)
+// it is, its scene and which components it has count at once. Nothing of the player's own is ever there: the range goes from
+// all of it. Nor does anything wait of a player not in `near`: purr_same_live asks that of each row, and so do the rows
+// of Owner where a tick wrote one.
 // That bounds the difference in this tick, not what is drawn: the predicted ticks after it go on from it, and where one of
 // the two turns or stops a tick before the other, they are up to twice as far apart as it goes in the ticks ahead. Only
 // running them again bounds that, as for all that is predicted: what others will do isn't known either.
@@ -235,9 +236,8 @@ static void gen_row_waits(gen *g)
     if (owner && owner->index >= 0 && comp_stored_count(g, owner->index)) {
         const char *name = type_cname(owner), *player = field_cname(&owner->fields.items[0]);
         sb_printf(o, "    %s was, is;\n    if (purr_load_%s_at(p, at, &was) && purr_load_%s_at(q, to, &is)) {\n"
-                     "        if (!purr_player_equal(was.%s, is.%s) || purr_player_equal(is.%s, edge->player)) return false;\n"
-                     "    }\n",
-                  name, name, name, player, player, player);
+                     "        if (!purr_player_equal(was.%s, is.%s)) return false;\n    }\n",
+                  name, name, name, player, player);
     }
     sb_put(o, "    edge->last = e;\n    return true;\n}\n\n");
 }
