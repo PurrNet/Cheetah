@@ -232,9 +232,39 @@ export class Weather extends Simulated {
 }
 ```
 
-Use `Math.PI` directly in simulated methods. To share a module-level constant with the page,
-write a literal such as `const TAU = 6.2831853;`. A module-level `const TAU = Math.PI * 2;`
-is computed on the page and reading it from the match gives `PTS0003`.
+### Constants outside the class
+
+Simulated code reads a constant from the top of a file, or one it imports, as TypeScript does:
+
+```ts
+import { Events, Match, on, simulate, Simulated, type i32 } from "@purrnet/cheetah";
+
+const TURN = Math.PI * 2;
+const RULES = { lives: 3, gem: { value: 5, sizes: [1, 1.5, 2] } };
+interface Wave { count: i32; name: string }
+const WAVES: Wave[] = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
+
+export class Waves extends Simulated {
+    wave: i32 = 0;
+    left: i32 = RULES.lives;
+    angle = 0;
+    banner = "";
+
+    @on(Events.Started) static start() { Waves.spawn(); }
+
+    @simulate next() {
+        this.angle = (this.angle + Match.deltaTime) % TURN;
+        this.banner = `${WAVES[this.wave]!.name}, ${RULES.gem.sizes[this.wave]}`;
+    }
+}
+```
+
+It can be a number, a text or a boolean worked out of other constants, a vector, an enum's member, or an
+object or a list of those. Give a list of objects a type, as `WAVES` has, so that the match can read it by a changing place.
+
+- What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
+  line changes: a value that changes belongs in a field or a static field.
+- A field can start at one, `current = WAVES[0]!`, as long as nothing changes it. To change it, copy it: `{ ...WAVES[0]! }`.
 
 Instance and static helpers called from simulated code can loop over `Enemy.findAll()`.
 Count in the loop if you need the total. Keep `await` outside the loop. A match-wide event
