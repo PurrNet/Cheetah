@@ -463,8 +463,19 @@ namespace PurrNet.Cheetah.CSharp
 
         Dictionary<IMethodSymbol, DataEvent> dataRuns = new Dictionary<IMethodSymbol, DataEvent>(SymbolEqualityComparer.Default), dataRunsNamed = new Dictionary<IMethodSymbol, DataEvent>(SymbolEqualityComparer.Default);
 
-        // What a method of the game's changes, with all it calls. Null where that can't be told: a delegate, a method
-        // another class may override, a wait, a list changed by a name of the method's own.
+        // Every body a call of a method can run: its own, and those of the game's classes that override it. Null where
+        // they aren't known: an interface's method, one whose class isn't the game's.
+        List<IMethodSymbol> BodiesOf(IMethodSymbol method)
+        {
+            if (!Overridable(method) || method.IsSealed || method.ContainingType.IsSealed)
+                return new List<IMethodSymbol> { method };
+            var filling = IsIdentity(method.ContainingType) ? OverridesOf(method).Prepend(method) : FamilyFilling(method);
+            var bodies = filling.Select(m => m.OriginalDefinition).Where(m => !m.IsAbstract).ToList();
+            return bodies.Count > 0 ? bodies : null;
+        }
+
+        // What a method of the game's changes, with all it calls. Null where that can't be told: a delegate, an
+        // interface's method, a wait, a list changed by a name of the method's own.
         DataEvent RunsOf(IMethodSymbol method)
         {
             if (method == null || method.MethodKind == MethodKind.DelegateInvoke)
@@ -473,8 +484,18 @@ namespace PurrNet.Cheetah.CSharp
             if (dataRuns.TryGetValue(method, out var known))
                 return known;
             var all = new DataEvent { Node = null };
-            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default) { method };
-            var left = new Queue<IMethodSymbol>(new[] { method });
+            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+            var left = new Queue<IMethodSymbol>();
+            bool run(IMethodSymbol called)
+            {
+                if (!(BodiesOf(called) is List<IMethodSymbol> bodies))
+                    return false;
+                foreach (var body in bodies.Where(seen.Add))
+                    left.Enqueue(body);
+                return true;
+            }
+            if (!run(method))
+                return dataRuns[method] = null;
             var saved = model;
             try
             {
@@ -482,7 +503,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var next = left.Dequeue();
                     var syntax = next.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax();
-                    if (syntax == null || next.IsAbstract || (next.IsVirtual || next.IsOverride) && !next.IsSealed && !next.ContainingType.IsSealed)
+                    if (syntax == null)
                         return dataRuns[method] = null;
                     model = ModelOf(syntax.SyntaxTree);
                     foreach (var e in DataEvents(syntax))
@@ -491,9 +512,8 @@ namespace PurrNet.Cheetah.CSharp
                         {
                             if (e.Calls == null || e.Calls.MethodKind == MethodKind.DelegateInvoke)
                                 return dataRuns[method] = null;
-                            var called = (e.Calls.ReducedFrom ?? e.Calls).OriginalDefinition;
-                            if (seen.Add(called))
-                                left.Enqueue(called);
+                            if (!run((e.Calls.ReducedFrom ?? e.Calls).OriginalDefinition))
+                                return dataRuns[method] = null;
                             continue;
                         }
                         if (e.Whole.Concat(e.Grown).Any(s => s is IParameterSymbol p && IsShared(p.Type) || s is ILocalSymbol l && IsShared(l.Type) && !(BoundTo(l) is ExpressionSyntax bound && IsMade(bound))))
@@ -559,6 +579,12 @@ namespace PurrNet.Cheetah.CSharp
                     if (!IsIdentity(next.ContainingType) && KeptFamily(next.ContainingType) is Family family && family.SlotOf.TryGetValue(next, out var slot))
                     {
                         foreach (var over in family.SlotOf.Where(o => Same(o.Value, slot)).Select(o => o.Key))
+                            left.Enqueue(over);
+                    }
+                    // ...and one of an identity's, the same
+                    else if (IsIdentity(next.ContainingType) && BodiesOf(next) is List<IMethodSymbol> bodies)
+                    {
+                        foreach (var over in bodies)
                             left.Enqueue(over);
                     }
                     else if (next.IsAbstract || (next.IsVirtual || next.IsOverride) && !next.IsSealed && !next.ContainingType.IsSealed)
