@@ -1686,14 +1686,14 @@ void UPurrMatch::Inspect(AActor& Actor)
 	}
 }
 
-bool UPurrMatch::CanChange() const
+FString UPurrMatch::WhyFixed() const
 {
-	return Match && StatusNow().in_match && IsServer() && GetTravel().State != FPurrTravel::EState::Replay;
+	return Match ? FString(UTF8_TO_TCHAR(Native().fixed(Match))) : FString(TEXT("no match runs."));
 }
 
 bool UPurrMatch::CanEdit(const UObject& Of, const FProperty& Property) const
 {
-	return !Match || !Mirror || Mirror->CanEdit(Of, Property, CanChange());
+	return !Match || !Mirror || Mirror->CanEdit(Of, Property, WhyFixed().IsEmpty());
 }
 
 #endif

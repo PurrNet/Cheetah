@@ -224,8 +224,11 @@ func met(path: String, n: Dictionary, by_field: bool) -> void:
 			its["moved"] = true
 
 
-## Whether an obstacle's node is in somebody's way in this match, or a link's leads somewhere, so that it's there though no code names it
+## Whether an obstacle's node is in somebody's way in this match, a link's leads somewhere, or a region's ground may go with a node
+## above it, so that it's there though no code names it
 func takes(n: Dictionary) -> bool:
+	if n.has("region"):
+		return asked and n.region.has("loses") and n.region.enabled and n.region.navigation_layers != 0
 	if n.has("link"):
 		return asked and PurrLowerObstacle.leads(n.link)
 	return n.has("obstacle") and PurrLowerObstacle.sized(n.obstacle) and (asked and n.obstacle.affect_navigation_mesh or walks and n.obstacle.avoidance_enabled)

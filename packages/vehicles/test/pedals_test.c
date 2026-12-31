@@ -21,7 +21,7 @@ void b3t_keep(bool on);
 
 static const float DT = 1.0f / 60.0f;
 
-#define PEDALS_HASH UINT64_C(0x254f330b11043504)
+#define PEDALS_HASH UINT64_C(0xc2131459c68e5901)
 
 static void start(purr_world *w)
 {

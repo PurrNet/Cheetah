@@ -1,5 +1,6 @@
 // Edits in a Consensus room of two Unity editors, each on a copy of the project of its own:
-// what either saves goes into the match on both, with what the other saved still in it, and neither's files change.
+// what either saves goes into the match on both, with what the other saved still in it, and neither's files change. So
+// does a value either changes in its Inspector.
 // Once in a room of PurrRunner's own and once in PurrTransport's. unity/tests/shared_rooms.mjs starts both editors, and
 // the relay on this machine, which compares the hash of every tick's world.
 #if UNITY_EDITOR
@@ -65,6 +66,17 @@ public class SharedRoomTests
         new[] { typeof(PurrRunner).Assembly.GetType("PurrNet.Cheetah.Unity.PurrLibrary", true).GetProperty("PlayFolder", Any).GetValue(null) });
     static bool Building => (bool)OfEditor("PurrBuild").GetProperty("Building", Any).GetValue(null);
     static void Accept() => OfEditor("PurrMatchEdits").GetMethod("Answer", Any).Invoke(null, new object[] { "yes" });
+
+    static string Fixed => (string)OfEditor("PurrInspected").GetMethod("Fixed", Any).Invoke(null, new object[] { World() != null ? World().gameObject : null });
+
+    // As Unity's Inspector changes a field
+    static void Inspect(string field, int value)
+    {
+        var shown = new SerializedObject(World());
+        shown.FindProperty(field).intValue = value;
+        Assert.IsTrue(shown.ApplyModifiedProperties());
+        Undo.FlushUndoRecordObjects();
+    }
 
     void Save(string text)
     {
@@ -199,6 +211,15 @@ public class SharedRoomTests
             Save(original.Replace("second = 1;", "second = 3;"));
         }
         yield return Until(() => World()?.second == 3, "the last save of the line both changed");
+
+        // A value each changes in its Inspector, one after the other
+        yield return Until(() => Fixed == null, "both to be known to be editors");
+        if (one) Inspect("ticks", 1000000);
+        yield return Until(() => World()?.ticks >= 1000000, "the number one's Inspector was given");
+        Signal(one ? "one-given" : "two-given");
+        yield return Until(() => Signalled(one ? "two-given" : "one-given") != null, "the other to have it");
+        if (!one) Inspect("ticks", 2000000);
+        yield return Until(() => World()?.ticks >= 2000000, "the number two's Inspector was given");
 
         var tick = runner.status.verifiedTick;
         yield return Until(() => runner.status.verifiedTick > tick + 120, "ticks after the edits to verify");

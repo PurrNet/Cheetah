@@ -18,10 +18,10 @@
 // PURR_TEST_BUILDS, as an editor's embed does, and hears from their C (consensus_rebuild_library.c) through the environment
 #ifndef CONSENSUS_REBUILD
 #include "game.h"
-#include "purr/embed_game.h"
 #include "purr/run.h"
 #endif
 #include "purr/embed.h"
+#include "purr/embed_game.h"
 #include "embed_told.h"
 #include "purr/platform.h"
 #include "consensus.h"
@@ -52,6 +52,7 @@ static bool makes;      // ...and whether this machine opens the one it asked fo
 static uint32_t given;  // The asking that has its room
 static float progress;  // As the last frame had the join's
 static bool went_back;  // ...which only ever goes on, or is 0 again outside a match
+static bool in_editor;  // `as:editor`: the program is an editor its game is made in, which changes the match (purr_embed_match_field)
 static uint32_t voice;  // `talks`: the type of packet it says and hears, from that step on
 static uint32_t said;
 static int heard_said;
@@ -100,6 +101,54 @@ static void hear_library(void)
     if (Bumping()) say("PURR_TEST_BUMP", "1");
 }
 #endif
+
+#ifdef CONSENSUS_REBUILD
+// Where Tally has `field`, as this build of the game lays it out
+static bool tally_at(const char *field, uint32_t *type, uint32_t *offset, uint32_t *size)
+{
+    char name[64];
+    snprintf(name, sizeof name, "PURR_TEST_AT_%s", field);
+    const char *at = getenv(name);
+    return at && sscanf(at, "%u %u %u", type, offset, size) == 3;
+}
+#else
+static bool tally_at(const char *field, uint32_t *type, uint32_t *offset, uint32_t *size)
+{
+    for (*type = 0; *type < purr_game_layout.type_count; ++*type) {
+        const purr_layout_type *t = &purr_game_layout.types[*type];
+        for (uint32_t i = 0; !strcmp(t->name, "Tally") && i < t->field_count; i++) {
+            if (strcmp(t->fields[i].name, field)) continue;
+            *offset = t->fields[i].offset;
+            *size = t->fields[i].size;
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
+static uint32_t word(const uint8_t *p, const uint32_t at)
+{
+    uint32_t v;
+    memcpy(&v, p + at, sizeof v);
+    return v;
+}
+
+// What a debugger beside the match shows of a field of Tally: its last number, as `marks` has many. -1 with none there
+static int inspected(const char *field)
+{
+    uint32_t type, offset, bytes, size = 0;
+    const uint8_t *p = purr_embed_inspect(embed, &size);
+    if (!p || !tally_at(field, &type, &offset, &bytes)) return -1;
+    uint32_t at = PURR_PACKET_HEADER + word(p, 36) * PURR_PACKET_ENTITY;
+    for (uint32_t s = word(p, 40); s; s--) {
+        at = (at + 7u) & ~7u;
+        if (word(p, at) == PURR_PACKET_SINGLETON && word(p, at + 4u) == type)
+            return (int)word(p, at + PURR_PACKET_SECTION + offset + bytes - 4u);
+        at += PURR_PACKET_SECTION + word(p, at + 16u);
+    }
+    return -1;
+}
 
 #ifdef CONSENSUS_REBUILD
 // What an editor beside a game does with a room's edits (purr/share.h), of builds that are all there: PURR_TEST_TOOL is its
@@ -321,6 +370,33 @@ static bool over(const char *name, const char *value, const bool began, const pu
     if (strcmp(name, "reloaded") == 0) return reloaded;
     if (strcmp(name, "bump") == 0) return (to_bump = 1) != 0;
     if (strcmp(name, "bumps") == 0) return bumps == atoi(value);
+    if (strcmp(name, "tally") == 0) { // `<field>=<value>`: changed as an Inspector does, and shown there at once
+        static int values[300];
+        char field[32] = "";
+        int to = 0;
+        uint32_t type, offset, size;
+        if (sscanf(value, "%31[a-z]=%d", field, &to) != 2 || !tally_at(field, &type, &offset, &size) || size > sizeof values) {
+            printf("FAIL: Tally has no field for %s\n", value);
+            exit(2);
+        }
+        for (uint32_t i = 0; i < size / 4u; i++) values[i] = to;
+        const bool goes = purr_embed_match_field(embed, type, offset, 0, 0, values, size);
+        printf("changed %d, shows %s: %s\n", goes, inspected(field) == to ? "it" : "another", goes ? "" : purr_embed_refused(embed));
+        return true;
+    }
+    if (strcmp(name, "shows") == 0) { // What tally: changed, here or on another machine
+        char field[32] = "";
+        int to = 0;
+        return sscanf(value, "%31[a-z]=%d", field, &to) == 2 && inspected(field) == to;
+    }
+    if (strcmp(name, "editable") == 0) return !purr_embed_match_fixed(embed)[0];
+    if (strcmp(name, "fixed") == 0) {
+        const char *why = purr_embed_match_fixed(embed);
+        if (why[0]) printf("fixed: %s\n", why);
+        return why[0] != 0;
+    }
+    if (strcmp(name, "pause") == 0) return purr_embed_pause(embed, true);
+    if (strcmp(name, "resume") == 0) return purr_embed_pause(embed, false);
     if (strcmp(name, "wait") == 0) return waited * 1000.0 >= atof(value);
     if (strcmp(name, "frames") == 0) return (frame_takes = atof(value)) >= 0.0; // Every frame takes so many ms, as while a level loads
     if (strcmp(name, "until") == 0) { // The file is there: whoever runs the test says when
@@ -512,15 +588,28 @@ int main(int argc, char **argv)
 #if defined(__wasm__)
     purr_platform_open_headless(&(purr_headless_desc){.width = 64, .height = 64});
 #endif
+    bool development = false; // A developer's build of the game, as `purr build --dev` makes it: this one is a release's
+    if (step_count && strncmp(steps[0], "as:", 3) == 0) {
+        in_editor = !strcmp(steps[0] + 3, "editor");
+        development = !strcmp(steps++[0] + 3, "development");
+        step_count--;
+    }
     if (step_count && strncmp(steps[0], "starts:", 7) == 0) {
         starts_in = steps++[0] + 7;
         step_count--;
     }
 #ifdef CONSENSUS_REBUILD
-    embed = purr_embed_create(&(purr_embed_desc){.library_dir = getenv("PURR_TEST_BUILDS"), .argc = own, .argv = argv});
+    (void)development;
+    embed = purr_embed_create(&(purr_embed_desc){.library_dir = getenv("PURR_TEST_BUILDS"), .argc = own, .argv = argv, .editor = in_editor});
     if (embed && getenv("PURR_TEST_TOOL")) purr_embed_consensus_registers(embed, true);
 #else
-    embed = purr_embed_create(&(purr_embed_desc){.game = &purr_host_game_api, .argc = own, .argv = argv, .start_held = starts_in != NULL});
+    static purr_embed_game built;
+    built = *purr_host_game_api.embed;
+    built.development = development;
+    static purr_host_game game;
+    game = purr_host_game_api;
+    game.embed = &built;
+    embed = purr_embed_create(&(purr_embed_desc){.game = &game, .argc = own, .argv = argv, .start_held = starts_in != NULL, .editor = in_editor});
 #endif
     if (!embed) {
         printf("FAIL: the embed didn't start\n");

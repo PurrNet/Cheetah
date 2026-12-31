@@ -1984,6 +1984,10 @@ static const purr_io *purr_run_store;
 // out as each tick ends instead, its answers go to the next tick, every run
 static purr_io purr_run_store_here;
 
+// How its sessions take what developers change of a match in a Consensus room: the program the game is in says
+// (purr/embed.h). A window of Purr's own takes none
+static purr_room_edits purr_run_room_edits;
+
 // A session for purr_run_game, in no match yet. Its matches tick at the game's
 // rate unless the host said otherwise.
 static inline purr_session *purr_run_new_session(void)
@@ -2012,6 +2016,7 @@ static inline purr_session *purr_run_new_session(void)
         // seed 0 without one, so it repeats.
         .entropy = purr_run_headless || purr_run_seeded ? NULL : purr_platform_entropy,
         .seed = purr_run_seed,
+        .edits = purr_run_room_edits,
         .identity = purr_run_identity,
         .around = purr_run_around,
     });

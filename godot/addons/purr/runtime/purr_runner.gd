@@ -333,6 +333,9 @@ func _open_match() -> void:
 	# ...and its Time Travel tab pauses, shows and records it (purr_travel.gd)
 	if EngineDebugger.is_active() and not EngineDebugger.has_capture(PurrTravel.NAME):
 		PurrTravel.new().follow(self)
+	# ...and a value changed in its Inspector goes into the match (purr_inspected.gd)
+	if EngineDebugger.is_active() and not EngineDebugger.has_capture(PurrInspected.NAME):
+		PurrInspected.new().follow(self)
 	# ...and it registers the build a Consensus room waits for (purr_consensus.gd)
 	if OS.has_feature("editor") and EngineDebugger.is_active() and not EngineDebugger.has_capture(PurrConsensus.NAME):
 		PurrConsensus.new().follow(self)
@@ -3804,6 +3807,70 @@ func _entity_of_node(node: Node) -> Dictionary:
 		return node.entity
 	var key: Variant = _by_entity.find_key(node)   # C#'s
 	return {} if key == null else {"birth": key.get_slice(":", 0).to_int(), "lineage": key.get_slice(":", 1).to_int()}
+
+
+# The slot of a node in the match, or of the one a SimulatedComponent is under: -1 for none
+func _slot_with(node: Node) -> int:
+	var s: int = _slot_of.get(node.get_instance_id(), -1)
+	var up := node.get_parent()
+	while s < 0 and up != null:
+		s = _slot_of.get(up.get_instance_id(), -1)
+		if s >= 0 and (_slot_comp_nodes[s] == null or not node in _slot_comp_nodes[s]):
+			return -1
+		up = up.get_parent()
+	return s
+
+
+# A node's variables that the running game has, for the editor's Inspector (purr_inspected.gd): by name, [the class whose it
+# is, the place of the type that holds it in the schema, whether it's the match's]. A C# [Local] field is this machine's
+func _game_fields(node: Node) -> Dictionary:
+	var out := {}
+	var s := _slot_with(node) if schema != null else -1
+	for cls: String in _chain_of(node, "") if s >= 0 else []:
+		var on = _slot_components[s].get(StringName(cls), _slot_node[s]) if _slot_components[s] != null else _slot_node[s]
+		if not is_same(on, node):
+			continue
+		var place := schema.type_named(cls)
+		for at: int in [place, int(schema.type_at(place).get("local", -1))]:
+			for field: Dictionary in schema.type_at(at).get("fields", []):
+				var name := StringName(field.name)
+				if name in node and not _lacks(cls, name) and not out.has(name):
+					out[name] = [cls, at, at == place]
+	return out
+
+
+# Has the game take what a variable of a node was given: "", or why it doesn't
+func _change_field(node: Node, field: StringName, v: Variant) -> String:
+	var its: Array = _game_fields(node)[field]
+	var ids := _slot_key[_slot_with(node)].split(":")
+	var type: String = _data.held_by(node.get_script()).get(field, "")
+	return simulation._change_field(int(ids[0]), int(ids[1]), its[1], String(field), [_data._with_nobody(type, _to_match(v))])
+
+
+# A value of Godot's as the match has it: a node as its entity
+func _to_match(v: Variant) -> Variant:
+	if v is Array:
+		return Array(v).map(_to_match)
+	if v is Dictionary:
+		var out := {}
+		for k in v:
+			out[_to_match(k)] = _to_match(v[k])
+		return out
+	if v is Node:
+		return _entity_of_node(v if _slot_of.has(v.get_instance_id()) else v.get_parent())
+	return PurrData.values_of(v)
+
+
+# Gives a variable of a node what the match has of it
+func _show_again(node: Node, field: StringName) -> void:
+	var its: Array = _game_fields(node).get(field, []) if node != null else []
+	if its.is_empty():
+		return
+	var s := _slot_with(node)
+	var ids := _slot_key[s].split(":")
+	var now: Array = simulation._shown_field(int(ids[0]), int(ids[1]), schema.type_named(its[0]), String(field))
+	if not now.is_empty():
+		_write_changes([s, StringName(its[0]), field, now[0]])
 
 
 func _node_of(e) -> Node:

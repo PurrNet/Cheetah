@@ -46,8 +46,8 @@ void b3t_measure_blocks(uint64_t *changed, uint64_t *in_all, uint64_t *took);
 
 // The match after 300 ticks, on every platform and in every configuration:
 // Box3D's own math, SIMD or not, and its resident stamp and digest.
-#define SETTLED_HASH UINT64_C(0x6b1934e2f829569f)
-#define IMAGES_HASH UINT64_C(0x1b9e421683b32925)
+#define SETTLED_HASH UINT64_C(0x3bd228ee7327c25a)
+#define IMAGES_HASH UINT64_C(0xa390fb1b0c6fbabe)
 // Box3D's own digest at each of the 300 ticks, apart from everything else the
 // match holds. A change to what the match keeps
 // beside it (a field of Physics, a component of the package's) moves the two

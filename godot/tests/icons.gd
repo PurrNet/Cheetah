@@ -3,7 +3,7 @@
 extends SceneTree
 
 const ICONS := "res://addons/purr/icons/"
-const OWN := ["PurrConsensus", "PurrTravel"]   # the runner's own, which nobody adds
+const OWN := ["PurrConsensus", "PurrInspected", "PurrTravel"]   # the runner's own, which nobody adds
 
 
 func _init() -> void:

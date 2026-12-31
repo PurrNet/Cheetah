@@ -318,6 +318,7 @@ singleton Physics
     [Native] long stamp; // Which state `image` is, by all that was ever done to the world: what C's world is told apart by
     [Native] int size; // The image's bytes
     [Native] bool moved; // The last tick stepped the world: nothing awake and nothing done to it, and it doesn't
+    [Native] float units; // How many of the game's units a meter was in that step (UseLengthUnits)
     [Native] int dropped; // Bodies whose entities were destroyed before this tick's step: their parts go too
     [Native] List<byte> image; // Box2D's whole state after the last step
     [Native] List<long> gone; // Bodies whose entities were destroyed, until the next step
@@ -408,7 +409,7 @@ singleton Physics
     bool Ask()
     {
         if (size == 0) return false;
-        if (!SeekWorld(stamp)) RecallWorld(image, size, stamp);
+        if (!SeekWorld(stamp, units)) RecallWorld(image, size, stamp);
         if (gone.count > 0 || shed.count > 0)
         {
             HideGone(gone, gone.count, shed, shed.count);
@@ -1522,10 +1523,14 @@ extern void RemoveShapes(List<long> shapes, int count);
 // How long a meter is in the game's units (Box2D's b2SetLengthUnitsPerMeter): Box2D's tolerances, its speeds at
 // rest and its greatest speed are a meter's, so a game in pixels says how many make one. It holds for every world
 // of the program, and a game that uses it calls it before each step ([Before(PhysicsStages.Step)]), with the same
-// value: 1 (meters) where it never does. The world's own speeds (Physics.contactSpeed, bounceSpeed, hitSpeed,
-// Body.sleepSpeed) are the game's units, and the game sets them.
+// value: 1 (meters) where it never does. The match keeps what its last step had (Physics.units), which holds for
+// what a program that has just joined asks of the world before its own first step. The world's own speeds
+// (Physics.contactSpeed, bounceSpeed, hitSpeed, Body.sleepSpeed) are the game's units, and the game sets them.
 [NativeName("b2t_length_units")]
 extern void UseLengthUnits(float units);
+
+[NativeName("b2t_length_units_now")]
+extern float LengthUnits();
 
 
 
@@ -1555,7 +1560,7 @@ extern int CountHits();
 extern Blow ReadHit(int index);
 
 [NativeName("b2t_seek")]
-extern bool SeekWorld(long stamp);
+extern bool SeekWorld(long stamp, float units);
 
 [NativeName("b2t_recall")]
 extern void RecallWorld(List<byte> image, int size, long stamp);
@@ -1771,6 +1776,15 @@ system Begin(Time time, mut Physics physics, World world)
         if (!any) physics.fixtures.Remove(entity);
         else if (changed) physics.fixtures[entity] = held;
     }
+#if PIECES
+    // What's kept of a Pieces that had no shape, which nothing above looks for
+    if (physics.topologyChanged && physics.piecesKept.count > 0) foreach (var entry in physics.piecesKept)
+    {
+        if (Shards.Owns(entry.key) && world.Has<Pieces>(entry.key)) continue;
+        physics.piecesKept.Remove(entry.key);
+        physics.piecesMade.Remove(entry.key);
+    }
+#endif
     // An entity that went to another shard takes its sensors with it
     if (physics.topologyChanged && physics.sensors.count > 0) foreach (var entry in physics.sensors)
     {
@@ -2436,6 +2450,7 @@ system Simulate(Time time, mut Physics physics)
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
+    physics.units = LengthUnits();
     physics.size = WriteImage(out physics.image);
 }
 

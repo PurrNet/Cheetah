@@ -29,7 +29,7 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The ticks mover_snapshot_replay hashes, from the 4th
-#define MOVER_HASH UINT64_C(0xe6ea9f8f4cac900d)
+#define MOVER_HASH UINT64_C(0xaef20ce6ffd0c9ab)
 
 enum { SIDES = 1, ABOVE = 2, BELOW = 4 };
 enum { OPEN, WALL, GENTLE, STEEP, LOW_STEP, HIGH_STEP, LEDGE, PUSHED, BOXED, BROKEN, NO_RADIUS, SHORT, SIMPLE, OFF, THROUGH, STANDS, AIRBORNE, HOPS, WALKERS };

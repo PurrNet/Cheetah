@@ -187,6 +187,7 @@ func _enter_tree() -> void:
 	_edits = preload("res://addons/purr/build/purr_edits.gd").new(_debugger, _dock.show_note)
 	_debugger.edits = _edits
 	add_debugger_plugin(_debugger)   # the debugger's Cheetah tab: where the match's time goes
+	add_inspector_plugin(_debugger.values)
 	var libraries := PurrBuild.new()
 	if not libraries.import_libraries():
 		_present_result(libraries, false, false)
@@ -330,7 +331,9 @@ func _exit_tree() -> void:
 	_edits.stop()
 	if _debugger:
 		remove_debugger_plugin(_debugger)
+		remove_inspector_plugin(_debugger.values)
 		_debugger.edits = null
+		_debugger.values.debugger = null
 		_debugger = null
 	remove_tool_menu_item("Cheetah: Build")
 	remove_tool_menu_item("Cheetah: Check")

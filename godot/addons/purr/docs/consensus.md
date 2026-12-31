@@ -146,3 +146,14 @@ you leave the room, and the console says so.
 
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.
+
+## Change a value while you play
+
+Select a simulated node in the Scene dock's **Remote** tree while the game runs, and change a field of its script in the
+Inspector. It changes for everyone in the room: each machine makes the change after the same tick, a moment later.
+
+It works while everyone in the room plays in the editor. Once somebody joins with an exported game, the match's fields are
+read only until they leave, and the Inspector says why. They're also read only while you pause the match on your machine.
+
+An exported release game can't join a room where values were changed, and says why. purrnet.dev can't
+[check](check-match.md) such a match.

@@ -1167,8 +1167,8 @@ var fields_held := Callable()
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
-# (PGD0106). A RayCast or a region that no such field is set to, but whose name a simulated script has, is there with "": the
-# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle and every link
+# (PGD0106). A RayCast that no such field is set to, but whose name a simulated script has, is there with "": the lowering,
+# which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every region, obstacle and link
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
 	var scripts := []
@@ -1196,7 +1196,7 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 				pointed[ray] = ""
 	for kind: String in PurrLowerObstacle.TYPES:
 		for ground: Node in root.find_children("*", kind, true, false):
-			if not pointed.has(ground) and (kind != PurrLowerObstacle.REGION or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
+			if not pointed.has(ground):
 				pointed[ground] = ""
 	for layer: Node in root.find_children("*", PurrLowerTiles.LAYER, true, false):
 		if not pointed.has(layer) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, layer)):

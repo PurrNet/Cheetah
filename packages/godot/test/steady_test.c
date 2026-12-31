@@ -8,11 +8,36 @@
 #include "steady.h"
 #include "purr_test.h"
 
+// The packages' bridge.c
+void b2t_forget(void);
+void b3t_forget(void);
+
 static purr_world w;
 
 static const char *const shapes[3] = {"box", "ball", "capsule"};
 static const char *const modes[8] = {"slides along a wall", "speeds up along a wall", "goes into a corner", "goes into a bend", "goes into another",
     "goes into a steep slope", "floats along a wall", "collides along a wall"};
+
+// A program that joins a match has its state and nothing of what C keeps: a move it makes before its first step goes by the
+// match's own length of a meter (100 pixels here), as the server's does
+PURR_TEST(godot_characters_move_the_same_in_a_program_that_just_joined)
+{
+    enum { TICKS = 40 };
+    static uint64_t hashes[TICKS];
+    int wrong = 0;
+    for (int joins = 0; joins < 2; joins++) {
+        purr_world_init(&w, 1.0f / 60.0f);
+        for (int i = 0; i < TICKS; i++) {
+            if (joins) b2t_forget(), b3t_forget();
+            purr_world_tick(&w);
+            const uint64_t hash = purr_world_hash(&w);
+            if (joins && hash != hashes[i] && !wrong++) printf("    tick %d goes another way in a program that starts there\n", i);
+            hashes[i] = hash;
+        }
+        purr_world_free(&w);
+    }
+    PURR_CHECK(wrong == 0);
+}
 
 PURR_TEST(godot_characters_that_press_against_something_stand_still)
 {

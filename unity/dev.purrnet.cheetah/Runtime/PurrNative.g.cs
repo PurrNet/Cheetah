@@ -248,6 +248,9 @@ namespace PurrNet.Cheetah.Unity
         // use Project > Tools > Cheetah: Build"), said after "there's no build of the game in <library_dir> yet; "; NULL
         // for purr's own command (purr unity)
         public IntPtr buildHint;
+        // The other program is the editor its game is made in, and this is its Play mode: the match in a Consensus room is
+        // changed from here too (purr_embed_match_field). Never for a build of the game
+        public byte editor;
     }
 
     // purr_embed_touch, byte for byte
