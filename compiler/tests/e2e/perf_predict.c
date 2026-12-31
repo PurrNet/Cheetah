@@ -194,10 +194,9 @@ static cost play(const int32_t units, const float apart, const int frames, const
         const purr_view_worlds v = purr_client_view(clients[0]);
         purr_local_frame_time(&machines[0].local, 1.0f / 60.0f);
         purr_frame(v.current, v.previous, v.alpha, v.verified, v.verified_previous, v.verified_alpha, &machines[0].local, &machines[0].views);
+        purr_client_mark_presented(clients[0]);
 #ifdef BENCH_SHARDS
         purr_shard_client_mark_presented(machines[0].shards);
-#else
-        purr_client_mark_presented(clients[0]);
 #endif
         if (f < 0) continue;
         times[f] = updated - began;
