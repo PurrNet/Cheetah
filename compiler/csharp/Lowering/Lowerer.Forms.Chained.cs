@@ -14,6 +14,10 @@ namespace PurrNet.Cheetah.CSharp
         readonly Dictionary<ExpressionSyntax, ExpressionSyntax> chainRead = new Dictionary<ExpressionSyntax, ExpressionSyntax>();
         // A chain's value kept in a local first, for the places that don't read back what they are given
         readonly Dictionary<ExpressionSyntax, string> chainKept = new Dictionary<ExpressionSyntax, string>();
+        // The local with what the place of a `+=` held before the line ran what changes it
+        readonly Dictionary<ExpressionSyntax, string> chainWas = new Dictionary<ExpressionSyntax, string>();
+        // ...which is only read as that is kept
+        ExpressionSyntax chainReads;
 
         // How many errors there are: a hint, which there may be of the same line, is none
         int Refusals => diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id));
@@ -54,17 +58,83 @@ namespace PurrNet.Cheetah.CSharp
             }
             var indexes = ChainIndexes(outer, depth); // (the places')
             // C# reads what `+=` adds to before it works out the value, which may change it
-            string was = adds && !calm && ReadsBack(outer.Left) ? FormLocal(outer.Left, (LastName(outer.Left) ?? "value") + "Was") : null;
+            bool back = ReadsBack(outer.Left);
+            string was = adds && !calm && (back || ChangedBy(outer.Right, outer.Left)) ? FormLocal(outer.Left, (LastName(outer.Left) ?? "value") + "Was") : null;
             if (was != null)
+            {
+                chainReads = outer.Left;
                 LineOf(depth, outer.Left, () => "var " + was + " = " + Expression(outer.Left) + ";");
+                chainReads = null;
+            }
             var kept = ChainWritten(inner, depth);
-            if (was != null)
+            if (was != null && back)
                 Line(depth, Expression(outer.Left) + " = " + was + ";");
+            else if (was != null)
+                chainWas[outer] = was; // (another entity's is written in its Edit)
             ExpressionStatement(e, depth);
+            // (a property of the game's or the engine's, which its own code sets)
+            if (chainWas.Remove(outer))
+                RefuseAt(outer.Left, "PCS0133", $"`{outer.Right}` may change `{outer.Left}`, which this line adds to. Assign them one at a time.");
             ChainDone(inner, kept);
             foreach (var index in indexes)
                 chainKept.Remove(index);
             return true;
+        }
+
+        // A property the game wrote the `set` of
+        bool IsSetByCode(ExpressionSyntax place) =>
+            model.GetSymbolInfo(Strip(place)).Symbol is IPropertySymbol { DeclaringSyntaxReferences: { Length: > 0 } } property && !IsAutoProperty(property);
+
+        // Whether what `value` runs may change `place`, on this object or another. The game's own methods are looked into
+        bool ChangedBy(ExpressionSyntax value, ExpressionSyntax place) =>
+            IsSetByCode(place) ? !DoesNothing(value)
+                : FieldAt(place) is ISymbol field && MayWrite(value, field, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+
+        // The field, whoever's it is, that a place is in: `hp` of `Pick().hp`, `at` of `mate.at.x`, `marks` of `marks[0]`
+        ISymbol FieldAt(ExpressionSyntax place)
+        {
+            for (var e = Strip(place); ;)
+            {
+                if (e is ElementAccessExpressionSyntax el)
+                    e = Strip(el.Expression);
+                else if (e is MemberAccessExpressionSyntax m && model.GetTypeInfo(m.Expression).Type is { IsValueType: true })
+                    e = Strip(m.Expression);
+                else
+                    return model.GetSymbolInfo(e).Symbol;
+            }
+        }
+
+        bool MayWrite(SyntaxNode code, ISymbol field, HashSet<ISymbol> seen)
+        {
+            if (Writes(code.DescendantNodesAndSelf().ToList()).Any(written => Same(FieldAt(written), field)))
+                return true;
+            foreach (var node in code.DescendantNodesAndSelf())
+            {
+                var symbol = node is InvocationExpressionSyntax || node is BaseObjectCreationExpressionSyntax || node is IdentifierNameSyntax ? model.GetSymbolInfo(node).Symbol : null;
+                if (node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call && !OnlyAsks(call) && Same(FieldAt(on.Expression), field))
+                    return true; // (`marks.Clear()`)
+                if (symbol is IPropertySymbol property ? IsAutoProperty(property) : !(symbol is IMethodSymbol) || node is IdentifierNameSyntax)
+                    continue;
+                symbol = ((symbol as IMethodSymbol)?.ReducedFrom ?? symbol).OriginalDefinition;
+                if (symbol is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke })
+                    return true;
+                if (symbol.DeclaringSyntaxReferences.Length == 0 || !seen.Add(symbol))
+                    continue;
+                if (symbol.IsAbstract || symbol.IsVirtual || symbol.IsOverride)
+                    return true;
+                var was = model;
+                bool writes = false;
+                foreach (var declared in symbol.DeclaringSyntaxReferences)
+                {
+                    var body = declared.GetSyntax();
+                    model = ModelOf(body);
+                    writes |= MayWrite(body, field, seen);
+                }
+                model = was;
+                if (writes)
+                    return true;
+            }
+            return false;
         }
 
         // Whether two places are one, or may be: the same name, or elements of one list whose indexes aren't two constants

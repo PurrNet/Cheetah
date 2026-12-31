@@ -75,12 +75,12 @@ namespace PurrNet.Cheetah.CSharp
             var type = model.GetTypeInfo(e.Type).Type;
             if (ZeroNumber(type) is string number)
                 return number;
-            // (`default(Foo).Sum()`, `a + default(Foo)`: nothing but the expression says the type of what the member is read from, or added)
+            // (`default(Foo).Sum()`, `a + default(Foo)`, `-default(Foo)`: nothing but the expression says the type of what the member is read from, or added)
             ExpressionSyntax whole = e;
             while (whole.Parent is ParenthesizedExpressionSyntax around)
                 whole = around;
             bool says = whole.Parent is MemberAccessExpressionSyntax read ? read.Expression == whole
-                : whole.Parent is BinaryExpressionSyntax sum && !sum.IsKind(SyntaxKind.EqualsExpression) && !sum.IsKind(SyntaxKind.NotEqualsExpression) && !sum.IsKind(SyntaxKind.CoalesceExpression);
+                : whole.Parent is PrefixUnaryExpressionSyntax || whole.Parent is BinaryExpressionSyntax sum && !sum.IsKind(SyntaxKind.EqualsExpression) && !sum.IsKind(SyntaxKind.NotEqualsExpression) && !sum.IsKind(SyntaxKind.CoalesceExpression);
             return ZeroOf(type, e) ?? (says && StartsInConstructor(type as INamedTypeSymbol) ? TypeName(type, e) + " { }" : "default");
         }
 
@@ -124,6 +124,10 @@ namespace PurrNet.Cheetah.CSharp
         string TypedDefault(ITypeSymbol type, SyntaxNode at) =>
             type.SpecialType == SpecialType.System_String ? "\"\"" : !(type is INamedTypeSymbol { IsGenericType: false } named) ? "default"
             : MadeOfNothing(named, at) ?? ZeroOf(named, at) ?? (StartsInConstructor(named) ? TypeName(named, at) + " { }" : IsGodot(named) && named.Name == "Quaternion" ? "quaternion(0, 0, 0, 0)" : "default");
+
+        // The line that keeps `e`, written as `text`, in `name`. A `default` says its type, which no var can take from it
+        string KeptIn(string name, ExpressionSyntax e, string text) =>
+            (text == "default" && model.GetTypeInfo(e).Type is ITypeSymbol type ? TypeName(type, e) : "var") + " " + name + " = " + text + ";";
 
         // Whether a name is part of a longer expression, and not all that a field is set to or a method is handed
         static bool StandsInMore(ExpressionSyntax name)

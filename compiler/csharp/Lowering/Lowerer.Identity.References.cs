@@ -1033,7 +1033,7 @@ namespace PurrNet.Cheetah.CSharp
             if (held.Kind != Hold.Reference)
                 return IdentityField(m, symbol, ComponentText(held, m.Expression));
             var edit = EditingOf(held);
-            if (edit == null && IsChanged(m) && !ChangedThrough(m, symbol))
+            if (edit == null && IsChanged(m) && !ChangedThrough(m, symbol) && chainReads?.Span.Contains(m.Span) != true)
                 return held.Previous
                     ? RefuseAt(m, "PCS0528", $"`{m.Expression}` is the entity from the start of the tick, which can't be changed. Write to `{((m.Expression as InvocationExpressionSyntax)?.Expression is MemberAccessExpressionSyntax now ? now.Expression.ToString() : "the reference")}.{symbol.Name}`.")
                     : RefuseAt(m, "PCS0528", $"Change another entity's `{symbol.Name}` in its own statement: `{m} = ...;`. Put the value in a local first.");

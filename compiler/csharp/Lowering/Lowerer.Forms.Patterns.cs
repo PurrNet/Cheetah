@@ -299,7 +299,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string kept = FormLocal(e, "value");
                 if (aheadMade.Add(e))
-                    ahead.Add("var " + kept + " = " + Expression(e) + ";");
+                    ahead.Add(KeptIn(kept, e, Expression(e)));
                 return new PatternValue { Text = kept, Type = type, Prefab = prefab };
             }
             if (before == null)
@@ -311,7 +311,7 @@ namespace PurrNet.Cheetah.CSharp
             var reads = new List<string>();
             string text = WithAhead(e, reads, () => Expression(e));
             before.AddRange(reads);
-            before.Add("var " + name + " = " + text + ";");
+            before.Add(KeptIn(name, e, text));
             return new PatternValue { Text = name, Type = type, Prefab = prefab };
         }
 

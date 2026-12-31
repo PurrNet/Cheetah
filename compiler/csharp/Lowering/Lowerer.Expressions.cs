@@ -323,7 +323,11 @@ namespace PurrNet.Cheetah.CSharp
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                         assigned = StaticReferenceValue(a.Left, assigned);
-                    return target + " " + a.OperatorToken.Text + " " + assigned;
+                    string sets = target + " " + a.OperatorToken.Text + " " + assigned;
+                    if (IsSetByCode(a.Left) || !chainWas.TryGetValue(a, out string was))
+                        return sets;
+                    chainWas.Remove(a);
+                    return target + " = " + was + "; " + sets;
                 }
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
