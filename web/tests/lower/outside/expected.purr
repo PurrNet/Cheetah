@@ -19,6 +19,12 @@ component Game
     List<string> said;
 }
 
+component Kept
+{
+    int at;
+    float sum;
+}
+
 event(EarlySpawned) Game_start(with Main)
 {
     Game_spawn(Spawn(Game { level = 0 }, Transform));
@@ -73,11 +79,27 @@ void Game_constructor() given (mut Game purrSelf)
     purrSelf.said = default;
 }
 
+event(EarlySpawned) Kept_start(with Main)
+{
+    Spawn(Kept, Transform);
+}
+
+[Tick]
+system Kept_tick(mut Kept purrSelf)
+{
+    purrSelf.sum = purrConst_ROW[purrSelf.at] + purrConst_ASIDE[purrSelf.at] + purrConst_HELD[purrSelf.at] + purrConst_SHOWN[purrSelf.at] + purrConst_GIVEN[purrSelf.at] + purrConst_READ[purrSelf.at] + purrConst_KEPT[purrSelf.at];
+    purrSelf.sum += 2 + 3 + purrConst_BASE_gaps[purrSelf.at] + purrConst_MORE_gaps[purrSelf.at];
+}
+
 Entity<Game> Game_spawn(Entity<Game> purrMade)
 {
     Game_constructor() at purrMade;
     return purrMade;
 }
+
+const List<float> purrConst_ASIDE = [3.0, 4.0];
+
+const List<float> purrConst_BASE_gaps = [1.0];
 
 List<string> purrConst_BOARD_names()
 {
@@ -108,6 +130,12 @@ Enemy purrConst_ENEMIES_at(int i)
         _ => default
     };
 }
+
+const List<float> purrConst_GIVEN = [9.0, 1.0];
+
+const List<float> purrConst_HELD = [5.0, 6.0];
+
+const List<float> purrConst_KEPT = [4.0, 5.0];
 
 Set<int> purrConst_LUCKY()
 {
@@ -144,6 +172,14 @@ float purrConst_MAP_at_at(int i, int j)
         _ => 0.0
     };
 }
+
+const List<float> purrConst_MORE_gaps = [2.0];
+
+const List<float> purrConst_READ = [2.0, 3.0];
+
+const List<float> purrConst_ROW = [1.0, 2.0];
+
+const List<float> purrConst_SHOWN = [7.0, 8.0];
 
 const List<Spot> purrConst_SPOTS = [Spot { at = float3(1.0, 0.0, 2.0), wide = 2.0 }, Spot { wide = 2.5 }];
 

@@ -4895,6 +4895,8 @@ export class Code {
         // Whether the two are ever told apart is Sharing's to say, of what goes in a place
         const held = asked ? this.classes.heldAt(e) : null, constant = this.classes.outside.root(e);
         if (held && (constant || !(ts.isIdentifier(held) && !this.find(held.text))) && this.goesInPlace(node)) return;
+        const source = this.classes.outside.source(e);
+        if (source && !this.classes.outside.changed(source, true)) return; // (Nothing ever changes it, so the match's copy is as good)
         if (ts.isConditionalExpression(e)) {
             this.notShared(e.whenTrue, value, named);
             this.notShared(e.whenFalse, value, named);
@@ -5325,16 +5327,6 @@ export class Code {
             throw this.workerCant(node, `use \`${node.text}\`, which is the page's`,
                 "Pass it as a parameter, or make it a const with a literal value.");
         }
-        const constant = this.classes.outside.named(node), start = constant && this.classes.outside.literal(node);
-        if (start && this.ctx.helpers.wholes.isData(start)) {
-            const list = ts.isArrayLiteralExpression(start), named = typeNamed(node.text);
-            throw this.refuse("PTS0003", node, list && !start.elements.every(e => this.classes.outside.literal(e))
-                ? `${node.text} holds values of different types. Write it as an object, with a name for each.`
-                : `${node.text} has no type of its own. Write one: const ${node.text}: ${list ? `${named.replace(/s$/, "")}[] = [ ... ]` : `${named} = { ... }`}.`);
-        }
-        if (constant && this.checker.getTypeAtLocation(node).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike)) {
-            throw this.refuse("PTS0003", node, `${node.text} is worked out on the page. Write its value out.`);
-        }
         throw this.refuse("PTS0003", node, `${node.text} belongs to the page. Use it in View(() => ...).`);
     }
 
@@ -5364,9 +5356,8 @@ export class Code {
             const { code, type, each, cell, count } = whole;
             return { code, type, ...(each ? { count: `${count}`, each: i => ({ code: `${each}(${i})`, ...(cell ? { each: j => ({ code: `${cell}(${i}, ${j})` }) } : {}) }) } : {}) };
         }
-        if (!this.worker && outside.changed(constant) && wholes.isData(constant.start)) {
-            throw this.refuse("PTS0003", node, `${constant.name} changes while the game runs. Make it a static field of a simulated class.`);
-        }
+        const why = !this.worker && wholes.cannot(node);
+        if (why) throw this.refuse("PTS0003", node, why);
         return null;
     }
 
@@ -9873,11 +9864,6 @@ export class Code {
     }
 }
 
-
-/** What a type of `LIMITS` could be called: Limits. */
-function typeNamed(name: string): string {
-    return (name === name.toUpperCase() ? name.toLowerCase() : name).replace(/(?:^|_+)([a-z])/gi, (_, first: string) => first.toUpperCase());
-}
 
 /** Whether `list` has an item at `at`. */
 function inList({ code, count = `${code}.count` }: Pick<Value, "code" | "count">, at: string): string {

@@ -22,6 +22,8 @@ export interface Use {
     readonly said: string;
     /** A function or a value that could be the match's too, once written as the match's: no View is its fix. */
     readonly plain?: boolean;
+    /** A constant that the match can't have as it is: what's wrong with it, and what to write instead. */
+    readonly why?: string;
     /** The field of this machine's that it uses, whether it sets it, and where to do that instead. */
     readonly local?: { readonly name: string; readonly sets: boolean; readonly holds: Holds; readonly declared: boolean };
 }
@@ -155,6 +157,7 @@ export class Helpers {
     /** Why simulated code can't call `m`, one of the page's, and what to write at `call`. */
     refusal(m: SimMethod, call: ts.CallExpression | null, asked: boolean): string {
         const use = this.page.get(m)!;
+        if (use.why && asked) return `Simulated code can't ${does(m)}: ${use.why}`;
         const why = `Simulated code can't ${does(m)}: it ${this.uses(m)}`;
         if (use.plain) return `${why}. Write what it needs as a method or a static method of a Simulated class.`;
         if (!call) return `${why}, which belongs to the page. Call it in View(() => ...) from a method the match runs.`;
@@ -1277,15 +1280,16 @@ export class Helpers {
             return COUNTS.has(n.text) ? null : { node: n, said: `uses ${n.text}`, ...(PLAIN.has(n.text) ? { plain: true } : {}) };
         }
         if (ts.isVariableDeclaration(declared)) {
+            const cannot = this.wholes.cannot(n), why = cannot ? { why: cannot } : {};
             if (ts.getCombinedNodeFlags(declared) & ts.NodeFlags.Const) {
                 if (this.classes.byAnimatorControllerNode.has(declared)) return null;
                 if (declared.initializer) {
                     const made = bare(declared.initializer);
                     if (ts.isArrowFunction(made) || ts.isFunctionExpression(made)) return this.functionUse(n, made);
-                    if (this.checker.getTypeAtLocation(n).flags & ts.TypeFlags.NumberLike) return { node: n, said: `uses ${n.text}`, plain: true };
+                    if (this.checker.getTypeAtLocation(n).flags & ts.TypeFlags.NumberLike) return { node: n, said: `uses ${n.text}`, plain: true, ...why };
                 }
             }
-            return { node: n, said: `uses ${n.text}` };
+            return { node: n, said: `uses ${n.text}`, ...why };
         }
         if (ts.isFunctionDeclaration(declared)) return this.functionUse(n, declared);
         if (ts.isClassDeclaration(declared)) return this.classes.canBePlain(declared) ? null : { node: n, said: `uses ${n.text}` };

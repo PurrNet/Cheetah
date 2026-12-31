@@ -264,7 +264,8 @@ object or a list of those. Give a list of objects a type, as `WAVES` has, so tha
 
 - What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
   line changes: a value that changes belongs in a field or a static field.
-- A field can start at one, `current = WAVES[0]!`, as long as nothing changes it. To change it, copy it: `{ ...WAVES[0]! }`.
+- A field can start at one, `current = WAVES[0]!`, and a method can return one, as long as nothing changes it. To
+  change it, copy it: `{ ...WAVES[0]! }`.
 
 Instance and static helpers called from simulated code can loop over `Enemy.findAll()`.
 Count in the loop if you need the total. Keep `await` outside the loop. A match-wide event

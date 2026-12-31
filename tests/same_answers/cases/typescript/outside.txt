@@ -145,3 +145,39 @@ export class It extends Simulated {
         let turn = BASE; turn = OTHER; this.out.push(`${turn.hp} ${BASE.hp}`);
     }
 }
+
+### OutsideGiven
+interface ItCfg { hp: i32; gaps: number[]; name?: string; near?: ItNear } interface ItNear { hp: i32; gaps: number[]; name?: string } interface ItSlot { cfg: ItCfg; n: i32 }
+const LEVELS: ItCfg[] = [{ hp: 1, gaps: [1, 5] }, { hp: 2, gaps: [2], near: { hp: 8, gaps: [6] } }, { hp: 3, gaps: [], name: "c" }], ONE: ItCfg = { hp: 4, gaps: [9, 7] };
+const STEPS = [1, 2, 3], NAMES = ["a", "b"], ROWS = [[1], [2, 3]], TABLE = { list: LEVELS, one: ONE };
+export class It extends Simulated {
+    out: string[] = []; asked: i32 = 0; at: i32 = 0; cfg: ItCfg = { hp: 0, gaps: [] }; own: ItCfg = { hp: 0, gaps: [] }; list: ItCfg[] = []; slots: ItSlot[] = []; by = new Map<string, ItCfg>(); maybe: ItCfg | null = null;
+    next(): i32 { this.asked += 1; return this.asked % 3; }
+    best(): ItCfg { return LEVELS[2]!; }
+    pick(n: i32): ItCfg { return n > 1 ? LEVELS[n]! : ONE; }
+    some(n: i32): ItCfg { return LEVELS[n] ?? ONE; }
+    get cur(): ItCfg { return LEVELS[this.at]!; }
+    find(hp: i32): ItCfg | undefined { return LEVELS.find(l => l.hp === hp); }
+    near(n: i32): ItNear | undefined { return LEVELS[n]!.near; }
+    early(n: i32): ItCfg | null { if (n < 0) return null; for (const l of LEVELS) if (l.hp > n) return l; return TABLE.one; }
+    steps(): number[] { return STEPS; }
+    names(): string[] { return NAMES; }
+    row(n: i32): number[] { return ROWS[n]!; }
+    all(): ItCfg[] { return TABLE.list; }
+    high(): ItCfg[] { return LEVELS.filter(l => l.hp > 1); }
+    both(): ItCfg[] { return [LEVELS[0]!, ONE]; }
+    slot(n: i32): ItSlot { return { cfg: LEVELS[n]!, n }; }
+    beside(c: ItNear | undefined): string { return c ? `${c.hp}/${c.gaps.length}/${c.name ?? "-"}` : "none"; }
+    said(c: ItCfg | null | undefined): string { return c ? `${c.hp}/${c.gaps.length}/${c.name ?? "-"}` : "none"; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.said(this.best())} ${this.said(this.pick(1))} ${this.said(this.pick(this.next() + 1))} ${this.said(this.some(9))} ${this.said(this.some(this.next()))} ${this.asked}`);
+        this.out.push(`${this.said(this.cur)} ${this.said(this.find(2))} ${this.said(this.find(7))} ${this.beside(this.near(1))} ${this.beside(this.near(0))} ${this.said(this.early(-1))} ${this.said(this.early(1))} ${this.said(this.early(5))}`);
+        for (const s of this.steps()) this.out.push(`${s}`); this.out.push(`${this.names()[1]} ${this.row(1).length} ${this.row(this.next())[0] ?? "no"} ${this.all().length} ${this.high().length} ${this.both().reduce((n, c) => n * 10 + c.hp, 0)} ${this.asked}`);
+        this.cfg = this.best(); this.out.push(this.said(this.cfg)); this.at = 1; this.cfg = this.cur; this.out.push(`${this.said(this.cfg)} ${this.beside(this.cfg.near)}`);
+        this.list.push(this.pick(this.next())); this.list.push(this.cur); this.list = this.list.filter(c => c.hp > 2); this.list.pop(); this.out.push(`${this.list.length} ${this.asked}`);
+        this.slots.push(this.slot(2)); this.slots.push({ cfg: this.best(), n: 5 }); this.slots[0]!.n += 1; this.slots[1]!.cfg = this.cur; for (const s of this.slots) this.out.push(`${s.n} ${this.said(s.cfg)}`);
+        this.by.set("a", this.best()); this.out.push(`${this.said(this.by.get("a"))} ${this.said(this.by.get("b"))}`); this.maybe = this.early(this.next() - 9); this.out.push(this.said(this.maybe)); this.maybe = this.early(this.next()); this.out.push(this.said(this.maybe));
+        this.own = { ...this.best(), hp: 50 }; this.own.hp -= 1; this.own = { hp: this.own.hp, gaps: [...this.cur.gaps, 3] }; this.out.push(`${this.said(this.own)} ${this.said(this.best())} ${this.said(LEVELS[1]!)}`);
+        const c = this.pick(2), rows = [...this.row(1)]; rows.push(c.hp); let best = this.best(); best = this.cur; this.out.push(`${this.said(c)} ${rows.length} ${ROWS[1]!.length} ${this.said(best)} ${this.asked}`);
+    }
+}

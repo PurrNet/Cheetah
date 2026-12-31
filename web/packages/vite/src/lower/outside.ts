@@ -4,7 +4,7 @@
 // TypeScript has one object of it, and a line that changes that is found here.
 
 import ts from "@typescript/typescript6";
-import { ownName } from "./classes.js";
+import { bare, Changes } from "./changes.js";
 
 /** What an expression of constants gives. */
 export type Known = number | string | boolean;
@@ -17,28 +17,24 @@ export interface Constant {
     readonly start: ts.Expression;
 }
 
-/** The methods that change the list, Map or Set they're called on. */
-const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
-/** Those that call a function with each element, by where in that function's parameters the element is. */
-const EACH: Readonly<Record<string, number>> = { forEach: 0, map: 0, filter: 0, find: 0, findIndex: 0, findLast: 0, some: 0, every: 0, flatMap: 0, reduce: 1, reduceRight: 1 };
 /** Of Math's, those that aren't worked out of what they're given alone. */
 const CHANCE = new Set(["random"]);
-/** The methods that give a new list, of the same elements. */
-const NEW = new Set(["slice", "filter", "concat", "map", "flatMap", "toSorted", "toReversed", "with", "toSpliced"]);
 
 export class Outside {
     private readonly known = new Map<ts.Node, Known | null>();
     private readonly found = new Map<ts.Symbol, Constant | null>();
     private readonly changes = new Map<ts.Symbol, ts.Node | null>();
-    private readonly called = new Map<ts.SourceFile, Map<ts.Symbol, Set<string>>>();
-    private written: Map<ts.Node, ts.Node> | undefined;
+    private readonly anywhere = new Map<ts.Symbol, ts.Node | null>();
+    private readonly follows: Changes;
 
     /**
      * `sources`: every file of the project's own. `numberOf`: the number an enum's member is. `simulates`: whether a class is the match's,
      * whose own code the lowering follows an object through.
      */
     constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[],
-                private readonly numberOf: (e: ts.Expression) => number | undefined, private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {}
+                private readonly numberOf: (e: ts.Expression) => number | undefined, private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {
+        this.follows = new Changes(checker, sources, simulates);
+    }
 
     /** The constant that `e` names: `TAU`, `Config.SPEED` of an `import * as Config` or of a class's static. Null for anything else. */
     named(e: ts.Expression): Constant | null {
@@ -199,6 +195,27 @@ export class Outside {
         }
     }
 
+    /** The constant that has the object `e` gives, by a search or by a variable's name too: `LEVELS.find(l => l.hp > 1)`, `level` of `for (const level of LEVELS)`. */
+    source(e: ts.Expression): Constant | null {
+        const seen = new Set<ts.Node>();
+        for (e = bare(e); !seen.has(e); e = bare(e)) {
+            seen.add(e);
+            const root = this.root(e);
+            if (root) return root;
+            if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) e = e.expression;
+            else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && /^(?:find|findLast|at)$/.test(e.expression.name.text)) e = e.expression.expression;
+            else {
+                let made: ts.Node | undefined = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
+                while (made && ts.isBindingElement(made)) made = made.parent.parent;
+                if (!made || !ts.isVariableDeclaration(made) || !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return null;
+                const loop = made.parent.parent, from = ts.isForOfStatement(loop) ? loop.expression : made.initializer;
+                if (!from) return null;
+                e = from;
+            }
+        }
+        return null;
+    }
+
     /** `e` itself, or what the constant it names is written as, through every name on the way. */
     follow(e: ts.Expression): ts.Expression {
         const seen = new Set<ts.Node>();
@@ -260,186 +277,19 @@ export class Outside {
         return this.fields(of)?.get(`${key}`);
     }
 
-    // ------------------------------------------------------------------------------------------------------------ what changes one
-
-    /** The first line that changes `constant` or what is in it. Null where none does. */
-    changed(constant: Constant): ts.Node | null {
-        const { symbol, node } = constant;
-        let found = this.changes.get(symbol);
+    /**
+     * The first line that changes `constant` or what is in it. Null where none does. `everywhere`: by what the match's own code puts it in
+     * too, which `Sharing` asks of where it's put there. Where not even that changes it, the match's copy is as good as the one TypeScript has.
+     */
+    changed(constant: Constant, everywhere = false): ts.Node | null {
+        const { symbol, node } = constant, changes = everywhere ? this.anywhere : this.changes;
+        let found = changes.get(symbol);
         if (found !== undefined) return found;
-        this.changes.set(symbol, null);
-        const holds = this.holds(this.checker.getTypeOfSymbol(symbol)), fixed = ts.isExportAssignment(node) || ts.isPropertyDeclaration(node)
+        changes.set(symbol, null);
+        const holds = this.follows.holds(this.checker.getTypeOfSymbol(symbol)), fixed = ts.isExportAssignment(node) || ts.isPropertyDeclaration(node)
             || (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
-        found = !holds && fixed || holds && isAsConst(constant.start) ? null : this.changedBy(symbol, new Set(), true);
-        this.changes.set(symbol, found);
+        found = !holds && fixed ? null : this.follows.of(symbol, everywhere);
+        changes.set(symbol, found);
         return found;
     }
-
-    /** Whether a value of `type` is an object that a line can change: not a text or a number, and not a Vec3, which never changes. */
-    private holds(type: ts.Type): boolean {
-        type = this.checker.getNonNullableType(type);
-        if (type.isUnion()) return type.types.some(t => this.holds(t));
-        return !!(type.flags & (ts.TypeFlags.Object | ts.TypeFlags.Any | ts.TypeFlags.Intersection)) && !/^(?:Vec2|Vec3|Quat|Int3)$/.test(ownName(this.checker, type.getSymbol()) ?? "");
-    }
-
-    /** The first line that changes what the name `symbol` has, by that name or by one that is given it. */
-    private changedBy(symbol: ts.Symbol, seen: Set<ts.Symbol>, itself = false, fresh = false): ts.Node | null {
-        if (seen.has(symbol)) return null;
-        seen.add(symbol);
-        for (const file of this.sources) {
-            const names = this.namesIn(file, symbol);
-            if (![...names].some(name => file.text.includes(name))) continue;
-            let by: ts.Node | null = null;
-            const visit = (n: ts.Node): void => {
-                if (by || ts.isTypeNode(n) || ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
-                if (ts.isIdentifier(n) && names.has(n.text) && n.parent !== symbol.valueDeclaration && this.is(n, symbol)) {
-                    const at = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n ? n.parent : n;
-                    if (itself || !isGiven(at)) by = this.changedAt(at, seen, fresh); // (One that is given another object from there on changes none)
-                    return;
-                }
-                ts.forEachChild(n, visit);
-            };
-            visit(file);
-            if (by) return by;
-        }
-        return null;
-    }
-
-    private is(n: ts.Identifier, symbol: ts.Symbol): boolean {
-        let at = ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n);
-        if (at && at.flags & ts.SymbolFlags.Alias) at = this.checker.getAliasedSymbol(at);
-        return at === symbol;
-    }
-
-    /** What `file` calls `symbol`: `import { SPEED as FAST }`, `import config from "./config"`. */
-    private namesIn(file: ts.SourceFile, symbol: ts.Symbol): ReadonlySet<string> {
-        let called = this.called.get(file);
-        if (!called) {
-            this.called.set(file, called = new Map());
-            for (const line of file.statements) {
-                const clause = ts.isImportDeclaration(line) ? line.importClause : undefined, named = clause?.namedBindings;
-                for (const name of [clause?.name, ...named && ts.isNamedImports(named) ? named.elements.map(e => e.name) : []]) {
-                    const at = name && this.checker.getSymbolAtLocation(name);
-                    if (!at || !(at.flags & ts.SymbolFlags.Alias)) continue;
-                    const to = this.checker.getAliasedSymbol(at);
-                    called.set(to, (called.get(to) ?? new Set()).add(name.text));
-                }
-            }
-        }
-        return new Set([symbol.name, ...called.get(symbol) ?? []]);
-    }
-
-    /** The line that changes the object of `e`, or of what is in it, from where `e` names it. `fresh`: it's a list of its own, with the same objects in it. */
-    private changedAt(e: ts.Expression, seen: Set<ts.Symbol>, fresh = false): ts.Node | null {
-        for (let at: ts.Expression = e; ;) {
-            const up = at.parent;
-            if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isSatisfiesExpression(up)) at = up;
-            else if (isGiven(at)) return at;
-            else if (!this.holds(this.checker.getTypeAtLocation(at))) return null;
-            else if ((ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) && up.expression === at) {
-                const call = ts.isCallExpression(up.parent) && up.parent.expression === up ? up.parent : null;
-                if (!call) {
-                    if (fresh && isGiven(up)) return null;
-                    fresh = false;
-                    at = up;
-                    continue;
-                }
-                const name = ts.isPropertyAccessExpression(up) ? up.name.text : "";
-                if (CHANGES.has(name) && !fresh) return call;
-                const each = EACH[name], by = each === undefined ? undefined : call.arguments[0];
-                if (by && (ts.isArrowFunction(by) || ts.isFunctionExpression(by)) && by.parameters[each!]) {
-                    const found = this.changedIn(by.parameters[each!]!.name, seen);
-                    if (found) return found;
-                }
-                fresh = NEW.has(name) || fresh && CHANGES.has(name); // (`all.sort()` gives all)
-                at = call;
-            } else if (ts.isBinaryExpression(up) && /^(?:\|\||&&|\?\?)$/.test(up.operatorToken.getText()) || ts.isConditionalExpression(up) && up.condition !== at) at = up;
-            else if (ts.isVariableDeclaration(up) && up.initializer === at) return this.changedIn(up.name, seen, fresh);
-            else if (ts.isForOfStatement(up) && up.expression === at) return ts.isVariableDeclarationList(up.initializer) ? this.changedIn(up.initializer.declarations[0]!.name, seen) : null;
-            else if ((ts.isCallExpression(up) || ts.isNewExpression(up)) && up.arguments?.includes(at)) {
-                const next = this.givenTo(up, up.arguments.indexOf(at), at, seen);
-                if (next !== "goes on") return next;
-                at = up;
-            } else if (ts.isSpreadElement(up) || ts.isSpreadAssignment(up) || ts.isPropertyAssignment(up) || ts.isShorthandPropertyAssignment(up) || ts.isArrayLiteralExpression(up)
-                || ts.isReturnStatement(up) || ts.isArrowFunction(up) || ts.isBinaryExpression(up) && up.right === at && up.operatorToken.kind === ts.SyntaxKind.EqualsToken) return this.lost(at);
-            else return null;
-        }
-    }
-
-    /** ...of what the names in `name` are given: a variable's, a parameter's, those of `{ size, speed }`. */
-    private changedIn(name: ts.BindingName, seen: Set<ts.Symbol>, fresh = false): ts.Node | null {
-        if (ts.isIdentifier(name)) {
-            const symbol = this.checker.getSymbolAtLocation(name);
-            return symbol && this.holds(this.checker.getTypeAtLocation(name)) ? this.changedBy(symbol, seen, false, fresh) : null;
-        }
-        for (const e of name.elements) {
-            const found = ts.isBindingElement(e) ? this.changedIn(e.name, seen) : null;
-            if (found) return found;
-        }
-        return null;
-    }
-
-    /** ...by what a call does with it. "goes on" where the call gives it, or what is in it, back. */
-    private givenTo(call: ts.CallExpression | ts.NewExpression, at: number, given: ts.Expression, seen: Set<ts.Symbol>): ts.Node | null | "goes on" {
-        const declared = this.checker.getResolvedSignature(call)?.declaration, file = declared?.getSourceFile();
-        if (declared && file && this.sources.includes(file)) {
-            const param = declared.parameters[at] ?? declared.parameters.at(-1);
-            return param && ts.isParameter(param) ? this.changedIn(param.name, seen) : null;
-        }
-        const name = call.expression.getText().replace(/\s+/g, "");
-        if (name === "Object.assign") return at === 0 ? call : null;
-        if (/^(?:Object\.(?:values|entries|freeze)|Array\.from)$/.test(name)) return "goes on";
-        // gui.add(CONFIG, "speed"): a panel that sets a part of it by its name
-        const has = this.checker.getNonNullableType(this.checker.getTypeAtLocation(given));
-        return (call.arguments ?? []).some(a => a !== given && ts.isStringLiteralLike(a) && !!has.getProperty(a.text)) && !name.startsWith("Object.") ? call : null;
-    }
-
-    /** The line of the page's that sets a part of what `e` is, by whatever has it now: `e` was put where no name follows it. */
-    private lost(e: ts.Expression): ts.Node | null {
-        for (let at: ts.Node = e; at; at = at.parent) if (ts.isClassDeclaration(at) && this.simulates(at)) return null; // (Sharing finds these)
-        if (!this.written) {
-            const written = this.written = new Map<ts.Node, ts.Node>();
-            const visit = (n: ts.Node): void => {
-                if (ts.isTypeNode(n) || ts.isClassDeclaration(n) && this.simulates(n)) return;
-                if (ts.isPropertyAccessExpression(n) && isGiven(n)) for (const d of this.checker.getSymbolAtLocation(n.name)?.declarations ?? []) if (!written.has(d)) written.set(d, n);
-                ts.forEachChild(n, visit);
-            };
-            for (const file of this.sources) visit(file);
-        }
-        const seen = new Set<ts.Type>(), look = (type: ts.Type): ts.Node | null => {
-            type = this.checker.getNonNullableType(type);
-            if (seen.has(type) || !this.holds(type)) return null;
-            seen.add(type);
-            const parts = this.checker.isArrayType(type) || this.checker.isTupleType(type) ? this.checker.getTypeArguments(type as ts.TypeReference).map(look)
-                : type.getProperties().filter(p => p.valueDeclaration && this.sources.includes(p.valueDeclaration.getSourceFile()))
-                    .map(p => p.declarations!.map(d => this.written!.get(d)).find(Boolean) ?? look(this.checker.getTypeOfSymbol(p)));
-            return parts.find(Boolean) ?? null;
-        };
-        return look(this.checker.getTypeAtLocation(e));
-    }
-}
-
-/** `e` without what says its type and its parentheses. */
-export function bare(e: ts.Expression): ts.Expression {
-    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isTypeAssertionExpression(e)) e = e.expression;
-    return e;
-}
-
-/** Whether TypeScript lets no line change it: `{ ... } as const`. */
-function isAsConst(e: ts.Expression): boolean {
-    while (ts.isParenthesizedExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
-    return (ts.isAsExpression(e) || ts.isTypeAssertionExpression(e)) && ts.isConstTypeReference(e.type);
-}
-
-/** Whether a line gives `e` another value: `e = 1`, `e += 1`, `e++`, `delete e`, `[e, other] = [other, e]`. */
-function isGiven(e: ts.Expression): boolean {
-    let at: ts.Node = e, up = e.parent;
-    if ((ts.isPrefixUnaryExpression(up) || ts.isPostfixUnaryExpression(up)) && (up.operator === ts.SyntaxKind.PlusPlusToken || up.operator === ts.SyntaxKind.MinusMinusToken)
-        || ts.isDeleteExpression(up)) return true;
-    if (ts.isForOfStatement(up) || ts.isForInStatement(up)) return up.initializer === at;
-    while (ts.isArrayLiteralExpression(up) || ts.isObjectLiteralExpression(up) || ts.isPropertyAssignment(up) && up.initializer === at || ts.isSpreadElement(up)) {
-        at = up;
-        up = up.parent;
-    }
-    return ts.isBinaryExpression(up) && up.left === at && up.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && up.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
 }

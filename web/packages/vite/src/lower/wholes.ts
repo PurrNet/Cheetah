@@ -4,11 +4,12 @@
 // what a switch does.
 
 import ts from "@typescript/typescript6";
+import { bare } from "./changes.js";
 import { ownName, type Classes } from "./classes.js";
 import { zeroOf, type SupportLines } from "./code.js";
 import { Constants } from "./constants.js";
 import { FLOAT, INT, purrType, sameType, type Problem, type PType, type SimStruct } from "./model.js";
-import { bare, type Constant } from "./outside.js";
+import { type Constant } from "./outside.js";
 
 export interface Whole {
     readonly type: PType;
@@ -223,6 +224,23 @@ export class Wholes {
         return /^(?:<<|>>>?|[|&^])$/.test(op) || /^[-+*%]$/.test(op) && (this.isWhole(e.left) || this.isWhole(e.right));
     }
 
+    /** Why the match can't have the constant that `e` is or is a part of, and what to write instead. Null where that's no constant's fault. */
+    cannot(e: ts.Expression): string | null {
+        const { outside } = this.classes, constant = outside.root(e);
+        if (!constant) return null;
+        const { name } = constant;
+        if (outside.changed(constant) && this.isData(constant.start)) return `${name} changes while the game runs. Make it a static field of a simulated class.`;
+        if (outside.named(e) !== constant) return null;
+        const start = outside.literal(e);
+        if (start && this.isData(start)) {
+            const list = ts.isArrayLiteralExpression(start), named = typeNamed(name);
+            return list && !start.elements.every(i => outside.literal(i)) ? `${name} holds values of different types. Write it as an object, with a name for each.`
+                : `${name} has no type of its own. Write one: const ${name}: ${list ? `${named.replace(/s$/, "")}[] = [ ... ]` : `${named} = { ... }`}.`;
+        }
+        return this.checker.getTypeAtLocation(e).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike)
+            ? `${name} is worked out on the page. Write its value out.` : null;
+    }
+
     /** Whether `e` is made of values alone, whatever has it: numbers, texts, vectors, and lists and objects of those. */
     isData(e: ts.Expression): boolean {
         const { outside } = this.classes, at = outside.follow(e);
@@ -232,6 +250,11 @@ export class Wholes {
         const vector = /^(?:Vec2|Vec3|Quat|Int3)$/.test(ownName(this.checker, this.checker.getTypeAtLocation(at).getSymbol()) ?? "");
         return vector && (ts.isPropertyAccessExpression(at) || ts.isNewExpression(at) && (at.arguments ?? []).every(a => this.isData(a)));
     }
+}
+
+/** What a type of `LIMITS` could be called: Limits. */
+function typeNamed(name: string): string {
+    return (name === name.toUpperCase() ? name.toLowerCase() : name).replace(/(?:^|_+)([a-z])/gi, (_, first: string) => first.toUpperCase());
 }
 
 /** Whether `e` is written out, and not something the page works out: a list, an object, `new Vec3(...)`, `Vec3.up`. */

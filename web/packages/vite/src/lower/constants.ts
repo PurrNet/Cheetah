@@ -3,8 +3,8 @@
 
 import ts from "@typescript/typescript6";
 import type { Classes } from "./classes.js";
+import { bare } from "./changes.js";
 import { floatText, intText, madeOf, maker, maySkip, purrText, typedZero, zeroOf } from "./code.js";
-import { bare } from "./outside.js";
 import { LINK_PART, linkInfo } from "./links.js";
 import { namesNone, nothing } from "./maybe.js";
 import { OWN_ENUMS, ownEnumNames, problemAt, purrWord, sameType, type Problem, type PType, type SimPlain } from "./model.js";
