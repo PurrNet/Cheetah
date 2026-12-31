@@ -7084,13 +7084,20 @@ static void gen_kept_value(gen *g, sb *o, expr *e, const type want, const maybe_
     sb_put(o, ")");
 }
 
+// Whether a place is in an object of a store, which is changed through the address its field has there
+static bool in_object(const expr *e)
+{
+    for (; !stored_field(e); e = e->object) if (e->kind != E_MEMBER && e->kind != E_INDEX) return false;
+    return true;
+}
+
 // Whether what goes to a front end's other name of a place (refs.h) is no place, or one of another type: a copy does
 static bool takes_copy(const param *p, const expr *arg)
 {
     const expr *of = arg;
     while (of->kind == E_MEMBER || of->kind == E_INDEX) of = of->object;
     return p->ref && p->mode == PARAM_MUT
-        && (of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
+        && (of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg) && !in_object(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
 }
 
 static void gen_routine_call(gen *g, sb *o, const expr *e)
@@ -10176,13 +10183,6 @@ static bool in_slot(const expr *e)
         if (e->kind == E_INDEX && (e->object->type.kind == TY_LIST || e->object->type.kind == TY_MAP)) return true;
     }
     return false;
-}
-
-// Whether a place is in an object of a store, which is changed through the address its field has there
-static bool in_object(const expr *e)
-{
-    for (; !stored_field(e); e = e->object) if (e->kind != E_MEMBER && e->kind != E_INDEX) return false;
-    return true;
 }
 
 // Whether `e` can make an object, or let one go: the fields of the others may be somewhere else after it, so none of their

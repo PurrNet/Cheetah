@@ -11,6 +11,7 @@ singleton Saw
 {
     int put; int put_was; int added; int added_was; int item; int item_was; int grown; int grown_was; int hit; int hit_was;
     int row; int row_was; int given; int given_was; int list; int list_was; int key; int key_was; int deep; int both; int stepped;
+    int referred; int referred_item; int referred_was; int referred_moved; string referred_name; int referred_whole;
     string named; string named_was; string named_row;
 }
 
@@ -38,6 +39,18 @@ Slot Made(mut Hero hero)
 {
     hero.slots = [Slot { hp = 3 }];
     return Slot { hp = 4 };
+}
+
+// By another name of the place, which has what the arguments beside it made of it
+int Sum(purr_ref int by, int more) { return by + more; }
+int Whole(purr_ref List<int> of, int more) { return of.count * 100 + of[0] + more; }
+string Tell(purr_ref string name, int more) { return name + more; }
+int Grow(mut Hero hero) { hero.a.hp += 5; hero.a.mods[0] = 40; hero.a.name += "!"; return 1; }
+int Many(mut Hero hero)
+{
+    for (int i = 0; i < 300; i++) hero.slots.Add(Slot { hp = i });
+    hero.a.hp = 7;
+    return 1000;
 }
 
 event(Spawned) Play(mut Hero hero, mut Saw saw)
@@ -106,6 +119,19 @@ event(Spawned) Play(mut Hero hero, mut Saw saw)
     Begin(hero);
     hero.a.mods[hero.at] = hero.a.mods[Replace(hero, 2)] + hero.a.mods.count;
     saw.stepped = hero.was.mods[0];
+
+    Begin(hero);
+    saw.referred = Sum(hero.a.hp, Grow(hero));
+    Begin(hero);
+    saw.referred_item = Sum(hero.a.mods[0], Grow(hero));
+    Begin(hero);
+    saw.referred_was = Sum(hero.a.hp, Replace(hero, 3));
+    Begin(hero);
+    saw.referred_moved = Sum(hero.a.hp, Many(hero));
+    Begin(hero);
+    saw.referred_name = Tell(hero.a.name, Grow(hero));
+    Begin(hero);
+    saw.referred_whole = Whole(hero.a.mods, Grow(hero));
 }
 
 event(EarlySpawned) Setup(with Main) { Spawn(Hero { }); }
