@@ -153,3 +153,14 @@ func go() -> void:
 ### not_there: refused PGD0020
 func go() -> void:
 	print(is_nan(1.0))
+
+### whole_vector_lengths
+func go() -> void:
+	# A Vector2i's squared length is a whole number: half of it is cut short
+	var v := Vector2i(3, 4)
+	print(v.length_squared() / 2, " ", v.distance_squared_to(Vector2i(-2, 7)) / 3)
+	var d := v.length_squared()
+	d /= 2
+	print(d, " ", d % 5)
+	var t := Vector3i(1, 2, 2)
+	print(t.length_squared() / 2, " ", t.distance_squared_to(Vector3i(5, 5, 5)) / 4)
