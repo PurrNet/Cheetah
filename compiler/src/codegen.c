@@ -599,6 +599,7 @@ static bool gather_goes_plain(const struct gather_plan *plan);
 
 static int rows_cache_count(const gen *g);
 static int rows_cache_far_plan(const gen *g, int a);
+static bool rows_cache_all_far_only(const gen *g);
 static int live_keys_count(const gen *g);
 static bool world_has_live_keys(const gen *g);
 
@@ -16493,18 +16494,22 @@ static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, cons
         sb_printf(o, "%sconst purr_entity e = ent[r];\n"
                      "%sconst uint32_t row_id = (ch << shift) + r;\n"
                      "%sconst bool new_far = tags_a && tags_a[r] != 0u;\n"
-                     "%sconst uint32_t index = purr_entity_slot_hinted(&after->entities, e, slot_hint);\n"
-                     "%sif (index == UINT32_MAX) continue;\n"
-                     "%sslot_hint = index + 1u;\n"
-                     "%sconst uint32_t snaps = purr_entity_slot_of(&after->entities, index)->snaps;\n"
-                     "%sconst uint32_t at = purr_entity_slot_hinted(&before->entities, e, index);\n"
+                     "%suint32_t index = UINT32_MAX, snaps = 0u;\n"
+                     "%sif (!no_snaps) {\n"
+                     "%s    index = purr_entity_slot_hinted(&after->entities, e, slot_hint);\n"
+                     "%s    if (index == UINT32_MAX) continue;\n"
+                     "%s    slot_hint = index + 1u;\n"
+                     "%s    snaps = purr_entity_slot_of(&after->entities, index)->snaps;\n"
+                     "%s}\n"
+                     "%sconst uint32_t at = purr_entity_slot_hinted(&before->entities, e, no_snaps ? slot_hint : index);\n"
+                     "%sif (no_snaps && at != UINT32_MAX) slot_hint = at + 1u;\n"
                      "%sconst purr_entity_slot *const was = purr_entity_slot_of(&before->entities, at);\n"
                      "%sif (new_far && at != UINT32_MAX && was->snaps == snaps\n"
                      "%s    && purr_has_purr_far_at(before, (purr_location){was->archetype, was->row})\n"
                      "%s    && purr_has_%s_at(before, (purr_location){was->archetype, was->row})) continue;\n"
                      "%s%s old_value = {0}, new_value = {0};\n"
                      "%sif (!purr_load_%s_at(after, (purr_location){arch, row_id}, &new_value)) continue;\n",
-                  pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, n, pad, n, pad, n);
+                  pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, n, pad, n, pad, n);
     } else {
         sb_printf(o, "%sconst purr_entity e = is->entity;\n"
                      "%s%s old_value = {0}, new_value = {0}; // Compared whole, with what is between their fields\n",
@@ -16536,8 +16541,9 @@ static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, cons
                   pad, pad, pad);
     }
     sb_printf(o, "%s    if (%s) old_from = purr_prev_in_%s(%s, %s, e, at, &old_tick);\n"
-                 "%s    if (%s) new_from = purr_prev_in_%s(%s, after, e, index, &new_tick);\n%s}\n",
-              pad, was_previous, n, was_previous, was, pad, is_previous, n, is_previous, pad);
+                 "%s    if (%s) new_from = purr_prev_in_%s(%s, after, e, %s, &new_tick);\n%s}\n",
+              pad, was_previous, n, was_previous, was, pad, is_previous, n, is_previous,
+              from_chunk ? "(no_snaps ? at : index)" : "index", pad);
     if (far_drawn(g, d)) {
         if (from_chunk) {
             sb_printf(o, "%sconst bool old_far = purr_has_purr_far_at(before, (purr_location){was->archetype, was->row});\n", pad);
@@ -16586,7 +16592,9 @@ static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, cons
                  "%s    *(purr_correction_%s *)purr_attached_cell(a, &purr_columns_correction_%s, row) = value;\n"
                  "%s}\n",
               pad, pad, pad, n, pad, n, pad, n, pad, n, pad, pad, n, n, pad, pad, n, pad,
-              pad, n, pad, n, pad, n, pad, pad, n, pad, rows ? " value.slot = index;" : "", pad, n, n, pad);
+              pad, n, pad, n, pad, n, pad, pad, n, pad,
+              rows ? (from_chunk ? " value.slot = no_snaps ? purr_entity_slot_hinted(&after->entities, e, at) : index;" : " value.slot = index;") : "",
+              pad, n, n, pad);
 }
 
 static void gen_correct_comp_walk(gen *g, const decl *d, const int i, const bool rows, const bool chunk_walk)
@@ -37119,7 +37127,10 @@ static void gen_api(gen *g)
     if (program_reacts(prog)) sb_put(o, "    purr_reacts_begin(w); // What fields match code watches are, as the tick begins\n");
     if (input_moves(prog)) sb_put(o, "    purr_inputs_spend(w);\n");
     if (prog->match_devices) sb_put(o, "    purr_device_edges(w);\n");
-    if (rows_cache_count(g)) sb_put(o, "    purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
+    if (rows_cache_count(g)) {
+        if (rows_cache_all_far_only(g)) sb_put(o, "    if (w->purr_predicting) purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
+        else sb_put(o, "    purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
+    }
     if (predicts_near(g) && prog->systems.count) sb_put(o, "    if (w->purr_predicting) purr_predict_select(w);\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&w->purr_index_cache); // Serial: the tick's run, for the loops' indexes\n");
     if (prog->keeps_previous) sb_put(o, "    purr_previous_keep(w); // Serial: what `previous` bindings read, as the tick starts\n");

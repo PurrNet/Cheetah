@@ -79,6 +79,16 @@ static int rows_cache_far_plan(const gen *g, const int a)
     return -1;
 }
 
+// Whether every cached plan is filtered solely by `without purr_far` (so confirmed ticks never need it).
+static bool rows_cache_all_far_only(const gen *g)
+{
+    if (!predicts_near(g) || !g->rows_cache_plans || !g->rows_cache_plan_arch) return false;
+    for (int p = 0; p < g->rows_cache_plans; p++) {
+        if (rows_cache_far_plan(g, g->rows_cache_plan_arch[p]) != p) return false;
+    }
+    return true;
+}
+
 // The plan of `sys`'s rows of archetype `a`, or -1 (a handler or a view is no system, and keeps none).
 static int rows_cache_id(const gen *g, const decl *sys, const int a)
 {
