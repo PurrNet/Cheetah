@@ -8,7 +8,7 @@ import { bare } from "./changes.js";
 import { ownName, type Classes } from "./classes.js";
 import { zeroOf, type SupportLines } from "./code.js";
 import { Constants } from "./constants.js";
-import { isAll } from "./literals.js";
+import { isAll, listed } from "./literals.js";
 import { FLOAT, INT, purrType, sameType, type Problem, type PType, type SimStruct } from "./model.js";
 import { type Constant } from "./outside.js";
 import { Tables } from "./tables.js";
@@ -145,16 +145,14 @@ export class Wholes {
 
     /** A constant's type as written, which may say that nothing changes it: `readonly i32[]`. */
     written(node: ts.TypeNode): PType | null {
-        const list = (of: ts.TypeNode): PType | null => {
-            const type = this.written(of);
+        const of = listed(node);
+        if (of) {
+            const type = this.written(of); // (Lists of lists too, which only a constant has)
             return type && { k: "list", of: type };
-        };
-        if (ts.isParenthesizedTypeNode(node) || ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword) return this.written(node.type);
-        if (ts.isArrayTypeNode(node)) return list(node.elementType);
-        const of = ts.isTypeReferenceNode(node) && node.typeArguments?.length === 1 ? node.typeArguments[0]! : null, name = of && (node as ts.TypeReferenceNode).typeName.getText();
-        if (of && name === "Readonly") return this.written(of);
-        if (of && (name === "ReadonlyArray" || name === "Array")) return list(of);
-        return this.classes.typeQuietly(node);
+        }
+        if (ts.isParenthesizedTypeNode(node)) return this.written(node.type);
+        const plain = ts.isTypeReferenceNode(node) && node.typeName.getText() === "Readonly" ? node.typeArguments?.[0] : undefined;
+        return plain ? this.written(plain) : this.classes.typeQuietly(node);
     }
 
     constant(at: ts.Expression, type: PType): string | null {

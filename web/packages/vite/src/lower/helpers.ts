@@ -60,7 +60,7 @@ interface PlainCall {
 const ENTITY_CALLS = new Set(["send", "destroy", "spawn", "snap", "setParent", "giveOwnership", "removeOwnership", "findAll"]);
 export const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
 /** What JavaScript has that the match computes with. */
-const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "Record", "Partial"]);
+const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Partial"]);
 /** JavaScript's own that only works something out. */
 const PLAIN = new Set(["Number", "Boolean", "Object", "JSON", "BigInt", "Symbol", "parseInt", "parseFloat", "isNaN", "isFinite", "RegExp", "Error"]);
 export const MATCH_CLOCKS = new Set(["tick", "time", "deltaTime", "fixedTime", "fixedDeltaTime",

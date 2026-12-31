@@ -2,6 +2,7 @@
 // those, and a variable or a list that gets nothing else. TypeScript has them all as `number`.
 
 import ts from "@typescript/typescript6";
+import { listed } from "./literals.js";
 import { returnsOf } from "./sharing.js";
 
 const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken]);
@@ -264,7 +265,7 @@ export class Whole {
     }
 
     private isListOfI32(type: ts.TypeNode | undefined): boolean {
-        return !!type && ts.isArrayTypeNode(type) && this.isI32(type.elementType);
+        return !!type && this.isI32(listed(type));
     }
 
     private everyUse(name: ts.Identifier, holds: (use: ts.Expression) => boolean): boolean {

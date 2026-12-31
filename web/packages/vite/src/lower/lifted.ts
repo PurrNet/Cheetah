@@ -121,8 +121,8 @@ export class LocalFunctions {
         if (!ts.isCallExpression(call) || call.arguments[0] !== use || !ts.isPropertyAccessExpression(call.expression)) return null;
         const { name: { text }, expression } = call.expression, { length } = f.parameters;
         if (length > (HANDS.get(text) ?? -1)) return null;
-        const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression));
-        return this.checker.isArrayType(of) || text === "forEach" && (of.getSymbol()?.getName() === "Map" || of.getSymbol()?.getName() === "Set" && length < 2) ? call : null;
+        const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression)), kind = of.getSymbol()?.getName().replace(/^Readonly/, "");
+        return this.checker.isArrayType(of) || text === "forEach" && (kind === "Map" || kind === "Set" && length < 2) ? call : null;
     }
 
     /** The function that `node` gives a list's method by its name. */
@@ -336,7 +336,7 @@ export class LocalFunctions {
         let type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(e));
         if (type.isTypeParameter()) type = this.checker.getBaseConstraintOfType(type) ?? type; // `this`
         const made = type.getSymbol()?.declarations?.[0];
-        if (this.checker.isArrayType(type) || /^(Map|Set)$/.test(type.getSymbol()?.getName() ?? "")) return true;
+        if (this.checker.isArrayType(type) || /^(Readonly)?(Map|Set)$/.test(type.getSymbol()?.getName() ?? "")) return true;
         // (An entity is itself wherever it's named, and so is a component)
         const isEntity = (t: ts.Type): boolean => t.getSymbol()?.getName() === "Simulated" || !!t.getBaseTypes?.()?.some(isEntity);
         return !!made && !made.getSourceFile().isDeclarationFile && !isEntity(type);
