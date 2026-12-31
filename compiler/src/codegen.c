@@ -19579,26 +19579,50 @@ static void gen_apply(gen *g, const bool local)
         sb_printf(&snap_asks, "if (!c->through || %sthrough_entity(w, c->through, c->entity)) ", p);
     } else if (prog->hierarchy[local]) sb_printf(&parent_case, "        case PURR_CMD_PARENT: %sset_parent_now(w, c->entity, c->data.parent.parent, c->data.parent.keep); break;\n", p);
     if (prog->prefab_sites.count) {
-        sb_put(&parent_case, "        case PURR_CMD_PREFAB_READY:\n            if (!purr_entity_alive(&w->entities, c->entity)) break;\n            switch (c->id) {\n");
+        bool any_ready = false, any_owns = false, any_early = false, any_hear_early = false, any_hear_shown = false;
         for (int a = 0; a < prog->archetypes.count; a++) {
             if (arch_local(g, a) != local || !prog->spawn_target.items[a]) continue;
-            sb_printf(&parent_case, "            case %d:\n", a);
-            bool owns = false; // The root's is there before those below it: theirs is given first of all
-            for (int s = 0; below && s < prog->prefab_sites.count && !owns; s++) {
+            any_ready = true;
+            for (int s = 0; below && s < prog->prefab_sites.count && !any_owns; s++) {
                 const expr *site = prog->prefab_sites.items[s];
-                owns = site->prefab->owns_below && !site->local_world && site->prefab->entities.items[0].spawn->spawn_archetype == a;
+                if (site->prefab->owns_below && !site->local_world && site->prefab->entities.items[0].spawn->spawn_archetype == a) any_owns = true;
             }
-            if (owns) sb_put(&parent_case, "                purr_spawn_below(w, c->entity);\n");
-            if (handled_for(prog, prog->early_spawned, a)) sb_printf(&parent_case, "                purr_event_cause = purr_causal_entity(UINT64_C(0x535041574e4544), c->entity);\n                %sdispatch_%s(w, c->entity, &(%s){0});\n", p, spawned, spawned);
-            if (!local && lifecycle_heard_for(prog, prog->early_spawned, a)) sb_printf(&parent_case, "                if (purr_listening) purr_hear_%s(w, c->entity, &(%s){0});\n", spawned, spawned);
-            if (!local && heard_for(prog, prog->shown, a)) {
-                sb_printf(&parent_case, "                if (purr_listening) purr_hear_%s(w, c->entity, &(%s){0}, UINT64_MAX);\n",
-                          type_cname(prog->shown), type_cname(prog->shown));
-            }
-            if (sends_spawned(prog, local)) sb_printf(&parent_case, "                purr_spawned_note(%sspawned_births, w->purr_chain, c->entity);\n", p);
-            sb_put(&parent_case, "                break;\n");
+            if (handled_for(prog, prog->early_spawned, a)) any_early = true;
+            if (!local && lifecycle_heard_for(prog, prog->early_spawned, a)) any_hear_early = true;
+            if (!local && heard_for(prog, prog->shown, a)) any_hear_shown = true;
         }
-        sb_put(&parent_case, "            default: break;\n            }\n            break;\n");
+        if (any_ready) {
+            sb_printf(o, "static const uint8_t %sprefab_ready_flags[PURR_ARCHETYPE_COUNT] = {", p);
+            for (int a = 0; a < prog->archetypes.count; a++) {
+                unsigned flags = 0u;
+                if (arch_local(g, a) == local && prog->spawn_target.items[a]) {
+                    flags |= 1u;
+                    bool owns = false;
+                    for (int s = 0; below && s < prog->prefab_sites.count && !owns; s++) {
+                        const expr *site = prog->prefab_sites.items[s];
+                        owns = site->prefab->owns_below && !site->local_world && site->prefab->entities.items[0].spawn->spawn_archetype == a;
+                    }
+                    if (owns) flags |= 2u;
+                    if (handled_for(prog, prog->early_spawned, a)) flags |= 4u;
+                    if (!local && lifecycle_heard_for(prog, prog->early_spawned, a)) flags |= 8u;
+                    if (!local && heard_for(prog, prog->shown, a)) flags |= 16u;
+                }
+                sb_printf(o, "%s%uu", a ? ", " : "", flags);
+            }
+            sb_put(o, "};\n\n");
+            sb_printf(&parent_case, "        case PURR_CMD_PREFAB_READY:\n"
+                                    "            if (!purr_entity_alive(&w->entities, c->entity) || c->id >= PURR_ARCHETYPE_COUNT) break;\n"
+                                    "            {\n                const uint8_t purr_rf = %sprefab_ready_flags[c->id];\n"
+                                    "                if (!(purr_rf & 1u)) break;\n", p);
+            if (any_owns) sb_put(&parent_case, "                if (purr_rf & 2u) purr_spawn_below(w, c->entity);\n");
+            if (any_early) sb_printf(&parent_case, "                if (purr_rf & 4u) { purr_event_cause = purr_causal_entity(UINT64_C(0x535041574e4544), c->entity); %sdispatch_%s(w, c->entity, &(%s){0}); }\n", p, spawned, spawned);
+            if (any_hear_early) sb_printf(&parent_case, "                if ((purr_rf & 8u) && purr_listening) purr_hear_%s(w, c->entity, &(%s){0});\n", spawned, spawned);
+            if (any_hear_shown) sb_printf(&parent_case, "                if ((purr_rf & 16u) && purr_listening) purr_hear_%s(w, c->entity, &(%s){0}, UINT64_MAX);\n", type_cname(prog->shown), type_cname(prog->shown));
+            if (sends_spawned(prog, local)) sb_printf(&parent_case, "                purr_spawned_note(%sspawned_births, w->purr_chain, c->entity);\n", p);
+            sb_put(&parent_case, "            }\n            break;\n");
+        } else {
+            sb_put(&parent_case, "        case PURR_CMD_PREFAB_READY: break;\n");
+        }
         if (!local && prefabs_own_loose(prog)) sb_put(&parent_case, "        case PURR_CMD_OWN_LOOSE: purr_spawn_loose(w, c->data.parent.parent, c->entity); break;\n");
     }
     if (runs) sb_put(&parent_case, "        case PURR_CMD_EVENTS: purr_apply_events(w, c); break;\n");
