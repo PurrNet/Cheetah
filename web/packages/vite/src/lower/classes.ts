@@ -33,6 +33,7 @@ import { fieldsOf, onlyHas } from "./joined.js";
 import { bodyOf, instead, madeIn, PageTypes } from "./page-types.js";
 import { isWheel, trackedStruct, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
 import { leftOut, noneIn, noneWritten, nothing, orNone, valueOf, type None } from "./maybe.js";
+import { GrowingMap, GrowingSet } from "./growing.js";
 import { BUILTIN, ENGINE, WORDS } from "./words.g.js";
 
 // The page binds a class and a struct by its own name, so unlike a field's it can't be written otherwise in the game
@@ -170,9 +171,9 @@ type Reading = { -readonly [K in keyof SimPlain]: SimPlain[K] } & { readonly has
 export class Classes {
     readonly all: SimClass[] = [];
     /** Only enums referenced by the match, including imports from files with no simulated class. */
-    readonly enums = new Set<ts.EnumDeclaration>();
+    readonly enums = new GrowingSet<ts.EnumDeclaration>();
     /** The structs the match's code names, by their declarations, in the order they were first named. */
-    readonly structs = new Map<ts.TypeAliasDeclaration | ts.InterfaceDeclaration | ts.ClassDeclaration, SimStruct>();
+    readonly structs = new GrowingMap<ts.TypeAliasDeclaration | ts.InterfaceDeclaration | ts.ClassDeclaration, SimStruct>();
     /** How many structs are being read (one names another), and those asked whether they hold themselves. */
     private structsOpen = 0;
     private readonly structsAsked = new Set<SimStruct>();
@@ -419,7 +420,7 @@ export class Classes {
     }
 
     /** The aliases that are being followed, and what each that was is. */
-    private readonly followed = new Map<ts.TypeAliasDeclaration, PType | null | undefined>();
+    private readonly followed = new GrowingMap<ts.TypeAliasDeclaration, PType | null | undefined>();
 
     /**
      * What another name for a type is: `type Kind = "idle" | "run"`, `type Seed = i32`, `type Team = Runner[]`. Undefined for one of an
@@ -877,12 +878,12 @@ export class Classes {
 
     /** What `ask` gives, with what it declared for the match and said forgotten, but where it `keeps`. */
     tried<T>(ask: () => T, keeps: (got: T) => boolean = () => false): T {
-        const structs = new Set(this.structs.keys()), enums = new Set(this.enums), followed = new Set(this.followed.keys()), said = this.problems.length;
+        const structs = this.structs.size, enums = this.enums.size, followed = this.followed.size, said = this.problems.length;
         const { physics, physicsOrigin, usesAnimator } = this, got = ask();
         if (keeps(got) && this.problems.length === said) return got;
-        for (const made of [...this.structs.keys()]) if (!structs.has(made)) this.structs.delete(made);
-        for (const made of [...this.enums]) if (!enums.has(made)) this.enums.delete(made);
-        for (const made of [...this.followed.keys()]) if (!followed.has(made)) this.followed.delete(made);
+        this.structs.back(structs);
+        this.enums.back(enums);
+        this.followed.back(followed);
         this.problems.length = said;
         Object.assign(this, { physics, physicsOrigin, usesAnimator });
         return got;

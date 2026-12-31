@@ -545,18 +545,36 @@ export class Helpers {
         };
         // A class that is under another, or may be null, is kept with those: each says its own fields
         const kinds: readonly ts.Node[] = struct.family ? [...struct.family.members.keys()] : [struct.node];
-        // By where a field is declared: `list[0]!.x` has a symbol of its own for it
-        const declared = (field: ts.Symbol): boolean => !!field.declarations?.some(d => {
-            let around: ts.Node | undefined = d.parent;
-            while (around && !kinds.includes(around) && !ts.isSourceFile(around)) around = around.parent;
-            return !!around && kinds.includes(around);
-        });
         const whole = (type: PType): boolean => type.k === "maybe" ? whole(type.of) : type.k === "struct" ? this.isSettled(type.of)
             : ["float", "int", "bool", "enum", "text", "player"].includes(type.k);
         const settled = !struct.broken && struct.fields.every(f => whole(f.type))
-            && this.sources.every(file => [...this.changers(file).by].every(([field, by]) => !declared(field) || by.every(own)) && !this.swapped(file).some(declared));
+            && kinds.every(kind => (this.changedBelow.get(kind) ?? []).every(by => by !== null && by.every(own)));
         this.settled.set(struct, settled);
         return settled;
+    }
+
+    private below: ReadonlyMap<ts.Node, readonly (readonly ts.Node[] | null)[]> | null = null;
+
+    /**
+     * What changes a field that is declared in a class or a type, by that and by all around it: null for a pattern. (By where
+     * the field is declared: `list[0]!.x` has a symbol of its own for it)
+     */
+    private get changedBelow(): ReadonlyMap<ts.Node, readonly (readonly ts.Node[] | null)[]> {
+        if (this.below) return this.below;
+        const below = new Map<ts.Node, (readonly ts.Node[] | null)[]>(), put = (field: ts.Symbol, by: readonly ts.Node[] | null): void => {
+            const around = new Set<ts.Node>();
+            for (const d of field.declarations ?? []) for (let at: ts.Node | undefined = d.parent; at && !ts.isSourceFile(at); at = at.parent) around.add(at);
+            for (const at of around) {
+                const had = below.get(at);
+                if (had) had.push(by);
+                else below.set(at, [by]);
+            }
+        };
+        for (const file of this.sources) {
+            for (const [field, by] of this.changers(file).by) put(field, by);
+            for (const field of this.swapped(file)) put(field, null);
+        }
+        return this.below = below;
     }
 
     private readonly swaps = new Map<ts.SourceFile, readonly ts.Symbol[]>();
