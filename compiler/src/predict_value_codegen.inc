@@ -75,6 +75,10 @@ static void gen_near_values(gen *g, const client_codec *types)
             gen_near_field(o, types, et, "a->at[i]", "b->at[i]", "        ");
             sb_put(o, "    }\n");
         } else if (t.kind == TY_LIST) {
+            if (!type_has_text(et)) {
+                sb_printf(o, "    return purr_near_same_list_bytes(&p->heap, *a, &q->heap, *b, (uint32_t)sizeof(%s));\n}\n\n", elem_ctype(et));
+                continue;
+            }
             sb_printf(o, "    const int32_t n = purr_list_read_count(&p->heap, *a);\n"
                          "    if (n != purr_list_read_count(&q->heap, *b)) return false;\n"
                          "    for (int32_t i = 0; i < n; i++) {\n"
