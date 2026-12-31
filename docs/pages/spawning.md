@@ -360,7 +360,9 @@ which it doesn't in Godot: the build warns of it (PGD0092), and a `Node3D` or `N
 :::
 
 :::web
-`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. For the rest of its run, the code that
+`spawn` takes the class's fields, `position`, `rotation`, `owner` and `parent`. Where the class has a
+[constructor](scripts.md#constructors), it runs first with nothing given to it, and then the fields you name are set. One
+that needs a value is made with `new Player(3)`. For the rest of its run, the code that
 spawned an entity can use it as any other: its fields, its methods, its place and its body
 (`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn. Its own `@on(Events.EarlySpawned)` runs at the
 end of the tick, after those lines.

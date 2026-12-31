@@ -51,7 +51,7 @@ function invoke(sim: Simulation, request: string): string {
         let target: object = entry.owner;
         if (!entry.isStatic) {
             const receivers = entry.page ? Array.from(entry.receivers, ref => ref.deref()).filter(Boolean)
-                : sim.entities(entry.owner as abstract new () => Simulated);
+                : sim.entities(entry.owner as abstract new (...args: never[]) => Simulated);
             if (!receivers.length) return "!No live receiver for " + key + ".";
             if (receivers.length !== 1) return "!Several live receivers for " + key + ". Use a static command or keep one instance.";
             target = receivers[0]!;

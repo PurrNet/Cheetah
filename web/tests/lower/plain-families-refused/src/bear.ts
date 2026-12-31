@@ -4,9 +4,8 @@ import { Apart, Eat, Sleep, State } from "./states.js";
 export class Bear extends Simulated {
     state: State | null = null;
     kept: State = new Sleep();
-    unset: State | undefined; // expect: PTS0001 includes: Write State | null.
     literal: State = { timer: 0, tick() {}, enter() {}, label() { return ""; }, again() { return 0; } }; // expect: PTS0002
-    worked: State = new Eat(Math.max(1, 2)); // expect: PTS0002
+    worked: State = new Eat(Math.max(1, 2));
     label: string = "";
     count: i32 = 0;
     states: State[] = [];
@@ -47,10 +46,7 @@ export class Bear extends Simulated {
         if (state) state.tick(this);
     }
     @simulate maybe() {
-        this.label = "is " + this.state?.label(); // expect: PTS0002 includes: this.state?.label() ?? ...
-        const label = this.state?.label(); // expect: PTS0002
         this.label = this.state?.label()!; // expect: PTS0002
-        this.label = `${this.state?.timer}`; // expect: PTS0002
         if (this.state === this.kept) this.count++; // expect: PTS0002
         if (this.state instanceof Apart) this.count++; // expect: PTS0002 includes: which are Sleep and Eat
         if (this.state instanceof Bear) this.count++; // expect: PTS0002

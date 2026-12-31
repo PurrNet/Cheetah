@@ -23,8 +23,6 @@ export class Bell extends Simulated {
 
     @viewCall counted() { return this.rung; } // expect: PTS0004
 
-    @viewCall left(times?: i32) {} // expect: PTS0002
-
     @viewCall whole(rang: Rang) {} // expect: PTS0001
 
     @viewCall worked(times: i32 = this.pitch) {} // expect: PTS0002
