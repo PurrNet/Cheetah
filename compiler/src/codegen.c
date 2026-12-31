@@ -21029,6 +21029,7 @@ static bool heard_recipient_private(const program *prog, const type t)
     if (t.kind == TY_RECORD && t.decl->array_of) return heard_recipient_private(prog, (type){TY_RECORD, t.decl->array_of});
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON && t.kind != TY_INPUT
         && t.kind != TY_EVENT && t.kind != TY_RECORD) return false;
+    if (t.decl->is_shared) return false; // (Which one it is: what it has is in its store)
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
         if (f->typed) continue;
@@ -21050,6 +21051,8 @@ static void gen_heard_recipient_value(gen *g, const type t, const char *value, c
         sb_printf(&element, "%s.at[purr_private%d]", value, depth);
         gen_heard_recipient_value(g, et, element.data, depth + 1);
         sb_put(o, "        }\n");
+    } else if (!heard_recipient_private(g->prog, t)) {
+        return;
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT
                || t.kind == TY_EVENT || t.kind == TY_RECORD) {
         for (int i = 0; i < t.decl->fields.count; i++) {
@@ -30827,6 +30830,7 @@ static void gen_clear_padding(gen *g, const decl *d, const char *in, const int d
         if (pad[i]) line(g, &g->c, "memset(%spurr_pad%d, 0, %d);", in, pads++, pad[i]);
         if (i == d->fields.count) break;
         const field *f = &d->fields.items[i];
+        if (f->type.kind == TY_STRUCT && f->type.decl->is_shared) continue; // (A number)
         if (f->type.kind == TY_STRUCT) {
             char inner[256];
             snprintf(inner, sizeof inner, "%s%s.", in, field_cname(f));

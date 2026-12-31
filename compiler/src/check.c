@@ -11537,7 +11537,7 @@ static bool field_smoothed(const field *f)
 {
     for (int i = 0; i < f->attributes.count; i++) if (str_eq_c(f->attributes.items[i].name, "Snap")) return false;
     if (f->view_correction) return true;
-    if (f->type.kind != TY_STRUCT || f->type.decl->interpolate) return false;
+    if (f->type.kind != TY_STRUCT || f->type.decl->interpolate || f->type.decl->is_shared) return false; // (No view corrects an object: decl_corrects)
     for (int i = 0; i < f->type.decl->fields.count; i++) if (field_smoothed(&f->type.decl->fields.items[i])) return true;
     return false;
 }

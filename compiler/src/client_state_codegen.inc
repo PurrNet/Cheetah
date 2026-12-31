@@ -1310,6 +1310,7 @@ static bool client_type_has_float(const program *prog, const type t)
     case TY_ENTITY: case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_ENUM: return false;
     case TY_ARRAY: return client_type_has_float(prog, t.decl->fields.items[0].type);
     case TY_STRUCT: case TY_COMPONENT: case TY_INPUT:
+        if (t.decl->is_shared) return false; // (Its key: what it has is hashed in its store)
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
             if (f->typed || f->native || recipient_private_field(prog, t.decl, f)) continue;

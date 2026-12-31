@@ -302,13 +302,14 @@ static void correction_bytes(const decl *d, const int base, byte_writes *r)
 }
 
 // Whether a field of `d`, or of a struct in it, is of a type blended by its own Interpolate, or only where its [Kind] is
-// what it was, or a quaternion, each member of which comes of all four
+// what it was, or a quaternion, each member of which comes of all four. (A shared object's value here is its number, which none
+// of its own way of blending reads: what it has is in its store. It can lead back to the same type, too)
 static bool blends_own_way(const decl *d)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
         if (t.kind == TY_QUATERNION) return true;
-        if (t.kind == TY_STRUCT && t.decl && (t.decl->interpolate || t.decl->kind_field || blends_own_way(t.decl))) return true;
+        if (t.kind == TY_STRUCT && t.decl && !t.decl->is_shared && (t.decl->interpolate || t.decl->kind_field || blends_own_way(t.decl))) return true;
     }
     return false;
 }
@@ -340,7 +341,7 @@ static void mark_own_way(const decl *d, const int base, byte_writes *r)
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         const bool turns = f->type.kind == TY_QUATERNION;
-        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl)) || !field_blends(f)) continue;
+        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl || f->type.decl->is_shared)) || !field_blends(f)) continue;
         const int at = writes_field_offset(d, f), size = type_layout(f->type).size;
         if (at < 0) {
             r->all = true;
@@ -359,7 +360,7 @@ static void own_way_bytes(const decl *d, byte_writes *r)
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
         const bool turns = f->type.kind == TY_QUATERNION;
-        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl)) || !field_blends(f)) continue;
+        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl || f->type.decl->is_shared)) || !field_blends(f)) continue;
         const int at = writes_field_offset(d, f), size = type_layout(f->type).size;
         if (at < 0) {
             r->all = true;

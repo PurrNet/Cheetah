@@ -3125,6 +3125,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_carried_new PRIVATE purr_platform)
     purr_e2e_test(objects_constants_carried LAYOUT) # ...and what it has of the game's constants, where the two builds say the same
     target_link_libraries(purrc_e2e_objects_constants_carried PRIVATE purr_platform)
+    purr_e2e_test(objects_ring_kinds LAYOUT) # Objects that lead back to themselves in each kind of code and state
+    target_link_libraries(purrc_e2e_objects_ring_kinds PRIVATE purr_platform)
+    # ...where nothing is hidden, and as an engine's dev build has the game
+    purr_add_game(purrc_e2e_objects_ring_kinds_open LAYOUT EMBED DEV VISUALIZERS SOURCES e2e/objects_ring_kinds.purr NAME game DEFINES OPEN
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_ring_kinds_test.c")
+    target_include_directories(purrc_e2e_objects_ring_kinds_open PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purrc_e2e_objects_ring_kinds_open PRIVATE purr_platform)
+    add_test(NAME purrc_e2e_objects_ring_kinds_open COMMAND purrc_e2e_objects_ring_kinds_open)
 endif()
 purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
 target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)
