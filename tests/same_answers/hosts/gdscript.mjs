@@ -169,7 +169,7 @@ export default function gdscript(options) {
                 else if (at !== null && line !== "") answers.get(at).push(line);
             }
             if (run.status === 0 && !run.over) return answers;
-            if (at === null) throw Error(`the game ended with ${run.status}:\n${said.slice(-3000)}`);
+            if (at === null) throw Error(`the game ${run.over ? "went over " + run.over : "ended with " + run.status}:\n${said.slice(-3000)}`);
             const stopped = at;
             answers.set(stopped, run.over ? { over: run.over } : { crash: `the game ended with ${run.status}: ${answers.get(stopped).slice(-3).join("; ")}` });
             left = left.filter(c => c.name !== stopped);

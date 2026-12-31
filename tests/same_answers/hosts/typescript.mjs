@@ -150,7 +150,7 @@ export default async function typescript(options) {
                 if (said !== undefined) answers.set(name, said);
             }
             if (run.status === 0 && !run.over) return answers;
-            if (at === null) throw Error(`Node (${page}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            if (at === null) throw Error(`Node (${page}) ${run.over ? "went over " + run.over : "ended with " + run.status}:\n${run.said.slice(-3000)}`);
             answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
             left = left.filter(c => !answers.has(c.name));
         }
