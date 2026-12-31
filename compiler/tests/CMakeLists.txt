@@ -2410,6 +2410,15 @@ set_tests_properties(purrc_pure_calls_same PROPERTIES TIMEOUT 600)
 if(PURR_PLATFORM)
     purr_threads_test(purrc_pure_calls_same purrc_e2e_pure_calls purrc_e2e_pure_calls_plain)
 endif()
+# Squares looked at one after the other, most rows in one of them: those after it go by the index as it was
+purr_e2e_test(crowded_squares NO_TEST)
+purr_add_game(purrc_e2e_crowded_squares_plain NO_LOOP_INDEXES SOURCES e2e/crowded_squares.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/crowded_squares_test.c")
+target_include_directories(purrc_e2e_crowded_squares_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_crowded_squares_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_crowded_squares>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_crowded_squares_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=crowdedsquares -DLEAST=60 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
 # What a game reads and changes through its World more than once, made one where nothing between can tell (repeats.h,
 # edits.h): the same game with all of it as it's written gives the same worlds, and each system looks as often as it must
 purr_e2e_test(repeated_reads NO_TEST)

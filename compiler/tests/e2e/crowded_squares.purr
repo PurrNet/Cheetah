@@ -1,0 +1,77 @@
+// Neighbours looked for square by square, most of them in one: a search that finds most rows has the ones after it go
+// through them all (PURR_IX_MOST), and the squares left to look at in the same loops still go by the index as it was.
+// crowded_squares_test.c runs it with its loops' indexes and without, and purrc_crowded_squares_same compares the two.
+settings { tickRate = 60; }
+
+component Mouse
+{
+    int square; // A few numbers next to each other
+    int apart;  // ...and the same far from each other
+    int weight;
+}
+
+component Cat
+{
+    int seen;
+    int seenApart;
+    int last;
+}
+
+singleton Made { int count; }
+
+scene Main { }
+
+const int CROWD = 3; // The square most of them are in
+
+system Fill(mut Made made)
+{
+    if (made.count == 0)
+        for (int i = 0; i < 4; i++) Spawn(Cat { });
+    // Those that went leave their entities to the new ones, whose rows so aren't in their entities' order
+    while (made.count < 400)
+    {
+        int square = made.count % 5 == 0 ? made.count / 5 % 7 : CROWD;
+        Spawn(Mouse { square = square, apart = square * 1000003, weight = made.count });
+        made.count += 1;
+    }
+}
+
+system Leave(Mouse mouse, Time time, mut Made made)
+{
+    if ((mouse.weight * 7 + int(time.tick)) % 11 != 0) return;
+    made.count -= 1;
+    this.Destroy();
+}
+
+[After(Leave)]
+system Look(mut Cat cat, query (Mouse mouse) mice)
+{
+    cat.seen = 0;
+    cat.last = 0;
+    for (int i = 0; i < 7; i++)
+    {
+        int square = i;
+        foreach (var row in mice)
+        {
+            if (row.mouse.square != square) continue;
+            cat.seen += 1;
+            cat.last = cat.last * 31 + row.mouse.weight;
+        }
+    }
+}
+
+[After(Leave)]
+system LookApart(mut Cat cat, query (Mouse mouse) mice)
+{
+    cat.seenApart = 0;
+    for (int i = 0; i < 7; i++)
+    {
+        int apart = i * 1000003;
+        foreach (var row in mice)
+        {
+            if (row.mouse.apart != apart) continue;
+            cat.seenApart += 1;
+            cat.last = cat.last * 31 + row.mouse.weight;
+        }
+    }
+}
