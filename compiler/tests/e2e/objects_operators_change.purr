@@ -17,6 +17,13 @@ struct Two
     Fee operator +(Two t, mut Fee f) { f.cents += t.n; return f; }
 }
 
+struct Tab // ...and one that gives another of itself, for `+=`
+{
+    int n;
+    Fee last;
+    Tab operator +(Tab t, mut Fee f) { f.cents += 1; return Tab { n = t.n + f.cents, last = f }; }
+}
+
 struct Big // A struct: an operator has a copy, wherever this one is
 {
     float4 a; float4 b; float4 c; float4 d; float4 e; float4 f; float4 g; float4 h; float4 i; float4 j; float4 k; float4 l;
@@ -43,11 +50,13 @@ component Wallet
     Fee greater = BASE | Fee { cents = 1 }; // The constant's own
     List<Fee> fees = [Fee { cents = 30 }, Fee { cents = 40 }, Fee { cents = 50 }];
     Box box = Box { big = Big { n = 4 }, many = [Big { n = 1 }, Big { n = 2 }] };
+    Tab tab = Tab { n = 1 };
+    List<Tab> tabs = [Tab { n = 3 }];
     int at;
     int step;
 }
 
-singleton Out { int a; int b; int c; int d; int e; int f; int g; int h; int i; int j; int k; }
+singleton Out { int a; int b; int c; int d; int e; int f; int g; int h; int i; int j; int k; int l; int m; int n; }
 
 Fee Next(mut Wallet w)
 {
@@ -94,9 +103,24 @@ system Go(mut Wallet w, mut Out o)
         w.greater.cents += 10;
         o.k = (BASE.cents * 100 + w.named.cents) * 10 + MORE.cents;
     }
+    if (w.step == 3)
+    {
+        w.one = Fee { cents = 5 };
+        w.tab += Fee { cents = 10 };
+        o.l = w.tab.n;
+        w.tab += w.one;
+        w.tab.last.cents += 1; // `one`
+        o.l = o.l * 1000 + w.tab.n * 10 + w.one.cents;
+        w.tabs[0] += w.one;
+        w.tabs[0] += Fee { cents = 1 };
+        o.m = w.tabs[0].n;
+        mut var here = Tab { n = 2 };
+        here += w.one;
+        o.n = here.n * 100 + (here + Fee { }).n;
+    }
 }
 
 event(EarlySpawned) Setup(with Main) { Spawn(Wallet { }); }
 
 scene Main;
-// plain values: Two,Big
+// plain values: Two,Tab,Big

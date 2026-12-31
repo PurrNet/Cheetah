@@ -17510,7 +17510,9 @@ static void check_assign(checker *c, const stmt *s)
     if (s->op != T_ASSIGN && assign_operator(c, (stmt *)s, target, value)) return;
     if (s->op != T_ASSIGN) {
         if (compound_op(s->op) == T_PLUS && target.kind == TY_STRING) check_text_context(c, s->value);
-        result = binary_result(c->prog, compound_op(s->op), target, value, s->at, &((stmt *)s)->operator_decl);
+        type held = target, other = value;
+        keep_operands(c, compound_op(s->op), NULL, &held, s->value, &other);
+        result = binary_result(c->prog, compound_op(s->op), target, other, s->at, &((stmt *)s)->operator_decl);
         note_operator_call(c, s->operator_decl, s->value);
         if (result.kind == TY_ERROR) return;
     }

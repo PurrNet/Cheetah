@@ -528,17 +528,18 @@ static bool has_operator(const type t, const tok_kind op)
 
 // The operands of `op` (one of them, without `rhs`), where a type of the game's has it: what's new is an object first, as
 // what a function is handed is. Purr's own code works on values, and so does what the build works out. (A field's default
-// that names an object of the match's is worked out by the match)
+// that names an object of the match's is worked out by the match.) Without `lhs`, that one is a place, a struct's, which `op=`
+// changes
 static void keep_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
 {
     if (!c->prog->objects || (!has_operator(*l, op) && !(rhs && has_operator(*r, op)))) return;
     if (c->constants_only && !is_kept(*l) && !(rhs && is_kept(*r))) return;
     if (!objects_unit(c->prog, c->unit)) {
-        if (is_kept(*l) && !is_box(*l)) *l = open_object(c, lhs);
+        if (lhs && is_kept(*l) && !is_box(*l)) *l = open_object(c, lhs);
         if (rhs && is_kept(*r) && !is_box(*r)) *r = open_object(c, rhs);
         return;
     }
-    *l = kept_value(c, lhs, *l);
+    if (lhs) *l = kept_value(c, lhs, *l);
     if (rhs) *r = kept_value(c, rhs, *r);
 }
 
