@@ -276,6 +276,11 @@ purr_e2e_test(deep_code SOURCES "${CMAKE_CURRENT_BINARY_DIR}/deep_code/game.purr
 purr_e2e_test(flags)
 purr_e2e_test(properties)
 purr_e2e_test(transforms) # Shared component placement, checked parenting and hierarchy state
+# Where an entity is, asked for alone: the bits its matrix has, with no matrix made for it
+purr_e2e_test(world_points)
+add_test(NAME purrc_world_points_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_world_points/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/world_points_codegen.cmake")
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
 purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
@@ -2418,6 +2423,20 @@ add_test(NAME purrc_repeated_reads_codegen
     COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads/game.c"
         "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads_plain/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_codegen.cmake")
+# A grid's cell that a loop's condition reads: once before it where nothing in the loop changes it (repeats.h). The same
+# game with every read as it's written gives the same worlds, and each loop reads its cell as often as it must
+purr_e2e_test(loop_cells NO_TEST)
+purr_add_game(purrc_e2e_loop_cells_plain NO_CALL_MERGING SOURCES e2e/loop_cells.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/loop_cells_test.c")
+target_include_directories(purrc_e2e_loop_cells_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_loop_cells_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_loop_cells>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_loop_cells_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=loopcells -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+add_test(NAME purrc_loop_cells_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_cells/game.c"
+        "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_cells_plain/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/loop_cells_codegen.cmake")
 # What a look keeps, a local, a foreach or two looks made one: the world's own lists where nothing changes them before
 # they're read (looked.h), and a copy where something may. The same game with each copied gives the same worlds
 purr_e2e_test(looked_lists NO_TEST)
@@ -3248,6 +3267,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_grids PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_row_grids PRIVATE PURR_ROW_GRIDS_THREADS=1)
 endif()
+purr_e2e_test(grid_scatter) # Parallel keyed grid-scatter foreach loops vs serial twins across 1, 2 and many threads
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_grid_scatter PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_grid_scatter PRIVATE PURR_GRID_SCATTER_THREADS=1)
+endif()
+add_test(NAME purrc_grid_scatter_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGEN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_grid_scatter/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/grid_scatter_codegen.cmake")
 purr_e2e_test(guarded_rows) # ...and one whose guard lets few rows through shares those out, not its entities: every run and task has some, one thread's world
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_guarded_rows PRIVATE purr_platform)
