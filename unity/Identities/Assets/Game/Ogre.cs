@@ -95,18 +95,18 @@ namespace Identities
         }
 
         public int ticks;
-        public Temper temper = new Calm();
-        public Loot held = new Loot(1); // Polished in each tick
+        [NonSerialized] public Temper temper = new Calm();
+        [NonSerialized] public Loot held = new Loot(1); // Polished in each tick
         public Perk perk = new Perk();
         [NonSerialized] public Pouch pouch;
-        public Den den = new Den("cave");
-        public List<Loot> hoard = new List<Loot>();
-        public Loot[] worn = new Loot[2];
-        public Dictionary<int, Loot> shelf = new Dictionary<int, Loot>();
-        public Queue<Loot> line = new Queue<Loot>();
-        public Stack<Loot> pile = new Stack<Loot>();
-        public int[,] map = new int[2, 3];
-        public Ray[] looks = new Ray[1];
+        [NonSerialized] public Den den = new Den("cave");
+        [NonSerialized] public List<Loot> hoard = new List<Loot>();
+        [NonSerialized] public Loot[] worn = new Loot[2];
+        [NonSerialized] public Dictionary<int, Loot> shelf = new Dictionary<int, Loot>();
+        [NonSerialized] public Queue<Loot> line = new Queue<Loot>();
+        [NonSerialized] public Stack<Loot> pile = new Stack<Loot>();
+        [NonSerialized] public int[,] map = new int[2, 3];
+        [NonSerialized] public Ray[] looks = new Ray[1];
 
         public event Action<Loot> Found;
 
