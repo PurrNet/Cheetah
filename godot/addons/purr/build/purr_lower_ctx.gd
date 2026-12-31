@@ -7588,7 +7588,16 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
 	var how := func(ai: int) -> Array:
 		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)) if written.has(ai) else expr(e.args[ai])
-	var given := _in_turn(e.args, how, written)
+	# (whose function of a data class it is, the first of them, Godot finds after the others)
+	var on: int = e.get("on", 0)
+	var rest: Array = e.args.slice(on)
+	var places := {}
+	for ai: int in written:
+		places[ai - on] = true
+	var given := _in_turn(rest, func(i: int) -> Array: return how.call(i + on), places)
+	if on > 0:
+		given = _before_on(e.args[0], rest, given, places)
+		given.push_front(how.call(0))
 	for ai in e.args.size():
 		var p_ctx := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
 		var ar: Array = given[ai]
