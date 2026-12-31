@@ -288,11 +288,12 @@ static bool outside_match(const checker *c)
     return c->signing && takes_copies(c->signing);
 }
 
-// Whether `m` is an operator that a class has as a plain value, which is for what the build works out, a constant's value: it
-// takes such values and gives one. The operator that a match uses is the twin's, which is handed the objects
-static bool value_operator(const checker *c, const decl *m)
+// Whether `m` is code of a class that takes and gives plain values of it: its Interpolate, which gives a view what's between
+// two ticks, and an operator of the plain value, for what the build works out, a constant's value. (The operator that a match
+// uses is the twin's, which is handed the objects)
+static bool value_code(const checker *c, const decl *m)
 {
-    if (!m || !m->is_operator || !m->owner) return false;
+    if (!m || !m->owner || (!m->is_operator && !str_eq_c(m->name, "Interpolate"))) return false;
     const type own = {TY_STRUCT, (decl *)m->owner, NULL};
     return is_value_of_object(own) && object_stored(c->prog, own);
 }
@@ -306,7 +307,7 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (c->on_entry || c->keeps_all) return true;
     if (outside_match(c)) return false;
     const decl *m = object_code(c);
-    return !m || !(value_operator(c, m) || str_eq_c(m->name, "Interpolate") || native_code(m));
+    return !m || !(value_code(c, m) || str_eq_c(m->name, "Interpolate") || native_code(m));
 }
 
 // Whether the objects of `t` have to be in a store, by how the game names them (mentions.h), and not for a comparison only: a
@@ -357,7 +358,7 @@ static type kept_part(const checker *c, const type t, const type_place place, co
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
     if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
-    if (value_operator(c, object_code(c))) return t;
+    if (value_code(c, object_code(c))) return t;
     return must_store(c, t) ? cant_keep(c, t, place, at) : t;
 }
 
