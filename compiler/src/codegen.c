@@ -8619,13 +8619,22 @@ static void note_wait_point(gen *g)
     t->info->points.items[t->points - 1] = point;
 }
 
+// ...or an object of a store
+static bool slot_holds_object(const type t)
+{
+    if (t.kind != TY_FAILABLE) return type_has_shared(t);
+    for (int i = 0; i < t.decl->fields.count; i++) if (type_has_shared(t.decl->fields.items[i].type)) return true;
+    return false;
+}
+
 static void gen_spill_live(gen *g)
 {
     const char *where = world_where(g->task->local);
     for (int i = 0; i < g->task->info->slots.count; i++) {
         const task_slot *slot = &g->task->info->slots.items[i];
-        // A grid no local in scope holds goes back to the world's heap as the task waits: a read's can be big
-        if (!task_value_handles(slot->type, NULL) && !slot_holds_grid(slot->type)) continue;
+        // A grid no local in scope holds goes back to the world's heap as the task waits: a read's can be big. So does an
+        // object, which what waits would keep for as long as it waits
+        if (!task_value_handles(slot->type, NULL) && !slot_holds_grid(slot->type) && !slot_holds_object(slot->type)) continue;
         bool live = false;
         for (int k = 0; k < g->task->live.count; k++) live |= strcmp(slot->local, g->task->live.items[k].name) == 0;
         if (live) continue;
