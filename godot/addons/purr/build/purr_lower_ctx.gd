@@ -5689,7 +5689,7 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return row_place
 		if lower.has_property(cls, name):
 			return _property_read(e, name, _getter_of(e), target)
-		if ci.fields.has(name):
+		if ci.fields.has(name) and not (target and _editing == {"line": e.line, "col": e.col, "name": name}):
 			if target:
 				err(e, "PGD0059", "`%s.%s` is read-only here. Emit a signal and change the field in that node's handler." % [obj.id, name])
 				return ["", ""]

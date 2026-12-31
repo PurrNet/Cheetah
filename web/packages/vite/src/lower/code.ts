@@ -1134,6 +1134,7 @@ export class Code {
             : ts.isThrowStatement(node) || ts.isTryStatement(node) ? "throw and try aren't supported in simulated code. Use if and return."
             : ts.isForInStatement(node) ? "for ... in isn't supported. Use for ... of or a counted for."
             : ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? "Functions and classes can't be declared inside a simulated method. Use a class method."
+            : ts.isLabeledStatement(node) ? "Labels aren't supported. Put the loops in a method of their own and leave them with return."
             : "This statement isn't supported in simulated code";
         throw this.refuse("PTS0002", node, what);
     }
@@ -4145,8 +4146,8 @@ export class Code {
             throw this.refuse("PTS0002", node, "Simulated code can only await Match.wait(seconds), Match.nextTick() or an async simulated method");
         }
         if (ts.isNonNullExpression(node)) {
-            const innerExpr = skipOuter(node.expression), found = this.done.get(innerExpr);
-            if (found) return found;
+            const innerExpr = skipOuter(node.expression), done = this.done.get(innerExpr);
+            if (done) return done;
             if (ts.isCallExpression(innerExpr) && ts.isPropertyAccessExpression(innerExpr.expression)
                 && innerExpr.expression.name.text === "get" && this.isMap(innerExpr.expression.expression)) {
                 const map = this.receiver(innerExpr.expression.expression);
@@ -4157,7 +4158,7 @@ export class Code {
                 }
             }
             const inner = this.expression(node.expression, want);
-            if (inner.optional) return { code: `${held(inner, STRENGTH["."])}!`, type: inner.type };
+            if (inner.optional) return found(inner);
             return this.settled(inner, node.expression);
         }
         if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
@@ -5527,6 +5528,9 @@ export class Code {
                 ? "You can use Math.PI directly inside a simulated method."
                 : "You can also calculate it inside a simulated method using match values.";
             throw this.refuse("PTS0003", node, `${node.text} is computed on the page. Use a numeric literal for the shared constant. ${fix}`);
+        }
+        if (declared && ts.isEnumDeclaration(declared) && ts.isElementAccessExpression(node.parent) && node.parent.expression === node) {
+            throw this.refuse("PTS0002", node, `The match has no names of ${node.text}, only its values. Write a switch that gives each one's text, or read ${node.text}[...] in View(() => ...) or @view.`);
         }
         throw this.refuse("PTS0003", node, `${node.text} belongs to the page. Access it in View(() => ...) or @view. Only literal constants can be shared.`);
     }

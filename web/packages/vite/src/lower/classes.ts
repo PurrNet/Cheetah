@@ -553,7 +553,10 @@ export class Classes {
         struct.plain = members.get(root)!;
         if (group) {
             kinds.push(...group.kinds.map(k => members.get(k)!));
-            struct.family = { tag: group.nodes.some(n => n.members.some(m => m.name && ts.isIdentifier(m.name) && m.name.text === "kind")) ? "purrKind" : "kind", members, kinds };
+            // (a field may be a constructor's too: `constructor(public kind: Kind)`)
+            const named = group.nodes.flatMap(n => n.members.flatMap((m): readonly ts.Node[] => ts.isConstructorDeclaration(m) ? m.parameters : [m]))
+                .some(m => { const { name } = m as ts.NamedDeclaration; return !!name && ts.isIdentifier(name) && name.text === "kind"; });
+            struct.family = { tag: named ? "purrKind" : "kind", members, kinds };
         }
         this.structsOpen++;
         for (const [n, reading] of members) this.readPlain(struct, n as Declared, reading, at);
