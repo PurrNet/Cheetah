@@ -7187,6 +7187,8 @@ func _reparent_call(e: Dictionary, target_expr: String, target_type: String, is_
 		else:
 			keep_is_true = false
 			keep_arg = ", " + k[0]
+	if keep_is_true and not is_self and _has_call(target_node) and lower.angles.keeps(_angle_keys(e, target_expr, target_type)):
+		target_expr = _once(target_node, target_expr, target_type, "node")   # named again by _lets_go
 	if keep_is_true:
 		_reparented_keep[target_expr] = true
 	else:
