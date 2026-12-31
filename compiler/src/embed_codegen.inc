@@ -59,7 +59,8 @@ static void gen_shapes(gen *g, const layout_decls *extras)
     embed_shapes shapes = {0};
     VEC(int) fields = {0};
     for (int i = 0; i < types.count + (extras ? extras->count : 0); i++) {
-        const decl *d = plain_decl(i < types.count ? types.items[i] : extras->items[i - types.count]);
+        const decl *type = i < types.count ? types.items[i] : extras->items[i - types.count], *d = plain_decl(type);
+        if (type->is_shared) continue; // (What its objects have is a type of its own there, and none of another program's)
         for (int k = 0; k < d->fields.count; k++) vec_push(fields, embed_shape_of(&shapes, d->fields.items[k].type));
     }
     const embed_types worked = extras ? embed_work_field_types(prog) : (embed_types){0};
