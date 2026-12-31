@@ -2688,12 +2688,12 @@ export class Code {
                 // this.byId.set(1, a).set(2, b); and what `this.shelves()` gives, which no place has
                 const puts = this.chainOf(node);
                 if (puts) throw this.refuse("PTS0002", node, `Put each on a line of its own: ${puts}`);
+                if (ts.isCallExpression(node) && isRead(node)) throw this.refuse("PTS0002", node, `${node.getText()} is a getter, which gives the match a copy. Change the field itself.`);
                 const asked = ts.isCallExpression(node) ? this.checker.getResolvedSignature(node)?.declaration : undefined;
                 if (asked && !asked.getSourceFile().isDeclarationFile) {
                     throw this.refuse("PTS0002", node, `Keep what ${node.getText()} gives in a variable first, and use that.`);
                 }
                 const from = ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "filter" ? node.expression.expression : null;
-                if (ts.isCallExpression(node) && isRead(node)) throw this.refuse("PTS0002", node, `${node.getText()} is a getter, which gives the match a copy. Change the field itself.`);
                 throw this.refuse("PTS0002", node, `${node.getText()} gives the match a copy, so changing that would change nothing the match keeps. ` +
                     (from ? `Name the one in the list itself: ${from.getText()}.find(${(node as ts.CallExpression).arguments.map(a => a.getText()).join(", ")})!` : "Change it where it's kept, like this.items."));
             }
