@@ -370,8 +370,18 @@ static bool once_open(gen *g, const stmt *loop, const bool block)
     return g->once.count > before;
 }
 
-// Whether working `e` out is sure to read the field found under `key`
-static bool once_reads(const expr *e, const char *key)
+// Whether working `e` out can leave the function first
+static bool once_tries(const expr *e)
+{
+    if (!e) return false;
+    if (e->kind == E_TRY || e->kind == E_BLOCK || once_tries(e->object) || once_tries(e->lhs) || once_tries(e->rhs) || once_tries(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (once_tries(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (once_tries(e->inits.items[i].value)) return true;
+    return false;
+}
+
+// Whether working `e`, which has no `try`, out is sure to come to the field found under `key`
+static bool once_comes_to(const expr *e, const char *key)
 {
     if (!e) return false;
     if (stored_field(e)) {
@@ -380,37 +390,34 @@ static bool once_reads(const expr *e, const char *key)
     }
     switch (e->kind) {
     case E_BINARY:
-        return once_reads(e->lhs, key) || (e->op != T_AND && e->op != T_OR && once_reads(e->rhs, key));
+        return once_comes_to(e->lhs, key) || (e->op != T_AND && e->op != T_OR && once_comes_to(e->rhs, key));
     case E_CONDITIONAL:
-        return once_reads(e->cond, key);
+        return once_comes_to(e->cond, key);
     case E_MEMBER: case E_SWITCH:
-        return once_reads(e->object, key);
+        return once_comes_to(e->object, key);
     case E_INDEX:
-        return once_reads(e->object, key) || once_reads(e->lhs, key);
-    case E_UNARY: case E_COALESCE: case E_IS: case E_TRY: case E_DEFAULTED: case E_STEP:
-        return once_reads(e->lhs, key);
+        return once_comes_to(e->object, key) || once_comes_to(e->lhs, key);
+    case E_UNARY: case E_COALESCE: case E_IS: case E_DEFAULTED: case E_STEP:
+        return once_comes_to(e->lhs, key);
     case E_CALL: case E_METHOD:
         if (e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN && e->call != CALL_METHOD && e->call != CALL_FUNCTION && e->call != CALL_TEXT
             && e->call != CALL_LIST && e->call != CALL_MAP) return false;
-        if (once_reads(e->object, key)) return true;
+        if (once_comes_to(e->object, key)) return true;
         break;
     case E_LITERAL:
-        for (int i = 0; i < e->inits.count; i++) if (once_reads(e->inits.items[i].value, key)) return true;
+        for (int i = 0; i < e->inits.count; i++) if (once_comes_to(e->inits.items[i].value, key)) return true;
         return false;
     case E_LIST: case E_INTERP: break;
     default: return false;
     }
-    for (int i = 0; i < e->args.count; i++) if (once_reads(e->args.items[i], key)) return true;
+    for (int i = 0; i < e->args.count; i++) if (once_comes_to(e->args.items[i], key)) return true;
     return false;
 }
 
-static bool once_tries(const expr *e)
+// Whether working `e` out is sure to read that field: a `try` anywhere in it can leave before that is read
+static bool once_reads(const expr *e, const char *key)
 {
-    if (!e) return false;
-    if (e->kind == E_TRY || e->kind == E_BLOCK || once_tries(e->object) || once_tries(e->lhs) || once_tries(e->rhs) || once_tries(e->cond)) return true;
-    for (int i = 0; i < e->args.count; i++) if (once_tries(e->args.items[i])) return true;
-    for (int i = 0; i < e->inits.count; i++) if (once_tries(e->inits.items[i].value)) return true;
-    return false;
+    return !once_tries(e) && once_comes_to(e, key);
 }
 
 // Whether what comes after `s` may not run
@@ -440,6 +447,7 @@ static bool once_runs(const stmt *s, const char *key)
     case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL: case S_FOREACH:
         return !s->query && once_reads(s->value, key);
     case S_ASSIGN:
+        if (once_tries(s->value) || once_tries(s->target)) return false;
         if (once_reads(s->value, key)) return true;
         // (What's written in an object isn't read, but for `+=`: which object it is is)
         for (const expr *e = s->target; e; e = e->object) {

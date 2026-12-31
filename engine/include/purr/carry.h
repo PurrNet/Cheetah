@@ -54,6 +54,9 @@ typedef struct purr_carry_api {
     // Local state being carried, whose places can have objects of the match's: that match's heaps, packed, for this thread
     // until `end`. What a handle of the match's names is read there while something is copied. False: not heaps.
     bool (*beside)(purr_carry *c, const void *heaps, uint32_t size);
+    // Object `id` of the match's, of the build's type `store` of those, has that key (purr_objects_desc.key), which maps and
+    // sets find it by: said before `each` ends that made it an entry's key, as there's no match here to ask
+    void (*object)(purr_carry *c, uint32_t store, uint32_t id, uint64_t key);
 } purr_carry_api;
 
 extern const purr_carry_api purr_carry_heaps;

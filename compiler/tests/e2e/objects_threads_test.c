@@ -88,6 +88,7 @@ static void compare(const purr_jobs *jobs, const bool beside)
         purr_world_tick(&one);
         purr_world_tick_on(&many, jobs);
         PURR_CHECK(purr_world_hash(&one) == purr_world_hash(&many));
+        PURR_CHECK(many.Match.apart == 0 && one.Match.all == many.Match.all && one.Match.low == many.Match.low);
         PURR_CHECK((twice(&many) != 0) == (t >= 6 && t < 12) && twice(&one) == twice(&many));
         if (!purr_str_eq(purr_text_view(many.Match.said), purr_str_from_cstr(said[t]))) {
             const purr_str is = purr_text_view(many.Match.said);

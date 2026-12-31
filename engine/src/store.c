@@ -1191,6 +1191,8 @@ void purr_objects_lend_again(purr_store *own, const uint32_t id)
     if (own->past < one->over) own->past = one->over;
 }
 
+void purr_objects_told(purr_store *own, const uint32_t id, const uint64_t key) { lent_one(own, id)->key = key; }
+
 void purr_objects_give_back(purr_store *st, const uint32_t id)
 {
     if (!st || !st->local || !st->local->lent_count) return;
@@ -1446,7 +1448,8 @@ static purr_objects_origin origin_of(const purr_store *st, const purr_objects_de
     }
     if (id & PURR_STORE_HEARD) return st->heard && in <= st->heard->origin_room ? st->heard->origins[in - 1u] : (purr_objects_origin){0};
     const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
-    return (purr_objects_origin){.id = in, .key = from ? key_of(from, desc, in) : 0u};
+    const purr_objects_lent *const told = !st->rcols && st->local && st->local->lent_count ? &st->local->lent[lent_at(st->local, id)] : NULL;
+    return (purr_objects_origin){.id = in, .key = told ? told->key : from ? key_of(from, desc, in) : 0u};
 }
 
 bool purr_objects_alike_slow(const purr_store *st, const purr_objects_desc *desc, const uint32_t a, const uint32_t b)

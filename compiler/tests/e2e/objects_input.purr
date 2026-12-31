@@ -36,9 +36,24 @@ input Aim
 
 input Look { Cell spot; int turn; }
 
+// One there may be none of
+input Pick
+{
+    Cell? maybe;
+
+    Sample(Devices devices)
+    {
+        if (devices.keyboard.a.pressed) maybe = Cell { x = 3, y = 4 };
+        if (maybe is Cell) maybe!.y += 1;
+    }
+
+    Sanitize() { if (maybe is Cell cell && cell.x > 50) maybe = null; }
+}
+
 scene Main { }
 
 component Board { Cell last; Cell kept; Cell first; int player; int read; int jumps; int told; int2 was; int2 start; }
+component Choice { Cell? one; Cell? two; int none; int or; }
 singleton All { Cell other; List<Cell> trail; int server; int early; int changes; int turns; }
 
 event Told { int by; }
@@ -46,7 +61,7 @@ event Told { int by; }
 event(EarlySpawned) Setup(with Main, Aim aim, mut All all)
 {
     all.early = aim.at.x * 10 + aim.at.y; // As the match starts, before anyone has sent any
-    Spawn(Board { player = 0 }, Owner { player = PlayerID(0) });
+    Spawn(Board { player = 0 }, Choice { }, Owner { player = PlayerID(0) });
     Spawn(Board { player = 1 }, Owner { player = PlayerID(1) });
 }
 
@@ -99,6 +114,18 @@ event(Told told) Hear(Aim aim, mut Board board)
 event(Changed<Board.jumps> change) Jumped(Aim aim, with Board, mut All all)
 {
     all.changes += aim.at.y;
+}
+
+// Both places have the one that was sent
+system Choose(Pick pick, mut Choice choice, Board board)
+{
+    if (board.player != 0) return;
+    if (pick.maybe is Cell cell) choice.one = cell;
+    else choice.none += 1;
+    choice.two = pick.maybe;
+    if (choice.two is Cell) choice.two!.y += 10;
+    var other = pick.maybe ?? Cell { x = 7 };
+    choice.or = other.x * 100 + other.y;
 }
 
 // The server's own

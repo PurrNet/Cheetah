@@ -1,4 +1,4 @@
-// Where a list or an object that two places have can't go, or a loop's own name has one: the hint is a copy
+// Where a list or an object that two places have can't go, and a loop that names one of plain values: the hint is a copy
 struct Marks { int n; }
 asset List<byte> table = "table.bin";
 

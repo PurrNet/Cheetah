@@ -318,9 +318,23 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_WEB] = "length",
         [DIAG_HOST_UNREAL] = "Num()",
     },
-    [HW_COPY_FIRST] = {
-        [DIAG_HOST_PURR] = "write 'var mine = %.*s.Copy();' first",
-        [DIAG_HOST_GODOT] = "write 'var mine := %.*s.duplicate()' first",
+    [HW_COPY_LIST] = {
+        [HOST_ANY] = "make a new one with the same values",
+        [DIAG_HOST_PURR] = "copy it with '.Copy()'",
+        [DIAG_HOST_GODOT] = "copy it with '.duplicate()'",
+    },
+    [HW_COPY_OBJECT] = {
+        [HOST_ANY] = "make a new one with the same values",
+        [DIAG_HOST_PURR] = "copy it with '.Copy()'",
+    },
+    [HW_HAND_LIST] = {
+        [HOST_ANY] = "Hand it a new one there, with the same values",
+        [DIAG_HOST_PURR] = "Hand it a copy there, with '.Copy()'",
+        [DIAG_HOST_GODOT] = "Hand it a copy there, with '.duplicate()'",
+    },
+    [HW_HAND_OBJECT] = {
+        [HOST_ANY] = "Hand it a new one there, with the same values",
+        [DIAG_HOST_PURR] = "Hand it a copy there, with '.Copy()'",
     },
 };
 
@@ -402,8 +416,7 @@ typedef struct host_tongue {
 static const host_tongue tongues[DIAG_HOST_COUNT] = {
     [DIAG_HOST_GODOT] = {
         .words = {{"float2", "Vector2"}, {"float3", "Vector3"}, {"float4", "Vector4"}, {"int2", "Vector2i"}, {"int3", "Vector3i"},
-                  {"int4", "Vector4i"}, {"quaternion", "Quaternion"}, {"'string'", "'String'"}, {"an Entity", "a Node"}, {"Entity", "Node"},
-                  {"'.Copy()'", "'.duplicate()'"}},
+                  {"int4", "Vector4i"}, {"quaternion", "Quaternion"}, {"'string'", "'String'"}, {"an Entity", "a Node"}, {"Entity", "Node"}},
         .list = "Array[%s]", .map = "Dictionary[%s, %s]", .entity = "%s",
         .math = {{"Distance", "distance_to"}, {"DistanceSquared", "distance_squared_to"}, {"Normalize", "normalized"}},
         .math_call = "%s",

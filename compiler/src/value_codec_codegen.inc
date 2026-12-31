@@ -21,11 +21,11 @@ static int client_codec_type(client_codec *codec, const type t)
 }
 
 // A value local code or a player's machine is given a copy of, at `at`, has an object in it that the match has in another
-// place too, and a copy can't have one yet: `what` is it, and `who` it can't be given to
-static void refuse_kept(const loc at, const char *what, const char *who)
+// place too, and a copy can't have one yet: `what` is it, an `object` or a list of them, and `who` it can't be given to
+static void refuse_kept(const loc at, const char *what, const bool object, const char *who)
 {
     diag_error_rule(at, "%s can't hold '%s', because another place has it too", who, what);
-    diag_note("copy it with '.Copy()'");
+    diag_note_host(at, object ? HW_COPY_OBJECT : HW_COPY_LIST);
 }
 
 // ...as is one `fn` has as it waits, in a `t`, for whom is sent its tasks. Whether there is one
@@ -47,7 +47,7 @@ static bool refuse_fields(const decl *d, const char *who)
         if (!type_has_shared(f->type) || (d->native_state && (f->native || f->hidden || f->is_local))) continue;
         sb what = {0};
         sb_printf(&what, STR_FMT "." STR_FMT, STR_ARG(d->name), STR_ARG(f->name));
-        refuse_kept(f->at, what.data, who);
+        refuse_kept(f->at, what.data, f->type.kind == TY_STRUCT, who);
         kept = true;
     }
     return kept;

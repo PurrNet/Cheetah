@@ -3109,7 +3109,6 @@ purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and 
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
-purr_e2e_test(objects_sorted) # A function that sorts by what an object says
 purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
@@ -3119,6 +3118,7 @@ purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
 purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields

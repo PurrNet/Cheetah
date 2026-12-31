@@ -21,6 +21,7 @@ struct Piece
     Map<int, Marks> byId;
     Marks? best;
     int seen;
+    int sorted;
 }
 
 local singleton Land
@@ -31,6 +32,7 @@ local singleton Land
     int marks;
     int best;
     int seen;
+    int sorted;
     int raised;
     int given;
     int none;
@@ -66,6 +68,11 @@ local worker Piece Build(Order order, List<int> taken)
     mut var mine = order;        // What it's given is its own to change
     mine.first.n += 1;
     made.seen = taken.count * 1000 + order.more[order.more.count - 1].n * 10 + Total(made);
+    mut List<Marks> sorted = [Marks { n = 3 }, Marks { n = 1 }, Marks { n = 2 }];
+    sorted.Sort(a, b) { return a.n < b.n; }
+    mut List<int> steps = [0, 0, 0];
+    parallel (var i in steps) { steps[i] = sorted[i].n; }
+    made.sorted = steps[0] * 100 + steps[1] * 10 + steps[2];
     return made;
 }
 
@@ -94,6 +101,7 @@ async void Work(mut Land land)
     land.marks = piece.best!.at.count * 10 + piece.byId[1].at.count;
     land.best = piece.byId[0].n;
     land.seen = piece.seen;
+    land.sorted = piece.sorted;
     land.given = order.more.count * 100 + order.first.n;
     var most = await Best(piece.all, true);
     land.raised = most!.n * 10 + most!.at.count;

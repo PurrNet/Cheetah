@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -1024,4 +1025,31 @@ PURR_TEST(store_objects_said_by_their_keys)
     purr_objects_free(&match[0], &desc);
     purr_objects_free(&next[0], &desc);
     purr_objects_free(&mine[0], &desc);
+}
+
+static char heard_text[256];
+
+static void hear_text(const int kind, const char *text, const char *file, const int line)
+{
+    (void)file;
+    if (kind == PURR_DEBUG_ERROR) snprintf(heard_text, sizeof heard_text, "%s:%d", text, line);
+}
+
+// What this machine's code did with an object of the match's that it can't is said in two sentences: what, and what to do
+PURR_TEST(store_says_what_local_code_did_wrong)
+{
+    static const purr_objects_desc unit = {.name = "Unit"}, item = {.name = "Item"};
+    const purr_objects_code code = {.what = "view 'Show'", .file = "a.purr", .line = 7};
+    purr_debug_log_to(hear_text);
+    purr_objects_missed(3u, &item);
+    PURR_CHECK(strcmp(heard_text, "This machine's code read an Item where there's no match. Read it in a view.:0") == 0);
+    purr_objects_missed(PURR_STORE_PAST | 3u, &unit);
+    PURR_CHECK(strcmp(heard_text, "This machine's code kept a Unit that the match no longer has. Keep a copy instead.:0") == 0);
+    purr_objects_refused(&unit);
+    PURR_CHECK(strcmp(heard_text, "This machine's code changed a Unit of the match's. Do it in a system.:0") == 0);
+    purr_objects_runs = &code;
+    purr_objects_missed(3u, &slot_desc);
+    PURR_CHECK(strcmp(heard_text, "view 'Show' read an object where there's no match. Read it in a view.:7") == 0);
+    purr_objects_runs = NULL;
+    purr_debug_log_to(NULL);
 }

@@ -22330,6 +22330,12 @@ static bool steps_cause(const decl *code, const stmt *loop)
     return stmt_sends(loop->then_stmt) || (causal_keyed && !code->is_worker && causal_inside(loop->then_stmt));
 }
 
+// Whether a function's code names the stores of objects by `purr_stores`, which it finds once (gen_store_ptr)
+static bool names_stores(const gen *g, const decl *fn)
+{
+    return g->prog->uses_shared && (mask_any(fn->shared_reads) || mask_any(fn->shared_writes) || mask_any(fn->shared_allocs) || mask_any(fn->shared_rcs));
+}
+
 // ...and from the function around it, for a plain loop over a query the function is handed (rows_function): what
 // the function itself is handed, each by the name and the type its own code has it by (gen_routine_signature),
 // and the locals the step reads. Of its queries the loop's own alone, the world its rows are in: a step goes
@@ -22340,6 +22346,7 @@ static capture_list rows_fn_captures(gen *g, const decl *fn, const stmt *loop)
     if (fn->view_context) capture(&out, "purr_views *", "purr_vs");
     if (takes_local(fn)) capture(&out, "purr_local *", "purr_l");
     if (takes_world(fn)) capture(&out, changes_world(fn) ? "purr_world *" : "const purr_world *", "purr_w");
+    if (names_stores(g, fn)) capture(&out, "purr_store *", "purr_stores");
     if (takes_world_bindings(fn)) capture(&out, "const purr_component_binding *", "purr_bindings");
     if (takes_scene(g->prog, fn)) capture(&out, "purr_entity", "purr_scene");
     if (fn->reads_seed) capture(&out, "int32_t", "purr_match_seed");
@@ -22411,6 +22418,7 @@ static capture_list par_captures(gen *g, const decl *sys, const stmt *loop)
     } else if (sys->is_handler) {
         capture(&out, ptr_type("", world_type(sys->is_local)), sys->is_local ? "purr_l" : "purr_w");
         capture(&out, ptr_type("const ", type_cname(sys->event)), trigger_cname(g, sys));
+        if (g->prog->uses_shared && sys->is_local) capture(&out, "purr_store *", "purr_stores"); // (gen_store_ptr)
     } else {
         capture(&out, "purr_world *", "purr_w");
     }
@@ -22717,6 +22725,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
         } else if (sys->is_handler) {
             capture(&out, ptr_type("", world_type(sys->is_local)), sys->is_local ? "purr_l" : "purr_w");
             capture(&out, ptr_type("const ", type_cname(sys->event)), trigger_cname(g, sys));
+            if (g->prog->uses_shared && sys->is_local) capture(&out, "purr_store *", "purr_stores");
         } else {
             capture(&out, "purr_world *", "purr_w");
         }
@@ -22739,6 +22748,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
     } else if (fn) {
         if (takes_local(fn)) capture(&out, "purr_local *", "purr_l");
         if (takes_world(fn)) capture(&out, changes_world(fn) ? "purr_world *" : "const purr_world *", "purr_w");
+        if (names_stores(g, fn)) capture(&out, "purr_store *", "purr_stores");
         if (takes_world_bindings(fn)) capture(&out, "const purr_component_binding *", "purr_bindings");
         if (fn->reads_seed) capture(&out, "int32_t", "purr_match_seed");
         if (fn->reads_tweaks) capture(&out, "const PurrTweakValues *", "purr_tw");
@@ -22882,10 +22892,6 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
                           c->name, c->name, c->name);
             }
             g->indent = 1;
-            if (g->prog->uses_shared && ((own_routine(g) && !g->task) || !has_world(g))) { // As in the function it's in (gen_store_ptr)
-                line(g, o, "purr_store *const purr_stores = purr_active_stores;");
-                line(g, o, "(void)purr_stores;");
-            }
             gen_grid_caches(g);
             for (int k = 0; k < (keyed ? 1 : 2); k++) {
                 const char *var = local_cname(g, sort->compare[k]->name);
@@ -28556,8 +28562,7 @@ static void gen_routine(gen *g, const decl *m)
     sb_put(o, "\n{\n");
     g->indent = 1;
     g->routine = m;
-    if (g->prog->uses_shared && (mask_any(m->shared_reads) || mask_any(m->shared_writes)
-                                 || mask_any(m->shared_allocs) || mask_any(m->shared_rcs))) {
+    if (names_stores(g, m)) {
         line(g, o, "purr_store *const purr_stores = purr_active_stores;");
         line(g, o, "(void)purr_stores;");
     }
@@ -36377,7 +36382,7 @@ static void gen_assets(gen *g)
             const expr *const kept = mesh_fills(f) == FILL_NONE ? find_in_expr(f->default_value, gives_object, NULL) : NULL;
             if (!kept) continue;
             diag_error_rule(kept->at, "a mesh can't start with an object's value");
-            diag_note("write the number the vertex starts with, or a constant that is one");
+            diag_note("write the number, or a constant");
             defaults = false;
             break;
         }

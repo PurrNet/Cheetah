@@ -43,7 +43,7 @@ static type input_object_read(expr *e, field *f, const type input)
     e->object = all;
     e->member_sent = f;
     e->field = input_object(input.decl, f);
-    return e->field->type;
+    return read_type(e->field->type);
 }
 
 // `aim.buttons.jump`, for its `.down`: whether it's pressed is what the player sent, this tick and the last
@@ -81,7 +81,7 @@ static expr *input_place(field *f, const loc at)
     expr *e = lb_name(at, f->name);
     e->bind = BIND_FIELD;
     e->field = f;
-    e->type = f->type;
+    e->type = read_type(f->type);
     e->taken = e->prechecked = true;
     return e;
 }
@@ -127,7 +127,7 @@ static void input_on_entry(const decl *input, stmt *body)
     for (int i = 0; i < input->fields.count; i++) {
         field *f = &input->fields.items[i];
         if (!f->object_at || !find_in_stmt(body, names_field, &f->name)) continue;
-        stmt *const local = lb_local(f->at, input_given(f), input_object(input, f)->type, input_place(f, f->at));
+        stmt *const local = lb_local(f->at, input_given(f), read_type(input_object(input, f)->type), input_place(f, f->at));
         local->called = f->name;
         vec_push(all, local);
         vec_push(places, f);
@@ -152,7 +152,7 @@ static expr *input_part(const loc at, const char *of, const type t, field *f)
     e->object->object->bind = BIND_TYPE;
     e->object->object->type_decl = t.decl;
     e->field = f;
-    e->type = f->type;
+    e->type = read_type(f->type);
     e->object->object->prechecked = e->object->prechecked = e->prechecked = true;
     return e;
 }

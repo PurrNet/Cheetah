@@ -30,7 +30,7 @@ function(expect host purr)
         endif()
     endforeach()
     foreach(text IN ITEMS "can't snap" "Use a system" "mut var" "'mut " "is read-only" "Godot.Character" "GameObject"
-                          "PurrEmbed" "Godot_" "<purr-embed" "__on_" "Send(" "addons/")
+                          "PurrEmbed" "Godot_" ".Copy()" "<purr-embed" "__on_" "Send(" "addons/")
         string(FIND "${said}" "${text}" at)
         if(NOT at EQUAL -1 AND NOT (host STREQUAL "rules" AND text STREQUAL "GameObject")) # Unity's own, of a prefab
             message(FATAL_ERROR "${host}: purrc said '${text}', which is the Purr's:\n${said}")
@@ -250,7 +250,7 @@ foreach(host IN ITEMS godot godot-csharp web)
     expect_itself(${host} "the call with no 'await'")
 endforeach()
 
-# The hint to copy what another place has too, as each language writes it
+# The hint to copy what another place has too: a list, and an object, which only Purr has a call for
 function(expect_copied host)
     file(MAKE_DIRECTORY "${OUT}/copied_${host}")
     configure_file("${SOURCE}/forms/copied.purr" "${OUT}/copied_${host}/copied.purr" COPYONLY)
@@ -259,5 +259,7 @@ function(expect_copied host)
     set(SOURCE "${OUT}")
     expect("copied_${host}" copied.purr ${ARGN})
 endfunction()
-expect_copied(godot "= note: copy it with '.duplicate()'" "Hand it a copy there, with '.duplicate()'" "= note: write 'var mine := one.duplicate()' first")
-expect_copied(unity "= note: copy it with '.Copy()'" "Hand it a copy there, with '.Copy()'")
+expect_copied(godot "= note: copy it with '.duplicate()'" "Hand it a copy there, with '.duplicate()'" "= note: make a new one with the same values")
+foreach(host IN ITEMS unity godot-csharp web unreal)
+    expect_copied(${host} "= note: make a new one with the same values" "Hand it a new one there, with the same values")
+endforeach()

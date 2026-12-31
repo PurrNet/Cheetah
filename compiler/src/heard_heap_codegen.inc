@@ -78,7 +78,7 @@ static void refuse_other_time(const gen *g, const void *source, const decl *comp
         if (!path_keeps(&paths.items[i]) || !heard_reads(g, source, paths.items[i].path)) continue;
         sb what = {0};
         sb_printf(&what, "%s.%s", name, paths.items[i].path);
-        refuse_kept(at, what.data, who);
+        refuse_kept(at, what.data, paths.items[i].shared != NULL, who);
     }
 }
 

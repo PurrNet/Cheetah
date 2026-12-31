@@ -10,7 +10,7 @@ component Unit { Stats stats; Kit kit; int id; int early; int late; }
 component Foe { Tag tag; Tag spare; int id; int seen; }
 component Slow { int id; int sum; }
 
-singleton Match { int ticks; List<Stats> pairs; string said; }
+singleton Match { int ticks; List<Stats> pairs; string said; int all; int low; int apart; }
 
 scene Main { }
 
@@ -111,5 +111,36 @@ system Tell(mut Match match, query (Unit unit) units)
         if (row.unit.id != 7 && row.unit.id != 507) continue;
         match.said += $"{row.unit.stats.hp} {row.unit.early} {row.unit.late} {row.unit.stats.log.count} ";
     }
+}
+
+// Functions that are handed the rows: their loops go on threads as a system's own do
+int All(int by, query (Unit unit) units)
+{
+    mut int all = 0;
+    foreach (var row in units) all += Work(row.unit.stats.hp) * by + row.unit.kit.stats.hp + row.unit.stats.log.count;
+    return all;
+}
+
+int Lowest(query (Unit unit) units)
+{
+    mut int low = 1000000;
+    foreach (var row in units) if (row.unit.kit.stats.hp < low) low = row.unit.kit.stats.hp;
+    return low;
+}
+
+[Tick]
+[After(Tell)]
+system Count(mut Match match, query (Unit unit) units)
+{
+    match.all = All(3, units);
+    match.low = Lowest(units);
+    mut int all = 0;
+    mut int low = 1000000;
+    foreach (var row in units)
+    {
+        all += Work(row.unit.stats.hp) * 3 + row.unit.kit.stats.hp + row.unit.stats.log.count;
+        if (row.unit.kit.stats.hp < low) low = row.unit.kit.stats.hp;
+    }
+    if (match.all != all || match.low != low || all == 0) match.apart += 1;
 }
 // plain values:

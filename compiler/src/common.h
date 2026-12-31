@@ -231,6 +231,7 @@ typedef enum diag_host {
     DIAG_HOST_COUNT
 } diag_host;
 diag_host diag_host_of(loc at);
+diag_host diag_noted_host(void); // ...of the error or warning said last, which a note is of
 // A front end's id in frontends/registry.json, as a host; DIAG_HOST_PURR for any other
 diag_host diag_host_named(const char *id);
 // Registers a source file and sets src->file: locations in it carry that index.

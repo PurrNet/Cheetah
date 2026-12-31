@@ -57,16 +57,10 @@ PURR_TEST(objects_carried_to_a_build_of_the_same_layout)
 }
 
 // ...and to one where a class has a field the old one had not: each object has its default once, however many name it
-PURR_TEST(objects_carried_to_a_build_with_another_field)
+// The layout of a build whose Pack had no `gold`: what's in its place has a name this one doesn't know. In `types` and `fields`
+static purr_layout without_gold(purr_layout_type *types, purr_layout_field fields[8])
 {
-    static purr_world w, to;
-    purr_world_init(&w, 1.0f / 60.0f);
-    for (int i = 0; i < 10; i++) purr_world_tick(&w);
-    // The old build's Pack had no `gold`: what's in its place has a name this one doesn't know
     const uint32_t all = purr_layout_types_all(&purr_game_layout);
-    purr_layout_type *types = malloc(all * sizeof *types);
-    purr_layout_field fields[8];
-    PURR_REQUIRE(types != NULL);
     memcpy(types, purr_game_layout.types, all * sizeof *types);
     uint32_t renamed = 0u;
     for (uint32_t t = purr_game_layout.type_count; t < all; t++) { // (What an object has is a type past the count)
@@ -76,12 +70,69 @@ PURR_TEST(objects_carried_to_a_build_with_another_field)
         types[t].fields = fields;
         renamed++;
     }
-    PURR_REQUIRE(renamed == 1u);
+    PURR_CHECK(renamed == 1u);
     purr_layout old = purr_game_layout;
     old.types = types;
+    return old;
+}
+
+PURR_TEST(objects_carried_to_a_build_with_another_field)
+{
+    static purr_world w, to;
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 10; i++) purr_world_tick(&w);
+    purr_layout_type *types = malloc(purr_layout_types_all(&purr_game_layout) * sizeof *types);
+    purr_layout_field fields[8];
+    PURR_REQUIRE(types != NULL);
+    const purr_layout old = without_gold(types, fields);
     PURR_REQUIRE(carried(&to, &w, &old));
     free(types);
     PURR_CHECK(same_places(&to) && to.Board.a.id == w.Board.a.id && to.Board.first.id == w.Board.first.id);
     purr_world_tick(&to);
     PURR_CHECK(to.Board.seen == (3 + 1) * 1000 + 12 && to.Board.tokensSeen == 70 && same_places(&to));
+}
+
+// A match whose bytes say something else in one place: it's taken over with that, or refused with the reason
+PURR_TEST(objects_of_a_damaged_match)
+{
+    static purr_world w, to;
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 10; i++) purr_world_tick(&w);
+    purr_layout_type *types = malloc(purr_layout_types_all(&purr_game_layout) * sizeof *types);
+    purr_layout_field fields[8];
+    const uint32_t size = purr_world_pack(&w, NULL, 0);
+    uint8_t *bytes = malloc(size);
+    PURR_REQUIRE(types != NULL && bytes != NULL);
+    const purr_layout old = without_gold(types, fields);
+    PURR_REQUIRE(purr_world_pack(&w, bytes, size) == size);
+    purr_world_init(&to, 1.0f / 60.0f);
+    uint32_t objects = 0u, world = 0u, taken = 0u;
+    static const uint32_t changes[] = {1u, UINT32_C(0xffffffff), UINT32_C(0x40000000)};
+    for (uint32_t at = 0; at + 4u <= size; at += 4u) {
+        for (int k = 0; k < 3; k++) {
+            uint32_t was, now;
+            memcpy(&was, bytes + at, 4u);
+            now = was + changes[k];
+            memcpy(bytes + at, &now, 4u);
+            void *made = NULL;
+            uint32_t made_size = 0;
+            purr_migration m = {0};
+            if (purr_migrate_world(&old, &old.match, bytes, size, &purr_game_layout, &purr_game_layout.match, &made, &made_size, &m)) {
+                (void)purr_world_unpack(&to, made, made_size);
+                taken++;
+            } else {
+                const bool first = strcmp(m.failed, "what its objects, lists, maps and grids hold isn't valid") == 0;
+                const bool other = strcmp(m.failed, "its data isn't a valid world of the old build") == 0
+                    || strcmp(m.failed, "it had changes waiting to be applied") == 0;
+                PURR_CHECK(first || other);
+                objects += first;
+                world += other;
+            }
+            free(made);
+            memcpy(bytes + at, &was, 4u);
+        }
+    }
+    PURR_CHECK(taken && objects && world);
+    free(bytes);
+    free(types);
 }

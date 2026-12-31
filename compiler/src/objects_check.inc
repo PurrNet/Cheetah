@@ -344,7 +344,7 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
         : place == ARG_CELL ? "a grid"
         : native_code(m) ? "[Native] code" : "this place";
     diag_error_rule(at, "%s can't hold this %s, because another place has it too", what, type_name(t));
-    diag_note("copy it with '.Copy()'");
+    diag_note_host(at, copy_word(t));
     return T_ERR;
 }
 
@@ -353,7 +353,7 @@ static bool second_grid(const checker *c, const expr *e)
 {
     if (e->type.kind != TY_GRID || e->copied || !must_store(c, e->type) || fresh_grid(e, false)) return false;
     diag_error_rule(e->at, "two places can't have one grid");
-    diag_note("copy it with '.Copy()'");
+    diag_note_host(e->at, copy_word(e->type));
     return true;
 }
 
@@ -621,7 +621,7 @@ static bool lost_object(const checker *c, const expr *e)
     if (named) sb_printf(&what, "'" STR_FMT "'", STR_ARG(whole ? e->name : e->member));
     else sb_printf(&what, "this %s", type_name(e->type));
     diag_error_rule(e->at, "%s is %s%s, so nothing else can hold it", what.data, whole ? "" : "in ", of);
-    diag_note("copy it with '.Copy()'");
+    diag_note_host(e->at, copy_word(e->type));
     return true;
 }
 
@@ -752,7 +752,7 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
     if (!m->body || m->is_virtual || m->is_override || m->is_worker || m->dispatch.count) {
         diag_error_rule(e->at, "%s can't hold this %s, because another place has it too",
                    m->is_worker ? "a worker" : !m->body ? "C" : "a function with versions of its own", type_name(e->args.items[handed]->type));
-        diag_note("copy it with '.Copy()'");
+        diag_note_host(e->at, copy_word(e->args.items[handed]->type));
         return NULL;
     }
     return generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, objects);

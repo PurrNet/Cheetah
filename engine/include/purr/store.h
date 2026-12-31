@@ -353,6 +353,8 @@ static inline bool purr_objects_borrows(const uint32_t where, const uint32_t id)
 void purr_objects_lend(purr_store *st, const purr_objects_desc *desc, uint32_t id);
 void purr_objects_lend_again(purr_store *own, uint32_t id);
 void purr_objects_give_back(purr_store *st, uint32_t id);
+// Object `id` of the match's has that key, for stores in use that have none of the match's own, beside `own` (purr/carry.h)
+void purr_objects_told(purr_store *own, uint32_t id, uint64_t key);
 
 // Which of the objects `own`'s places have of the match's are gone, or are back: as a frame starts, those `match` hasn't, or
 // `confirmed`, for one of the world the server has confirmed. And once events are delivered, with the stores their handlers had, theirs,

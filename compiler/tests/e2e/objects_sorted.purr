@@ -1,36 +1,108 @@
-// A function's sort by what an object in a store says: by one field (the sort's keys), and by two, each of which reads the
-// store. The list's order is the one thing that changes, so each other name of an object still has it.
-struct Row
-{
-    int count;
-    string name;
-}
+// A list of objects put in order by what's in them, in each kind of code there is: the comparison reads them where the code
+// around it does. A parallel loop's steps too, in a handler
 
-singleton Bag
-{
-    List<Row> rows;
-    Row best;
-    int first;
-    int last;
-    int tied;
-}
+shared struct Slot { int count; string name; float price; List<int> tags; }
 
-void ByCount(mut List<Row> rows) { rows.Sort(a, b) { return a.count > b.count; } }
-void ByBoth(mut List<Row> rows) { rows.Sort(a, b) { return a.count != b.count ? a.count < b.count : a.name.CompareTo(b.name) < 0; } }
+event Shuffled { int by; }
 
-event(EarlySpawned) Fill(mut Bag bag)
-{
-    bag.rows = [Row { count = 3, name = "c" }, Row { count = 9, name = "b" }, Row { count = 3, name = "a" }];
-    bag.best = bag.rows[2];
-    ByCount(bag.rows);
-    bag.first = bag.rows[0].count;
-    bag.best.count = 20;
-    ByCount(bag.rows);
-    bag.last = bag.rows[0].count;
-    bag.best.count = 3;
-    ByBoth(bag.rows);
-    bag.tied = (bag.rows[0].name == "a" ? 100 : 0) + (bag.rows[1].name == "c" ? 10 : 0) + (bag.rows[2].name == "b" ? 1 : 0);
-}
+singleton Board { List<Slot> slots; Slot first; List<Slot> other; int after; }
 
 scene Main { }
-// plain values:
+
+// A function given what it changes; one by a number, by a text, by more than one thing, and by an object it's handed
+void Order() given (mut Board board) { board.slots.Sort(a, b) { return a.count < b.count; } }
+void ByCount(mut List<Slot> slots) { slots.Sort(a, b) { return b.count < a.count; } }
+void ByName(mut List<Slot> slots) { slots.Sort(a, b) { return a.name < b.name; } }
+void ByTags(mut List<Slot> slots)
+{
+    slots.Sort(a, b)
+    {
+        if (a.tags.count != b.tags.count) return a.tags.count > b.tags.count;
+        return a.price < b.price;
+    }
+}
+void Near(mut List<Slot> slots, Slot to) { slots.Sort(a, b) { return Math.Abs(a.count - to.count) < Math.Abs(b.count - to.count); } }
+
+int Read(List<Slot> slots)
+{
+    mut int all = 0;
+    foreach (var slot in slots) all = all * 10 + slot.count;
+    return all;
+}
+
+List<Slot> Four()
+{
+    return [Slot { count = 3, name = "c", price = 1.5f, tags = [1] }, Slot { count = 1, name = "d", price = 0.5f, tags = [1, 2] },
+            Slot { count = 4, name = "a", price = 0.25f, tags = [] }, Slot { count = 2, name = "b", price = 0.75f, tags = [3] }];
+}
+
+singleton Seen { int given; int count; int name; int tags; int near; int row; int heard; int before; int waited; }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    board.slots = Four();
+    board.first = board.slots[0];
+    board.other = Four();
+}
+
+async void Later(mut Board board, mut Seen seen)
+{
+    board.other = Four();
+    board.other.Sort(a, b) { return a.count < b.count; }
+    seen.before = Read(board.other);
+    await Wait.Ticks(1);
+    board.other.Sort(a, b) { return b.price < a.price; }
+    seen.waited = Read(board.other);
+}
+
+system Go(mut Board board, mut Seen seen)
+{
+    if (board.after++ != 0) return;
+    Order();
+    seen.given = Read(board.slots);
+    ByCount(board.slots);
+    seen.count = Read(board.slots);
+    ByName(board.slots);
+    seen.name = Read(board.slots);
+    ByTags(board.slots);
+    seen.tags = Read(board.slots);
+    Near(board.slots, board.first);
+    seen.near = Read(board.slots);
+    board.other.Sort(a, b) { return a.price < b.price; }
+    seen.row = Read(board.other);
+    Send(Shuffled { by = 2 });
+    Later(board, seen);
+}
+
+event(Shuffled shuffled) Hear(mut Board board, mut Seen seen)
+{
+    board.other.Sort(a, b) { return Math.Abs(a.count - shuffled.by) < Math.Abs(b.count - shuffled.by); }
+    seen.heard = Read(board.other);
+}
+
+// ...and this machine's own, of its own objects and of the match's it keeps some of
+local singleton Mine { List<Slot> own; List<Slot> kept; int drawn; int called; int near; int heard; int theirs; List<int> steps; int stepped; }
+
+view Draw(mut Mine mine, Board board)
+{
+    mine.own = Four();
+    mine.own.Sort(a, b) { return a.name < b.name; }
+    mine.drawn = Read(mine.own);
+    ByCount(mine.own);
+    mine.called = Read(mine.own);
+    mine.kept = board.slots;
+    mine.kept.Sort(a, b) { return a.count < b.count; }
+    mine.theirs = Read(mine.kept);
+}
+
+local event(Shuffled shuffled) Listen(mut Mine mine)
+{
+    mine.own = Four();
+    mine.own.Sort(a, b) { return Math.Abs(a.count - shuffled.by) < Math.Abs(b.count - shuffled.by); }
+    mine.near = Read(mine.own);
+    mine.own.Sort(a, b) { return a.price < b.price; }
+    mine.heard = Read(mine.own);
+    mine.steps = [0, 0, 0, 0];
+    parallel (var i in mine.steps) { mine.steps[i] = mine.own[i].count * shuffled.by + mine.own[i].tags.count; }
+    foreach (var step in mine.steps) mine.stepped = mine.stepped * 10 + step;
+}

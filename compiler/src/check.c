@@ -363,13 +363,20 @@ static bool is_scalar_number(const type t)
     return t.kind == TY_BYTE || t.kind == TY_INT || t.kind == TY_FLOAT;
 }
 
+// How a language says to copy a `t` that a second place can't have as it is
+static host_word copy_word(type t)
+{
+    if (t.kind == TY_STRUCT && t.decl->is_box && t.decl->fields.count) t = t.decl->fields.items[0].type;
+    return t.kind == TY_STRUCT || t.kind == TY_RECORD ? HW_COPY_OBJECT : HW_COPY_LIST;
+}
+
 // After a type mismatch that a conversion written out settles: how to convert.
 // Nothing converts to or from a long by itself but an int going in, and an
 // enum and its number convert neither way by themselves.
 static void note_conversion(const type want, const type have)
 {
     if (want.decl && have.decl && want.decl != have.decl && strcmp(type_name(want), type_name(have)) == 0) {
-        diag_note("one of the two has objects in it, and the other can't: copy it with '.Copy()'");
+        diag_note("one of the two has objects in it, and the other can't: %s", host_text_in(diag_noted_host(), copy_word(want)));
         return;
     }
     // Where an Entity went that an Entity<T> was wanted: how to say it is one
@@ -6541,8 +6548,8 @@ static void place_generic_instance(checker *c, decl *d)
     if (diag_error_count() > errors && d->type_args.count) diag_note_at(d->generic_at, "in '%s', which this call instantiates", d->generic_name);
     for (int k = 0; diag_error_count() > errors && k < d->params.count; k++) {
         if (!d->params.items[k].lent) continue;
-        diag_note_at(d->generic_at, "'" STR_FMT "' is %s, handed over on line %d. Hand it a copy there, with '.Copy()'", STR_ARG(d->params.items[k].name),
-                     d->params.items[k].lent, d->generic_at.line);
+        diag_note_at(d->generic_at, "'" STR_FMT "' is %s, handed over on line %d. %s", STR_ARG(d->params.items[k].name), d->params.items[k].lent, d->generic_at.line,
+                     host_text(d->generic_at, copy_word(d->params.items[k].type) == HW_COPY_OBJECT ? HW_HAND_OBJECT : HW_HAND_LIST));
     }
     diag_quiet_warnings(quiet);
     merge_nested(c, &nested);
@@ -18517,7 +18524,8 @@ static void check_stmt(checker *c, stmt *s)
                 || (copies_objects(c) && same_but_kept(declared, element));                  // ...or Purr's own code's, which copies
             if (copies && !copies_objects(c) && must_store(c, element) && !lent_here(c, s->value, element)) {
                 diag_error_rule(s->type_at, "'" STR_FMT "' is an object, and this list holds plain values", STR_ARG(s->name));
-                diag_note_host(s->type_at, HW_COPY_FIRST, STR_ARG(s->name));
+                if (diag_host_of(s->type_at) == DIAG_HOST_PURR) diag_note("write 'var mine = " STR_FMT ".Copy();' first", STR_ARG(s->name));
+                else diag_note_host(s->type_at, copy_word(element));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
                 diag_error_purr(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
@@ -22276,8 +22284,7 @@ static void check_changed(checker *c)
         if (last->type.kind == TY_ERROR) continue;
         if (holds_shared(last->type) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
             diag_error_rule(p->type_at, "'Changed' can't watch '" STR_FMT "', because it's an object", STR_ARG(last->name));
-            diag_note("watch one of its fields, like 'Changed<" STR_FMT "." STR_FMT ">'", STR_ARG(path),
-                      STR_ARG(last->type.decl->fields.count ? last->type.decl->fields.items[0].name : str_from("value")));
+            diag_note("watch one of its fields");
             continue;
         }
         if (holds_heap(last->type) || (last->type.kind == TY_STRUCT && last->type.decl->is_box) || last->type.kind == TY_RESIDENT) {

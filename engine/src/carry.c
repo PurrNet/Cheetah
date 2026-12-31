@@ -6,6 +6,7 @@
 #include "purr/intake.h"
 #include "purr/net.h"
 #include "purr/pack.h"
+#include "purr/store.h"
 
 // See purr/carry.h.
 
@@ -31,6 +32,8 @@ struct purr_carry {
     uint32_t named_room;
     uint32_t there;   // ...and whose
     purr_heaps *kept[PURR_WORLD_HEAPS]; // This thread's, given back at the end
+    purr_store *stores, *stores_kept; // Which key each object that was said has: `store_count`, and what's beside each; and this thread's
+    uint32_t store_count;
 };
 
 static void copies_begin(copied_from *f, const purr_heaps *heaps)
@@ -77,6 +80,9 @@ static void copies_end(copied_from *f)
 static void let_go(purr_carry *c)
 {
     purr_text_put_back(c->kept);
+    purr_stores_use(c->stores_kept);
+    for (uint32_t i = 0; i < c->store_count; i++) free(c->stores[c->store_count + i].lent);
+    free(c->stores);
     (void)purr_intake_end(&c->in, NULL);
     copies_end(&c->over);
     copies_end(&c->theirs);
@@ -91,6 +97,7 @@ static purr_carry *carry_begin(const void *heaps, const uint32_t size)
 {
     purr_carry *c = purr_alloc_zeroed(1, sizeof *c);
     purr_text_keep(c->kept);
+    c->stores_kept = purr_active_stores;
     purr_reader r = {heaps, size, 0, false};
     if (!purr_heaps_unpack_others(&c->was, &r, &c->over.others, &c->over.others_count) || r.at != size) {
         let_go(c);
@@ -326,4 +333,21 @@ static void carry_end(purr_carry *c, void *bytes)
     let_go(c);
 }
 
-const purr_carry_api purr_carry_heaps = {carry_begin, carry_copies, carry_text, carry_list, carry_map, carry_grid, carry_size, carry_end, carry_beside};
+static void carry_object(purr_carry *c, const uint32_t store, const uint32_t id, const uint64_t key)
+{
+    if (store >= c->store_count) {
+        const uint32_t count = store + 1u;
+        purr_store *const more = purr_alloc_zeroed((size_t)count * 2u, sizeof *more);
+        for (uint32_t i = 0; i < count; i++) {
+            if (i < c->store_count) more[count + i] = c->stores[c->store_count + i];
+            more[i].local = &more[count + i];
+        }
+        free(c->stores);
+        c->stores = more;
+        c->store_count = count;
+        purr_stores_use(more);
+    }
+    purr_objects_told(&c->stores[c->store_count + store], id, key);
+}
+
+const purr_carry_api purr_carry_heaps = {carry_begin, carry_copies, carry_text, carry_list, carry_map, carry_grid, carry_size, carry_end, carry_beside, carry_object};
