@@ -1,6 +1,7 @@
 // A game of many kinds of entity: what purrc writes of them where a function a kind, or one of all of them, would be long.
-// - In a build cut into parts, a handler's cases in a dispatcher are a function of their own, and so is each range of
-//   kinds whose spawns are applied; a build that isn't has one function of each.
+// - Plain spawns of many kinds share one table-driven helper; non-plain spawns (text release on unloaded scenes)
+//   split into a function per range of kinds in a build cut into parts, and stay in one function otherwise.
+// - In a build cut into parts, a handler's cases in a dispatcher are a function of their own.
 // - A row that copies many fields has one body for every kind, from two; a narrow one a body a kind, under sixteen.
 // - What spawns a prefab in several places is written once.
 import assert from 'node:assert/strict';
@@ -66,13 +67,28 @@ const cases = text => count(text, '\n    case ');
 
 try {
     const whole = generate('whole', source), parts = generate('parts', source, '--split-plumbing', '--split-code');
-    const flat = body(whole, 'purr_apply_spawn');
-    assert.ok(cases(flat) > KINDS && !flat.includes('purr_apply_spawn_'), 'a build that is not cut applies every spawn in one function');
-    const ranges = range(8).map(i => body(parts, `purr_apply_spawn_${i}`)).filter(Boolean);
-    assert.ok(ranges.length >= 2, `the spawns of more than 64 kinds are applied by a function a range: ${ranges.length}`);
+    for (const [name, c] of [['whole', whole], ['cut', parts]]) {
+        const spawn = body(c, 'purr_apply_spawn');
+        assert.ok(spawn.includes('purr_apply_spawn_plain(') && cases(spawn) === 0,
+            `${name}: plain spawns of many kinds use the shared table-driven helper`);
+        assert.ok(c.includes('purr_spawn_descs[PURR_ARCHETYPE_COUNT]'), `${name}: missing purr_spawn_descs table`);
+    }
+    // Non-plain spawns (text fields with scenes) still fall back to one function per 64-kind range when cut.
+    const textSource = `component TextUnit { string label; }
+${range(TAGS).map(bit => `component Tag${bit} { }`).join('\n')}
+scene Main { }
+event(EarlySpawned) Make(with Main)
+{
+${range(KINDS).map(kind => spawn(`TextUnit { label = "u${kind}" }`, kind)).join('')}}
+`;
+    const textWhole = generate('text_whole', textSource), textParts = generate('text_parts', textSource, '--split-plumbing', '--split-code');
+    const flat = body(textWhole, 'purr_apply_spawn');
+    assert.ok(cases(flat) >= KINDS && !flat.includes('purr_apply_spawn_'), 'a build that is not cut applies every text spawn in one function');
+    const ranges = range(8).map(i => body(textParts, `purr_apply_spawn_${i}`)).filter(Boolean);
+    assert.ok(ranges.length >= 2, `the text spawns of more than 64 kinds are applied by a function a range: ${ranges.length}`);
     for (const text of ranges) assert.ok(cases(text) <= 64, 'a range is 64 kinds at the most');
-    assert.equal(ranges.reduce((n, text) => n + cases(text), 0), cases(flat), 'every kind is in one of them');
-    assert.equal(cases(body(parts, 'purr_apply_spawn')), ranges.length, 'and each is reached');
+    assert.equal(ranges.reduce((n, text) => n + cases(text), 0), cases(flat), 'every text kind is in one of them');
+    assert.equal(cases(body(textParts, 'purr_apply_spawn')), ranges.length, 'and each is reached');
 
     const dispatch = body(parts, 'purr_dispatch_EarlySpawned');
     assert.equal(cases(body(parts, 'purr_dispatch_to_Narrowed')), FEW + 1, 'a handler of many cases has a function of its own');
