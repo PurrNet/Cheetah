@@ -3154,6 +3154,8 @@ static bool shares(void)
 
 const char *purr_embed_edits_next(purr_embed *e)
 {
+    // Asked between any two frames of an editor: waiting here would hold each of them up for the match's own
+    if (e == &the_embed && beside.going && !on_beside && !atomic_load_explicit(&beside.done, memory_order_acquire)) return NULL;
     if (!here(e)) return NULL;
     if (!share_begun) {
         share_begun = shares();
