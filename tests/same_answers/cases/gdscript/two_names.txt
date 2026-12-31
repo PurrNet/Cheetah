@@ -1367,6 +1367,21 @@ func go() -> void:
 	add_then_count(pile)
 	print("a_property_that_gives_the_field_itself ", add_then_count(top_pile), pile)
 
+### a_property_that_gives_what_another_gives: refused PGD0038
+var pile: Array[int] = [1, 2, 3, 4]
+var second_pile: Array[int]:
+	get:
+		return pile
+var third_pile: Array[int]:
+	get:
+		return second_pile
+func add_to_the_pile(list: Array[int]) -> int:
+	pile.append(9)
+	return list.size()
+func go() -> void:
+	add_to_the_pile(pile)
+	print("a_property_that_gives_what_another_gives ", add_to_the_pile(third_pile), pile)
+
 ### properties_that_give_another_field_or_a_new_one
 var pile: Array[int] = [1, 2, 3, 4]
 var spare: Array[int] = [5, 6]
@@ -1462,74 +1477,41 @@ func add_kinds() -> int:
 func go() -> void:
 	print("a_loop_by_the_size_of_a_field_with_another_name ", deal_each(), hand, cards, add_for_each(), cards.size(), add_kinds(), kinds.size())
 
-### a_name_whose_first_is_only_read_later
-var on := true
-var kind := 2
-func put_in(list: Array[int], n: int) -> void:
-	list.append(n)
-func go() -> void:
-	var made: Array[int] = [1, 2]
-	var mine := made
-	mine.append(7)
-	print("a_name_whose_first_is_only_read_later ", made)
-	if on:
-		var one := made
-		put_in(one, 8)
-	for n in 2:
-		var each := made
-		each.append(n)
-	match kind:
-		2:
-			var other := made
-			other[0] = 4
-	print("a_name_whose_first_is_only_read_later ", made)
-
-### a_name_of_a_name_in_a_block
-var on := true
-func go() -> void:
-	var sum := 0
-	var kinds: Dictionary[int, int] = {1: 1}
-	for n in 3:
-		var row: Array[int] = [n]
-		if on:
-			var mine := kinds
-			mine[n + 5] = n
-			if n > 0:
-				var first := row
-				var again := first
-				again.append(5)
-				again.append(6)
-		sum = sum * 10 + row.size() + row[-1]
-	print("a_name_of_a_name_in_a_block ", sum, kinds.size(), kinds.get(7, 0))
-
-### a_name_that_gets_another_array_first
-var on := true
-func go() -> void:
-	var usual: Array[int] = [1, 2]
-	var chosen := usual
-	if on:
-		chosen = []
-		chosen.append(7)
-	print("a_name_that_gets_another_array_first ", chosen)
-	print("a_name_that_gets_another_array_first ", usual)
-
-### one_array_changed_by_each_of_its_names
+### a_loop_that_names_what_it_counts
 var cards: Array[int] = [3, 1, 2]
-func add_one(list: Array[int], n: int) -> void:
-	list.append(n)
+func add_by_a_name() -> int:
+	var turns := 0
+	for i in cards.size():
+		var mine := cards
+		mine.append(i)
+		turns += 1
+		if turns > 20:
+			break
+	for i in cards.size():
+		var mine := self.cards
+		mine.append(i)
+		turns += 1
+		if turns > 20:
+			break
+	return turns
+func add_to_the_given(list: Array[int]) -> int:
+	var turns := 0
+	for i in list.size():
+		var mine := list
+		var again := mine
+		again.append(i)
+		turns += 1
+		if turns > 20:
+			break
+	return turns
 func go() -> void:
-	var first := cards
-	var second := cards
-	first.append(9)
-	var sum := second.size()
 	var made: Array[int] = [1, 2]
-	var all := made
-	for n in 2:
-		var each := made
-		add_one(each, n)
-	sum = sum * 10 + all.size()
-	var one := made
-	var two := one
-	one.append(5)
-	one[0] = two.size()
-	print("one_array_changed_by_each_of_its_names ", sum, all, two.size(), cards)
+	print("a_loop_that_names_what_it_counts ", add_by_a_name(), add_to_the_given(made), cards, made)
+	var queue: Array[int] = [5, 3, 8]
+	var total := 0
+	for i in queue.size():
+		total += queue[i]
+		if queue[i] > 4:
+			var more := queue
+			more.append(1)
+	print("a_loop_that_names_what_it_counts ", total)

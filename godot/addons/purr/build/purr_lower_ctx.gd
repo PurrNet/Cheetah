@@ -1432,7 +1432,7 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
 	var names := PurrLower._assigned(s.body)
-	var changed := names.merged(lower.handed_written(s.body))   # (`take(cards)`, where `take` changes what it is handed)
+	var changed: Dictionary = lower._assigned_too(s.body)   # (`take(cards)`, where `take` changes what it is handed, or `var mine := cards`, `mine.append(1)`)
 	if not _settled(args[end_at], changed, s.body) and not _kept.has(to):
 		out.append({"text": "%sint %s__end_%d = %s;" % [pad, s.name, s.line, to], "line": s.line})
 		to = "%s__end_%d" % [s.name, s.line]
@@ -8022,8 +8022,13 @@ func _has_place(a: Dictionary, f: Dictionary) -> bool:
 		return not _read_only.get(name, false)
 	if not lower.has_property(info.get("name", ""), name):
 		return true
-	var gives := lower.order.gives(PurrGDParser.GETTER % name)   # (a field `f` changes: a copy wouldn't have that, so it's refused)
-	return gives.keys().any(func(of: Variant) -> bool: return lower.order.of(f.name).get(of, 0) & PurrLowerOrder.EDITED != 0)
+	var changes: Dictionary = lower.order.of(f.name)
+	var given := lower.order.gives(PurrGDParser.GETTER % name).keys()   # (a field `f` changes: a copy wouldn't have that, so it's refused)
+	for of in given:   # (one that a property it gives has, too)
+		for deeper in lower.order.gives(PurrGDParser.GETTER % of):
+			if not given.has(deeper):
+				given.append(deeper)
+	return given.any(func(of: Variant) -> bool: return changes.get(of, 0) & PurrLowerOrder.EDITED != 0)
 
 
 # Whether `on` is a constant, `COSTS` or `Config.COSTS`. A dictionary's and one of texts are among their class's statics

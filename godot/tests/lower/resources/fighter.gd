@@ -45,6 +45,7 @@ func _step(_delta: float) -> void:
 		by_id[power] = best
 	for one in RACK:
 		power += one.damage
+	power += Blade.strongest(shop).damage
 	var slot := Slot.new()
 	slot.blade = weapon
 	slot.count += 1

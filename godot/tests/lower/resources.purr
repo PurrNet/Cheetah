@@ -73,6 +73,7 @@ system BladeFighter__step(mut BladeFighter bladeFighter)
     {
         bladeFighter.power += one.damage;
     }
+    bladeFighter.power += Blade_strongest(bladeFighter.shop).damage;
     mut BladeFighter_Slot slot = BladeFighter_Slot { };
     slot.blade = bladeFighter.weapon;
     slot.count += 1;

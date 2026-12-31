@@ -3621,10 +3621,10 @@ func _assigned_too(stmts: Array, declared = null) -> Dictionary:
 	for pair in pairs:
 		var s: Dictionary = pair[0]
 		if s.k == "var" and s.value != null and out.has(s.name) and (by_another.has(s.name) or _changed_at(stmts, s.name) >= 0):
-			var from := PurrLowerLists.written(s.value)
-			if from.k == "name":
-				out[from.id] = true
-				by_another[from.id] = true
+			var from := PurrLowerOrder.own_name(PurrLowerLists.written(s.value))
+			if from != "":
+				out[from] = true
+				by_another[from] = true
 	return out
 
 
