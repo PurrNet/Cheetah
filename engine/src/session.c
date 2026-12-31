@@ -10023,7 +10023,7 @@ static bool as_predicted(purr_client *c, const pending_frame *f)
         const bool others = !purr_players_has(&mine, slot);
         const early_input *in = others ? early_of(c, early, slot) : NULL;
         const bool used = in && in->used, guessed = others && !used;
-        if (others && (purr_players_has(&mask, slot) ? guessed && !gives : used && !in->same)) return false;
+        if (others && (purr_players_has(&mask, slot) ? guessed && !gives : in && (in->other || (used && !in->same)))) return false;
         if (!purr_players_has(&mask, slot)) {
             if (guessed && in && gives) { // One that came for a tick that hasn't it left something of it there
                 g->world_input(world_at(c, f->tick), slot, theirs);

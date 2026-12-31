@@ -211,6 +211,8 @@ typedef struct purr_grid_cache {
     const purr_grid_dir *dir; // Its directory
     uint32_t moves;           // The heap's moves when the two were looked up, and every chunk held
     uint32_t holds;           // Which of `held` are chunks, a bit each: the others are whatever was in memory
+    int32_t size[3];          // Cached directory size, 0 where open (avoids pointer chase into `dir`)
+    uint32_t bounded;         // Non-zero when any axis has a size bound
     purr_grid_held held[PURR_GRID_HELD];
 } purr_grid_cache;
 
@@ -251,6 +253,14 @@ const void *purr_grid_cached_peek_slow(purr_grid_cache *c, purr_grid g, int32_t 
 void *purr_grid_cached_poke_slow(purr_grid_cache *c, purr_grid *g, int32_t x, int32_t y, int32_t z, const purr_grid_shape *s,
                                  bool make, uint32_t where);
 
+// Bounds check using the size cached in `c`.
+static inline bool purr_grid_cache_inside(const purr_grid_cache *c, const int32_t x, const int32_t y, const int32_t z)
+{
+    if (__builtin_expect(!c->bounded, 1)) return true;
+    return (!c->size[0] || (x >= 0 && x < c->size[0])) && (!c->size[1] || (y >= 0 && y < c->size[1]))
+        && (!c->size[2] || (z >= 0 && z < c->size[2]));
+}
+
 // purr_grid_peek, through a cache.
 static inline const void *purr_grid_cached_peek(purr_grid_cache *c, const purr_grid g, const int32_t x, const int32_t y,
                                                 const int32_t z, const purr_grid_shape *s)
@@ -258,8 +268,29 @@ static inline const void *purr_grid_cached_peek(purr_grid_cache *c, const purr_g
     const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
     if (__builtin_expect(!purr_grid_cache_holds(c, g.at, cx, cy, cz), 0)) return purr_grid_cached_peek_slow(c, g, x, y, z, s);
     const uint8_t *cells = c->held[purr_grid_cache_slot(cx, cy, cz)].cells;
-    if (!cells || !purr_grid_inside(c->dir, x, y, z)) return NULL;
+    if (!cells || !purr_grid_cache_inside(c, x, y, z)) return NULL;
     return cells + purr_grid_place(s, x, y, z);
+}
+
+// purr_grid_cached_peek with compile-time shape constants (and optional `moves` skip in heap-read-only systems).
+static inline __attribute__((always_inline)) const void *purr_grid_cached_peek_shape(
+    purr_grid_cache *c, const purr_grid g, const int32_t x, const int32_t y, const int32_t z,
+    const purr_grid_shape *s, const uint32_t sx, const uint32_t sy, const uint32_t sz, const uint32_t cell,
+    const bool check_moves)
+{
+    const int32_t cx = x >> sx, cy = y >> sy, cz = sz ? (z >> sz) : 0;
+    const uint32_t k = purr_grid_cache_slot(cx, cy, cz);
+    const purr_grid_held *h = &c->held[k];
+    const bool fresh = c->at == g.at && g.at && (!check_moves || __atomic_load_n(&c->heap->moves, __ATOMIC_RELAXED) == c->moves);
+    if (__builtin_expect(!((c->holds >> k & 1u) && h->chunk[0] == cx && h->chunk[1] == cy && h->chunk[2] == cz && fresh), 0)) {
+        return purr_grid_cached_peek_slow(c, g, x, y, z, s);
+    }
+    const uint8_t *cells = h->cells;
+    if (!cells || !purr_grid_cache_inside(c, x, y, z)) return NULL;
+    const uint32_t lx = (uint32_t)x & ((1u << sx) - 1u);
+    const uint32_t ly = (uint32_t)y & ((1u << sy) - 1u);
+    const uint32_t lz = sz ? ((uint32_t)z & ((1u << sz) - 1u)) : 0u;
+    return cells + (lx | (ly << sx) | (lz << (sx + sy))) * cell;
 }
 
 // purr_grid_poke, through a cache.
@@ -268,8 +299,26 @@ static inline void *purr_grid_cached_poke(purr_grid_cache *c, purr_grid *g, cons
 {
     const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
     const purr_grid_held *h = &c->held[purr_grid_cache_slot(cx, cy, cz)];
-    if (purr_grid_cache_holds(c, g->at, cx, cy, cz) && h->written && purr_grid_inside(c->dir, x, y, z)) {
+    if (purr_grid_cache_holds(c, g->at, cx, cy, cz) && h->written && purr_grid_cache_inside(c, x, y, z)) {
         return (uint8_t *)(uintptr_t)h->cells + purr_grid_place(s, x, y, z);
+    }
+    return purr_grid_cached_poke_slow(c, g, x, y, z, s, make, where);
+}
+
+static inline __attribute__((always_inline)) void *purr_grid_cached_poke_shape(
+    purr_grid_cache *c, purr_grid *g, const int32_t x, const int32_t y, const int32_t z,
+    const purr_grid_shape *s, const uint32_t sx, const uint32_t sy, const uint32_t sz, const uint32_t cell,
+    const bool make, const uint32_t where)
+{
+    const int32_t cx = x >> sx, cy = y >> sy, cz = sz ? (z >> sz) : 0;
+    const uint32_t k = purr_grid_cache_slot(cx, cy, cz);
+    const purr_grid_held *h = &c->held[k];
+    if ((c->holds >> k & 1u) && h->written && h->chunk[0] == cx && h->chunk[1] == cy && h->chunk[2] == cz
+        && purr_grid_cache_fresh(c, g->at) && purr_grid_cache_inside(c, x, y, z)) {
+        const uint32_t lx = (uint32_t)x & ((1u << sx) - 1u);
+        const uint32_t ly = (uint32_t)y & ((1u << sy) - 1u);
+        const uint32_t lz = sz ? ((uint32_t)z & ((1u << sz) - 1u)) : 0u;
+        return (uint8_t *)(uintptr_t)h->cells + (lx | (ly << sx) | (lz << (sx + sy))) * cell;
     }
     return purr_grid_cached_poke_slow(c, g, x, y, z, s, make, where);
 }
@@ -472,6 +521,36 @@ static inline void *purr_grid_scatter_poke(purr_grid_scatter_cache *c, const pur
     const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
     const purr_grid_scatter_held *h = purr_grid_scatter_at(c, cx, cy, cz);
     if (h->write && purr_grid_scatter_holds(h, cx, cy, cz)) return h->write + purr_grid_place(s, x, y, z);
+    return purr_grid_scatter_poke_slow(c, t, x, y, z, make, write);
+}
+
+static inline __attribute__((always_inline)) const void *purr_grid_scatter_peek_shape(
+    purr_grid_scatter_cache *c, const purr_grid_scatter_table *t, const int32_t x, const int32_t y, const int32_t z,
+    const uint32_t sx, const uint32_t sy, const uint32_t sz, const uint32_t cell)
+{
+    if (t->dir && !purr_grid_inside(t->dir, x, y, z)) return NULL;
+    const int32_t cx = x >> sx, cy = y >> sy, cz = sz ? (z >> sz) : 0;
+    const purr_grid_scatter_held *h = purr_grid_scatter_at(c, cx, cy, cz);
+    if (!purr_grid_scatter_holds(h, cx, cy, cz)) return purr_grid_scatter_peek_slow(c, t, x, y, z);
+    const uint32_t lx = (uint32_t)x & ((1u << sx) - 1u);
+    const uint32_t ly = (uint32_t)y & ((1u << sy) - 1u);
+    const uint32_t lz = sz ? ((uint32_t)z & ((1u << sz) - 1u)) : 0u;
+    return h->read ? h->read + (lx | (ly << sx) | (lz << (sx + sy))) * cell : NULL;
+}
+
+static inline __attribute__((always_inline)) void *purr_grid_scatter_poke_shape(
+    purr_grid_scatter_cache *c, const purr_grid_scatter_table *t, const int32_t x, const int32_t y, const int32_t z,
+    const uint32_t sx, const uint32_t sy, const uint32_t sz, const uint32_t cell, const bool make, const uint64_t write)
+{
+    if (t->dir && !purr_grid_inside(t->dir, x, y, z)) return NULL;
+    const int32_t cx = x >> sx, cy = y >> sy, cz = sz ? (z >> sz) : 0;
+    const purr_grid_scatter_held *h = purr_grid_scatter_at(c, cx, cy, cz);
+    if (h->write && purr_grid_scatter_holds(h, cx, cy, cz)) {
+        const uint32_t lx = (uint32_t)x & ((1u << sx) - 1u);
+        const uint32_t ly = (uint32_t)y & ((1u << sy) - 1u);
+        const uint32_t lz = sz ? ((uint32_t)z & ((1u << sz) - 1u)) : 0u;
+        return h->write + (lx | (ly << sx) | (lz << (sx + sy))) * cell;
+    }
     return purr_grid_scatter_poke_slow(c, t, x, y, z, make, write);
 }
 
