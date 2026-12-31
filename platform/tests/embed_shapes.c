@@ -406,6 +406,24 @@ PURR_TEST(embed_shapes_are_the_types_purrc_gave_c)
     end(&m);
 }
 
+// An int that says what its struct is one of names its numbers, for a program that makes a class of its own of each
+PURR_TEST(embed_shapes_a_struct_of_several_kinds_names_them)
+{
+    match m = start();
+    PURR_REQUIRE(m.schema != NULL);
+    const char *json = purr_embed_schema(m.e, NULL), *mood = strstr(json, "{\"name\":\"Mood\"");
+    PURR_REQUIRE(mood != NULL);
+    const char *kinds = strstr(mood, ",\"kinds\":"), *of = strstr(mood, "{\"name\":\"kind\"");
+    PURR_REQUIRE(kinds != NULL && of != NULL && of < kinds && kinds < strstr(of, "}")); // Of `kind`, and of no field before it
+    const long named = strtol(kinds + strlen(",\"kinds\":"), NULL, 10);
+    const char *at = strstr(json, "\"enums\":[");
+    for (long i = 0; at && i <= named; i++) at = strstr(at + 1, "{\"name\":");
+    PURR_REQUIRE(at != NULL);
+    PURR_CHECK(strncmp(at, "{\"name\":\"Mood kinds\",\"size\":4,\"members\":[\"\",\"Calm\",\"Game.Angry\"],\"values\":[0,1,2]}", 82) == 0);
+    PURR_CHECK(strstr(kinds + 1, ",\"kinds\":") == NULL); // Only a [Kind] has them
+    end(&m);
+}
+
 PURR_TEST(embed_shapes_every_value_comes_back_from_the_match)
 {
     match m = start();

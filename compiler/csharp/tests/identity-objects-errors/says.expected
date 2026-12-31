@@ -1,0 +1,7 @@
+# What a write through a local says: which field the object comes from, and what to do (Program.cs, CheckErrors)
+
+PCS0506 `angry` comes from `mood`, which is simulation state, and nothing the simulation runs reaches this code. Change it in a [Command] and call that here: `[Command] void SetMood(..., [Sender] PlayerID sender = default)`.
+PCS0506 `LateUpdate` runs only on this machine, so it can't change `mood`, which `angry` comes from. Mark the method `[Simulate]`.
+PCS0506 `held` comes from `item`, which is simulation state, and a [View] can't change it. Change it in a [Simulate], [On<T>] or [Command] method.
+PCS0506 `now` comes from `coin`, which is simulation state, and an [OnChanged, Local] method can't change it.
+PCS0506 `mood` is simulation state, and nothing the simulation runs reaches this code.

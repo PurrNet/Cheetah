@@ -1,0 +1,174 @@
+// The angles code set on a node, for both of Godot's languages. Godot keeps them beside how the node is turned: a wheel's
+// `rotation.x` goes on past 90 degrees, and a door turned three rounds reads three rounds. How it's turned says neither, so
+// a node whose code reads its angles back has them here too. They are its angles for as long as nothing else turns it: from
+// then on they're worked out from how it's turned (Euler, Angle), as Godot's are. The languages' lowering finds which nodes
+// need it, and says where Godot lets go of a node's angles with the same turn left (Forget)
+namespace Godot;
+
+#if PACKAGE_NAMED_KeptAngles || PACKAGE_NAMED_KeptAngle
+// On an AnimatableBody with Sync To Physics off that has them, and on a RigidBody2D frozen as Kinematic: a step takes it
+// where its code put it, no more
+component Unsynced { }
+#endif
+
+#if PACKAGE_NAMED_KeptAngles
+component KeptAngles
+{
+    float3 set; // As Godot has them: about x, y and z, in radians
+    quaternion of; // How they turned it
+}
+
+float3 Angles(KeptAngles kept, quaternion turn)
+{
+    return kept.of.value == turn.value ? kept.set : Euler(turn);
+}
+
+quaternion Turned(mut KeptAngles kept, float3 angles)
+{
+    kept.set = angles;
+    kept.of = quaternion.Euler(angles);
+    return kept.of;
+}
+
+void Forget(mut KeptAngles kept)
+{
+    kept.of = default;
+}
+
+// ...of another node, which has none where no code needs it
+float3 Angles(World world, Entity node, quaternion turn)
+{
+    return world.TryGet<KeptAngles>(node, out var kept) ? Angles(kept, turn) : Euler(turn);
+}
+
+quaternion Turned(mut World world, Entity node, float3 angles)
+{
+    quaternion turn = quaternion.Euler(angles);
+    if (world.Has<KeptAngles>(node)) world.Edit<KeptAngles>(node, its) { its.set = angles; its.of = turn; }
+    return turn;
+}
+
+void Forget(mut World world, Entity node)
+{
+    if (world.Has<KeptAngles>(node)) world.Edit<KeptAngles>(node, its) { its.of = default; }
+}
+
+#if PACKAGE_BOX3D
+// A step says how each body is turned again, in other bits where nothing turned it. A body that physics moves, or takes to
+// where it's sent (Target, but for one that's Unsynced), is turned by the step itself, and Godot works its angles out anew
+[FixedStep, Stage(Box3D.PhysicsStages.Step, -10)]
+system AnglesToStep(mut KeptAngles kept, Box3D.Body body)
+{
+    if (kept.of.value != body.rotation.value) kept.of = default;
+}
+
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 999)]
+system AnglesStepped(mut KeptAngles kept, Box3D.Body body, World world)
+{
+    if (kept.of.value == float4(0.0, 0.0, 0.0, 0.0) || kept.of.value == body.rotation.value && body.type == Box3D.BodyType.Static) return;
+    kept.of = body.type == Box3D.BodyType.Dynamic || world.Has<Box3D.Target>(this) && !world.Has<Unsynced>(this) ? default : body.rotation;
+}
+#endif
+#endif
+
+#if PACKAGE_NAMED_KeptAngle
+component KeptAngle // A 2D node's
+{
+    float set; // In radians
+    float of; // The angle worked out from how it turned the node, or its body's own
+}
+
+const float Forgotten = 1000000000.0; // An angle no node has
+
+// An angle as Godot works one out from how a 2D node is turned: from half a turn back to half a turn on
+float Wrapped(float angle)
+{
+    return Math.Abs(angle) <= Math.PI ? angle : AngleDifference(0.0, angle);
+}
+
+#if PACKAGE_NAMED_Started
+const float Started = 2000000000.0; // The one its scene has it at, more than half a turn, until it's there
+
+event(Spawned) AngleStarts(mut KeptAngle kept, Transform transform)
+{
+    if (kept.of == Started) kept.of = Angle(transform.localRotation);
+}
+#endif
+
+float Angle(KeptAngle kept, float now)
+{
+#if PACKAGE_NAMED_Started
+    if (kept.of == Started) return kept.set;
+#endif
+    return kept.of == now ? kept.set : Wrapped(now);
+}
+
+float TurnedTo(float now, float to) // As `look_at` does, from the angle it has
+{
+    return now + AngleDifference(now, to);
+}
+
+float TurnedTo(World world, Entity node, float now, float to) // ...another node's, `to` being in the world
+{
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) return TurnedTo(now, to);
+#endif
+    return TurnedTo(now, Angle(TurnUnder(world.ParentToWorld(node), to)));
+}
+
+quaternion Turned(mut KeptAngle kept, float angle)
+{
+    quaternion turn = Turn(angle);
+    kept.set = angle;
+    kept.of = Angle(turn);
+    return turn;
+}
+
+float Faced(mut KeptAngle kept, float angle) // ...a body's
+{
+    kept.set = angle;
+    kept.of = angle;
+    return angle;
+}
+
+void Forget(mut KeptAngle kept)
+{
+    kept.of = Forgotten;
+}
+
+float Angle(World world, Entity node, float now)
+{
+    return world.TryGet<KeptAngle>(node, out var kept) ? Angle(kept, now) : now;
+}
+
+float Faced(mut World world, Entity node, float angle)
+{
+    if (!world.Has<KeptAngle>(node)) return angle;
+    mut float now = Angle(Turn(angle));
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) now = angle;
+#endif
+    world.Edit<KeptAngle>(node, its) { its.set = angle; its.of = now; }
+    return angle;
+}
+
+void ForgetAngle(mut World world, Entity node)
+{
+    if (world.Has<KeptAngle>(node)) world.Edit<KeptAngle>(node, its) { its.of = Forgotten; }
+}
+
+#if PACKAGE_BOX2D
+[FixedStep, Stage(Box2D.PhysicsStages.Step, -10)]
+system AngleToStep(mut KeptAngle kept, Box2D.Body body)
+{
+    if (kept.of != body.angle) kept.of = Forgotten;
+}
+
+[FixedStep, Stage(Box2D.PhysicsStages.Step, 999)]
+system AngleStepped(mut KeptAngle kept, Box2D.Body body, World world)
+{
+    if (kept.of == Forgotten || kept.of == body.angle && body.type == Box2D.BodyType.Static) return;
+    kept.of = body.type == Box2D.BodyType.Dynamic || world.Has<Box2D.Target>(this) && !world.Has<Unsynced>(this) ? Forgotten : body.angle;
+}
+#endif
+#endif

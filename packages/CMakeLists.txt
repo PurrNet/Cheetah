@@ -625,6 +625,13 @@ target_include_directories(purr_box2d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/t
 target_link_libraries(purr_box2d_stretched PRIVATE purr_box2d)
 add_test(NAME purr_box2d_stretched COMMAND purr_box2d_stretched)
 
+# What a ball that hits the ground hard spins at (box2d/test/spin_test.c)
+purr_add_game(purr_box2d_spin SOURCES box2d/bridge.c box2d/test/spin.purr NAME spin PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/spin_test.c)
+target_include_directories(purr_box2d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_spin PRIVATE purr_box2d)
+add_test(NAME purr_box2d_spin COMMAND purr_box2d_spin)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -714,6 +721,14 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box2d_targets COMMAND purr_box2d_targets)
 set_tests_properties(purr_box2d_targets PROPERTIES TIMEOUT 120)
+
+# How much a floor slows a ball that bounces on it with friction (box2d/test/bounces_test.c)
+purr_add_game(purr_box2d_bounces SOURCES box2d/bridge.c box2d/test/bounces.purr NAME bounces PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/bounces_test.c)
+target_include_directories(purr_box2d_bounces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_bounces PRIVATE purr_box2d)
+add_test(NAME purr_box2d_bounces COMMAND purr_box2d_bounces)
+set_tests_properties(purr_box2d_bounces PROPERTIES TIMEOUT 120)
 
 # How fast two bodies came together where they touch (Physics.TouchVelocity, Unity's Collision2D.relativeVelocity):
 # with what code wrote, pushed and sent in the step that finds them touching and with their spin there, and a match set
@@ -1133,6 +1148,21 @@ target_include_directories(purr_box3d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/t
 target_link_libraries(purr_box3d_stretched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_stretched COMMAND purr_box3d_stretched)
 
+# What a ball that hits the ground hard spins at (box3d/test/spin_test.c)
+purr_add_game(purr_box3d_spin SOURCES box3d/bridge.c box3d/test/spin.purr NAME spin PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/spin_test.c)
+target_include_directories(purr_box3d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_spin PRIVATE purr_box3d)
+add_test(NAME purr_box3d_spin COMMAND purr_box3d_spin)
+
+# How much a floor slows a ball that bounces on it with friction (box3d/test/bounces_test.c)
+purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/bounces_test.c)
+target_include_directories(purr_box3d_bounces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_bounces PRIVATE purr_box3d)
+add_test(NAME purr_box3d_bounces COMMAND purr_box3d_bounces)
+set_tests_properties(purr_box3d_bounces PROPERTIES TIMEOUT 120)
+
 # A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
 purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/parts_off_test.c)
@@ -1485,6 +1515,15 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_breaks COMMAND purr_box3d_breaks)
 set_tests_properties(purr_box3d_breaks PROPERTIES TIMEOUT 120)
+
+# What a joint says it holds, against the weight and the torque each kind of joint holds a box at rest by; which of it breaks
+# one of Unity's; and how hard a wheel's motor turns it
+purr_add_game(purr_box3d_holds SOURCES box3d/bridge.c box3d/test/holds.purr NAME holds PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/holds_test.c)
+target_include_directories(purr_box3d_holds PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_holds PRIVATE purr_box3d)
+add_test(NAME purr_box3d_holds COMMAND purr_box3d_holds)
+set_tests_properties(purr_box3d_holds PROPERTIES TIMEOUT 120)
 
 purr_add_game(purr_box3d_breaks_join SOURCES box3d/bridge.c box3d/test/breaks.purr NAME breaks PACKAGES Box3D box3d/box3d.purr
     HOST box3d/test/join_test.c)

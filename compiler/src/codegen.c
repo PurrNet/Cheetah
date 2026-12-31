@@ -1320,6 +1320,15 @@ static bool sharded(const gen *g)
     return g->prog->shard_state != NULL;
 }
 
+// What's sent to the match of an event goes to every shard (shard_codegen.inc)
+static bool shard_tells(const program *prog, const decl *event);
+static bool shard_tells_any(const program *prog);
+static const char *shard_heard_here(const program *prog, const decl *event);
+static bool shard_each(const program *prog, const decl *h);
+static bool shard_has_each(const program *prog, const decl *event);
+static void gen_shard_told_prototypes(gen *g);
+static void gen_shard_each(const gen *g, const decl *event, const decl *h, bool marked, sb *o);
+
 // What can leave the match's handles' collector something to free says so (task_trace_codegen.inc)
 static bool holds_match_task(const gen *g, type t);
 static bool match_stores_tasks(const gen *g);
@@ -15663,11 +15672,16 @@ static bool view_guarded(const gen *g, const decl *sys);
 static int view_guard_terms(const gen *g, const decl *sys, const expr **terms);
 static bool match_query_lanes(const gen *g, const stmt *s, const param *p, const field *binding, uint64_t *words);
 static bool callee_param_lanes(const gen *g, const decl *callee, int index, const decl *comp, uint64_t *mask);
+static bool blend_reads_heap(const decl *d);
 
 // In purr_prev_<Component>: the entity found in last tick's world and in this one, once each (its slot holds its
 // snaps and its place), NULL when it wasn't there or it jumped since.
-static void gen_prev_found(gen *g)
+static void gen_prev_found(gen *g, const decl *d)
 {
+    // In a sharded game that world is the one it came from, for one that came to this shard since. (What a component
+    // has on a heap is read from the world the caller blends from: one that came is drawn as it is now, for a tick.)
+    if (sharded(g) && blend_reads_heap(d)) sb_put(&g->c, "    if (purr_view_before(w, now, e) != w) return NULL;\n");
+    else if (sharded(g)) sb_put(&g->c, "    w = purr_view_before(w, now, e);\n");
     sb_put(&g->c, "    const uint32_t before = purr_entity_slot_index(&w->entities, e);\n"
               "    if (before == UINT32_MAX) return NULL;\n"
               "    const uint32_t after = purr_entity_slot_index(&now->entities, e);\n"
@@ -15991,7 +16005,7 @@ static void gen_blend_helpers(gen *g)
             // An entity's in last tick's world, into `out`, unless it wasn't there or it jumped since
             sb_printf(o, "PURR_HELPER const %s *purr_prev_%s(const purr_world *w, const purr_world *now, purr_entity e, %s *out)\n{\n",
                       name, name, name);
-            gen_prev_found(g);
+            gen_prev_found(g, d);
             sb_printf(o, "    return purr_load_%s_at(w, (purr_location){was->archetype, was->row}, out) ? out : NULL;\n}\n\n", name);
             if (decl_corrects(d)) {
                 // The same for an entity whose slot in `now` is at hand, `at`: it is nearly always in that one in `w` too,
@@ -16026,7 +16040,7 @@ static void gen_blend_helpers(gen *g)
                 || (lookup_arches > 1 && comp_lanes(d) > 128 / lookup_arches);
             sb_printf(o, "PURR_HELPER __attribute__((%s)) const %s *purr_prev_some_%s(const purr_world *w, const purr_world *now, purr_entity e, %s *out, "
                          "const uint64_t *some)\n{\n", outline ? "noinline" : "always_inline", name, name, name);
-            gen_prev_found(g);
+            gen_prev_found(g, d);
             sb_printf(o, "    return purr_load_some_%s_at(w, (purr_location){was->archetype, was->row}, out, some) ? out : NULL;\n}\n\n", name);
             gen_far_drawn_some(g, d);
             // What a blend takes of the tick before, for a row copied whole: the lanes of the fields that blend
@@ -16481,13 +16495,16 @@ static void gen_correction_state(gen *g)
                              "                    seen_still = purr_correction_still_%s(c, arch, is->row >> seen_shift);\n                }\n"
                              "                if (seen_still || purr_correction_same_%s(c, arch, is->row >> seen_shift, is->row & (seen_rows - 1u))) continue;\n            }\n",
                           n, n);
+                const char *was = sharded(g) ? "purr_was" : "before", *was_previous = sharded(g) ? "purr_was_previous" : "before_previous";
+                const char *is_previous = sharded(g) ? "purr_is_previous" : "after_previous";
                 sb_printf(o, "            const purr_entity e = is->entity;\n"
                              "            %s old_value = {0}, new_value = {0}; // Compared whole, with what is between their fields\n"
+                             "%s"
                              "            if (%s!purr_load_%s_at(after, (purr_location){arch, is->row}, &new_value)) continue;\n"
                              "            const uint32_t snaps = is->snaps;\n"
-                             "            const uint32_t at = purr_entity_slot_hinted(&before->entities, e, index);\n"
-                             "            const purr_entity_slot *const was = purr_entity_slot_of(&before->entities, at);\n"
-                             "            if (at == UINT32_MAX || !purr_load_%s_at(before, (purr_location){was->archetype, was->row}, &old_value)\n"
+                             "            const uint32_t at = purr_entity_slot_hinted(&%s->entities, e, index);\n"
+                             "            const purr_entity_slot *const was = purr_entity_slot_of(&%s->entities, at);\n"
+                             "            if (at == UINT32_MAX || !purr_load_%s_at(%s, (purr_location){was->archetype, was->row}, &old_value)\n"
                              "                || was->snaps != snaps) {\n"
                              "                const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
                              "                if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
@@ -16495,8 +16512,9 @@ static void gen_correction_state(gen *g)
                              "            %s old_tick = {0}, new_tick = {0};\n"
                              "            const %s *old_from = NULL, *new_from = NULL;\n"
                              "            if (c->alpha < 1.0f) {\n"
-                             "                if (before_previous) old_from = purr_prev_in_%s(before_previous, before, e, at, &old_tick);\n"
-                             "                if (after_previous) new_from = purr_prev_in_%s(after_previous, after, e, index, &new_tick);\n"
+                             "%s"
+                             "                if (%s) old_from = purr_prev_in_%s(%s, %s, e, at, &old_tick);\n"
+                             "                if (%s) new_from = purr_prev_in_%s(%s, after, e, index, &new_tick);\n"
                              "            }\n"
                              // Guessed right: the two are drawn the same, so there's nothing to add. An error it still has
                              // stays, and one that no longer fits is checked where it's used (purr_corrections_prune)
@@ -16519,13 +16537,21 @@ static void gen_correction_state(gen *g)
                              "                value.snaps = snaps; value.valid = true;\n"
                              "                *(purr_correction_%s *)purr_attached_cell(a, &purr_columns_correction_%s, row) = value;\n"
                              "            }\n        }\n        }\n    }\n", n,
-                          // A copy is its own shard's to correct; an entity far
-                          // from this player is as confirmed, a tick a step
-                          // (predictionRange), with nothing predicted to put right
-                          sharded(g) && predicts_near(g) ? "purr_has_purr_ghost(after, e) || purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || "
-                          : sharded(g) ? "purr_has_purr_ghost(after, e) || "
-                          : predicts_near(g) ? "purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || " : "",
-                          n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n);
+                          // A copy is its own shard's to correct; what is this one's now was drawn from the one that had it
+                          sharded(g) ? "            const purr_world *purr_was = before, *purr_was_previous = before_previous;\n"
+                                       "            if (purr_has_purr_ghost(after, e)) continue;\n"
+                                       "            purr_view_was(c, e, &purr_was, &purr_was_previous);\n" : "",
+                          // An entity far from this player is as confirmed, a tick a step (predictionRange), with
+                          // nothing predicted to put right
+                          !predicts_near(g) ? "" : sharded(g) ? "purr_has_purr_far(after, e) || purr_has_purr_far(purr_was, e) || "
+                          : "purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || ",
+                          n, was, was, n, was, n, n, n, n,
+                          // The tick before's of one that came to its shard since is of the shard it came from
+                          sharded(g) ? "                const purr_world *purr_is_previous = purr_view_was_before(c, false, after_previous, after, e);\n"
+                                       "                purr_was_previous = purr_view_was_before(c, true, purr_was_previous, purr_was, e);\n"
+                                       "                if (!purr_was_previous || !purr_is_previous) purr_was_previous = purr_is_previous = NULL;\n" : "",
+                          was_previous, n, was_previous, was, is_previous, n, is_previous,
+                          n, n, n, n, n, n, n, n, n, n, n, n, n);
             }
         }
     }
@@ -18404,7 +18430,8 @@ static void gen_command_recorders(gen *g)
         // it isn't queued. One with text is, so every machine's heap goes the
         // same way.
         // The engine's own (PlayerJoined) are sent between ticks, so they always are.
-        if (d->listeners.count && !d->builtin && !has_handlers(d, false) && !decl_has_text(d)) {
+        // So is one a shard tells the others, whose players hear it.
+        if (d->listeners.count && !d->builtin && !has_handlers(d, false) && !decl_has_text(d) && !shard_tells(prog, d)) {
             sb_put(o, "    if (!__atomic_load_n(&purr_listeners, __ATOMIC_RELAXED)) return; // Only local handlers take it, and nobody hears this tick\n");
         }
         sb_printf(o, "    purr_command *c = %scmd_push(w, PURR_CMD_EVENT, %d, target, PURR_COMMAND_SIZE(event_%s));\n"
@@ -18474,6 +18501,7 @@ static void gen_dispatch_prototypes(gen *g)
         if (event_runs(prog, prog->events.items[i])) sb_printf(o, "%s;\n", items_dispatch_signature(prog->events.items[i]));
     }
     if (prog->handlers.count == 0) return;
+    gen_shard_told_prototypes(g);
     sb_put(o, "// Event dispatchers, defined after the handlers they call\n\n");
     for (int i = 0; i < prog->events.count; i++) {
         if (prog->events.items[i] == prog->forgotten) continue; // Its handlers run as local fields go (gen_forget)
@@ -19341,6 +19369,9 @@ static void gen_apply(gen *g, const bool local)
                               d->is_command ? ", &c->sender" : "");
         // Its local handlers hear it as its turn left things
         if (heard) sb_printf(o, " if (purr_listening) purr_hear_%s(w, c->entity, &c->data.event_%s);", type_cname(d), type_cname(d));
+        if (!local && shard_tells(prog, d)) { // ...and the other shards, of one sent to the match
+            sb_printf(o, " if (purr_entity_is_null(c->entity)) purr_shard_tell_%s(w, &c->data.event_%s);", type_cname(d), type_cname(d));
+        }
         if (decl_has_text(d)) sb_printf(o, " purr_release_%s(&c->data.event_%s, %s);", type_cname(d), type_cname(d), decl_where(d));
         sb_put(o, " break;\n");
     }
@@ -19475,7 +19506,7 @@ static void gen_apply(gen *g, const bool local)
     sb_printf(o, "static void %sapply_commands(%s *w)\n{\n", p, world);
     if (!local && journals_commands(prog)) sb_put(o, "    purr_commanded = false;\n");
     // A shard's deliveries that waited on its border and can run now, first
-    if (!local && sharded(g)) sb_put(o, "    purr_shard_resume(w);\n");
+    if (!local && sharded(g)) sb_printf(o, "    purr_shard_resume(w);\n%s", shard_tells_any(prog) ? "    purr_shard_hear_told(w);\n" : "");
     sb_printf(o, "    %sapply_from(w, (purr_queue_place){0, 0});\n", p);
     // The match's tasks go on once the tick's changes are in, and what they do applies after
     if (!local && world_has_tasks(g, false)) {
@@ -20153,6 +20184,12 @@ static void gen_hear(gen *g)
         if (event->shown_line) sb_printf(o, "    r->same = purr_hash(&v.event, offsetof(%s, line) + sizeof v.event.line);\n", type_cname(event));
         else sb_put(o, "    r->same = purr_hash(&v.event, sizeof v.event);\n");
         if (!event->shown_line && heard_value_heap(g, event, event)) sb_put(o, "    r->same ^= purr_hash(purr_captured.data, purr_event_bytes);\n");
+        if (shard_tells(prog, event)) {
+            sb_printf(o, "    if (purr_shard_told_now) { // Another shard told this one: which of its messages did is what it is\n"
+                         "        r->wants |= PURR_HEARD_TOLD;\n        r->same = purr_shard_told_now;\n"
+                         "    } else if (purr_entity_is_null(target) && w->purr_shard_state.shard && %s) r->wants |= PURR_HEARD_TELLS;\n",
+                      shard_heard_here(prog, event));
+        }
         sb_put(o, "    memcpy(r + 1, &v, sizeof v);\n");
         if (heap) gen_heard_tail_copy(o, "(sizeof *r + sizeof v)");
         if (heap) sb_put(o, "    purr_text_use(saved_match, saved_local);\n");
@@ -20166,7 +20203,8 @@ static void gen_hear(gen *g)
 // as its other events are (purr_reacts_round).
 static bool change_reacts(const decl *event)
 {
-    return has_handlers(event, false);
+    // A singleton's that local handlers alone hear, too, in a sharded game: the shard it changed on tells the others
+    return has_handlers(event, false) || (generating_shards && event->world_event && event->listeners.count > 0);
 }
 
 // Whether a recorded tick watches fields for local handlers of Changed<Health.value>
@@ -26030,6 +26068,11 @@ static void gen_dispatch_each_entity(const gen *g, const decl *event, const decl
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (handler_runs_for(prog, h, a)) sb_printf(&arches, "%s%du", count++ ? ", " : "", a);
     }
+    if (shard_tells(prog, event)) { // A sharded game's: a delivery for each, which waits on a border alone
+        sb_printf(o, "    if (!purr_entity_is_null(purr_target)) purr_dispatch_to_%s(purr_w, purr_target, purr_loc, purr_event%s);\n"
+                     "    else if (!purr_shard_resuming) purr_shard_each_%s(purr_w, purr_target, purr_event, 0u, 0u);\n", decl_cname(h), mark, decl_cname(h));
+        return;
+    }
     sb_put(o, "    {\n        const purr_entity *purr_each = &purr_target;\n        uint32_t purr_each_count = 1;\n"
               "        const uint32_t *purr_each_slots = NULL; // Where it's sent to one: that one is at purr_loc\n"
               "        if (purr_entity_is_null(purr_target)) {\n");
@@ -26067,6 +26110,7 @@ static void put_handler_apart(const gen *g, const decl *event, const decl *h, co
     o->len = begin;
     o->data[begin] = '\0';
     if (h->each) {
+        if (shard_tells(g->prog, event)) gen_shard_each(g, event, h, marked, apart);
         gen_dispatch_each_entity(g, event, h, marked, o);
         return;
     }
@@ -26099,6 +26143,10 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
         if (!local && event == prog->player_joined && prog->joins_again && !h->hears_join_again && !h->each) {
             skipped = i;
             sb_printf(o, "    if (!purr_entity_is_null(purr_event->scene)) goto purr_joined_%d; // Hears a player's own join alone\n", i);
+        }
+        if (!local && sharded(g) && !h->each && shard_has_each(prog, event)) { // (gen_shard_dispatch_entry)
+            skipped = i;
+            sb_printf(o, "    if (purr_waits) goto purr_joined_%d; // It waits on the border\n", i);
         }
         sb call = {0};
         sb_printf(&call, "purr_handler_%s(%s, purr_event", decl_cname(h), world);
@@ -38125,11 +38173,12 @@ static void gen_client_event_check(gen *g)
                      "            if (h.size %s ((sizeof h + sizeof(purr_heard_%s) + 7u) & ~(size_t)7u)\n"
                      "                || %s!h.handlers\n"
                      "                || (h.handlers & ~UINT64_C(0x%llX))\n"
-                     "                || (h.wants & ~(uint8_t)PURR_HEARD_READS_ROWS) != (%s | %s)\n"
+                     "                || (h.wants & ~(uint8_t)%s) != (%s | %s)\n"
                      "                || !!(h.wants & PURR_HEARD_READS_ROWS) != !!(h.handlers & UINT64_C(0x%llX))",
                   event->index, heard_event_heap(g, event) ? "<" : "!=", type_cname(event),
                   lifecycle ? "purr_entity_is_null(h.target) || " : "",
-                  (unsigned long long)handlers, heard_wants(event), tag, (unsigned long long)row_readers);
+                  (unsigned long long)handlers, shard_tells(prog, event) ? "(PURR_HEARD_READS_ROWS | PURR_HEARD_TOLD | PURR_HEARD_TELLS)" : "PURR_HEARD_READS_ROWS", heard_wants(event), tag,
+                  (unsigned long long)row_readers);
         if (lifecycle) sb_printf(o, "\n                || h.same != purr_hash(&(%s){0}, sizeof(%s))", type_cname(event), type_cname(event));
         sb_put(o, ") return false;\n");
         gen_client_event_payload_check(g, event);
@@ -40355,6 +40404,7 @@ bool codegen(program *prog, const codegen_options *opts)
     for (int i = 0; i < prog->events.count; i++) {
         if (event_runs(prog, prog->events.items[i]) || event_batched(prog, prog->events.items[i])) gen_dispatch_each(&g, prog->events.items[i]);
     }
+    gen_shard_told(&g);
     if (opts->embed) gen_embed_heard(&g); // What gen_heard's taps call
     gen_heard(&g);
     gen_forget(&g);

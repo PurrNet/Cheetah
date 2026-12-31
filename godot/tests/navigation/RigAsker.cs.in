@@ -12,6 +12,7 @@ public partial class RigAsker : SimulatedIdentity
     [Export] public Vector3[] To;
     [Export] public RigFerry Ferry;
     [Export] public PackedScene Island;
+    [Export] public Node3D Door, Pier;
     public int Ticks;
     public int Early = -1;
     public List<int> Statuses = new List<int>(), Ends = new List<int>(), DryStatuses = new List<int>(), DryEnds = new List<int>();
@@ -20,7 +21,7 @@ public partial class RigAsker : SimulatedIdentity
     public List<Vector3> Stops = new List<Vector3>(), Near = new List<Vector3>();
     public int Found;
     public int OnIsland = -1, OnFerry = -1;
-    public List<Vector3> IslandCorners = new List<Vector3>(), FerryCorners = new List<Vector3>(), TollCorners = new List<Vector3>();
+    public List<Vector3> IslandCorners = new List<Vector3>(), FerryCorners = new List<Vector3>(), TollCorners = new List<Vector3>(), PierCorners = new List<Vector3>();
     public Vector3 FerryStop, FerryAt;
     public bool None = true;
 
@@ -50,12 +51,18 @@ public partial class RigAsker : SimulatedIdentity
     void Step()
     {
         Ticks++;
+        Door.Position += new Vector3(0, 0.1f, 0);
         if (Ticks == 1)
         {
             var made = Island.Instantiate<RigIsland>();
             made.Position = new Vector3(100, 5, 40);
             made.Rotation = new Vector3(0, Mathf.DegToRad(70), 0);
             GetParent().AddChild(made);
+        }
+        if (Ticks == 20)
+        {
+            Navigation.FindPath(new Vector3(-59, 0, 1), new Vector3(-55, 0, 1), PierCorners);
+            Pier.QueueFree();
         }
         if (Ticks != 40) return;
         var path = new List<Vector3>();

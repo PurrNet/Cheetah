@@ -97,7 +97,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var flat: bool = n.get("flat", false)
 		var at: String = lower._float2(n.position) if flat else lower._float3(n.position)
 		var turn: String = lower._float(n.angle) if flat else lower._quat(n.rotation)
-		var parts: Array = lower._place(n, at, turn)
+		var up: String = names.get(n.get("parent", ""), "")
+		var parts: Array = lower._place(n, at, turn, up != "")
 		if parts.is_empty():
 			continue
 		var has_body: bool = not n.get("body", {}).is_empty()
@@ -122,7 +123,6 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		lower.carried = lower.carried or goes or takes
 		_beside(lower, says, n, names, parts, true)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
-		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
@@ -152,6 +152,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		# One that nothing else needs, and that needs nothing else
 		_spawned(out, says, n, its, up == "" and not n.has("region") and not goes and not on_bone and not above.has(n.path) and not joined.has(n.path) and not linked.has(n.path) and not ties.has(n.path) and
 			not shaped and not _has_heights(n))
+		if n.get("region", {}).has("loses"):   # (the packages have what does so where a game's own Purr names it)
+			out.append("// Freed with what it's under, its ground is closed by Navigation.SetLayers")
 		if not has_body and up != "":   # (a body is where it is in the world)
 			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
 		if goes:

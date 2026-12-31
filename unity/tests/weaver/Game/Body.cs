@@ -34,7 +34,7 @@ namespace Fixture
     public struct Odd
     {
         public int fine;
-        public int[] lookup;
+        public System.Action lookup;
     }
 
     public class Body : SimulatedIdentity
@@ -60,7 +60,7 @@ namespace Fixture
         public List<Team> teams;                // Lists of the other kinds of values
         public List<Launcher> partners;
         public List<Vector3> path;
-        public List<List<int>> names;           // Not shown in plain C# yet: a nested list
+        public List<System.Action> names;       // Not shown in plain C#: which methods the match keeps
         public List<Custom> customs;            // ...a list of structs
         public Odd odd;                         // ...and a struct that holds what isn't
         public string aims = "Enemy";           // ...and text the code reads as a tag, which the match keeps as a number

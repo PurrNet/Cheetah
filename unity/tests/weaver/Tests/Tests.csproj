@@ -29,6 +29,7 @@
     <ProjectReference Include="../StaticsOther/StaticsOther.csproj" />
     <ProjectReference Include="../Kin/Kin.csproj" />
     <ProjectReference Include="../Reach/Reach.csproj" />
+    <ProjectReference Include="../Objects/Objects.csproj" />
     <ProjectReference Include="../Views/Views.csproj" />
     <ProjectReference Include="../Workers/Workers.csproj" />
     <ProjectReference Include="../Dev/Dev.csproj" />
@@ -37,6 +38,7 @@
     <None Include="../Game/Weaver.Game.identities.json" Link="facts/Weaver.Game.identities.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Weaver.Missing.identities.json" Link="facts/Weaver.Missing.identities.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Kin/Weaver.Kin.identities.json" Link="facts-kin/Weaver.Kin.identities.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Objects/Weaver.Objects.identities.json" Link="facts-objects/Weaver.Objects.identities.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Views/Weaver.Views.identities.json" Link="facts-views/Weaver.Views.identities.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../Workers/Weaver.Workers.identities.json" Link="facts-workers/Weaver.Workers.identities.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="local-uses.json" Link="fixtures/local-uses.json" CopyToOutputDirectory="PreserveNewest" />

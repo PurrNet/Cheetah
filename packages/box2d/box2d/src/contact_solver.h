@@ -16,6 +16,7 @@ typedef struct b2ContactConstraintPoint
 	float tangentImpulse;
 	float totalNormalImpulse;
 	float restitutionImpulse;
+	float bounceImpulse; // Purr: how hard it bounced apart in the last pass of restitution
 	float normalMass;
 	float tangentMass;
 } b2ContactConstraintPoint;

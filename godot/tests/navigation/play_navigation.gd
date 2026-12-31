@@ -60,10 +60,8 @@ func _process(_delta: float) -> bool:
 	_is(_of("on_ferry"), 0, "the path over the ferry")
 	_same_cost(map, "over the ferry", _of("ferry_corners"), ALL)
 	_near(_of("ferry_stop").distance_to(at + Vector3(2, 1, 5)), 0, 0.01, "how far the ferry's edge is from where a ray over it stops")
-	var round: Array = Array(_of("toll_corners"))
-	var want := [Vector3(-59, 0, 1), Vector3(-58, 0, 4), Vector3(-56, 0, 4), Vector3(-55, 0, 1)]
-	if round.size() != 4 or range(4).any(func(i: int) -> bool: return round[i].distance_to(want[i]) > 0.01):
-		failures.append("the path past the toll is %s, and should be %s" % [round, want])
+	_way("over the pier", _of("pier_corners"), [Vector3(-59, 0, 1), Vector3(-58, 0, 0), Vector3(-56, 0, 0), Vector3(-55, 0, 1)])
+	_way("past the toll, with the pier gone", _of("toll_corners"), [Vector3(-59, 0, 1), Vector3(-58, 0, 4), Vector3(-56, 0, 4), Vector3(-55, 0, 1)])
 	return _done()
 
 
@@ -75,6 +73,11 @@ func _is(its: Variant, should: Variant, what: String) -> void:
 func _near(its: float, should: float, by: float, what: String) -> void:
 	if absf(its - should) > by:
 		failures.append("%s is %s, and should be %s" % [what, its, should])
+
+
+func _way(what: String, its: Array, want: Array) -> void:
+	if its.size() != want.size() or range(want.size()).any(func(i: int) -> bool: return its[i].distance_to(want[i]) > 0.01):
+		failures.append("the path %s is %s, and should be %s" % [what, its, want])
 
 
 # The regions a place is on: more than one on the border between them

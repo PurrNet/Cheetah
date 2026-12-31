@@ -9,11 +9,11 @@ func look(ids: Array) -> void:
 		tree.emit_signal(&"objects_selected", ids.map(func(id: Variant) -> int: return int(id)), 0)
 
 
-## False where the row isn't there, or can't be typed in
-func type(property: String, value: Variant) -> bool:
+## `part` of the value is what was typed ("x"), "" for all of it. False where the row isn't there, or can't be typed in
+func type(property: String, value: Variant, part := &"") -> bool:
 	for row: EditorProperty in _rows():
 		if _name(row) == property and not row.read_only:
-			row.emit_changed(row.get_edited_property(), value)
+			row.emit_changed(row.get_edited_property(), value, part)
 			return true
 	return false
 

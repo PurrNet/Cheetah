@@ -1,0 +1,161 @@
+settings
+{
+    title = "KeptAngles2D";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Board
+    {
+        Entity Ground;
+        Entity Plants;
+        List<Entity> Others;
+        float Angle;
+        int At;
+    }
+
+    [Tick]
+    system Board_Turn(mut Board board, Time time, mut World world)
+    {
+        Godot.SetLayerRotation(world, board.Ground, Godot.Faced(world, board.Ground, Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) + (time.delta)));
+        Godot.SetLayerRotation(world, board.Ground, Godot.Faced(world, board.Ground, ((Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) * 57.29578) - (90.0)) * 0.017453292));
+        Godot.SetLayerRotation(world, board.Ground, Godot.Faced(world, board.Ground, ((Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) * 57.29578) + (1)) * 0.017453292));
+        board.Angle = Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) + (Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) * 57.29578) + Godot.Wrapped(Godot.LayerAngle(world, board.Ground));
+        Godot.SetLayerAngle(world, board.Ground, (90.0) * 0.017453292);
+        Godot.ForgetAngle(world, board.Ground);
+        Godot.SetLayerRotation(world, board.Plants, time.delta);
+        Godot.SetLayerRotation(world, board.Plants, (90.0) * 0.017453292);
+        Godot.SetLayerRotation(world, board.Plants, Godot.LayerRotation(world, board.Plants) - (1));
+        { Entity purrOf = Board_Next(); Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, Godot.Angle(world, purrOf, Godot.LayerRotation(world, purrOf)) * (2.0))); }
+        { Entity purrOf = Board_Next(); Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, 7.0)); }
+        { Entity purrOf = Board_Next(); Godot.SetLayerPosition(world, purrOf, Godot.LayerPosition(world, purrOf) + (float2(1, 0))); }
+        board.Angle = (GodotLayerRotation(world, Board_Next()) * 57.29578);
+    }
+
+    component Hand
+    {
+        int Hour;
+    }
+
+    component Plain
+    {
+        Entity<Saw> Other;
+    }
+
+    [Tick]
+    system Plain_Turn(mut Box2D.Body body, Plain plain, Time time, mut World world)
+    {
+        body.angle = time.delta;
+        body.angle = (90.0) * 0.017453292;
+        {
+            float purrTo = Godot.Faced(world, plain.Other, time.delta);
+            world.Edit<Box2D.Body>(plain.Other, purrEd) { purrEd.angle = purrTo; }
+        }
+    }
+
+    component Saw
+    {
+        float Seen;
+    }
+
+    [Tick]
+    system Saw_Turn(mut Box2D.Body body, mut Godot.KeptAngle keptAngles, mut Saw saw, Time time)
+    {
+        body.angle = Godot.Faced(keptAngles, Godot.Angle(keptAngles, body.angle) + (3.0 * time.delta));
+        body.angle = Godot.Faced(keptAngles, Godot.Angle(keptAngles, body.angle) + (1.0));
+        body.angle = Godot.Faced(keptAngles, ((Godot.Angle(keptAngles, body.angle) * 57.29578) + (3.0 * time.delta)) * 0.017453292);
+        saw.Seen = Godot.Angle(keptAngles, body.angle);
+        body.angle += time.delta;
+        Godot.Forget(keptAngles);
+        saw.Seen = (Godot.Wrapped(body.angle) * 57.29578);
+    }
+
+    event(EarlySpawned) Setup_Begin(with Main)
+    {
+        Spawn(Wheel, Godot.KeptAngle, Transform);
+        Spawn(Hand, Godot.KeptAngle, Transform);
+        Spawn(Saw, Box2D.Body, Godot.KeptAngle);
+        Spawn(Walker, Box2D.Body, Godot.Character2D, Godot.KeptAngle);
+        Spawn(Plain, Box2D.Body);
+    }
+
+    component Walker
+    {
+        float Seen;
+    }
+
+    [Tick]
+    system Walker_Walk(mut Box2D.Body body, mut Godot.KeptAngle keptAngles, mut Godot.Character2D character, mut Walker walker, Time time, Box2D.Physics physics2D)
+    {
+        body.angle = Godot.Faced(keptAngles, Godot.Angle(keptAngles, body.angle) + (time.delta));
+        if (time.delta < 1.0)
+        {
+            Godot.MoveAndSlide(physics2D, body, character, time.dt);
+            Godot.Forget(keptAngles);
+        }
+        walker.Seen = Godot.Angle(keptAngles, body.angle);
+    }
+
+    component Wheel
+    {
+        Entity<Hand> Hand;
+        Prefab<Hand> HandScene;
+        int Rounds;
+        float Seen;
+    }
+
+    [Tick]
+    system Wheel_Roll(mut Transform transform, mut Godot.KeptAngle keptAngles, mut Wheel wheel, Time time, mut World world)
+    {
+        transform.localRotation = Godot.Turned(keptAngles, Godot.Angle(keptAngles, Godot.Angle(transform.localRotation)) + (3.0 * time.delta));
+        if (Godot.Angle(keptAngles, Godot.Angle(transform.localRotation)) >= 6.2831855)
+        {
+            transform.localRotation = Godot.Turned(keptAngles, Godot.Angle(keptAngles, Godot.Angle(transform.localRotation)) - (6.2831855));
+            wheel.Rounds++;
+        }
+        transform.localRotation = Godot.Turned(keptAngles, ((Godot.Angle(keptAngles, Godot.Angle(transform.localRotation)) * 57.29578) + (1.0)) * 0.017453292);
+        transform.localRotation = Godot.Turned(keptAngles, ((Godot.Angle(keptAngles, Godot.Angle(transform.localRotation)) * 57.29578) * (0.5)) * 0.017453292);
+        wheel.Seen = (Godot.Angle(keptAngles, Godot.Angle(transform.localRotation)) * 57.29578);
+        transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), wheel.Seen);
+        Godot.Forget(keptAngles);
+        {
+            float purrTo = Godot.Faced(world, wheel.Hand, ((Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) * 57.29578) + (6.0 * time.delta)) * 0.017453292);
+            world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.Turn(purrTo); }
+        }
+        {
+            float purrTo = Godot.Faced(world, wheel.Hand, Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) + (6.0 * time.delta));
+            world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.Turn(purrTo); }
+        }
+        {
+            float purrTo = Godot.Faced(world, wheel.Hand, ((Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) * 57.29578) + (1)) * 0.017453292);
+            world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.Turn(purrTo); }
+        }
+        wheel.Seen = Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) + Godot.GlobalAngle(world.ParentToWorld(wheel.Hand), world.Get<Transform>(wheel.Hand));
+        world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.TurnUnder(world.ParentToWorld(wheel.Hand), (3.0) * 0.017453292); }
+        Godot.ForgetAngle(world, wheel.Hand);
+    }
+
+    event(Spawned) Wheel_Begin(Wheel wheel, mut World world)
+    {
+        float madeRotation = (400.0) * 0.017453292;
+        Entity<Hand> made = Spawn(wheel.HandScene, ifPresent: Transform { localRotation = Godot.Turn(madeRotation) }, ifPresent: Box2D.Body { angle = madeRotation }, ifPresent: Godot.KeptAngle { set = madeRotation, of = Godot.Angle(Godot.Turn(madeRotation)) });
+        Godot.PutUnder(world, made, this);
+    }
+
+    Entity Board_Next() given (mut Board board)
+    {
+        return board.Others[board.At++ % board.Others.count];
+    }
+}
+
+// The angle a layer has, as Godot keeps it
+float GodotLayerRotation(World world, Entity node)
+{
+    return Godot.Angle(world, node, Godot.LayerRotation(world, node));
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

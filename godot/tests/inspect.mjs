@@ -231,8 +231,10 @@ async function look(...nodes) {
     await tell(played, "editor", { do: "look", ids: nodes.map((node) => played.game.nodes[node].id) });
     await wait(`the Inspector shows ${nodes}`, () => shows().path?.endsWith(`/Main/${nodes[0]}`) && Object.keys(shows().rows).some((row) => row in has(nodes[0])));
 }
-async function type(property, value) {
-    await tell(played, "editor", { do: "type", property, value });
+const type = (property, ...values) => typeIn(property, "", ...values);
+/** ...in the field for a `part` of the value ("x"), or "" */
+async function typeIn(property, part, ...values) {
+    await tell(played, "editor", { do: "type", property, part, values });
     await wait(`${property} is typed`, () => see(played, "editor").typed === true, 5);
 }
 function check(right, what) {
@@ -288,6 +290,17 @@ try {
     await type("health", "60");
     await wait("both have it", () => ["Keeper", "Other"].every((node) => has(node).health === "60" && Number(has(node).heard) > 0));
     step("a component's, and two nodes' at once");
+
+    // Those that come in the middle of a script, Godot hands to a script last to first
+    await tell(played, "game", { do: "busy" });
+    await look("Keeper");
+    for (const at of [3, 4, 5, 6]) {
+        await type("speed", `${at}.25`, `${at}.5`, `${at}.75`);
+        await wait("the match has the last of three quick changes", () => has("Keeper").speed_in === `${at}.75`, 15);
+        await typeIn("home", "x", `Vector3(${at}, 0, 0)`);
+        await wait("the match has the part that was typed", () => has("Keeper").home_in === `Vector3(${at}, -2, 3.5)`, 15);
+    }
+    step("quick changes, in their order");
 
     await look("Keeper");
     await tell(played, "game", { do: "pause" });

@@ -61,7 +61,12 @@ typedef struct cshard {
 
     uint32_t delivered; // Its messages carried, through this number...
     uint32_t acked;     // ...and acknowledged
+    bool acking;        // ...which it's told at this step's end
+    uint32_t carried;   // The last ever carried: past `delivered`, those before it are carried again after a shard restarted
+    purr_writer took;   // As it started from a checkpoint: each other shard whose messages it had, and through which: u32 shard, u32 number
+    purr_writer went;   // Which shard each unacknowledged one to an entity's owner went to: u32 number, u32 shard
     uint32_t arrival;   // The batch of instructions with the last ARRIVE it was given, until it applied it
+    uint32_t again;     // The batch asking for its messages again from the start (PURR_SHARD_DO_FROM_START), until it applied it
 
     // Its next instructions
     uint32_t batch; // The last it was given
@@ -263,6 +268,15 @@ static uint8_t *config_for(const purr_shard_coordinator *c, const uint32_t id, u
     purr_write_u8(&w, id == PURR_SHARD_ROOT ? PURR_SHARD_ROOT_ROLE : PURR_SHARD_REGION);
     purr_write_u64(&w, c->shards[PURR_SHARD_ROOT].status.identity_clock ? c->shards[PURR_SHARD_ROOT].status.identity_clock : 1u);
     write_regions(c, &w);
+    // What was carried before it starts isn't for it
+    uint32_t before = 0;
+    for (uint32_t i = 0; i < c->count; i++) before += c->shards[i].delivered != 0;
+    if (before) purr_write_u32(&w, before);
+    for (uint32_t i = 0; i < c->count; i++) {
+        if (!c->shards[i].delivered) continue;
+        purr_write_u32(&w, i);
+        purr_write_u32(&w, c->shards[i].delivered);
+    }
     if (w.overflow) purr_out_of_memory();
     *size = w.size;
     return w.data;
@@ -294,6 +308,8 @@ static void free_shard(cshard *sh)
     free(sh->admits.data);
     free(sh->held.data);
     free(sh->packets.data);
+    free(sh->went.data);
+    free(sh->took.data);
 }
 
 // ---------------------------------------------------------------------------
@@ -548,7 +564,9 @@ bool purr_shard_coordinator_report(purr_shard_coordinator *c, const uint8_t *rep
         if (!read_box(&r, &sh->presence[i].box)) return false;
     }
     sh->presence_count = present;
-    // Its messages and ghosts, kept until the step carries them
+    // Its messages and ghosts, kept until the step carries them. Before it was asked for them again from the start, it
+    // reports only those since its last report: carried, they'd pass over the ones before them
+    if (sh->again && applied - sh->again < UINT32_MAX / 2u) sh->again = 0;
     const uint32_t messages = purr_read_u32(&r);
     if (r.failed || messages > (r.size - r.at) / 32u) return false;
     for (uint32_t i = 0; i < messages && !r.failed; i++) {
@@ -556,6 +574,7 @@ bool purr_shard_coordinator_report(purr_shard_coordinator *c, const uint8_t *rep
         for (uint32_t k = 0; k < 7u; k++) purr_read_u32(&r);
         purr_read_bytes(&r, purr_read_u32(&r));
         if (r.failed) return false;
+        if (sh->again) continue;
         sh->outbox.grows = true;
         purr_write_bytes(&sh->outbox, report + from, r.at - from);
     }
@@ -598,6 +617,12 @@ bool purr_shard_coordinator_report(purr_shard_coordinator *c, const uint8_t *rep
             write_entity(&from->held, key);
             from->held_count++;
         }
+        const uint32_t took = purr_read_u32(&r); // ...and what it took of each other shard's messages
+        if (r.failed || took > (r.size - r.at) / 8u) return false;
+        sh->took.size = 0;
+        sh->took.grows = true;
+        purr_write_bytes(&sh->took, purr_read_bytes(&r, took * 8u), took * 8u);
+        if (sh->took.overflow) purr_out_of_memory();
     }
     if (purr_read_u8(&r)) { // Its checkpoint
         const uint32_t world_tick = purr_read_u32(&r);
@@ -653,11 +678,13 @@ int32_t purr_shard_coordinator_owner(const purr_shard_coordinator *c, const purr
 }
 
 // The handles of an ARRIVE's tree (after its header, flags and lender) go to
-// the directory as the shard it went to's
-static void note_tree(purr_shard_coordinator *c, const uint8_t *data, const uint32_t size, const uint32_t to)
+// the directory as the shard it went to's. One carried again was noted, and
+// its tree may have gone on elsewhere since
+static void note_tree(purr_shard_coordinator *c, const uint8_t *data, const uint32_t size, const uint32_t to, const bool again)
 {
     if (size < 18u) return;
     if (to < c->count) c->shards[to].arrival = c->shards[to].batch + 1u; // Its next instructions have it
+    if (again) return;
     purr_reader r = {data, size, 9u, false};
     purr_read_u8(&r);
     purr_read_u32(&r);
@@ -742,6 +769,30 @@ static void tell_absent(purr_shard_coordinator *c, const uint32_t from, const pu
     inject(c, asker, data, w.size);
 }
 
+// Where a message to an entity's owner went, or PURR_SHARD_NONE: carried again, it goes to the same shard, which knows
+// whether it took it, and not to the one that has the entity by now
+static int32_t went_to(const cshard *sh, const uint32_t number)
+{
+    purr_reader r = {sh->went.data, sh->went.size, 0, false};
+    while (r.at < r.size) {
+        const uint32_t one = purr_read_u32(&r), to = purr_read_u32(&r);
+        if (one == number) return (int32_t)to;
+    }
+    return PURR_SHARD_NONE;
+}
+
+// Whether a shard that started from a checkpoint had already taken a message: sent again, it moves nothing
+static bool had_taken(const purr_shard_coordinator *c, const uint32_t to, const uint32_t from, const uint32_t number)
+{
+    if (to >= c->count) return false;
+    purr_reader r = {c->shards[to].took.data, c->shards[to].took.size, 0, false};
+    while (r.at < r.size) {
+        const uint32_t shard = purr_read_u32(&r), through = purr_read_u32(&r);
+        if (shard == from) return number <= through;
+    }
+    return false;
+}
+
 static void carry(purr_shard_coordinator *c, const uint32_t from)
 {
     cshard *sh = &c->shards[from];
@@ -750,16 +801,19 @@ static void carry(purr_shard_coordinator *c, const uint32_t from)
     while (purr_shard_next_outgoing(&r, &m)) {
         if (!m.number || m.number <= c->shards[from].delivered) continue;
         c->shards[from].delivered = m.number;
+        const bool again = m.number <= c->shards[from].carried;
+        if (!again) c->shards[from].carried = m.number;
         const uint8_t kind = m.data[0];
         switch (m.route) {
         case PURR_SHARD_TO_SHARD: {
             const uint32_t to = live_shard(c, m.target);
-            if (kind == PURR_SHARD_ARRIVE) note_tree(c, m.data, m.size, to);
+            if (kind == PURR_SHARD_ARRIVE) note_tree(c, m.data, m.size, to, again || had_taken(c, to, from, m.number));
             inject(c, to, m.data, m.size);
             break;
         }
         case PURR_SHARD_TO_OWNER: {
-            const int32_t owner = purr_shard_coordinator_owner(c, m.entity);
+            const int32_t went = again ? went_to(&c->shards[from], m.number) : PURR_SHARD_NONE;
+            const int32_t owner = went != PURR_SHARD_NONE ? went : purr_shard_coordinator_owner(c, m.entity);
             if (owner < 0 && kind != PURR_SHARD_ARRIVE) {
                 if (known_absent(c, m.entity)) tell_absent(c, from, &m);
                 break;
@@ -767,7 +821,14 @@ static void carry(purr_shard_coordinator *c, const uint32_t from)
             // An entity with no position, to where the one it goes with is
             // (or back, where that's no shard's)
             const uint32_t to = owner >= 0 ? live_shard(c, (uint32_t)owner) : from;
-            if (kind == PURR_SHARD_ARRIVE) note_tree(c, m.data, m.size, to);
+            if (kind == PURR_SHARD_ARRIVE) note_tree(c, m.data, m.size, to, went != PURR_SHARD_NONE || had_taken(c, to, from, m.number));
+            if (went == PURR_SHARD_NONE) {
+                purr_writer *w = &c->shards[from].went;
+                w->grows = true;
+                purr_write_u32(w, m.number);
+                purr_write_u32(w, to);
+                if (w->overflow) purr_out_of_memory();
+            }
             inject(c, to, m.data, m.size);
             break;
         }
@@ -823,6 +884,26 @@ static void acknowledge(purr_shard_coordinator *c)
         cshard *sh = &c->shards[i];
         if (!sh->used || sh->acked == sh->delivered) continue;
         sh->acked = sh->delivered;
+        sh->acking = true;
+        uint32_t kept = 0;
+        for (uint32_t at = 0; at + 8u <= sh->went.size; at += 8u) {
+            purr_reader r = {sh->went.data + at, 8u, 0, false};
+            if (purr_read_u32(&r) <= sh->acked) continue;
+            memmove(sh->went.data + kept, sh->went.data + at, 8u);
+            kept += 8u;
+        }
+        sh->went.size = kept;
+    }
+}
+
+// They're told once this step's messages are carried: what a shard sent
+// before it applied one of theirs goes ahead of that one's acknowledgement
+static void tell_acknowledged(purr_shard_coordinator *c)
+{
+    for (uint32_t i = 0; i < c->count; i++) {
+        cshard *sh = &c->shards[i];
+        if (!sh->acking) continue;
+        sh->acking = false;
         uint8_t ack[16];
         purr_writer w = {ack, sizeof ack, 0, false, false};
         purr_shard_header(&w, PURR_SHARD_ACK, PURR_SHARD_ORCHESTRATOR, 0u);
@@ -982,14 +1063,14 @@ static bool maybe_merge(purr_shard_coordinator *c)
     return false;
 }
 
-// A retiring shard ends once it owns nothing, nothing it said is
-// unacknowledged, no code of it waits and nothing for it is still to be applied
+// A retiring shard ends once it owns nothing, singletons it borrowed among it, nothing it said is
+// unacknowledged, no code of it waits and nothing for it is still to be applied, that it retires first of all
 static void finish_retiring(purr_shard_coordinator *c)
 {
     for (uint32_t i = 0; i < c->count; i++) {
         cshard *sh = &c->shards[i];
         if (!sh->used || !sh->retiring || c->tell_after) continue;
-        if (sh->status.owned || sh->status.waiting || sh->status.lent || sh->status.outbox || sh->injected) continue;
+        if (sh->status.owned || sh->status.waiting || sh->status.lent || sh->status.outbox || sh->injected || sh->inject_count) continue;
         act(c, PURR_SHARD_ACTION_STOP, i);
         free_shard(sh);
         const uint32_t into = sh->into;
@@ -1572,6 +1653,7 @@ void purr_shard_coordinator_restarted(purr_shard_coordinator *c, const uint32_t 
         if (!other->used) continue;
         other->delivered = other->acked;
         other->outbox.size = 0;
+        other->again = other->batch + 1u;
         other->flags |= PURR_SHARD_DO_FROM_START | PURR_SHARD_DO_TARGETS; // ...and their ghosts whole
     }
     // What the orchestrator told it since, again
@@ -1736,6 +1818,7 @@ void purr_shard_coordinator_step(purr_shard_coordinator *c, const double now)
     for (uint32_t i = 0; i < c->count; i++) {
         if (c->shards[i].used) carry(c, i);
     }
+    tell_acknowledged(c);
     route_players(c);
 }
 

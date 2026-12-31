@@ -61,6 +61,7 @@ namespace PurrNet.Cheetah.CSharp
         static readonly Dictionary<string, string> GodotLayerPlaces = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Position"] = "LayerPosition", ["GlobalPosition"] = "LayerPlace", ["Rotation"] = "LayerRotation", ["GlobalRotation"] = "LayerAngle",
+            ["RotationDegrees"] = "LayerRotation", ["GlobalRotationDegrees"] = "LayerAngle",
         };
 
         static bool GodotPlacesLayer(ISymbol symbol, ITypeSymbol of) => IsGodotLayer(of) && symbol is IPropertySymbol && GodotLayerPlaces.ContainsKey(symbol.Name);
@@ -187,7 +188,8 @@ namespace PurrNet.Cheetah.CSharp
             if (IsGodotTileSet(symbol.ContainingType))
                 return symbol.Name != "TileSize" || IsWritten(m) ? GodotTileSetUnknown(m, symbol.Name) : "Godot.TileSizeOf(" + TheWorld(m) + ", " + Expression(receiver) + ")";
             if (GodotPlacesLayer(symbol, of))
-                return IsWritten(m) ? GodotLayerInLine(m) : "Godot." + GodotLayerPlaces[symbol.Name] + "(" + TheWorld(m) + ", " + EntityText(receiver) + ")";
+                return IsWritten(m) ? GodotLayerInLine(m) : !IsAngles(symbol.Name) ? "Godot." + GodotLayerPlaces[symbol.Name] + "(" + TheWorld(m) + ", " + EntityText(receiver) + ")"
+                    : KeepsAngles(code, receiver) && GodotDoes(receiver) ? GodotLayerAngleFound(m, symbol.Name, receiver) : GodotLayerAngle(symbol.Name, TheWorld(m) + ", " + EntityText(receiver), KeepsAngles(code, receiver));
             if (IsGodotLayer(of) && GodotLooks.Contains(symbol.Name))
                 return GodotLayerUnknown(m, symbol.Name, receiver);
             if (!IsGodotLayer(symbol.ContainingType))
@@ -197,6 +199,17 @@ namespace PurrNet.Cheetah.CSharp
             if (!GodotLayerSettings.TryGetValue(symbol.Name, out string field))
                 return GodotLayerUnknown(m, symbol.Name, receiver);
             return IsWritten(m) ? GodotLayerInLine(m) : "Godot.LayerOf(" + TheWorld(m) + ", " + EntityText(receiver) + ")." + field;
+        }
+
+        // A layer's angle by Godot's name, `on` the World and the layer: the one code set where it's kept (Godot.Angles)
+        static string GodotLayerAngle(string name, string on, bool kept) => GodotAngles(name, "Godot." + GodotLayerPlaces[name] + "(" + on + ")", true, true, kept ? on : null);
+
+        // ...of a layer that is found once
+        string GodotLayerAngleFound(ExpressionSyntax m, string name, ExpressionSyntax receiver)
+        {
+            string plain = AnglesInWorld(name) ? "GlobalRotation" : "Rotation", of = "GodotLayer" + plain;
+            string read = Use(of, $"// The angle a layer has, as Godot keeps it\nfloat {of}(World world, Entity node)\n{{\n    return {GodotLayerAngle(plain, "world, node", true)};\n}}\n") + "(" + TheWorld(m) + ", " + EntityText(receiver) + ")";
+            return AnglesInDegrees(name) ? "(" + read + " * 57.29578)" : read;
         }
 
         string GodotLayerInLine(ExpressionSyntax m) => GodotTilesRefused(m, $"Set `{m}` in its own statement: `{m} = ...;`");
@@ -225,10 +238,7 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 string layer = EntityText(m.Expression), world = TheWorld(a), value = Expression(a.Right);
                 if (places)
-                {
-                    string read = "Godot." + GodotLayerPlaces[set.Name] + "(" + world + ", " + layer + ")";
-                    line = $"Godot.Set{GodotLayerPlaces[set.Name]}({world}, {layer}, {(op == "=" ? value : read + " " + op.TrimEnd('=') + " (" + value + ")")});";
-                }
+                    line = GodotLayerPlaced(a, m, set.Name, op.TrimEnd('='), value);
                 else
                 {
                     string edit = Fresh("purrEd"), before = "";
@@ -245,6 +255,20 @@ namespace PurrNet.Cheetah.CSharp
             From(at);
             Line(depth, line);
             return true;
+        }
+
+        // Its place set to `value`, or by it: a line of its own
+        string GodotLayerPlaced(ExpressionSyntax a, MemberAccessExpressionSyntax m, string name, string op, string value)
+        {
+            bool angles = IsAngles(name), kept = angles && KeepsAngles(code, m.Expression), keeps = kept && !AnglesInWorld(name);
+            string found = EntityText(m.Expression), layer = found, world = TheWorld(a);
+            if ((op != "" || keeps) && GodotDoes(m.Expression)) // (found once)
+                layer = Fresh("purrOf");
+            if (op != "")
+                value = (angles ? GodotLayerAngle(name, world + ", " + layer, kept) : "Godot." + GodotLayerPlaces[name] + "(" + world + ", " + layer + ")") + " " + op + " (" + value + ")";
+            value = GodotRadians(name, value);
+            string line = $"Godot.Set{GodotLayerPlaces[name]}({world}, {layer}, {(keeps ? $"Godot.Faced({world}, {layer}, {value})" : value)});";
+            return layer == found ? line : "{ Entity " + layer + " = " + found + "; " + line + " }";
         }
 
         // ---- A layer's methods, and a tile's ----

@@ -1,0 +1,30 @@
+{ "version": 1, "assembly": "Weaver.Objects",
+  "identities": [
+    { "name": "Objects.Bell", "class": "Objects.Bell", "file": "Guards.cs", "line": 57, "transform": false,
+      "fields": [{ "name": "rung", "key": "rung", "kind": "state", "serialized": true, "shape": 0 }],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Objects.Guard", "class": "Objects.Guard", "file": "Guards.cs", "line": 62, "transform": false,
+      "fields": [
+        { "name": "mood", "key": "mood", "kind": "state", "shape": 1 },
+        { "name": "item", "key": "item", "kind": "state", "shape": 1 },
+        { "name": "pocket", "key": "pocket", "kind": "state", "shape": 1 },
+        { "name": "bag", "key": "bag", "kind": "state", "shape": 1 },
+        { "name": "slots", "key": "slots", "kind": "state", "shape": 1 },
+        { "name": "line", "key": "line", "kind": "state", "shape": 1 },
+        { "name": "pile", "key": "pile", "kind": "state", "shape": 1 },
+        { "name": "grid", "key": "grid", "kind": "state", "shape": 1 },
+        { "name": "byName", "key": "byName", "kind": "state", "shape": 1 },
+        { "name": "done", "key": "done", "kind": "state", "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "Felt", "kind": "changed", "event": "Changed<Guard.mood>", "takes": ["changed_old", "changed_new"], "line": 78 }] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "struct", "type": "Objects.Held", "fields": [] }
+  ],
+  "enums": [], "data": [] }
