@@ -19,7 +19,7 @@ import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
 import { does, doIt, isCalmRead, isRead, runsAsRead } from "./accessors.js";
-import { goesNoFurther } from "./rewritten.js";
+import { goesNoFurther, lineOf } from "./rewritten.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
@@ -32,10 +32,12 @@ import {
 import { leaves, runsAfter } from "./flow.js";
 import { isConstant, type Helpers, type Use } from "./helpers.js";
 import { instead, madeIn, notInMatch } from "./page-types.js";
-import { classOfField, emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
+import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
+import { functionOf, isSaidWhole, LocalFunctions } from "./lifted.js";
+import { Whole } from "./whole.js";
 import {
     FRICTION_DEFAULTS, isWheel, SPRING_FIELDS, WHEEL_CHANGES, WHEEL_COMPONENT, WHEEL_HIT_FIELDS, WHEEL_MEMBERS, WHEEL_METHODS, WHEEL_REFUSED,
     WHEEL_SUPPORT, type PhysicsSlot, type WheelMember,
@@ -532,6 +534,8 @@ export class Code {
     private readonly checker: ts.TypeChecker;
     private readonly classes: Classes;
     private readonly tree: Tree;
+    /** Which numbers are whole, by the variables that are in scope and by what the code says of the others. */
+    private readonly whole: Whole;
     /** The entities whose starting value was refused (`const car = Car.spawn({ wrong })`), of which nothing is known. */
     private readonly unknown = new Set<ts.Symbol>();
     private readonly shownIndex: ReadonlyMap<ts.CallExpression, number>;
@@ -591,6 +595,10 @@ export class Code {
         this.checker = ctx.checker;
         this.classes = ctx.classes;
         this.tree = ctx.tree;
+        this.whole = new Whole(ctx.checker, name => {
+            const local = this.find(name.text), list = local?.type.k === "list";
+            return local && { whole: (local.type.k === "list" ? local.type.of : local.type).k === "int" || !!local.rounded, list };
+        });
         this.shownIndex = ctx.shownIndex;
         this.support = ctx.support;
         this.customSupport = ctx.customSupport;
@@ -605,7 +613,7 @@ export class Code {
         this.root = method.node.body!;
         this.hands = method.kind === "helper" && !this.plain ? handsOf(this.tree, method) : null;
         for (const [i, p] of method.params.entries()) {
-            this.declare(p.name, p.type, p.node.name, false, true,
+            this.declare(p.name, p.type, p.node.name, isSaidWhole(p.node.type), true,
                 p.component ? { tsName: p.name, kind: p.component, ...(p.part ? { part: p.part } : {}) } : undefined);
             if (p.component) {
                 this.needs.paramAccess.set(p.name, 0);
@@ -1006,12 +1014,21 @@ export class Code {
             this.switchStatement(node, indent);
             return;
         }
+        if (functionOf(node)) throw this.notMade(node as ts.FunctionDeclaration);
         const what = ts.isDoStatement(node) ? "do ... while isn't supported. Use while."
             : ts.isThrowStatement(node) || ts.isTryStatement(node) ? "throw and try aren't supported in simulated code. Use if and return."
             : ts.isForInStatement(node) ? "for ... in isn't supported. Use for ... of or a counted for."
             : ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? "Functions and classes can't be declared inside a simulated method. Use a class method."
             : "This statement isn't supported in simulated code";
         throw this.refuse("PTS0002", node, what);
+    }
+
+    /** Refuses a function made here that isn't one of the class's methods to the match (lifted.ts). */
+    private notMade(made: ts.VariableDeclaration | ts.FunctionDeclaration): Refused {
+        const { at, said } = new LocalFunctions(this.checker).cannot(made) ?? { at: made, said: "Functions can't be used as values here. Write a method." };
+        const refused = said ? this.refuse("PTS0002", at, said) : new Refused();
+        this.stillNamed(made.name as ts.Identifier, null);
+        return refused;
     }
 
     /** The cases of a switch as Purr has them: of a whole number or an enum, each a constant, and no two the same. Null where one is not. */
@@ -1130,6 +1147,7 @@ export class Code {
     }
 
     private declared(d: ts.VariableDeclaration, isConst: boolean, indent: number): void {
+        if (functionOf(d)) throw this.notMade(d);
         if (!ts.isIdentifier(d.name)) {
             const named = (name: ts.BindingName): void => ts.isIdentifier(name) ? this.stillNamed(name, null)
                 : name.elements.forEach(e => { if (!ts.isOmittedExpression(e)) named(e.name); });
@@ -1175,7 +1193,7 @@ export class Code {
             }
             // (undefined from an empty list, which TypeScript has it asked for where it isn't written `items.pop()!`)
             const may = type?.k === "maybe" ? type : this.absentToo(d.name) && orNone(element, "undefined") || element;
-            const purr = this.declare(d.name.text, may, d.name, valueOf(may).k === "float" && !!list.rounded && (!this.assigned(d.name) || this.writesWhole(d.name))), { name } = d;
+            const purr = this.declare(d.name.text, may, d.name, valueOf(may).k === "float" && !!list.rounded && (!this.assigned(d.name) || this.whole.isKept(d.name))), { name } = d;
             this.notHalved(element, () => this.ctx.sharing.halvedIn(name as ts.Identifier, init));
             this.notHadStill(init);
             this.out.line(indent, `mut ${purrType(may)} ${purr} = ${zeroOf(may)};`, d);
@@ -1218,8 +1236,8 @@ export class Code {
         // A const list, map, set, Geometry.Mesh, Navigation.NavMesh or Audience changed in place is mut in Purr too
         const mutable = !!sorted || (!isConst || type.k === "maybe" || type.k === "shared" || type.k === "struct" || type.k === "list" || type.k === "map" || type.k === "set" || type.k === "geoMesh" || type.k === "navMesh" || type.k === "audience") && this.assigned(d.name);
         // A whole number kept whole (`let i = 0` counted up, `let cell = Math.floor(x)`): an i32's place takes it as it is
-        const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && (!mutable || this.writesWhole(d.name))
-            || type.k === "list" && type.of.k === "float" && (!!value.rounded || isEmptyList(d.initializer)) && this.putsWhole(d.name);
+        const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && (!mutable || this.whole.isKept(d.name))
+            || type.k === "list" && type.of.k === "float" && (!!value.rounded || isEmptyList(d.initializer)) && this.whole.isListKept(d.name);
         // A Map's struct named here is the Map's own in TypeScript and a copy in the match: read, never changed
         // (One picked with ?? or ? :, and put back once it's changed, is one of its own till then)
         const held = type.k === "struct" && (named && !mutable || this.holdsMapValue(d.initializer) && (named || !mutable || !!this.ctx.helpers.naming.apart(d, this.picksOf(d.initializer))));
@@ -1307,7 +1325,7 @@ export class Code {
                 const value = this.expression(d.initializer, type ?? undefined);
                 if (!type) type = (value.whole !== undefined || value.number) && value.type.k === "int" ? FLOAT : value.type;
                 // A counter from a whole number by whole steps (i++, i += 2) is whole: an i32's place takes it
-                const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && this.writesWhole(d.name);
+                const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && this.whole.isKept(d.name);
                 const purr = this.declare(d.name.text, type, d.name, whole);
                 // Its step changes it; its body may too, and then it's mut
                 const changed = this.changes(node.statement, d.name) || !!node.condition && this.changes(node.condition, d.name);
@@ -1325,70 +1343,6 @@ export class Code {
         if (!this.isInput) return;
         const call = node.getText();
         throw this.refuse("PTS0002", node, `An input's sample can't snap. Call ${call} in a @simulate, @on or @command method.`);
-    }
-
-    /** Every write to a variable keeps it whole: ++, --, or =, +=, -=, *= of a whole value (wholeText). */
-    private writesWhole(name: ts.Identifier): boolean {
-        const symbol = this.checker.getSymbolAtLocation(name);
-        const kept = [ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken,
-                      ts.SyntaxKind.AsteriskEqualsToken];
-        let whole = true;
-        const visit = (node: ts.Node): void => {
-            if (!whole) return;
-            if (ts.isBinaryExpression(node) && isAssignment(node.operatorToken.kind)) {
-                const target = skipOuter(node.left);
-                if (ts.isIdentifier(target) && this.checker.getSymbolAtLocation(target) === symbol
-                    && (!kept.includes(node.operatorToken.kind) || !this.wholeText(node.right, symbol))) whole = false;
-            }
-            node.forEachChild(visit);
-        };
-        visit(this.root);
-        return whole;
-    }
-
-    /** Whether all that is put in the list `name` is whole, whatever changes it: `own[0] = 1`, `own.push(this.level)`. */
-    private putsWhole(name: ts.Identifier): boolean {
-        const symbol = this.checker.getSymbolAtLocation(name), kept = [ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken];
-        const puts = (list: ts.Expression): boolean => {
-            while (ts.isParenthesizedExpression(list.parent) || ts.isNonNullExpression(list.parent)) list = list.parent;
-            let by = list.parent;
-            if (ts.isVariableDeclaration(by)) return by.name === name; // (Another name for it, which may put more in it)
-            if (ts.isBinaryExpression(by) && by.left === list && isAssignment(by.operatorToken.kind)) return this.wholeList(by.right, symbol);
-            if (ts.isPropertyAccessExpression(by) && ts.isCallExpression(by.parent) && by.parent.expression === by) {
-                const { name: { text }, parent } = by, given = (parent as ts.CallExpression).arguments;
-                const put = text === "push" || text === "unshift" ? given : text === "splice" ? given.slice(2) : text === "fill" ? given.slice(0, 1) : [];
-                return put.every(e => ts.isSpreadElement(e) ? this.wholeList(e.expression, symbol) : this.wholeText(e, symbol));
-            }
-            if (!ts.isElementAccessExpression(by) || by.expression !== list) return true;
-            let place: ts.Node = by;
-            while (ts.isParenthesizedExpression(place.parent) || ts.isNonNullExpression(place.parent)) place = place.parent;
-            by = place.parent;
-            return !(ts.isBinaryExpression(by) && by.left === place && isAssignment(by.operatorToken.kind)) || kept.includes(by.operatorToken.kind) && this.wholeText(by.right, symbol);
-        };
-        const visit = (n: ts.Node): boolean => (!ts.isIdentifier(n) || n === name || this.checker.getSymbolAtLocation(n) !== symbol || puts(n)) && !ts.forEachChild(n, c => !visit(c));
-        return visit(this.root);
-    }
-
-    /** Whether each item of the list `e` is a whole number by what it says, as `self`'s are. */
-    private wholeList(e: ts.Expression, self: ts.Symbol | undefined): boolean {
-        e = skipOuter(e);
-        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? this.wholeList(x.expression, self) : this.wholeText(x, self));
-        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
-            return ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.wholeList(e.expression.expression, self);
-        }
-        if (ts.isIdentifier(e)) {
-            if (self && this.checker.getSymbolAtLocation(e) === self) return true;
-            const local = this.find(e.text);
-            return local?.type.k === "list" && (local.type.of.k === "int" || !!local.rounded);
-        }
-        const type = ts.isPropertyAccessExpression(e) ? this.fieldAt(e)?.type : undefined;
-        return type?.k === "list" && type.of.k === "int";
-    }
-
-    /** The game's own field that `e` reads, whatever is in scope here. */
-    private fieldAt(e: ts.PropertyAccessExpression): SimField | undefined {
-        const field = this.checker.getSymbolAtLocation(e.name)?.valueDeclaration, cls = field && this.classes.byNode.get(classOfField(field)!);
-        return cls && (ts.getCombinedModifierFlags(field!) & ts.ModifierFlags.Static ? cls.statics : cls.fields).find(f => f.node === field);
     }
 
     /** What `const own = [];` holds, by what is put in it: `own.push(this.name)`, `own[0] = 1`. */
@@ -1411,55 +1365,6 @@ export class Code {
         if (list) return list;
         if (list === null) throw new Refused();
         throw this.refuse("PTS0001", name, `Give this list a type, like const ${name.text}: i32[] = [];`);
-    }
-
-    /** An expression that is a whole number by what it says: a whole literal, Math.floor/trunc/round/ceil, a length, a
-     *  whole local (or `self`, the variable being asked about), and +, -, *, % or ?: of those. */
-    private wholeText(e: ts.Expression, self: ts.Symbol | undefined): boolean {
-        e = skipOuter(e);
-        if (ts.isNumericLiteral(e)) return Number.isInteger(Number(e.text));
-        if (ts.isPrefixUnaryExpression(e) && (e.operator === ts.SyntaxKind.MinusToken || e.operator === ts.SyntaxKind.PlusToken)) {
-            return this.wholeText(e.operand, self);
-        }
-        if (ts.isBinaryExpression(e)) {
-            const op = e.operatorToken.kind;
-            return [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.PercentToken].includes(op)
-                && this.wholeText(e.left, self) && this.wholeText(e.right, self);
-        }
-        if (ts.isConditionalExpression(e)) return this.wholeText(e.whenTrue, self) && this.wholeText(e.whenFalse, self);
-        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ts.isIdentifier(e.expression.expression)
-            && e.expression.expression.text === "Math" && ["floor", "trunc", "round", "ceil"].includes(e.expression.name.text)) return true;
-        // `this.next()`, which says it gives an i32
-        if (ts.isCallExpression(e)) return this.checker.getResolvedSignature(e)?.declaration?.type?.getText() === "i32";
-        if (ts.isPropertyAccessExpression(e)) {
-            // A list's or text's, and not a field of the game's own by the name
-            if (e.name.text === "length" && (this.isList(e.expression) || isAll(this.checker.getTypeAtLocation(e.expression), ts.TypeFlags.StringLike))) return true;
-            // This scan runs before the loop variable is in scope. Resolve the actual field declaration:
-            // TypeScript's number alone no longer distinguishes a simulated i32 from a float.
-            return this.fieldAt(e)?.type.k === "int";
-        }
-        if (ts.isElementAccessExpression(e)) return this.wholeList(e.expression, self);
-        if (ts.isIdentifier(e)) {
-            const symbol = this.checker.getSymbolAtLocation(e);
-            if (self && symbol === self) return true;
-            const local = this.find(e.text);
-            return local ? local.type.k === "int" || local.type.k === "float" && !!local.rounded : this.wholeLater(symbol);
-        }
-        return false;
-    }
-
-    private readonly laters = new Map<ts.Symbol, boolean>();
-    /** ...the variable `symbol`, which is declared further on than what asks. */
-    private wholeLater(symbol: ts.Symbol | undefined): boolean {
-        const made = symbol?.valueDeclaration;
-        if (!symbol || !made || !ts.isVariableDeclaration(made) || !ts.isIdentifier(made.name) || !ts.findAncestor(made, n => n === this.root)) return false;
-        const known = this.laters.get(symbol), said = made.type?.getText();
-        if (known !== undefined || said && !/^(number|f32)$/.test(said)) return known ?? said === "i32";
-        this.laters.set(symbol, true); // (One whose own writes read it is whole where all else is)
-        const of = made.parent.parent, whole = ts.isForOfStatement(of) ? this.wholeList(of.expression, undefined)
-            : !!made.initializer && this.wholeText(made.initializer, undefined) && this.writesWhole(made.name);
-        this.laters.set(symbol, whole);
-        return whole;
     }
 
     private changes(body: ts.Node, name: ts.Identifier): boolean {
@@ -5082,7 +4987,7 @@ export class Code {
                 ? this.ctx.helpers.givenAway(e) : null;
             if (gives && !gives.after) return; // changeState(next) { this.state = next; }: nothing names it after, so the match's copy is the one
             if (gives) {
-                const file = e.getSourceFile(), line = file.getLineAndCharacterOfPosition(gives.after!.getStart(file)).line + 1;
+                const line = lineOf(gives.after!);
                 throw this.refuse("PTS0002", node, `The match copies ${e.getText()} here, and line ${line} still uses it, where TypeScript has one object in both places. ` +
                     (ts.isBinaryExpression(node.parent) && node.parent.right === node ? `Do this last, or use ${node.parent.left.getText()} from here on.`
                         : `Do this last, or read what you need of ${e.getText()} first.`));
@@ -6646,7 +6551,7 @@ export class Code {
         const bodies = cases.map(c => c.method), changes = bodies.some(b => this.ctx.helpers.changesOwn(b.node));
         const args = ts.isCallExpression(node) ? this.handedTo(method, handsOf(this.tree, method), node, bodies.map(b => b.node)) : [];
         const one = bodies.length === 1 && bodies[0]!.params.length === method.params.length && bodies[0]!.returns.k === type.k ? bodies[0]! : null;
-        const variantOf = (m: SimMethod) => this.tree.variant(m, m.owner, "function");
+        const variantOf = (m: SimMethod) => this.tree.variant(m, m.owner, "function"), gives = isSaidWhole(method.node.type) ? { rounded: true } : {};
         let purr = "";
         const use = () => {
             if (one) this.ctx.use(variantOf(one));
@@ -6664,7 +6569,7 @@ export class Code {
             if (value.missing) throw this.mayBeUndefined(callee.expression);
             this.unchangedByLater(callee.expression, node);
             use();
-            return { code: run(value.code), type };
+            return { code: run(value.code), type, ...gives };
         }
         if (bodies.some(b => ts.isGetAccessor(b.node))) {
             throw this.refuse("PTS0002", node, `${owner.name}.${name} is a getter that changes the ${owner.name}. Make it a method.`);
@@ -6683,7 +6588,7 @@ export class Code {
         if (!mapped) this.ownObject(callee, object, this.classes.structAt(object)!);
         if (!element) {
             const place = this.target(object);
-            if (place.kind === "plain") return { code: `${alone && type.k !== "void" ? "_ = " : ""}${run(place.code)}`, type };
+            if (place.kind === "plain") return { code: `${alone && type.k !== "void" ? "_ = " : ""}${run(place.code)}`, type, ...gives };
         }
         const list = skipOuter(mapped || found ? ((mapped ?? found)!.expression as ts.PropertyAccessExpression).expression
             : ts.isElementAccessExpression(whole) ? whole.expression : ts.isIdentifier(whole) && this.find(whole.text)?.element || whole);
@@ -6759,7 +6664,7 @@ export class Code {
             for (const l of lines) before(l, 1);
             before("}");
         } else for (const l of lines) before(l);
-        const value: Value = { code: gave, type };
+        const value: Value = { code: gave, type, ...gives };
         this.done.set(node, value);
         return value;
     }
@@ -8415,7 +8320,7 @@ export class Code {
         // A line of this.wear(1) is right for the classes whose wear changes something: purr isn't asked about this one's
         const unused = how === "this" && this.statementCall === node && !method.isAsync && method.returns.k !== "void"
             && "any" in this.tree.dispatch(this.owner, method.name);
-        return { code: `${unused ? "_ = " : ""}${variant.purr}(${args.join(", ")})`, type: method.returns };
+        return { code: `${unused ? "_ = " : ""}${variant.purr}(${args.join(", ")})`, type: method.returns, ...(isSaidWhole(method.node.type) ? { rounded: true } : {}) };
     }
 
     /** `super.tick()`: the body above, compiled for the class this code runs for (`Unit_tick_Harvester_base`). */
@@ -10783,11 +10688,6 @@ function endsInJump(statements: ts.NodeArray<ts.Statement>): boolean {
     if (!last) return false;
     if (ts.isBreakStatement(last) || ts.isReturnStatement(last) || ts.isContinueStatement(last)) return true;
     return ts.isBlock(last) && endsInJump(last.statements);
-}
-
-function lineOf(node: ts.Node): number {
-    const file = node.getSourceFile();
-    return file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 }
 
 /** "Hero.ts:12" */

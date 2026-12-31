@@ -1,0 +1,426 @@
+Small functions that a method makes and calls itself.
+
+### LocalFnSimple
+export class It extends Simulated {
+    out: string[] = []; x: f32 = 1.5; n: i32 = 0; name = "me";
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const twice = (x: number) => x * 2;
+        const say = (what: string, times: number): void => { for (let i = 0; i < times; i++) this.out.push(`${what}${i}`); };
+        function half(x: number) { return x / 2; }
+        const far = () => this.x + 1;
+        this.x = 4;
+        this.out.push(`${twice(3)} ${twice(this.x)} ${half(3)} ${twice(half(5))} ${far()}`);
+        say("a", 2);
+        say(this.name, twice(0.6));
+        const isIn = (a: i32, b: i32) => a >= 0 && b >= 0 && a < 8;
+        this.out.push(`${isIn(1, 2)} ${isIn(-1, 0)} ${isIn(8, 0) || isIn(7, 0)} ${!isIn(0, 0)}`);
+        const both = (a: i32, b: i32) => `${a}-${b}`;
+        this.out.push(both(this.next(), this.next()), `${this.n}`);
+        const add = (n: i32) => this.n += n;
+        add(5);
+        this.out.push(`${this.n}`);
+        const set = (n: i32) => this.n = n;
+        this.out.push(`${set(9)} ${this.n}`);
+    }
+}
+
+### LocalFnReadsAround
+export class It extends Simulated {
+    out: string[] = []; grid: i32[] = [0, 1, 2, 3, 4, 5, 6, 7, 8]; w: i32 = 3; k: f32 = 0.5; names: string[] = ["a", "b"];
+    @on(Events.Spawned) run() {
+        const w = this.w, size = 3, name = "n", half = this.k;
+        const at = (x: number, y: number) => this.grid[y * w + x]!;
+        const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < size && y < size;
+        const said = (n: number) => `${name}${n * half}`;
+        this.out.push(`${at(1, 1)} ${at(2, 0)} ${inside(2, 2)} ${inside(3, 0)} ${said(3)}`);
+        let sum = 0;
+        for (let y = 0; y < size; y++) {
+            const row = () => y * 10;
+            for (let x = 0; x < size; x++) {
+                const here = () => row() + x;
+                if (inside(x + 1, y)) sum += at(x + 1, y) + here();
+            }
+        }
+        this.out.push(`${sum}`);
+        let scale = 2;
+        const by = (n: number) => n * scale;
+        const first = by(3);
+        scale = 5;
+        this.out.push(`${first} ${by(3)}`);
+        scale += 0.5;
+        this.out.push(`${by(2)}`);
+        const list = [4, 5, 6], more = [...this.names, "c"];
+        const pick = (i: number) => list[i] ?? -1;
+        const word = (i: number) => more[i % more.length]!;
+        list.push(7);
+        this.out.push(`${pick(0)} ${pick(3)} ${pick(9)} ${word(4)}`);
+        this.names.forEach((n, i) => { const tell = () => `${n}${this.grid[i + 1]}`; this.out.push(tell()); });
+    }
+}
+
+### LocalFnOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; log = "";
+    next(): i32 { this.n += 1; this.log += `n${this.n}`; return this.n; }
+    @on(Events.Spawned) run() {
+        const w = this.next();
+        let up = this.next();
+        const f = (a: i32, b: i32) => { this.log += `f${a}${b}${w}${up}${this.n}`; return a * 10 + b; };
+        this.out.push(`${f(this.next(), this.next())} ${this.log}`);
+        up += 10;
+        this.log = "";
+        this.out.push(`${f(f(this.next(), 1), f(2, this.next()))} ${this.log}`);
+        this.log = "";
+        const no = this.n > 99 && f(1, 1) > 0;
+        const yes = this.n > 99 || f(1, 1) > 0;
+        this.out.push(`${no} ${yes} ${this.log}`);
+        const given = (a: i32 = this.next(), b = a + 1) => `${a} ${b} ${this.n}`;
+        this.out.push(given(), given(1), given(1, 5), given(undefined, 7));
+    }
+}
+
+### LocalFnOfMade
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 2;
+    @on(Events.Spawned) run() {
+        const base = this.n * 2, step = 3;
+        const add = (x: number) => x + base;
+        const twice = (x: number) => add(add(x)) + step;
+        const fact = (n: number): number => n <= 1 ? 1 : n * fact(n - 1);
+        const even = (n: i32): boolean => n === 0 || odd(n - 1);
+        const odd = (n: i32): boolean => n !== 0 && even(n - 1);
+        const outer = (x: number) => {
+            const k = x * 2;
+            const inner = (y: number) => y + k + base;
+            if (x > 5) return inner(100);
+            return inner(1) + inner(2);
+        };
+        this.out.push(`${add(1)} ${twice(1)} ${fact(5)} ${even(10)} ${odd(10)} ${outer(1)} ${outer(6)}`);
+        this.other(3);
+    }
+    other(n: i32) {
+        const add = (x: number) => x - n;
+        this.out.push(`${add(1)}`);
+    }
+}
+
+### LocalFnInLines
+type ItLocalFnO = { a: i32 };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 2; l: i32[] = [3, 1, 2];
+    @on(Events.Spawned) run() {
+        // What it does, on lines with no semicolon
+        const count = (from: number /* where it starts */, to: number) => {
+            let sum = 0 // the sum
+            for (let i = from; i < to; i++) {
+                if (i === 2) continue
+                sum += i
+                /* and
+                   more */
+            }
+            const o: ItLocalFnO = { a: 1 }
+            const url = "a//b" + `/*${sum}*/`
+            if (sum > 100) return -1
+            this.out.push(url)
+            return sum + o.a
+        }
+        this.out.push(`${count(0, 4)}`)
+        const best = (): number => {
+            const found = this.l
+                .filter(v => v > 1)
+                .map(v => v * 2)
+            return found
+                .reduce((a, b) => Math.max(a, b), 0)
+        }
+        this.out.push(`${best()}`)
+        for (const v of this.l) { const f = (k: number) => k + v; if (f(1) === 2) break; this.out.push(`${f(1)}`) }
+        this.out.push(`${this.l.map(v => count(v, v + 1)).join()} ${this.l.filter(v => best() > v * 2).length}`)
+    }
+}
+
+### LocalFnOfObjects
+type ItLocalFnStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; pos = new Vec3(1, 2, 3); stat: ItLocalFnStat = { hp: 5, name: "a" }; stats: ItLocalFnStat[] = [{ hp: 1, name: "b" }, { hp: 2, name: "c" }]; near: It | null = null;
+    make(hp: i32): ItLocalFnStat { return { hp, name: "made" }; }
+    @on(Events.Spawned) run() {
+        const { pos, stat } = this, seen = new Map<string, i32>();
+        const far = (at: Vec3) => at.x + pos.x < 2;
+        const told = (s: ItLocalFnStat) => `${s.name}${s.hp}${stat.name}`;
+        const hit = (i: i32, by: i32) => { this.stats[i]!.hp -= by; this.stat.hp -= 1; };
+        const look = (key: string) => seen.get(key) ?? -1;
+        const { hp } = this.make(7);
+        const plus = ({ hp: a }: ItLocalFnStat) => a + hp;
+        seen.set("a", 4);
+        hit(1, 5);
+        this.out.push(`${far(Vec3.zero)} ${far(this.pos)} ${told(this.stats[0]!)} ${this.stats[1]!.hp} ${stat.hp} ${look("a")} ${look("b")} ${plus(this.stats[0]!)}`);
+        const alone = () => this.near === null;
+        this.out.push(`${alone()}`);
+    }
+}
+
+### LocalFnElsewhere
+class ItLocalFnBag { n: i32 = 3; total(k: i32): i32 { const by = (x: i32) => x * this.n + k; return by(2) + by(3); } }
+export class It extends Simulated {
+    out: string[] = []; bag = new ItLocalFnBag(); n: i32 = 4;
+    static most(a: i32, b: i32): i32 { const pick = (x: i32, y: i32) => x > y ? x : y; return pick(a, b); }
+    get twice(): i32 { const by = (x: i32) => x * this.n; return by(2); }
+    async later() { const say = (n: i32) => { this.out.push(`later ${n}`); }; await Match.nextTick(); say(1); await Match.nextTick(); say(2); }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.bag.total(1)} ${It.most(3, 9)} ${this.twice}`);
+        if (this.n > 1) { const f = () => "in the if"; this.out.push(f()); } else { const f = () => "in the else"; this.out.push(f()); }
+        switch (this.n) { case 4: { const f = (x: i32) => x + 1; this.out.push(`${f(1)}`); break; } default: break; }
+    }
+}
+
+### LocalFnWhole
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [5, 6, 7, 8]; big: i32 = 16777217; at: i32 = 0;
+    @on(Events.Spawned) run() {
+        let i = 0;
+        const cell = (x: number, y: number) => y * 2 + x;
+        const last = () => i - 1;
+        const same = (n: number) => n;
+        i += 3;
+        this.at = cell(1, 1);
+        this.out.push(`${this.l[cell(1, 0)]} ${this.l[last()]} ${this.at} ${this.l[same(1)]}`);
+        const big = this.big;
+        const more = () => big + 2;
+        this.at = more();
+        this.out.push(`${this.at}`);
+        const half = (n: number) => n / 2;
+        this.out.push(`${half(3)} ${half(cell(1, 0))}`);
+        const mixed = (n: number) => n + 1;
+        this.out.push(`${mixed(1)} ${mixed(0.5)}`);
+    }
+}
+
+### LocalFnWholeNot: refused PTS0005
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [5, 6]; x: f32 = 0.5;
+    @on(Events.Spawned) run() { const at = (n: number) => this.l[n]!; this.out.push(`${at(1)} ${at(this.x)}`); }
+}
+
+### LocalFnSetsAround: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { let sum = 0; const add = (n: number) => { sum += n; }; add(1); this.out.push(`${sum}`); }
+}
+
+### LocalFnPutsAround: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { const all: i32[] = []; const add = (n: i32) => { all.push(n); }; add(1); this.out.push(`${all.length}`); }
+}
+
+### LocalFnSetByAnother: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { let k = 1; const up = () => { k += 1; }; const read = () => { up(); return k; }; this.out.push(`${read()}`); }
+}
+
+### LocalFnSetInCall: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { let k = 1; const read = (n: number) => n + k; this.out.push(`${read(k = 5)}`); }
+}
+
+### LocalFnGiven: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2];
+    @on(Events.Spawned) run() { const big = (n: i32) => n > 1; this.out.push(`${this.l.filter(big).length}`); }
+}
+
+### LocalFnKept: refused PTS0002
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { const one = () => 1; const other = one; this.out.push(`${other()}`); }
+}
+
+### LocalFnChangesGiven: refused PTS0002
+type ItLocalFnHit = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; stats: ItLocalFnHit[] = [{ hp: 5 }];
+    @on(Events.Spawned) run() { const hit = (s: ItLocalFnHit) => { s.hp -= 1; }; hit(this.stats[0]!); this.out.push(`${this.stats[0]!.hp}`); }
+}
+
+### LocalFnChangesAround: refused PTS0002
+type ItLocalFnHurt = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; stat: ItLocalFnHurt = { hp: 5 };
+    @on(Events.Spawned) run() { const { stat } = this; const hit = () => { stat.hp -= 1; }; hit(); this.out.push(`${this.stat.hp}`); }
+}
+
+### LocalFnOfAnother
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 5; other: It | null = null;
+    @on(Events.Spawned) run() {
+        const me: It = this;
+        const hit = (by: i32) => { me.hp -= by; };
+        const all = (it: It) => it.hp;
+        hit(2);
+        this.out.push(`${this.hp} ${all(this)} ${all(me)}`);
+    }
+}
+
+### LocalFnNames
+type ItLocalFnNamesStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNamesStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const l = this.list, { stat } = this, own = [...this.list];
+        let mine = { ...stat }, k = 1;
+        const f = (n: i32) => l.length * n + stat.hp;
+        const g = () => own.length + mine.hp + k;
+        this.out.push(`${f(2)} ${f(3)} ${g()}`);
+        mine = { hp: 8, name: "b" };
+        own.push(4);
+        k++;
+        this.out.push(`${g()} ${g() + k++} ${k++ + g()} ${g()}`);
+        mine.hp = 2;
+        this.out.push(`${g()} ${this.bump() + g()}`);
+        for (const s of [this.stat]) { const h = () => s.hp; this.out.push(`${h()}`); }
+    }
+}
+
+### LocalFnNoneThere
+type ItLocalFnNoneThereStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNoneThereStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const word = (i: number) => this.words[i];
+        if (word(0)) this.out.push("a");
+        if (!word(1)) this.out.push("b");
+        if (!word(7)) this.out.push("c");
+        const open = (i: number) => this.map[i];
+        this.out.push(`${open(0) ? 1 : 2} ${open(1) ? 1 : 2} ${open(9) ? 1 : 2} ${!open(-1)}`);
+        const said = (i: number): string | undefined => this.words[i];
+        this.out.push(`${said(0) ?? "x"} ${said(1) ?? "x"} ${said(4) ?? "x"} ${said(3) === undefined}`);
+        const num = (i: number) => this.list[i] ?? -1;
+        this.out.push(`${num(1) + num(3)}`);
+    }
+}
+
+### LocalFnNoneAsked: refused PTS0002
+type ItLocalFnNoneAskedStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNoneAskedStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const word = (i: number) => this.words[i];
+        this.out.push(`${word(3) === undefined}`);
+    }
+}
+
+### LocalFnNoneKept: refused PTS0002
+type ItLocalFnNoneKeptStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNoneKeptStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const word = (i: number) => this.words[i];
+        const it = word(3);
+        this.out.push(it ?? "none");
+    }
+}
+
+### LocalFnNameGrown: refused PTS0002
+type ItLocalFnNameGrownStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNameGrownStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const l = this.list;
+        const f = () => { this.list.push(9); return l.length; };
+        this.out.push(`${f()}`);
+    }
+}
+
+### LocalFnNameHurt: refused PTS0002
+type ItLocalFnNameHurtStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNameHurtStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const { stat } = this;
+        const f = () => { this.stat.hp = 9; return stat.hp; };
+        this.out.push(`${f()}`);
+    }
+}
+
+### LocalFnNameBefore: refused PTS0002
+type ItLocalFnNameBeforeStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNameBeforeStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const l = this.list;
+        const f = (n: i32) => l.length + n;
+        this.out.push(`${f(this.bump())}`);
+    }
+}
+
+### LocalFnInnerSets: refused PTS0002
+type ItLocalFnInnerSetsStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnInnerSetsStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const f = (x: number) => { let k = x; const g = () => { k += 1; }; g(); return k; };
+        this.out.push(`${f(1)}`);
+    }
+}
+
+### LocalFnGivesCopy
+type ItLocalFnGivesCopyStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; stat: ItLocalFnGivesCopyStat = { hp: 5, name: "a" }; n: i32 = 1;
+    @on(Events.Spawned) run() {
+        const none = (s: ItLocalFnGivesCopyStat) => { const c = { ...s }; c.hp = 0; return c; };
+        const more = (s: ItLocalFnGivesCopyStat, by: i32) => ({ ...s, hp: s.hp + by });
+        const z = none(this.stat), m = more(z, 3);
+        m.hp += 1;
+        this.out.push(`${z.hp}${z.name} ${m.hp} ${more(this.stat, 1).hp} ${this.stat.hp}`);
+        const me = this;
+        const next = () => me.n + 1;
+        this.n = next();
+        this.out.push(`${next()} ${me.n}`);
+    }
+}
+
+### LocalFnShapes
+enum ItLocalFnSide { Left, Right }
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [3, 1, 2]; words: string[] = ["a", "b"]; n: i32 = 1; seen: Map<string, i32> = new Map<string, i32>(); near: It | null = null; log = "";
+    next(): i32 { this.n += 1; this.log += `n${this.n}`; return this.n; }
+    @on(Events.Spawned) run() {
+        const k = this.n;
+        const three = (a: i32, b: i32 = k * 2, c = a + b) => `${a}${b}${c}`;
+        this.out.push(`${three(1)} ${three(1, 5)} ${three(1, 5, 7)} ${later(2)}`);
+        const side = (s: ItLocalFnSide) => { switch (s) { case ItLocalFnSide.Left: return "l"; default: return "r"; } };
+        this.out.push(side(ItLocalFnSide.Left) + side(ItLocalFnSide.Right));
+        const count = (w: string) => { this.seen.set(w, (this.seen.get(w) ?? 0) + 1); };
+        count("a"); count("b"); count("a");
+        for (const [w, n] of this.seen) this.out.push(`${w}${n}`);
+        const swap = (i: i32, j: i32) => { const t = this.list[i]!; this.list[i] = this.list[j]!; this.list[j] = t; };
+        swap(0, 2);
+        this.out.push(this.list.join(","));
+        const big = (a: i32) => a > 1;
+        if (big(this.next()) && !big(0) || big(this.next())) this.out.push(this.log);
+        const there = (it: It | null) => it?.n ?? -1;
+        this.out.push(`${there(this.near)} ${there(this)}`);
+        let i = 0;
+        const at = () => this.words[i] ?? "-";
+        while (i < 3) { this.out.push(at()); i++; }
+        this.words.forEach((w, i) => { const f = () => w + i; if (i === 0) return; this.out.push(f()); });
+        const none = (a?: i32) => a === undefined ? "none" : `${a}`;
+        this.out.push(none(), none(3), none(undefined));
+        const set = (b: boolean) => { this.log += b ? "y" : "n"; return b; };
+        const a = set(false) || set(true), c = set(false) && set(true);
+        this.out.push(`${a} ${c} ${this.log}`);
+        function later(a: i32) { return a * 4; }
+    }
+}

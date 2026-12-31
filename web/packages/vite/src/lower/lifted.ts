@@ -1,0 +1,477 @@
+/**
+ * Small functions that a method makes and calls itself, `const twice = (x: number) => x * 2;`: read as methods of its
+ * class (rewritten.ts), `twice(3)` as `this.run_twice(3)`. What one reads of the variables around it is given to it at
+ * each call, as they are then: that is what TypeScript's has too, as long as it sets none of them. One that can't be
+ * read so stays where it is, and is refused there with what `cannot` says.
+ */
+import ts from "@typescript/typescript6";
+import { writes } from "./effects.js";
+import { Whole } from "./whole.js";
+
+export type Func = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
+type Made = (ts.VariableDeclaration & { readonly name: ts.Identifier }) | (ts.FunctionDeclaration & { readonly name: ts.Identifier });
+
+export interface Lifted {
+    readonly f: Func;
+    /** Its own name, and the method's. */
+    readonly own: ts.Identifier;
+    readonly name: string;
+    readonly isStatic: boolean;
+    /** What it's given of the variables around it, with the type of each. */
+    readonly given: readonly { readonly name: string; readonly type: string }[];
+    /** The constants it reads as what they are: `const w = 8;`. */
+    readonly constants: ReadonlyMap<ts.Symbol, string>;
+    /** Its parameters that every call gives a whole number. */
+    readonly wholes: ReadonlySet<ts.ParameterDeclaration>;
+    /** What it gives back: null for nothing. */
+    readonly gives: string | null;
+}
+
+/** Why a function can't be read as a method, and where to say so. `said` is empty where another line says it. */
+interface Cannot {
+    readonly at: ts.Node;
+    readonly said: string;
+}
+
+/** Before the name of a method that was one of these. */
+const MADE = "/*purr:made*/";
+/** After a number's type: it's whole, so an i32's place takes it. */
+export const WHOLE = "/*purr:whole*/";
+const I32 = 'import("@purrnet/cheetah").i32';
+const LISTS: ReadonlySet<string> = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear"]);
+
+/** Whether the method `member` was a function that another method makes. */
+export function wasMade(member: ts.Node): boolean {
+    const name = ts.isMethodDeclaration(member) ? member.name : undefined;
+    return !!name && name.getSourceFile().text.slice(member.pos, name.getStart()).includes(MADE);
+}
+
+/** Whether `type`, a number's, was said to be whole. */
+export function isSaidWhole(type: ts.TypeNode | undefined): boolean {
+    return !!type && type.getSourceFile().text.startsWith(WHOLE, type.end);
+}
+
+export function madeText(l: Lifted): string {
+    return ` ${MADE}${l.isStatic ? "static " : ""}${l.name}(`;
+}
+
+/** The function that a variable or a function's own line makes. */
+export function functionOf(made: ts.Node | undefined): Func | null {
+    if (!made) return null;
+    if (ts.isFunctionDeclaration(made)) return made.name && made.body ? made : null;
+    let of = ts.isVariableDeclaration(made) && ts.isIdentifier(made.name) ? made.initializer : undefined;
+    while (of && (ts.isParenthesizedExpression(of) || ts.isAsExpression(of) || ts.isSatisfiesExpression(of))) of = of.expression;
+    return of && (ts.isArrowFunction(of) || ts.isFunctionExpression(of)) ? of : null;
+}
+
+export class LocalFunctions {
+    private readonly known = new Map<ts.Node, Lifted | Cannot>();
+    /** Those being looked at, which another of them may call. */
+    private readonly busy = new Set<Func>();
+    private readonly whole: Whole;
+
+    /** `isTaken`: whether a method can't be named so. */
+    constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false) {
+        this.whole = new Whole(checker, undefined, p => this.givenTo(p));
+    }
+
+    /** What all the calls of a function that a method makes give its parameter `p`. */
+    private givenTo(p: ts.ParameterDeclaration): readonly ts.Expression[] | null {
+        const f = p.parent as Func, made = ts.isArrowFunction(f) || ts.isFunctionExpression(f) || ts.isFunctionDeclaration(f) ? madeFor(f) : undefined;
+        const member = made && functionOf(made) === f ? memberOf(f) : null, at = f.parameters.indexOf(p);
+        if (!member) return null;
+        const all = this.uses((made as Made).name, member).map(u => ts.isCallExpression(u.parent) && u.parent.expression === u ? u.parent.arguments[at] ?? p.initializer : undefined);
+        return all.every(e => e !== undefined) ? [...all, ...p.initializer ? [p.initializer] : []] : null;
+    }
+
+    /** What the function `made` is read as, or null. */
+    of(made: ts.Node | undefined): Lifted | null {
+        const found = this.look(made);
+        return found && "f" in found ? found : null;
+    }
+
+    /** Why it can't be. */
+    cannot(made: ts.Node): Cannot | null {
+        const found = this.look(made);
+        return found && "at" in found ? found : null;
+    }
+
+    /** The functions that the line `node` makes, where it makes nothing else and each is read as a method. */
+    madeBy(node: ts.Node): readonly Lifted[] {
+        const all = ts.isFunctionDeclaration(node) ? [node] : ts.isVariableStatement(node) ? node.declarationList.declarations : [];
+        const found = all.map(d => this.of(d));
+        return found.every(l => l !== null) ? found : [];
+    }
+
+    /** Whether only functions that are read as methods, which have what it is, read the constant that `d` makes: `const w = 8;`. */
+    isPutIn(d: ts.VariableDeclaration): boolean {
+        const symbol = ts.isIdentifier(d.name) ? this.checker.getSymbolAtLocation(d.name) : undefined, member = memberOf(d);
+        if (!symbol || !member || !literalOf(symbol)) return false;
+        const has = (n: ts.Node): boolean => n !== member && ((ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n))
+            && !!this.of(madeFor(n))?.constants.has(symbol) || has(n.parent));
+        const uses = this.uses(d.name as ts.Identifier, member);
+        return uses.length > 0 && uses.every(u => has(u.parent));
+    }
+
+    /** The one that `node` calls. */
+    called(node: ts.CallExpression): Lifted | null {
+        return ts.isIdentifier(node.expression) ? this.of(this.checker.getSymbolAtLocation(node.expression)?.valueDeclaration) : null;
+    }
+
+    private look(made: ts.Node | undefined): Lifted | Cannot | null {
+        const f = functionOf(made), member = f && memberOf(f);
+        if (!f || !member || !made) return null;
+        let known = this.known.get(made);
+        if (!known) {
+            this.busy.add(f);
+            this.known.set(made, known = this.lift(made as Made, f, member));
+            this.busy.delete(f);
+        }
+        return known;
+    }
+
+    private lift(made: Made, f: Func, member: ts.ClassElement): Lifted | Cannot {
+        const own = made.name, name = own.text, say = (at: ts.Node, said: string): Cannot => ({ at, said });
+        const line = ts.isFunctionDeclaration(made) ? made : made.parent.parent;
+        if (f.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword)) return say(own, `${name} can't wait here. Make it an async method.`);
+        if (f.asteriskToken || f.typeParameters) return say(own, `${name} can't ${f.asteriskToken ? "use yield" : "have type parameters"} here. Make it a method.`);
+        if (ts.isVariableDeclaration(made) && !(ts.isVariableStatement(line) && ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return say(own, `${name} may be another function later. Use const ${name}.`);
+        if (ts.isVariableStatement(line) && line.declarationList.declarations.some(d => !functionOf(d))) return say(own, `Declare ${name} on a line of its own. Other variables go on the next.`);
+        for (const p of f.parameters) {
+            if (p.dotDotDotToken) return say(p, `${name} can't take ...${p.name.getText()}. Give it a list.`);
+            if (!p.type && !p.initializer) return say(p, `Give ${p.name.getText()} a type, like ${p.name.getText()}: f32.`);
+        }
+        const inside = this.inside(f, name);
+        if (inside) return inside;
+        const family = this.family(f), reads = this.reads(f, family);
+        for (const g of family) {
+            const sets = this.sets(g, reads);
+            if (sets && g !== f) return this.because(g, f, own);
+            if (sets) {
+                const { text } = sets.at, kept = this.keptAt(sets.at);
+                return say(sets.at, sets.whole ? `${name} sets ${text}, a variable outside it. Return the new value: ${text} = ${name}(...).`
+                    : `${name} changes ${text}, a variable outside it. ${kept ? `Change ${kept} itself.` : `Make ${text} a field.`}`);
+            }
+        }
+        const isStatic = !!(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static), cls = member.parent as ts.ClassLikeDeclaration;
+        if (cls.heritageClauses?.some(h => h.types.some(t => this.isInput(this.checker.getTypeAtLocation(t))))) return say(own, `An input can't have functions like ${name}. Write its lines in sample.`);
+        if (isStatic && !cls.name) return say(own, `${name} is in a class with no name. Name the class.`);
+        const given: { name: string; type: string }[] = [], constants = new Map<ts.Symbol, string>();
+        for (const [symbol, at] of reads) {
+            const constant = literalOf(symbol);
+            if (constant) constants.set(symbol, constant);
+            else {
+                const type = this.typeOf(symbol, at);
+                if (!type) return say(at, `Give ${at.text} a type. ${name} reads it.`);
+                given.push({ name: at.text, type });
+            }
+        }
+        const uses = this.uses(own, member), wrong = this.wrongUse(uses, name, reads, constants);
+        if (wrong) return wrong;
+        for (const g of family) if (!this.busy.has(g) && !this.of(madeFor(g))) return this.because(g, f, own);
+        const wholes = new Set(f.parameters.filter(p => ts.isIdentifier(p.name) && (!p.type || this.isPlain(p.type)) && this.whole.isVariable(this.checker.getSymbolAtLocation(p.name), false)));
+        const gives = f.type ? flat(f.type.getText()) + (this.isPlain(f.type) && this.givesWhole(f) ? WHOLE : "") : this.gives(f, uses);
+        if (gives === undefined) return say(own, `Give ${name} a return type, like (): f32 => ...`);
+        const none = this.mayGiveNone(f) && uses.find(u => this.isAskedIfNone(u.parent as ts.Expression, member));
+        if (none) return say(own, `${name} may give undefined. Say so in its type, like (): ${this.checker.typeToString(this.checker.getSignatureFromDeclaration(f)!.getReturnType(), f)} | undefined => ...`);
+        const from = ts.isConstructorDeclaration(member) ? "new" : member.name && ts.isIdentifier(member.name) ? member.name.text : "in";
+        let as = `${from}_${name}`;
+        for (let i = 2; this.isTaken(as); i++) as = `${from}_${name}${i}`;
+        return { f, own, name: as, isStatic, given, constants, wholes, gives };
+    }
+
+    /** Why `f` can't be read so, where `g`, which it calls, can't: that is said where `g` is, unless nothing looks in there. */
+    private because(g: Func, f: Func, own: ts.Identifier): Cannot {
+        return (within(g, f) && !this.busy.has(g) && this.cannot(madeFor(g)!)) || { at: own, said: "" };
+    }
+
+    /** What in the body of `f` only the method itself can do. */
+    private inside(f: Func, name: string): Cannot | null {
+        let found: Cannot | null = null;
+        const visit = (n: ts.Node, arrow: boolean): void => {
+            if (found) return;
+            if (n.kind === ts.SyntaxKind.ThisKeyword && !arrow) found = { at: n, said: `this isn't the object in ${name}. Write const ${name} = (...) => { ... }.` };
+            if (n.kind === ts.SyntaxKind.SuperKeyword) found = { at: n, said: `${name} can't use super here. Make it a method.` };
+            if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "View") found = { at: n, said: `A View can't be in ${name}. Make ${name} a method.` };
+            const under = arrow && !ts.isFunctionExpression(n) && !ts.isFunctionDeclaration(n);
+            ts.forEachChild(n, c => visit(c, under));
+        };
+        ts.forEachChild(f, c => visit(c, ts.isArrowFunction(f)));
+        return found;
+    }
+
+    /** `f` and the functions of the same method that it calls, and those that they do. */
+    private family(f: Func): readonly Func[] {
+        const all: Func[] = [f];
+        for (let i = 0; i < all.length; i++) {
+            const visit = (n: ts.Node): void => {
+                const other = ts.isIdentifier(n) ? functionOf(this.checker.getSymbolAtLocation(n)?.valueDeclaration) : null;
+                if (other && !all.includes(other) && memberOf(other) === memberOf(f)) all.push(other);
+                ts.forEachChild(n, visit);
+            };
+            visit(all[i]!);
+        }
+        return all;
+    }
+
+    /** The variables around `f` that it and its family read, in the order they're made, each with where it's read. */
+    private reads(f: Func, family: readonly Func[]): ReadonlyMap<ts.Symbol, ts.Identifier> {
+        const found = new Map<ts.Symbol, ts.Identifier>(), member = memberOf(f)!;
+        for (const g of family) {
+            const visit = (n: ts.Node): void => {
+                if (ts.isTypeNode(n)) return;
+                const symbol = ts.isIdentifier(n) ? this.symbolOf(n) : undefined, made = symbol?.valueDeclaration;
+                if (symbol && made && (ts.isVariableDeclaration(made) || ts.isParameter(made) || ts.isBindingElement(made)) && !functionOf(made)
+                    && within(made, member) && !within(made, g) && !within(made, f) && !found.has(symbol)) found.set(symbol, n as ts.Identifier);
+                ts.forEachChild(n, visit);
+            };
+            visit(g);
+        }
+        return new Map([...found].sort(([a], [b]) => a.valueDeclaration!.pos - b.valueDeclaration!.pos));
+    }
+
+    /** The field that the variable `at` names an object or a list of: `this.stat` of `const { stat } = this;`. */
+    private keptAt(at: ts.Identifier): string | null {
+        const made = this.symbolOf(at)?.valueDeclaration;
+        const of = made && ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : null;
+        if (of) return ts.isPropertyAccessExpression(of) || ts.isElementAccessExpression(of) ? flat(of.getText()) : null;
+        const from = made && ts.isBindingElement(made) && ts.isObjectBindingPattern(made.parent) && ts.isVariableDeclaration(made.parent.parent) ? made.parent.parent.initializer : undefined;
+        return from && ts.isIdentifier((made as ts.BindingElement).propertyName ?? at) ? `${flat(from.getText())}.${((made as ts.BindingElement).propertyName ?? at).getText()}` : null;
+    }
+
+    /** One of `reads` that `f` gives another value (`whole`), or changes: a list, a Map, a Set or a plain object, which a method would have a copy of. */
+    private sets(f: Func, reads: ReadonlyMap<ts.Symbol, ts.Identifier>): { readonly at: ts.Identifier; readonly whole: boolean } | null {
+        let found: { at: ts.Identifier; whole: boolean } | null = null;
+        const look = (place: ts.Expression, whole: boolean): void => {
+            const e = bare(place);
+            if (ts.isIdentifier(e) && reads.has(this.symbolOf(e)!)) found ??= whole || this.isCopied(e) ? { at: e, whole } : null;
+            else if (ts.isElementAccessExpression(e) || ts.isPropertyAccessExpression(e)) look(e.expression, false);
+            else if (ts.isArrayLiteralExpression(e)) e.elements.forEach(x => look(x, whole));
+            else if (ts.isObjectLiteralExpression(e)) e.properties.forEach(p => { if (ts.isPropertyAssignment(p)) look(p.initializer, whole); else if (ts.isShorthandPropertyAssignment(p)) look(p.name, whole); });
+        };
+        const visit = (n: ts.Node): void => {
+            const place = writes(n);
+            if (place) look(place, true);
+            if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && LISTS.has(n.expression.name.text)) look(n.expression.expression, false);
+            ts.forEachChild(n, visit);
+        };
+        visit(f);
+        return found;
+    }
+
+    private isCopied(e: ts.Expression): boolean {
+        const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)), made = type.getSymbol()?.declarations?.[0];
+        if (this.checker.isArrayType(type) || /^(Map|Set)$/.test(type.getSymbol()?.getName() ?? "")) return true;
+        // (An entity is itself wherever it's named, and so is a component)
+        const isEntity = (t: ts.Type): boolean => t.getSymbol()?.getName() === "Simulated" || !!t.getBaseTypes?.()?.some(isEntity);
+        return !!made && !made.getSourceFile().isDeclarationFile && !isEntity(type);
+    }
+
+    /** (Which has nothing but its values and `sample`) */
+    private isInput(type: ts.Type): boolean {
+        const made = type.getSymbol();
+        return made?.getName() === "Input" && !!made.declarations?.some(d => d.getSourceFile().isDeclarationFile) || !!type.getBaseTypes()?.some(t => this.isInput(t));
+    }
+
+    private uses(own: ts.Identifier, member: ts.Node): readonly ts.Identifier[] {
+        const found: ts.Identifier[] = [], symbol = this.checker.getSymbolAtLocation(own);
+        const visit = (n: ts.Node): void => {
+            if (ts.isIdentifier(n) && n !== own && this.symbolOf(n) === symbol) found.push(n);
+            ts.forEachChild(n, visit);
+        };
+        visit(member);
+        return found;
+    }
+
+    /** A use of the function that isn't a call a method can be called by. */
+    private wrongUse(uses: readonly ts.Identifier[], name: string, reads: ReadonlyMap<ts.Symbol, ts.Identifier>, constants: ReadonlyMap<ts.Symbol, string>): Cannot | null {
+        for (const use of uses) {
+            const call = use.parent;
+            if (!ts.isCallExpression(call) || call.expression !== use || call.questionDotToken) {
+                return { at: use, said: ts.isCallExpression(call) && call.arguments.includes(use) ? `${name} can't be given to another function. Write x => ${name}(x).` : `${name} can only be called here. Make it a method.` };
+            }
+            const spread = call.arguments.find(ts.isSpreadElement);
+            if (spread) return { at: spread, said: `${name} can't take ${spread.getText()}. Give it a list.` };
+            for (let at: ts.Node = call; !ts.isClassLike(at); at = at.parent) {
+                if (ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "View") return { at: use, said: `A View can't call ${name}. Make it a method.` };
+            }
+            const seen = this.checker.getSymbolsInScope(call, ts.SymbolFlags.Variable);
+            for (const [symbol, { text }] of reads) {
+                if (constants.has(symbol)) continue;
+                // (A parameter of another of these may have the name at the call)
+                if (!seen.includes(symbol)) return { at: use, said: `${name} reads ${text}, and another ${text} is here. Rename one.` };
+                const sets = (n: ts.Node): boolean => {
+                    const place = writes(n), to = place && bare(place);
+                    return !!to && ts.isIdentifier(to) && this.symbolOf(to) === symbol || !!ts.forEachChild(n, sets);
+                };
+                if (call.arguments.some(sets)) return { at: use, said: `${name} reads ${text}, which this line sets first. Set it on a line before.` };
+            }
+        }
+        return null;
+    }
+
+    /** The type of a variable that `f` is given, as TypeScript writes it. */
+    private typeOf(symbol: ts.Symbol, at: ts.Identifier): string | null {
+        const made = symbol.valueDeclaration!, said = ts.isVariableDeclaration(made) || ts.isParameter(made) ? made.type : undefined;
+        const list = this.checker.isArrayType(this.checker.getTypeOfSymbolAtLocation(symbol, at));
+        if (said) return `${flat(said.getText())}${ts.isParameter(made) && made.questionToken ? " | undefined" : ""}${this.isPlain(said) && this.whole.isVariable(symbol, list) ? WHOLE : ""}`;
+        if (this.whole.isVariable(symbol, list)) return `${this.whole.isI32Variable(symbol) ? I32 : "number"}${list ? "[]" : ""}${this.whole.isI32Variable(symbol) ? "" : WHOLE}`;
+        const first = ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : null, copied = first && this.copied(first);
+        return copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
+    }
+
+    /** The type of what `e` is a copy of: `{ ...slot }`, or a variable that has one. */
+    private copied(e: ts.Expression): ts.Type | null {
+        e = bare(e);
+        const first = ts.isObjectLiteralExpression(e) ? e.properties[0] : undefined;
+        if (first) return ts.isSpreadAssignment(first) ? this.checker.getTypeAtLocation(first.expression) : null;
+        const made = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
+        return made && ts.isVariableDeclaration(made) && !made.type && made.initializer && made.end <= e.pos ? this.copied(made.initializer) : null;
+    }
+
+    /** The type that the code says of what `e` reads, where that has an i32 in it, which TypeScript has as a number: `Map<string, i32>`. */
+    private said(e: ts.Expression, at: ts.Node): string | null {
+        e = bare(e);
+        let text: string | null = null;
+        if (ts.isNewExpression(e)) text = e.typeArguments ? `${e.expression.getText()}<${e.typeArguments.map(t => t.getText()).join(", ")}>` : null;
+        else if (ts.isPropertyAccessExpression(e) || ts.isIdentifier(e)) {
+            const made = this.checker.getSymbolAtLocation(ts.isIdentifier(e) ? e : e.name)?.valueDeclaration;
+            if (!made || !(ts.isPropertyDeclaration(made) || ts.isPropertySignature(made) || ts.isVariableDeclaration(made) || ts.isParameter(made))) return null;
+            text = made.type?.getText() ?? null;
+            if (!text && !ts.isPropertySignature(made) && made.initializer) return this.said(made.initializer, at);
+        } else if (ts.isCallExpression(e)) {
+            const runs = this.checker.getResolvedSignature(e)?.declaration;
+            text = runs && !ts.isJSDocSignature(runs) ? runs.type?.getText() ?? null : null;
+        }
+        if (!text || !/\bi32\b/.test(text)) return null;
+        const names = new Set(this.checker.getSymbolsInScope(at, ts.SymbolFlags.Type | ts.SymbolFlags.Alias).map(s => s.name));
+        const known = (text.match(/[A-Za-z_$][\w$]*/g) ?? []).every(n => n === "i32" || names.has(n) || ["number", "string", "boolean", "null", "undefined"].includes(n));
+        return known ? flat(text.replace(/\bi32\b/g, I32)) : null;
+    }
+
+    private isPlain(type: ts.TypeNode): boolean {
+        return /^(number|f32)(\[\])?$/.test(type.getText());
+    }
+
+    private written(type: ts.Type, at: ts.Node): string | null {
+        if (this.checker.isTupleType(type)) { // const names = ["a", "b"] as const
+            const all = this.checker.getTypeArguments(type as ts.TypeReference).map(t => this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(t)));
+            return all.length && all.every(t => t === all[0]) ? `${all[0]}[]` : null;
+        }
+        type = type.isLiteral() ? this.checker.getBaseTypeOfLiteralType(type) : type.isTypeParameter() ? this.checker.getBaseConstraintOfType(type) ?? type : type; // (const me = this;)
+        const node = this.checker.typeToTypeNode(type, at, ts.NodeBuilderFlags.NoTruncation);
+        if (!node || ts.isTypeLiteralNode(node)) return null;
+        return flat(ts.createPrinter({ removeComments: true }).printNode(ts.EmitHint.Unspecified, node, at.getSourceFile()));
+    }
+
+    /** What `f` gives back: null for nothing, and undefined where its type can't be written. */
+    private gives(f: Func, uses: readonly ts.Identifier[]): string | null | undefined {
+        const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
+        if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Never)) return null;
+        // (`const add = (n: number) => this.total += n;`, whose value no line takes)
+        if (!ts.isBlock(f.body!) && uses.every(u => ts.isExpressionStatement(u.parent.parent))) return null;
+        if (this.givesWhole(f)) return returnsOf(f).some(e => this.whole.hasI32(e)) ? I32 : `number${WHOLE}`;
+        const copies = returnsOf(f).map(e => this.copied(e));
+        return this.written(copies[0] && copies.every(t => t === copies[0]) ? copies[0] : type, f) ?? undefined;
+    }
+
+    /** Whether `f` gives what a list may not have, `this.words[i]`, where TypeScript's type for it doesn't say so. */
+    private mayGiveNone(f: Func): boolean {
+        const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
+        return !(type.flags & ts.TypeFlags.Undefined) && !(type.isUnion() && type.types.some(t => t.flags & ts.TypeFlags.Undefined))
+            && returnsOf(f).some(e => { while (ts.isParenthesizedExpression(e)) e = e.expression; return ts.isElementAccessExpression(e); });
+    }
+
+    /** Whether the code asks if `e`, or the variable that has it, is there. */
+    private isAskedIfNone(e: ts.Expression, member: ts.Node): boolean {
+        let up: ts.Node = e.parent;
+        for (; ts.isParenthesizedExpression(up); up = up.parent) e = up;
+        if (ts.isBinaryExpression(up)) {
+            const op = up.operatorToken.kind, other = up.left === e ? up.right : up.left;
+            if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) return up.left === e;
+            return other.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(other) && other.text === "undefined";
+        }
+        if (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) return up.expression === e && !!up.questionDotToken;
+        if (ts.isTypeOfExpression(up)) return true;
+        // (0, "" and false are what the match has there, and as false as undefined is)
+        const isTruth = ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken || ts.isIfStatement(up) || ts.isConditionalExpression(up) && up.condition === e;
+        if (isTruth) return !(this.checker.getTypeAtLocation(e).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike));
+        return ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && this.uses(up.name, member).some(u => this.isAskedIfNone(u, member));
+    }
+
+    private givesWhole(f: Func): boolean {
+        const all = returnsOf(f);
+        return all.length > 0 && all.every(e => this.whole.number(e));
+    }
+
+    private symbolOf(n: ts.Identifier): ts.Symbol | undefined {
+        return ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n);
+    }
+}
+
+/**
+ * The text of `f` on one line, each character where it was: what a line's end says there is said with a `;`, and what is
+ * written beside the code is left out.
+ */
+export function onOneLine(f: ts.Node, file: ts.SourceFile): string {
+    const start = f.getStart(file), out = file.text.slice(start, f.end).split("");
+    const clear = (from: number, to: number): void => { for (let i = Math.max(from, start); i < to; i++) out[i - start] = " "; };
+    const ends: number[] = [];
+    const visit = (n: ts.Node): void => {
+        if (ts.isJSDoc(n)) return clear(n.pos, n.end);
+        const all = n.getChildren(file);
+        if (!all.length) clear(n.getFullStart(), n.getStart(file));
+        else all.forEach(visit);
+        if ((ts.isExpressionStatement(n) || ts.isVariableStatement(n) || ts.isReturnStatement(n) || ts.isBreakOrContinueStatement(n) || ts.isDoStatement(n))
+            && file.text[n.end - 1] !== ";" && n.end < f.end && file.text[n.end] !== "}") ends.push(n.end - start);
+    };
+    visit(f);
+    for (const at of ends) out[at] = ";";
+    return out.join("");
+}
+
+/** The method, the constructor or the getter of a class that `node` is in. */
+function memberOf(node: ts.Node): ts.ClassElement | null {
+    const found = ts.findAncestor(node, n => ts.isClassElement(n) || ts.isClassLike(n));
+    return found && (ts.isMethodDeclaration(found) || ts.isConstructorDeclaration(found) || ts.isAccessor(found)) ? found : null;
+}
+
+/** What makes `f`: its variable, or its own line. */
+function madeFor(f: Func): ts.Node | undefined {
+    return ts.isFunctionDeclaration(f) ? f : ts.findAncestor(f, ts.isVariableDeclaration);
+}
+
+/** `8` of `const w = 8;`. */
+function literalOf(symbol: ts.Symbol): string | null {
+    const made = symbol.valueDeclaration!;
+    if (!ts.isVariableDeclaration(made) || !made.initializer || !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const) || !ts.isVariableStatement(made.parent.parent)) return null;
+    const e = made.initializer, of = ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken ? e.operand : e;
+    if (ts.isNumericLiteral(of)) return of === e ? e.getText() : `(${e.getText()})`;
+    return ts.isStringLiteral(e) || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword ? e.getText() : null;
+}
+
+/** What `f` may give back, as it's written. */
+function returnsOf(f: Func): readonly ts.Expression[] {
+    const { body } = f, found: ts.Expression[] = [];
+    if (!body || !ts.isBlock(body)) return body ? [body] : [];
+    const visit = (n: ts.Node): void => {
+        if (ts.isFunctionLike(n)) return;
+        if (ts.isReturnStatement(n) && n.expression) found.push(n.expression);
+        ts.forEachChild(n, visit);
+    };
+    visit(body);
+    return found;
+}
+
+function within(node: ts.Node, of: ts.Node): boolean {
+    return node.pos >= of.pos && node.end <= of.end && node.getSourceFile() === of.getSourceFile();
+}
+
+function bare(e: ts.Expression): ts.Expression {
+    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+    return e;
+}
+
+function flat(text: string): string {
+    return text.replace(/\s*\r?\n\s*/g, " ");
+}

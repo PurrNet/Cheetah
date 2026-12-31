@@ -14,6 +14,7 @@ import { Havings } from "./having.js";
 import { Names } from "./names.js";
 import { isAll } from "./literals.js";
 import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
+import { lineOf } from "./rewritten.js";
 import type { Tree } from "./tree.js";
 import { Wholes } from "./wholes.js";
 
@@ -1377,11 +1378,6 @@ function bare(node: ts.Expression): ts.Expression {
 /** Where `node` is, as a message says it: Purse.ts:12. */
 export function placeOf(node: ts.Node): string {
     return `${node.getSourceFile().fileName.replace(/^.*[\\/]/, "")}:${lineOf(node)}`;
-}
-
-function lineOf(node: ts.Node): number {
-    const file = node.getSourceFile();
-    return file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
 }
 
 /** The method runs on the page. */

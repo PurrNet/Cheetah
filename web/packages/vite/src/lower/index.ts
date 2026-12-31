@@ -22,11 +22,12 @@ import { Constants } from "./constants.js";
 import { Errors } from "./errors.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
+import { wasMade } from "./lifted.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { locksOf, type Lock } from "./locks.js";
 import { wasWritten } from "./accessors.js";
 import { oneEach } from "./symbols.js";
-import { rewritten, type Written } from "./rewritten.js";
+import { isReadAs, rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { handedType, handsOf } from "./params.js";
@@ -271,6 +272,7 @@ export class Frontend {
             if (!as) return program.getSourceFile(name) ?? parse(name, how, onError, again);
             const file = last?.text === as.text && last.impliedNodeFormat === (typeof how === "object" ? how.impliedNodeFormat : undefined) ? last : ts.createSourceFile(name, as.text, how);
             this.others.set(name, file);
+            isReadAs(file, as);
             return file;
         };
         return ts.createProgram({ rootNames: program.getRootFileNames(), options, host, oldProgram: program });
@@ -1494,7 +1496,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
         } else if (ts.isConstructorDeclaration(member)) {
             if (cls.kind === "simulated" && !withViews.has(member)) whole(member); // The match's: the page's object is made of an entity
         } else if (ts.isMethodDeclaration(member)) {
-            if (classes.localCommands.has(member)) continue;
+            if (classes.localCommands.has(member) || wasMade(member)) continue; // (A function in a method, which has it still)
             const method = cls.methods.find(m => m.node === member);
             if (method?.kind === "view" || method?.kind === "local" || method?.kind === "viewCall") decorators.forEach(whole);
             // (a helper that changes nothing of the match is the page's to call too)

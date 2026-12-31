@@ -1,0 +1,117 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "functions-made";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bag
+{
+    List<Slot> slots = [Slot { id = 1, count = 2 }];
+    List<int> grid = [0, 1, 2, 3];
+    int width = 2;
+    float speed = 1.5;
+    string text;
+}
+
+event(EarlySpawned) Bag_start(with Main)
+{
+    Spawn(Bag, Transform);
+}
+
+/// The page may call it, and has the function where it is.
+bool Bag_free(int at) given (Bag purrSelf)
+{
+    return Bag_free_isIn(at) && ((at >= 0 && at < purrSelf.grid.count) && purrSelf.grid[at] == 0);
+}
+
+int Bag_most(int a, int b)
+{
+    return Bag_most_pick(a, b);
+}
+
+[Tick]
+system Bag_step(mut Bag purrSelf)
+{
+    int width = purrSelf.width;
+    mut float sum = 0.0;
+    for (float y = 0.0; y < 2.0; y++)
+    {
+        if (Bag_step_inside(1.0, y))
+        {
+            sum += Bag_step_at(width, 1.0, y) + Bag_step_row(width, y);
+        }
+    }
+    Bag_step_add(purrSelf.slots[0], null);
+    Bag_step_add(purrSelf.slots[0], sum);
+    purrSelf.speed = Bag_step_again(purrSelf.speed);
+    if (Bag_free(Bag_most(0, 1)))
+    {
+        purrSelf.slots[0].count += 1;
+    }
+    Send(PurrShown_Bag_0 { self = this, line = 0 });
+}
+
+bool Bag_free_isIn(int n) given (Bag purrSelf)
+{
+    return n >= 0 && n < purrSelf.grid.count;
+}
+
+int Bag_most_pick(int x, int y)
+{
+    return x > y ? x : y;
+}
+
+int Bag_step_at(int width, float x, float y) given (Bag purrSelf)
+{
+    return purrSelf.grid[int(y * width + x)];
+}
+
+bool Bag_step_inside(float x, float y)
+{
+    return x >= 0.0 && y >= 0.0 && x < 3.0 && y < 3.0;
+}
+
+int Bag_step_row(int width, float y)
+{
+    return int(y * width);
+}
+
+void Bag_step_add(Slot given1, float? more) given (mut Bag purrSelf)
+{
+    float purrOwn_more = more ?? 1.0;
+    int id = given1.id;
+    int count = given1.count;
+    if (id == 1)
+    {
+        return;
+    }
+    purrSelf.text += "" + ("n") + (count + purrOwn_more);
+}
+
+float Bag_step_twice(float n)
+{
+    return n * 2.0;
+}
+
+float Bag_step_again(float n)
+{
+    return n > 9.0 ? n : Bag_step_again(Bag_step_twice(n) + 1.0);
+}
+
+/// Bag's View(() => ...) in step: sent at its line, heard by the page
+[Shown]
+event PurrShown_Bag_0
+{
+    Entity self;
+    int line;
+}
+
+struct Slot
+{
+    int id;
+    int count;
+}

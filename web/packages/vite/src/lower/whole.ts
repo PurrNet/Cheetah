@@ -1,0 +1,188 @@
+// Which numbers are whole by what the code says: a literal, a `.length`, `Math.floor(x)`, an `i32`, what's added up of
+// those, and a variable or a list that gets nothing else. TypeScript has them all as `number`.
+
+import ts from "@typescript/typescript6";
+
+const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken]);
+/** A list's methods that give their function an item and its place. */
+const ITEMS: ReadonlySet<string> = new Set(["forEach", "map", "filter", "some", "every", "find", "findIndex", "reduce"]);
+const ROUNDS: ReadonlySet<string> = new Set(["floor", "trunc", "round", "ceil"]);
+
+/** What the one that asks knows of a variable: undefined for one it has not seen. */
+type Known = (name: ts.Identifier) => { readonly whole: boolean; readonly list: boolean } | undefined;
+
+export class Whole {
+    private readonly laters = new Map<ts.Symbol, boolean>();
+
+    /** `given`: what every call gives a parameter, where all of them are known. */
+    constructor(private readonly checker: ts.TypeChecker, private readonly known: Known = () => undefined,
+                private readonly given: (p: ts.ParameterDeclaration) => readonly ts.Expression[] | null = () => null) {}
+
+    /** Every write to the variable `name` keeps it whole: ++, --, or =, +=, -=, *= of a whole value. */
+    isKept(name: ts.Identifier): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name);
+        return this.everyUse(name, use => {
+            const by = use.parent;
+            return !(ts.isBinaryExpression(by) && by.left === use && isAssignment(by.operatorToken.kind)) || KEPT.has(by.operatorToken.kind) && this.number(by.right, symbol);
+        });
+    }
+
+    /** ...and all that is put in the list `name`: `own[0] = 1`, `own.push(this.level)`. */
+    isListKept(name: ts.Identifier): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name);
+        return this.everyUse(name, use => {
+            const by = use.parent;
+            if (ts.isVariableDeclaration(by)) return by.name === name; // (Another name for it, which may put more in it)
+            if (ts.isBinaryExpression(by) && by.left === use && isAssignment(by.operatorToken.kind)) return this.list(by.right, symbol);
+            if (ts.isPropertyAccessExpression(by) && ts.isCallExpression(by.parent) && by.parent.expression === by) {
+                const { text } = by.name, given = by.parent.arguments;
+                const put = text === "push" || text === "unshift" ? given : text === "splice" ? given.slice(2) : text === "fill" ? given.slice(0, 1) : [];
+                return put.every(e => ts.isSpreadElement(e) ? this.list(e.expression, symbol) : this.number(e, symbol));
+            }
+            if (!ts.isElementAccessExpression(by) || by.expression !== use) return true;
+            const place = around(by), sets = place.parent;
+            return !(ts.isBinaryExpression(sets) && sets.left === place && isAssignment(sets.operatorToken.kind)) || KEPT.has(sets.operatorToken.kind) && this.number(sets.right, symbol);
+        });
+    }
+
+    /** Whether `e` is a whole number by what it says, where `self`, the variable that is asked about, is one. */
+    number(e: ts.Expression, self?: ts.Symbol): boolean {
+        e = bare(e);
+        if (ts.isNumericLiteral(e)) return Number.isInteger(Number(e.text)) && Number(e.text) < 2 ** 31;
+        if (ts.isPrefixUnaryExpression(e) && (e.operator === ts.SyntaxKind.MinusToken || e.operator === ts.SyntaxKind.PlusToken)) return this.number(e.operand, self);
+        if (ts.isBinaryExpression(e)) {
+            const op = e.operatorToken.kind;
+            return [ts.SyntaxKind.PlusToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.PercentToken].includes(op)
+                && this.number(e.left, self) && this.number(e.right, self);
+        }
+        if (ts.isConditionalExpression(e)) return this.number(e.whenTrue, self) && this.number(e.whenFalse, self);
+        if (ts.isCallExpression(e)) {
+            const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
+            if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && ROUNDS.has(on.name.text)) return true;
+            const runs = this.checker.getResolvedSignature(e)?.declaration;
+            return !!runs && !ts.isJSDocSignature(runs) && this.isI32(runs.type); // `this.next()`, which says it gives one
+        }
+        if (ts.isPropertyAccessExpression(e)) {
+            // A list's or a text's, and not a field of the game's own by the name
+            const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(e.expression));
+            if (e.name.text === "length" && (this.checker.isArrayType(of) || this.checker.isTupleType(of) || (of.flags & ts.TypeFlags.StringLike) !== 0)) return true;
+            return this.isI32(typeOf(this.checker.getSymbolAtLocation(e.name)?.valueDeclaration));
+        }
+        if (ts.isElementAccessExpression(e)) return this.list(e.expression, self);
+        if (!ts.isIdentifier(e)) return false;
+        const symbol = this.checker.getSymbolAtLocation(e), known = this.known(e);
+        return self !== undefined && symbol === self || (known ? known.whole && !known.list : this.isVariable(symbol, false));
+    }
+
+    /** Whether each item of the list `e` is, as `self`'s are. */
+    list(e: ts.Expression, self?: ts.Symbol): boolean {
+        e = bare(e);
+        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? this.list(x.expression, self) : this.number(x, self));
+        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
+            return ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
+        }
+        if (ts.isPropertyAccessExpression(e)) return this.isListOfI32(typeOf(this.checker.getSymbolAtLocation(e.name)?.valueDeclaration));
+        if (!ts.isIdentifier(e)) return false;
+        const symbol = this.checker.getSymbolAtLocation(e), known = this.known(e);
+        return self !== undefined && symbol === self || (known ? known.whole && known.list : this.isVariable(symbol, true));
+    }
+
+    /** ...the variable or the parameter `symbol`, or each item of it, by where it's made and what it's given. */
+    isVariable(symbol: ts.Symbol | undefined, list: boolean): boolean {
+        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+        const made = symbol?.valueDeclaration;
+        if (!symbol || !made || !(ts.isVariableDeclaration(made) || ts.isParameter(made)) || !ts.isIdentifier(made.name)) return false;
+        const known = this.laters.get(symbol);
+        if (known !== undefined) return known;
+        if (list ? this.isListOfI32(made.type) : this.isI32(made.type)) return true;
+        const given = ts.isParameter(made) && !list ? this.given(made) : null;
+        if (ts.isParameter(made) && !given) return !list && this.isItem(made, l => this.list(l));
+        if (made.type && !/^(number|f32)(\[\])?$/.test(made.type.getText())) return false;
+        const before = new Set(this.laters.keys());
+        this.laters.set(symbol, true); // (One whose own writes read it is whole where all else is)
+        const of = made.parent.parent, whole = given ? given.every(e => this.number(e)) && this.isKept(made.name) : ts.isForOfStatement(of) ? !list && this.list(of.expression)
+            : !!made.initializer && (list ? this.list(made.initializer) && this.isListKept(made.name) : this.number(made.initializer) && this.isKept(made.name));
+        // (And what was found whole because this one was isn't, where it's not)
+        if (!whole) for (const other of [...this.laters.keys()]) if (!before.has(other)) this.laters.delete(other);
+        this.laters.set(symbol, whole);
+        return whole;
+    }
+
+    /** Whether the whole number `e` is an i32 in the match too, and not an f32 that holds one, as `let sum = 0` is. */
+    hasI32(e: ts.Expression): boolean {
+        e = bare(e);
+        if (ts.isPrefixUnaryExpression(e)) return this.hasI32(e.operand);
+        if (ts.isBinaryExpression(e)) return this.hasI32(e.left) || this.hasI32(e.right);
+        if (ts.isConditionalExpression(e)) return this.hasI32(e.whenTrue) || this.hasI32(e.whenFalse);
+        if (ts.isCallExpression(e)) {
+            const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
+            if (on && this.checker.isArrayType(this.checker.getTypeAtLocation(on.expression))) return this.hasI32(on.expression); // this.slots.slice(1)
+            return !(on && ts.isIdentifier(on.expression) && on.expression.text === "Math");
+        }
+        if (ts.isArrayLiteralExpression(e)) return e.elements.some(x => this.hasI32(ts.isSpreadElement(x) ? x.expression : x));
+        if (ts.isElementAccessExpression(e)) return this.hasI32(e.expression);
+        return ts.isPropertyAccessExpression(e) || ts.isIdentifier(e) && this.isI32Variable(this.checker.getSymbolAtLocation(e));
+    }
+
+    isI32Variable(symbol: ts.Symbol | undefined): boolean {
+        const made = symbol?.valueDeclaration;
+        if (!made || !(ts.isVariableDeclaration(made) || ts.isParameter(made))) return false;
+        if (made.type) return this.isI32(made.type) || this.isListOfI32(made.type);
+        if (ts.isParameter(made)) return this.isItem(made, l => this.hasI32(l));
+        const of = made.parent.parent;
+        return ts.isForOfStatement(of) ? this.hasI32(of.expression) : !!made.initializer && this.hasI32(made.initializer);
+    }
+
+    /** Whether `p` is what a list's method gives its function: the place of an item, or an item of a list that `holds`. */
+    private isItem(p: ts.ParameterDeclaration, holds: (list: ts.Expression) => boolean): boolean {
+        const f = p.parent, call = f.parent;
+        if (!ts.isArrowFunction(f) || !ts.isCallExpression(call) || call.arguments[0] !== f || !ts.isPropertyAccessExpression(call.expression)) return false;
+        const { name: { text }, expression: list } = call.expression, at = f.parameters.indexOf(p) - (text === "reduce" ? 1 : 0);
+        return ITEMS.has(text) && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(list))) && (at === 1 || at === 0 && holds(list));
+    }
+
+    private isI32(type: ts.TypeNode | undefined): boolean {
+        if (!type || !ts.isTypeReferenceNode(type) && !ts.isImportTypeNode(type)) return false;
+        if (/\bi32$/.test(type.getText())) return true;
+        const as = ts.isTypeReferenceNode(type) ? this.checker.getSymbolAtLocation(type.typeName)?.declarations?.[0] : undefined;
+        return !!as && ts.isTypeAliasDeclaration(as) && this.isI32(as.type); // type Seed = i32
+    }
+
+    private isListOfI32(type: ts.TypeNode | undefined): boolean {
+        return !!type && ts.isArrayTypeNode(type) && this.isI32(type.elementType);
+    }
+
+    private everyUse(name: ts.Identifier, holds: (use: ts.Expression) => boolean): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name);
+        const visit = (n: ts.Node): boolean => (!ts.isIdentifier(n) || n === name || this.checker.getSymbolAtLocation(n) !== symbol || holds(around(n))) && !ts.forEachChild(n, c => !visit(c));
+        return visit(blockOf(name));
+    }
+}
+
+/** What a field, a parameter or a variable says it is. */
+function typeOf(made: ts.Declaration | undefined): ts.TypeNode | undefined {
+    return made && (ts.isPropertyDeclaration(made) || ts.isPropertySignature(made) || ts.isParameter(made) || ts.isVariableDeclaration(made)) ? made.type : undefined;
+}
+
+/** `e` with the brackets and the `!`s around it. */
+function around(e: ts.Expression): ts.Expression {
+    while (ts.isParenthesizedExpression(e.parent) || ts.isNonNullExpression(e.parent)) e = e.parent;
+    return e;
+}
+
+/** ...without those that it has, and without what says a type of it. */
+function bare(e: ts.Expression): ts.Expression {
+    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
+    return e;
+}
+
+/** All the code that can use the variable that `name` declares: the block it's in, or its file. */
+function blockOf(name: ts.Node): ts.Node {
+    let at = name.parent;
+    while (!ts.isBlock(at) && !ts.isCaseBlock(at) && !ts.isFunctionLike(at) && !ts.isSourceFile(at) && !ts.isIterationStatement(at, false)) at = at.parent;
+    return at;
+}
+
+function isAssignment(kind: ts.SyntaxKind): boolean {
+    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+}

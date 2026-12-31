@@ -941,6 +941,29 @@ does as it goes belongs in the method that hears it destroyed ([When it is made,
 A method of a member component's is called through it, `Health->Heal(1)`.
 :::
 
+:::web
+A helper can sit inside the method that uses it, and reads that method's variables:
+
+```ts web file=purse.ts
+import { Simulated, simulate, type i32 } from "@purrnet/cheetah";
+
+export class Purse extends Simulated {
+    gold: i32 = 10;
+    prices: i32[] = [3, 2, 9];
+
+    @simulate shop() {
+        const most = 5;
+        const cheap = (price: i32) => price <= most && price <= this.gold;
+        const buy = (price: i32) => { this.gold -= price; };
+        for (const price of this.prices) if (cheap(price)) buy(price);
+    }
+}
+```
+
+It can't set those variables: have it return the new value, `sum = add(sum, 1)`. To give one to another function, write a
+new one there: `prices.filter(p => cheap(p))`.
+:::
+
 :::unity godot-csharp
 A helper can sit inside the method that uses it. It may use the class's fields and change the method's locals:
 
