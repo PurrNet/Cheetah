@@ -122,7 +122,7 @@ static bool named_entity(const node *n);
 
 // Whether an object has a path's name: its own, or, for a prefab's own top object, the one Unity gives what
 // `Instantiate` makes of it, "Gun(Clone)". (An object with nothing above it is a prefab's top one: a scene's are under
-// the scene's entity as it is written, and before that only the warning of a tagged object that is no entity reads it.)
+// the scene's entity.)
 static bool named_as(const node *n, const char *name)
 {
     if (strcmp(n->name, name) == 0) return true;
@@ -135,7 +135,7 @@ static bool named_as(const node *n, const char *name)
 static bool finder(const node *n)
 {
     if (!n || scene_top(n)) return false;
-    if (finds_any) return emitted_entity(n);
+    if (finds_any && (n->plain_named || (!n->plain && emitted_entity(n)))) return true;
     if (!entity_itself(n) || !in_match(n)) return false;
     // A class's, or its base's (unity_children.inc, children_entity)
     for (int i = 0; i < n->owned_count; i++) {

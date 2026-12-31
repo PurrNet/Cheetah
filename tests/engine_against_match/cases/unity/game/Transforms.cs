@@ -23,6 +23,11 @@ public class Transforms : CasesGame
             Scenario($"transforms/reads_other_{kind}", 0.2f, $"What it says of a plain object of the scene that is {under}.");
             child = Thing("Other", V(1, 2, 3), V(10, 20, 30), Parent(kind));
             Watch(Script(Thing("It"), "TransformReader", "of", child), "at localAt euler localEuler scale forward right up point unpoint direction undirection vector unvector");
+            Scenario($"transforms/reads_hit_{kind}", 0.4f, $"What it says of a ball with a script that a ray meets, {under}.");
+            After(0.1f); // (3d/queries/first_tick)
+            var met = Script(Ball("Ball", V(1, 2, 3), 0.5f, Parent(kind)), "Named"); // A turned box is no box under an uneven one
+            met.transform.localEulerAngles = V(10, 20, 30);
+            Watch(Script(Thing("It", met.transform.position + V(0, 30, 0)), "HitReader"), "at localAt localEuler scale");
             for (var way = 0; way < Ways.Length; way++)
             {
                 Scenario($"transforms/{Ways[way]}_{kind}", 0.2f, $"A script writes its Transform by {Ways[way].Replace('_', ' ')} each tick {under}.");
@@ -46,6 +51,10 @@ public class Transforms : CasesGame
             var parent = Parent(kind);
             Watch(Script(Thing("It", V(3, 2, 1), V(0, 30, 0), parent), "Parenter", "to", parent), "place turn size");
         }
+        Scenario("transforms/reads_hit_scenery", 0.4f, "What it says of a wall with no script that a ray meets.");
+        After(0.1f);
+        Box("Wall", V(1, 2, 3), V(1, 1, 1), V(10, 20, 30));
+        Watch(Script(Thing("It", V(1, 32, 3)), "HitReader"), "at localAt localEuler scale");
         Scenario("transforms/family", 0.2f, "Who is parent, root and child: of an object of the scene with no parent.");
         var root = Thing("It", V(1, 2, 3));
         Watch(Script(root, "FamilyReader", "child", Thing("Child", V(1, 0), default, root)), "noParent isRoot childsRoot childsParent childOf parentless children index rootAt");

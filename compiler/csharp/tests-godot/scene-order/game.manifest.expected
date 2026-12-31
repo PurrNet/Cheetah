@@ -73,5 +73,7 @@
   "classes": [
     { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 7, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 10 }], "commands": [] }
   ] }
-
+,
+  "places": ["Game.Order", "Game.Unit"],
+  "beside": ["Game.Unit"]
 }

@@ -196,6 +196,7 @@ typedef struct lowering {
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
     bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks, carries; // places.inc
+    bool level_parents, asks_on, moves_on;
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -7376,6 +7377,7 @@ static void put_helpers(lowering *l)
         put(l, (loc){0}, "}");
     }
     put_attached(l);
+    say_level_parents(l);
     put_defaults(l);
     for (int i = 0; unreal_sum_code(&l->sums, i); i++) put_code(l, unreal_sum_code(&l->sums, i));
     put_timers(l);
@@ -7922,6 +7924,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_tags(l);
     put_wheels_rescale(l);
     put_loose(l);
+    put_level_loose(l);
     put_functions(l);
     for (int i = 0; i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
@@ -8753,7 +8756,7 @@ static void say_marked_apart(const decl *d)
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
     lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .level_parents = game->level_parents, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);

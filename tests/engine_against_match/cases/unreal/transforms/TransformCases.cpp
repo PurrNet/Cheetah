@@ -27,6 +27,7 @@ namespace
 		{ TEXT("tilted_uneven"), TEXT("turned, and as large as 1, 2, 3"), V(500, 0, 0), FRotator(20, 50, 35), V(1, 2, 3) },
 		{ TEXT("tilted_mirrored"), TEXT("turned, and mirrored"), V(500, 0, 0), FRotator(20, 50, 35), V(1, -1, 1) },
 	};
+	const FParent Bent = { TEXT("uneven_mirrored"), TEXT("as large as -1, 2, 3"), V(500, 0, 0), FRotator(0, 0, 0), V(-1, 2, 3) };
 	const TPair<const TCHAR*, EMove> Moves[] =
 	{
 		{ TEXT("reads"), EMove::None }, { TEXT("location"), EMove::Location }, { TEXT("rotation"), EMove::Rotation }, { TEXT("scale"), EMove::Scale }, { TEXT("transform"), EMove::Transform },
@@ -71,6 +72,35 @@ CASES(transforms)
 				Watch(TEXT("one"), One, IsOn(How) ? FString(Reads) + ReadsOn : FString(Reads));
 			});
 		}
+	}
+	for (const EMove How : { EMove::None, EMove::RelativeLocation })
+	{
+		Scene(FString::Printf(TEXT("%s/%s"), Bent.Name, How == EMove::None ? TEXT("reads") : TEXT("relative_location")), 0.2, FString::Printf(TEXT("An Actor under a plain one %s."), Bent.Says), [How]
+		{
+			Near();
+			AMover* One = Put<AMover>(V(600, 50, 20), [How](AMover& Is) { Is.Move = How; });
+			Hang(One, Empty(Bent.At, Bent.Turn, Bent.Size));
+			Watch(TEXT("one"), One, FString(Reads) + ReadsOn);
+		});
+		// Turned on it as well
+		Scene(FString::Printf(TEXT("%s/turned_%s"), Bent.Name, How == EMove::None ? TEXT("reads") : TEXT("relative_location")), 0.2, FString::Printf(TEXT("An Actor turned on a plain one %s."), Bent.Says), [How]
+		{
+			Near();
+			AMover* One = Put<AMover>(V(600, 50, 20), [How](AMover& Is) { Is.Move = How; Is.SetActorRotation(FRotator(0, 15, 0)); });
+			Hang(One, Empty(Bent.At, Bent.Turn, Bent.Size));
+			Watch(TEXT("one"), One, FString(Reads) + ReadsOn);
+		});
+	}
+	for (const FParent& Over : Parents)
+	{
+		if (Over.Turn.Pitch != 0) continue; // On a tilted one Unreal's own place comes back a digit off, so it never turns there
+		Scene(FString::Printf(TEXT("%s/shuttle"), Over.Name), 2, FString::Printf(TEXT("An Actor under a plain one %s goes to and fro on it, and turns back once it's there."), Over.Says), [&Over]
+		{
+			Near();
+			AShuttle* One = Put<AShuttle>(V(600, 50, 20));
+			if (Over.At.X) Hang(One, Empty(Over.At, Over.Turn, Over.Size));
+			Watch(TEXT("one"), One, TEXT("place OnAt* Turns Sized"));
+		});
 	}
 	// The same, where the parent is the match's too
 	for (const FParent& Over : Parents)
@@ -144,9 +174,27 @@ CASES(transforms)
 			Scene(FString::Printf(TEXT("attach/%s/%s"), Name, Over.Name), 0.8, FString::Printf(TEXT("An Actor gets on one %s that moves, %s, and off again."), Over.Says, Name), [&Over, On]
 			{
 				Near();
+				if (On == EHold::KeepRelative) Allow(TEXT("place"), 0.3); // Its place in the level is its place on the seat then: a kilometer off
 				ACarrier* Seat = Put<ACarrier>(Over.At, [&Over](ACarrier& Is) { Is.SetActorRotation(Over.Turn); Is.SetActorScale3D(Over.Size); Is.Speed = V(100, 0, 0); Is.Spin = FRotator(0, 45, 0); });
 				ARider* One = Put<ARider>(V(100, 100, 0), [On, Seat](ARider& Is) { Is.On = On; Is.Seat = Seat; Is.SetActorRotation(FRotator(0, 10, 0)); });
 				Watch(TEXT("one"), One, TEXT("place turn size bOn"));
+			});
+		}
+	}
+	// From a plain one, which the match doesn't have, to one it has, and off that
+	const TPair<const TCHAR*, EHold> Leaves[] = { { TEXT("keeps_world"), EHold::KeepWorld }, { TEXT("keeps_relative"), EHold::KeepRelative }, { TEXT("snaps_not_scale"), EHold::SnapNotScale } };
+	for (const auto& [Name, On] : Leaves)
+	{
+		for (const FParent& Over : Parents)
+		{
+			if (!Over.At.X || Over.Turn.Pitch != 0) continue;
+			Scene(FString::Printf(TEXT("attach/from_a_plain_one/%s/%s"), Name, Over.Name), 0.8, FString::Printf(TEXT("An Actor under a plain one %s gets on one that moves, %s, and off again."), Over.Says, Name), [&Over, On]
+			{
+				Near();
+				ACarrier* Seat = Put<ACarrier>(V(0, 300, 0), [](ACarrier& Is) { Is.SetActorRotation(FRotator(0, 45, 0)); Is.Speed = V(100, 0, 0); });
+				ARider* One = Put<ARider>(V(600, 50, 20), [On, Seat](ARider& Is) { Is.On = On; Is.Off = On; Is.Seat = Seat; Is.SetActorRotation(FRotator(0, 15, 0)); });
+				Hang(One, Empty(Over.At, Over.Turn, Over.Size));
+				Watch(TEXT("one"), One, TEXT("place turn size OnAt OnTurn OnSize"));
 			});
 		}
 	}

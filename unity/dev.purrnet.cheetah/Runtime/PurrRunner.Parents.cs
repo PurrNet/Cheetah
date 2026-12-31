@@ -7,7 +7,8 @@ namespace PurrNet.Cheetah.Unity
     // A scene's own object, or a part of a prefab, that the match puts under another parent (simulated code's
     // `transform.SetParent`): its GameObject goes under that parent's in Unity too, so Unity's hierarchy, what is asked
     // through it (GetComponentInParent, a parent's SetActive) and what an object drawn as a child depends on are the
-    // match's. As its file has it, an object stays where it is in Unity, under GameObjects that are no entities too;
+    // match's. As its file has it, an object stays where it is in Unity, under GameObjects that are no entities, or are
+    // for their place alone (PurrRunner.Plain.cs), too;
     // so only one whose parent entity is another than its file's is moved, and it is put back, under the GameObject
     // its file has it under and at its place among that one's children, as the match puts it back or lets it go. One
     // under such GameObjects alone is under its scene's own entity in the match: taken out from there it is under none.
@@ -76,10 +77,11 @@ namespace PurrNet.Cheetah.Unity
         // Puts an authored object under its parent entity's object where that is another than its file's, and back where
         // its file has it where it is that one again. `over`: the parent's row in the packet; `parent`: the object
         // that shows it, or null. Asked only as an object is first placed, or comes under another than the last.
-        void Reparent(PurrEntity view, Transform moved, uint over, PurrEntity parent, bool placed)
+        // `above`: the node its file has it under, where that isn't the nearest above it (ReparentThrough).
+        void Reparent(PurrEntity view, Transform moved, uint over, PurrEntity parent, bool placed, int above = -1)
         {
             var asset = SourceIn(view);
-            var above = asset != null ? asset.Above(view.SourceNode) : -1;
+            if (above < 0) above = asset != null ? asset.Above(view.SourceNode) : -1;
             if (above < 0) return;
             var under = parent != null ? parent.transform : null;
             var overIs = over < (uint)packet.EntityCount;

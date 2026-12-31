@@ -5,61 +5,9 @@
 # that few would call right.
 
 # Transforms under a plain parent, an object of the scene with no script
-game/transforms/reads_moved: differs: localPosition and the local turn read as the world's
-game/transforms/reads_other_moved: differs: localPosition and the local turn read as the world's
-game/transforms/reads_turned: differs: localPosition and the local turn read as the world's
-game/transforms/reads_other_turned: differs: localPosition and the local turn read as the world's
-game/transforms/reads_tilted: differs: localPosition and the local turn read as the world's
-game/transforms/reads_other_tilted: differs: localPosition and the local turn read as the world's
-game/transforms/reads_scaled: differs: localPosition and the local turn read as the world's
-game/transforms/reads_other_scaled: differs: localPosition and the local turn read as the world's
-game/transforms/reads_mirrored: differs: localPosition and the local turn read as the world's, and TransformDirection is mirrored too
-game/transforms/reads_other_mirrored: differs: localPosition and the local turn read as the world's, and TransformDirection is mirrored too
-game/transforms/reads_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
-game/transforms/reads_other_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
-game/transforms/reads_turned_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
-game/transforms/reads_other_turned_uneven: differs: localPosition and the local turn read as the world's, and lossyScale and TransformPoint without the parent's uneven scale as turned
-game/transforms/local_position_moved: differs: localPosition is written as the world's
-game/transforms/local_position_turned: differs: localPosition is written as the world's
-game/transforms/local_position_more_turned: differs: localPosition is written as the world's
-game/transforms/local_position_tilted: differs: localPosition is written as the world's
-game/transforms/local_position_more_tilted: differs: localPosition is written as the world's
-game/transforms/local_position_scaled: differs: localPosition is written as the world's
-game/transforms/local_position_more_scaled: differs: localPosition is written as the world's
-game/transforms/local_position_mirrored: differs: localPosition is written as the world's
-game/transforms/local_position_uneven: differs: localPosition is written as the world's
-game/transforms/local_position_more_uneven: differs: localPosition is written as the world's
-game/transforms/local_position_turned_uneven: differs: localPosition is written as the world's
-game/transforms/local_position_more_turned_uneven: differs: localPosition is written as the world's
-game/transforms/local_rotation_turned: differs: the local turn is written as the world's
-game/transforms/local_euler_angles_turned: differs: the local turn is written as the world's
-game/transforms/local_rotation_tilted: differs: the local turn is written as the world's
-game/transforms/local_euler_angles_tilted: differs: the local turn is written as the world's
-game/transforms/local_rotation_mirrored: differs: the local turn is written as the world's
-game/transforms/local_euler_angles_mirrored: differs: the local turn is written as the world's
-game/transforms/local_rotation_turned_uneven: differs: the local turn is written as the world's
-game/transforms/local_euler_angles_turned_uneven: differs: the local turn is written as the world's
-game/transforms/local_scale_scaled: differs: localScale is written as the world's
-game/transforms/local_scale_mirrored: differs: localScale is written as the world's
-game/transforms/local_scale_uneven: differs: localScale is written as the world's
-game/transforms/local_scale_turned_uneven: differs: localScale is written as the world's
-game/transforms/set_local_position_and_rotation_moved: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/set_local_position_and_rotation_turned: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/set_local_position_and_rotation_tilted: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/set_local_position_and_rotation_scaled: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/set_local_position_and_rotation_mirrored: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/set_local_position_and_rotation_uneven: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/set_local_position_and_rotation_turned_uneven: differs: SetLocalPositionAndRotation writes the world's
-game/transforms/translate_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
-game/transforms/rotate_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
-game/transforms/rotate_numbers_mirrored: differs: Translate and Rotate go the other way under a mirrored parent
-game/root/under_mirrored: differs: root motion turns the other way under a mirrored parent
-game/transforms/reads_child_uneven: differs: a child's lossyScale and TransformPoint leave out how an uneven scale skews it
-game/transforms/reads_child_turned_uneven: differs: a child's lossyScale and TransformPoint leave out how an uneven scale skews it
+game/transforms/reads_hit_scenery: differs: the local values of what has no script are 0. The page says so
 
 # Transforms: the rest
-game/transforms/family_under_plain: differs: the match has nothing of a plain parent, not its place either. The page says so
-game/transforms/family_of_others: differs: the match has nothing of a plain parent, not its place either, nor whose child comes first there. The page says so
 game/parents/carried: refused: PCS0589
 
 # What moves with a parent
@@ -93,6 +41,14 @@ game/plain/ray: differs: #216
 3d/kinematic/turntable: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/by_transform: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
 3d/kinematic/dynamic_moved: differs: a box slides more on what carries or pushes it, by the friction of slides/friction_60
+game/root/under_two: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/body_under_two: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/controller_under_two: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/under_two_flipped: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/under_two_flipped_uneven: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/kinematic_under_two_flipped: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/controller_under_two_flipped: differs: root motion under two parents goes by each one's turn and scale, and in Unity by the nearer one's rotation and lossyScale
+game/root/body_under_flipped: differs: Unity's own: under a flipped parent root motion turns it back and forth each tick, and it goes another way as it turns
 game/root/with_body: differs: a body walks faster by root motion, by the friction of slides/friction_60
 3d/joints/fixed_pair: differs: two boxes slide further, by the friction of slides/friction_60
 
@@ -228,7 +184,6 @@ game/events/both_ends: differs: an event at a clip's end is sent as it begins to
 game/events/backwards: differs: a clip that plays backwards sends no events
 
 # What a script is called of
-game/lives/parent_off: differs: a script whose plain parent is turned off and on again stays off for good, and activeInHierarchy says yes all along
 game/lives/destroy_script: differs: Destroy(component) sends no OnDisable and no OnDestroy
 game/lives/made_at_a_place: differs: Awake runs after the line that makes an object, not in it. The page says so
 game/lives/made_under_a_parent: differs: Awake runs after the line that makes an object, not in it. The page says so

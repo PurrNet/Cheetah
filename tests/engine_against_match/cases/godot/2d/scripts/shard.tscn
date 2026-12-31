@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/shard.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/splinter.gd" id="2"]
+
+[node name="Shard" type="Node2D" node_paths=PackedStringArray("splinter")]
+script = ExtResource("1")
+splinter = NodePath("Shelf/Splinter")
+
+[node name="Shelf" type="Node2D" parent="."]
+position = Vector2(10, 40)
+rotation = 0.5
+scale = Vector2(2, 2)
+
+[node name="Splinter" type="Node2D" parent="Shelf"]
+position = Vector2(5, 5)
+script = ExtResource("2")
