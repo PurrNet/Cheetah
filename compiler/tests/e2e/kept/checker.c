@@ -1031,6 +1031,12 @@ static purr_entity parent_in(const seen *s, const uint32_t place)
     return up < s->count ? purr_packet_entity(s->match.bytes, s->match.size, up, NULL) : (purr_entity){0};
 }
 
+// Only the birth position decides admission in Range. On later ticks the tag records it.
+static bool made_far(const seen *guess, const seen *sure, const void *ahead, const purr_entity e)
+{
+    return e.birth >= sure->clock && (KEPT_OWNED || e.birth + 1u == guess->clock) && purr_has_purr_far(ahead, e);
+}
+
 // What a client draws, held against where each thing of it has to come from, and by what each thing is, as the packet's places
 // are its own: what is near, just as the predicted worlds alone have it, and what is far, just as the confirmed ones alone.
 // Nothing twice, nothing more, and nothing less but
@@ -1065,7 +1071,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             continue;
         }
         if (!d->far[i] && guess.far[at]) wrong(what, d->tick, "a far entity as near", name);
-        if (!d->far[i] && e.birth >= sure.clock && purr_has_purr_far(ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
+        if (!d->far[i] && made_far(&guess, &sure, ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
         if (d->far[i] && ahead_at != UINT32_MAX && !guess.far[ahead_at]) wrong(what, d->tick, "a near entity as far", name);
         if (d->far[i] && ahead_at == UINT32_MAX && !sure.far[at]) wrong(what, d->tick, "a near entity gone in the predicted world", name);
         how[d->far[i]][i] = 1;
@@ -1082,7 +1088,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             const purr_entity e = purr_packet_entity(from->match.bytes, from->match.size, i, NULL);
             if (place_in(d, e) != UINT32_MAX) continue;
             const uint32_t there = n ? place_in(&guess, e) : i;
-            const bool made_out = !n && e.birth >= sure.clock && purr_has_purr_far(ahead, e);
+            const bool made_out = !n && e.birth >= sure.clock && (guess.far[i] || made_far(&guess, &sure, ahead, e));
             const bool wanted = there == UINT32_MAX ? sure.far[i] != 0 : n ? guess.far[there] != 0 : !guess.far[i] && !made_out;
             char name[64];
             snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
