@@ -37,6 +37,10 @@ func base_damage() -> int:
 	return self.damage
 
 
+func total(marks: Array[int]) -> int:
+	return damage + marks.size() + marks[0]
+
+
 func last() -> Blade:
 	return next.last() if next != null else self
 

@@ -118,10 +118,11 @@ func of(fn: String) -> Dictionary:
 	return out
 
 
-## Whether `f` sets the field `name` to another array before it changes what it holds
-func sets_first(f: Dictionary, name: String) -> bool:
+## Whether `f` sets the field `name` to another array before it changes what it holds. `place`: how it writes the field of
+## an object, `held.cards`
+func sets_first(f: Dictionary, name: String, place := "") -> bool:
 	for s in f.body:
-		if s.k == "assign" and s.op == "=" and own_name(s.target) == name:
+		if s.k == "assign" and s.op == "=" and (own_name(s.target) == name or place != "" and text(PurrLowerLists.written(s.target)).trim_prefix("self.") == place):
 			return true
 		if changed_in([s], f.name).get(name, 0) & EDITED != 0:
 			return false
@@ -439,8 +440,20 @@ func _seen(nodes: Array, changers: Array, readers: Array, inside: String, how: i
 				if after == 2:
 					return 2
 				out = out or after == 1
+		if s.k == "for" and readers.has(PurrLowerAliases._last(s.iter)):   # (each turn asks the array it goes through again)
+			var turned := changed_in(_before_a_turn(s.body), inside)
+			if changers.any(func(n: String) -> bool: return turned.get(n, 0) & how != 0):
+				return 2
 		changed = out
 	return 1 if changed else 0
+
+
+# What of a loop's body another turn may come after: not a branch that ends in `break` or `return`
+static func _before_a_turn(stmts: Array) -> Array:
+	if not stmts.is_empty() and stmts.back().k in ["break", "return"]:
+		return []
+	return stmts.map(func(s: Dictionary) -> Dictionary: return s if s.k != "if" else s.merged({"branches": s.branches.map(func(b: Array) -> Array: return [b[0], _before_a_turn(b[1])]),
+		"else_body": _before_a_turn(s.else_body) if s.else_body != null else null}, true))
 
 
 static func _names_one(node, names: Array) -> bool:

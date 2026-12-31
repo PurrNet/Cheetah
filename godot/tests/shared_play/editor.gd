@@ -50,6 +50,8 @@ func _process(_delta: float) -> void:
 			_inspector.look(order.ids)
 		"type":
 			_typed = _inspector.type(order.property, str_to_var(order.value))
+		"stop":
+			EditorInterface.stop_playing_scene()
 		"quit":
 			EditorInterface.stop_playing_scene()
 			get_tree().quit()
