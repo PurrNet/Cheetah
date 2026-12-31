@@ -33,7 +33,20 @@ namespace PurrNet.Cheetah.CSharp
         };
 
         // `new List<int>(a)`, whose copy is what Purr has of `a` wherever it's put
-        static string Copied(string place) => SayCopies ? place + ".Copy()" : place;
+        static string Copied(string place) => SayCopies ? (IsOne(place) ? place : "(" + place + ")") + ".Copy()" : place;
+
+        // Whether what's written after Purr is of all of it: `open ? rows : others` isn't one, `(open ? rows : others)[0]` is
+        static bool IsOne(string purr)
+        {
+            int depth = 0;
+            if (!purr.StartsWith("purr_value", System.StringComparison.Ordinal))
+                foreach (char c in purr)
+                    if (c == ' ' && depth == 0)
+                        return false;
+                    else
+                        depth += c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
+            return true;
+        }
 
         // ...of `from`, whose type can be a helper's struct with its list inside: that list is copied, as the struct's own copy
         // has the same one
