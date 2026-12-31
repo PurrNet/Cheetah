@@ -1,0 +1,197 @@
+// Kinds of games, one by a define, for what a client pays to predict everything, what's near its player (RANGE) or what
+// is its own (OWNED): perf_predict.c plays them.
+#if PHYSICS
+using Box3D;
+#endif
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#endif
+#if RANGE
+    predictionRange = 25;
+#endif
+}
+component Unit { float3 goal; float speed; int walked; int bumps; }
+#if BLOCK
+component Hero { int steps; float health; int hits; }
+#else
+component Hero { int steps; }
+#endif
+component Shot { float3 way; int left; }
+input Controls { float2 move; }
+singleton Field { int wanted; int made; float side; Random random; int alive; float furthest; float apart; int joined; }
+scene Main { }
+float3 Place(mut Random random, float side) { return float3(random.NextFloat() * 2 - 1, 0, random.NextFloat() * 2 - 1) * side; }
+
+#if PHYSICS
+event(EarlySpawned) Ground(with Main) { Spawn(Body { type = BodyType.Static, position = float3(0, -1, 0) }, Box { size = float3(4000, 2, 4000) }); }
+system Fill(mut Field field)
+{
+    while (field.made < field.wanted)
+    {
+        var at = Place(field.random, field.side);
+        Spawn(Body { position = float3(at.x, 0.5, at.z), velocity = Place(field.random, 3) }, Sphere { radius = 0.5 }, Unit { speed = 1 });
+        field.made += 1;
+    }
+}
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Body { type = BodyType.Kinematic, position = float3(field.joined * field.apart, 0.5, 0) }, Box { size = float3(1) }, Hero { }, Owner { player = joined.player });
+    field.joined += 1;
+}
+system Drive(Controls input, mut Body body, mut Hero hero, with Owner)
+{
+    body.velocity = float3(input.move.x, 0, input.move.y) * 6;
+    hero.steps += 1;
+}
+// Balls keep rolling around the middle
+system Roll(mut Body body, mut Unit unit, Time time)
+{
+    body.velocity -= Math.Normalize(float3(body.position.x, 0, body.position.z)) * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#else
+system Fill(mut Field field)
+{
+    while (field.made < field.wanted)
+    {
+        Spawn(Transform { localPosition = Place(field.random, field.side) },
+            Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
+        field.made += 1;
+    }
+}
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Transform { localPosition = float3(field.joined * field.apart, 0, 0) }, Hero { }, Owner { player = joined.player });
+    field.joined += 1;
+}
+#if BLOCK
+// Units that reached the hero stand in its way and hurt it, as enemies do in most games
+system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner, query (Transform at, with Unit) units)
+{
+    transform.localPosition += float3(input.move.x, 0, input.move.y) * 0.1;
+    hero.steps += 1;
+    mut var push = float3(0, 0, 0);
+    foreach (var unit in units)
+    {
+        var way = transform.localPosition - unit.at.localPosition;
+        var near = Math.LengthSq(way);
+        if (near > 4 || near < 0.0001) continue;
+        var far = Math.Sqrt(near);
+        push += way / far * (2 - far);
+        hero.health -= 0.1;
+        hero.hits += 1;
+    }
+    var hard = Math.Length(push);
+    if (hard > 0.2) push = push / hard * 0.2;
+    transform.localPosition += push;
+}
+#else
+system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner)
+{
+    transform.localPosition += float3(input.move.x, 0, input.move.y) * 0.1;
+    hero.steps += 1;
+}
+#endif
+#endif
+
+#if CROWD
+// Every unit looks at every other and steps away from those too close, as first written in nearly every game
+system Push(mut Transform transform, mut Unit unit, query (Transform at, with Unit) others)
+{
+    mut var away = float3(0, 0, 0);
+    foreach (var other in others)
+    {
+        var way = transform.localPosition - other.at.localPosition;
+        var near = Math.LengthSq(way);
+        if (near > 1 || near < 0.0001) continue;
+        away += way;
+        unit.bumps += 1;
+    }
+    transform.localPosition += away * 0.1;
+}
+#endif
+
+#if CHASE || BLOCK
+// Every unit runs to the nearest hero, wherever it is
+system Chase(mut Transform transform, mut Unit unit, query (Transform at, with Hero) heroes, Time time)
+{
+    mut var best = 1000000.0;
+    mut var to = float3(0, 0, 0);
+    foreach (var hero in heroes)
+    {
+        var way = hero.at.localPosition - transform.localPosition;
+        var far = Math.LengthSq(way);
+        if (far < best) { best = far; to = way; }
+    }
+    if (best > 4) transform.localPosition += to / Math.Sqrt(best) * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#endif
+
+#if HUNT
+// Every unit looks at every hero, and runs only after one within 10 units
+system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with Hero) heroes, Time time)
+{
+    foreach (var hero in heroes)
+    {
+        var way = hero.at.localPosition - transform.localPosition;
+        var far = Math.LengthSq(way);
+        if (far > 100 || far < 4) continue;
+        transform.localPosition += way / Math.Sqrt(far) * (unit.speed * time.dt);
+        unit.bumps += 1;
+        break;
+    }
+}
+#endif
+
+#if WALK || CROWD || SHOTS || HUNT
+system Walk(mut Transform transform, mut Unit unit, Time time)
+{
+    var way = unit.goal - transform.localPosition;
+    var far = Math.Length(way);
+    if (far < 0.5) { unit.goal = -unit.goal; return; }
+    transform.localPosition += way / far * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#endif
+
+#if MANAGER
+// One system goes over every unit itself, as a game's manager does
+system Manage(mut Field field, query (Transform transform, Unit unit) units, Time time, mut World world)
+{
+    field.alive = 0;
+    field.furthest = 0;
+    foreach (var u in units)
+    {
+        var way = u.unit.goal - u.transform.localPosition;
+        var far = Math.Length(way);
+        field.alive += 1;
+        field.furthest = Math.Max(field.furthest, far);
+        world.Edit<Unit>(u.entity, unit)
+        {
+            if (far < 0.5) unit.goal = -unit.goal;
+            else unit.walked += 1;
+        }
+        if (far >= 0.5) world.Edit<Transform>(u.entity, transform) { transform.localPosition += way / far * (u.unit.speed * time.dt); }
+    }
+}
+#endif
+
+#if SHOTS
+// Shots made all over the field each tick, that fly for a second and are gone
+system Shoot(mut Field field)
+{
+    for (var i = 0; i < 60; i++)
+        Spawn(Transform { localPosition = Place(field.random, field.side) }, Shot { way = Place(field.random, 0.3), left = 60 });
+}
+system Fly(mut Transform transform, mut Shot shot)
+{
+    transform.localPosition += shot.way;
+    shot.left -= 1;
+    if (shot.left <= 0) this.Destroy();
+}
+#endif

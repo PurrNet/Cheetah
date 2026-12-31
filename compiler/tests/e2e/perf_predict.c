@@ -1,0 +1,142 @@
+// What a client's update costs in a kind of game (perf_predict.purr), where it predicts everything (ALL), what's within 25
+// units of its player (RANGE) or what is its own (OWNED), over a network. Each is played with the other player far away and
+// beside this one, who presses the same thing all along (every guess is right) and another each tick (every guess is wrong).
+//
+//     purr_perf_predict_<kind>_<mode> [units] [rounds] [frames] [latency, ms each way] [threads] [check]
+//
+// The cases are played in turn, `rounds` times, and the best round of each is told: what else the machine did then is in the
+// others. The mean of an update is what a game pays, and the 95th in a hundred says how even it is. `run` and `again` are ticks
+// for each confirmed one. `match` is the server's last hash and `sure` that of each confirmed world the client had: they are
+// the same before and after a change that only makes this faster, and so is `guess`, of each predicted one, unless it changes
+// how old what isn't predicted may be.
+//
+// `threads`, but for 0: the client's ticks run on the machine's threads, as an engine's do. `check`, but for 0: with no clock,
+// so nothing goes by the machine's speed. Only then are the hashes the same each time, and the times are not to be read.
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "game.h"
+#include "purr/platform.h"
+#include "purr/session.h"
+#include "purr/time.h"
+
+#define MUST(condition) \
+    do { \
+        if (!(condition)) { \
+            printf("%s:%d: %s\n", __FILE__, __LINE__, #condition); \
+            exit(1); \
+        } \
+    } while (0)
+
+enum { WARMUP = 200, CASES = 4 };
+
+typedef struct cost {
+    double mean, median, late, run, again, kept;
+    uint64_t match, sure, guess;
+} cost;
+
+static bool restless;
+
+static void sample(void *user, const uint32_t tick, void *input)
+{
+    const float way = (tick / 40u) & 1u ? 1.0f : -1.0f;
+    *(Controls *)input = (Controls){.move = user ? purr_f2(restless && tick & 1u ? 1.0f : 0.0f, 0.0f) : purr_f2(way, 0.0f)};
+}
+
+static int by_size(const void *a, const void *b)
+{
+    const uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
+}
+
+static cost play(const int32_t units, const float apart, const int frames, const double latency, const purr_jobs *jobs, const bool check)
+{
+    uint64_t *times = calloc((size_t)frames, sizeof *times);
+    double now = 0.0;
+    purr_loopback *net = purr_loopback_create(17);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = latency});
+    purr_server *server = purr_server_create(
+        &(purr_server_desc){.game = &purr_game_api, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}}, now);
+    MUST(times && server);
+    purr_world *world = (purr_world *)(uintptr_t)purr_server_world(server);
+    // 4 square units each: about 625 within the range, wherever its player is
+    float side = 1.0f;
+    while (side * side < (float)units) side += 1.0f;
+    world->Field.wanted = units;
+    world->Field.side = side;
+    world->Field.apart = apart;
+    purr_client *clients[2] = {0};
+    purr_client_status from = {0};
+    cost out = {0};
+    for (int f = -WARMUP; f < frames; f++) {
+        now += 1.0 / 60.0;
+        purr_loopback_set_time(net, now);
+        purr_server_update(server, now);
+        for (uint32_t i = 0; i < 2u; i++) {
+            if (clients[i] || f < -WARMUP + (int)i * 40) continue; // One after the other: the first is the first player
+            clients[i] = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 2u + i),
+                .server = purr_loopback_address(1), .sample = sample, .user = i ? server : NULL, .lead = 2,
+                .now_ns = check ? NULL : purr_time_now_ns, .jobs = i ? NULL : jobs}, now);
+            MUST(clients[i]);
+        }
+        if (clients[1]) purr_client_update(clients[1], now);
+        if (!f) from = purr_client_status_of(clients[0]);
+        const uint64_t began = purr_time_now_ns();
+        purr_client_update(clients[0], now);
+        if (f < 0) continue;
+        times[f] = purr_time_now_ns() - began;
+        out.mean += (double)times[f];
+        if (!check) continue;
+        out.guess = out.guess * 0x9e3779b97f4a7c15u + purr_world_hash(purr_client_world(clients[0]));
+        out.sure = out.sure * 0x9e3779b97f4a7c15u + purr_world_hash(purr_client_verified_world(clients[0]));
+    }
+    const purr_client_status to = purr_client_status_of(clients[0]);
+    MUST(to.state == PURR_SESSION_CONNECTED && !to.resyncs && to.predicted_tick > to.verified_tick);
+    MUST(purr_client_status_of(clients[1]).resyncs == 0);
+    qsort(times, (size_t)frames, sizeof *times, by_size);
+    const double ticks = to.verified_tick - from.verified_tick;
+    out.mean *= 1e-6 / frames;
+    out.median = (double)times[frames / 2] * 1e-6;
+    out.late = (double)times[frames * 95 / 100] * 1e-6;
+    out.run = (to.run_ticks - from.run_ticks) / ticks;
+    out.again = (to.again_ticks - from.again_ticks) / ticks;
+    out.kept = (to.near_kept - from.near_kept) / ticks;
+    out.match = purr_world_hash(purr_server_world(server));
+    for (uint32_t i = 0; i < 2u; i++) purr_client_destroy(clients[i]);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+    free(times);
+    return out;
+}
+
+int main(const int argc, char **argv)
+{
+    static const struct { const char *kind; int32_t units; } sizes[] = {{"CROWD", 800}, {"SHOTS", 1000}, {"PHYSICS", 600}};
+    int32_t units = argc > 1 ? atoi(argv[1]) : 0;
+    for (uint32_t i = 0; units <= 0 && i < sizeof sizes / sizeof *sizes; i++) if (!strcmp(sizes[i].kind, KIND)) units = sizes[i].units;
+    if (units <= 0) units = 10000;
+    const int rounds = argc > 2 ? atoi(argv[2]) : 3, frames = argc > 3 ? atoi(argv[3]) : 200;
+    const double latency = (argc > 4 ? atof(argv[4]) : 40.0) * 1e-3;
+    const purr_jobs *jobs = argc > 5 && atoi(argv[5]) ? purr_platform_jobs() : NULL;
+    const bool check = argc > 6 && atoi(argv[6]);
+    MUST(rounds > 0 && frames > 0);
+    cost best[CASES] = {0};
+    for (int r = 0; r < rounds; r++) {
+        for (int k = 0; k < CASES; k++) {
+            restless = k & 1;
+            const cost one = play(units, k & 2 ? 0.0f : 200.0f, frames, latency, jobs, check);
+            if (!r || one.mean < best[k].mean) best[k] = one;
+        }
+    }
+    for (int k = 0; k < CASES; k++) {
+        const cost *c = &best[k];
+        printf("%-8s %-5s %-6s %-5s %7.3f ms mean %7.3f median %7.3f p95 | run %5.2f again %5.2f kept %4.2f", KIND, MODE,
+               k & 2 ? "beside" : "far", k & 1 ? "wrong" : "right", c->mean, c->median, c->late, c->run, c->again, c->kept);
+        if (check) printf(" | match %016" PRIx64 " sure %016" PRIx64 " guess %016" PRIx64, c->match, c->sure, c->guess);
+        printf("\n");
+    }
+    return 0;
+}

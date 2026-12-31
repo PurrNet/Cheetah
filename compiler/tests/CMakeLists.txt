@@ -2569,6 +2569,23 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize PRIVATE MOVES)
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
+    # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
+    foreach(kind IN ITEMS WALK CROWD MANAGER SHOTS CHASE HUNT BLOCK PHYSICS)
+        foreach(mode IN ITEMS ALL RANGE OWNED)
+            set(target purr_perf_predict_${kind}_${mode})
+            set(bridge)
+            set(package)
+            if(kind STREQUAL "PHYSICS")
+                set(bridge "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c")
+                set(package PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+            endif()
+            purr_add_game(${target} SOURCES ${bridge} e2e/perf_predict.purr NAME game DEFINES ${kind} ${mode} ${package}
+                HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_predict.c")
+            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"")
+            target_link_libraries(${target} PRIVATE purr_platform $<$<STREQUAL:${kind},PHYSICS>:purr_box3d>)
+            set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
+        endforeach()
+    endforeach()
     # What a use of a reference nothing tested costs where it names something: with nothing marked, as a developer's
     # build marks it, and as a release does
     foreach(name IN ITEMS untested untested_marked untested_stripped untested_marked_stripped)
