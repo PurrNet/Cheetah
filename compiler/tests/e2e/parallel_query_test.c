@@ -72,7 +72,7 @@ PURR_TEST(parallel_query_loop_sends_in_its_foreach_order)
     purr_world_init(&one, 1.0f);
     purr_world_init(&two, 1.0f);
     uint32_t rounds = 0;
-    const purr_jobs fake = {&rounds, 2u, second_first, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
+    const purr_jobs fake = {&rounds, 2u, second_first, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
     for (int i = 0; i < 3; i++) {
         purr_world_tick(&one);
         purr_world_tick_on(&two, &fake);

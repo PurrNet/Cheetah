@@ -27,7 +27,7 @@ PURR_TEST(parallel_unknown_inner_work_uses_the_pool)
     purr_world_copy(&many, &one);
 
     uint32_t rounds = 0;
-    const purr_jobs jobs = {&rounds, 2u, count_round, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
+    const purr_jobs jobs = {&rounds, 2u, count_round, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
     purr_world_tick(&one);
     purr_world_tick_on(&many, &jobs);
     PURR_CHECK(rounds == EXPECTED_ROUNDS);

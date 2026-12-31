@@ -110,7 +110,7 @@ PURR_TEST(grid_scatter_matches_serial_and_fake_two_threads)
     purr_world_init(&one, 1.0f / 60.0f);
     purr_world_init(&two, 1.0f / 60.0f);
     uint32_t rounds = 0;
-    const purr_jobs fake = {&rounds, 2u, second_first, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
+    const purr_jobs fake = {&rounds, 2u, second_first, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
     for (int t = 0; t < 5; t++) {
         purr_world_tick(&one);
         purr_world_tick_on(&two, &fake);
@@ -262,7 +262,7 @@ PURR_TEST(grid_scatter_matches_on_one_two_and_pool_threads)
     const purr_jobs *pool = purr_platform_jobs();
     two_pool tp;
     two_init(&tp);
-    const purr_jobs two_jobs = {&tp, 2u, two_run, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
+    const purr_jobs two_jobs = {&tp, 2u, two_run, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
 
     static purr_world one, two, many;
     for (int attempt = 0; attempt < 3; attempt++) {

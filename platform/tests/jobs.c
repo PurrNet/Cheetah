@@ -226,37 +226,6 @@ PURR_TEST(jobs_some_workers_join)
     PURR_CHECK(some_seen & ~1u);
 }
 
-// While a caller wants the pool's threads awake between rounds
-// (purr_jobs_awake) they take part in them as ever. After it they sleep, and
-// come when they're called.
-PURR_TEST(jobs_workers_stay_awake_and_sleep_again)
-{
-    const purr_jobs *jobs = purr_platform_jobs();
-    if (!jobs || !jobs->awake || !jobs->run_some) {
-        printf("    no workers that sleep: nothing to check\n");
-        return;
-    }
-    for (int turn = 0; turn < 6; turn++) {
-        const bool awake = turn % 2 == 0;
-        if (awake) purr_jobs_awake(jobs, true);
-        PURR_CHECK(*jobs->awake == (awake ? 1u : 0u));
-        for (int some = 0; some < 2; some++) {
-            threads_seen = 0;
-            for (int round = 0; round < 20000 && !(threads_seen & ~1u); round++) {
-                if (some) jobs->run_some(jobs->self, 2, note_thread, NULL);
-                else jobs->run(jobs->self, note_thread, NULL);
-            }
-            PURR_CHECK(threads_seen & ~1u);
-            // Longer than a worker stays awake for: the next round finds them asleep
-            const uint64_t until = purr_time_now_ns() + 2000000u;
-            while (purr_time_now_ns() < until) purr_yield();
-        }
-        if (awake) purr_jobs_awake(jobs, false);
-    }
-    PURR_CHECK(*jobs->awake == 0u);
-    purr_jobs_awake(NULL, true); // A match with no pool has nothing to ask
-}
-
 // A table with megabytes in it: an entity and four numbers a row, in chunks
 // of 2,048 rows.
 static const uint32_t wide_sizes[] = {sizeof(purr_entity), 4, 4, 4, 4};
@@ -542,7 +511,7 @@ PURR_TEST(jobs_threads_come_back)
     purr_queue queue = {0};
     purr_entities entities = {0};
     const purr_tick_systems tick = {systems, 2, NULL, &queue, &entities};
-    const purr_jobs counted = {NULL, back_pool->threads, back_run, NULL, back_more, NULL, NULL, NULL, false, NULL, NULL, NULL};
+    const purr_jobs counted = {NULL, back_pool->threads, back_run, NULL, back_more, NULL, NULL, NULL, false, NULL, NULL};
     int ticks = 0;
     // A worker has to have joined the tick while its first system ran to have
     // left it: a few more ticks if none had yet

@@ -100,7 +100,7 @@ PURR_TEST(function_acts_are_the_same_on_threads)
     purr_world one = {0}, many = {0}, again = {0};
     purr_world_init(&one, 1.0f);
     purr_world_copy(&many, &one);
-    const purr_jobs jobs = {NULL, 4u, work, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL, NULL};
+    const purr_jobs jobs = {NULL, 4u, work, NULL, NULL, NULL, NULL, NULL, false, NULL, NULL};
     for (int tick = 1; tick <= 8; tick++) {
         purr_world_copy(&again, &one);
         purr_world_tick(&one);

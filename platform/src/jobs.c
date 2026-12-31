@@ -244,7 +244,7 @@ const purr_jobs *purr_platform_jobs(void)
     made = true;
     pool *p = &the_pool;
     const uint32_t n = purr_web_threads();
-    p->jobs = (purr_jobs){p, n < MOST_THREADS ? n : MOST_THREADS, run, p->jobs.profile, more, run_some, background_submit, background_help, true, NULL, NULL, NULL}; // A profile given before stays
+    p->jobs = (purr_jobs){p, n < MOST_THREADS ? n : MOST_THREADS, run, p->jobs.profile, more, run_some, background_submit, background_help, true, NULL, NULL}; // A profile given before stays
     return p->jobs.threads > 1 ? &p->jobs : NULL;
 }
 
@@ -343,7 +343,6 @@ typedef struct pool {
     pool_signal done;               // The last worker in the round has left it
     uint32_t calls;                 // For workers, which they wait on: rounds started, and more asked into one
     uint32_t asleep[MOST_GROUPS];   // Each group's workers waiting for one, or about to
-    uint32_t awake;                 // Callers that want workers awake between rounds (purr_jobs.awake)
     bool open;                      // The round takes workers
     uint32_t inside;                // Workers running the round's work
     // The next two are written under the lock, and `wake` reads them without it to tell how many to wake, from
@@ -394,42 +393,13 @@ static void background_notify(void)
     WAKE_ONE(&p->start[g]);
 }
 
-// How long after its last round a worker looks for the next one before it sleeps, while a caller wants it awake
-// (purr_jobs.awake). A client's update has its rounds closer together than that, and one that does something else
-// for longer keeps no core busy for it.
-#define AWAKE_NS 500000u
-
-static void worker_pause(void)
-{
-#if defined(__x86_64__) || defined(__i386__)
-    __builtin_ia32_pause();
-#elif defined(__aarch64__)
-    __asm__ __volatile__("yield");
-#endif
-}
-
-// Returns with a call to look at, or once there's no more reason to stay awake. Without the pool's lock.
-static void stay_awake(pool *p, const uint32_t seen, const uint64_t until)
-{
-    while (__atomic_load_n(&p->awake, __ATOMIC_RELAXED) && __atomic_load_n(&p->calls, __ATOMIC_ACQUIRE) == seen && !background_pending()) {
-        for (uint32_t i = 0; i < 64u; i++) worker_pause();
-        if (purr_time_now_ns() >= until) return;
-    }
-}
-
 static void worker_loop(const uint32_t thread)
 {
     pool *p = &the_pool;
     const uint32_t g = p->worker_group[thread];
     uint32_t seen = 0;
-    uint64_t until = 0; // How long it stays awake if it's asked to: from its last round's end
     LOCK(&p->lock);
     for (;;) {
-        if (until && __atomic_load_n(&p->awake, __ATOMIC_RELAXED)) {
-            UNLOCK(&p->lock);
-            stay_awake(p, seen, until);
-            LOCK(&p->lock);
-        }
         // Counted asleep before it looks at the calls, and it has the lock
         // from the look until it waits: whoever calls counts its call first
         // and then looks for sleepers, so it either finds this one, and gets
@@ -455,7 +425,6 @@ static void worker_loop(const uint32_t thread)
         LOCK(&p->lock);
         __atomic_store_n(&p->inside_group[g], p->inside_group[g] - 1u, __ATOMIC_RELAXED);
         if (--p->inside == 0 && !p->open) WAKE_ONE(&p->done);
-        until = __atomic_load_n(&p->awake, __ATOMIC_RELAXED) ? purr_time_now_ns() + AWAKE_NS : 0u;
     }
 }
 
@@ -835,7 +804,7 @@ const purr_jobs *purr_platform_jobs(void)
     pool *p = &the_pool;
     const uint32_t n = cores(p);
     p->jobs = (purr_jobs){p, n < MOST_THREADS ? n : MOST_THREADS, run, p->jobs.profile, more, run_some, background_submit, background_help, true,
-                          lead, led, &p->awake}; // A profile given before stays
+                          lead, led}; // A profile given before stays
 #ifdef _WIN32
     InitializeSRWLock(&p->lock);
     for (uint32_t g = 0; g < MOST_GROUPS; g++) InitializeConditionVariable(&p->start[g]);
