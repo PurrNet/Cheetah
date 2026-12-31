@@ -1259,7 +1259,7 @@ func _collect_watched_classes() -> void:
 				var ccls: String = str(comp.get("class", ""))
 				if ccls != "":
 					_watched_set[ccls] = true
-		if s.late != null:   # not loaded yet
+		if s.get("late") != null:   # not loaded yet
 			for path: String in s.late:
 				_add_script_chain(load(path) as Script)
 		var packed: PackedScene = s.get("packed")
@@ -1283,7 +1283,7 @@ func _load_scene(path: String) -> PackedScene:
 # A scene code makes. One that it names only by a path worked out as the game runs is loaded the first time it's asked for
 func _packed(scene_id: int) -> PackedScene:
 	var s: Dictionary = _scenes[scene_id]
-	if s.late != null:
+	if s.get("late") != null:
 		s.late = null
 		s.packed = _load_scene(s.path)
 	return s.packed
