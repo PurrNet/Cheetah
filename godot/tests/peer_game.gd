@@ -80,8 +80,8 @@ func told(number: int, _text: String) -> void:
 
 
 @rpc("any_peer", "unreliable")
-func said_at(ms: int) -> void:
-	heard.append([multiplayer.get_remote_sender_id(), Time.get_ticks_msec() - ms])
+func said_at(frame: int) -> void:
+	heard.append([multiplayer.get_remote_sender_id(), Engine.get_process_frames() - frame])
 
 
 @rpc("any_peer", "reliable", "call_remote", 3)
