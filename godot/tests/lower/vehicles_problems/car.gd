@@ -39,3 +39,21 @@ func _process(_delta: float) -> void:
 	var shown := steering
 	if front_left.is_in_contact() or front_left.get_rpm() > shown:
 		print(brake)
+
+
+@onready var fronts: Array[VehicleWheel3D] = [$FrontLeft, $FrontRight]
+
+
+#@simulate
+func _shifted(_delta: float) -> void:
+	fronts[other_one()].position.y += further()
+
+
+func other_one() -> int:
+	speed += 1.0
+	return int(speed) % 2
+
+
+func further() -> float:
+	speed += 1.0
+	return speed

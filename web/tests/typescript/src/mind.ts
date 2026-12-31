@@ -8,11 +8,15 @@ export enum Mood { Calm, Cross, Gone }
 export class Mind {
     mood = Mood.Calm;
     changes: i32 = 0;
-    private heat: f32 = 0;
+    #heat: f32 = 0;
 
     constructor(readonly name: string = "", mood: Mood = Mood.Calm) { this.mood = mood; }
 
     get cross(): boolean { return this.mood === Mood.Cross; }
+
+    /** The match sets it, and the page that reads it asks the same getter. */
+    get heat(): f32 { return this.#heat; }
+    set heat(to: f32) { this.#heat = Math.max(0, to); }
 
     go(next: Mood): boolean {
         if (this.mood === next) return false;
@@ -24,7 +28,7 @@ export class Mind {
     tick(self: Thinker): void {
         this.heat += 0.5;
         if (this.heat < 2) return;
-        this.heat = 0;
+        this.heat = -1;
         if (this.go(this.cross ? Mood.Calm : Mood.Cross)) self.swings++;
     }
 

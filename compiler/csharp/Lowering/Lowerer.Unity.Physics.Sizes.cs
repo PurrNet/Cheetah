@@ -74,8 +74,6 @@ namespace PurrNet.Cheetah.CSharp
                 return set() + "(" + world + ", " + of + ", " + Expression(a.Right) + ")";
             string op = a != null ? a.OperatorToken.Text.TrimEnd('=')
                 : written.IsKind(SyntaxKind.PostIncrementExpression) || written.IsKind(SyntaxKind.PreIncrementExpression) ? "+" : "-";
-            if (op == "%" && type == "float")
-                return RefuseAt(written, "PCS0533", FloatingRemainder);
             if (type == "bool")
                 op = op == "^" ? "!=" : op == "&" ? "&&" : "||";
             if (!StepNames.TryGetValue(op, out string named))

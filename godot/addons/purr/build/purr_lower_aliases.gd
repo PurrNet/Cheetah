@@ -180,7 +180,7 @@ static func changes_given(ctx: PurrLowerCtx, e: Dictionary, on: Dictionary, name
 	if on.k != "call" and on.k != "ternary":
 		return false
 	var sources := ctx.lower.order.sources(on, {}, ctx.fname)
-	if sources.is_empty() and on.k == "call" and not ctx._has_script_call(on):
+	if sources.is_empty() and on.k == "call" and not ctx._runs_code(on):
 		return false
 	ctx.err(e, "PGD0124", "`%s` changes what %s gives, and the match hands that out as a copy. %s" % [name, "`%s()`" % ctx._gd_text(on.callee) if on.k == "call" else "this",
 		"Change `%s` itself: `%s.%s(...)`." % [sources.keys()[0], sources.keys()[0], name] if sources.size() == 1 else "Change the array itself where it is kept, or a local that holds a copy: `var mine := ....duplicate()`."])

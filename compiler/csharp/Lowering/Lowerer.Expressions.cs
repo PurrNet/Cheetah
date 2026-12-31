@@ -14,11 +14,9 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        const string FloatingRemainder = "Floating-point `%` isn't supported in simulated code. For a repeating timer, count ticks with an `int` and use `%` on that.";
-
         string Condition(ExpressionSyntax e) => Expression(e);
 
-        string Expression(ExpressionSyntax e) => AsOperand(e, Converted(e)); // (Lowerer.Expressions.Binds.cs)
+        string Expression(ExpressionSyntax e) => AsOperand(e, AsText(e, Converted(e))); // (Lowerer.Expressions.Binds.cs, Lowerer.Text.Own.cs)
 
         // `^n` of `items[^n]` as the number it is: `items.count - n`
         string FromEnd(ElementAccessExpressionSyntax el)
@@ -231,11 +229,6 @@ namespace PurrNet.Cheetah.CSharp
                     string left = Expression(b.Left), right = Expression(b.Right);
                     return left == "true" ? right : right == "true" ? left : left + " && " + right;
                 }
-                case BinaryExpressionSyntax rem when rem.IsKind(SyntaxKind.ModuloExpression)
-                    && model.GetTypeInfo(rem).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double:
-                    return Refused(e, FloatingRemainder);
-                case BinaryExpressionSyntax rem when rem.IsKind(SyntaxKind.ModuloExpression) && IsFloatVector(model.GetTypeInfo(rem).Type):
-                    return Refused(e, VectorRemainder(rem.Left, rem.Right));
                 // Godot's `a < b` of two vectors: by x, then by y, then by z
                 case BinaryExpressionSyntax b when b.Kind() is SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression
                     && model.GetTypeInfo(b.Left).Type is INamedTypeSymbol ordered && IsGodot(ordered) && ordered.Name.StartsWith("Vector", StringComparison.Ordinal):
@@ -292,11 +285,6 @@ namespace PurrNet.Cheetah.CSharp
                         return set;
                     if (EulerAnglesSet(a) is string angles)
                         return angles;
-                    if (a.IsKind(SyntaxKind.ModuloAssignmentExpression)
-                        && model.GetTypeInfo(a.Left).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
-                        return Refused(a, FloatingRemainder);
-                    if (a.IsKind(SyntaxKind.ModuloAssignmentExpression) && IsFloatVector(model.GetTypeInfo(a.Left).Type))
-                        return Refused(a, VectorRemainder(a.Left, a.Right));
                     int said = diagnostics.Count;
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
@@ -564,8 +552,8 @@ namespace PurrNet.Cheetah.CSharp
                 return place;
             if (symbol != null && godotTransformVars.ContainsKey(symbol)) // (its place and its turn are read by GodotTransform)
                 return Refused(id, GodotWholeTransform(model.GetTypeInfo(id).Type));
-            if (handed.Count > 0 && symbol is IParameterSymbol && handed.TryGetValue(symbol, out var argument))
-                return argument;
+            if (handed.Count > 0 && symbol is IParameterSymbol its && handed.TryGetValue(symbol, out var argument))
+                return argument == "default" && StandsInMore(id) ? TypedDefault(its.Type, id) : argument;
             if (AssetName(id, symbol) is string row)
                 return row;
             // A row of FindAll<T>() of a component struct (a loop's, a chain's element) is the row's component
@@ -957,8 +945,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
+                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
+                if (says)
+                    Reach(original);
                 if (IsMember(original))
-                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(Known(original), call).Concat(CallArguments(call, method))) + ")";
+                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";
                 Gives(Known(original), call);
                 // An extension method is the function it is, and its first parameter what it is called on
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))
@@ -1292,15 +1283,12 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A `T?` put into text, read twice: null for a value that is there, and for a `?.` (Lowerer.Maybe.cs)
-        string MissingText(ExpressionSyntax e)
-        {
-            e = Strip(e);
-            if (e is ConditionalAccessExpressionSyntax || !(model.GetTypeInfo(e).Type is INamedTypeSymbol { OriginalDefinition: { SpecialType: SpecialType.System_Nullable_T } }))
-                return null;
-            return IsRepeatable(e) ? OperandText(Expression(e)) : NoPlace(e);
-        }
+        string MissingText(ExpressionSyntax e) => !MayBeNone(e) ? null : IsRepeatable(Strip(e)) ? OperandText(Expression(Strip(e))) : NoPlace(Strip(e));
 
-        string TextPart(ExpressionSyntax e, string none = "") => MissingText(e) is string missing ? "(" + missing + " != null ? $\"{" + missing + "!}\" : " + Quote(none) + ")" : Expression(e);
+        bool MayBeNone(ExpressionSyntax e) => !(Strip(e) is ConditionalAccessExpressionSyntax) && IsNullable(model.GetTypeInfo(Strip(e)).Type);
+
+        string TextPart(ExpressionSyntax e, string none = "", string format = null) =>
+            MissingText(e) is string missing ? "(" + missing + " != null ? $\"{" + missing + "!" + ItsText(SaidBy(Strip(e), model, written: true), e) + (format == null ? "" : ":" + format) + "}\" : " + Quote(none) + ")" : Expression(e);
 
         // What a log says of a value that is no text, `text` being the value. Unity and Godot have a word for none.
         string Logged(ExpressionSyntax e, string text) => MissingText(e) == null ? "$\"{" + text + "}\"" : TextPart(e, IsGodotHost ? "<null>" : "Null");
@@ -1320,13 +1308,12 @@ namespace PurrNet.Cheetah.CSharp
                     case InterpolationSyntax i:
                         if (i.AlignmentClause != null)
                             Report(i.AlignmentClause, "PCS0147", "Alignment in interpolated strings (`{x,8}`) isn't supported in simulated code. Pad the text yourself.");
-                        // `{best}` of an `int?`: nothing where there is none, as C# says it
-                        string missing = MissingText(i.Expression);
-                        result.Append(missing == null ? "{" + Expression(i.Expression) : "{(" + missing + " != null ? $\"{" + missing + "!");
                         // A format the simulation's text has, the same characters on every machine (Lowerer.Text.cs)
-                        if (i.FormatClause != null && TextFormat(i.FormatClause.FormatStringToken.Text, missing != null ? ((INamedTypeSymbol)model.GetTypeInfo(i.Expression).Type).TypeArguments[0] : model.GetTypeInfo(i.Expression).Type, i.FormatClause) is string format && format.Length > 0)
-                            result.Append(':').Append(format);
-                        result.Append(missing == null ? "}" : "}\" : \"\")}");
+                        string format = i.FormatClause == null ? null : TextFormat(i.FormatClause.FormatStringToken.Text, model.GetTypeInfo(i.Expression).Type, i.FormatClause);
+                        if (format?.Length == 0)
+                            format = null;
+                        // `{best}` of an `int?`: nothing where there is none, as C# says it
+                        result.Append('{').Append(TextPart(i.Expression, "", format)).Append(format == null || MayBeNone(i.Expression) ? "}" : ":" + format + "}");
                         break;
                 }
             }

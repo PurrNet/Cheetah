@@ -253,6 +253,52 @@ PURR_TEST(math_special_values)
     PURR_CHECK(purr_pow_f(-inf, 3.0f) == -inf);
 }
 
+PURR_TEST(math_mod)
+{
+    const float inf = __builtin_inff();
+    PURR_CHECK(purr_mod_f(5.5f, 2.0f) == 1.5f);
+    PURR_CHECK(purr_mod_f(-5.5f, 2.0f) == -1.5f);
+    PURR_CHECK(purr_mod_f(5.5f, -2.0f) == 1.5f);
+    PURR_CHECK(purr_mod_f(-4.0f, 2.0f) == 0.0f && signbit(purr_mod_f(-4.0f, 2.0f)));
+    PURR_CHECK(purr_mod_f(1.0f, inf) == 1.0f);
+    PURR_CHECK(isnan(purr_mod_f(1.0f, 0.0f)) && isnan(purr_mod_f(inf, 2.0f)) && isnan(purr_mod_f(NAN, 2.0f)) && isnan(purr_mod_f(1.0f, NAN)));
+    // Every size of both, the smallest and the largest too: the same bits as fmod's, which is exact
+    uint32_t seed = 1;
+    int wrong = 0;
+    for (int i = 0; i < 200000; i++) {
+        float of[2];
+        for (int k = 0; k < 2; k++) {
+            seed = seed * 1664525u + 1013904223u;
+            memcpy(&of[k], &seed, sizeof seed);
+        }
+        const float is = purr_mod_f(of[0], of[1]), want = fmodf(of[0], of[1]);
+        if (isnan(want) ? !isnan(is) : memcmp(&is, &want, sizeof is) != 0) wrong++;
+    }
+    PURR_CHECK(wrong == 0);
+}
+
+PURR_TEST(math_mod_of_doubles)
+{
+    const double inf = __builtin_inf();
+    PURR_CHECK(purr_mod_d(5.5, 2.0) == 1.5);
+    PURR_CHECK(purr_mod_d(-5.5, 2.0) == -1.5);
+    PURR_CHECK(purr_mod_d(-4.0, 2.0) == 0.0 && signbit(purr_mod_d(-4.0, 2.0)));
+    PURR_CHECK(purr_mod_d(1.0, inf) == 1.0);
+    PURR_CHECK(isnan(purr_mod_d(1.0, 0.0)) && isnan(purr_mod_d(inf, 2.0)) && isnan(purr_mod_d((double)NAN, 2.0)) && isnan(purr_mod_d(1.0, (double)NAN)));
+    uint64_t seed = 1;
+    int wrong = 0;
+    for (int i = 0; i < 20000; i++) {
+        double of[2];
+        for (int k = 0; k < 2; k++) {
+            seed = seed * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
+            memcpy(&of[k], &seed, sizeof seed);
+        }
+        const double is = purr_mod_d(of[0], of[1]), want = fmod(of[0], of[1]);
+        if (isnan(want) ? !isnan(is) : memcmp(&is, &want, sizeof is) != 0) wrong++;
+    }
+    PURR_CHECK(wrong == 0);
+}
+
 PURR_TEST(math_rounding)
 {
     PURR_CHECK(purr_round_f(2.5f) == 2.0f);   // Ties to even

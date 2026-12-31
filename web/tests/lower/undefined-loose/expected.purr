@@ -1,0 +1,150 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "undefined-loose";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Driver
+{
+    Entity<Car> car;
+}
+
+component Seat
+{
+    Entity<Driver> taken;
+    int worth = 1;
+    Entity<Car> of;
+}
+
+component Car
+{
+    Entity<Driver> driver;
+    Entity<Driver> last;
+    List<Entity<Seat>> seats;
+    Entity<Seat> near;
+    int trips;
+    Entity<Driver> owner_;
+}
+
+event(EarlySpawned) Driver_begin(with Main)
+{
+    Entity<Driver> driver = Spawn(Driver, Transform);
+    Entity<Car> car = Car_new(default, Spawn(Car, Transform));
+    Car_sit(driver) at car;
+}
+
+void Seat_constructor(Entity<Car> of) given (mut Seat purrSelf, World purrWorld)
+{
+    purrSelf.of = of;
+    if (purrWorld.Exists(purrSelf.of))
+    {
+        purrSelf.worth = 2;
+    }
+}
+
+void Car_constructor(Entity<Driver> owner_) given (mut Car purrSelf)
+{
+    purrSelf.owner_ = owner_;
+}
+
+event(Spawned) Car_made(mut Car purrSelf)
+{
+    for (float i = 0.0; i < 4.0; i++)
+    {
+        purrSelf.seats.Add(Seat_new(this, Spawn(Seat, Transform)));
+    }
+}
+
+void Car_sit(Entity<Driver> driver) given (mut Car purrSelf, Entity<Car> purrEntity, mut World purrWorld)
+{
+    if (purrWorld.Exists(purrSelf.driver))
+    {
+        return;
+    }
+    purrSelf.driver = driver;
+    purrWorld.Edit<Driver>(driver, purrEdit1)
+    {
+        purrEdit1.car = purrEntity;
+    }
+}
+
+void Car_leave() given (mut Car purrSelf)
+{
+    purrSelf.last = purrSelf.driver;
+    purrSelf.driver = default;
+}
+
+Entity<Seat> Car_free() given (Car purrSelf, World purrWorld)
+{
+    foreach (var seat in purrSelf.seats)
+    {
+        if (!purrWorld.Exists(purrWorld.Get<Seat>(seat).taken))
+        {
+            return seat;
+        }
+    }
+    return default;
+}
+
+Entity<Seat> Car_first() given (Car purrSelf, World purrWorld)
+{
+    return (purrSelf.seats.First(s) { return purrWorld.Exists(purrWorld.Get<Seat>(s).taken); } ?? default);
+}
+
+[Tick]
+system Car_drive(mut Car purrSelf, mut World purrWorld)
+{
+    if (!purrWorld.Exists(purrSelf.driver) || !purrWorld.Exists(purrWorld.Get<Driver>(purrSelf.driver).car))
+    {
+        return;
+    }
+    purrSelf.trips += 1;
+    mut Entity<Seat> best = default;
+    foreach (var seat in purrSelf.seats)
+    {
+        if (!purrWorld.Exists(best) || purrWorld.Get<Seat>(seat).worth > purrWorld.Get<Seat>(best).worth)
+        {
+            best = seat;
+        }
+    }
+    if (purrWorld.Exists(best))
+    {
+        purrSelf.near = best;
+    }
+    if (purrWorld.Exists(purrSelf.near) && purrWorld.Exists(Car_free()))
+    {
+        purrWorld.Edit<Seat>(purrSelf.near, purrEdit1)
+        {
+            purrEdit1.taken = purrSelf.driver;
+        }
+    }
+    Entity<Seat> one = Car_first();
+    if (!purrWorld.Exists(one) || !purrWorld.Exists(purrSelf.owner_))
+    {
+        Car_leave();
+    }
+}
+
+command(Entity<Seat> by) Car_honk(mut Car purrSelf, World purrWorld, PlayerID sender)
+{
+    if (!purrWorld.Exists(by))
+    {
+        purrSelf.trips = 0;
+    }
+}
+
+Entity<Car> Car_new(Entity<Driver> owner_, Entity<Car> purrMade)
+{
+    Car_constructor(owner_) at purrMade;
+    return purrMade;
+}
+
+Entity<Seat> Seat_new(Entity<Car> of, Entity<Seat> purrMade)
+{
+    Seat_constructor(of) at purrMade;
+    return purrMade;
+}

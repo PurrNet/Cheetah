@@ -132,6 +132,28 @@ A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a
 `1e20f` is `100000000000000000000`, where .NET writes `1E+20`.
 `AppendLine` adds `"\n"` on every machine.
 
+A value of your own struct or data class is written by its own `ToString()`, as in C#. With none, the match writes its
+fields, `Price { coins = 5 }`, where C# writes the type's name. It does so for classes that derive from one another too,
+and in a generic method or type for a value of its `T`. An event, an input and a scene have no `ToString()` of their own
+in the match. A tuple and a dictionary's entry are written with the names of their parts: write the parts yourself,
+`$"{pair.Key}: {pair.Value}"`.
+
+Some `ToString()`s can't run in the match. A warning says so (PCS0946), and all the match's text of such a value is its
+fields. It's one that:
+
+- uses what the match doesn't have, such as a `TimeSpan`
+- reads a `static readonly` that isn't written out as plain values: `{ 10, 50 }` and `new Item("Sword", 3)` are,
+  `MakeSteps()` isn't, nor is an `Item` whose constructor does more than set its fields, join text with `+` and add
+  numbers, nor one of classes that derive from one another
+- reads a `static readonly` list of texts or dictionary of its own struct: keep those in a static class
+- reads another object, input, a static that changes or a static class's table, where a property, an operator or a
+  `string.Join` makes the text
+- reads another object or input, where a `[Local]` method makes the text
+- reads input, where code that an event calls makes the text
+
+What a field starts with runs no `ToString()` either. `public string label = "Costs " + new Price(5);` has the fields of
+the price, as `new Price(5).ToString()` does there, and the same warning says so.
+
 ## What text can do
 
 | You write | What it does |

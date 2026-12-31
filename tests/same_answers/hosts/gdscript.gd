@@ -32,6 +32,7 @@ var heard := Heard.new()
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
+	await process_frame   # (until then nothing is in the tree, so nothing has a global place)
 	OS.add_logger(heard)
 	var out := _run(list) if args[0] == "run" else _lower(list)
 	OS.remove_logger(heard)
@@ -56,7 +57,8 @@ func _run(list: Array) -> Dictionary:
 		script.source_code = _script(program, 1).replace("class_name %s\n" % program.name, "\n")
 		heard.take()
 		if script.reload() == OK:
-			var node: Object = script.new()
+			var node: Node = script.new()
+			root.add_child(node)
 			node.call("go")
 			node.free()
 		var said := heard.take()
@@ -85,6 +87,9 @@ func _lower(list: Array) -> Dictionary:
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong
-	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name))
+	# Each has what a node has: a place, and its angles where the build keeps them
+	var nodes: Array = out.order.map(func(name: String) -> String:
+		return "    Spawn(%s { }, Transform { }%s);\n" % [name, ", Godot.KeptAngles { }" if game.angles.kept.has(name) else ""])
+	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(nodes)
 	out.map = PurrLineMap.text(game.lines, game.host_names())
 	return out

@@ -273,6 +273,20 @@ Say(FMath::Fmod(5.0, 0.0));
 Say(FMath::Fmod(7.5f, -2.0f));
 Say(FMath::Fmod(0.2, 0.5));
 
+### RemaindersOfFar
+const float Step = 8388609.0f / 8388608.0f, Far = 1099511627776.0f;
+float Endless = 3.0e38f;
+Endless *= 10.0f;
+Say(FMath::Fmod(Far, Step));
+Say(FMath::Fmod(-Far, Step));
+Say(FMath::Fmod(3.0e38f, 0.7f));
+Say(FMath::Fmod(5.5f, Endless));
+Say(FMath::Fmod(-5.5f, -Endless));
+Say(FMath::Fmod(-4.0f, 2.0f) == 0.0f);
+Say(1.0f / FMath::Fmod(-4.0f, 2.0f) < 0.0f);
+Say(FMath::Fmod(Endless, 2.0f) == FMath::Fmod(Endless, 2.0f));
+Say(FMath::Fmod(1.0e300, 7.0));
+
 ### ShortVectors
 const FVector Tiny(0.00005, 0.0, 0.0), Way(3.0, 4.0, 12.0);
 Say(Tiny.GetSafeNormal().X);

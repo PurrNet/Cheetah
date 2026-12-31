@@ -1,0 +1,156 @@
+A struct made of others (`interface B extends A`, `A & B`, `{ ...a, x: 1 }`), and lists spread into a call.
+
+### SpreadObjects
+
+export type Slot = { id: i32; count: i32; weight: f32; tag: string };
+export type Named = { name: string; id?: i32 };
+interface Item { id: i32; count: i32; }
+interface Gun extends Item { shots: i32; tags: string[]; }
+type Aimed = Gun & { spread: f32; count: i32 };
+type Pair = { y: i32; x: i32 };
+
+export class It extends Simulated {
+    n: i32 = 0;
+    slot: Slot = { id: 1, count: 2, weight: 0.5, tag: "a" };
+    out: string[] = [];
+    gun: Gun = { id: 7, count: 1, shots: 6, tags: ["x"] };
+    aimed: Aimed = { id: 8, count: 3, shots: 2, tags: [], spread: 0.25 };
+
+    next(): i32 { this.n += 1; return this.n; }
+    made(): Slot { this.n += 10; return { id: this.n, count: this.n + 1, weight: 1.5, tag: "made" }; }
+    bump(): i32 { this.slot.count += 100; this.slot.id += 100; return this.slot.count; }
+    show(s: Slot): string { return `${s.id},${s.count},${s.weight},${s.tag};`; }
+    total(item: Item): i32 { return item.id * 100 + item.count; }
+
+    @simulate run(): void {
+        if (this.out.length) return;
+        this.slot = { ...this.slot, count: 5 };
+        this.out.push(this.show(this.slot));
+        const later: Slot = { ...this.slot, id: this.bump() };   // slot's own, from before bump
+        this.out.push(this.show(later) + this.show(this.slot));
+
+        const made: Slot = { ...this.made(), count: this.next(), tag: `t${this.next()}` };
+        this.out.push(this.show(made));
+        const open = { ...this.slot, weight: 2.5 };
+        open.count += 1;
+        this.out.push(this.show(open) + this.show(this.slot));
+        const two: Slot = { ...open, ...this.slot, id: 3 };
+        this.out.push(this.show(two));
+        this.out.push(this.show({ ...two, tag: "arg" }));
+        const named: Named = { name: "n", ...this.slot };
+        this.out.push(`${named.name}${named.id ?? -1};`);
+        const pair: Pair = { x: this.next(), y: this.next() };
+        const riap: Pair = { y: this.next(), x: this.next() };
+        this.out.push(`${pair.x},${pair.y},${riap.x},${riap.y};`);
+        this.gun.count += 1;
+        this.gun.tags.push("y");
+        const gun: Gun = { ...this.gun, tags: [], shots: this.gun.shots - 1 };
+        this.out.push(`${gun.id},${gun.count},${gun.shots},${gun.tags.length},${this.gun.tags.length};`);
+        this.out.push(`${this.total(this.gun)},${this.total(this.aimed)},${this.total({ ...this.aimed, count: 4 })};`);
+        this.aimed.spread += 0.5;
+        const item: Item = { ...this.aimed };
+        this.out.push(`${this.aimed.spread},${item.id},${item.count};`);
+    }
+}
+### SpreadIntoCalls
+
+export class It extends Simulated {
+    n: i32 = 0;
+    a: i32[] = [1, 2];
+    b: i32[] = [5];
+    f: f32[] = [0.5];
+    out: string[] = [];
+
+    all(list: i32[]): string { let s = ""; for (const v of list) s += `${v},`; return s + ";"; }
+    next(): i32 { this.n += 1; this.b.push(this.n); return this.n; }
+    more(): i32[] { this.n += 10; return [this.n, this.n + 1]; }
+
+    @simulate run(): void {
+        if (this.out.length) return;
+        this.a.push(...this.b);
+        this.out.push(this.all(this.a));
+        this.a.push(...this.a);
+        this.out.push(this.all(this.a));
+        this.b.push(0, ...this.b, this.next(), ...this.b);   // b as it is at each place, before anything goes in
+        this.out.push(this.all(this.b));
+        this.b.push(...this.more(), this.n);
+        this.out.push(this.all(this.b));
+        const none: i32[] = [];
+        this.b.push(...none);
+        this.out.push(`${this.b.length};`);
+        this.f.push(...this.a, 1.5);
+        let sum = 0;
+        for (const v of this.f) sum += v;
+        this.out.push(`${this.f.length},${sum};`);
+    }
+}
+### MostOfMany
+
+export class It extends Simulated {
+    n: i32 = 0;
+    a: i32[] = [4, 9, -2];
+    f: f32[] = [0.5, 12.25];
+    out: string[] = [];
+
+    next(): i32 { this.n += 5; this.a.push(this.n * 10); return this.n; }
+
+    @simulate run(): void {
+        if (this.out.length) return;
+        const x: i32 = 3, y: f32 = 3.5;
+        this.out.push(`${Math.max(x, 1, 7)},${Math.min(x, y, 9)},${Math.max(x, y, 1, 2.5)},${Math.max(x)},${Math.min(5, 4, 6, 2)};`);
+        this.out.push(`${Math.max(0, ...this.a)},${Math.min(0, ...this.a)},${Math.max(...this.a, 100)},${Math.max(...this.f, 1)},${Math.min(20, ...this.f, ...this.a)};`);
+        const none: i32[] = [];
+        this.out.push(`${Math.max(-7, ...none)};`);
+        this.out.push(`${Math.max(...this.a, this.next())},${Math.max(this.next(), ...this.a)};`);
+        const top: i32 = Math.max(0, ...this.a);
+        this.n = top;
+        this.out.push(`${this.n},${Math.max(this.next(), this.next(), this.next())};`);
+    }
+}
+
+### SpreadsBeforeACall
+type ItCell = { a: i32; b: i32; count: i32 };
+type ItPart = { a: i32; b: i32 };
+type ItOne = { b: i32 };
+export class It extends Simulated {
+    out: string[] = []; asked: i32 = 0; one: ItOne = { b: 44 }; cell: ItCell = { a: 1, b: 2, count: 3 }; more: ItPart = { a: 10, b: 20 }; cells: ItCell[] = [{ a: 7, b: 8, count: 9 }];
+    next(): i32 { this.asked++; this.cell.a += 100; this.more.a += 1000; this.cells[0]!.b += 1; return this.asked; }
+    low(): ItPart { this.asked += 10; return { a: this.asked, b: this.cell.a }; }
+    high(): ItPart { this.asked += 100; this.cell.a += 5; return { a: this.asked, b: this.more.a }; }
+    show(c: ItCell) { this.out.push(`${c.a} ${c.b} ${c.count} ${this.asked}`); }
+    given(next: ItPart): ItCell { return { ...this.cell, ...next, count: this.next() }; }
+    @on(Events.Spawned) run() {
+        const next: ItPart = { a: 5, b: 6 }; let set: ItPart = { a: 50, b: 60 };
+        const c: ItCell = { ...this.cell, ...next, count: this.next() }; this.show(c);
+        const d: ItCell = { ...next, count: this.next(), b: this.next() }; this.show(d);
+        const e: ItCell = { ...this.cell, ...this.more, count: this.next() }; this.show(e);
+        const f: ItCell = { ...this.low(), ...this.high(), count: this.next() }; this.show(f);
+        const g: ItCell = { count: this.asked, ...this.more, ...next }; this.show(g); const g2: ItCell = { count: this.asked, ...this.more, b: this.next() }; this.show(g2);
+        const h: ItCell = { ...this.cell, a: this.cell.b, ...this.one, count: this.next() }; this.show(h);
+        const first = this.cells[0]!; const i: ItCell = { ...first, ...next, b: first.b, count: this.next() }; this.show(i);
+        this.show({ ...this.cell, ...this.low(), count: this.next() }); this.show(this.given({ a: 3, b: 4 })); this.show(this.given(this.more));
+        set.a = 1; const j: ItCell = { ...this.cell, ...set, count: this.next() }; this.show(j);
+        for (const c of this.cells) { const k: ItCell = { ...this.cell, ...c, a: this.asked }; this.show(k); }
+        this.cell = { ...this.cell, ...next, count: this.next() }; this.show(this.cell);
+    }
+}
+
+### SpreadsBeforeAPush
+type ItCell = { a: i32; b: i32 };
+export class It extends Simulated {
+    out: string[] = []; at: ItCell = { a: 1, b: 2 }; all: ItCell[] = [];
+    set(): i32 { this.at.a += 10; return this.at.a; }
+    more(): i32 { this.all.push({ a: 8, b: 8 }); return 5; }
+    @on(Events.Spawned) run() {
+        this.all.push({ ...this.at, b: this.set() }); this.all.push({ ...this.at, b: this.more() }); const all = this.all; all.push({ ...this.at, a: this.set() });
+        for (const c of this.all) this.out.push(`${c.a} ${c.b}`);
+    }
+}
+
+### SpreadsBeforeAPushElsewhere: refused PTS0002
+type ItCell = { a: i32; b: i32 };
+export class It extends Simulated {
+    out: string[] = []; at: ItCell = { a: 1, b: 2 }; all: ItCell[] = [];
+    swap(): i32 { this.all = []; return 5; }
+    @on(Events.Spawned) run() { this.all.push({ ...this.at, b: this.swap() }); this.out.push(`${this.all.length}`); }
+}

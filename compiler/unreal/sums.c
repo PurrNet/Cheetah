@@ -235,9 +235,7 @@ static const struct {
 } functions[] = {
     {"UnrealRound", "float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one"},
     {"UnrealRoundOfDouble", "double UnrealRoundOfDouble(double x) { return Math.Floor(x + 0.5d); }"},
-    {"UnrealFmodOfDouble", "double UnrealFmodOfDouble(double x, double y)\n{\n    double by = Math.Abs(y);\n    if (!(by > 0.00000001d) || !(Math.Abs(x) <= 1.7e308d)) return 0.0d;\n"
-                           "    mut double left = Math.Abs(x);\n    mut double part = by;\n    while (part <= left * 0.5d) part *= 2.0d;\n"
-                           "    for (; part >= by; part *= 0.5d)\n    {\n        if (left >= part) left -= part;\n    }\n    return x < 0.0d ? -left : left;\n}"}, // Each step of it is exact
+    {"UnrealFmodOfDouble", "double UnrealFmodOfDouble(double x, double y) { return Math.Abs(y) <= 0.00000001d ? 0.0d : x % y; }"},
     {"UnrealSafeNormal2D", "float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }"},
     {"UnrealSafeNormal", "float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }"}, // Unreal gives one of length 1 back, whatever the least
     {"UnrealSafeTurn", "quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }"},
@@ -246,7 +244,7 @@ static const struct {
     {"UnrealFractionalOfDouble", "double UnrealFractionalOfDouble(double x) { return x - Math.Trunc(x); }"},
     {"UnrealIsNearlyEqualOfDouble", "bool UnrealIsNearlyEqualOfDouble(double a, double b, double by) { return Math.Abs(a - b) <= by; }"},
     {"UnrealFloorMod", "float UnrealFloorMod(float x, float by) { return x - by * Math.Floor(x / by); }"},
-    {"UnrealFmod", "float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }"},
+    {"UnrealFmod", "float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : x % y; }"},
     {"UnrealWrap", "float UnrealWrap(float x, float from, float to)\n{\n    float size = to - from;\n    if (size == 0.0) return to;\n    if (x < from)\n    {\n        float left = UnrealFmod(from - x, size);\n        return left != 0.0 ? to - left : from;\n    }\n"
                    "    if (x > to)\n    {\n        float left = UnrealFmod(x - to, size);\n        return left != 0.0 ? from + left : to;\n    }\n    return x;\n}"},
     {"UnrealGridSnap", "float UnrealGridSnap(float x, float grid) { return grid == 0.0 ? x : Math.Floor((x + grid * 0.5) / grid) * grid; }"},

@@ -34,7 +34,10 @@ public class Spinner : SimulatedIdentity
             rb.SetRotation(Quaternion.Euler(0, 0, 45));
         }
         else if (ticks == 7)
-            rb.rotation += 45; // a quarter turn again
+        {
+            rb.rotation += 405; // a quarter turn again, and once around
+            rb.rotation %= 360;
+        }
     }
 
     [Simulate, After(PurrNet.Cheetah.Game.Box2D.PhysicsStages.Step)]

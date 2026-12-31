@@ -40,8 +40,6 @@ public partial class BadNode : SimulatedIdentity
     [Simulate]
     void BadSimulation()
     {
-        Clock %= 2; // expect: PCS0200
-        Clock = Clock % 1.5; // expect: PCS0200
         if (IsOwner) Score += 1; // expect: PCS0587
         var ms = Time.GetTicksMsec(); // expect: PCS0588
         SetMultiplayerAuthority(1); // expect: PGC0004

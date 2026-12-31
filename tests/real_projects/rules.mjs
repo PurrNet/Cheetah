@@ -19,7 +19,6 @@ export const LANGUAGE = [
     [/^PCS0149$/, /./, "a pattern that declares a name, negated", "if (body is not Enemy enemy) return;"],
     [/^PCS0130$/, /^`as` isn't supported on/, "`as` on what a call gives", "var ghost = Next() as Ghost;"],
     [/^PCS0150$/, /./, "a lambda with a block", "Changed += value => { count++; };"],
-    [/^PCS0200$/, /^Floating-point `%`/, "`%` of fractions", "angle = angle % 360f;"],
     [/^PCS0(200|300)$/, /^`(IEnumerator)(?:<.*?>|\.\w+)?`|^`(\w+)\.\w+` is a \.NET API/, ".NET's $1", { IEnumerator: "while (steps.MoveNext()) Go(steps.Current);", Array: "Array.Copy(from, to, 3);", MemberInfo: "string kind = GetType().Name;" }],
     [/^PCS0300$/, /`(EventArgs)`/, ".NET's $1", "public event EventHandler Opened; … Opened?.Invoke(this, EventArgs.Empty);"],
     [/^PCS0300$/, /dictionary's key/, "a vector as a dictionary's key", "Dictionary<Vector3, Tile> tiles;"],
@@ -60,8 +59,9 @@ export const LANGUAGE = [
     [/^PUE0004$/, /can't hold F\w+\*/, "a pointer to a struct", "const FPreset* Current;"],
     // TypeScript, with Three.js and with Phaser
     [/^PTS000[28]$/, /constructor/, "a class with a constructor", "constructor(x: number) { this.x = x; }"],
-    [/^PTS0002$/, /getters or setters|can't have setters/, "a getter or a setter", "get speed() { return this.v; }"],
-    [/^PTS000[12]$/, /by its name, so write private|needs a plain name|no simulated (?:field|method) #/, "a `#private` name", "#life = 3;"],
+    [/^PTS0002$/, /has [gs]et \w+ but not [gs]et|has a setter in \w+, and none|can only be set\. Add get|has no setter\. Add set/, "a getter without its setter, or the other way round", "get speed() { return this.v; } … car.speed = 3;"],
+    [/^PTS0002$/, /has a setter\. Set it on a line|^A [gs]etter can't|it has a getter|is a (?:field|getter) in \w+\. Write/, "a getter or a setter", "a = car.speed = 3;"],
+    [/^PTS0002$/, /^The match can't ask for #/, "a `#private` name", "#life in other"],
     [/^PTS0001$/, /^Readonly lists/, "a read-only list", "slots: readonly Slot[] = [];"],
     [/^PTS0001$/, /is another name for/, "a type alias of anything but fields", "type Side = keyof typeof SIDES;"],
     [/^PTS0001$/, /is a union|^A union of|^\S+ \| .*isn't supported/, "a union type", "turn: -1 | 0 | 1 = 0;"],
@@ -200,6 +200,7 @@ export const DESIGN = [
     [/^PTS0003$/, /which belongs to the page|belongs to the page\.|page code|^A constructor can't/, "the match's and this machine's in one place"],
     [/^PTS0007$/, /./, "the match's and this machine's in one place"],
     [/^PTS0002$/, /is @local/, "the match's and this machine's in one place"],
+    [/^PTS000[1234]$/, /it's this machine's\. (?!Make \w+ extend Simulated)/, "the match's and this machine's in one place"],
     [/^PTS0002$/, /^Use .*spawn/, "`new` for an object of the match"],
     [/^PTS0001$/, /^(?:THREE|CANNON|Phaser)\.[\w.]+ isn't|^(?:Object3D|Group\b.*|Stats|CSM|\w+Renderer) isn't|can only extend a class/, "an object of the engine kept in the match"],
 ];
@@ -217,6 +218,7 @@ export const KNOCK_ON = [
     [/^PTS0010$/, /./, "the base class the marks took away"],
     [/^PTS0002$/, /has no simulated (?:field|method)/, "a field refused before it, or of the base class the marks took away"],
     [/^PTS0002$/, /a Quat\b|a number (?:has no|isn't)|is a number, which has no/, "the base class the marks took away"],
+    [/^PTS000[1234]$/, /it's this machine's\. Make \w+ extend Simulated/, "a class that wasn't marked"],
     [/^PTS0001$/, /^(?!Vector\d|Quaternion|Euler|Matrix\d)\w+ isn't supported|^Expected an? /, "a class that wasn't marked"],
 ];
 

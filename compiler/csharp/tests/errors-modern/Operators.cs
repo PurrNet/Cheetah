@@ -12,8 +12,6 @@ public static class Operators
     [Simulate]
     static void Shift(ref Values v)
     {
-        v.timer %= 3; // expect: PCS0200
-        v.timer = v.timer % 2f; // expect: PCS0200
         v.bits = v.bits >>> 1; // expect: PCS0200
         v.bits >>>= 2; // expect: PCS0200
         v.bits = v.letter++; // expect: PCS0133

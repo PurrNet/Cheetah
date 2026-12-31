@@ -64,17 +64,6 @@ namespace PurrNet.Cheetah.CSharp
             return RefuseAt(b, "PCS0155", $"`{Short(b)}` asks whether both are the same {kind} object, and simulated code has no {kind} objects to compare. Compare what is in them, in a loop, or keep an `int` that says which {kind} is meant.");
         }
 
-        static bool IsFloatVector(ITypeSymbol type) =>
-            type != null && (IsGodot(type) && type.Name is "Vector2" or "Vector3" or "Vector4" || type is INamedTypeSymbol math && IsMathematics(math) && type.Name is "float2" or "float3" or "float4" or "double2" or "double3" or "double4");
-
-        // `V % 2f` of a vector of floats: what to write for one of its parts
-        string VectorRemainder(ExpressionSyntax of, ExpressionSyntax by)
-        {
-            string x = IsGodot(model.GetTypeInfo(of).Type) ? ".X" : ".x";
-            string By() => IsFloatVector(model.GetTypeInfo(by).Type) ? (Strip(by) is IdentifierNameSyntax or MemberAccessExpressionSyntax ? Short(Strip(by)) + x : "2f") : Short(Strip(by));
-            return "Floating-point `%` isn't supported in simulated code. Wrap each part on its own, like `" + (IsGodotHost ? "Mathf.PosMod(" : "Mathf.Repeat(") + (Strip(of) is IdentifierNameSyntax or MemberAccessExpressionSyntax ? Short(Strip(of)) : "v") + x + ", " + By() + ")`.";
-        }
-
         // `a.Equals(b)` of a game's struct whose `Equals` takes an `object`, its own override or the one every struct
         // has: simulated code has no `object`, so the struct needs one that takes it by its type. A number, an enum or
         // an object is compared with `==`.
