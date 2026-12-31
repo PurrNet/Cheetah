@@ -334,7 +334,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static readonly HashSet<string> GodotSimulatedMembers = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Position", "GlobalPosition", "Quaternion", "Rotation", "Basis", "Scale", "GlobalRotation", "GlobalBasis",
+            "Position", "GlobalPosition", "Quaternion", "Rotation", "RotationDegrees", "Basis", "Scale", "GlobalRotation", "GlobalRotationDegrees", "GlobalBasis",
             "Reparent", "GetParent", "GetChildCount", "GetChild",
             "LinearVelocity", "AngularVelocity", "Velocity", "CollisionLayer", "CollisionMask",
             "QueueFree", "ApplyCentralImpulse", "ApplyImpulse", "ApplyCentralForce", "ApplyForce",

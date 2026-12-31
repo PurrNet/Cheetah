@@ -213,6 +213,8 @@ public partial class Forge : SimulatedIdentity
 
 A field-change handler accepts `()`, `(newValue)`, or `(oldValue, newValue)` matching the watched field's type (numbers, booleans, enums, vectors, rotations, colors, entities, or plain structs).
 
+The field can also be an object of your own class, such as a [state](state-machines.md#showing-the-state).
+
 The analyzer checks the field's name and the handler's signature as you type.
 
 ### Watching a static field

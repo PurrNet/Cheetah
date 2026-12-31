@@ -40,3 +40,60 @@ export class It extends Simulated {
     out: string[] = []; kept: ItBase = new ItMore();
     @on(Events.Spawned) run() { this.out.push(`${this.kept.tick()} ${this.kept.tick_any()} ${this.kept.tick_base()}`); }
 }
+
+### OneNameInsideAnother
+class ItSlot { n: i32 = 1; constructor(n: i32) { this.n = n; } }
+interface ItCell { by: i32; at: i32; }
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2]; k: i32[] = [3, 4]; slots: ItSlot[] = [new ItSlot(5), new ItSlot(6)]; map: Map<string, i32> = new Map(); n: i32 = 0;
+    hit(by: i32): i32 { switch (by) { case 1: { const by: i32 = 5; return by; } case 2: { let by: i32 = 7; by += 1; this.n = by; break; } default: return by; } return by; }
+    twice(by: i32): i32 { let s: i32 = 0; { const by: i32 = 10; { const by: i32 = 100; s += by; } s += by; } s += by; return s; }
+    set(by: i32): i32 { by += 1; { let by: i32 = 50; by += 1; this.n = by; } by += 1; return by; }
+    after(by: i32): i32 { if (by > 1) { const by2: i32 = 3; const by: i32 = 4; return by * 10 + by2; } const by2: i32 = 9; { const by: i32 = 8; return by * 10 + by2; } }
+    apart({ by, at }: ItCell): i32 { for (const by of this.l) at += by; return at * 100 + by; }
+    reserved(base: i32): i32 { const list: i32 = base + 1; { const base: i32 = 20; const list: i32 = base + 1; this.n = list; } return base * 100 + list; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.hit(1)} ${this.hit(2)} ${this.n} ${this.hit(3)} ${this.twice(1)} ${this.set(1)} ${this.n} ${this.after(2)} ${this.after(1)} ${this.apart({ by: 2, at: 3 })} ${this.reserved(4)} ${this.n}`);
+        const v: i32 = 9, i: i32 = 8, n: i32 = 7;
+        for (const v of this.l) for (const i of this.k) this.out.push(`${v} ${i}`);
+        for (let i: i32 = 0; i < 2; i++) { const n: i32 = i * 2; for (let i: i32 = 0; i < 2; i++) this.out.push(`${i} ${n}`); }
+        this.l.forEach((v, i) => { this.k.forEach((v, i) => { this.out.push(`${v} ${i}`); }); this.out.push(`${v} ${i}`); });
+        this.out.push(`${this.l.map(v => v + n).length} ${this.l.filter(v => v > 1).length} ${this.l.reduce((n, v) => n + v, 0)} ${this.l.some(i => this.k.some(v => v === i + 2))}`);
+        this.map.set("a", 1); this.map.set("b", 2);
+        for (const [v, i] of this.map) this.out.push(`${v} ${i}`);
+        for (const v of this.map.keys()) this.out.push(v);
+        for (const v of this.map.values()) this.out.push(`${v}`);
+        this.out.push(`${v} ${i} ${n}`);
+        const slot = this.slots[0]!; slot.n += 1;
+        { const slot = this.slots[1]!; slot.n += 10; for (const slot of this.slots) slot.n += 100; this.out.push(`${slot.n}`); }
+        for (let slot: i32 = 0; slot < 1; slot++) this.out.push(`${slot}`);
+        this.out.push(`${slot.n} ${this.slots[1]!.n}`);
+        if (slot) { const slot = new ItSlot(1); slot.n = 2; this.slots.push(slot); }
+        this.out.push(`${slot.n} ${this.slots.length} ${this.slots[2]!.n}`);
+    }
+}
+
+### OneNameInsideAnotherTakenOut
+class ItSlot { n: i32 = 1; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [new ItSlot(5), new ItSlot(6), new ItSlot(7)];
+    @on(Events.Spawned) run() {
+        const slot = this.slots[0]!;
+        slot.n += 1;
+        if (this.slots.length > 2) { const n: i32 = 1; { const n: i32 = 2; this.slots.splice(0, 1); slot.n += 4; this.out.push(`${slot.n} ${this.slots[0]!.n}`); } this.out.push(`${n}`); }
+        this.out.push(`${this.slots.length}`);
+    }
+}
+
+### OneNameWhereAnotherIsTakenOut: refused PTS0002
+class ItSlot { n: i32 = 1; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; slots: ItSlot[] = [new ItSlot(5), new ItSlot(6), new ItSlot(7)];
+    @on(Events.Spawned) run() {
+        const slot = this.slots[0]!;
+        slot.n += 1;
+        { const slot: i32 = 3; this.slots.splice(0, 1); this.out.push(`${slot}`); }
+        slot.n += 1;
+        this.out.push(`${slot.n} ${this.slots.length}`);
+    }
+}

@@ -454,3 +454,87 @@ export class It extends Simulated {
         this.out.push(`${this.bag[0]!.count}`);
     }
 }
+
+### PartOfAParameterRead
+class ItSlot { n: i32 = 1; list: i32[] = [4]; }
+interface ItBag { items: i32[]; n: i32; by: Map<string, i32>; slot: ItSlot; slots: ItSlot[]; }
+export class It extends Simulated {
+    out: string[] = []; made: i32 = 0;
+    bag: ItBag = { items: [1, 2], n: 3, by: new Map(), slot: new ItSlot(), slots: [new ItSlot(), new ItSlot()] };
+    make(): ItBag { this.made += 1; return { items: [this.made, 7], n: this.made, by: new Map(), slot: new ItSlot(), slots: [new ItSlot()] }; }
+    size({ items, n }: ItBag): i32 { let s = n; for (const v of items) s += v; return s; }
+    count(bag: ItBag): i32 { const items = bag.items; return items.length; }
+    asked(bag: ItBag): i32 { const { by, slot: { list } } = bag; return (by.get("a") ?? 0) + list[0]!; }
+    twice(bag: ItBag): i32 { const slots = bag.slots; const slot = slots[0]!; const list = slot.list; return list.length + slot.n + slots.length; }
+    later(bag: ItBag): i32 { const items = bag.items, n = items.length; this.bag.items.push(3); return n; }
+    beside(bag: ItBag): i32 { const slot = bag.slot; this.bag.items.push(5); return slot.n; }
+    replaced(bag: ItBag): i32 { const slot = bag.slot; this.bag.slot = new ItSlot(); this.bag.slot.n = 9; return slot.n; }
+    both(bag: ItBag): i32 { const items = bag.items; let s: i32 = 0; for (const v of items) { const items: i32 = v * 2; s += items; } return s; }
+    @on(Events.Spawned) run() {
+        this.bag.by.set("a", 5);
+        this.out.push(`${this.size(this.bag)} ${this.size({ ...this.make() })} ${this.size(this.make())} ${this.made}`);
+        this.out.push(`${this.count(this.bag)} ${this.asked(this.bag)} ${this.twice(this.bag)} ${this.both(this.bag)}`);
+        this.out.push(`${this.later(this.bag)} ${this.bag.items.length}`);
+        this.out.push(`${this.beside(this.bag)} ${this.bag.items.length}`);
+        this.out.push(`${this.bag.slots.length} ${this.bag.slot.n}`);
+    }
+}
+
+### PartOfAParameterChangedAfter: refused PTS0002
+class ItSlot { n: i32 = 1; }
+class ItBag { slot = new ItSlot(); }
+export class It extends Simulated {
+    out: string[] = [];
+    bag = new ItBag();
+    read(bag: ItBag): i32 { const slot = bag.slot; this.bag.slot.n = 5; return slot.n; }
+    @on(Events.Spawned) run() { this.out.push(`${this.read(this.bag)}`); }
+}
+
+### ListOfAParameterChangedAfter: refused PTS0002
+interface ItBag { items: i32[]; }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItBag = { items: [1] };
+    read({ items }: ItBag): i32 { this.bag.items.push(3); return items.length; }
+    @on(Events.Spawned) run() { this.out.push(`${this.read(this.bag)}`); }
+}
+
+### PartOfAPartChangedAfter: refused PTS0002
+class ItSlot { list: i32[] = []; }
+class ItBag { slots: ItSlot[] = [new ItSlot()]; }
+export class It extends Simulated {
+    out: string[] = [];
+    bag = new ItBag();
+    read(bag: ItBag): i32 { const slot = bag.slots[0]!; const list = slot.list; this.bag.slots[0]!.list.push(1); return list.length; }
+    @on(Events.Spawned) run() { this.out.push(`${this.read(this.bag)}`); }
+}
+
+### ListOfAParameterPushedTo: refused PTS0002
+interface ItBag { items: i32[]; n: i32; }
+export class It extends Simulated {
+    out: string[] = [];
+    bag: ItBag = { items: [1], n: 2 };
+    put({ items, n }: ItBag) { items.push(n); }
+    @on(Events.Spawned) run() { this.put(this.bag); this.out.push(`${this.bag.items.length}`); }
+}
+
+### PartOfAParameterByAnIndex
+class ItSlot { n: i32; list: i32[]; constructor(n: i32, list: i32[]) { this.n = n; this.list = list; } }
+class ItBag { slots: ItSlot[] = [new ItSlot(1, [0]), new ItSlot(2, [0, 1]), new ItSlot(3, [0, 1, 2])]; by: Map<string, ItSlot> = new Map(); maybe: i32[] | null = null; }
+export class It extends Simulated {
+    out: string[] = []; at: i32 = 0;
+    bag = new ItBag();
+    next(): i32 { this.at++; return this.at; }
+    stepped(bag: ItBag): i32 { let i: i32 = 0; const list = bag.slots[i]!.list; i++; return list.length * 10 + i; }
+    once(bag: ItBag): i32 { const list = bag.slots[this.next()]!.list; return list.length * 10 + list.length; }
+    keyed(bag: ItBag): i32 { let k = "a"; const list = bag.by.get(k)!.list; k = "b"; return list.length * 10 + bag.by.get(k)!.list.length; }
+    found(bag: ItBag): i32 { let n: i32 = 2; const list = bag.slots.find(s => s.n === n)!.list; n = 3; return list.length; }
+    maybe(bag: ItBag): i32 { const list = bag.maybe; if (!list) return -1; return list.length; }
+    each(bag: ItBag): i32 { let n: i32 = 0; for (const s of bag.slots) { const list = s.list; for (const v of list) n += v; } return n; }
+    @on(Events.Spawned) run() {
+        this.bag.by.set("a", new ItSlot(4, [0, 1, 2, 3])); this.bag.by.set("b", new ItSlot(5, [0, 1, 2, 3, 4]));
+        this.out.push(`${this.stepped(this.bag)} ${this.once(this.bag)} ${this.at} ${this.keyed(this.bag)} ${this.found(this.bag)}`);
+        this.out.push(`${this.maybe(this.bag)} ${this.each(this.bag)}`);
+        this.bag.maybe = [1, 2]; this.out.push(`${this.maybe(this.bag)}`);
+    }
+}

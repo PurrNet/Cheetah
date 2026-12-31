@@ -4515,15 +4515,18 @@ static void ensure_shards(program *prog)
     }
     vec_push(prog->structs, word);
     static const char *const long_lists[] = {"heard", "pins", "asked", "gone", "held", "routes", "matches", "touching",
-                                             "spanned", "members"};
-    for (int i = 0; i < 10; i++) {
+                                             "spanned", "members", "early", "late"};
+    // early and late: what came with an entity since the last tick (purr_shard_take_heard), its key, a shard and that
+    // shard's message: something told every shard that it heard already where it was, or that it missed on its way
+    for (int i = 0; i < 12; i++) {
         f.name = str_from(long_lists[i]);
         f.type = list_of(prog, (type){TY_STRUCT, word});
         vec_push(state->fields, f);
     }
     // shared: the root's fields of singletons with [Native] state, as they last came (purr_shard_apply_shared)
-    static const char *const byte_lists[] = {"outbox", "waits", "shared"};
-    for (int i = 0; i < 3; i++) {
+    // told: what was sent to the match and told every shard, kept until nothing on its way can have missed it
+    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told"};
+    for (int i = 0; i < 4; i++) {
         f.name = str_from(byte_lists[i]);
         f.type = list_of(prog, (type){TY_BYTE, NULL});
         vec_push(state->fields, f);
@@ -13309,8 +13312,6 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
     return e->type = cases_ok ? want : T_ERR;
 }
 
-// `want_list`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
-// and what the sides hold were already (check_untyped_items)
 // A side of `?:` that nothing says the type of: a T? is one as it is, and a failable call's result is unwrapped first.
 static type check_side_any(checker *c, expr *side)
 {
@@ -13321,6 +13322,8 @@ static type check_side_any(checker *c, expr *side)
     return side->type = T_ERR; // Said
 }
 
+// `wanted`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
+// and what the sides hold were already (check_untyped_items)
 static type check_conditional(checker *c, expr *e, const type wanted, const bool checked)
 {
     const type cond = checked ? e->cond->type : check_condition(c, e);

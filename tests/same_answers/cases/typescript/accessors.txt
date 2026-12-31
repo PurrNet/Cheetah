@@ -1,0 +1,303 @@
+Getters, setters and # names: `unit.hp` runs its getter where it's read and `unit.hp = 3` its setter, each part once and in JavaScript's order.
+
+### GetEachRead
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    get next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.next}`); const a = this.next + this.next * 10; this.out.push(`${a} ${this.n}`);
+        if (this.next > 3 && this.next > 4) this.out.push(`${this.n}`);
+        if (this.next > 100 && this.next > 4) this.out.push("no"); this.out.push(`${this.n}`);
+    }
+}
+
+### GetOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1;
+    get twice(): i32 { this.out.push("get"); return this.n * 2; }
+    say(k: i32): i32 { this.out.push(`say${k}`); this.n += k; return k; }
+    @on(Events.Spawned) run() {
+        const a = this.say(1) + this.twice; const b = this.twice + this.say(5); const c = this.n + this.twice;
+        this.out.push(`${a} ${b} ${c}`);
+        const l: i32[] = [this.twice, this.say(1), this.twice]; this.out.push(`${l[0]} ${l[1]} ${l[2]}`);
+    }
+}
+
+### SetOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1;
+    get hp(): i32 { this.out.push(`get ${this.n}`); return this.n; }
+    set hp(v: i32) { this.out.push(`set ${v}`); this.n = v; }
+    add(k: i32): i32 { this.out.push(`add ${this.n}`); this.n += k; return k; }
+    @on(Events.Spawned) run() {
+        this.hp = this.add(4); this.hp += this.add(10); this.hp = this.hp + this.hp; this.hp *= 2 + 1; this.hp -= 2 - 5;
+        this.hp++; ++this.hp; this.hp--; this.out.push(`${this.n} ${this.hp}`);
+    }
+}
+
+### SetKeepsWithin
+export class It extends Simulated {
+    out: string[] = []; private kept: f32 = 5; readonly most: f32 = 10;
+    get health(): f32 { return this.kept; }
+    set health(v: f32) { this.kept = Math.max(0, Math.min(this.most, v)); }
+    @on(Events.Spawned) run() {
+        this.health += 50; this.out.push(`${this.health}`); this.health -= 7; this.out.push(`${this.health}`);
+        this.health = -1; this.out.push(`${this.health} ${this.kept}`); this.health ||= 4; this.out.push(`${this.health}`);
+    }
+}
+
+### SetSometimes
+export class It extends Simulated {
+    out: string[] = []; at: i32 | null = null; n: i32 = 0; sets: i32 = 0; asked: i32 = 0;
+    get mark(): i32 | null { this.asked += 1; return this.at; }
+    set mark(v: i32 | null) { this.sets += 1; this.at = v; }
+    get count(): i32 { this.asked += 1; return this.n; }
+    set count(v: i32) { this.sets += 1; this.n = v; }
+    next(): i32 { this.out.push("next"); return 7; }
+    say() { this.out.push(`${this.at} ${this.n} ${this.sets} ${this.asked}`); }
+    @on(Events.Spawned) run() {
+        this.mark ??= this.next(); this.say(); this.mark ??= this.next(); this.say();
+        this.count &&= this.next(); this.say(); this.count ||= this.next(); this.say(); this.count ||= 9; this.say(); this.count &&= 3; this.say();
+        if (this.n > 100) this.count ||= 5; else this.count = 11;
+        this.say(); this.mark = null; this.say(); this.mark = 0; this.mark ??= 5; this.say();
+    }
+}
+
+### SetOnAnother
+export class ItFoe extends Simulated {
+    n: i32 = 5; sets: i32 = 0; other: ItFoe | null = null;
+    get hp(): i32 { return this.n; }
+    set hp(v: i32) { this.sets += 1; this.n = v; }
+    get next(): ItFoe | null { return this.other; }
+    set next(v: ItFoe | null) { this.other = v; }
+}
+export class It extends Simulated {
+    out: string[] = []; asked: i32 = 0;
+    pick(f: ItFoe): ItFoe { this.asked += 1; return f; }
+    @on(Events.Spawned) run() {
+        const a = new ItFoe(), b = new ItFoe();
+        a.hp = 3; b.hp += 10; a.hp++; this.pick(b).hp += a.hp; this.pick(a).hp = this.pick(b).hp;
+        this.out.push(`${a.hp} ${b.hp} ${a.sets} ${b.sets} ${this.asked}`);
+        a.next = b; if (a.next) a.next.hp = 1; this.out.push(`${b.hp} ${a.next?.hp} ${b.next === null} ${b.next?.hp ?? -1}`);
+        const { hp, next } = a; this.out.push(`${hp} ${next?.hp}`); a.next = null; this.out.push(`${a.next === null}`);
+    }
+}
+
+### SetTakenApart
+type ItP = { left: i32; up: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: i32 = 1; b: i32 = 2; gets: i32 = 0;
+    get x(): i32 { this.gets += 1; this.b += 10; return this.a; }
+    set x(v: i32) { this.out.push(`x${v}`); this.a = v; }
+    get y(): i32 { this.gets += 1; return this.b; }
+    set y(v: i32) { this.out.push(`y${v}`); this.b = v; }
+    @on(Events.Spawned) run() {
+        [this.x, this.y] = [this.y, this.x]; this.out.push(`${this.a} ${this.b} ${this.gets}`);
+        const { x, y } = this; this.out.push(`${x} ${y} ${this.gets}`);
+        const p: ItP = { left: 5, up: 6 }; ({ left: this.x, up: this.y } = p); this.out.push(`${this.a} ${this.b}`);
+    }
+}
+
+### GetAbove
+export abstract class ItUnit extends Simulated {
+    n: i32 = 1;
+    get power(): i32 { return this.n; }
+    abstract get label(): string;
+    get said(): string { return `${this.label}:${this.power}`; }
+    set level(v: i32) { this.n = v; }
+    get level(): i32 { return this.n; }
+}
+export class It extends ItUnit {
+    out: string[] = [];
+    get power(): i32 { return super.power * 10; }
+    get label(): string { return "it"; }
+    get level(): i32 { return super.level + 100; }
+    set level(v: i32) { this.out.push(`level${v}`); super.level = v * 2; super.level += 1; }
+    @on(Events.Spawned) run() { this.out.push(this.said); this.level = 4; this.out.push(`${this.said} ${this.level}`); this.level++; this.out.push(`${this.level} ${this.n}`); }
+}
+
+### GetOfClass
+class ItGun {
+    #left: i32 = 3; private shots: i32 = 0;
+    get left(): i32 { return this.#left; }
+    set left(v: i32) { this.shots += 1; this.#left = Math.max(0, v); }
+    get empty(): boolean { return this.#left === 0; }
+    get used(): i32 { return this.shots; }
+    set any(v: i32) { this.#left = v; }
+}
+export class It extends Simulated {
+    out: string[] = []; gun: ItGun = new ItGun(); guns: ItGun[] = [new ItGun(), new ItGun()]; asked: i32 = 0;
+    at(): i32 { this.asked += 1; return 1; }
+    @on(Events.Spawned) run() {
+        while (!this.gun.empty) this.gun.left--;
+        this.out.push(`${this.gun.left} ${this.gun.used}`); this.gun.left -= 5; this.gun.any = 9; this.out.push(`${this.gun.left} ${this.gun.used}`);
+        this.guns[this.at()]!.left += 4; this.guns[this.at()]!.left = this.guns[0]!.left; this.out.push(`${this.guns[0]!.left} ${this.guns[1]!.left} ${this.guns[1]!.used} ${this.asked}`);
+        for (const g of this.guns) g.left += 1;
+        this.guns.forEach(g => g.left *= 2); this.out.push(`${this.guns[0]!.left}${this.guns[1]!.left} ${this.guns.filter(({ left }) => left > 7).length}`);
+        const { left, empty } = this.gun; this.out.push(`${left} ${empty}`);
+    }
+}
+
+### GetOfKinds
+abstract class ItState {
+    protected t: i32 = 0;
+    abstract get done(): boolean;
+    abstract get rate(): i32;
+    abstract set rate(v: i32);
+    tick(): void { this.t += this.rate; }
+}
+class ItWait extends ItState {
+    private by: i32 = 1;
+    get done(): boolean { return this.t > 2; }
+    get rate(): i32 { return this.by; }
+    set rate(v: i32) { this.by = v; }
+}
+class ItRun extends ItState {
+    private by: i32 = 5;
+    get done(): boolean { return this.t > 100; }
+    get rate(): i32 { return this.by; }
+    set rate(v: i32) { this.by = v * 10; }
+}
+export class It extends Simulated {
+    out: string[] = []; state: ItState = new ItWait();
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 6; i++) { this.state.tick(); if (this.state.done) { this.out.push(`done${i}`); this.state = new ItRun(); this.state.rate = 2; this.state.rate += 1; } }
+        this.out.push(`${this.state.rate} ${this.state.done}`);
+    }
+}
+
+### HashNames
+export class ItUp extends Simulated {
+    #n: i32 = 1; #up(k: i32): i32 { this.#n += k; return this.#n; }
+    n: i32 = 100;
+    above(): i32 { return this.#up(1); }
+    get #both(): i32 { return this.#n + this.n; }
+    set #both(v: i32) { this.#n = v; this.n = v; }
+    both(): i32 { this.#both += 1; return this.#both; }
+}
+export class It extends ItUp {
+    out: string[] = []; #n: i32 = 50; static #made: i32 = 0; _n: i32 = 7;
+    #up(k: i32): i32 { this.#n -= k; return this.#n; }
+    same(o: It): boolean { return o.#n === this.#n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.above()} ${this.#up(2)} ${this.n} ${this.#n} ${this._n}`); It.#made += 1; this.out.push(`${It.#made} ${this.both()} ${this.same(this)}`);
+        const { n } = this; this.#n = n; this.out.push(`${this.#n}`); [this.#n, this.n] = [this.n + 1, this.#n]; this.out.push(`${this.#n} ${this.n}`);
+    }
+}
+
+### GetStatic
+export class It extends Simulated {
+    out: string[] = []; static kept: i32 = 2;
+    static get most(): i32 { return It.kept * 2; }
+    static set most(v: i32) { It.kept = v; }
+    @on(Events.Spawned) run() { this.out.push(`${It.most}`); It.most = 5; It.most += 1; It.most++; this.out.push(`${It.most} ${It.kept}`); }
+}
+
+### GetNarrowed
+export class ItFoe extends Simulated { n: i32 = 5; hurt(k: i32): void { this.n -= k; } }
+export class It extends Simulated {
+    out: string[] = []; foe: ItFoe | null = null; asked: i32 = 0;
+    get target(): ItFoe | null { this.asked += 1; return this.foe; }
+    get place(): Vec3 | null { return this.asked > 1 ? new Vec3(this.asked, 2) : null; }
+    get name(): string | null { return this.asked > 3 ? "x" : null; }
+    @on(Events.Spawned) run() {
+        if (this.target) this.out.push("no"); this.foe = new ItFoe();
+        if (this.target && this.target.n > 2) { this.target.hurt(1); this.out.push(`${this.target.n} ${this.asked}`); }
+        if (this.place !== null) this.out.push(`${this.place.x} ${this.place.y + 1}`);
+        const t = this.target; if (!t) return; this.out.push(`${t.n} ${this.place?.x} ${this.name?.length ?? -1}`);
+        if (this.name) this.out.push(`${this.name.length}`);
+    }
+}
+
+### GetInLoops
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2, 3]; at: i32 = 0; gets: i32 = 0;
+    get list(): i32[] { this.gets += 1; return [...this.l]; }
+    get many(): i32 { this.gets += 1; return this.l.length; }
+    get i(): i32 { return this.at; }
+    set i(v: i32) { this.at = v; }
+    @on(Events.Spawned) run() {
+        for (const x of this.list) this.out.push(`${x}`); this.out.push(`${this.gets}`);
+        for (let k = 0; k < this.many; k++) this.out.push(`${this.l[k]}`); this.out.push(`${this.gets}`);
+        for (let k = 0; k < 3; k++) { this.out.push(`${this.i}`); this.i += k + 1; }
+        for (let k = 0; k < 9; k += this.many) this.i--;
+        while (this.i > -5) this.i -= 4; this.out.push(`${this.i} ${this.gets}`);
+        switch (this.i) { case -5: this.out.push("five"); break; default: this.out.push("other"); }
+        const f = this.i < 0 ? this.i : this.gets; this.out.push(`${f} ${-this.i} ${!this.i} ${this.l[this.many - 1]}`);
+    }
+}
+
+### GetMaybe
+class ItGun { shots: i32 = 0; at: i32 = 1; get next(): i32 | null { return this.shots > 2 ? this.at : null; } }
+export class ItFoe extends Simulated {
+    n: i32 = 5; other: ItFoe | null = null; gets: i32 = 0;
+    get next(): ItFoe | null { return this.other; }
+    get counted(): ItFoe | null { this.gets += 1; return this.other; }
+}
+export class It extends Simulated {
+    out: string[] = []; gun: ItGun = new ItGun(); gets: i32 = 0; maybe: string | null = null;
+    get nick(): string | null { this.gets += 1; return this.gets > 2 ? "nick" : null; }
+    @on(Events.Spawned) run() {
+        const a = new ItFoe(), b = new ItFoe(); b.n = 6; const c = a.next ?? b; this.out.push(`${c.n} ${a.next?.n ?? -1} ${a.next === null}`);
+        a.other = b; const d = a.next ?? a; this.out.push(`${d.n} ${a.next?.n ?? -1} ${1 + (a.next?.n ?? 0)} ${a.next?.next?.n ?? "none"}`);
+        const o = a.counted, e = o ?? b; this.out.push(`${e.n} ${a.gets}`); const f = a.counted; if (f?.n === 6) this.out.push(`${a.gets}`); if (a.counted !== null && b.counted === null) this.out.push(`${a.gets} ${b.gets}`);
+        const g = this.gun.next ?? 9; this.gun.shots = 3; this.out.push(`${g} ${this.gun.next ?? 8} ${this.gun.next === 1}`);
+        const h = this.nick ?? "none"; this.out.push(`${h} ${this.gets}`); this.out.push(`${this.nick ?? "still"} ${this.nick ?? "now"} ${this.gets}`); if (this.nick) this.out.push(`${this.gets}`);
+        const n = this.nick; this.out.push(`${n?.length ?? 0} ${this.gets}`);
+    }
+}
+
+### SetWithDefault
+export class It extends Simulated {
+    out: string[] = []; at: Vec3 = new Vec3(1, 2); label: string = "a";
+    get place(): Vec3 { return this.at; }
+    set place(v: Vec3) { this.out.push(`${v.x} ${v.y}`); this.at = v; }
+    get text(): string { return this.label; }
+    set text(v) { this.label = v + "!"; }
+    set corner({ x, y }: Vec3) { this.at = new Vec3(y, x); }
+    @on(Events.Spawned) run() {
+        this.place = this.place.add(new Vec3(1, 1)); this.place = Vec3.zero; this.text += "b"; this.text = `${this.text}${this.text}`; this.out.push(this.text);
+        this.corner = new Vec3(3, 4); this.out.push(`${this.place.x} ${this.at.y}`);
+    }
+}
+
+### SetGoesOut
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    get hp(): i32 { for (const x of [1, 2, 3]) { if (x > this.n) return x; } return 0; }
+    set hp(v: i32) { if (v < 0) return; this.n = v; }
+    @on(Events.Spawned) run() { this.hp = 1; this.hp = -4; this.out.push(`${this.hp} ${this.n}`); this.hp = 7; this.out.push(`${this.hp}`); }
+}
+
+### GetSharesObject: refused PTS0002
+class ItSlot { n: i32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; slot: ItSlot = new ItSlot();
+    get held(): ItSlot { return this.slot; }
+    @on(Events.Spawned) run() { this.held.n += 1; this.out.push(`${this.slot.n}`); }
+}
+
+### GetHidesSet
+abstract class ItInput {
+    #up: boolean = false; #n: i32 = 0;
+    get up(): boolean { return this.#up; }
+    set up(v: boolean) { this.#up = v; }
+    get n(): i32 { return this.#n; }
+    set n(v: i32) { this.#n = v; }
+    reset(): void { this.#up = true; this.n = 4; }
+}
+class ItKeys extends ItInput { get up(): boolean { return this.n > 3; } }
+class ItPad extends ItInput { held(): void { this.up = !this.up; } }
+export class ItUnit extends Simulated {
+    k: i32 = 1;
+    get power(): i32 { return this.k; }
+    set power(v: i32) { this.k = v; }
+}
+export class ItWall extends ItUnit { get power(): i32 { return super.power + 5; } grow(): void { super.power = 9; } }
+export class It extends Simulated {
+    out: string[] = []; keys: ItKeys = new ItKeys(); pad: ItPad = new ItPad(); any: ItInput = new ItKeys();
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.keys.up} ${this.pad.up} ${this.any.up}`); this.keys.reset(); this.pad.held(); this.any.reset(); this.any.n += 1; this.out.push(`${this.keys.up} ${this.pad.up} ${this.any.up} ${this.any.n}`);
+        const w = new ItWall(), u = new ItUnit(); w.grow(); this.out.push(`${w.power} ${u.power} ${w.k}`);
+    }
+}

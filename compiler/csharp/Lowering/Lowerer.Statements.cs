@@ -360,8 +360,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 Line(depth, head);
                 Line(depth, "{");
+                LetAnglesGo(body, depth + 1, false);
                 if (GodotPhysicsQueryStatement(new[] { body }, 0, depth + 1) == 0)
                     Statement(body, depth + 1);
+                LetAnglesGo(body, depth + 1, true);
                 Line(depth, "}");
                 return;
             }

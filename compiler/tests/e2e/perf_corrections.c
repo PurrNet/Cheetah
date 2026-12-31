@@ -48,7 +48,7 @@ static void measure(const uint32_t count, const int32_t life, const int32_t ever
         const float push = (float)((i + warmup) % 7 - 3) * 0.01f;
         tick(&before_previous, &before, push + 0.02f); // What was guessed and drawn
         tick(&after_previous, &after, push);           // What it was
-        const purr_view_correction c = {&before, &before_previous, &after, &after_previous, 0, 0.25f, false, false};
+        const purr_view_correction c = {&before, &before_previous, &after, &after_previous, 0, 0.25f, false, false, NULL, 0};
         const uint64_t t0 = purr_time_now_ns();
         purr_local_correct(&local, &c);
         const uint64_t t1 = purr_time_now_ns();

@@ -158,32 +158,18 @@ public:
 };
 ```
 
-:::godot-csharp
+:::unity godot-csharp
 ## Reading a collection from a HUD
 
-A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries and sets as they are now.
-These don't reach it yet: it only gets what the field started with, and the build warns (`PCS0601`).
+A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries, sets, queues, stacks and
+grids (`T[,]`, `T[,,]`) as they are now, with what is in them: numbers, text, simulated objects, your structs, and
+[objects of your own classes](state-machines.md#showing-the-state).
 
-| Field | What to write instead |
-|---|---|
-| `Queue<T>`, `Stack<T>` | a `List<T>` |
-| `T[,]`, `T[,,]` | a flat `T[]` |
-| a class of your own, or a collection of one | a `struct`, or simulated fields for what the HUD shows |
-
-In simulated code they all work.
-:::
-
-:::unity
-## Reading a collection from a HUD
-
-The scoreboard's `recent` list shows the latest match values in plain C#. An array field works inside
-the simulation, but plain C# sees only its starting value. This applies to every script reading the
-field, even when warning `PCS0601` points to just one of them.
-
-For example, if a HUD needs the current sequence of simulated lighthouses, declare
-`public List<Lighthouse> lights;` on the simulated script and assign the scene objects in the Inspector.
-Read `line.lights.Count` and `line.lights[i]` in the HUD. If the HUD only needs a count, keep the array
-and update an `int` field in simulation instead.
+- **Read the field each time you show it.** One you keep in a variable may be an older one, as the field can get
+  another when the match changes it.
+- **Changing one in plain C# is refused** (`PCS0506`): send a [command](commands.md).
+- **Which method a field holds isn't shown**, as an `Action` in a struct or a class of yours: the build warns
+  (`PCS0601`). Keep an enum beside it, and read that.
 :::
 
 ## What you can call
@@ -651,22 +637,6 @@ match's is, so `Sort` and `StableSort` are the same there.
 :::
 
 Every message names the line and says what to write.
-
-:::unity
-## Reading collections from plain C# (HUD / views)
-
-A simulated array such as `int[] switches` works inside the simulation. Plain C# sees only its starting value
-(`PCS0601`), including in a PlayMode test. Use `public List<int> switches = new List<int>();` for live reads,
-or expose just the count or value the HUD needs in a simulated field.
-
-Plain C# (`MonoBehaviour` HUDs, `[View]` methods) can read simulated lists of numbers, booleans, enums, vectors,
-`Entity`, simulated class references, `PurrRigidbody`, `PurrRigidbody2D` and `PurrWheelCollider` references,
-`ScriptableObject` assets, and structs of them. A HUD can also read a
-`List<string>` event log, `Dictionary<int, int>` resource counts or `HashSet<int>` of discovered IDs directly.
-The same collection object is filled from the frame, so a HUD that keeps a reference sees changes and clears.
-To change the match from the HUD, send a [command](commands.md). Editing a displayed collection only changes
-this machine's copy.
-:::
 
 :::web
 ## Reading them from the page

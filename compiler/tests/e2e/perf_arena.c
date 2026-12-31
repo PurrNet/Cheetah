@@ -419,7 +419,7 @@ static uint64_t frame_pass(void)
         }
         t = purr_time_now_ns();
         if (f > -60) {
-            const purr_view_correction c = {&before, &before_previous, &history[again - 1], &history[again - 2], 0, 0.5f, false, false};
+            const purr_view_correction c = {&before, &before_previous, &history[again - 1], &history[again - 2], 0, 0.5f, false, false, NULL, 0};
             purr_local_correct(&local, &c);
             purr_local_age_views(&local, 1.0f / 60.0f, 0.075f);
         }

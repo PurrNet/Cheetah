@@ -245,10 +245,10 @@ namespace WeaverTests
             internal override T Read(IntPtr bytes, uint size) => size == 0 ? default : System.Runtime.CompilerServices.Unsafe.ReadUnaligned<T>((void*)bytes);
         }
 
-        internal override int ChangedEventOf(string eventName, out uint size, out int[] at)
+        internal override int ChangedEventOf(string eventName, out uint size, out int[] at, out int[] shapes)
         {
             size = 0;
-            at = null;
+            at = shapes = null;
             var index = Index(eventName);
             if (index < 0 || Types[index].What != "event" || Types[index].Fields.Count < 2) return -1;
             var type = Types[index];
@@ -264,6 +264,15 @@ namespace WeaverTests
 
         internal override T ReadValue<T>(IntPtr bytes, int offset) =>
             bytes == IntPtr.Zero ? default : System.Runtime.CompilerServices.Unsafe.ReadUnaligned<T>((byte*)bytes + offset);
+
+        // A field read whole: where the test says it was bound (-1: it can't be read), and what it says is there, handed
+        // what the field has and what the last read stored
+        public Func<Type, int, int> Binds;
+        public Func<int, object, object, object> Reads;
+
+        internal override int BindCollection(Type type, int shape, int offset) => Binds == null ? -1 : Binds(type, offset);
+
+        internal override T ReadKept<T>(IntPtr row, int slot, T had, T kept) => Reads == null ? had : (T)Reads(slot, had, kept);
 
         internal override int LocalOf(int type, out int size)
         {

@@ -12,6 +12,7 @@ var types: Array = []:
 		types = value
 		_index_types()
 var shapes: Array = []    # what each kind of value is and holds, as the compiler says it (purr_embed_shape): a field's `shape` is its place here
+var enums: Array = []     # [{name, members, values}]
 var prefabs: Array = []
 var commands: Array = []
 var workers: Array = []   # [{name, inputs, result}]: the types of what a worker takes and returns (-1: none)
@@ -64,6 +65,7 @@ static func parse(text: String) -> PurrSchema:
 	s.hash = json.get("hash", "")
 	s.shapes = json.get("shapes", [])
 	s.types = json.get("types", [])
+	s.enums = json.get("enums", [])
 	s.prefabs = json.get("prefabs", [])
 	s.commands = json.get("commands", [])
 	s.workers = json.get("workers", [])
@@ -87,6 +89,26 @@ func _index_types() -> void:
 
 func type_at(place: int) -> Dictionary:
 	return types[place] if place >= 0 and place < types.size() else {}
+
+
+## The classes the match keeps as one struct, a C# game's states: each family's as {tag, classes}, the field that says
+## which class a value is of, 0 for none, and the classes' names by that number, from 1 on
+func families() -> Array:
+	var out := []
+	for t: Dictionary in types:
+		for f: Dictionary in t.get("fields", []):
+			var place := int(f.get("kinds", -1))
+			if place < 0 or place >= enums.size():
+				continue
+			var classes := PackedStringArray()
+			for i in enums[place].members.size():
+				var number := int(enums[place]["values"][i])
+				if number > classes.size():
+					classes.resize(number)
+				if number > 0:
+					classes[number - 1] = enums[place].members[i]
+			out.append({tag = f.name, classes = classes})
+	return out
 
 
 ## The place of the type named `name`, -1 for none

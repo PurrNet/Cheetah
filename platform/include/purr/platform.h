@@ -343,6 +343,8 @@ typedef struct purr_consensus_room {
     uint32_t tick_rate; // The game's: how many ticks the relay closes a second
     bool early; // Its players hear each other's inputs before their ticks close (purr_game_hears_early)
     int32_t late_join;  // How this machine joins a match under way (purr_session_late_join), 0 for PURR_LATE_JOIN_DEFAULT
+    uint32_t timeout;   // The seconds after which a player the relay hears nothing of leaves the match of a room opened here,
+                        // until it hears of them again (purr_client_desc.timeout). 0 for PURR_TIMEOUT_DEFAULT
     const char *region; // Where to open it, as PurrLay names it: "" or NULL for the one that answers first
     bool registers; // The program registers a build the project doesn't know (purr_platform_consensus_registered)
     // What the match of a room opened here opens with, a purr_start's opening (purr_session_join_consensus): sent right

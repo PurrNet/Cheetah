@@ -1,0 +1,71 @@
+using Godot;
+using PurrNet.Cheetah;
+
+namespace Rigs;
+
+// turner.gd in C#: turns itself in another way each tick, its arm by a function, and a bolt it makes, and says their angles
+public partial class RigTurner : SimulatedIdentity
+{
+    [Export] public Node3D Arm;
+    [Export] public PackedScene Bolt;
+    [Export] public int First;
+    public int Ticks;
+    public Vector3 Angles;
+    public Vector3 ArmAngles;
+    public Vector3 BoltAngles;
+    public RigBolt Made;
+
+    [Simulate]
+    void Step()
+    {
+        var v = new Vector3(Mathf.Sin(Ticks * 1.7f + First) * 3f, Mathf.Cos(Ticks * 2.3f) * 7f, Mathf.Sin(Ticks * 0.9f) * 4f);
+        switch ((Ticks * 5 + Ticks / 17 + First) % 17)
+        {
+            case 0: Rotation = v; break;
+            case 1: Rotation += v; break;
+            case 2: Rotation += new Vector3(v.X, 0, 0); break;
+            case 3: Rotation -= new Vector3(0, v.Y, 0); break;
+            case 4: RotationDegrees += new Vector3(0, 0, v.Z * 50f); break;
+            case 5: RotationDegrees = v * 50f; break;
+            case 6: Rotation = new Vector3(v.X, Rotation.Y, Rotation.Z); break;
+            case 7: Quaternion = Quaternion.FromEuler(v); break;
+            case 8: Quaternion = Quaternion; break;
+            case 9: GlobalRotation = v; break;
+            case 10: GlobalRotationDegrees = v * 50f; break;
+            case 11: Position += v; break;
+            case 12: GlobalPosition += v; break;
+            case 13:
+                var turned = Rotation;
+                turned.Y += v.Y;
+                Rotation = turned;
+                break;
+            case 14: Rotation *= 0.5f; break;
+            case 15: RotationDegrees /= 2f; break;
+            case 16: RotationDegrees -= v; break;
+        }
+        if (Arm != null)
+        {
+            Turn(Arm, v);
+            ArmAngles = Arm.Rotation;
+        }
+        if (Ticks == 20)
+        {
+            var made = Bolt.Instantiate<RigBolt>();
+            made.Rotation = new Vector3(2, 7, 0);
+            AddChild(made);
+            Made = made;
+        }
+        else if (Made != null)
+        {
+            Made.Rotation += new Vector3(0, 0.1f, 0);
+            BoltAngles = Made.Rotation;
+        }
+        Ticks++;
+        Angles = Rotation;
+    }
+
+    static void Turn(Node3D what, Vector3 by)
+    {
+        if (what != null) what.RotationDegrees += by;
+    }
+}

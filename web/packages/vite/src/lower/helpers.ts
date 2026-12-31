@@ -4,6 +4,7 @@
 // Nothing is said of one that does neither or only one of them, called or not.
 
 import ts from "@typescript/typescript6";
+import { does, doesSo, doIt, wasWritten } from "./accessors.js";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
@@ -51,7 +52,7 @@ interface PlainCall {
 
 /** What puts a change off to the end of the tick, or is the match's alone, on `this` or another entity. */
 const ENTITY_CALLS = new Set(["send", "destroy", "spawn", "snap", "setParent", "giveOwnership", "removeOwnership", "findAll"]);
-const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
+export const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
 /** What JavaScript has that the match computes with. */
 const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "Record", "Partial"]);
 /** JavaScript's own that only works something out. */
@@ -143,7 +144,7 @@ export class Helpers {
         if (page) return page;
         for (const n of named) {
             const of = n.to.kind === "helper" ? this.pageOf(n.to) : undefined;
-            if (of) return { ...this.page.get(of)!, node: n.node, said: `calls ${of.name}, which ${this.uses(of)}` };
+            if (of) return { ...this.page.get(of)!, node: n.node, said: `${doesSo(of)}, which ${this.uses(of)}` };
         }
         return null;
     }
@@ -151,10 +152,12 @@ export class Helpers {
     /** Why simulated code can't call `m`, one of the page's, and what to write at `call`. */
     refusal(m: SimMethod, call: ts.CallExpression | null, asked: boolean): string {
         const use = this.page.get(m)!;
-        const why = `Simulated code can't call ${m.name}: it ${this.uses(m)}`;
+        const why = `Simulated code can't ${does(m)}: it ${this.uses(m)}`;
         if (use.plain) return `${why}. Write what it needs as a method or a static method of a Simulated class.`;
         if (!call) return `${why}, which belongs to the page. Call it in View(() => ...) from a method the match runs.`;
         if (asked) return `${why}, which belongs to the page. Read it on the page and send it in the player's Input or a @command.`;
+        const was = wasWritten(m.node);
+        if (was && was.as !== "#") return `${why}, which belongs to the page. ${doIt(m)} in View(() => ...).`;
         const text = call.getText();
         const written = text.length <= 60 && !text.includes("\n") ? text : `${call.expression.getText()}(...)`;
         return `${why}, which belongs to the page. Write View(() => ${written})` + (m.returns.k === "void" && !m.isAsync && !m.signature
@@ -169,8 +172,8 @@ export class Helpers {
                 if (n.to.begins) continue; // (new Enemy() says so itself as the page runs it)
                 if (n.to.kind !== "helper" || !this.family(n.to).some(m => this.side(m) === "match")) continue;
                 const m = this.family(n.to).find(m => this.side(m) === "match")!;
-                problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? "use" : "call"} ${n.to.name}: it ${this.changes(m)}, which only the match can. ` +
-                    "Call it in a @simulate, @on or @command method."));
+                problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? `use ${n.to.name}` : does(n.to)}: it ${this.changes(m)}, which only the match can. ` +
+                    `${n.value ? "Call it" : doIt(n.to)} in a @simulate, @on or @command method.`));
             }
         };
         for (const [node] of this.classes.localCommands) say(this.read(node).named, `${(node as ts.MethodDeclaration).name.getText()}, which runs on the page,`);
@@ -239,7 +242,7 @@ export class Helpers {
                     for (const n of this.reached(this.body(m))) {
                         const through = this.family(n.to).find(x => of.has(x) && wants(x));
                         if (!through) continue;
-                        of.set(m, { ...of.get(through)!, said: `calls ${through.name}, which ${of.get(through)!.said.replace(/^calls .*?, which /, "")}` });
+                        of.set(m, { ...of.get(through)!, said: `${doesSo(through)}, which ${of.get(through)!.said.replace(/^(calls|reads|sets) .*?, which /, "")}` });
                         grew = true;
                         break;
                     }
@@ -641,18 +644,18 @@ export class Helpers {
      * Where `name`, a copy the match has of what `kept` holds, is read in `root` once that may have changed: TypeScript's
      * is the one that changed. `least`: 2 where it's an element of it, 1 where it's the whole.
      */
-    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number): { readonly use: ts.Node; readonly by: ts.Node } | null {
+    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number, path: readonly string[] = []): { readonly use: ts.Node; readonly by: ts.Node } | null {
         const uses: ts.Node[] = [];
         const visit = (n: ts.Node): void => {
             // (How many a list of them has is the same in the copy)
             if (ts.isIdentifier(n) && n.parent !== name.valueDeclaration && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)
-                && !(least === 2 && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
+                && !(least === 2 && !path.length && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
             ts.forEachChild(n, visit);
         };
         visit(root);
         if (!uses.length) return null;
         const made = name.valueDeclaration!;
-        for (const by of this.changesIn(root, kept, least)) {
+        for (const by of this.changesIn(root, kept, least, path)) {
             if (ts.isVariableDeclaration(made) && by.pos < made.end && by.end >= made.pos) continue;
             // One before it's made has no part in it
             if (made.pos > by.end) continue;
@@ -709,8 +712,10 @@ export class Helpers {
         let found: { readonly use: ts.Node; readonly by: ts.Node } | null = null;
         const visit = (n: ts.Node): void => {
             if (found) return;
-            const taken = this.takenFrom(n, symbol);
+            const taken = this.takenFrom(n, symbol), part = !taken && this.partFrom(n, symbol);
             if (taken) found = this.staleAfter(taken.name, taken.root, kept, 2);
+            // const slot = bag.slot;  (a change of what is in it: another slot in the bag is another's)
+            else if (part) found = this.staleAfter(part.name, part.root, kept, least + part.path.length, least === 2 ? ["[]", ...part.path] : part.path);
             if (found) return;
             if (ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === symbol) {
                 const on = this.goes(n);
@@ -735,9 +740,32 @@ export class Helpers {
         const type = this.checker.getTypeAtLocation(n.name), of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
         const name = this.classes.structOfType(of) && this.checker.getSymbolAtLocation(n.name);
         if (!name) return null;
-        let root: ts.Node = loop ? loop.statement : n;
-        while (!loop && !ts.isBlock(root) && !ts.isCaseBlock(root) && !ts.isFunctionLike(root)) root = root.parent;
-        return { name, root };
+        return { name, root: loop ? loop.statement : linesAround(n) };
+    }
+
+    /** ...of what is in the object `from`, or in one of its lists: `const slot = bag.slot;`, `const first = bag.slots[0]!;`, and its place there (changedAt). */
+    private partFrom(n: ts.Node, from: ts.Symbol): { readonly name: ts.Symbol; readonly root: ts.Node; readonly path: readonly string[] } | null {
+        if (!ts.isVariableDeclaration(n) || !ts.isIdentifier(n.name) || !n.initializer || !this.classes.isKept(this.checker.getTypeAtLocation(n.name))) return null;
+        const path: string[] = [];
+        for (let e = n.initializer; ;) {
+            if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
+            else if (ts.isPropertyAccessExpression(e) && !this.classes.isReference(e.expression)) {
+                path.unshift(e.name.text);
+                e = e.expression;
+            } else if (ts.isElementAccessExpression(e)) {
+                path.unshift("[]");
+                e = e.expression;
+            } else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["find", "get", "at"].includes(e.expression.name.text)) {
+                path.unshift("[]");
+                e = e.expression.expression;
+            } else if (ts.isIdentifier(e)) {
+                const at = this.checker.getSymbolAtLocation(e), name = this.checker.getSymbolAtLocation(n.name);
+                if (at === from) return path.length && name ? { name, root: linesAround(n), path } : null;
+                const made = at?.valueDeclaration;
+                if (!made || made === n || !ts.isVariableDeclaration(made) || !made.initializer || !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return null;
+                e = made.initializer; // (const slot = bag.slot; const items = slot.items;)
+            } else return null;
+        }
     }
 
     private readonly refound = new Map<ts.Node, boolean>();
@@ -1348,6 +1376,12 @@ export function isConstant(classes: Classes, node: ts.Expression): boolean {
         }
     }
     return false;
+}
+
+/** The lines that a variable made at `n` can be named in. */
+function linesAround(n: ts.Node): ts.Node {
+    while (!ts.isBlock(n) && !ts.isCaseBlock(n) && !ts.isFunctionLike(n)) n = n.parent;
+    return n;
 }
 
 function bare(node: ts.Expression): ts.Expression {

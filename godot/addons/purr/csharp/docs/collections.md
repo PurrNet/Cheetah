@@ -39,16 +39,15 @@ public partial class Scoreboard : SimulatedIdentity
 
 ## Reading a collection from a HUD
 
-A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries and sets as they are now.
-These don't reach it yet: it only gets what the field started with, and the build warns (`PCS0601`).
+A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries, sets, queues, stacks and
+grids (`T[,]`, `T[,,]`) as they are now, with what is in them: numbers, text, simulated objects, your structs, and
+[objects of your own classes](state-machines.md#showing-the-state).
 
-| Field | What to write instead |
-|---|---|
-| `Queue<T>`, `Stack<T>` | a `List<T>` |
-| `T[,]`, `T[,,]` | a flat `T[]` |
-| a class of your own, or a collection of one | a `struct`, or simulated fields for what the HUD shows |
-
-In simulated code they all work.
+- **Read the field each time you show it.** One you keep in a variable may be an older one, as the field can get
+  another when the match changes it.
+- **Changing one in plain C# is refused** (`PCS0506`): send a [command](commands.md).
+- **Which method a field holds isn't shown**, as an `Action` in a struct or a class of yours: the build warns
+  (`PCS0601`). Keep an enum beside it, and read that.
 
 ## What you can call
 
