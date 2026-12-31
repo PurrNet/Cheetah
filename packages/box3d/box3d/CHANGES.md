@@ -81,6 +81,8 @@ radians a second, and hold it to that once a step.
   (`B3_MAX_FAST_ROTATION`). Upstream warns that a quarter or more breaks continuous collision. A rod thrown at a thin wall got
   through 3 times in 5,000 at an eighth of a turn, 11 at a quarter, 31 at a third and 100 at a half. Out of a closed room of thin
   walls got 3 bodies in 20,000 at an eighth, 2 at a quarter and 12 at a third.
+- **A body's own cap is worked out only for one past upstream's**, which none is under. `b3IntegratePositionsTask` runs in every
+  substep and reads only the bodies' small states: a look at each one's limit there brings all their `b3BodySim`s in.
 
 What it must keep: with nothing said the bits are upstream's own cap's, and a body that never spins faster than its limit has the
 same bits as with none. `purr_box3d_spin_limits` tests both.
