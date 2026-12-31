@@ -309,7 +309,7 @@ static bool place(root_info *roots, const int count, const int i, decl_list *ord
 // How many blobs a root's value is (build_codegen.inc's gen_build_main writes them)
 static int blobs_of(const decl *d)
 {
-    if (d->kind == DECL_CONST) return 1;
+    if (d->kind == DECL_CONST) return 2; // Its value, and the texts in it
     switch (d->asset_kind) {
     case ASSET_GRID: return 2;
     case ASSET_MESH: return 3; // Its vertices, its triangles and its levels of detail
@@ -397,6 +397,8 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
         v->data = copy_bytes(b[0].data, (size_t)b[0].size);
         v->size = (size_t)b[0].size;
         if (d->return_type.kind == TY_STRING) v->chars = utf8_chars(v->data, v->size);
+        v->texts = copy_bytes(b[1].data, (size_t)b[1].size);
+        v->texts_size = (size_t)b[1].size;
         purr_sha256 s;
         purr_sha256_init(&s);
         if (d->return_type.kind == TY_LIST) {
@@ -411,6 +413,7 @@ static bool apply(program *prog, decl *d, const uint8_t *data, const size_t size
             purr_sha256_add(&s, &v->element, sizeof v->element);
         }
         purr_sha256_add(&s, v->data, v->size);
+        purr_sha256_add(&s, v->texts, v->texts_size);
         purr_sha256_end(&s, v->hash);
         if (d->return_type.kind == TY_LIST) { // The pack's, as an asset's list is
             d->asset_kind = ASSET_VALUES;
