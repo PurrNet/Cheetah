@@ -590,6 +590,8 @@ func _give() -> void:
 			and not (runner and runner.separate_thread):   # (its frame ends after every other node's)
 		tree.get_multiplayer().poll()
 	_giving = false
+	if not _loose.is_empty():
+		_goes_soon()
 
 
 # What goes -------------------------------------------------------------------------------------------------------------------
@@ -815,6 +817,12 @@ func _poll() -> void:
 
 
 # What was said in a frame goes at its end, not as the next one begins
+func _goes_soon() -> void:
+	if not _goes:
+		_goes = true
+		_go.call_deferred()
+
+
 func _go() -> void:
 	_goes = false
 	if not _closed and _me != 0:
@@ -844,9 +852,7 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 			to.append(player)
 	if to.is_empty():
 		return OK if _target <= 0 else ERR_INVALID_PARAMETER
-	if not _goes:
-		_goes = true
-		_go.call_deferred()
+	_goes_soon()
 	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and buffer.size() <= MOST_PARTS * (PACKET - LOOSE_HEAD - PART_HEAD):
 		_put_loose(buffer, to)
 		return OK

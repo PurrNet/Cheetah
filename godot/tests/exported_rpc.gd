@@ -15,6 +15,8 @@ var bytes := PackedByteArray()
 var back := PackedByteArray()
 var step := 0
 var sent := 0
+var first_frame := 0     # The frame the echoes began at, and when that was
+var first_at := 0
 
 
 func _enter_tree() -> void:
@@ -81,6 +83,9 @@ func _process(_delta: float) -> void:
 			return _say("20 KB came back changed, %d bytes" % back.size(), false)
 		step = 2
 	elif step == 2 and sent < ECHOES and Engine.get_process_frames() % 3 == 0:
+		if sent == 0:
+			first_frame = Engine.get_process_frames()
+			first_at = Time.get_ticks_usec()
 		sent += 1
 		echo.rpc_id(1, sent, Time.get_ticks_usec())
 	elif step == 2 and came.size() == ECHOES:
@@ -88,8 +93,9 @@ func _process(_delta: float) -> void:
 		took.sort()
 		if came.keys() != range(1, ECHOES + 1):
 			return _say("echoes came back out of order: %s" % str(came.keys()), false)
-		_say("a guest on %s: join, @rpc, 20 KB, spawner and synchronizer; an RPC there and back in %.0f ms (median), %.0f ms (nine in ten)" % [
-			OS.get_name(), took[ECHOES / 2] / 1000.0, took[ECHOES * 9 / 10] / 1000.0], true)
+		_say("a guest on %s: join, @rpc, 20 KB, spawner and synchronizer; an RPC there and back in %.0f ms (median), %.0f ms (nine in ten) at %.0f frames a second, ping %s ms" % [
+			OS.get_name(), took[ECHOES / 2] / 1000.0, took[ECHOES * 9 / 10] / 1000.0,
+			(Engine.get_process_frames() - first_frame) * 1000000.0 / (Time.get_ticks_usec() - first_at), runner.status.ping_ms], true)
 
 
 func _join(address: String) -> void:
