@@ -52,7 +52,7 @@ system Arrange(mut Cast cast)
 {
     cast.ticks += 1;
     if (cast.ticks != 1) return;
-    for (int i = 0; i < 14; i++) if (i != 5 && i != 10) Ground(float2(200 * i - 50, 0), float2(200 * i + 50, 0));
+    for (int i = 0; i < 15; i++) if (i != 5 && i != 10) Ground(float2(200 * i - 50, 0), float2(200 * i + 50, 0));
     CharacterController plain = CharacterController {};
     // 0: over flat ground
     cast.all.Add(Place(0, 0.52, plain, Runner { speed = 6 }));
@@ -103,6 +103,9 @@ system Arrange(mut Cast cast)
     Half(2610, false, 4);
     Spawn(Body { type = BodyType.Static, position = float2(2609.3, 7) }, Box { size = float2(0.4, 1), sensor = true }, Switch { to = 5 });
     cast.all.Add(Place(2600, 0.52, CharacterController { layerMask = 3 }, Runner { speed = 14 }));
+    // 14: jumps at a slope of 70 degrees, and pushes against it
+    Ground(float2(2803, 0), float2(2808, 13.737));
+    cast.all.Add(Place(2800, 0.52, plain, Runner { speed = 6, jump = 6, at = 40 }));
 }
 
 component Switch { int to; }

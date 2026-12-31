@@ -4437,6 +4437,8 @@ void FlyOn(Physics physics, Body body, QueryFilter filter, float level, mut Walk
             walk.velocity = AlongGround(hit.normal) * Math.Dot(walk.velocity, AlongGround(hit.normal));
             return;
         }
+        // Too steep to stand on: a wall, so what takes it into that takes it no higher
+        if (hit.normal.y > 0 && walk.velocity.x * hit.normal.x < 0) walk.velocity.x = 0;
         walk.velocity -= hit.normal * Math.Min(Math.Dot(walk.velocity, hit.normal), 0);
     }
     walk.time = 0;

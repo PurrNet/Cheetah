@@ -13,7 +13,7 @@ void b2t_forget(void); // bridge.c
 
 static purr_world w;
 
-enum { FLAT, LOOP, SLOW, WALL, SLOPE, STANDS, STEEP, JUMPS, FALLS, THROUGH, EDGE, TALL, CREST, SWITCHED };
+enum { FLAT, LOOP, SLOW, WALL, SLOPE, STANDS, STEEP, JUMPS, FALLS, THROUGH, EDGE, TALL, CREST, SWITCHED, PUSHES };
 
 static void play(purr_world *of, const int ticks, const bool again)
 {
@@ -63,12 +63,22 @@ PURR_TEST(box2d_characters_on_the_ground)
 PURR_TEST(box2d_characters_around_a_loop)
 {
     play(&w, 151, false);
-    const seen loop = look(&w, LOOP), tall = look(&w, TALL), slow = look(&w, SLOW), switched = look(&w, SWITCHED);
+    const seen loop = look(&w, LOOP), tall = look(&w, TALL), switched = look(&w, SWITCHED);
     PURR_CHECK(switched.is.layerMask == 5 && switched.ran.upside > 0 && switched.ran.off == 0 && switched.body.position.x > 2615);
     PURR_CHECK(loop.ran.highest > 7.2f && loop.ran.upside > 0 && loop.ran.off == 0);
     PURR_CHECK(loop.body.position.x > 215 && near(loop.body.position.y, 0.5f, 0.05f) && loop.is.isGrounded && near(loop.body.angle, 0, 0.01f));
     PURR_CHECK(tall.ran.highest > 6.5f && tall.ran.upside > 0 && tall.ran.off == 0 && tall.body.position.x > 2215 && near(tall.body.position.y, 1, 0.05f));
-    PURR_CHECK(slow.ran.upside == 0 && slow.ran.highest < 4 && slow.body.position.x < 415);
+    purr_world_free(&w);
+}
+
+// Ground too steep to stand on is a wall in the air too: running against it takes nobody up it
+PURR_TEST(box2d_characters_where_it_is_too_steep)
+{
+    play(&w, 351, false);
+    const seen slow = look(&w, SLOW);
+    PURR_CHECK(slow.ran.upside == 0 && slow.ran.highest > 1 && slow.ran.highest < 2.2f && slow.body.position.x < 415);
+    const seen pushes = look(&w, PUSHES);
+    PURR_CHECK(pushes.ran.highest > 2 && pushes.ran.highest < 0.5f + 6.0f * 6.0f / 20.0f + 0.15f && pushes.is.isGrounded && near(pushes.body.position.y, 0.5f, 0.05f));
     purr_world_free(&w);
 }
 
