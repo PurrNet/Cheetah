@@ -621,7 +621,7 @@ typedef enum purr_disconnect_reason {
     PURR_DISCONNECT_FAILED,      // It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
     PURR_DISCONNECT_ENDED,       // The match ended: its last scene unloaded (purr_game.ended)
     PURR_DISCONNECT_KICKED,      // The host sent it away (purr_server_kick), with a message
-    PURR_DISCONNECT_BANNED,      // ...and keeps it out for the rest of the match (purr_server_ban), with a message
+    PURR_DISCONNECT_BANNED,      // The host sent it away and keeps it out for the rest of the match (purr_server_ban), with a message
     PURR_DISCONNECT_FULL,        // The match, or the server it's on, has no room left
     PURR_DISCONNECT_CLOSED,      // The match takes no new players (purr_session_close)
     PURR_DISCONNECT_DENIED,      // Who this player is wasn't accepted (purr_hosting_desc.authorize, purr_server_desc.identity)

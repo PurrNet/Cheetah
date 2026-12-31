@@ -81,3 +81,19 @@ public class Yard : SimulatedIdentity
     [Simulate]
     void Again() { var i = new Item(); for (int k = 0; k < 3; k++) bag.Take(i); } // expect: PCS0534
 }
+
+// A part that changes what holds it
+[Serializable]
+public class Belt
+{
+    public int speed;
+    public void Turn(Plant plant) { plant.made += speed; plant.belts[0].speed++; } // expect: PCS0536
+}
+
+[Serializable]
+public class Plant
+{
+    public int made;
+    public List<Belt> belts = new List<Belt>();
+    public void Run() { for (int i = 0; i < belts.Count; i++) belts[i].Turn(this); } // expect: PCS0536
+}

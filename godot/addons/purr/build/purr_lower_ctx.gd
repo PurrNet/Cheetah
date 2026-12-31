@@ -213,7 +213,8 @@ func _const(cls: String, name: String) -> Array:
 			return []   # among the class's statics
 		if lower.shown_const(k, owner_cls):
 			return []
-		if PurrLower.scene_const(k):
+		lower.resources.reads_const(owner_cls, k)
+		if lower.is_loaded_const(k):
 			return expr(k.value)
 		var t: String = k.type
 		if t == "":
@@ -223,7 +224,7 @@ func _const(cls: String, name: String) -> Array:
 		var k: Dictionary = lower._systems[cls].consts[name]
 		if lower.shown_const(k, cls):
 			return []
-		if PurrLower.scene_const(k):
+		if lower.is_loaded_const(k):
 			return expr(k.value)
 		var t: String = k.type
 		if t == "":
@@ -231,7 +232,7 @@ func _const(cls: String, name: String) -> Array:
 		return ["%s_%s" % [cls, name], _const_type(t, cls)]
 	if lower.input_named(cls).get("consts", {}).has(name):
 		var k: Dictionary = lower.input_named(cls).consts[name]
-		if PurrLower.scene_const(k):
+		if lower.is_loaded_const(k):
 			return expr(k.value)
 		return ["%s_%s" % [cls, name], k.type if k.type != "" else expr(k.value)[1]]
 	return []
@@ -372,6 +373,10 @@ func _block(stmts: Array, depth: int) -> Array:
 				out.append({"text": pad + "}", "line": s.line})
 			"var":
 				lower.check_name(s)
+				if s.value != null and s.type != "":
+					var value: Dictionary = lower.resources.wanted(s.value, lower._ctx_type(s.type, _ctx_cls()) if s.type.contains("[") else s.type)
+					if not is_same(value, s.value):
+						s = s.merged({"value": value}, true)
 				if _emitting():
 					needs.local_sites[s.name] = s
 				if _spawns.has(s.name):   # (another block's)
@@ -517,7 +522,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				if PurrLowerAliases.puts_in_given(self, s.target):
 					continue
 				s = _in_place(s)
-				if s.is_empty():
+				if s.is_empty() or lower.resources.sets(self, s.target):
 					continue
 				if _query_assign(s) or _shape_assign(s, pad, out) or PurrLowerOff.assign(self, s, pad, out) or PurrLowerMonitoring.assign(self, s, pad, out) or PurrLowerVehicle.assign(self, s, pad, out) or PurrLowerShape.assign(self, s, pad, out) or PurrLowerRay.assign(self, s, pad, out) or PurrLowerObstacle.assign(self, s, pad, out) or PurrLowerTiles.assign(self, s, pad, out) or PurrLowerAgent.assign(self, s, pad, out) or _layer_assign(s, pad, out) or _match_assign(s, pad, out) or PurrLowerRects.assign(self, s, pad, out):
 					continue
@@ -752,7 +757,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					if kind != "helper":
 						err(s, "PGD0010", "This function returns nothing. Write `return` alone.")
 						continue
-					var rv := expr(s.value)
+					var rv := expr(lower.resources.wanted(s.value, ret_type))
 					if rv[0] == "":
 						continue
 					if ret_type == "void":
@@ -3282,7 +3287,9 @@ func _kept_as(r: Array, type: String) -> String:
 			if list.get_string().begins_with("["):
 				scenes = scenes.left(list.get_start()) + list.get_string().replace("default", "-1") + scenes.substr(list.get_end())
 		return scenes
-	if _unlike(r[1], type) and not _now.is_empty():
+	if lower.resources.is_under(type, r[1]) or lower.resources.is_under(r[1], type):   # (one of a class under it is one)
+		return lower.resources.as_of(r[0], r[1], type)
+	if (_unlike(r[1], type) or (lower.resources.is_one(type) or lower.resources.is_one(r[1])) and not r[1] in ["Null", "?", ""] and type != "?") and not _now.is_empty():
 		err(_now, "PGD0008", "This gives %s where %s goes. Write a value of that type." % [_type_said(r[1]), _type_said(type)])
 		return r[0]
 	if type in ["int", "float"]:
@@ -3351,6 +3358,7 @@ func _type_said(type: String) -> String:
 # `e` as a place of the type `type` takes it: the enum values written in a list or a dictionary of ints are ints, and a
 # null among scenes is no scene
 func _numbers_in(e: Dictionary, type: String) -> Dictionary:
+	e = lower.resources.wanted(e, type)
 	var g := PurrLower.parse_generic(type) if type.contains("[") else []
 	var held := g.slice(1)
 	if not held.any(func(t: String) -> bool: return t in ["int", "float", "PackedScene"]):
@@ -3599,6 +3607,10 @@ func _expr(e: Dictionary, target := false) -> Array:
 			elif "Array[Null]" in [a[1], b[1]] and "Array[PackedScene]" in [a[1], b[1]]:   # `scenes if c else [null]`
 				a = [_kept_as(a, "Array[PackedScene]"), "Array[PackedScene]"]
 				b = [_kept_as(b, "Array[PackedScene]"), "Array[PackedScene]"]
+			var both: String = lower.resources.common(a[1], b[1])
+			if both != "":
+				a[1] = both
+				b[1] = both
 			if _unlike(a[1], b[1]):
 				err(e, "PGD0008", "This gives %s or %s. Give one type both ways." % [_type_said(a[1]), _type_said(b[1])])
 				return ["", ""]
@@ -3691,7 +3703,10 @@ func _expr(e: Dictionary, target := false) -> Array:
 				if _unlike(elem, r[1]):
 					err(e, "PGD0008", "This array has %s and %s in it. Keep one type in an array." % [_type_said(elem), _type_said(r[1])])
 					return ["", ""]
-				if elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
+				var both: String = lower.resources.common(elem, r[1])
+				if both != "":
+					elem = both
+				elif elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
 					elem = r[1]
 				elif elem != r[1] and "Enum:" in [elem.left(5), r[1].left(5)] and _number([elem, elem])[1] in ["int", "float"] and _number(r)[1] in ["int", "float"]:
 					elem = "float" if "float" in [elem, r[1]] else "int"   # `[Mood.CHASE, 7]`: ints
@@ -4076,6 +4091,7 @@ func _binary(e: Dictionary) -> Array:
 		if not none.is_empty():
 			return none
 	if op in ["==", "!="]:
+		e = lower.resources.beside(self, e)
 		var l_rw: bool = e.l.k == "name" and locals.get(e.l.id, "") == "RewindSpace"
 		var r_rw: bool = e.r.k == "name" and locals.get(e.r.id, "") == "RewindSpace"
 		if (l_rw and e.r.k == "null") or (r_rw and e.l.k == "null"):
@@ -4136,7 +4152,7 @@ func _binary(e: Dictionary) -> Array:
 		r = _maybe_no_scene(r)
 	if op in ["==", "!="] and l[0].ends_with(".there") and r[1] == "Null":
 		return [("!" if op == "==" else "") + l[0], "bool"]
-	if op in ["==", "!="] and [l[1], r[1]].has("Null") and [l[1], r[1]].has(PurrLowerTiles.DATA):
+	if op in ["==", "!="] and [l[1], r[1]].has("Null") and [l[1], r[1]].any(func(t: String) -> bool: return t == PurrLowerTiles.DATA or lower.resources.is_one(t)):
 		return ["%s %s %s" % [l[0], op, r[0]], "bool"]
 	if op in ["==", "!="] and [l[1], r[1]].has("Null") and (l[1].begins_with("Entity") or r[1].begins_with("Entity")):
 		return [("!" if op == "==" else "") + (_exists(l[0], l[1]) if r[1] == "Null" else _exists(r[0], r[1])), "bool"]
@@ -4625,8 +4641,13 @@ func _other_body(type: String, name: String) -> Array:
 
 # `x is Player`: whether the entity has the class; `x as Bullet`: the same value, of that class, or none (_as_one)
 func _is_as(e: Dictionary, op: String) -> Array:
-	var l := expr(e.l)
 	var r: Dictionary = e.r
+	var l := expr(lower.resources.wanted(e.l, r.id) if op == "as" and r.k == "name" else e.l)
+	if op == "is" and lower.resources.is_one(l[1]):   # (the row says of which class)
+		var asks: String = lower.resources.is_of(l[0], l[1], _gd_text(r))
+		return [asks if asks != "" else "%s != default" % _under(l[0], _HOLDS["=="]), "bool"]
+	if op == "as" and lower.resources.common(l[1], _gd_text(r)) != "":
+		return [lower.resources.as_of(l[0], l[1], _gd_text(r)), _gd_text(r)]
 	if op == "as" and l[0] != "" and not l[1].begins_with("Entity") and not l[1].begins_with("Instance") and not l[1].begins_with("Shape:"):
 		return _made_as(e, l, _gd_text(r))
 	if r.k != "name":
@@ -4779,6 +4800,9 @@ func _name(e: Dictionary, target: bool) -> Array:
 				needs.time = true
 				return ["time.delta", "float"]
 		return [id, t]
+	var of_resource := lower.resources.own(self, e, target)
+	if not of_resource.is_empty():
+		return of_resource
 	var k := _const(const_class, id)
 	if not k.is_empty():
 		return k
@@ -5722,6 +5746,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return part
 	if o[1] == "Quaternion" and name in ["x", "y", "z", "w"]:
 		return ["%s.value.%s" % [o[0], name], "float"]
+	var of_resource := lower.resources.attr(self, e, o, name, target)
+	if not of_resource.is_empty():
+		return of_resource
 	if lower.shared_types.has(o[1]) and lower.shared_types[o[1]].fields.has(name):
 		return [o[0] + "." + name, lower.shared_types[o[1]].fields[name]]
 	if o[1] == "Geometry.Mesh":
@@ -6271,6 +6298,9 @@ func _called(e: Dictionary) -> Array:
 		err(e, "PGD0020", "Use `randf()`, `randi()`, `randf_range()` or `randi_range()` instead of `RandomNumberGenerator`. They give every machine the same values.")
 		return ["", ""]
 	if callee.k == "name" and callee.id in ["preload", "load"]:
+		var its := lower.resources.load_of(self, e)
+		if not its.is_empty():
+			return its
 		if callee.id == "load" and e.args.size() == 1 and e.args[0].k != "str":
 			var worked_out := expr(e.args[0])
 			if worked_out[1] == "String":
@@ -6281,6 +6311,10 @@ func _called(e: Dictionary) -> Array:
 			err(e, "PGD0070", "`%s` needs a scene path in simulated code: `preload(\"res://bullet.tscn\")`." % callee.id)
 			return ["", ""]
 		return [str(lower.scene_in_code(e.args[0].text, _whose())), "PackedScene"]
+	var of_resource := lower.resources.call_of(self, e)
+	if not of_resource.is_empty():
+		return of_resource
+	e = lower.resources.taken(self, e)
 	# Calls on a node: this one (a bare name or self.) or another
 	var on_self: bool = callee.k == "name" or (callee.obj.k == "name" and callee.obj.id == "self")
 	var name: String = callee.id if callee.k == "name" else callee.name
@@ -6388,6 +6422,8 @@ func _called(e: Dictionary) -> Array:
 			"is_instance_valid":
 				if args.size() != 1:
 					return _bad_arity(e, "is_instance_valid", 1)
+				if lower.resources.is_one(args[0][1]):
+					return _truth(args[0], true)
 				if not args[0][1].begins_with("Entity"):
 					err(e, "PGD0021", "`is_instance_valid` asks about a node of the match. This is a %s." % args[0][1])
 					return ["", ""]
@@ -6545,6 +6581,8 @@ func _called(e: Dictionary) -> Array:
 		return _animator_transition_method(e, o[0], name)
 	if o[1].begins_with("BehaviorTree:"):
 		return _behavior_tree_call(e, o[1].substr(13), name)
+	if lower.resources.is_one(o[1]):
+		return lower.resources.no_call(self, e, o[1], name)
 	if o[1].begins_with("Array["):
 		return _array_method(e, o[0], o[1], name, args, texts, callee.obj)
 	if o[1].begins_with("Dictionary["):
@@ -7168,7 +7206,7 @@ func _truth(r: Array, inside := false) -> Array:
 	if r[0] != "" and (r[1].begins_with("Array[") or r[1].begins_with("Dictionary[")):   # `if tags:`, true where it holds anything
 		var text := "%s.count > 0" % _under(r[0], _ALONE)
 		return ["(%s)" % text if inside else text, "bool"]
-	if r[0] != "" and r[1] == PurrLowerTiles.DATA:
+	if r[0] != "" and (r[1] == PurrLowerTiles.DATA or lower.resources.is_one(r[1])):
 		var text := "%s != default" % _under(r[0], _HOLDS["=="])
 		return ["(%s)" % text if inside else text, "bool"]
 	return _there(r)
@@ -7738,6 +7776,8 @@ func _for_node(o: String, other: String, name: String, variants: Array, texts: A
 # `super(...)` in a handler or helper (or `super.name(...)`): the nearest ancestor's `name`; a plain helper is called
 # directly (`<Class>_<name>`), while a bound handler is also written as `<Class>_<name>_Super` (PurrLower._super_targets)
 func _super_call(e: Dictionary, name: String) -> Array:
+	if info.has("resource"):
+		return lower.resources.super_of(self, e, name)
 	var chain: Array = info.get("chain", [])
 	# Above the class that writes this function: a copy of Enemy's `_tick` as a Minion's calls Enemy's ancestor's
 	var from: int = chain.find(fclass) - 1 if chain.has(fclass) else chain.size() - 2
@@ -7826,7 +7866,8 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 	PurrLowerAliases.seen_twice(self, e, f)
 	var written: Dictionary = {} if lower.is_worker(f, cls) else lower.written_params(cls, f.name)
 	var one := func(ai: int) -> Array:
-		return _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f) if written.has(ai) else expr(e.args[ai])
+		var p_type := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
+		return _handed_itself(e.args[ai], p_type, f) if written.has(ai) else expr(lower.resources.wanted(e.args[ai], p_type))
 	var given: Array
 	if e.has("on") and e.args.size() > 1 and (_runs_code(e.args[0]) or _changed_by(e.args[0], e.args.slice(1))):   # what a data class's function is called on: last in Godot
 		var rest: Array = e.args.slice(1)

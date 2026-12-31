@@ -5,7 +5,7 @@ import ts from "@typescript/typescript6";
 import { bare } from "./changes.js";
 import type { Classes } from "./classes.js";
 import { purrText, zeroOf, type SupportLines } from "./code.js";
-import { isAll, literalType } from "./literals.js";
+import { isAll, listed, literalType } from "./literals.js";
 import { INT, purrType, purrWord, sameType, TEXT, type PType } from "./model.js";
 import { typeNamed, type Wholes } from "./wholes.js";
 
@@ -172,14 +172,15 @@ export class Tables {
 
     private fieldNode(e: ts.PropertyAccessExpression): ts.TypeNode | undefined {
         const field = this.checker.getSymbolAtLocation(e.name)?.valueDeclaration;
-        return field && ts.isPropertySignature(field) ? field.type : undefined;
+        return !field ? undefined : ts.isPropertySignature(field) ? field.type : ts.isPropertyAssignment(field) ? this.wholes.saidOf(field.initializer) : undefined;
     }
 
     /** What an object of the type `node` has for any key. */
     private valueNode(node: ts.TypeNode): ts.TypeNode | undefined {
         if (ts.isParenthesizedTypeNode(node) || ts.isTypeOperatorNode(node)) return this.valueNode(node.type);
         if (ts.isMappedTypeNode(node)) return node.type;
-        if (ts.isArrayTypeNode(node)) return node.elementType;
+        const of = listed(node);
+        if (of) return of;
         if (ts.isTypeLiteralNode(node)) return node.members.find(ts.isIndexSignatureDeclaration)?.type;
         if (!ts.isTypeReferenceNode(node)) return undefined;
         const name = node.typeName.getText(), [first, second] = node.typeArguments ?? [];

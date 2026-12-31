@@ -3103,6 +3103,7 @@ static const map_component animator_component; // The package's PurrAnimator (un
 static const map_component mesh_collider_component = {.name = (char *)"PurrMeshCollider"};
 static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkViewer"};
 static const map_component car_component = {.name = (char *)"PurrCar"};
+static const map_component controller_2d_component = {.name = (char *)"PurrCharacterController2D"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
 static bool link_component(const map_component *c); // ...its NavMeshLink or OffMeshLink (unity_links.inc)
@@ -3245,7 +3246,7 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
 static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
 {
     free(t->slots);
-    const int total = 8 + PURR_TWINS + script_count;
+    const int total = 9 + PURR_TWINS + script_count;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3256,6 +3257,7 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
     scan_guid_insert(t, PURR_MESH_COLLIDER_GUID, SCAN_MESH_COLLIDER);
     scan_guid_insert(t, PURR_CHUNK_VIEWER_GUID, SCAN_CHUNK_VIEWER);
     scan_guid_insert(t, PURR_CAR_GUID, SCAN_PHYSICS_3D);
+    scan_guid_insert(t, PURR_CHARACTER_CONTROLLER_2D_GUID, SCAN_PHYSICS_2D);
     if (navmeshes_asked) scan_guid_insert(t, NAVMESH_SURFACE_GUID, SCAN_NAVMESH);
     if (links_asked) scan_guid_insert(t, NAVMESH_LINK_GUID, SCAN_NAVMESH);
     scan_guid_insert(t, PURR_NAVMESH_AGENT_GUID, SCAN_NAVMESH);
@@ -3379,6 +3381,7 @@ static const char *physics2d_platform_unturned(const node *n);
 // which the bake makes of it (physics_wheel_write)
 #define PHYSICS_WHEEL_NEED "Box3D.Wheel"
 #define PHYSICS_CAR_NEED "Box3D.Car"
+#define PHYSICS2D_CONTROLLER_NEED "Box2D.CharacterController" // ...its PurrCharacterController2D (Lowerer.Unity.Agents.cs; physics2d_controller_write)
 // ...and its PurrNavMeshAgent (Lowerer.Unity.Agents.cs), which the bake makes the Navigation package's Agent of (navmesh_write)
 #define AGENT_NEED "Navigation.Agent"
 #define OBSTACLE_NEED "Navigation.Obstacle" // ...and Unity's NavMeshObstacle, its Obstacle (obstacle_write)
@@ -3479,6 +3482,7 @@ static bool lacks(const node *n, const map_component *c, const int need)
     if (strcmp(c->requires[need], "Chunks.Viewer") == 0)
         return !purr_extra_owned(n, &chunk_viewer_component) && !has_component(n, "Chunks.Viewer");
     if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) return !purr_extra_owned(n, &car_component);
+    if (strcmp(c->requires[need], PHYSICS2D_CONTROLLER_NEED) == 0) return !purr_extra_owned(n, &controller_2d_component);
     if (strcmp(c->requires[need], AGENT_NEED) == 0) return !purr_extra_owned(n, &agent_component) && !has_component(n, AGENT_NEED);
     if (strcmp(c->requires[need], OBSTACLE_NEED) == 0) return !purr_extra_owned(n, &obstacle_component) && !has_component(n, OBSTACLE_NEED);
     if (strcmp(c->requires[need], LINK_NEED) == 0) return !has_component(n, "NavMeshLink") && !has_component(n, "OffMeshLink") && !has_component(n, LINK_NEED);
@@ -3532,6 +3536,7 @@ static bool model_expanded(project *p, const asset *file, const yaml_file *f, as
                            const yaml_node *instance); // (unity_models.inc)
 static void physics_read(struct expansion *x);
 static void physics_car_read(owned *o, const yaml_node *body, const char *file);
+static void physics2d_controller_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
 static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
 static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
@@ -3577,6 +3582,7 @@ static void purr_extras_read(struct expansion *x)
         if (strcmp(guid, PURR_MESH_COLLIDER_GUID) == 0) comp = &mesh_collider_component;
         else if (strcmp(guid, PURR_CHUNK_VIEWER_GUID) == 0) comp = &chunk_viewer_component;
         else if (strcmp(guid, PURR_CAR_GUID) == 0) comp = &car_component;
+        else if (strcmp(guid, PURR_CHARACTER_CONTROLLER_2D_GUID) == 0) comp = &controller_2d_component;
         else if (strcmp(guid, PURR_NAVMESH_AGENT_GUID) == 0) comp = &agent_component;
         else continue;
         char unused[33];
@@ -3591,6 +3597,7 @@ static void purr_extras_read(struct expansion *x)
             flatten(o, "radius", yaml_get(d->body, "radius"));
         }
         if (comp == &car_component) physics_car_read(o, d->body, x->file->guid);
+        if (comp == &controller_2d_component) physics2d_controller_read(o, d->body, x->file->guid);
         if (comp == &agent_component) agent_read(o, d->body, x->file->guid);
         add_id_indexed(x, n, x->file->guid, d->file_id, 3, comp);
     }
@@ -5516,6 +5523,12 @@ static void check_identities(emitter *e, const node *n)
             if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) {
                 say_error_at(e->file->local, 0, 0, "%s has %s, which needs a PurrCar on the same object. Add a PurrCar to it%s", object,
                         c->name, prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
+            if (strcmp(c->requires[need], PHYSICS2D_CONTROLLER_NEED) == 0) {
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a PurrCharacterController2D on the same object. Add a "
+                             "PurrCharacterController2D to it%s", object, c->name, prefab ? ", or open and save the prefab in Unity to add it" : "");
                 e->p->failed = true;
                 continue;
             }

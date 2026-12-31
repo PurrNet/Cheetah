@@ -4185,15 +4185,15 @@ static void gen_as(gen *g, sb *o, expr *e, const type want)
         }
         return;
     }
-    if (want.kind == TY_COLOR && type_dim(have) == 1) { // A number beside colors in Math: that in each channel
+    const bool number = type_dim(have) == 1 || have.kind == TY_CHAR; // A char goes where an int does, as its code point
+    if (want.kind == TY_COLOR && number) { // A number beside colors in Math: that in each channel
         sb_put(o, "purr_c_splat(");
         gen_as(g, o, e, (type){TY_FLOAT, NULL});
         sb_put(o, ")");
         return;
     }
     const int dim = type_dim(want);
-    if (dim >= 2 && (type_dim(have) == 1
-                     || (type_is_double_based(want) && (have.kind == TY_LONG || have.kind == TY_CHAR)))) {
+    if (dim >= 2 && (number || (type_is_double_based(want) && have.kind == TY_LONG))) {
         sb_printf(o, "purr_%s_splat(", type_suffix(want));
         gen_as(g, o, e, type_scalar(want));
         sb_put(o, ")");
@@ -21691,6 +21691,11 @@ static capture_list sort_captures(gen *g, const expr *sort)
             capture(&out, "purr_views *", "purr_vs");
         }
         if (fn->uses_this) capture(&out, "purr_entity", "purr_this");
+        if (fn->owner && !fn->is_operator && !fn->is_interpolate) { // The value whose method it is (gen_routine_signature)
+            const char *owner = type_cname(fn->owner);
+            capture(&out, fn->is_mut_method ? ptr_type("", owner) : fn->c_self_indirect ? ptr_type("const ", owner) : owner, "purr_self");
+            if (fn->is_mut_method) capture(&out, "uint32_t", "purr_self_where");
+        }
         for (int i = 0; i < fn->params.count; i++) {
             const param *p = &fn->params.items[i];
             if (p->type.kind == TY_WORLD || p->type.kind == TY_QUERY) continue;

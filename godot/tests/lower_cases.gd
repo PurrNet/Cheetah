@@ -8,7 +8,8 @@
 ## <name>.updated, what Update Scripts makes of it, which lowers to the same; a
 ## <case>.answers, what the script itself says when Godot runs it; a <case>.plain, the classes that have nodes under plain ones
 ## that are moved, as the build finds them; a <case>.untested, each use of a node purrc sees no
-## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/). What came out is written to the second
+## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/); a <case>.rows, the rows of the project's
+## Resources that purrc needs beside it. What came out is written to the second
 ## folder given, <case>.actual, to compare or copy over.
 extends SceneTree
 
@@ -54,7 +55,15 @@ func _initialize() -> void:
 		# that extends Node is a plain script of the project, which the build hands the lowering apart (workers/hud.gd)
 		var simulated := []
 		var plain := []   # those that extend RefCounted or nothing: classes of the project's own, none of them the match's
+		# ...and one that extends Resource is a class of the project's files. A file is of the class its folder is named for,
+		# res://long_bow/any.tres a LongBow, but res://missing*.tres and the like, which isn't there
+		lower.resource_scripts = PurrBuild.resource_scripts(case.scripts.map(func(s: Dictionary) -> Dictionary:
+			return {"path": s.path, "text": s.text, "header": PurrGDParser.read_header(s.text)}))
+		lower.resource_reader = func(path: String) -> String:
+			return "" if path.get_file().begins_with("missing") else path.get_base_dir().get_file().to_pascal_case()
 		for s in case.scripts:
+			if lower.resource_scripts.any(func(r: Dictionary) -> bool: return r.path == s.path):
+				continue
 			if s.text.contains("\nextends SimulatedEvents") or s.text.begins_with("extends SimulatedEvents"):
 				lower.events_scripts.append({"path": s.path, "text": s.text, "autoload": s.path.get_file().get_basename().to_pascal_case()})
 			elif s.text.begins_with("extends Node\n") or s.text.begins_with("extends Node\r\n"):

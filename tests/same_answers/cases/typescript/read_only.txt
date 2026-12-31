@@ -1,0 +1,80 @@
+What only says that code doesn't change it: `readonly i32[]`, `ReadonlyArray<i32>`, `ReadonlyMap`, `ReadonlySet`, `Readonly<Cell>`.
+
+### ReadOnlyLists
+const itTotal = (l: readonly i32[]) => { let s: i32 = 0; for (const v of l) s += v; return s; };
+const itFirst = (l: ReadonlyArray<i32>) => l[0];
+const itHalves = (l: readonly number[]) => l.reduce((a, b) => a + b / 2, 0);
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; mine: i32[] = [3, 1, 2]; held: readonly i32[] = [7, 8];
+    next(): i32 { this.n += 1; return this.n; }
+    half(l: readonly i32[]): i32 { return Math.trunc(l[0] / 2); }
+    exact(l: ReadonlyArray<i32>): number { return l[0] / 2; }
+    size(l?: readonly i32[]): i32 { return l ? l.length : -1; }
+    get all(): readonly i32[] { return this.mine; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${itTotal(this.mine)} ${itFirst(this.held)} ${itHalves([1, 2.5])} ${itHalves(this.mine)}`);
+        this.out.push(`${this.half(this.mine)} ${this.exact(this.mine)} ${this.size()} ${this.size(this.held)} ${this.size([this.next(), this.next()])}`);
+        this.out.push(`${itTotal([this.next(), this.n, this.next()])} ${this.n}`);
+        this.mine.push(9); this.out.push(`${this.all.length} ${this.all[3]} ${itTotal(this.all)}`);
+        const l: readonly i32[] = [3, 5]; this.out.push(`${l[0] / 2} ${l.map(v => v / 2).join()} ${l.includes(5)}`);
+    }
+}
+
+### ReadOnlyListsGivenAgain
+type ItIds = readonly i32[];
+export class It extends Simulated {
+    out: string[] = []; mine: i32[] = [3, 1, 2]; held: ItIds = [7, 8]; readonly names: readonly string[] = ["a", "b"]; none: readonly i32[] | null = null;
+    @on(Events.Spawned) run() {
+        this.held = [...this.held, 5]; this.out.push(`${this.held.join()} ${this.held.reduce((a, b) => a + b, 0) / 8}`);
+        this.held = this.mine.filter(v => v > 1); this.mine.push(8); this.out.push(`${this.held.join()} ${this.mine.length}`);
+        let l: ItIds = [1]; for (let i = 0; i < 3; i++) l = [...l, i]; this.out.push(`${l.join()} ${this.held.length}`);
+        const copy: readonly i32[] = [...this.mine]; this.mine[0] = 40; this.out.push(`${copy[0]} ${this.mine[0]}`);
+        const [a, b] = this.held; this.out.push(`${a / 2} ${b}`);
+        for (const n of this.names) this.out.push(n); this.out.push(`${this.none?.length ?? -1}`);
+        this.none = [4]; this.out.push(`${this.none.length} ${this.names.indexOf("b")}`);
+    }
+}
+
+### ReadOnlyConstants
+const IT_STEPS = [4, 6, 9] as const;
+const IT_ODD: ReadonlyArray<i32> = [1, 3, 5];
+const IT_HALVES: readonly number[] = [0.5, 1];
+const itSum = (l: readonly number[]) => l.reduce((a, b) => a + b, 0);
+export class It extends Simulated {
+    out: string[] = [];
+    sum(l: readonly i32[]): i32 { let s: i32 = 0; for (let i = 0; i < l.length; i++) s += l[i]; return s; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.sum(IT_STEPS)} ${this.sum(IT_ODD)} ${itSum(IT_STEPS)} ${itSum(IT_HALVES)}`);
+        const steps: readonly i32[] = IT_STEPS; this.out.push(`${steps.length} ${steps[1] / 4}`);
+    }
+}
+
+### ReadOnlyObjects
+type ItSpot = { by: i32; far: number };
+class ItBag { constructor(readonly held: readonly i32[], readonly spot: Readonly<ItSpot>) {} sum(): i32 { return this.held.reduce((a, b) => a + b, 0) + this.spot.by; } }
+const itBest = (l: readonly ItSpot[]) => l.find(p => p.by > 1)?.far ?? -1;
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; spots: ItSpot[] = [{ by: 1, far: 0.5 }, { by: 2, far: 1.5 }]; one: Readonly<ItSpot> = { by: 5, far: 0.25 };
+    next(): i32 { this.n += 1; return this.n; }
+    at(p: Readonly<ItSpot>): number { return p.by / 2 + p.far; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.at(this.one)} ${this.at(this.spots[1])} ${this.at({ by: this.next(), far: this.next() })} ${itBest(this.spots)}`);
+        this.one = { ...this.one, by: this.next() }; this.out.push(`${this.one.by / 2} ${this.one.far}`);
+        const mine = { ...this.one }; mine.by += 1; this.out.push(`${mine.by} ${this.one.by}`);
+        const { by, far } = this.one; this.out.push(`${by / 2} ${far}`);
+        const p: Readonly<ItSpot> = { by: 3, far: 0.5 }; this.out.push(`${p.by / 2} ${this.at(p)}`);
+        const bag = new ItBag([1, 2, 3], { by: 4, far: 1 }); this.out.push(`${bag.sum()} ${bag.held.length} ${bag.spot.far}`);
+    }
+}
+
+### ReadOnlyMapsAndSets
+export class It extends Simulated {
+    out: string[] = []; left = new Map<string, i32>(); seen = new Set<i32>(); kept: ReadonlyMap<string, i32> = new Map<string, i32>();
+    look(m: ReadonlyMap<string, i32>, s: ReadonlySet<i32>): string { return `${(m.get("a") ?? 0) / 2} ${m.has("b")} ${m.size} ${s.has(2)} ${s.size}`; }
+    @on(Events.Spawned) run() {
+        this.left.set("a", 3); this.seen.add(2); this.seen.add(5); this.out.push(this.look(this.left, this.seen));
+        this.left.set("b", 4); this.kept = new Map(this.left); this.left.set("a", 9); this.out.push(`${this.look(this.kept, this.seen)} ${this.left.get("a")}`);
+        for (const [k, v] of this.kept) this.out.push(`${k} ${v / 2}`);
+        const s: ReadonlySet<i32> = new Set<i32>([1, 2, 2]); s.forEach(v => { this.out.push(`${v / 2}`); });
+    }
+}

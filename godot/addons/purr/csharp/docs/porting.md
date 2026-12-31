@@ -102,3 +102,4 @@ public partial class Runner : SimulatedCharacterBody3D
 | `[Rpc]` that asks the server | A [command](commands.md) |
 | `[Rpc]` that tells everyone | Nothing. Change the field, and show it from `_Process` or an [event](events.md) |
 | `ENetMultiplayerPeer` | [Network](network.md) |
+| `[Rpc]` code you haven't moved yet | Keeps working, with a [`CheetahMultiplayerPeer`](godot-multiplayer.md) |

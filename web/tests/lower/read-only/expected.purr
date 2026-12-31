@@ -1,0 +1,106 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "read-only";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Reader
+{
+    List<int> all = [3, 1, 2];
+    List<int> held = [7, 8];
+    List<int>? none;
+    Map<string, int> left;
+    Map<string, int> kept;
+    Set<int> seen;
+    Spot one = Spot { by = 5, far = 0.25 };
+    int sum;
+    float far;
+}
+
+float Reader_at(Spot spot)
+{
+    return float(spot.by) / 2 + spot.far;
+}
+
+int Reader_size(List<int>? list)
+{
+    return list != null ? list!.count : -1;
+}
+
+int Reader_look(Map<string, int> map, Set<int> set)
+{
+    return ((map.Get("a") ?? 0)) + (set.Has(2) ? 1 : 0);
+}
+
+event(Spawned) Reader_run(mut Reader purrSelf)
+{
+    purrSelf.sum = game_total(purrSelf.all) + game_total(purrConst_STEPS) + game_total(purrConst_ODD) + Reader_size(null) + Reader_size(purrSelf.all);
+    purrSelf.far = game_half(purrSelf.held) + Reader_at(purrSelf.one) + Reader_at(Spot { by = 1, far = 0.5 });
+    purrSelf.held = purrJoined<int>(purrSelf.held, [5]);
+    purrSelf.none = purrSelf.all.Where(v) { return v > 1; };
+    purrSelf.one = Spot { by = 2, far = purrSelf.one.far };
+    purrSelf.kept = purrSelf.left;
+    Bag bag = Bag_constructor([1, 2], Spot { by = 4, far = 1.0 });
+    purrSelf.sum += Reader_look(purrSelf.left, purrSelf.seen) + Bag_sum(bag);
+}
+
+event(EarlySpawned) Reader_begin(with Main)
+{
+    Spawn(Reader, Transform);
+}
+
+int game_total(List<int> list)
+{
+    mut int sum = 0;
+    foreach (var v in list)
+    {
+        sum += v;
+    }
+    return sum;
+}
+
+float game_half(List<int> list)
+{
+    return float(list[0]) / 2;
+}
+
+Bag Bag_constructor(List<int> held, Spot spot)
+{
+    mut Bag purrMe = Bag { };
+    purrMe.held = held;
+    purrMe.spot = spot;
+    return purrMe;
+}
+
+int Bag_sum(Bag purrMe)
+{
+    return purrMe.held.Fold<int>(0, a, b) { return a + b; } + purrMe.spot.by;
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
+}
+
+const List<int> purrConst_ODD = [1, 3, 5];
+
+const List<int> purrConst_STEPS = [4, 6, 9];
+
+struct Spot
+{
+    int by;
+    float far;
+}
+
+struct Bag
+{
+    List<int> held;
+    Spot spot;
+}
