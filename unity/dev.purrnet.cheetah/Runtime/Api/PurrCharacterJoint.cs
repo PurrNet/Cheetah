@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>Lets a body swing and twist around a point, like a shoulder. Ragdolls use it.</summary>
     [AddComponentMenu("PurrNet Cheetah/Purr Character Joint")]
     public sealed class PurrCharacterJoint : PurrJoint
     {
@@ -22,10 +23,19 @@ namespace PurrNet.Cheetah
         [SerializeField] float m_ProjectionDistance = 0.1f;
         [SerializeField] float m_ProjectionAngle = 180f;
 
+        /// <summary>The axis it swings around, in the object's own space.</summary>
         public Vector3 swingAxis { get => m_SwingAxis; set => Set(ref m_SwingAxis, value, "swingAxis"); }
+
+        /// <summary>The least it can twist around <c>axis</c>, in degrees.</summary>
         public SoftJointLimit lowTwistLimit { get => Of(m_LowTwistLimit); set => Set(ref m_LowTwistLimit, Of(value), "lowTwistLimit"); }
+
+        /// <summary>The most it can twist around <c>axis</c>, in degrees.</summary>
         public SoftJointLimit highTwistLimit { get => Of(m_HighTwistLimit); set => Set(ref m_HighTwistLimit, Of(value), "highTwistLimit"); }
+
+        /// <summary>How far it can swing any way, in degrees. No more than 90.</summary>
         public SoftJointLimit swing1Limit { get => Of(m_Swing1Limit); set => Set(ref m_Swing1Limit, Of(value), "swing1Limit"); }
+
+        /// <summary>The same limit as <c>swing1Limit</c>: the one you set last counts for both.</summary>
         public SoftJointLimit swing2Limit { get => Of(m_Swing2Limit); set => Set(ref m_Swing2Limit, Of(value), "swing2Limit"); }
 
         // Springs on the limits and PhysX's projection, which the simulation's joint has nothing for (PCS0533 where it

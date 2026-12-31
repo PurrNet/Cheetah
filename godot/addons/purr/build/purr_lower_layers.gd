@@ -6,10 +6,10 @@ class_name PurrLowerLayers
 extends RefCounted
 
 
-## A body's CollisionFilter, one of its entity's components
+## A body's CollisionFilter, one of its entity's components. `deaf`: an Area's whose Monitoring is off
 static func body(b: Dictionary) -> String:
 	return "@@filter:%d:%d:%s@@" % [int(b.get("layer", 1)) & 0xFFFFFFFF, int(b.get("mask", 1)) & 0xFFFFFFFF,
-		{"Area": "area", "Static": "still", "Kinematic": "still", "Character": "still"}.get(b.get("type", ""), "solid")]
+		{"Area": "deaf" if b.get("deaf", false) else "area", "Static": "still", "Kinematic": "still", "Character": "still"}.get(b.get("type", ""), "solid")]
 
 
 ## ...and that of a shape past its first of a kind, an entity of its own (a Part): its body's, or its own where the shape
@@ -52,12 +52,13 @@ static func resolve(lower, text: String, code := {}) -> String:
 	var kept: bool = code.get("kept", false)
 	# (Box3D has a shape with no filter on every layer, and Box2D on the first)
 	var active: bool = kept or (code.get("masked", false) and not lower.flat)
-	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, whose part it is ("-part", "-apart" or "" for a body's own), the mask Box's filter asks by]
-	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part|-apart)?@@").search_all(text):
-		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) == "area", m.get_string(4)]
-		b.append(0 if m.get_string(3) == "still" else b[1])   # A body physics doesn't move is held up by nothing
+	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, whose part it is ("-part", "-apart" or "" for a body's own), the mask Box's filter asks by, whether its Monitoring is off]
+	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area|deaf)(-part|-apart)?@@").search_all(text):
+		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) in ["area", "deaf"], m.get_string(4)]
+		b.append(0 if m.get_string(3) in ["still", "deaf"] else b[1])   # A body physics doesn't move is held up by nothing
+		b.append(m.get_string(3) == "deaf")
 		bodies[m.get_string(0)] = b
-		active = active or b[0] != 1 or b[1] != 1
+		active = active or b[0] != 1 or b[1] != 1 or b[5]
 	for mark: String in bodies:
 		var b: Array = bodies[mark]
 		var has := PackedStringArray()
@@ -66,7 +67,7 @@ static func resolve(lower, text: String, code := {}) -> String:
 		if kept and b[3] == "-part":
 			has.append(lower.box() + ".FiltersAsBody")
 		elif kept and b[3] == "":
-			has.append("Godot.Layers { layer = %s, mask = %s }" % [literal(b[0]), literal(b[1])])
+			has.append("Godot.Layers { layer = %s, mask = %s%s }" % [literal(b[0]), literal(b[1]), ", deaf = true" if b[5] else ""])
 			if b[2] and code.get("tagged", false):
 				has.append("Godot.Area")
 		# One of a list of components, or a line of its own in a prefab

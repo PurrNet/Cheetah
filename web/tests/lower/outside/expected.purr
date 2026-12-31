@@ -1,0 +1,273 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "outside";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Game
+{
+    int turns = 5;
+    float angle = 1.5707963267948966;
+    Rules rules;
+    List<Spot> spots;
+    int level = 1;
+    float sum;
+    List<string> said;
+}
+
+component Parts
+{
+    float n = 4.0;
+    int at;
+    List<int> list;
+}
+
+component Kept
+{
+    int at;
+    float sum;
+}
+
+event(EarlySpawned) Game_start(with Main)
+{
+    Game_spawn(Spawn(Game { level = 0 }, Transform));
+}
+
+[Tick]
+system Game_tick(mut Game purrSelf)
+{
+    purrSelf.sum = 4.5 + 4.5 - -4.5 + 0.10471975511965977 * 6.283185307179586 + purrConst_Limits_LIST[purrSelf.level];
+    purrSelf.sum += 20.0 + 1.5 + 3.0 + purrConst_points[purrSelf.level] + purrConst_STEPS[purrSelf.level];
+    purrSelf.sum += purrConst_MAP_at_at(purrSelf.level, 0) + purrConst_MAP_at(purrSelf.level).count;
+    purrSelf.sum += purrConst_ENEMIES_at(purrSelf.level).hp + purrConst_SPOTS[purrSelf.level].wide + float3(1.0, 0.0, 2.0).x;
+    foreach (var step in purrConst_STEPS)
+    {
+        purrSelf.sum += step;
+    }
+    foreach (var enemy in purrConst_ENEMIES())
+    {
+        purrSelf.said.Add(enemy.name);
+    }
+    Enemy enemy = purrConst_ENEMIES_at(purrSelf.level);
+    purrSelf.said.Add("" + (enemy.name) + " " + (((purrSelf.level >= 0 && purrSelf.level < 2) ? purrConst_BOARD_names_at(purrSelf.level) : "undefined")) + " " + ("Wave of 1") + " " + (purrConst_LUCKY().Has(purrSelf.level)));
+    Game_pay(Rules { speed = 9.0, lives = 3, at = float3(0.0, 4.5, 0.0), gaps = [0.5, 1.0], kind = Kind.Orc, title = "Wave of 1" });
+    purrSelf.sum += Game_total(purrConst_points);
+    if (purrSelf.rules.kind == Kind.Orc)
+    {
+        purrSelf.level = 3;
+    }
+}
+
+void Game_pay(Rules rules) given (mut Game purrSelf)
+{
+    purrSelf.sum += rules.speed * 60.0;
+}
+
+float Game_total(List<float> of)
+{
+    return of.Fold<float>(0.0, a, b) { return a + b; };
+}
+
+event(Spawned) Game_begin(mut Game purrSelf)
+{
+    purrSelf.level = 3;
+}
+
+void Game_constructor() given (mut Game purrSelf)
+{
+    purrSelf.rules = Rules { speed = 9.0, lives = 5, at = float3(0.0, 4.5, 0.0), gaps = [0.5, 1.0], kind = Kind.Orc, title = "Wave of 1" };
+    purrSelf.spots = purrConst_SPOTS;
+    purrSelf.level = 1;
+    purrSelf.sum = 0.0;
+    purrSelf.said = default;
+}
+
+event(EarlySpawned) Parts_start(with Main)
+{
+    Spawn(Parts, Transform);
+}
+
+[Tick]
+system Parts_reads(mut Parts purrSelf)
+{
+    purrSelf.n = 4.0 + 4.0 + 4.0 + 4.0 + 4.0 + 4.0 + 1.0 + 3.0;
+    if (true)
+    {
+        purrSelf.n += 1.0;
+    }
+    float speed = 4.0;
+    bool on = true;
+    purrSelf.n += on ? speed : 0.0;
+    purrSelf.n += purrConst_LEVELS_at(purrSelf.at).hp + 2 + 4 + 1;
+    purrSelf.list = purrConst_LEVELS_0_gaps;
+    foreach (var gap in purrConst_LEVELS_0_gaps)
+    {
+        purrSelf.n += gap;
+    }
+}
+
+event(EarlySpawned) Kept_start(with Main)
+{
+    Spawn(Kept, Transform);
+}
+
+[Tick]
+system Kept_tick(mut Kept purrSelf)
+{
+    purrSelf.sum = purrConst_ROW[purrSelf.at] + purrConst_ASIDE[purrSelf.at] + purrConst_HELD[purrSelf.at] + purrConst_SHOWN[purrSelf.at] + purrConst_GIVEN[purrSelf.at] + purrConst_READ[purrSelf.at] + purrConst_KEPT[purrSelf.at];
+    purrSelf.sum += 2 + 3 + purrConst_BASE_gaps[purrSelf.at] + purrConst_MORE_gaps[purrSelf.at];
+}
+
+Entity<Game> Game_spawn(Entity<Game> purrMade)
+{
+    Game_constructor() at purrMade;
+    return purrMade;
+}
+
+const List<float> purrConst_ASIDE = [3.0, 4.0];
+
+const List<float> purrConst_BASE_gaps = [1.0];
+
+List<string> purrConst_BOARD_names()
+{
+    return ["ann", "bob"];
+}
+
+string purrConst_BOARD_names_at(int i)
+{
+    return i switch
+    {
+        0 => "ann",
+        1 => "bob",
+        _ => ""
+    };
+}
+
+List<Enemy> purrConst_ENEMIES()
+{
+    return [Enemy { hp = 3, name = "rat" }, Enemy { hp = 9, name = "orc", drops = [Kind.Rat] }];
+}
+
+Enemy purrConst_ENEMIES_at(int i)
+{
+    return i switch
+    {
+        0 => Enemy { hp = 3, name = "rat" },
+        1 => Enemy { hp = 9, name = "orc", drops = [Kind.Rat] },
+        _ => default
+    };
+}
+
+const List<float> purrConst_GIVEN = [9.0, 1.0];
+
+const List<float> purrConst_HELD = [5.0, 6.0];
+
+const List<float> purrConst_KEPT = [4.0, 5.0];
+
+List<Level> purrConst_LEVELS()
+{
+    return [Level { hp = 3, gaps = [1] }, Level { hp = 4, seen = true }];
+}
+
+const List<int> purrConst_LEVELS_0_gaps = [1];
+
+Level purrConst_LEVELS_at(int i)
+{
+    return i switch
+    {
+        0 => Level { hp = 3, gaps = [1] },
+        1 => Level { hp = 4, seen = true },
+        _ => default
+    };
+}
+
+Set<int> purrConst_LUCKY()
+{
+    return [3, 7];
+}
+
+const List<float> purrConst_Limits_LIST = [1.0, 2.0];
+
+List<List<float>> purrConst_MAP()
+{
+    return [purrConst_MAP_0, purrConst_MAP_1, []];
+}
+
+const List<float> purrConst_MAP_0 = [1.0, 0.0, 1.0];
+
+const List<float> purrConst_MAP_1 = [0.0, 1.0];
+
+List<float> purrConst_MAP_at(int i)
+{
+    return i switch
+    {
+        0 => purrConst_MAP_0,
+        1 => purrConst_MAP_1,
+        _ => default
+    };
+}
+
+float purrConst_MAP_at_at(int i, int j)
+{
+    return i switch
+    {
+        0 => purrConst_MAP_0[j],
+        1 => purrConst_MAP_1[j],
+        _ => 0.0
+    };
+}
+
+const List<float> purrConst_MORE_gaps = [2.0];
+
+const List<float> purrConst_READ = [2.0, 3.0];
+
+const List<float> purrConst_ROW = [1.0, 2.0];
+
+const List<float> purrConst_SHOWN = [7.0, 8.0];
+
+const List<Spot> purrConst_SPOTS = [Spot { at = float3(1.0, 0.0, 2.0), wide = 2.0 }, Spot { wide = 2.5 }];
+
+const List<float> purrConst_STEPS = [4.0, 6.0, 9.0];
+
+const List<float> purrConst_points = [10.0, 20.0, 40.0];
+
+enum Kind
+{
+    Rat = 0,
+    Orc = 1
+}
+
+/// A type of its own, which `RULES` has: the match can be given one whole.
+struct Rules
+{
+    float speed;
+    int lives;
+    float3 at;
+    List<float> gaps;
+    Kind kind;
+    string title;
+}
+
+struct Spot
+{
+    float3 at;
+    float wide;
+}
+
+struct Enemy
+{
+    int hp;
+    string name;
+    List<Kind>? drops;
+}
+
+struct Level
+{
+    int hp;
+    bool seen;
+    List<int> gaps;
+}
