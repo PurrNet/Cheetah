@@ -815,15 +815,17 @@ static void repair_client_hashes(const void *world, const purr_player_id *player
     for (uint32_t i = 0; i < count; i++) out[i] = repair_client_hash(world, players[i]);
 }
 
-static bool far_tagged(void *world, purr_player_id player)
+static bool far_tagged(void *world, purr_player_id player, purr_player_set *near)
 {
     (void)world;
     (void)player;
+    for (uint32_t i = 0; near && i < 2u; i++) purr_players_add(near, i);
     return true;
 }
 
-static bool far_near_same(const void *predicted, const void *confirmed)
+static bool far_near_same(const void *predicted, const void *confirmed, const purr_player_set *near)
 {
+    (void)near;
     return memcmp(predicted, confirmed, sizeof(correction_world)) == 0;
 }
 

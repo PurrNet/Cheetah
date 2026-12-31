@@ -36,13 +36,13 @@ static int far_source(const gen *g, const int a, int *field)
 // The start of a loop over archetype `a`'s rows chunk by chunk, with `ent`,
 // `i` and, where its rows have a position of their own, `p` and `placed`:
 // read from its lanes, a child in a hierarchy by its root's (purr_far_where).
-// The caller closes both loops.
-static void gen_far_rows(gen *g, const int a, const char *pad)
+// Without `places`, of its rows alone. The caller closes both loops.
+static void gen_far_rows(gen *g, const int a, const char *pad, const bool places)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     int field = 0;
-    const int source = far_source(g, a, &field);
+    const int source = places ? far_source(g, a, &field) : FAR_NOWHERE;
     sb_printf(o, "%s{\n%s    purr_table *const t = (purr_table *)(uintptr_t)&w->%s;\n%s    const purr_columns *const cols = %s;\n", pad, pad,
               arch_name(g, a), pad, arch_columns(g, a));
     sb_printf(o, "%s    for (uint32_t c = 0; c < t->chunks; c++) {\n%s        const uint32_t n = purr_table_rows(t, %d, c);\n"
@@ -55,8 +55,9 @@ static void gen_far_rows(gen *g, const int a, const char *pad)
         }
         sb_put(o, "};\n");
     }
-    sb_printf(o, "%s        for (uint32_t i = 0; i < n; i++) {\n%s            if (purr_row_gone(&ent[i])) continue; // A hole (purr_table_remove)\n"
-                 "%s            double p[3] = {0.0, 0.0, 0.0};\n%s            bool placed = false;\n", pad, pad, pad, pad);
+    sb_printf(o, "%s        for (uint32_t i = 0; i < n; i++) {\n%s            if (purr_row_gone(&ent[i])) continue; // A hole (purr_table_remove)\n", pad, pad);
+    if (!places) return;
+    sb_printf(o, "%s            double p[3] = {0.0, 0.0, 0.0};\n%s            bool placed = false;\n", pad, pad);
     if (source == FAR_NOWHERE) {
         sb_printf(o, "%s            (void)p;\n", pad);
         if (prog->hierarchy[0]) sb_printf(o, "%s            placed = purr_far_where(w, ent[i], p);\n", pad);
@@ -102,7 +103,7 @@ static void gen_near_same_value(gen *g, const decl *d, const char *a, const char
 // Pages both share from the world before
 // are the same without a look; the rest is compared, rows that are far in the
 // predicted world left out. Anything else that differs, an entity made or
-// destroyed, a list, a command, says they aren't.
+// destroyed, a list, a command, an input of a player in `near`, says they aren't.
 static void gen_near_same(gen *g)
 {
     const program *prog = g->prog;
@@ -128,8 +129,16 @@ static void gen_near_same(gen *g)
         gen_near_same_value(g, d, "u", "v", "        ");
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
-    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world)\n{\n"
+    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near)\n{\n    (void)near;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
+    if (prog->input) { // What a player with nothing near presses changes nothing near
+        sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
+                  "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"
+                  "        if (memcmp(&p->inputs[i], &q->inputs[i], sizeof p->inputs[i]) != 0) return false;\n"
+                  "        if (memcmp(&p->previous_inputs[i], &q->previous_inputs[i], sizeof p->previous_inputs[i]) != 0) return false;\n    }\n");
+    }
+    sb_put(o, "    if (memcmp(p->purr_lifecycle_occurrences, q->purr_lifecycle_occurrences, sizeof p->purr_lifecycle_occurrences) != 0) return false;\n"
+              "    if (memcmp(&p->purr_main_occurrence, &q->purr_main_occurrence, sizeof p->purr_main_occurrence) != 0) return false;\n");
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (d->is_local) continue;
@@ -149,10 +158,6 @@ static void gen_near_same(gen *g)
                      "        != purr_table_hash(PURR_HASH_START, &q->purr_tasks_%s, &purr_columns_tasks_%s)) return false;\n", id, id, id, id);
     }
     if (world_has_tasks(g, false)) sb_put(o, "    if (memcmp(&p->purr_task_order, &q->purr_task_order, sizeof p->purr_task_order) != 0) return false;\n");
-    if (prog->input) {
-        sb_put(o, "    if (memcmp(p->inputs, q->inputs, sizeof p->inputs) != 0) return false;\n"
-                  "    if (memcmp(p->previous_inputs, q->previous_inputs, sizeof p->previous_inputs) != 0) return false;\n");
-    }
     if (prog->uses_heap) sb_put(o, "    if (purr_heaps_hash(PURR_HASH_START, &p->heap) != purr_heaps_hash(PURR_HASH_START, &q->heap)) return false;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
@@ -221,76 +226,53 @@ static void gen_near_same(gen *g)
     sb_put(o, "    return true;\n}\n\n");
 }
 
-// purr_game_predict_far(world, player): tags each entity with a position
-// farther than predictionRange from every one of the player's own (Owner) as
-// purr_far, and takes the tag from the rest. Where an entity is goes by its
-// root's position (purr_shard_where), as shards go by it. A player who owns
-// nothing with a position has nothing to be near: nothing is tagged. True if
-// anything is. Positions are read from their lanes, chunk by chunk; a
-// chunk's tags are written (its page made its own) only where one changes.
-static void gen_predict_far(gen *g)
+// Whether something the match runs can ask for the input of any player, whoever owns what it runs for: a player's camera
+static bool asks_any_input(const program *prog)
+{
+    for (int i = 0; i < prog->systems.count; i++) if (prog->systems.items[i]->reads_cameras) return true;
+    for (int i = 0; i < prog->handlers.count; i++) if (!prog->handlers.items[i]->is_local && prog->handlers.items[i]->reads_cameras) return true;
+    return false;
+}
+
+// Whether this machine leaves an entity out of its predicted ticks, as `is_far`, for each of archetype `a`'s rows that can
+// be: with Prediction.Owned what isn't the player's own or under it, by purr_predict_owned; with predictionRange what's
+// farther than that from the box around all of theirs.
+static void gen_is_far(gen *g, const char *pad)
+{
+    sb *o = &g->c;
+    if (g->prog->owned_prediction) {
+        sb_printf(o, "%sconst bool is_far = !purr_predict_owned(w, ent[i], player);\n", pad);
+        return;
+    }
+    sb_printf(o, "%sbool is_far = false;\n"
+                 "%sif (owned && placed) for (uint32_t k = 0; k < 3u; k++) is_far |= !(p[k] >= lo[k] && p[k] <= hi[k]);\n", pad, pad);
+}
+
+// ...and the row's owner, for one that isn't left out: what they press can change what the predicted ticks run
+static void gen_near_owner(gen *g, const int a, const char *pad)
+{
+    const decl *owner = g->prog->owner;
+    sb *o = &g->c;
+    if (!owner || owner->index < 0 || !arch_stores(g, a, owner->index)) return;
+    const char *in = pad;
+    if (comp_sparse(g, owner->index)) {
+        sb_printf(o, "%sif (((const uint8_t *)purr_table_column(t, cols, c, %d))[i])\n", pad, arch_presence(g, a, owner->index));
+    }
+    sb_printf(o, "%s{\n%s    const uint8_t *const owners[%d] = {", in, in, comp_lanes(owner));
+    for (int k = 0; k < comp_lanes(owner); k++) {
+        sb_printf(o, "%spurr_table_column(t, cols, c, %d)", k ? ", " : "", arch_column(g, a, owner->index) + k);
+    }
+    sb_printf(o, "};\n%s    %s of;\n%s    purr_gather_%s(&of, owners, i);\n"
+                 "%s    const int32_t who = purr_player_index(of.%s);\n%s    if (who >= 0) purr_players_add(near, (uint32_t)who);\n%s}\n",
+              in, type_cname(owner), in, type_cname(owner), in, field_cname(&owner->fields.items[0]), in, in);
+}
+
+// The box around the player's own entities, `lo` to `hi`, `owned` of them, grown by predictionRange
+static void gen_own_box(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
-    if (!predicts_near(g)) return;
-    if (prog->owned_prediction) {
-        sb_put(o, "PURR_HELPER bool purr_predict_owned(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
-                  "    (void)w; (void)e; (void)player;\n");
-        if (prog->owner) {
-            const decl *owner = prog->owner;
-            sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) {\n");
-            sb_printf(o, "        if (purr_has_%s(w, e)) return purr_player_equal(purr_get_%s(w, e).%s, player);\n",
-                      type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
-            if (prog->hierarchy[0]) {
-                sb_put(o, "        e = purr_parent_of(w, e);\n        if (purr_entity_is_null(e)) break;\n");
-            } else sb_put(o, "        break;\n");
-            sb_put(o, "    }\n");
-        }
-        sb_put(o, "    return false;\n}\n\nstatic bool purr_game_predict_far(void *world, const purr_player_id player)\n{\n"
-                  "    purr_world *w = world;\n    bool any = false;\n    (void)w; (void)player;\n");
-        const int far = prog->predict_far->index;
-        for (int a = 0; a < prog->archetypes.count; a++) {
-            if (arch_local(g, a) || !arch_stores(g, a, far)) continue;
-            sb_printf(o, "    {\n        purr_table *t = &w->%s;\n        const purr_columns *cols = %s;\n"
-                         "        for (uint32_t c = 0; c < t->chunks; c++) {\n"
-                         "            const uint32_t n = purr_table_rows(t, %d, c);\n"
-                         "            const purr_entity *ent = purr_table_column(t, cols, c, 0);\n"
-                         "            for (uint32_t i = 0; i < n; i++) {\n"
-                         "                if (purr_row_gone(&ent[i])) continue;\n"
-                         "                const bool is_far = !purr_predict_owned(w, ent[i], player);\n"
-                         "                any |= is_far;\n"
-                         "                const uint8_t *tags = purr_table_column(t, cols, c, %d);\n"
-                         "                if ((tags[i] != 0) == is_far) continue;\n"
-                         "                ((uint8_t *)purr_table_column_mut(t, cols, c, %d))[i] = is_far ? 1u : 0u;\n"
-                         "            }\n        }\n    }\n",
-                      arch_name(g, a), arch_columns(g, a), arch_shift(g, a), arch_presence(g, a, far), arch_presence(g, a, far));
-        }
-        sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n");
-        gen_near_same(g);
-        return;
-    }
-    if (!sharded(g)) gen_position_where(g);
-    const int far = prog->predict_far->index;
-    sb_put(o, "// Where an entity's root is: what a child of it is near or far by\n"
-              "PURR_HELPER bool purr_far_where(const purr_world *w, purr_entity e, double p[3])\n{\n");
-    if (prog->hierarchy[0]) {
-        sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) { // A hierarchy is never deeper, but nothing loops forever\n"
-                  "        const purr_entity parent = purr_parent_of(w, e);\n"
-                  "        if (purr_entity_is_null(parent)) break;\n"
-                  "        e = parent;\n    }\n");
-    }
-    sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
-    if (!comp_stored_count(g, far)) { // Nothing has a position
-        sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player)\n{\n"
-                  "    (void)world; (void)player;\n    return false;\n}\n\n");
-        gen_near_same(g);
-        return;
-    }
-    sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player)\n{\n"
-              "    purr_world *w = world;\n"
-              "    double lo[3] = {0.0, 0.0, 0.0}, hi[3] = {0.0, 0.0, 0.0};\n"
-              "    uint32_t owned = 0;\n    (void)player;\n");
-    // The box around the player's own entities
+    sb_put(o, "    double lo[3] = {0.0, 0.0, 0.0}, hi[3] = {0.0, 0.0, 0.0};\n    uint32_t owned = 0;\n");
     if (prog->owner && prog->owner->index >= 0) {
         const decl *owner = prog->owner;
         const char *player = field_cname(&owner->fields.items[0]);
@@ -298,7 +280,7 @@ static void gen_predict_far(gen *g)
             if (arch_local(g, a) || !arch_stores(g, a, owner->index)) continue;
             int unused = 0;
             if (far_source(g, a, &unused) == FAR_NOWHERE && !prog->hierarchy[0]) continue; // Nothing of it has a position
-            gen_far_rows(g, a, "    ");
+            gen_far_rows(g, a, "    ", true);
             const char *pad = "                ";
             sb_printf(o, "%sif (!placed) continue;\n", pad);
             if (comp_sparse(g, owner->index)) {
@@ -317,23 +299,87 @@ static void gen_predict_far(gen *g)
         }
     }
     sb_printf(o, "    const double range = %.17g;\n"
-                 "    for (uint32_t k = 0; k < 3u; k++) {\n        lo[k] -= range;\n        hi[k] += range;\n    }\n"
-                 "    bool any = false;\n",
-              prog->predict_range);
-    // Each entity that can be far: tagged as it is
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        if (arch_local(g, a) || !arch_stores(g, a, far)) continue;
-        gen_far_rows(g, a, "    ");
-        const char *pad = "                ";
-        sb_printf(o, "%sbool is_far = false;\n"
-                     "%sif (owned && placed) for (uint32_t k = 0; k < 3u; k++) is_far |= !(p[k] >= lo[k] && p[k] <= hi[k]);\n"
-                     "%sany |= is_far;\n", pad, pad, pad);
-        sb_printf(o, "%sconst uint8_t *const tags = purr_table_column(t, cols, c, %d);\n"
-                     "%sif ((tags[i] != 0) == is_far) continue;\n"
-                     "%s((uint8_t *)purr_table_column_mut(t, cols, c, %d))[i] = is_far ? 1u : 0u;\n"
-                     "            }\n        }\n    }\n",
-                  pad, arch_presence(g, a, far), pad, pad, arch_presence(g, a, far));
+                 "    for (uint32_t k = 0; k < 3u; k++) {\n        lo[k] -= range;\n        hi[k] += range;\n    }\n", prog->predict_range);
+}
+
+// What gen_is_far asks: who an entity is owned by, itself or what it's under, or where its root is
+static void gen_far_asks(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (prog->owned_prediction) {
+        sb_put(o, "PURR_HELPER bool purr_predict_owned(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
+                  "    (void)w; (void)e; (void)player;\n");
+        if (prog->owner) {
+            const decl *owner = prog->owner;
+            sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) {\n");
+            sb_printf(o, "        if (purr_has_%s(w, e)) return purr_player_equal(purr_get_%s(w, e).%s, player);\n",
+                      type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
+            if (prog->hierarchy[0]) {
+                sb_put(o, "        e = purr_parent_of(w, e);\n        if (purr_entity_is_null(e)) break;\n");
+            } else sb_put(o, "        break;\n");
+            sb_put(o, "    }\n");
+        }
+        sb_put(o, "    return false;\n}\n\n");
+        return;
     }
-    sb_put(o, "    return any;\n}\n\n");
+    if (!sharded(g)) gen_position_where(g);
+    sb_put(o, "// Where an entity's root is: what a child of it is near or far by\n"
+              "PURR_HELPER bool purr_far_where(const purr_world *w, purr_entity e, double p[3])\n{\n");
+    if (prog->hierarchy[0]) {
+        sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) { // A hierarchy is never deeper, but nothing loops forever\n"
+                  "        const purr_entity parent = purr_parent_of(w, e);\n"
+                  "        if (purr_entity_is_null(parent)) break;\n"
+                  "        e = parent;\n    }\n");
+    }
+    sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
+}
+
+// purr_game_predict_far(world, player, near): tags each entity this player's
+// machine doesn't predict as purr_far, and takes the tag from the rest: what
+// they don't own (Prediction.Owned), or what has a position farther than
+// predictionRange from every one of their own. Where an entity is goes by its
+// root's position (purr_shard_where), as shards go by it. A player who owns
+// nothing with a position has nothing to be near: nothing is tagged. True if
+// anything is. Positions are read from their lanes, chunk by chunk; a
+// chunk's tags are written (its page made its own) only where one changes.
+// `near`: whose of what it doesn't tag is.
+static void gen_predict_far(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (!predicts_near(g)) return;
+    const int far = prog->predict_far->index;
+    const bool stored = comp_stored_count(g, far) > 0; // Something can be far
+    gen_far_asks(g);
+    sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
+              "    purr_world *w = world;\n    bool any = false;\n    (void)w;\n    (void)player;\n");
+    if (!prog->owned_prediction && stored) gen_own_box(g);
+    const char *pad = "                ";
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (arch_local(g, a)) continue;
+        if (arch_stores(g, a, far)) {
+            gen_far_rows(g, a, "    ", !prog->owned_prediction);
+            gen_is_far(g, pad);
+            sb_printf(o, "%sany |= is_far;\n%sif (!is_far && near)\n", pad, pad);
+            const size_t before = o->len;
+            gen_near_owner(g, a, pad);
+            if (o->len == before) sb_printf(o, "%s    (void)near;\n", pad);
+            sb_printf(o, "%sconst uint8_t *const tags = purr_table_column(t, cols, c, %d);\n"
+                         "%sif ((tags[i] != 0) == is_far) continue;\n"
+                         "%s((uint8_t *)purr_table_column_mut(t, cols, c, %d))[i] = is_far ? 1u : 0u;\n"
+                         "            }\n        }\n    }\n",
+                      pad, arch_presence(g, a, far), pad, pad, arch_presence(g, a, far));
+        } else if (prog->input && prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index)) { // Always near
+            sb_put(o, "    if (near)\n");
+            gen_far_rows(g, a, "    ", false);
+            gen_near_owner(g, a, pad);
+            sb_put(o, "            }\n        }\n    }\n");
+        }
+    }
+    if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i); // A camera is anyone's\n");
+    sb_put(o, "    (void)near;\n");
+    if (prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n");
+    else sb_put(o, "    return any;\n}\n\n");
     gen_near_same(g);
 }

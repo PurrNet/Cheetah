@@ -3567,6 +3567,12 @@ purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.p
 target_include_directories(purrc_e2e_predict_near_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_near_split COMMAND purrc_e2e_predict_near_split)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
+purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME game DEFINES OWNED
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whose_test.c)
+target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
+add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
 purr_e2e_test(predict_owned)
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C

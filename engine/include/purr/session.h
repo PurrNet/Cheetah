@@ -422,14 +422,18 @@ typedef struct purr_game {
     // client predicts everything. Owned uses the same callback to mark
     // unowned entities and select its dependency closure. It returns true
     // even without a tagged entity when singleton work may be excluded.
-    bool (*predict_far)(void *world, purr_player_id player);
+    // `near`, unless it's NULL, gets the players who own something that isn't
+    // tagged: nobody else's input can change what those ticks run. Everyone,
+    // in a game whose code asks for any player's.
+    bool (*predict_far)(void *world, purr_player_id player, purr_player_set *near);
     // Whether a confirmed world is the predicted one of the same tick but for
     // what that left out as far: its singletons, entities, rows that aren't
-    // far in `predicted`, commands, tasks, inputs and heap, leaving out
-    // packages' [Native] fields, which are C's own. Then the predicted ticks
-    // after it can stand (play). Owned also ignores singleton values unused
-    // by its selected code. NULL with predict_far.
-    bool (*near_same)(const void *predicted, const void *confirmed);
+    // far in `predicted`, commands, tasks, the inputs of the server and of
+    // the players in `near` (predict_far's), and heap, leaving out packages'
+    // [Native] fields, which are C's own. Then the predicted ticks after it
+    // can stand (play). Owned also ignores singleton values unused by its
+    // selected code. NULL with predict_far.
+    bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
     // of the game's own (1 to command_channels - 1), or

@@ -58,7 +58,7 @@ PURR_TEST(owned_prediction_without_owned_entities_keeps_globals_confirmed)
 {
     purr_world world = {0}, copy = {0}, loaded = {0};
     purr_world_init(&world, 1.0f / 60.0f);
-    PURR_CHECK(purr_game_api.predict_far(&world, purr_player_from_index(0)));
+    PURR_CHECK(purr_game_api.predict_far(&world, purr_player_from_index(0), NULL));
     purr_world_copy(&copy, &world);
     purr_world_tick(&copy);
     PURR_CHECK(copy.Source.value == 0 && copy.Unrelated.calls == 0);

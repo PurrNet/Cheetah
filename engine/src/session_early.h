@@ -143,6 +143,7 @@ static void early_take(purr_client *c, const uint32_t tick, const uint32_t slot,
     in->used = false; // A tick that ran with another one there ran without this one
     // It's what the ticks after it are guessed with too, for as long as a guess goes on
     for (uint32_t t = tick; t < c->ahead && t < early->from && t - tick <= c->guess; t++) {
+        if (!plays_near(c, t, slot)) break; // (Nor in the ticks after, which go on from it)
         if (early_ran_otherwise(c, t, tick, slot)) early->from = t;
     }
 }
