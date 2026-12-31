@@ -6522,7 +6522,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             }
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
-                   && (((in_place || set_in_place) && value_contains_type(m->params.items[i].type, self, 0))
+                   && (((in_place || set_in_place) && value_contains_type(m->params.items[i].type, self, 0)
+                        && (!borrow_root(e->object) || borrow_overlaps(e->object, e->args.items[i])))
                        || call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false))) {
             gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
         } else if (i == slot_arg) {

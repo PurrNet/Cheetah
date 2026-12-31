@@ -45,6 +45,7 @@ struct Rack
     List<Gauge[2]> pairs;
     Gauge[2] two;
     List<Row> rows;
+    List<Row> others;
     Map<int, Table> tables;
 }
 
@@ -60,6 +61,7 @@ Rack Fresh()
     r.maps = [default, default];
     r.pairs = [default, default];
     r.rows = [Row { stored = 1 }, Row { stored = 2 }];
+    r.others = [Row { stored = 3 }, Row { stored = 4 }];
     r.tables[3].rows = r.rows;
     return r;
 }
@@ -105,6 +107,9 @@ system InPlace(mut Kept kept, mut Said said)
     kept.r.rows[0].from = kept.r.rows;
     kept.r.rows[1].Take(kept.r.rows);
     kept.r.tables[3].rows[0].from = kept.r.tables[3].rows;
+    TakeOwn(kept.r);
+    // ...and one it can't be in
+    TakeOthers(kept.r);
     // Past the end, and before it, nothing is there to change
     kept.r.gauges[kept.r.gauges.count].doubled = 5;
     kept.r.gauges[-1].doubled += 5;
@@ -118,6 +123,22 @@ system InPlace(mut Kept kept, mut Said said)
     own[0].doubled = 18;
     SetAll(own, 3);
     said.own = own[0].stored * 100 + own[1].stored * 10 + own[2].stored;
+}
+
+// How often each copies a list is element_properties_codegen.cmake's
+void TakeOwn(mut Rack r)
+{
+    r.others[1].from = r.others;
+    r.others[0].Take(r.others);
+}
+
+void TakeOthers(mut Rack r)
+{
+    for (var i = 0; i < r.rows.count; i++)
+    {
+        r.rows[i].from = r.others;
+        r.rows[i].Take(r.others);
+    }
 }
 
 void SetAll(mut List<Gauge> gauges, int count)
@@ -183,6 +204,19 @@ system PutBack(mut Taken taken, Said said)
     row.from = table.rows;
     table.rows[0] = row;
     taken.r.tables[3] = table;
+    row = taken.r.others[1];
+    row.from = taken.r.others;
+    taken.r.others[1] = row;
+    row = taken.r.others[0];
+    row.Take(taken.r.others);
+    taken.r.others[0] = row;
+    for (var i = 0; i < taken.r.rows.count; i++)
+    {
+        row = taken.r.rows[i];
+        row.from = taken.r.others;
+        row.Take(taken.r.others);
+        taken.r.rows[i] = row;
+    }
 }
 
 void Set(mut List<Gauge> gauges, int i, int to)
