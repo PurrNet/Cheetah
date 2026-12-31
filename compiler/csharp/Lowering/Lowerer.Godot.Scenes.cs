@@ -66,6 +66,8 @@ namespace PurrNet.Cheetah.CSharp
                     ahead.Add("_ = " + EntityText(((MemberAccessExpressionSyntax)Uncast(given)).Expression) + ";");
                 return GodotScenePath(given, said);
             }
+            if (GodotFinds(given, model, out var found)) // (a scene to instantiate is what it finds, and no level)
+                return RefuseAt(given, "PGC0009", $"For a path worked out as the game runs, change to the scene by its path: `GetTree().ChangeSceneToFile({found})`.");
             if (given is InvocationExpressionSyntax load && model.GetSymbolInfo(load).Symbol is IMethodSymbol loader && loader.Name == "Load"
                 && (loader.ContainingType?.Name == "GD" || loader.ContainingType?.Name == "ResourceLoader") && IsGodot(loader.ContainingType)
                 && load.ArgumentList.Arguments.Count >= 1 && model.GetConstantValue(load.ArgumentList.Arguments[0].Expression) is { HasValue: true, Value: string loaded })

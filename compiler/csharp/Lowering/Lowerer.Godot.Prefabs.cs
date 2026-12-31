@@ -321,6 +321,24 @@ namespace PurrNet.Cheetah.CSharp
             return symbol is IFieldSymbol || symbol is IPropertySymbol ? GodotLoadedBy(symbol) : null;
         }
 
+        // ...and one by a path worked out as the game runs: `GD.Load<PackedScene>($"res://items/{id}.tscn")`. The addon bakes every
+        // scene it may be (`"finds"` of the manifest), and `GodotScenes.Named` picks one, of no class its type says
+        bool GodotFinds(ExpressionSyntax e, CachedModel m, out ExpressionSyntax path)
+        {
+            path = null;
+            return godotLoads && e != null && IsGodotLoad(Uncast(e), m, out path) && IsGodotPackedScene(m.GetTypeInfo(Strip(e)).Type) && !m.GetConstantValue(path).HasValue;
+        }
+
+        bool godotFinds;
+
+        string GodotFoundText(ExpressionSyntax path)
+        {
+            godotFinds = true;
+            return GodotFoundName + Expression(path) + ")";
+        }
+
+        const string GodotFoundName = "GodotScenes.Named(";
+
         readonly Dictionary<ISymbol, string> godotLoadedBy = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
 
         // ...by the field or the property: one declared with it that no line changes and the Inspector doesn't set
@@ -601,12 +619,8 @@ namespace PurrNet.Cheetah.CSharp
             var from = Uncast(given);
             for (int i = 0; i < 8 && model.GetSymbolInfo(from).Symbol is ILocalSymbol local && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer: { Value: var its } }; i++)
                 from = Uncast(its);
-            if (IsGodotLoad(from, model, out var path))
-            {
-                if (model.GetConstantValue(path) is { HasValue: true, Value: string said })
-                    return RefuseAt(at, "PGC0003", $"The build finds a scene by its `res://` path, and `{said}` isn't one. Write the scene's path: `GD.Load<PackedScene>(\"res://enemies/ball.tscn\")`.");
-                return RefuseAt(at, "PGC0003", $"`{Short(from)}` loads a scene by a path worked out as the game runs. The build makes every scene that simulated code instantiates, so it needs the path in the code: `GD.Load<PackedScene>(\"res://enemies/ball.tscn\")`. To pick one of several, put them in an `[Export] public PackedScene[]` field.");
-            }
+            if (IsGodotLoad(from, model, out var path) && model.GetConstantValue(path) is { HasValue: true, Value: string said })
+                return RefuseAt(at, "PGC0003", $"The build finds a scene by its `res://` path, and `{said}` isn't one. Write the scene's path: `GD.Load<PackedScene>(\"res://enemies/ball.tscn\")`.");
             for (var e = from; e != null; e = e is MemberAccessExpressionSyntax through ? Uncast(through.Expression) : e is ElementAccessExpressionSyntax element ? Uncast(element.Expression) : null)
             {
                 var symbol = model.GetSymbolInfo(e).Symbol;
@@ -671,7 +685,7 @@ namespace PurrNet.Cheetah.CSharp
         // A Spawn as the class its scene is instantiated as, where the scene's value doesn't say it. (One by its name does:
         // purrc knows what is at its root.)
         string GodotAs(INamedTypeSymbol type, INamedTypeSymbol root, string scene, string spawn) =>
-            IsIdentity(type) && !Same(root, type) && !scene.StartsWith("GodotScenes.", StringComparison.Ordinal) ? "Entity<" + ComponentName(type) + ">(" + spawn + ")" : spawn;
+            IsIdentity(type) && !Same(root, type) && (!scene.StartsWith("GodotScenes.", StringComparison.Ordinal) || scene.StartsWith(GodotFoundName, StringComparison.Ordinal)) ? "Entity<" + ComponentName(type) + ">(" + spawn + ")" : spawn;
 
         // Whether a node instantiated as the type is one the match has: a simulated class's, one of Godot's own that a simulated
         // node is, or an interface of theirs
@@ -1296,6 +1310,9 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(first ? "],\n" : "\n  ],\n").Append("  \"loaded\": [").Append(string.Join(", ", godotLoaded.Where(loaded => !levels.Contains(loaded) || instantiated.Contains(loaded)).Select(Json))).Append("],\n");
             if (levels.Count > 0)
                 json.Append("  \"levels\": [").Append(string.Join(", ", levels.Select(Json))).Append("],\n");
+            // The classes that a scene found by its path may have at its root: each that code instantiates one as, "" for any
+            if (godotFinds)
+                json.Append("  \"finds\": [").Append(string.Join(", ", new SortedSet<string>(godotInstantiations.Select(made => made.Asked == null ? "" : Qualified(made.Asked)), StringComparer.Ordinal).Select(Json))).Append("],\n");
             json.Append("  \"loadedAs\": [");
             first = true;
             foreach (var loaded in godotInstantiations.Where(made => made.Path != null && made.Asked != null).GroupBy(made => (made.Path, Of: Qualified(made.Asked)))

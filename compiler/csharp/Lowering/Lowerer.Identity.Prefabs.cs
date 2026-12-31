@@ -252,7 +252,7 @@ namespace PurrNet.Cheetah.CSharp
                         found.Add(filled);
                     return;
             }
-            if (GodotLoaded(e, m) != null)
+            if (GodotFinds(e, m, out _) || GodotLoaded(e, m) != null)
                 return; // (a scene named by its path, whatever name keeps it: Godot.Prefabs)
             if (GodotTakenFrom(e, m) is ExpressionSyntax held)
             {
@@ -301,7 +301,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var one in GodotSides(e))
                     if (GodotLoaded(one, m) is string path)
                         godotNamedTo.Add((path, to));
-            bool untold = IsGodotHost && GodotPicks(e, one => IsGodotTupleScene(one, m));
+            bool untold = IsGodotHost && GodotPicks(e, one => IsGodotTupleScene(one, m) || GodotFinds(one, m, out _));
             if (untold)
                 godotUntold.Add(Definition(to));
             if (from.Count == 0 && (untold || GodotNamesLoaded(e, m)))
@@ -770,7 +770,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!HasPrefabs || e == null)
                 return false;
             e = Strip(e);
-            if (GodotLoaded(e, m) != null)
+            if (GodotFinds(e, m, out _) || GodotLoaded(e, m) != null)
                 return true;
             switch (e)
             {
@@ -906,6 +906,8 @@ namespace PurrNet.Cheetah.CSharp
         string PrefabText(ExpressionSyntax e)
         {
             e = Strip(e);
+            if (GodotFinds(e, model, out var found))
+                return GodotFoundText(found);
             if (GodotLoaded(e, model) is string path)
                 return GodotLoadedText(e, path);
             switch (e)

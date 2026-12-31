@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// item.gd in C#
+public partial class RigItem : SimulatedIdentity
+{
+    [Export] public int Damage = 1;
+    public int Age;
+
+    [Simulate]
+    void Grow()
+    {
+        Age++;
+    }
+}

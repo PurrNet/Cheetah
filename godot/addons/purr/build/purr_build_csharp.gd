@@ -588,7 +588,13 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				_menu = true
 		if _menu:
 			godot_json.menu = true
-	if scene_nodes.is_empty() and not _names_scenes(game_text) and not _menu:
+	# Those that a path worked out as the game runs may name: each of the project's with a class at its root that code makes one as
+	var found := _found_scenes(manifest.get("finds", []), by_name)
+	_named_scenes = _set_of(found)
+	if manifest.has("finds"):
+		godot_json.finds = true
+	var late := {}   # Those of them that nothing else names, which the runner loads as they're first made
+	if scene_nodes.is_empty() and not _names_scenes(game_text) and not _menu and not manifest.has("finds"):
 		if not _angles_kept(manifest, by_name, in_scenes, []):
 			return godot_json
 		_remove_if_exists(scene_purr_path)
@@ -634,7 +640,11 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			if not ResourceLoader.exists(path) or not load(path) is PackedScene:
 				_scene_problem(game_text, path, "There's no scene at `%s` to instantiate. Save the scene there, or name one the project has (paths start with res:// and keep the file's case)." % path)
 				continue
+			var said := diagnostics.size()
 			var sdesc := _made_scene(path, by_path, by_name, shapes, moves, level_paths, made, holds)
+			if late.has(path) and _let_off(sdesc, said, by_name):
+				_named_scenes.erase(path)
+				continue
 			var parts := _parts_shown(sdesc.nodes)
 			_bind_contact_bodies(parts, sdesc.fixed, heard_events)
 			sdesc["shape_parts"] = _shapes_shown(parts, [{"path": ".", "body": sdesc.body}] + sdesc.nodes + sdesc.fixed)
@@ -647,6 +657,15 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				"parts": parts,
 				"components": _scene_components(sdesc),
 			})
+			if late.has(path):
+				godot_json["scenes"][-1].merge({"found": true, "scripts": _build()._scripts_in(load(path))})
+		if not progress and not found.is_empty():
+			for path: String in found:
+				if not made.has(path):
+					late[path] = true
+					made[path] = true
+			found = []
+			progress = true
 	_check_loaded(manifest.get("loadedAs", []), resolved_scenes)
 	_check_made(manifest.get("prefabFields", []), holds, resolved_scenes, func() -> String:
 		return PurrBuild.outside_match(_level_scenes(by_path, by_name), main_path, level_scenes_read.keys(), CHANGE))
@@ -891,6 +910,42 @@ func _check_made(fields: Array, holds: Dictionary, resolved: Array, outside: Cal
 				said[path] = true
 				diagnostics.append(says.merged({"message": "Purr: %s on %s holds %s, whose root isn't a %s, which `%s` asks for. Attach the %s script to that scene's root, or drag in a scene whose root has it." % [
 					its.field, h[0] if h[0] != "." else "the root of %s" % h[1], path, its.of, its.made, its.of]}))
+
+
+var _named_scenes := {}   # The paths of the scenes that `GD.Load` of a path worked out as the game runs may give: true
+
+
+# The paths of the project's scenes with one of `classes` at their root, or one that extends it; "": any simulated class
+static func _found_scenes(classes: Array, by_name: Dictionary) -> Array:
+	if classes.is_empty():
+		return []
+	var roots := {}
+	for cls: String in by_name:
+		var of := cls
+		for step in 32:   # the class, then the classes it extends
+			if of in classes or "" in classes:
+				roots["res://" + str(by_name[cls].get("file", "")).replace("\\", "/").trim_prefix("/")] = true
+				break
+			of = str(by_name.get(of, {}).get("base", ""))
+			if of == "":
+				break
+	return _build().scenes_rooted(roots)
+
+
+# A found scene that the match can't have, by what is said of it since `said`, is left out with a warning: nothing may make it
+# yet. Whether it was
+func _let_off(its: Dictionary, said: int, by_name: Dictionary) -> bool:
+	var at_root := {"path": its.path, "class": its["class"], "flat": its.flat, "body": its.body, "animator_desc": its.get("animator_desc", {})}
+	var problems: Array = diagnostics.slice(said) + keep_problems(its.nodes, its.path, by_name, true) + shape_problems([at_root] + its.nodes + its.fixed, its.path) \
+		+ place_problems([at_root.merged({"path": "."}, true)] + its.nodes, its.path, by_name)
+	problems = problems.filter(func(p: Dictionary) -> bool: return p.severity == "error")
+	if problems.is_empty():
+		return false
+	diagnostics.resize(said)
+	for p: Dictionary in problems:
+		diagnostics.append(p.merged({"file": its.path, "line": 0, "col": 0, "severity": "warning",
+			"message": "`GD.Load` can't give this scene to simulated code until this is mended: " + p.message}, true))
+	return true
 
 
 # A scene that code makes, as the match has it: its root ({root, body, position, rotation, or in 2D angle, scale}) and what's under it, each from the root
@@ -1645,7 +1700,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	# The scenes code makes, a prefab each, and those it only changes to, which one with nothing in it stands for
 	var only_changed := _level_values.filter(func(path: String) -> bool: return not resolved_scenes.any(func(s: Dictionary) -> bool: return s.path == path))
-	if not resolved_scenes.is_empty() or not only_changed.is_empty():
+	if not resolved_scenes.is_empty() or not only_changed.is_empty() or game_text.contains("GodotScenes.Named("):
 		out.append("namespace GodotScenes")
 		out.append("{")
 		for path: String in only_changed:
@@ -1656,6 +1711,13 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 			for line in text:
 				out.append("    " + line)
 			carried = carried or resolved_scenes[idx].carried
+		if game_text.contains("GodotScenes.Named("):
+			out.append("    Prefab Named(string path)\n    {")
+			for its: Dictionary in resolved_scenes:
+				if _named_scenes.has(its.path):
+					out.append("        if (path == %s) return %s;" % [JSON.stringify(its.path), PurrLowerScene.prefab_of(its.path)])
+			out.append("        Debug.Log($\"Purr: GD.Load(\\\"{path}\\\") found no scene that simulated code can make: there's none there, or its root isn't of a class it instantiates one as\");")
+			out.append("        return default;\n    }")
 		out.append("}")
 		out.append("")
 	out.append_array(_links.link_handlers())
