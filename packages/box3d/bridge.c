@@ -167,7 +167,8 @@ typedef struct physics {
     int64_t stamp;
     purr_resident state; // Box3D's state, as pages of the world's (purr/resident.h)
     bool moved;
-    uint8_t unused_too[7];
+    uint8_t unused_too[3];
+    float units; // How many of the game's units a meter was in the last step
     purr_list gone;
     purr_map owners;
     purr_list gone_shapes;
@@ -987,6 +988,7 @@ static void rests_forget(void); // shapes.inc
 // is their own.
 void b3t_forget(void)
 {
+    b3SetLengthUnitsPerMeter(1.0f);
     rests_forget();
     if (arena) {
         unmake();
@@ -2152,6 +2154,11 @@ void b3t_length_units(const float units)
     b3SetLengthUnitsPerMeter(units);
 }
 
+float b3t_length_units_now(void)
+{
+    return b3GetLengthUnitsPerMeter();
+}
+
 // A projected world starts between steps. Find the visitors already inside
 // without advancing time or forwarding their synthetic begin events.
 void b3t_project(physics *p)
@@ -2655,14 +2662,16 @@ static world *at(const int64_t stamp)
 }
 
 // Whether C has a world at this state to ask. A match nothing stepped has no
-// state yet, and nothing to find in it.
-bool b3t_find(const int64_t stamp)
+// state yet, and nothing to find in it. A meter is what it was in the match's last step (`units`): a program that
+// joined the match has stepped nothing yet, and Box3D's tolerances go by it.
+bool b3t_find(const int64_t stamp, const float units)
 {
     purr_ticks_settle(); // A view's question, while a tick beside the frame steps this world: once it has
     if (stamp == 0) return false;
     // Another of the tick's threads may be restoring it (b3t_rebuild): the look waits for that one, never reads a
     // world half restored
     rebuild_begin();
+    b3t_length_units(units);
     const bool there = at(stamp) != NULL;
     rebuild_end();
     return there;

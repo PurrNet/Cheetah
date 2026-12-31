@@ -205,3 +205,10 @@ system Press2D(mut Presser presser, mut Box2D.Body body, mut Godot.Character2D c
     float2 at = (body.position + body.velocity * time.dt - presser.from.xy) / 100.0;
     steady.flat[presser.lane] = See(steady.flat[presser.lane], at.x, at.y, wall);
 }
+
+// Said before each step, as a game's build says it, and after the characters' own moves
+[Before(Box2D.PhysicsStages.Step)]
+system Pixels()
+{
+    Box2D.UseLengthUnits(100.0);
+}

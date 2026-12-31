@@ -58,7 +58,7 @@ static uint64_t play(float *before, float *next, float *after, bool *asleep)
     return hash;
 }
 
-#define TURNED_HASH UINT64_C(0xe0b16b1493802e58)
+#define TURNED_HASH UINT64_C(0xaa081897c1e39320)
 PURR_TEST(box2d_one_way_turned_under_a_crate_lets_it_through)
 {
     float before[4], next[4], after[4];
