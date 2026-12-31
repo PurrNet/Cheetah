@@ -24,7 +24,7 @@ import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
 import { does, doIt, isCalmRead, isRead, runsAsRead } from "./accessors.js";
 import { goesNoFurther, isShort, lineOf } from "./rewritten.js";
-import { isConcat } from "./forms.js";
+import { givenToAt, isConcat } from "./forms.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
@@ -4679,7 +4679,11 @@ export class Code {
 
     /** A place in a list or text: an i32 (a number may be a fraction, which names no place). */
     private index(node: ts.Expression): string {
-        return this.coerce(this.expression(node, INT), INT, node);
+        const value = this.expression(node, INT), of = givenToAt(node);
+        if (of && value.type.k === "float" && value.whole === undefined && !value.rounded) {
+            throw this.refuse("PTS0005", of, `at needs a whole number, and ${of.getText()} may be a fraction. Use Math.trunc(${of.getText()}).`);
+        }
+        return this.coerce(value, INT, node);
     }
 
     /** `text.method(...)`: what Purr's text has of TypeScript's string's. */
@@ -5136,22 +5140,24 @@ export class Code {
             const count = args[1] ? this.expression(args[1], INT) : null;
             if (args.length === 2 && count?.whole === 1) {
                 lines.push(`${list}.RemoveAt(${at(args[0]!)});`);
-            } else if (args.length === 3 && count?.whole === 0) {
+            } else if (args.length === 3 && count?.whole === 0 && !ts.isSpreadElement(args[2]!)) {
                 lines.push(`${list}.Insert(${at(args[0]!)}, ${this.stored(args[2]!, of)});`);
                 this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, args[2]!));
             } else {
-                const [from, some, ...put] = args;
-                if (!from || args.some(ts.isSpreadElement)) throw this.refuse("PTS0002", node!, "splice can't take ... here. Insert each item with items.splice(i, 0, x).");
-                if (put.length > 1 && valueOf(of).k === "struct") throw this.refuse("PTS0002", node!, "Only one object can be inserted at a time. Write a line for each.");
+                const [from, some, ...put] = args, isSpread = put.some(ts.isSpreadElement);
+                if (!from || args.slice(0, 2).some(ts.isSpreadElement)) throw this.refuse("PTS0002", node!, "splice can't take ... here. Insert each item with items.splice(i, 0, x).");
+                if ((put.length > 1 || isSpread) && valueOf(of).k === "struct") throw this.refuse("PTS0002", node!, "Only one object can be inserted at a time. Write a line for each.");
                 // (All that it's given is worked out before the list changes)
-                lines.push(`int purrAt${n} = ${this.index(from)};`, ...some ? [`int purrSome${n} = ${this.index(some)};`] : []);
+                lines.push(`int purrAt${n} = ${this.index(from)};`, ...some && count?.whole !== 0 ? [`int purrSome${n} = ${this.index(some)};`] : []);
+                if (isSpread) lines.push(`List<${purrType(of)}> purrMore${n} = ${this.listJoined(put, target.type).code};`);
                 put.forEach((e, i) => {
-                    lines.push(`${purrType(of)} purrPut${n}_${i} = ${this.stored(e, of)};`);
+                    if (!isSpread) lines.push(`${purrType(of)} purrPut${n}_${i} = ${this.stored(e, of)};`);
                     this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, e));
                 });
                 lines.push(`int purrFrom${n} = purrAt${n} < 0 ? Math.Max(${list}.count + purrAt${n}, 0) : Math.Min(purrAt${n}, ${list}.count);`);
                 if (count?.whole !== 0) lines.push(`for (mut int purrGone${n} = ${some ? `Math.Min(purrSome${n}, ${list}.count - purrFrom${n})` : `${list}.count - purrFrom${n}`}; purrGone${n} > 0; purrGone${n}--) ${list}.RemoveAt(purrFrom${n});`);
-                put.forEach((_, i) => lines.push(`${list}.Insert(purrFrom${n}${i ? ` + ${i}` : ""}, purrPut${n}_${i});`));
+                if (isSpread) lines.push(`for (mut int purrNext${n} = 0; purrNext${n} < purrMore${n}.count; purrNext${n}++) ${list}.Insert(purrFrom${n} + purrNext${n}, purrMore${n}[purrNext${n}]);`);
+                else put.forEach((_, i) => lines.push(`${list}.Insert(purrFrom${n}${i ? ` + ${i}` : ""}, purrPut${n}_${i});`));
             }
             break;
         }

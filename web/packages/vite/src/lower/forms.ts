@@ -15,6 +15,15 @@ export const NAME = "\u0001";
 /** How `[...items, ...more]` begins that was `items.concat(more)`, which reads both once all it's given is worked out. */
 const JOINED = "/*concat*/";
 
+/** Before the place in a list that was given to `at`. */
+const AT = "/*at*/";
+
+/** What `list.at(i)` was given that the lowering reads as the place `index`, or null. */
+export function givenToAt(index: ts.Expression): ts.Expression | null {
+    if (!index.getSourceFile().text.slice(index.pos, index.getStart()).endsWith(AT)) return null;
+    return ts.isConditionalExpression(index) ? index.whenFalse : index;
+}
+
 /** Whether `list` was a `concat`. */
 export function isConcat(list: ts.ArrayLiteralExpression): boolean {
     return list.getSourceFile().text.startsWith(JOINED, list.getStart() + 1);
@@ -24,13 +33,17 @@ export function isConcat(list: ts.ArrayLiteralExpression): boolean {
 export type Form = readonly (string | ts.Expression | ts.Block)[];
 
 export class Forms {
-    /** `stays`: whether an expression is the same each time it's worked out, where nothing runs in between. */
-    constructor(private readonly checker: ts.TypeChecker, private readonly stays: (e: ts.Expression) => boolean) {}
+    /** `stays`: whether an expression is the same each time it's worked out, where nothing runs in between. `isLine`: whether nobody asks what it gives. */
+    constructor(private readonly checker: ts.TypeChecker, private readonly stays: (e: ts.Expression) => boolean, private readonly isLine: (e: ts.Expression) => boolean) {}
 
     /** What the call `node` is read as, or null. */
     of(node: ts.CallExpression): Form | null {
         const { expression: on, arguments: given } = node, [first] = given;
-        if (node.questionDotToken || given.some(ts.isSpreadElement)) return null;
+        if (node.questionDotToken) return null;
+        if (ts.isPropertyAccessExpression(on) && on.name.text === "unshift" && first && this.isLine(node) && this.isList(on.expression, ts.isOptionalChain(on))) {
+            return [on.expression, `${on.questionDotToken ? "?" : ""}.splice(0, 0, `, ...given.flatMap((g, i) => i ? [", ", g] : [g]), ")"];
+        }
+        if (given.some(ts.isSpreadElement)) return null;
         if (ts.isIdentifier(on) && first && given.length === 1 && this.isOwn(on)) {
             if (on.text === "Boolean") return ["(!!(", first, "))"];
             if (on.text !== "Number") return null;
@@ -38,7 +51,6 @@ export class Forms {
         }
         if (ts.isPropertyAccessExpression(on) && on.name.text === "at" && first && given.length === 1) return this.at(on, first);
         if (!ts.isPropertyAccessExpression(on) || on.questionDotToken) return null;
-        if (on.name.text === "unshift" && first && ts.isExpressionStatement(node.parent) && this.isList(on.expression)) return [on.expression, ".splice(0, 0, ", ...given.flatMap((g, i) => i ? [", ", g] : [g]), ")"];
         const filled = this.filled(node);
         if (filled) return filled;
         const of = this.objectIn(node, "values"), values = of && this.valuesOf(of);
@@ -80,12 +92,12 @@ export class Forms {
         const { expression: list, questionDotToken: maybe } = on;
         const last = ts.isPrefixUnaryExpression(i) && i.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(i.operand) ? i.operand.text : null;
         if (!this.isList(list, ts.isOptionalChain(on)) && !this.isAll(list, ts.TypeFlags.StringLike)) return null;
-        if (ts.isNumericLiteral(i)) return [list, maybe ? "?.[" : "[", i, "]"];
+        if (ts.isNumericLiteral(i)) return [list, `${maybe ? "?.[" : "["}${Number.isInteger(+i.text) ? "" : AT}`, i, "]"];
         if (!this.stays(list)) return last === "1" ? [list, maybe ? "?.slice(-1)[0]" : ".slice(-1)[0]"] : null;
         const count: Form = [list, maybe ? "!.length" : ".length"], open: Form = [list, maybe ? "?.[" : "["];
         if (last) return last === "0" ? [...open, "0]"] : [...open, ...count, ` - ${last}]`];
         const at: Form = ts.isIdentifier(i) || ts.isPropertyAccessExpression(i) ? [i] : ["(", i, ")"];
-        return this.isSteady(i) ? [...open, ...at, " < 0 ? ", ...count, " + ", ...at, " : ", i, "]"] : null;
+        return this.isSteady(i) ? [...open, AT, ...at, " < 0 ? ", ...count, " + ", ...at, " : ", i, "]"] : null;
     }
 
     /** Whether `e` can be worked out twice for the same: `i`, `i - 1`, `Math.floor(this.left / 2)`. */

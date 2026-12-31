@@ -383,3 +383,348 @@ export class It extends Simulated {
         this.ss.fill({ hp: 1, name: "a" }); this.out.push(`${this.ss.length}`);
     }
 }
+
+### ListSpreadUnshiftText
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.words.unshift(...["a", "b"]); this.words.unshift(...[]); this.words.unshift("p", ...this.words, "q");
+        this.say(); }
+}
+
+### ListSpreadUnshiftItself
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.unshift(...this.l); this.l.unshift(...this.none); this.none.unshift(...this.l); this.out.push(this.none.join());
+        this.say(); }
+}
+
+### ListSpreadUnshiftCalls
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.unshift(...this.more()); this.l.unshift(...this.more(), ...this.more());
+        this.say(); }
+}
+
+### ListSpreadUnshiftBetween
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.unshift(1, ...this.more(), this.next());
+        this.say(); }
+}
+
+### ListSpreadUnshiftThenGrows
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.unshift(...this.l, this.grow());
+        this.say(); }
+}
+
+### ListSpreadUnshiftGrowsFirst
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.unshift(this.grow(), ...this.l);
+        this.say(); }
+}
+
+### ListSpreadSpliceCounts
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.splice(this.where(), this.where(), ...this.more(), this.next());
+        this.say(); }
+}
+
+### ListSpreadSplicePlaces
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.splice(-1, 0, ...this.l); this.l.splice(1, 2, ...this.none); this.l.splice(99, 1, ...[1, 2]);
+        this.say(); }
+}
+
+### ListSpreadSpliceUnderNone
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.splice(-9, 9, ...this.l); this.l.splice(1, -1, ...this.l);
+        this.say(); }
+}
+
+### ListSpreadSpliceFiltered
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.splice(1, 1, ...this.l.filter(x => x > 4)); this.l.splice(0, 0, ...this.l.map(x => x * 2));
+        this.say(); }
+}
+
+### ListSpreadUnshiftSet
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.unshift(...this.set); this.l.unshift(...this.set, 1); this.l.push(...this.set);
+        this.say(); }
+}
+
+### ListSpreadUnshiftFractions
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.fs.unshift(...this.l); this.fs.unshift(...this.l, 0.25); this.fs.splice(1, 1, ...this.l, 0.5);
+        this.say(); }
+}
+
+### ListSpreadUnshiftOwn
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const own = [1, 2]; own.unshift(...own); own.splice(1, 0, ...own); this.out.push(own.join()); const b = own; b.unshift(...this.l); this.out.push(own.join());
+        this.say(); }
+}
+
+### ListSpreadUnshiftIfElse
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        if (this.n === 0) this.l.unshift(...this.l); else this.l.unshift(2); for (const x of [1, 2]) this.l.unshift(...[x, x]);
+        this.say(); }
+}
+
+### ListSpreadUnshiftOfAnother
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        const o = this; o.l.unshift(...o.l); this.r = this; this.r?.l.unshift(...this.more()); this.r.l.unshift(...this.r.l);
+        this.say(); }
+}
+
+### ListSpreadUnshiftObjects: refused PTS0002
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.ss.unshift(...this.ss); this.out.push(`${this.ss.length}`);
+        this.say(); }
+}
+
+### ListSpreadUnshiftNewObjects: refused PTS0002
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.ss.unshift(...[{ hp: 2, name: "b" }]); this.out.push(`${this.ss.length}`);
+        this.say(); }
+}
+
+### ListSpreadUnshiftAfterAnd
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.l.length > 2 && this.l.unshift(...this.more()); this.words.forEach(w => this.words.length < 4 && this.words.unshift(...[w, w]));
+        this.say(); }
+}
+
+### ListTurnedUnshiftInForEach
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.words.forEach(w => this.l.unshift(1)); [1, 2].forEach(w => this.l.unshift(w, ...this.none));
+        this.say(); }
+}
+
+### ListSpreadUnshiftOfNone
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        if (this.n > 5) this.r = this; this.r?.l.unshift(...this.more()); this.r?.l.unshift(this.next());
+        this.say(); }
+}
+
+### ListTurnedUnshiftEither
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        this.n > 5 ? this.l.unshift(1) : this.l.unshift(this.next(), 2); this.n > 5 || this.l.unshift(3); (this.l.unshift(4)); this.l.unshift(5), this.l.unshift(6);
+        this.say(); }
+}
+
+### ListTurnedUnshiftSteps
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 2; this.l.unshift(i), i++) this.n++; for (let i = 0; i < 2; i++, this.l.unshift(i)) { if (i === 0) continue; this.n++; } for (this.l.unshift(7); this.l.length < 9; this.l.unshift(this.next()));
+        this.say(); }
+}
+
+### ListTurnedUnshiftStepsAsked
+type ItS = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6]; fs: number[] = [0.5]; words: string[] = ["x"]; ss: ItS[] = [{ hp: 1, name: "a" }]; none: i32[] = []; set: Set<i32> = new Set([7, 8]); r: It | null = null; vs: Vec2[] = [new Vec2(1, 2)];
+    next(): i32 { this.n += 1; return this.n; }
+    more(): i32[] { this.n += 1; return [this.n, 9]; }
+    grow(): i32 { this.l.push(this.n + 50); return this.l.length; }
+    cut(): i32[] { this.l.splice(0, 1); return this.l; }
+    where(): i32 { this.n += 1; this.out.push(`at${this.n}`); return 1; }
+    say() { this.out.push(`${this.l.join()} ${this.n} ${this.words.join("+")} ${this.fs.join()}`); }
+    @on(Events.Spawned) run() {
+        for (; this.l.length < 9; this.r ?? this.l.unshift(1)) this.n++; let g: i32 | null = null; for (; this.l.length < 12; g ??= this.next(), this.l.push(1)) this.n++;
+        this.say(); }
+}

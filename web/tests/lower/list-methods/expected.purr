@@ -160,24 +160,40 @@ event(Spawned) Turned_turn(mut Turned purrSelf)
 {
     for (mut int purrTurn2 = 0; purrTurn2 < purrSelf.marks.count / 2; purrTurn2++) { int purrOne2 = purrSelf.marks[purrTurn2]; purrSelf.marks[purrTurn2] = purrSelf.marks[purrSelf.marks.count - 1 - purrTurn2]; purrSelf.marks[purrSelf.marks.count - 1 - purrTurn2] = purrOne2; }
     purrSelf.marks.Insert(0, 3);
-    int purrAt4 = 1;
-    int purrSome4 = 2;
-    int purrPut4_0 = 7;
-    int purrPut4_1 = 8;
-    int purrPut4_2 = 9;
+    int purrAt4 = 0;
+    int purrPut4_0 = 1;
+    int purrPut4_1 = 2;
     int purrFrom4 = purrAt4 < 0 ? Math.Max(purrSelf.marks.count + purrAt4, 0) : Math.Min(purrAt4, purrSelf.marks.count);
-    for (mut int purrGone4 = Math.Min(purrSome4, purrSelf.marks.count - purrFrom4); purrGone4 > 0; purrGone4--) purrSelf.marks.RemoveAt(purrFrom4);
     purrSelf.marks.Insert(purrFrom4, purrPut4_0);
     purrSelf.marks.Insert(purrFrom4 + 1, purrPut4_1);
-    purrSelf.marks.Insert(purrFrom4 + 2, purrPut4_2);
-    int purrAt5 = 4;
+    int purrAt5 = 1;
+    int purrSome5 = 2;
+    int purrPut5_0 = 7;
+    int purrPut5_1 = 8;
+    int purrPut5_2 = 9;
     int purrFrom5 = purrAt5 < 0 ? Math.Max(purrSelf.marks.count + purrAt5, 0) : Math.Min(purrAt5, purrSelf.marks.count);
-    for (mut int purrGone5 = purrSelf.marks.count - purrFrom5; purrGone5 > 0; purrGone5--) purrSelf.marks.RemoveAt(purrFrom5);
-    int purrPut6 = 1;
-    int purrFrom6 = 2;
-    for (mut int purrPlace6 = Math.Max((purrFrom6 < 0 ? purrSelf.squares.count + purrFrom6 : purrFrom6), 0); purrPlace6 < purrSelf.squares.count; purrPlace6++) purrSelf.squares[purrPlace6] = purrPut6;
+    for (mut int purrGone5 = Math.Min(purrSome5, purrSelf.marks.count - purrFrom5); purrGone5 > 0; purrGone5--) purrSelf.marks.RemoveAt(purrFrom5);
+    purrSelf.marks.Insert(purrFrom5, purrPut5_0);
+    purrSelf.marks.Insert(purrFrom5 + 1, purrPut5_1);
+    purrSelf.marks.Insert(purrFrom5 + 2, purrPut5_2);
+    int purrAt6 = 4;
+    int purrFrom6 = purrAt6 < 0 ? Math.Max(purrSelf.marks.count + purrAt6, 0) : Math.Min(purrAt6, purrSelf.marks.count);
+    for (mut int purrGone6 = purrSelf.marks.count - purrFrom6; purrGone6 > 0; purrGone6--) purrSelf.marks.RemoveAt(purrFrom6);
+    int purrAt7 = 0;
+    List<int> purrMore7 = purrJoined<int>(purrSelf.squares, [5]);
+    int purrFrom7 = purrAt7 < 0 ? Math.Max(purrSelf.marks.count + purrAt7, 0) : Math.Min(purrAt7, purrSelf.marks.count);
+    for (mut int purrNext7 = 0; purrNext7 < purrMore7.count; purrNext7++) purrSelf.marks.Insert(purrFrom7 + purrNext7, purrMore7[purrNext7]);
+    int purrAt8 = 1;
+    int purrSome8 = 1;
+    List<int> purrMore8 = purrSelf.marks;
+    int purrFrom8 = purrAt8 < 0 ? Math.Max(purrSelf.marks.count + purrAt8, 0) : Math.Min(purrAt8, purrSelf.marks.count);
+    for (mut int purrGone8 = Math.Min(purrSome8, purrSelf.marks.count - purrFrom8); purrGone8 > 0; purrGone8--) purrSelf.marks.RemoveAt(purrFrom8);
+    for (mut int purrNext8 = 0; purrNext8 < purrMore8.count; purrNext8++) purrSelf.marks.Insert(purrFrom8 + purrNext8, purrMore8[purrNext8]);
+    int purrPut9 = 1;
+    int purrFrom9 = 2;
+    for (mut int purrPlace9 = Math.Max((purrFrom9 < 0 ? purrSelf.squares.count + purrFrom9 : purrFrom9), 0); purrPlace9 < purrSelf.squares.count; purrPlace9++) purrSelf.squares[purrPlace9] = purrPut9;
     mut List<int> last = purrSelf.squares;
-    for (mut int purrTurn7 = 0; purrTurn7 < last.count / 2; purrTurn7++) { int purrOne7 = last[purrTurn7]; last[purrTurn7] = last[last.count - 1 - purrTurn7]; last[last.count - 1 - purrTurn7] = purrOne7; }
+    for (mut int purrTurn10 = 0; purrTurn10 < last.count / 2; purrTurn10++) { int purrOne10 = last[purrTurn10]; last[purrTurn10] = last[last.count - 1 - purrTurn10]; last[last.count - 1 - purrTurn10] = purrOne10; }
     purrSelf.said = purrJoinText(",", purrSelf.marks.Select<string>(purrItem) { return "" + (purrItem); }) + purrJoinText(",", last.Select<string>(purrItem) { return "" + (purrItem); });
 }
 

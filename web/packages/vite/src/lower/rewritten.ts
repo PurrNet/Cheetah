@@ -29,6 +29,12 @@ interface Piece {
     readonly own: boolean;
 }
 
+/** An expression in the developer's file, and what it's read as. */
+interface Line {
+    readonly of: ts.Expression;
+    readonly as: readonly Piece[];
+}
+
 /** `forEach`'s loop, by what is in each turn's first and second place. */
 interface Each {
     readonly over: "list" | "map" | "set";
@@ -75,10 +81,12 @@ export interface Renamed {
 export class Written {
     readonly text: string;
     private readonly starts: number[] = [];
+    /** What `lines` are read as, the longest first, once a problem is said. */
+    private said: { readonly as: string; readonly own: string; readonly start: number; readonly end: number }[] | undefined;
 
-    /** `members`: the names a setter or a `#` one is read as, each with the developer's. */
-    constructor(readonly file: ts.SourceFile, private readonly pieces: readonly Piece[], private readonly names: ReadonlyMap<string, string>,
-                private readonly members: ReadonlyMap<string, string>, readonly renamed: readonly Renamed[]) {
+    /** `lines`: what is read as another that does the same, `members`: the names a setter or a `#` one is read as, each with the developer's. */
+    constructor(readonly file: ts.SourceFile, private readonly pieces: readonly Piece[], private readonly lines: readonly Line[],
+                private readonly names: ReadonlyMap<string, string>, private readonly members: ReadonlyMap<string, string>, readonly renamed: readonly Renamed[]) {
         let at = 0;
         for (const piece of pieces) {
             this.starts.push(at);
@@ -99,9 +107,15 @@ export class Written {
         return piece.own ? piece.from + Math.min(at - this.starts[low]!, piece.text.length) : piece.from;
     }
 
-    /** `said` with what the developer wrote for each name that is only here, and for what is read by one: `x` for `given1.x`. */
-    named(said: string): string {
-        if (this.names.size) for (const [as, own] of [...this.names].sort((a, b) => b[0].length - a[0].length)) said = said.replaceAll(as, own);
+    /** `said` of what is at `at` in the developer's file, with what is written there for each line and name that is only here: `list.at(-1)`, and `x` for `given1.x`. */
+    named(said: string, at: number): string {
+        this.said ??= this.lines.map(({ of, as }) => {
+            const text = as.map(p => p.text).join("").trim(), by = ts.findAncestor(of, ts.isStatement) ?? of;
+            // (One that is somewhere in the file as it is may be that one, but for what is said of its own line)
+            return { as: text, own: of.getText(this.file), ...this.file.text.includes(text) ? { start: by.getStart(this.file), end: by.end } : { start: 0, end: Infinity } };
+        }).sort((a, b) => b.as.length - a.as.length);
+        for (const { as, own, start, end } of this.said) if (at >= start && at <= end) said = said.replaceAll(as, () => own);
+        if (this.names.size) for (const [as, own] of [...this.names].sort((a, b) => b[0].length - a[0].length)) said = said.replaceAll(as, () => own);
         return this.members.size ? unmarked(said).replace(/[A-Za-z_$][\w$]*/g, word => this.members.get(word) ?? word) : unmarked(said);
     }
 }
@@ -176,6 +190,7 @@ function isMatchs(node: ts.Node, reached: ReadonlySet<Outer> | undefined): boole
 
 class Rewriter {
     private readonly names = new Map<string, string>();
+    private readonly lines: Line[] = [];
     private readonly known = new Map<ts.Node, boolean>();
     private readonly eachs = new Map<ts.Node, Each | null>();
     /** The parameter that a destructured one is read as. */
@@ -197,7 +212,7 @@ class Rewriter {
     constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false,
                 private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null,
                 private readonly untyped: Gives | null = null) {
-        this.forms = new Forms(checker, e => this.stays(e));
+        this.forms = new Forms(checker, e => this.stays(e), e => this.isLine(e));
     }
 
     written(): Written | null {
@@ -220,7 +235,7 @@ class Rewriter {
         }
         for (const shape of this.objects?.all() ?? []) this.names.set(shape.name, shape.said).set(this.objects!.nameIn(shape, this.file), shape.said);
         for (const [as, own] of this.members.settersSaid()) names.set(as, names.get(own) ?? own);
-        return new Written(this.file, pieces, this.names, names, hashed);
+        return new Written(this.file, pieces, this.lines, this.names, names, hashed);
     }
 
     // ---------------------------------------------------------------------------------------------------- what is read otherwise
@@ -333,7 +348,8 @@ class Rewriter {
     private bare(node: ts.Node): Piece[] {
         if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : [...this.identifier(node), ...this.isSure(node) ? this.close(`${ts.isShorthandPropertyAssignment(node.parent) && !this.read.size ? `: ${node.text}` : ""}!`, node) : []];
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
-        const all = this.changed(node) ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
+        const other = this.changed(node), all = other ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
+        if (other && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isBinaryExpression(node))) this.lines.push({ of: node, as: [...all] });
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
         const left = this.leftBy.get(node);
         if (left) return [...this.put("{ ", node), ...all, ...this.close(` ${left.join(" ")} }`, node)];
@@ -580,7 +596,7 @@ class Rewriter {
     /** `twice(3)` as `this.run_twice(w, 3)`: what the function reads of the variables around it goes first. `add(1, 2, 3)` as `add(1, [2, 3])`, where that is how it takes them. */
     private callsMade(node: ts.CallExpression | ts.NewExpression, l: Lifted | null): Piece[] {
         const rest = this.rests?.in(node), args = node.arguments, start = node.getStart(this.file), begins = args?.pos ?? node.expression.end;
-        const all = l ? this.put(this.headOf(node, l, rest ? 1 : args!.length), node) : [...this.own(start, node.expression.pos), ...this.of(node.expression), ...this.own(node.expression.end, begins)];
+        const all = l ? this.put(this.headOf(node, l, rest ? 1 : args!.length), node) : [...this.own(start, node.expression.getStart(this.file)), ...this.bare(node.expression), ...this.own(node.expression.end, begins)];
         const list = rest ? `${"undefined, ".repeat(rest.without)}[` : "", isEmpty = !!rest && rest.from === (args?.length ?? 0);
         let at = begins;
         args?.forEach((arg, i) => {
@@ -1214,7 +1230,7 @@ class Rewriter {
         const up = at.parent;
         if (ts.isBinaryExpression(up)) return (up.operatorToken.kind === ts.SyntaxKind.CommaToken || up.right === at && isEither(up.operatorToken.kind)) && this.isLine(up);
         if (ts.isConditionalExpression(up)) return up.condition !== at && this.isLine(up);
-        return ts.isExpressionStatement(up) || ts.isArrowFunction(up) && ts.isCallExpression(up.parent) && ts.isPropertyAccessExpression(up.parent.expression) && up.parent.expression.name.text === "forEach";
+        return ts.isExpressionStatement(up) || ts.isForStatement(up) && up.condition !== at || ts.isArrowFunction(up) && ts.isCallExpression(up.parent) && ts.isPropertyAccessExpression(up.parent.expression) && up.parent.expression.name.text === "forEach";
     }
 
     /** `a ?? b` for `a || b`, `a ? b : null` for `a && b`, and `a == null && b` for a line that is `a ?? b`. */
