@@ -74,6 +74,9 @@ void CheckPlaces(class UPurrMatch* Match, class UWorld* World);
 
 void CheckColumns(class UPurrMatch* Match, class UWorld* World);
 
+/** What is shown between two ticks, and what of an array or a map isn't. */
+void CheckGlides(class UPurrMatch* Match, class UWorld* World);
+
 /** Colors kept, sent, commanded and shown, and Blueprint's nodes of them. */
 void CheckColors(class UPurrMatch* Match, class UWorld* World);
 
