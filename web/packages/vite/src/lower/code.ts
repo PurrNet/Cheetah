@@ -1599,7 +1599,7 @@ export class Code {
             const of = list.type.of;
             if (of.k === "struct") this.unchangedFrom(name, this.listsOf(iterated), node.statement);
             this.scoped(() => {
-                const purr = this.declare(name.text, of, name, list.rounded, true), upTo = this.noFurther(node, list.code, indent), turn = upTo?.replace("UpTo", "Turn");
+                const purr = this.declare(name.text, of, name, list.rounded || this.isWholeConstant(name, of), true), upTo = this.noFurther(node, list.code, indent), turn = upTo?.replace("UpTo", "Turn");
                 if (turn) this.out.line(indent, `mut int ${turn} = 0;`, node);
                 this.out.line(indent, `foreach (var ${purr} in ${list.code})`, node);
                 this.out.line(indent, "{", null);
@@ -4561,7 +4561,7 @@ export class Code {
             throw this.refuse("PTS0002", node, `${spoken(list.type)} can't be indexed. [i] only works on lists.`);
         }
         const at = this.index(node.argumentExpression), { of: type } = list.type;
-        const value: Value = { code: `${list.code}[${at}]`, type, ...list.each?.(at), ...(list.rounded ? { rounded: true } : {}) };
+        const value: Value = { code: `${list.code}[${at}]`, type, ...list.each?.(at), ...(list.rounded || this.isWholeConstant(node, type) ? { rounded: true } : {}) };
         // `this.items[i] ?? 0`: undefined past the list's ends (one that names nothing says so itself)
         if (namesNone(type) || !this.unsure.has(node) && !this.absentToo(node)) return value;
         if (!this.steadily(node)) {
@@ -4609,6 +4609,11 @@ export class Code {
         return { code: `purrJoinText(${given.length ? between : '","'}, ${given.length ? all : list.code}${texts})`, type: TEXT };
     }
 
+    /** Whether `e`, a number of the type `type` or a list of those, is whole in all a constant has there: `STATS[this.kind].hp`, `MAP[y]`. */
+    private isWholeConstant(e: ts.Expression, type: PType): boolean {
+        return (type.k === "list" ? type.of : type).k === "float" && this.ctx.helpers.wholes.readsWhole(e);
+    }
+
     /** `STATS[this.kind]`, `DAMAGE[this.kind].rat`: what a constant object has by a key that is worked out. Null for anything else. */
     private row(node: ts.ElementAccessExpression | ts.PropertyAccessExpression, want?: PType): Value | null {
         const orNone = this.unsure.has(node) || this.absentToo(node), table = this.ctx.helpers.wholes.tables.of(node, orNone, want);
@@ -4617,7 +4622,7 @@ export class Code {
         this.classes.outside.use(node);
         this.customSupport.set(table.name, table.lines);
         const keys = table.keys.map(k => this.coerce(this.expression(k.node, k.type), k.type, k.node));
-        return { code: `${table.name}(${keys.join(", ")})`, type: table.type, ...(orNone ? { optional: true } : {}) };
+        return { code: `${table.name}(${keys.join(", ")})`, type: table.type, ...(this.isWholeConstant(node, table.type) ? { rounded: true } : {}), ...(orNone ? { optional: true } : {}) };
     }
 
     /** `Object.keys(STATS)` of a constant object: its names, in the order that JavaScript has them. */
@@ -5733,7 +5738,7 @@ export class Code {
             outside.use(node);
             for (const [name, lines] of whole.lines) this.customSupport.set(name, lines);
             const { code, type, each, cell, count } = whole;
-            return { code, type, ...(each ? { count: `${count}`, each: i => ({ code: `${each}(${i})`, ...(cell ? { each: j => ({ code: `${cell}(${i}, ${j})` }) } : {}) }) } : {}) };
+            return { code, type, ...(type.k === "list" && this.isWholeConstant(node, type) ? { rounded: true } : {}), ...(each ? { count: `${count}`, each: i => ({ code: `${each}(${i})`, ...(cell ? { each: j => ({ code: `${cell}(${i}, ${j})` }) } : {}) }) } : {}) };
         }
         const why = !this.worker && wholes.cannot(node);
         if (why) throw this.refuse("PTS0003", node, why);
@@ -6118,7 +6123,7 @@ export class Code {
             }
             if (method && ts.isGetAccessor(method.node)) return this.plainCall(method, node, node);
             if (method) throw this.refuse("PTS0002", node.name, `${struct.said}.${name} is a method. Call it.`);
-            if (field) return { code: `${from.code}.${name}`, type: field.type, ...(saysWhole(field.node) ? { rounded: true } : {}) };
+            if (field) return { code: `${from.code}.${name}`, type: field.type, ...(saysWhole(field.node) || this.isWholeConstant(node, field.type) ? { rounded: true } : {}) };
             if (struct.broken) throw new Refused(); // Said where the struct is declared
             if (name === "constructor" && struct.family) throw this.refuse("PTS0002", node.name, `Ask which class it is of with instanceof: ${node.expression.getText()} instanceof ${madeOf(struct)}`);
             throw this.refuse("PTS0002", node.name, `${struct.said} has no field ${name}. It has ${struct.fields.map(f => f.name).join(", ")}.`);
