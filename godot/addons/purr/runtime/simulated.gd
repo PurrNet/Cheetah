@@ -17,6 +17,7 @@
 ##   var task := Simulated.start_worker(build, seed)      # ...by a handle: task.priority, task.cancel(), task.done
 ##   Simulated.worker_priority(build, Simulated.URGENT)   # the priority of every start of a worker
 ##   for enemy: Enemy in Simulated.find_all(Enemy):       # every node of a simulated class
+##   for scene: PackedScene in Simulated.scenes(Item):    # every scene of the project with one at its root
 class_name Simulated
 extends Object
 
@@ -566,6 +567,15 @@ static func find_all(type: Script) -> Array:
 			if top != tree.current_scene and (top.get(&"alive") != null or top.has_method(&"_PurrSetEntity")):
 				_find(top, type, alive, out)
 	return out
+
+
+## Every scene of the project whose root is of a simulated class, or of one that extends it, by their paths' order. The build
+## finds them where simulated code calls this, or loads a scene by a path worked out as the game runs.
+static func scenes(type: Script) -> Array[PackedScene]:
+	var runner := _runner()
+	if runner == null or type == null:
+		return []
+	return runner._scenes_of(type)
 
 
 static func _find(node: Node, type: Script, alive: StringName, out: Array) -> void:

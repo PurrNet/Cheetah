@@ -298,7 +298,17 @@ func give(id: String) -> void:
 ```
 
 The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
-the first time a match makes it. The path is the scene's `res://` path; for any other, `load` gives null and the log names it.
+the first time a match makes it. `Simulated.scenes(Item)` lists them all, in their paths' order, on every machine the same:
+
+```gdscript
+func give_any() -> void:
+	var scene: PackedScene = Simulated.scenes(Item).pick_random()
+	add_child(scene.instantiate() as Item)
+```
+
+A view can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `load` gives null and the log names it.
 An export must have these scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
 
 For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
