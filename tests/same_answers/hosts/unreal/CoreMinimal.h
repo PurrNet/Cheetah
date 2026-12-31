@@ -210,8 +210,6 @@ template <class K, class V> struct TMap
 		Of.push_back({Key, Value});
 		return Of.back().Value;
 	}
-	int32 Remove(const K& Key) { return (int32)std::erase_if(Of, [&](const TPair<K, V>& One) { return One.Key == Key; }); }
-	void Empty() { Of.clear(); }
 	auto begin() { return Of.begin(); }
 	auto end() { return Of.end(); }
 };
