@@ -45,6 +45,7 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "NavRelevantComponent.h"
+#include "Navigation/NavLinkProxy.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrBody.h"
@@ -66,7 +67,7 @@ namespace
 	bool IsEngines(const UClass* Class) // One of the match's that has no variables of the project's
 	{
 		return Class->IsChildOf(UPurrBodyComponent::StaticClass()) || Class->IsChildOf(UPurrWheelComponent::StaticClass()) || Class->IsChildOf(UPurrAnimatorComponent::StaticClass())
-			|| Class->IsChildOf(UPhysicsConstraintComponent::StaticClass()) || Class->IsChildOf(UNavRelevantComponent::StaticClass());
+			|| Class->IsChildOf(UPhysicsConstraintComponent::StaticClass()) || Class->IsChildOf(UNavRelevantComponent::StaticClass()) || Class->IsChildOf(ANavLinkProxy::StaticClass());
 	}
 
 	// Whether this machine's code is in it, and no simulated code: not the engine's own, and not a tool of the editor's

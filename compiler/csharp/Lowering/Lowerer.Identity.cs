@@ -1496,6 +1496,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(",\n  \"tags\": [").Append(TagFacts()).Append("\n  ]");
             // ...its layers, by name, and whether it reads an object's layer or the matrix (Unity.Physics.Layers)
             json.Append(LayerFacts());
+            json.Append(NavMeshNamesFacts()); // ...and whether it asks a NavMesh area's or an agent type's number (Unity.Links)
             json.Append(Physics2DStaticsFacts()); // Whether it ignores pairs of 2D colliders (Unity.Physics2D.Ignored)
             json.Append(Bodies2DFacts()); // ...and asks whether another object has a PurrRigidbody2D (Unity.Physics.OwnBody)
             json.Append(Weigh2DFacts()); // ...and names another object's body's mass or inertia (Unity.Physics2D.Weight)

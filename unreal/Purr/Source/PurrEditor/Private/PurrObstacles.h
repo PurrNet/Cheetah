@@ -27,6 +27,10 @@ public:
 	/** Those of a level's NavMeshes that nothing changes, where something of it would. After its Actors, and with none after every level and class. */
 	void SayStill(const UWorld* Level = nullptr);
 
+	/** Where a component is on its Actor, and that as the match has it: `Transform { ... };` of a child of the Actor's entity. Center and Turned are on it. */
+	static FTransform OnActor(const USceneComponent& One);
+	static FString Place(const AActor& Actor, const FTransform& On, const FVector& Center, const FQuat& Turned, bool bBall);
+
 	/** Asks Unreal again what of a simulated Actor's it builds into its NavMeshes, where a change in Details may have changed that. */
 	static void Edited(UObject* What, struct FPropertyChangedEvent& Event);
 

@@ -70,6 +70,8 @@ namespace PurrNet.Cheetah.CSharp
         // or, where that would have it before something the line does first, a function's, called where the call stands.
         string AddedNew(InvocationExpressionSyntax call, ExpressionSyntax receiver, INamedTypeSymbol type)
         {
+            if (LinkAdded(call, receiver, type) is string link) // (Unity.Links)
+                return link;
             string name = ComponentName(type), with = name + AddedAbove(type);
             bool placed = code != null && GivesTransform(code, call, type), once = receiver == null || SelfEntity(receiver, code) || Calm(receiver);
             if (IsStatementCall(call) && (once || !placed))
@@ -94,7 +96,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The entity AddComponent and RemoveComponent are for: the code's own, or the one their receiver names.
         string On(ExpressionSyntax receiver) =>
-            receiver == null || SelfEntity(receiver, code) ? OwnEntity(receiver) : EntityText(receiver);
+            receiver == null || SelfEntity(receiver, code) ? OwnEntity(receiver) : ObjectText(receiver);
 
         // Whose owner `receiver.GiveOwnership(player)` sets: the entity's, whichever of its classes names it, so that
         // `made.GetComponent<SimulatedIdentity>()`, for a prefab whose class the game doesn't know, is `made`

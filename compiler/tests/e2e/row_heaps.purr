@@ -29,6 +29,13 @@ component Echo
     mut void Hear(int tick) { heard.Add(tick); }
 }
 
+component Crate             // Only ever written whole
+{
+    int id;
+    List<int> items;
+    string label;
+}
+
 event Told
 {
     int id;
@@ -56,6 +63,11 @@ event(EarlySpawned) Setup(with Main, mut Tally tally)
         if (i % 13 == 7) e.Add(Idle { });
     }
     tally.next = 900;
+    for (var i = 0; i < 900; i++)
+    {
+        var e = Spawn(Crate { id = i, label = $"crate {i}", items = [i] });
+        if (i % 2 == 0) e.Add(Heavy { });
+    }
 }
 
 // In runs: every kind of change a row makes to its own text and lists
@@ -149,4 +161,29 @@ system Remember(mut Echo echo, Time time)
 system Listen(Echo echo, mut Tally tally)
 {
     tally.echoes += echo.heard.count;
+}
+
+// Their rows written whole, by a value that holds text and lists or by none: they change Crate's heap as if they'd
+// written its fields, so both go in runs, and one waits for the other though no crate is in both
+system Refill(mut Crate crate, with Heavy, Time time)
+{
+    var n = crate.id + time.tick;
+    mut var y = float(n) * 0.001;
+    for (var i = 0; i < 400; i++) y = Math.Sin(y * 1.3 + 0.7) + Math.Cos(y * 0.9);
+    if (n % 7 == 3) crate = Crate { id = crate.id };
+    else crate = Crate { id = crate.id, label = $"crate {crate.id} on {time.tick}", items = [n, n + 1, int(y * 10)] };
+}
+
+system Renew(mut Crate crate, without Heavy, Time time)
+{
+    var n = crate.id + time.tick;
+    mut var y = float(n) * 0.001;
+    for (var i = 0; i < 400; i++) y = Math.Sin(y * 1.1 + 0.3) + Math.Cos(y * 0.7);
+    if (n % 5 == 2) crate = Crate { id = crate.id };
+    else crate = Crate { id = crate.id, label = $"new crate {crate.id}, {n}", items = [n, int(y * 10)] };
+}
+
+system Weigh(Crate crate, mut Tally tally)
+{
+    tally.sum += crate.items.count + crate.label.length;
 }

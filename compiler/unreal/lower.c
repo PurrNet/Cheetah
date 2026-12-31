@@ -242,7 +242,10 @@ typedef struct lowering {
     decl *area;     // What a TSubclassOf<UNavArea> is of
     bool obstacles; // Something may cut the NavMeshes as the match goes (obstacles.inc),
     bool cuts;      // ...its code asks or says what one of its components cuts by,
-    bool sets_obstacle, sets_ground; // ...and it has FMatchNavigation::SetObstacle, and SetGround beside one
+    bool sets_obstacle, sets_ground; // ...and it has FMatchNavigation::SetObstacle, and SetGround beside one or beside a link
+    decl *smart;     // UNavLinkCustomComponent
+    bool links;      // Some go from one part of them to another (links.inc),
+    bool sets_links; // ...and it has FMatchNavigation::SetLinks
     bool uses_null, masks_area;      // It names UNavArea_Null as a value, and asks MaskOf of one
     unsigned chunks;  // What of chunks.inc it uses
     int timer_roots, timer_classes; // How many classes have a list of timers, and how many have methods timers call (timers.inc)
@@ -465,9 +468,21 @@ static bool cut_member_of(lowering *l, loc at, value on, str n, value *v);
 static bool cut_call(lowering *l, const expr *call, str n, value on, value *gives);
 static void say_no_cut(lowering *l, loc at, const type *t, str n);
 static bool says_volume(lowering *l, loc at, const type *t, str n);
+static bool is_smart(const type *t); // links.inc
+static bool holds_smart(const type *t);
+static void use_smart(lowering *l);
+static void asks_smart(lowering *l, const field *f);
+static value smart_call_of(lowering *l, const expr *call, str n, value on);
+static void say_no_smart(lowering *l, loc at, str n);
+static bool says_proxy(lowering *l, loc at, const type *t, str n);
+static bool note_proxy(lowering *l, const type *t, str n);
+static const char *links_instead(str n);
+static const char *link_field_instead(str n);
 static const char *who_asks(const lowering *l); // navigation.inc
 static bool of_avoidance(const lowering *l, const field *f); // avoidance.inc
 static bool is_mask(const type *t);
+static char *mask_first(const type *t);
+static const char *mask_note(const type *t);
 static value mask_member(lowering *l, value mask, loc at, str n);
 static value mask_made(lowering *l, const expr *e);
 static void calls_avoids(lowering *l, const expr *call, const method *m);
@@ -829,6 +844,7 @@ static char *exists(lowering *l, const value v)
     if (holds_constraint(v.type)) use_constraints(l);
     if (is_scene(v.type)) use_scenes(l);
     if (is_modifier(v.type)) use_modifiers(l);
+    if (is_smart(v.type)) use_smart(l);
     l->physics |= is_wheel(v.type);
     return v.type->of ? text("%s.Has<%s>(%s)", world(l, false), part_name(v.type->of), v.s) : text("%s != default", wrap(v));
 }
@@ -906,6 +922,8 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
             else if (from->of->constraint) NOTE(l, "a constraint is no Actor: Hinge->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (from->of->modifier) NOTE(l, "a Nav Modifier is no Actor: Modifier->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (to->of->modifier) NOTE(l, "name the Actor's Nav Modifier, as Door->Modifier, or take its first: Door->FindComponentByClass<UNavModifierComponent>()");
+            else if (from->of->smart) NOTE(l, "a smart link is no Actor: Link->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
+            else if (to->of->smart) NOTE(l, "a Nav Link Proxy's is Gate->GetSmartLinkComp(), and another Actor's first is Ledge->FindComponentByClass<UNavLinkCustomComponent>()");
             else if (from->of->scene && to->of->collider) NOTE(l, "give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Shield;");
             else if (from->of->collider || from->of->scene) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (to->of->collider || to->of->scene) NOTE(l, "name the Actor's component, as Door->Shield");
@@ -953,7 +971,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
     if (is_fname(to) && number(from)) NOTE(l, "write FName(*FString::Printf(TEXT(\"Team%%d\"), ...))");
     else if (to->kind == K_STRUCT && str_eq_c(to->name, "FColor") && str_eq_c(from->name, "FLinearColor")) NOTE(l, "write Color.ToFColor(true), or QuantizeRound() for one that isn't shown");
     else if (to->kind == K_STRING && from->kind == K_CHAR) NOTE(l, "write FString::Chr(...)");
-    else if (is_mask(to) && number(from)) NOTE(l, "set its Packed, a bit each group, or a group of it: AvoidanceGroup.bGroup1 = true");
+    else if (is_mask(to) && number(from)) NOTE(l, "%s", mask_note(to));
     else if (to->kind == K_STRING && number(from)) NOTE(l, "%s", from->kind >= K_FLOAT ? "write FString::Printf(TEXT(\"%.2f\"), ...) or FString::SanitizeFloat(...)" : "write FString::Printf(TEXT(\"%d\"), ...) or FString::FromInt(...)");
     if (to->kind == K_CHAR && from->kind == K_STRING) NOTE(l, "write one character as TEXT('a'), or a text's first as Text[0]");
     if (is_area(from) && number(to)) NOTE(l, "its bit of an AreaMask is FMatchNavigation::MaskOf(...)");
@@ -969,7 +987,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
 static bool unheld(const type *t)
 {
     if (is_input(t)) return true; // This machine's, which fills and sends it
-    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene || t->of->modifier)) return !t->of->used; // Which a game whose code uses none has no need of
+    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene || t->of->modifier || t->of->smart)) return !t->of->used; // Which a game whose code uses none has no need of
     if (t->kind == K_MAP) return !keys(t->key) || unheld(t->item);
     if (t->kind == K_SET) return !keys(t->item);
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
@@ -1410,7 +1428,7 @@ static const char *unreal_only(const str name)
     };
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
         if (str_eq_c(name, known[i].name)) return known[i].instead;
-    return avoids_instead(name);
+    return links_instead(name) ? links_instead(name) : avoids_instead(name);
 }
 
 static bool plain(const type *t);
@@ -1898,6 +1916,11 @@ static value lower_member(lowering *l, const expr *e)
             return v;
         }
         if (says_left(l, t->of, n, e->at)) return lost(l);
+        if (str_eq_c(t->of->name, "FNavigationLink") && link_field_instead(n)) {
+            SAY(l, e->at, "PUE0007: simulated code's FNavigationLink has no " STR_FMT, STR_ARG(n));
+            NOTE(l, "%s", link_field_instead(n));
+            return lost(l);
+        }
         for (int i = 0; is_input(t) && i < t->of->plain.count; i++)
             if (str_eq(t->of->plain.items[i].name, n)) {
                 SAY(l, e->at, "PUE0006: simulated code can't reach " STR_FMT "'s " STR_FMT ", which has no UPROPERTY: it stays on the player's machine", STR_ARG(t->of->name), STR_ARG(n));
@@ -1930,6 +1953,7 @@ static value lower_member(lowering *l, const expr *e)
         value cut;
         if ((is_collider(t) || is_modifier(t)) && cut_member_of(l, e->at, a, n, &cut)) return cut;
         if (is_modifier(t)) say_no_cut(l, e->at, t, n);
+        else if (is_smart(t)) say_no_smart(l, e->at, n);
         else if (is_collider(t)) say_no_collider(l, e->at, n);
         else if (is_scene(t)) say_no_scene(l, e->at, t, n);
         else say_no_constraint(l, e->at, n);
@@ -1968,7 +1992,7 @@ static value lower_member(lowering *l, const expr *e)
     for (const decl *d = t->kind == K_OBJECT ? t->of : NULL; d; d = d->parent)
         for (int i = 0; d->simulated && i < d->plain.count; i++)
             if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
-    if (says_volume(l, e->at, t, n)) return lost(l);
+    if (says_volume(l, e->at, t, n) || says_proxy(l, e->at, t, n)) return lost(l);
     if (t->plain) return say_plain(l, e->at, t, n), lost(l);
     if (t->kind == K_OBJECT && says_unshared(l, t->of, n, e->at)) return lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
@@ -2252,7 +2276,7 @@ static bool apart_own(lowering *l, const loc at, const str name, const decl *d)
         NOTE(l, "name the component itself in a UPROPERTY of the class that has it, UPROPERTY() USceneComponent* Muzzle;, and write Muzzle->GetComponentLocation()");
         return false;
     }
-    const char *const is = d->wheel ? "UPurrWheelComponent" : d->modifier ? "UNavModifierComponent" : "UPhysicsConstraintComponent";
+    const char *const is = d->wheel ? "UPurrWheelComponent" : d->modifier ? "UNavModifierComponent" : d->smart ? "UNavLinkCustomComponent" : "UPhysicsConstraintComponent";
     if (str_eq_c(name, is)) return true;
     SAY(l, at, "PUE0002: a " STR_FMT " is a %s in the match, which can't tell it from the others", STR_ARG(name), is);
     NOTE(l, "look for %s, or keep the ones meant in a UPROPERTY() TArray<%s*>", is, is);
@@ -2368,6 +2392,7 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
 #include "colliders.inc"
 #include "plain.inc"
 #include "obstacles.inc"
+#include "links.inc"
 
 // ---------------------------------------------------------------------------
 // Calls
@@ -3678,7 +3703,7 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
 static char *default_of(lowering *l, const type *t, const loc at)
 {
     if (t->kind == K_STRUCT && t->of->plain_purr) return text("%s(0, 0, 0, 0)", t->of->plain_purr);
-    return is_mask(t) || is_area(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
+    return is_mask(t) ? mask_first(t) : is_area(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
 }
 
 static void lower_stmt(lowering *l, const stmt *s);
@@ -3727,6 +3752,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
     if (str_eq_c(of, "UGameplayStatics") && (str_eq_c(n, "LoadStreamLevel") || str_eq_c(n, "UnloadStreamLevel")))
         return stream_level(l, call, str_eq_c(n, "LoadStreamLevel"));
     if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "GetCurrentLevelName")) return level_name(l, call);
+    if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "SuggestProjectileVelocity_CustomArc")) return arc_call(l, call);
     value finds;
     if (str_eq_c(of, "UGameplayStatics") && finds_call(l, call, n, &finds)) return finds;
     if (table_node(l, call, of, n, &finds)) return finds;
@@ -3837,16 +3863,16 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         const value found = lower_expr(l, call->args.items[0]);
         const bool those = found.type->kind == K_LIST && is_apart(found.type->item);
         if (found.type->kind != K_BAD && !those) {
-            SAY(l, call->at, "PUE0002: GetComponents gives simulated code an Actor's wheels, its Physics Constraints or its Nav Modifiers: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);");
+            SAY(l, call->at, "PUE0002: GetComponents gives simulated code an Actor's wheels, its Physics Constraints, its Nav Modifiers or its smart links: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);");
             NOTE(l, "a UPROPERTY names any other component, and FindComponentByClass finds it");
         }
         if (!those || !apart_own(l, call->at, found.type->item->name, found.type->item->of) || !can_change(l, call->args.items[0], found)) {
             *v = lost(l);
             return true;
         }
-        const bool wheels = is_wheel(found.type->item), modifiers = is_modifier(found.type->item);
+        const bool wheels = is_wheel(found.type->item), modifiers = is_modifier(found.type->item), smarts = is_smart(found.type->item);
         needs_apart(l, found.type->item->of);
-        put_change(l, call->at, found, "", text(" = %s(%s, %s)", wheels ? "UnrealWheelsOf" : modifiers ? "UnrealModifiersOf" : "UnrealConstraintsOf", world(l, false), e ? e : me(l)));
+        put_change(l, call->at, found, "", text(" = %s(%s, %s)", wheels ? "UnrealWheelsOf" : modifiers ? "UnrealModifiersOf" : smarts ? "UnrealSmartsOf" : "UnrealConstraintsOf", world(l, false), e ? e : me(l)));
         *v = made("", &t_void);
         return true;
     }
@@ -3867,17 +3893,17 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         return true;
     }
     if (call->type->of && call->type->of->apart) { // The first it has, as Unreal's gives
-        const bool wheel = call->type->of->wheel, modifier = call->type->of->modifier;
+        const bool wheel = call->type->of->wheel, modifier = call->type->of->modifier, smart = call->type->of->smart;
         if (!apart_own(l, call->at, call->type->of->name, call->type->of)) {
             *v = lost(l);
             return true;
         }
         needs_apart(l, call->type->of);
-        *v = made(text("%s(%s, %s)", wheel ? "UnrealWheelOf" : modifier ? "UnrealModifierOf" : "UnrealConstraintOf", world(l, false), e ? e : me(l)), pointer_to(wheel ? l->wheel : modifier ? l->modifier : l->constraint));
+        *v = made(text("%s(%s, %s)", wheel ? "UnrealWheelOf" : modifier ? "UnrealModifierOf" : smart ? "UnrealFirstSmart" : "UnrealConstraintOf", world(l, false), e ? e : me(l)), pointer_to(wheel ? l->wheel : modifier ? l->modifier : smart ? l->smart : l->constraint));
         return true;
     }
     if (!call->type->of || !call->type->of->component) {
-        SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents, its UPhysicsConstraintComponents and its UNavModifierComponents", STR_ARG(call->type->name));
+        SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents, its UPhysicsConstraintComponents, its UNavModifierComponents and its UNavLinkCustomComponents", STR_ARG(call->type->name));
         *v = lost(l);
         return true;
     }
@@ -4130,7 +4156,9 @@ static value lower_call(lowering *l, const expr *e)
                 use(l, t->of);
                 return attach_call(l, e, on, t->of);
             }
-            if (says_volume(l, e->at, t, n)) return lost(l);
+            if (proxy_call(l, e, n, on, &v)) return v;
+            if (says_volume(l, e->at, t, n) || says_proxy(l, e->at, t, n)) return lost(l);
+            if (is_smart(t)) return smart_call_of(l, e, n, on);
             if (is_wheel(t)) return wheel_call(l, e, n, on);
             if (is_collider(t)) return collider_call(l, e, n, on);
             if (is_scene(t)) return scene_call(l, e, n, on);
@@ -4192,6 +4220,7 @@ static value lower_call(lowering *l, const expr *e)
         const char *instead = unreal_only(n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
+        if (!instead && note_proxy(l, t, n)) return lost(l);
         if (instead || t->kind != K_OBJECT || !t->of || !t->of->library) NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
         else if (l->said) note_calls(t->of);
         return lost(l);
@@ -4215,6 +4244,12 @@ static value lower_call(lowering *l, const expr *e)
         const value v = lower_expr(l, e->args.items[0]);
         if (v.type->kind == K_BAD) return lost(l);
         if (v.type->kind == K_ASSET || (e->type->of && e->type->of->asset)) return asset_cast(l, e->at, v, e->type->of);
+        if (v.type->kind == K_OBJECT && !is_apart(v.type) && cpp_names_proxy(&l->prog, e->type->name)) return proxy_cast(l, e->at, v, e->type);
+        if (is_smart(v.type) || (e->type->of && e->type->of->smart)) {
+            SAY(l, e->at, "PUE0005: a smart link is only that in simulated code, so there's nothing to Cast");
+            NOTE(l, "a Nav Link Proxy's is Gate->GetSmartLinkComp(), and another Actor's first is Ledge->FindComponentByClass<UNavLinkCustomComponent>(). The Actor it's on is Link->GetOwner()");
+            return lost(l);
+        }
         if (is_wheel(v.type) || (e->type->of && e->type->of->wheel)) {
             SAY(l, e->at, "PUE0005: a wheel is only a wheel in simulated code, so there's nothing to Cast");
             if (is_wheel(v.type)) NOTE(l, "the Actor it's on is Wheel->GetOwner(), and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(e->type->name));
@@ -5916,6 +5951,7 @@ static void lower_one(lowering *l, const stmt *s)
         return;
     }
     case S_IF: {
+        if (!l->links && !s->init && !s->other && only_on_link(l, s->e)) return; // The plugin's own, in a match with no links
         const int had = l->locals.count;
         if (s->init) {
             put(l, (loc){0}, "{");
@@ -6430,6 +6466,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             }
             use(l, d);
             chunk_heard(l, d, m->mark_at);
+            link_heard(l, d, m->owner, m->mark_at);
         }
         const char *event = d ? str_to_cstr(d->name) : str_to_cstr(m->event);
         const param *p = takes.count ? takes.items[0] : NULL;
@@ -6563,7 +6600,7 @@ static void put_members(lowering *l, const decl *d)
         }
         if (d->kind == D_STRUCT && holds_placed(f->type)) {
             SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a %s is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name), placed_kind(f->type));
-            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_modifier(f->type) ? "NavModifier" : holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
+            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_modifier(f->type) ? "NavModifier" : holds_smart(f->type) ? "NavLinkCustom" : holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
             lose(l, f->at);
             return;
         }
@@ -6586,7 +6623,8 @@ static void put_members(lowering *l, const decl *d)
         if (f->value) {
             const expr *e = cpp_parse_default(&l->prog, f);
             if (e->kind != E_NULL) value_text = lower_as(l, e, f->type).s;
-        } else if (f->type->kind == K_QUAT) value_text = "quaternion.identity";
+        } else if (is_mask(f->type)) value_text = strcmp(mask_first(f->type), "0") != 0 ? mask_first(f->type) : NULL;
+        else if (f->type->kind == K_QUAT) value_text = "quaternion.identity";
         else if (f->type->kind == K_VEC4) value_text = "float4(0, 0, 0, 1)"; // As Unreal's own
         else if (f->type->kind == K_NATIVE && strcmp(native_of(f->type)->empty, "default") != 0) value_text = (char *)(uintptr_t)native_of(f->type)->empty;
         // What a late player's guessed input does with it, which only the input's own fields say
@@ -6737,7 +6775,7 @@ static void put_types(lowering *l)
     l->locals.count = 0; // The last method's
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
-        if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
+        if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, put_obstacles a Nav Modifier and put_links a smart link
         if (d->space) continue;
         l->in = d->kind == D_CONST ? d->of : d;
         if (d->asset && !d->parent) put_rows(l, d);
@@ -7522,6 +7560,7 @@ static void put_heard(lowering *l, const decl *d, const method *m)
             return;
         }
         use(l, e);
+        link_heard(l, e, d, m->mark_at);
         for (int i = 0; i < e->fields.count; i++) {
             const field *f = &e->fields.items[i];
             const type *own = f->constant ? NULL : native_in(f->type, false);
@@ -7905,6 +7944,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_cars(l);
     put_avoidance(l);
     put_obstacles(l);
+    put_links(l);
     put_chunks(l);
     put_animators(l);
     put_helpers(l);
@@ -8144,9 +8184,16 @@ static void check_shown_cut(const lowering *l, const method *m, const tok *name)
     if (l->navigates && sets_cut(name->s, tok_is(next, "(")) && (tok_is(next, "(") || assigns(next))) say_nothing(m, name, "obstacle");
 }
 
+// Gate->SetSmartLinkEnabled(false) there, or Link->SetEnabled(false) of a smart link itself
+static void check_shown_link(const lowering *l, const method *m, const type *t, const tok *name)
+{
+    if (l->links && tok_is(name + 1, "(") && switches_smart(name->s, t && is_proxy(l, t))) say_nothing(m, name, "smart link");
+}
+
 // ...of a component that simulated code names nowhere, or of a level's Nav Modifier Volume
 static void check_shown_cuts_of(const lowering *l, const method *m, const type *t, const tok *name)
 {
+    if (is_proxy(l, t) || is_smart(t)) check_shown_link(l, m, t, name);
     if (t->kind == K_OBJECT && (is_collider(t) || is_modifier(t))) check_shown_cut(l, m, name);
     if (!l->navigates || !t->plain || !str_eq_c(t->name, "ANavModifierVolume") || !tok_is(name + 1, "(") || !str_eq_c(name->s, "SetAreaClass") || probed(name->at, "a Nav Modifier Volume")) return;
     diag_error(name->at, "PUE0006: SetAreaClass changes this machine's NavMesh alone, and the match finds its paths over its own: it does nothing there");
@@ -8430,6 +8477,10 @@ static void check_shown(const lowering *l, method *m)
                 check_shown_cut(l, m, name);
                 break;
             }
+            if (in->smart) {
+                check_shown_link(l, m, NULL, name);
+                break;
+            }
             const field *f = field_of(in, name->s, NULL);
             if (!f) {
                 method *called = tok_is(next, "(") ? method_of(in, name->s) : NULL;
@@ -8462,6 +8513,7 @@ static void check_shown(const lowering *l, method *m)
                 is = is->kind == K_LIST || is->kind == K_MAP ? is->item : &bad;
             }
             if (is->kind == K_OBJECT && is->of && points_at(is->of) && tok_is(next, "->") && next[1].kind == T_NAME) {
+                if (is_proxy(l, is)) check_shown_link(l, m, is, next + 1);
                 in = is->of;
                 name = next + 1;
                 continue;
@@ -8688,9 +8740,10 @@ static void say_marked_apart(const decl *d)
     const tok *const end = cpp_past(d->body - 1);
     for (const tok *t = d->body; t < end; t = tok_is(t, "{") ? cpp_past(t) : t + 1) {
         if ((!tok_is(t, "SIMULATE") && !tok_is(t, "ON") && !tok_is(t, "COMMAND") && !tok_is(t, "VIEW_CALL")) || !tok_is(t + 1, "(")) continue;
-        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
+        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->smart ? "smart link" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
         if (d->wheel) diag_note("write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)");
         else if (d->modifier) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Modifier->SetAreaClass(UNavArea_Null::StaticClass())");
+        else if (d->smart) diag_note("the Actor that comes to it hears of it, in a method of that Actor's class: ON(SmartLinkReached) void Jump(const FSmartLinkReached& Link)");
         else if (d->scene) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Muzzle->GetComponentLocation(). One with code of the match's derives from USimulatedComponent");
         else if (d->collider) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision)");
         else diag_note("write it in the ASimulatedActor that has the constraint, or in a USimulatedComponent beside it, and call the constraint there: Hinge->BreakConstraint()");
@@ -8700,7 +8753,7 @@ static void say_marked_apart(const decl *d)
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
     lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles};
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);
@@ -8720,6 +8773,9 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     l.modifier = NEW(decl);
     *l.modifier = (decl){.kind = D_CLASS, .name = str_from("UNavModifierComponent"), .parsed = true, .modifier = true, .apart = true};
     vec_push(l.prog.decls, l.modifier);
+    l.smart = NEW(decl);
+    *l.smart = (decl){.kind = D_CLASS, .name = str_from("UNavLinkCustomComponent"), .parsed = true, .smart = true, .apart = true};
+    vec_push(l.prog.decls, l.smart);
     l.area = NEW(decl);
     *l.area = (decl){.kind = D_ENUM, .name = str_from("TSubclassOf<UNavArea>"), .parsed = true, .area = true}; // As no code can name it
     vec_push(l.prog.decls, l.area);
@@ -8736,7 +8792,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s%s", matrix_makers, math_library(), collision_types, obstacle_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s", mesh_types, baked_types, way_types, mask_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s%s%s", matrix_makers, math_library(), collision_types, obstacle_types, link_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s%s", mesh_types, baked_types, way_types, mask_types, arc_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);
@@ -8766,9 +8822,10 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         d->wheel = d == l.wheel || (d->kind == D_CLASS && derives(&l.prog, d, "UPurrWheelComponent"));
         d->constraint = d == l.constraint || (d->kind == D_CLASS && derives(&l.prog, d, "UPhysicsConstraintComponent"));
         d->modifier = d == l.modifier || (d->kind == D_CLASS && derives(&l.prog, d, "UNavModifierComponent"));
+        d->smart = d == l.smart || (d->kind == D_CLASS && derives(&l.prog, d, "UNavLinkCustomComponent"));
         for (size_t k = 0; !d->collider && d->kind == D_CLASS && k < sizeof collider_names / sizeof *collider_names; k++) d->collider = derives(&l.prog, d, collider_names[k]);
         for (size_t k = 0; !d->scene && !d->wheel && !d->constraint && !d->collider && d->kind == D_CLASS && k < sizeof scene_names / sizeof *scene_names; k++) d->scene = derives(&l.prog, d, scene_names[k]);
-        d->apart = d->wheel || d->constraint || d->collider || d->scene || d->modifier;
+        d->apart = d->wheel || d->constraint || d->collider || d->scene || d->modifier || d->smart;
         d->is_event = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchEvent");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor that a graph sends is a table's row too
             d->is_event |= str_eq_c(d->bases.items[k], "FMatchEvent");

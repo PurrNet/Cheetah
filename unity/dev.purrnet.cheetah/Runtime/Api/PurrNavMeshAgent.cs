@@ -28,6 +28,7 @@ namespace PurrNet.Cheetah
         [SerializeField] float m_Acceleration = 8f;
         [SerializeField] float m_StoppingDistance;
         [SerializeField] bool m_AutoBraking = true;
+        [SerializeField] bool m_AutoTraverseOffMeshLink = true;
         [SerializeField] float m_Radius = 0.5f;
         [SerializeField] float m_Height = 2f;
         [SerializeField] int m_ObstacleAvoidanceType = 4; // Unity's ObstacleAvoidanceType, which a project without its AI module doesn't have
@@ -135,6 +136,12 @@ namespace PurrNet.Cheetah
             get => IdentityHost.Current?.AgentType(this, typeShown) is string shown ? typeShown = shown : TypeName(m_AgentTypeID);
             set { if (!Kept("agentType", false)) m_AgentTypeID = TypeNumber(value); }
         }
+        /// <summary>
+        /// Whether it goes over NavMesh Links by itself, in a straight line at its own speed. Off, it stops where a link begins, and
+        /// simulated code takes it over: move the object, then call <see cref="CompleteOffMeshLink"/>.
+        /// </summary>
+        public bool autoTraverseOffMeshLink { get => Shown(out var a) ? a.CrossesLinks : m_AutoTraverseOffMeshLink; set => Set(ref m_AutoTraverseOffMeshLink, value, "autoTraverseOffMeshLink"); }
+        internal bool CrossesAsSaved => m_AutoTraverseOffMeshLink; // (which a game with no link says nothing of)
         /// <summary>Whether it moves the object. Off, simulated code moves it, by <see cref="nextPosition"/>.</summary>
         public bool updatePosition { get => Shown(out var a) ? a.UpdatePosition : m_UpdatePosition; set => Set(ref m_UpdatePosition, value, "updatePosition"); }
         /// <summary>Whether it turns the object the way it walks.</summary>
@@ -178,6 +185,13 @@ namespace PurrNet.Cheetah
         /// <summary>Where its path ends.</summary>
         public Vector3 pathEndPosition => Shown(out var a) ? a.PathEnd : transform.position;
 
+        /// <summary>Whether it's on a NavMesh Link, going over it or waiting to be taken over.</summary>
+        public bool isOnOffMeshLink => Shown(out var a) && a.OnLink;
+        /// <summary>The link it's on. Not <see cref="Navigation.OffMeshLinkData.valid"/> where it's on none.</summary>
+        public Navigation.OffMeshLinkData currentOffMeshLinkData => IdentityHost.Current?.AgentLink(this, false) ?? default;
+        /// <summary>The next link on its path. Not <see cref="Navigation.OffMeshLinkData.valid"/> where there's none.</summary>
+        public Navigation.OffMeshLinkData nextOffMeshLinkData => IdentityHost.Current?.AgentLink(this, true) ?? default;
+
         /// <summary>Sends it to the point of the ground nearest <paramref name="target"/>. False where no way leads there.</summary>
         public bool SetDestination(Vector3 target) { Kept("SetDestination"); return false; }
         /// <summary>Takes its path away, so it stops.</summary>
@@ -186,23 +200,16 @@ namespace PurrNet.Cheetah
         public bool Warp(Vector3 newPosition) { Kept("Warp"); return false; }
         /// <summary>Moves it by <paramref name="offset"/> along the ground, as far as that goes.</summary>
         public void Move(Vector3 offset) => Kept("Move");
+        /// <summary>
+        /// Takes it off the link it's on, onto the ground at the link's end, and it walks on. For one with
+        /// <see cref="autoTraverseOffMeshLink"/> off, once the code has brought it over.
+        /// </summary>
+        public void CompleteOffMeshLink() => Kept("CompleteOffMeshLink");
+        /// <summary>Closes the link it's on to every agent, or opens it again. This one still finishes its way over.</summary>
+        public void ActivateCurrentOffMeshLink(bool activated) => Kept("ActivateCurrentOffMeshLink");
 
         // ---- What Unity's has and the match's doesn't, each with what to write ----
 
-        const string Links = "Agents don't cross NavMesh links in the match. To take one over a gap, call `Warp` with a point on the other side.";
-
-        [Obsolete("Agents don't cross NavMesh links in the match. Remove this line. To take one over a gap, call `Warp` with a point on the other side.", true), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool autoTraverseOffMeshLink { get => false; set { } }
-        [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public bool isOnOffMeshLink => false;
-        [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public object currentOffMeshLinkData => null;
-        [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public object nextOffMeshLinkData => null;
-        [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public void CompleteOffMeshLink() { }
-        [Obsolete(Links, true), EditorBrowsable(EditorBrowsableState.Never)]
-        public void ActivateCurrentOffMeshLink(bool activated) { }
         [Obsolete("Its object always stands upright. Remove this line.", true), EditorBrowsable(EditorBrowsableState.Never)]
         public bool updateUpAxis { get => false; set { } }
         [Obsolete("Use isOnNavMesh for whether it stands on a NavMesh.", true), EditorBrowsable(EditorBrowsableState.Never)]
@@ -257,7 +264,7 @@ namespace PurrNet.Cheetah
     // frame has it, its places in the world
     internal struct IdentityAgent
     {
-        internal bool Enabled, AutoBraking, UpdatePosition, UpdateRotation, HasPath, Stopped, OnNavMesh, AutoRepath, PathStale;
+        internal bool Enabled, AutoBraking, UpdatePosition, UpdateRotation, HasPath, Stopped, OnNavMesh, AutoRepath, PathStale, CrossesLinks, OnLink;
         internal float Speed, AngularSpeed, Acceleration, StoppingDistance, BaseOffset, Radius, Height, Remaining;
         internal int AreaMask, Avoidance, Priority;
         internal Navigation.PathStatus Status;
@@ -276,6 +283,15 @@ namespace PurrNet.Cheetah
         // ...its agent type (`had` itself where it's that still), and what's left of its path: null for no such agent
         internal virtual string AgentType(Component of, string had) => null;
         internal virtual Vector3[] AgentCorners(Component of) => null;
+
+        // ...and the link it's on, or the next one on its path
+        internal virtual Navigation.OffMeshLinkData AgentLink(Component of, bool next) => default;
+
+        // Whether agents may go into that
+        internal virtual bool LinkOpen(in Navigation.OffMeshLinkData link) => false;
+
+        // Whether one of the match's agents is on `link`, one of Unity's components: false where that's none of the match's
+        internal virtual bool LinkOccupied(Component link, out bool occupied) => occupied = false;
     }
 
     public static partial class Identities

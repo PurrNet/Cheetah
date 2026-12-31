@@ -43,6 +43,7 @@ static char **steps;
 static int step_count, step;
 static bool entered, holding, reloaded; // `reloaded`: other code of the game runs, as the log says
 static double waited;
+static double register_said = -1.0; // When the step `register` said the build, by `waited`
 static double frame_takes;
 static uint32_t disconnects;
 static uint32_t port;    // `port`: of a relay on this machine that wants no ticket, for a route with no balancer
@@ -242,15 +243,21 @@ static bool over(const char *name, const char *value, const bool began, const pu
         purr_embed_authenticates(embed, PURR_EMBED_WHO_CHECKED);
         return true;
     }
-    if (strcmp(name, "register") == 0) { // As an editor's request would, some frames on
+    if (strcmp(name, "register") == 0) { // As an editor's request would, a moment on: the test's relay has the build by then
         uint8_t build[32];
         uint32_t most = 0;
+        if (register_said >= 0.0) {
+            if (waited - register_said < 0.3) return false;
+            register_said = -1.0;
+            purr_embed_consensus_registered(embed, value);
+            return true;
+        }
         if (!purr_embed_consensus_unregistered(embed, build, &most)) return false;
         printf("register ");
         for (int i = 0; i < 32; i++) printf("%02x", build[i]);
         printf(" for %u, solo %d\n", (unsigned)most, s->server);
-        purr_embed_consensus_registered(embed, value);
-        return true;
+        register_said = waited;
+        return false;
     }
     if (strcmp(name, "opening") == 0) {
         if (s->consensus != 1u || !s->server || s->open || s->room[0]) return false;

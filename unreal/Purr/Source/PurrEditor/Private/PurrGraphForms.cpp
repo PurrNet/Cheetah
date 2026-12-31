@@ -244,6 +244,7 @@ const TCHAR* Purr::LibraryForm(FName Function)
 		{ "MatchNavMeshTriangleCount", TEXT("{0}.TriangleCount()") }, { "MatchNavigationAreaMask", TEXT("FMatchNavigation::MaskOf({0})") },
 		{ "MatchNavigationSetGround", TEXT("FMatchNavigation::SetGround({0}, {1}, {2})") },
 		{ "MatchNavigationSetObstacle", TEXT("FMatchNavigation::SetObstacle({0}, {1})") }, { "MatchNavigationRemoveObstacle", TEXT("FMatchNavigation::RemoveObstacle({0})") },
+		{ "MatchNavigationSetLinks", TEXT("FMatchNavigation::SetLinks({0}, {1})") },
 		{ "MatchSetChunkSize", TEXT("Chunks::SetSize({0})") }, { "MatchChunkSize", TEXT("Chunks::Size()") }, { "MatchSetChunkLinger", TEXT("Chunks::SetLinger({0})") },
 		{ "MatchChunkLinger", TEXT("Chunks::Linger()") }, { "MatchChunkAt", TEXT("Chunks::ChunkAt({0})") }, { "MatchAttachToChunk", TEXT("Chunks::Attach({0}, {1})") },
 		{ "MatchChunkCenter", TEXT("{0}.Center()") }, { "MatchChunkKey", TEXT("{0}.Key()") },
