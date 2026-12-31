@@ -2712,7 +2712,7 @@ if(PURR_NODE)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
     add_test(NAME purrc_objects_own_plain # Those that give no list a second name have all of them plain
-        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_own_random.mjs" --plain "$<TARGET_FILE:purrc>" "${own_objects}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_own_random.mjs" --plain "${PURRC_PATH}" "${own_objects}"
             "${CMAKE_CURRENT_BINARY_DIR}/own_objects/plain")
     # Random programs of a match that hides things, with calls that make hidden objects wherever an expression can stand:
     # nothing a player is told differs by how many were made
