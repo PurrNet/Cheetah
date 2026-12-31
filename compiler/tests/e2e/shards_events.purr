@@ -63,7 +63,7 @@ singleton Tower
 event Gust { }
 event Ring { int by; string note; int serial; }
 
-// For local handlers alone: which bell rang, as its number and as itself
+// For a plain local handler alone, as most of a game's are: which bell rang, as its number and as itself
 event Chime { int bell; int serial; Entity rung; }
 
 event(EarlySpawned) Setup(with Main, mut Tower tower)
@@ -183,7 +183,10 @@ local singleton Ears
     int far;
     int wrong; // ...and of something else than its bell
     int changed;
+    int gusts; // As predicted, and as confirmed: up to 40 the same in a tick
+    int sureGusts;
     int tally; // Tally.rung as its last change said
+    int slips; // Changes that said a far older one: a guess put right takes back a few at most
 }
 
 // A bit for each ring of a bell, and its last
@@ -228,21 +231,17 @@ local event(verified Ring ring) SureRing(mut Ears ears)
     Rang(ring.note, ring.serial, true, ears);
 }
 
-void Chimed(int bell, int serial, bool sure, mut Ears ears)
+local event(Chime chime) HearChime(mut Ears ears)
 {
-    if (bell == 7) Once(ears.chime7, serial, sure, ears);
-    if (bell == 11) Once(ears.chime11, serial, sure, ears);
-    if (bell == 13) Once(ears.chime13, serial, sure, ears);
-}
-
-local event(Chime chime) HearChime(mut Ears ears) { Chimed(chime.bell, chime.serial, false, ears); }
-
-local event(verified Chime chime) SureChime(mut Ears ears)
-{
-    Chimed(chime.bell, chime.serial, true, ears);
+    if (chime.bell == 7) Once(ears.chime7, chime.serial, false, ears);
+    if (chime.bell == 11) Once(ears.chime11, chime.serial, false, ears);
+    if (chime.bell == 13) Once(ears.chime13, chime.serial, false, ears);
     ears.rung = chime.rung;
     ears.rungBell = chime.bell;
 }
+
+local event(Gust) HearGust(mut Ears ears) { ears.gusts += 1; }
+local event(verified Gust) SureGust(mut Ears ears) { ears.sureGusts += 1; }
 
 view SeeBell(World world, mut Ears ears)
 {
@@ -256,6 +255,7 @@ view SeeBell(World world, mut Ears ears)
 local event(Changed<Tally.rung> rung) HearRung(mut Ears ears)
 {
     ears.changed += 1;
+    if (rung.value < ears.tally - 4) ears.slips += 1;
     ears.tally = rung.value;
 }
 

@@ -17,38 +17,42 @@
 // in those of the shard it was sent on (PURR_HEARD_TELLS), and as that told
 // the others (PURR_HEARD_TOLD). It has a number of the shard that sent it, the
 // same everywhere once it's confirmed, and a machine hears each number once.
-// - What a region's code sent (PURR_HEARD_NEAR) is heard from that region's log
-//   where this machine follows it, as soon as its tick runs. Otherwise from the
-//   home's, once that shard was told.
+// - What a region's code sent (PURR_HEARD_NEAR) is heard from whichever log
+//   says it first: that region's where this machine follows it, as soon as its
+//   tick runs. A log that starts later than another may have more to say
+//   already, so what was heard is kept one by one.
 // - The root's code's, and the engine's own (PlayerJoined, a singleton's
 //   Changed), from the home's log alone, where they come in the order they
-//   happened in, whichever shard sent them.
-// What another log says of it meanwhile is held: that shard may be the home
-// next, or the one that sent it no longer followed.
+//   happened in, whichever shard sent them. What another log says of it
+//   meanwhile is held: that shard may be the home next.
 //
 // Handlers that hear a tick as predicted hear what a followed shard guessed,
-// before it has a number. A guess that isn't confirmed when this machine stops
-// following that shard is kept, as the shard may tell the home of it yet.
-typedef struct guess {
-    uint32_t tick; // The world's
-    uint32_t what; // Its event and what it carries, hashed
-    bool old;      // The client that heard it is gone: another of the same shard hears its ticks anew
-} guess;
+// before it has a number: its tick and what it carries say which it is.
+enum { ONE_GUESSED = 1u, ONE_SURE = 2u, ONE_SAID = 4u };
+#define NO_NUMBER UINT32_MAX
+#define ONES_TICKS 128u // How long each is kept for: far longer than one shard is told later than another
+typedef struct one {
+    uint32_t tick;   // The world's, it was sent in
+    uint32_t what;   // Its event and what it carries, hashed
+    uint32_t number; // NO_NUMBER while it's a guess
+    uint32_t marks;  // Heard as predicted (ONE_GUESSED) and as verified (ONE_SURE), and said by the log of the shard
+                     // that sent it (ONE_SAID): the next one alike there is another
+} one;
 
 // What was heard of what a shard sent of one kind: the home's alone, or near
 enum { HEARD_ORDERED, HEARD_NEAR, HEARD_KINDS };
 typedef struct heard_of {
-    bool any[2]; // Whether there was one: as predicted, of what the home was told, and as verified
-    uint32_t number[2], tick[2]; // The last one, and the tick it was sent in
-    guess *guesses;
+    one *ones;
     uint32_t count, room;
+    bool any;       // Of one with a number up to `number`, nothing is heard any more
+    uint32_t number;
 } heard_of;
 
 typedef struct told_by {
     uint32_t ahead;  // The world's ticks before its server's first: a region that started later counts its own from 0
-    uint32_t passed; // The world's tick its log was heard up to
+    uint32_t passed; // The world's tick its log was heard up to, as confirmed
     heard_of of[HEARD_KINDS];
-    purr_event_log held; // What its log said that isn't heard from there, or not yet
+    purr_event_log held; // What its log said that's heard from the home's alone
 } told_by;
 
 struct purr_shard_client {
@@ -57,6 +61,7 @@ struct purr_shard_client {
     purr_client **clients;  // By shard
     purr_event_log **logs;  // ...and what each heard, when the host hears
     told_by *told;          // ...of what one of them told all
+    uint32_t newest;        // The world's tick a home of its confirmed the ones before of, the furthest any did
     uint32_t room;
     uint32_t home;
     uint32_t wanted; // The home its route last named
@@ -135,7 +140,7 @@ void purr_shard_client_destroy(purr_shard_client *c)
         if (c->logs[i]) purr_event_log_free(c->logs[i]);
         free(c->logs[i]);
         purr_event_log_free(&c->told[i].held);
-        for (uint32_t k = 0; k < HEARD_KINDS; k++) free(c->told[i].of[k].guesses);
+        for (uint32_t k = 0; k < HEARD_KINDS; k++) free(c->told[i].of[k].ones);
     }
     free(c->clients);
     free(c->logs);
@@ -172,9 +177,6 @@ static void leave(purr_shard_client *c, const uint32_t shard)
     if (c->logs[shard]) purr_event_log_clear(c->logs[shard]);
     purr_event_log_clear(&t->held);
     t->passed = 0;
-    for (uint32_t k = 0; k < HEARD_KINDS; k++) {
-        for (uint32_t i = 0; i < t->of[k].count; i++) t->of[k].guesses[i].old = true;
-    }
 }
 
 // A client of a shard its route names, as the same player
@@ -220,57 +222,53 @@ static bool after(const uint32_t a, const uint32_t b)
     return (int32_t)((a - b) << 4) > 0;
 }
 
+// What a record carries, hashed: `fields` is what it keeps of its fields' hash
 static uint32_t what_of(const purr_heard *r, const uint32_t fields)
 {
     return fields * 0x9E3779B1u ^ r->event;
 }
 
-// Whether this was heard as a guess, which it then no longer is. `old`: only by a client that's gone
-static bool take_guess(heard_of *of, const uint32_t tick, const uint32_t what, const bool old)
+// The one a record is about, of those kept: by its number, or as what a tick carried while one of the two has none
+static one *find_one(const heard_of *of, const uint32_t tick, const uint32_t what, const uint32_t number)
 {
-    for (uint32_t i = 0; i < of->count; i++) {
-        const guess *g = &of->guesses[i];
-        if (g->tick != tick || g->what != what || (old && !g->old)) continue;
-        memmove(&of->guesses[i], &of->guesses[i + 1u], (of->count - i - 1u) * sizeof *of->guesses);
-        of->count--;
-        return true;
+    one *alike = NULL;
+    for (uint32_t i = of->count; i-- > 0u;) {
+        one *o = &of->ones[i];
+        if (number != NO_NUMBER && o->number == number) return o;
+        if (o->tick != tick || o->what != what) continue;
+        if (number == NO_NUMBER ? !(o->marks & ONE_SAID) : o->number == NO_NUMBER) alike = o; // The first of several
     }
-    return false;
+    return alike;
 }
 
-static void add_guess(heard_of *of, const uint32_t tick, const uint32_t what)
+static one *add_one(heard_of *of, const uint32_t tick, const uint32_t what)
 {
     if (of->count == of->room) {
         const uint32_t room = of->room ? of->room * 2u : 8u;
-        of->guesses = purr_realloc(of->guesses, (size_t)of->room * sizeof *of->guesses, (size_t)room * sizeof *of->guesses);
+        of->ones = purr_realloc(of->ones, (size_t)of->room * sizeof *of->ones, (size_t)room * sizeof *of->ones);
         of->room = room;
     }
-    of->guesses[of->count++] = (guess){.tick = tick, .what = what};
+    of->ones[of->count] = (one){.tick = tick, .what = what, .number = NO_NUMBER};
+    return &of->ones[of->count++];
 }
 
-// The guesses about ticks that are settled go
-static void drop_guesses(purr_shard_client *c, const uint32_t shard)
+static void pass_number(heard_of *of, const uint32_t number)
 {
-    told_by *t = &c->told[shard];
-    const uint32_t now = verified_tick(c, c->home);
-    for (uint32_t k = 0; k < HEARD_KINDS; k++) {
-        heard_of *of = &t->of[k];
-        uint32_t kept = 0;
-        for (uint32_t i = 0; i < of->count; i++) {
-            const guess g = of->guesses[i];
-            const bool told = (of->any[0] && g.tick < of->tick[0]) || (of->any[1] && g.tick < of->tick[1]);
-            const bool sure = k == HEARD_NEAR && !g.old && g.tick < t->passed; // Its own log said which were so
-            if (!told && !sure && g.tick + PURR_HEARD_TICKS >= now) of->guesses[kept++] = g;
-        }
-        of->count = kept;
+    if (number == NO_NUMBER || (of->any && !after(number, of->number))) return;
+    of->any = true;
+    of->number = number;
+}
+
+// Those long past go, and no log says them any more
+static void drop_ones(const purr_shard_client *c, heard_of *of)
+{
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < of->count; i++) {
+        const one o = of->ones[i];
+        if (o.tick + ONES_TICKS >= c->newest) of->ones[kept++] = o;
+        else pass_number(of, o.number);
     }
-}
-
-static void settle(heard_of *of, const uint32_t k, const uint32_t tick, const uint32_t number)
-{
-    of->any[k] = true;
-    of->tick[k] = tick;
-    of->number[k] = number;
+    of->count = kept;
 }
 
 // What becomes of a record for every machine, in `shard`'s log
@@ -278,38 +276,47 @@ typedef enum fate { DROPPED, HELD, HEARD } fate;
 
 static fate fate_of(purr_shard_client *c, const uint32_t shard, const purr_heard *r)
 {
-    const uint32_t k = r->as == PURR_HEARD_VERIFIED, tick = tick_of(c, shard, r);
-    const uint32_t kind = r->purr_pad & PURR_HEARD_NEAR ? HEARD_NEAR : HEARD_ORDERED;
-    if (r->wants & PURR_HEARD_TELLS) {
-        heard_of *of = &c->told[shard].of[kind];
-        const uint32_t number = r->purr_pad & PURR_HEARD_NUMBER, what = what_of(r, purr_heard_fold(r->same));
-        if (k) {
-            if (of->any[1] && !after(number, of->number[1])) return DROPPED;
-        } else { // Its number is a guess too: only that of a tick heard of otherwise tells
-            for (uint32_t n = 0; n < 2u; n++) {
-                if (of->any[n] && (tick < of->tick[n] || (tick == of->tick[n] && !after(number, of->number[n])))) return DROPPED;
-            }
-            if (take_guess(of, tick, what, true)) {
-                add_guess(of, tick, what); // This client's from now on
-                return DROPPED;
-            }
-        }
-        if (kind == HEARD_ORDERED && shard != c->home) return HELD;
-        if (k) settle(of, 1u, tick, number);
-        else add_guess(of, tick, what);
-        return HEARD;
+    const bool tells = (r->wants & PURR_HEARD_TELLS) != 0u, ordered = !(r->purr_pad & PURR_HEARD_NEAR);
+    const uint32_t mark = r->as == PURR_HEARD_VERIFIED ? ONE_SURE : ONE_GUESSED;
+    uint32_t from = shard, tick = tick_of(c, shard, r), number = NO_NUMBER, fields = purr_heard_fold(r->same);
+    if (!tells) {
+        const told m = told_of(r, tick);
+        make_room(c, m.from);
+        from = m.from;
+        tick = m.tick;
+        number = m.number;
+        fields = r->purr_pad & ~PURR_HEARD_NEAR;
+    } else if (mark == ONE_SURE) {
+        number = r->purr_pad & PURR_HEARD_NUMBER; // Until then it's a guess as well
     }
-    const told m = told_of(r, tick);
-    make_room(c, m.from);
-    const told_by *by = &c->told[m.from];
-    heard_of *of = &c->told[m.from].of[kind];
-    if (of->any[1] && !after(m.number, of->number[1])) return DROPPED;
-    if (!k && of->any[0] && !after(m.number, of->number[0])) return DROPPED;
-    if (shard != c->home) return HELD;
-    // Its own log says it once this machine has confirmed that tick there
-    if (kind == HEARD_NEAR && connected(c->clients[m.from]) && m.tick >= by->passed) return HELD;
-    settle(of, k, m.tick, m.number);
-    return !k && take_guess(of, m.tick, what_of(r, r->purr_pad & ~PURR_HEARD_NEAR), false) ? DROPPED : HEARD;
+    heard_of *of = &c->told[from].of[ordered ? HEARD_ORDERED : HEARD_NEAR];
+    const uint32_t what = what_of(r, fields);
+    const bool guessed = number == NO_NUMBER, holds = ordered && shard != c->home;
+    if (!guessed && of->any && !after(number, of->number)) return DROPPED;
+    if (guessed && tick + ONES_TICKS < c->newest) return DROPPED;
+    one *o = find_one(of, tick, what, number);
+    if (!o && guessed && holds) return HELD;
+    if (!o) o = add_one(of, tick, what);
+    if (!guessed) o->number = number;
+    if (holds && !(o->marks & mark)) return HELD;
+    if (tells) o->marks |= ONE_SAID;
+    if (o->marks & mark) return DROPPED;
+    o->marks |= mark;
+    if (ordered && mark == ONE_SURE) pass_number(of, number); // Nothing older after it
+    return HEARD;
+}
+
+// Whether a guess that's held turned out wrong: its shard confirmed that tick, without it
+static bool guessed_wrong(const purr_shard_client *c, const uint32_t shard, const purr_heard *r)
+{
+    const uint32_t tick = tick_of(c, shard, r), what = what_of(r, purr_heard_fold(r->same));
+    if (!(r->wants & PURR_HEARD_TELLS) || r->as == PURR_HEARD_VERIFIED || tick >= c->told[shard].passed) return false;
+    const heard_of *of = &c->told[shard].of[HEARD_ORDERED];
+    for (uint32_t i = 0; i < of->count; i++) {
+        const one *o = &of->ones[i];
+        if (o->tick == tick && o->what == what && o->number != NO_NUMBER) return false;
+    }
+    return true;
 }
 
 // Whether two records are of one run of a tick, whose rows come after its events
@@ -325,7 +332,8 @@ static void pass(purr_shard_client *c, const purr_event_log *from, const purr_he
     ((purr_heard *)(c->heard->bytes + c->heard->size - r->size))->purr_pad = 0;
 }
 
-// Of what a shard's log said to every machine and is held, what can be heard is heard, and what was heard since goes
+// Of what a shard's log said to every machine and is held, what was heard since goes, and once that shard is the home
+// what wasn't is heard
 static void pass_held(purr_shard_client *c, const uint32_t shard)
 {
     purr_event_log was = c->told[shard].held;
@@ -344,9 +352,9 @@ static void pass_held(purr_shard_client *c, const uint32_t shard)
             continue;
         }
         const bool reads = (r->wants & PURR_HEARD_READS_ROWS) != 0u;
-        const fate f = fate_of(c, shard, r);
+        const fate f = guessed_wrong(c, shard, r) ? DROPPED : fate_of(c, shard, r);
         // One the home never says, its world having come with that done: long past, it isn't news any more
-        if (f == HELD && (shard == c->home || tick_of(c, shard, r) + PURR_HEARD_TICKS >= now)) {
+        if (f == HELD && tick_of(c, shard, r) + PURR_HEARD_TICKS >= now) {
             purr_event_log_copy(&keep, &was, r, r->as);
             held |= reads;
         } else if (f == HEARD) {
@@ -373,6 +381,7 @@ static void pass_heard(purr_shard_client *c)
         const void *world = c->clients[i] && g->world_tick ? purr_client_verified_world(c->clients[i]) : NULL;
         if (world) c->told[i].ahead = (uint32_t)g->world_tick(world) - purr_client_status_of(c->clients[i]).verified_tick;
     }
+    if (verified_tick(c, c->home) > c->newest) c->newest = verified_tick(c, c->home);
     pass_held(c, c->home);
     const uint32_t room = c->room; // What's told may come from a shard past it
     for (uint32_t n = 0; n <= room; n++) {
@@ -400,9 +409,9 @@ static void pass_heard(purr_shard_client *c)
         if (c->clients[i]) c->told[i].passed = verified_tick(c, i);
         if (n) pass_held(c, i);
     }
-    // What the home was told of ticks that the shards they ran on have confirmed here by now
-    pass_held(c, c->home);
-    for (uint32_t i = 0; i < c->room; i++) drop_guesses(c, i);
+    for (uint32_t i = 0; i < c->room; i++) {
+        for (uint32_t k = 0; k < HEARD_KINDS; k++) drop_ones(c, &c->told[i].of[k]);
+    }
 }
 
 // The shards whose regions are within the game's reach of the area it
