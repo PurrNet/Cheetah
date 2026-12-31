@@ -487,6 +487,9 @@ typedef struct gen {
     bool row_hoist; // Rows/chunk loop holds purr_hoist for task-hoisted read-only kept loops
     bool grid_ro; // Current system writes no world heaps: grid cache reads skip atomic moves check
     VEC(struct sys_hoist *) sys_hoists;
+    const decl *hoist_asked, *grids_asked; // The last system asked about (system_hoist, system_grid_caches), as each is for
+    const struct sys_hoist *hoist_said;    // every archetype it runs on, and what was said
+    bool grids_said;
     const struct sys_hoist *hoist_sys;
     int hoist_loop_idx;
     const char *hoist_index_name;
@@ -25414,7 +25417,7 @@ static void hoist_find_loops(gen *g, const decl *sys, sys_hoist *sh, const stmt 
     }
 }
 
-static const sys_hoist *system_hoist(gen *g, const decl *sys)
+static const sys_hoist *find_system_hoist(gen *g, const decl *sys)
 {
     if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_local
         || sys->extern_system || sys->reaches_extern || sys->calls_c || sys->gathers || sys->starts_tasks
@@ -25427,6 +25430,15 @@ static const sys_hoist *system_hoist(gen *g, const decl *sys)
     hoist_find_loops(g, sys, sh, sys->body);
     vec_push(g->sys_hoists, sh);
     return sh->loop_count ? sh : NULL;
+}
+
+static const sys_hoist *system_hoist(gen *g, const decl *sys)
+{
+    if (!sys || g->hoist_asked != sys) {
+        g->hoist_said = find_system_hoist(g, sys);
+        g->hoist_asked = sys;
+    }
+    return g->hoist_said;
 }
 
 static void gen_hoist_types(gen *g, const sys_hoist *sh)
@@ -25586,11 +25598,40 @@ static bool gen_hoisted_foreach(gen *g, const stmt *s)
     return true;
 }
 
-// Per-entity match systems hoist their grid chunk caches to task level so adjacent entities reuse cached chunks.
-static bool system_grid_caches(const gen *g, const decl *sys)
+// Whether code has a grid in it, as it's written: what copied code brings (an Action's function) isn't seen
+static bool grid_in_stmt(const stmt *s);
+static bool grid_in_expr(const expr *e)
 {
-    return g->prog->grids.count > 0 && sys && sys->kind == DECL_SYSTEM && sys->per_entity
-        && !sys->is_handler && !sys->is_view && !sys->is_local && !sys->extern_system;
+    if (!e) return false;
+    if (e->type.kind == TY_GRID || grid_in_expr(e->object) || grid_in_expr(e->lhs) || grid_in_expr(e->rhs) || grid_in_expr(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (grid_in_expr(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (grid_in_expr(e->inits.items[i].value)) return true;
+    return grid_in_stmt(e->block);
+}
+
+static bool grid_in_stmt(const stmt *s)
+{
+    if (!s) return false;
+    if (grid_in_expr(s->value) || grid_in_expr(s->target) || grid_in_expr(s->cond) || grid_in_stmt(s->init) || grid_in_stmt(s->step)
+        || grid_in_stmt(s->then_stmt) || grid_in_stmt(s->else_stmt)) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (grid_in_stmt(s->stmts.items[i])) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) if (grid_in_stmt(s->cases.items[i].body.items[k])) return true;
+    }
+    return false;
+}
+
+// Whether a system of the match has one set of grid caches (purr_gc) for all the rows a task runs, as what's near one is
+// often near the next. One with no grid in it is handed none, and has its own where copied code reads one after all.
+static bool system_grid_caches(gen *g, const decl *sys)
+{
+    if (g->prog->grids.count == 0 || !sys) return false;
+    if (g->grids_asked != sys) {
+        g->grids_said = sys->kind == DECL_SYSTEM && sys->per_entity && !sys->is_handler && !sys->is_view && !sys->is_local
+            && !sys->extern_system && grid_in_stmt(sys->body);
+        g->grids_asked = sys;
+    }
+    return g->grids_said;
 }
 
 // Match systems that write no world heaps cannot invalidate cached world-heap grid chunks while running.
