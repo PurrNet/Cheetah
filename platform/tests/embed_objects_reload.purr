@@ -86,6 +86,14 @@ local singleton Ui
 #endif
 }
 
+// What a view of the confirmed world keeps, which only the first build has: the match's own in the others
+local singleton Sure
+{
+    Box? kept;
+    List<Box> list;
+    Map<Box, int> scores;
+}
+
 local singleton Seen // What the last frame found
 {
     int build;
@@ -105,6 +113,7 @@ local singleton Seen // What the last frame found
     int nuts;
     int extra;
     int crate;
+    int sure;
 }
 
 scene Main { }
@@ -183,7 +192,17 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
     foreach (var one in holders) if (one.holder.last == null) one.holder.last = one.holder.box;
 }
 
-[After(Keep)] view Look(State state, Ui ui, mut Seen seen, query(Holder holder) holders)
+#if !MORE && !LESS && !PLAIN
+view Confirm(verified State state, mut Sure sure)
+{
+    if (sure.kept != null || state.top == null) return;
+    sure.kept = state.top;
+    sure.list.Add(state.boxes[2]);
+    sure.scores[state.top!] = 300;
+}
+#endif
+
+[After(Keep)] view Look(State state, Ui ui, Sure sure, mut Seen seen, query(Holder holder) holders)
 {
 #if MORE
     seen.build = 2;
@@ -229,6 +248,9 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
 #if MORE
     if (ui.nut is Nut nut && state.nuts.TryGet(nut, out var six) && six == 6) seen.nuts += 10000;
 #endif
+    seen.sure = 0;
+    if (sure.kept is Box sured && sured == state.top! && sure.list[0] == state.boxes[2] && sure.scores.TryGet(state.top!, out var three))
+        seen.sure = three + sured.hp - state.top!.hp + sure.list[0].hp;
     seen.crate = 0;
     if (ui.crate is Crate crate)
     {

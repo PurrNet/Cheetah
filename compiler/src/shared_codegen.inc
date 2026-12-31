@@ -1243,7 +1243,8 @@ static void gen_let_go(gen *g)
 }
 
 // Those of the match's objects this machine keeps that are gone: as a frame starts, where `w` and `verified` are the worlds it
-// shows. Or, with `heard`, the ones of the events that were delivered, which are the match's own from here on
+// shows; a build that reads nothing of the confirmed one gives none for it. Or, with `heard`, the ones of the events that were
+// delivered, which are the match's own from here on
 static void gen_let_go_check(const gen *g, sb *o, const bool heard, const char *l, const char *pad)
 {
     if (!keeps_theirs(g->prog)) return;
@@ -1254,8 +1255,12 @@ static void gen_let_go_check(const gen *g, sb *o, const bool heard, const char *
             if (!d->lent) continue;
             if (pass) sb_printf(o, "%s        purr_objects_lent_end(&%s->purr_stores[%d]);\n", pad, l, s);
             else if (heard) sb_printf(o, "%s    gone |= purr_objects_lent_heard(&saved_stores[%d], &purr_objects_desc_%s);\n", pad, s, type_cname(d));
-            else sb_printf(o, "%s    gone |= purr_objects_lent_check(&%s->purr_stores[%d], w ? &w->purr_stores[%d] : NULL, verified ? &verified->purr_stores[%d] : w ? &w->purr_stores[%d] : NULL, &purr_objects_desc_%s);\n",
-                           pad, l, s, s, s, s, type_cname(d));
+            else {
+                sb_printf(o, "%s    gone |= purr_objects_lent_check(&%s->purr_stores[%d], w ? &w->purr_stores[%d] : NULL, ", pad, l, s, s);
+                if (confirms_objects(g)) sb_printf(o, "verified ? &verified->purr_stores[%d] : w ? &w->purr_stores[%d] : NULL", s, s);
+                else sb_put(o, "NULL");
+                sb_printf(o, ", &purr_objects_desc_%s);\n", type_cname(d));
+            }
         }
         if (!pass) sb_printf(o, "%s    if (gone) {\n%s        purr_local_let_go(%s);\n", pad, pad, l);
     }
@@ -1270,6 +1275,7 @@ static void gen_local_lent(gen *g)
     sb_put(o, "void purr_local_lent(purr_local *local, const purr_world *w, const purr_world *verified)\n{\n");
     if (heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const own = purr_world_heaps[PURR_IN_LOCAL];\n"
                         "    purr_text_use(NULL, &local->heap);\n");
+    if (!confirms_objects(g)) sb_put(o, "    (void)verified;\n");
     gen_let_go_check(g, o, false, "local", "    ");
     if (heap) sb_put(o, "    purr_text_use(match, own);\n");
     sb_put(o, "}\n\n");

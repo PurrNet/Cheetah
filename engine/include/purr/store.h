@@ -357,7 +357,8 @@ void purr_objects_give_back(purr_store *st, uint32_t id);
 void purr_objects_told(purr_store *own, uint32_t id, uint64_t key);
 
 // Which of the objects `own`'s places have of the match's are gone, or are back: as a frame starts, those `match` hasn't, or
-// `confirmed`, for one of the world the server has confirmed. And once events are delivered, with the stores their handlers had, theirs,
+// `confirmed`, for one of the world the server has confirmed. A build that never reads that one gives none for it, and those the
+// build before it left are `match`'s own from then on. And once events are delivered, with the stores their handlers had, theirs,
 // which are the match's own from then on. Whether there are any: every place that has one says so then (purr_objects_let_go),
 // before purr_objects_lent_end.
 bool purr_objects_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_objects_desc *desc);
