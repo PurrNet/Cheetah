@@ -14,7 +14,7 @@ import {
     type SupportLines,
 } from "./code.js";
 import {
-    heardByEach, isNavKind, isNavSlot, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
+    heardByEach, isNavKind, isNavSlot, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, shownName, viewCallEvent, viewCallRoot,
     type NavKind, type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
@@ -340,8 +340,8 @@ export class Frontend {
         // Only of a game that lowered whole: a method refused above may be the one that sets it
         const noResult = problems.length ? null : classes.resultUnset();
         if (noResult) problems.push(noResult);
-        for (const node of [...classes.enums, ...[...classes.structs].filter(([, struct]) => !struct.own).map(([node]) => node)]) {
-            const file = node.getSourceFile();
+        const named = [...classes.enums, ...[...classes.structs].filter(([, struct]) => !struct.own).map(([node]) => node)];
+        for (const file of [...named.map(node => node.getSourceFile()), ...classes.outsideFiles()]) {
             if (!withClasses.has(file)) {
                 withClasses.add(file);
                 addTypeScriptErrors(file);
@@ -1116,7 +1116,7 @@ class Writer {
         } else {
             out.doc(0, method.doc, method.node);
         }
-        out.name(variant.purr, `${cls.name}.${method.name}`, at);
+        out.name(variant.purr, shownName(method), at);
         out.line(0, `${method.isAsync ? "async " : ""}${purrType(method.returns)} ${variant.purr}(${params.join(", ")})${needs.clause(cls, own)}`, at);
         out.line(0, "{", null);
         if (method.makes) {

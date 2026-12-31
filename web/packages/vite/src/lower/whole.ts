@@ -8,6 +8,8 @@ const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.
 /** A list's methods that give their function an item and its place. */
 const ITEMS: ReadonlySet<string> = new Set(["forEach", "map", "filter", "some", "every", "find", "findIndex", "reduce"]);
 const ROUNDS: ReadonlySet<string> = new Set(["floor", "trunc", "round", "ceil"]);
+/** Math's that give a whole number of whole ones. */
+const KEEPS: ReadonlySet<string> = new Set(["min", "max", "abs", "sign"]);
 
 /** After a number's type: it's whole, so an i32's place takes it. */
 export const WHOLE = "/*purr:whole*/";
@@ -75,6 +77,7 @@ export class Whole {
         if (ts.isCallExpression(e)) {
             const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && ROUNDS.has(on.name.text)) return true;
+            if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && KEEPS.has(on.name.text)) return e.arguments.length > 0 && e.arguments.every(a => ts.isSpreadElement(a) ? this.list(a.expression, self) : this.number(a, self));
             const runs = this.checker.getResolvedSignature(e)?.declaration;
             return !!runs && !ts.isJSDocSignature(runs) && (this.isI32(runs.type) || isSaidWhole(runs.type) || this.isGiven(runs)); // `this.next()`, which says it gives one
         }

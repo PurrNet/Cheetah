@@ -4,12 +4,14 @@
  * anything else looks at the code, in memory alone, so what is asked of a loop or a variable is asked in one place. The page
  * keeps the file as it is, every line stays where it was, and what is said of the code is said of the developer's own (Written).
  * A class's getters, setters and `#` names are read as methods and fields so too (accessors.ts), in what the page does as well.
- * A function that a method makes is read as a method after the class's own (lifted.ts).
+ * A function that a method makes is read as a method after the class's own (lifted.ts), and one outside the classes that
+ * simulated code calls as `function clamp(...) { ... }`, whatever it's written as (modules.ts).
  */
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { writesIn } from "./effects.js";
-import { LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
+import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
+import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { WHOLE } from "./whole.js";
 
 /** The file's own text from `from`, or what is written in its place there. */
@@ -129,8 +131,9 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
     }
     // (One name for each method that was a function, whatever class is under which)
     const taken = new Set<string>(), isTaken = (name: string): boolean => taken.has(name) || sources.some(f => f.text.includes(name)) || !taken.add(name);
+    const modules = new ModuleFunctions(checker, sources), reached = modules.reached(asked);
     for (const file of asked) {
-        const written = new Rewriter(checker, file, members, false, new LocalFunctions(checker, isTaken)).written();
+        const written = new Rewriter(checker, file, members, false, new LocalFunctions(checker, isTaken, modules, reached)).written();
         if (written) files.set(file.fileName, written);
     }
     // (The page's other files: only what they read and set of the match's)
@@ -196,21 +199,36 @@ class Rewriter {
     private isOther(node: ts.Node): boolean {
         if (this.isMember(node)) return true;
         if (this.pages) return false;
+        if (this.outerAt(node) || node.kind === ts.SyntaxKind.ThisKeyword && this.selfAt(node)) return true;
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
             : ts.isForOfStatement(node) ? this.canLoop(node)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
             : ts.isVariableStatement(node) ? this.putIn(node).length > 0
             : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
             : ts.isCallExpression(node) ? !!this.functions?.called(node)
-            : ts.isIdentifier(node) ? !!this.functions?.handed(node)
+            : ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) ? !!this.functions?.handed(node)
             : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
         return is && this.isMatchs(node);
     }
 
-    /** Whether `node` is in what a class does, but for what is the page's. */
+    /** Whether `node` is in what a class does, or a function outside them that one calls, but for what is the page's. */
     private isMatchs(node: ts.Node): boolean {
-        return !ts.findAncestor(node, n => this.isPages(n)) && !!ts.findAncestor(node, ts.isClassLike);
+        return !ts.findAncestor(node, n => this.isPages(n)) && !!ts.findAncestor(node, n => ts.isClassLike(n) || !!this.functions?.reached.has(n as Outer));
+    }
+
+    /** What `this` is in a function outside the classes: `Tools` of `Tools.half(3)`. */
+    private selfAt(node: ts.Node): string | null {
+        const f = ts.findAncestor(node, n => ts.isFunctionLike(n) && !ts.isArrowFunction(n) || ts.isPropertyDeclaration(n) || ts.isClassLike(n));
+        const outer = f && (ts.isPropertyDeclaration(f) ? this.outerAt(f) : f as Outer);
+        return outer && this.functions?.reached.has(outer) ? this.functions.modules!.selfOf(outer) : null;
+    }
+
+    /** The function outside the classes that `node` makes, where simulated code calls it. */
+    private outerAt(node: ts.Node): Outer | null {
+        const f = ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node) ? node : ts.isVariableStatement(node) ? node.declarationList.declarations.length === 1 ? functionOf(node.declarationList.declarations[0]) : null
+            : (ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node)) && node.initializer ? functionIn(node.initializer) : null;
+        return f && this.functions?.reached.has(f) ? f : null;
     }
 
     // ---------------------------------------------------------------------------------------------------- text
@@ -243,12 +261,18 @@ class Rewriter {
     private bare(node: ts.Node): Piece[] {
         if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : this.identifier(node);
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
-        return this.changed(node) ?? this.within(node);
+        const all = this.changed(node) ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
+        for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
+        return all;
     }
 
     private changed(node: ts.Node): Piece[] | null {
         if (this.changes(node) && this.isOther(node)) {
             if (this.isMember(node)) return this.ofMember(node);
+            const outer = this.outerAt(node);
+            if (outer) return this.outer(node, outer);
+            if (node.kind === ts.SyntaxKind.ThisKeyword) return this.put(this.selfAt(node)!, node);
+            if (ts.isPropertyAccessExpression(node)) return this.hands(node, this.functions!.handed(node)!);
             if (ts.isVariableDeclaration(node)) return this.declared(node);
             if (ts.isForOfStatement(node)) return this.loop(node);
             if (ts.isParameter(node)) return this.parameter(node);
@@ -278,7 +302,7 @@ class Rewriter {
         });
         if (ts.isFunctionLike(node)) for (const p of node.parameters) if (this.taken.has(p)) for (const n of namesIn(p.name)) this.read.delete(this.checker.getSymbolAtLocation(n)!);
         const made = this.made.get(node);
-        if (!made) return [...all, ...this.own(at, node.end)];
+        if (!made || !ts.isClassLike(node)) return [...all, ...this.own(at, node.end)];
         all.push(...this.own(at, node.end - 1));
         for (let i = 0; i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
         return [...all, ...this.own(node.end - 1, node.end)];
@@ -286,11 +310,52 @@ class Rewriter {
 
     // ---------------------------------------------------------------------------------------------------- functions made in a method
 
-    /** The function that `made` makes is a method of the class after it. */
+    /** The function that `made` makes is a method of the class after it, or a function after the line of the one outside them. */
     private lifts(made: ts.Node): void {
-        const l = this.functions!.of(made), cls = ts.findAncestor(made, ts.isClassLike)!, all = this.made.get(cls) ?? [];
+        const l = this.functions!.of(made), after = ts.findAncestor(made, n => ts.isClassLike(n) || isOutside(n))!, all = this.made.get(after) ?? [];
         if (l) all.push(l);
-        this.made.set(cls, all);
+        this.made.set(after, all);
+    }
+
+    /**
+     * `const half = (x: f32) => x / 2;` as `function half(x: f32): f32 { return x / 2; }`, and `half: (x) => ...` of an object
+     * as a method: what it gives and which of its parameters are whole numbers is written where it isn't.
+     */
+    private outer(node: ts.Node, f: Outer): Piece[] {
+        const name = (ts.isVariableStatement(node) ? node.declarationList.declarations[0]! : node as Outer | ts.PropertyAssignment | ts.PropertyDeclaration).name as ts.Identifier;
+        const start = node.getStart(this.file), at = name.getStart(this.file), isAsync = !!f.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword);
+        const line = ts.isVariableStatement(node) ? node.declarationList.getStart(this.file) : at, first = [...this.own(start, line), ...this.put(f === node ? "" : `${isAsync ? "async " : ""}${ts.isVariableStatement(node) ? "function" : ""}${f.asteriskToken ? "* " : " "}`, name)];
+        const { wholes, gives } = this.functions!.head(f), body = f.body!, all = [...first, ...this.ends(line, at), ...this.own(at, name.end)];
+        let from = name.end;
+        if (f.typeParameters) {
+            all.push(...this.put("<", f), ...this.own(f.typeParameters.pos, f.typeParameters.end), ...this.put(">", f));
+            from = f.typeParameters.end;
+        }
+        all.push(...this.put("(", f));
+        for (const p of f.parameters) {
+            const typed = p.type || p.initializer || wholes.has(p) ? null : this.functions!.typeOfParameter(p);
+            all.push(...this.ends(from, p.getStart(this.file)), ...this.put(p === f.parameters[0] ? "" : ", ", p), ...this.takes(p, wholes), ...typed ? this.put(`: ${typed}`, p) : []);
+            from = p.end;
+        }
+        all.push(...this.put(")", f));
+        if (f.type) all.push(...this.ends(from, f.type.getStart(this.file)), ...this.put(": ", f.type), ...this.own(f.type.getStart(this.file), f.type.end), ...this.functions!.isWhole(f) ? this.put(WHOLE, f.type) : []);
+        else if (gives) all.push(...this.put(`: ${gives}`, name));
+        return [...all, ...this.put(" ", body), ...this.ends(f.type?.end ?? from, body.getStart(this.file)), ...this.does(f, gives === null), ...this.ends(body.end, node.end)];
+    }
+
+    /** A parameter, and that it's a whole number where it is. */
+    private takes(p: ts.ParameterDeclaration, wholes: ReadonlySet<ts.ParameterDeclaration>): Piece[] {
+        if (!wholes.has(p)) return this.bare(p);
+        return [...this.own(p.name.getStart(this.file), p.name.end), ...this.put(`: ${p.type?.getText(this.file) ?? "number"}${WHOLE}`, p), ...p.initializer ? [...this.put(" = ", p), ...this.bare(p.initializer)] : []];
+    }
+
+    /** The body of a function, as a method has it. `isLine`: what it works out is nobody's. */
+    private does(f: Outer, isLine: boolean): Piece[] {
+        const body = f.body!, apart = f.parameters.filter(p => this.taken.has(p));
+        const all = !ts.isBlock(body) ? [...this.put(isLine ? "{ " : "{ return ", body), ...this.bare(body), ...this.put("; }", body)]
+            : apart.length ? this.block(body, apart.flatMap(p => this.starts(p.name as ts.BindingPattern, this.taken.get(p)!, body))) : this.of(body, body.getStart(this.file));
+        for (const p of apart) for (const n of namesIn(p.name)) this.read.delete(this.checker.getSymbolAtLocation(n)!);
+        return all;
     }
 
     /** What of the line `node` is read elsewhere: such functions, and the constants that only they read, which have what each is. */
@@ -325,33 +390,27 @@ class Rewriter {
     }
 
     private headOf(node: ts.Node, l: Lifted, count: number): string {
-        const on = l.isStatic ? `${ts.findAncestor(node, ts.isClassLike)!.name!.text}.` : "this.", given = l.given.map(g => g.name).join(", ");
+        const on = !l.on ? "" : l.on === "class" ? `${ts.findAncestor(node, ts.isClassLike)!.name!.text}.` : "this.", given = l.given.map(g => g.name).join(", ");
         const head = `${on}${l.name}(${given}${given && count ? ", " : ""}`;
         for (const as of [head, `${on}${l.name}(`, l.name]) this.names.set(as, as === l.name ? l.own.text : `${l.own.text}(`);
         return head;
     }
 
     /** `odd` of `this.list.filter(odd)` as `(x) => this.run_odd(x)`, with as many as it takes. */
-    private hands(node: ts.Identifier, l: Lifted): Piece[] {
+    private hands(node: ts.Identifier | ts.PropertyAccessExpression, l: Lifted): Piece[] {
         const names = l.f.parameters.map(p => this.name(p.name)).join(", ");
         return this.put(`(${names}) => ${this.headOf(node, l, l.f.parameters.length)}${names})`, node);
     }
 
     /** The function `l` as a method, on one line, so that each line of the file stays where it was. */
     private madeMethod(l: Lifted): Piece[] {
-        const { f } = l, body = f.body!, start = f.getStart(this.file), text = onOneLine(f, this.file);
+        const { f } = l, start = f.getStart(this.file), text = onOneLine(f, this.file);
         for (const [symbol, constant] of l.constants) this.read.set(symbol, this.put(constant, l.own));
         const all = this.put(madeText(l) + l.given.map(g => `${g.name}: ${g.type}`).join(", ") + (l.given.length && f.parameters.length ? ", " : ""), l.own);
         f.parameters.forEach((p, i) => {
-            all.push(...this.put(i ? ", " : "", p));
-            if (!l.wholes.has(p)) all.push(...this.bare(p));
-            else all.push(...this.own(p.name.getStart(this.file), p.name.end), ...this.put(`: ${p.type?.getText(this.file) ?? "number"}${WHOLE}`, p), ...p.initializer ? [...this.put(" = ", p), ...this.bare(p.initializer)] : []);
+            all.push(...this.put(i ? ", " : "", p), ...this.takes(p, l.wholes));
         });
-        all.push(...this.put(`)${l.gives === null ? "" : `: ${l.gives}`} `, l.own));
-        const apart = f.parameters.filter(p => this.taken.has(p));
-        if (!ts.isBlock(body)) all.push(...this.put(l.gives === null ? "{ " : "{ return ", body), ...this.bare(body), ...this.put("; }", body));
-        else all.push(...apart.length ? this.block(body, apart.flatMap(p => this.starts(p.name as ts.BindingPattern, this.taken.get(p)!, body))) : this.of(body, body.getStart(this.file)));
-        for (const p of apart) for (const n of namesIn(p.name)) this.read.delete(this.checker.getSymbolAtLocation(n)!);
+        all.push(...this.put(`)${l.gives === null ? "" : `: ${l.gives}`} `, l.own), ...this.does(f, l.gives === null));
         for (const symbol of l.constants.keys()) this.read.delete(symbol);
         return all.map(p => p.own ? { ...p, text: text.slice(p.from - start, p.from - start + p.text.length) } : { ...p, text: p.text.replace(/\n/g, " ") });
     }
@@ -611,7 +670,7 @@ class Rewriter {
         const call = bare(ts.isExpressionStatement(node) ? node.expression : node);
         if (!ts.isCallExpression(call) || call.questionDotToken || call.arguments.length !== 1 || !ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "forEach") return null;
         const f = bare(call.arguments[0]!), list = call.expression.expression, over = this.kindOf(list), maybe = !!call.expression.questionDotToken;
-        const runs = over && ts.isIdentifier(f) && (!maybe || this.stays(list)) ? this.functions?.handed(f) : null;
+        const runs = over && (ts.isIdentifier(f) || ts.isPropertyAccessExpression(f)) && (!maybe || this.stays(list)) ? this.functions?.handed(f) : null;
         if (runs) return { over: over!, list, maybe, body: f, runs, value: undefined, key: undefined, leaves: [] };
         if (!over || !ts.isArrowFunction(f) && !(ts.isFunctionExpression(f) && !f.name && !f.asteriskToken && !asksItself(f.body)) || f.modifiers?.length || maybe && !this.stays(list)) return null;
         const [value, key, more] = f.parameters;
@@ -815,7 +874,7 @@ class Rewriter {
     /** Whether the class `node` is in is one the match may have. */
     private ofMatch(node: ts.Node): boolean {
         const of = ts.findAncestor(node, ts.isClassLike) as ts.ClassLikeDeclaration | undefined;
-        return !!of && !!this.members.kindOf(of);
+        return of ? !!this.members.kindOf(of) : this.isMatchs(node);
     }
 
     /** What `unit.hp += 2` or `unit.hp++` sets: null where only a line of its own can say it. */

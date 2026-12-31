@@ -18,6 +18,11 @@ export interface Constant {
     readonly start: ts.Expression;
 }
 
+/** Whether `n` asks for `this`. */
+export function saysThis(n: ts.Node): boolean {
+    return n.kind === ts.SyntaxKind.ThisKeyword || !!ts.forEachChild(n, saysThis);
+}
+
 /** All of it. */
 const ALL: readonly At[] = [[]];
 /** Of Math's, those that aren't worked out of what they're given alone. */
@@ -64,7 +69,7 @@ export class Outside {
         if (ts.isExportAssignment(node)) return as(node.expression);
         if (ts.isPropertyDeclaration(node)) {
             const flags = ts.getCombinedModifierFlags(node), cls = node.parent;
-            return flags & ts.ModifierFlags.Static && flags & ts.ModifierFlags.Readonly && ts.isClassDeclaration(cls) && !this.simulates(cls) ? as(node.initializer) : null;
+            return flags & ts.ModifierFlags.Static && ts.isClassDeclaration(cls) && !this.simulates(cls) ? as(node.initializer) : null;
         }
         for (let around: ts.Node = node.parent; !ts.isSourceFile(around); around = around.parent) if (ts.isFunctionLike(around) || ts.isClassLike(around)) return null;
         if (ts.isVariableDeclaration(node)) return ts.isVariableStatement(node.parent.parent) ? as(node.initializer) : null;
@@ -300,6 +305,11 @@ export class Outside {
                 continue;
             }
             const name = ts.isComputedPropertyName(p.name!) ? this.value(p.name.expression) : ts.isPrivateIdentifier(p.name!) ? undefined : (p.name as ts.Identifier).text;
+            // (What a method does is its own, but for one that may change the object by `this`)
+            if (ts.isMethodDeclaration(p) && name !== undefined && !saysThis(p)) {
+                fields.delete(`${name}`);
+                continue;
+            }
             if (name === undefined || !ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) return undefined;
             fields.set(`${name}`, ts.isPropertyAssignment(p) ? p.initializer : p.name);
         }
@@ -321,8 +331,8 @@ export class Outside {
         let found = changes.get(symbol);
         if (!found) {
             changes.set(symbol, []);
-            const holds = this.follows.holds(this.checker.getTypeOfSymbol(symbol)), fixed = ts.isExportAssignment(node) || ts.isPropertyDeclaration(node)
-                || (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
+            const holds = this.follows.holds(this.checker.getTypeOfSymbol(symbol)), fixed = ts.isExportAssignment(node)
+                || ts.isPropertyDeclaration(node) && (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Readonly) !== 0 || (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
             changes.set(symbol, found = !holds && fixed ? [] : this.follows.of(symbol, everywhere));
         }
         return found.some(change => parts.some(read => isOf(change, read)));

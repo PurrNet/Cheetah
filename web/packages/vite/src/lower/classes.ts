@@ -742,6 +742,31 @@ export class Classes {
         return this.entities.some(e => has(e, cls) && has(e, other));
     }
 
+    private readonly outsiders = new Map<ts.Node, SimClass>();
+
+    /** The function outside the classes `node` as a static method of its file, of the constant object or of the class it's in. */
+    outsideMethod(node: ts.FunctionDeclaration | ts.MethodDeclaration): SimMethod | undefined {
+        const inside = ts.isMethodDeclaration(node) && ts.isObjectLiteralExpression(node.parent) ? ts.findAncestor(node, ts.isVariableDeclaration)! : ts.isMethodDeclaration(node) ? node.parent : node.getSourceFile();
+        let cls = this.outsiders.get(inside);
+        if (!cls) {
+            const file = node.getSourceFile(), named = ts.isSourceFile(inside) ? undefined : (inside as ts.VariableDeclaration | ts.ClassDeclaration).name;
+            const name = named && ts.isIdentifier(named) ? named.text : file.fileName.replace(/^.*[\\/]/, "").replace(/\.\w+$/, "").replace(/\W/g, "_");
+            this.outsiders.set(inside, cls = { name, kind: "plain", node: inside as ts.ClassDeclaration, file, doc: "", fields: [], statics: [], behaviorTrees: [], locals: [],
+                                               pageTyped: new Map(), methods: [], staticsName: `${name}Statics`, base: null, isAbstract: false, isModule: true });
+        }
+        const found = cls.methods.find(m => m.node === node as ts.Node);
+        if (found) return found;
+        const before = this.signatureFrom;
+        this.method(cls, node as ts.MethodDeclaration);
+        this.signatureFrom = before;
+        return cls.methods.find(m => m.node === node as ts.Node);
+    }
+
+    /** The files of the functions outside the classes that the match has. */
+    outsideFiles(): readonly ts.SourceFile[] {
+        return [...this.outsiders.values()].map(c => c.file);
+    }
+
     private readonly plainRead = new Set<SimClass>();
 
     /** A plain class with its methods, and those above it with theirs. Read as the code first asks: one that only the page calls may take or give anything. */
@@ -2731,11 +2756,16 @@ export class Classes {
         const at = cls.methods.findIndex(m => m.node === node);
         const flags = ts.getCombinedModifierFlags(node), name = (node.name as ts.Identifier).text;
         const read = at >= 0 ? cls.methods.splice(at, 1)[0]! : {
-            name, node, owner: cls, kind: "helper" as const, isStatic: (flags & ts.ModifierFlags.Static) !== 0, event: null, eventOf: null,
+            name, node, owner: cls, kind: "helper" as const, isStatic: !!cls.isModule || (flags & ts.ModifierFlags.Static) !== 0, event: null, eventOf: null,
             verified: false, withOwnership: false, isAsync: (flags & ts.ModifierFlags.Async) !== 0, params: [], sender: null, returns: VOID,
-            doc: docOf(node), purr: this.functions.method(cls, name, (flags & ts.ModifierFlags.Static) !== 0), after: [], before: [], isAbstract: (flags & ts.ModifierFlags.Abstract) !== 0,
+            doc: docOf(node), purr: this.functionOf(cls, node, name, (flags & ts.ModifierFlags.Static) !== 0), after: [], before: [], isAbstract: (flags & ts.ModifierFlags.Abstract) !== 0,
         };
         cls.methods.push({ ...read, signature });
+    }
+
+    /** A method's name in Purr. (Two files may have one name, and a class may have a file's) */
+    private functionOf(cls: SimClass, node: ts.MethodDeclaration, name: string, isStatic: boolean): string {
+        return cls.isModule ? this.functions.of(`${cls.name}_${name}`, `${cls.file.fileName}:${node.pos}`) : this.functions.method(cls, name, isStatic);
     }
 
     private readMethod(cls: SimClass, node: ts.MethodDeclaration): void {
@@ -2745,7 +2775,7 @@ export class Classes {
         }
         const name = node.name.text;
         const flags = ts.getCombinedModifierFlags(node);
-        const isStatic = (flags & ts.ModifierFlags.Static) !== 0;
+        const isStatic = !!cls.isModule || (flags & ts.ModifierFlags.Static) !== 0;
         const isAsync = (flags & ts.ModifierFlags.Async) !== 0;
         if ((cls.kind === "simulated" || cls.kind === "plain") && !ts.getDecorators(node)?.length && (node.asteriskToken || node.typeParameters?.length)) this.signatureFrom = this.problems.length;
         if (node.asteriskToken) {
@@ -3426,7 +3456,7 @@ export class Classes {
             ...(eventChunk ? { eventChunk: true } : {}),
             ...(changedField ? { changedField } : {}),
             verified, withOwnership, dev: !!dev, secret: !!secret, isAsync, params, sender, returns, doc: docOf(node),
-            purr: this.functions.method(cls, name, isStatic), after: [], before: [], isAbstract,
+            purr: this.functionOf(cls, node, name, isStatic), after: [], before: [], isAbstract,
             ...(priority !== "normal" ? { priority } : {}),
         };
         cls.methods.push(method);

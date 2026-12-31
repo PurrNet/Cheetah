@@ -90,7 +90,7 @@ export class Ship extends Base {
     @simulate byText() { if (this["mesh"]) this.n = 1; } // expect: PTS0002 includes: a Ship can't be indexed. [i] only works on lists.
 
     // Through what it calls
-    @simulate hands() { if (seen(this)) this.n = 1; } // expect: PTS0003 includes: seen is a plain function, which simulated code can't call
+    @simulate hands() { if (seen(this)) this.n = 1; } // expect: PTS0003 includes: seen takes Mesh, which belongs to the page. Call it in View(() => ...).
     @simulate handsIt() { this.takes(this.mesh); }
     takes(mesh: THREE.Mesh) { this.n += 1; } // expect: PTS0001 includes: THREE.Mesh isn't supported in simulated code
     @simulate helped() { this.n = this.help(); } // expect: PTS0007 includes: Simulated code can't call help

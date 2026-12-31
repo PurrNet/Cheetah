@@ -2,7 +2,7 @@ import { simulate, Simulated, type i32 } from "@purrnet/cheetah";
 
 type Slot = { id: i32; weight: number };
 
-const isBig = (n: number) => n > 5;
+let isBig = (n: number) => n > 5;
 
 export class Squad extends Simulated {
     scores: i32[] = [];

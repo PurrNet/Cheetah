@@ -6,18 +6,23 @@
  */
 import ts from "@typescript/typescript6";
 import { writes } from "./effects.js";
+import { type ModuleFunctions, type Outer } from "./modules.js";
+import { saysThis } from "./outside.js";
 import { returnsOf } from "./sharing.js";
 import { Whole, WHOLE, type Given } from "./whole.js";
 
 export type Func = ts.ArrowFunction | ts.FunctionExpression | ts.FunctionDeclaration;
+/** What makes one of its own: a class's method, or a function outside the classes. */
+type Member = ts.ClassElement | Outer;
 type Made = (ts.VariableDeclaration & { readonly name: ts.Identifier }) | (ts.FunctionDeclaration & { readonly name: ts.Identifier });
 
 export interface Lifted {
-    readonly f: Func;
+    readonly f: Outer;
     /** Its own name, and the method's. */
     readonly own: ts.Identifier;
     readonly name: string;
-    readonly isStatic: boolean;
+    /** What it's called on: the object, its class, or nothing where it's outside the classes too. */
+    readonly on: "this" | "class" | null;
     /** What it's given of the variables around it, with the type of each. */
     readonly given: readonly { readonly name: string; readonly type: string }[];
     /** The constants it reads as what they are: `const w = 8;`. */
@@ -49,7 +54,7 @@ export function wasMade(member: ts.Node): boolean {
 const HANDS: ReadonlyMap<string, number> = new Map([...["filter", "map", "some", "every", "find", "findIndex", "findLast", "findLastIndex", "forEach", "sort", "toSorted"].map((n): [string, number] => [n, 2]), ["reduce", 3]]);
 
 export function madeText(l: Lifted): string {
-    return ` ${MADE}${l.isStatic ? "static " : ""}${l.name}(`;
+    return ` ${MADE}${l.on === "class" ? "static " : l.on ? "" : "function "}${l.name}(`;
 }
 
 /** The function that a variable or a function's own line makes. */
@@ -61,23 +66,35 @@ export function functionOf(made: ts.Node | undefined): Func | null {
     return of && (ts.isArrowFunction(of) || ts.isFunctionExpression(of)) ? of : null;
 }
 
+/** What a function's own first line says in the match: which of its parameters are whole numbers, and what it gives. */
+export type Head = Pick<Lifted, "wholes"> & { readonly gives: string | null | undefined };
+
 export class LocalFunctions {
     private readonly known = new Map<ts.Node, Lifted | Cannot>();
+    private readonly heads = new Map<Outer, Head>();
     /** Those being looked at, which another of them may call. */
     private readonly busy = new Set<Func>();
     private readonly whole: Whole;
 
-    /** `isTaken`: whether a method can't be named so. */
-    constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false) {
+    /** `isTaken`: whether a method can't be named so. `modules`: the functions outside the classes, and `reached` those that simulated code calls. */
+    constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false,
+                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set()) {
         this.whole = new Whole(checker, undefined, p => this.givenTo(p), runs => this.givenBack(runs));
     }
 
-    /** What all the calls of a function that a method makes give its parameter `p`. */
+    /** Where the code names the function `f`: null for one that isn't read here. */
+    private usesOf(f: ts.Node): readonly ts.Expression[] | null {
+        if (this.reached.has(f as Outer)) return this.modules!.uses(f as Outer);
+        const made = ts.isArrowFunction(f) || ts.isFunctionExpression(f) || ts.isFunctionDeclaration(f) ? madeFor(f) : undefined;
+        const member = made && functionOf(made) === f ? this.memberOf(f) : null;
+        return member && this.uses((made as Made).name, member);
+    }
+
+    /** What all the calls of a function that a method makes, or that is outside the classes, give its parameter `p`. */
     private givenTo(p: ts.ParameterDeclaration): readonly Given[] | null {
-        const f = p.parent as Func, made = ts.isArrowFunction(f) || ts.isFunctionExpression(f) || ts.isFunctionDeclaration(f) ? madeFor(f) : undefined;
-        const member = made && functionOf(made) === f ? memberOf(f) : null, at = f.parameters.indexOf(p);
-        if (!member) return null;
-        const all = this.uses((made as Made).name, member).flatMap((u): readonly (Given | undefined)[] => {
+        const f = p.parent as Outer, uses = this.usesOf(f), at = f.parameters.indexOf(p);
+        if (!uses) return null;
+        const all = uses.flatMap((u): readonly (Given | undefined)[] => {
             const list = this.listGiven(u, f);
             if (!list) return [ts.isCallExpression(u.parent) && u.parent.expression === u ? u.parent.arguments[at] ?? p.initializer : undefined];
             const { name: { text }, expression } = list.expression as ts.PropertyAccessExpression, item = { itemOf: expression };
@@ -90,15 +107,15 @@ export class LocalFunctions {
 
     /** What such a function gives back, where that is a number each time. */
     private givenBack(runs: ts.Node): readonly ts.Expression[] | null {
-        if (!ts.isArrowFunction(runs) && !ts.isFunctionExpression(runs) && !ts.isFunctionDeclaration(runs) || runs.type && !this.isPlain(runs.type)) return null;
-        const made = madeFor(runs), all = returnsOf(runs);
-        if (!made || functionOf(made) !== runs || !memberOf(runs) || !all.length) return null;
+        if (!ts.isArrowFunction(runs) && !ts.isFunctionExpression(runs) && !ts.isFunctionDeclaration(runs) && !ts.isMethodDeclaration(runs) || runs.type && !this.isPlain(runs.type)) return null;
+        const all = returnsOf(runs);
+        if (!this.usesOf(runs) || !all.length) return null;
         const type = this.checker.getSignatureFromDeclaration(runs)!.getReturnType();
         return (type.isUnion() ? type.types : [type]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null;
     }
 
     /** `this.list.filter(odd)`, whose method gives the function that `use` names all that it takes. */
-    private listGiven(use: ts.Identifier, f: Func): ts.CallExpression | null {
+    private listGiven(use: ts.Expression, f: Outer): ts.CallExpression | null {
         const call = use.parent;
         if (!ts.isCallExpression(call) || call.arguments[0] !== use || !ts.isPropertyAccessExpression(call.expression)) return null;
         const { name: { text }, expression } = call.expression, { length } = f.parameters;
@@ -108,10 +125,42 @@ export class LocalFunctions {
     }
 
     /** The function that `node` gives a list's method by its name. */
-    handed(node: ts.Identifier): Lifted | null {
+    handed(node: ts.Identifier | ts.PropertyAccessExpression): Lifted | null {
         if (!ts.isCallExpression(node.parent) || node.parent.arguments[0] !== node) return null;
-        const found = this.of(this.checker.getSymbolAtLocation(node)?.valueDeclaration);
+        const found = ts.isIdentifier(node) && this.of(this.checker.getSymbolAtLocation(node)?.valueDeclaration) || this.outer(node);
         return found && this.listGiven(node, found.f) ? found : null;
+    }
+
+    /** The function outside the classes that `node` names, called as it's named there. */
+    private outer(node: ts.Identifier | ts.PropertyAccessExpression): Lifted | null {
+        const f = this.modules?.of(node);
+        // (`list.map(Tools.half)` calls it on nothing, so one that asks for `this` hasn't it)
+        return f && this.reached.has(f) && !saysThis(f) ? { f, own: ts.isIdentifier(node) ? node : node.name as ts.Identifier, name: flat(node.getText()), on: null, given: [], constants: new Map(), wholes: new Set(), gives: null } : null;
+    }
+
+    /** What the first line of the function `f` outside the classes says in the match. `gives` is undefined where it says that itself, or can't be told. */
+    head(f: Outer): Head {
+        let head = this.heads.get(f);
+        if (!head) {
+            const isAsync = !!f.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword), gives = f.type || f.asteriskToken || isAsync ? undefined : this.gives(f, this.usesOf(f)!);
+            this.heads.set(f, head = { wholes: this.wholesOf(f), gives });
+        }
+        return head;
+    }
+
+    private wholesOf(f: Outer): ReadonlySet<ts.ParameterDeclaration> {
+        return new Set(f.parameters.filter(p => ts.isIdentifier(p.name) && !p.dotDotDotToken && (!p.type || this.isPlain(p.type)) && this.whole.isVariable(this.checker.getSymbolAtLocation(p.name), false)));
+    }
+
+    /** Whether `f` says that it gives a number, which is a whole one each time. */
+    isWhole(f: Outer): boolean {
+        return !!f.type && this.isPlain(f.type) && this.givesWhole(f);
+    }
+
+    /** The type of a parameter that says none, as TypeScript has it from what is around the function. */
+    typeOfParameter(p: ts.ParameterDeclaration): string | null {
+        const type = this.checker.getTypeAtLocation(p);
+        return type.flags & ts.TypeFlags.Any ? null : this.written(type, p);
     }
 
     /** What the function `made` is read as, or null. */
@@ -128,7 +177,7 @@ export class LocalFunctions {
 
     /** Whether only functions that are read as methods, which have what it is, read the constant that `d` makes: `const w = 8;`. */
     isPutIn(d: ts.VariableDeclaration): boolean {
-        const symbol = ts.isIdentifier(d.name) ? this.checker.getSymbolAtLocation(d.name) : undefined, member = memberOf(d);
+        const symbol = ts.isIdentifier(d.name) ? this.checker.getSymbolAtLocation(d.name) : undefined, member = this.memberOf(d);
         if (!symbol || !member || !literalOf(symbol)) return false;
         const has = (n: ts.Node): boolean => n !== member && ((ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n))
             && !!this.of(madeFor(n))?.constants.has(symbol) || has(n.parent));
@@ -142,7 +191,7 @@ export class LocalFunctions {
     }
 
     private look(made: ts.Node | undefined): Lifted | Cannot | null {
-        const f = functionOf(made), member = f && memberOf(f);
+        const f = functionOf(made), member = f && this.memberOf(f);
         if (!f || !member || !made) return null;
         let known = this.known.get(made);
         if (!known) {
@@ -153,7 +202,7 @@ export class LocalFunctions {
         return known;
     }
 
-    private lift(made: Made, f: Func, member: ts.ClassElement): Lifted | Cannot {
+    private lift(made: Made, f: Func, member: Member): Lifted | Cannot {
         const own = made.name, name = own.text, say = (at: ts.Node, said: string): Cannot => ({ at, said });
         const line = ts.isFunctionDeclaration(made) ? made : made.parent.parent;
         if (f.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword)) return say(own, `${name} can't wait here. Make it an async method.`);
@@ -175,8 +224,8 @@ export class LocalFunctions {
                     : `${name} changes ${text}, a variable outside it. ${kept ? `Change ${kept} itself.` : `Make ${text} a field.`}`);
             }
         }
-        const isStatic = !!(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static), cls = member.parent as ts.ClassLikeDeclaration;
-        if (cls.heritageClauses?.some(h => h.types.some(t => this.isInput(this.checker.getTypeAtLocation(t))))) return say(own, `An input can't have functions like ${name}. Write its lines in sample.`);
+        const cls = ts.findAncestor(member, ts.isClassLike) as ts.ClassLikeDeclaration | undefined, isStatic = !!cls && (!ts.isClassElement(member) || !!(ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static));
+        if (cls?.heritageClauses?.some(h => h.types.some(t => this.isInput(this.checker.getTypeAtLocation(t))))) return say(own, `An input can't have functions like ${name}. Write its lines in sample.`);
         if (isStatic && !cls.name) return say(own, `${name} is in a class with no name. Name the class.`);
         const given: { name: string; type: string }[] = [], constants = new Map<ts.Symbol, string>();
         for (const [symbol, at] of reads) {
@@ -188,18 +237,18 @@ export class LocalFunctions {
                 given.push({ name: at.text, type });
             }
         }
-        const uses = this.uses(own, member), wrong = this.wrongUse(uses, f, name, reads, constants);
+        const uses = this.uses(own, member), wrong = this.wrongUse(uses, f, name, reads, constants, member);
         if (wrong) return wrong;
         for (const g of family) if (!this.busy.has(g) && !this.of(madeFor(g))) return this.because(g, f, own);
-        const wholes = new Set(f.parameters.filter(p => ts.isIdentifier(p.name) && (!p.type || this.isPlain(p.type)) && this.whole.isVariable(this.checker.getSymbolAtLocation(p.name), false)));
-        const gives = f.type ? flat(f.type.getText()) + (this.isPlain(f.type) && this.givesWhole(f) ? WHOLE : "") : this.gives(f, uses);
+        const wholes = this.wholesOf(f), gives = f.type ? flat(f.type.getText()) + (this.isWhole(f) ? WHOLE : "") : this.gives(f, uses);
         if (gives === undefined) return say(own, `Give ${name} a return type, like (): f32 => ...`);
         const none = this.mayGiveNone(f) && uses.find(u => !this.listGiven(u, f) && this.isAskedIfNone(u.parent as ts.Expression, member));
         if (none) return say(own, `${name} may give undefined. Say so in its type, like (): ${this.checker.typeToString(this.checker.getSignatureFromDeclaration(f)!.getReturnType(), f)} | undefined => ...`);
-        const from = ts.isConstructorDeclaration(member) ? "new" : member.name && ts.isIdentifier(member.name) ? member.name.text : "in";
+        const named = ts.isConstructorDeclaration(member) ? undefined : member.name ?? (member.parent as ts.VariableDeclaration | ts.PropertyAssignment | ts.PropertyDeclaration).name;
+        const from = ts.isConstructorDeclaration(member) ? "new" : named && ts.isIdentifier(named) ? named.text : "in";
         let as = `${from}_${name}`;
         for (let i = 2; this.isTaken(as); i++) as = `${from}_${name}${i}`;
-        return { f, own, name: as, isStatic, given, constants, wholes, gives };
+        return { f, own, name: as, on: !cls ? null : isStatic ? "class" : "this", given, constants, wholes, gives };
     }
 
     /** Why `f` can't be read so, where `g`, which it calls, can't: that is said where `g` is, unless nothing looks in there. */
@@ -228,7 +277,7 @@ export class LocalFunctions {
         for (let i = 0; i < all.length; i++) {
             const visit = (n: ts.Node): void => {
                 const other = ts.isIdentifier(n) ? functionOf(this.checker.getSymbolAtLocation(n)?.valueDeclaration) : null;
-                if (other && !all.includes(other) && memberOf(other) === memberOf(f)) all.push(other);
+                if (other && !all.includes(other) && this.memberOf(other) === this.memberOf(f)) all.push(other);
                 ts.forEachChild(n, visit);
             };
             visit(all[i]!);
@@ -238,7 +287,7 @@ export class LocalFunctions {
 
     /** The variables around `f` that it and its family read, in the order they're made, each with where it's read. */
     private reads(f: Func, family: readonly Func[]): ReadonlyMap<ts.Symbol, ts.Identifier> {
-        const found = new Map<ts.Symbol, ts.Identifier>(), member = memberOf(f)!;
+        const found = new Map<ts.Symbol, ts.Identifier>(), member = this.memberOf(f)!;
         for (const g of family) {
             const visit = (n: ts.Node): void => {
                 if (ts.isTypeNode(n)) return;
@@ -309,7 +358,7 @@ export class LocalFunctions {
     }
 
     /** A use of the function that isn't a call a method can be called by. */
-    private wrongUse(uses: readonly ts.Identifier[], f: Func, name: string, reads: ReadonlyMap<ts.Symbol, ts.Identifier>, constants: ReadonlyMap<ts.Symbol, string>): Cannot | null {
+    private wrongUse(uses: readonly ts.Identifier[], f: Func, name: string, reads: ReadonlyMap<ts.Symbol, ts.Identifier>, constants: ReadonlyMap<ts.Symbol, string>, member: Member): Cannot | null {
         for (const use of uses) {
             const list = this.listGiven(use, f), call = use.parent;
             if (!ts.isCallExpression(call) || !list && (call.expression !== use || call.questionDotToken)) {
@@ -317,7 +366,7 @@ export class LocalFunctions {
             }
             const spread = list ? undefined : call.arguments.find(ts.isSpreadElement);
             if (spread) return { at: spread, said: `${name} can't take ${spread.getText()}. Give it a list.` };
-            for (let at: ts.Node = call; !ts.isClassLike(at); at = at.parent) {
+            for (let at: ts.Node = call; at !== member; at = at.parent) {
                 if (ts.isCallExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "View") return { at: use, said: `A View can't call ${name}. Make it a method.` };
             }
             const seen = this.checker.getSymbolsInScope(call, ts.SymbolFlags.Variable);
@@ -390,11 +439,11 @@ export class LocalFunctions {
     }
 
     /** What `f` gives back: null for nothing, and undefined where its type can't be written. */
-    private gives(f: Func, uses: readonly ts.Identifier[]): string | null | undefined {
+    private gives(f: Outer, uses: readonly ts.Expression[]): string | null | undefined {
         const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
         if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Never)) return null;
         // (`const add = (n: number) => this.total += n;`, whose value no line takes)
-        const isNobodys = (u: ts.Identifier): boolean => {
+        const isNobodys = (u: ts.Expression): boolean => {
             const list = this.listGiven(u, f);
             return ts.isExpressionStatement(u.parent.parent) && (!list || (list.expression as ts.PropertyAccessExpression).name.text === "forEach");
         };
@@ -428,8 +477,14 @@ export class LocalFunctions {
         return ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && this.uses(up.name, member).some(u => this.isAskedIfNone(u, member));
     }
 
-    private givesWhole(f: Func): boolean {
+    private givesWhole(f: Outer): boolean {
         return this.whole.isGiven(f);
+    }
+
+    /** The method, the constructor or the getter of a class that `node` is in, or the function outside the classes. */
+    private memberOf(node: ts.Node): Member | null {
+        const found = ts.findAncestor(node.parent, n => ts.isClassElement(n) || ts.isClassLike(n) || this.reached.has(n as Outer));
+        return found && (ts.isMethodDeclaration(found) || ts.isConstructorDeclaration(found) || ts.isAccessor(found) || this.reached.has(found as Outer)) ? found as Member : null;
     }
 
     private symbolOf(n: ts.Identifier): ts.Symbol | undefined {
@@ -456,12 +511,6 @@ export function onOneLine(f: ts.Node, file: ts.SourceFile): string {
     visit(f);
     for (const at of ends) out[at] = ";";
     return out.join("");
-}
-
-/** The method, the constructor or the getter of a class that `node` is in. */
-function memberOf(node: ts.Node): ts.ClassElement | null {
-    const found = ts.findAncestor(node, n => ts.isClassElement(n) || ts.isClassLike(n));
-    return found && (ts.isMethodDeclaration(found) || ts.isConstructorDeclaration(found) || ts.isAccessor(found)) ? found : null;
 }
 
 /** What makes `f`: its variable, or its own line. */

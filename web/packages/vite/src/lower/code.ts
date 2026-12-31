@@ -2145,9 +2145,9 @@ export class Code {
             throw this.refuse("PTS0002", e, "await can't be used inside a findAll() loop. Collect the entities in a list, then loop over the list.");
         }
         const awaited = skipOuter(e.expression);
-        if (ts.isCallExpression(awaited) && ts.isPropertyAccessExpression(awaited.expression)) {
-            const obj = awaited.expression.expression;
-            const name = awaited.expression.name.text;
+        if (ts.isCallExpression(awaited)) {
+            const { expression: callee } = awaited, obj = ts.isPropertyAccessExpression(callee) ? callee.expression : callee;
+            const name = ts.isPropertyAccessExpression(callee) ? callee.name.text : "";
             const own = ts.isIdentifier(obj) ? ownName(this.checker, this.checker.getSymbolAtLocation(obj)) : undefined;
             if (own === "Match" && name === "wait") {
                 const [secExpr] = this.args(awaited, 1);
@@ -2171,6 +2171,8 @@ export class Code {
 
     /** Recognizes `this.asyncHelper(...)`, `super.asyncHelper(...)`, or `Class.asyncStatic(...)` under `await`. */
     private tryAwaitHelper(node: ts.CallExpression): Value | null {
+        const outer = this.ctx.helpers.outerAt(node.expression);
+        if (outer?.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword)) return this.outerCall(node.expression, node, true);
         if (!ts.isPropertyAccessExpression(node.expression)) return null;
         const name = node.expression.name.text;
         const object = node.expression.expression;
@@ -6145,6 +6147,8 @@ export class Code {
                 return { code: helper.name + "(" + values.join(", ") + ")", type: helper.result };
             }
         }
+        const outer = this.outerCall(callee, node);
+        if (outer) return outer;
         if (ts.isPropertyAccessExpression(callee)) {
             const name = callee.name.text;
             const object = skipOuter(callee.expression);
@@ -6411,6 +6415,24 @@ export class Code {
                 "static method of a Simulated class. If it only shows something, call it in View(() => ...) or @view.");
         }
         throw this.refuse("PTS0003", node, `${callee.getText()} is ${where}. Simulated code can't call it. Move it to View(() => ...) or @view.`);
+    }
+
+    /** A call of a function outside the classes, `clamp(3)` or `Utils.clamp(3)`. Null for any other, and for a static method of a plain class that the match has. */
+    private outerCall(callee: ts.Expression, node: ts.CallExpression, awaited = false): Value | null {
+        const { helpers } = this.ctx;
+        if (ts.isPropertyAccessExpression(callee) && (this.classes.plainMethod(callee.name)
+            || this.classes.plainAt(this.checker.getSymbolAtLocation(skipOuter(callee.expression)), callee.name.text))) return null;
+        const outer = helpers.outerAt(callee), method = outer && this.classes.outsideMethod(outer);
+        if (!method) {
+            const cannot = this.worker ? null : helpers.outerCannot(callee);
+            if (cannot) throw this.refuse("PTS0003", node, cannot);
+            return null;
+        }
+        if (method.signature) {
+            this.problems.push(...method.signature);
+            throw new Refused();
+        }
+        return this.helperCall(this.tree.variant(method, method.owner, "function"), node, "static", awaited);
     }
 
     /** `tiles.isSolid(col, row)`, `level.tiles.setSolid(col, row, false)`: a cell of a TilemapCollider's, on its own entity (DUG_TILES). */
