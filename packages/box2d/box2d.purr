@@ -342,6 +342,7 @@ singleton Physics
     [Native] Map<Entity, Fixtures> fixtures;
     [Native] List<byte> topology;
     [Native] bool topologyChanged; // Entities changed, or came or went: what's Box2D's is looked over
+    [Native] bool mixed; // A shape was told to mix otherwise than usual (Mixing) at some time
     [Native] long shardMoves; // How many entities came to this shard or left it, as the last tick had it (purr_shard_moves_now)
     // In a sharded world: Box2D's copies of other shards' bodies near this
     // one's border, by entity, and whose each copy is (CopyBodies)
@@ -4044,7 +4045,7 @@ extern void MixCopied(long body, int had, in Mixing mixing);
 [Stage(PhysicsStages.Step, 19)]
 system ForgetMixing(World world, mut Physics physics)
 {
-    if (!physics.topologyChanged) return;
+    if (!physics.mixed || !physics.topologyChanged) return;
     foreach (var entry in physics.fixtures)
     {
         if (world.Has<Mixing>(entry.key)) continue;

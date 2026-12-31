@@ -190,7 +190,8 @@ typedef struct physics {
     purr_list pending_hulls;
     purr_list topology;
     bool topology_changed;
-    uint8_t topology_padding[7];
+    bool mixed; // Whether a shape was ever told to mix otherwise than usual (mixing.inc)
+    uint8_t topology_padding[6];
     int64_t shard_moves; // Shards.moves as the last tick had it
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is

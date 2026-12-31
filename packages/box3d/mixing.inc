@@ -53,7 +53,7 @@ void b3t_keep_mixing(purr_rows *rows, physics *p)
         uint64_t content = PURR_HASH_START, version = PURR_HASH_START;
         if (keeping && count && !purr_shard_world_now() && purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
             && purr_rows_same(rows, 0, 0, sizeof(mixing), &content, &version)) {
-            const uint64_t state[2] = {MIXED_IN, shapes_made};
+            const uint64_t state[3] = {MIXED_IN, shapes_made, p->mixed};
             key = run_key(rows, 'M', purr_hash_more(version, state, sizeof state));
         }
         if (key && kept_has(key)) return;
@@ -63,7 +63,9 @@ void b3t_keep_mixing(purr_rows *rows, physics *p)
         if (!purr_rows_has(rows, i)) continue;
         mixing m;
         purr_rows_get(rows, 0, i, &m);
-        if (!mix_entity(p, &entities[i], mixing_of(m), asked)) purr_rows_due(rows, i);
+        const uint32_t by = mixing_of(m);
+        if (by && !asked) p->mixed = true;
+        if (!mix_entity(p, &entities[i], by, asked) || (by && !p->mixed)) purr_rows_due(rows, i);
     }
     kept_add(key);
 }
