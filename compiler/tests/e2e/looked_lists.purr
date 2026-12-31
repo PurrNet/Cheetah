@@ -49,6 +49,7 @@ component Told // What each system read
     int before;
     int triedBefore;
     int each;
+    int eachOther;
     int shown;
     int handed;
     int blocks;
@@ -64,7 +65,7 @@ component Told // What each system read
     int called;
     int argument;
     int looped;
-    int eachChanged;
+    int eachChanged; // (But a foreach reads each round where the world has it: looked_loops.purr)
     int rowsChanged;
     int rowChanged;
     int triedChanged;
@@ -277,6 +278,17 @@ system Argument(Links links, mut Told told, mut World world)
     told.argument = CountWith(world.Get<Bag>(links.mine).cards, Grow(world, links.mine, 1));
     Fill(world, links.mine);
 }
+system EachOther(Links links, mut Told told, mut World world) // Another field of the bag stays out of the list's way
+{
+    mut int all = 0;
+    foreach (var card in world.Get<Bag>(links.mine).cards)
+    {
+        world.Edit<Bag>(links.mine, bag) { bag.b += card; bag.by[7] = Row { cells = [card], n = card }; }
+        all = all * 10 + card;
+    }
+    told.eachOther = all * 100 + world.Get<Bag>(links.mine).b + world.Get<Bag>(links.mine).by[7].cells[0];
+    Fill(world, links.mine);
+}
 system Looped(Links links, mut Told told, mut World world)
 {
     var bag = world.Get<Bag>(links.mine);
@@ -294,7 +306,7 @@ system EachChanged(Links links, mut Told told, mut World world)
     foreach (var card in world.Get<Bag>(links.mine).cards)
     {
         all = all * 10 + card;
-        Grow(world, links.mine, 5);
+        if (card == 1) Grow(world, links.mine, 5);
     }
     told.eachChanged = all;
     Fill(world, links.mine);
