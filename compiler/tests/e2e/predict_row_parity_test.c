@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "game.h"
@@ -236,34 +237,117 @@ PURR_TEST(predict_row_parity_sparse_direct)
     purr_predict_arch_flags(&t, &cols, 1u, false, &hn, &hf);
     PURR_REQUIRE(hn == want_has_near && !hf);
 
-    // 2. Sparse Owner with purr_predict_far_box_f32 (3D and 2D)
+    // 2. Sparse Owner with purr_predict_far_box_f32 (3D and 2D, with and without `since`)
     for (uint32_t dims = 2u; dims <= 3u; dims++) {
-        memset(&near, 0, sizeof near);
-        memset(&want_near, 0, sizeof want_near);
-        const bool any_box = purr_predict_far_box_f32(&t, &cols, 1u, 2u, dims, 1u, lo, hi, 6u, 5u, &near);
-        want_any = false;
-        for (uint32_t c = 0u; c < t.chunks; c++) {
-            const uint32_t n = purr_table_rows(&t, cols.shift, c);
-            const purr_entity *ent = purr_table_column(&t, &cols, c, 0u);
-            const uint8_t *tags = purr_table_column(&t, &cols, c, 1u);
-            const float *px = purr_table_column(&t, &cols, c, 2u);
-            const float *py = purr_table_column(&t, &cols, c, 3u);
-            const float *pz = purr_table_column(&t, &cols, c, 4u);
-            const uint8_t *sp = purr_table_column(&t, &cols, c, 5u);
-            const purr_player_id *own = purr_table_column(&t, &cols, c, 6u);
-            for (uint32_t i = 0u; i < n; i++) {
-                if (purr_row_gone(&ent[i])) continue;
-                const double x = (double)px[i], y = (double)py[i], z = dims >= 3u ? (double)pz[i] : 0.0;
-                const bool is_far = !(x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]);
-                want_any |= is_far;
-                if (!is_far && sp[i]) purr_players_add(&want_near, (uint32_t)purr_player_index(own[i]));
-                PURR_REQUIRE((tags[i] != 0u) == is_far);
+        for (int with_since = 0; with_since < 2; with_since++) {
+            // Assign birth clocks spanning before/at/after `since` and `clock - 1`, and random prior far tags
+            const uint64_t since = with_since ? 10u : 0u;
+            const uint64_t clock = with_since ? 14u : 0u;
+            uint8_t prev_far[700] = {0};
+            for (uint32_t c = 0u; c < t.chunks; c++) {
+                const uint32_t n = purr_table_rows(&t, cols.shift, c);
+                purr_entity *ent = purr_table_column_mut(&t, &cols, c, 0u);
+                uint8_t *tags = purr_table_column_mut(&t, &cols, c, 1u);
+                for (uint32_t i = 0u; i < n; i++) {
+                    if (purr_row_gone(&ent[i])) continue;
+                    const uint32_t row = (c << cols.shift) + i;
+                    ent[i].birth = 8u + (rng_next(&seed) % 7u); // 8..14 covers <since, [since..clock-2], ==clock-1, >clock-1
+                    tags[i] = (uint8_t)(rng_next(&seed) & 1u);
+                    prev_far[row] = tags[i];
+                }
             }
+            memset(&near, 0, sizeof near);
+            memset(&want_near, 0, sizeof want_near);
+            const bool any_box = purr_predict_far_box_f32(&t, &cols, 1u, 2u, dims, 1u, lo, hi, since, clock, 6u, 5u, &near);
+            want_any = false;
+            for (uint32_t c = 0u; c < t.chunks; c++) {
+                const uint32_t n = purr_table_rows(&t, cols.shift, c);
+                const purr_entity *ent = purr_table_column(&t, &cols, c, 0u);
+                const uint8_t *tags = purr_table_column(&t, &cols, c, 1u);
+                const float *px = purr_table_column(&t, &cols, c, 2u);
+                const float *py = purr_table_column(&t, &cols, c, 3u);
+                const float *pz = purr_table_column(&t, &cols, c, 4u);
+                const uint8_t *sp = purr_table_column(&t, &cols, c, 5u);
+                const purr_player_id *own = purr_table_column(&t, &cols, c, 6u);
+                for (uint32_t i = 0u; i < n; i++) {
+                    if (purr_row_gone(&ent[i])) continue;
+                    const uint32_t row = (c << cols.shift) + i;
+                    const double x = (double)px[i], y = (double)py[i], z = dims >= 3u ? (double)pz[i] : 0.0;
+                    const bool keep_born = since && ent[i].birth >= since && ent[i].birth + 1u < clock && !prev_far[row];
+                    const bool is_far = !keep_born && !(x >= lo[0] && x <= hi[0] && y >= lo[1] && y <= hi[1] && z >= lo[2] && z <= hi[2]);
+                    want_any |= is_far;
+                    if (!is_far && sp[i]) purr_players_add(&want_near, (uint32_t)purr_player_index(own[i]));
+                    PURR_REQUIRE((tags[i] != 0u) == is_far);
+                }
+            }
+            PURR_REQUIRE(any_box == want_any);
+            PURR_REQUIRE(players_equal(&near, &want_near));
         }
-        PURR_REQUIRE(any_box == want_any);
-        PURR_REQUIRE(players_equal(&near, &want_near));
     }
 
     purr_table_free(&t, &cols);
     purr_entities_free(&es);
 }
+
+#ifndef OWNED
+// End-to-end parity for predict_ahead: an unowned entity born near (birth >= q.clock, birth + 1 < w.clock,
+// previously not purr_far) stays near even after moving outside predictionRange, matching purr_predict_row.
+PURR_TEST(predict_ahead_flight_parity)
+{
+    static purr_world q, w;
+    purr_world_init(&q, 1.0f / 60.0f);
+    purr_world_tick(&q); // EarlySpawned Setup runs at confirmed clock
+    const purr_player_id me = purr_player_from_index(0);
+
+    purr_world_copy(&w, &q);
+    // Advance two ticks so w->purr_identity_clock > q->purr_identity_clock + 1
+    purr_world_tick(&w);
+    purr_world_tick(&w);
+    // Tag initial state, then give several unowned entities birth >= q.clock and move them beyond range
+    purr_player_set near = {0};
+    purr_game_api.predict_far(&w, me, &near);
+    uint64_t seed = 0x51a7b04720261234ull;
+    const uint32_t used = purr_entity_slots_used(&w.entities);
+    uint8_t *was_far = calloc(used ? used : 1u, 1u);
+    PURR_REQUIRE(was_far != NULL);
+    for (uint32_t i = 0u; i < used; i++) {
+        const purr_entity e = purr_entity_in_slot(&w.entities, i);
+        if (purr_entity_is_null(e)) continue;
+        if (purr_has_Owner(&w, e) && purr_player_equal(purr_get_Owner(&w, e).player, me)) {
+            if (purr_has_Pos3(&w, e)) purr_set_Pos3(&w, e, (Pos3){.at = purr_f3(0.0f, 0.0f, 0.0f)});
+            if (purr_has_Pos2(&w, e)) purr_set_Pos2(&w, e, (Pos2){.at = purr_f2(0.0f, 0.0f)});
+            continue;
+        }
+        // Move non-owned entities far away (x = 200) and vary prior far tag
+        if (purr_has_Pos3(&w, e)) purr_set_Pos3(&w, e, (Pos3){.at = purr_f3(200.0f, 0.0f, 0.0f)});
+        if (purr_has_Pos2(&w, e)) purr_set_Pos2(&w, e, (Pos2){.at = purr_f2(200.0f, 0.0f)});
+        was_far[i] = purr_has_purr_far(&w, e) ? 1u : 0u;
+    }
+    // Synthesize pending births (birth == q.clock, i.e., born near on tick q.clock, now flown to x=200)
+    // by moving q.purr_identity_clock back before existing births, so half had was_far=0 and half was_far=1.
+    w.entities.key_clock = q.purr_identity_clock;
+    q.purr_identity_clock = 0u; // Every entity with birth >= 1 has birth >= since
+    const uint64_t since = 1u;
+    q.purr_identity_clock = since;
+    w.entities.key_clock = since;
+    PURR_REQUIRE(w.purr_identity_clock > since + 1u);
+
+    memset(&near, 0, sizeof near);
+    PURR_REQUIRE(purr_game_api.predict_ahead(&w, &q, me, &near));
+    for (uint32_t i = 0u; i < used; i++) {
+        const purr_entity e = purr_entity_in_slot(&w.entities, i);
+        if (purr_entity_is_null(e)) continue;
+        if (!purr_has_Pos3(&w, e) && !purr_has_Pos2(&w, e)) continue;
+        if (purr_has_Owner(&w, e) && purr_player_equal(purr_get_Owner(&w, e).player, me)) {
+            PURR_REQUIRE(!purr_has_purr_far(&w, e));
+            continue;
+        }
+        const bool keep_born = e.birth >= since && e.birth + 1u < w.purr_identity_clock && !was_far[i];
+        PURR_REQUIRE(purr_has_purr_far(&w, e) == !keep_born);
+    }
+    (void)seed;
+    free(was_far);
+    purr_world_free(&w);
+    purr_world_free(&q);
+}
+#endif
