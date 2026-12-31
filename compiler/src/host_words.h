@@ -70,6 +70,7 @@ typedef enum host_word {
     HW_PARENT,               // What an object is under, after its dot: no arguments
     HW_CHILD,                // ...and what is under it: (%s) which
     HW_LIST_COUNT,           // How many a list has, after its dot: no arguments
+    HW_COPY_FIRST,           // How to keep a copy of what a loop goes over in a local, (%.*s) its name
     HW_COUNT
 } host_word;
 

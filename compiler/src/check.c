@@ -18517,7 +18517,7 @@ static void check_stmt(checker *c, stmt *s)
                 || (copies_objects(c) && same_but_kept(declared, element));                  // ...or Purr's own code's, which copies
             if (copies && !copies_objects(c) && must_store(c, element) && !lent_here(c, s->value, element)) {
                 diag_error_rule(s->type_at, "'" STR_FMT "' is an object, and this list holds plain values", STR_ARG(s->name));
-                diag_note("write 'var mine = " STR_FMT ".Copy();' first", STR_ARG(s->name));
+                diag_note_host(s->type_at, HW_COPY_FIRST, STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
                 diag_error_purr(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
