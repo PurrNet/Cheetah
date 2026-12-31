@@ -508,13 +508,19 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether a body writes the value's fields: one of any class of the family, or through a method of its own
-        bool FamilyBodyWrites(Family family, SyntaxNode syntax) =>
-            Writes(syntax).Any(target => Root(target) is ThisExpressionSyntax
-                || model.GetSymbolInfo(Root(target)).Symbol is ISymbol s && (s is IFieldSymbol || s is IPropertySymbol) && !s.IsStatic && family.Has(s.ContainingType))
-            || syntax.Under<InvocationExpressionSyntax>().Any(call =>
-                model.GetSymbolInfo(call).Symbol is IMethodSymbol m && !m.IsStatic && family.Has(m.ContainingType)
-                && (call.Expression is IdentifierNameSyntax || call.Expression is MemberAccessExpressionSyntax on && (Strip(on.Expression) is ThisExpressionSyntax || Strip(on.Expression) is BaseExpressionSyntax))
-                && FamilyMethodWrites(family, m, call.Expression is MemberAccessExpressionSyntax through && Strip(through.Expression) is BaseExpressionSyntax));
+        bool FamilyBodyWrites(Family family, SyntaxNode syntax)
+        {
+            bool Field(ExpressionSyntax place) =>
+                model.GetSymbolInfo(Root(place)).Symbol is ISymbol s && (s is IFieldSymbol || s is IPropertySymbol) && !s.IsStatic && family.Has(s.ContainingType);
+            return Writes(syntax).Any(target => Root(target) is ThisExpressionSyntax || Field(target))
+                || syntax.Under<InvocationExpressionSyntax>().Any(call =>
+                    model.GetSymbolInfo(call).Symbol is IMethodSymbol m && !m.IsStatic
+                    && (family.Has(m.ContainingType)
+                        && (call.Expression is IdentifierNameSyntax || call.Expression is MemberAccessExpressionSyntax on && (Strip(on.Expression) is ThisExpressionSyntax || Strip(on.Expression) is BaseExpressionSyntax))
+                        && FamilyMethodWrites(family, m, call.Expression is MemberAccessExpressionSyntax through && Strip(through.Expression) is BaseExpressionSyntax)
+                        // What a field holds, changed by a method of its own: `Items.Enqueue(item)`, `clock.Step()`
+                        || call.Expression is MemberAccessExpressionSyntax held && (Field(held.Expression) || Root(held.Expression) is ThisExpressionSyntax && Strip(held.Expression) is not ThisExpressionSyntax) && Changes(m, held.Expression)));
+        }
 
         // ---- The struct ----
 
