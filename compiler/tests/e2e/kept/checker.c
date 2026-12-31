@@ -8,6 +8,7 @@
 // - The two must be at the same ticks, and the confirmed worlds the same by their hash. Only after a
 //   burst may one confirm a tick some frames later: an update runs so many ticks at most (catch_up_room in session.c), and
 //   `kept` runs some that `again` has as predicted. Counted, and wrong once they are apart for a second.
+//   Where they learn at different ticks that inputs came too late, the seed ends there, counted too.
 // - Of the last predicted world and the one before it (what a view blends), every field of every entity that is near in
 //   both, every singleton, and the input of each player who owns something near must be the same. The worlds between
 //   them aren't seen, but these two were run from them.
@@ -23,7 +24,8 @@
 //
 // Left out, each counted and told at the end:
 // - An entity far in one and near in the other. It crossed the edge since the tick `kept` has what's far from, which
-//   the check above holds to a quarter of a second. Only with predictionRange, and never one the player owns.
+//   the check above holds to a quarter of a second. Only with predictionRange, and never one the player owns. While there is
+//   one: what only one of the two has that isn't the player's own, as what crossed may have made it or hit it, and singletons.
 // - A near row marked `tainted` (base.purr): something far was close enough to change it. That it may differ is a
 //   finding of its own (`--strict` has it fail).
 // - With Prediction.Owned, a singleton both have as confirmed: not predicted, so as old as what's far. A view reads those
@@ -69,6 +71,9 @@
 extern const purr_embed_game purr_game_embed;
 extern const purr_layout purr_game_layout;
 
+#ifndef KEPT_OWNED
+#define KEPT_OWNED 0
+#endif
 #ifndef KEPT_SHARDS
 #define KEPT_SHARDS 0
 #endif
@@ -145,6 +150,7 @@ static void learn_types(void)
                 if ((n == 3u || n == 4u) && !strcmp(type->fields[f].name, natives[n])) skipped_field[t][f] = true;
             }
             own |= !strcmp(type->name, "Box3D.Physics") && !strcmp(type->fields[f].name, "bodies");
+            own |= !strcmp(type->name, "purr_shard_state"); // What a shard has for others, of far things too: a client sends none
             if (own) skipped_field[t][f] = true;
         }
     }
@@ -186,6 +192,11 @@ static void see_entities(seen *s, const void *world)
             }
         }
     }
+#if KEPT_SHARDS
+    for (uint32_t i = 0; i < s->count; i++) { // Gone to another shard in a predicted tick: its marks, which are this one's alone, went
+        s->marked[i] |= purr_has_purr_ghost(world, purr_packet_entity(s->match.bytes, s->match.size, i, NULL));
+    }
+#endif
     for (uint32_t i = 0; i < s->count; i++) { // What's under one goes with it
         uint32_t up = i;
         for (int depth = 0; depth < 64 && up < s->count; depth++) {
@@ -235,7 +246,7 @@ typedef struct tally {
 } tally;
 
 typedef struct found {
-    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said;
+    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two;
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
     tally wrongs[32], marks[32];
@@ -243,6 +254,7 @@ typedef struct found {
 
 static found all;
 static uint64_t now_seed;
+static bool two_matches; // Nothing more of this seed can be compared
 static int now_frame, now_client, told, seed_wrong;
 static bool verbose;
 
@@ -375,8 +387,25 @@ static purr_player_id whose(const seen *s, uint32_t place, const void *world)
     return purr_player_from_index(-1);
 }
 
+// Whether anything that both have is far in one and near in the other
+static bool any_crossed(const seen *s, const seen *o)
+{
+    for (uint32_t i = 0; !KEPT_OWNED && i < s->count; i++) {
+        const uint32_t j = place_in(o, purr_packet_entity(s->match.bytes, s->match.size, i, NULL));
+        if (j != UINT32_MAX && s->far[i] != o->far[j]) return true;
+    }
+    return false;
+}
+
+// Whether what is at `place` in `s`, which `o` hasn't, may be there for what crossed the edge: that made it, or hit what
+// is gone in `o`. Never one of the client's own
+static bool of_what_crossed(const seen *s, const void *world, const uint32_t place, const seen *o, const purr_player_id me)
+{
+    return !purr_player_equal(whose(s, place, world), me) && any_crossed(s, o);
+}
+
 // How same_rows is to take each entity of the kept world: and tells of those only one has, or that crossed
-static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const seen *ab, const void *sure, const void *guessed, const purr_player_id me,
+static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const seen *ab, const void *sure, const void *guessed, const void *guessed2, const purr_player_id me,
                          const char *what)
 {
     static uint8_t *how;
@@ -393,7 +422,8 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
         const uint32_t j = place_in(a, e);
         how[i] = 0;
         if (j == UINT32_MAX) {
-            if (!k->far[i]) (k->marked[i] ? marked_off : wrong)(what, k->tick, "an entity only kept", name);
+            if (!k->far[i] && of_what_crossed(k, guessed, i, a, me)) all.edge++;
+            else if (!k->far[i]) (k->marked[i] ? marked_off : wrong)(what, k->tick, "an entity only kept", name);
             continue;
         }
         const bool mine = sure && purr_has_Owner(sure, e) && purr_player_equal(purr_get_Owner(sure, e).player, me);
@@ -422,6 +452,10 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
     for (uint32_t j = 0; j < a->count; j++) {
         const purr_entity e = purr_packet_entity(a->match.bytes, a->match.size, j, NULL);
         if (a->far[j] || place_in(k, e) != UINT32_MAX) continue;
+        if (of_what_crossed(a, guessed2, j, k, me)) {
+            all.edge++;
+            continue;
+        }
         char name[64];
         snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
         (a->marked[j] ? marked_off : wrong)(what, a->tick, "an entity only run again", name);
@@ -445,6 +479,7 @@ typedef struct heard_event {
     bool excused, met;
     purr_entity target;
     uint64_t same;
+    int frame;
 } heard_event;
 
 typedef struct heard_list {
@@ -510,7 +545,7 @@ static void press(void *user, const uint32_t tick, void *input)
     c->act = (tap >> 20) % 100u < b->acts;
 }
 
-static void hear(side *s, const uint32_t c, const seen *now, const bool waiting)
+static void hear(side *s, const uint32_t c, const seen *now, const seen *other, const bool waiting)
 {
     purr_event_log *log = &s->logs[c];
     heard_list *list = &s->heard[c];
@@ -523,9 +558,11 @@ static void hear(side *s, const uint32_t c, const seen *now, const bool waiting)
             MUST(list->items);
         }
         const uint32_t place = now->there ? place_in(now, h->target) : UINT32_MAX;
-        // Of something a near row was marked by, or that is gone: a predicted event of it may be the other's alone
-        const bool excused = waiting || place == UINT32_MAX || now->far[place] || now->marked[place];
-        list->items[list->count++] = (heard_event){h->tick, h->event, h->as, excused, false, h->target, h->same};
+        // Of something marked, far or gone in either: a predicted event of it may be the other's alone
+        const uint32_t there = other->there ? place_in(other, h->target) : UINT32_MAX;
+        const bool excused = waiting || place == UINT32_MAX || now->far[place] || now->marked[place]
+            || there == UINT32_MAX || other->far[there] || other->marked[there];
+        list->items[list->count++] = (heard_event){h->tick, h->event, h->as, excused, false, h->target, h->same, now_frame};
         all.events++;
     }
     log->size = log->count = 0;
@@ -547,6 +584,7 @@ static void compare_heard(const heard_list *kept, const heard_list *again)
             char more[96];
             snprintf(more, sizeof more, "%s %s, of %llu/%llu", x->as == PURR_HEARD_VERIFIED ? "confirmed" : "predicted",
                      n ? "only run again" : "only kept", (unsigned long long)x->target.birth, (unsigned long long)x->target.lineage);
+            now_frame = x->frame;
             wrong("events", x->tick, "an event heard", more);
         }
     }
@@ -556,6 +594,7 @@ static void compare_heard(const heard_list *kept, const heard_list *again)
 static void compare_singletons(const seen *k, const seen *a, const purr_packet *pk, const purr_packet *pa, const seen *of_k, const seen *of_a,
                                bool *skip, const char *what)
 {
+    const bool crossed = any_crossed(k, a); // What that wrote, one alone has
     uint32_t at = 0;
     purr_packet_part x, y, z;
     while (purr_packet_next(pk->bytes, pk->size, &at, &x)) {
@@ -578,7 +617,7 @@ static void compare_singletons(const seen *k, const seen *a, const purr_packet *
             memcpy(&marks[0], x.values + mark_at[x.type], sizeof marks[0]);
             memcpy(&marks[1], y.values + mark_at[x.type], sizeof marks[1]);
         }
-        same_fields(k, pk, pa, x.type, x.values, y.values, (purr_entity){0}, what, (marks[0] && mark_counts(marks[0], k->tick, k->ahead)) || (marks[1] && mark_counts(marks[1], a->tick, a->ahead)) ? marked_off : wrong);
+        same_fields(k, pk, pa, x.type, x.values, y.values, (purr_entity){0}, what, crossed || (marks[0] && mark_counts(marks[0], k->tick, k->ahead)) || (marks[1] && mark_counts(marks[1], a->tick, a->ahead)) ? marked_off : wrong);
     }
 }
 
@@ -749,6 +788,9 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     if (k.state == a.state && k.player.id == a.player.id && (k.verified_tick != a.verified_tick || k.predicted_tick != a.predicted_tick)
         && ++w->apart < 60u) {
         all.apart++;
+        // ...and with that heard at another tick which of its inputs came too late: a press among them is made again, at another
+        // tick in each (press_again), and from there they are two matches
+        if (k.late_ticks != a.late_ticks) two_matches = true;
         return;
     }
     if (k.state != a.state || k.verified_tick != a.verified_tick || k.predicted_tick != a.predicted_tick || k.player.id != a.player.id) {
@@ -777,19 +819,26 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     see(na, va.current, k.predicted_tick, ahead);
     see(bk, vk.previous, k.predicted_tick - 1u, ahead ? ahead - 1u : 0u);
     see(ba, va.previous, k.predicted_tick - 1u, ahead ? ahead - 1u : 0u);
-    hear(kept, c, nk, waiting);
-    hear(again, c, na, waiting);
+    hear(kept, c, nk, na, waiting);
+    hear(again, c, na, nk, waiting);
     if (!vk.current || !va.current || !vk.previous != !va.previous) return;
 
     // The predicted worlds
     bool skip[NAMES] = {0};
     if (k.predicted_tick > k.verified_tick) {
         const seen *const of_a = far_of(w, na, k.verified_tick, k.verified_tick);
+        const uint32_t most = (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6);
         const seen *const of_k = far_of(w, nk, k.verified_tick, UINT32_MAX);
         // Where all ran again too: what came from another shard is put in the first predicted tick (session_arriving.h)
-        const bool arrived = KEPT_SHARDS && !of_a;
+        bool arrived = KEPT_SHARDS && !of_a;
+#if KEPT_SHARDS
+        // ...nor is one its predictions once started from in the ring then
+        for (uint32_t back = 0; !of_k && back <= most && back <= k.verified_tick; back++) {
+            const sure_tick *sure_at = &w->ring[(k.verified_tick - back) % RING];
+            arrived |= !sure_at->there || sure_at->has.tick != k.verified_tick - back;
+        }
+#endif
         const uint32_t since = of_k ? k.verified_tick - of_k->tick : 0u;
-        const uint32_t most = (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6);
         if (arrived || (!of_k && none_far(w, k.verified_tick > most ? k.verified_tick - most : 0u, k.verified_tick))) all.later++;
         else if (!of_k) {
             wrong("far", nk->tick, "of no confirmed tick", "");
@@ -818,12 +867,12 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             all.waiting++;
             return;
         }
-        const uint8_t *how = kinds_of(nk, na, NULL, NULL, sure, vk.current, k.player, "predicted");
+        const uint8_t *how = kinds_of(nk, na, NULL, NULL, sure, vk.current, va.current, k.player, "predicted");
         same_rows(nk, &nk->match, na, &na->match, how, false, "predicted");
         compare_singletons(nk, na, &nk->match, &na->match, of_k, of_a, skip, "predicted");
         if (bk->there && k.predicted_tick - 1u > k.verified_tick) {
             bool skip_before[NAMES] = {0};
-            how = kinds_of(bk, ba, NULL, NULL, sure, vk.previous, k.player, "the tick before");
+            how = kinds_of(bk, ba, NULL, NULL, sure, vk.previous, va.previous, k.player, "the tick before");
             same_rows(bk, &bk->match, ba, &ba->match, how, false, "the tick before");
             compare_singletons(bk, ba, &bk->match, &ba->match, of_k, of_a, skip_before, "the tick before");
         }
@@ -878,13 +927,13 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         p->far_alpha = v->verified_alpha;
         purr_game_embed.view(v->current, v->previous, v->alpha, &quiet, v->verified_tick, p);
     }
-    uint8_t *how = kinds_of(nk, na, bk->there ? bk : NULL, ba->there ? ba : NULL, sure, vk.current, k.player, "drawn");
+    uint8_t *how = kinds_of(nk, na, bk->there ? bk : NULL, ba->there ? ba : NULL, sure, vk.current, va.current, k.player, "drawn");
     for (uint32_t i = 0; i < nk->count; i++) {
         const purr_entity e = purr_packet_entity(nk->match.bytes, nk->match.size, i, NULL);
         if (how[i] == 3) { // From the confirmed worlds, the same for both; but one newer than those is drawn from the predicted one
             const bool newer = !purr_entity_alive(&((const purr_world *)vk.verified)->entities, e);
             all.newer += newer;
-            how[i] = newer && !strict_drawn ? 0 : 1;
+            how[i] = (newer || nk->touched[i]) && !strict_drawn ? 0 : 1; // ...or has what one only added to it
         }
         if (eased <= 0.0) continue;
         double *when = &w->crossed[mix(e.birth * 31u + e.lineage) % 65536u];
@@ -935,6 +984,7 @@ static void play(const uint64_t seed)
 {
     now_seed = seed;
     told = seed_wrong = 0;
+    two_matches = false;
     rolls = seed * UINT64_C(0x5851f42d4c957f2d);
     all.seeds++;
     const uint32_t players = 2u + roll(PLAYERS - 1u), style = roll(5);
@@ -1078,6 +1128,10 @@ static void play(const uint64_t seed)
             began[i].count = 0;
             check_said(&began[i]);
         }
+        if (two_matches) {
+            all.two++;
+            break;
+        }
         if (!verbose && seed_wrong > 200) break; // Enough is known
     }
     for (uint32_t i = 0; i < players; i++) {
@@ -1154,9 +1208,9 @@ int main(const int argc, char **argv)
            (unsigned long long)all.marked, (unsigned long long)all.marked_off);
     if (all.given || all.later || all.waiting || all.apart) {
         printf("  %llu given to the player by a predicted tick, %llu where only a predicted tick had something far, %llu frames early inputs may wait in,\n"
-               "  %llu frames with one a tick behind the other\n",
+               "  %llu frames with one a tick behind the other, %llu seeds ended there as two matches\n",
                (unsigned long long)all.given, (unsigned long long)all.later, (unsigned long long)all.waiting,
-               (unsigned long long)all.apart);
+               (unsigned long long)all.apart, (unsigned long long)all.two);
     }
     for (int i = 0; i < 32 && all.marks[i].count; i++) {
         printf("  marked: %-50s %8llu, first in seed %llu\n", all.marks[i].name, (unsigned long long)all.marks[i].count, (unsigned long long)all.marks[i].seed);

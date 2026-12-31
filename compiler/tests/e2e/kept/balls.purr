@@ -4,13 +4,14 @@
 using Box3D;
 
 component Ball { int number; int met; [Native] long tainted; }
+component Floor { [Native] long tainted; }
 component Pusher { int number; int pushed; [Native] long tainted; }
 
 event(EarlySpawned) Fill(with Main, mut Physics physics)
 {
     mut var random = Random(Random.NextInt(1000000));
     physics.gravity = float3(0, 0, -10);
-    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -1) }, Box { size = float3(400, 400, 2) });
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -1) }, Box { size = float3(400, 400, 2) }, Floor);
     var count = 4 + random.NextInt(16);
     for (var i = 0; i < count; i++)
     {
@@ -40,6 +41,12 @@ system Mark(mut Ball ball, Body body, query (Body b, with Ball, with Far) far, q
     foreach (var row in pushers) if (Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
     foreach (var row in all) if (row.l.tainted != 0 && Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
     foreach (var row in near) if (row.p.tainted != 0 && Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
+}
+
+// All there is touches the floor
+system MarkFloor(mut Floor floor, query (with Body, with Far) far, Time time)
+{
+    foreach (var row in far) floor.tainted = time.tick + 1;
 }
 
 [After(Mark), Before(PhysicsStages.Step)]
