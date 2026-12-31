@@ -526,6 +526,92 @@ uint32_t purr_near_collect(const purr_entity *const ent, const uint8_t *const ta
     return count;
 }
 
+bool purr_table_chunk_diff(const purr_table *const s, const purr_table *const t, const purr_columns *const cols,
+                           const uint32_t chunk, const uint32_t skip_col)
+{
+    const size_t base = (size_t)chunk * cols->count;
+    purr_page *const *const sp = s->pages + base;
+    purr_page *const *const tp = t->pages + base;
+    for (uint32_t col = 1u; col < cols->count; col++) {
+        if (col != skip_col && sp[col] != tp[col]) return true;
+    }
+    return false;
+}
+
+uint32_t purr_near_filter_same_ent(const purr_entity *const ent, const purr_entity *const ent2, const uint32_t n2,
+                                   const uint8_t *const tags, const uint16_t *const idx, const uint32_t count,
+                                   const bool whole, uint16_t *const out, const uint32_t cap)
+{
+    uint32_t m = 0u;
+    if (idx) {
+        for (uint32_t k = 0u; k < count; k++) {
+            const uint32_t r = idx[k];
+            if (!whole && purr_row_gone(&ent[r])) continue;
+            if (r < n2 && purr_entity_equal(ent[r], ent2[r])) {
+                if (m < cap) out[m] = (uint16_t)r;
+                m++;
+            }
+        }
+        return m;
+    }
+    for (uint32_t r = 0u; r < count; r++) {
+        if ((!whole && purr_row_gone(&ent[r])) || (tags && tags[r])) continue;
+        if (r < n2 && purr_entity_equal(ent[r], ent2[r])) {
+            if (m < cap) out[m] = (uint16_t)r;
+            m++;
+        }
+    }
+    return m;
+}
+
+uint32_t purr_near_union(const uint16_t *const a, const uint32_t na, const uint16_t *const b, const uint32_t nb,
+                         uint16_t *const out)
+{
+    uint32_t i = 0u, j = 0u, n = 0u;
+    while (i < na && j < nb) {
+        if (a[i] < b[j]) out[n++] = a[i++];
+        else if (b[j] < a[i]) out[n++] = b[j++];
+        else { out[n++] = a[i++]; j++; }
+    }
+    while (i < na) out[n++] = a[i++];
+    while (j < nb) out[n++] = b[j++];
+    return n;
+}
+
+uint32_t purr_bytes_either_zero(const uint8_t *const a, const uint8_t *const b, const uint32_t n, uint16_t *const out,
+                                const uint32_t cap)
+{
+    uint32_t count = 0u, i = 0u;
+#if defined(__SSE2__) || defined(__wasm_simd128__)
+    typedef unsigned char purr_b16 __attribute__((vector_size(16)));
+    typedef signed char purr_s16 __attribute__((vector_size(16)));
+    for (; i + 16u <= n; i += 16u) {
+        purr_b16 va, vb;
+        memcpy(&va, a + i, 16u);
+        memcpy(&vb, b + i, 16u);
+        const purr_s16 m = (purr_s16)((va == (purr_b16){0}) | (vb == (purr_b16){0}));
+#if defined(__SSE2__)
+        uint32_t bits = (uint32_t)__builtin_ia32_pmovmskb128(m);
+#else
+        uint32_t bits = (uint32_t)__builtin_wasm_bitmask_i8x16(m);
+#endif
+        if (!bits) continue;
+        while (bits && count < cap) {
+            out[count++] = (uint16_t)(i + (uint32_t)__builtin_ctz(bits));
+            bits &= bits - 1u;
+        }
+        if (bits) count += (uint32_t)__builtin_popcount(bits);
+    }
+#endif
+    for (; i < n; i++) {
+        if (!a[i] || !b[i]) {
+            if (count < cap) out[count] = (uint16_t)i;
+            count++;
+        }
+    }
+    return count;
+}
+
 bool purr_near_same_lane(const uint8_t *const x, const uint8_t *const y, const uint32_t width,
                          const purr_entity *const ent, const uint8_t *const tags, const uint16_t *const idx,
                          const uint32_t count, const bool whole)
