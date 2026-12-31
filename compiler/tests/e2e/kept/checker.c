@@ -742,7 +742,8 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
 #endif
             continue;
         }
-        if (!marked && !far && any) marked = crossed_by(k, i, now ? now[0] : k, now ? now[1] : a);
+        // By either's place for it: one that went after what crossed is still by its way, where the other has it walk off (seed 930140)
+        if (!marked && !far && any) marked = crossed_by(k, i, now ? now[0] : k, now ? now[1] : a) || crossed_by(a, j, now ? now[0] : k, now ? now[1] : a);
         how[i] = marked && !far ? 2 : far ? 3 : 1;
     }
     for (uint32_t j = 0; j < a->count; j++) {
