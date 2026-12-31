@@ -3288,7 +3288,6 @@ bool b3World_TouchChanged( b3WorldId worldId )
 	return everything;
 }
 
-// A mix of 64-bit words, the same everywhere: what b3World_Digest is made with
 // Where the pointers of a world's state are, all of them (b3World_Rebase): what b3World_TouchChanged marks and
 // b3World_Describe names, by the pointers that lead there. The scratch isn't the state's, and what a step points into it
 // (a color's constraints, the broad phase's moved siblings) nothing reads after the step.
@@ -3525,6 +3524,7 @@ void b3World_Rebase( b3WorldId worldId, const b3MovedRange* moved, int count )
 	B3_ASSERT( world->snapTrack.parts == NULL ); // An image's, which a world that keeps its state in an arena writes none of
 }
 
+// A mix of 64-bit words, the same everywhere: what b3World_Digest is made with
 static uint64_t b3DigestWords( uint64_t h, const void* data, size_t size )
 {
 	const uint8_t* p = data;
