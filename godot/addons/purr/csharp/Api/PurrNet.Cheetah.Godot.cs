@@ -220,7 +220,7 @@ namespace PurrNet.Cheetah
             public Node3D Owner;
             /// <summary>Where it goes onto that link. Only there where one begins.</summary>
             public Vector3 LinkEntryPosition;
-            /// <summary>...and where that leads.</summary>
+            /// <summary>Where it leaves the link: its other end.</summary>
             public Vector3 LinkExitPosition;
         }
 
@@ -236,7 +236,7 @@ namespace PurrNet.Cheetah
             public Node3D Owner;
             /// <summary>Where it goes onto the link: its start, or its end for who goes over it backwards.</summary>
             public Vector3 LinkEntryPosition;
-            /// <summary>...and where that leads.</summary>
+            /// <summary>Where it leaves the link: its other end.</summary>
             public Vector3 LinkExitPosition;
         }
 

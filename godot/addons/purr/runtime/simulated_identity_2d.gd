@@ -26,6 +26,7 @@ signal early_spawned
 ## it in the match, and `#@on(spawned) @local` above one for this machine.
 @warning_ignore("unused_signal")
 signal spawned
+## Emitted when the entity is destroyed. Handle it with `#@on(destroyed)`, like `spawned`.
 @warning_ignore("unused_signal")
 signal destroyed
 ## Emitted when this machine starts or stops showing the entity. Handle them with

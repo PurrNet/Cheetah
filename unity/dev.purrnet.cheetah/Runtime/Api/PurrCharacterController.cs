@@ -17,6 +17,10 @@ using Component = UnityEngine.Component;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// A character that walks, climbs steps and slides along walls, the same on every machine. It has the members of
+    /// Unity's CharacterController. Move it in simulated code: plain C# can only read it while a match runs.
+    /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("PurrNet Cheetah/Purr Character Controller")]
     public sealed class PurrCharacterController : MonoBehaviour
@@ -71,26 +75,62 @@ namespace PurrNet.Cheetah
         bool Kept(string member, bool call = true) => PurrKept.Kept(this, "PurrCharacterController", member, call);
         void Set<T>(ref T field, T value, string member) => PurrKept.Set(this, "PurrCharacterController", member, ref field, value);
 
+        /// <summary>Whether it can move and be hit.</summary>
         public new bool enabled { get => Shown(out IdentityController c) ? c.Enabled : base.enabled; set { if (!Kept("enabled", false)) base.enabled = value; } }
+
+        /// <summary>The steepest slope it can walk up, in degrees.</summary>
         public float slopeLimit { get => Shown(out IdentityController c) ? c.SlopeLimit : m_SlopeLimit; set => Set(ref m_SlopeLimit, value, "slopeLimit"); }
+
+        /// <summary>The highest step it walks up without a jump.</summary>
         public float stepOffset { get => Shown(out IdentityController c) ? c.StepOffset : m_StepOffset; set => Set(ref m_StepOffset, value, "stepOffset"); }
+
+        /// <summary>How far it keeps from what it touches, so it doesn't get stuck.</summary>
         public float skinWidth { get => Shown(out IdentityController c) ? c.SkinWidth : m_SkinWidth; set => Set(ref m_SkinWidth, value, "skinWidth"); }
+
+        /// <summary>The shortest move it makes. A shorter one is left out.</summary>
         public float minMoveDistance { get => Shown(out IdentityController c) ? c.MinMoveDistance : m_MinMoveDistance; set => Set(ref m_MinMoveDistance, value, "minMoveDistance"); }
+
+        /// <summary>The middle of its capsule, in the object's own space.</summary>
         public Vector3 center { get => Shown(out IdentityControllerSize s) ? s.CenterOfObject : m_Center; set => Set(ref m_Center, value, "center"); }
+
+        /// <summary>Its capsule's radius.</summary>
         public float radius { get => Shown(out IdentityControllerSize s) ? s.RadiusOfObject : m_Radius; set => Set(ref m_Radius, value, "radius"); }
+
+        /// <summary>Its capsule's height, with the round ends.</summary>
         public float height { get => Shown(out IdentityControllerSize s) ? s.HeightOfObject : m_Height; set => Set(ref m_Height, value, "height"); }
+
+        /// <summary>Whether other bodies and queries can hit it.</summary>
         public bool detectCollisions { get => Shown(out IdentityController c) ? c.DetectCollisions : m_DetectCollisions; set => Set(ref m_DetectCollisions, value, "detectCollisions"); }
+
+        /// <summary>
+        /// Whether the match keeps where it was, so <c>PurrPhysics.Rewind</c> can check a shot against what the player
+        /// saw. Needs the <c>maxRewind</c> setting.
+        /// </summary>
         public bool rewind { get => Shown(out IdentityBody b) ? b.Rewind : m_Rewind; set => Set(ref m_Rewind, value, "rewind"); }
 
         // What the last Move of the match left
+        /// <summary>How fast its last move went, in units per second, after walls and steps.</summary>
         public Vector3 velocity => Shown(out IdentityController c) ? c.Velocity : default;
+
+        /// <summary>Whether its last move ended on the ground.</summary>
         public bool isGrounded => (collisionFlags & CollisionFlags.Below) != 0;
+
+        /// <summary>Which sides its last move touched something with.</summary>
         public CollisionFlags collisionFlags => Shown(out IdentityController c) ? c.Flags : CollisionFlags.None;
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         public bool enableOverlapRecovery { get => true; set => Kept("enableOverlapRecovery", false); }
 
+        /// <summary>
+        /// Moves it by this much, around what's in the way. It has no gravity of its own. Returns the sides it touched.
+        /// Simulated code only.
+        /// </summary>
         public CollisionFlags Move(Vector3 motion) { Kept("Move"); return CollisionFlags.None; }
+
+        /// <summary>
+        /// Moves it at this speed, in units per second, with gravity. Call it once a tick. Returns whether it's on the
+        /// ground. Simulated code only.
+        /// </summary>
         public bool SimpleMove(Vector3 speed) { Kept("SimpleMove"); return false; }
     }
 

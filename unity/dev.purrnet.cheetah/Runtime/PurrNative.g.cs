@@ -165,7 +165,7 @@ namespace PurrNet.Cheetah.Unity
         Failed = 4, // It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
         Ended = 5, // The match ended: its last scene unloaded (purr_game.ended)
         Kicked = 6, // The host sent it away (purr_server_kick), with a message
-        Banned = 7, // ...and keeps it out for the rest of the match (purr_server_ban), with a message
+        Banned = 7, // The host sent it away and keeps it out for the rest of the match (purr_server_ban), with a message
         Full = 8, // The match, or the server it's on, has no room left
         Closed = 9, // The match takes no new players (purr_session_close)
         Denied = 10, // Who this player is wasn't accepted (purr_hosting_desc.authorize, purr_server_desc.identity)
