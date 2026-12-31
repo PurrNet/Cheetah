@@ -67,7 +67,9 @@ event(Box3D.Touched touched) Coin_OnTriggerEnter(mut Coin coin, World world)
 event(Box3D.Parted parted) Coin_OnTriggerExit(mut Coin coin)
 {
     if (!parted.sensor) return;
+    Entity other = parted.otherPart;
     coin.left += 1;
+    _ = other;
 }
 
 component Crate

@@ -5,10 +5,12 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-public class Coin : SimulatedIdentity
+public partial class Coin : SimulatedIdentity
 {
     public int entered, left, byPlayer;
     public bool byBall;
+
+    partial void Lost(Collider by);
 
     [On<Events.Touched>]
     void OnTriggerEnter(Collider other)
@@ -24,5 +26,6 @@ public class Coin : SimulatedIdentity
     void OnTriggerExit(Collider other)
     {
         left += 1;
+        Lost(other); // It has no body, so C# leaves the call out
     }
 }

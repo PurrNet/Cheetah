@@ -256,16 +256,19 @@ namespace PurrNet.Cheetah.CSharp
 
         // What is written of such a call: the names it declares, which the code around it has too, with no value:
         // `Got(Next(out int left)); left = 3;`. And the plain values and the objects it names are read, as for C#, or purrc
-        // would say that `was` is never used: `int was = hp; hp = value; Changed(was);`. Parameters too, which are locals in a
-        // hook or a command: `Entity other = touched.otherPart;`
+        // would say that `was` is never used: `int was = hp; hp = value; Changed(was);`. A parameter is too where it's written as
+        // a local: one the code changes, and an object or a touch a hook or a command is handed, `Entity other = touched.otherPart;`
         void WithoutCall(ExpressionStatementSyntax call, int depth)
         {
             SayLeftOut(call.Expression);
             var function = ((SemanticModel)model).GetEnclosingSymbol(call.SpanStart);
-            bool read(IdentifierNameSyntax name) =>
-                model.GetSymbolInfo(name).Symbol is ISymbol symbol && Same(symbol.ContainingSymbol, function)
-                && (symbol is ILocalSymbol { IsConst: false, IsRef: false } local ? local.Type : symbol is IParameterSymbol { RefKind: RefKind.None } given ? given.Type : null) is ITypeSymbol type
-                && (IsPlain(type) || IsAnyCollision(type) || IsEntityByName(name));
+            bool read(IdentifierNameSyntax name)
+            {
+                var symbol = model.GetSymbolInfo(name).Symbol;
+                var type = symbol is ILocalSymbol { IsConst: false, IsRef: false } local ? local.Type : symbol is IParameterSymbol { RefKind: RefKind.None } given ? given.Type : null;
+                return type != null && Same(symbol.ContainingSymbol, function)
+                    && (IsPlain(type) && (symbol is ILocalSymbol || renamed.ContainsKey(symbol)) || IsAnyCollision(type) || IsAnyCollider(type) || IsEntityByName(name));
+            }
             var named = call.DescendantNodes().OfType<IdentifierNameSyntax>().Where(read).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
             if (named.Count > 0)
             {
