@@ -126,6 +126,13 @@ foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_${wide}_debug COMMAND purrc_e2e_${wide}_debug)
 endforeach()
+# ...and as Play in an engine's editor has them (ENGINE_DEV): a wide component's columns from a loop, of rows copied in part
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
+    purr_add_game(purrc_e2e_${wide}_play ENGINE_DEV SOURCES e2e/${wide}.purr NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
+    target_include_directories(purrc_e2e_${wide}_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${wide}_play COMMAND purrc_e2e_${wide}_play)
+endforeach()
 purr_e2e_test(view_reads) # Views copy and blend only the lanes they read; helpers read other singletons' lists uncopied
 add_test(NAME purrc_view_reads_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_view_reads/game.c"
@@ -1998,13 +2005,18 @@ purr_add_game(purrc_e2e_rests_checked SOURCES e2e/rests.purr NAME game
 target_include_directories(purrc_e2e_rests_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_rests_checked PRIVATE PURR_REST_CHECKS=1)
 add_test(NAME purrc_e2e_rests_checked COMMAND purrc_e2e_rests_checked)
-# ...and with its C in several files, as a large game's release build is (a debugger's, SPLIT_PLUMBING, runs every row)
+# ...and with its C in several files, as a large game's release build is (a debugger's, SPLIT_PLUMBING, runs every row),
+# and as Play in an engine's editor builds it, which leaves the same alone
 purr_add_game(purrc_e2e_rests_split SPLIT_CODE SOURCES e2e/rests.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/rests_test.c")
 target_include_directories(purrc_e2e_rests_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_rests_split COMMAND purrc_e2e_rests_split)
+purr_add_game(purrc_e2e_rests_play ENGINE_DEV SOURCES e2e/rests.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/rests_test.c")
+target_include_directories(purrc_e2e_rests_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_rests_play COMMAND purrc_e2e_rests_play)
 if(PURR_PLATFORM)
-    foreach(target purrc_e2e_rests purrc_e2e_rests_checked purrc_e2e_rests_split)
+    foreach(target purrc_e2e_rests purrc_e2e_rests_checked purrc_e2e_rests_split purrc_e2e_rests_play)
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE PURR_RESTS_THREADS=1)
     endforeach()
@@ -2419,6 +2431,10 @@ foreach(name IN ITEMS untested untested_stripped)
     add_test(NAME purrc_e2e_${name} COMMAND purrc_e2e_${name})
 endforeach()
 target_compile_definitions(purrc_e2e_untested_stripped PRIVATE PURR_UNTESTED_STRIPPED=1)
+# ...and in dev builds: a dedicated server names the developers' lines, and an engine's build the ones its package looks up
+add_test(NAME purrc_dev_server_lines
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DGAME=${CMAKE_CURRENT_BINARY_DIR}/untested/game.purr" -DFILE=C:/Yard/seeker.gd
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/dev_server_lines" -P "${CMAKE_CURRENT_SOURCE_DIR}/dev_server_lines.cmake")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS untested_hosts/game.purr untested_hosts/godot.txt untested_hosts/unity.txt)
 purr_e2e_test(long)
 purr_e2e_test(double)
@@ -3208,6 +3224,15 @@ add_test(NAME purrc_guarded_rows_same
         "-DMEANS=The game's hash is its header's and a snapshot has the world's struct in it: a member one build's world has and the other's has not (purr_world.purr_live_keys, world_has_live_keys in codegen.c) makes two games of one, and a player's build is refused in Unity."
         -P "${CMAKE_CURRENT_SOURCE_DIR}/world_put_off_same.cmake")
 set_tests_properties(purrc_e2e_guarded_rows_debug purrc_guarded_rows_same PROPERTIES TIMEOUT 300)
+# ...and as Play in an engine's editor builds it (ENGINE_DEV), which shares them out as the shipped one does
+purr_add_game(purrc_e2e_guarded_rows_play ENGINE_DEV SOURCES e2e/guarded_rows.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/guarded_rows_test.c")
+target_include_directories(purrc_e2e_guarded_rows_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_guarded_rows_play COMMAND purrc_e2e_guarded_rows_play)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_guarded_rows_play PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_guarded_rows_play PRIVATE PURR_GUARDED_ROWS_THREADS=1)
+endif()
 if(PURR_PLATFORM)
     purr_threads_test(purrc_guarded_rows_same purrc_e2e_guarded_rows purrc_e2e_guarded_rows_debug)
 endif()
@@ -3242,6 +3267,15 @@ purr_e2e_test(gather) # A per-entity system that only adds to its singletons: it
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_gather PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_gather PRIVATE PURR_GATHER_THREADS=1)
+endif()
+# ...and as Play in an engine's editor builds it (ENGINE_DEV)
+purr_add_game(purrc_e2e_gather_play ENGINE_DEV SOURCES e2e/gather.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/gather_test.c")
+target_include_directories(purrc_e2e_gather_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_gather_play COMMAND purrc_e2e_gather_play)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_gather_play PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_gather_play PRIVATE PURR_GATHER_THREADS=1)
 endif()
 # A game whose per-entity systems put statements off until their entities are done (e2e/put_off_test.h): built as it
 # ships, and with every system's rows in order as a debugger's build has them. Each compares one thread with pools
