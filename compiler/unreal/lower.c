@@ -7729,6 +7729,8 @@ static void put_physics(lowering *l)
     // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
     if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
     put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
+    put(l, (loc){0}, "    physics.frictionMix = Box3D.Mix.Average;"); // What two materials come to where neither has another Combine Mode
+    put(l, (loc){0}, "    physics.bounceMix = Box3D.Mix.Average;");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
     put_rides(l);
