@@ -35,14 +35,39 @@ static bool param_named_replaced(const program *prog, const str routine, const i
     return false;
 }
 
+// Whether what a Func with `count` arguments is can put another object in argument `index`, the caller's own place then
+static bool callable_replaces(const program *prog, const int count, const int index)
+{
+    for (int i = 0; i < prog->replacing_values.count; i++) {
+        const replaced_param *const p = &prog->replacing_values.items[i];
+        if (p->index == index && p->function == count) return true;
+    }
+    return false;
+}
+
+// Whether a call of `name` can be of a function a field, a parameter or a local has
+static bool calls_value(const program *prog, const str name)
+{
+    bool routine = false;
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *const d = prog->decls.items[i];
+        for (int k = 0; k < d->fields.count; k++) if (str_eq(d->fields.items[k].name, name)) return true;
+        routine |= (d->kind == DECL_FUNCTION || d->kind == DECL_GENERIC) && str_eq(d->name, name);
+        for (int k = 0; k < d->methods.count; k++) routine |= str_eq(d->methods.items[k]->name, name);
+        for (int k = 0; k < d->generic_methods.count; k++) routine |= str_eq(d->generic_methods.items[k]->name, name);
+    }
+    return !routine;
+}
+
 static bool replaces_name(const expr *e, const void *with)
 {
     const replaced_search *s = with;
     if (e->kind != E_CALL && e->kind != E_METHOD) return false;
     for (int i = 0; i < e->args.count; i++) {
         const expr *a = e->args.items[i];
-        if (a && a->is_out && a->kind == E_NAME && str_eq(a->name, s->name)) return true;
-        if (a && a->kind == E_NAME && str_eq(a->name, s->name) && param_named_replaced(s->prog, e->name, i)) return true;
+        if (!a || a->kind != E_NAME || !str_eq(a->name, s->name)) continue;
+        if (a->is_out || param_named_replaced(s->prog, e->name, i)) return true;
+        if (callable_replaces(s->prog, e->args.count, i) && calls_value(s->prog, e->name)) return true;
     }
     return false;
 }
@@ -75,11 +100,48 @@ static bool note_replaced(program *prog, const decl *m)
         const param *p = &m->params.items[i];
         if (p->mode != PARAM_MUT || param_named_replaced(prog, m->name, i)) continue;
         if (!p->is_out && !param_replaced(prog, m->body, p->name)) continue;
-        const replaced_param one = {m->name, i};
+        const replaced_param one = {m->name, i, m->owner || m->kind == DECL_METHOD ? 0 : m->params.count};
         vec_push(prog->replaced_params, one);
         found = true;
     }
     return found;
+}
+
+// The functions and lambdas the game has as values, `rules.first = Swap;`, that put another object in a parameter of theirs:
+// a Func with as many can be any of them (callable_replaces)
+static void note_replacing_value(const expr *e, void *with)
+{
+    program *const prog = with;
+    for (int i = 0; e->lambda && i < e->lambda_params.count; i++) {
+        const replaced_search search = {prog, e->lambda_params.items[i].name};
+        if (e->lambda_params.items[i].mode != PARAM_MUT || callable_replaces(prog, e->lambda_params.count, i)) continue;
+        if (find_in_expr(e->lambda_body, replaces_name, &search)) vec_push(prog->replacing_values, ((replaced_param){{0}, i, e->lambda_params.count}));
+    }
+    const str name = e->kind == E_NAME ? e->name : e->kind == E_MEMBER ? e->member : (str){0};
+    for (int i = 0; name.len && i < prog->replaced_params.count; i++) {
+        const replaced_param *const p = &prog->replaced_params.items[i];
+        if (p->function && str_eq(p->routine, name) && !callable_replaces(prog, p->function, p->index)) vec_push(prog->replacing_values, *p);
+    }
+}
+
+static void passes_no_line(const stmt *s, void *with)
+{
+    (void)s;
+    (void)with;
+}
+
+static bool note_replacing_values(program *prog)
+{
+    const int before = prog->replacing_values.count;
+    const each_in each = {.expr = note_replacing_value, .stmt = passes_no_line, .with = prog};
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *const d = prog->decls.items[i];
+        each_in_stmt(d->body, &each);
+        for (int k = 0; k < d->fields.count; k++) each_in_expr(d->fields.items[k].default_value, &each);
+        for (int k = 0; k < d->methods.count; k++) each_in_stmt(d->methods.items[k]->body, &each);
+        for (int k = 0; k < d->generic_methods.count; k++) each_in_stmt(d->generic_methods.items[k]->body, &each);
+    }
+    return prog->replacing_values.count > before;
 }
 
 static bool is_kept(type t);
@@ -91,6 +153,8 @@ static void param_of_object(const checker *c, const decl *m, param *p)
     if (!c->prog->objects || p->mode != PARAM_MUT || p->is_out) return;
     if (is_kept(p->type)) {
         if (param_replaced(c->prog, m->body, p->name)) return;
+        // (A Func's own function, which is handed what it is first)
+        if (m->generated_callable && !m->body && callable_replaces(c->prog, m->params.count - 1, (int)(p - m->params.items) - 1)) return;
         p->mode = PARAM_READ;
         p->names_object = true;
     } else if (is_value_of_object(p->type) && m->body) {
@@ -110,6 +174,7 @@ static void objects_begin(program *prog)
             for (int k = 0; k < d->methods.count; k++) if (note_replaced(prog, d->methods.items[k])) more = true;
             for (int k = 0; k < d->generic_methods.count; k++) if (note_replaced(prog, d->generic_methods.items[k])) more = true;
         }
+        if (!more && prog->replaced_params.count) more = note_replacing_values(prog);
     }
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];

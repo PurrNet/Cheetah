@@ -15,6 +15,15 @@ PURR_TEST(objects_functions)
     PURR_CHECK(local.Mine.seen == 201);
     PURR_CHECK(local.Mine.filled == 210);
     PURR_CHECK(local.Mine.next == 23);
+    const Board *const b = &local.Board;
+    PURR_CHECK(b->more == 11 && b->moreToo == 11);
+    PURR_CHECK(b->swapped == 5 && b->kept == 111);
+    PURR_CHECK(b->handed == 5101);
+    PURR_CHECK(b->byLambda == 5101);
+    PURR_CHECK(b->element == 5 && b->elementToo == 101);
+    PURR_CHECK(b->given == 81);
+    PURR_CHECK(b->generic == 91);
+    PURR_CHECK(b->listed == 3 && b->listedToo == 1);
     purr_local_free(&local);
     purr_world_free(&world);
 }

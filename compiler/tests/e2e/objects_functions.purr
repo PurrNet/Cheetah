@@ -44,5 +44,97 @@ view Look(mut Mine mine)
     mine.next = mine.rules.first.each(1) * 10 + mine.rules.all[2].each(2);
 }
 
+// ...and a function that puts another object in what it's handed, which is the caller's place then, whichever function it is
+struct Item { int n; }
+
+local singleton Board
+{
+    int frames;
+    Item a;
+    Item b; // The same item
+    Item c;
+    Item[2] row;
+    Item[2] rowToo;
+    List<int> marks;
+    List<int> marksToo;
+    int more;
+    int moreToo;
+    int swapped;
+    int kept;
+    int handed;
+    int byLambda;
+    int element;
+    int elementToo;
+    int given;
+    int generic;
+    int listed;
+    int listedToo;
+}
+
+void More(mut Item x) { x.n += 10; }
+void Swap(mut Item x)
+{
+    x.n += 100;
+    x = Item { n = 5 };
+}
+void Through(mut Item x) { Swap(x); }
+void Give(mut Item x, Item y) { x = y; }
+void Put<T>(mut T x, T y) { x = y; }
+void Renew(mut List<int> xs)
+{
+    xs.Add(1);
+    xs = [1, 2, 3];
+}
+void Run(mut Item x, Func<mut Item, void> change) { change(x); }
+
+void Again(mut Board board)
+{
+    board.a = Item { n = 1 };
+    board.b = board.a;
+}
+
+view Change(mut Board board)
+{
+    if (board.frames++ != 0) return;
+    Again(board);
+    mut Func<mut Item, void> change = More;
+    change(board.a);
+    board.more = board.a.n; // 11
+    board.moreToo = board.b.n;
+    change = Swap;
+    change(board.a);
+    board.swapped = board.a.n; // 5, a new one
+    board.kept = board.b.n; // 111
+    Again(board);
+    Run(board.a, Through);
+    board.handed = board.a.n * 1000 + board.b.n; // 5101
+    Again(board);
+    change = (mut Item x) => Swap(x);
+    change(board.a);
+    board.byLambda = board.a.n * 1000 + board.b.n; // 5101
+    board.row[0] = Item { n = 1 };
+    board.rowToo = board.row;
+    board.b = board.row[0];
+    change(board.row[0]);
+    board.element = board.rowToo[0].n; // 5: the array both have
+    board.elementToo = board.b.n; // 101
+    Again(board);
+    board.c = Item { n = 7 };
+    mut Func<mut Item, Item, void> give = Give;
+    give(board.a, board.c);
+    board.a.n++;
+    board.given = board.c.n * 10 + board.b.n; // 81
+    Again(board);
+    Func<mut Item, Item, void> put = Put;
+    put(board.a, board.c);
+    board.a.n++;
+    board.generic = board.c.n * 10 + board.b.n; // 91
+    board.marksToo = board.marks;
+    Func<mut List<int>, void> renew = Renew;
+    renew(board.marks);
+    board.listed = board.marks.count; // 3
+    board.listedToo = board.marksToo.count; // 1
+}
+
 scene Main { }
 // plain values:

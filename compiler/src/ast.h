@@ -2464,6 +2464,7 @@ typedef struct shared_gather_plan {
 typedef struct replaced_param {
     str routine;
     int index;
+    int function; // How many it has, for a function or a lambda, which a Func can be. 0 for a method
 } replaced_param;
 
 typedef struct program {
@@ -2649,6 +2650,7 @@ typedef struct program {
     VEC(decl *) constants_made; // The constants whose code a match runs as it starts (decl.match_fn), each after those it reads
     decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
     VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
+    VEC(replaced_param) replacing_values; // ...of the functions and lambdas the game has as values (callable_replaces)
     const char *plain_values;  // The structs that are values in their language too, by name with commas between them
     const struct sharing_options *sharing; // purrc --sharing: which types' objects are in the store (mentions.h), or NULL
     struct stored_types *stored;           // ...and what that found
