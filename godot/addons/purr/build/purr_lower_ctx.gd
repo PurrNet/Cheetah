@@ -1774,19 +1774,16 @@ func _queries_now() -> Dictionary:
 
 
 # A block is over that began with the queries asked so (`was`): what it asked of one otherwise is asked or isn't after it, by
-# whether it ran, and a query declared in it ends with it: the next block may have one of the same name. `left`: nothing
-# comes after it
+# whether it ran. `left`: nothing comes after it. One made in the block ends with it: another block may make its own of that name
 func _queries_after(was: Dictionary, left: bool) -> void:
 	for all: Dictionary in [_queries, _shape_queries]:
 		for name in all.keys():
 			if not was.has(name):
 				all.erase(name)
-		for name in was:
-			if not all.has(name):
 				continue
 			for what in ASKED:
 				if all[name].get(what) != was[name].get(what):
-					if not left and all[name].at_line.has(what):   # (none: another query, of the name one had in a block before)
+					if not left:
 						all[name].either[what] = all[name].at_line[what]
 					all[name][what] = was[name][what]
 
@@ -5943,6 +5940,9 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 	if arg.k == "call" and arg.callee.k == "name" and arg.callee.id in ["preload", "load"] and arg.args.size() == 1 and arg.args[0].k == "str":
 		var k2 := lower.level_of(str(arg.args[0].text), arg.args[0].get("line", e.line), arg.args[0].get("col", e.col))
 		return ["SceneLoads.To(%d)" % k2, "void"] if k2 >= 0 else ["", ""]
+	if arg.k == "call" and arg.callee.k == "name" and arg.callee.id == "load":   # (a scene code makes is what `load` finds, and no level)
+		err(arg, "PGD0112", "For a path worked out as the game runs, change to the scene by its path: `get_tree().change_scene_to_file(path)`.")
+		return ["", ""]
 	var packed := expr(arg)
 	if packed[0] == "":
 		return ["", ""]
@@ -6153,6 +6153,11 @@ func _called(e: Dictionary) -> Array:
 			var cls: String = e.args[0].id
 			needs.queries[cls] = needs.queries.get(cls, false)
 			return [PurrLower._every(cls), "Query:" + cls]
+		if callee.name == "scenes":
+			if e.args.size() != 1 or e.args[0].k != "name" or not lower._classes.has(e.args[0].id):
+				err(e, "PGD0068", "`Simulated.scenes` needs a simulated class: `Simulated.scenes(Enemy)`.")
+				return ["", ""]
+			return [lower.scenes_of(e.args[0].id, _whose()), "Array[PackedScene]"]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Session" and not locals.has("Session"):
 		err(e, "PGD0100", "Call `Session.%s` in a view or `_process`. Connections are local." % callee.name, "Session." + callee.name)
 		return ["", ""]
@@ -6266,6 +6271,12 @@ func _called(e: Dictionary) -> Array:
 		err(e, "PGD0020", "Use `randf()`, `randi()`, `randf_range()` or `randi_range()` instead of `RandomNumberGenerator`. They give every machine the same values.")
 		return ["", ""]
 	if callee.k == "name" and callee.id in ["preload", "load"]:
+		if callee.id == "load" and e.args.size() == 1 and e.args[0].k != "str":
+			var worked_out := expr(e.args[0])
+			if worked_out[1] == "String":
+				return [lower.scene_by_path(worked_out[0], _whose()), "PackedScene"]
+			if worked_out[0] == "":
+				return ["", ""]
 		if e.args.size() != 1 or e.args[0].k != "str" or not str(e.args[0].text).ends_with(".tscn") and not str(e.args[0].text).ends_with(".scn"):
 			err(e, "PGD0070", "`%s` needs a scene path in simulated code: `preload(\"res://bullet.tscn\")`." % callee.id)
 			return ["", ""]

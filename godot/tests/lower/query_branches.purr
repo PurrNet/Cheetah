@@ -1,0 +1,67 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Lookout
+{
+    string how = "near";
+    int seen = 0;
+}
+
+[Tick]
+system Lookout__step(mut Lookout lookout, Box3D.Body body, Box3D.Physics physics)
+{
+    float3 end = body.position + float3(0, -1, 0);
+    if (lookout.how == "areas")
+    {
+        float3 ray_from = body.position;
+        float3 ray_to = end;
+        bool hit_found = physics.Raycast(ray_from, ray_to, out var hit, default, true);
+        if (hit_found)
+        {
+            lookout.seen += 1;
+        }
+    }
+    else if (lookout.how == "inside")
+    {
+        float3 ray_from = body.position;
+        float3 ray_to = end;
+        bool hit_found = physics.Cast(Box3D.Sphere { radius = 0.0 }, ray_from, quaternion.identity, ray_to, out _, default, false, true, Box3D.QueryFilter { category = -1, mask = 0x0 });
+        if (hit_found)
+        {
+            lookout.seen += 2;
+        }
+    }
+    else if (lookout.how == "shape")
+    {
+        physics.Overlap(Box3D.Sphere { radius = 0.5 }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var near, false);
+        near.Remove(this);
+        lookout.seen += near.count;
+    }
+    else
+    {
+        float3 ray__at = body.position;
+        quaternion ray__rot = body.rotation;
+        physics.Overlap(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, ray__at, ray__rot, out mut var near, false);
+        lookout.seen += near.count;
+    }
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

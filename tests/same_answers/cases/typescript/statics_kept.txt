@@ -1,0 +1,39 @@
+An object of a static list or Map with a name (`const d = Hall.dishes[i]!`), which is taken out or changed after that.
+
+### StaticTakenOut
+class ItDish { left: f32 = 1; parts: i32[] = []; }
+class ItHall extends Simulated { static dishes: ItDish[] = []; }
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const a = new ItDish(); a.left = 3; ItHall.dishes.push(a, new ItDish());
+        for (let i: i32 = ItHall.dishes.length - 1; i >= 0; i--) { const d = ItHall.dishes[i]!; d.left -= 1; if (d.left <= 0) { ItHall.dishes.splice(i, 1); } }
+        this.out.push(`${ItHall.dishes.length} ${ItHall.dishes[0]!.left}`);
+        const i = ItHall.dishes.findIndex(q => q.left > 0), d = ItHall.dishes[i]!; d.parts.push(4);
+        if (d.parts.length === 1) { const w = d.left + 2; ItHall.dishes.splice(i, 1); this.out.push(`${w} ${ItHall.dishes.length}`); }
+    }
+}
+### StaticMapTakenOut
+class ItDish { left: f32 = 1; parts: i32[] = []; }
+class ItHall extends Simulated { static all = new Map<string, ItDish>(); static at = "a"; }
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        ItHall.all.set("a", new ItDish()); ItHall.all.set("ab", new ItDish());
+        const e = ItHall.all.get(ItHall.at)!; ItHall.at = "ab"; e.left += 4;
+        const f = ItHall.all.get("ab")!; f.parts.push(1, 2); this.out.push(`${f.parts.length}`);
+        ItHall.all.delete("a"); this.out.push(`${ItHall.all.size} ${ItHall.all.get("ab")!.left}`);
+    }
+}
+### StaticOfItsOwn
+interface ItDish { left: f32; parts: i32[] }
+export class It extends Simulated {
+    out: string[] = [];
+    static dishes: ItDish[] = [];
+    static tick(): void { for (let i: i32 = this.dishes.length - 1; i >= 0; i--) { const d = It.dishes[i]!; d.left -= 1; if (d.left <= 0) { It.dishes.splice(i, 1); } } }
+    @on(Events.Spawned) run() {
+        It.dishes.push({ left: 1, parts: [] }, { left: 2, parts: [3] }); It.tick();
+        const d = It.dishes[0]!; d.parts.push(7); d.left += 0.5;
+        this.out.push(`${It.dishes.length} ${It.dishes[0]!.left} ${It.dishes[0]!.parts.length}`);
+    }
+}

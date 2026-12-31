@@ -511,6 +511,7 @@ var _parents: Array[int] = []
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
 ## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
+var _finds_scenes := false   # The build looked for the scenes code may make (godot.json's `finds`)
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -731,14 +732,14 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_index_level(scene, data)
 	if changing_level:
 		_index_survivors(old_classes, old_parents, old_components)
+	_finds_scenes = data.get("finds", false)
 	for s in data.get("scenes", []):
-		var packed := load(s.path) as PackedScene if ResourceLoader.exists(s.path) else null
-		if packed == null:
-			push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % s.path)
 		_scenes.append({
 			"path": s.path,
 			"class": s["class"],
-			"packed": packed,
+			"packed": null if s.get("found", false) else _load_scene(s.path),
+			"of": s.get("of", []),
+			"late": s.get("scripts", []) if s.get("found", false) else null,
 			"parts": s.get("parts", []),
 			"components": s.get("components", []),
 		})
@@ -1261,6 +1262,9 @@ func _collect_watched_classes() -> void:
 				var ccls: String = str(comp.get("class", ""))
 				if ccls != "":
 					_watched_set[ccls] = true
+		if s.get("late") != null:   # not loaded yet
+			for path: String in s.late:
+				_add_script_chain(load(path) as Script)
 		var packed: PackedScene = s.get("packed")
 		if packed != null:
 			var st := packed.get_state()
@@ -1270,6 +1274,37 @@ func _collect_watched_classes() -> void:
 						var sc = st.get_node_property_value(ni, pi)
 						if sc is Script:
 							_add_script_chain(sc as Script)
+
+
+func _load_scene(path: String) -> PackedScene:
+	var packed := load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if packed == null:
+		push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % path)
+	return packed
+
+
+# What Simulated.scenes, and C#'s Match.Scenes, give this machine's code. `cls` is the class's name in the match
+func _scenes_of(cls: String) -> Array[PackedScene]:
+	var out: Array[PackedScene] = []
+	if not _finds_scenes:
+		push_error("Simulated.scenes (Match.Scenes in C#): the build looks for the project's scenes only where simulated code calls it or loads a scene by a path worked out as the game runs. Call it in simulated code too.")
+		return out
+	var its := range(_scenes.size()).filter(func(i: int) -> bool: return cls in _scenes[i].get("of", []))
+	its.sort_custom(func(a: int, b: int) -> bool: return _scenes[a].path < _scenes[b].path)
+	for i: int in its:
+		var packed := _packed(i)
+		if packed != null:
+			out.append(packed)
+	return out
+
+
+# A scene code makes. One that it names only by a path worked out as the game runs is loaded the first time it's asked for
+func _packed(scene_id: int) -> PackedScene:
+	var s: Dictionary = _scenes[scene_id]
+	if s.get("late") != null:
+		s.late = null
+		s.packed = _load_scene(s.path)
+	return s.packed
 
 
 func _add_script_chain(script: Script) -> void:
@@ -2161,7 +2196,7 @@ func _hide_unbound() -> void:
 # A part of a scene code made, freed alone: from another copy of its scene
 func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
-	var packed: PackedScene = _scenes[scene_id].packed
+	var packed := _packed(scene_id)
 	var root: Node = _slot_node[root_slot]
 	if packed == null:
 		return null
@@ -2188,7 +2223,7 @@ func _make_part(root_slot: int, scene_id: int, part: int) -> Node:
 # parts under it, which come by themselves
 func _make_alone(scene_id: int, part: int) -> Node:
 	var parts: Array = _scenes[scene_id].parts
-	var packed: PackedScene = _scenes[scene_id].packed
+	var packed := _packed(scene_id)
 	if packed == null or _scene_root == null:
 		return null
 	var path: String = parts[part].path
@@ -2441,8 +2476,8 @@ func _apply_step(step: Array) -> void:
 				var existing = _slot_node[s]
 				if existing != null and is_instance_valid(existing):
 					node = existing
-				elif _scenes[scene_id].packed != null and _scene_root != null:
-					node = _scenes[scene_id].packed.instantiate()
+				elif _scene_root != null and _packed(scene_id) != null:
+					node = _packed(scene_id).instantiate()
 					_drop_parts(node, scene_id, parts_came.get(s, {}), late)
 					_freeze_bodies(node)
 					_scene_root.add_child(node)

@@ -741,6 +741,29 @@ namespace PurrNet.Cheetah.CSharp
             return root;
         }
 
+        // A query each of whose elements its lambda makes, so nobody else holds one:
+        // `names.Select(n => new Station(n)).ToList()`.
+        bool GivesNew(ExpressionSyntax e)
+        {
+            while (Strip(e) is InvocationExpressionSyntax call)
+            {
+                if (AskedOf(call, SelectsElements) != null)
+                    return call.ArgumentList.Arguments is { Count: 1 } only && only[0].Expression is LambdaExpressionSyntax { ExpressionBody: ExpressionSyntax made } && IsMade(made);
+                if (!(AskedOf(call, GivesElements) is ExpressionSyntax its))
+                    return false;
+                e = its;
+            }
+            return false;
+        }
+
+        // Whether a use is in the lambda of a query or a list's method, which runs it for each element, of what is
+        // declared outside it.
+        bool PerElement(ExpressionSyntax use, SyntaxNode declared) =>
+            use.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda => !lambda.Span.Contains(declared.Span) && lambda.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } }
+                && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && !IsGames(method) && (IsLinq(method) || method.ContainingType?.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic"));
+
+        static readonly HashSet<string> SelectsElements = new HashSet<string> { "Select", "ConvertAll" };
+
         // What .NET's own method of one of these names is called on. Null for any other.
         ExpressionSyntax AskedOf(InvocationExpressionSyntax call, HashSet<string> names) =>
             call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && !IsGames(method) && names.Contains(method.Name) ? on.Expression : null;
@@ -1886,7 +1909,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             value = Strip(value);
             string name = DataIn(type).First(IsChanged).Name;
-            if (IsMade(value) || HandedOver(value))
+            if (IsMade(value) || HandedOver(value) || GivesNew(value))
                 return;
             if (OwnedLocal(value) is ISymbol made)
             {
@@ -1896,6 +1919,11 @@ namespace PurrNet.Cheetah.CSharp
                 var from = (SyntaxNode)id.Ancestors().OfType<StatementSyntax>().FirstOrDefault() ?? id;
                 var declared = made.DeclaringSyntaxReferences[0].GetSyntax();
                 var round = from.Ancestors().FirstOrDefault(loop => IsLoop(loop) && !loop.Span.Contains(declared.Span));
+                if (round == null && PerElement(id, declared))
+                {
+                    RefuseAt(value, "PCS0534", $"Each element stores the same `{made.Name}` in {where}. Create one for each: `new {name} {{ ... }}`.");
+                    return;
+                }
                 if (round != null && LoopEnds(from, round) == null)
                 {
                     RefuseAt(value, "PCS0534", $"Each loop iteration stores the same `{made.Name}` in {where}. " + (made is IParameterSymbol ? $"Create a new `{name}` for each." : $"Create it inside the loop: `var {made.Name} = new ...;`"));
@@ -1973,7 +2001,7 @@ namespace PurrNet.Cheetah.CSharp
         void DataReturned(ExpressionSyntax value)
         {
             var type = model.GetTypeInfo(value).Type;
-            if (type == null || !HoldsChanged(type) || IsNull(value) || IsFreshData(value))
+            if (type == null || !HoldsChanged(type) || IsNull(value) || IsFreshData(value) || GivesNew(value))
                 return;
             string name = DataIn(type).First(IsChanged).Name;
             RefuseAt(value, "PCS0536", IsDataClass(type)

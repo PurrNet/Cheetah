@@ -22,7 +22,7 @@ const breaks = {
     // A list of statements that isn't gone through whole
     skips: ['        const stmt *s = block->list.items[i];\n        l->block = block;', '        if (!i && block->list.count == 2 && broken("skips")) continue;\n        const stmt *s = block->list.items[i];\n        l->block = block;'],
     // A part of a statement that is left out of it
-    half: ['        if (s->other) {\n            put(l, (loc){0}, "else");', '        if (s->other && !broken("half")) {\n            put(l, (loc){0}, "else");'],
+    half: ['    if (s->other) {\n        put(l, (loc){0}, "else");', '    if (s->other && !broken("half")) {\n        put(l, (loc){0}, "else");'],
     // An expression that comes to nothing, and nobody said why
     refused: ['static void lower_expr_stmt(lowering *l, const expr *e)\n{', 'static void lower_expr_stmt(lowering *l, const expr *e)\n{\n    if (e->kind == E_CALL && broken("refused")) return;'],
     // ...inside a line, as static_cast<uint16> once was
