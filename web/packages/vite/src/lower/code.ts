@@ -6570,7 +6570,7 @@ export class Code {
             if (definedEnt) {
                 if (name === "spawn") return this.spawnEntity(definedEnt, node);
                 if (name === "findAll") {
-                    throw this.refuse("PTS0002", node, `${definedEnt.name}.findAll() only works in a loop: for (const one of ${definedEnt.name}.findAll())`);
+                    throw this.refuse("PTS0002", node, loopedOver(definedEnt.name, node));
                 }
                 throw this.refuse("PTS0002", callee.name, `${definedEnt.name} has no ${name}. Use ${definedEnt.name}.spawn(...) or ${definedEnt.name}.findAll().`);
             }
@@ -6584,7 +6584,7 @@ export class Code {
             if (cls) {
                 if (name === "spawn") return this.spawn(cls, node);
                 if (name === "findAll") {
-                    throw this.refuse("PTS0002", node, `${cls.name}.findAll() only works in a loop: for (const one of ${cls.name}.findAll())`);
+                    throw this.refuse("PTS0002", node, loopedOver(cls.name, node, true));
                 }
                 // A static is its declaring class's: Harvester.make(), where Unit declares it, is Unit's
                 const method = this.tree.method(name, cls, true);
@@ -10380,6 +10380,14 @@ export class Code {
 /** What to write for a list JavaScript's Array would make: `new Array(4)`, `Array(4).fill(0)`, `Array.from(...)`. */
 function noArray(written: string): string {
     return `${written} doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).`;
+}
+
+/** What to write for a `findAll()` outside a loop's head. `gathers`: whether a list can hold what it finds. */
+function loopedOver(name: string, node: ts.CallExpression, gathers = false): string {
+    const each = `for (const one of ${name}.findAll())`, on = node.parent, asked = ts.isPropertyAccessExpression(on) ? on.name.text : "";
+    return `${name}.findAll() only works in a loop. ` + (asked === "length" ? `Count them: let count = 0; ${each} count++;`
+        : gathers && (asked || ts.isSpreadElement(on)) ? `Gather them first: const all: ${name}[] = []; ${each} all.push(one);`
+        : `Write ${each}`);
 }
 
 /** Whether `list` has an item at `at`. */
