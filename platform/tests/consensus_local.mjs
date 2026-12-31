@@ -113,6 +113,7 @@ export async function createConsensus(options = {}) {
         const match = made && !unlinked ? lay.matches[made[1]] : undefined, seat = pass ? Number(pass[1]) : undefined;
         if (made && (!match || !pass || seat >= match.players)) return answer(403, { error: 'This pass is not for a match of this game. Ask for a new one.' });
         if (match?.build && match.build !== h.build) return answer(403, { error: 'This match is for another version of the game. Update the game.' });
+        if (!unlinked && lay.blocked) return answer(403, { error: 'This version of the game is out of date. Update the game.', code: 'build_blocked' });
         const name = unlinked ? 'unlinked:' + h.name : match ? made[0] : h.name;
         if (h.protocol !== '3' || !/^[0-9a-f]{64}$/.test(h.build ?? '') || !h.name) return answer(400, { error: 'Invalid.' });
         const room = lay.rooms.get(name);
