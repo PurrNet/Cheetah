@@ -387,6 +387,34 @@ public class It
     }
 }
 
+### NoBodyHanded
+public class ItSlot : object { public int n; }
+public struct ItRow { public int n; public List<int> kids; }
+public struct ItGold { public int n; public static ItGold operator +(ItGold a, ItGold b) => new ItGold { n = a.n + b.n }; }
+public partial struct ItPurse { public int gold; partial void Changed(ItPurse was); partial void Said(string s, int n); public void Go() { gold++; Changed(this); Said(null, 1); Said(null, gold++); } }
+public class It
+{
+    int hp = 3, asked;
+    List<ItSlot> slots = new List<ItSlot> { new ItSlot { n = 2 }, new ItSlot { n = 5 } };
+    ItRow[] rows = { new ItRow { n = 1, kids = new List<int> { 4 } } };
+    int? maybe = 4;
+    ItGold gold;
+    ItPurse purse;
+    partial void Got(ItSlot slot); partial void Row(ItRow row, int n); partial void Some(int? a, int n); partial void Two((int, string) two, int n); partial void Paid(ItGold gold);
+    partial void All(List<int> a, int[] b, int[,] c, Dictionary<int, int> d, HashSet<int> e, Queue<int> f, Stack<int> g, int n); partial void Seen(int n);
+    int Next() { asked++; return asked; }
+    void Give(out int n) { Seen(n); n = 4; Seen(n); n++; }
+    void Tell(int by) => Seen(by++);
+    void Run()
+    {
+        foreach (var slot in slots) Got(slot); foreach (var row in rows) Row(row, Next());
+        int? was = maybe; maybe = null; Some(was, Next()); Some(null, 1); if (was is int m) Some(m, Next()); var two = (hp, "a"); Two(two, Next());
+        var a = new List<int> { 1 }; var b = new[] { 2 }; var c = new int[2, 2]; var d = new Dictionary<int, int>(); var e = new HashSet<int>(); var f = new Queue<int>(); var g = new Stack<int>();
+        All(a, b, c, d, e, f, g, Next()); foreach (int one in a) hp += one;
+        gold.n = 3; Paid(gold + gold); purse.gold = 9; purse.Go(); Give(out int got); Tell(2); slots[0].n++; Say($"{hp} {asked} {purse.gold} {got} {slots[0].n} {gold.n}");
+    }
+}
+
 ### NoBodyKept
 public class It
 {

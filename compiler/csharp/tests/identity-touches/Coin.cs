@@ -11,6 +11,7 @@ public partial class Coin : SimulatedIdentity
     public bool byBall;
 
     partial void Lost(Collider by);
+    partial void Fell(RaycastHit on, int times);
 
     [On<Events.Touched>]
     void OnTriggerEnter(Collider other)
@@ -27,5 +28,7 @@ public partial class Coin : SimulatedIdentity
     {
         left += 1;
         Lost(other); // It has no body, so C# leaves the call out
+        if (Physics.Raycast(transform.position, Vector3.down, out var hit))
+            Fell(hit, ++left); // ...and what it's handed
     }
 }

@@ -22,7 +22,7 @@ namespace PurrNet.Cheetah.CSharp
             From(s);
             if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // (Lowerer.Parts.cs)
             {
-                WithoutCall(left, depth);
+                WithoutCall(left.Expression, depth);
                 return;
             }
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
@@ -467,7 +467,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (IsLeftOut(e)) // (Lowerer.Parts.cs)
             {
-                SayLeftOut(e);
+                WithoutCall(e, depth);
                 return;
             }
             int had = wrote;

@@ -582,6 +582,8 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
     _ = later;
     pack.Loud += later;
     Pack_Louder(10);
+    Pack_Handed();
+    Pack_Hushed(1);
 }
 
 int Bag_CountOf<T>(List<T> list)
@@ -721,6 +723,24 @@ void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
     _ = mate;
     var spot = own.friend;
     _ = spot;
+}
+
+void Pack_Handed() given (Pack pack)
+{
+    List<Slot> slots = [Slot { count = pack.loud }];
+    var sack = Sack { };
+    int? most = pack.loud;
+    List<int> all = [pack.loud];
+    _ = slots.count;
+    _ = sack;
+    _ = most;
+    _ = all.count;
+}
+
+void Pack_Hushed(int by)
+{
+    mut int by2 = by;
+    _ = by2;
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.

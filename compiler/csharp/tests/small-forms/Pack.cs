@@ -212,7 +212,23 @@ public partial class Pack : SimulatedIdentity
         Heard(needs.Sum(x => { var (c, d) = (x, later); return c * d; }));
         Loud += later;
         Louder(10);
+        Handed();
+        Hushed(1);
     }
+
+    partial void Weighed(Slot[] slots, Sack sack, int? most, List<int> all, int now);
+
+    // ...whatever it holds
+    void Handed()
+    {
+        var slots = new[] { new Slot { count = loud } };
+        var sack = new Sack();
+        int? most = loud;
+        var all = new List<int> { loud };
+        Weighed(slots, sack, most, all, ++loud);
+    }
+
+    void Hushed(int by) => Heard(by--);
 
     // ...and in a helper, what it looks up
     void Louder(int by)
