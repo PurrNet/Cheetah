@@ -1,0 +1,120 @@
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+component Unit { int hp; }
+component Tag { int mark; }
+component Notes { List<int> items; }
+input Controls { int step; }
+singleton Op { int kind; Entity target; float x; int hp; int owner; int count; bool withTag; bool withNotes; bool killSameTick; }
+scene Main { }
+
+event(Spawned) Boot(with Main)
+{
+    Spawn(Transform { localPosition = float3(0, 0, 0) }, Unit { hp = 1 }, Owner { player = PlayerID(0) });
+    Spawn(Transform { localPosition = float3(200, 0, 0) }, Unit { hp = 2 }, Owner { player = PlayerID(1) });
+}
+
+system ApplyOp(mut Op op, mut World world)
+{
+    if (op.kind == 0) return;
+    if (op.kind == 1)
+    {
+        for (var i = 0; i < op.count; i++)
+        {
+            var x = op.x + i * 0.5;
+            if (op.withTag && op.withNotes)
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Tag { mark = i }, Notes { }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Tag { mark = i }, Notes { });
+            }
+            else if (op.withTag)
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Tag { mark = i }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Tag { mark = i });
+            }
+            else if (op.withNotes)
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Notes { }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Notes { });
+            }
+            else
+            {
+                if (op.owner >= 0) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i }, Owner { player = PlayerID(op.owner) });
+                else Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = op.hp + i });
+            }
+            if (op.killSameTick)
+            {
+                var gone = Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = 999 });
+                gone.Destroy();
+            }
+        }
+    }
+    else if (op.kind == 2 && world.Exists(op.target))
+    {
+        op.target.Destroy();
+    }
+    else if (op.kind == 3 && world.Exists(op.target))
+    {
+        world.Edit<Transform>(op.target, t) { t.localPosition.x = op.x; }
+        world.Edit<Unit>(op.target, u) { u.hp += op.hp; }
+    }
+    else if (op.kind == 4 && world.Exists(op.target))
+    {
+        if (world.Has<Tag>(op.target)) op.target.Remove(Tag);
+        else op.target.Add(Tag { mark = op.hp });
+    }
+    else if (op.kind == 5 && world.Exists(op.target))
+    {
+        if (op.owner < 0)
+        {
+            if (world.Has<Owner>(op.target)) op.target.Remove(Owner);
+        }
+        else if (world.Has<Owner>(op.target))
+        {
+            world.Edit<Owner>(op.target, o) { o.player = PlayerID(op.owner); }
+        }
+        else
+        {
+            op.target.Add(Owner { player = PlayerID(op.owner) });
+        }
+    }
+    else if (op.kind == 6 && world.Exists(op.target))
+    {
+        if (world.Has<Notes>(op.target))
+        {
+            world.Edit<Notes>(op.target, n) { n.items.Add(op.hp); }
+        }
+        else
+        {
+            op.target.Add(Notes { });
+        }
+    }
+    op.kind = 0;
+}
+
+system Move(mut Transform transform, mut Unit unit)
+{
+    transform.localPosition.x += 0.05;
+    unit.hp += 1;
+}
+
+system CheckTag(mut Unit unit, Tag tag, Notes notes, with Owner)
+{
+    unit.hp += tag.mark + notes.items.count;
+}
+
+command(int kind, Entity target, float x) Act(mut Op op, mut World world, PlayerID sender)
+{
+    if (sender == PlayerID(0)) op.hp += 1;
+    if (kind == 1) Spawn(Transform { localPosition = float3(x, 0, 0) }, Unit { hp = 77 });
+    else if (kind == 2 && world.Exists(target)) target.Destroy();
+    else if (kind == 3 && world.Exists(target)) world.Edit<Transform>(target, t) { t.localPosition.x = x; }
+}
