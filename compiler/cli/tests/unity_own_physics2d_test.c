@@ -1467,6 +1467,44 @@ PURR_TEST(unity_own_physics2d_colliders_that_combine_otherwise)
     free(root);
 }
 
+// A collider that names no material, nor its Rigidbody2D, has the project's Default Material, its friction and how it
+// combines; one with its own has that
+PURR_TEST(unity_own_physics2d_the_projects_default_material)
+{
+    char *root = scratch("default");
+    put(root, "ProjectSettings/Physics2DSettings.asset",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_Gravity: {x: 0, y: -9.81}\n"
+        "  m_DefaultMaterial: {fileID: 6200000, guid: 7e570000000000000000000000000008, type: 2}\n");
+    put(root, "Assets/Slick.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                                "PhysicsMaterial2D:\n  m_Name: Slick\n  friction: 0.1\n  bounciness: 0.5\n"
+                                                "  m_FrictionCombine: 3\n  m_BounceCombine: 4\n");
+    put(root, "Assets/Slick.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000008\n");
+    put(root, "Assets/Grip.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                               "PhysicsMaterial2D:\n  m_Name: Grip\n  friction: 1\n  bounciness: 0\n");
+    put(root, "Assets/Grip.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    put(root, "Assets/Crate.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 102}\n"
+        "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  m_Name: Crate\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        "--- !u!114 &102\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 100}\n  m_BodyType: 1\n  m_Simulated: 1\n"
+        A_BOX(103, 100) A_CIRCLE(104, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000009, type: 2}\n"));
+    put(root, "Assets/Crate.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *crate = text_of(&s, "Assets/Crate.prefab");
+    PURR_CHECK(has(crate, "friction = 0.1, bounce = 0.5 };\n    Box2D.Mixing { friction = Box2D.Mix.Minimum };\n"));
+    PURR_CHECK(has(crate, "friction = 1 };\n"));
+    PURR_CHECK(times(crate, "Box2D.Mixing") == 1);
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // A platform's box (Used By Effector or not) and its PlatformEffector2D, as Unity adds one but for its Rotational Offset
 // and whether it's on
 #define A_LEDGE(id, used)                                                                                              \

@@ -1550,11 +1550,22 @@ static bool physics2d_material_named(project *p, const owned *o, physics2d_mater
     return false;
 }
 
-// A collider's material as Unity's 2D physics has it: its own, else its Rigidbody2D's, else Unity's default (a
+// What a collider has with no material of its own or of its Rigidbody2D: the project's Default Material, else Unity's (a
 // friction of 0.4, no bounce, Mean and Maximum: Box2D's mixing)
-static physics2d_material physics2d_material_of(project *p, const node *n, const owned *o)
+static physics2d_material physics2d_default(project *p)
 {
     physics2d_material m = {PHYSICS2D_FRICTION, 0, PHYSICS2D_MEAN, PHYSICS2D_MAXIMUM, NULL, 0};
+    int64_t id;
+    const char *guid = physics_default_material(p, true, &id);
+    if (guid) physics2d_material_at(p, guid, id, &m);
+    m.which = 0; // (code reads no material there)
+    return m;
+}
+
+// A collider's material as Unity's 2D physics has it: its own, else its Rigidbody2D's, else the default
+static physics2d_material physics2d_material_of(project *p, const node *n, const owned *o)
+{
+    physics2d_material m = physics2d_default(p);
     bool missing;
     if (physics2d_material_named(p, o, &m, &missing)) return m;
     const node *body = physics2d_body(n);
@@ -1648,7 +1659,7 @@ static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_
     if (x[0] != 1 || x[1] != 0) physics2d_put_vector(&values, "x", x);
     if (y[0] != 0 || y[1] != 1) physics2d_put_vector(&values, "y", y);
     // ...which PhysicsMaterial2D of its own it has, and what it has where code gives it none: its Rigidbody2D's
-    physics2d_material own, without = {PHYSICS2D_FRICTION, 0, PHYSICS2D_MEAN, PHYSICS2D_MAXIMUM, NULL, 0};
+    physics2d_material own, without = physics2d_default(e->p);
     bool missing;
     const node *body = physics2d_body(n);
     if (body) physics2d_material_named(e->p, physics2d_rigidbody(body), &without, &missing);

@@ -1015,26 +1015,53 @@ static double physics_material_value(const yaml_document *d, const char *now, co
     return yaml_number(d->body, now, yaml_number(d->body, before, otherwise));
 }
 
-// Unity's default where a collider names none: a friction of 0.6 (static and dynamic), no bounce, both averaged
-static physics_material physics_material_of(project *p, const owned *o)
+static yaml_node *physics_settings_read(const project *p, const char *file, yaml_file *f);
+
+// The project's Default Material of 3D physics, or of 2D's, which a collider has where it names none: its asset's guid, or
+// NULL, where the project names none either and Unity's own default is meant
+static const char *physics_default_material(project *p, const bool flat, int64_t *id)
 {
-    physics_material m = {0.6, 0, PHYSICS_AVERAGE, PHYSICS_AVERAGE, NULL, false};
-    const int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
-    const char *guid = get_flat(o, "m_Material.guid");
-    if (id == 0) return m;
+    struct default_material *m = &p->default_materials[flat];
+    if (!m->read) {
+        yaml_file f;
+        const yaml_node *named = yaml_get(physics_settings_read(p, flat ? "Physics2DSettings.asset" : "DynamicsManager.asset", &f), "m_DefaultMaterial");
+        m->id = strtoll(yaml_text(named, "fileID", "0"), NULL, 10);
+        snprintf(m->guid, sizeof m->guid, "%s", yaml_text(named, "guid", ""));
+        yaml_free(&f);
+        m->read = true;
+    }
+    *id = m->id;
+    return m->id && m->guid[0] ? m->guid : NULL;
+}
+
+// The Physics Material that is object `id` of the asset `guid`, into `m`: whether it's in the project
+static bool physics_material_at(project *p, const char *guid, const int64_t id, physics_material *m)
+{
     asset *a = guid ? asset_of_kind(p, guid, META_MATERIAL) : NULL;
     const yaml_file *f = a ? yaml_of(p, a) : NULL;
     const yaml_document *d = f ? document(f, id) : NULL;
     // Unity 6 writes a PhysicsMaterial, Unity 2022 a PhysicMaterial
-    if (!d || !d->type || (strcmp(d->type, "PhysicsMaterial") != 0 && strcmp(d->type, "PhysicMaterial") != 0)) {
+    if (!d || !d->type || (strcmp(d->type, "PhysicsMaterial") != 0 && strcmp(d->type, "PhysicMaterial") != 0)) return false;
+    m->friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
+    m->bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
+    m->friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
+    m->bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
+    m->name = yaml_text(d->body, "m_Name", "");
+    return true;
+}
+
+// A collider's own material, else the project's Default Material, else Unity's: a friction of 0.6 (static and dynamic), no
+// bounce, both averaged
+static physics_material physics_material_of(project *p, const owned *o)
+{
+    physics_material m = {0.6, 0, PHYSICS_AVERAGE, PHYSICS_AVERAGE, NULL, false};
+    int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
+    if (id != 0) {
+        if (physics_material_at(p, get_flat(o, "m_Material.guid"), id, &m)) return m;
         m.missing = true;
-        return m;
     }
-    m.friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
-    m.bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
-    m.friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
-    m.bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
-    m.name = yaml_text(d->body, "m_Name", "");
+    const char *guid = physics_default_material(p, false, &id);
+    if (guid) physics_material_at(p, guid, id, &m);
     return m;
 }
 
@@ -2223,8 +2250,8 @@ static char *layer_declarations(project *p, char *before)
 static void physics2d_settings(const project *p, text *t);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, and bodies damped as Unity
-// damps them; and with Box2D, Physics 2D's (physics2d_settings).
+// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, bodies damped as Unity
+// damps them and two materials averaged as Unity does; and with Box2D, Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
@@ -2251,14 +2278,16 @@ static char *physics_project_source(const project *p)
                            "setting on (Project Settings > Physics)");
         }
         puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity, Bounce Threshold and Default Max Angular Speed (ProjectSettings/DynamicsManager.asset), as "
-                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
+                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, and\n"
+                  "    // two Physics Materials average their friction and their bounciness, as in Unity\n"
                   "    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)\n    {\n        physics.gravity = ");
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
         puts_(&t, ";\n        Box3D.SetSpinLimit(physics, ");
         number(&t, top_spin <= NO_TOP_SPIN ? top_spin : NO_TOP_SPIN);
-        puts_(&t, ");\n        physics.dampOnce = true;\n    }\n}\n");
+        puts_(&t, ");\n        physics.dampOnce = true;\n        physics.frictionMix = Box3D.Mix.Average;\n"
+                  "        physics.bounceMix = Box3D.Mix.Average;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

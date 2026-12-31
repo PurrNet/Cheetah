@@ -579,6 +579,48 @@ PURR_TEST(unity_own_physics_colliders_that_combine_otherwise)
     free(root);
 }
 
+// A collider that names no material has the project's Default Material, its friction and how it combines; one whose material
+// isn't in the project has it too, and is said. A Default Material that isn't in the project is Unity's own default.
+PURR_TEST(unity_own_physics_the_projects_default_material)
+{
+    static const char *const guids[] = {"7e570000000000000000000000000009", "7e5700000000000000000000000000ff"};
+    for (int gone = 0; gone < 2; gone++) {
+        char *root = scratch("default");
+        char settings[512];
+        snprintf(settings, sizeof settings, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!55 &1\nPhysicsManager:\n"
+                                            "  m_Gravity: {x: 0, y: -9.81, z: 0}\n"
+                                            "  m_DefaultMaterial: {fileID: 13400000, guid: %s, type: 2}\n", guids[gone]);
+        put(root, "ProjectSettings/DynamicsManager.asset", settings);
+        put(root, "Assets/Ice.physicMaterial", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!134 &13400000\nPhysicMaterial:\n"
+                                               "  m_Name: Ice\n  dynamicFriction: 0.05\n  staticFriction: 0.05\n  bounciness: 0.5\n"
+                                               "  frictionCombine: 2\n  bounceCombine: 0\n");
+        put(root, "Assets/Ice.physicMaterial.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+        put(root, "Assets/Crate.prefab",
+            "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+            "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n"
+            "  - component: {fileID: 102}\n  - component: {fileID: 103}\n  m_Name: Crate\n  m_IsActive: 1\n"
+            "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+            "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+            "--- !u!65 &102\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_IsTrigger: 0\n  m_Enabled: 1\n"
+            "--- !u!135 &103\nSphereCollider:\n  m_GameObject: {fileID: 100}\n"
+            "  m_Material: {fileID: 13400000, guid: 7e5700000000000000000000000000fe, type: 2}\n  m_IsTrigger: 0\n  m_Enabled: 1\n");
+        put(root, "Assets/Crate.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+        char *assets = path_join(root, "Assets");
+        unity_sources s;
+        static char said[4096];
+        PURR_REQUIRE(bake_saying(assets, both, 2, &s, said, sizeof said));
+        const char *crate = text_of(&s, "Assets/Crate.prefab");
+        PURR_CHECK(has(crate, gone ? "    Box3D.Box;\n    Box3D.Sphere;\n"
+                                   : "    Box3D.Box { friction = 0.05, bounce = 0.5 };\n    Box3D.Sphere { friction = 0.05, bounce = 0.5 };\n"
+                                     "    Box3D.Mixing { friction = Box3D.Mix.Minimum };\n"));
+        PURR_CHECK(times(crate, "Box3D.Mixing") == !gone);
+        PURR_CHECK(times(said, "warning") == 1 && has(said, "a SphereCollider whose Physics Material isn't in the project"));
+        unity_sources_free(&s);
+        free(assets);
+        free(root);
+    }
+}
+
 // A Rigidbody and a joint of Unity's own are Unity's physics', and the match has none of them: Joints.unity and
 // Chain.prefab, whose bodies and joints are the package's (PurrRigidbody, PurrHingeJoint, PurrFixedJoint,
 // PurrSpringJoint, PurrCharacterJoint, PurrConfigurableJoint), bake to bodies and joints; with every one made Unity's
