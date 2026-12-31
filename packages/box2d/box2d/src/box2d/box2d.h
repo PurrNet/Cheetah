@@ -226,6 +226,11 @@ B2_API void b2World_DampFirst( b2WorldId worldId );
 /// B2_MAX_ROTATION a step. More than B2_MAX_FAST_ROTATION a step counts as that. None of the world's state.
 B2_API void b2World_LimitSpin( b2WorldId worldId, float limit );
 
+/// Purr: the static and kinematic bodies that are belts in the next step, and in no other. What touches one is rubbed, held and
+/// pushed as by a body that goes this fast, on top of how fast it does go. By their bodies and then their shapes, the lowest first, each once. The array
+/// is the caller's, and must hold until the step returns. None of the world's state: no image has it. It wakes nothing.
+B2_API void b2World_MoveBelts( b2WorldId worldId, const b2Belt* belts, int count );
+
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
 /// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
 B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );

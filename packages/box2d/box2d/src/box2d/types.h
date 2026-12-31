@@ -198,6 +198,24 @@ typedef struct b2MotionLocks
 	bool angularZ;
 } b2MotionLocks;
 
+/// Purr: a body whose surface goes as one that moves does, and which stays where it is: a conveyor belt, a turntable
+/// (b2World_MoveBelts)
+/// @ingroup body
+typedef struct b2Belt
+{
+	/// Its place in the world, b2BodyId.index1 - 1
+	int body;
+
+	/// Which of its shapes, b2ShapeId.index1 - 1, or -1 for each that has none of its own here
+	int shape;
+
+	/// How fast its surface goes, in the world's axes, and in meters a second
+	b2Vec2 velocity;
+
+	/// ...and turns about the body's origin, in radians a second
+	float spin;
+} b2Belt;
+
 /// A body definition holds all the data needed to construct a rigid body.
 /// You can safely re-use body definitions. Shapes are added to a body after construction.
 /// Body definitions are temporary objects used to bundle creation parameters.

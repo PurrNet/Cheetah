@@ -2268,6 +2268,8 @@ static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
     return (friction <= b3_mixTaken ? friction : 0u) | (bounce <= b3_mixTaken ? bounce << 8 : 0u);
 }
 
+#include "belts.inc"
+
 int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_substeps, const purr_float3 asked_gravity, const float contact_stiffness,
                  const float contact_damping, const float contact_speed, const float bounce_speed, const float hit_speed,
                  const bool sleeping, const bool damp_once, const bool damp_first, const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
@@ -2290,6 +2292,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     const int32_t far = far_count;
     far_count = 0;
     const int32_t aimed = aims_taken();
+    const int32_t laid = belts_taken();
     const int32_t owned_limits = own_spin_count;
     own_spin_count = 0;
     // Weigh has been through this tick's bodies: what moves a mass from here on, it looks for in the next
@@ -2351,6 +2354,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     measure_ask(w, substeps);
     if (damp_once || damp_first) b3World_DampOnce(w->id, damp_first);
     limit_spins(w, spin_limit, owned_limits);
+    move_belts(w, laid);
     b3World_Step(w->id, dt, substeps);
     spins_limited(owned_limits);
     if (measuring) step_ns += purr_time_now_ns() - began;

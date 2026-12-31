@@ -646,6 +646,13 @@ target_include_directories(purr_box2d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}
 target_link_libraries(purr_box2d_spin_limits PRIVATE purr_box2d)
 add_test(NAME purr_box2d_spin_limits COMMAND purr_box2d_spin_limits)
 
+# Bodies whose surface goes while they stay where they are (box2d/test/belts_test.c)
+purr_add_game(purr_box2d_belts SOURCES box2d/bridge.c box2d/test/belts.purr NAME belts PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/belts_test.c)
+target_include_directories(purr_box2d_belts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_belts PRIVATE purr_box2d)
+add_test(NAME purr_box2d_belts COMMAND purr_box2d_belts)
+
 # How the friction and the bounce of two shapes become one, where they say how (box2d/test/mixing_test.c)
 purr_add_game(purr_box2d_mixing SOURCES box2d/bridge.c box2d/test/mixing.purr NAME mixing PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/mixing_test.c)
@@ -1182,6 +1189,13 @@ purr_add_game(purr_box3d_spin_limits SOURCES box3d/bridge.c box3d/test/spin_limi
 target_include_directories(purr_box3d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_spin_limits PRIVATE purr_box3d)
 add_test(NAME purr_box3d_spin_limits COMMAND purr_box3d_spin_limits)
+
+# Bodies whose surface goes while they stay where they are (box3d/test/belts_test.c)
+purr_add_game(purr_box3d_belts SOURCES box3d/bridge.c box3d/test/belts.purr NAME belts PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/belts_test.c)
+target_include_directories(purr_box3d_belts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_belts PRIVATE purr_box3d)
+add_test(NAME purr_box3d_belts COMMAND purr_box3d_belts)
 
 # How the friction and the bounce of two shapes become one, where they say how (box3d/test/mixing_test.c)
 purr_add_game(purr_box3d_mixing SOURCES box3d/bridge.c box3d/test/mixing.purr NAME mixing PACKAGES Box3D box3d/box3d.purr

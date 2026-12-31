@@ -1744,6 +1744,8 @@ static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
     return (friction <= b2_mixTaken ? friction : 0u) | (bounce <= b2_mixTaken ? bounce << 8 : 0u);
 }
 
+#include "belts.inc"
+
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first,
                  const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
@@ -1751,6 +1753,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     world *w = active;
     lost_count = 0;
     const int32_t aimed = aims_taken();
+    const int32_t laid = belts_taken();
     tune(w, stiffness, damping, push_speed, bounce_speed, hit_speed, sleeping);
     // Gravity that isn't what the world's last step had: the world's own is in its image, so it's the
     // last step's wherever the world came from
@@ -1809,6 +1812,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     if (damp_first) b2World_DampFirst(w->id);
     if (spin_limit >= 0) b2World_LimitSpin(w->id, spin_limit);
+    move_belts(w, laid);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)

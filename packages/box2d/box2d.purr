@@ -21,6 +21,10 @@
 #if PACKAGE_NAMED_frictionMix || PACKAGE_NAMED_bounceMix
 #define WORLD_MIXES
 #endif
+// Bodies whose surface goes while they stay where they are (Belt), only in a game that has one
+#if PACKAGE_NAMED_Belt
+#define BELTS
+#endif
 
 namespace Box2D;
 
@@ -3823,6 +3827,16 @@ component Mixing
     Mix bounce;
 }
 
+// The surface of a static or a kinematic body goes this fast, and the body doesn't: a conveyor belt, a turntable. What touches it
+// is rubbed, held and pushed as by a body that moves so, on top of how fast this one does. It wakes nothing: what fell asleep on it
+// before it started stays as it is till something else wakes it. A Part's own is for its shapes alone, in place of its body's.
+[Before(PhysicsStages.Step)]
+component Belt
+{
+    float2 velocity; // Along the world's axes, whichever way the body is turned
+    float spin; // Around the body's place, in radians a second
+}
+
 // A one-way platform (Unity's PlatformEffector2D): the entity's shapes are solid to a shape that touches them from
 // within `arc` about their up, which is their body's up turned `angle` (both in radians, counterclockwise), edges
 // included; one that comes at them from anywhere else passes through, and goes on passing through for as long as it
@@ -4049,6 +4063,46 @@ extern system ConfigureBodies(Body body, mut Physics physics);
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b2t_keep_one_way")]
 extern system KeepOneWay(OneWay oneWay, mut Physics physics);
+
+#if BELTS
+[NativeName("b2t_lay_belt")]
+extern void LayBelt(Entity entity, long body, long shape, float2 velocity, float spin, mut long stamp);
+
+bool Goes(Belt belt) { return !(belt.velocity == float2(0, 0) && belt.spin == 0); }
+
+// The body of an entity this step has, which is a copy of another shard's
+long SteppedBody(Entity entity, long own, Physics physics)
+{
+    if (!Shards.on || Shards.Owns(entity)) return own;
+    return physics.copies.TryGet(entity, out var copy) ? copy.body : 0;
+}
+
+// The step's belts, of which it's told anew each time (belts.inc)
+[Stage(PhysicsStages.Step, 19)]
+system LayBelts(World world, mut Physics physics, query (Belt belt, Body body) belts, query (Belt belt, Part part) parts)
+{
+    foreach (var row in belts)
+    {
+        long body = SteppedBody(row.entity, row.body.id, physics);
+        if (body != 0 && Goes(row.belt)) LayBelt(row.entity, body, 0, row.belt.velocity, row.belt.spin, physics.stamp);
+    }
+    foreach (var row in parts)
+    {
+        Entity of = row.part.of;
+        if (!world.TryGet<Body>(of, out var on) || !Goes(row.belt) && !world.Has<Belt>(of)) continue;
+        long body = SteppedBody(of, on.id, physics);
+        if (body == 0) continue;
+        if (physics.fixtures.TryGet(row.entity, out var held))
+        {
+            foreach (var kind in held.shapes) foreach (long shape in kind.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.stamp);
+        }
+        else if (physics.copiedParts.TryGet(row.entity, out var copied))
+        {
+            foreach (long shape in copied.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.stamp);
+        }
+    }
+}
+#endif
 
 #if MIXES
 // Each shape told how it mixes before the step: written only where it isn't so already (mixing.inc)

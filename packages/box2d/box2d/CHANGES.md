@@ -11,6 +11,21 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### Bodies whose surface goes while they stay (2026-12-31)
+
+Upstream's own conveyor belt is `b2SurfaceMaterial::tangentSpeed`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's
+speeds in the world, about its place, which throw what's on it as well, and code sets them from one tick to the next.
+
+- **`b2World_MoveBelts( worldId, belts, count )`** (`box2d.h`, `physics_world.c`) says which bodies are belts in the next step, and in
+  no other: `b2Belt` (`types.h`) is a body, one of its shapes or all, and the two speeds. None of the world's state: no image has it.
+- **`b2LayBelts`** (`solver.c`) gives each a `b2BodyState` of its own behind those of the awake bodies, with the body's speed and the
+  belt's. A contact of one is prepared with that state's index (`b2ContactState`, `contact_solver.c` and `contact_solver_wide.inl`) in
+  place of its body's, so the solve itself is untouched. Its mass is none there, so nothing writes it.
+- **`b2IntegratePositionsTask`** moves those states on as it does bodies, until the step ends. So a belt that goes up lifts what's
+  on it, which flies on, as in Godot 2D.
+
+What it must keep: a step with no belts has the same bits, and what it costs is a count that's 0. `purr_box2d_belts` holds it.
+
 ### How two materials make one friction and one bounce (2026-12-31)
 
 Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material

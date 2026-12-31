@@ -22,6 +22,14 @@ component Crate
     int hits;
 }
 
+// A crate that's pulled down, in a world without gravity
+component Pressed { }
+
+system Press(with Pressed, mut Body body, Time time)
+{
+    body.velocity.y -= 10 * time.dt;
+}
+
 event(Hit hit) Count(mut Crate crate)
 {
     crate.hits += 1;
@@ -69,4 +77,10 @@ event(EarlySpawned) Make(with Main, mut Physics physics)
     // A static body by the border with a part: the right has a copy of the part as well as of its body
     var post = Spawn(Crate { id = 26 }, Body { type = BodyType.Static, position = float3(-2, 0, 100) }, Box);
     Spawn(Crate { id = 27 }, Part { of = post }, Box { offset = float3(0, 1, 0) });
+    // Two crates that fall onto what the left region has of a belt: a floor that reaches over, and a part of a post that does
+    Spawn(Crate { id = 28 }, Body { type = BodyType.Static, position = float3(-25, -0.5, 120) }, Box { size = float3(70, 1, 4) }, Belt { velocity = float3(1, 0, 0) });
+    Spawn(Crate { id = 29 }, Body { position = float3(6, 3, 120), velocity = float3(0, -3, 0) }, Box, Pressed);
+    var stand = Spawn(Crate { id = 30 }, Body { type = BodyType.Static, position = float3(-2, 0, 130) }, Box);
+    Spawn(Crate { id = 31 }, Part { of = stand }, Box { size = float3(12, 1, 4), offset = float3(6, -0.5, 0) }, Belt { velocity = float3(1, 0, 0) });
+    Spawn(Crate { id = 32 }, Body { position = float3(3, 3, 130), velocity = float3(0, -3, 0) }, Box, Pressed);
 }

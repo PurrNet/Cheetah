@@ -926,6 +926,25 @@ void b2World_LimitSpin( b2WorldId worldId, float limit )
 	b2_spinLimits[world->worldId] = limit;
 }
 
+// Purr: the belts of each world's next step (b2World_MoveBelts)
+typedef struct b2Belts
+{
+	const b2Belt* belts;
+	int count;
+} b2Belts;
+static b2Belts b2_belts[B2_MAX_WORLDS];
+
+void b2World_MoveBelts( b2WorldId worldId, const b2Belt* belts, int count )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	B2_ASSERT( world->locked == false );
+	if ( world->locked )
+	{
+		return;
+	}
+	b2_belts[world->worldId] = (b2Belts){ belts, count };
+}
+
 void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 {
 	B2_CHECK_INPUT( b2IsValidFloat( timeStep ) );
@@ -938,6 +957,10 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 		b2TracyCFrame;
 		return;
 	}
+
+	// Purr: this step's alone (b2World_MoveBelts)
+	b2Belts belts = b2_belts[world->worldId];
+	b2_belts[world->worldId] = (b2Belts){ 0 };
 
 	// Record step inputs before simulation runs
 	B2_REC( world, Step, worldId, timeStep, subStepCount );
@@ -997,6 +1020,8 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	b2StepContext context = { 0 };
 	context.world = world;
 	context.dt = timeStep;
+	context.belts = belts.belts;
+	context.beltCount = belts.count;
 	context.subStepCount = b2MaxInt( 1, subStepCount );
 
 	if ( timeStep > 0.0f )

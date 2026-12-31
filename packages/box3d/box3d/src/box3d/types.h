@@ -42,6 +42,24 @@ typedef void b3FinishTaskCallback( void* userTask, void* userContext );
 
 typedef struct b3DebugShape b3DebugShape;
 
+/// Purr: a body whose surface goes as one that moves does, and which stays where it is: a conveyor belt, a turntable
+/// (b3World_MoveBelts)
+/// @ingroup body
+typedef struct b3Belt
+{
+	/// Its place in the world, b3BodyId.index1 - 1
+	int body;
+
+	/// Which of its shapes, b3ShapeId.index1 - 1, or -1 for each that has none of its own here
+	int shape;
+
+	/// How fast its surface goes, in the world's axes, and in meters a second
+	b3Vec3 velocity;
+
+	/// ...and turns about the body's origin, in radians a second
+	b3Vec3 spin;
+} b3Belt;
+
 /// Purr: the joints the next step measures as PhysX measures one, over the whole step (b3World_MeasureJoints;
 /// ../../CHANGES.md, Joints measured over a step). `slots` has an entry for each joint index below `capacity`: -1 for
 /// a joint that isn't measured, else where its sums are in `forces`, `torques` and `solved`. After each substep's
