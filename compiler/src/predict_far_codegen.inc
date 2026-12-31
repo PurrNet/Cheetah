@@ -244,10 +244,21 @@ static void gen_same_live(gen *g, const client_codec *types)
     const bool cmd_escape = g->prog->command_types.count && !g->prog->owned_prediction && !g->prog->hierarchy[0];
     // A shard keeps a slot for a ghost that left. Each pass looks for live rows by key,
     // so a missing near row still fails on its live side. A release records a death.
+    if (g->prog->archetypes.count > 0) {
+        sb_put(o, "PURR_HELPER bool purr_same_flush_pairs(const purr_world *p, const purr_world *q, uint32_t a,\n"
+                  "                                       const purr_row_pair *pairs, uint32_t count)\n{\n"
+                  "    if (!count) return true;\n"
+                  "    const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
+                  "    return purr_same_rows_plain(purr_arch_table_c(p, a), purr_arch_table_c(q, a), purr_arches[a].columns,\n"
+                  "                                far_c1 != UINT16_MAX ? (uint32_t)(far_c1 - 1u) : UINT32_MAX, pairs, count);\n"
+                  "}\n\n");
+    }
     sb_put(o, "static bool purr_same_live_p1(const purr_world *p, const purr_world *q, const purr_player_set *near,\n"
               "                              purr_player_id player, bool owner_changed, uint32_t i,\n"
-              "                              const purr_entity_slot *s, const purr_entity_slot *t_same)\n{\n"
-              "    (void)near; (void)player; (void)owner_changed;\n");
+              "                              const purr_entity_slot *s, const purr_entity_slot *t_same,\n"
+              "                              uint32_t *out_q_slot, purr_row_pair *pair_buf, uint32_t *pair_arch, uint32_t *pair_n)\n{\n"
+              "    (void)near; (void)player; (void)owner_changed; (void)pair_buf; (void)pair_arch; (void)pair_n;\n"
+              "    *out_q_slot = UINT32_MAX;\n");
     if (sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) return !purr_entity_died_here(&q->entities, s->entity);\n");
     else sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
               "        const purr_entity_slot *away = purr_entity_slot_of(&q->entities, i);\n"
@@ -270,13 +281,26 @@ static void gen_same_live(gen *g, const client_codec *types)
                   type_cname(owner), type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
     }
     sb_put(o, "        return true;\n    }\n"
+              "    uint32_t at = i;\n"
               "    const purr_entity_slot *t = t_same;\n"
               "    if (!t) {\n"
-              "        const uint32_t at = purr_entity_slot_hinted(&q->entities, s->entity, i);\n"
+              "        at = purr_entity_slot_hinted(&q->entities, s->entity, i);\n"
               "        t = at != UINT32_MAX ? purr_entity_slot_of(&q->entities, at) : NULL;\n"
               "    }\n"
               "    if (!t || t->archetype != a || t->snaps != s->snaps) return false;\n"
-              "    if (!purr_same_row(p, q, s, t)) return false;\n");
+              "    *out_q_slot = at;\n");
+    if (g->prog->archetypes.count > 0) {
+        sb_put(o, "    if (!purr_live_special[a]) {\n"
+                  "        if (*pair_n && (*pair_arch != a || *pair_n == 256u)) {\n"
+                  "            if (!purr_same_flush_pairs(p, q, *pair_arch, pair_buf, *pair_n)) return false;\n"
+                  "            *pair_n = 0u;\n"
+                  "        }\n"
+                  "        *pair_arch = a;\n"
+                  "        pair_buf[(*pair_n)++] = (purr_row_pair){s->row, t->row};\n"
+                  "    } else if (!purr_same_row(p, q, s, t)) return false;\n");
+    } else {
+        sb_put(o, "    if (!purr_same_row(p, q, s, t)) return false;\n");
+    }
     if (owned) {
         sb_printf(o, "    %s of;\n"
                      "    if (near && purr_load_%s_at(p, (purr_location){a, s->row}, &of)) {\n"
@@ -320,10 +344,12 @@ static void gen_same_live(gen *g, const client_codec *types)
     sb_put(o, "    }\n    return false;\n}\n\n");
     // Fast purr_same_live: costs O(changed entity slots + births + dirty chunks + near rows).
     // Entity slot pages shared between p and q are skipped by pointer comparison; non-shared pages
-    // skip identical 32-byte slots and run Pass 1/Pass 2 only on slots that changed. Same-slot
-    // births at clock - 1 are visited via purr_entities_born_begin (O(births)). Identical-slot
-    // rows' component data, Owner rules and commanded checks run chunk-by-chunk over match
-    // archetypes, skipping shared pages and all-far chunks in O(1).
+    // skip identical 32-byte slots and run Pass 1/Pass 2 only on slots that changed. Plain moved-row
+    // pairs are batched column-major via purr_same_rows_plain, and slots matched as near in p1 are
+    // marked in p2_done so p2 skips redundant reverse lookups. Same-slot births at clock - 1 are
+    // visited via purr_entities_born_begin (O(births)). Identical-slot rows' component data, Owner
+    // rules and commanded checks run chunk-by-chunk over match archetypes, skipping shared pages
+    // and all-far chunks in O(1).
     sb_put(o, "static bool purr_same_live(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player, bool commanded)\n{\n"
               "    (void)near; (void)player;\n"
               "    if (p->entities.unplaced) return false;\n");
@@ -353,6 +379,8 @@ static void gen_same_live(gen *g, const client_codec *types)
                      "        }\n    }\n", owner_lanes);
     }
     sb_put(o, "    purr_far_bounds box = {0};\n    bool box_ready = false;\n"
+              "    purr_row_pair pair_buf[256];\n    uint32_t pair_arch = UINT32_MAX, pair_n = 0u;\n"
+              "    uint64_t p2_done[128] = {0};\n    bool any_p2 = false;\n"
               "    const uint32_t p_used = purr_entity_slots_used(&p->entities), q_used = purr_entity_slots_used(&q->entities);\n"
               "    const uint32_t max_pg = p->entities.pages > q->entities.pages ? p->entities.pages : q->entities.pages;\n"
               "    for (uint32_t pg = 0u; pg < max_pg; pg++) {\n"
@@ -372,13 +400,45 @@ static void gen_same_live(gen *g, const client_codec *types)
               "            const purr_entity_slot *const ps = off < u_p ? &sp[off] : NULL;\n"
               "            const purr_entity_slot *const qs = off < u_q ? &sq[off] : NULL;\n"
               "            const bool same_ent_slot = ps && qs && ps->state == PURR_ENTITY_ALIVE && qs->state == PURR_ENTITY_ALIVE && purr_entity_equal(ps->entity, qs->entity);\n"
-              "            if (ps && !purr_same_live_p1(p, q, near, player, owner_changed, i, ps, same_ent_slot ? qs : NULL)) return false;\n"
-              "            if (qs && !purr_same_live_p2(p, q, &box, &box_ready, player, commanded, i, qs, same_ent_slot ? ps : NULL)) return false;\n"
+              "            uint32_t q_slot = UINT32_MAX;\n"
+              "            if (ps && !purr_same_live_p1(p, q, near, player, owner_changed, i, ps, same_ent_slot ? qs : NULL, &q_slot, pair_buf, &pair_arch, &pair_n)) return false;\n"
+              "            if (q_slot < 8192u) p2_done[q_slot >> 6] |= UINT64_C(1) << (q_slot & 63u);\n"
+              "            if (same_ent_slot) {\n"
+              "                if (q_slot == UINT32_MAX && !purr_same_live_p2(p, q, &box, &box_ready, player, commanded, i, qs, ps)) return false;\n"
+              "            } else if (qs && qs->state != PURR_ENTITY_FREE) {\n"
+              "                any_p2 = true;\n"
+              "            }\n"
+              "        }\n    }\n");
+    if (g->prog->archetypes.count > 0) {
+        sb_put(o, "    if (pair_n && !purr_same_flush_pairs(p, q, pair_arch, pair_buf, pair_n)) return false;\n");
+    }
+    sb_put(o, "    if (any_p2) {\n"
+              "        for (uint32_t pg = 0u; pg < max_pg; pg++) {\n"
+              "            const purr_page *const pp = pg < p->entities.pages ? p->entities.page[pg] : NULL;\n"
+              "            const purr_page *const qp = pg < q->entities.pages ? q->entities.page[pg] : NULL;\n"
+              "            const uint32_t base_i = pg << PURR_ENTITY_PAGE_SHIFT;\n"
+              "            const uint32_t u_p = base_i < p_used ? (p_used - base_i < (1u << PURR_ENTITY_PAGE_SHIFT) ? p_used - base_i : (1u << PURR_ENTITY_PAGE_SHIFT)) : 0u;\n"
+              "            const uint32_t u_q = base_i < q_used ? (q_used - base_i < (1u << PURR_ENTITY_PAGE_SHIFT) ? q_used - base_i : (1u << PURR_ENTITY_PAGE_SHIFT)) : 0u;\n"
+              "            if ((pp == qp && u_p == u_q) || !u_q) continue;\n"
+              "            const purr_entity_slot *const sp = pp ? (const purr_entity_slot *)purr_page_data(pp) : NULL;\n"
+              "            const purr_entity_slot *const sq = (const purr_entity_slot *)purr_page_data(qp);\n"
+              "            const uint32_t common = u_p < u_q ? u_p : u_q;\n"
+              "            for (uint32_t off = 0u; off < u_q; off++) {\n"
+              "                if (off < common && purr_entity_slot_same(&sp[off], &sq[off])) continue;\n"
+              "                const uint32_t i = base_i + off;\n"
+              "                if (i < 8192u && (p2_done[i >> 6] >> (i & 63u) & 1u)) continue;\n"
+              "                const purr_entity_slot *const qs = &sq[off];\n"
+              "                if (qs->state == PURR_ENTITY_FREE) continue;\n"
+              "                const purr_entity_slot *const ps = off < u_p ? &sp[off] : NULL;\n"
+              "                if (ps && ps->state == PURR_ENTITY_ALIVE && qs->state == PURR_ENTITY_ALIVE && purr_entity_equal(ps->entity, qs->entity)) continue;\n"
+              "                if (!purr_same_live_p2(p, q, &box, &box_ready, player, commanded, i, qs, NULL)) return false;\n"
+              "            }\n"
               "        }\n    }\n"
               "    if (q->purr_identity_clock > 0u) {\n"
               "        purr_born_iter it;\n"
               "        purr_entities_born_begin(&it, &q->entities, q->purr_identity_clock - 1u);\n"
               "        for (uint32_t i = purr_entities_born_next(&it); i != UINT32_MAX; i = purr_entities_born_next(&it)) {\n"
+              "            if (i < 8192u && (p2_done[i >> 6] >> (i & 63u) & 1u)) continue;\n"
               "            if (!purr_same_live_p2(p, q, &box, &box_ready, player, commanded, i, purr_entity_slot_of(&q->entities, i), NULL)) return false;\n"
               "        }\n    }\n");
     if (g->prog->hierarchy[0]) {
