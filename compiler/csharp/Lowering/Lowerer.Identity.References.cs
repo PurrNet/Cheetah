@@ -244,7 +244,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!(symbol is IFieldSymbol || symbol is IPropertySymbol || IsSubscribed(symbol)) || symbol.IsStatic)
                 return null;
             if (IsIdentity(symbol.ContainingType))
-                return Rebase(HeldOf(on, f), symbol.ContainingType, f) ?? HeldOf(on, f);
+                return Rebase(HeldOf(on, f), symbol.ContainingType, f) ?? BesideRow(HeldOf(on, f), symbol.ContainingType, on) ?? HeldOf(on, f);
             if (IsUnity(symbol.ContainingType) && symbol.ContainingType.Name == "Transform")
                 return TransformOf(on, f);
             // A Rigidbody's member is its Body's (Unity.Physics.Kept); a PurrChunkViewer's is its Chunks.Viewer's
