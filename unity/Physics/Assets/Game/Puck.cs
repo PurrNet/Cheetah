@@ -31,6 +31,7 @@ namespace Yard
             if (push.x != 0 || push.y != 0 || push.z != 0)
             {
                 Apply(body: rb, impulse: push);
+                rb.maxAngularVelocity = 12;
                 push = Vector3.zero;
                 kicks += 1;
             }

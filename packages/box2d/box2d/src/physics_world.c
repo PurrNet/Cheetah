@@ -910,6 +910,22 @@ void b2World_DampFirst( b2WorldId worldId )
 	b2_dampingFirst[world->worldId] = true;
 }
 
+// Purr: how fast bodies may spin in each world's next step, where it's said (b2World_LimitSpin)
+static bool b2_limitingSpin[B2_MAX_WORLDS];
+static float b2_spinLimits[B2_MAX_WORLDS];
+
+void b2World_LimitSpin( b2WorldId worldId, float limit )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	B2_ASSERT( world->locked == false );
+	if ( world->locked )
+	{
+		return;
+	}
+	b2_limitingSpin[world->worldId] = limit >= 0.0f;
+	b2_spinLimits[world->worldId] = limit;
+}
+
 void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 {
 	B2_CHECK_INPUT( b2IsValidFloat( timeStep ) );
@@ -1010,6 +1026,13 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	// Purr: this step's alone
 	context.dampFirst = b2_dampingFirst[world->worldId];
 	b2_dampingFirst[world->worldId] = false;
+	// ...and this
+	context.maxAngularVelocity = B2_MAX_ROTATION * context.inv_dt;
+	if ( b2_limitingSpin[world->worldId] )
+	{
+		context.maxAngularVelocity = b2MinFloat( b2_spinLimits[world->worldId], B2_MAX_FAST_ROTATION * context.inv_dt );
+	}
+	b2_limitingSpin[world->worldId] = false;
 
 	// Narrow phase : update contacts
 	{

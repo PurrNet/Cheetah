@@ -1,7 +1,7 @@
 import { command, Input, onChanged, simulate, Simulated, View, type Devices, type i32, type Sender } from "@purrnet/cheetah";
 import type {
     Acts, Both, Box, Cell, Crowd, Derived, Egg, Either, Hen, Holder as HolderData, Holds, Indexed, Keyed, Link, Mode as ModeData, Named, Nothing, Piece,
-    Optional, Point, Seed, Size, Stance, Tagged, Transform as Place, Tree, Twice, Words, component,
+    Optional, Point, Tagged, Transform as Place, Tree, Twice, Words, component,
 } from "./types.js";
 
 export enum Mode { Idle, Busy }
@@ -40,12 +40,10 @@ export class Uses extends Simulated {
 
     // What isn't one struct is said where it is named
     either: Either = { x: 0, y: 0 }; // expect: PTS0001
-    stance: Stance = "idle"; // expect: PTS0001 includes: Use an enum: enum Stance { Idle, WallRun }, and Stance.Idle for a value
-    size: Size = 1; // expect: PTS0001 includes: Use i32, or an enum
-    gait: "walk" | "run" = "walk"; // expect: PTS0001 includes: Use an enum: enum Mode { Walk, Run }
+    mixed: string | number = "idle"; // expect: PTS0001 includes: The match can't hold string | number. Pick one type.
+    size: "auto" | 3 = 3; // expect: PTS0001 includes: The match can't hold "auto" | 3. Pick one type.
     both: Both = { x: 0, y: 0 };
     boxed: Box<i32> = { value: 0 }; // expect: PTS0001
-    seed: Seed = 0; // expect: PTS0001
     inline: { x: i32 } = { x: 0 }; // expect: PTS0001
     untyped = { x: 0, y: 0 }; // expect: PTS0001
     keyed: Map<Cell, i32> = new Map(); // expect: PTS0001
@@ -144,7 +142,7 @@ export class Uses extends Simulated {
         this.home = this.byId.get(1) ?? { x: 0, y: 0 }; // expect: PTS0002
         this.cells.push(this.byId.get(1)!); // expect: PTS0002
         this.byId.set(4, held); // expect: PTS0002 includes: Keep its key and use this.byId.get(key)!
-        this.total += held.x + either.y; // expect: PTS0002 includes: held is the Cell in this.byId itself in TypeScript, and line 146 may move it or take it out
+        this.total += held.x + either.y; // expect: PTS0002 includes: held is the Cell in this.byId itself in TypeScript, and line 144 may move it or take it out
     }
 
     @simulate shown() {
@@ -165,4 +163,10 @@ export class Uses extends Simulated {
     @command crowded(crowd: Crowd, sender?: Sender) {} // expect: PTS0001
     @command named(names: Named[], sender?: Sender) {} // expect: PTS0001
     @command fine(named: Named, tagged: Tagged, cells: Cell[], sender?: Sender) {}
+}
+
+export class Pad extends Input {
+    act: "jump" | "duck" = "jump"; // expect: PTS0001 includes: An input can't hold a string. Use enum Act { Jump, Duck }.
+    way = "left"; // expect: PTS0001
+    sample(devices: Devices) {}
 }

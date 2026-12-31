@@ -1,0 +1,156 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "modules";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Kart
+{
+    int hp = 3;
+    float speed;
+    float angle;
+    int lap;
+    int gear = 1;
+    List<float> times = [0.0, 0.0, 0.0];
+    int fast;
+}
+
+event(EarlySpawned) Kart_start(with Main)
+{
+    Spawn(Kart, Transform);
+}
+
+[Tick]
+system Kart_drive(mut Kart purrSelf)
+{
+    purrSelf.speed = util_clamp(kart_toward(purrSelf.speed, 5.0, 0.1), 0.0, 5.0);
+    purrSelf.angle = util_wrapAngle(purrSelf.angle + purrSelf.speed);
+    purrSelf.times[int(util_wrap(purrSelf.lap + 1, purrSelf.times.count))] = util_mean(purrSelf.times);
+    purrSelf.fast = purrSelf.times.Where(given1) { return kart_isFast(given1); }.count;
+    if (Laps_isLast(purrSelf.lap) || Laps_left(purrSelf.lap) < 1.0)
+    {
+        util_hurt(this, 1);
+    }
+    if (purrSelf.gear < 5)
+    {
+        purrSelf.gear = int(Gear_next(purrSelf.gear));
+    }
+    purrSelf.speed *= Gear_ratio(purrSelf.gear);
+    if (purrSelf.hp == 1)
+    {
+        util_boost(this, lap_times_step(1.0) + lap_times_step_(0.5));
+    }
+}
+
+float kart_toward(float from, float to, float by)
+{
+    return from < to ? Math.Min(from + by, to) : Math.Max(from - by, to);
+}
+
+float util_clamp(float value, float low, float high)
+{
+    return Math.Min(high, Math.Max(low, value));
+}
+
+float util_wrapAngle(float a)
+{
+    mut float purrOwn_a = a;
+    while (purrOwn_a > 6.283185307179586 / 2.0)
+    {
+        purrOwn_a -= 6.283185307179586;
+    }
+    while (purrOwn_a < -6.283185307179586 / 2.0)
+    {
+        purrOwn_a += 6.283185307179586;
+    }
+    return purrOwn_a;
+}
+
+/// Where `i` is in a list of `count`, round and round.
+float util_wrap(float i, float count)
+{
+    return ((i % count) + count) % count;
+}
+
+float util_mean(List<float> all)
+{
+    return all.Fold<float>(0.0, given1, given2) { return util_mean_add(given1, given2); } / all.count;
+}
+
+bool kart_isFast(float speed)
+{
+    return speed > 4.0;
+}
+
+bool Laps_isLast(float done)
+{
+    return done == 2.0;
+}
+
+float Laps_left(float done)
+{
+    return 3.0 - done;
+}
+
+void util_hurt(Entity<Kart> kart, int by) given (mut World purrWorld)
+{
+    int purrValue1 = Math.Max(0, purrWorld.Get<Kart>(kart).hp - by);
+    purrWorld.Edit<Kart>(kart, purrEdit1)
+    {
+        purrEdit1.hp = purrValue1;
+    }
+    if (purrWorld.Get<Kart>(kart).hp == 0)
+    {
+        util_stop(kart);
+    }
+}
+
+float Gear_next(float gear)
+{
+    return Math.Min(gear + 1.0, 5.0);
+}
+
+float Gear_ratio(float gear)
+{
+    return gear / 5.0;
+}
+
+float lap_times_step(float n)
+{
+    return n * 2.0;
+}
+
+float lap_times_step_(float n)
+{
+    return n * 4.0;
+}
+
+async void util_boost(Entity<Kart> kart, float by) given (mut World purrWorld)
+{
+    purrWorld.Edit<Kart>(kart, purrEdit1)
+    {
+        purrEdit1.speed += by;
+    }
+    await Wait.Seconds(1.0);
+    purrWorld.Edit<Kart>(kart, purrEdit2)
+    {
+        purrEdit2.speed -= by;
+    }
+}
+
+float util_mean_add(float a, float b)
+{
+    return a + b;
+}
+
+void util_stop(Entity<Kart> kart) given (mut World purrWorld)
+{
+    purrWorld.Edit<Kart>(kart, purrEdit1)
+    {
+        purrEdit1.speed = 0.0;
+    }
+}

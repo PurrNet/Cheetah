@@ -253,6 +253,9 @@ TravelInfo: only Godot's
 ## `scene:` is the scene to open once in the match: in Unity a level's match is found by its scene, and Godot's needs none
 Session: Unity's Task<SessionResult> *Async(*String = default)
 
+## Every scene with a class at its root: a PackedScene is Godot's. Unity's prefabs are named by the fields that hold them
+Match: Godot's List<PackedScene> Scenes<1>()
+
 ## Waits for the owner (alignment-csharp.md): grids and lists of Purr's own
 Grid2<1>: only Unity's
 Grid3<1>: only Unity's

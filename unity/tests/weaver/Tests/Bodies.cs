@@ -448,7 +448,7 @@ namespace WeaverTests
             {
                 Velocity = V(1, -2, 3), AngularVelocity = V(0, 4, 0), Position = V(5, 6, 7), Rotation = turn,
                 Kinematic = false, Gravity = false, Asleep = true, LinearDamping = 0.25f, AngularDamping = 0.5f,
-                Mass = 3.5f, AutomaticCenterOfMass = false, CenterOfMass = V(0, -1, 0),
+                Mass = 3.5f, AutomaticCenterOfMass = false, CenterOfMass = V(0, -1, 0), MaxAngularVelocity = 12,
             };
             Sim.IdentityHost.Current = host;
             try
@@ -472,6 +472,7 @@ namespace WeaverTests
                 Program.Same((float)Field(shown, "oldDamping"), 0.25f, "...and drag, its old name");
                 Program.Same((float)Field(shown, "turning"), 0.5f, "angularDamping is the match's");
                 Program.Same((float)Field(shown, "mass"), 3.5f, "mass is the match's, as code set it there");
+                Program.Same((float)Field(shown, "top"), 12f, "...and so is maxAngularVelocity");
                 Program.Same((bool)Field(shown, "automatic"), false, "automaticCenterOfMass is the match's");
                 Program.Same(Of((UnityEngine.Vector3)Field(shown, "center")), "(0, -1, 0)", "...and centerOfMass, where it isn't automatic");
                 Program.Same(host.Said.Count, 0, "a read says nothing");

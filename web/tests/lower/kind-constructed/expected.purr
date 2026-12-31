@@ -1,0 +1,103 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "kind-constructed";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Hero
+{
+    List<Card> hand;
+    int hits;
+}
+
+event(EarlySpawned) Hero_begin(with Main, mut World purrWorld)
+{
+    Entity<Hero> hero = Spawn(Hero, Transform);
+    purrWorld.Edit<Hero>(hero, purrEdit1)
+    {
+        purrEdit1.hand.Add(Strike_constructor());
+    }
+    purrWorld.Edit<Hero>(hero, purrEdit2)
+    {
+        purrEdit2.hand.Add(Defend_constructor());
+    }
+}
+
+[Tick]
+system Hero_play(mut Hero purrSelf)
+{
+    purrSelf.hits = 0;
+    foreach (var card in purrSelf.hand)
+    {
+        if (card.kind == Kind.Attack)
+        {
+            purrSelf.hits += Card_worth_any(card) * card.cost;
+        }
+    }
+}
+
+Card Strike_constructor()
+{
+    mut Card purrMe = Card { purrKind = 1 };
+    Strike_constructor_run(purrMe);
+    return purrMe;
+}
+
+Card Defend_constructor()
+{
+    mut Card purrMe = Card { purrKind = 2 };
+    Defend_constructor_run(purrMe);
+    return purrMe;
+}
+
+/// Card.worth: the body of the class it's of
+int Card_worth_any(Card purrMe)
+{
+    if (purrMe.purrKind == 1) return Strike_worth(purrMe);
+    if (purrMe.purrKind == 2) return Defend_worth(purrMe);
+    return 0;
+}
+
+void Strike_constructor_run(mut Card purrMe)
+{
+    Card_constructor_run(purrMe, Kind.Attack, 1);
+}
+
+void Defend_constructor_run(mut Card purrMe)
+{
+    Card_constructor_run(purrMe, Kind.Skill, 2);
+}
+
+int Strike_worth(Card purrMe)
+{
+    return 6;
+}
+
+int Defend_worth(Card purrMe)
+{
+    return 5;
+}
+
+void Card_constructor_run(mut Card purrMe, Kind kind, int cost)
+{
+    purrMe.kind = kind;
+    purrMe.cost = cost;
+}
+
+enum Kind
+{
+    Attack = 0,
+    Skill = 1
+}
+
+struct Card
+{
+    /// Which it is: 1 for Strike, 2 for Defend, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Strike", "Defend")] int purrKind;
+    Kind kind;
+    int cost;
+}

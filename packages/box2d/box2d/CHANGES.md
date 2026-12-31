@@ -11,6 +11,18 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### How fast a body may spin (2026-12-31)
+
+Upstream has one limit, an eighth of a turn a step (`B2_MAX_ROTATION`), where Unity's is its project's.
+
+- **`b2World_LimitSpin`** says another for the next step alone, for all of the world's bodies. Nothing of it is in the world's
+  image, so the caller says it before each step.
+- A limit over an eighth of a turn a step counts up to a quarter (`B2_MAX_FAST_ROTATION`): upstream warns that a quarter or more
+  breaks continuous collision. A rod thrown at a thin wall got through once in 40,000 at a quarter of a turn and never at an
+  eighth, and out of a closed room of thin walls none of 40,000 got at either.
+
+What it must keep: with nothing said the bits are the same as before. `purr_box2d_spin_limits` tests it.
+
 ### The spin that a hard hit gives (2026-12-30)
 
 Upstream cuts a spin past its cap (`B2_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of

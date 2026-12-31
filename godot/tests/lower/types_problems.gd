@@ -16,6 +16,10 @@ var plane := Plane(Vector3.UP, 0)
 var many: Array[Transform3D] = []
 var done: Callable
 var other := foo()
+var drops: Array[Dictionary] = []
+var by_place: Dictionary[int, Array] = {}
+var tag: StringName
+var flags: Dictionary[StringName, bool] = {}
 
 
 func foo() -> int:

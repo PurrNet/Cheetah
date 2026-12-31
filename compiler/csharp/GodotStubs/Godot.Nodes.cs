@@ -116,6 +116,7 @@ namespace Godot
         public uint AsUInt32() => value is uint u ? u : 0;
         public GodotObject AsGodotObject() => value as GodotObject;
         public Collections.Dictionary AsGodotDictionary() => value as Collections.Dictionary;
+        public T[] AsGodotObjectArray<T>() where T : GodotObject => value as T[] ?? System.Array.Empty<T>();
         public byte[] AsByteArray() => value as byte[] ?? System.Array.Empty<byte>();
         public long[] AsInt64Array() => value as long[] ?? System.Array.Empty<long>();
         public static implicit operator Variant(byte[] v) => new Variant(v);
@@ -842,7 +843,12 @@ namespace Godot
     }
 
     public class AnimatableBody3D : StaticBody3D { }
-    public class Area3D : CollisionObject3D { }
+    public class Area3D : CollisionObject3D
+    {
+        public new class PropertyName : CollisionObject3D.PropertyName { public static readonly StringName Monitoring = "monitoring"; }
+        public bool Monitoring { get; set; } = true;
+        public bool Monitorable { get; set; } = true;
+    }
 
     public class Shape3D : Resource { public float Margin { get; set; } = 0.04f; }
     public class ConvexPolygonShape3D : Shape3D { }
@@ -1027,7 +1033,12 @@ namespace Godot
     }
 
     public class AnimatableBody2D : StaticBody2D { }
-    public class Area2D : CollisionObject2D { }
+    public class Area2D : CollisionObject2D
+    {
+        public new class PropertyName : CollisionObject2D.PropertyName { public static readonly StringName Monitoring = "monitoring"; }
+        public bool Monitoring { get; set; } = true;
+        public bool Monitorable { get; set; } = true;
+    }
 
     public class CharacterBody3D : PhysicsBody3D
     {

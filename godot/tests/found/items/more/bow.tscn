@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/found/bow.gd" id="script"]
+
+[sub_resource type="BoxMesh" id="mesh"]
+
+[node name="Bow" type="Node3D"]
+script = ExtResource("script")
+damage = 3
+arrows = 12
+
+[node name="Shown" type="MeshInstance3D" parent="."]
+mesh = SubResource("mesh")

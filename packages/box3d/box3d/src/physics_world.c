@@ -1221,6 +1221,26 @@ void b3World_DampOnce( b3WorldId worldId, bool first )
 	b3_dampingFirst[world->worldId] = first;
 }
 
+// Purr: how fast bodies may spin in each world's next step (b3World_LimitSpin), kept the same way
+typedef struct b3SpinLimits
+{
+	float limit;
+	const float* limits;
+	int count;
+	bool asked;
+} b3SpinLimits;
+static b3SpinLimits b3_spinLimits[B3_MAX_WORLDS];
+
+void b3World_LimitSpin( b3WorldId worldId, float limit, const float* limits, int count )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL )
+	{
+		return;
+	}
+	b3_spinLimits[world->worldId] = (b3SpinLimits){ limit, limits, limits != NULL ? count : 0, true };
+}
+
 void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -1237,6 +1257,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	bool dampFirst = b3_dampingFirst[world->worldId];
 	b3_dampingOnce[world->worldId] = false;
 	b3_dampingFirst[world->worldId] = false;
+	// ...and this (b3World_LimitSpin)
+	b3SpinLimits spinLimits = b3_spinLimits[world->worldId];
+	b3_spinLimits[world->worldId].asked = false;
 
 	B3_REC( world, Step, worldId, timeStep, subStepCount );
 
@@ -1331,6 +1354,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	context.measures = measures;
 	context.dampOnce = dampOnce;
 	context.dampFirst = dampFirst;
+	context.spinLimit = spinLimits.asked ? spinLimits.limit : -1.0f;
+	context.spinLimits = spinLimits.limits;
+	context.spinLimitCount = spinLimits.asked ? spinLimits.count : 0;
 
 	// Narrow phase : update contacts
 	{

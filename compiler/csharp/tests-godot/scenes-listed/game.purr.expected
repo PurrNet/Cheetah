@@ -1,0 +1,73 @@
+settings
+{
+    title = "ScenesListed";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Bow
+    {
+        int Arrows = 3;
+    }
+
+    component Item
+    {
+        int Damage = 1;
+    }
+
+    component Maker
+    {
+        List<Prefab> Stock = [];
+        int Count;
+        bool Done;
+    }
+
+    event(EarlySpawned) Maker_Init(with Main)
+    {
+        Spawn(Maker);
+    }
+
+    [Tick]
+    system Maker_Make(mut Maker maker, mut World world)
+    {
+        if (maker.Done) return;
+        maker.Done = true;
+        maker.Count = GodotScenes.EveryGame_Bow().count;
+        var all = GodotScenes.EveryGame_Item();
+        if (all.count > 0)
+        {
+            Entity<Item> made = Entity<Item>(Spawn(all[Godot.RandRangeInt(0, all.count - 1)]));
+            Godot.PutUnder(world, made, this);
+        }
+        Entity<Bow> made2 = Entity<Bow>(Spawn(GodotScenes.EveryGame_Bow()[0]));
+        Godot.PutUnder(world, made2, this);
+        foreach (var scene in GodotScenes.EveryGame_Item())
+        {
+            Entity<Item> made3 = Entity<Item>(Spawn(scene));
+            Godot.PutBeside(world, made3, this);
+        }
+        maker.Stock = GodotScenes.EveryGame_Item();
+        Entity<Item> made4 = Entity<Item>(Spawn(maker.Stock[0]));
+        Godot.PutBeside(world, made4, this);
+        Entity<Item> made5 = Entity<Item>(Spawn(Maker_First(GodotScenes.EveryGame_Item())));
+        Godot.PutBeside(world, made5, this);
+        var last = maker.Stock[maker.Stock.count - 1];
+        Entity<Item> made6 = Entity<Item>(Spawn(last));
+        Godot.PutBeside(world, made6, this);
+        for (int i = 0; i < maker.Stock.count; i++)
+        {
+            if (maker.Stock[i] == last) maker.Count += i;
+        }
+    }
+
+    Prefab Maker_First(List<Prefab> scenes)
+    {
+        return scenes[0];
+    }
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

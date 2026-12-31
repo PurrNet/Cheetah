@@ -422,7 +422,7 @@ Changing state replaces the state object at once. A method that changes its stat
 
 - Ask which state is on with `instanceof`: `this.state instanceof HuntState`. The page can too: what it reads is an
   object of that class, with its methods.
-- An interface does in place of the base class: `class HuntState implements WolfState`.
+- An interface does in place of the base class: `class HuntState implements WolfState`. What is a field of it may be a getter in a class.
 - States that keep what they remember between visits can be made once, in a list, with a number that says which is on:
   `this.states[this.current]!.tick(this)`. A state's method may change that number, and not the list.
 - Fields of one name in two of the classes need the same type. A method that overrides another takes and gives the

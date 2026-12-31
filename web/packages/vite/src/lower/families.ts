@@ -27,8 +27,8 @@ export interface Runs {
     readonly cases: readonly { readonly body: Bodied; readonly kinds: readonly number[] }[];
     /** A kind it may be of has none: an interface's `exit?()`. */
     readonly missing: boolean;
-    /** Some of its classes have a getter of the name and others a field. */
-    readonly mixed: boolean;
+    /** The kinds that have a field of the name, where others have a getter. */
+    readonly fields: readonly number[];
 }
 
 export class Families {
@@ -84,7 +84,7 @@ export class Families {
         const declared = all.find(d => isMethod(d) && !ts.isMethodSignature(d) && !!d.body) ?? all.find(isMethod)
             ?? all.find(d => ts.isPropertySignature(d) || ts.isPropertyDeclaration(d) && has(d, ts.ModifierFlags.Abstract));
         if (!declared || !ts.isClassDeclaration(declared.parent) && !ts.isInterfaceDeclaration(declared.parent)) return undefined;
-        const alone = (): Runs | undefined => bodied(declared) ? { declared, within: declared.parent, cases: [{ body: declared, kinds: [] }], missing: false, mixed: false } : undefined;
+        const alone = (): Runs | undefined => bodied(declared) ? { declared, within: declared.parent, cases: [{ body: declared, kinds: [] }], missing: false, fields: [] } : undefined;
         const on = ts.isPropertyAccessExpression(name.parent) && name.parent.name === name ? bare(name.parent.expression) : undefined;
         let within: ts.Node = declared.parent, group = this.of(within);
         if (!group && on && ts.isInterfaceDeclaration(within)) { // interface Step extends Named, whose title() Named has
@@ -96,15 +96,16 @@ export class Families {
         const kinds = !on ? group.kinds.map((_, i) => i + 1) : on.kind === ts.SyntaxKind.ThisKeyword ? this.kindsUnder(classAround(on) ?? declared.parent, group)
             : this.kindsOf(this.checker.getTypeAtLocation(on), group);
         const called = (name as ts.Identifier).text, bodies = new Map<Bodied, number[]>();
-        let missing = false, fields = false;
+        const fields: number[] = [];
+        let missing = false;
         for (const kind of kinds) {
             const member = this.member(group.kinds[kind - 1]!, called);
             if (bodied(member)) bodies.set(member, [...bodies.get(member) ?? [], kind]);
-            else if (member) fields = true;
+            else if (member) fields.push(kind);
             else missing = true;
         }
         if (!isMethod(declared) && !bodies.size) return undefined; // Each has it as a field
-        return { declared, within, cases: [...bodies].map(([body, kinds]) => ({ body, kinds })), missing, mixed: fields };
+        return { declared, within, cases: [...bodies].map(([body, kinds]) => ({ body, kinds })), missing, fields };
     }
 
     /** What an object of `kind` has as `name`: a method, a getter or a field, its own or the nearest above it. */
@@ -148,10 +149,25 @@ export class Families {
         return out;
     }
 
+    /** The interfaces that some object literal is one of, and those above them. */
+    private written(files: readonly ts.SourceFile[]): ReadonlySet<ts.Node> {
+        const found = new Set<ts.Node>(), visit = (n: ts.Node): void => {
+            const type = ts.isObjectLiteralExpression(n) ? this.checker.getContextualType(n) : undefined, one = type && this.checker.getNonNullableType(type);
+            for (const t of one ? one.isUnion() ? one.types : [one] : []) {
+                const face = this.own(t.getSymbol());
+                if (face && ts.isInterfaceDeclaration(face)) for (const f of [face, ...this.faces(face)]) found.add(f);
+            }
+            ts.forEachChild(n, visit);
+        };
+        files.forEach(visit);
+        return found;
+    }
+
     /**
-     * Every family: classes that extend one another, or implement an interface with methods that the match's code names
-     * as a type (one only the page's code names is no reason to keep its classes as one); and a class alone that
-     * may be null (`shape: Shape | null`), which needs to say so as they do.
+     * Every family: classes that extend one another, or implement an interface that the match's code names as a type (one
+     * only the page's code names is no reason to keep its classes as one); and a class alone that may be null
+     * (`shape: Shape | null`), which needs to say so as they do. An interface with no methods that an object is written
+     * for, `{ area: 1 }`, is a struct's fields, and no family.
      */
     private find(): Map<ts.Node, Group> {
         const groups = new Map<ts.Node, Group>();
@@ -159,14 +175,16 @@ export class Families {
         const classes: ts.ClassDeclaration[] = [], faces: ts.InterfaceDeclaration[] = [], names = new Set<string>();
         for (const file of files) {
             for (const node of file.statements) {
-                if (!ts.isClassDeclaration(node) && !(ts.isInterfaceDeclaration(node) && [node, ...this.faces(node)].some(f => f.members.some(ts.isMethodSignature)))) continue;
-                if (!node.name || this.own(this.checker.getSymbolAtLocation(node.name)) !== node) continue;
+                if (!ts.isClassDeclaration(node) && !ts.isInterfaceDeclaration(node) || !node.name || this.own(this.checker.getSymbolAtLocation(node.name)) !== node) continue;
                 if (ts.isClassDeclaration(node)) classes.push(node);
                 else faces.push(node);
-                names.add(node.name.text);
             }
         }
         if (!classes.length) return groups;
+        const said = new Set(classes.flatMap(c => [...this.faces(c)])), data = new Set(faces.filter(f => ![f, ...this.faces(f)].some(n => n.members.some(ts.isMethodSignature))));
+        const written = [...data].some(face => said.has(face)) ? this.written(files) : data;
+        for (const face of data) if (!said.has(face) || written.has(face)) faces.splice(faces.indexOf(face), 1);
+        for (const node of [...classes, ...faces]) names.add(node.name!.text);
         for (const file of files) {
             for (const node of file.statements) {
                 if (!ts.isImportDeclaration(node) || !node.importClause) continue; // import { WolfState as State }, or its default by any name
