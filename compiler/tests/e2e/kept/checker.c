@@ -57,11 +57,12 @@
 // shards drawn beside the player's own.
 //
 //     purrc_kept_ticks_<game>_<mode> [--seeds n] [--from seed] [--seed seed] [--frames n] [--seconds n] [--strict]
-//                              [--strict-given] [--broken] [--broken-drawn guess|late|frame] [--tell n]
+//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--tell n]
 //
 // --seed plays one and tells every line. --seconds goes on with new seeds until then. --broken has every confirmed tick
 // keep the predicted ones, and --broken-drawn has `kept` draw all from the predicted worlds, all a tick late, or its frame
-// alone without the confirmed ones: each is then wrong if nothing is found.
+// alone without the confirmed ones: each is then wrong if nothing is found. --spread has `kept` run its predicted ticks
+// again for their age a few an update (session_anew.h), as a machine they're too much for in one: they may be twice as old.
 
 #include <math.h>
 #include <stdio.h>
@@ -95,10 +96,11 @@ extern const purr_layout purr_game_layout;
 
 #define PLAYERS 4u
 #define RING 64u
-#define STALE_SECONDS 0.25 // session.c's FAR_STALE_SECONDS
+#define STALE_SECONDS (spreads ? 0.5 : 0.25) // session.c's FAR_STALE_SECONDS, or twice that
 #define NAMES 256u
 
 static int frames_each = 480, tell_most = 6;
+static bool spreads; // --spread
 static bool strict, strict_given, broken;
 static enum { DRAWS_RIGHT, DRAWS_GUESS, DRAWS_LATE, DRAWS_FRAME } draws; // What --broken-drawn has `kept` draw wrong
 
@@ -1389,7 +1391,7 @@ static void play(const uint64_t seed)
                     s->logs[i].taken = true;
                     s->clients[i] = purr_client_create(&(purr_client_desc){.game = &s->game, .transport = purr_loopback_endpoint(s->net, 2u + i),
                         .server = purr_loopback_address(1), .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs,
-                        .cookie = cookies[n][i], .events = &s->logs[i]}, now);
+                        .cookie = cookies[n][i], .events = &s->logs[i], .resim_budget = spreads && !n ? -1.0 : 0.0}, now);
                     MUST(s->clients[i]);
                 }
                 if (s->clients[i]) {
@@ -1467,6 +1469,7 @@ int main(const int argc, char **argv)
         const char *a = argv[i], *value = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--strict")) strict = true;
         else if (!strcmp(a, "--strict-given")) strict_given = true;
+        else if (!strcmp(a, "--spread")) spreads = true;
         else if (!strcmp(a, "--broken")) broken = true;
         else if (!strcmp(a, "--broken-drawn")) {
             draws = !strcmp(value, "guess") ? DRAWS_GUESS : !strcmp(value, "late") ? DRAWS_LATE : !strcmp(value, "frame") ? DRAWS_FRAME : DRAWS_RIGHT;

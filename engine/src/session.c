@@ -8355,6 +8355,7 @@ struct purr_client {
     // confirmed tick runs over it.
     uint32_t far_since;
     void *near_kept;
+    struct anew *anew; // Those ticks run again a few an update, before they take the place of the ones here (session_anew.h)
     // ...and the players who own something those ticks run. Another's input is nothing to them: what comes of it, or of a
     // guess at it, runs none of them again (early_take, plays_near).
     purr_player_set near_players;
@@ -9098,6 +9099,13 @@ static bool plays_near(const purr_client *c, const uint32_t tick, const uint32_t
     return tick < c->far_from || slot >= c->players || purr_players_has(&c->near_players, slot);
 }
 
+// session_anew.h's, which is further on
+static bool anew_runs(const purr_client *c);
+static bool anew_turned(const purr_client *c);
+static void anew_turn(purr_client *c);
+static void anew_drop(purr_client *c);
+static purr_event_log *anew_hearing(purr_client *c, uint32_t tick);
+static purr_event_log *anew_own(purr_client *c, uint32_t tick);
 #include "session_early.h"
 
 static void predict_from(purr_client *c, uint32_t from);
@@ -10040,8 +10048,8 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
         // Another's: as it came early, or not at all
         const bool others = !purr_players_has(&mine, slot);
         const early_input *in = others ? early_of(c, early, slot) : NULL;
-        const bool used = in && in->used;
-        if (others && (purr_players_has(&mask, slot) ? !used : used && !in->same)) return false;
+        const bool used = in && in->used[c->early->run];
+        if (others && (purr_players_has(&mask, slot) ? !used : used && !in->same[c->early->run])) return false;
         if (!purr_players_has(&mask, slot)) {
             if (others || !own) continue;
             // None means the tick had what the world was left with, which our sample
@@ -10306,15 +10314,16 @@ static void run_tick(purr_client *c, void *world, const uint32_t tick)
     const purr_game *g = c->game;
     purr_engine_of(g)->ticks_settle(); // As in server_tick
     c->ran++;
-    purr_event_log *events = g->tick_events ? purr_hearing_begin(&c->hearing, tick) : NULL;
-    if (events) purr_event_log_take(events, &c->preparation_events);
+    const bool anew = anew_turned(c); // Not heard before it's in use
+    purr_event_log *events = !g->tick_events ? NULL : anew ? anew_hearing(c, tick) : purr_hearing_begin(&c->hearing, tick);
+    if (events && !anew) purr_event_log_take(events, &c->preparation_events);
     if (!events) {
         g->tick(world, c->desc.jobs);
         return;
     }
     if (g->client_state && g->tick_own_events) {
         // ...and what the server journals of it for this machine's player, as far as this world goes
-        purr_event_log *own = purr_hearing_own(&c->hearing, tick);
+        purr_event_log *own = anew ? anew_own(c, tick) : purr_hearing_own(&c->hearing, tick);
         g->tick_own_events(world, c->desc.jobs, purr_player_from_index(c->player), own, events);
         for (uint32_t at = 0; at < own->size;) {
             purr_heard *heard = (purr_heard *)(own->bytes + at);
@@ -10324,7 +10333,7 @@ static void run_tick(purr_client *c, void *world, const uint32_t tick)
     } else {
         g->tick_events(world, c->desc.jobs, events);
     }
-    purr_hearing_end(&c->hearing, tick);
+    if (!anew) purr_hearing_end(&c->hearing, tick);
 }
 
 // Whether this machine's handlers hear a tick the server confirmed as the server does: true once `f->events` is the
@@ -10891,12 +10900,9 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     c->ran_ahead++;
     run_tick(c, world, tick);
     if (tick >= c->far_from && g->predict_born) {
-        const void *const prev = rewrite && world == world_at(c, tick + 1u) && world_kept(c, tick)
-            ? world_at(c, tick) : NULL;
-        if (g->predict_born(world, prev, purr_player_from_index(c->player), &c->near_players)
-            && rewrite && world == world_at(c, tick + 1u)) {
-            c->far_carry = tick + 1u;
-        }
+        const bool placed = world == world_at(c, tick + 1u); // Not one that's yet to take that one's place
+        const void *const prev = placed && world_kept(c, tick) ? world_at(c, tick) : NULL;
+        if (g->predict_born(world, prev, purr_player_from_index(c->player), &c->near_players) && placed) c->far_carry = tick + 1u;
     }
     arrivals_take(c, world, tick + 1u, false);
     arrivals_note(c, world, tick + 1u);
@@ -10913,6 +10919,12 @@ static void run_predicted(purr_client *c, const uint32_t tick)
     run_predicted_in(c, world, tick, true);
 }
 
+// Seconds an update may spend running predicted ticks again
+static double resim_budget(const purr_client *c)
+{
+    return c->desc.resim_budget > 0.0 ? c->desc.resim_budget : RESIM_BUDGET;
+}
+
 // How many ticks apart rollbacks should be by what one costs alone (rollback_pace)
 static uint32_t rollback_afforded(const purr_client *c)
 {
@@ -10921,7 +10933,7 @@ static uint32_t rollback_afforded(const purr_client *c)
     const double span = c->lead_mean > lead ? c->lead_mean : lead;
     const double first = rerun_first_cost(c);
     const double one = (first > 0.0 ? first : c->tick_cost) + (span > 1.0 ? span - 1.0 : 0.0) * c->tick_cost;
-    const double budget = c->desc.resim_budget > 0.0 ? c->desc.resim_budget : RESIM_BUDGET;
+    const double budget = resim_budget(c);
     if (one >= budget) return 3u;
     if (one >= budget * 0.5) return 2u;
     return 1u;
@@ -10969,19 +10981,24 @@ static void profile_rollback(purr_client *c, purr_profile *profile, const uint64
     c->rolled_at = c->now;
 }
 
-// The predicted ticks from `from` on, again: the ones before it stand.
-static void predict_from(purr_client *c, uint32_t from)
+// The ticks from `from` on are about to run again: what's known of how they ran goes, and is found again as they do
+static void forget_from(purr_client *c, const uint32_t from)
+{
+    if (c->input_guessed < c->verified || c->input_guessed >= from) c->input_guessed = UINT32_MAX;
+    if (c->far_from < c->verified || c->far_from >= from) c->far_from = c->far_carry = UINT32_MAX;
+    // Where the others let go is found again, from the tick confirmed now
+    if (c->let_go < c->verified || c->let_go >= from) c->let_go = UINT32_MAX;
+    early_predicted(c, from);
+}
+
+static void predict_rest(purr_client *c, uint32_t from)
 {
     if (!world_kept(c, from)) from = c->verified;
     if (from <= c->verified) {
         c->stale_pending = false;
         c->stale_ticks = 0u;
     }
-    if (c->input_guessed < c->verified || c->input_guessed >= from) c->input_guessed = UINT32_MAX;
-    if (c->far_from < c->verified || c->far_from >= from) c->far_from = c->far_carry = UINT32_MAX;
-    // Where the others let go is found again, from the tick confirmed now
-    if (c->let_go < c->verified || c->let_go >= from) c->let_go = UINT32_MAX;
-    early_predicted(c, from);
+    forget_from(c, from);
     // What the rollback costs is measured tick by tick for the input delay to
     // go by (note_tick_cost): its first tick apart from the rest
     c->rerunning = c->desc.now_ns != NULL;
@@ -11051,6 +11068,14 @@ static void predict_from(purr_client *c, uint32_t from)
     c->again += c->ahead - from;
 }
 
+// The predicted ticks from `from` on, again: the ones before it stand. Those run beside them go: what these had wrong,
+// those may have too.
+static void predict_from(purr_client *c, const uint32_t from)
+{
+    anew_drop(c);
+    predict_rest(c, from);
+}
+
 // From the verified world, the predicted ticks again.
 static void predict_again(purr_client *c)
 {
@@ -11062,16 +11087,34 @@ static void predict_again(purr_client *c)
 // do the ticks after it, which started from its world. So while a player goes
 // on as they were, each tick confirmed moves where they let go a tick on, and
 // the ticks past that run again.
-static void keep_guessing(purr_client *c)
+//
+// Gives the first such tick, or `news` where the inputs that came have an earlier one run again: both are one run of them
+static uint32_t guessed_otherwise(purr_client *c, const uint32_t news)
 {
     if (c->input_guessed < c->verified || c->input_guessed >= c->ahead) c->input_guessed = UINT32_MAX;
     if (c->let_go >= c->ahead || c->let_go < c->verified) c->let_go = UINT32_MAX; // No tick it has was run that way
-    // What came of others' inputs has ticks run again too, and both are one run of them
-    const uint32_t let_go = c->let_go != UINT32_MAX && c->let_go - c->verified < c->guess ? c->let_go : UINT32_MAX;
-    uint32_t from = early_predict_from(c, let_go != UINT32_MAX);
-    if (let_go < from) from = let_go;
-    if (from != UINT32_MAX) predict_from(c, from);
+    return c->let_go < news && c->let_go - c->verified < c->guess ? c->let_go : news;
 }
+
+static void keep_guessing(purr_client *c)
+{
+    const bool let_go = guessed_otherwise(c, UINT32_MAX) != UINT32_MAX;
+    const uint32_t from = guessed_otherwise(c, early_predict_from(c, let_go));
+    if (from != UINT32_MAX) predict_rest(c, from);
+}
+
+// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed
+static bool keep_near(purr_client *c, const void *predicted, const void *confirmed, const uint32_t tick)
+{
+    const purr_game *g = c->game;
+    if (!g->near_same(predicted, confirmed, &c->near_players, purr_player_from_index(c->player))) return false;
+    for (uint32_t t = tick + 1u; g->near_carry && t <= c->ahead; t++) {
+        if (world_kept(c, t) && !g->near_carry(world_at(c, t), predicted, confirmed)) return false;
+    }
+    return true;
+}
+
+#include "session_anew.h"
 
 static int64_t input_clock(const purr_client *c)
 {
@@ -11152,6 +11195,7 @@ static void skip_old_inputs(purr_client *c)
 // count (keep_early).
 static void fall_behind(purr_client *c)
 {
+    anew_drop(c);
     if (c->ahead > c->verified) {
         reset_view_correction(c); // What views drew isn't there to correct from
         c->ahead = c->verified;
@@ -11392,23 +11436,13 @@ static void ask_again(purr_client *c)
 
 static void adopt_world(purr_client *c, void *world, uint32_t tick);
 
-// A confirmed endpoint can keep only complete, recent predictions after it.
+// A confirmed endpoint can keep only complete, recent predictions after it: as much again where others are run meanwhile
 static bool can_keep_near(const purr_client *c, uint32_t tick)
 {
+    const double age = (double)(tick - c->far_since), most = FAR_STALE_SECONDS * (double)c->tick_rate;
     return c->game->near_same && tick > c->far_from && tick < c->ahead && !c->stale_pending
         && world_kept(c, tick) && !arrivals_in(c, tick)
-        && (double)(tick - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
-}
-
-// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed
-static bool keep_near(purr_client *c, const void *predicted, const void *confirmed, const uint32_t tick)
-{
-    const purr_game *g = c->game;
-    if (!g->near_same(predicted, confirmed, &c->near_players, purr_player_from_index(c->player))) return false;
-    for (uint32_t t = tick + 1u; g->near_carry && t <= c->ahead; t++) {
-        if (world_kept(c, t) && !g->near_carry(world_at(c, t), predicted, confirmed)) return false;
-    }
-    return true;
+        && (age <= most || (age <= 2.0 * most && anew_pays(c)));
 }
 
 static void load_snapshot(purr_client *c)
@@ -11510,6 +11544,7 @@ static void load_snapshot(purr_client *c)
         const bool keep = !g->shards && !c->consensus && can_keep_near(c, tick)
             && (tick > from + 1u || (has_frame && (frame->data[8] & FRAME_REPAIR)))
             && keep_near(c, world_at(c, tick), world, tick);
+        anew_drop(c);
         capture_view_correction(c, from + 1u);
         if (c->correction_pending && tick != from + 1u) capture_view_correction(c, tick);
         for (uint32_t t = from; t < tick; t++) suppress_guessed_lifecycle(c, t);
@@ -11589,6 +11624,7 @@ static void load_snapshot(purr_client *c)
 static void adopt_world(purr_client *c, void *world, const uint32_t tick)
 {
     const purr_game *g = c->game;
+    anew_drop(c);
     void **slot = &c->worlds[tick % c->ring];
     free_world(g, *slot);
     free(*slot);
@@ -12069,6 +12105,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
         // A tick run leaving out what's far: it runs once here, whole, and if what's near comes out as predicted, whatever
         // else went another way, the predicted ticks after it stand, with far entities as of `far_since`, which is no more
         // than FAR_STALE_SECONDS old by then
+        bool kept = false;
         const bool near_kept = !predicted && !stale && !f->edits_size && !(f->data[8] & FRAME_SHARD)
             && can_keep_near(c, tick + 1u);
         if (!predicted && c->ran_now >= c->room.most) {
@@ -12121,6 +12158,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
                 c->far_from = tick + 1u; // The ticks after it stand, run as they were
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right
+                kept = true;
             } else if (tick + 1u < c->ahead) {
                 stale = true;
                 stale_count++;
@@ -12153,6 +12191,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
         drop_frame(f);
         purr_hearing_confirm(&c->hearing, tick); // What it sent is certain now
         c->verified++;
+        if (kept) anew_confirmed(c);
         if (parts & FRAME_SHARD) arrivals_came(c);
         // Catch-up consumes old backlog faster than real time. Present its newest
         // confirmed state so retaining a display interval cannot stall catch-up.
@@ -12247,12 +12286,13 @@ static void play_through(purr_client *c, const uint32_t minimum)
     if (c->catching_up) return;
     const uint32_t reached = (int64_t)c->sampled < due_in ? c->sampled : due_in > 0 ? (uint32_t)due_in : 0u;
     const uint32_t short_of = reached > c->delay ? reached - c->delay : 0u;
-    const uint32_t target = short_of > c->ahead ? short_of : c->ahead;
+    const uint32_t target = short_of > c->ahead ? short_of : c->ahead, before = c->ahead;
     for (uint32_t n = 0; c->predicts && c->ahead < target && n < 16u && room_ahead(c); n++) {
         if (c->game->prepare_pending && c->game->prepare_pending(world_at(c, c->ahead))) break;
         if (finished_at(c, c->ahead)) break;
         predict(c);
     }
+    anew_go_on(c, c->ahead - before);
 }
 
 static void play(purr_client *c)
@@ -12277,7 +12317,7 @@ static void play(purr_client *c)
 static void adjust_delay(purr_client *c)
 {
     if (!c->loaded || c->mirror) return; // The server's own machine runs nothing it could delay
-    const double budget = c->desc.resim_budget > 0.0 ? c->desc.resim_budget : RESIM_BUDGET;
+    const double budget = resim_budget(c);
     const double frame = (double)c->room.time * 2e-9 * ROLLBACK_FRAMES; // room.time is half the time between updates
     double most = frame > budget ? frame : budget;                      // What one rollback may take
     if (most < ROLLBACK_SECONDS) most = ROLLBACK_SECONDS;
@@ -12954,6 +12994,7 @@ void purr_client_destroy(purr_client *c)
         free(c->worlds[i]);
     }
     free(c->worlds);
+    anew_free(c);
     free_world(c->game, c->near_kept);
     free(c->near_kept);
     free_world(c->game, c->replay_work);
@@ -15525,6 +15566,7 @@ static void commit_client(purr_client *c, const purr_game *g, client_migration *
         free(c->worlds[i]);
     }
     free(c->worlds);
+    anew_free(c);
     c->worlds = m->worlds;
     free_world(c->game, c->replay_work);
     free(c->replay_work);
@@ -15590,6 +15632,7 @@ static void commit_client(purr_client *c, const purr_game *g, client_migration *
 // what it would come to.
 static void take_server_world(purr_client *c, const purr_server *s)
 {
+    anew_drop(c);
     c->early_count = c->early_number = 0;
     if (c->game->client_state && !c->mirror) {
         uint32_t size;

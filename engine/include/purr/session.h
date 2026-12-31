@@ -1074,7 +1074,9 @@ typedef struct purr_client_desc {
     // clock, so no delay but what the game's prediction setting asks, and a
     // run is the same however fast the machine (benchmarks and tests).
     uint64_t (*now_ns)(void);
-    double resim_budget; // Seconds a frame may spend running predicted ticks again; 0 for 0.004
+    // Seconds a frame may spend running predicted ticks again; 0 for 0.004. Below 0 it's that too, but those that run again
+    // for their age alone are always spread over several, clock or not
+    double resim_budget;
     // How long it guesses that another player's input stays as it was, past
     // the last tick the server confirmed: 0 for 0.15 seconds. Further ahead
     // than that, it predicts with the others having let go
