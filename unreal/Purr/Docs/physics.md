@@ -66,6 +66,7 @@ from the body after each step.
 | A Physical Material's **Combine Modes** | how its friction and restitution mix with the other's, as in Unreal: averaged unless it says otherwise |
 | A mesh set to **Use Complex Collision As Simple** | its triangles, on scenery and on a simulated Actor with no Purr Body |
 | A Landscape | the ground its collision has, its holes too |
+| **Kill Z** (World Settings), and **Enable World Bounds Checks** | what falls below it is [destroyed](spawning.md#removing-it-when-they-leave) |
 
 The build says what would be fallen through: a mesh that blocks and has no simple collision (Static Mesh Editor >
 Collision > Add Box Simplified Collision), and a Purr Body with no collision.

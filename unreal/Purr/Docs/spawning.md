@@ -87,6 +87,18 @@ read (a light's color, say) is the class's again.
 `Other->Destroy()` destroys another Actor. What's [attached](#changing-the-parent) to one that's destroyed stays where it
 is, as in Unreal. `SetLifeSpan(3)` and a class's **Initial Life Span** end an Actor in the match's time.
 
+An Actor that physics or its character movement takes below the level's **Kill Z** (World Settings) is destroyed too. What
+nothing moves stays. Override `FellOutOfWorld` for something else, like putting it back up:
+
+```cpp
+virtual void FellOutOfWorld(const UDamageType& Type) override
+{
+	SetActorLocation(Start);
+}
+```
+
+A player whose pawn fell is still in the match, with no pawn until your code spawns one.
+
 ## Owners
 
 Every simulated object can have an owner, one of the match's players. Input read in an object's tick is its owner's

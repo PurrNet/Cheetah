@@ -63,6 +63,10 @@ decided by what two players do in the same tick.
 it, so bodies slide a little differently, and a ball bounces less off a floor of the default material. Set the ball's
 Restitution Combine Mode to **Max** for the bounce it had. A match saved or recorded before the update goes on by the old rule.
 
+**Kill Z** (World Settings) now works: an Actor that physics or its character movement takes below it is destroyed, as in
+Unreal, where it fell on before. A level that doesn't set it has Unreal's own, 10 km down. Untick **Enable World Bounds
+Checks** to let things fall on.
+
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
 
