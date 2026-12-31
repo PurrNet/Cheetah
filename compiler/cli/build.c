@@ -4270,7 +4270,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
                                      // (With its code the plumbing's, a small game in one file compiled whole at every edit)
                                      .split_code = true, .split_code_min_bytes = purr_is_made(b->opts) && splits_plumbing(b) ? 0u : 4u * 1024u * 1024u,
                                      .split_code_parts = splits_plumbing(b) ? 32 : 16, // A debug build: plain objects, more of them
-                                     .split_code_part_bytes = splits_plumbing(b) ? 128u * 1024u : 512u * 1024u,
+                                     .split_code_part_bytes = 512u * 1024u,
                                      .build_cc = build_cc, .build_flags = native_flags, .build_libs = build_libs,
                                      .build_include = b->include, .build_engine = engine_src,
                                      .visualizers = b->views != NULL,

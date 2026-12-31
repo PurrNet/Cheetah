@@ -1086,10 +1086,11 @@ static void split_side(split_cut *cut, const codegen_options *opts, const bool p
     if (in_parts) {
         while ((2 << levels) <= most && (2 << levels) <= SPLIT_MOST_PARTS && code / (size_t)(2 << levels) >= opts->split_code_part_bytes)
             levels++;
-        // The source files' parts are the ones an edit compiles, so they're a fraction of the others' size
+        // The source files' parts are the ones an edit compiles, so they stay small for incremental rebuilds
+        const size_t source_bytes = opts->split_code_part_bytes > 128u * 1024u ? 32u * 1024u : opts->split_code_part_bytes / 4;
         if (sources) by_source = 1;
         while (by_source && by_source * 2 <= most && by_source * 2 <= SPLIT_MOST_SOURCES
-               && sources / (size_t)(by_source * 2) >= opts->split_code_part_bytes / 4)
+               && sources / (size_t)(by_source * 2) >= source_bytes)
             by_source *= 2;
     }
     const int first = cut->file_count, parts = 1 << levels;
