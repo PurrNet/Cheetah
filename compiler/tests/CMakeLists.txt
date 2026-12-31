@@ -3713,9 +3713,16 @@ foreach(mode IN ITEMS ALL RANGE OWNED)
 endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
-foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
+foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns)
     set(game "${kind}")
     set(defines)
+    if(kind MATCHES "^(looks|turns)$") # The crowd's again, with cameras that move in every input: the match reads none, or how one is turned
+        set(game crowd)
+        set(defines LOOKS)
+        if(kind STREQUAL "turns")
+            list(APPEND defines TURNS)
+        endif()
+    endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)
         set(defines SHARDS)
@@ -3743,7 +3750,8 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
             "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
-            $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
+            $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
+            $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1>)
         if(PURR_PLATFORM)
             target_link_libraries(${target} PRIVATE purr_platform)
             target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
@@ -3751,6 +3759,16 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         add_test(NAME ${target} COMMAND ${target})
         if(mode STREQUAL "ALL")
             target_compile_definitions(${target} PRIVATE KEPT_ALL=1)
+            continue()
+        endif()
+        if(kind MATCHES "^(looks|turns)$")
+            add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
+            if(mode STREQUAL "RANGE") # Kept ticks go on with an old camera. With Prediction.Owned nobody else has anything near here
+                add_test(NAME ${target}_finds_given COMMAND ${target} --broken-camera given)
+            endif()
+            if(kind STREQUAL "turns")
+                add_test(NAME ${target}_finds_read COMMAND ${target} --broken-camera read) # ...and with an old turn, which the match reads
+            endif()
             continue()
         endif()
         if(kind STREQUAL "shards")

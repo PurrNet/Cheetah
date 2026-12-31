@@ -41,6 +41,9 @@ component Hero
     int hits;
     int cooling;
     int number;
+#if TURNS
+    float yaw;
+#endif
     [Native] long tainted;
     [Native] long run; // Which run of predicted ticks a world is of, for the checker (a singleton's would go with the confirmed value)
 }
@@ -95,9 +98,26 @@ system Drive(Controls input, mut Hero hero, with Owner)
     hero.at += Math.Clamp(input.move, float2(-1, -1), float2(1, 1)) * 0.1 + hero.pushed;
     hero.pushed = float2(0, 0);
     hero.steps += 1;
+#if TURNS
+    if (input.fire) hero.yaw = PurrCameraDegrees(input.purrCamera).y; // All the match goes by of a camera, and not in each tick
+#endif
 }
 
 // What views see of where everything is, which has to be what a view packet of the same frame has (checker.c)
+#if LOOKS
+local singleton Looked { int rows; long sum; int camera0; int camera1; int camera2; int camera3; }
+
+// How many times each player's camera has moved (look in checker.c). Read in the view itself: a function that isn't
+// local counts as the match's code, and the match reads no camera here
+view LookCameras(mut Looked looked)
+{
+    looked.camera0 = int(PurrPlayerCamera.Of(PlayerID(0)).position.x);
+    looked.camera1 = int(PurrPlayerCamera.Of(PlayerID(1)).position.x);
+    looked.camera2 = int(PurrPlayerCamera.Of(PlayerID(2)).position.x);
+    looked.camera3 = int(PurrPlayerCamera.Of(PlayerID(3)).position.x);
+}
+#else
 local singleton Looked { int rows; long sum; }
+#endif
 long Told(float2 at) { return long(Math.Floor(at.x * 256)) * 4099 + long(Math.Floor(at.y * 256)); }
 view LookHeroes(Hero hero, mut Looked looked) { looked.rows += 1; looked.sum += Told(hero.at); }
