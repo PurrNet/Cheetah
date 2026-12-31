@@ -617,7 +617,7 @@ static void gen_far_reads(gen *g)
         sb_put(o, "    return true;\n"
                   "}\n"
                   "\n"
-                  "PURR_HELPER void purr_draw_members(purr_world *draw, const purr_world *q, purr_player_id player)\n"
+                  "PURR_HELPER void purr_draw_members(purr_world *draw, const purr_world *w, const purr_world *q, purr_player_id player)\n"
                   "{\n"
                   "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
                   "    const purr_far_bounds ahead = purr_far_bounds_of(draw, player);\n"
@@ -656,7 +656,9 @@ static void gen_far_reads(gen *g)
                   "        const uint32_t a = s->archetype;\n"
                   "        if (a >= PURR_ARCHETYPE_COUNT || purr_comp_col_purr_far[a] == UINT16_MAX) continue;\n"
                   "        const purr_entity e = s->entity;\n"
-                  "        if (purr_entity_slot_hinted(all, e, i) != UINT32_MAX || !purr_beyond(q, e, &box)) continue;\n"
+                  "        if (purr_entity_slot_hinted(all, e, i) != UINT32_MAX) continue;\n"
+                  "        // A far row can change archetype without changing which clock draws it.\n"
+                  "        if (!purr_beyond(q, e, &box) && !purr_has_purr_far(w, e)) continue;\n"
                   "        purr_entity_erase(all, e);\n"
                   "        if (!purr_entity_install(all, e)) continue;\n"
                   "        purr_table *to = purr_arch_table(draw, a);\n"
@@ -681,7 +683,7 @@ static void gen_far_reads(gen *g)
     }
     sb_put(o, "    purr_world *draw = purr_alloc_zeroed(1, sizeof *draw);\n    purr_world_copy(draw, w);\n");
     if (members) {
-        sb_printf(o, "    if (changed && local) purr_draw_members(draw, q, local->%s.%s);\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
+        sb_printf(o, "    if (changed && local) purr_draw_members(draw, w, q, local->%s.%s);\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
         sb_put(o, "    if (packet) return draw;\n    w = draw;\n");
     }
     if (kept_heap) sb_put(o, "    purr_heaps *heap = purr_world_heaps[PURR_IN_MATCH];\n    purr_world_heaps[PURR_IN_MATCH] = &draw->heap;\n");
