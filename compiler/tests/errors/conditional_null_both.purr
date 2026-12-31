@@ -1,0 +1,7 @@
+// expect: the type of 'null' isn't known here
+scene Main { }
+int Next(bool ready)
+{
+    var best = ready ? null : null;
+    return 1;
+}

@@ -512,6 +512,10 @@ Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects typ
 item and you need to distinguish an empty list, check `todo.length` before popping. In ordinary JavaScript an
 empty array's `pop()` returns `undefined`.
 
+An item that isn't there is `undefined` where you ask for it, compare it or show it, as in JavaScript:
+`this.items[i] === undefined`, `this.items[i] ?? 0`, `` `${this.items[i]}` ``. Kept in a field or worked with, it is the
+type's zero.
+
 `charAt` past the end of a text gives `""`.
 
 `items[items.length] = x` adds `x`, as `items.push(x)` does. A write further on does nothing, where JavaScript makes the

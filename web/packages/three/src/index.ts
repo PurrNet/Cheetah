@@ -109,7 +109,7 @@ export class Simulation extends ModelSimulation<Object3D> {
      * calls of this or of `models`, the first one shows it.
      */
     instances<D extends EntityDefinition>(def: DefinedEntity<D>, geometry: BufferGeometry, material: Material | Material[]): InstancedMesh;
-    instances<T extends Simulated>(type: abstract new () => T, geometry: BufferGeometry, material: Material | Material[]): InstancedMesh;
+    instances<T extends Simulated>(type: abstract new (...args: never[]) => T, geometry: BufferGeometry, material: Material | Material[]): InstancedMesh;
     instances<V>(component: Component<V>, geometry: BufferGeometry, material: Material | Material[]): InstancedMesh;
     instances(given: Shows, geometry: BufferGeometry, material: Material | Material[]): InstancedMesh {
         let made: InstancedModels | undefined;

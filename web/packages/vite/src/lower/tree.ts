@@ -4,6 +4,7 @@
 // method is compiled once for each such set, and a call through a reference tests the entity's class deepest first.
 
 import ts from "@typescript/typescript6";
+import { makerOf, partsOf } from "./making.js";
 import type { FunctionNames, SimBehaviorTree, SimClass, SimField, SimMethod, SimStruct } from "./model.js";
 
 /**
@@ -124,7 +125,7 @@ export class Tree {
         return false;
     }
 
-    /** The methods a body calls on `this` (by name: which body runs is the class's) and through `super`. */
+    /** The methods a body calls on `this` (by name: which body runs is the class's) and through `super`, a constructor's `super(...)` too. */
     calls(m: SimMethod): { readonly names: readonly string[]; readonly supers: readonly SimMethod[] } {
         let found = this.callsOf.get(m);
         if (found) return found;
@@ -148,7 +149,13 @@ export class Tree {
             }
             n.forEachChild(visit);
         };
-        if (!m.isStatic && m.node.body) visit(m.node.body);
+        if (m.isStatic) return found;
+        for (const p of m.params) if (p.start) visit(p.start); // hit(by: i32 = this.base())
+        if (m.begins) {
+            const above = makerOf(m.owner.base);
+            if (above) supers.push(above);
+            partsOf(m).forEach(visit);
+        } else if (m.node.body) visit(m.node.body);
         return found;
     }
 

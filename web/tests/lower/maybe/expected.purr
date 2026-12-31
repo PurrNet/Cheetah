@@ -1,0 +1,174 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "maybe";
+    rightHanded = true;
+}
+
+scene Main { }
+
+event Dropped
+{
+    Slot? slot;
+    float3? at;
+}
+
+input Aim
+{
+    float3? at;
+    int? pick;
+
+    Sample(Devices devices)
+    {
+        at = devices.keyboard.space.down ? float3(1.0, 0.0, 0.0) : null;
+        pick = devices.keyboard.digit1.down ? 1 : null;
+    }
+}
+
+component Chest
+{
+    float? best;
+    List<Slot> slots = [Slot { item = "key" }, Slot { item = "coin", count = 5, from = float3(0, 1, 0) }];
+    Slot? held;
+    List<float3>? path;
+    Map<int, string>? names;
+    Entity<Chest> other;
+    int later;
+    float speed;
+}
+
+/// Chest's statics: one value of each for the match
+singleton ChestStatics
+{
+    int? opened;
+    string? last;
+}
+
+event(EarlySpawned) Chest_start(with Main)
+{
+    Entity<Chest> first = Spawn(Chest { held = Slot { item = "map", from = null }, best = 2.0 }, Transform);
+    Spawn(Chest { other = first, names = [], path = null }, Transform);
+}
+
+event(EarlySpawned) Chest_early(mut Chest purrSelf)
+{
+    purrSelf.later = 3;
+}
+
+/// One a call may leave out, one with a default, and one that may be null.
+int? Chest_open(Entity<Chest> by, int? count, string? note) given (mut Chest purrSelf, World purrWorld)
+{
+    int purrOwn_count = count ?? purrSelf.later;
+    if (!purrWorld.Exists(by))
+    {
+        return null;
+    }
+    purrSelf.held = Slot { item = (note ?? "nothing"), count = purrOwn_count, from = (purrWorld.Get<Chest>(by).held != null ? purrWorld.Get<Chest>(by).held!.from : null) };
+    return purrOwn_count > 0 ? purrOwn_count : null;
+}
+
+[Tick]
+system Chest_tick(Aim aim, mut Chest purrSelf)
+{
+    float3 at = (aim.at ?? float3(0, 0, 0));
+    if (purrSelf.best == null || at.x > purrSelf.best!)
+    {
+        purrSelf.best = at.x;
+    }
+    int purrAt1 = (aim.pick ?? 0);
+    if ((((purrAt1 >= 0 && purrAt1 < purrSelf.slots.count) ? purrSelf.slots[purrAt1].count : null) ?? 0) != 0)
+    {
+        if (purrSelf.slots[purrAt1].count != null)
+        {
+            purrSelf.slots[purrAt1].count = purrSelf.slots[purrAt1].count! - (1);
+        }
+    }
+    purrSelf.speed = (Chest_open(purrSelf.other, null, "it") ?? 0);
+    if (purrSelf.path == null)
+    {
+        purrSelf.path = [];
+    }
+    if (purrSelf.path != null)
+    {
+        purrSelf.path!.Add(at);
+    }
+    if (purrTrue(purrSelf.speed))
+    {
+        this.Send(Dropped { slot = Slot { item = "rope", from = at } });
+    }
+    this.Send(Dropped { });
+    Send(PurrShown_Chest_c0 { self = this, line = 0, a0 = null, a1 = 2, a2 = null, a3 = float3(0.0, 1.0, 0.0) });
+    Send(PurrShown_Chest_c0 { self = this, line = 0, a0 = 0.5, a1 = 2, a2 = null, a3 = float3(0.0, 1.0, 0.0) });
+    Send(PurrShown_Chest_c0 { self = this, line = 0, a0 = purrSelf.best, a1 = purrSelf.slots[0].count ?? (2), a2 = null, a3 = float3(0.0, 1.0, 0.0) });
+}
+
+event(Dropped e) Chest_dropped(mut Chest purrSelf, mut ChestStatics purrChestStatics)
+{
+    purrChestStatics.last = (e.slot != null ? e.slot!.item : null);
+    purrChestStatics.opened = ((purrChestStatics.opened ?? 0)) + 1;
+    if (e.at != null)
+    {
+        purrSelf.best = e.at!.y;
+    }
+}
+
+command(int? count, string? note, float3? from) Chest_take(mut Chest purrSelf, PlayerID sender)
+{
+    string purrOwn_note = note ?? "none";
+    purrSelf.slots.Add(Slot { item = purrOwn_note, count = count, from = from, owner = sender });
+}
+
+[Embed]
+local worker float? Chest_scored(int seed, int? bonus, float? scale)
+{
+    float purrOwn_scale = scale ?? 2.0;
+    return seed > 3 ? seed * purrOwn_scale + ((bonus ?? 0)) : null;
+}
+
+/// What the page hears for Chest.shown
+[Embed]
+local event(Shown heard) PurrHeard_Chest_shown(with Chest) { }
+
+[Tick]
+system Chest_shows(Chest purrSelf, World purrWorld)
+{
+    var best = purrSelf.best;
+    var from = (purrSelf.held != null ? purrSelf.held!.from : null);
+    var name = (purrWorld.Has<Chest>(purrSelf.other) && purrWorld.Get<Chest>(purrSelf.other).held != null ? purrWorld.Get<Chest>(purrSelf.other).held!.item : null);
+    Send(PurrShown_Chest_0 { self = this, line = 0, a0 = best, a1 = from, a2 = name });
+}
+
+/// Chest's View(() => ...) in shows: sent at its line, heard by the page
+[Shown]
+event PurrShown_Chest_0
+{
+    Entity self;
+    int line;
+    float? a0;
+    float3? a1;
+    string? a2;
+}
+
+/// Chest's @viewCall shake: sent where simulated code calls it, played by the page
+[Shown]
+event PurrShown_Chest_c0
+{
+    Entity self;
+    int line;
+    float? a0;
+    int a1;
+    float3? a2;
+    float3 a3;
+}
+
+bool purrTrue(float x) { return x != 0.0 && x == x; }
+
+/// A struct with values that may be missing: `{ item: "sword" }` leaves out the others.
+struct Slot
+{
+    string item;
+    int? count;
+    float3? from;
+    PlayerID? owner;
+}
