@@ -158,6 +158,39 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	return d
 
 
+## What `describe` said, by a name of its own among `baked` ({name: what it said}), where it's put: nodes of one name can share
+## an AnimationTree and have clips or parameters of their own. Those that are alike all through share one controller
+static func apart(desc: Dictionary, baked: Dictionary) -> Dictionary:
+	var id: String = desc.get("id", "")
+	var at := 1
+	while id != "" and baked.has(desc.purr_name) and not _alike(desc, baked[desc.purr_name]):
+		at += 1
+		desc = _with_id(desc, "%s_%d" % [id, at])
+	if id != "":
+		baked[desc.purr_name] = desc
+	return desc
+
+
+static func _alike(a: Dictionary, b: Dictionary) -> bool:
+	return a.clips == b.clips and _of_where(a.controller) == _of_where(b.controller)
+
+
+# (what's said of a controller is of the first node that has it)
+static func _of_where(controller: Dictionary) -> Dictionary:
+	return controller.merged({"called": "", "at": ""}, true)
+
+
+static func _with_id(desc: Dictionary, id: String) -> Dictionary:
+	var out := desc.duplicate()
+	var renamed := func(clip: String) -> String: return "C_" + id + clip.trim_prefix("C_" + desc.id)
+	out.merge({"id": id, "purr_name": "K_" + id}, true)
+	out["clips"] = desc.clips.map(func(clip: Dictionary) -> Dictionary:
+		return clip.merged({"name": renamed.call(clip.name)}, true).merged({"file": "clips/%s.clip" % renamed.call(clip.name)} if clip.has("file") else {}, true))
+	out["controller"] = {} if desc.controller.is_empty() else desc.controller.merged({"name": out.purr_name,
+		"motions": desc.controller.motions.map(func(m: Dictionary) -> Dictionary: return m.merged({"clip": renamed.call(m.clip)}, true) if m.has("clip") else m)}, true)
+	return out
+
+
 ## The `Animator.Animated { ... }` component of a node with what `describe` said of it, or of none
 static func component_expr(desc: Dictionary) -> String:
 	return ", ".join(components(desc))

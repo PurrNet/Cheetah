@@ -80,9 +80,9 @@ func walker(feet: Vector2, values := {}, name := "Hero", file := "walker") -> Ch
 
 
 ## A node with a cutout rig, Root at its middle and Tip 100 px over it, that plays `clips` by `tree_root` and has
-## the script `file`
-func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", values := {}, settings := {}) -> Node2D:
-	var node := add(Node2D.new(), "Dancer") as Node2D
+## the script `file`, `under` a node
+func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", values := {}, settings := {}, under: Node = null) -> Node2D:
+	var node := add(Node2D.new(), "Dancer", under) as Node2D
 	var bone := add(Node2D.new(), "Root", node) as Node2D
 	var tip := add(Node2D.new(), "Tip", bone) as Node2D
 	tip.position = Vector2(0, -100)
@@ -92,8 +92,8 @@ func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", v
 
 
 ## The Tip's own values too
-func watch_tip(what: String) -> void:
-	watch(root.get_node("Dancer/Root/Tip"), what)
+func watch_tip(what: String, dancer_ := "Dancer") -> void:
+	watch(root.get_node(dancer_ + "/Root/Tip"), what)
 
 
 ## A clip in which a node goes along x from `from` to `to` over all of it, in hundreds of pixels. `tip`: the Tip

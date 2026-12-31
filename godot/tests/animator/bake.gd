@@ -71,10 +71,10 @@ func connect_(node: Node3D, from: String, to: String, settings := {}) -> void:
 
 
 # [purr's exit code, what it said] of the object's animator baked
-func baked(d: Dictionary, uses := [], events := [], host := "godot") -> Array:
+func baked(d: Dictionary, uses := [], events := [], host := "godot", all := [d]) -> Array:
 	var folder := "user://animator_bake"
 	DirAccess.make_dir_recursive_absolute(folder)
-	check(PurrBuildAnimator.write([d], folder, host, [{"controller": d.purr_name, "classes": ["Guard"]}], uses, events) == "", "the bake's files are written")
+	check(PurrBuildAnimator.write(all, folder, host, [{"controller": d.purr_name, "classes": ["Guard"]}], uses, events) == "", "the bake's files are written")
 	var out := []
 	var code := OS.execute(OS.get_environment("PURR"), ["bake", ProjectSettings.globalize_path(folder.path_join(PurrBuildAnimator.FILE))], out, true)
 	return [code, "".join(out)]
@@ -87,6 +87,26 @@ func faults(node: Node3D, code: String, words: Array) -> void:
 	for w: String in [code] + words:
 		check(w in said, "a fault that says `%s`, and it said: %s" % [w, said])
 	node.free()
+
+
+# Those of one name that share an AnimationTree have a controller each where they differ, and one where they don't
+func one_tree_of_many() -> void:
+	var space := AnimationNodeBlendSpace1D.new()
+	space.callv("add_blend_point", [plays("walk"), 0.0, -1] + (["walk"] if Engine.get_version_info().hex >= 0x040700 else []))   # A name, from 4.7 on
+	var first := object({"Move": space}, {"walk": animation(1.0)})
+	var others := [object({}, {"walk": animation(1.0)}), object({}, {"walk": animation(2.0)}), object({}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "speed"}}), object({}, {"walk": animation(2.0)})]
+	for it: Node3D in others:
+		(it.get_child(2) as AnimationTree).tree_root = (first.get_child(2) as AnimationTree).tree_root
+	var taken := {}
+	var made := ([first] + others).map(func(it: Node3D) -> Dictionary: return PurrBuildAnimator.apart(PurrBuildAnimator.describe(it), taken))
+	var names := made.map(func(d: Dictionary) -> String: return d.purr_name)
+	var one: String = names[0]
+	check(names == [one, one, one + "_2", one + "_3", one + "_2"], "a controller for each kind of them: %s" % [names])
+	check(PurrBuildAnimator.component_expr(made[2]) == "Animator.Animated { controller = Animator.Controller.%s_2 }" % one, "each plays its own: " + PurrBuildAnimator.component_expr(made[2]))
+	var got := baked(made[2], [], [], "godot", taken.values())
+	check(got[0] == 0 and got[1].count("length = 2") == 1 and got[1].count("length = 1") == 2, "purr takes all three: " + got[1])
+	for it: Node3D in [first] + others:
+		it.free()
 
 
 # Called by a clip's method keys, as Godot plays them
@@ -374,6 +394,7 @@ func _initialize() -> void:
 	check(PurrBuildAnimator.describe(guard).is_empty(), "a tree with no PurrAnimator isn't the match's")
 	guard.free()
 	bones_bind()
+	one_tree_of_many()
 	await process_frame   # (a tree plays from the first frame on)
 	played()
 	if not failed:

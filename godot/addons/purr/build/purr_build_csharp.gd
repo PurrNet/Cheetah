@@ -12,6 +12,7 @@ var output := ""
 var _compiled := []   # what compile_scripts was called with
 var _kept: Variant = null   # whose angles the bake found the match keeps, null before it has
 var _lower_again := false   # ...which isn't what the C# was lowered with
+var _animators := {}   # The animators of the match by their controllers' names (PurrBuildAnimator.apart)
 var _unmet := {}   # [class, field]: what's said of a `GetNodeOrNull` that finds none in the scenes so far; {} once one has
 
 
@@ -125,6 +126,7 @@ static func _find_godot_api(root: String) -> String:
 ## PurrBuild, which names it, so neither is kept alive by the other at exit)
 func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_dir: String) -> bool:
 	diagnostics.clear()
+	_animators.clear()
 	output = ""
 	_plain = _plain_before(out_dir)
 	if purr_cs == "":
@@ -1013,7 +1015,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 				"position": sroot.position, "angle": sroot.rotation}, true)
 		elif sroot is Node3D:
 			sdesc.merge({"body": _build()._body(sroot), "scale": sroot.scale, "position": sroot.position, "rotation": sroot.quaternion}, true)
-		sdesc["animator_desc"] = PurrBuildAnimator.describe(sroot, path)
+		sdesc["animator_desc"] = PurrBuildAnimator.apart(PurrBuildAnimator.describe(sroot, path), _animators)
 		_read_scene(sroot, by_path, by_name, shapes, sdesc.nodes, sdesc.fixed, sdesc.joints)
 		_scenes_held(sroot, sdesc.nodes, levels, made, holds)
 		_check_unresolved_links(sp, sdesc.nodes)
@@ -1567,7 +1569,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 		if not n.has("position"):   # Godot's own: a wheel under no car
 			continue
 		var reqs := {}
-		n.merge({"id": _node_id(n.path), "name": n.path.get_file(), "class": str(ident.get("name", "")), "animator_desc": n.get("animator", {}),
+		n.merge({"id": _node_id(n.path), "name": n.path.get_file(), "class": str(ident.get("name", "")), "animator_desc": PurrBuildAnimator.apart(n.get("animator", {}), _animators),
 			"flat": n.get("flat", false),
 			"chain_comps": _read_chain(root, node, ident, by_path, by_name, shapes, reqs) if not ident.is_empty() else []}, true)
 		n["components"] = n.get("components", []).map(func(c: Dictionary) -> Dictionary:

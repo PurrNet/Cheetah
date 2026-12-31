@@ -5996,8 +5996,8 @@ func _animated(cls: String, desc: Dictionary) -> String:
 		var e := {"file": "res://" + str(desc.at) if desc.at != "" else "", "line": 0, "col": 0, "code": fault[0][0], "message": fault[1]}
 		if not errors.has(e):
 			errors.append(e)
+	desc = PurrBuildAnimator.apart(desc, baked_animators)
 	if desc.get("purr_name", "") != "":
-		baked_animators[desc.purr_name] = desc
 		var player := {"controller": desc.purr_name, "classes": Array(_classes[cls].chain)}
 		if not animator_players.has(player):
 			animator_players.append(player)

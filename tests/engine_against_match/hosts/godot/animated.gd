@@ -142,6 +142,11 @@ func _blends() -> void:
 		plane.add_blend_point(on.plays(point[0]), point[1])
 	on.dancer({"A": on.slide(1.0, ROUND, 0, 0), "B": on.slide(1.0, ROUND, 1, 2), "C": on.slide(1.0, ROUND, 4, 5), "D": on.slide(1.0, ROUND, 8, 8)}, on.machine({"Move": plane}, [["Start", "Move"]]),
 		"dancer_strafes", {"rate": 0.5}, {"blend_parameters": {"Move": "speed,side"}})
+	_scenario("one_tree_of_two", 1.5, "Two of one name whose AnimationTrees share a state machine, each with a clip of its own by the name it plays.")
+	var shared: AnimationNodeStateMachine = on.machine({"Move": "Move"}, [["Start", "Move"]])
+	on.dancer({"Move": on.slide(1.0, ROUND, 0, 1, true)}, shared, "dancer", {}, {}, on.add(ClassDB.instantiate(on.root.get_class()), "Left"))
+	on.watch_tip("place", "Left/Dancer")
+	on.dancer({"Move": on.slide(1.0, ROUND, 2, 4)}, shared)
 	_scenario("no_state_machine", 1.0, "An AnimationTree whose root is a blend tree.")
 	var tree := AnimationNodeBlendTree.new()
 	tree.add_node("Move", on.plays("Move"))
