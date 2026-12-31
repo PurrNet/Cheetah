@@ -526,6 +526,14 @@ target_link_libraries(purr_box2d_one_way_rollback PRIVATE purr_box2d)
 add_test(NAME purr_box2d_one_way_rollback COMMAND purr_box2d_one_way_rollback)
 set_tests_properties(purr_box2d_one_way_rollback PROPERTIES TIMEOUT 120)
 
+# Characters that code runs along the ground: slopes, walls, loops, jumps (CharacterController; box2d/test/characters2d.purr)
+purr_add_game(purr_box2d_characters SOURCES box2d/bridge.c box2d/test/characters2d.purr NAME characters2d PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/characters2d_test.c)
+target_include_directories(purr_box2d_characters PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_characters PRIVATE purr_box2d)
+add_test(NAME purr_box2d_characters COMMAND purr_box2d_characters)
+set_tests_properties(purr_box2d_characters PROPERTIES TIMEOUT 120)
+
 # Bodies out of the world while their entity has Off (Unity's object turned off): out and moved by nothing, found by
 # no query, parted, saying no speed, a Target sent them spent where they are; back where their component says, awake
 # and still, touching again; and a match set back to a snapshot with a body out the same tick by tick

@@ -8,7 +8,7 @@ public partial class BadScenes : SimulatedIdentity
     [Export] public PackedScene A;
     [Export] public PackedScene B;
     [Export] public Godot.Collections.Array<PackedScene> Several;
-    [Export] public Loot Table; // expect: PCS0910
+    public Loot Table; // expect: PCS0910
     public List<List<PackedScene>> Nested = new();
     public HashSet<PackedScene> Set = new();
     static PackedScene Shared;
@@ -70,7 +70,7 @@ public partial class BadScenes : SimulatedIdentity
     }
 }
 
-public partial class Loot : Resource
+public partial class Loot : RefCounted
 {
-    [Export] public PackedScene Scene;
+    public PackedScene Scene;
 }

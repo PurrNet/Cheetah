@@ -197,6 +197,11 @@ interface Parsed {
     readonly settled: boolean;
 }
 
+/** `file` as it was parsed: a program that has two copies of a package keeps the second as a stand-in for the first. */
+function parsed(file: (ts.SourceFile & { readonly redirectInfo?: { readonly unredirected: ts.SourceFile } }) | undefined): ts.SourceFile | undefined {
+    return file?.redirectInfo?.unredirected ?? file;
+}
+
 /** Has `host` keep what each import is in `cache`, where another program finds it with no look at the disk. */
 function foundBy(host: ts.CompilerHost, options: ts.CompilerOptions,
                  cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName, options)): ts.ModuleResolutionCache {
@@ -269,7 +274,7 @@ export class Frontend {
         foundBy(host, options, this.finds);
         host.getSourceFile = (name, how, onError, again) => {
             const as = written.get(name), last = this.others.get(name);
-            if (!as) return program.getSourceFile(name) ?? parse(name, how, onError, again);
+            if (!as) return parsed(program.getSourceFile(name)) ?? parse(name, how, onError, again);
             const file = last?.text === as.text && last.impliedNodeFormat === (typeof how === "object" ? how.impliedNodeFormat : undefined) ? last : ts.createSourceFile(name, as.text, how);
             this.others.set(name, file);
             isReadAs(file, as);

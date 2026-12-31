@@ -52,4 +52,14 @@ public:
 		case Count: break;
 		}
 	}
+
+	UPROPERTY() TOptional<int32> Goal;
+	UPROPERTY() TArray<int32> Pool;
+
+	SIMULATE() void Parts()
+	{
+		for (; Pool[0] > 0; Pool[0]--) Count++;
+		for (int32 I = 0; I < 3; Next()) Count++;
+		if (Goal.IsSet()) Count = Goal.GetValue();
+	}
 };

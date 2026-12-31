@@ -1,0 +1,17 @@
+using Godot;
+
+// blade.gd in C#
+[GlobalClass]
+public partial class RigBlade : Resource
+{
+    [Export] public int Damage = 1;
+    [Export] public float Reach { get; set; } = 1.5f;
+    [Export] public string Title { get; set; } = "";
+    [Export] public int[] Upgrades = System.Array.Empty<int>();
+    [Export] public RigBlade Next { get; set; }
+    [Export] public PackedScene Shot;
+    [Export] public Texture2D Icon; // Godot's own, which this machine's code alone reads
+
+    public int DamageAt(int level) => level < Upgrades.Length ? Damage + Upgrades[level] : Damage;
+    public virtual int Strength() => Damage;
+}

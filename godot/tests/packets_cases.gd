@@ -64,6 +64,9 @@ class Machine extends Node:
 		if what == NOTIFICATION_PREDELETE:
 			_packets.free()
 
+	func _flush_soon() -> void:
+		pass
+
 	func _node_of_ids(birth: int, lineage: int) -> Node:
 		return nodes.get([birth, lineage])
 
