@@ -40080,6 +40080,10 @@ static void write_cut_file(void *context, const uint32_t i)
         w->ok[i] = write_debug_views(w->views);
         return;
     }
+    if (!w->paths[i]) {
+        w->ok[i] = true;
+        return;
+    }
     split_out o = {0};
     split_emit(w->cut, (int)i, w->original, &o);
     const sb text = {.data = o.data, .len = o.len, .cap = o.cap};
@@ -40097,6 +40101,10 @@ static bool write_cut(const split_cut *cut, const codegen_options *opts, const c
     char *paths[SPLIT_MOST_FILES];
     for (int i = 0; i < cut->file_count; i++) {
         const split_file *f = &cut->files[i];
+        if (!f->used && opts->split_code_parts > 0) {
+            paths[i] = NULL;
+            continue;
+        }
         sb path = {0};
         sb_printf(&path, "%s/", opts->out_dir);
         const size_t name = path.len;
@@ -40115,7 +40123,7 @@ static bool write_cut(const split_cut *cut, const codegen_options *opts, const c
         if (!w.ok[i]) return false; // The write said which
     }
     for (int i = 0; i < cut->file_count; i++) {
-        if (!cut->files[i].plumbing) compile_written(paths[i]);
+        if (paths[i] && !cut->files[i].plumbing) compile_written(paths[i]);
     }
     return true;
 }
