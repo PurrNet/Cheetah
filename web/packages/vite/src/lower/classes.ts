@@ -3126,8 +3126,9 @@ export class Classes {
                 return;
             }
             if (type.k === "input") {
-                if (kind !== "simulate") {
-                    this.problems.push(problemAt("PTS0004", p, `Only @simulate can read owner input (${spoken(type)}).`));
+                if (kind !== "simulate" && (kind !== "helper" || isAsync)) {
+                    this.problems.push(problemAt("PTS0004", p, kind === "helper" ? `${name} can't take ${spoken(type)}. Pass the values it needs.`
+                        : `Only @simulate can read owner input (${spoken(type)}).`));
                     return;
                 }
                 params.push({ name: p.name.text, node: p, type });
