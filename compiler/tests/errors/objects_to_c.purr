@@ -1,5 +1,5 @@
-// expect: 'c_add' is C, which changes its 'total', and this Total is an object the match has in another place too: C can't change one of those yet
-// expect: hand it a local with what C needs, and set the object's fields from that after
+// expect: 'c_add' is C and can't change an object of the match's
+// expect: hand it a local, then set the fields from that
 struct Total { int count; }
 singleton Bag { Total one; Total two; int n; }
 extern void c_add(mut Total total, int by);

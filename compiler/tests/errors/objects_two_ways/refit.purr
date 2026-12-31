@@ -1,5 +1,5 @@
-// expect: 'Refit' is handed this Hull two ways, and puts another in its place by one: the other would still be the old one
-// expect: hand over only what holds it, and change it by that in 'Refit'
+// expect: 'Refit' gets this Hull twice and replaces one
+// expect: hand it only the Ship that holds it
 // Purr's own code, where a `mut` parameter is the place it's given
 void Refit(mut Ship ship, mut Hull hull)
 {

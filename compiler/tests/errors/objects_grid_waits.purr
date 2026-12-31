@@ -1,4 +1,4 @@
-// expect: this Grid2<int> is one another place has too, and a grid can't be in two places yet
+// expect: two places can't have one grid
 component Board { Grid2<int> cells; int seen; }
 
 async void Later(Grid2<int> cells)

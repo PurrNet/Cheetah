@@ -1,4 +1,4 @@
-// expect: the match would have this List<byte> in more than one place, as an object, and an asset can't hold one of those yet
+// expect: 'of' is an asset, so nothing else can hold it
 // expect: 'of' is an asset, handed over on line 21. Hand it a copy there, with '.Copy()'
 // expect: 'of' is an asset, handed over on line 22. Hand it a copy there, with '.Copy()'
 

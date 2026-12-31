@@ -24,17 +24,16 @@ static int client_codec_type(client_codec *codec, const type t)
 // place too, and a copy can't have one yet: `what` is it, and `who` it can't be given to
 static void refuse_kept(const loc at, const char *what, const char *who)
 {
-    diag_error(at, "'%s' is an object the match has in another place too, and %s can't be given one of those yet", what, who);
-    diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
+    diag_error(at, "%s can't hold '%s', because another place has it too", who, what);
+    diag_note("copy it with '.Copy()'");
 }
 
-// ...as is one `fn` has as it waits, in a `t`, for `who`, who is sent its tasks. Whether there is one
-static bool refuse_waiting(const decl *fn, const type t, const char *who)
+// ...as is one `fn` has as it waits, in a `t`, for whom is sent its tasks. Whether there is one
+static bool refuse_waiting(const decl *fn, const type t)
 {
     if (!type_has_shared(t)) return false;
-    diag_error(fn->at, "'" STR_FMT "' has %s as it waits, an object the match has in another place too, and %s can't be given one of those yet",
-               STR_ARG(fn->name), type_name(t), who);
-    diag_note("read what it needs of it before the wait, or give the task one of its own with '.Copy()'");
+    diag_error(fn->at, "'" STR_FMT "' can't keep the %s while it waits", STR_ARG(fn->name), type_name(t));
+    diag_note("read what you need before the wait");
     return true;
 }
 

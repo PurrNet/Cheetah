@@ -367,8 +367,7 @@ static bool is_scalar_number(const type t)
 static void note_conversion(const type want, const type have)
 {
     if (want.decl && have.decl && want.decl != have.decl && strcmp(type_name(want), type_name(have)) == 0) {
-        diag_note("one of the two has objects in it that the match has in other places too, and the other can't yet: "
-                  "give it copies of its own, with '.Copy()'");
+        diag_note("one of the two has objects in it, and the other can't: copy it with '.Copy()'");
         return;
     }
     // Where an Entity went that an Entity<T> was wanted: how to say it is one
@@ -8316,8 +8315,8 @@ static decl *check_start_scene(checker *c, expr *arg, const char *call)
     for (int i = 0; i < scene->fields.count; i++) {
         const field *f = &scene->fields.items[i];
         if (!holds_objects(f->type)) continue;
-        diag_error(arg->at, "a match can't start in '" STR_FMT "' yet: its '" STR_FMT "' is an object of the match's, or has one", STR_ARG(scene->name), STR_ARG(f->name));
-        diag_note("make it in the scene's EarlySpawned handler instead");
+        diag_error(arg->at, "a match can't start in '" STR_FMT "' with an object in its '" STR_FMT "'", STR_ARG(scene->name), STR_ARG(f->name));
+        diag_note("make it in the scene's EarlySpawned handler");
         return NULL;
     }
     return scene;
@@ -18501,8 +18500,8 @@ static void check_stmt(checker *c, stmt *s)
             const bool copies = (is_kept(declared) && same_value(unkept(declared), element)) // Of plain values, as a data row's are
                 || (copies_objects(c) && same_but_kept(declared, element));                  // ...or Purr's own code's, which copies
             if (copies && !copies_objects(c) && must_store(c, element) && !lent_here(c, s->value, element)) {
-                diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
-                diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
+                diag_error(s->type_at, "'" STR_FMT "' is an object, and this list holds plain values", STR_ARG(s->name));
+                diag_note("write 'var mine = " STR_FMT ".Copy();' first", STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
                 diag_error(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
@@ -22260,7 +22259,7 @@ static void check_changed(checker *c)
         const field *last = fields.items[fields.count - 1];
         if (last->type.kind == TY_ERROR) continue;
         if (holds_shared(last->type) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
-            diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', which is an object the match has in another place too", STR_ARG(last->name));
+            diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', because it's an object", STR_ARG(last->name));
             diag_note("watch one of its fields, like 'Changed<" STR_FMT "." STR_FMT ">'", STR_ARG(path),
                       STR_ARG(last->type.decl->fields.count ? last->type.decl->fields.items[0].name : str_from("value")));
             continue;

@@ -36074,7 +36074,7 @@ static void gen_assets(gen *g)
             defaults |= mesh_fills(f) == FILL_NONE && declared_default(f);
             const expr *const kept = mesh_fills(f) == FILL_NONE ? find_in_expr(f->default_value, gives_object, NULL) : NULL;
             if (!kept) continue;
-            diag_error(kept->at, "a mesh's file is read before the match has anything, and this %s is an object of the match's", type_name(kept->type));
+            diag_error(kept->at, "a mesh can't start with an object's value");
             diag_note("write the number the vertex starts with, or a constant that is one");
             defaults = false;
             break;

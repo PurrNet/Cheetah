@@ -158,9 +158,9 @@ static bool reads_built(const checker *c, const int kept, const type t, const st
     const char *code = c->in_input ? "an input's code" : m && m->is_worker ? "a worker" : m && m->listens ? "local code that hears an event" : NULL;
     if (!code) return false;
     if (!must_store_in(c, t)) return true;
-    diag_error(at, "the %s '" STR_FMT "' is an object the match has in another place too, and %s can't read the match's", type_name(t), STR_ARG(name), code);
-    diag_note(c->in_input ? "read it in a system, or give the other place one of its own with '.Copy()'"
-              : m->is_worker ? "give it to the worker, as one of its arguments" : "send what's needed of it in the event");
+    diag_error(at, "%s can't read the constant '" STR_FMT "', because the match can change it", code, STR_ARG(name));
+    diag_note(c->in_input ? "read it in a system"
+              : m->is_worker ? "hand it to the worker" : "send what you need of it in the event");
     return true;
 }
 
@@ -406,9 +406,8 @@ static void constant_made(checker *c, decl *k)
     if (!objects) *value = *c->prog->object_constants->fields.items[k->kept_as - 1].default_value;
     else {
         if (built) {
-            diag_error(k->at, "'" STR_FMT "' has objects that the match makes as it starts, and the build function '" STR_FMT "' runs only as the game builds",
-                       STR_ARG(k->name), STR_ARG(built->name));
-            diag_note("remove 'build' from the function");
+            diag_error(k->at, "'" STR_FMT "' runs only as the game builds, but what it makes belongs to the match", STR_ARG(built->name));
+            diag_note("remove 'build'");
         }
         value = lb_expr(E_CALL, k->at);
         value->name = fn->name;

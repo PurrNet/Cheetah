@@ -120,10 +120,10 @@ static void check_handed_line(checker *c, const call_site *site)
         puts_in(&search, m);
         if (e->block) each_in_stmt(e->block, &(each_in){puts_by_expr, puts_by_stmt, &search});
         if (!search.found) continue;
-        diag_error(inner->at, "'" STR_FMT "' is handed this %s two ways, and puts another in its place by one: the other would still be the old one",
+        diag_error(inner->at, "'" STR_FMT "' gets this %s twice and replaces one",
                    STR_ARG(m->name), type_name(kept));
-        if (outer) diag_note("hand over only what holds it, and change it by that in '" STR_FMT "'", STR_ARG(m->name));
-        else diag_note("let '" STR_FMT "' find it by the World or the query alone, and change it by that", STR_ARG(m->name));
+        if (outer) diag_note("hand it only the %s that holds it", type_name(is_kept(outer->type) ? unkept(outer->type) : outer->type));
+        else diag_note("hand it only the World or the query that finds it");
         return;
     }
 }

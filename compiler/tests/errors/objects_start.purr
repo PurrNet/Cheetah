@@ -1,5 +1,5 @@
-// expect: a match can't start in 'Arena' yet: its 'other' is an object of the match's, or has one
-// expect: make it in the scene's EarlySpawned handler instead
+// expect: a match can't start in 'Arena' with an object in its 'other'
+// expect: make it in the scene's EarlySpawned handler
 struct Item { int hp; }
 
 component Open { Item item; Item too; }

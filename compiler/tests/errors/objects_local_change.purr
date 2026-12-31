@@ -1,9 +1,9 @@
-// expect: a view can't change the Row here: it's an object of the match's, which only the match's own code changes
-// expect: a view can't change this List<int> here
+// expect: a view can't change the Row: it belongs to the match
+// expect: a view can't change this List<int>: it belongs to the match
 // expect: 'Up' does on line 17
 // expect: 'Age' does on line 33
-// expect: do it in a system, or where a command arrives, or give it one of its own with '.Copy()'
-// expect: a local handler can't change the Row here
+// expect: change it in a system
+// expect: a local handler can't change the Row: it belongs to the match
 struct Row
 {
     int count;

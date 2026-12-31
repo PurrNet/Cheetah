@@ -1015,17 +1015,15 @@ typedef enum { WRONG_GONE, WRONG_NOWHERE, WRONG_CHANGE } wrong_use;
 static void said_wrong(const wrong_use what, const purr_objects_desc *desc)
 {
     const purr_objects_code *const code = purr_objects_runs;
-    const char *who = code ? code->what : "this machine's own code", *name = desc->name ? desc->name : "a class";
+    const char *who = code ? code->what : "This machine's code", *name = desc->name ? desc->name : "object";
+    const char *const a = name[0] && strchr("AEIOUaeiou", name[0]) ? "an" : "a";
     char text[640];
     if (what == WRONG_GONE) {
-        snprintf(text, sizeof text, "%s uses an object of the match's (%s) that this machine kept, and the match has it no more: it's empty from "
-                 "here on. Keep a copy, made with '.Copy()', of one that can go", who, name);
+        snprintf(text, sizeof text, "%s kept %s %s that the match no longer has. Keep a copy instead.", who, a, name);
     } else if (what == WRONG_NOWHERE) {
-        snprintf(text, sizeof text, "%s uses an object of the match's (%s) where there's no match to read it in, so it's empty: an input's code "
-                 "runs before the tick. Read it in a view, and keep what's needed of it", who, name);
+        snprintf(text, sizeof text, "%s read %s %s where there's no match. Read it in a view.", who, a, name);
     } else {
-        snprintf(text, sizeof text, "%s changes an object of the match's (%s), which only the match's own code can: it's left as it was. Do it in a "
-                 "system, or where a command arrives, or change a copy, made with '.Copy()'", who, name);
+        snprintf(text, sizeof text, "%s changed %s %s of the match's. Do it in a system.", who, a, name);
     }
     purr_debug_error_at(text, code ? code->file : NULL, code ? code->line + (code->from ? *code->from : 0) : 0);
 }
