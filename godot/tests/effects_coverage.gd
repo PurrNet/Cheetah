@@ -185,6 +185,8 @@ func _lowered(some: Array) -> PurrLower:
 			line.call("func case_%d(_delta: float) -> void:" % i, some[i])
 			line.call("\t" + some[i].code, some[i])
 	var lower := PurrLower.new()
+	if some[0].has("plain"):
+		lower.plain = {"": true, "Uses": true}
 	lower.lower([{"path": "res://uses.gd", "text": "\n".join(text) + "\n"}], [], {}, "Test")
 	var refused := 0
 	var wrong: Array = lower.errors.map(func(e: Dictionary) -> Array: return [e.line, e.code])
@@ -326,15 +328,23 @@ func _initialize() -> void:
 	if args.size() < 2 or args[1].begins_with("1/"):
 		_only_listed_is_harmless(JSON.parse_string(FileAccess.get_file_as_string(args[0])))
 	const EACH := 400
+	# Under a plain node what a node is asked of its place, and given, is lines of its own (purr_lower_plain.gd): its members once more
+	var on_plain: Array[Dictionary] = []
+	for use in uses:
+		if use.member.get_slice(".", 0) in ["Node", "Node2D", "Node3D"] or use.member.begins_with("Simulated"):
+			on_plain.append(use.merged({"plain": true}))
+	var batches := []
+	for all: Array in [uses, on_plain]:
+		for at in range(0, all.size(), EACH):
+			batches.append(all.slice(at, at + EACH))
 	if args.size() > 1:
 		var part := int(args[1].get_slice("/", 0)) - 1
 		var parts := int(args[1].get_slice("/", 1))
-		uses.assign(range(uses.size()).filter(func(i: int) -> bool: return i / EACH % parts == part).map(func(i: int) -> Dictionary: return uses[i]))
+		batches = range(batches.size()).filter(func(i: int) -> bool: return i % parts == part).map(func(i: int) -> Array: return batches[i])
+	uses.clear()
 	var failed := unlisted
-	var at := 0
-	while at < uses.size():
-		var some := uses.slice(at, at + EACH)
-		at += EACH
+	for some: Array in batches:
+		uses.append_array(some)
 		var lower: PurrLower = null
 		while lower == null:
 			for use: Dictionary in some:

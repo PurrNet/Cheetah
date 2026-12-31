@@ -1,0 +1,190 @@
+A `foreach` over an array, `[Length(3)]` ones too, whose own loop changes it: each round has what the array holds
+as it begins, and one that is given another array goes on over the one it began with.
+
+### LoopArrayChanged
+public class It
+{
+    int[] a = new int[3];
+    string[] names = new string[3];
+    int[,] cells = new int[2, 2];
+    void Fill() { for (int i = 0; i < 3; i++) { a[i] = i + 1; names[i] = "n" + i; } }
+    void Put(int at, int to) { a[at] = to; }
+    void Run()
+    {
+        int sum = 0; string t = "";
+        Fill(); foreach (int x in a) { if (x == 1) a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a) { Put(2, 60); sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a) { a[0] = 9; a[1] += x; sum += x; } Say($"{sum} {a[0]} {a[1]}");
+        Fill(); foreach (var n in names) { names[1] = "b"; names[2] += n; t += n + ","; } Say($"{t}");
+        Fill(); sum = 0; foreach (int x in a) { foreach (int y in a) { a[2]++; sum += x * y; } } Say($"{sum} {a[2]}");
+        sum = 0; foreach (int x in cells) { cells[1, 1] = 7; sum += x; } Say($"{sum}");
+        sum = 0; foreach (int x in cells) { cells[1, 0]++; if (x == 7) break; sum += x; } Say($"{sum} {cells[1, 0]}");
+    }
+}
+
+### LoopArrayLocal
+public class It
+{
+    static void Put(int[] all) { all[2] = 40; }
+    static int Sum(int[] all) { int sum = 0; foreach (int x in all) { all[2] = 30; sum += x; } return sum; }
+    int[] a = new int[3];
+    void Run()
+    {
+        int[] mine = new int[3] { 1, 2, 3 };
+        int sum = 0; foreach (int x in mine) { mine[2] = 20; sum += x; } Say($"{sum}");
+        sum = 0; foreach (int x in mine) { Put(mine); sum += x; } Say($"{sum}");
+        a[0] = 1; Say($"{Sum(a)} {a[2]}");
+    }
+}
+
+### LoopArrayOfRows
+public class It
+{
+    struct Row { public int n; public int m; }
+    class Foe { public int hp; }
+    Row[] rows = new Row[3];
+    Foe[] foes = new Foe[3];
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { rows[i].n = i + 1; foes[i] = new Foe { hp = i + 1 }; }
+        int sum = 0; foreach (var r in rows) { rows[1].n = 10; rows[2] = new Row { n = 20, m = 5 }; sum += r.n + r.m; } Say($"{sum}");
+        sum = 0; foreach (var f in foes) { foes[2].hp = 30; sum += f.hp; } Say($"{sum}");
+        sum = 0; foreach (var f in foes) { foes[2] = new Foe { hp = 70 }; sum += f.hp; } Say($"{sum}");
+    }
+}
+
+### LoopArrayOfAnother
+public class It
+{
+    class Bag { public int[] all = new int[3]; public int id; }
+    Bag bag = new Bag();
+    List<Bag> bags = new List<Bag>();
+    int at;
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) bag.all[i] = i + 1;
+        int sum = 0; foreach (int x in bag.all) { bag.all[2] = 50; sum += x; } Say($"{sum}");
+        for (int i = 0; i < 2; i++) { bags.Add(new Bag { id = i }); bags[i].all[0] = 1 + i; bags[i].all[1] = 5 + i; bags[i].all[2] = 8 + i; }
+        sum = 0; foreach (int x in bags[0].all) { bags[0].all[2] = 50; sum += x; } Say($"{sum}");
+        sum = 0; at = 0; foreach (int x in bags[at].all) { at = 1; bags[0].all[1] = 60; sum += x; } Say($"{sum} {at}");
+    }
+}
+
+### LoopArrayCopied
+public class It
+{
+    int[] a = new int[3];
+    void Fill() { for (int i = 0; i < 3; i++) a[i] = i + 1; }
+    void Run()
+    {
+        int sum = 0;
+        Fill(); foreach (int x in a.ToList()) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in (int[])a.Clone()) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.ToList()) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.Where(x => x > 1)) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.Select(x => x * 2)) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.Reverse()) { a[0] = 50; sum += x; } Say($"{sum}");
+    }
+}
+
+### LoopArrayCopiedFirst: refused PCS0550
+public class It
+{
+    int[] a = new int[3];
+    void Run()
+    {
+        int sum = 0; foreach (int x in a.ToArray()) { a[2] = 50; sum += x; } Say($"{sum}");
+    }
+}
+
+### LoopArrayGivenOther
+public class It
+{
+    int[] a = new int[3];
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) a[i] = i + 1;
+        int sum = 0; foreach (int x in a) { a = new int[3]; sum += x; } Say($"{sum} {a[0]}");
+    }
+}
+
+### LoopArrayChangedFixed
+public class It
+{
+    [Length(3)] int[] a = new int[3];
+    [Length(3)] string[] names = new string[3];
+    void Fill() { for (int i = 0; i < 3; i++) { a[i] = i + 1; names[i] = "n" + i; } }
+    void Put(int at, int to) { a[at] = to; }
+    void Run()
+    {
+        int sum = 0; string t = "";
+        Fill(); foreach (int x in a) { if (x == 1) a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a) { Put(2, 60); sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a) { a[0] = 9; a[1] += x; sum += x; } Say($"{sum} {a[0]} {a[1]}");
+        Fill(); foreach (var n in names) { names[1] = "b"; names[2] += n; t += n + ","; } Say($"{t}");
+        Fill(); sum = 0; foreach (int x in a) { foreach (int y in a) { a[2]++; sum += x * y; } } Say($"{sum} {a[2]}");
+    }
+}
+
+### LoopArrayLocalFixed
+public class It
+{
+    static void Put(int[] all) { all[2] = 40; }
+    int Own() { int sum = 0; foreach (int x in a) { a[2] = 30; sum += x; } return sum; }
+    [Length(3)] int[] a = new int[3];
+    void Run()
+    {
+        int[] mine = new int[3] { 1, 2, 3 };
+        int sum = 0; foreach (int x in mine) { mine[2] = 20; sum += x; } Say($"{sum}");
+        sum = 0; foreach (int x in mine) { Put(mine); sum += x; } Say($"{sum}");
+        a[0] = 1; Say($"{Own()} {a[2]}");
+    }
+}
+
+### LoopArrayOfRowsFixed
+public class It
+{
+    struct FixedRow { public int n; public int m; }
+    class FixedFoe { public int hp; }
+    [Length(3)] FixedRow[] rows = new FixedRow[3];
+    [Length(3)] FixedFoe[] foes = new FixedFoe[3];
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) { rows[i].n = i + 1; foes[i] = new FixedFoe { hp = i + 1 }; }
+        int sum = 0; foreach (var r in rows) { rows[1].n = 10; rows[2] = new FixedRow { n = 20, m = 5 }; sum += r.n + r.m; } Say($"{sum}");
+        sum = 0; foreach (var f in foes) { foes[2].hp = 30; sum += f.hp; } Say($"{sum}");
+        sum = 0; foreach (var f in foes) { foes[2] = new FixedFoe { hp = 70 }; sum += f.hp; } Say($"{sum}");
+    }
+}
+
+### LoopArrayOfAnotherFixed
+public class It
+{
+    class FixedBag { [Length(3)] public int[] all = new int[3]; public int id; }
+    FixedBag bag = new FixedBag();
+    List<FixedBag> bags = new List<FixedBag>();
+    int at;
+    void Run()
+    {
+        for (int i = 0; i < 3; i++) bag.all[i] = i + 1;
+        int sum = 0; foreach (int x in bag.all) { bag.all[2] = 50; sum += x; } Say($"{sum}");
+        for (int i = 0; i < 2; i++) { bags.Add(new FixedBag { id = i }); bags[i].all[0] = 1 + i; bags[i].all[1] = 5 + i; bags[i].all[2] = 8 + i; }
+        sum = 0; foreach (int x in bags[0].all) { bags[0].all[2] = 50; sum += x; } Say($"{sum}");
+        sum = 0; at = 0; foreach (int x in bags[at].all) { at = 1; bags[0].all[1] = 60; sum += x; } Say($"{sum} {at}");
+    }
+}
+
+### LoopArrayCopiedFixed
+public class It
+{
+    [Length(3)] int[] a = new int[3];
+    void Fill() { for (int i = 0; i < 3; i++) a[i] = i + 1; }
+    void Run()
+    {
+        int sum = 0;
+        Fill(); foreach (int x in a.ToList()) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.Where(x => x > 1)) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.Select(x => x * 2)) { a[2] = 50; sum += x; } Say($"{sum}");
+        Fill(); sum = 0; foreach (int x in a.Reverse()) { a[0] = 50; sum += x; } Say($"{sum}");
+    }
+}

@@ -181,8 +181,10 @@ namespace PurrNet.Cheetah.Unity
         }
 
 #if UNITY_EDITOR
+        internal static Action<PurrRunner> StepEnded; // separateThread: between a step and the next (Editor/PurrMatchEdits.cs)
+
         // Edits shared with everyone in its match (purr/embed.h), for the editor's tool (Editor/PurrMatchEdits.cs): a
-        // line the match says, null for nothing more this frame...
+        // line the match says, null for nothing more this frame, and while a step runs (separateThread)...
         internal string EditsNext()
         {
             var line = library == null || embed == IntPtr.Zero ? null : library.EditsNext(embed);
@@ -522,7 +524,7 @@ namespace PurrNet.Cheetah.Unity
 
         void WaitForSource(int row)
         {
-            if (SourceOf(row, out var asset, out var node) && !IsSceneContainer(map, asset, node))
+            if (SourceOf(row, out var asset, out var node) && !ShownByNone(map, asset, node))
                 waitingSources.Add(row);
         }
 
@@ -1816,7 +1818,7 @@ namespace PurrNet.Cheetah.Unity
                 Home(view);
                 spawner.Release(view.MadeFrom, view.gameObject);
             }
-            else if (PersistentSceneView(view))
+            else if (PersistentSceneView(view) && !Unmoved(view))
             {
                 view.runner = null;
                 ViewDestroyed?.Invoke(view);
@@ -1981,6 +1983,9 @@ namespace PurrNet.Cheetah.Unity
             if (embed != IntPtr.Zero && networkNow is IConsensusNetwork consensus) consensus.Applied(this, in statusNow);
             HearSession();
             if (enabled && embed != IntPtr.Zero) PacketsFrame?.Invoke();
+#if UNITY_EDITOR
+            if (enabled && embed != IntPtr.Zero && separateThread) StepEnded?.Invoke(this);
+#endif
             if (!enabled || embed == IntPtr.Zero) return; // A handler may have ended the runner
             if (dedicatedConnect && state != PurrSessionState.Offline) dedicatedSeenActive = true;
             // The network the game started with ended, and the match with it: the game ends too, and the runner
@@ -3456,6 +3461,7 @@ namespace PurrNet.Cheetah.Unity
         PurrEntity ViewOf(int row)
         {
             if (byRow[row] != null) return byRow[row];
+            if (Plains() && SourceOf(row, out var asset, out var node) && ShownByNone(map, asset, node)) return null;
             var entity = packet.Entity(row);
             var byId = entity.local ? shownLocal : shown;
             PurrEntity lost = null;
@@ -3513,6 +3519,9 @@ namespace PurrNet.Cheetah.Unity
             return asset == view.SourceAsset && node == view.SourceNode && (view.Rule < 0 || StillRules(view, row));
         }
 
+        // A plain GameObject the match never had elsewhere than its file: nothing of it is the match's to destroy
+        static bool Unmoved(PurrEntity view) => view.Plain && !view.PlainMoved && !view.KeptAcross;
+
         bool PersistentSceneView(PurrEntity view) =>
             view.KeptAcross || view.Authored && view.gameObject.scene.name == "DontDestroyOnLoad" && SourceIn(view) is { scene: true };
 
@@ -3525,6 +3534,7 @@ namespace PurrNet.Cheetah.Unity
         void Release(PurrEntity view)
         {
             if (!ReferenceEquals(view, null) && view.Rule >= 0) RuledBy(view, -1);
+            if (!ReferenceEquals(view, null) && view.Stand != null) StandLeft(view);
             if (view == null)
             {
                 // Destroyed already: with its root's entity, its scene, or by a script. Its classes show nothing now
@@ -3544,7 +3554,7 @@ namespace PurrNet.Cheetah.Unity
             // home now. While the scene it is from is open, it waits for that scene's next match where it is, as the
             // others do in it (OutsideGo). A scene's object alone: one inside a prefab's instance is in DontDestroyOnLoad
             // where its instance is (the runner's own scene, say), and goes with its instance to the pool
-            if (PersistentSceneView(view) && (view.KeptAcross || !Stays(view.FromScene)))
+            if (PersistentSceneView(view) && !Unmoved(view) && (view.KeptAcross || !Stays(view.FromScene)))
             {
                 if (!view.KeptAcross && running && sceneUnloads.Contains(view.FromScene)) SayKeptAlone(view);
                 var last = view.HomeInstance;
@@ -3558,7 +3568,8 @@ namespace PurrNet.Cheetah.Unity
             // destroyed isn't told at all, so its OnDisable and OnDestroy know too.
             if (view.Authored)
             {
-                view.gameObject.SetActive(false);
+                if (view.Plain) PlainGone(view);
+                else view.gameObject.SetActive(false);
                 var instance = view.HomeInstance;
                 if (ComeHome(view, false))
                 {
@@ -3670,7 +3681,7 @@ namespace PurrNet.Cheetah.Unity
                 {
                     var part = FoundIn(view.transform, a.nodes[node]);
                     if (part == null || part.TryGetComponent<PurrEntity>(out var its) && ReferenceEquals(its.runner, this) && its.Row >= 0) continue;
-                    part.gameObject.SetActive(false); // MakeView turns it on should its entity come back
+                    HideNode(a, node, part.gameObject); // MakeView turns it on should its entity come back
                 }
             }
             madeWhole.Clear();
@@ -3727,6 +3738,7 @@ namespace PurrNet.Cheetah.Unity
             UnityEngine.SceneManagement.Scene from = default; // The scene open here that it's an object of
             var carried = false; // Made from a copy of the scene's (PurrRunner.Carried.cs), or of the prefab's part
             var asleep = false; // A part of an instance that is yet to wake, which it isn't under
+            var loose = false; // A prefab's part under no instance of it, or under another's
             if (a.scene)
             {
                 // A scene's own GameObject, where the scene is open
@@ -3767,7 +3779,10 @@ namespace PurrNet.Cheetah.Unity
                 if (root >= 0 && instance == null) return null;
                 found = instance != null ? PartOf(instance, path) : null;
                 if (root < 0 || found != null && found.TryGetComponent<PurrEntity>(out var its) && its.Row >= 0 && ReferenceEquals(its.runner, this) && its.entity.Key != entity.Key)
+                {
                     found = Loose(entity, row, asset, a, node, out carried, out asleep);
+                    loose = true;
+                }
                 if (asleep) found.gameObject.SetActive(false);
             }
             if (found == null) return null;
@@ -3777,12 +3792,16 @@ namespace PurrNet.Cheetah.Unity
             view.FromScene = from;
             if (from.IsValid()) ShowedIn(from, path, found);
             if (carried) view.KeptAcross = true;
+            view.Plain = a.Plain(node) >= 0;
+            view.PlainMoved = carried || loose;
+            view.PlainStill = false;
             if (remade.Remove(found.gameObject) || carried || asleep)
             {
                 view.Waking = true;
                 waking.Add(view);
             }
-            else if (!found.gameObject.activeSelf && !EntityOff(row)) found.gameObject.SetActive(true);
+            else if (!found.gameObject.activeSelf && !EntityOff(row) && (!view.Plain || view.PlainHidden)) found.gameObject.SetActive(true);
+            view.PlainHidden = false;
             return view;
         }
 
@@ -3824,6 +3843,7 @@ namespace PurrNet.Cheetah.Unity
             TilesHome(view); // ...and its tiles (PurrRunner.Tiles.cs)
             if (!view.Moved) return;
             view.Moved = false;
+            view.PlainMoved = false;
             view.transform.SetLocalPositionAndRotation(view.HomeAt, view.HomeTurn);
             view.transform.localScale = view.HomeSize;
         }
@@ -3838,18 +3858,20 @@ namespace PurrNet.Cheetah.Unity
         void Place(PurrEntity view, int row)
         {
             if (view.PlacedAt == frames) return;
-            byte* value = null;
-            if (placeValues != null)
+            Place(view, row, PlaceValue(row));
+        }
+
+        // The Transform of the packet's entity `row` as the frame's objects are placed, or null where it has none
+        byte* PlaceValue(int row)
+        {
+            if (placeValues == null) return null;
+            if (!placeTabled)
             {
-                if (!placeTabled)
-                {
-                    placeTable = RowsOf(transformType);
-                    placeTabled = true;
-                }
-                var r = placeTable != null ? placeTable[row] : -1;
-                if (r >= 0) value = placeValues + (long)r * placeStride;
+                placeTable = RowsOf(transformType);
+                placeTabled = true;
             }
-            Place(view, row, value);
+            var r = placeTable != null ? placeTable[row] : -1;
+            return r >= 0 ? placeValues + (long)r * placeStride : null;
         }
 
         // Places the frame's objects. A frame whose entities are the last frame's (`quiet`) holds the packet's
@@ -3890,6 +3912,7 @@ namespace PurrNet.Cheetah.Unity
                 {
                     placedKept.Stamp(stamp); // The rows kept are the frame's now, whichever of them were others
                     jobStable++;
+                    StandsSettle();
                     for (var k = 0; k < placedEachFrame.Count; k++)
                     {
                         var row = placedEachFrame[k];
@@ -3903,6 +3926,7 @@ namespace PurrNet.Cheetah.Unity
             placedWhole = false;
             placedEachFrame.Clear();
             placingWhole = true;
+            StandsMove(null);
             for (var i = 0; i < count; i++)
             {
                 if (byRow[i] != null) Place(byRow[i], i);
@@ -3960,7 +3984,7 @@ namespace PurrNet.Cheetah.Unity
                 view.PlacedAt = frames;
                 return;
             }
-            if (last == null || !view.Placed || !view.PlacedRow)
+            if (last == null || !view.Placed || !view.PlacedRow || view.Stand != null) // (A stand is asked first)
             {
                 Place(view, row, value);
                 return;
@@ -4049,7 +4073,26 @@ namespace PurrNet.Cheetah.Unity
             // didn't move since the last frame costs these comparisons, and one it moved is written without what is
             // there being read first. What moves a simulated object from outside (an Animator on it, a tween, a hand in
             // the Scene view) is not put back until the simulation next moves it.
-            if (view.Placed && ReferenceEquals(view.PlacedUnder, parent) && view.PlacedRow == (value != null))
+            if (view.Plain && !view.PlainMoved)
+            {
+                // A plain GameObject is where Unity's side has it until the match moves it (PurrRunner.Plain.cs)
+                view.PlainStill = StillThere(view, over, value != null, at, turn, size);
+                if (view.PlainStill) return;
+                view.PlainMoved = true;
+                standWays++;
+            }
+            // Under one that is: by where that one is, which is asked once a frame for all in it
+            if (view.Stand != null)
+            {
+                if (value == null || !StandIs(view.Stand, over))
+                {
+                    StandLeft(view);
+                    view.Placed = false;
+                }
+                else Settle(view.Stand);
+            }
+            var through = view.Stand != null || Plains() && LeftAlone(over);
+            if (view.Placed && ReferenceEquals(view.PlacedUnder, parent) && view.PlacedRow == (value != null) && (!through || value == null || view.Stand != null))
             {
                 if (value == null) return;
                 var went = at.x != view.PlacedPosition.x || at.y != view.PlacedPosition.y || at.z != view.PlacedPosition.z
@@ -4059,9 +4102,13 @@ namespace PurrNet.Cheetah.Unity
                 Placings++;
                 var written = view.Self;
                 if (ReferenceEquals(written, null)) written = view.Self = view.transform;
-                Leave(view, written);
-                if (went) written.SetLocalPositionAndRotation(at, turn);
-                if (grew) written.localScale = size;
+                if (view.Stand != null && !view.Stand.There) PlaceApart(view, written, at, turn, size);
+                else
+                {
+                    Leave(view, written);
+                    if (went) written.SetLocalPositionAndRotation(at, turn);
+                    if (grew) written.localScale = size;
+                }
                 view.PlacedPosition = at;
                 view.PlacedTurn = turn;
                 view.PlacedSize = size;
@@ -4075,7 +4122,8 @@ namespace PurrNet.Cheetah.Unity
             var above = moved.parent;
             if (view.Authored)
             {
-                Reparent(view, moved, over, parent, value != null);
+                if (through) ReparentThrough(view, moved, over, parent, value != null);
+                else Reparent(view, moved, over, parent, value != null);
                 above = moved.parent;
             }
             else if (above != under)
@@ -4095,6 +4143,11 @@ namespace PurrNet.Cheetah.Unity
                 view.Placed = true;
                 view.PlacedRow = false;
                 view.PlacedUnder = parent;
+                return;
+            }
+            if (through)
+            {
+                PlaceThrough(view, parent, moved, over, at, turn, size);
                 return;
             }
             if (above == under)
@@ -4462,7 +4515,7 @@ namespace PurrNet.Cheetah.Unity
                     if (found == null) found = Outside(scene, a.nodes[node], -1); // One its own Awake kept
                     if (found == null || !found.gameObject.activeSelf) continue;
                     if (found.TryGetComponent<PurrEntity>(out var view) && view.showing) continue;
-                    found.gameObject.SetActive(false);
+                    HideNode(a, node, found.gameObject);
                 }
             }
             scenesToSettle.Clear();

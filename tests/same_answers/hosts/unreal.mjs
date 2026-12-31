@@ -19,6 +19,7 @@ import { FIELDS, writer } from "../generate.mjs";
 import { limited } from "../limited.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./unreal/effects.mjs";
+import * as loops from "../loops.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The programs of one executable, and how often a class in the match may be left out before what remains is run
@@ -52,6 +53,8 @@ const write = writer({
     },
 });
 
+// A ranged for says it's an error where what it goes through got longer or shorter
+const LOOPS = { over: ["all", "few", "by", "tags"], sized: "stops", mapSized: "stops", given: "same", ordered: false };
 const types = { int: "int32", float: "float", bool: "bool", text: "FString", ints: "TArray<int32>" };
 const starts = f => (f.type === "text" ? `TEXT("${f.value}")` : f.type === "ints" ? `{${f.value.join(", ")}}` : f.type === "float" ? `${f.value}f` : f.value);
 
@@ -235,5 +238,6 @@ export default function unreal(options) {
         return answers;
     }
 
-    return { traits: { wraps: true, shifts: true }, source, host, match, effects };
+    return { traits: { wraps: true, shifts: true }, source, host, match,
+        also: [{ made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.unreal, smaller: body => loops.smaller(body, LOOPS) }], effects };
 }

@@ -190,55 +190,76 @@ static inline void *purr_grid_poke(purr_grid *g, const int32_t x, const int32_t 
     return (uint8_t *)purr_heap_write(heap, purr_grid_records(d)[i - 1u].block) + purr_grid_place(s, x, y, z);
 }
 
-// The chunk code last used in a grid, so a loop over its cells looks each
-// chunk up once, not at every cell: generated code keeps one for each grid
-// type in each function. It holds while the grid's heap hasn't moved or
-// released a block since (purr_heap.moves), so whatever else the code calls,
-// changing the grid too, it never reads or writes where it shouldn't.
+// The chunks code last used in a grid, so it looks each one up once, not at
+// every cell: generated code keeps a cache for each grid type in each function.
+// It holds two chunks along each axis, those side by side, so code that reads
+// the cells around a cell goes back and forth over a chunk's edge without
+// looking one up again. It holds while the grid's heap hasn't moved or released
+// a block since (purr_heap.moves), so whatever else the code calls, changing
+// the grid too, it never reads or writes where it shouldn't.
+#define PURR_GRID_HELD 8u
+
+typedef struct purr_grid_held {
+    int32_t chunk[3];     // Which chunk, in chunks
+    uint32_t written;     // A write made it this world's own: it's written where it is
+    const uint8_t *cells; // Its cells, or NULL where the grid has none there (zeros)
+} purr_grid_held;
+
 typedef struct purr_grid_cache {
-    purr_handle at;         // The grid (its purr_grid.at), 0 for none
-    uint32_t moves;         // Its heap's moves when the chunk was looked up
-    const purr_heap *heap;  // ...that heap, which stays the same while a function runs
-    int32_t chunk[3];       // The chunk, in chunks
-    int32_t size[3];        // The grid's size, 0 on open axes
-    const uint8_t *read;    // The chunk's cells, or NULL where it has none (zeros)
-    uint8_t *write;         // ...to change, once a write made them this world's own
+    purr_handle at;           // The grid (its purr_grid.at), 0 for none
+    const purr_heap *heap;    // Its heap, which stays the same while a function runs
+    const purr_grid_dir *dir; // Its directory
+    uint32_t moves;           // The heap's moves when the two were looked up, and every chunk held
+    uint32_t holds;           // Which of `held` are chunks, a bit each: the others are whatever was in memory
+    purr_grid_held held[PURR_GRID_HELD];
 } purr_grid_cache;
 
-// Whether the cache holds the chunk of `g` at (cx, cy, cz), still where it was.
+// `count` caches with nothing in them. What's in `held` stays unset, as a
+// function that runs for each row of a system has no time to clear it.
+static inline void purr_grid_caches_none(purr_grid_cache *c, const uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        c[i].at = 0;
+        c[i].holds = 0u;
+    }
+}
+
+// Where a cache holds the chunk at (cx, cy, cz)
+static inline uint32_t purr_grid_cache_slot(const int32_t cx, const int32_t cy, const int32_t cz)
+{
+    return ((uint32_t)cx & 1u) | ((uint32_t)cy & 1u) << 1 | ((uint32_t)cz & 1u) << 2;
+}
+
+// Whether what the cache holds is of the grid at `at`, all of it still where it was.
+static inline bool purr_grid_cache_fresh(const purr_grid_cache *c, const purr_handle at)
+{
+    return c->at == at && at && __atomic_load_n(&c->heap->moves, __ATOMIC_RELAXED) == c->moves;
+}
+
+// Whether the cache holds the chunk of the grid at `at` that's at (cx, cy, cz), still where it was.
 static inline bool purr_grid_cache_holds(const purr_grid_cache *c, const purr_handle at, const int32_t cx, const int32_t cy,
                                          const int32_t cz)
 {
-    return c->at == at && c->at && c->chunk[0] == cx && c->chunk[1] == cy && c->chunk[2] == cz
-        && __atomic_load_n(&c->heap->moves, __ATOMIC_RELAXED) == c->moves;
+    const uint32_t k = purr_grid_cache_slot(cx, cy, cz);
+    const purr_grid_held *h = &c->held[k];
+    return (c->holds >> k & 1u) && h->chunk[0] == cx && h->chunk[1] == cy && h->chunk[2] == cz && purr_grid_cache_fresh(c, at);
 }
 
-static inline bool purr_grid_cache_inside(const int32_t size[3], const int32_t x, const int32_t y, const int32_t z)
-{
-    return (!size[0] || (x >= 0 && x < size[0])) && (!size[1] || (y >= 0 && y < size[1]))
-        && (!size[2] || (z >= 0 && z < size[2]));
-}
+// purr_grid_cached_peek and purr_grid_cached_poke, for a chunk the cache
+// doesn't hold, or not to write: it does from there on.
+const void *purr_grid_cached_peek_slow(purr_grid_cache *c, purr_grid g, int32_t x, int32_t y, int32_t z, const purr_grid_shape *s);
+void *purr_grid_cached_poke_slow(purr_grid_cache *c, purr_grid *g, int32_t x, int32_t y, int32_t z, const purr_grid_shape *s,
+                                 bool make, uint32_t where);
 
 // purr_grid_peek, through a cache.
 static inline const void *purr_grid_cached_peek(purr_grid_cache *c, const purr_grid g, const int32_t x, const int32_t y,
                                                 const int32_t z, const purr_grid_shape *s)
 {
     const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
-    if (!purr_grid_cache_holds(c, g.at, cx, cy, cz)) {
-        const purr_heap *heap = purr_heap_read(purr_handle_where(g.at));
-        // A grid of the pack (purr/pack.h) is cached too, against a heap that never moves
-        const purr_heap *still = !heap && purr_pack_holds(g.at) ? &purr_pack_still : heap;
-        if (!still || !g.at) return purr_grid_peek(g, x, y, z, s); // The scratch area's, or empty
-        *c = (purr_grid_cache){.at = g.at, .moves = __atomic_load_n(&still->moves, __ATOMIC_RELAXED), .heap = still,
-                               .chunk = {cx, cy, cz}};
-        const purr_grid_dir *d = purr_grid_dir_of(g);
-        if (!d || !d->records) return NULL;
-        for (int i = 0; i < 3; i++) c->size[i] = d->size[i];
-        const uint32_t i = purr_grid_find(d, cx, cy, cz);
-        if (i) c->read = purr_grid_chunk_at(heap, purr_grid_records(d)[i - 1u].block);
-    }
-    if (!c->read || !purr_grid_cache_inside(c->size, x, y, z)) return NULL;
-    return c->read + purr_grid_place(s, x, y, z);
+    if (__builtin_expect(!purr_grid_cache_holds(c, g.at, cx, cy, cz), 0)) return purr_grid_cached_peek_slow(c, g, x, y, z, s);
+    const uint8_t *cells = c->held[purr_grid_cache_slot(cx, cy, cz)].cells;
+    if (!cells || !purr_grid_inside(c->dir, x, y, z)) return NULL;
+    return cells + purr_grid_place(s, x, y, z);
 }
 
 // purr_grid_poke, through a cache.
@@ -246,24 +267,11 @@ static inline void *purr_grid_cached_poke(purr_grid_cache *c, purr_grid *g, cons
                                           const int32_t z, const purr_grid_shape *s, const bool make, const uint32_t where)
 {
     const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
-    if (c->write && purr_grid_cache_holds(c, g->at, cx, cy, cz) && purr_grid_cache_inside(c->size, x, y, z)) {
-        return c->write + purr_grid_place(s, x, y, z);
+    const purr_grid_held *h = &c->held[purr_grid_cache_slot(cx, cy, cz)];
+    if (purr_grid_cache_holds(c, g->at, cx, cy, cz) && h->written && purr_grid_inside(c->dir, x, y, z)) {
+        return (uint8_t *)(uintptr_t)h->cells + purr_grid_place(s, x, y, z);
     }
-    void *cell = purr_grid_poke(g, x, y, z, s, make, where);
-    // The grid's own heap, which may be another run's than `where`'s (purr/heap.h, A heap in runs)
-    purr_heap *heap = cell && g->at && purr_handle_in(g->at, where) ? purr_heap_of(purr_handle_where(g->at)) : NULL;
-    if (!heap) {
-        *c = (purr_grid_cache){0};
-        return cell;
-    }
-    // The chunk is this world's own now
-    const purr_grid_dir *d = purr_grid_dir_of(*g);
-    *c = (purr_grid_cache){.at = g->at, .moves = __atomic_load_n(&heap->moves, __ATOMIC_RELAXED), .heap = heap,
-                           .chunk = {cx, cy, cz}};
-    for (int i = 0; i < 3; i++) c->size[i] = d->size[i];
-    c->write = (uint8_t *)cell - purr_grid_place(s, x, y, z);
-    c->read = c->write;
-    return cell;
+    return purr_grid_cached_poke_slow(c, g, x, y, z, s, make, where);
 }
 
 // ---------------------------------------------------------------------------
@@ -364,6 +372,108 @@ void purr_par_window_put(purr_par_loop *l, const int32_t lo[3], const uint32_t e
 
 // Puts what the steps wrote into the grid and lets the buffers go.
 void purr_par_end(purr_par_loop *l);
+
+// ---------------------------------------------------------------------------
+// Loops over rows that write grids at a cell each row works out
+//
+// `foreach (var e in enemies) { var slot = count[x, z]; ids[x, z, slot] = e; count[x, z] = slot + 1; }`: rows of one
+// cell depend on each other, as each takes the next place in it, and rows of two cells don't. purrc finds the loops
+// whose rows change nothing but such grids, each row all of them at one (x, y) (check.c, settle_grid_scatters). Their
+// rows are put in shares by where that is, each share's in the loop's order, and the shares run at once
+// (purr_parallel_for). They read the grids as the loop found them and write in buffers, one for each chunk they
+// write in. The end puts those in the grids. A chunk a grid hasn't is made in the order the loop's rows would have
+// made it one after another, so the world's heap comes out as theirs does, byte for byte, on any number of threads.
+
+#define PURR_GRID_SCATTER_SHARES 64u
+#define PURR_GRID_SCATTER_CHAINS 256u // Of the buffers a loop has for a grid, by their chunk's hash
+#define PURR_GRID_SCATTER_HELD 128u   // The chunks a share keeps at hand
+
+// A chunk the loop writes in. Its cells follow it.
+typedef struct purr_grid_scatter_chunk {
+    struct purr_grid_scatter_chunk *next; // In its chain
+    int32_t chunk[3];
+    bool there;     // The grid had it
+    uint64_t first; // Else the first write that makes it, lowest first: its row's place in the loop, then its own in the code
+} purr_grid_scatter_chunk;
+
+typedef struct purr_grid_scatter_table {
+    purr_grid *grid;
+    const purr_grid_shape *shape;
+    const purr_heap *heap;    // The grid's, and its directory, as the loop found them: NULL for a grid with none yet
+    const purr_grid_dir *dir;
+    uint32_t where;
+    purr_grid_scatter_chunk **chains;
+} purr_grid_scatter_table;
+
+typedef struct purr_grid_scatter_held {
+    int32_t chunk[3];
+    bool holds;
+    const uint8_t *read; // NULL where there's none (zeros)
+    uint8_t *write;      // Its buffer, once a write of this share's has asked for it
+} purr_grid_scatter_held;
+
+typedef struct purr_grid_scatter_cache {
+    purr_grid_scatter_held held[PURR_GRID_SCATTER_HELD];
+} purr_grid_scatter_cache;
+
+// A row: its place in the loop, where it is, and its share (UINT32_MAX for none, as a hole's or one the query leaves out)
+typedef struct purr_scatter_item {
+    uint32_t order, row, arch, bucket;
+} purr_scatter_item;
+
+typedef struct purr_scatter_buckets {
+    uint32_t tasks, total;
+    uint32_t *counts; // Each task's rows in each share
+    uint32_t bucket_start[PURR_GRID_SCATTER_SHARES + 1u]; // Where each share starts in `sorted`
+    purr_scatter_item *raw, *sorted; // The rows in the loop's order, and share after share
+} purr_scatter_buckets;
+
+// Sets `t` up to write in `g`, a world's: false for one that isn't. What it, and the rows, take is in the scratch
+// area, which the loop's code puts back.
+bool purr_grid_scatter_begin(purr_grid_scatter_table *t, purr_grid *g, const purr_grid_shape *s, uint32_t where);
+// Puts what the shares wrote in the grids, in the order said above, and lets the buffers go.
+void purr_grid_scatter_commit(purr_grid_scatter_table *tables, uint32_t count);
+
+void purr_scatter_buckets_begin(purr_scatter_buckets *b, uint32_t total, uint32_t tasks);
+// Once `raw` and `counts` are filled in: the rows, share after share.
+void purr_scatter_buckets_sort(purr_scatter_buckets *b);
+
+const void *purr_grid_scatter_peek_slow(purr_grid_scatter_cache *c, const purr_grid_scatter_table *t, int32_t x, int32_t y, int32_t z);
+void *purr_grid_scatter_poke_slow(purr_grid_scatter_cache *c, const purr_grid_scatter_table *t, int32_t x, int32_t y, int32_t z,
+                                  bool make, uint64_t write);
+
+static inline purr_grid_scatter_held *purr_grid_scatter_at(purr_grid_scatter_cache *c, const int32_t cx, const int32_t cy, const int32_t cz)
+{
+    return &c->held[purr_grid_hash(cx, cy, cz) & (PURR_GRID_SCATTER_HELD - 1u)];
+}
+
+static inline bool purr_grid_scatter_holds(const purr_grid_scatter_held *h, const int32_t cx, const int32_t cy, const int32_t cz)
+{
+    return h->holds && h->chunk[0] == cx && h->chunk[1] == cy && h->chunk[2] == cz;
+}
+
+// purr_grid_peek and purr_grid_poke, for a share's rows. `write` is which write of the loop's this is (`first`, above).
+static inline const void *purr_grid_scatter_peek(purr_grid_scatter_cache *c, const purr_grid_scatter_table *t, const int32_t x,
+                                                 const int32_t y, const int32_t z)
+{
+    if (t->dir && !purr_grid_inside(t->dir, x, y, z)) return NULL;
+    const purr_grid_shape *s = t->shape;
+    const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
+    const purr_grid_scatter_held *h = purr_grid_scatter_at(c, cx, cy, cz);
+    if (!purr_grid_scatter_holds(h, cx, cy, cz)) return purr_grid_scatter_peek_slow(c, t, x, y, z);
+    return h->read ? h->read + purr_grid_place(s, x, y, z) : NULL;
+}
+
+static inline void *purr_grid_scatter_poke(purr_grid_scatter_cache *c, const purr_grid_scatter_table *t, const int32_t x,
+                                           const int32_t y, const int32_t z, const bool make, const uint64_t write)
+{
+    if (t->dir && !purr_grid_inside(t->dir, x, y, z)) return NULL;
+    const purr_grid_shape *s = t->shape;
+    const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
+    const purr_grid_scatter_held *h = purr_grid_scatter_at(c, cx, cy, cz);
+    if (h->write && purr_grid_scatter_holds(h, cx, cy, cz)) return h->write + purr_grid_place(s, x, y, z);
+    return purr_grid_scatter_poke_slow(c, t, x, y, z, make, write);
+}
 
 // Going through a grid's cells in order, as a foreach that isn't a parallel
 // loop does: rows from the first (by z, then y), and each from its lowest x.

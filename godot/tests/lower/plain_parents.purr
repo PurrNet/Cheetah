@@ -1,0 +1,247 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://shelved.tscn", "res://shelved.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+
+component Shelved
+{
+    Entity other;
+    Entity to;
+    float3 at = float3(0, 0, 0);
+    float3 turn = float3(0, 0, 0);
+    float3 size = float3(0, 0, 0);
+    float3 way = float3(0, 0, 0);
+    quaternion held = quaternion.identity;
+    int asked = 0;
+}
+
+[Tick]
+system Shelved__own(mut Shelved shelved, mut Transform transform, Time time, mut World world)
+{
+    float delta = time.delta;
+    { mut var own_31_2 = PlainParents.GodotPosition(world, this, transform); own_31_2 += Shelved_next(); PlainParents.GodotPutPosition(world, this, transform, own_31_2); }
+    { mut var own_32_11 = PlainParents.GodotPosition(world, this, transform); own_32_11.y -= delta; PlainParents.GodotPutPosition(world, this, transform, own_32_11); }
+    PlainParents.GodotPutPosition(world, this, transform, Math.Lerp(PlainParents.GodotPosition(world, this, transform), Shelved_next(), 0.5));
+    PlainParents.GodotPutTurn(world, this, transform, quaternion.Euler(float3(0, 0.5, 0)));
+    { mut var turned_35_2 = Godot.Euler(PlainParents.GodotTurn(world, this, transform)); turned_35_2.y += delta; PlainParents.GodotPutTurn(world, this, transform, quaternion.Euler(turned_35_2)); }
+    PlainParents.GodotPutTurn(world, this, transform, PlainParents.GodotTurn(world, this, transform) * quaternion.AxisAngle(float3(0, 1, 0), 0.1));
+    { mut var own_37_2 = PlainParents.GodotScale(world, this, transform); own_37_2 *= 1.5; PlainParents.GodotPutScale(world, this, transform, own_37_2); }
+    PlainParents.GodotPutScale(world, this, transform, Shelved_next());
+    PlainParents.GodotPutTurn(world, this, transform, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), delta) * PlainParents.GodotTurn(world, this, transform)));
+    PlainParents.GodotPutTurn(world, this, transform, Math.Normalize(PlainParents.GodotTurn(world, this, transform) * quaternion.AxisAngle(float3(0, 1, 0), delta)));
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform) + PlainParents.GodotTurn(world, this, transform) * ((float3(0, 1, 0) * delta) * PlainParents.GodotScale(world, this, transform)));
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform) + PlainParents.GodotTurn(world, this, transform) * (Shelved_next() * PlainParents.GodotScale(world, this, transform)));
+    shelved.at = PlainParents.GodotPosition(world, this, transform);
+    shelved.turn = Godot.Euler(PlainParents.GodotTurn(world, this, transform));
+    shelved.size = PlainParents.GodotScale(world, this, transform);
+    shelved.held = PlainParents.GodotTurn(world, this, transform);
+    shelved.way = (PlainParents.GodotTurn(world, this, transform) * (PlainParents.GodotScale(world, this, transform) * (float3(0, 0, -1))));
+    shelved.way = PlainParents.GodotPosition(world, this, transform);
+}
+
+[Tick]
+system Shelved__in_the_world(mut Shelved shelved, mut Transform transform, Time time, World world)
+{
+    float delta = time.delta;
+    transform.position += float3(0, 1, 0) * delta;
+    shelved.at = transform.position;
+    shelved.turn = Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform));
+    shelved.way = Godot.Above(world, this, (transform.localRotation * (transform.localScale * (float3(0, 0, -1)))));
+}
+
+[Tick]
+system Shelved__others(mut Shelved shelved, Transform transform, mut World world)
+{
+    if (!world.Exists(shelved.other))
+    {
+        return;
+    }
+    Godot.SetLocalPositionOf(world, shelved.other, Godot.LocalPositionOf(world, shelved.other) + (Shelved_next()));
+    Godot.SetLocalPositionOf(world, shelved.other, Shelved_next());
+    Godot.SetRotationOf(world, shelved.other, quaternion.Euler(Shelved_next()));
+    Godot.SetRotationOf(world, shelved.other, PlainParents.GodotTurn(world, this, transform));
+    Godot.SetScaleOf(world, shelved.other, Shelved_next());
+    mut Entity node__69_2 = Shelved_which();
+    Godot.SetLocalPositionOf(world, node__69_2, shelved.at);
+    mut Entity node__70_2 = Shelved_which();
+    Godot.SetLocalPositionOf(world, node__70_2, Godot.LocalPositionOf(world, node__70_2) + (Shelved_next()));
+    shelved.at = Godot.LocalPositionOf(world, shelved.other);
+    shelved.turn = Godot.Euler(Godot.RotationOf(world, shelved.other));
+    shelved.size = Godot.ScaleOf(world, shelved.other);
+    shelved.held = Godot.RotationOf(world, shelved.other);
+    shelved.at = Godot.LocalPositionOf(world, Shelved_which());
+    shelved.at = Godot.PositionOf(world, shelved.other);
+}
+
+[Tick]
+system Shelved__goes(Shelved shelved, mut World world)
+{
+    if (!world.Exists(shelved.to) || !world.Exists(shelved.other))
+    {
+        return;
+    }
+    if (shelved.asked == 100)
+    {
+        this.SetParent(shelved.to); PlainParents.GodotLeaves(world, this, shelved.to, true);
+    }
+    if (shelved.asked == 200)
+    {
+        this.SetParent(shelved.to, false); PlainParents.GodotLeaves(world, this, shelved.to, false);
+    }
+    if (shelved.asked == 300)
+    {
+        bool before__88_33 = Shelved_next().x > 1.0;
+        mut Entity on__88_3 = Shelved_which();
+        on__88_3.SetParent(shelved.to, before__88_33); PlainParents.GodotLeaves(world, on__88_3, shelved.to, before__88_33);
+    }
+    if (shelved.asked == 350)
+    {
+        mut Entity to__90_12 = Shelved_which();
+        mut bool keep__90_30 = Shelved_next().x > 1.0;
+        this.SetParent(to__90_12, keep__90_30); PlainParents.GodotLeaves(world, this, to__90_12, keep__90_30);
+    }
+    if (shelved.asked == 370)
+    {
+        mut Entity on__92_3 = Shelved_which();
+        on__92_3.SetParent(shelved.to); PlainParents.GodotLeaves(world, on__92_3, shelved.to, true);
+    }
+    if (shelved.asked == 380)
+    {
+        Entity before__94_20 = Shelved_which();
+        mut Entity on__94_3 = Shelved_which();
+        on__94_3.SetParent(before__94_20, false); PlainParents.GodotLeaves(world, on__94_3, before__94_20, false);
+    }
+    if (shelved.asked == 400)
+    {
+        shelved.other.SetParent(default); PlainParents.GodotLeaves(world, shelved.other, default, true);
+    }
+    if (shelved.asked == 500)
+    {
+        Shelved near = GodotScenes.Shelved(0, out mut var near__position, out var near__rotation);
+        near__position = shelved.at;
+        var near__ent = GodotScenes.SpawnShelved(0, near__position, near__rotation, near, false, default);
+        Godot.PutBeside(world, near__ent, this);
+        Shelved far = GodotScenes.Shelved(0, out mut var far__position, out var far__rotation);
+        far__position = PlainParents.GodotAtBeside(world, this, Godot.PlaceUnder(world, world.Parent(this), shelved.at));
+        var far__ent = GodotScenes.SpawnShelved(0, far__position, far__rotation, far, false, default);
+        Godot.PutBeside(world, far__ent, this);
+    }
+    if (shelved.asked == 600)
+    {
+        Shelved beside = GodotScenes.Shelved(0, out mut var beside__position, out var beside__rotation);
+        var beside__above = Shelved_which();
+        beside__position = PlainParents.GodotAtBeside(world, beside__above, Godot.PlaceUnder(world, world.Parent(beside__above), shelved.at));
+        var beside__ent = GodotScenes.SpawnShelved(0, beside__position, beside__rotation, beside, false, default);
+        Godot.PutBeside(world, beside__ent, beside__above);
+    }
+}
+
+float3 Shelved_next() given (mut Shelved shelved)
+{
+    shelved.asked += 1;
+    return float3(shelved.asked, 0, 0);
+}
+
+Entity Shelved_which() given (mut Shelved shelved)
+{
+    shelved.asked += 1;
+    return shelved.other;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    Shelved Shelved(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Shelved {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Shelved { };
+    }
+    Entity SpawnShelved(int scene, float3 position, quaternion rotation, Shelved value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a Shelved at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents
+    {
+        var above = world.ParentToWorld(e);
+        return above.c0.xyz * v.x + above.c1.xyz * v.y + above.c2.xyz * v.z;
+    }
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return PlainParents.GodotPosition(world, e, t);
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return PlainParents.GodotTurn(world, e, t);
+        return quaternion.identity;
+    }
+    float3 ScaleOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return PlainParents.GodotScale(world, e, t);
+        return default;
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { PlainParents.GodotPutPosition(world, e, t, v); }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        world.Edit<Transform>(e, t) { PlainParents.GodotPutTurn(world, e, t, v); }
+    }
+    void SetScaleOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { PlainParents.GodotPutScale(world, e, t, v); }
+    }
+    float3 PlaceUnder(World world, Entity above, float3 at) // A place in the world, as a node under another has it
+    {
+        return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
+    }
+}

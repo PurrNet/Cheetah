@@ -3,12 +3,39 @@ extends "res://harness/cases_2d.gd"
 
 const ANGLES := {"number": {"within": 0.005, "ticks": 0}, "turn": {"within": 0.5, "ticks": 0}, "count": {"ticks": 0}}
 const WAYS := 17   # those of scripts/turner.gd
+# Plain nodes that others stand on: where one is, how it's turned (degrees) and scaled
+const PLAIN := {
+	"turned": [Vector2(100, 200), 60.0, Vector2.ONE],
+	"scaled": [Vector2(100, 200), 60.0, Vector2(2, 2)],
+	"uneven": [Vector2(100, 200), 0.0, Vector2(3, 1)],
+	"mirrored": [Vector2(100, 200), 60.0, Vector2(-1, 1)],
+}
 
 
 func _node(name: String, file: String, values := {}, turned := 0.0, under: Node = null) -> Node:
 	var node := add(Node2D.new(), name, under) as Node2D
 	node.rotation = turned
 	return script(node, file, values)
+
+
+func _plain(which: String) -> Node2D:
+	var node := add(Node2D.new(), "Plain") as Node2D
+	node.position = PLAIN[which][0]
+	node.rotation_degrees = PLAIN[which][1]
+	node.scale = PLAIN[which][2]
+	return node
+
+
+# 60 random ways to turn a node, for scripts/turner.gd
+func _ways(seed_of_it: int) -> Dictionary:
+	var random := RandomNumberGenerator.new()
+	random.seed = seed_of_it
+	var ways: Array[int] = []
+	var by: Array[float] = []
+	for tick in 60:
+		ways.append(random.randi() % WAYS)
+		by.append(random.randf_range(-7, 7))
+	return {"ways": ways, "by": by}
 
 
 func _tiles(solid: bool) -> TileMapLayer:
@@ -91,14 +118,33 @@ func cases() -> void:
 	# Every way there is to set a node's angle, or to have Godot work it out anew, one a tick
 	for i in 8:
 		scenario("turned_every_way_%d" % (i + 1), 1.0, "A node sets its angle and turns and moves itself, 60 random ways, and reads its angle after each.", ANGLES)
-		var random := RandomNumberGenerator.new()
-		random.seed = i + 1
-		var ways: Array[int] = []
-		var by: Array[float] = []
-		for tick in 60:
-			ways.append(random.randi() % WAYS)
-			by.append(random.randf_range(-7, 7))
-		watch(_node("Turner", "turner", {"ways": ways, "by": by}, 0.8), "turn angle")
+		watch(_node("Turner", "turner", _ways(i + 1), 0.8), "turn angle")
+
+	# The same on a plain node: the angle is the one on it, as a script set it
+	for plain: String in PLAIN:
+		scenario("wheel_rolls_under_%s" % plain, 4.0, "A wheel under a %s parent rolls by `rotation += turn`, and counts its rounds." % plain, ANGLES)
+		watch(_node("Wheel", "wheel", {}, 0.5, _plain(plain)), "turn angle rounds")
+		scenario("wheels_start_turned_under_%s" % plain, 0.5, "Wheels under a %s parent, one of them turned three rounds already and one just past half a turn." % plain, ANGLES)
+		var on_it := _plain(plain)
+		watch(_node("Rounds", "wheel", {}, 20.0, on_it), "turn angle rounds")
+		watch(_node("Half", "wheel", {}, -3.5, on_it), "turn angle rounds")
+		for how: String in ["itself", "through_a_function"]:
+			scenario("turns_one_under_%s_%s" % [plain, how], 3.0, "A node turns another, under a %s parent, by its angle, %s." % [plain, how.replace("_", " ")], ANGLES)
+			var turns := _node("Turns", "turns_others", {"by": 4.0, "through": how != "itself"}, 0.4)
+			var on := _node("On", "turned", {}, 0.7, _plain(plain))
+			turns.set("on", on)
+			watch(turns, "angle")
+			watch(on, "turn")
+		if plain != "uneven":   # (cases/parents.gd has `look_at` and `global_rotation` under one)
+			scenario("aims_one_under_%s" % plain, 3.0, "A node has another, under a %s parent, look at a place that goes round it." % plain, ANGLES)
+			var aimed_at := _node("On", "turned", {}, 0.2, _plain(plain))
+			var aiming := _node("Aims", "aims_another")
+			aiming.set("on", aimed_at)
+			watch(aiming, "angle")
+			watch(aimed_at, "turn")
+			for i in 3:
+				scenario("turned_every_way_under_%s_%d" % [plain, i + 1], 1.0, "A node under a %s parent sets its angle and turns and moves itself, 60 random ways, and reads its angle after each." % plain, ANGLES)
+				watch(_node("Turner", "turner", _ways(i + 1), 0.8, _plain(plain)), "turn angle")
 
 	for slides in [false, true]:
 		scenario("character_turned%s" % ("_that_slides" if slides else ""), 0.4, "A CharacterBody2D turns by its angle%s." % (", and calls move_and_slide()" if slides else ""), ANGLES)

@@ -213,6 +213,7 @@ typedef struct lowering {
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
     bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks, carries; // places.inc
+    bool level_parents, asks_on, moves_on;
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -5100,7 +5101,8 @@ static const expr *in_turn(lowering *l, const expr *e)
     for (int i = 0; i < e->args.count; i++) {
         expr *const one = is->args.items[i] = e->args.items[i];
         if (i >= last || (one->kind == E_MAKE && !one->type) || one->kind == E_LAMBDA || looked_at(l, one, NULL).type->kind == K_BAD) continue;
-        const value v = kept_before(l, lower_expr(l, one), put_so_far(l), one->at);
+        const value now = lower_expr(l, one); // (Not in the call: which argument C works out first is up to its compiler)
+        const value v = kept_before(l, now, put_so_far(l), one->at);
         if (v.simple && !v.is_constant && !is_literal(v)) is->args.items[i] = named_value(l, v, one->at);
     }
     return is;
@@ -6393,7 +6395,8 @@ static void lower_one(lowering *l, const stmt *s)
             } else if (p->kind == E_ASSIGN && p->a->kind == E_NAME) {
                 const value counter = lower_expr(l, p->a);
                 write_to(l, counter);
-                step = text("%s " STR_FMT " %s%s", counter.s, STR_ARG(p->name), as(l, lower_expr(l, p->b), t ? t : counter.type, p->at), mark_of(l, p));
+                const char *const by = as(l, lower_expr(l, p->b), t ? t : counter.type, p->at);
+                step = text("%s " STR_FMT " %s%s", counter.s, STR_ARG(p->name), by, mark_of(l, p));
             } else SAY(l, p->at, "PUE0002: a for's step changes its counter: I++, I += 2");
             if (put_any(l, had_put)) {
                 SAY(l, p->at, "PUE0002: this step of a for needs lines of its own");
@@ -7741,6 +7744,7 @@ static void put_helpers(lowering *l)
         put(l, (loc){0}, "}");
     }
     put_attached(l);
+    say_level_parents(l);
     put_defaults(l);
     for (int i = 0; unreal_sum_code(&l->sums, i); i++) put_code(l, unreal_sum_code(&l->sums, i));
     put_timers(l);
@@ -8287,6 +8291,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_tags(l);
     put_wheels_rescale(l);
     put_loose(l);
+    put_level_loose(l);
     put_functions(l);
     for (int i = 0; i < l->prog.decls.count; i++) {
         const decl *d = l->prog.decls.items[i];
@@ -9127,7 +9132,7 @@ static void say_marked(const decl *d)
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
     lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .level_parents = game->level_parents, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);

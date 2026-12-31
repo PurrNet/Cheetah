@@ -8,6 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
 import { limited } from "../limited.mjs";
+import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./gdscript/effects.mjs";
@@ -37,6 +38,8 @@ const write = writer({
         throw Error(node.k);
     },
 });
+// A Dictionary that gets longer or shorter in its own loop is Godot's own "unpredictable"
+const LOOPS = { over: ["all", "few", "by"], sized: "live", mapSized: "stops", given: "another", ordered: true, keysOnly: true };
 let hidden = new Set(); // The locals so far that have a field's name
 
 const types = { int: "int", float: "float", bool: "bool", text: "String", ints: "Array[int]" };
@@ -144,7 +147,7 @@ export default function gdscript(options) {
             }
             writeFileSync(join(game, "game.purr"), lowered.purr);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
-            const run = await limited(options.purr, ["run", game, "--frames", String(left.length + 5)], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
+            const run = await limited(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             const said = run.said;
             const leaks = new Map();
             for (const [, name, line, message] of purrcSaid(said).matchAll(/(\w+)\.gd\((\d+),\d+\): error: (.*)/g)) {
@@ -186,7 +189,8 @@ export default function gdscript(options) {
         source,
         host,
         match,
-        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }, made],
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.gdscript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }, made],
         effects,
     };
 }

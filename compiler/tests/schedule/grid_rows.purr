@@ -1,0 +1,50 @@
+// A loop over rows that write grids at a cell each works out: at once, as those of one cell alone go by each other. And
+// two that aren't: a cell beside the row's is read, and a helper is handed what holds the grid.
+component Item
+{
+    int x;
+    int y;
+}
+
+singleton Crowd
+{
+    Grid2<int> count;
+    Grid3<Entity> who = Grid3(0, 0, 8);
+    Grid2<int> near;
+    int most = 8;
+}
+
+int Beside(Crowd crowd, int x, int y)
+{
+    return crowd.near[x + 1, y];
+}
+
+system Count(query (Item item) items, mut Crowd crowd)
+{
+    foreach (var row in items)
+    {
+        var x = row.item.x;
+        var y = row.item.y;
+        var slot = crowd.count[x, y];
+        if (slot >= crowd.most) continue;
+        crowd.who[x, y, slot] = row.entity;
+        crowd.count[x, y] = slot + 1;
+    }
+}
+
+system Near(query (Item item) items, mut Crowd crowd)
+{
+    foreach (var row in items) crowd.near[row.item.x, row.item.y] = crowd.near[row.item.x - 1, row.item.y] + 1;
+}
+
+system Helped(query (Item item) items, mut Crowd crowd)
+{
+    foreach (var row in items) crowd.near[row.item.x, row.item.y] = Beside(crowd, row.item.x, row.item.y) + 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 100; i++) Spawn(Item { x = i % 9, y = i / 9 });
+}

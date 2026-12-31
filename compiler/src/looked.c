@@ -92,6 +92,7 @@ static bool reads_in_stmt(const looked *l, const stmt *s)
 typedef struct changing {
     const expr *look;
     const expr *but; // What isn't asked: only what's in it is
+    const field *part; // The one field of the component that's asked about: NULL for all of it
     bool changes;
 } changing;
 
@@ -99,6 +100,7 @@ static void change_seen_here(const change *c, void *with)
 {
     changing *w = with;
     if (w->look->world_previous) return; // The tick's start is what it is, whatever the tick changes
+    if (w->part && c->of && c->of == w->look->type_decl && c->in && c->in != w->part) return; // Another field of it
     // (A local's change is none of the world's: the look is made already)
     w->changes |= c->anything || (c->of && (c->of == w->look->type_decl || made_look_goes_by(w->look, c->of)));
 }
@@ -106,6 +108,8 @@ static void change_seen_here(const change *c, void *with)
 static void change_in_expr(const expr *e, void *with)
 {
     changing *w = with;
+    // (An Edit changes what its block does, which is asked in its turn)
+    if (w->part && e->call == CALL_WORLD && e->block && str_eq_c(e->name, "Edit") && !e->arg_mut && !e->arg_out) return;
     if (e != w->but) changes_of_expr(e, change_seen_here, w);
 }
 
@@ -276,5 +280,9 @@ bool looked_lists_stay(const expr *look, const stmt *local, stmt *const *run, co
 
 bool looked_unchanged(const expr *look, const stmt *loop)
 {
-    return !changes_inside_stmt(look, loop->then_stmt);
+    const expr *e = loop->value;
+    while (e != look && (e->kind == E_MEMBER || e->kind == E_INDEX) && e->object != look) e = e->object;
+    changing w = {.look = look, .part = e != look && e->kind == E_MEMBER ? e->field : NULL};
+    if (loop->then_stmt) each_in_stmt(loop->then_stmt, &(each_in){change_in_expr, change_in_stmt, &w});
+    return !w.changes;
 }

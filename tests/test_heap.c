@@ -574,6 +574,84 @@ static void grid_put(purr_grid *g, const int32_t x, const int32_t y, const int32
     if (c) *c = v;
 }
 
+// Cells read and written through one cache, in no order, among writes past it, clears and snapshots of the world, are
+// what a plain table says they are, and every snapshot stays as it was taken
+static void grid_cache_against_table(const purr_grid_shape *s, const int32_t side, const int32_t deep, const bool sized)
+{
+    enum { MOST = 160 * 160 };
+    static uint8_t table[MOST], kept_table[MOST];
+    PURR_REQUIRE(side * side * deep <= MOST);
+    start_three();
+    purr_grid g = {0}, kept = {0};
+    if (sized) purr_grid_set(&g, purr_grid_new(s->dims, side / 2, side / 2, deep > 1 ? deep / 2 : 0), s, IN_SEVEN);
+    static purr_heaps snapshot;
+    memset(table, 0, sizeof table);
+    purr_grid_cache cache[2];
+    memset(cache, 0xA5, sizeof cache); // What's held stays unset, and is never read before it's set
+    purr_grid_caches_none(cache, 2u);
+    uint32_t seed = 12345u;
+    bool same = true;
+    int32_t at[3] = {0, 0, 0};
+    for (int32_t step = 0; step < 60000; step++) {
+        seed = seed * 1664525u + 1013904223u;
+        const uint32_t roll = seed >> 8;
+        // Near the last cell, as a loop over the cells around one is, or anywhere
+        for (int k = 0; k < 3; k++) {
+            const int32_t across = k == 2 ? deep : side;
+            at[k] = roll & 4096u ? (at[k] + (int32_t)(roll >> (k * 2) & 3u) + across - 1) % across : (int32_t)((roll >> (k * 5)) % (uint32_t)across);
+        }
+        const int32_t x = at[0] - side / 2, y = at[1] - side / 2, z = deep > 1 ? at[2] - deep / 2 : 0;
+        const bool in = !sized || (x >= 0 && y >= 0 && z >= 0);
+        uint8_t *const want = &table[(at[2] * side + at[1]) * side + at[0]];
+        if (roll % 3u == 0u) { // Zero now and then, which makes no chunk
+            const uint8_t v = roll & 64u ? (uint8_t)(roll >> 4) : 0u;
+            uint8_t *c = roll % 7u ? purr_grid_cached_poke(&cache[0], &g, x, y, z, s, v != 0u, IN_SEVEN)
+                                   : purr_grid_poke(&g, x, y, z, s, v != 0u, IN_SEVEN);
+            same = same && (in ? c || !v : !c);
+            if (c) *c = v;
+            if (in) *want = v;
+        }
+        const uint8_t *c = purr_grid_cached_peek(&cache[0], g, x, y, z, s);
+        same = same && (c ? *c : 0u) == *want;
+        if (step % 2003 == 2002) {
+            purr_grid_clear(&g, s, IN_SEVEN);
+            memset(table, 0, sizeof table);
+        }
+        if (step % 977 == 976) {
+            purr_heaps_flush(&world.heap);
+            purr_heaps_copy(&snapshot, &world.heap);
+            purr_grid_caches_none(cache, 2u); // Snapshots are taken while no function runs, so none keeps a cache past one
+            kept = g;
+            memcpy(kept_table, table, sizeof table);
+        }
+        if (step % 977 == 500 && step > 977) {
+            purr_text_use(&snapshot, NULL);
+            bool as_taken = true;
+            for (int32_t i = 0; i < side * side * deep; i++) {
+                const uint8_t *was = purr_grid_cached_peek(&cache[1], kept, i % side - side / 2, i / side % side - side / 2,
+                                                           deep > 1 ? i / side / side - deep / 2 : 0, s);
+                as_taken = as_taken && (was ? *was : 0u) == kept_table[i];
+            }
+            PURR_CHECK(as_taken);
+            purr_text_use(&world.heap, NULL);
+            purr_grid_caches_none(cache, 2u); // ...nor past code running with another world
+        }
+    }
+    PURR_CHECK(same);
+    purr_grid_release(&g, s, IN_SEVEN);
+    purr_heaps_flush(&world.heap);
+    purr_heaps_free(&snapshot);
+    end_three(NULL, 0);
+}
+
+PURR_TEST(heap_grid_caches_read_as_the_grid)
+{
+    grid_cache_against_table(&(purr_grid_shape){1u, 2u, {3u, 3u, 0u}}, 160, 1, false); // Chunks of 64 bytes, many in a page
+    grid_cache_against_table(&(purr_grid_shape){1u, 2u, {6u, 6u, 0u}}, 160, 1, false);
+    grid_cache_against_table(&(purr_grid_shape){1u, 3u, {2u, 2u, 2u}}, 28, 28, false);
+    grid_cache_against_table(&(purr_grid_shape){1u, 3u, {5u, 5u, 4u}}, 28, 28, true); // A page of its own each
+}
+
 PURR_TEST(heap_runs_move_a_grid_whole)
 {
     start_three();
@@ -597,7 +675,7 @@ PURR_TEST(heap_runs_move_a_grid_whole)
     // ...through a cache too, which holds the grid's own heap
     purr_grid_cache cache = {0};
     *(int32_t *)purr_grid_cached_poke(&cache, &g, 2, 3, 0, &grid_ints, true, PURR_WHERE_RUN(PURR_IN_MATCH, 7u)) = 16;
-    PURR_CHECK(g.at == at && cache.heap == seven(1) && cache.write != NULL);
+    PURR_CHECK(g.at == at && cache.heap == seven(1) && purr_grid_cache_holds(&cache, at, 0, 0, 0) && cache.held[0].written);
     // A chunk it hasn't: run 2's rows make blocks in run 2's heap alone, and a directory names its chunks by their
     // offsets in its own, so the grid moves there whole, every cell with it. Run 1's blocks wait for the join
     grid_put(&g, 200, 200, 17, PURR_WHERE_RUN(PURR_IN_MATCH, 7u));

@@ -6,7 +6,8 @@
 ## (`# purr: ...`) and no others; a <case>.sampler, the runner's sampler of what it asks of the camera and the screen; a
 ## <case>.warned, what it's warned of, as `<case>.errors` has the problems (a case without one has none); a script's
 ## <name>.updated, what Update Scripts makes of it, which lowers to the same; a
-## <case>.answers, what the script itself says when Godot runs it; a <case>.untested, each use of a node purrc sees no
+## <case>.answers, what the script itself says when Godot runs it; a <case>.plain, the classes that have nodes under plain ones
+## that are moved, as the build finds them; a <case>.untested, each use of a node purrc sees no
 ## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/). What came out is written to the second
 ## folder given, <case>.actual, to compare or copy over.
 extends SceneTree
@@ -63,6 +64,8 @@ func _initialize() -> void:
 			else:
 				simulated.append(s)
 		lower.outside = PurrLower.outside_classes(plain)
+		for cls in FileAccess.get_file_as_string(dir.path_join(base + ".plain")).strip_edges().split(",", false) if FileAccess.file_exists(dir.path_join(base + ".plain")) else PackedStringArray():
+			lower.plain[cls] = true
 		lower.lower(simulated, [], actions, "Test")
 		var got_errors := PackedStringArray()
 		for e in lower.errors:

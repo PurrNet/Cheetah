@@ -111,5 +111,6 @@
     { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 21, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 24 }], "commands": [] },
     { "name": "Game.Tower", "class": "Game.Tower", "file": "Setup.cs", "line": 11, "methods": [{ "purr": "Game.Tower_Lean", "method": "Lean", "kind": "simulate", "line": 14 }], "commands": [] }
   ] }
-
+,
+  "places": ["Game.Bolt", "Game.Door", "Game.Gun", "Game.Looker", "Game.Turret", "Game.Wheel"]
 }

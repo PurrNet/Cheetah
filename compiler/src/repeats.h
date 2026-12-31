@@ -13,6 +13,9 @@
 // too, a TryGet's. So is a call of a pure function (purity.h) with the same arguments. Only where nothing between the
 // two can change what the second gives (changes.h): what can't be told stays as it's written, which is right too, only
 // slower, so a front end writes each read where the developer did and never makes two one itself.
+//
+// And so is a grid's cell a loop asks of each time round, `for (var slot = 0; slot < crowd.count[x, z]; slot++)`, where
+// nothing in the loop changes it: it's read once, before the loop.
 
 // A call this moved: into a local's value, or for one of those after it, away
 typedef struct moved_call {

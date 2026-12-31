@@ -86,6 +86,9 @@ static partial class Program
             return 1;
         var purr = File.ReadAllLines(Path.Combine(folder, "purr.txt")).Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => Path.Combine(folder, l)).ToList();
         var game = EffectsPlaces();
+        // Under a plain node what a node is asked of its place, and given, is lines of its own (Lowerer.Godot.Plain.cs): its members once more
+        if (plainParents != null)
+            game.Places.RemoveAll(place => !Regex.IsMatch(place.Member, @"^(Node|Node2D|Node3D|Simulated\w+)\."));
         // An error hides the lines that are lost, and a member that isn't the match's hides its errors: until there are none
         LoweringResult result;
         int refused;
@@ -129,6 +132,8 @@ static partial class Program
         foreach (var said in game.Places.Where(place => place.Refused is "PUR0001" or "PCS0132").Select(place => place.Refused + " " + place.Said).Distinct())
             kept.Append(said).Append('\n');
         Console.WriteLine($"{game.Places.Count} uses of the engine's members: {game.Places.Count(place => place.Refused == null)} with each call once and in order, {game.Places.Count(place => place.Refused != null)} refused");
+        if (plainParents != null)
+            return problems.Count == 0 && game.Places.Count > 0 ? 0 : 1;
         string file = Path.Combine(folder, "refused.expected");
         if (update)
             File.WriteAllText(file, kept.ToString());

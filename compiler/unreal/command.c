@@ -9,7 +9,7 @@
 #include "shared.h"
 #include "unreal.h"
 
-static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [--title <name>] [--level <the open level's name>] [--physics] [--attached] [--animator] [--avoidance] [--obstacles] [--links] [--life-spans] [--centered] [--gravity <cm/s2>]\n"
+static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [--title <name>] [--level <the open level's name>] [--physics] [--attached] [--level-parents] [--animator] [--avoidance] [--obstacles] [--links] [--life-spans] [--centered] [--gravity <cm/s2>]\n"
                             "                   [--library <folder>] [--library-class <name>]...\n"
                             "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>]\n"
                             "                   [--late-joiners <always, never or 1 to 3600 seconds>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
@@ -151,6 +151,7 @@ int purr_unreal(const int argc, char **argv)
         else if (strcmp(argv[i], "--level") == 0 && i + 1 < argc) game.level = argv[++i];
         else if (strcmp(argv[i], "--physics") == 0) game.physics = true;
         else if (strcmp(argv[i], "--attached") == 0) game.attached = true;
+        else if (strcmp(argv[i], "--level-parents") == 0) game.level_parents = true;
         else if (strcmp(argv[i], "--animator") == 0) game.animator = true;
         else if (strcmp(argv[i], "--life-spans") == 0) game.life_spans = true;
         else if (strcmp(argv[i], "--centered") == 0) game.centered = true;

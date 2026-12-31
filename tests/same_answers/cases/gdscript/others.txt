@@ -1,0 +1,139 @@
+A loop over what another object has goes through it as it is each round, changed by the loop's own body or by what it calls.
+
+### loop_other_set
+var other: loop_other_set
+var all: Array[int] = [1, 2, 3]
+func put(i: int, v: int) -> void:
+	all[i] = v
+func go() -> void:
+	other = self
+	for x in other.all:
+		other.all[2] = 50
+		print("a ", x)
+	for x in other.all:
+		other.put(1, x + 1)
+		print("b ", x)
+
+### loop_other_add
+var other: loop_other_add
+var all: Array[int] = [1, 2, 3]
+func more(v: int) -> void:
+	all.append(v)
+func go() -> void:
+	other = self
+	for x in other.all:
+		if x == 1:
+			other.all.append(7)
+		if x == 2:
+			other.more(8)
+		print("a ", x)
+	for x in other.all:
+		if x == 2:
+			other.all.erase(3)
+		print("b ", x)
+	for x in other.all:
+		if x == 1:
+			other.all.clear()
+		print("c ", x)
+
+### loop_other_given
+var other: loop_other_given
+var all: Array[int] = [1, 2, 3]
+func swap() -> void:
+	all = [6, 5, 4]
+func go() -> void:
+	other = self
+	for x in other.all:
+		other.all = [7, 8, 9]
+		print("a ", x)
+	for x in other.all:
+		other.swap()
+		print("b ", x)
+
+### loop_other_gone
+var other: loop_other_gone
+var all: Array[int] = [1, 2, 3]
+func go() -> void:
+	other = self
+	for x in other.all:
+		other = null
+		print("a ", x)
+
+### loop_other_map
+var other: loop_other_map
+var by: Dictionary[int, int] = {1: 10, 2: 20, 3: 30}
+func put(k: int, v: int) -> void:
+	by[k] = v
+func go() -> void:
+	other = self
+	for k in other.by:
+		if k == 1:
+			other.by[3] = 90
+		if k == 2:
+			other.put(3, by[3] + 5)
+		print("a ", k, " ", other.by[k])
+	for k in other.by:
+		if k == 1:
+			other.by[4] = 40
+		print("b ", k, " ", other.by[k])
+	for v in other.by.values():
+		other.by[4] = 41
+		print("c ", v)
+	for k in other.by.keys():
+		other.by.erase(k)
+		print("d ", k, " ", other.by.size())
+
+### loop_other_rows
+class Row:
+	var few: Array[int] = [1, 2]
+	var a := 0
+var other: loop_other_rows
+var rows: Array[Row] = []
+func go() -> void:
+	other = self
+	for i in 3:
+		rows.append(Row.new())
+		rows[i].a = i
+	for r in other.rows:
+		other.rows[2].a = 50
+		print("a ", r.a)
+	for x in other.rows[1].few:
+		other.rows[1].few[1] = 60
+		print("b ", x)
+	for r in other.rows:
+		r.a += 1
+		print("c ", r.a, " ", other.rows[0].a)
+
+### loop_wait_changed
+var mine: Array[int] = [1, 2, 3]
+func change() -> void:
+	await get_tree().physics_frame
+	mine[2] = 50
+func go() -> void:
+	change()
+	for x in mine:
+		print("a ", x)
+		await get_tree().physics_frame
+
+### loop_wait_other
+var other: loop_wait_other
+var mine: Array[int] = [1, 2, 3]
+func change() -> void:
+	await get_tree().physics_frame
+	mine[2] = 50
+func go() -> void:
+	other = self
+	change()
+	for x in other.mine:
+		print("a ", x)
+		await get_tree().physics_frame
+
+### loop_both_other
+var other: loop_both_other
+var mine: Array[int] = [1, 2, 3]
+func go() -> void:
+	other = self
+	for x in other.mine:
+		mine[2] = 50
+		other = null
+		print("a ", x)

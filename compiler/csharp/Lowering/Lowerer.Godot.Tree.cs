@@ -177,11 +177,15 @@ namespace PurrNet.Cheetah.CSharp
                 if (!self && !IsGodotEntityValue(of))
                     RefuseAt(of, "PGC0009", $"`{of}` isn't a node of the match, so it has no `Owner` here.");
                 else if (!body || keeps)
+                {
+                    if (!body && beside)
+                        NoteBeside(made, null);
                     return new GodotMadeWith
                     {
                         At = at, Name = beside ? "sibling" : "parent", Text = GodotHierarchyEntity(call, of, false), Type = () => "Entity", Steady = self || IsGodotSteadyName(of), Does = !self && GodotDoes(of),
                         By = body ? null : beside ? "PutBesideOwner" : "PutOwned", Keeps = keeps, Parts = IsGodotComponent(self ? code.Identity : model.GetTypeInfo(of).Type),
                     };
+                }
                 return null;
             }
             if (GodotDoes(receiver))

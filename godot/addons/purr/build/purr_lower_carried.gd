@@ -126,7 +126,7 @@ static func moves(code: String, typed := {}) -> Dictionary:
 				out.gives = out.gives or put_own
 				for its: Dictionary in began:   # (the line before the wait may be in a loop, and come again after it)
 					_adds(out.moved, its)
-	out.scales = RegEx.create_from_string("\\.localScale(\\.\\w+)?\\s*[-+*/]?=[^=]").search(code) != null
+	out.scales = RegEx.create_from_string("\\.localScale(\\.\\w+)?\\s*[-+*/]?=[^=]|PlainParents\\.GodotPutScale\\(").search(code) != null
 	return out
 
 

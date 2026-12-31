@@ -22,6 +22,8 @@
 //
 // A class asked for as another component of the object (`GetComponent<ItBody>()`) is made beside It, on the same object.
 // Every class of a case has that and `transform.localPosition`, which is `Position` in Godot's.
+// `Match.Spawn(new ItBody()).GetComponent<ItBody>()` is another object's, and a method that `Run` calls can wait:
+// `async PurrTask Later() { await Wait.Ticks(1); ... }`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -31,10 +33,13 @@ import { limited, MOST_MEMORY } from "../../limited.mjs";
 import { purrcSaid } from "../../purrc_said.mjs";
 import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
+import * as loops from "../../loops.mjs";
 import * as objects from "../../named.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
 const USINGS = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n";
+// .NET stops a loop over a List whose items changed, and over a Dictionary or a HashSet that got a new one
+const LOOPS = { over: ["all", "few", "three", "by", "tags"], sized: "stops", mapSized: "stops", setStops: true, given: "another", ordered: false, dropsGoOn: true, arrays: ["few"], apart: true };
 const GAME = 300; // Programs a game has: its kinds of component are 1024 at most (MAX_COMPONENTS)
 
 // C#'s own strengths
@@ -139,6 +144,7 @@ const PART = `public struct Vector3
     public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b);
 }
 public class Transform { public Vector3 localPosition; }
+public sealed class LengthAttribute : Attribute { public LengthAttribute(int length) { } }
 public partial class Part
 {
     Part[] all;
@@ -150,6 +156,28 @@ public partial class Part
         var all = new List<Part>(others) { first }.ToArray();
         foreach (var one in all) { one.all = all; one.transform = first.transform; }
         return first;
+    }
+}
+`;
+// What the match does for a class: another object spawned, and its ticks, for the methods that wait, which go on once `Run` is done
+const MATCH = `global using PurrTask = System.Threading.Tasks.Task;
+${USINGS}public static class Match { public static T Spawn<T>(T one) where T : Part => Part.Made(one); }
+public static class Wait
+{
+    static readonly List<(int left, System.Threading.Tasks.TaskCompletionSource<bool> go)> all = new();
+    public static System.Threading.Tasks.Task Ticks(int ticks)
+    {
+        all.Add((ticks, new()));
+        return all[^1].go.Task;
+    }
+    public static bool Turn()
+    {
+        var had = all.ToArray();
+        all.Clear();
+        foreach (var (left, go) in had)
+            if (left > 1) all.Add((left - 1, go));
+            else go.SetResult(true);
+        return all.Count > 0;
     }
 }
 `;
@@ -212,9 +240,10 @@ export function csharp(options, { engine, print, nodes }) {
         writeFileSync(join(plain, "Plain.csproj"), PLAIN);
         for (const c of list) writeFileSync(join(plain, "src", c.name + ".cs"), file(c, " : Part", "public void Run()", "Console.WriteLine"));
         writeFileSync(join(plain, "src/Part.cs"), USINGS + PART + (nodes?.NODES ?? ""));
+        writeFileSync(join(plain, "src/Match.cs"), MATCH);
         for (let left = list; left.length;) {
             writeFileSync(join(plain, "src/Program.cs"), `${USINGS}static class Program\n{\n    static void One(string name, Action run)\n    {\n        Console.WriteLine("@@" + name);\n`
-                + `        try { run(); } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
+                + `        try { run(); for (int turn = 0; turn < 4 && Wait.Turn(); turn++) { } } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
                 + left.filter(makes).map(c => nodes.loads(c.name)).join("")
                 + left.map(c => `        One("${c.name}", () => Part.Made(${made(c)}).Run());\n`).join("") + "    }\n}\n");
             const built = start(dotnet, ["build", plain, "-c", "Release", "--nologo", "-v", "q", "-clp:NoSummary"]);
@@ -336,5 +365,6 @@ export function csharp(options, { engine, print, nodes }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller },
-            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }, ...(nodes ? [nodes.table] : [])], effects };
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.csharp, smaller: body => loops.smaller(body, LOOPS) }, ...(nodes ? [nodes.table] : [])], effects };
 }

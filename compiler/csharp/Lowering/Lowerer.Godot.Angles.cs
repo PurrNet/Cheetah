@@ -93,6 +93,7 @@ namespace PurrNet.Cheetah.CSharp
             var type = model.GetTypeInfo(Strip(node)).Type;
             bool flat = p.ContainingType.Name == "Node2D", b2 = HasBody2D(type), b3 = HasBody3D(type);
             string body = b2 ? "Box2D.Body" : b3 ? "Box3D.Body" : "Transform";
+            bool plain = body == "Transform" && plainParents != null;
             if (ParallelEditRefused(a, body))
                 return true;
             string found = EntityText(node), entity = GodotDoes(node) ? Fresh("purrOf") : found, edit = Fresh("purrEd"), to = Fresh("purrTo"), value = by(), world = TheWorld(a);
@@ -104,7 +105,8 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth, RefuseAt(a, "PCS0515", $"Set all of `{left}` at once: `{left} = ...;`. Calculate the new angle first.") + ";");
                     return true;
                 }
-                value = GodotAngles(p.Name, world + ".Get<" + body + ">(" + entity + ")." + (b2 ? "angle" : b3 ? "rotation" : "localRotation"), b2, flat, held == null ? null : world + ", " + entity) + " " + op + " (" + value + ")";
+                string its = world + ".Get<" + body + ">(" + entity + ")", now = b2 ? its + ".angle" : b3 ? its + ".rotation" : plain ? GodotPlainRead(world, entity, its, "localRotation") : its + ".localRotation";
+                value = GodotAngles(p.Name, now, b2, flat, held == null ? null : world + ", " + entity) + " " + op + " (" + value + ")";
             }
             value = GodotRadians(p.Name, value);
             From(at);
@@ -112,7 +114,8 @@ namespace PurrNet.Cheetah.CSharp
             if (entity != found)
                 Line(depth + 1, $"Entity {entity} = {found};");
             Line(depth + 1, held == null ? $"float {to} = {value};" : flat ? $"float {to} = Godot.Faced({world}, {entity}, {value});" : $"quaternion {to} = Godot.Turned({world}, {entity}, {value});");
-            Line(depth + 1, $"{world}.Edit<{body}>({entity}, {edit}) {{ {edit}.{(b2 ? "angle" : b3 ? "rotation" : "localRotation")} = {(flat && !b2 ? "Godot.Turn(" + to + ")" : to)}; }}");
+            string turned = flat && !b2 ? "Godot.Turn(" + to + ")" : to;
+            Line(depth + 1, $"{world}.Edit<{body}>({entity}, {edit}) {{ {(plain ? GodotPlainPut(world, entity, edit, "localRotation", turned) : edit + (b2 ? ".angle" : b3 ? ".rotation" : ".localRotation") + " = " + turned)}; }}");
             Line(depth, "}");
             return true;
         }
@@ -122,7 +125,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             string body = b2 ? "Box2D.Body" : b3 ? "Box3D.Body" : "Transform", of = "GodotAnglesOf" + (flat ? "2D" : "3D") + (b2 || b3 ? "Body" : "");
             string read = Use(of, $"// The angles another node has, as Godot keeps them\n{(flat ? "float" : "float3")} {of}(World world, Entity node)\n{{\n    return "
-                + GodotAngles("Rotation", $"world.Get<{body}>(node).{(b2 ? "angle" : b3 ? "rotation" : "localRotation")}", b2, flat, "world, node") + ";\n}\n");
+                + GodotAngles("Rotation", b2 ? $"world.Get<{body}>(node).angle" : b3 ? $"world.Get<{body}>(node).rotation" : plainParents == null ? $"world.Get<{body}>(node).localRotation"
+                    : GodotPlainRead("world", "node", $"world.Get<{body}>(node)", "localRotation"), b2, flat, "world, node") + ";\n}\n");
             read += "(" + TheWorld(at) + ", " + EntityText(node) + ")";
             return AnglesInDegrees(name) ? "(" + read + " * 57.29578)" : read;
         }

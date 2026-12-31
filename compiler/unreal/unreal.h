@@ -23,6 +23,7 @@ typedef struct unreal_game {
     float gravity;       // The World Settings', in cm/s2
     bool physics;        // The level has bodies, whether or not the code names one
     bool attached;       // ...and Actors attached to one another
+    bool level_parents;  // ...and some to one that isn't in the match, while the code asks for a place on what it's attached to
     bool animator;       // ...and an animator, as one a Blueprint alone sets
     bool life_spans;     // Some have an InitialLifeSpan
     bool centered;       // Some have a body with a CenterOfMassOffset

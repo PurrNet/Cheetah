@@ -101,6 +101,13 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var parts: Array = lower._place(n, at, turn, up != "")
 		if parts.is_empty():
 			continue
+		# Under a plain node, where code asks for its place on that: it's put on what the match has above it as that has it
+		var over_it: Dictionary = by.get(n.get("parent", ""), {})
+		var put := _from(n, over_it) if not over_it.is_empty() else n
+		var plain := PurrLowerPlain.component(lower, n, over_it, put)
+		if plain != "":
+			put = put.merged({"on_plain": true}, true)
+			parts = _placed(lower, put, put) + [plain]
 		var has_body: bool = not n.get("body", {}).is_empty()
 		var goes: bool = has_body and n.get("carried", "") != ""
 		by[n.path] = n
@@ -155,7 +162,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if n.get("region", {}).has("loses"):   # (the packages have what does so where a game's own Purr names it)
 			out.append("// Freed with what it's under, its ground is closed by Navigation.SetLayers")
 		if not has_body and up != "":   # (a body is where it is in the world)
-			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
+			out.append("%s.SetParent(%s%s); // where it is, under %s" % [name, up, ", false" if plain != "" else "", n.parent])
 		if goes:
 			carried.append([name, n.carried])
 		elif PurrLowerCarried.leaves_with(placed, n) != "":
@@ -259,9 +266,14 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			var put: Dictionary = n.merged(_nowhere(n), true) if goes else one.from   # (one that goes with a node is where its Transform is)
 			if one.loose:
 				put = _at_scale(put, scale)
+			var plain := PurrLowerPlain.component(lower, n, by.get(up, by["."]), put)
+			if plain != "":
+				put = put.merged({"on_plain": true}, true)
 			one.parts = _placed(lower, put, put)
 			if one.parts.is_empty():
 				continue
+			if plain != "":
+				one.parts.append(plain)
 			by[n.path] = n
 		elif not there.has(up):
 			continue

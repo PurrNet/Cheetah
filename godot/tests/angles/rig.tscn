@@ -50,6 +50,24 @@ position = Vector3(70, 0, 0)
 script = ExtResource("roller")
 by = Vector3(0, 6.1, 0)
 
+[node name="Shelf" type="Node3D" parent="."]
+transform = Transform3D(1.7320508, 0, 1, 0, 2, 0, -1, 0, 1.7320508, 5, 1, -10)
+
+[node name="Turner" type="Node3D" parent="Shelf" node_paths=PackedStringArray("arm")]
+position = Vector3(1, 0, 0)
+rotation = Vector3(0, 0.7, 0)
+script = ExtResource("turner")
+arm = NodePath("Arm")
+bolt = ExtResource("bolt")
+first = 1
+
+[node name="Arm" type="Node3D" parent="Shelf/Turner"]
+
+[node name="Door" type="Node3D" parent="Shelf"]
+position = Vector3(3, 0, 0)
+script = ExtResource("roller")
+by = Vector3(0, 6.1, 0)
+
 [node name="Walker" type="CharacterBody3D" parent="."]
 position = Vector3(80, 0, 0)
 script = ExtResource("walker")

@@ -15,6 +15,7 @@ var stepping := false
 var saved := PackedByteArray()
 var played := 0   # how many times to the end
 var beside: Node   # what Godot's own nodes are under, as the scene's are under its root
+var shelf: Node    # ...and as those on its Shelf are, which is a plain node that's turned and scaled
 
 
 func _initialize() -> void:
@@ -35,7 +36,7 @@ func _plain(like: Node, native: String) -> Node:
 	var node: Node = ClassDB.instantiate(native)
 	node.position = like.position
 	node.rotation = like.rotation
-	beside.add_child(node)
+	(shelf if like.get_parent().name == &"Shelf" else beside).add_child(node)
 	return node
 
 
@@ -53,11 +54,14 @@ func _godot() -> void:
 	var end := "2D" if flat else "3D"
 	beside = ClassDB.instantiate("Node" + end)
 	root.add_child(beside)
-	for like in scene.get_children():
-		var name := str(like.name)
-		if name.begins_with("Turner"):
+	shelf = ClassDB.instantiate("Node" + end)
+	shelf.transform = scene.get_node("Shelf").transform
+	beside.add_child(shelf)
+	for like in scene.get_children() + scene.get_node("Shelf").get_children():
+		var name := str(scene.get_path_to(like))
+		if like.name.begins_with("Turner"):
 			_turner(like, "Node" + end, name)
-		elif name in ["Wheel", "Door"]:
+		elif like.name in [&"Wheel", &"Door"]:
 			var node := _plain(like, "Node" + end)
 			for i in TICKS:
 				node.rotation += _of(like, "by") / 60.0
@@ -194,6 +198,6 @@ func _done(why := "") -> bool:
 	for f in failures:
 		printerr("FAIL: ", f)
 	if failures.is_empty():
-		print("ok   a node's angles are what code set, as Godot keeps them: its own, a child's and those of one it made, gone back and loaded too")
+		print("ok   a node's angles are what code set, as Godot keeps them: its own, a child's and those of one it made, on a plain node that's turned too, gone back and loaded too")
 	quit(1 if not failures.is_empty() else 0)
 	return true

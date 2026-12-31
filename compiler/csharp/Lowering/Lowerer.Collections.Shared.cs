@@ -76,12 +76,13 @@ namespace PurrNet.Cheetah.CSharp
             return text;
         }
 
-        // What may put another list in a place.
-        List<DataEvent> GivenAnother(ExpressionSyntax place, List<DataEvent> events)
+        // What may put another list in a place. `ofIdentity`: in one of the object it is found by at first, which a loop
+        // keeps: `other = null` gives `other.items` no other list then.
+        List<DataEvent> GivenAnother(ExpressionSyntax place, List<DataEvent> events, bool ofIdentity = false)
         {
             var held = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             var indexed = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            HeldThrough(place, held, indexed);
+            HeldThrough(place, held, indexed, ofIdentity);
             StudyData();
             bool reachable = held.Any(s => IsKeptOutside(s) && dataReplaced.Contains(s)) || indexed.Any(s => IsKeptOutside(s) && dataMoved.Contains(s));
             return events.Where(e => KnownOf(e) is not DataEvent known ? reachable : known.Replaced.Any(held.Contains) || known.Whole.Any(indexed.Contains)).ToList();
@@ -120,11 +121,13 @@ namespace PurrNet.Cheetah.CSharp
         DataEvent KnownOf(DataEvent e) => e.Reaches || e.Calls != null ? RunsOf(e.Calls) : e;
 
         // The names a place is reached through, by the places its locals name; and those of them it is an element of.
-        void HeldThrough(ExpressionSyntax place, HashSet<ISymbol> held, HashSet<ISymbol> indexed)
+        void HeldThrough(ExpressionSyntax place, HashSet<ISymbol> held, HashSet<ISymbol> indexed, bool ofIdentity = false)
         {
             bool element = false;
             foreach (var part in ChainThrough(place))
             {
+                if (ofIdentity && IsIdentity(model.GetTypeInfo(part).Type))
+                    break;
                 if (part is ElementAccessExpressionSyntax)
                 {
                     element = true;

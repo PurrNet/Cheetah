@@ -101,6 +101,15 @@ var keeps_beside_owner := false   # ...beside one, in a game that changes the sc
 var _level_index := {}      # res:// path: its number in levels
 var _level_file := ""       # the scene whose nodes are being filled, where it isn't the main scene
 var _has_built := false     # the main scene's fill keeps GodotBuilt
+## The classes whose nodes a scene has under a plain one that's moved, and whose code asks for their place on it: {class: true}, and
+## "" where any are (PurrLowerPlain). `found` is what this lowering found of them, for the build to lower the game once more with
+var plain := {}
+var found := {}
+## The classes whose code, or another's, asks for their nodes' own places, "" where which isn't known
+var asks_places := {}
+var places_classes := _classes_on
+## The classes of the nodes that code puts beside another, which are on the plain one that has that
+var put_beside := {}
 ## The simulated classes whose code keeps their node when the scene changes (`reparent(get_tree().root)`, Scene.Keep):
 ## class: {file, line} of the first, for the check that such a node is at the top of its scene (_keeps_nested)
 var keeps := {}
@@ -5095,7 +5104,7 @@ func _place(n: Dictionary, position: String, rotation: String, under := false) -
 
 
 # The angles kept of a node from its start. In 2D that's `angle`, with the whole rounds its scene has it turned by, and its
-# own where it's `under` another. (Godot's scenes have how a 3D one is turned.)
+# own where it's `under` another, or on a plain one (PurrLowerPlain). (Godot's scenes have how a 3D one is turned.)
 static func _angles_at(n: Dictionary, angle: String, under := false) -> String:
 	if not n.get("flat", false):
 		return "Godot.KeptAngles"
@@ -5105,7 +5114,7 @@ static func _angles_at(n: Dictionary, angle: String, under := false) -> String:
 	var its := float(angle)
 	if n.has("turned"):
 		var whole := its + roundi((n.turned - its) / TAU) * TAU
-		its = n.turned if under and not body or absf(n.turned - whole) < 0.001 else whole
+		its = n.turned if (under or n.get("on_plain", false)) and not body or absf(n.turned - whole) < 0.001 else whole
 	return "Godot.KeptAngle" if absf(its) <= PI else "Godot.KeptAngle { set = %s, of = %s }" % [_float(its), angle if body else "Godot.Started"]
 
 
@@ -6468,12 +6477,12 @@ func _godot_helpers() -> void:
 		_emit("    float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents\n    {\n        var above = world.ParentToWorld(e);\n        return above.c0.xyz * v.x + above.c1.xyz * v.y + above.c2.xyz * v.z;\n    }", "", 0)
 	if _helpers_used.has("Within"):
 		_emit("    float3 Within(World world, Entity e, Transform t, float3 p) // Node3D.to_local: p by the node's own axes\n    {\n        var above = world.ParentToWorld(e);\n        float3 x = t.localRotation * float3(t.localScale.x, 0.0, 0.0);\n        float3 y = t.localRotation * float3(0.0, t.localScale.y, 0.0);\n        float3 z = t.localRotation * float3(0.0, 0.0, t.localScale.z);\n        float3 a = above.c0.xyz * x.x + above.c1.xyz * x.y + above.c2.xyz * x.z;\n        float3 b = above.c0.xyz * y.x + above.c1.xyz * y.y + above.c2.xyz * y.z;\n        float3 c = above.c0.xyz * z.x + above.c1.xyz * z.y + above.c2.xyz * z.z;\n        float3 o = t.localPosition;\n        float3 d = p - (above.c3.xyz + above.c0.xyz * o.x + above.c1.xyz * o.y + above.c2.xyz * o.z);\n        float3 bc = Math.Cross(b, c);\n        return float3(Math.Dot(d, bc), Math.Dot(d, Math.Cross(c, a)), Math.Dot(d, Math.Cross(a, b))) / Math.Dot(a, bc);\n    }", "", 0)
-	var wheels := func(helper: String) -> String: return PurrLowerVehicle.placed(helper) if uses_vehicles else ""
+	var wheels := func(helper: String) -> String: return PurrLowerVehicle.placed(helper) if uses_vehicles and PurrLowerVehicle.PLACED.has(helper) else ""
 	if _helpers_used.has("WithinOf"):
 		_emit("    float3 WithinOf(World world, Entity e, float3 p)\n    {\n        Expected(e);\n%s        if (world.TryGet<Transform>(e, out var t)) return Godot.Within(world, e, t, p);\n        return default;\n    }" % (("        if (world.TryGet<Box3D.Body>(e, out var b)) return Math.Inverse(b.rotation) * (p - b.position);\n" if physics else "") + wheels.call("WithinOf")), "", 0)
 	var of_body := "        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation * v;\n" if physics else ""
 	if _helpers_used.has("BasisOf"):
-		_emit("    float3 BasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (world.TryGet<Transform>(e, out var t)) return t.localRotation * (t.localScale * v);\n        return default;\n    }" % (of_body + wheels.call("BasisOf")), "", 0)
+		_emit("    float3 BasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (world.TryGet<Transform>(e, out var t)) return %s * (%s * v);\n        return default;\n    }" % [of_body + wheels.call("BasisOf"), PurrLowerPlain.read_of(self, "t.localRotation"), PurrLowerPlain.read_of(self, "t.localScale")], "", 0)
 	if _helpers_used.has("GlobalBasisOf"):
 		_emit("    float3 GlobalBasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (!world.Has<Transform>(e)) return default;\n        var at = world.LocalToWorld(e);\n        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;\n    }" % (of_body + wheels.call("GlobalBasisOf")), "", 0)
 	if _helpers_used.has("GlobalRotationOf"):
@@ -6482,43 +6491,48 @@ func _godot_helpers() -> void:
 	# Transform's, the world's through LocalToWorld (zero once it's gone)
 	var body_2d := "        if (world.TryGet<Box2D.Body>(e, out var b)) return b.%s;\n" if flat else ""
 	var reads_2d := {"PositionOf2D": ["float2", "position", "if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xy;", "default"],
-		"LocalPositionOf2D": ["float2", "position", "if (world.TryGet<Transform>(e, out var t)) return t.localPosition.xy;", "default"],
-		"AngleOf2D": ["float", "angle", "if (world.TryGet<Transform>(e, out var t)) return Math.Atan2(2.0 * (t.localRotation.value.w * t.localRotation.value.z + t.localRotation.value.x * t.localRotation.value.y), 1.0 - 2.0 * (t.localRotation.value.y * t.localRotation.value.y + t.localRotation.value.z * t.localRotation.value.z));", "0.0"],
+		"LocalPositionOf2D": ["float2", "position", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localPosition.xy"), "default"],
+		"AngleOf2D": ["float", "angle", "if (world.TryGet<Transform>(e, out var t)) return Math.Atan2(2.0 * (t.localRotation.value.w * t.localRotation.value.z + t.localRotation.value.x * t.localRotation.value.y), 1.0 - 2.0 * (t.localRotation.value.y * t.localRotation.value.y + t.localRotation.value.z * t.localRotation.value.z));" if plain.is_empty()
+			else "if (world.TryGet<Transform>(e, out var t)) return Godot.Angle(%s);" % PurrLowerPlain.read_of(self, "t.localRotation"), "0.0"],
+		"ScaleOf2D": ["float2", "", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localScale.xy"), "float2(1.0, 1.0)"],
 		"GlobalAngleOf2D": ["float", "angle", "if (world.Has<Transform>(e)) { var at = world.LocalToWorld(e); return Math.Atan2(at.c0.y, at.c0.x); }", "0.0"]}
 	for name in reads_2d:
 		if _helpers_used.has(name):
 			var r: Array = reads_2d[name]
-			_emit("    %s %s(World world, Entity e)\n    {\n        Expected(e);\n%s        %s\n        return %s;\n    }" % [r[0], name, body_2d % r[1] if flat else "", r[2], r[3]], "", 0)
+			_emit("    %s %s(World world, Entity e)\n    {\n        Expected(e);\n%s        %s\n        return %s;\n    }" % [r[0], name, body_2d % r[1] if flat and r[1] != "" else "", r[2], r[3]], "", 0)
 	var set_body_2d := "        if (world.Has<Box2D.Body>(e))\n        {\n            world.Edit<Box2D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" if flat else ""
 	var sets_2d := {"SetPositionOf2D": ["float2", "position", "", "t.position = float3(v.x, v.y, t.position.z);"],
-		"SetLocalPositionOf2D": ["float2", "position", "", "t.localPosition = float3(v.x, v.y, t.localPosition.z);"],
-		"SetAngleOf2D": ["float", "angle", "", "t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v);"],
+		"SetLocalPositionOf2D": ["float2", "position", "", PurrLowerPlain.put_of(self, "t.localPosition", "float3(v.x, v.y, t.localPosition.z)")],
+		"SetAngleOf2D": ["float", "angle", "", PurrLowerPlain.put_of(self, "t.localRotation", "quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v)")],
+		"SetScaleOf2D": ["float2", "", "", PurrLowerPlain.put_of(self, "t.localScale", "v")],
 		"SetGlobalAngleOf2D": ["float", "angle", "        quaternion turn = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "t.localRotation = turn;"]}
 	for name in sets_2d:
 		if _helpers_used.has(name):
 			var w: Array = sets_2d[name]
 			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { %s }\n    }" % [
-				name, w[0], set_body_2d % w[1] if flat else "", w[2], w[3]], "", 0)
+				name, w[0], set_body_2d % w[1] if flat and w[1] != "" else "", w[2], w[3]], "", 0)
 	# Another node's place: a body's is its body's (in the world), any other's its Transform's, the world's through
 	# LocalToWorld (its parents' too)
 	var places := {"PositionOf": ["float3", "position", "if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;"],
-		"LocalPositionOf": ["float3", "position", "if (world.TryGet<Transform>(e, out var t)) return t.localPosition;"],
-		"RotationOf": ["quaternion", "rotation", "if (world.TryGet<Transform>(e, out var t)) return t.localRotation;"]}
+		"LocalPositionOf": ["float3", "position", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localPosition")],
+		"RotationOf": ["quaternion", "rotation", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localRotation")],
+		"ScaleOf": ["float3", "", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localScale")]}
 	for name in places:
 		if _helpers_used.has(name):
 			var p: Array = places[name]
-			var body: String = (("        if (world.TryGet<Box3D.Body>(e, out var b)) return b.%s;\n" % p[1]) if physics else "") + wheels.call(name)
+			var body: String = (("        if (world.TryGet<Box3D.Body>(e, out var b)) return b.%s;\n" % p[1]) if physics and p[1] != "" else "") + wheels.call(name)
 			_emit("    %s %s(World world, Entity e)\n    {\n        Expected(e);\n%s        %s\n        return %s;\n    }" % [
 				p[0], name, body, p[2], "quaternion.identity" if p[0] == "quaternion" else "default"], "", 0)
 	# Another node's place set: its body's (a body is in the world, under nothing), or its Transform's
 	var sets := {"SetPositionOf": ["float3", "position", "position"], "SetLocalPositionOf": ["float3", "position", "localPosition"],
-		"SetRotationOf": ["quaternion", "rotation", "localRotation"],
+		"SetRotationOf": ["quaternion", "rotation", "localRotation"], "SetScaleOf": ["float3", "", "localScale"],
 		"SetGlobalRotationOf": ["quaternion", "rotation", "localRotation", "        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "own"]}
 	for name in sets:
 		if _helpers_used.has(name):
 			var p: Array = sets[name]
-			var body := ("        if (world.Has<Box3D.Body>(e))\n        {\n            world.Edit<Box3D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" % p[1]) if physics else ""
-			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { t.%s = %s; }\n    }" % [name, p[0], body, p[3] if p.size() > 3 else "", p[2], p[4] if p.size() > 3 else "v"], "", 0)
+			var body := ("        if (world.Has<Box3D.Body>(e))\n        {\n            world.Edit<Box3D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" % p[1]) if physics and p[1] != "" else ""
+			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { %s }\n    }" % [name, p[0], body, p[3] if p.size() > 3 else "",
+				"t.localRotation = own;" if p.size() > 3 else PurrLowerPlain.put_of(self, "t." + p[2], "v") if p[2] != "position" else "t.position = v;"], "", 0)
 	if _helpers_used.has("Impulse"):
 		_emit("    void Impulse(mut World world, Entity e, %s impulse, float dt)\n    {\n        Expected(e);\n        if (world.Has<%s.Body>(e)) world.Edit<%s.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }\n    }" % ["float2" if flat else "float3", box(), box()], "", 0)
 	for key in _extra_helpers:

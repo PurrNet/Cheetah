@@ -16,23 +16,25 @@ namespace Animator;
 component RootMovesBody { }
 
 #if PACKAGE_NAMED_RootMovesApart || PACKAGE_NAMED_RootMoves // Only in a game of Unity's that has one, which its bake writes
-// Beside an Animated that something scaled is above, or may be: its root motion goes by the turns and by the scales of its
-// object and of all above it, each multiplied by itself, as Unity's does. Under one that's flipped, or uneven and turned,
-// that's neither where the object's axes point nor how it's turned. Where nothing above has a scale it's both
+// Beside an Animated that something scaled is above, or may be: its root motion goes by how what is above it is turned and
+// how large that is in the world (Unity's rotation and lossyScale of it), and by its own turn after that. Under one that's
+// flipped, or uneven and turned, that's neither where the object's axes point nor how it's turned. Where nothing above has
+// a scale it's both
 component RootMovesApart { }
 
 // This tick's root motion in the world so, `turn` being how the object is turned so
 float3 RootMoves(World world, Entity e, Animated a, Transform at, out quaternion turn)
 {
-    mut float3 moved = at.localScale * a.rootPosition;
-    turn = at.localRotation;
-    for (var up = world.Parent(e); up != default; up = world.Parent(up))
-    {
-        if (!world.TryGet<Transform>(up, out var above)) continue;
-        moved = above.localScale * moved;
-        turn = Math.Mul(above.localRotation, turn);
-    }
-    return Math.Rotate(turn, moved);
+    turn = Math.Mul(world.ParentTurn(e), at.localRotation);
+    return Math.Rotate(turn, SizeAbove(world, e) * at.localScale * a.rootPosition);
+}
+
+// How large what is above an object is in the world, along the axes that is turned to: Unity's lossyScale of it
+float3 SizeAbove(World world, Entity e)
+{
+    var axes = float3x3(world.ParentTurn(e));
+    var above = world.ParentToWorld(e);
+    return float3(Math.Dot(axes.c0, above.c0.xyz), Math.Dot(axes.c1, above.c1.xyz), Math.Dot(axes.c2, above.c2.xyz));
 }
 
 float3 RootMoves(World world, Entity e, Animated a, Transform at) { return RootMoves(world, e, a, at, out _); }
@@ -79,10 +81,12 @@ system MoveByRootMotion(Animated a, mut Transform at
 }
 
 #if PACKAGE_NAMED_RootMovesApart
-// ...under what is scaled
+// ...under what is scaled: the step in the world, taken back by that turn and size and not by where a skewed one's axes point
 void MoveApart(World world, Entity e, Animated a, mut Transform at)
 {
-    at.position += RootMoves(world, e, a, at);
+    var above = SizeAbove(world, e);
+    if (above.x * above.y * above.z == 0) return; // Of no size, and nowhere to go
+    at.localPosition += Math.Rotate(at.localRotation, above * at.localScale * a.rootPosition) / above;
     at.localRotation = Math.Normalize(Math.Mul(at.localRotation, a.rootRotation));
 }
 
@@ -153,7 +157,7 @@ system PushByRootMotion(Animated a, mut Box3D.Body body, mut Transform at, Box3D
 }
 
 #if PACKAGE_NAMED_RootMovesApart
-// ...under what is scaled: it's turned to where the object is by its own turns and those above, whatever is flipped, as Unity turns it
+// ...under what is scaled: it's turned to where the object is by its own turn after what is above it, flipped or not, as Unity turns it
 [Stage(AnimatorStages.Step, 2), Before(Box3D.PhysicsStages.Step)]
 system PushApartByRootMotion(Animated a, mut Box3D.Body body, mut Transform at, Box3D.Physics physics, Time time, World world,
     with RootMovesApart, without Box3D.CharacterController, without RootMotionWalks, without RootMovesBody)
@@ -226,10 +230,9 @@ system WalkApartByRootMotion(Animated a, mut Transform at, mut Box3D.CharacterCo
     Box3D.Physics physics, Time time, World world, with RootMovesApart)
 {
     if (!a.applyRootMotion) return;
-    float3 moved = RootMoves(world, this, a, at, out var turn);
+    float3 moved = RootMoves(world, this, a, at);
     at.position = physics.Move(controller, capsule, at.position, moved, time.delta, RootMeets(world, this, controller));
-    quaternion under = Math.Mul(Math.Inverse(world.ParentTurn(this)), Math.Mul(turn, a.rootRotation));
-    at.localRotation = Math.Normalize(Mirrored(world.ParentFlips(this), under));
+    at.localRotation = Math.Normalize(Mirrored(world.ParentFlips(this), Math.Mul(at.localRotation, a.rootRotation)));
 }
 #endif
 

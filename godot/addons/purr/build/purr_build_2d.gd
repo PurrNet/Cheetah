@@ -58,6 +58,8 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		d["parent"] = _build().above_in_match(root, node, simulated, pointed)
 	if d.carried == "":
 		d["apart"] = PurrLowerCarried.broken(root, node, d.parent)
+	if body.is_empty():
+		d["plain"] = PurrLowerPlain.describe(root, node, func(n: Node2D) -> Transform2D: return world_of(root, n))
 	return d
 
 

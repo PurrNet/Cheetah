@@ -1,0 +1,65 @@
+using PlainParents;
+
+scene Main;
+
+struct Place { float3 at; quaternion turn = quaternion.identity; float3 scale = float3(1, 1, 1); float3 skew; }
+
+// The host (game_test.c) gives the plain parent, and the place, the turn and the size an object is given on it, runs a
+// tick, and reads where the object is, and what it reads of its place on the parent then.
+singleton Asked
+{
+    int engine; // 0 Unreal, 1 Godot, 2 Godot in 2D
+    Place on;
+    float3 at;
+    quaternion turn = quaternion.identity;
+    float3 size = float3(1, 1, 1);
+    float3 move; // What moves it in the level after, as code or physics does
+    bool goes; // What it's under goes: a simulated Actor at `above`
+    Place above;
+}
+
+singleton Got
+{
+    Place there;
+    float3 at;
+    Stance own;
+    float3 atOnce; // The same, read as worked out and not as given
+    Stance onceOwn;
+    Place stands;
+    bool given;
+}
+
+component Thing { }
+
+system Run(Asked asked, mut Got got, mut World world)
+{
+    Entity up = Spawn(Transform { localPosition = asked.above.at, localRotation = asked.above.turn, localScale = asked.above.scale });
+    Entity e = Spawn(Thing { }, Transform { }, Parent { at = asked.on.at, turn = asked.on.turn, scale = asked.on.scale, skew = asked.on.skew, flat = asked.engine == 2 });
+    if (asked.goes) Entity<Thing>(e).SetParent(up, false);
+    float3 at = PutAt(world, e, asked.at);
+    mut Stance has = Stance { };
+    if (asked.engine == 0) has = Stance { turn = UnrealPutTurn(world, e, asked.turn), size = UnrealPutSize(world, e, asked.size) };
+    else
+    {
+        world.Edit<Transform>(e, t) { GodotPut(world, e, t, Stance { turn = asked.turn, size = asked.size }); }
+        has = Stance { turn = world.Get<Transform>(e).localRotation, size = world.Get<Transform>(e).localScale };
+    }
+    got.there = Place { at = at + asked.move, turn = has.turn, scale = has.size };
+
+    Parent on = Of(world, e);
+    got.at = AtOn(on, got.there.at);
+    if (asked.engine == 0) got.own = Stance { turn = UnrealTurnOn(on, has.turn), size = UnrealSizeOn(on, has.size) };
+    else got.own = GodotOn(on, Transform { localRotation = has.turn, localScale = has.size });
+
+    Parent plain = Parent { at = on.at, turn = on.turn, scale = on.scale, skew = on.skew, flat = on.flat };
+    got.atOnce = AtOn(plain, got.there.at);
+    if (asked.engine == 0) got.onceOwn = Stance { turn = UnrealTurnOn(plain, has.turn), size = UnrealSizeOn(plain, has.size) };
+    else got.onceOwn = GodotOn(plain, Transform { localRotation = has.turn, localScale = has.size });
+
+    if (asked.goes) LetStand(world, up, asked.above.at, asked.above.turn, asked.above.scale);
+    Parent stands = Of(world, e);
+    got.stands = Place { at = stands.at, turn = stands.turn, scale = stands.scale, skew = stands.skew };
+    got.given = stands.given;
+    e.Destroy();
+    up.Destroy();
+}

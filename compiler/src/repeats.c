@@ -26,6 +26,8 @@
 //   loop or its switch alone, so what's after those counts all that's changed in them.
 // A pure call whose arguments stay what they are throughout (pure_stable_expr) is never gone.
 //
+// A grid's cell a loop's condition reads each time round, and nothing in the loop changes, is made one too (read_before).
+//
 // A loop's body that other threads run (a parallel loop, a query's rows, a grid's cells) and a call's block start over:
 // they share no local with the code around them that the code didn't write itself.
 
@@ -619,9 +621,48 @@ static void merge_section(mctx *m, switch_case *part)
     }
 }
 
+// Whether an expression reads a variable the loop's own line declares, which is there only inside it
+static bool reads_its_variable(const stmt *loop, const expr *e)
+{
+    if (!loop->init || loop->init->kind != S_VAR) return false;
+    const change its = {.local = loop->init};
+    return change_meets(&its, e);
+}
+
+// A grid's cell that a loop's condition reads again each time round, `slot < crowd.count[x, z]`, where nothing in the
+// loop can change it or where it is: it's read once, before the loop, whose condition runs once at least. Finding a
+// cell costs a look for its chunk, and code that goes over the cells around it looks for others in between.
+static void read_before(mctx *m, const stmt *loop, expr *e)
+{
+    if (!e || e->maybe || e->pure_seen || e->hoisted || e->lambda) return;
+    if (e->kind == E_BINARY && !e->method) {
+        read_before(m, loop, e->lhs);
+        if (e->op != T_AND && e->op != T_OR) read_before(m, loop, e->rhs); // (The other side may never be asked)
+        return;
+    }
+    if (e->kind == E_UNARY && !e->method) {
+        read_before(m, loop, e->lhs);
+        return;
+    }
+    if (e->kind != E_INDEX || !e->object || e->object->type.kind != TY_GRID || !plain_value(e->type) || !pure_followed_expr(e)) return;
+    meeting at = {.with = e};
+    changes_in_stmt(loop, meets, &at);
+    if (at.met || reads_its_variable(loop, e)) return;
+    stmt *local = make_local(m, e);
+    expr *value = NEW(expr);
+    *value = *e;
+    local->value = value;
+    name_local(e, local);
+    merge_expr(m, value); // What works out where it is comes before it, and may be known already
+    const insertion add = {m->block, m->statement, m->found++, local};
+    vec_push(m->insertions, add);
+    m->merged++;
+}
+
 static void merge_stmt(mctx *m, stmt *s)
 {
     if (!s) return;
+    if ((s->kind == S_WHILE || s->kind == S_FOR) && !m->unsure && !m->asked && !m->frozen && !m->editing && m->block) read_before(m, s, s->cond);
     switch (s->kind) {
     case S_BLOCK:
         merge_block(m, s, 0);
