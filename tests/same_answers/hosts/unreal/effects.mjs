@@ -99,6 +99,7 @@ ${places.map(({ name }) => `Restart();\n{ int32 Got = Go${name}(); Tell(TEXT("${
 
 const calls = {
     int: ["Hit(@)", "N", "(R = Hit(@))", "(R += Hit(@))", "N++", "++Age"],
+    plain: ["N"],
     bool: ["Fire(@)", "(N > 1)", "(bB = Fire(@))"],
     text: ["Name(@)", "S"],
     kind: ["Which(@)"],
@@ -111,12 +112,13 @@ const calls = {
 };
 
 // An object that no call gives. (What the calls change has either value here, as C++ gives an expression no order.)
-const reads = { int: ["1"], gate: ["Near"], found: ["Near"] };
+const reads = { int: ["1"], plain: ["this->N", "List[N % 3]", "Near->Age", "Near->Marks[N % 3]", "Pair.A"], gate: ["Near"], found: ["Near"] };
 
 const nothing = { found: "Found(@ * 2)" };
 
 const shows = {
     int: "R = #int;",
+    plain: "R = #plain;",
     bool: "bB = #bool;",
     text: "S = #text;",
     kind: "Kind = #kind;",
@@ -163,7 +165,7 @@ const places = {
         "while (N < 4 && #bool) N++;", "while (#bool) { R++; N++; if (R > 1 || N > 20) break; }", "do { N++; } while (N < 3 && #bool);", "do #line while (N++ < 4);", "while (N++ < 3) #line",
         "for (int32 I = #int % 5; I < #int % 4 + 5; I += FMath::Max(1, #int)) R += I;", "for (int32 I = 0; I < 2; I++) R += #int;", "?for (; N < 3; Hit(#int)) R++;", "for (int32 I = 0; I < 3; I++) { if (#bool) continue; #line }", "?for (int32 I = 0, J = #int % 9; I < J; I++, J--) R += J;",
         "for (int32 X : #gate->Marks) R += X;", "for (int32 X : #gate->Marks) { }", "for (int32 X : Marks) R += X * #int;", "for (int32& X : Marks) X += #int;", "for (int32 X : {#int, #int}) R = R * 2 + X;", "for (auto& P : Map) R += P.Key * P.Value + #int;", "for (int32 X : TArray<int32>{#int, #int}) R += X;", "for (int32 X : List.FilterByPredicate([&](int32 Y) { return Y > #int; })) R += X;",
-        "switch (#int) { case 1: R = #int; break; default: R = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#kind) { case EKind::One: case EKind::Two: #line break; default: break; }", "switch (N) { case 0: #line case 1: #line break; default: R = 9; }", "?switch (int32 V = #int) { case 1: R = V; break; default: R = V + #int; }", "switch (R) { case 1 + 0: R = 2; break; default: #line }", "switch (#int) { case 257: R = 1; break; case static_cast<uint8>(257): R = 2; break; default: R = 3; }", "switch (N) { case 0: #line break; case 1: R = 5; break; default: R = 9; }",
+        "switch (#int) { case 1: R = #int; break; default: R = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#kind) { case EKind::One: case EKind::Two: #line break; default: break; }", "switch (#plain) { case 0: #line case 1: #line break; default: R = 9; }", "?switch (int32 V = #int) { case 1: R = V; break; default: R = V + #int; }", "switch (#plain) { case 1 + 0: R = 2; break; default: #line }", "switch (#int) { case 257: R = 1; break; case static_cast<uint8>(257): R = 2; break; default: R = 3; }", "switch (#plain) { case 0: #line break; case 1: R = 5; break; default: R = 9; }",
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (int32 I = 0; I < 3; I++) if (#bool) return #int;",
         "Take(#int, R);", "int32 X; Take(#int, X); R = X + #int;", "Grow(R, #int);", "Grow(Row[#int % 3], #int);", "Grow(Pair.A, #int);", "Grow(#gate->Age, #int);",
         "List.Add(#int);", "List.Emplace(#int);", "List.Push(#int);", "List.Insert(#int, #int % 3);", "List.RemoveAt(#int % 3);", "List.RemoveAtSwap(#int % 3);", "List.Remove(#int);", "List.RemoveSingle(#int);", "List.Append(#gate->Marks);", "List.Append({#int, #int});", "List.RemoveAll([&](int32 X) { return X > #int + 4; });", "List.Reserve(#int);", "#gate->Marks.Empty();", "#gate->Marks.Shrink();", "List.SetNum(#int);", "List.SetNumZeroed(#int);", "List.Init(#int, #int);", "List.Swap(#int % 3, #int % 3);", "List.Sort([&](int32 X, int32 Y) { return X > Y; });", "#gate->Marks.Sort();", "List.Empty(#int);", "List.Reset(#int);", "List.AddZeroed(#int % 3 + 2);", "List.AddUnique(#int);", "List.Add_GetRef(#int) += #int;", "List.Pop(); R = List.Num() + #int;",

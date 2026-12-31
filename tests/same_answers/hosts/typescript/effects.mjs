@@ -76,6 +76,7 @@ ${places.map(({ name }) => `        this.reset(); this.tell("${name}", this.go${
 
 const calls = {
     int: ["this.bump(@)", "this.n", "this.trace", "this.hp", "this.calm", "this.high", "this.cell.loud", "this.cell.twice"],
+    plain: ["this.n"],
     bool: ["this.fire(@)", "this.n > 1", "this.ready"],
     text: ["this.text(@)", "this.s", "this.label"],
     kind: ["this.which(@)"],
@@ -89,12 +90,13 @@ const calls = {
 };
 
 // What the calls change, and an object that no call gives
-const reads = { int: ["this.trace", "1", "this.hp", "this.calm", "this.cell.loud"], bool: ["(this.trace !== 1)", "this.ready"], text: ["`n${this.trace}`"], float: ["(this.trace * 0.5)"], pair: ["{ a: this.trace, b: this.n }"], vector: ["new Vec3(this.trace, this.n, 0)"], gate: ["this.near!", "(this.n === 0 ? this.near! : this)"], found: ["this.near"], maybe: ["this.near?.trace"] };
+const reads = { int: ["this.trace", "1", "this.hp", "this.calm", "this.cell.loud"], plain: ["this.trace", "this.list[this.n % 3]", "this.near!.age", "this.near!.marks[this.n % 3]", "this.pair.a", "this.cell.a", "this.calm"], bool: ["(this.trace !== 1)", "this.ready"], text: ["`n${this.trace}`"], float: ["(this.trace * 0.5)"], pair: ["{ a: this.trace, b: this.n }"], vector: ["new Vec3(this.trace, this.n, 0)"], gate: ["this.near!", "(this.n === 0 ? this.near! : this)"], found: ["this.near"], maybe: ["this.near?.trace"] };
 
 const nothing = { found: "this.found(@ * 2)" };
 
 const shows = {
     int: "this.r = #int;",
+    plain: "this.r = #plain;",
     bool: "this.b = #bool;",
     text: "this.s = #text;",
     kind: "this.kind = #kind;",
@@ -169,7 +171,7 @@ const places = {
         "while (this.n < 4 && #bool) this.n++;", "while (#bool) { this.r++; this.n++; if (this.r > 1 || this.n > 20) break; }", "?do { this.n++; } while (this.n < 3 && #bool);", "?do #line while (this.n++ < 4);", "while (this.n++ < 3) #line",
         "for (let i: i32 = #int % 5; i < #int % 4 + 5; i += Math.max(1, #int)) this.r += i;", "for (let i: i32 = 0; i < 2; i++) this.r += #int;", "?for (; this.n < 3; this.bump(#int)) this.r++;", "for (let i: i32 = 0; i < 3; i++) { if (#bool) continue; #line }", "?for (let i: i32 = 0, j: i32 = #int % 9; i < j; i++, j--) this.r += j;",
         "for (const x of #gate.marks) this.r += x;", "for (const x of #gate.marks) { }", "for (const x of [#int, #int]) this.r = this.r * 2 + x;", "for (const x of this.marks) this.r += x * #int;", "for (const x of this.list.filter(x => x > #int)) this.r += x;", "for (const [k, v] of this.map) this.r += k * v + #int;", "?for (const i in this.list) #line", "for (const x of #gate.set) this.r += x;", "?for (const c of #text) this.r += c.length;", "this.list.forEach(x => { this.r += x + #int; });", "for (const [i, x] of this.marks.entries()) this.r += i * x + #int;",
-        "switch (#int) { case 1: this.r = #int; break; default: this.r = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (this.r) { case #int: this.r = 5; break; case #int: this.r = 6; break; default: this.r = #int; }", "switch (true) { case #bool: this.r = 1; break; case #bool: this.r = 2; break; }", "switch (#kind) { case ItKind.One: case ItKind.Two: #line break; }", "switch (#text) { case \"n1\": this.r = 1; break; case \"n2\": this.r = 2; break; }", "?switch (this.n) { case 0: #line case 1: #line break; default: this.r = 9; }", "switch (this.n) { case 0: #line break; case 1: this.r = 5; break; default: this.r = 9; }", "switch (this.n) { case #int - 1: this.r = 5; break; case 0: this.r = 6; break; default: this.r = 7; }",
+        "switch (#int) { case 1: this.r = #int; break; default: this.r = #int; break; }", "switch (#int) { }", "switch (#int) { default: break; }", "switch (#plain) { case #int: this.r = 5; break; case #int: this.r = 6; break; default: this.r = #int; }", "switch (true) { case #bool: this.r = 1; break; case #bool: this.r = 2; break; }", "switch (#kind) { case ItKind.One: case ItKind.Two: #line break; }", "switch (#text) { case \"n1\": this.r = 1; break; case \"n2\": this.r = 2; break; }", "?switch (this.n) { case 0: #line case 1: #line break; default: this.r = 9; }", "switch (#plain) { case 0: #line break; case 1: this.r = 5; break; default: this.r = 9; }", "const g = #gate; switch (g.age) { case g.raise(#int) - 1: this.r = 5; break; case 2: this.r = 6; break; default: this.r = g.age; }", "switch (#plain) { case #int - 1: this.r = 5; break; case 0: this.r = 6; break; default: this.r = 7; }",
         "return #int;", "if (#bool) return #int; return #int;", "if (#bool) return #int; else return #int;", "for (let i: i32 = 0; i < 3; i++) if (#bool) return #int;",
         "this.list.push(#int);", "this.list.push(#int, #int);", "?this.list.unshift(#int);", "?this.list.splice(#int % 3, #int % 2);", "?this.list.splice(#int % 3, #int % 2, #int);", "?this.list.length = #int % 3;", "?#gate.marks.length = 1;", "#gate.marks.sort((x, y) => x - y);", "?#gate.marks.reverse();", "#gate.marks.pop();", "?this.list.fill(#int);", "this.list = [#int, #int];", "this.list = [...#gate.marks, #int];", "this.list = #gate.marks.slice();", "?this.list = this.list.concat([#int]);", "this.list = this.list.filter(x => x !== #int);", "this.list.sort((x, y) => y - x);", "?this.list = Array.from({ length: #int }, () => #int);", "?this.list = new Array<i32>(#int).fill(#int);",
         "const made: i32[] = [#int, #int]; this.r = made[1]!;", "?const made = new Map<i32, i32>([[#int, #int]]); this.r = made.size;", "const made = new Set<i32>([#int, #int]); this.r = made.size;", "const made: ItPair = { a: #int, b: #int }; this.r = made.b;", "const made = new ItCell(); made.a = #int; this.r = made.a;", "const made: ItPair[] = [{ a: #int, b: #int }]; this.r = made[0]!.b;", "const made = new Vec3(#int, #int, #int); this.r = Math.trunc(made.z);",

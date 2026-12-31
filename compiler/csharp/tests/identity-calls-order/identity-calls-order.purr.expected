@@ -230,6 +230,38 @@ system Guards_Cases(mut Guards guards)
 }
 
 [Tick]
+system Guards_Whole(mut Guards mate)
+{
+    {
+        var value = mate.age;
+        if (value == 1 && Guards_Raise(2))
+        {
+        }
+        else if (value == 1)
+        {
+            mate.shots += 10;
+        }
+    }
+    {
+        var value2 = mate.age;
+        if (value2 == 1 && Guards_Raise(2))
+        {
+        }
+        else if (value2 == 1)
+        {
+            mate.shots += 10;
+        }
+    }
+    var value3 = mate.age;
+    mate.shots = (value3 == 1 && Guards_Raise(2) ? 5 : value3 == 1 ? 12 : 0);
+    var value4 = mate.list[mate.age % 3];
+    mate.shots = (value4 == 5 && Guards_Raise(2) ? 5 : value4 == 5 ? 12 : 0);
+    var value5 = mate.list[0];
+    int first = Guards_Next(1) + value5;
+    mate.shots = first;
+}
+
+[Tick]
 system Guards_Arms(mut Guards guards)
 {
     var value = guards.age;
