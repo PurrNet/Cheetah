@@ -44,6 +44,25 @@ again. Off a velocity that was cut in between it took too much, and the ball tur
 
 What it must keep: a body that never gets to a top speed gives the same bits as before. `purr_box3d_bounces` tests it.
 
+### The friction of a bounce (2026-12-31)
+
+What pushes two bodies apart in a bounce is an impulse like the one that stops them, and the engines let friction go by
+both. Upstream's friction went by the one that stops them alone: `b3ApplyRestitution` had none. So a ball kept more of its
+speed along the floor and turned less than in Unity and Godot: one that came at 28 m/s kept 23 of them, and 20 in the
+engines.
+
+- **`b3ApplyRestitution_Mesh`** and **`b3ApplyRestitution_Convex`** (`contact_solver.c`, `contact_solver_wide.inl`) sum what a
+  manifold's points bounced with. Then the two rub on each other at its middle, as they do in `b3SolveContacts`, by as much
+  as friction times that sum allows.
+- The rubbing goes by what the pass of restitution before pushed them apart with (`bounceImpulse`), and comes before the push of
+  its own pass. So a push has the last word, which holds a box that lands flat level: with the rubbing last, a crate that
+  landed on a belt tipped over. With `restitutionIterations` at 1 a bounce has no friction, and the package has 2.
+- It isn't kept in the contact's friction, which the next step warm starts with.
+- In the wide solver, a contact that didn't bounce keeps its bits, whichever it's solved beside.
+
+What it must keep: contacts with no restitution, no friction or an approach under the restitution threshold give the same
+bits as before. `purr_box3d_bounces` tests it.
+
 ### Bullets against bullets
 
 Upstream sweeps a bullet against every body but the other bullets, as they are swept on many threads and each writes
