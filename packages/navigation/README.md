@@ -52,6 +52,45 @@ obstacle.enabled = !open;
 A whole region that was baked is closed by its area: `SetLayers(on, index, area, 0)`, and with the bits it's walked by it's open
 again. Whoever is on it walks off it, and whoever's way led over it finds another, as with a hole.
 
+A jump, a ladder, a teleporter or a dock is a `Link` (`link.purr`): a way from a place on one ground to a place on another, or on the
+same one. Paths go over it where that's the cheapest way, from any ground to any other.
+
+```purr
+SetLink(ladder, Link { info = LinkInfo { start = float3(0, 0, 0), end = float3(0, 3, 1) } });
+SetLinks(level, [ // all that `level` has from code, in place of those it had. None takes them away
+    LinkInfo { start = float3(4, 3, 0), end = float3(6, 0, 0), bothWays = false },
+    LinkInfo { start = float3(9, 0, 2), endOf = ferry, width = 3 }
+]);
+```
+
+- Its ends are in its object's space and go with it: with `follows` off they stay until `UpdateLink`. `startOf` and `endOf` have an
+  end where another object is, so a gangway joins a dock and a ferry that both move.
+- An end joins the nearest ground within `reach` of it, 1 m unless it says else: all round it, or with a `rise` beside it, and that far
+  above or below. With `startFalls` and `endFalls` an end comes down on what's under it. One that joins nothing for 2 s says so, with how far
+  the ground is. The edge of a wide link has to be over ground.
+- A metre of it costs `cost`, or what one of its `area` does, and `entering` once. Who has none of the bits of its `mask` doesn't take it.
+- `enabled` switches it off and on. `CloseLink(link)` closes it too, which works on one a bake made, and `CloseLink(link, false)` opens it.
+  Whoever is on it goes on to its other end, and whoever's way led over it finds another, a few in each tick, and stops where it begins until then.
+  Whoever has a whole way already keeps it when one comes on.
+- Ask for a way after `ObstacleStages.Cut`, and change links before it: they're joined there, in the tick they change in.
+
+Those who walk go over them by themselves:
+
+- An `Agent` crosses at its own speed, straight from one end to the other, and nobody slows it or turns it there. With `single` on, one goes
+  over at a time: the first of those who stand where it begins, whichever way they go. `OnLink(agent)`, `LinkOf(agent)` and
+  `NextLink(agent)` say which it's on and which comes next. With `crossesLinks` off it stands where the link begins, and the game's code
+  moves its object as it likes, then says `CompleteLink(agent, this)`: it's at the other end, and walks on.
+- A `Follower` is told `WaypointReached` and then `LinkReached` where one begins, once, with the link in `overLink`. `NextPlace` is the other
+  end then, until it's there.
+- A `Walker` that a game leads itself asks `LinkCame(way, out var by)` after `Heads`: true once for each link it comes to, to jump to
+  `by.to` or just walk on. `Heads` leads it straight there. Say with its `stands` whether it's on the ground: one that comes down elsewhere finds its
+  way from there.
+- `LinkBusy(link)` is whether an agent or a follower is on it.
+
+A path costs about as much to find as with no links, and up to half as much again among a thousand of them. Links that cost less than
+walking as far, as a teleporter does, take longer: about twice as long with fifty of them, and four times with a thousand. A thousand
+at rest cost a quarter of a millisecond a tick. A game that names no link has none of this in it.
+
 The holes are cut by `cut.purr`, which works by itself too:
 
 ```purr

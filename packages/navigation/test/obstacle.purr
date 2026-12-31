@@ -53,6 +53,9 @@ enum Orders
     Shape, // ...or of the shape that's set
     Layers, // region `who` is walked by those with the bits `to`.x
     Free, // the object it's on is under no other, and stays where it is
+    Lift, // `who` of the walkers is there at once
+    PutBeside, // as Put, 5 m further along x
+    Give, // one that cuts nothing is on it, in place of what it had
     RemoveDestroy, // Remove and Destroy in one tick,
     DestroyRemove, // ...and the other way round
 }
@@ -103,6 +106,8 @@ singleton Setup
     int below; // ...or on a new object under that one, on one under such a one, or, with 3, with the place of the first of those
     bool chases; // the first who flies goes to Thing 78
     bool shut; // the door is from the start
+    List<Orders> also; // what's done with the obstacle of `who` in one tick, one after another
+    bool turns; // ...each by a run of its own
 }
 
 component Unit
@@ -122,6 +127,32 @@ component Strider { Walker way; float speed = 3.5; }
 component Drifter { bool goes; }
 
 component Thing { int id; float3 goes; float turns; }
+
+// What a game's views ask of one who walks: they have it in between two ticks
+struct Watch
+{
+    float remaining;
+    float beyond;
+    float3 next;
+    float3 last;
+    float3 goal;
+}
+local singleton Watched { Watch has; }
+
+Watch WatchOf(Walker way) { return Watch { remaining = Remaining(way), beyond = Beyond(way), next = NextCorner(way), last = LastCorner(way), goal = way.destination }; }
+// (One whose way is told isn't kept: how far it has to go is asked from where its object is)
+Watch WatchOf(Follower follower, Entity self) given (World purrWorld)
+{
+    return Watch { remaining = ToTarget(follower, self), next = follower.way.route.any ? PlaceAt(follower, follower.way.route.next) : float3(0), last = FinalPlace(follower), goal = follower.way.destination };
+}
+Watch WatchOf(Agent agent, Entity self) given (World purrWorld)
+{
+    return Watch { remaining = Remaining(agent), beyond = Beyond(agent.way), next = SteeringTarget(agent, self), last = PathEnd(agent, self), goal = Destination(agent, self) };
+}
+
+view WatchAgents(Agent agent, mut Watched watched) { watched.has = WatchOf(agent, this); }
+view WatchFollowers(Follower follower, mut Watched watched) { watched.has = WatchOf(follower, this); }
+view WatchStriders(Strider strider, mut Watched watched) { watched.has = WatchOf(strider.way); }
 
 struct Seen
 {
@@ -158,10 +189,13 @@ singleton Log
     int last;
     int searched; // in this tick
     int meshes; // how many cut ones there are
+    int obstacles; // how many objects have one
+    int hash; // ...of all that's in those, but for where in the heap it is
     float3 shaped; // of the last obstacle: its velocity
     float3 place; // ...and where it is
     float turn;
     float3 local; // where the first who walks is, as that one's object sees it
+    Watch watch; // ...and what's asked of that one
     // What's asked of the ground every tick
     float3 nearest;
     PathStatus status;
@@ -214,6 +248,7 @@ system Make(with Main, mut Setup setup)
     if (setup.made) return;
     setup.made = true;
     if (setup.play == Play.Rooms) setup.type = "Rooms";
+    for (var i = 0; setup.turns && i < 4; i++) Spawn(Doer { turn = i });
     Setup s = setup;
     switch (s.play)
     {
@@ -294,6 +329,7 @@ system Make(with Main, mut Setup setup)
                 SetGround(Spawn(Transform { localPosition = float3(0, 0, float(i) * 20) }, Thing { id = 10 + i }), Floor(-6, -4, 12, 8, 1, []));
                 Spawn(Transform { localPosition = float3(0, 0, float(i) * 20) }, Thing { id = i }, Obstacle { center = float3(0, 0.5, 0), size = float3(1, 1, 3), carves = true });
             }
+            for (var i = 0; i < s.count; i++) Walk(s, i, s.start, s.goal);
             break;
         case Play.Rooms:
             Spawn(Surfaces { all = [Surface { baked = Baked.Tiles, position = float3(0, 50, 0) }, Surface { baked = Baked.Rooms }] });
@@ -351,6 +387,44 @@ system Push(mut Thing thing, mut Transform at, Setup setup, Time time)
     at.localPosition += thing.goes * time.delta;
     at.localRotation = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), thing.turns * time.delta), at.localRotation);
 }
+
+// Does one of `also`, where there are any of these: what one row's run adds the next one's doesn't see until the tick ends
+component Doer { int turn; }
+
+[Tick, Before(ObstacleStages.Cut), After(Push)]
+system DoTurns(Doer doer, Setup setup, mut World world, query (Thing thing) things)
+{
+    foreach (var row in things)
+        if (row.thing.id == setup.who && doer.turn < setup.also.count) DoAlso(row.entity, setup, setup.also[doer.turn]);
+}
+
+[Tick, Before(ObstacleStages.Cut), After(Push)]
+system DoAll(Thing thing, Setup setup, mut World world)
+{
+    if (thing.id != setup.who || setup.turns) return;
+    foreach (var order in setup.also) DoAlso(this, setup, order);
+}
+
+void DoAlso(Entity on, Setup setup, Orders order)
+{
+    switch (order)
+    {
+        case Orders.Remove: on.Remove(Obstacle); break;
+        case Orders.Put: Navigation.SetObstacle(on, Told(setup)); break;
+        case Orders.PutBeside:
+        {
+            mut Obstacle beside = Told(setup);
+            beside.center.x += 5;
+            Navigation.SetObstacle(on, beside);
+            break;
+        }
+        case Orders.Give: on.Add(Obstacle { size = setup.size }); break;
+        default: break;
+    }
+}
+
+[Tick, Before(ObstacleStages.Cut)]
+system LiftOne(Unit unit, mut Transform at, Setup setup) { if (setup.order == Orders.Lift && setup.who == unit.id) at.localPosition = setup.to; }
 
 [Tick, Before(ObstacleStages.Cut)]
 system Close(with Surfaces, Setup setup) { if (setup.order == Orders.Layers) SetLayers(this, 1, setup.who, int(setup.to.x)); }
@@ -529,8 +603,12 @@ system SeeCuts(mut Log log, query (Ground ground) made, query (Surfaces surfaces
     foreach (var row in made) log.cuts.Add(CutOf(row.ground.cuts));
     foreach (var row in baked)
         for (var i = 0; i < row.surfaces.all.count; i++) log.cuts.Add(CutOf(row.surfaces.all[i].cuts));
+    log.obstacles = 0;
+    log.hash = 0;
     foreach (var row in obstacles)
     {
+        log.obstacles++;
+        log.hash = Math.Hash(int2(log.hash, HashOf(row.obstacle)));
         log.shaped = row.obstacle.velocity;
         log.place = row.obstacle.stood.at;
         log.turn = Math.Atan2(row.obstacle.stood.x.z, row.obstacle.stood.x.x);
@@ -543,6 +621,31 @@ system SeeCuts(mut Log log, query (Ground ground) made, query (Surfaces surfaces
     log.status = BakedPath(asks.agent, asks.from, asks.to, asks.mask, corners);
     log.length = LengthOf(corners).x;
     log.blocked = BakedRaycast(asks.agent, asks.from, asks.to, asks.mask, out log.hit);
+}
+
+int HashOf(Stand at) { return Math.Hash(int4(Math.Hash(at.at), Math.Hash(at.x), Math.Hash(at.y), Math.Hash(at.z))); }
+int HashOf(List<float2> all)
+{
+    mut int hash = all.count;
+    foreach (var p in all) hash = Math.Hash(int2(hash, Math.Hash(p)));
+    return hash;
+}
+int HashOf(List<int> all)
+{
+    mut int hash = all.count;
+    foreach (var n in all) hash = Math.Hash(int2(hash, n));
+    return hash;
+}
+int HashOf(Obstacle o)
+{
+    mut int hash = Math.Hash(int4(AllOf(o), o.looked, o.like, (o.carved ? 1 : 0) + (o.seen ? 2 : 0)));
+    hash = Math.Hash(int4(hash, HashOf(o.stood), HashOf(o.rests), Math.Hash(float4(o.velocity, o.spin))));
+    hash = Math.Hash(int4(hash, Math.Hash(o.still), o.refused, o.above.count));
+    foreach (var its in o.over)
+        hash = Math.Hash(int4(Math.Hash(int4(hash, its.id, its.cut ? 1 : 0, Math.Hash(its.still))), HashOf(its.now), HashOf(its.rests), HashOf(its.of)));
+    hash = Math.Hash(int4(hash, Math.Hash(o.around), Math.Hash(o.middle), Math.Hash(float3(o.low, o.high, o.thick))));
+    hash = Math.Hash(int4(hash, HashOf(o.sides), HashOf(o.parts), Math.Hash(int2(HashOf(o.ends), HashOf(o.partEnds)))));
+    return hash;
 }
 
 Cut CutOf(Cuts cuts)
@@ -569,6 +672,7 @@ system SeeAll(mut Unit unit, Transform at, mut Log log, Setup setup, query (Thin
         seen.status = int(StatusOf(agent));
         seen.remaining = Remaining(agent);
         seen.corners = agent.way.route.corners.count;
+        if (unit.id == 0) log.watch = WatchOf(agent, this);
         Searched(unit, log, agent.way);
     }
     else if (world.TryGet<Follower>(this, out var follower))
@@ -577,6 +681,7 @@ system SeeAll(mut Unit unit, Transform at, mut Log log, Setup setup, query (Thin
         seen.stale = follower.way.route.stale;
         seen.status = int(follower.way.route.status);
         seen.corners = follower.way.route.corners.count;
+        if (unit.id == 0) log.watch = WatchOf(follower, this);
         Searched(unit, log, follower.way);
     }
     else if (world.TryGet<Strider>(this, out var strider))
@@ -586,6 +691,7 @@ system SeeAll(mut Unit unit, Transform at, mut Log log, Setup setup, query (Thin
         seen.status = int(strider.way.route.status);
         seen.remaining = Remaining(strider.way);
         seen.corners = strider.way.route.corners.count;
+        if (unit.id == 0) log.watch = WatchOf(strider.way);
         Searched(unit, log, strider.way);
     }
     if (log.all.count < 64 && BakedNearest(setup.type, at.localPosition, -1, out var ground)) seen.off = Math.Distance(ground, at.localPosition);

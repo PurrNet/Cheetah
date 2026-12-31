@@ -1438,6 +1438,7 @@ namespace PurrNet.Cheetah.CSharp
             if (KeptColliderUse(f, node, symbol))
                 return;
             ColliderObjectFacts(f, symbol, receiver);
+            LinkObjectFacts(f, symbol, receiver);
             if (PhysicsFacts(f, node, symbol))
                 return;
             // A field named in `new Health { hp = 10 }` is the new component's, not this one's
@@ -1863,7 +1864,7 @@ namespace PurrNet.Cheetah.CSharp
                 // An AddComponent that has to give its entity a Transform asks the World whether it has one
                 foreach (var f in facts.Values)
                     foreach (var added in f.Adds)
-                        if (GivesTransform(f, added.Call, added.Type))
+                        if (GivesTransform(f, added.Call, added.Type) || IsLink(added.Type)) // (...and one of a link, whether it has one already)
                             changed |= Raise(ref f.World, Access.Read);
                 foreach (var f in facts.Values.ToList())
                 {

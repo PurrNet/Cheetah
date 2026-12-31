@@ -65,6 +65,7 @@ PURR_TEST(row_heaps_runs_have_heaps_of_their_own)
     // On one thread too: the runs are the entities' order's, not the threads'
     PURR_CHECK(runs_used(&world, PURR_WHERE_Bag) == PURR_HEAP_RUNS - 1u);
     PURR_CHECK(runs_used(&world, PURR_WHERE_Told) > 0 && runs_used(&world, PURR_WHERE_Echo) > 0);
+    PURR_CHECK(runs_used(&world, PURR_WHERE_Crate) == PURR_HEAP_RUNS - 1u); // Though it's only written whole
     PURR_CHECK(!purr_heaps_pending(&world.heap) && world.Tally.sum > 0 && world.Tally.told > 0 && world.Tally.echoes > 0);
     // Nothing a run kept is left once its system is done
     for (uint32_t run = 0; run < PURR_HEAP_RUNS; run++) {

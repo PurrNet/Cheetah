@@ -6,6 +6,11 @@ file(GLOB cases RELATIVE "${CASES}" "${CASES}/*.purrbake")
 if(NOT cases)
     message(FATAL_ERROR "no .purrbake files in ${CASES}")
 endif()
+file(GLOB parts "${PACKAGES}/navigation/*.purr")
+set(navigation "")
+foreach(part IN LISTS parts)
+    list(APPEND navigation --package Navigation "${part}")
+endforeach()
 foreach(case IN LISTS cases)
     string(REPLACE ".purrbake" "" name "${case}")
     # By its name alone, from its folder: the places its map has are from there too
@@ -46,7 +51,7 @@ foreach(case IN LISTS cases)
     endif()
     # As a build reads it: a file of the game's, beside the event its clip sends
     execute_process(COMMAND "${PURRC}" --schedule "${CASES}/${case}" "${CASES}/game/${name}.purr" --package Animator "${PACKAGES}/animator/animator.purr"
-        --package Navigation "${PACKAGES}/navigation/navigation.purr"
+        ${navigation}
         RESULT_VARIABLE result OUTPUT_QUIET ERROR_VARIABLE said)
     if(NOT result EQUAL 0 OR (NOT warns AND said MATCHES ": (error|warning): "))
         message(SEND_ERROR "purrc doesn't take what ${case} stands for:\n${said}")

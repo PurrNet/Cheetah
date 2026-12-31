@@ -1,5 +1,6 @@
 # purr_add_game(<target> [SOURCES <file.purr|file.c|file.cpp>...] [HOST <file.c>...] [NAME <name>]
-#               [TITLE <title>] [LAYOUT] [EMBED] [LIBRARY] [VISUALIZERS] [SPLIT_PLUMBING] [SPLIT_CODE] [WARNINGS <text>...]
+#               [TITLE <title>] [LAYOUT] [EMBED] [LIBRARY] [VISUALIZERS] [SPLIT_PLUMBING] [SPLIT_CODE] [ENGINE_DEV]
+#               [WARNINGS <text>...]
 #               [PACKAGES <Name> <file.purr>... [<Name> <file.purr>...]]
 #               [DEFINES <SYMBOL>[=<value>]...] [SHELL <page.html>])
 #
@@ -49,6 +50,8 @@
 # SPLIT_CODE partitions generated C into four stable files of code and one of its
 # large constants (<name>_data.c), compiled/linked with ThinLTO.
 # With SPLIT_PLUMBING it partitions the optimized plumbing and leaves game code debuggable.
+# ENGINE_DEV compiles the game as Play in an engine's editor does: both of those, with the game's code optimized
+# too, each source file's in a file of its own, and nothing linked with ThinLTO.
 #
 # The generated files land in the build tree and are regenerated whenever a
 # .purr file or purrc changes. Every game is also listed in
@@ -124,7 +127,7 @@ function(purr_web_page target)
 endfunction()
 
 function(purr_add_game target)
-    cmake_parse_arguments(ARG "DEV;LAYOUT;EMBED;LIBRARY;SERVER;STRIP_SERVER_ASSETS;VISUALIZERS;STRIP_NAMES;SPLIT_PLUMBING;SPLIT_CODE;NO_LOOP_INDEXES;NO_CALL_MERGING;NO_CACHED;KEEP_TRANSFORMS" "NAME;TITLE;SHELL;SCENE" "SOURCES;HOST;WARNINGS;PACKAGES;DEFINES" ${ARGN})
+    cmake_parse_arguments(ARG "DEV;LAYOUT;EMBED;LIBRARY;SERVER;STRIP_SERVER_ASSETS;VISUALIZERS;STRIP_NAMES;SPLIT_PLUMBING;SPLIT_CODE;ENGINE_DEV;NO_LOOP_INDEXES;NO_CALL_MERGING;NO_CACHED;KEEP_TRANSFORMS" "NAME;TITLE;SHELL;SCENE" "SOURCES;HOST;WARNINGS;PACKAGES;DEFINES" ${ARGN})
     if(ARG_SERVER AND (PURR_WEB OR PURR_ANDROID OR ARG_HOST OR ARG_LAYOUT))
         message(FATAL_ERROR "purr_add_game(${target} SERVER) is only for native desktop builds")
     endif()
@@ -269,6 +272,17 @@ function(purr_add_game target)
             list(APPEND thin_sources "${out_c}")
         endif()
         set_property(SOURCE ${thin_sources} APPEND PROPERTY COMPILE_OPTIONS -flto=thin)
+    endif()
+    if(ARG_ENGINE_DEV)
+        if(ARG_SPLIT_PLUMBING OR ARG_SPLIT_CODE)
+            message(FATAL_ERROR "purr_add_game(${target}): ENGINE_DEV is SPLIT_PLUMBING and SPLIT_CODE already")
+        endif()
+        set(split --split-plumbing --code-optimized --split-code)
+        foreach(part _lines _plumbing _plumbing_part1 _plumbing_part2 _plumbing_part3 _plumbing_data
+                _plumbing_code1 _plumbing_code2 _plumbing_code3 _plumbing_code4)
+            list(APPEND split_c "${out_dir}/${name}${part}.c")
+        endforeach()
+        set_source_files_properties(${split_c} PROPERTIES COMPILE_OPTIONS -O2)
     endif()
     # NO_LOOP_INDEXES: every loop goes through all of its rows, none through an index,
     # for tests and benchmarks that compare the two

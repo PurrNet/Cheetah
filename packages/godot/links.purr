@@ -1,0 +1,60 @@
+// NavigationLink3D for both of Godot's languages: what code asks and sets of one as a node, and what `link_reached` and
+// `waypoint_reached` tell of one. The node is a Navigation.Link as it is (packages/navigation/link.purr), which its front end
+// writes with the node's own settings. Taken where the game's own Purr says Link, as the packages take links at all
+namespace Godot;
+
+#if PACKAGE_NAVIGATION && PACKAGE_NAMED_Link
+
+// What code reads of one
+Navigation.LinkInfo LinkOf(World world, Entity node)
+{
+    return world.Get<Navigation.Link>(Expected(world.Has<Navigation.Link>(node) ? node : default, "This is no NavigationLink3D: it is null, it was freed, or it is a node that code gave its links. Check that it is a NavigationLink3D before you use its settings.")).info;
+}
+
+// A layer by its number, from 1 to 32 (get_navigation_layer_value)
+bool OnLinkLayer(World world, Entity node, int layer) { return (LinkOf(world, node).mask & (1 << (layer - 1))) != 0; }
+void SetLinkLayer(mut World world, Entity node, int layer, bool on)
+{
+    world.Edit<Navigation.Link>(node, its) { its.info.mask = on ? its.info.mask | (1 << (layer - 1)) : its.info.mask & ~(1 << (layer - 1)); }
+}
+
+// Its ends in the world (get_global_start_position): it turns and is scaled with its node
+float3 LinkStart(World world, Entity node) { return OutOfNode(world, node, LinkOf(world, node).start); }
+float3 LinkEnd(World world, Entity node) { return OutOfNode(world, node, LinkOf(world, node).end); }
+void SetLinkStart(mut World world, Entity node, float3 at)
+{
+    float3 there = IntoNode(world, node, at);
+    world.Edit<Navigation.Link>(node, its) { its.info.start = there; }
+}
+void SetLinkEnd(mut World world, Entity node, float3 at)
+{
+    float3 there = IntoNode(world, node, at);
+    world.Edit<Navigation.Link>(node, its) { its.info.end = there; }
+}
+
+float3 OutOfNode(World world, Entity node, float3 p)
+{
+    var at = world.LocalToWorld(node);
+    return at.c0.xyz * p.x + at.c1.xyz * p.y + at.c2.xyz * p.z + at.c3.xyz;
+}
+
+float3 IntoNode(World world, Entity node, float3 p)
+{
+    var at = world.LocalToWorld(node);
+    float3 off = p - at.c3.xyz;
+    float3 across = Math.Cross(at.c1.xyz, at.c2.xyz);
+    float size = Math.Dot(at.c0.xyz, across);
+    if (size == 0) return float3(0); // (scaled to nothing: every place in it is the same one)
+    return float3(Math.Dot(off, across), Math.Dot(off, Math.Cross(at.c2.xyz, at.c0.xyz)), Math.Dot(off, Math.Cross(at.c0.xyz, at.c1.xyz))) / size;
+}
+#endif
+
+#if PACKAGE_NAVIGATION && PACKAGE_NAMED_Begun
+
+// The link that begins at a corner `waypoint_reached` tells of, for code that reads its ends: Godot's details have those there alone
+Navigation.LinkCrossing Begun(Navigation.LinkCrossing by)
+{
+    if (!by.any) Debug.Log("Error: no link begins at the corner that waypoint_reached told of, so its link_entry_position and link_exit_position are read as zero. Read them only where its type is PATH_SEGMENT_TYPE_LINK, or in link_reached");
+    return by;
+}
+#endif

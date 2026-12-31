@@ -37,7 +37,7 @@ int32_t b2t_asking_threads(void);
 #define DT (1.0f / 60.0f)
 
 // The match after its 30 ticks on one thread
-#define TOUCHES_THREADS_HASH UINT64_C(0xdb4fc71f2f76540e)
+#define TOUCHES_THREADS_HASH UINT64_C(0xb7ec4dc5052149ab)
 
 static purr_world a;
 static purr_world b;

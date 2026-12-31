@@ -12,6 +12,18 @@
 #include "purr/platform.h"
 #endif
 
+// A sanitizer slows some of a tick down much more than the rest, so how two ticks compare is left to the other builds
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define SANITIZED 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#define SANITIZED 1
+#endif
+#endif
+#ifndef SANITIZED
+#define SANITIZED 0
+#endif
+
 // Obstacles (obstacle.purr): what they cut in the ground and when, and what those who walk it do about it.
 
 static purr_world w;
@@ -187,6 +199,70 @@ PURR_TEST(obstacle_goes_with_its_hole)
         told(0, i % 2 == 0 ? Orders_RemoveDestroy : Orders_DestroyRemove);
         run(1);
         PURR_CHECK(cut(0)->holes == 0 && w.Log.meshes == 0);
+        purr_world_free(&w);
+    }
+}
+
+// Said one after another in one tick, the last word counts: whatever was there, and however it's taken away
+PURR_TEST(obstacle_changed_again_in_one_tick)
+{
+    static const Orders WHAT[] = {Orders_Remove, Orders_Put, Orders_PutBeside, Orders_Give};
+    int wrong = 0;
+    for (int had = 0; had < 4; had++) // (by one run of code, and by one each)
+        for (int of = 0; of < 4 + 16 + 64; of++) {
+            start(&w, Play_Doors, AGENT, 0, false);
+            w.Setup.turns = had > 1;
+            run(2);
+            told(0, had % 2 ? Orders_Shut : Orders_Remove);
+            run(1);
+            w.Setup.carves = true;
+            w.Setup.size = (purr_float3){1, 1, 2};
+            const int count = of < 4 ? 1 : of < 20 ? 2 : 3;
+            int left = of < 4 ? of : of < 20 ? of - 4 : of - 20;
+            Orders last = Orders_None;
+            for (int i = 0; i < count; i++, left /= 4) *(Orders *)purr_list_add(&w.Setup.also, sizeof(Orders), 0) = last = WHAT[left % 4];
+            told(0, Orders_None);
+            purr_list_clear(&w.Setup.also, sizeof(Orders));
+            run(40); // (one that's elsewhere is cut once it has stood still there)
+            const bool cuts = last == Orders_Put || last == Orders_PutBeside;
+            const float at = last == Orders_PutBeside ? 5 : 0;
+            if (cut(0)->holes == cuts && w.Log.obstacles == (last != Orders_Remove) && (!cuts || fabsf((cut(0)->bounds.x + cut(0)->bounds.z) * 0.5f - at) < 0.001f)) continue;
+            if (wrong++ < 5) printf("    %s, %d said%s, no. %d: %d holes, %d obstacles, at %.2f\n", had % 2 ? "one there" : "none there", count, had > 1 ? " by one run each" : "", of < 4 ? of : of < 20 ? of - 4 : of - 20, cut(0)->holes, w.Log.obstacles, (double)(cut(0)->bounds.x + cut(0)->bounds.z) * 0.5);
+        }
+    PURR_CHECK(wrong == 0);
+    purr_world_free(&w);
+}
+
+// One that's told what it is goes on as it did, in every way
+PURR_TEST(obstacle_told_what_it_is)
+{
+    static purr_world untold;
+    static const purr_float2 DENT[] = {{-1, -1}, {1, -1}, {1, 1}, {0, 0}, {-1, 1}};
+    for (int k = 0; k < 3; k++) {
+        start(&w, Play_Doors, k == 2 ? Kinds_Avoiding : AGENT, 4, true);
+        run(2);
+        told(0, Orders_Remove);
+        w.Setup.carves = k < 2;
+        w.Setup.always = k == 1;
+        w.Setup.size = (purr_float3){1, 1, 2};
+        if (k > 0) outline(DENT, 5);
+        w.Setup.still = false;
+        told(0, Orders_Put);
+        order(0, Orders_Turn, (purr_float3){0, 0.7f, 0});
+        order(0, Orders_Move, (purr_float3){0.8f, 0, -0.5f});
+        run(20);
+        if (k == 0) order(0, Orders_Move, (purr_float3){0});
+        if (k == 0) order(0, Orders_Turn, (purr_float3){0});
+        run(5);
+        purr_world_copy(&untold, &w);
+        for (int t = 0; t < 40; t++) {
+            told(0, Orders_Put);
+            untold.Setup.who = w.Setup.who, untold.Setup.to = w.Setup.to;
+            purr_world_tick(&untold);
+            if (w.Log.hash != untold.Log.hash) printf("    %d: apart in tick %d\n", k, t);
+            PURR_REQUIRE(w.Log.hash == untold.Log.hash);
+        }
+        purr_world_free(&untold);
         purr_world_free(&w);
     }
 }
@@ -918,6 +994,118 @@ PURR_TEST(obstacle_region_closed_under_one)
         }
 }
 
+// ---------------------------------------------------------------- what views see
+
+static purr_world before;
+static purr_local local;
+static purr_views views;
+
+static float apart(purr_float3 a, purr_float3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); }
+
+// How far off a view in between this tick and the last has what's asked of the first who walks: no more than that one goes in a tick
+static float off(void)
+{
+    const Watch *is = &w.Log.watch, *has = &local.Watched.has;
+    purr_frame(&w, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
+    float most = fmaxf(fabsf(has->remaining - is->remaining), fabsf(has->beyond - is->beyond));
+    most = fmaxf(most, fmaxf(apart(has->next, is->next), fmaxf(apart(has->last, is->last), apart(has->goal, is->goal))));
+    return most;
+}
+
+static float watch(int ticks)
+{
+    float most = 0;
+    for (int t = 0; t < ticks; t++) {
+        purr_world_copy(&before, &w);
+        run(1);
+        most = fmaxf(most, off());
+    }
+    return most;
+}
+
+static float ordered(int who, Orders what, purr_float3 to)
+{
+    purr_world_copy(&before, &w);
+    order(who, what, to);
+    return off();
+}
+
+static void looks(void)
+{
+    purr_local_init(&local);
+    memset(&views, 0, sizeof views);
+}
+
+static void looked(void)
+{
+    purr_local_free(&local);
+    purr_world_free(&before);
+    purr_world_free(&w);
+}
+
+// One around whom a hole is cut, and one whose region is closed: the way out of it comes from nowhere
+PURR_TEST(obstacle_views_see_the_way_out)
+{
+    for (int closed = 0; closed < 2; closed++)
+        for (int kind = 0; kind < 3; kind++) {
+            looks();
+            if (closed) rooms((Kinds)kind, 1, (purr_float3){0.5f, 0, 0.5f}, (purr_float3){2, 0, 1.5f});
+            else start(&w, Play_Open, (Kinds)kind, 1, false);
+            run(2);
+            w.Setup.still = false;
+            float most = watch(closed ? 2 : 40);
+            const float before_it = most;
+            w.Setup.size = (purr_float3){4, 2, 4};
+            w.Setup.carves = w.Setup.always = true;
+            w.Setup.at = (purr_float3){of(0)->at.x + 0.5f, 0, 0.3f};
+            const float then = closed ? ordered(1, Orders_Layers, (purr_float3){0}) : ordered(77, Orders_Put, (purr_float3){0});
+            const float left = w.Log.watch.remaining;
+            most = watch(250);
+            printf("    %s, kind %d: a view is at most %.2f m off before, %.2f as it is, %.2f from then on, with %.1f m to go\n", closed ? "closed" : "cut", kind, (double)before_it, (double)then, (double)most, (double)left);
+            PURR_CHECK(before_it < 0.1f && then < 0.1f && most < 0.1f && left > 0.5f && left < 20);
+            looked();
+        }
+}
+
+// One that's put on other ground, whose space is far from the last one's
+PURR_TEST(obstacle_views_see_who_is_put_on_other_ground)
+{
+    for (int kind = 0; kind < 3; kind++) {
+        looks();
+        start(&w, Play_Many, (Kinds)kind, 1, false);
+        w.Setup.start = (purr_float3){-5, 0, 3};
+        w.Setup.goal = (purr_float3){-5, 0, 37};
+        run(2);
+        w.Setup.still = false;
+        const float before_it = watch(5);
+        const float then = ordered(0, Orders_Lift, (purr_float3){5, 0, 43});
+        const float left = w.Log.watch.remaining;
+        const float most = watch(100);
+        printf("    kind %d: a view is at most %.2f m off before, %.2f as it is, %.2f from then on, with %.1f m to go\n", kind, (double)before_it, (double)then, (double)most, (double)left);
+        PURR_CHECK(before_it < 0.1f && then < 0.1f && most < 0.1f && left > 10 && left < 20);
+        looked();
+    }
+}
+
+// One that's sent elsewhere, and one whose way is cut in two by a door
+PURR_TEST(obstacle_views_see_another_way)
+{
+    for (int kind = 0; kind < 3; kind++)
+        for (int stays = 0; stays < 2; stays++) {
+            looks();
+            start(&w, Play_Doors, (Kinds)kind, 1, true);
+            w.Setup.stays = stays;
+            run(2);
+            w.Setup.still = false;
+            const float before_it = watch(20);
+            const float shut = fmaxf(ordered(0, Orders_Shut, (purr_float3){0}), watch(20));
+            const float sent = fmaxf(ordered(0, Orders_Send, (purr_float3){-18, 0, 8}), watch(20));
+            printf("    kind %d%s: a view is at most %.2f m off before, %.2f with the door shut, %.2f sent elsewhere\n", kind, stays ? ", which keeps its way" : "", (double)before_it, (double)shut, (double)sent);
+            PURR_CHECK(before_it < 0.1f && shut < 0.1f && sent < 0.1f);
+            looked();
+        }
+}
+
 // Nobody who's far from it, or whose way isn't over it, looks for another
 PURR_TEST(obstacle_region_closed_far_off)
 {
@@ -1294,7 +1482,7 @@ PURR_TEST(obstacle_at_rest)
         printf(" %.2f ms %s%s", each[with][7], WHAT[with], with < 2 ? "," : "\n");
         purr_world_free(&worlds[with]);
     }
-    PURR_CHECK(each[1][7] < each[0][7] * 2.2 && each[2][7] < each[0][7] * 2.5);
+    PURR_CHECK(SANITIZED || (each[1][7] < each[0][7] * 2.2 && each[2][7] < each[0][7] * 2.5));
 }
 
 // ---------------------------------------------------------------- the same on every machine

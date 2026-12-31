@@ -1,0 +1,169 @@
+settings
+{
+    title = "GodotCSharpLinks";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Gate
+{
+    bool Open = true;
+    Entity Over;
+    List<Entity> Ways;
+    Prefab<Ladder> LadderScene;
+    Entity side;
+    Entity godot_link_0; // Way
+}
+
+[Tick]
+system Gate_Hold(Transform transform, Gate gate, Time time, mut World world)
+{
+    world.Edit<Navigation.Link>(gate.godot_link_0, purrEd) { purrEd.info.enabled = gate.Open; }
+    world.Edit<Navigation.Link>(gate.side, purrEd) { purrEd.info.bothWays = !gate.Open; }
+    if (Godot.LinkOf(world, gate.Over).enabled && !Godot.LinkOf(world, gate.Over).bothWays)
+    {
+        world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.mask |= int(1 << 4); }
+    }
+    Godot.SetLinkLayer(world, gate.Over, 1, !Godot.OnLinkLayer(world, gate.Over, 1));
+    world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.start = float3(0, 0, 1); }
+    world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.end += float3(0, 0, -1) * time.delta; }
+    world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.entering = 2; }
+    world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.cost *= 1.5; }
+    if (gate.Open)
+    {
+        world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.entering += 1; }
+    }
+    else
+    {
+        world.Edit<Navigation.Link>(gate.Over, purrEd) { purrEd.info.entering -= 1; }
+    }
+    Godot.SetLinkEnd(world, gate.Over, Godot.LinkStart(world, gate.Over) + float3(0, 1, 0) * Godot.LinkOf(world, gate.Over).cost);
+    Godot.SetLinkStart(world, gate.Over, Godot.LinkEnd(world, gate.Over));
+    world.Edit<Transform>(gate.Over, purrEd) { purrEd.localPosition += float3(0, 1, 0); }
+    foreach (var way in gate.Ways)
+    {
+        if (!world.Exists(way)) continue;
+        { var purrGiven = Math.Distance(world.LocalToWorld(way).c3.xyz, transform.localPosition) < Math.Length(Godot.LinkOf(world, way).end); world.Edit<Navigation.Link>(way, purrEd) { purrEd.info.enabled = purrGiven; } }
+        { var purrGiven = int(Godot.LinkOf(world, gate.Over).mask); world.Edit<Navigation.Link>(way, purrEd) { purrEd.info.mask = purrGiven; } }
+    }
+}
+
+event(Box3D.Touched) Gate_Met(Transform transform, Gate gate, mut World world)
+{
+    Entity<Ladder> made = Spawn(gate.LadderScene, ifPresent: Transform { localPosition = transform.localPosition }, ifPresent: Box3D.Body { position = transform.localPosition });
+    Godot.PutBeside(world, made, this);
+    Navigation.SetLinks(Maybe(made), [Navigation.LinkInfo { mask = 1, end = float3(0, 1, 0), reach = 2.5 }]);
+}
+
+component Ladder
+{
+    float Tall = 3.0;
+    List<Navigation.LinkInfo> Rungs = [];
+}
+
+event(Spawned) Ladder_Stand(Ladder ladder)
+{
+    mut var up = Navigation.LinkInfo { start = float3(0, 0, 1), end = float3(0, ladder.Tall, -1), bothWays = false, mask = 1 | 1 << 2, reach = 2.5 };
+    up.cost = 3.0;
+    if (up.enabled) Navigation.SetLinks(this, [up]);
+}
+
+command() Ladder_AddDrop(mut Ladder ladder, with ownership)
+{
+    mut var down = Navigation.LinkInfo { mask = 1, start = float3(0, ladder.Tall, -1), entering = 2.0, reach = 2.5 };
+    down.end.z = 2.0;
+    down.enabled = ladder.Tall > down.end.z;
+    ladder.Rungs.Add(down);
+    Navigation.SetLinks(this, ladder.Rungs);
+}
+
+command() Ladder_Fold(with Ladder, with ownership)
+{
+    Navigation.SetLinks(this, []);
+}
+
+component Leaper
+{
+    Entity Goal;
+    float Speed = 4.0;
+    Prefab<Ladder> LadderScene;
+    bool Leaping;
+    int Ladders;
+    float3 Landed;
+    Entity bridge;
+    Entity godot_link_0; // ../Ladder
+    Entity godot_link_1; // ../Jump
+    Entity godot_link_2; // %Rope
+    Entity godot_link_3; // Rig/Hook
+    Entity godot_link_4; // ../Secret
+}
+
+event(Spawned) Leaper_Start(Leaper leaper, mut Navigation.Follower agent, World world)
+{
+    Navigation.SetTarget(agent, world.Get<Transform>(leaper.Goal).localPosition);
+}
+
+[Tick]
+system Leaper_Run(mut Box3D.Body body, mut Godot.Character3D character, mut Leaper leaper, mut Navigation.Follower agent, Time time, Box3D.Physics physics)
+{
+    if (leaper.Leaping) character.velocity += physics.gravity * time.delta;
+    else if (Navigation.Finished(agent, this)) return;
+    else character.velocity = Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * leaper.Speed;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    leaper.Leaping = leaper.Leaping && !character.onFloor;
+}
+
+event(Navigation.LinkReached e) Leaper_Leap(Box3D.Body body, mut Godot.Character3D character, mut Leaper leaper, Box3D.Physics physics)
+{
+    character.velocity = (e.overLink.exit - body.position) / 0.8 - physics.gravity * 0.4;
+    leaper.Leaping = true;
+}
+
+event(Navigation.LinkReached e) Leaper_Climb(mut Leaper leaper, mut World world)
+{
+    if (world.Has<Ladder>(e.overLink.link) || e.overLink.link == leaper.Goal) leaper.Ladders++;
+    var way = e.overLink.link;
+    if (world.Has<Navigation.Link>(way) && Godot.LinkOf(world, way).cost > 2.0 && 1 == 1)
+    {
+        world.Edit<Navigation.Link>(way, purrEd) { purrEd.info.enabled = false; }
+    }
+    leaper.Landed = e.overLink.exit - e.overLink.entry + e.position;
+}
+
+event(Navigation.LinkReached e) Leaper_Raise(Leaper leaper, mut World world)
+{
+    Entity<Ladder> made = Spawn(leaper.LadderScene);
+    Godot.PutUnder(world, made, e.overLink.link);
+    var way = e.overLink.link;
+    if (!world.Exists(way)) return;
+    Entity<Ladder> beside = Spawn(leaper.LadderScene);
+    Godot.PutBeside(world, beside, way);
+}
+
+event(Navigation.LinkReached e) Leaper_Which(mut Leaper leaper, mut World world)
+{
+    if (e.overLink.link == leaper.godot_link_0) leaper.Ladders = 1;
+    if (leaper.godot_link_0 != e.overLink.link && e.overLink.link != leaper.bridge) leaper.Ladders = 2;
+    if (e.overLink.link == leaper.godot_link_1 || e.overLink.link == leaper.godot_link_2) leaper.Ladders = 3;
+    if (e.overLink.link == leaper.godot_link_1 || e.overLink.link == leaper.godot_link_3) leaper.Ladders = 4;
+    if (e.overLink.link == leaper.godot_link_4) leaper.Ladders = 5;
+    var way = leaper.godot_link_0;
+    var from = e.overLink.link;
+    if (e.overLink.link == way || from == leaper.godot_link_1) leaper.Ladders = 6;
+    var rope = leaper.godot_link_2;
+    world.Edit<Navigation.Link>(rope, purrEd) { purrEd.info.enabled = e.overLink.link != rope; }
+}
+
+event(Navigation.WaypointReached at) Leaper_Corner(mut Leaper leaper, World world)
+{
+    if ((at.overLink.any ? 1 : 0) == 1 && world.Exists(at.overLink.link)) leaper.Landed = Godot.Begun(at.overLink).exit;
+    if ((at.overLink.any ? 1 : 0) != 0) leaper.Landed = Godot.Begun(at.overLink).entry;
+    if (at.overLink.link == leaper.godot_link_1) leaper.Ladders = 7;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { int scene; }
+
+// (The packages have Link where a game's own Purr says so)
+const int GodotWalks = int(Navigation.PathStatus.Complete);

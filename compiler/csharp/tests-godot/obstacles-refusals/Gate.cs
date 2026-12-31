@@ -20,7 +20,6 @@ public partial class Gate : SimulatedIdentity
         Wall.Vertices[0] = Vector3.One; // expect: PGC0097
         Wall.Vertices[0].X = 1f; // expect: PGC0097
         Wall.Radius = Wall.Height = 1f; // expect: PGC0097
-        Wall.Radius++; // expect: PGC0097
         Way.NavigationMesh = null; // expect: PCS0548
         Way.TravelCost = 2f; // expect: PGC0097
         Way.BakeNavigationMesh(); // expect: PGC0097

@@ -8,6 +8,7 @@ import { runsAfter } from "./flow.js";
 import { inside, onlyAsked, type Helpers } from "./helpers.js";
 import type { Had } from "./having.js";
 import type { PType, SimStruct } from "./model.js";
+import { valueOf } from "./maybe.js";
 
 /** Where an object is: in the field or the variable `name`, at `path` in it, each step a field's name or "[]" for an element. */
 interface Place {
@@ -192,7 +193,7 @@ export class Sharing {
     private within(on: ts.Expression): boolean {
         const e = bare(on);
         if (e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.SuperKeyword || this.classes.isReference(e)) return false;
-        const struct = this.classes.structOfType(this.typeOf(e));
+        const struct = this.classes.structAt(e);
         if (struct) return !struct.plain;
         const kind = this.classes.classOf(this.typeOf(e).getSymbol())?.kind;
         return kind === "event" || kind === "input";
@@ -201,7 +202,7 @@ export class Sharing {
     private variable(e: ts.Identifier): Shared[] {
         const name = ts.isShorthandPropertyAssignment(e.parent) ? this.checker.getShorthandAssignmentValueSymbol(e.parent) : this.checker.getSymbolAtLocation(e);
         const made = name?.valueDeclaration;
-        if (!name || !made || !this.classes.isKept(this.typeOf(e))) return [];
+        if (!name || !made || !this.classes.isKept(this.typeOf(e)) && !this.classes.structAt(e)) return [];
         const own: Shared = { path: [], from: { name, path: [], texts: [e.text], exact: e.text }, at: e, said: e };
         if (ts.isParameter(made)) {
             // A list's function's item: `cells.map(c => ({ ...c }))`
@@ -365,7 +366,7 @@ export class Sharing {
 
     /** The lists and structs in `of` that `{ ...of }`, `said`, has too: its other fields are its own. */
     private parts(of: ts.Expression, said: ts.Expression): Shared[] {
-        const struct = this.classes.structOfType(this.typeOf(of));
+        const struct = this.classes.structAt(of);
         if (!struct || struct.plain) return [];
         const parts = struct.fields.filter(f => isKept(f.type)).map(f => f.name);
         return !parts.length ? [] : this.shared(of).flatMap((s): Shared[] => s.path.length === 0 ? parts.map(p => ({ ...s, path: [p], from: step(s.from, p), said, at: said }))
@@ -406,6 +407,11 @@ export class Sharing {
             // (`last = slot;` has `last` name another, and leaves the one it named)
             const left = bare(n.left), name = ts.isIdentifier(left) ? this.checker.getSymbolAtLocation(left) : undefined;
             return [{ value: n.right, to: name && ts.isIdentifier(left) ? [{ name, path: [], texts: [left.text], exact: left.text }] : this.places(n.left) }];
+        }
+        // A field that a constructor starts: `path: Vec3[] = Route.points;`
+        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && this.classes.byNode.get(n.parent as ts.ClassDeclaration)?.fields.some(f => f.node === n && f.worked)) {
+            const name = this.checker.getSymbolAtLocation(n.name)!, text = `this.${n.name.text}`;
+            return [{ value: n.initializer, to: [{ name, path: [], texts: [text], exact: text }] }];
         }
         if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return [];
         const { expression: on, name: { text: name } } = n.expression;
@@ -1068,6 +1074,7 @@ function meet(s: Shared, given: readonly string[], path: readonly string[]): Sha
 
 /** Whether a kept value of `type` is an object that TypeScript puts in two places as one. */
 export function isKept(type: PType): boolean {
+    type = valueOf(type);
     return type.k === "struct" || type.k === "list" || type.k === "map" || type.k === "set";
 }
 
@@ -1079,6 +1086,7 @@ function copyOf(struct: SimStruct, from: string, within: readonly SimStruct[] = 
 }
 
 function copyOfPart(type: PType, of: string, within: readonly SimStruct[]): string {
+    if (type.k === "maybe") return isKept(type) ? `${of} && ${copyOfPart(type.of, of, within)}` : of;
     if (type.k === "struct") return copyOf(type.of, of, within);
     if (type.k === "map" || type.k === "set") return `new ${type.k === "map" ? "Map" : "Set"}(${of})`;
     if (type.k !== "list") return of;

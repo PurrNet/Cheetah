@@ -48,12 +48,11 @@ export class Uses extends Simulated {
     seed: Seed = 0; // expect: PTS0001
     inline: { x: i32 } = { x: 0 }; // expect: PTS0001
     untyped = { x: 0, y: 0 }; // expect: PTS0001
-    nullable: Cell | null = null; // expect: PTS0001
     keyed: Map<Cell, i32> = new Map(); // expect: PTS0001
 
-    // A field's starting value is a constant with every field
-    computed: Cell = { x: Uses.one(), y: 0 }; // expect: PTS0002
-    copied: Cell = Uses.origin(); // expect: PTS0002
+    // A static field's starting value is a constant with every field
+    static computed: Cell = { x: Uses.one(), y: 0 }; // expect: PTS0002
+    static copied: Cell = Uses.origin(); // expect: PTS0002
 
     home: Cell = { x: 0, y: 0 };
     spot: Point = { x: 0, y: 0 };
@@ -145,7 +144,7 @@ export class Uses extends Simulated {
         this.home = this.byId.get(1) ?? { x: 0, y: 0 }; // expect: PTS0002
         this.cells.push(this.byId.get(1)!); // expect: PTS0002
         this.byId.set(4, held); // expect: PTS0002 includes: Keep its key and use this.byId.get(key)!
-        this.total += held.x + either.y; // expect: PTS0002 includes: held is the Cell in this.byId itself in TypeScript, and line 147 may move it or take it out
+        this.total += held.x + either.y; // expect: PTS0002 includes: held is the Cell in this.byId itself in TypeScript, and line 146 may move it or take it out
     }
 
     @simulate shown() {

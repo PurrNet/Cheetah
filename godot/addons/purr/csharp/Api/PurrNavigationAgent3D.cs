@@ -21,6 +21,9 @@ namespace PurrNet.Cheetah
         [Signal] public delegate void PathChangedEventHandler();
         /// <summary>It came near enough to a corner of its path to go for the next: <c>details["position"]</c>, on the ground. In simulated code: <c>[On&lt;Events.WaypointReached&gt;]</c>.</summary>
         [Signal] public delegate void WaypointReachedEventHandler(Godot.Collections.Dictionary details);
+        /// <summary>It came to where a <see cref="NavigationLink3D"/> on its path begins, and goes over it from here: <c>details["link_exit_position"]</c> is where that leads, and
+        /// <c>details["owner"]</c> the link. In simulated code: <c>[On&lt;Events.LinkReached&gt;]</c>.</summary>
+        [Signal] public delegate void LinkReachedEventHandler(Godot.Collections.Dictionary details);
         /// <summary>It came as near to its target as <see cref="TargetDesiredDistance"/>. In simulated code: <c>[On&lt;Events.TargetReached&gt;]</c>.</summary>
         [Signal] public delegate void TargetReachedEventHandler();
         /// <summary>It came to the target, or as near as can be walked. In simulated code: <c>[On&lt;Events.NavigationFinished&gt;]</c>.</summary>

@@ -35,8 +35,19 @@ extends Node
 
 ## Its path changed: it was given somewhere to go, or strayed from the way there.
 signal path_changed
-## It came near enough to a corner of its path to go for the next. [param details] has where that is, as [code]position[/code].
+## It came near enough to a corner of its path to go for the next. [param details] has where that is, as [code]position[/code], and its
+## [code]type[/code]: [constant NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_LINK] where a link begins. Then it has what [signal link_reached]'s has too.
 signal waypoint_reached(details: Dictionary)
+## It came to where a [NavigationLink3D] begins, and its path goes on at the other end. Code that does nothing here has the node walk
+## straight there. [param details] has the link's own ends in the world, as [code]link_entry_position[/code] and [code]link_exit_position[/code], and the
+## link as [code]owner[/code]. A jump over it, which begins in the next tick:
+## [codeblock]
+## #@on(agent.link_reached)
+## func _leap(details: Dictionary) -> void:
+##     velocity = (details.link_exit_position - position) / 0.8 - get_gravity() * 0.4
+##     leaping = true
+## [/codeblock]
+signal link_reached(details: Dictionary)
 ## It came as near to its target as [member target_desired_distance].
 signal target_reached
 ## It came to the target, or as near as can be walked.

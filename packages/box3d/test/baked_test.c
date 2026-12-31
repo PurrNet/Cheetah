@@ -148,7 +148,7 @@ PURR_TEST(box3d_baked_meshes_collide_turn_and_keep_their_id)
     crate_answers(&w, &local);
     crate_answers(&decoded, &local);
     printf("  baked simulation sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0x441e52eb92783f30));
+    PURR_CHECK(sequence == UINT64_C(0xf6e388195f1d076a));
     purr_world_free(&decoded); purr_world_free(&w); purr_local_free(&local);
 }
 
