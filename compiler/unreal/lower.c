@@ -5867,8 +5867,9 @@ static bool changes_by_name(const lowering *l, const str name)
     namesakes *const has = (namesakes *)(uintptr_t)cpp_named(&l->prog, name);
     if (has->changes || !has->methods.count || has->looked == l->prog.gained + 1) return has->changes;
     for (int i = 0; i < has->methods.count && !has->changes; i++) {
-        const method *const m = has->methods.items[i].m;
+        method *const m = has->methods.items[i].m;
         if (m->purr) continue;
+        settle_params(m); // (an Actor by reference is the match's pointer, and changes nothing)
         has->changes = sets_self(m) || changes_match(does(l, m));
         for (int k = 0; k < m->params.count; k++) has->changes |= m->params.items[k].changes;
     }
