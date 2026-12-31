@@ -2444,9 +2444,6 @@ system DropParts(World world)
     }
 }
 
-// The step, and Box2D's state after it into the match. It isn't named Step,
-// so that a game's [Before(Step)] is an error and not a place in the middle of
-// these, after what code wrote has gone to Box2D: the stage is what to name.
 // The fastest a body spins in the step, in radians a second, and -1 for as fast as Box2D has it
 float SpinLimit(Physics physics, float dt)
 {
@@ -2456,6 +2453,9 @@ float SpinLimit(Physics physics, float dt)
     return -1;
 }
 
+// The step, and Box2D's state after it into the match. It isn't named Step,
+// so that a game's [Before(Step)] is an error and not a place in the middle of
+// these, after what code wrote has gone to Box2D: the stage is what to name.
 [Stage(PhysicsStages.Step, 20)]
 system Simulate(Time time, mut Physics physics)
 {

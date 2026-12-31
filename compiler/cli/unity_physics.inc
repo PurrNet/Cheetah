@@ -2203,8 +2203,8 @@ static char *layer_declarations(project *p, char *before)
 static void physics2d_settings(const project *p, text *t);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, and bodies damped as Unity damps them; and with Box2D,
-// Physics 2D's (physics2d_settings).
+// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, and bodies damped as Unity
+// damps them; and with Box2D, Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
