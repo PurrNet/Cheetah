@@ -1,0 +1,160 @@
+// A level's static bodies, for what may never change by being left alone while nothing writes them (walls_changed_test.c):
+// one with each kind of shape, one with a Part, rows of boxes, crates that fall on them, and everything code can do to
+// such a body, one thing a tick, as the host says.
+
+using Box3D;
+
+scene Main { }
+
+component Wall { int index; }
+
+// Every other wall has this, so that no two in a row are in one archetype: each is a run of rows by itself, as a
+// level's are whose entities' keys aren't in the order of their rows
+component Odd { }
+
+component Crate { int touched; int parted; }
+
+component Post { }
+component Twin { }
+
+singleton Plan
+{
+    bool shapes; // There is one of each shape, and one with a Part
+    int walls;
+    int crates;
+    bool built;
+    int edit; // What's done this tick, to the wall `which`: 0 for nothing
+    int which;
+    int more;
+    Entity ray; // What a ray down the walls' row met first after the last step
+    float fraction;
+    bool second; // A ray of the second category, straight down, meets the wall that's only for the first (1005)
+}
+
+Body Still(float3 at)
+{
+    return Body { type = BodyType.Static, position = at };
+}
+
+void MakeWall(Plan plan, int index)
+{
+    var body = Still(float3(2.0 * (index % 40) - 40, 0.5, 2.0 * (index / 40)));
+    if (index % 2 == 0) Spawn(body, Box, Wall { index = index });
+    else Spawn(body, Box, Wall { index = index }, Odd);
+}
+
+[Before(PhysicsStages.Step)]
+system Build(mut Plan plan)
+{
+    if (plan.built) return;
+    plan.built = true;
+    for (int i = 0; i < plan.walls; i++) MakeWall(plan, i);
+    for (int i = 0; i < plan.crates; i++) Spawn(Body { position = float3(2.1 * (i % 40) - 40, 2 + i / 40, 2.2 * (i / 40)) }, Box, Crate);
+    if (!plan.shapes) return;
+    // One with each shape, in a row of their own, and a crate over each
+    Spawn(Still(float3(0, 0, -10)), Sphere { radius = 1 }, Wall { index = 1000 });
+    Spawn(Still(float3(4, 0, -10)), Capsule { radius = 0.8, height = 3 }, Wall { index = 1001 });
+    Spawn(Still(float3(8, 0, -10)), MeshCollider { vertices = [float3(-2, 0, -2), float3(-2, 0, 2), float3(2, 0, 2),
+        float3(2, 0, -2)], indices = [0, 1, 2, 0, 2, 3] }, Wall { index = 1002 });
+    Spawn(Still(float3(12, 0, -10)), HullCollider { vertices = [float3(-1, 0, -1), float3(1, 0, -1), float3(0, 0, 1),
+        float3(0, 2, 0)] }, Wall { index = 1003 });
+    Spawn(Still(float3(15, 0, -11)), HeightFieldCollider { columns = 3, rows = 3, heights = [0, 0, 0, 0, 1, 0, 0, 0, 0] },
+        Wall { index = 1004 });
+    // Crates of the second category fall through this one, which is only for the first
+    Spawn(Still(float3(20, 0, -10)), Box { size = float3(2, 1, 2) }, CollisionFilter { category = 1, mask = 1 },
+        Wall { index = 1005 });
+    Spawn(Still(float3(24, 0, -10)), Box { size = float3(3, 1, 3), sensor = true }, Wall { index = 1006 });
+    // A body with two boxes, the second a Part
+    var post = Spawn(Still(float3(28, 0, -10)), Box { size = float3(1, 2, 1) }, Wall { index = 1007 }, Post);
+    Spawn(Part { of = post }, Box { size = float3(3, 0.5, 3), offset = float3(0, 1.5, 0) }, Post);
+    for (int i = 0; i < 8; i++)
+    {
+        Spawn(Body { position = float3(4.0 * i + 0.2, 4, -10) }, Box { size = float3(0.6, 0.6, 0.6) }, Crate,
+            CollisionFilter { category = i == 5 ? 2 : 1 });
+    }
+}
+
+event(Touched touched) CrateTouched(mut Crate crate) { crate.touched += 1; }
+event(Parted parted) CrateParted(mut Crate crate) { crate.parted += 1; }
+
+[Before(PhysicsStages.Step)]
+system Edit(mut Body body, Wall wall, Plan plan)
+{
+    if (plan.edit != 6 || wall.index != plan.which) return;
+    body.position += float3(0, 2, 0);
+}
+
+[Before(PhysicsStages.Step)]
+system Resize(mut Box box, Wall wall, Plan plan)
+{
+    if ((plan.edit != 5 && plan.edit != 14) || wall.index != plan.which) return;
+    if (plan.edit == 5) box.size += float3(1, 0, 0);
+    else box.sensor = !box.sensor;
+}
+
+[Before(PhysicsStages.Step)]
+system Refilter(mut CollisionFilter filter, Wall wall, Plan plan)
+{
+    if (plan.edit != 7 || wall.index != plan.which) return;
+    filter.mask = filter.mask == 1 ? 3 : 1;
+}
+
+// ...and by what it finds, and not by the row it runs for
+[Before(PhysicsStages.Step)]
+system Find(Plan plan, mut World world, query (Body body, Wall wall) walls)
+{
+    if (plan.edit != 15) return;
+    foreach (var row in walls)
+    {
+        if (row.wall.index != plan.which) continue;
+        mut var moved = row.body;
+        moved.position += float3(0, 2, 0);
+        world.Set<Body>(row.entity, moved);
+    }
+}
+
+system Change(Body body, Wall wall, Plan plan)
+{
+    if (wall.index != plan.which) return;
+    if (plan.edit == 1) this.Destroy();
+    if (plan.edit == 2) this.Add(Off);
+    if (plan.edit == 3) this.Remove(Off);
+    if (plan.edit == 8) this.Remove(Body);
+    if (plan.edit == 11) this.Remove(Box); // Its shape goes, and it stays with none
+    // Another entity with this one's Body, as code that copies one makes it: when that goes, it takes the body along
+    if (plan.edit == 12) Spawn(body, Twin);
+}
+
+system Again(Wall wall, Plan plan, without Body)
+{
+    if (plan.edit == 9 && wall.index == plan.which) this.Add(Body { type = BodyType.Static, position = float3(-30, 1, 6) });
+}
+
+system More(mut Plan plan)
+{
+    if (plan.edit != 4) return;
+    MakeWall(plan, 2000 + plan.more);
+    plan.more += 1;
+}
+
+system Untwin(Plan plan, with Twin)
+{
+    if (plan.edit == 13) this.Destroy();
+}
+
+[Before(PhysicsStages.Step)]
+system Shift(mut Box box, Plan plan, with Post, with Part)
+{
+    if (plan.edit == 10) box.offset.x += 0.5;
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Plan plan, Physics physics)
+{
+    plan.second = physics.Raycast(float3(19.5, 3, -10), float3(19.5, -3, -10), out _, QueryFilter { category = 2 });
+    plan.ray = default;
+    plan.fraction = 1;
+    if (!physics.Raycast(float3(-50, 0.5, 0), float3(50, 0.5, 0), out var hit)) return;
+    plan.ray = hit.entity;
+    plan.fraction = hit.fraction;
+}

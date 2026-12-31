@@ -68,6 +68,8 @@ add_test(NAME purrc_sparse_masks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_masks/game.c"
         "-DSCENE_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_rows/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_masks_codegen.cmake")
+purr_e2e_test(sparse_search) # A search for each entity of a system that keeps which of them pass its filter
+purr_test_parallel_work(purrc_e2e_sparse_search 1u)
 purr_e2e_test(sparse_cache) # Cached sparse selections invalidate after deferred structural changes and world restores
 set(PURR_SPARSE_CACHE_DIR "${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_cache")
 # The private tests include generated game.c in their one test translation
@@ -1124,6 +1126,13 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
+    # ...and one whose tiles the match changes, with the Tiles package (web/tests/lower/tilemap-dug)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-dug/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_dug_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Tiles "${PROJECT_SOURCE_DIR}/packages/tiles/tiles.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/layout.purr" "${PROJECT_SOURCE_DIR}/packages/tiles/places.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/colliders.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_dug_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1329,6 +1338,18 @@ if(NOT PURR_TOOLS_ONLY)
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and Unity's Tilemap, with the Tiles package: tiles dug from under a crate, a class of tiles of the game's own, blocks and
+    # boxes of them, and a cell's own color, matrix and collider (compiler/csharp/tests/identity-tilemap)
+    foreach(file identity-tilemap.purr.expected objects.tprefab)
+        string(REPLACE "identity-tilemap.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-tilemap/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_tilemap_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/objects.tprefab" e2e/identity_tilemap_run_scene.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Tiles "${PROJECT_SOURCE_DIR}/packages/tiles/tiles.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/layout.purr" "${PROJECT_SOURCE_DIR}/packages/tiles/places.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/colliders.purr")
+    target_link_libraries(purrc_e2e_identity_tilemap_run PRIVATE purr_box2d)
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
     # (compiler/csharp/tests/identity-query-buffers)
@@ -1969,6 +1990,26 @@ purr_e2e_test(stable_async)
 
 purr_e2e_test(canonical_rows SOURCES e2e/canonical_rows.purr e2e/canonical_rows_c.c)
 
+# Chunks at rest ([Rests], compiler/src/rest_codegen.inc), and in a build that runs each and ends the program where one
+# that would have been left alone changes
+purr_e2e_test(rests)
+purr_add_game(purrc_e2e_rests_checked SOURCES e2e/rests.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/rests_test.c")
+target_include_directories(purrc_e2e_rests_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_rests_checked PRIVATE PURR_REST_CHECKS=1)
+add_test(NAME purrc_e2e_rests_checked COMMAND purrc_e2e_rests_checked)
+# ...and with its C in several files, as a large game's release build is (a debugger's, SPLIT_PLUMBING, runs every row)
+purr_add_game(purrc_e2e_rests_split SPLIT_CODE SOURCES e2e/rests.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/rests_test.c")
+target_include_directories(purrc_e2e_rests_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_rests_split COMMAND purrc_e2e_rests_split)
+if(PURR_PLATFORM)
+    foreach(target purrc_e2e_rests purrc_e2e_rests_checked purrc_e2e_rests_split)
+        target_link_libraries(${target} PRIVATE purr_platform)
+        target_compile_definitions(${target} PRIVATE PURR_RESTS_THREADS=1)
+    endforeach()
+endif()
+
 purr_e2e_test(stable_entities) # Stable causal IDs, canonical cross-archetype queries and private spawn omission
 # A function that takes a block, written into code with fewer places than its own, and its block into a loop of a
 # function with fewer than the caller's: a cause's counts have room for both (each stopped the program before)
@@ -2210,6 +2251,7 @@ purr_e2e_test(given_outs) # ...and what a call at an entity makes with an `out`,
 purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(given_maybe) # ...and one at a Maybe, which does nothing at all where there's nobody
 purr_e2e_test(given_loops) # ...and in a loop's condition, whose rounds each make their own
+purr_e2e_test(query_order) # A view's query handed to a function that names its components in another order
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
@@ -2344,6 +2386,11 @@ purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses
 purr_e2e_test(expected)
 purr_e2e_test(expected_shards) # ...in a sharded world: the other shard's entity is there, a reference to nothing says so once
+# ...and the same with its C in several files. Of what's static through PURR_SHARD_FN, its code uses variables too
+purr_add_game(purrc_e2e_expected_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/expected_shards.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/expected_shards_test.c)
+target_include_directories(purrc_e2e_expected_shards_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_expected_shards_split COMMAND purrc_e2e_expected_shards_split)
 # ...in a build with its names stripped (a release's): each site says a message of no names and no place, once
 purr_add_game(purrc_e2e_expected_stripped STRIP_NAMES SOURCES e2e/expected.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/expected_test.c")
@@ -3776,6 +3823,11 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS AND CMAKE_GENERATOR MATCHE
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_quick_forms" -P "${CMAKE_CURRENT_SOURCE_DIR}/quick_forms_codegen.cmake")
     set_tests_properties(purrc_quick_forms_codegen PROPERTIES TIMEOUT 120)
+    # A system whose sparse filter few entities pass has its short task, which can search (sparse_search_codegen.cmake)
+    add_test(NAME purrc_sparse_search_codegen
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_sparse_search" -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_search_codegen.cmake")
+    set_tests_properties(purrc_sparse_search_codegen PROPERTIES TIMEOUT 120)
     # A system that queues changes goes through its tables, its queue sorted after (rows_queue_codegen.cmake)
     add_test(NAME purrc_rows_queue_codegen
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_rows_queue"

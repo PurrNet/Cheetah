@@ -173,7 +173,7 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.IsExpression) && IsPrefabValue(b.Left, model) && IsGodotPackedScene(model.GetTypeInfo(b.Right).Type):
                     return PrefabSide(b.Left, null) + " != default";
                 // Between classes, one under the other (Identity.Inherit)
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b)) is string classed:
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (TileAs(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression):
                     Report(b, "PCS0130", "`is` and `as` type tests aren't supported on this type in simulated code. Store an enum and compare it instead.");
@@ -189,6 +189,9 @@ namespace PurrNet.Cheetah.CSharp
                     return any;
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression):
                     return Equality(b);
+                // Two of Unity's matrices, or one and a vector (Unity.Matrices)
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol times && MatrixProduct(b, times) is string product:
+                    return product;
                 // Unity's or Godot's Quaternion turns a vector, or another rotation, with `*`: Purr's Math.Mul / Math.Rotate
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.MultiplyExpression) && model.GetSymbolInfo(b).Symbol is IMethodSymbol turn
                     && (IsUnity(turn.ContainingType) || IsGodot(turn.ContainingType)) && turn.ContainingType.Name == "Quaternion":
@@ -303,6 +306,8 @@ namespace PurrNet.Cheetah.CSharp
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
                     return grown;
                 // `agent.avoidancePriority++;` (Unity.Agents)
+                case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && BlockStep(one) is string moved: // (Unity.Tilemaps)
+                    return moved;
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && AgentStep(one) is string stepped:
                     return stepped;
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.BitwiseNotExpression) && FlagsOf(u.Operand) is INamedTypeSymbol flags && !TakesBits(flags):
@@ -698,6 +703,8 @@ namespace PurrNet.Cheetah.CSharp
                 return changing;
             if (IsUnity(symbol.ContainingType) || IsMathematics(symbol.ContainingType))
                 return UnityMember(m, symbol);
+            if (TileValueMember(m, symbol, () => Expression(m.Expression)) is string tiles) // (Unity.Tilemaps)
+                return tiles;
             if (IsGodot(symbol.ContainingType) || IsGodotCollections(symbol.ContainingType))
                 return GodotMember(m, symbol);
             if (GeometryMember(m, symbol) is string geomMember)
@@ -875,6 +882,8 @@ namespace PurrNet.Cheetah.CSharp
             // LINQ's chains, each one loop (Lowerer.Linq.cs)
             if (ChainCall(call, method) is string chained)
                 return chained;
+            if (GodotEmits(call, method) is string emitted)
+                return emitted;
             if (IdentityCall(call, method) is string identity)
                 return identity;
             // SceneManager's loads are the match's, and so is what a Scene is (Identity.Scenes)
@@ -926,7 +935,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsPlainSubscriptionMethod(method))
             {
-                string target = IsPurr(method.ContainingType, "PurrEvents") ? "PurrEvents" : "SimulatedIdentity";
+                string target = !IsPurr(method.ContainingType, "PurrEvents") ? "SimulatedIdentity" : OnPurrComponent(method) ? "PurrComponent" : "PurrEvents";
                 Report(call, "PCS0553", $"`{target}.{method.Name}` is for plain C# only. In simulated code, use an `[On<T>]` method, or `[On<T>, Local]` for this machine only.");
                 return "default";
             }
@@ -942,10 +951,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
-                if (IsMember(original) && Same(OwnToString(original.ContainingType), original))
-                    Reach(original); // (Lowerer.Text.Own.cs)
+                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
+                if (says)
+                    Reach(original);
                 if (IsMember(original))
-                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(Known(original), call).Concat(CallArguments(call, method))) + ")";
+                    return Callee(call, method) + "(" + string.Join(", ", (says ? SaidWith(original, call) : MemberArguments(FactsOf(original), call)).Concat(CallArguments(call, method))) + ")";
                 Gives(Known(original), call);
                 // An extension method is the function it is, and its first parameter what it is called on
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))
@@ -1236,6 +1246,8 @@ namespace PurrNet.Cheetah.CSharp
                 return every;
             if (MathHashCast(cast, from, to) is string hashed) // (Lowerer.Hashes.cs)
                 return hashed;
+            if (GodotCustomAs(cast.Expression, to, cast) is string custom) // (Godot.Tiles)
+                return custom;
             // What the cast holds is written once, whichever way the cast goes: written again for each way tried, a
             // refusal under a cast was said twice (`(float)(aim?.magnitude ?? 0f)`)
             var held = Expression(cast.Expression);
@@ -1356,6 +1368,8 @@ namespace PurrNet.Cheetah.CSharp
                 return shaped;
             if (GodotIsPattern(pattern) is string godotPat)
                 return godotPat;
+            if (TilePattern(pattern) is string tile) // `map.GetTile(cell) is OreTile ore` (Unity.Tilemaps)
+                return tile;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)
                 return classed; // `target is Harvester h` (Identity.Inherit), `d is Crate c` (Identity.Interfaces)
             bool? present = AsksForOne(pattern.Pattern);
@@ -1423,7 +1437,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 string owner = op.ContainingType.Name;
                 string helper = IsUnity(op.ContainingType) && owner.StartsWith("Vector", StringComparison.Ordinal) && !owner.EndsWith("Int", StringComparison.Ordinal) ? UnityVectorEquals(owner)
-                    : owner == "Quaternion" ? Unity("UnityQuaternionEquals") : IsUnity(op.ContainingType) && owner == "Color" ? Unity("UnityColorEquals") : null;
+                    : IsBlock(op.ContainingType) ? "Tiles.Same" : owner == "Quaternion" ? Unity("UnityQuaternionEquals") : IsUnity(op.ContainingType) && owner == "Color" ? Unity("UnityColorEquals") : null;
                 if (helper != null)
                 {
                     var test = helper + "(" + Expression(b.Left) + ", " + Expression(b.Right) + ")";

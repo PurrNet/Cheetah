@@ -22,13 +22,20 @@ _Static_assert(sizeof(target) == 32 && offsetof(target, moves) == 28, "Target is
 #define TARGET_SET 0x0000ffffu
 
 // The system PlaceTargets: each body that isn't kinematic put where its target says, before Enter tells Box3D what code
-// wrote. Only the word with the flags is read of a body that isn't sent, and nothing is written for it.
+// wrote. Only the word with the flags is read of a body that isn't sent, and nothing is written for it. Each goes by
+// itself, so a chunk is done with as it's asked about (purr/rows.h, By chunk), and one where none is set is kept by what
+// those words hold.
 void b3t_place_targets(purr_rows *rows)
 {
+    const uint64_t key = content_key(rows, 'T', 1, offsetof(target, moves), sizeof(uint32_t));
+    if (kept_seen(key)) return;
     const uint32_t count = purr_rows_count(rows);
+    bool none = true;
     const uint32_t *set = (const uint32_t *)purr_rows_ints(rows, 1, offsetof(target, moves));
     for (uint32_t i = 0; i < count; i++) {
         if (!(set[i] & TARGET_SET)) continue;
+        none = false;
+        if (!purr_rows_has(rows, i)) continue;
         body b;
         purr_rows_get(rows, 0, i, &b);
         if (b.type == (int32_t)b3_kinematicBody) continue;
@@ -38,6 +45,7 @@ void b3t_place_targets(purr_rows *rows)
         if (to.turns) b.rotation = to.rotation;
         purr_rows_set(rows, 0, i, &b);
     }
+    if (none) kept_add(key);
 }
 
 typedef struct aim {

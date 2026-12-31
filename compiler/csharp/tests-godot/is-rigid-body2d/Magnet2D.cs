@@ -6,7 +6,7 @@ using static PurrNet.Cheetah.Match;
 
 public struct Main : IScene { }
 
-// ../is-rigid-body's in 2D, asked by a static rule
+// ../is-rigid-body's in 2D, asked by a static rule, and by `as` alone
 public partial class Magnet2D : SimulatedArea2D
 {
     public int Loose;
@@ -25,6 +25,7 @@ public static class Rules
     [On<Events.Touched2D>]
     static void Pull(Events.Touched2D t, Magnet2D magnet)
     {
-        if (t.Other is RigidBody2D) magnet.Loose += 1;
+        var body = t.Other as RigidBody2D;
+        if (body != null) magnet.Loose += 1;
     }
 }

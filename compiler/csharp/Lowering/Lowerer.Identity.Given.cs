@@ -107,7 +107,10 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             if (code == null)
             {
+                int before = diagnostics.Count;
                 Report(at, "PCS0521", $"`{callee.Said}` needs the tick's clock or its entity's components, which this code doesn't have. Call it from a method instead.");
+                if (diagnostics.Count > before)
+                    CantSayBelow(callee, diagnostics[before], new HashSet<ISymbol>(SymbolEqualityComparer.Default));
                 return;
             }
             if (callee.Devices && callee.DevicesParameter == null)

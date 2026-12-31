@@ -22,6 +22,13 @@ public class Ware
     public override string ToString() => left == 0 ? "sold out" : $"{left} for {price} each";
 }
 
+// ...and an array of a length that's known
+public struct Lanes
+{
+    [Length(3)] public int[] at;
+    public override string ToString() => string.Join("-", at);
+}
+
 // Only a HUD and a line that shows it make text of one, in words the simulation hasn't
 public struct Clock
 {

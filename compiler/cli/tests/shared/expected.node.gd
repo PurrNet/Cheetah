@@ -3,4 +3,15 @@
 class_name CombatMarked
 extends SimulatedComponent
 
+## A blow landed.
+signal struck(damage: int, how: Combat.Stance, by: int)
+
+const _PURR_EVENTS := {"Combat.Struck": "struck"}
+
 @export var by: int
+
+## Takes that much of it back.
+func rest(_amount: int, _at: Combat.Rules.Mark, _note: String = "it's \"fine\"") -> void:
+	preload("res://addons/purr/runtime/simulated_only.gd").say_command("Combat.Marked.rest", 3)
+
+const _PURR_COMMANDS := {"rest": "Combat.Rest"}

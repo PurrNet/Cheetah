@@ -30,7 +30,8 @@ event(EarlySpawned) Magnet2D_Setup(with Main)
 
 event(Box2D.Touched t) Rules_Pull(mut Magnet2D magnet, World world)
 {
-    if (world.Has<Godot.RigidBody2D>(t.other)) magnet.Loose += 1;
+    var body = GodotAsRigidBody2D(world, t.other);
+    if (world.Exists(body)) magnet.Loose += 1;
 }
 
 // Which nodes are a RigidBody2D, frozen ones too
@@ -38,3 +39,6 @@ namespace Godot
 {
     component RigidBody2D { }
 }
+
+// The node, where it's a RigidBody2D
+Entity GodotAsRigidBody2D(World world, Entity node) { return world.Has<Godot.RigidBody2D>(node) ? node : default; }

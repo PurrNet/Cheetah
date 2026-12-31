@@ -1,0 +1,31 @@
+// What the bake writes of the scene: its layers with their cells and what their tiles are, and what the code asks of a tile
+scene Main { }
+
+namespace Godot.Scene
+{
+    event(EarlySpawned) Made(with Main)
+    {
+        Entity ground = Spawn(Transform, Tiles.Tilemap { layout = Tiles.Layout.Cells0 }, Godot.TileMapLayer { tile_set = Godot.TileSet.Set0 });
+        Entity plants = Spawn(Transform, Tiles.Tilemap { layout = Tiles.Layout.Cells0 }, Godot.TileMapLayer { tile_set = Godot.TileSet.Set0 });
+        Spawn(Digger { Ground = ground, Floors = [plants], godot_tilemap_0 = plants }, Box2D.Body, Godot.Character2D, Godot.Layers { layer = 1, mask = 1 });
+        Spawn(Miner { ground = ground, Layers = [ground, plants] }, Transform);
+    }
+}
+
+data Tiles.Layout Cells0 { stepX = float2(16.0, 0.0), stepY = float2(0.0, 16.0), lattice = true }
+data Tiles.Tile Set0_0_1_0_0 { source = 0, atlas = int2(1, 0) }
+data Godot.TileSet Set0 { size = int2(16, 16), tiles = [Tiles.Tile.Set0_0_1_0_0] }
+
+int GodotTile_polygons_0_int(Tiles.Tile tile) { return 0; }
+int GodotTile_data_hardness_int(Tiles.Tile tile) { return int(tile); }
+int GodotTile_own_terrain_int(Tiles.Tile tile) { return 0; }
+int GodotTile_own_terrain_set_int(Tiles.Tile tile) { return 0; }
+float GodotTile_own_probability_float(Tiles.Tile tile) { return 1.0; }
+bool GodotTile_has_ore_20_type_bool(Tiles.Tile tile) { return true; }
+string GodotTile_data_ore_20_type_string(Tiles.Tile tile) { return "gold"; }
+float GodotTile_data_worth_float(Tiles.Tile tile) { return 1.0; }
+bool GodotTile_data_rich_bool(Tiles.Tile tile) { return true; }
+bool GodotTile_layer_1_bool(Tiles.Tile tile) { return true; }
+string GodotTile_data_Name_20_of_20_it_string(Tiles.Tile tile) { return "it"; }
+float2 GodotTile_data_push_float2(Tiles.Tile tile) { return default; }
+Color GodotTile_data_tint_Color(Tiles.Tile tile) { return Color(0.0, 0.0, 0.0, 1.0); }

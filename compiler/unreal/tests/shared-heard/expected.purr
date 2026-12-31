@@ -1,0 +1,109 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "shared-heard"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+struct FKnuckles
+{
+    int Each = 4;
+}
+
+component ABoxer
+{
+    bool bMine = false;
+    int Ticks = 0;
+    int Rounds = 0;
+    int Sore = 0;
+}
+
+int FKnuckles_Op_of(FKnuckles self, int Hands)
+{
+    return Hands * self.Each;
+}
+
+[Each]
+event(PlayerJoined purrHeard) ABoxer_Take(ABoxer self)
+{
+    Entity purrMe = this;
+    if (self.bMine)
+    {
+        Entity<ABoxer>(purrMe).Add(Owner { player = purrHeard.player });
+    }
+}
+
+[Each]
+event(Ring.Hit Hit) ABoxer_Struck(mut ABoxer self)
+{
+    self.Sore += Hit.damage + Hit.badge.stars;
+}
+
+[Each]
+event(Ring.RoundOver Round) ABoxer_Over(mut ABoxer self)
+{
+    self.Rounds = Round.number;
+}
+
+[Each]
+event(Bang Bang) ABoxer_Jolted(mut ABoxer self)
+{
+    self.Sore += 100 * Bang.loud;
+}
+
+[Tick]
+system ABoxer_Rest(mut ABoxer self, mut Ring.Player self_URingPlayer, Cymbal self_UCymbal)
+{
+    Entity purrMe = this;
+    if (!self.bMine)
+    {
+        return;
+    }
+    self.Ticks++;
+    if (self.Ticks == 1)
+    {
+        self_URingPlayer.health = 30;
+    }
+    if (self.Ticks == 2)
+    {
+        purrMe.Ring.Heal(20);
+        mut Ring.Badge Badge = Ring.Badge { };
+        Badge.stars = 4;
+        Badge.of = purrMe;
+        purrMe.Ring.Mark([1, 2, 3], Badge, default, 3, Ring.Side.Blue, "none", float3(1.0, 2.0, 3.0));
+        Debug.Log($"{self_URingPlayer.health} and {self_URingPlayer.marks} marks as it asks");
+    }
+    if (self.Ticks == 3)
+    {
+        Debug.Log($"{self_URingPlayer.health} and {self_URingPlayer.marks} marks after");
+        purrMe.Ring.Strike(15, purrMe);
+        purrMe.Strike(7.5);
+    }
+    if (self.Ticks == 4)
+    {
+        Debug.Log($"struck to {self_URingPlayer.health}, sore {self.Sore}, the cymbal at {double(self_UCymbal.speed):F6}");
+        mut Ring.Hit Hit = Ring.Hit { };
+        Hit.damage = 3;
+        purrMe.Send(Hit);
+        Send(Ring.RoundOver { number = 9 });
+    }
+    if (self.Ticks == 5)
+    {
+        Debug.Log($"sore {self.Sore} after round {self.Rounds}");
+        purrMe.Ring.Set(100);
+        Ring.Restart();
+        Ring.Pause(5);
+    }
+    if (self.Ticks == 7)
+    {
+        mut FKnuckles Ring = FKnuckles { };
+        Ring.Each++;
+        Debug.Log($"{self_URingPlayer.health} again in round {self.Rounds}, with {FKnuckles_Op_of(Ring, 2)} knuckles");
+    }
+}
+

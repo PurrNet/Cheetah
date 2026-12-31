@@ -55,9 +55,11 @@ A zero is written `0`, where .NET writes `-0` for the one that `-x` gives, and a
 A value of your own struct or data class is written by its own `ToString()`, as in C#. With none, the match writes its
 fields, `Price { coins = 5 }`, where C# writes the type's name. It does so for classes that derive from one another too,
 and in a generic method or type for a value of its `T`. An event, an input and a scene have no `ToString()` of their own
-in the match, and one that uses something the match doesn't have (a `TimeSpan`) can't run there: a warning says so
-(PCS0946), and their text is the fields too. A tuple and a dictionary's entry are written with the names of their parts:
-write the parts yourself, `$"{pair.Key}: {pair.Value}"`.
+in the match. One that uses something the match doesn't have (a `TimeSpan`) can't run there, and neither can one that asks
+the match for something (`Match.tick`, another object, a static class's table) where a property, a constructor, an
+operator or a `string.Join` makes the text. A warning says so (PCS0946), and all the match's text of such a value is its
+fields. A tuple and a dictionary's entry are written with the names of their parts: write the parts yourself,
+`$"{pair.Key}: {pair.Value}"`.
 
 ## What text can do
 

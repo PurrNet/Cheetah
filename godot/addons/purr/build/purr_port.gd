@@ -15,7 +15,7 @@ const BASES := {"Node3D": "SimulatedIdentity", "Node2D": "SimulatedIdentity2D", 
 const BODY_SIGNALS := ["body_entered", "body_exited", "area_entered", "area_exited"]
 ## The `@onready` nodes the match has, so their fields keep their names: Godot's own agent too, which the match's is put in the place of
 const MATCH_NODES := ["VehicleWheel3D", "PurrCar", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "RayCast3D", "RayCast2D", "PurrNavigationAgent3D", "NavigationAgent3D",
-	"NavigationObstacle3D", "NavigationRegion3D"]
+	"NavigationObstacle3D", "NavigationRegion3D", "TileMapLayer"]
 ## Godot's calls that move the node they are on
 const MOVES := ["rotate", "rotate_x", "rotate_y", "rotate_z", "rotate_object_local", "translate", "translate_object_local", "global_translate",
 	"global_rotate", "look_at", "look_at_from_position", "move_local_x", "move_local_y", "set_position", "set_rotation", "set_global_position"]

@@ -165,7 +165,7 @@ namespace PurrNet.Cheetah.CSharp
                     return RefuseAt(at, "PCS0510", actions);
                 if (PlainHeld(type) is INamedTypeSymbol plain)
                     return RefuseAt(at, "PCS0510", $"`{symbol.Name}` is a {Describe(type)}, which isn't available in simulated code. {PlainAdvice(plain)}");
-                return RefuseAt(at, "PCS0510", NavigationWords(type, $"`{symbol.Name}`, a {Describe(type)},")
+                return RefuseAt(at, "PCS0510", GodotKeptWords(symbol, type) ?? NavigationWords(type, $"`{symbol.Name}`, a {Describe(type)},")
                         ?? $"`{symbol.Name}` is a {Describe(type)}, which isn't available in simulated code. {PlainInstead}");
             }
             return on + "." + symbol.Name;
@@ -578,6 +578,8 @@ namespace PurrNet.Cheetah.CSharp
             // Through an interface classes of the simulation implement: the method of the entity's class (Identity.Interfaces)
             if (!original.IsStatic && original.MethodKind == MethodKind.Ordinary && IsSimulatedInterface(owner))
                 return InterfaceCall(call, method, original, receiver);
+            if (PurrCommandCall(call, method, receiver) is string queued) // (Godot.Components)
+                return queued;
             if (original.DeclaringSyntaxReferences.Length == 0 || IsGenerated(original) || original.MethodKind != MethodKind.Ordinary || !IsIdentity(owner) || original.IsStatic)
                 return null;
 

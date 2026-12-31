@@ -188,13 +188,16 @@ var _file := ""
 var shared_types := {}
 var shared_helpers := {}
 var shared_components := {}   # Those of the project's .purr files, each a node's (PurrShared.components): classes as the scripts' own
+var shared_events := {}   # Their events, by their names in the match (PurrShared.events): signals as the scripts' own, which the match has already
 var shared_without := {}   # What GDScript can't have of the project's .purr files, by its name in it, each with why and what to do
 var _classes := {}       # name: {name, file, line, base, fields, local_fields, statics, local_statics, signals, funcs, consts, enums, parent, chain, overridden, copies, bindings, commands, bound_sim, bound_local, cmd_names}
 var _systems := {}       # SimulatedSystem name: {name, file, line, consts, enums, signals, funcs, bindings, bound_sim, called_helpers}
 var _inputs := {}        # the player's inputs by name, each script that extends SimulatedInput: {name, file, line, fields, funcs, consts, enums, taken (a simulated function has it as a parameter), called (its functions simulated code calls)}; {} for none
 var _enums := {}         # "<Class>.<Enum>": {purr, owner, name, members: {name: int}, order: [{name, value}], file, line}; OWN_ENUMS', and a shared package's by its type's name: {purr, members}
 var _cur_class := ""
-var _signals := {}       # name: {params, file, line}, and `world`: the events autoload's name, for one of the match's
+# name: {params, file, line}, and `world`: the events autoload's name, for one of the match's. A .purr event is there by its
+# name in the match, with its `space` and what scripts call it, `called`
+var _signals := {}
 var _autoloads := {}     # an events autoload's name: true
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
@@ -241,6 +244,8 @@ var animator_uses := []           # the names scripts use of an animator, as pur
 var animator_players := []        # {controller, classes}: the classes of each node that plays one
 var baked_animators := {}         # controller's row: what PurrBuildAnimator.describe said of it
 var navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the scenes, which the build reads
+var tiles := PurrBuildTiles.new()    # ...and their TileMapLayers, where simulated code uses one
+var tile_sets_finder := Callable()   # The project's TileSets, asked for the type of a custom data layer
 var navigation_asks := []         # where simulated code asks a baked NavMesh, as purr checks it (PurrBuildNavigation.write)
 var met := {}                     # what the match's scenes can come to have, once it's lowered (_reach)
 var _code_scenes := {}            # the scenes simulated code names: {whose it is, as navigation_asks has it: {path: true}}
@@ -521,6 +526,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_cur_class = ""
 	_action_map = actions
 	_declare_components()
+	_declare_shared_signals()
 	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
 	var parsed := []
 	var texts := {}   # class: its script's text
@@ -598,7 +604,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for k in range(1, levels.size()):
 		everywhere.append_array(levels[k].scene)
 	var spawners := _spawners(scene)   # before the scenes' own physics is looked at: what they spawn may have it
+	if not scripts.any(func(s: Dictionary) -> bool: return PurrLowerTiles.may_use(s.text)):   # A TileMapLayer with no tiles in it stays so
+		everywhere = everywhere.filter(func(n: Dictionary) -> bool: return not n.has("only"))
 	for n in everywhere:
+		tiles.colliding = tiles.colliding or n.get("tilemap", {}).get("collides", false)
 		if n.get("body", {}).size() > 0:
 			physics = true
 	for name in _classes:
@@ -695,6 +704,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	if tiles.used:
+		_emit(tiles.text(self), "", 0)
 	if not navigation.named.is_empty():
 		_emit(PurrLowerObstacle.said(navigation.named), "", 0)
 	met = _reach(everywhere)
@@ -899,7 +910,7 @@ const MAP_KEY_PURR := ["int", "string", "int2", "int3", "PlayerID", "Entity"]
 const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D", "SimulatedRigidBody3D", "SimulatedAnimatableBody3D",
 	"SimulatedVehicleBody3D", "VehicleBody3D", "VehicleWheel3D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "CollisionShape",
 	"SimulatedCharacterBody3D", "SimulatedArea3D", "PhysicsBody3D", "RigidBody3D", "CollisionObject3D", "Area3D", "StaticBody3D", "AnimatableBody3D", "CharacterBody3D",
-	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
+	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "TileMapLayer", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
 	"PhysicsBody2D", "RigidBody2D", "CollisionObject2D", "Area2D", "StaticBody2D", "AnimatableBody2D", "CharacterBody2D"]
 
 
@@ -944,9 +955,48 @@ func _declare_components() -> void:
 		for f: Dictionary in of.fields:
 			(local_fields if f.has("local") else fields)[f.name] = {"name": f.name, "type": gd_of_shared(f.as), "value": null, "inferred": false,
 				"export": true, "line": f.line, "col": f.column}
+		var signals := {}
+		var sent := {}
+		for member: String in of.members:
+			(signals if shared_events.has(of.members[member]) else sent)[member] = {"name": member, "purr": of.members[member]}
 		_classes[name] = _class_with({"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
-			"local_fields": local_fields, "chain": [name], "purr": true})
+			"local_fields": local_fields, "chain": [name], "purr": true, "signals": signals, "sent": sent})
 	_tokens[PurrGDParser.COMPONENTS] = names
+
+
+# The events of the project's .purr files: signals of the components' nodes and of their namespaces' classes, `Duel.hit`
+func _declare_shared_signals() -> void:
+	for name: String in shared_events:
+		var its: Dictionary = shared_events[name]
+		var params: Array = its.values.map(func(v: Dictionary) -> Dictionary:
+			var type := gd_of_shared(v.type)
+			return {"name": v.name, "declared": RegEx.create_from_string("\\bPlayerID\\b").sub(type, "int", true), "type": type, "purr": v.type})
+		_signals[name] = {"params": params, "file": "", "line": 0, "space": name.get_basename() if name.contains(".") else "", "called": its.called}
+
+
+## The .purr event that `called` says on a component's node: its name in the match, "" for none
+func shared_signal(cls: String, called: String) -> String:
+	var owner := declaring(cls, "signals", called)
+	return _classes[owner].signals[called].get("purr", "") if owner != "" else ""
+
+
+## ...and the one that `Duel.hit` says, each of which in the match its namespace's class has
+func shared_world_signal(said: String) -> String:
+	for name: String in shared_events:
+		if name.contains(".") and "%s.%s" % [name.get_basename(), shared_events[name].called] == said:
+			return name
+	return ""
+
+
+## What a script calls a signal: `damaged`, and `Duel.hit` for a .purr file's event
+func signal_said(sig: String) -> String:
+	var its: Dictionary = _signals.get(sig, {})
+	return sig if not its.has("called") else its.called if its.space == "" else "%s.%s" % [its.space, its.called]
+
+
+## ...and what the match does
+func signal_event(sig: String) -> String:
+	return sig if _signals.get(sig, {}).has("called") else "Godot.Signals." + sig
 
 
 # One of _classes, with `its` own: a script's class and a .purr file's component each say what they have, and have none of the rest
@@ -1451,6 +1501,9 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "Navigation.NavMesh"
 	if t == PurrLowerObstacle.VALUE:
 		return PurrLowerObstacle.STRUCT
+	if t == PurrLowerTiles.DATA:
+		PurrLowerTiles.uses(self)
+		return "Tiles.Tile"
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -1525,8 +1578,10 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t
 	if t == "SimulatedVehicleBody3D":
 		return PurrLowerVehicle.CAR
-	if t in ["VehicleBody3D", "VehicleWheel3D"] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES or t in PurrLowerObstacle.TYPES:
-		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle)
+	if t in ["VehicleBody3D", "VehicleWheel3D", PurrLowerTiles.LAYER] or t in PurrLowerShape.TYPES or PurrLowerShape.SHAPES.has(t) or t in PurrLowerRay.TYPES or t in PurrLowerObstacle.TYPES:
+		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle, PurrLowerTiles)
+	if t == PurrLowerTiles.DATA:
+		return t
 	if moving_body(t) != "":
 		return "Entity:" + t   # ...and a body's speed
 	if t in NODE_TYPES:
@@ -1563,6 +1618,10 @@ func purr_of_ctx(t: String) -> String:
 		return t
 	if t == PurrLowerObstacle.VALUE:
 		return PurrLowerObstacle.STRUCT
+	if t == PurrLowerTiles.DATA:
+		return "Tiles.Tile"
+	if t == PurrLowerTiles.SET:   # (what a layer's `tile_set` is asked by)
+		return "Entity"
 	if t == "Navigation.Hit":
 		return "Godot.NavHit"
 	if t == "Navigation.NearestPoint":
@@ -2012,7 +2071,12 @@ func _validate_bindings(c: Dictionary) -> void:
 				nobody.hands(c.name, fn_name, range(handed.size()).map(func(i: int) -> String: return "signal:%s.%d" % [resolved.sig_name, i] if _ctx_type(handed[i].type) == "PlayerID" else ""))
 			if b.has("mark"):
 				var of: Dictionary = b.args[0]
-				var its := {"fn": fn_name, "on": resolved.sig_name, "of": of.obj.id if of.k == "attr" and of.obj.id != "self" else "", "verified": bkind == "verified"}
+				var shared: Dictionary = _signals.get(resolved.sig_name, {})
+				var its := {"fn": fn_name, "on": shared.get("called", resolved.sig_name), "of": "", "verified": bkind == "verified"}
+				if shared.has("called") and resolved.kind == "world_signal":   # each of a .purr file's events
+					its.space = shared.space
+				elif of.k == "attr" and of.obj.id != "self":
+					its.of = of.obj.id
 				if resolved.kind in ["agent_event", "agent_safe"]:
 					its.merge({"of": "", "agent": true}, true)
 				_marked_here(c, its)
@@ -2329,7 +2393,7 @@ func _system_signal_params(f: Dictionary, info: Dictionary) -> bool:
 	for i in expected.size():
 		var want: String = expected[i]
 		if i >= f.params.size():
-			_error(f.line, 1, "PGD0053", "In `%s`, add a `%s` argument for `%s` before any node or component parameters." % [f.name, want, info.sig_name])
+			_error(f.line, 1, "PGD0053", "In `%s`, add a `%s` argument for `%s` before any node or component parameters." % [f.name, want, signal_said(info.sig_name)])
 			return false
 		var p: Dictionary = f.params[i]
 		if p.type in ["", "Variant", want] or want == "":
@@ -2434,6 +2498,8 @@ func _system_view(sys: Dictionary, f: Dictionary, signal_info: Dictionary, verif
 	system_views.append({"path": sys.file, "fn": f.name, "types": types, "delta": delta,
 		"signal": signal_info.get("sig_name", ""), "filter": signal_info.get("filter_cls", ""),
 		"world": signal_info.get("world", kind in ["world_signal", "global_event"]), "verified": verified, "count": start})
+	if _signals.get(signal_info.get("sig_name", ""), {}).has("called"):   # a .purr file's event, whose signals its namespace has
+		system_views.back().space = _signals[signal_info.sig_name].space
 
 
 # A selector describes the signal on one script. Never run it or construct a node.
@@ -2459,7 +2525,8 @@ func _signal_of(bkind: String, cls: String, its: Dictionary) -> Dictionary:
 		_error(its.line, its.col, "PGD0097", "A static function that runs every tick is `#@simulate`. Write that above it.")
 		return {}
 	if _classes[cls].base == "SimulatedComponent" and declaring(cls, "signals", its.id) == "":
-		_error(its.line, its.col, "PGD0097", "%s declares no signal `%s`. Name one it declares, or the class of the node it's on." % [cls, its.id])
+		_error(its.line, its.col, "PGD0123" if shared_without.has("%s.%s" % [cls, its.id]) else "PGD0097", shared_without.get("%s.%s" % [cls, its.id],
+			"%s declares no signal `%s`. Name one it declares, or the class of the node it's on." % [cls, its.id]))
 		return {}
 	var resolved := _resolve_binding_signal(_classes[cls], bkind, its, true)
 	if not resolved.is_empty():
@@ -2476,6 +2543,12 @@ func _resolve_system_binding_signal(bkind: String, sig_expr: Dictionary, marked:
 	var of_agent := PurrLowerAgent.signal_of(self, {}, sig_expr, bkind)
 	if not of_agent.is_empty():
 		return of_agent if of_agent.kind != "" else {}
+	var of_all := _shared_of_all(sig_expr)
+	if not of_all.is_empty():
+		return of_all if of_all.kind != "" else {}
+	var of_component := dotted(sig_expr.obj) if sig_expr.k == "attr" else ""
+	if marked and of_component.contains(".") and _classes.has(of_component):   # `Duel.Player.hit`
+		return _signal_of(bkind, of_component, {"k": "name", "id": sig_expr.name, "line": sig_expr.line, "col": sig_expr.col})
 	if sig_expr.k == "attr" and sig_expr.obj.k == "name":
 		var obj_id: String = sig_expr.obj.id
 		var sig_name: String = sig_expr.name
@@ -2505,6 +2578,25 @@ func _resolve_system_binding_signal(bkind: String, sig_expr: Dictionary, marked:
 		return {}
 	_error(sig_expr.line, sig_expr.col, "PGD0097", "Name a signal by its class, `#@on(Probe.damaged)`, or one of the whole match, `#@on(Simulated.player_joined)`.")
 	return {}
+
+
+# The names of `Duel.Player.hit`, "" for what isn't names alone
+static func dotted(e: Dictionary) -> String:
+	if e.k == "name":
+		return e.id
+	var of := dotted(e.obj) if e.k == "attr" else ""
+	return of + "." + e.name if of != "" else ""
+
+
+# `Duel.hit`: each of a .purr file's events in the match, {} for another signal's name, and no `kind` for one it can't have,
+# which is said
+func _shared_of_all(sig_expr: Dictionary) -> Dictionary:
+	var said := dotted(sig_expr)
+	var event := shared_world_signal(said)
+	if event == "" and shared_without.has(said):
+		_error(sig_expr.line, sig_expr.col, "PGD0123", shared_without[said])
+		return {"kind": ""}
+	return {"kind": "world_signal", "purr_event": event, "sig_name": event, "filter_cls": ""} if event != "" else {}
 
 
 func _resolve_binding_signal(info: Dictionary, bkind: String, sig_expr: Dictionary, selector := false) -> Dictionary:
@@ -2545,14 +2637,26 @@ func _resolve_binding_signal(info: Dictionary, bkind: String, sig_expr: Dictiona
 					_error(sig_expr.line, sig_expr.col, "PGD0052", "`joint_broke` needs a 3D physics body. Extend SimulatedRigidBody3D, SimulatedVehicleBody3D or SimulatedAnimatableBody3D.")
 					return {}
 				return {"kind": "joint_broke", "purr_event": "Box3D.JointBroke", "sig_name": sig_name}
+		var shared := shared_signal(info.name, sig_name)
+		if shared != "":
+			return {"kind": "signal", "purr_event": shared, "sig_name": shared}
 		if declaring(info.name, "signals", sig_name) != "" or (not selector and _signals.has(sig_name) and not _signals[sig_name].has("world")):
 			return {"kind": "signal", "purr_event": "Godot.Signals." + sig_name, "sig_name": sig_name}
+		for cls: String in shared_components:
+			shared = shared_signal(cls, sig_name)
+			if shared != "":
+				var each := "`#@on(%s)`, or " % signal_said(shared) if _signals[shared].space != "" else ""
+				_error(sig_expr.line, sig_expr.col, "PGD0097", "`%s` is a signal of %s, which %s isn't. Hear each of the match with %sa component's own in a static function of a script that extends SimulatedSystem: `#@on(%s.%s)`." % [sig_name, cls, info.name, each, cls, sig_name])
+				return {}
 		_error(sig_expr.line, sig_expr.col, "PGD0097", "Unknown signal `%s` on %s. Declare `signal %s(...)` or choose an existing signal." % [sig_name, info.name, sig_name])
 		return {}
 	# `agent.target_reached`, of the PurrNavigationAgent3D in a field
 	var of_agent := PurrLowerAgent.signal_of(self, info, sig_expr, bkind)
 	if not of_agent.is_empty():
 		return of_agent if of_agent.kind != "" else {}
+	var of_all := _shared_of_all(sig_expr)
+	if not of_all.is_empty():
+		return of_all if of_all.kind != "" else {}
 	# `Simulated.tick` / `Simulated.player_joined` / `Simulated.player_left`
 	if sig_expr.k == "attr" and sig_expr.obj.k == "name" and sig_expr.obj.id == "Simulated":
 		if sig_expr.name == "tick":
@@ -2694,11 +2798,13 @@ func _order_owner(info: Dictionary, target: String, entries: Array) -> String:
 
 
 func _signal_events() -> void:
-	if _signals.is_empty():
+	if _signals.size() == shared_events.size():   # (the .purr files' are the match's already)
 		return
 	_emit("\n// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's\n// to the whole match\nnamespace Godot.Signals\n{", "", 0)
 	for name in _signals:
 		var s: Dictionary = _signals[name]
+		if s.has("called"):
+			continue
 		var fields := PackedStringArray()
 		for p in s.params:
 			fields.append("%s %s;" % [p.purr, word(p.name)])
@@ -3643,6 +3749,8 @@ func _heard_by(event: String) -> String:
 			return "`Simulated.player_left`"
 	if event.begins_with("Godot.Signals."):
 		return "the match-wide signal `%s`" % event.substr(14)
+	if _signals.has(event):
+		return "the match-wide signal `%s`" % signal_said(event)
 	if event.begins_with("Chunks."):
 		return "`Chunks.%s`" % event.substr(7).to_snake_case()
 	return "a match-wide event"
@@ -3676,8 +3784,8 @@ static func _player_event(f: Dictionary, event: String) -> Array:
 # standing for them
 func _global(info: Dictionary, f: Dictionary, event: String, params_of: Array, binding: Dictionary) -> void:
 	if f.params.size() != params_of.size():
-		if event.begins_with("Godot.Signals."):
-			var sig: String = event.substr(14)
+		var sig: String = event.trim_prefix("Godot.Signals.")
+		if _signals.has(sig):
 			_error(f.line, 1, "PGD0053", "`%s` must take %d parameter%s to match its signal: %s." % [f.name, params_of.size(), "" if params_of.size() == 1 else "s", _signature(_signals[sig].params)])
 		else:
 			_error(f.line, 1, "PGD0053", ("`%s` must take the player: `func %s(player: int) -> void:`" +
@@ -4376,7 +4484,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			# how it looks
 			if PurrLowerShape.SHAPES.has(base):
 				return j > start and PurrLowerShape.SIZES.has(field)
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == "VehicleWheel3D" and \
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == PurrLowerTiles.LAYER and field in PurrLowerTiles.SETTINGS) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
@@ -4593,6 +4701,7 @@ func _scene(scene: Array, level := 0) -> void:
 	PurrLowerVehicle.link(self, scene, scene_file)
 	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerRay.link(self, scene, scene_file)
+	tiles.settle(scene, scene_file)
 	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked), scene_file)
 	navigation.settle(scene_file, scene)
 	for n in scene:
@@ -4691,7 +4800,7 @@ func _links_on(n: Dictionary) -> Dictionary:
 # Whether a node is scenery, which nothing moves but a node above it and no code of the match's is on: the runner has
 # nothing to show of it
 static func _still(n: Dictionary) -> bool:
-	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
+	return not n.has("wheel") and not n.has("moved") and not n.has("spawner") and not PurrBuildTiles.has(n) and n.get("class", "") == "" and n.get("components", []).is_empty() and n.body.get("type", "") == "Static"
 
 
 # The components of a node's SimulatedComponent children, which go on its entity, with the Inspector's values; each is
@@ -5314,6 +5423,8 @@ func _character(n: Dictionary) -> String:
 # A 2D body's shapes as Box2D's, grouped as _shapes' are: each solid one weighing the body's mass over its area (Box2D
 # weighs a shape by its density and area, Godot spreads a body's mass over its shapes by their areas)
 func _shapes_2d(n: Dictionary) -> Array:
+	if PurrBuildTiles.has(n):
+		return tiles.shapes(self, n)
 	var body: Dictionary = n.get("body", {})
 	var area := 0.0
 	for s in body.get("shapes", []):
@@ -5689,6 +5800,8 @@ func _animated(cls: String, desc: Dictionary) -> String:
 func clip_events() -> Array:
 	var out := []
 	for signal_name: String in _signals:
+		if _signals[signal_name].has("called"):
+			continue
 		var fields := []
 		for p in _signals[signal_name].params:
 			var type := str(p.get("type", ""))
@@ -5887,6 +6000,9 @@ func scene_of(path: String) -> int:
 	_scene_info.append(info)
 	if info.get("body", {}).size() > 0:
 		physics = true
+	if ([info] + info.get("nested", [])).any(func(n: Dictionary) -> bool: return n.get("tilemap", {}).get("collides", false)):
+		tiles.colliding = true
+		physics = physics or tiles.used
 	# Its own scene fields name scenes too
 	if _classes.has(info.get("class", "")):
 		_field_values(info.class, info.get("fields", {}))
@@ -5934,6 +6050,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	PurrLowerVehicle.link(self, [info] + nested, path)
 	PurrLowerShape.link(self, [info] + nested, path)
 	PurrLowerRay.link(self, nested, path, info)
+	tiles.settle(nested, path, info)
 	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked), path)
 	navigation.settle(path, nested, info)
 	_on_a_body(info, path)
@@ -6024,6 +6141,7 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
 	parts.append_array(navigation.of_made_root(scenes[i].path))
+	parts.append_array(tiles.components(self, info))
 	parts.append("GodotScene { scene = %d }" % i)
 	if not info.get("body", {}).is_empty() and BASES.get(_classes[root].base, "") == "":
 		parts.append("Godot.BodyRoot")

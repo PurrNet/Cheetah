@@ -104,11 +104,12 @@ namespace PurrNet.Cheetah.CSharp
             return TypeName(to, cast) + "(" + Expression(cast.Expression) + ")";
         }
 
-        // `value.GetHashCode()`. Null where it is something else's: a scene's, a player's.
+        // `value.GetHashCode()`, and `GetHashCode()` in a struct that has its own. Null where it is something else's: a scene's, a player's.
         string HashCodeCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
-            if (method.Name != "GetHashCode" || method.IsStatic || method.Parameters.Length > 0 || !(call.Expression is MemberAccessExpressionSyntax access)
-                || !(model.GetTypeInfo(access.Expression).Type is INamedTypeSymbol type))
+            var access = call.Expression as MemberAccessExpressionSyntax;
+            if (method.Name != "GetHashCode" || method.IsStatic || method.Parameters.Length > 0
+                || !((access != null ? model.GetTypeInfo(access.Expression).Type : call.Expression is IdentifierNameSyntax ? method.ContainingType : null) is INamedTypeSymbol type))
                 return null;
             string on() => Expression(access.Expression);
             if (type.TypeKind == TypeKind.Enum)
@@ -140,7 +141,7 @@ namespace PurrNet.Cheetah.CSharp
                     : Refused(call, $"`{type.Name}.GetHashCode` has no simulated version. Use `PurrNet.Cheetah.Math.Hash`, or hash its parts.");
             if (IsGodot(type) && GodotHashes(type))
                 return "Godot.Hash(" + on() + ")";
-            if (type.TypeKind == TypeKind.Struct && type.Locations.Any(l => l.IsInSource) && !IsGenerated(method) && !type.IsTupleType)
+            if ((type.TypeKind == TypeKind.Struct || IsDataClass(type)) && type.Locations.Any(l => l.IsInSource) && !IsGenerated(method) && !type.IsTupleType)
                 return Refused(call, $"Simulated code can't call `{type.Name}.GetHashCode`. Put its sum in a method with another name, like `int Hash()`, and call that.");
             return null;
         }

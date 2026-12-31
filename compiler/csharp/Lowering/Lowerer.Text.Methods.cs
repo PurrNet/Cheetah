@@ -208,8 +208,12 @@ namespace PurrNet.Cheetah.CSharp
                 // (What a list written in place is a list of, the helper can't tell by itself)
                 string of = items.StartsWith("[", StringComparison.Ordinal) ? "<" + TypeName(element, only) + ">" : "";
                 if (OwnToString(element, only) is IMethodSymbol says)
-                    return ItsText(says, only) == ".ToString()" ? Use("TextJoinSaid", TextJoinSaidCode) + of + "(" + separator + ", " + items + ")"
-                        : RefuseAt(only, "PCS0143", $"`{method.Name}` can't go through `{Short(only)}`, because its values' `ToString` asks the match for something. Put what you want to join in a `List<string>`.");
+                {
+                    if (ItsText(says, only) == ".ToString()")
+                        return Use("TextJoinSaid", TextJoinSaidCode) + of + "(" + separator + ", " + items + ")";
+                    cantSay[says] = new LoweringDiagnostic(only.GetLocation(), "PCS0143", $"`{method.Name}` can't go through `{Short(only)}`, because its values' `ToString` asks the match for something. Put what you want to join in a `List<string>`.");
+                    return "default"; // (this lowering isn't the last)
+                }
                 return IsText(element) ? Use("TextJoin", TextJoinCode) + "(" + separator + ", " + items + ")" : Use("TextJoinOf", TextJoinOfCode) + of + "(" + separator + ", " + items + ")";
             }
             string written(ArgumentSyntax a)
@@ -234,6 +238,10 @@ namespace PurrNet.Cheetah.CSharp
                 // Taken whole, as a `ToList()` at its end would have it, in a loop before the line
                 return chain.End == null ? ChainAhead(chain, from) : Expression(from);
             }
+            // (an array kept at its length is no list in Purr: a list of its elements)
+            if (type is IArrayTypeSymbol { Rank: 1 } && IsFixedArray(from))
+                return Attribute(model.GetSymbolInfo(from).Symbol, "Length").ConstructorArguments[0].Value is int n && n > 0 && n <= ArrayWritten && !RepeatsWork(from) && Expression(from) is string array
+                    ? "[" + string.Join(", ", Enumerable.Range(0, n).Select(i => array + "[" + i + "]")) + "]" : null;
             if (type is IArrayTypeSymbol { Rank: 1 } || IsCollection(type, "List"))
                 return Expression(from);
             if (IsCollection(type, "HashSet"))

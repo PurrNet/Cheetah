@@ -261,6 +261,14 @@ namespace PurrNet.Cheetah
             return new Entity((ulong)Marshal.ReadInt64(bytes, offset), (ulong)Marshal.ReadInt64(bytes, offset + 8));
         }
 
+        /// <summary>Reads the component that shows a simulated object, such as its Tilemap, or null for none.</summary>
+        public T Component<T>(int value) where T : global::UnityEngine.Component
+        {
+            var e = Entity(value);
+            var view = e == default ? null : IdentityHost.Current?.ViewObject(e, out _);
+            return !ReferenceEquals(view, null) && view.TryGetComponent<T>(out var found) ? found : null;
+        }
+
         /// <summary>Reads a player, or <c>default</c> for none.</summary>
         public PlayerID Player(int value)
         {

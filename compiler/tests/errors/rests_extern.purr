@@ -1,0 +1,4 @@
+// expect: Rests only works on a system written in Purr that goes through entities, not 'Move'
+scene Main { }
+component Body { float x; }
+[Rests] extern system Move(mut Body body);

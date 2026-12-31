@@ -14,7 +14,7 @@ import type { Plan } from "./names.js";
 import { Out } from "./out.js";
 import { objects } from "../shared.js";
 import {
-    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, outlineTilemapCells, PACKAGE, physicsComponentFromOwn,
+    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, outlineTilemapCells, PACKAGE, physicsComponentFromOwn, tilemapRows,
     physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS, wordPurr, wordsOf,
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
@@ -5183,8 +5183,11 @@ export class Code {
     private call(node: ts.CallExpression, want?: PType): Value {
         const callee = node.expression;
         const shared = this.classes.shared;
-        if (shared.helpers.size) {
-            const helper = shared.helpers.get(shared.name(this.checker, this.checker.getSymbolAtLocation(callee)));
+        if (shared.helpers.size || shared.commands.size) {
+            const name = shared.name(this.checker, this.checker.getSymbolAtLocation(callee)), command = shared.commands.get(name);
+            if (command && this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
+            if (command && this.worker) throw this.workerCant(node, `send ${name}, a command of the match's`, "Send it where the page awaits the worker.");
+            const helper = command ?? shared.helpers.get(name);
             if (helper) {
                 const args = this.args(node, [helper.required, helper.params.length]);
                 const values = args.map((a, i) => this.typed(a, helper.params[i]!));
@@ -5434,6 +5437,7 @@ export class Code {
                     ? `${cls.name} has no simulated method ${name}`
                     : `${object.getText()} can be any class. Give it a type, like Ball | null, to call ${name}.`);
             }
+            if (value.type.k === "physicsComp" && value.type.name === "TilemapCollider" && (name === "isSolid" || name === "setSolid")) return this.tilesCall(node, object, value, name);
             if (value.type.k === "physicsComp") {
                 throw this.refuse("PTS0002", callee.name, `Physics${value.type.dim}D.${value.type.name} has no method ${name}. ` +
                     fieldsInstead(value.type.dim, value.type.name, object.getText(), name));
@@ -5456,6 +5460,27 @@ export class Code {
                 "static method of a Simulated class. If it only shows something, call it in View(() => ...) or @view.");
         }
         throw this.refuse("PTS0003", node, `${callee.getText()} is ${where}. Simulated code can't call it. Move it to View(() => ...) or @view.`);
+    }
+
+    /** `tiles.isSolid(col, row)`, `level.tiles.setSolid(col, row, false)`: a cell of a TilemapCollider's, on its own entity (DUG_TILES). */
+    private tilesCall(node: ts.CallExpression, object: ts.Expression, tiles: Value, name: "isSolid" | "setSolid"): Value {
+        if (!tiles.part) {
+            throw this.refuse("PTS0002", node, `${object.getText()} is a copy here, which has none of its tiles. Call ${name} on the entity's own, like level.tiles.${name}(...), ` +
+                "or in the @simulate or @on method that asks for the TilemapCollider as a parameter.");
+        }
+        const given = this.args(node, name === "isSolid" ? 2 : 3), cell = given.slice(0, 2).map(n => this.cellOf(n)).join(", ");
+        if (name === "isSolid") {
+            this.needs.world = Math.max(this.needs.world, 1) as Access;
+            return { code: `PurrIsSolid(purrWorld.Get<Tiles.Tilemap>(${tiles.part}), ${cell})`, type: BOOL };
+        }
+        this.needs.world = 2;
+        return { code: `PurrSetSolid(purrWorld, ${tiles.part}, ${cell}, ${this.coerce(this.expression(given[2]!, BOOL), BOOL, given[2]!)})`, type: VOID };
+    }
+
+    /** A cell's column or row: the one a fraction is in, as the page has it. */
+    private cellOf(node: ts.Expression): string {
+        const at = this.expression(node, INT);
+        return at.type.k === "float" ? `int(Math.Floor(${at.code}))` : this.coerce(at, INT, node);
     }
 
     /** A function of the project's own: `function clamp(...) {}` or `const clamp = (...) => ...`, here or imported. */
@@ -5777,7 +5802,7 @@ export class Code {
 
     /** The event class `node` names, or undefined. */
     private eventAt(node: ts.Expression): SimClass | undefined {
-        if (!ts.isIdentifier(node) || this.find(node.text)) return undefined;
+        if (!(ts.isIdentifier(node) ? !this.find(node.text) : ts.isPropertyAccessExpression(node))) return undefined;
         const cls = this.classes.classOf(this.checker.getSymbolAtLocation(node));
         return cls?.kind === "event" ? cls : undefined;
     }
@@ -6400,7 +6425,8 @@ export class Code {
                 }
                 if (slot.part) {
                     const off = given?.get("enabled") ?? slot.options.get("enabled");
-                    parts.push(this.keptPart(slot, slot.part.kept!, this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, new Map(off ? [["enabled", off]] : [])), kept));
+                    parts.push(this.keptPart(slot, slot.part.kept!, this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, new Map(off ? [["enabled", off]] : [])), kept,
+                        this.classes.digs ? this.dugMaker(ent, slot) : undefined));
                     hasExtraParts = true;
                     continue;
                 }
@@ -6506,10 +6532,10 @@ export class Code {
     }
 
     /** The component that keeps a part, spawned with it as `made` says: the part's name is put in `names`, for purrAttachParts_. */
-    private keptPart(slot: PhysicsSlot, component: string, made: string, names: string[]): string {
+    private keptPart(slot: PhysicsSlot, component: string, made: string, names: string[], maker = this.partMaker(slot)): string {
         const part = `purrPart${++this.temps}`;
         names.push(part);
-        return `${component} { of = ${this.partMaker(slot)}(${componentValue(made)}, out var ${part}) }`;
+        return `${component} { of = ${maker}(${componentValue(made)}, out var ${part}) }`;
     }
 
     /** The function that spawns a kind of collider as a part, and hands it back twice: to the component that keeps it, and by `out`. */
@@ -6519,6 +6545,25 @@ export class Code {
             `Entity<${type}> ${name}(${type} shape, out Entity<${type}> part)`,
             "{",
             `    part = Spawn(${PACKAGE}Part, shape);`,
+            "    return part;",
+            "}",
+        ]);
+        return name;
+    }
+
+    /** ...and the one that spawns a TilemapCollider whose tiles code changes, with its cells as defineEntity has them (DUG_TILES). */
+    private dugMaker(ent: SimEntity, slot: PhysicsSlot): string {
+        const { columns, rows, tileSize, offset, solid, extraFields } = this.tilemapGrid(slot);
+        const its = `Purr_${ent.name}_${slot.key}`, name = `purrPart_PurrTiles_${ent.name}_${slot.key}`;
+        const fields = [...extraFields.filter(f => !f.startsWith("off =")), "off = shape.off"];
+        this.customSupport.set(name, [
+            ...tilemapRows(its, columns, rows, tileSize, solid, floatText),
+            "",
+            `Entity<PurrTiles> ${name}(PurrTiles shape, out Entity<PurrTiles> part)`,
+            "{",
+            `    part = Spawn(${PACKAGE}Part, PurrTiles { off = shape.off, columns = ${columns}, rows = ${rows} },`,
+            `        Tiles.Tilemap { layout = Tiles.Layout.${its}, baked = Tiles.Cells.${its}, most = int3(${columns}, ${rows}, 1) }, ${PACKAGE}Pieces { ${fields.join(", ")} },`,
+            `        Tiles.TileColliders { all = [Tiles.TileSource { move = float2(${floatText(offset[0])}, ${floatText(offset[1])}) }], join = Tiles.TileJoin.Solid });`,
             "    return part;",
             "}",
         ]);
@@ -6548,19 +6593,17 @@ export class Code {
         return PACKAGE + (fields.length ? `${purrName} { ${fields.join(", ")} }` : purrName);
     }
 
-    /**
-     * Evaluates a compile-time constant TilemapCollider into `Box { ... }` and `Chain { ... }` Purr strings. Boxes side by
-     * side have seams that what slides over them catches on, so a level's surface is its outline, in chains, which have
-     * none; its boxes are inside of that, where the tiles are solid still. A chain is no trigger and doesn't meet another,
-     * so the tiles of a trigger, and of a body that isn't static or kinematic, are boxes alone, whole.
-     */
-    private tilemapShapes(ent: SimEntity, slot: Extract<SimEntitySlot, { kind: "physics" }>): { boxes: string[]; chains: string[] } {
+    /** What a TilemapCollider's options say, each a constant: its grid, and its `extraFields`, a collider's in Purr. */
+    private tilemapGrid(slot: PhysicsSlot): {
+        columns: number; rows: number; tileSize: readonly [number, number]; offset: readonly [number, number]; solid: readonly boolean[]; extraFields: string[];
+    } {
         const colsExpr = slot.options.get("columns");
         const rowsExpr = slot.options.get("rows");
         const tileSizeExpr = slot.options.get("tileSize");
         const solidExpr = slot.options.get("solid");
-        if (!colsExpr || !rowsExpr || !tileSizeExpr || !solidExpr) {
-            throw this.refuse("PTS0002", slot.node, "Physics2D.TilemapCollider requires columns, rows, tileSize and solid");
+        if (!colsExpr || !rowsExpr || !tileSizeExpr || !solidExpr && !(this.classes.digs && slot.part)) {
+            throw this.refuse("PTS0002", slot.node, "Physics2D.TilemapCollider requires columns, rows, tileSize and solid" +
+                (solidExpr ? "" : `, unless code builds its tiles: ${slot.key}.setSolid(col, row, true)`));
         }
         const columns = this.constNumber(colsExpr);
         const rows = this.constNumber(rowsExpr);
@@ -6572,9 +6615,9 @@ export class Code {
             throw this.refuse("PTS0002", slot.node,
                 "Physics2D.TilemapCollider's columns, rows, tileSize and offset must be constants");
         }
-        const solid = this.constBoolArray(solidExpr);
+        const solid = solidExpr ? this.constBoolArray(solidExpr) : Array<boolean>(columns * rows).fill(false);
         if (!solid || solid.length < columns * rows) {
-            throw this.refuse("PTS0002", solidExpr,
+            throw this.refuse("PTS0002", solidExpr!,
                 `Physics2D.TilemapCollider's solid must be a constant array of at least ${columns * rows} booleans or 0/1 numbers`);
         }
         const extraFields: string[] = [];
@@ -6586,6 +6629,17 @@ export class Code {
         }
         const enabled = slot.options.get("enabled");
         if (enabled) extraFields.push(`off = ${this.renderPhysicsField(enabled, physicsComponentSpec(2, "TilemapCollider")!.fields.enabled!)}`);
+        return { columns, rows, tileSize, offset, solid, extraFields };
+    }
+
+    /**
+     * Evaluates a compile-time constant TilemapCollider into `Box { ... }` and `Chain { ... }` Purr strings. Boxes side by
+     * side have seams that what slides over them catches on, so a level's surface is its outline, in chains, which have
+     * none; its boxes are inside of that, where the tiles are solid still. A chain is no trigger and doesn't meet another,
+     * so the tiles of a trigger, and of a body that isn't static or kinematic, are boxes alone, whole.
+     */
+    private tilemapShapes(ent: SimEntity, slot: PhysicsSlot): { boxes: string[]; chains: string[] } {
+        const { columns, rows, tileSize, offset, solid, extraFields } = this.tilemapGrid(slot);
         const body = ent.slots.find(s => s.kind === "physics" && s.tsName === "Body") as typeof slot | undefined;
         const type = body?.options.get("type");
         const word = type && this.unwrapConst(type);
@@ -6971,20 +7025,26 @@ export class Code {
             else if (this.classes.usesLayers) filterStr = `, ${PACKAGE}CollisionFilter`;
             if (this.classes.setsLayers) filterStr += `, ${PACKAGE}FiltersAsBody`;
         }
+        const filters = filterStr ? filterStr.slice(2).split(/, (?=\w*(?:CollisionFilter|FiltersAsBody)\b)/) : [];
         const attached = new Set<string>();
         const params: string[] = [];
         const lines: string[] = [];
         for (const slot of ent.slots) {
             if (slot.kind !== "physics" || slot.tsName === "Body" || slot.tsName === "CharacterController") continue;
             if (slot.tsName === "TilemapCollider") {
-                const { boxes, chains } = this.tilemapShapes(ent, slot);
                 if (slot.part) {
                     const tiles = purrLocal(slot.key, this.classes.all);
                     params.push(`Entity<${PACKAGE}${slot.purr}> ${tiles}`);
                     lines.push(`${tiles}.Add(${PACKAGE}Part { of = owner });`);
+                    if (this.classes.digs) {
+                        for (const comp of filters) lines.push(`${tiles}.Add(${comp});`);
+                        continue;
+                    }
+                    const { boxes, chains } = this.tilemapShapes(ent, slot);
                     for (const shape of [...boxes, ...chains]) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${shape}, PurrTile { of = ${tiles} }${filterStr});`);
                     continue;
                 }
+                const { boxes, chains } = this.tilemapShapes(ent, slot);
                 for (const box of boxes) {
                     if (!attached.has("Box")) attached.add("Box");
                     else lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${box}${filterStr});`);
@@ -7000,7 +7060,7 @@ export class Code {
                 lines.push(`${part}.Add(${PACKAGE}Part { of = owner });`);
                 if (isWheel(slot)) {
                     if (this.classes.setsLayers) lines.push(`${part}.Add(${PACKAGE}FiltersAsBody);`);
-                } else if (filterStr) for (const comp of filterStr.slice(2).split(/, (?=\w*(?:CollisionFilter|FiltersAsBody)\b)/)) lines.push(`${part}.Add(${comp});`);
+                } else for (const comp of filters) lines.push(`${part}.Add(${comp});`);
             } else {
                 const comp = this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, slot.options);
                 lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${comp}${filterStr});`);

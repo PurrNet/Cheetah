@@ -18,6 +18,9 @@ namespace PurrNet.Cheetah
         public static void DispatchGlobalEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
             => PurrGodotBridge.DispatchGlobalEvent(eventName, fields, predicted, verified);
 
+        public static void DispatchMatchEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
+            => PurrGodotBridge.DispatchMatchEvent(eventName, fields, predicted, verified);
+
         public static void SyncStatics(Godot.Collections.Dictionary singletons) => PurrGodotBridge.SyncStatics(singletons);
 
         // A runner owns its node references. Reflection and delegate caches alone are shared.
@@ -310,6 +313,11 @@ namespace PurrNet.Cheetah
             }
             long birth = entity.HasValue ? unchecked((long)entity.Value.birth) : 0L;
             long lineage = entity.HasValue ? unchecked((long)entity.Value.lineage) : 0L;
+            if (entity.HasValue && birth == 0 && lineage == 0)
+            {
+                GD.PushError($"Purr: can't send `{command}`, as the node it's called on isn't in the match yet, or has left it.");
+                return;
+            }
             runner.Call("command_raw", command, birth, lineage, arr);
         }
 
@@ -823,10 +831,10 @@ namespace PurrNet.Cheetah
         // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
         static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
 
-        // ...and an obstacle or a region of the ground what the match has of it, by the runner
+        // ...and an obstacle, a region of the ground or a layer of tiles what the match has of it, by the runner
         static readonly NodeDispatchInfo Ground = new NodeDispatchInfo
         {
-            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
+            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["collision_enabled"] = ShowGround("collision_enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
         };
 
         const string Obstacle = "Godot.NavigationObstacle"; // The component
@@ -1056,7 +1064,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D ? Ground : Plain;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D or TileMapLayer ? Ground : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry
@@ -1479,8 +1487,8 @@ namespace PurrNet.Cheetah
             int dot = eventName.LastIndexOf('.');
             string shortName = dot >= 0 ? eventName.Substring(dot + 1) : eventName;
             var made = new MadeEvent(fields);
-            InvokeLocal(node, info, shortName, ref made, predicted, verified);
-            var subscribed = SubscribedTo(node, shortName, predicted, verified);
+            InvokeLocal(node, info, shortName, eventName, ref made, predicted, verified);
+            var subscribed = SubscribedTo(node, eventName, predicted, verified);
             if (subscribed == null) return;
             foreach (var (group, handler) in subscribed) InvokeHandler(handler, group, ref made);
         }
@@ -1514,7 +1522,7 @@ namespace PurrNet.Cheetah
             }
         }
 
-        static void InvokeLocal(Node node, NodeDispatchInfo info, string shortName, ref MadeEvent made, bool predicted, bool verified)
+        static void InvokeLocal(Node node, NodeDispatchInfo info, string shortName, string full, ref MadeEvent made, bool predicted, bool verified)
         {
             if (info.LocalHandlers.TryGetValue(shortName, out var list))
             {
@@ -1523,6 +1531,7 @@ namespace PurrNet.Cheetah
                     var (method, eventType, wantVerified, takesEvent) = list[i];
                     if (wantVerified && !verified) continue;
                     if (!wantVerified && !predicted) continue;
+                    if (!IsEvent(eventType, full)) continue;
                     method.Call(node, takesEvent ? made.As(eventType) : null, null);
                 }
             }
@@ -1545,14 +1554,14 @@ namespace PurrNet.Cheetah
             {
                 foreach (var node in tree.GetNodesInGroup(group))
                     if (GodotObject.IsInstanceValid(node) && node is ISimulatedNode sim && sim.Alive)
-                        InvokeLocal(node, InfoFor(node.GetType()), shortName, ref made, predicted, verified);
+                        InvokeLocal(node, InfoFor(node.GetType()), shortName, eventName, ref made, predicted, verified);
             }
-            InvokeGlobalSubscriptions(shortName, ref made, predicted, verified);
+            InvokeGlobalSubscriptions(eventName, ref made, predicted, verified);
         }
 
-        static void InvokeGlobalSubscriptions(string shortName, ref MadeEvent made, bool predicted, bool verified)
+        static void InvokeGlobalSubscriptions(string full, ref MadeEvent made, bool predicted, bool verified)
         {
-            var matches = Hearing(MatchSubs, shortName, predicted, verified);
+            var matches = Hearing(MatchSubs, full, predicted, verified);
             if (matches == null) return;
             foreach (var (group, handler) in matches) InvokeHandler(handler, group, ref made);
         }

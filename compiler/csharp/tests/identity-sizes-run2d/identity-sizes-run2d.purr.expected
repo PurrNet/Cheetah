@@ -407,6 +407,25 @@ void UnityCollider2DMoveShape(mut World world, Entity collider, float2 offset)
             segment.b += by;
         }
     }
+#if PACKAGE_TILES
+    if (world.Has<Tiles.TileColliders>(collider))
+    {
+        world.Edit<Tiles.TileColliders>(collider, tiles)
+        {
+            for (int i = 0; i < tiles.all.count; i++) tiles.all[i].move += by;
+            tiles.made = 0;
+        }
+        world.Edit<Box2D.Pieces>(collider, pieces)
+        {
+            if (pieces.groups.count > 0)
+            {
+                mut var rest = pieces.groups[0];
+                for (int i = 0; i < rest.points.count; i++) rest.points[i] += by;
+                Box2D.SetPieces(pieces, 0, rest);
+            }
+        }
+    }
+#endif
 }
 
 // ...by what it was: `-`

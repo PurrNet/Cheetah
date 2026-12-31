@@ -12,9 +12,10 @@ public class Shop : SimulatedIdentity
     public Clock open;
     public Quiet quiet;
     public Tag tag;
+    public Lanes lanes;
     public List<Price> sold = new List<Price>();
     public List<Ware> wares = new List<Ware> { new Ware { left = 2 } };
-    public string sign, receipt, best, sure, line, all, shelf, since;
+    public string sign, receipt, best, sure, line, all, shelf, since, lines;
     public Text board;
 
     [Simulate]
@@ -35,6 +36,8 @@ public class Shop : SimulatedIdentity
         text.Append(wares[0]).Append('.');
         shelf = text.ToString() + wares[0].ToString();
         since = "opened " + opened;
+        lanes.at[1]++;
+        lines = $"{lanes}, " + string.Join(" ", lanes.at);
         Debug.Log(price);
         open.seconds += Match.deltaTime;
         quiet.noise++;

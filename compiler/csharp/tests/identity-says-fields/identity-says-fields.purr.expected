@@ -5,7 +5,62 @@ settings
     maxPlayers = 1;
 }
 
+event Dealt
+{
+    Note note;
+}
+
+local event(Dealt dealt) Table_Heard()
+{
+    Debug.Log($"{dealt.note}");
+}
+
+component Dealer
+{
+    Card card;
+    Chip chip;
+    Hand hand;
+    Deal deal;
+    Shift shift;
+    Seat seat;
+    Sight sight;
+    Note note;
+    int dealt;
+    local float glow;
+
+    string Since
+    {
+        get
+        {
+            return Table_Since(shift);
+        }
+    }
+
+    string Sighted
+    {
+        get
+        {
+            return $"{sight}";
+        }
+    }
+}
+
+[Tick]
+system Dealer_Run(mut Dealer dealer, Time time)
+{
+    dealer.dealt++;
+    dealer.shift.seconds += time.delta;
+    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted}");
+    if (time.tick == 3) Send(Dealt { note = dealer.note });
+}
+
 scene Main { }
+
+component Shop
+{
+    int coins;
+    local int hover;
+}
 
 event Struck
 {
@@ -20,6 +75,16 @@ input Pad
 event(EarlySpawned) Rules_Setup(with Main)
 {
     Spawn(Runner);
+    Spawn(Teller);
+    Spawn(Dealer);
+    Spawn(Shop);
+}
+
+[Tick]
+system Rules_Sell(mut Shop shop, Time time)
+{
+    shop.coins++;
+    if (time.tick == 2) Debug.Log($"{shop}");
 }
 
 event(Struck struck) Rules_Heard()
@@ -41,6 +106,96 @@ system Runner_Run(mut Runner runner, Pad pad, Time time)
     runner.lap.time = runner.clock;
     if (time.tick == 2) Debug.Log($"{runner.clock} {runner.lap.ToString()} {pad}");
     if (time.tick == 3) Send(Struck { damage = 2 });
+}
+
+component Teller
+{
+    Split split;
+    Best best;
+    Price price;
+    Score score;
+    Round round;
+    Aim aim;
+    List<Order> orders = [];
+
+    string Aimed
+    {
+        get
+        {
+            return $"{aim}";
+        }
+    }
+}
+
+[Tick]
+system Teller_Run(mut Teller teller, Time time)
+{
+    teller.round.seconds++;
+    if (time.tick == 2) Debug.Log($"{teller.split} {teller.best} {teller.price} {teller.score} {teller.round.ToString()} {teller.Aimed}");
+    if (time.tick == 3) Debug.Log(TextJoinOf(", ", teller.orders));
+}
+
+struct Note
+{
+    Entity<Dealer> from;
+}
+
+struct Card
+{
+    int suit;
+}
+
+struct Chip
+{
+    int worth;
+}
+
+struct Hand
+{
+    Rank best;
+
+    string Words()
+    {
+        return $"holds {best}";
+    }
+
+    string Now
+    {
+        get
+        {
+            return Words();
+        }
+    }
+}
+
+struct Deal
+{
+    int cards;
+
+    string ToString()
+    {
+        return $"{cards} of {Hand_Most}, {"glow"}";
+    }
+}
+
+struct Shift
+{
+    float seconds;
+}
+
+struct Seat
+{
+    int number;
+}
+
+struct Sight
+{
+    int shots;
+}
+
+string Table_Since(Shift shift)
+{
+    return $"since {shift}";
 }
 
 string Rules_Words(Struck struck)
@@ -72,9 +227,74 @@ struct Record
     {
         return $"best {best}";
     }
+
+    string Above()
+    {
+        return Times_At(best);
+    }
 }
+
+struct Split
+{
+    float seconds;
+}
+
+struct Best
+{
+    float seconds;
+}
+
+struct Price
+{
+    int coins;
+}
+
+struct Score
+{
+    int points;
+}
+
+struct Round
+{
+    float seconds;
+
+    string ToString()
+    {
+        return $"round of {Clock { seconds = seconds }.seconds}";
+    }
+}
+
+struct Aim
+{
+    Entity<Runner> target;
+}
+
+struct Order
+{
+    Entity<Runner> target;
+}
+
+struct Rank
+{
+    int at;
+}
+
+const int Hand_Most = 5;
 
 struct Late
 {
     float seconds;
+}
+
+string Times_At(Late late)
+{
+    return $"at {late}";
+}
+
+// .NET's string.Join, of a list of what is no text: each as text shows it.
+string TextJoinOf<T>(string separator, List<T> parts)
+{
+    mut string text = "";
+    for (int i = 0; i < parts.count; i++) text += i == 0 ? $"{parts[i]}" : separator + $"{parts[i]}";
+    return text;
 }

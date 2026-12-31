@@ -1,0 +1,25 @@
+# Scan of e2e/sparse_search.purr has its short task, for where few entities pass the filter, and that one runs its rows
+# with the searches' caches: without a short task the game still gives the same, so that test wouldn't say.
+#
+# cmake -DPURRC=<purrc> -DE2E=<the e2e folder> -DOUT=<a folder to write in> -P sparse_search_codegen.cmake
+cmake_minimum_required(VERSION 3.25)
+file(REMOVE_RECURSE "${OUT}")
+file(MAKE_DIRECTORY "${OUT}")
+execute_process(COMMAND "${PURRC}" "${E2E}/sparse_search.purr" -o "${OUT}" RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "purrc failed (${result}):\n${out}\n${err}")
+endif()
+file(READ "${OUT}/sparse_search.c" code)
+string(FIND "${code}" "static void purr_task_Scan(" from)
+if(from EQUAL -1)
+    message(FATAL_ERROR "Scan has no task")
+endif()
+string(SUBSTRING "${code}" ${from} -1 task)
+string(FIND "${task}" "\n}\n" to)
+string(SUBSTRING "${task}" 0 ${to} task)
+foreach(want IN ITEMS "purr_ix_quick purr_xq_c[1]" "goto purr_fallback" "purr_rows_Scan_" "purr_task_Scan_slow(")
+    string(FIND "${task}" "${want}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "Scan's short task has no \"${want}\" (gen_system_cached_task in compiler/src/codegen.c):\n${task}")
+    endif()
+endforeach()

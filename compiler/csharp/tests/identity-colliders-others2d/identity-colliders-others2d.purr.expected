@@ -136,6 +136,9 @@ bool UnityCollider2DIsTrigger(World world, Entity collider)
     if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).sensor;
     if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).sensor;
     if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).sensor;
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider)) return world.Get<Box2D.Pieces>(collider).sensor;
+#endif
     return false;
 }
 
@@ -215,6 +218,25 @@ void UnityCollider2DMoveShape(mut World world, Entity collider, float2 offset)
             segment.b += by;
         }
     }
+#if PACKAGE_TILES
+    if (world.Has<Tiles.TileColliders>(collider))
+    {
+        world.Edit<Tiles.TileColliders>(collider, tiles)
+        {
+            for (int i = 0; i < tiles.all.count; i++) tiles.all[i].move += by;
+            tiles.made = 0;
+        }
+        world.Edit<Box2D.Pieces>(collider, pieces)
+        {
+            if (pieces.groups.count > 0)
+            {
+                mut var rest = pieces.groups[0];
+                for (int i = 0; i < rest.points.count; i++) rest.points[i] += by;
+                Box2D.SetPieces(pieces, 0, rest);
+            }
+        }
+    }
+#endif
 }
 
 // Unity's Collider2D.offset: where its shape is on its object, as the Inspector set it or code moved it since
@@ -236,6 +258,9 @@ Entity UnityCollider2DOn(World world, Entity entity)
     {
         return entity;
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(entity)) return entity;
+#endif
     return default;
 }
 
@@ -319,6 +344,16 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
             made.bounce = bounce;
         }
     }
+#if PACKAGE_TILES
+    if (world.TryGet<Box2D.Pieces>(collider, out var pieces) && (pieces.friction != friction || pieces.bounce != bounce))
+    {
+        world.Edit<Box2D.Pieces>(collider, made)
+        {
+            made.friction = friction;
+            made.bounce = bounce;
+        }
+    }
+#endif
 }
 
 // Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has
@@ -411,6 +446,15 @@ void UnityCollider2DTriggerShape(mut World world, Entity collider, bool trigger)
             shape.sensor = trigger;
         }
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider))
+    {
+        world.Edit<Box2D.Pieces>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+#endif
 }
 
 // A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the

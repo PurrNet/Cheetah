@@ -19,7 +19,7 @@ import {
 } from "./model.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
-import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
+import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
@@ -252,7 +252,7 @@ export class Frontend {
         const files = sources.filter(f => holdsSimulated(checker, f));
         const classes = new Classes(checker, files, shared, sources);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
-        const refusals = [...withClasses].flatMap(file => shared.refusals(checker, file));
+        const refusals = sources.filter(file => withClasses.has(file) || shared.named(file.text)).flatMap(file => shared.refusals(checker, file));
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
@@ -345,22 +345,22 @@ export class Frontend {
                 waits: [], workers: [], heard: [], shown: [], called: [], ...(packet ? { packet } : {}) });
             bindings.set(file.fileName, list);
         }
-        // The declarations have no JavaScript implementation. Only allow runtime references in source
+        // The library's functions are the match's alone: the page has no JavaScript for them. Only allow them in source
         // ranges the Vite transform removes, including the simulated part around an inline View.
-        if (shared.file) {
+        if (shared.helpers.size) {
             for (const file of program.getSourceFiles()) {
-                if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file)) continue;
+                if (file.isDeclarationFile || program.isSourceFileFromExternalLibrary(file) || !shared.named(file.text)) continue;
                 const own = bindings.get(file.fileName) ?? [];
                 const blank = own.flatMap(b => b.blank);
                 const shown = own.flatMap(b => b.shown);
                 const visit = (node: ts.Node): void => {
                     if (ts.isTypeNode(node)) return;
-                    if (ts.isIdentifier(node) && shared.namespaces.has(node.text)
-                        && shared.name(checker, checker.getSymbolAtLocation(node)) === node.text) {
+                    if ((ts.isPropertyAccessExpression(node) || ts.isIdentifier(node) && !ts.isPropertyAccessExpression(node.parent))
+                        && shared.helpers.has(shared.name(checker, checker.getSymbolAtLocation(node)))) {
                         const at = node.getStart(file);
                         const inside = (r: { start: number; end: number }) => r.start <= at && at < r.end;
                         if (!blank.some(inside) && (!shown.some(s => inside(s.in)) || shown.some(s => inside(s.arrow)))) {
-                            problems.push(problemAt("PTS0007", node, node.text + " is a shared simulation library. " +
+                            problems.push(problemAt("PTS0007", node, node.getText(file).replace(/\s/g, "") + " is simulation code of a .purr file. " +
                                 "Call it in simulated code and read the result from a field on the page."));
                         }
                     }
@@ -718,7 +718,7 @@ class Writer {
                 if (slot.tsName === "TilemapCollider" && !declared.has("PurrTiles")) {
                     declared.add("PurrTiles");
                     this.out.blank();
-                    for (const line of TILES) this.out.line(0, markPhysics(line), slot.node);
+                    for (const line of this.classes.digs ? DUG_TILES : TILES) this.out.line(0, markPhysics(line), slot.node);
                 }
                 this.out.blank();
                 this.out.line(0, `/// The ${slot.key} of an entity: a ${slot.tsName} that is a part of it, on an entity of its own`, slot.node);
@@ -1639,7 +1639,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
     const blank: { start: number; end: number }[] = [];
     const whole = (node: ts.Node) => blank.push({ start: node.getStart(file), end: node.end });
     const components = (m: SimMethod): Asked[] => m.params.filter(p => p.component).map(p => {
-        const of = p.type.k === "physicsComp" ? `Box${p.type.dim}D.${p.type.purr}` : p.type.k === "wheel" ? WHEEL_COMPONENT : asked(p);
+        const of = p.type.k === "physicsComp" ? p.type.name === "TilemapCollider" ? p.type.purr : `Box${p.type.dim}D.${p.type.purr}` : p.type.k === "wheel" ? WHEEL_COMPONENT : asked(p);
         return p.part ? { part: p.part, of } : of;
     });
     const withViews = new Set(shown.map(s => s.in.node));
