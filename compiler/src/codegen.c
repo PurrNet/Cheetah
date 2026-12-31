@@ -8153,11 +8153,13 @@ static const char *task_slot_for(gen *g, const char *local, const type t)
         const task_slot *s = &ti->slots.items[i];
         if (strcmp(s->local, local) == 0 && s->type.kind == t.kind && s->type.decl == t.decl) return s->name;
     }
+    // (a field whose name starts with `_` gets another at its end where the frame is declared: `_ = Give();`, `int _step`)
+    const char *before = local[0] == '_' ? "its" : "";
     sb name = {0};
-    sb_put(&name, local);
+    sb_printf(&name, "%s%s", before, local);
     for (int n = 2; frame_has(ti->frame, name.data); n++) {
         name = (sb){0};
-        sb_printf(&name, "%s_%d", local, n);
+        sb_printf(&name, "%s%s_%d", before, local, n);
     }
     frame_fields_for(ti->frame, name.data, t);
     const task_slot s = {local, t, name.data};
