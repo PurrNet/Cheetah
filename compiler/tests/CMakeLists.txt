@@ -2528,6 +2528,8 @@ purr_e2e_test(vector_equality) # == and != on vectors and colors, as one bool; l
 purr_e2e_test(float_bits)
 purr_e2e_test(nan_bits) # A PC and a phone make other NaNs: their worlds hash, send and react the same
 purr_e2e_test(words_as_names) # Fields, locals, parameters and members named with the language's own words: '@name'
+purr_e2e_test(names_of_types) # Types named as generated C names its locals, and as C headers name a function
+purr_e2e_test(names_of_components) # Components so, with an object that each has twice
 purr_e2e_test(own_names) # A game's own Shape, Sound, Blend and the other names the engine had for draws and sounds
 purr_e2e_test(value_helpers) # Color's and Rect's helpers and Math's easing, from a system and a view, against purr/color.h, rect.h and math.h
 # clang's mistake it is for shows at -O2, not in a debug build
