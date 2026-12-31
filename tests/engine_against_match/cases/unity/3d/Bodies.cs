@@ -166,8 +166,8 @@ public class Bodies3D : Cases3D
         var stuck = Body(Ball("Ball", V(0, 0)), 1, false);
         stuck.GetComponent<Rigidbody>().linearDamping = 60;
         Watch(Script(stuck, "Spinner", "speed", V(20, 0)), "place");
-        Scenario("damping/spins_fast", 2, "A box is given a spin of 20 radians a second: Unity's Max Angular Speed is 7.", Turn(6, 1), Number(0.1f));
-        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "Spinner", "spin", V(0, 20, 0)), "BodyReader"), "turn spin");
+        Scenario("damping/spins_fast", 2, "A box is given a spin of 20 radians a second: a new project's Max Angular Speed is 50.", Turn(6, 1), Number(0.1f));
+        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "Spinner", "spin", V(0, 20, 0), "when", 2), "turn spin");
     }
 
     void Masses()
