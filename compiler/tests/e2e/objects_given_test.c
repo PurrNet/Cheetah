@@ -19,9 +19,9 @@ typedef struct plain_row { int32_t count, pad; purr_text name; purr_list marks; 
 typedef struct plain_may { plain_row value; bool ok; uint8_t pad[7]; } plain_may;
 typedef struct plain_slot { int32_t at, pad; plain_may row; purr_text tag; purr_list more; } plain_slot;
 typedef struct plain_may_slot { plain_slot value; bool ok; uint8_t pad[7]; } plain_may_slot;
-typedef struct plain_unit { int32_t hp, pad; plain_row row; } plain_unit;
+typedef struct plain_unit { int32_t hp, pad; plain_row row; int32_t shield, mark; bool up; uint8_t pad1[7]; } plain_unit;
 typedef struct plain_mine { plain_row mine; plain_may pick; } plain_mine;
-typedef struct plain_bag { int32_t ticks, pad; purr_list rows; plain_may best; purr_map named; purr_list road; } plain_bag;
+typedef struct plain_bag { int32_t ticks, pad; purr_list rows; plain_may best; purr_map named; purr_list road; int32_t left; bool shut; uint8_t pad1[3]; } plain_bag;
 typedef struct plain_seen {
     int32_t n, pad;
     plain_row last, twin;
@@ -372,6 +372,32 @@ PURR_TEST(objects_given_one_that_is_gone)
     PURR_CHECK(MAY(gone) != gone && MAY(gone) & PURR_STORE_LOCAL);
     PURR_REQUIRE(section(PURR_PACKET_SINGLETON, "Seen", &seen, sizeof seen));
     PURR_CHECK(seen.gone.ok && seen.gone.value.count == 3 && is_text(seen.gone.value.name, "third"));
+    end();
+}
+
+// A number, a bool or a letter that comes after what's an object in the match, whose place there is another than the one shown
+PURR_TEST(objects_given_plain_fields)
+{
+    start();
+    const purr_entity e = *(const purr_entity *)purr_table_column(&w.arch0_Unit, &purr_columns_arch0_Unit, 0, 0);
+    plain_unit unit;
+    plain_bag bag;
+    PURR_CHECK(sizeof unit != sizeof(Unit) && sizeof bag != sizeof(Bag));
+    const struct { const char *type; uint32_t offset, size; int32_t value; } given[] = {
+        {"Unit", (uint32_t)offsetof(plain_unit, shield), 4u, 30}, {"Unit", (uint32_t)offsetof(plain_unit, mark), 4u, 'x'},
+        {"Unit", (uint32_t)offsetof(plain_unit, up), 1u, 1}, {"Unit", (uint32_t)offsetof(plain_unit, hp), 4u, 6},
+        {"Bag", (uint32_t)offsetof(plain_bag, left), 4u, 40}, {"Bag", (uint32_t)offsetof(plain_bag, shut), 1u, 1},
+    };
+    for (size_t i = 0; i < sizeof given / sizeof *given; i++) {
+        const bool of_unit = given[i].type[0] == 'U';
+        PURR_CHECK(purr_game_embed.write_match_field(&w, (int32_t)type_named(given[i].type), given[i].offset, of_unit ? e.birth : 0u,
+                                                     of_unit ? e.lineage : 0u, &given[i].value, given[i].size));
+    }
+    frame();
+    PURR_REQUIRE(section(PURR_PACKET_COMPONENT, "Unit", &unit, sizeof unit));
+    PURR_CHECK(unit.hp == 6 && unit.shield == 30 && unit.mark == 'x' && unit.up && unit.row.count == 1);
+    PURR_REQUIRE(section(PURR_PACKET_SINGLETON, "Bag", &bag, sizeof bag));
+    PURR_CHECK(bag.left == 40 && bag.shut && bag.ticks > 0 && bag.best.value.count == 1 && bag.rows.at);
     end();
 }
 

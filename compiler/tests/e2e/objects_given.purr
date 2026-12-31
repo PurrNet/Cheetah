@@ -17,12 +17,17 @@ singleton Bag
     Row? best;
     Map<string, Row> named;
     List<int> road;
+    int left;
+    bool shut;
 }
 
 component Unit
 {
     int hp;
     Row row;
+    int shield;
+    char mark;
+    bool up;
     local Row mine;
     local Row? pick;
 }

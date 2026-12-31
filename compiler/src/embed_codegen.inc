@@ -2060,7 +2060,8 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
         }
     }
     if (plain_types > 0) {
-        sb_put(o, "typedef struct purr_embed_edit_field {\n    uint32_t offset;\n    uint32_t size;\n    uint8_t kind;\n} purr_embed_edit_field;\n"
+        // (`offset`: its place in what the other program is shown, `at`: in the match's own, whose lists may be objects)
+        sb_put(o, "typedef struct purr_embed_edit_field {\n    uint32_t offset;\n    uint32_t at;\n    uint32_t size;\n    uint8_t kind;\n} purr_embed_edit_field;\n"
                   "typedef struct purr_embed_edit_type {\n    int32_t type;\n    uint32_t first;\n    uint32_t count;\n"
                   "    uint32_t offset_or_size;\n    const uint16_t *cols;\n    uint16_t lanes;\n    uint16_t width;\n    uint8_t flags;\n} purr_embed_edit_type;\n\n");
         sb_printf(o, "static const purr_embed_edit_field purr_embed_edit_fields[%d] = {\n", plain_fields);
@@ -2072,8 +2073,8 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                 const field *f = &d->fields.items[k];
                 const int kind = embed_match_plain_kind(f);
                 if (kind < 0) continue;
-                sb_printf(o, "    {(uint32_t)offsetof(%s, %s), (uint32_t)sizeof(%s), %uu},\n",
-                          name, field_cname(f), elem_ctype(f->type), (unsigned)kind);
+                sb_printf(o, "    {(uint32_t)offsetof(%s, %s), (uint32_t)offsetof(%s, %s), (uint32_t)sizeof(%s), %uu},\n",
+                          embed_ctype(d), field_cname(f), name, field_cname(f), elem_ctype(f->type), (unsigned)kind);
             }
         }
         sb_put(o, "};\n");
@@ -2115,7 +2116,7 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                      "        if (purr_embed_edit_fields[td->first + i].offset == offset) { f = &purr_embed_edit_fields[td->first + i]; break; }\n    }\n"
                      "    if (!f || size != f->size) return false;\n"
                      "    if (!component) {\n"
-                     "        uint8_t *const dst = (uint8_t *)w + td->offset_or_size + offset;\n"
+                     "        uint8_t *const dst = (uint8_t *)w + td->offset_or_size + f->at;\n"
                      "        memcpy(dst, value, size);\n"
                      "        if (f->kind == 1u) purr_embed_said_bool(dst);\n"
                      "        else if (f->kind == 2u) { int32_t ch; memcpy(&ch, dst, sizeof ch); purr_embed_said_char(&ch); memcpy(dst, &ch, sizeof ch); }\n"
@@ -2140,9 +2141,9 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                       "        if (!buf) return false;\n"
                       "        memset(buf, 0, bytes);\n"
                       "        purr_table_gather(t, ad->columns, loc.row, col, td->lanes, td->width, buf);\n"
-                      "        memcpy(buf + offset, value, size);\n"
-                      "        if (f->kind == 1u) purr_embed_said_bool(buf + offset);\n"
-                      "        else if (f->kind == 2u) { int32_t ch; memcpy(&ch, buf + offset, sizeof ch); purr_embed_said_char(&ch); memcpy(buf + offset, &ch, sizeof ch); }\n"
+                      "        memcpy(buf + f->at, value, size);\n"
+                      "        if (f->kind == 1u) purr_embed_said_bool(buf + f->at);\n"
+                      "        else if (f->kind == 2u) { int32_t ch; memcpy(&ch, buf + f->at, sizeof ch); purr_embed_said_char(&ch); memcpy(buf + f->at, &ch, sizeof ch); }\n"
                       "        purr_table_scatter(t, ad->columns, loc.row, col, td->lanes, td->width, buf);\n"
                       "        if (buf != stack_buf) free(buf);\n"
                       "    }\n"
