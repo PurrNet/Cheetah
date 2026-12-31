@@ -17,6 +17,8 @@ namespace Identities
         public int built;
         public int ticks;
         public int priced;                  // What the blueprint to build costs with its upgrades, as the match reads it
+        public RocketBlueprint rocket;      // The blueprint to build, where it is a rocket's
+        public int warhead;
         [Local] public TurretBlueprint hovered;
         [Local] public int hoveredCost;     // The hovered blueprint's cost, as the match's view of it reads it
 
@@ -25,6 +27,8 @@ namespace Identities
         {
             ticks += 1;
             priced = turretToBuild ? turretToBuild.Total : 0;
+            rocket = turretToBuild as RocketBlueprint;
+            warhead = turretToBuild is RocketBlueprint armed ? armed.warhead : 0;
             if (orders == 0 || !turretToBuild)
                 return;
             orders -= 1;

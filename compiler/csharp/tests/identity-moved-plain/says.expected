@@ -1,0 +1,5 @@
+# What a move or a spawn of a simulated object in plain C# is told: what it does, and where to write it.
+PCS0948 `transform.position = start` moves a simulated object on this machine only: the match never sees it. Put it in a [Simulate], [On<T>] or [Command] method, or move a child that only shows (`public Transform model;`).
+PCS0948 `crate?.transform.Translate(0, 1, 0)` moves a simulated object on this machine only
+PCS0948 `Instantiate(cratePrefab)` spawns a simulated prefab (`Crate` is a simulated class) on this machine only: the match never sees it. Put it in a [Simulate], [On<T>] or [Command] method. For a copy that only shows, keep it in a field.
+PCS0948 `Instantiate(boxPrefab, Vector3.up, Quaternion.identity)` spawns a simulated prefab (simulated code spawns `boxPrefab`) on this machine only

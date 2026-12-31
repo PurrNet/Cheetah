@@ -29,6 +29,7 @@ typedef struct hosted_way {
     bool busy;            // Every player has another input every tick
     double frame;         // Seconds between the server's updates: 0 for four a tick
     bool deltas, bits, spends, sanitizes, predicts;
+    bool unread;          // The last byte is another every tick, and no tick reads it
     bool plays;           // The server's machine has a player of its own
     bool alters;          // The server's ticks have another input than some a player sent (a view time it can't take)
     bool leaves;          // The last player goes and comes back
@@ -144,7 +145,7 @@ static void hosted_sample(void *user, uint32_t tick, void *input)
     hosted_machine *m = user;
     if (!hosted_throw(&m->dice, 9)) m->now[hosted_throw(&m->dice, 2)] = (uint8_t)hosted_throw(&m->dice, 3);
     if (hosted.way.busy) m->now[1] = (uint8_t)(m->now[1] + 1u + hosted_throw(&m->dice, 200));
-    m->now[2] = hosted.way.spends ? (uint8_t)(tick / 16u % 2u * hosted_throw(&m->dice, 3)) : 0;
+    m->now[2] = hosted.way.spends ? (uint8_t)(tick / 16u % 2u * hosted_throw(&m->dice, 3)) : hosted.way.unread ? (uint8_t)tick : 0;
     memcpy(input, m->now, HEARD_INPUT);
     const purr_player_id me = purr_session_status_of(m->s).client.player;
     const int32_t p = purr_player_index(me);
@@ -204,6 +205,7 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
     if (way.predicts) g->predict_inputs = heard_predict;
     if (way.spends) g->spend_input = heard_spend, g->owe_input = heard_owe, g->tick = heard_tick_moving;
     if (way.sanitizes) g->set_input = heard_set_moving, g->sanitize_input = heard_sanitize_moving;
+    if (way.unread) g->tick = heard_tick_unread, g->hash_world = heard_hash_unread, g->give_unread = heard_give_unread;
     hosted.server = hosted.game;
     if (way.alters) hosted.server.view_time = hosted_viewed, hosted.server.set_view_time = hosted_view;
     for (uint32_t k = 0; k < HOSTED_BUILDS; k++) {
@@ -245,7 +247,7 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
             purr_session_update(hosted.machines[0].s, hosted.now);
             server = purr_session_world(hosted.machines[0].s);
             // (An update can run more than one: the client's own check has the ones between)
-            if (server && server->tick != before && server->tick < HOSTED_MOST) hosted.hashes[server->tick] = server->mix;
+            if (server && server->tick != before && server->tick < HOSTED_MOST) hosted.hashes[server->tick] = g->hash_world(server);
         }
         for (uint32_t i = 1; i <= clients; i++) {
             hosted_machine *m = &hosted.machines[i];
@@ -263,7 +265,7 @@ static hosted_played hosted_match(const uint32_t dice, const hosted_way way)
             const heard_world *verified = view.verified, *shown = purr_session_world(m->s);
             if (verified && verified->tick < HOSTED_MOST && hosted.hashes[verified->tick]) {
                 confirmed++;
-                played.wrong += hosted.hashes[verified->tick] != verified->mix;
+                played.wrong += hosted.hashes[verified->tick] != g->hash_world(verified);
                 played.behind += (double)server->tick - verified->tick;
             }
             if (!shown || shown->tick < 200 || shown->tick > HOSTED_TICKS || m->frames == HOSTED_SEEN) continue;
@@ -309,7 +311,7 @@ PURR_TEST(early_host_never_changes_a_confirmed_tick)
             .early = i % 8 != 7, .trip = 0.005 + i % 5 * 0.012, .uneven = i % 3 * 0.012, .lost = i % 4 * 3, .twice = i % 6,
             .frame = i % 3 == 2 ? 1.0 / 60.0 : 0.0, .deltas = i % 2, .bits = i % 5 < 3, .spends = i / 4 % 2,
             .sanitizes = i / 4 % 2 && i / 8 % 2, .predicts = i / 16 % 2, .plays = i / 2 % 2, .leaves = i / 32 % 2,
-            .alters = i % 7 < 3, .busy = i % 3 == 1,
+            .alters = i % 7 < 3, .busy = i % 3 == 1, .unread = i / 4 % 2 == 0 && i % 2,
         };
         const hosted_played played = hosted_match(i * 7919u + 1u, way);
         PURR_CHECK(played.wrong == 0);
@@ -337,6 +339,20 @@ PURR_TEST(early_host_goes_on_as_the_code_changes)
     const hosted_played never = hosted_match(5, way);
     way.reloads = HOSTED_TURNS;
     PURR_CHECK(hosted_match(5, way).known > never.known);
+}
+
+// What no tick reads is another in every input, and costs no tick run again: a match of it runs as few as one that says none
+PURR_TEST(early_host_runs_nothing_again_for_what_nobody_reads)
+{
+    for (uint32_t i = 0; i < 8; i++) {
+        hosted_way way = {.trip = 0.020, .uneven = 0.004, .early = i % 2, .deltas = i / 2 % 2, .bits = i / 4, .plays = i / 2 % 2};
+        const hosted_played none = hosted_match(17u + i, way);
+        way.unread = true;
+        const hosted_played with = hosted_match(17u + i, way);
+        PURR_CHECK(!none.wrong && !with.wrong);
+        PURR_CHECK(with.again < none.again * 1.1 + 0.05);
+        printf("    again %.2f -> %.2f, known %.3f -> %.3f\n", none.again, with.again, none.known, with.known);
+    }
 }
 
 PURR_TEST(early_host_shows_what_others_do_sooner)

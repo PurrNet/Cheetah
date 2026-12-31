@@ -23,7 +23,7 @@ a folder with the scripts and an `.asmdef`.
 ```json
 {
   "name": "Game",
-  "references": ["PurrNet.Runtime", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "UnityEngine.UI"]
+  "references": ["PurrNet.Runtime", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "Unity.Mathematics", "UnityEngine.UI"]
 }
 ```
 
@@ -32,7 +32,7 @@ a folder with the scripts and an `.asmdef`.
 ```json
 {
   "name": "Tests",
-  "references": ["Game", "PurrNet.Runtime", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "UnityEngine.UI"],
+  "references": ["Game", "PurrNet.Runtime", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "Unity.Mathematics", "UnityEngine.UI"],
   "optionalUnityReferences": ["TestAssemblies"]
 }
 ```
@@ -43,14 +43,14 @@ For standalone UDP without Unity UI, the same two files can be smaller. Save the
 ```json
 {
   "name": "Game",
-  "references": ["PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime"]
+  "references": ["PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "Unity.Mathematics"]
 }
 ```
 
 ```json
 {
   "name": "Tests",
-  "references": ["Game", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime"],
+  "references": ["Game", "PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "Unity.Mathematics"],
   "optionalUnityReferences": ["TestAssemblies"]
 }
 ```
@@ -70,8 +70,8 @@ Unity 2022.3 doesn't recompile in a project's first run: write the files first, 
 test starts the match with, and which a plain script of the game reads too (`PurrRunner.current.room`, a menu's room
 code). Standalone projects get `PlayerID` from `PurrNet.Cheetah.Runtime`. You can omit `PurrNet.Runtime` from
 both lists, but scripts that name `PlayerID` still need `using PurrNet;`. Include `PurrNet.Runtime` when
-PurrNet Lion supplies `PlayerID`. Omit `UnityEngine.UI` if neither
-assembly uses it. The scenes a test loads are in the
+PurrNet Lion supplies `PlayerID`. `Unity.Mathematics` has `float2` and `float3`, which `devices.mouse.position` and
+others are; it is installed with Cheetah. Omit `UnityEngine.UI` if neither assembly uses it. The scenes a test loads are in the
 build's scene list (File > Build Profiles).
 
 ## The tests

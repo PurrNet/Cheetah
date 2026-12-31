@@ -26,18 +26,18 @@ system Board_OnTick(mut Board board, mut World world)
     board.ticks++;
     if (board.ticks == 2) Board_Fill();
     board.total = 0;
-    for (int orderAt = 0; orderAt < board.orders.count; orderAt++)
+    foreach (var order in board.orders)
     {
         world.Edit<Worker>(board.first, first)
         {
             world.Edit<Worker>(board.second, second)
             {
-                board.orders[orderAt].Carry(first, second);
+                order.Carry(first, second);
             }
         }
-        board.total += board.orders[orderAt].Cost();
-        if ((board.orders[orderAt].kind == 1 || board.orders[orderAt].kind == 2)) board.hauls++;
-        if ((board.orders[orderAt].kind == 4)) board.waits++;
+        board.total += order.Cost();
+        if ((order.kind == 1 || order.kind == 2)) board.hauls++;
+        if ((order.kind == 4)) board.waits++;
     }
     for (int orderAt = 0; orderAt < board.orders.count; orderAt++)
     {
