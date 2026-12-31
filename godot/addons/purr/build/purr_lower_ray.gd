@@ -216,10 +216,12 @@ static func asked_in(text: String) -> bool:
 
 ## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
 ## obstacles that are in nobody's way in this match and the links that nobody goes over (PurrBuildNavigation.takes) either: what was
-## under one is under what that was. One with a script or a component of its own stays, as a node like any other. `say`: takes each
-## thing the build has to say of one, of those that stay or have something under them that does. `path`: the scene's file. `fixed`:
-## the static bodies that a C# game's build keeps apart from `nodes`
+## under one is under what that was. A region under a node that code may free stays, as its ground goes with that (`loses`), and
+## one with a script or a component of its own does, as a node like any other. `say`: takes each thing the build has to say of one,
+## of those that stay or have something under them that does. `path`: the scene's file. `fixed`: the static bodies that a C# game's
+## build keeps apart from `nodes`
 static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String, fixed := []) -> void:
+	var freed: Dictionary = PurrLowerCarried.freed(nodes, navigation.moves, navigation.classes_on, navigation.links_on) if navigation.asked and not navigation.moves.is_empty() else {}
 	var all := nodes.duplicate()
 	all.reverse()   # (what's under one before that one)
 	for n: Dictionary in all:
@@ -232,10 +234,12 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 			continue
 		if named.has(n.path) and n[kind].has("moved"):
 			say.call(n[kind].moved)
+		if kind == "region" and not named.has(n.path) and freed.has(n.path):
+			n.region["loses"] = true
 		var used: bool = named.has(n.path) or navigation.takes(n)
 		var stays: bool = used or not n.get("pointed", false)
 		if stays or (nodes + fixed).any(func(other: Dictionary) -> bool: return PurrLowerCarried.up(other) == n.path):
-			for one: Dictionary in n[kind].get("said", []):
+			for one: Dictionary in n[kind].get("said", []) if not n[kind].has("loses") else []:   # (it's said of how one moves)
 				say.call(one)
 		if stays:
 			if not used and kind in ["obstacle", "region", "link"] and not KINDS[kind].any(func(type: String) -> bool: return navigation.named.has(type)):

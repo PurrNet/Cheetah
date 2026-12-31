@@ -1141,16 +1141,15 @@ static func _links_on(n: Dictionary) -> Dictionary:
 	var out := {}
 	for cc: Dictionary in _all_chain_comps(n):
 		for field: String in cc.links:
-			out["%s.%s" % [cc["class"], field]] = cc.links[field] if cc.links[field] is Array else [cc.links[field]]
+			out.get_or_add("%s.%s" % [cc["class"], field], []).append_array((cc.links[field] if cc.links[field] is Array else [cc.links[field]]).filter(func(p: String) -> bool: return p != ""))
 	return out
 
 
 # The paths of the nodes in their fields
 static func _paths_held(n: Dictionary) -> Array:
 	var held := []
-	for cc in _all_chain_comps(n):
-		for paths in cc.links.values():
-			held.append_array((paths if paths is Array else [paths]).filter(func(p: String) -> bool: return p != ""))
+	for paths: Array in _links_on(n).values():
+		held.append_array(paths)
 	return held
 
 
@@ -1323,7 +1322,7 @@ static func _walker(by_path: Dictionary, by_name: Dictionary) -> RefCounted:
 # What goes with what in a scene (PurrLowerCarried.settle), and then the static bodies code moves that a node is under,
 # which the runner shows as that node's place is from theirs: among the others, each after what it's under
 func _settle(nodes: Array, fixed: Array, root: Dictionary, moves: Dictionary, file: String) -> void:
-	for message in PurrLowerCarried.settle(nodes + fixed, root, moves, _classes_on, _paths_held):
+	for message in PurrLowerCarried.settle(nodes + fixed, root, moves, _classes_on, _links_on):
 		var one := {"file": file, "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": message, "notes": []}
 		if not diagnostics.has(one):
 			diagnostics.append(one)

@@ -206,7 +206,8 @@ var _autoloads := {}     # an events autoload's name: true
 var _carries := false    # a body has a simulated node nested under it
 var carried := false     # a body goes with the node it's under (PurrLowerCarried)
 var parts_hold := false  # a node under a made root has others go with it (Godot.SceneHolds)
-var moves := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false}   # what the game's own code moves (PurrLowerCarried.moves)
+var moves := PurrLowerCarried.moves("")   # what the game's own code moves (PurrLowerCarried.moves)
+var typed := {}   # the types of the nodes it moves or frees, by the words the Purr names each by (PurrLowerWho)
 var _placing := ""       # the scene code instantiates whose nodes are being placed, "" for the match's own scenes
 var _parted := false     # a spawned scene creates a Godot.ScenePart, including bodies and joints the runner doesn't show
 var _ids := {}           # the main scene's nodes' numbers (_node_id) given so far
@@ -698,7 +699,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit_behavior_trees()
 	_settle_sides()
 	_emit_by_class()
-	moves = PurrLowerCarried.moves("\n".join(_out))
+	moves = PurrLowerCarried.moves("\n".join(_out), typed)
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
 	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
 	navigation.asked = not navigation_asks.is_empty() or navigation.walks
@@ -4734,7 +4735,7 @@ func _scene(scene: Array, level := 0) -> void:
 	PurrLowerShape.link(self, scene, scene_file, true)
 	PurrLowerRay.link(self, scene, scene_file)
 	tiles.settle(scene, scene_file)
-	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _linked), scene_file)
+	_unlike_godot(PurrLowerCarried.settle(scene, {}, moves, _classes_on, _links_on), scene_file)
 	navigation.settle(scene_file, scene)
 	for n in scene:
 		_keeps_nested(n, scene_file)
@@ -4824,14 +4825,15 @@ func _classes_on(n: Dictionary) -> Array:
 	return out
 
 
-# What the fields of a node's classes are set to: {"<Class>.<field>": the paths of the nodes}
+# What the fields of a node's classes are set to: {"<Class>.<field>": the paths of the nodes}. Those the match has, as a `_`
+# field's is this machine's
 func _links_on(n: Dictionary) -> Dictionary:
 	var out := {}
 	for holder: Dictionary in [n] + n.get("components", []):
-		for name: String in holder.get("links", {}):
-			for c: String in _classes.get(holder.get("class", ""), {}).get("chain", []):
-				if _classes[c].fields.has(name):
-					out["%s.%s" % [c, name]] = holder.links[name] if holder.links[name] is Array else [holder.links[name]]
+		var links: Dictionary = holder.get("links", {})
+		for name: String in links:
+			for c: String in _classes.get(holder.get("class", ""), {}).get("chain", []).filter(func(c: String) -> bool: return _links_in(c, name)):
+				out.get_or_add("%s.%s" % [c, name], []).append_array((links[name] if links[name] is Array else [links[name]]).filter(func(p: String) -> bool: return p != ""))
 	return out
 
 
@@ -4872,15 +4874,11 @@ func _check_unresolved_links(n: Dictionary, scene_file: String) -> void:
 			_file = was
 
 
-# The paths of the nodes in a node's slots, and in its components': those of its fields the match has, as a `_` field's is
-# this machine's
+# The paths of them all
 func _linked(n: Dictionary) -> Array:
 	var out := []
-	for holder in [n] + n.get("components", []):
-		var links: Dictionary = holder.get("links", {})
-		for name in links:
-			if _classes.get(holder.get("class", ""), {}).get("chain", []).any(func(c: String) -> bool: return _links_in(c, name)):
-				out.append_array((links[name] if links[name] is Array else [links[name]]).filter(func(p): return p != ""))
+	for paths: Array in _links_on(n).values():
+		out.append_array(paths)
 	return out
 
 
@@ -6091,7 +6089,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 	PurrLowerShape.link(self, [info] + nested, path)
 	PurrLowerRay.link(self, nested, path, info)
 	tiles.settle(nested, path, info)
-	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _linked), path)
+	_unlike_godot(PurrLowerCarried.settle(nested, info.merged({"path": "."}, true), moves, _classes_on, _links_on), path)
 	navigation.settle(path, nested, info)
 	_on_a_body(info, path)
 	_check_unresolved_links(info, path)
