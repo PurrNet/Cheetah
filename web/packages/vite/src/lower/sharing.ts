@@ -151,7 +151,9 @@ export class Sharing {
         }
         if (ts.isSpreadElement(e)) return this.kept(e.expression, bare(e.expression));
         if (ts.isObjectLiteralExpression(e)) {
-            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e)
+            // (`{ ...this.cfg, gaps: [1] }`: what's written after a spread is there in place of the spread's)
+            const after = (p: ts.ObjectLiteralElementLike) => e.properties.filter(o => o.pos > p.pos).flatMap(o => o.name && !ts.isComputedPropertyName(o.name) ? [o.name.text] : []);
+            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e).filter(s => !after(p).includes(s.path[0]!))
                 : ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) ? under(p.name.text, this.shared(p.initializer))
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
