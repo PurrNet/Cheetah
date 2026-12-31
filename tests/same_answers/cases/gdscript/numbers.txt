@@ -235,3 +235,28 @@ func go() -> void:
 	print("n_nearest_from_inf %d %d %.2f %.2f" % [near(at, 2.0), near(none, 2.0), low, high])
 	var limit := INF if at.size() > 9 else 3.0
 	print("n_nearest_from_inf %s %s %.1f" % [str(limit == INF), str(-INF < low), minf(INF, 5.0)])
+
+### inf_given
+const FAR := INF
+const RANGE := {"sword": 1.5, "bow": INF}
+@export var reach: float = INF
+func pick(of: Array[Vector2], limit := INF) -> int:
+	var best := -1
+	var d := limit
+	for i in of.size():
+		if of[i].length() < d:
+			d = of[i].length()
+			best = i
+	return best
+func go() -> void:
+	var of: Array[Vector2] = [Vector2(5, 0), Vector2(2, 0)]
+	print("inf_given ", pick(of), " ", pick(of, 1.0), " ", FAR == reach, " ", RANGE["bow"] > 100.0, " ", RANGE["sword"])
+
+### inf_vector
+var target := Vector2.INF
+func seek(at: Vector3 = Vector3.INF, limit := INF, turn := TAU) -> bool:
+	return at != Vector3.INF and limit > 3.0 and turn > 6.0
+func go() -> void:
+	print("inf_vector ", target == Vector2.INF, seek(), seek(Vector3.ONE), seek(Vector3.ONE, 2.0))
+	target = Vector2(1.5, 2.5)
+	print("inf_vector ", target == Vector2.INF, target != Vector2.INF, -Vector2.INF == Vector2(-INF, -INF))

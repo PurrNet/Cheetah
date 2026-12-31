@@ -5631,6 +5631,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var axis := ["AXIS_X", "AXIS_Y", "AXIS_Z"].find(name)   # What `max_axis_index()` gives
 		if axis >= 0 and (three or axis < 2):
 			return [str(axis), "int"]
+		if name == "INF" and not is_int:   # Its parts are `INF`
+			var far := PurrLower._float(INF)
+			return ["float3(%s, %s, %s)" % [far, far, far] if three else "float2(%s, %s)" % [far, far], obj.id]
 	if obj.k == "name" and obj.id == "Color" and not locals.has("Color"):   # `Color.RED`: Godot's own number for it
 		var named := Color.from_string(name, Color(-1, -1, -1, -1))
 		if named.r >= 0.0 and name == name.to_upper():
