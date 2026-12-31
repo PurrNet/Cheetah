@@ -147,7 +147,7 @@ func _process(_delta: float) -> bool:
 			return _finish(["the client said nothing in %d ms (the host %s)" % [LIMIT_MS, "left" if left_match else "never left: the client never said it was playing"]])
 		return false
 	if not result.is_empty():
-		if (not left.is_empty() and told.size() > 2) or Time.get_ticks_msec() > left_by:
+		if (not left.is_empty() and told.size() > 2 and game.events.size() > 1) or Time.get_ticks_msec() > left_by:
 			return _check(runner, result)
 		return false
 	if FileAccess.file_exists(RESULT):
