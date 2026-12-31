@@ -3,11 +3,10 @@
 
 typedef struct mixing { int32_t friction, bounce; } mixing;
 _Static_assert(sizeof(mixing) == 8, "Mixing is laid out as box3d.purr has it");
-enum { MIX_WAYS = b3_mixTaken + 1 };
 
 static uint32_t mixing_of(const mixing m)
 {
-    return ((uint32_t)m.friction < MIX_WAYS ? (uint32_t)m.friction : 0u) | ((uint32_t)m.bounce < MIX_WAYS ? (uint32_t)m.bounce << 8 : 0u);
+    return ways_good((uint32_t)m.friction, (uint32_t)m.bounce);
 }
 
 // Whether the shape has it so already, or there's none to have it

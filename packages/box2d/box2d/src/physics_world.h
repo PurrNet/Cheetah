@@ -290,6 +290,9 @@ typedef struct b2World
 	// Purr: some sleeping sets are held (b2World_HoldBodies), until the world is restored. Neither this nor a
 	// set's held is in an image: an image holds nothing
 	bool holding;
+
+	// Purr: how shapes that don't say it themselves mix (b2World_SetMixing)
+	uint32_t mixing;
 } b2World;
 
 // Purr: a body, a shape or a contact may be another than the world's last image has it (b2SnapTrack). Said
@@ -397,18 +400,13 @@ void b2ValidateConnectivity( b2World* world );
 void b2ValidateSolverSets( b2World* world );
 void b2ValidateContacts( b2World* world );
 
-// Purr: two values that touch made one, by the later of the two shapes' ways (b2MixingWay). `usualWay` is which of them
-// the usual one counts as, and `usual` what it gives
-static inline float b2MixBy( uint32_t wayA, uint32_t wayB, float a, float b, uint32_t usualWay, float usual )
+// Purr: two values that touch made one, by the later of the two shapes' ways (b2MixingWay). `usual` is which of them the
+// usual one counts as
+static inline float b2MixBy( uint32_t wayA, uint32_t wayB, float a, float b, uint32_t usual )
 {
-	wayA = wayA == b2_mixUsual ? usualWay : wayA;
-	wayB = wayB == b2_mixUsual ? usualWay : wayB;
-	uint32_t way = wayA > wayB ? wayA : wayB;
-	if ( way == usualWay )
-	{
-		return usual;
-	}
-	switch ( way )
+	wayA = wayA == b2_mixUsual ? usual : wayA;
+	wayB = wayB == b2_mixUsual ? usual : wayB;
+	switch ( wayA > wayB ? wayA : wayB )
 	{
 		case b2_mixAverage:
 			return 0.5f * ( a + b );
@@ -418,32 +416,38 @@ static inline float b2MixBy( uint32_t wayA, uint32_t wayB, float a, float b, uin
 			return a * b;
 		case b2_mixMinimum:
 			return b2MinFloat( a, b );
-		case b2_mixMaximum:
-			return b2MaxFloat( a, b );
+		case b2_mixAdded:
+			return b2MinFloat( a + b, 1.0f );
 		case b2_mixOwn:
 			return wayA != b2_mixOwn ? b : wayB != b2_mixOwn ? a : b2MaxFloat( a, b );
 		case b2_mixTaken:
-			return wayA == wayB ? 0.0f : b2MaxFloat( 0.0f, wayA == b2_mixTaken ? b - a : a - b );
+			return wayA == wayB ? 0.0f : b2ClampFloat( wayA == b2_mixTaken ? b - a : a - b, 0.0f, 1.0f );
 		default:
-			return usual;
+			return b2MaxFloat( a, b );
 	}
 }
 
-// Purr: the friction and the restitution of two shapes that touch: the callbacks' or the usual ones, but where a shape says
-// how they mix
+// Purr: a shape's way in this byte of its mixing, or else the world's
+static inline uint32_t b2WayOf( uint32_t mixing, uint32_t worlds, int byte )
+{
+	uint32_t way = mixing >> byte & 0xFF;
+	return way != b2_mixUsual ? way : worlds >> byte & 0xFF;
+}
+
+// Purr: the friction and the restitution of two shapes that touch: the callbacks' or the usual ones, but where a shape or the
+// world says how they mix
 static inline void b2MixMaterials( const b2World* world, const b2SurfaceMaterial* a, const b2SurfaceMaterial* b, float* friction,
 								   float* restitution )
 {
-	*friction = world->frictionCallback == NULL
+	uint32_t wayA = b2WayOf( a->mixing, world->mixing, 0 ), wayB = b2WayOf( b->mixing, world->mixing, 0 );
+	*friction = ( wayA | wayB ) != 0 ? b2MixBy( wayA, wayB, a->friction, b->friction, b2_mixMean )
+				: world->frictionCallback == NULL
 					? b2MixFriction( a->friction, b->friction )
 					: world->frictionCallback( a->friction, a->userMaterialId, b->friction, b->userMaterialId );
-	*restitution = world->restitutionCallback == NULL
+	wayA = b2WayOf( a->mixing, world->mixing, 8 );
+	wayB = b2WayOf( b->mixing, world->mixing, 8 );
+	*restitution = ( wayA | wayB ) != 0 ? b2MixBy( wayA, wayB, a->restitution, b->restitution, b2_mixMaximum )
+				   : world->restitutionCallback == NULL
 					   ? b2MixRestitution( a->restitution, b->restitution )
 					   : world->restitutionCallback( a->restitution, a->userMaterialId, b->restitution, b->userMaterialId );
-	if ( ( a->mixing | b->mixing ) != 0 )
-	{
-		*friction = b2MixBy( a->mixing & 0xFF, b->mixing & 0xFF, a->friction, b->friction, b2_mixMean, *friction );
-		*restitution =
-			b2MixBy( a->mixing >> 8 & 0xFF, b->mixing >> 8 & 0xFF, a->restitution, b->restitution, b2_mixMaximum, *restitution );
-	}
 }

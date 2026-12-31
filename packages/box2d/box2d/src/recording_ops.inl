@@ -109,6 +109,8 @@ B2_REC_OP( 0x61, WorldRefilterCategories, RET_NONE, ARG( WORLDID, world ) ARG( U
 B2_REC_OP( 0x62, ShapeResetContacts, RET_NONE, ARG( SHAPEID, shape ) )
 // Purr: b2Shape_SetMixing
 B2_REC_OP( 0x63, ShapeSetMixing, RET_NONE, ARG( SHAPEID, shape ) ARG( U32, mixing ) )
+// Purr: b2World_SetMixing
+B2_REC_OP( 0x64, WorldSetMixing, RET_NONE, ARG( WORLDID, world ) ARG( U32, mixing ) )
 
 // Chain
 B2_REC_OP( 0x70, CreateChain, RET_CHAINID, ARG( BODYID, body ) ARG( CHAINDEF, def ) )

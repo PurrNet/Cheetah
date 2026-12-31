@@ -883,6 +883,14 @@ B2_API void b2Shape_SetMixing( b2ShapeId shapeId, uint32_t mixing );
 /// Purr: b2SurfaceMaterial::mixing
 B2_API uint32_t b2Shape_GetMixing( b2ShapeId shapeId );
 
+/// Purr: how the shapes that say nothing of it themselves mix (b2SurfaceMaterial::mixing), for a host whose engine mixes two
+/// materials otherwise than Box2D. A world is made with 0. Another one wakes every body, and has each contact mixed anew at
+/// the next step.
+B2_API void b2World_SetMixing( b2WorldId worldId, uint32_t mixing );
+
+/// Purr: what b2World_SetMixing was told last
+B2_API uint32_t b2World_GetMixing( b2WorldId worldId );
+
 /// Purr: each contact of this shape made again at the next step, its pre-solve callback asked again, and the bodies
 /// it touches woken: for a shape whose material changed what the callback answers (a one-way platform turned).
 B2_API void b2Shape_ResetContacts( b2ShapeId shapeId );

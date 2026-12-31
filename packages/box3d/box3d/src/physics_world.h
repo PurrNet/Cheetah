@@ -396,6 +396,9 @@ typedef struct b3World
 
 	// Purr: some sleeping sets are held (b3World_HoldBodies), until the world is restored
 	bool holding;
+
+	// Purr: how shapes that don't say it themselves mix (b3World_SetMixing)
+	uint32_t mixing;
 } b3World;
 
 // Purr: a body, a shape or a contact may be another than the world's last image has it (b3SnapTrack). Said
@@ -599,8 +602,8 @@ static inline void b3FreeManifolds( b3World* world, b3Manifold* manifolds, int c
 	b3UnlockMutex( world->manifoldAllocatorMutex );
 }
 
-// Purr: two values that touch made one, by the later of the two shapes' ways (b3MixingWay)
-static inline float b3MixBy( uint32_t wayA, uint32_t wayB, float a, float b, float usual )
+// Purr: two values that touch made one, by the later of the two shapes' ways (b3MixingWay). There is one, not the usual
+static inline float b3MixBy( uint32_t wayA, uint32_t wayB, float a, float b )
 {
 	switch ( wayA > wayB ? wayA : wayB )
 	{
@@ -610,26 +613,35 @@ static inline float b3MixBy( uint32_t wayA, uint32_t wayB, float a, float b, flo
 			return b3MinFloat( a, b );
 		case b3_mixMultiply:
 			return a * b;
-		case b3_mixMaximum:
-			return b3MaxFloat( a, b );
+		case b3_mixAdded:
+			return b3MinFloat( a + b, 1.0f );
 		case b3_mixOwn:
 			return wayA != b3_mixOwn ? b : wayB != b3_mixOwn ? a : b3MaxFloat( a, b );
 		case b3_mixTaken:
-			return wayA == wayB ? 0.0f : b3MaxFloat( 0.0f, wayA == b3_mixTaken ? b - a : a - b );
+			return wayA == wayB ? 0.0f : b3ClampFloat( wayA == b3_mixTaken ? b - a : a - b, 0.0f, 1.0f );
 		default:
-			return usual;
+			return b3MaxFloat( a, b );
 	}
 }
 
-// Purr: the friction and the restitution of two shapes that touch: the callbacks', but where a shape says how they mix
+// Purr: a shape's way in this byte of its mixing, or else the world's
+static inline uint32_t b3WayOf( uint32_t mixing, uint32_t worlds, int byte )
+{
+	uint32_t way = mixing >> byte & 0xFF;
+	return way != b3_mixUsual ? way : worlds >> byte & 0xFF;
+}
+
+// Purr: the friction and the restitution of two shapes that touch: the callbacks', but where a shape or the world says how
+// they mix
 static inline void b3MixMaterials( const b3World* world, const b3SurfaceMaterial* a, const b3SurfaceMaterial* b, float* friction,
 								   float* restitution )
 {
-	*friction = world->frictionCallback( a->friction, a->userMaterialId, b->friction, b->userMaterialId );
-	*restitution = world->restitutionCallback( a->restitution, a->userMaterialId, b->restitution, b->userMaterialId );
-	if ( ( a->mixing | b->mixing ) != 0 )
-	{
-		*friction = b3MixBy( a->mixing & 0xFF, b->mixing & 0xFF, a->friction, b->friction, *friction );
-		*restitution = b3MixBy( a->mixing >> 8 & 0xFF, b->mixing >> 8 & 0xFF, a->restitution, b->restitution, *restitution );
-	}
+	uint32_t wayA = b3WayOf( a->mixing, world->mixing, 0 ), wayB = b3WayOf( b->mixing, world->mixing, 0 );
+	*friction = ( wayA | wayB ) != 0 ? b3MixBy( wayA, wayB, a->friction, b->friction )
+									 : world->frictionCallback( a->friction, a->userMaterialId, b->friction, b->userMaterialId );
+	wayA = b3WayOf( a->mixing, world->mixing, 8 );
+	wayB = b3WayOf( b->mixing, world->mixing, 8 );
+	*restitution = ( wayA | wayB ) != 0
+					   ? b3MixBy( wayA, wayB, a->restitution, b->restitution )
+					   : world->restitutionCallback( a->restitution, a->userMaterialId, b->restitution, b->userMaterialId );
 }

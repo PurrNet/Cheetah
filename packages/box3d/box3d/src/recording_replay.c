@@ -1131,6 +1131,12 @@ static void b3RecDispatch_ShapeSetMixing( const b3RecArgs_ShapeSetMixing* a, b3R
 	b3Shape_SetMixing( b3RecMakeShapeId( rdr, a->shape ), a->mixing );
 }
 
+// Purr: b3World_SetMixing
+static void b3RecDispatch_WorldSetMixing( const b3RecArgs_WorldSetMixing* a, b3RecReader* rdr )
+{
+	b3World_SetMixing( rdr->replayWorldId, a->mixing );
+}
+
 static void b3RecDispatch_ShapeSetSurfaceMaterial( const b3RecArgs_ShapeSetSurfaceMaterial* a, b3RecReader* rdr )
 {
 	b3Shape_SetSurfaceMaterial( b3RecMakeShapeId( rdr, a->shape ), a->material );

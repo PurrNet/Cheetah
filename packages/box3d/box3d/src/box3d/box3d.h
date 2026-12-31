@@ -1097,6 +1097,14 @@ B3_API void b3Shape_SetMixing( b3ShapeId shapeId, uint32_t mixing );
 /// Purr: b3SurfaceMaterial::mixing
 B3_API uint32_t b3Shape_GetMixing( b3ShapeId shapeId );
 
+/// Purr: how the shapes that say nothing of it themselves mix (b3SurfaceMaterial::mixing), for a host whose engine mixes two
+/// materials otherwise than Box3D. A world is made with 0. Another one wakes every body, and has each contact mixed anew at
+/// the next step.
+B3_API void b3World_SetMixing( b3WorldId worldId, uint32_t mixing );
+
+/// Purr: what b3World_SetMixing was told last
+B3_API uint32_t b3World_GetMixing( b3WorldId worldId );
+
 /// Get the base shape surface material.
 B3_API b3SurfaceMaterial b3Shape_GetSurfaceMaterial( b3ShapeId shapeId );
 

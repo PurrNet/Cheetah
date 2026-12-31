@@ -406,16 +406,17 @@ typedef struct b2SurfaceMaterial
 	uint32_t customColor;
 
 	/// Purr: how its friction (the low byte) and its restitution (the byte above) become one with another shape's
-	/// (b2MixingWay, b2Shape_SetMixing). Zero otherwise. It is where the struct had padding.
+	/// (b2MixingWay, b2Shape_SetMixing). Zero otherwise, for the world's (b2World_SetMixing). It is where the struct had padding.
 	uint32_t mixing;
 } b2SurfaceMaterial;
 
 /// Purr: how the friction or the restitution of two shapes that touch becomes one. Where the two ask for different ways,
-/// the later one here counts, as in Unity: the usual one counts as Mean for friction and as Maximum for restitution.
+/// the later one here counts, as in Unity: where the world has no way either, the usual one counts as Mean for friction and as
+/// Maximum for restitution.
 /// @ingroup shape
 typedef enum b2MixingWay
 {
-	/// What the world mixes by: the mean of two frictions, the larger restitution
+	/// The world's way (b2World_SetMixing), and where that is none, the mean of two frictions and the larger restitution
 	b2_mixUsual,
 	/// Half of the two together
 	b2_mixAverage,
@@ -427,9 +428,11 @@ typedef enum b2MixingWay
 	b2_mixMinimum,
 	/// The larger
 	b2_mixMaximum,
+	/// The two together, 1 at most (Godot's bounce)
+	b2_mixAdded,
 	/// This shape's own, whatever the other's is: the larger where both ask for it (Godot's rough)
 	b2_mixOwn,
-	/// This shape's taken from the other's, and none where both ask for it (Godot's absorbent)
+	/// This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's absorbent)
 	b2_mixTaken
 } b2MixingWay;
 

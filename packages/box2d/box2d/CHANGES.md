@@ -14,7 +14,7 @@ them with no include path, which a game's C has none of.
 ### How two materials make one friction and one bounce (2026-12-31)
 
 Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
-say how, and go by the one of the two whose way ranks higher.
+say how, go by the one of the two whose way ranks higher, and mix those that say nothing in a way of their own.
 
 - **`b2SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b2MixingWay`: the low byte for the friction, the byte above it
   for the bounce. It takes what was padding, so no struct is larger.
@@ -23,8 +23,12 @@ say how, and go by the one of the two whose way ranks higher.
 - **`b2Shape_SetMixing`** and `b2Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
   again at the next step.
 
-What it must keep: a pair whose shapes both have 0 goes the way it did, so a world that says none has the same bits.
-`purr_box2d_mixing` holds every two ways to what a sliding and a falling body need, across images and changes as a match runs.
+- **`b2World_SetMixing`** says it for every shape whose own is 0, and `b2World_GetMixing` what it was told. Another way wakes every
+  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+
+What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
+same bits, and its images the same bytes. `purr_box2d_mixing` holds every two ways, in a world of each, to what a sliding and a
+falling body need, across images and changes as a match runs.
 
 ### How fast a body may spin (2026-12-31)
 

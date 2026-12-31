@@ -22,6 +22,10 @@
 #if PACKAGE_NAMED_Mixing
 #define MIXES
 #endif
+// ...and how the others do (Physics.frictionMix, bounceMix), only in one that says so, as most engines' bakes do
+#if PACKAGE_NAMED_frictionMix || PACKAGE_NAMED_bounceMix
+#define WORLD_MIXES
+#endif
 
 namespace Box3D;
 
@@ -212,13 +216,16 @@ component CollisionFilter
 // here counts, as in Unity and Unreal.
 enum Mix
 {
-    Usual, // The square root of the one friction times the other, and the larger bounce
+    // As the world has it (Physics.frictionMix, bounceMix), and where that is Usual too, the square root of the one friction
+    // times the other, and the larger bounce
+    Usual,
     Average,
     Minimum,
     Multiply,
     Maximum,
+    Added, // The two together, 1 at most (Godot's bounce)
     Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
-    Taken // This shape's taken from the other's, and none where both ask for it (Godot's Absorbent)
+    Taken // This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's Absorbent)
 }
 
 // How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.
@@ -474,6 +481,12 @@ singleton Physics
     [Native] Map<Entity, Copy> copies;
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
+#if WORLD_MIXES
+    // How two shapes that say nothing of it themselves (Mixing) mix, for a host whose engine mixes otherwise than Box3D. A
+    // change wakes every body
+    Mix frictionMix;
+    Mix bounceMix;
+#endif
 #if WORLD_SPINS
     // The fastest a dynamic body with no limit of its own spins as a step starts, in radians a second, and none where negative. What
     // it touches and is joined to can spin it faster until the next step. A body turns by an eighth of a turn a step at most, or by
@@ -1174,7 +1187,7 @@ extern float LengthUnits();
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst, float spinLimit);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst, float spinLimit, Mix frictionMix, Mix bounceMix);
 
 
 [NativeName("b3t_touches")]
@@ -1696,6 +1709,16 @@ float StepSpinLimit(Physics physics)
 #endif
 }
 
+// How the friction, or the bounce, of shapes that don't say it mixes in the step
+Mix StepMix(Physics physics, bool bounce)
+{
+#if WORLD_MIXES
+    return bounce ? physics.bounceMix : physics.frictionMix;
+#else
+    return Mix.Usual;
+#endif
+}
+
 #if OWN_SPINS
 // ...and the ones that have their own, for the step
 [Stage(PhysicsStages.Step, 19)]
@@ -1709,7 +1732,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
-                           physics.dampFirst, StepSpinLimit(physics));
+                           physics.dampFirst, StepSpinLimit(physics), StepMix(physics, false), StepMix(physics, true));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;

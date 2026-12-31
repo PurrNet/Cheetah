@@ -1738,9 +1738,15 @@ float b2t_length_units_now(void)
     return b2GetLengthUnitsPerMeter();
 }
 
+// How shapes mix, as Box2D takes it (b2MixingWay): a way there isn't is as usual
+static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
+{
+    return (friction <= b2_mixTaken ? friction : 0u) | (bounce <= b2_mixTaken ? bounce << 8 : 0u);
+}
+
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first,
-                 const float spin_limit)
+                 const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
 {
     world *w = active;
     lost_count = 0;
@@ -1752,6 +1758,9 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const purr_float2 gravity = gravity_good(asked_gravity, pulled);
     const int32_t substeps = substeps_good(asked_substeps);
     const bool turned = pulled.x != gravity.x || pulled.y != gravity.y;
+    // ...and another way for shapes that don't say how they mix (mixing.inc), which wakes them too
+    const uint32_t mixing = ways_good((uint32_t)friction_mix, (uint32_t)bounce_mix);
+    const bool remixed = b2World_GetMixing(w->id) != mixing;
     // Nothing awake, nothing done to the world since its last step, and what pulls on it as it was: a
     // step would leave it as it is. The stamp stays, which says so.
     const int32_t far = far_count;
@@ -1763,12 +1772,13 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         return held_step(w, dt);
     }
     let_through_together();
-    if (!turned && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b2World_GetAwakeBodyCount(w->id) == 0) return w->stamp;
+    if (!turned && !remixed && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b2World_GetAwakeBodyCount(w->id) == 0) return w->stamp;
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
     if (damp_first) note('D', &damp_first, sizeof damp_first);
     if (spin_limit >= 0) note('l', &spin_limit, sizeof spin_limit);
+    if (remixed) note('m', &mixing, sizeof mixing);
     push_old(w, damp_first ? dt : 0);
     push_new(w, damp_first ? dt : 0);
     b2World_SetGravity(w->id, (b2Vec2){gravity.x, gravity.y});
@@ -1781,6 +1791,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         b2World_EnableSleeping(w->id, !sleeping);
         b2World_EnableSleeping(w->id, sleeping);
     }
+    b2World_SetMixing(w->id, mixing);
     slept = put_to_sleep(w);
     send_targets(w, aimed, dt, substeps);
     // ...and what's far from this client's player is held where it is, in its predicted ticks: a world

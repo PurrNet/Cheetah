@@ -923,7 +923,13 @@ static void b3SerWorldConfig( b3RecBuffer* buf, const b3World* world )
 	flags |= world->enableContinuous ? 0x04u : 0u;
 	flags |= world->enableSpeculative ? 0x08u : 0u;
 	flags |= world->enableRestitutionPropagation ? 0x10u : 0u;
+	flags |= world->mixing != 0 ? 0x20u : 0u;
 	b3RecBufAppend( buf, &flags, 1 );
+	// Purr: how the world mixes is there only where it was told (b3World_SetMixing), so any other has the bytes it had
+	if ( world->mixing != 0 )
+	{
+		b3SnapW_Bytes( buf, &world->mixing, sizeof( uint32_t ) );
+	}
 }
 
 static void b3DesWorldConfig( b3SnapReader* r, b3World* world )
@@ -951,6 +957,11 @@ static void b3DesWorldConfig( b3SnapReader* r, b3World* world )
 	world->enableContinuous = ( flags & 0x04u ) != 0;
 	world->enableSpeculative = ( flags & 0x08u ) != 0;
 	world->enableRestitutionPropagation = ( flags & 0x10u ) != 0;
+	world->mixing = 0;
+	if ( ( flags & 0x20u ) != 0 )
+	{
+		b3SnapR_Bytes( r, &world->mixing, sizeof( uint32_t ) );
+	}
 }
 
 // Purr: the geometry a world's images name (see ../CHANGES.md). An image says which hull, mesh or height field a

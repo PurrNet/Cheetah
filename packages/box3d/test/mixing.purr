@@ -3,11 +3,21 @@ using Box3D;
 // How the friction and the bounce of two shapes become one, as their Mixing says (mixing_test.c)
 scene Main { }
 
-const int WAYS = 7; // Mix's
+const int WAYS = 8; // Mix's
 const float FLOOR = 0.9;
 const float SLID = 0.3;
 const float HARD = 0.8;
 const float SOFT = 0.3;
+
+// How the world mixes those that say nothing of it (Physics.frictionMix, bounceMix), which the test says
+singleton Told { int way; }
+
+[Before(PhysicsStages.Step)]
+system Tell(Told told, mut Physics physics)
+{
+    physics.frictionMix = Mix(told.way);
+    physics.bounceMix = Mix(told.way);
+}
 
 // A slab sent along a floor of its own, which mixes by `floor` and it by `own`
 component Slab

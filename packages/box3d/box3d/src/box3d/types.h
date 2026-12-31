@@ -455,7 +455,7 @@ typedef struct b3SurfaceMaterial
 	uint32_t customColor;
 
 	/// Purr: how its friction (the low byte) and its restitution (the byte above) become one with another shape's
-	/// (b3MixingWay, b3Shape_SetMixing). Must be zero otherwise, for the callbacks' own.
+	/// (b3MixingWay, b3Shape_SetMixing). Must be zero otherwise, for the world's (b3World_SetMixing).
 	uint32_t mixing;
 } b3SurfaceMaterial;
 
@@ -464,7 +464,7 @@ typedef struct b3SurfaceMaterial
 /// @ingroup shape
 typedef enum b3MixingWay
 {
-	/// What the world's callbacks say
+	/// The world's way (b3World_SetMixing), and where that is none, what its callbacks say
 	b3_mixUsual,
 	/// Half of the two together
 	b3_mixAverage,
@@ -474,9 +474,11 @@ typedef enum b3MixingWay
 	b3_mixMultiply,
 	/// The larger
 	b3_mixMaximum,
+	/// The two together, 1 at most (Godot's bounce)
+	b3_mixAdded,
 	/// This shape's own, whatever the other's is: the larger where both ask for it (Godot's rough)
 	b3_mixOwn,
-	/// This shape's taken from the other's, and none where both ask for it (Godot's absorbent)
+	/// This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's absorbent)
 	b3_mixTaken
 } b3MixingWay;
 

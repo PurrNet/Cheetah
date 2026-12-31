@@ -17,6 +17,10 @@
 #if PACKAGE_NAMED_Mixing
 #define MIXES
 #endif
+// ...and how the others do (Physics.frictionMix, bounceMix), only in one that says so, as most engines' bakes do
+#if PACKAGE_NAMED_frictionMix || PACKAGE_NAMED_bounceMix
+#define WORLD_MIXES
+#endif
 
 namespace Box2D;
 
@@ -361,6 +365,12 @@ singleton Physics
 #if PACKAGE_NAMED_engineTurnLimit // Only in a game that has one, which only an engine's bake writes
     // Unity's Max Rotation Speed: how far a body turns in a step at most, in degrees, where maxSpin is negative
     float engineTurnLimit = -1; // The package's own
+#endif
+#if WORLD_MIXES
+    // How two shapes that say nothing of it themselves (Mixing) mix, for a host whose engine mixes otherwise than Box2D. A
+    // change wakes every body
+    Mix frictionMix;
+    Mix bounceMix;
 #endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
@@ -1549,7 +1559,7 @@ extern float LengthUnits();
 
 [NativeName("b2t_step")]
 extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiffness, float contactDamping, float contactSpeed, float bounceSpeed,
-                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit);
+                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit, Mix frictionMix, Mix bounceMix);
 
 [NativeName("b2t_image")]
 extern int WriteImage(out List<byte> image);
@@ -2470,6 +2480,16 @@ float SpinLimit(Physics physics, float dt)
     return -1;
 }
 
+// How the friction, or the bounce, of shapes that don't say it mixes in the step
+Mix StepMix(Physics physics, bool bounce)
+{
+#if WORLD_MIXES
+    return bounce ? physics.bounceMix : physics.frictionMix;
+#else
+    return Mix.Usual;
+#endif
+}
+
 // The step, and Box2D's state after it into the match. It isn't named Step,
 // so that a game's [Before(Step)] is an error and not a place in the middle of
 // these, after what code wrote has gone to Box2D: the stage is what to name.
@@ -2478,7 +2498,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
-                           SpinLimit(physics, time.dt));
+                           SpinLimit(physics, time.dt), StepMix(physics, false), StepMix(physics, true));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -3782,14 +3802,17 @@ component FiltersAsBody { }
 // here counts, as in Unity's 2D physics.
 enum Mix
 {
-    Usual, // Mean for friction, Maximum for bounce, and it ranks as they do
+    // As the world has it (Physics.frictionMix, bounceMix), and where that is Usual too, Mean for friction and Maximum for
+    // bounce, and it ranks as they do
+    Usual,
     Average,
     Mean, // The square root of the one times the other
     Multiply,
     Minimum,
     Maximum,
+    Added, // The two together, 1 at most (Godot's bounce)
     Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
-    Taken // This shape's taken from the other's, and none where both ask for it (Godot's Absorbent)
+    Taken // This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's Absorbent)
 }
 
 // How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.

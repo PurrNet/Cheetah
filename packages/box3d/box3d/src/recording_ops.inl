@@ -101,6 +101,8 @@ B3_REC_OP( 0x5E, ShapeSetHull, RET_NONE, ARG( SHAPEID, shape ) ARG( GEOMID, geom
 B3_REC_OP( 0x5F, ShapeSetMesh, RET_NONE, ARG( SHAPEID, shape ) ARG( GEOMID, geometryId ) ARG( VEC3, scale ) )
 // Purr: b3Shape_SetMixing
 B3_REC_OP( 0x60, ShapeSetMixing, RET_NONE, ARG( SHAPEID, shape ) ARG( U32, mixing ) )
+// Purr: b3World_SetMixing
+B3_REC_OP( 0x61, WorldSetMixing, RET_NONE, ARG( WORLDID, world ) ARG( U32, mixing ) )
 
 // Joint create and destroy
 B3_REC_OP( 0x90, CreateParallelJoint, RET_JOINTID, ARG( WORLDID, world ) ARG( PARALLELJOINTDEF, def ) )

@@ -1213,6 +1213,12 @@ static void b2RecDispatch_ShapeSetMixing( const b2RecArgs_ShapeSetMixing* a, b2R
 	b2Shape_SetMixing( b2RecMakeShapeId( rdr, a->shape ), a->mixing );
 }
 
+// Purr: b2World_SetMixing
+static void b2RecDispatch_WorldSetMixing( const b2RecArgs_WorldSetMixing* a, b2RecReader* rdr )
+{
+	b2World_SetMixing( rdr->replayWorldId, a->mixing );
+}
+
 // Purr: b2Shape_ResetContacts
 static void b2RecDispatch_ShapeResetContacts( const b2RecArgs_ShapeResetContacts* a, b2RecReader* rdr )
 {

@@ -2244,6 +2244,37 @@ void b3World_EnableSleeping( b3WorldId worldId, bool flag )
 	}
 }
 
+// Purr: everything is woken, as a contact that rests keeps what it mixed (the recycling in b3CollideTask), and none is recycled
+void b3World_SetMixing( b3WorldId worldId, uint32_t mixing )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL || mixing == world->mixing )
+	{
+		return;
+	}
+
+	B3_REC( world, WorldSetMixing, worldId, mixing );
+	world->mixing = mixing;
+	for ( int i = b3_firstSleepingSet; i < world->solverSets.count; ++i )
+	{
+		if ( world->solverSets.data[i].bodySims.count > 0 )
+		{
+			b3WakeSolverSet( world, i );
+		}
+	}
+	for ( int i = 0; i < world->contacts.count; ++i )
+	{
+		// One that's free is made again before it's used
+		world->contacts.data[i].flags &= ~b3_relativeTransformValid;
+	}
+	b3SnapTouchAll( world );
+}
+
+uint32_t b3World_GetMixing( b3WorldId worldId )
+{
+	return b3GetWorldFromId( worldId )->mixing;
+}
+
 bool b3World_IsSleepingEnabled( b3WorldId worldId )
 {
 	b3World* world = b3GetWorldFromId( worldId );
