@@ -6167,6 +6167,9 @@ static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all)
 
 static void each_over(lowering *l, const stmt *s, value v, bool refers, bool apart);
 
+// Whether a loop can go through `v` by its place: a const T& of a list, which gives none to change, still names one to read
+static bool goes_by_place(const value v, const bool apart) { return v.place || (apart && (v.of || v.local || v.entity)); }
+
 static void each_there(lowering *l, const value v, const void *of)
 {
     const stmt *const s = of;
@@ -6176,7 +6179,7 @@ static void each_there(lowering *l, const value v, const void *of)
         return;
     }
     const bool apart = s->init->refers && told_apart(l, v, s->e, s, s->init->second.len ? s->init->second : s->init->name);
-    each_over(l, s, v, s->init->refers && (!s->init->constant || apart) && v.place, apart);
+    each_over(l, s, v, s->init->refers && (!s->init->constant || apart) && goes_by_place(v, apart), apart);
 }
 
 static void lower_each(lowering *l, const stmt *s)
@@ -6228,7 +6231,7 @@ static void lower_each(lowering *l, const stmt *s)
         put(l, s->at, "%s %s = %s;", type_name(l, v.type, e->at), all, v.s);
         v = (value){.s = (char *)all, .type = v.type, .simple = true};
     }
-    const bool refers = l->captures && v.place; // Its items are the list's own, which a write changes there
+    const bool refers = l->captures && goes_by_place(v, apart); // Its items are the list's own, which a write changes there
     l->captures = kept;
     each_over(l, s, v, refers, apart);
 }
