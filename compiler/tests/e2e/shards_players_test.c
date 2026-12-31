@@ -744,6 +744,95 @@ PURR_TEST(shards_a_player_joins_a_dedicated_sharded_world)
     purr_loopback_destroy(net);
 }
 
+// What a recorder is told of a sharded match (purr_session_recorder): its home's world of each tick, and beside it each
+// other shard's of that tick, or its latest before it, whichever machine stood still and for how long
+typedef struct beside_told {
+    uint32_t count, home_wrong, wrong, back; // Of the worlds beside: those of a later tick, and those older than the one before
+    uint32_t last[8];
+} beside_told;
+
+static void beside_verified(void *user, const uint32_t tick, const void *world, const purr_event_log *heard)
+{
+    (void)heard;
+    ((beside_told *)user)->home_wrong += (uint32_t)((const purr_world *)world)->Time.tick != tick;
+}
+
+static void beside_worlds(void *user, const uint32_t tick, const uint32_t count, const void *const *worlds, const uint32_t *ids)
+{
+    beside_told *told = user;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t its = (uint32_t)((const purr_world *)worlds[i])->Time.tick;
+        told->count++;
+        told->wrong += its > tick;
+        if (ids[i] >= 8u) continue;
+        told->back += its < told->last[ids[i]];
+        told->last[ids[i]] = its;
+    }
+}
+
+static uint32_t beside_next(uint32_t *s)
+{
+    return *s ^= *s << 13, *s ^= *s >> 17, *s ^= *s << 5;
+}
+
+PURR_TEST(shards_a_recorder_is_told_each_shards_own_tick)
+{
+    static const uint32_t matches[] = {1, 4, 33, 44, 60, 114, 176, 219}; // In all but the first, a tick is told after its world left a ring
+    beside_told told = {0};
+    for (uint32_t k = 0; k < sizeof matches / sizeof *matches; k++) {
+        const uint32_t match = matches[k];
+        uint32_t seed = match * 2654435761u + 1u;
+        now = 0;
+        walk_until = 1.6; // Up to the border, with both regions followed from there on
+        memset(told.last, 0, sizeof told.last);
+        net = purr_loopback_create(match);
+        purr_hosting *host = purr_hosting_create(&(purr_hosting_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 1u),
+                                                                      .entropy = entropy, .allow_anonymous_join = true}, now);
+        shards = purr_shards_create(&(purr_shards_desc){.game = &purr_game_api, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}},
+                                                        .split = {2, 1, 1}, .host_start = purr_shards_hosting_start,
+                                                        .host_stop = purr_shards_hosting_stop, .user = host}, now);
+        const purr_net_conditions conditions = {0.01 * (beside_next(&seed) % 12u), 0.01 * (beside_next(&seed) % 3u), 0.01 * (beside_next(&seed) % 6u)};
+        purr_hosting_client_desc front = {.server = purr_loopback_address(1u), .match = 0, .nonce = 77};
+        PURR_REQUIRE(host != NULL && shards != NULL);
+        PURR_REQUIRE(purr_net_conditioned(purr_loopback_endpoint(net, 2u), conditions, match, NULL, NULL, &front.transport));
+        memcpy(front.simulation, purr_game_api.simulation, 32);
+        purr_hosting_client *admission = purr_hosting_client_create(&front, now);
+        purr_session *s = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .tick_rate = 60, .sample = sample});
+        PURR_REQUIRE(admission != NULL && s != NULL);
+        purr_session_record(s, &(purr_session_recorder){.user = &told, .verified = beside_verified, .beside = beside_worlds});
+        bool joined = false;
+        double still[2] = {0, 0}, next_stall = 3.0;
+        while (now < 20.0) {
+            now += 1.0 / 120.0;
+            purr_loopback_set_time(net, now);
+            if (now > next_stall) { // The server or the player's machine stands still for up to 1.8 seconds
+                still[beside_next(&seed) & 1u] = now + 0.02 + 0.001 * (beside_next(&seed) % 1800u);
+                next_stall = now + 0.001 * (beside_next(&seed) % 2500u);
+            }
+            if (now >= still[0]) {
+                purr_hosting_update(host, now);
+                purr_shards_update(shards, now);
+            }
+            if (now < still[1]) continue;
+            purr_hosting_client_update(admission, now);
+            if (!joined && purr_hosting_client_result(admission) == PURR_HOSTING_ACCEPTED) {
+                purr_session_join(s, purr_hosting_client_transport(admission), purr_hosting_client_address(admission), now);
+                joined = true;
+            }
+            purr_session_update(s, now);
+        }
+        purr_session_destroy(s);
+        purr_hosting_client_destroy(admission);
+        purr_shards_destroy(shards);
+        purr_hosting_destroy(host);
+        purr_loopback_destroy(net);
+    }
+    PURR_CHECK(told.count > 3000);
+    PURR_CHECK(told.home_wrong == 0);
+    PURR_CHECK(told.wrong == 0);
+    PURR_CHECK(told.back == 0);
+}
+
 // Packets (purr_session_send_packet) reach every player, whichever server each is at home on: one walks away across
 // the border while they talk, and nothing of it comes twice.
 typedef struct talker {

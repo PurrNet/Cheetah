@@ -43,7 +43,10 @@ namespace PurrNet.Cheetah.CSharp
         void LocalFunctionStatement(LocalFunctionStatementSyntax lf)
         {
             if (model.GetDeclaredSymbol(lf) is IMethodSymbol local)
+            {
                 Lifted(local);
+                Because("it's a function, which is written on its own");
+            }
         }
 
         // A call of one: its captures first, then its own arguments.
@@ -74,6 +77,9 @@ namespace PurrNet.Cheetah.CSharp
             var f = lifted.Values.First(l => l.ReadAt.ContainsKey(captured));
             return Identifier(f.ReadAt[captured]);
         }
+
+        // The `by` of `Raise(by: 3)`: a parameter of what is called, and nothing this code reads
+        static bool NamesArgument(SimpleNameSyntax id) => id.Parent is NameColonSyntax;
 
         static string Listed(IEnumerable<ISymbol> symbols) => string.Join(", ", symbols.Select(s => "`" + s.Name + "`"));
 
@@ -177,7 +183,7 @@ namespace PurrNet.Cheetah.CSharp
                             family.Add((IMethodSymbol)callee.OriginalDefinition);
                         continue;
                     }
-                    if (!(symbol is ILocalSymbol || symbol is IParameterSymbol) || Inside(symbol, oneSyntax))
+                    if (!(symbol is ILocalSymbol || symbol is IParameterSymbol) || NamesArgument(id) || Inside(symbol, oneSyntax))
                         continue;
                     if (!f.ReadAt.ContainsKey(symbol))
                         f.ReadAt[symbol] = id;
@@ -256,7 +262,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (lf.ExpressionBody != null)
                     ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1);
                 else if (lf.Body != null)
-                    Statements(lf.Body.Statements, 1);
+                    WholeBody(lf.Body, 1, () => Statements(lf.Body.Statements, 1));
                 Line(0, "}");
             }
             finally

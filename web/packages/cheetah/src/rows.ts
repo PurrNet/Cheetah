@@ -35,6 +35,7 @@ export class ComponentRows<V> {
         return section;
     }
 
+    /** How many rows there are. */
     get count(): number { return this.section()?.count ?? 0; }
 
     /** Pack one scalar or vector per row into the start of destination. Returns the row count. */

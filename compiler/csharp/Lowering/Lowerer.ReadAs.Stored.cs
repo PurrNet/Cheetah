@@ -84,7 +84,8 @@ namespace PurrNet.Cheetah.CSharp
                 var says = new Rewrite(new TextSpan(line.SpanStart, 0));
                 if (Strip(index) is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression))
                 {
-                    string number = element.Expression + (IsArray(element.Expression) ? ".Length" : ".Count") + " - " + (back.Operand is LiteralExpressionSyntax || back.Operand is IdentifierNameSyntax ? back.Operand.ToString() : "(" + back.Operand + ")");
+                    string by = back.Operand is LiteralExpressionSyntax || back.Operand is IdentifierNameSyntax ? back.Operand.ToString() : "(" + back.Operand + ")", length = element.Expression + (IsArray(element.Expression) ? ".Length" : ".Count");
+                    string number = Calm(back.Operand) ? length + " - " + by : "-" + by + " + " + length; // (as CountedBack)
                     if (moves)
                     {
                         change(new Rewrite(index.Span).Write(number, index.Span));

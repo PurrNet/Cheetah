@@ -57,14 +57,19 @@ export interface BuildServerOptions {
     readonly dryRun?: boolean;
 }
 
+/** What `buildDedicatedServer` made. */
 export interface BuiltServer {
+    /** Path to the server program. Give it to `spawnDedicatedServer`. */
     readonly executable: string;
+    /** Path to the generated `game.purr`. */
     readonly purrFile: string;
+    /** The folder it was built in. */
     readonly outDir: string;
     /** The module the server checks who joins with, "" for none. */
     readonly authenticator: string;
 }
 
+/** How a built server runs. */
 export interface RunServerOptions {
     /** Path to the server built by `buildDedicatedServer`. */
     readonly executable: string;

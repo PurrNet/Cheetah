@@ -249,6 +249,7 @@ static bool finds_call(lowering *l, const expr *call, const str n, value *v)
     if (!takes(l, call, args, args)) return *v = lost(l), true;
     decl *d = tagged ? every_actor(l) : class_found(l, call->args.items[1], text("write UGameplayStatics::" STR_FMT "(this, AEnemy::StaticClass()%s)", STR_ARG(n), both ? ", TEXT(\"Boss\"), Found" : of_class ? ", Found" : ""));
     if (!d) return *v = lost(l), true;
+    in_world(l, call->args.items[0]);
     value tag;
     if (tagged || both) tag = lower_as(l, call->args.items[tagged ? 1 : 2], &t_name);
     *v = find_call(l, call, d, tagged || both ? &tag : NULL, one ? NULL : call->args.items[args - 1]);
@@ -275,6 +276,7 @@ static const expr *actors_through(lowering *l, const type *t, const expr *given,
     const expr *narrower = given && given->args.count > 1 ? given->args.items[1] : class_of(its, at); // TActorIterator<AActor> It(GetWorld(), AEnemy::StaticClass())
     decl *d = class_found(l, narrower, "write TActorIterator<AEnemy> It(GetWorld())");
     if (!d) d = every_actor(l);
+    if (given && given->args.count) in_world(l, given->args.items[0]);
     expr *f = NEW(expr), *call = NEW(expr);
     *f = (expr){.kind = E_SCOPE, .at = at, .scope = str_from("Match"), .name = str_from("FindAll")};
     type *item = NEW(type);

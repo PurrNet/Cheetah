@@ -48,9 +48,8 @@ static func problem(said: Dictionary, gdscript: bool) -> Dictionary:
 		"notes": Array(said.get("notes", []))}
 	if file == "":
 		d.message = "Purr: " + d.message
-	if said.has("purr"):
-		d.notes.append("in the generated Purr (%s:%d:%d)" % [PurrLineMap.res_path(said.purr.file), int(said.purr.get("line", 0)), int(said.purr.get("column", 0))])
-	elif d.file == PurrBuild.SOURCE.path_join(PurrBuild.GAME) and gdscript:
+	# (One said of a script's line is said whole: where the Purr is the addon's own mistake, its notes have it)
+	if not said.has("purr") and d.file == PurrBuild.SOURCE.path_join(PurrBuild.GAME) and gdscript:
 		if d.line == 2 or "hostMigration" in d.message or "settings" in d.message:
 			d.notes.append("in Project Settings > Cheetah. Fix the setting and build again.")
 		else:

@@ -47,6 +47,10 @@ local event(Hidden heard) PurrEmbed_Hidden_Fighter(with Fighter) { }
 [Embed]
 local event(verified Hidden heard) PurrEmbed_Hidden_Fighter_Verified(with Fighter) { }
 
+// C# of the game hears `Hit` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Hit heard) PurrEmbed_Hit() { }
+
 // What purrc --embed hears for the C# that hears `PlayerJoined` on this machine ([On<T>, Local])
 [Embed]
 local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }

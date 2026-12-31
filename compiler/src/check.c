@@ -709,7 +709,7 @@ static void dev_used(const checker *c, const decl *d, const str name, const loc 
     const decl *from = c->method ? c->method : c->system ? c->system : c->declaring;
     if (from && from->written_in) from = from->written_in; // A lambda: the code it's written in
     if (!d->is_dev || !from || from->is_dev || from->builtin) return;
-    diag_error(at, "'" STR_FMT "' is 'dev', so '" STR_FMT "' can't use it", STR_ARG(name), STR_ARG(from->name));
+    diag_error_rule(at, "'" STR_FMT "' is 'dev', so '" STR_FMT "' can't use it", STR_ARG(name), STR_ARG(from->name));
     diag_note("mark '" STR_FMT "' 'dev' too, or use '" STR_FMT "' only in dev code", STR_ARG(from->name),
               STR_ARG(name));
 }
@@ -720,12 +720,12 @@ static bool dev_left_out(const checker *c, const decl *owner, const str name, co
 {
     // A name the compiler looks up for itself can be empty, as a declaration outside a namespace has no qualified
     // name: one of those never names a dev declaration (a lone `dev command` failed a build without dev)
-    if (name.len == 0) return false;
+    if (name.len == 0 || !at.line) return false; // With no place, it asks for itself (resolve_builtin_alias)
     for (int i = 0; i < c->prog->left_out.count; i++) {
         const decl *dev = c->prog->left_out.items[i];
         const bool qualified = dev->qualified.len > 0 && str_eq(dev->qualified, name);
         if (owner ? dev->owner != owner || !str_eq(dev->name, name) : dev->owner || (!str_eq(dev->name, name) && !qualified)) continue;
-        diag_error(at, "'" STR_FMT "' is 'dev', and this isn't a dev build", STR_ARG(name));
+        diag_error_rule(at, "'" STR_FMT "' is 'dev', and this isn't a dev build", STR_ARG(name));
         diag_note("mark the code that uses it 'dev', or build with 'purr build --dev'");
         return true;
     }
@@ -764,7 +764,7 @@ static decl *find_named(const checker *c, const str name, const loc at, const na
         return c->prog->mesh_level;
     }
     if (other) {
-        diag_error(at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(name),
+        diag_error_purr(at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(name),
                    STR_ARG(decl_ns(d)), STR_ARG(decl_ns(other)));
         diag_note("write the full name, like '" STR_FMT "'", STR_ARG(d->qualified));
     }
@@ -889,7 +889,7 @@ static void suggest_fields(suggestion *s, const decl *d)
 static bool check_reserved(const str name, const loc at)
 {
     if (str_starts_with_c(name, "purr_")) {
-        diag_error(at, "names starting with 'purr_' are reserved for generated code");
+        diag_error_rule(at, "names starting with 'purr_' are reserved for generated code");
         return false;
     }
     return true;
@@ -901,7 +901,7 @@ static bool check_reserved(const str name, const loc at)
 static bool world_misplaced(const str name, const loc at)
 {
     if (!str_eq_c(name, "World")) return false;
-    diag_error(at, "the World can only be a parameter: 'system Name(World world)'");
+    diag_error_purr(at, "the World can only be a parameter: 'system Name(World world)'");
     diag_note("read what you need through it, like 'world.Get<Health>(entity)'");
     return true;
 }
@@ -1255,14 +1255,14 @@ static void settle_shared_name(const program *prog, decl *d)
         if (!same_trigger(d, other) || !same_all_params(d, other)) continue;
         char method[256];
         if (diag_from_csharp(d->at) && diag_csharp_method(d->at, d->name, method, sizeof method)) {
-            diag_error(d->at, "another `%s` runs at the same moment with the same components. Rename one of them", method);
+            diag_error_rule(d->at, "another `%s` runs at the same moment with the same components. Rename one of them", method);
             break;
         }
         if (d->owner) {
-            diag_error(d->at, "'" STR_FMT "' already has a method '" STR_FMT "' with these parameters", STR_ARG(d->owner->name),
+            diag_error_purr(d->at, "'" STR_FMT "' already has a method '" STR_FMT "' with these parameters", STR_ARG(d->owner->name),
                        STR_ARG(d->name));
         } else {
-            diag_error(d->at, "'" STR_FMT "' is already declared with these parameters", STR_ARG(d->qualified));
+            diag_error_purr(d->at, "'" STR_FMT "' is already declared with these parameters", STR_ARG(d->qualified));
             const source *src = diag_source(other->at.file);
             if (src && other->at.file != d->at.file) diag_note_at(other->at, "the other one is in %s", src->path);
             if (other->is_virtual && !same_package(d, other)) { // What was probably meant
@@ -1397,10 +1397,10 @@ static decl *named_decl(const program *prog, const unit *from, decl *first, cons
         if (diag_from_csharp(at)) {
             char method[256];
             if (!diag_csharp_method(first->at, first->name, method, sizeof method)) snprintf(method, sizeof method, STR_FMT, STR_ARG(first->name));
-            diag_error(at, "`%s` names %d methods, so this doesn't say which. Give the one you mean a name of its own", method, same.count);
+            diag_error_rule(at, "`%s` names %d methods, so this doesn't say which. Give the one you mean a name of its own", method, same.count);
             return NULL;
         }
-        diag_error(at, "%d declarations share the name '" STR_FMT "': add the parameter types of the one you mean",
+        diag_error_purr(at, "%d declarations share the name '" STR_FMT "': add the parameter types of the one you mean",
                    same.count, STR_ARG(first->name));
         for (int k = 0; k < same.count; k++) diag_note("'%s'", signature_of(same.items[k]));
         return NULL;
@@ -1410,7 +1410,7 @@ static decl *named_decl(const program *prog, const unit *from, decl *first, cons
         decl *d = same.items[k];
         if (!signature_names(prog, from, signature->items, signature->count, own_params(d), own_param_count(d))) continue;
         if (meant) { // Two that only what their calls need tells apart, which nothing written says
-            diag_error(at, "'%s' is two systems, so this doesn't say which", signature_of(d));
+            diag_error_purr(at, "'%s' is two systems, so this doesn't say which", signature_of(d));
             diag_note("rename one of them");
             return NULL;
         }
@@ -1419,7 +1419,7 @@ static decl *named_decl(const program *prog, const unit *from, decl *first, cons
     if (meant) return meant;
     sb written = {0};
     put_sig_items(&written, signature->items, signature->count);
-    diag_error(at, "no '" STR_FMT "' takes (%s)", STR_ARG(first->name), written.data ? written.data : "");
+    diag_error_purr(at, "no '" STR_FMT "' takes (%s)", STR_ARG(first->name), written.data ? written.data : "");
     for (int k = 0; k < same.count; k++) diag_note("%s '%s'", same.count == 1 ? "it's" : k == 0 ? "there's" : "and", signature_of(same.items[k]));
     diag_note("write the parameter types in order, with the filters, and without 'mut' or names");
     return NULL;
@@ -1461,7 +1461,7 @@ static void check_shared_names(const checker *c, const decl_kind kind)
             if (strcmp(names[j], names[i]) == 0 && (!same_trigger(d, shared.items[j]) || !same_all_params(d, shared.items[j]))) met = shared.items[j];
         }
         if (!met) continue;
-        diag_error(d->at, "'%s' and '%s' would have the same name in generated C, %s", signature_of(d),
+        diag_error_rule(d->at, "'%s' and '%s' would have the same name in generated C, %s", signature_of(d),
                    met->signature ? met->signature : str_to_cstr(met->qualified), mine.data);
         diag_note("rename one of them");
     }
@@ -1639,7 +1639,7 @@ static bool note_side(decl *fn, const int side, const loc at)
         return true;
     }
     // (An async function that takes the World or a query is the match's by that parameter: task_world.inc)
-    diag_error(at, "'" STR_FMT "' %s here, and %s on line %d, but a task runs in one world", STR_ARG(fn->name),
+    diag_error_rule(at, "'" STR_FMT "' %s here, and %s on line %d, but a task runs in one world", STR_ARG(fn->name),
                side == TASK_MATCH ? "changes the match" : "uses local state",
                side == TASK_MATCH ? "uses local state" : fn->task_match_by ? fn->task_match_by : "changes the match",
                fn->task_side_at.line);
@@ -2066,12 +2066,12 @@ static bool map_key_ok(const type t, const loc at, const bool set)
     case TY_LOCAL_ENTITY: case TY_PLAYER: case TY_STRING:
         return true;
     case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: case TY_ARRAY:
-        diag_error(at, "a %s's key can't be a%s %s. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID "
+        diag_error_rule(at, "a %s's key can't be a%s %s. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID "
                    "or text", set ? "set" : "map", t.kind == TY_ARRAY ? "n" : "",
                    t.kind == TY_LIST ? "list" : t.kind == TY_MAP ? "map" : t.kind == TY_SET ? "set" : t.kind == TY_ARRAY ? "array" : "grid");
         return false;
     default:
-        diag_error(at, "a %s's key can't be %s. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID or "
+        diag_error_rule(at, "a %s's key can't be %s. Use an int, long, char, int2, int3, int4, enum, Entity, PlayerID or "
                    "text", set ? "set" : "map", type_name(t));
         if (t.kind == TY_FLOAT || t.kind == TY_DOUBLE) diag_note("floats that look equal can differ slightly. Use an "
                                                                  "int key, like 'int(x * 100)'");
@@ -2179,7 +2179,7 @@ static bool result_value_ok(const type t, const loc at, const char *what)
 {
     if (t.kind == TY_RECORD || t.kind == TY_ACTION || t.kind == TY_SINGLETON || t.kind == TY_INPUT
         || t.kind == TY_WORLD || t.kind == TY_RESIDENT) {
-        diag_error(at, "%s can't be %s", what, type_name(t));
+        diag_error_purr(at, "%s can't be %s", what, type_name(t));
         return false;
     }
     return t.kind != TY_ERROR;
@@ -2188,11 +2188,11 @@ static bool result_value_ok(const type t, const loc at, const char *what)
 static type optional_type(const checker *c, const type t, const loc at)
 {
     if (t.kind == TY_OPTIONAL) {
-        diag_error(at, "a T? can't hold another T?");
+        diag_error_purr(at, "a T? can't hold another T?");
         return T_ERR;
     }
     if (t.kind == TY_VOID) {
-        diag_error(at, "'void?' isn't a type. Use 'void'");
+        diag_error_purr(at, "'void?' isn't a type. Use 'void'");
         return T_ERR;
     }
     if (!result_value_ok(t, at, "a T?'s value")) return T_ERR;
@@ -2302,7 +2302,7 @@ static void unwrap_error(const expr *e, const type t)
     const bool call = what[0] == '\'' && (e->kind == E_CALL || e->kind == E_METHOD);
     const type value = wrapped_value(t);
     if (t.kind == TY_OPTIONAL) {
-        diag_error(e->at, "%s %s %s, which may be nothing, so unwrap it first", what, call ? "returns" : "is",
+        diag_error_purr(e->at, "%s %s %s, which may be nothing, so unwrap it first", what, call ? "returns" : "is",
                    type_name(t));
         diag_note("write '?? fallback', test it with 'is %s', or use '!' for the default",
                   pattern_example(value, false));
@@ -2310,12 +2310,12 @@ static void unwrap_error(const expr *e, const type t)
     }
     const type error = wrapped_error(t);
     if (value.kind == TY_VOID) {
-        diag_error(e->at, "%s %s and gives no value", what, call ? "can fail" : "holds a call that can fail,");
+        diag_error_purr(e->at, "%s %s and gives no value", what, call ? "can fail" : "holds a call that can fail,");
         diag_note("handle its error with 'is %s', pass it on with 'try', or ignore it with '!'",
                   pattern_example(error, true));
         return;
     }
-    diag_error(e->at, "%s %s, so unwrap its value first", what,
+    diag_error_purr(e->at, "%s %s, so unwrap its value first", what,
                call ? "can fail" : "holds the result of a call that can fail");
     diag_note("write '?? fallback', test it with 'is %s', pass the %s on with 'try', or use '!' for %s's default",
               pattern_example(value, false), type_name(error), type_name(value));
@@ -2341,16 +2341,16 @@ static bool element_ok(const type t, const loc at, const type *key, const bool a
         return true;
     case TY_MESH: // An asset's glob of mesh files
         if (asset) return true;
-        diag_error(at, "a %s can't hold a Mesh", key ? "map" : "list");
-        diag_note("use an asset list: 'asset List<%s> props = \"art/props/*.glb\";'", type_name(t));
+        diag_error_rule(at, "a %s can't hold a Mesh", key ? "map" : "list");
+        diag_note_purr("use an asset list: 'asset List<%s> props = \"art/props/*.glb\";'", type_name(t));
         return false;
     case TY_GRID:
         if (asset) return true;
-        diag_error(at, "a %s can't hold grids", key ? "map" : "list");
+        diag_error_rule(at, "a %s can't hold grids", key ? "map" : "list");
         diag_note("keep grids in a component, a singleton or a scene");
         return false;
     default:
-        diag_error(at, "a list or a map can't hold %s, only values like numbers, text, enums and structs",
+        diag_error_rule(at, "a list or a map can't hold %s, only values like numbers, text, enums and structs",
                    type_name(t));
         if (t.kind == TY_COMPONENT) diag_note("to keep entities in a list, store their Entity");
         return false;
@@ -2402,15 +2402,15 @@ static bool grid_cell_ok(const type t, const loc at)
         return true;
     case TY_STRUCT:
         if (holds_render_resource(t)) {
-            diag_error(at, "a grid's cells can't hold rendering resources, including inside a struct");
+            diag_error_rule(at, "a grid's cells can't hold rendering resources, including inside a struct");
             return false;
         }
         if (!holds_heap(t) && !holds_grid(t)) return true;
-        diag_error(at, "a grid's cells can't be '" STR_FMT "': it holds text or lists", STR_ARG(t.decl->name));
+        diag_error_rule(at, "a grid's cells can't be '" STR_FMT "': it holds text or lists", STR_ARG(t.decl->name));
         diag_note("keep the text or list elsewhere, and a number for it in the cell");
         return false;
     case TY_STRING:
-        diag_error(at, "a grid's cells can't be text");
+        diag_error_rule(at, "a grid's cells can't be text");
         diag_note("keep the text elsewhere, and a number for it in the cell");
         return false;
     case TY_LIST:
@@ -2418,13 +2418,13 @@ static bool grid_cell_ok(const type t, const loc at)
     case TY_SET:
     case TY_GRID: {
         const char *one = t.kind == TY_LIST ? "list" : t.kind == TY_MAP ? "map" : t.kind == TY_SET ? "set" : "grid";
-        diag_error(at, "a grid's cells can't be %ss", one);
+        diag_error_rule(at, "a grid's cells can't be %ss", one);
         if (t.kind == TY_GRID) diag_note("keep grids in a component, a singleton or a scene");
         else diag_note("keep the %s elsewhere, and a number for it in the cell", one);
         return false;
     }
     default:
-        diag_error(at, "a grid's cells can't be %s, only values like numbers, enums and structs", type_name(t));
+        diag_error_rule(at, "a grid's cells can't be %s, only values like numbers, enums and structs", type_name(t));
         if (t.kind == TY_COMPONENT) diag_note("to keep entities in a grid, store their Entity");
         return false;
     }
@@ -2464,7 +2464,7 @@ static type unknown_type(const checker *c, const type_ref *r, const loc at, cons
     if (place == PLACE_LOOP) return T_ERR;
     const str name = r->text;
     const loc name_at = place == PLACE_LOCAL || place == PLACE_IS ? r->name_at : at;
-    diag_error(name_at, "unknown type '" STR_FMT "'", STR_ARG(name));
+    diag_error_purr(name_at, "unknown type '" STR_FMT "'", STR_ARG(name));
     suggestion s = suggest_start(name);
     suggest_builtin_types(&s);
     if (place == PLACE_CONST) suggest_consider_c(&s, "string");
@@ -2580,12 +2580,12 @@ static type resolve_arg(const checker *c, const type_ref *arg, const generic_for
     if (t.of && (kind == GENERIC_KEY || kind == GENERIC_CELL)) {
         const char *plain = type_name((type){t.kind, t.decl, NULL});
         if (t.kind == TY_ENUM) { // A Prefab<T> (is_prefab_value)
-            diag_error(arg->at, "a %s must be a plain '%s'", kind == GENERIC_KEY ? "key" : "grid's cell", plain);
+            diag_error_purr(arg->at, "a %s must be a plain '%s'", kind == GENERIC_KEY ? "key" : "grid's cell", plain);
             diag_note("use '%s' where the value is read: a field, parameter, local, element or map value",
                       type_name(t));
             return T_ERR;
         }
-        diag_error(arg->at, "a %s must be a plain '%s'", kind == GENERIC_KEY ? "key" : "grid's cell", plain);
+        diag_error_purr(arg->at, "a %s must be a plain '%s'", kind == GENERIC_KEY ? "key" : "grid's cell", plain);
         diag_note("use '%s' where the reference is read: a field, parameter, local, element or map value",
                   type_name(t));
         return T_ERR;
@@ -2629,7 +2629,7 @@ static type resolve_skinned_mesh(const checker *c, const type_ref *r, const loc 
     const type vertex = resolve_type(c, r->args.items[0], ARG_ELEMENT, at);
     if (vertex.kind == TY_ERROR) return T_ERR;
     if (vertex.kind != TY_STRUCT) {
-        diag_error(at, "a SkinnedMesh's vertices are a struct with a 'float3 position', like 'SkinnedMesh<Vertex3>'");
+        diag_error_purr(at, "a SkinnedMesh's vertices are a struct with a 'float3 position', like 'SkinnedMesh<Vertex3>'");
         return T_ERR;
     }
     decl *contract = NULL;
@@ -2637,7 +2637,7 @@ static type resolve_skinned_mesh(const checker *c, const type_ref *r, const loc 
         const type required = resolve_type(c, r->args.items[1], ARG_ELEMENT, at);
         if (required.kind == TY_ERROR) return T_ERR;
         if (required.kind != TY_STRUCT || required.decl->skin_kind) {
-            diag_error(at, "a SkinnedMesh's contract is a struct of required Animation and Bone fields");
+            diag_error_purr(at, "a SkinnedMesh's contract is a struct of required Animation and Bone fields");
             return T_ERR;
         }
         contract = required.decl;
@@ -2652,7 +2652,7 @@ static type resolve_mesh(const checker *c, const type_ref *r, const type_place p
     const type vertex = resolve_type(c, r->args.items[0], ARG_ELEMENT, at);
     if (vertex.kind == TY_ERROR) return T_ERR;
     if (vertex.kind != TY_STRUCT) {
-        diag_error(at, "a Mesh's vertices are a struct with a 'float3 position', like 'Mesh<Vertex3>', not %s", type_name(vertex));
+        diag_error_purr(at, "a Mesh's vertices are a struct with a 'float3 position', like 'Mesh<Vertex3>', not %s", type_name(vertex));
         return T_ERR;
     }
     const type mesh = mesh_of(c->prog, vertex);
@@ -2691,13 +2691,13 @@ static void long_array_misplaced(const loc at, const type t, const char *what)
         type element = t;
         for (; element.kind == TY_ARRAY; element = element.decl->fields.items[0].type) elements *= element.decl->array_length;
         if (elements > PURR_ARRAY_MOST) {
-            diag_error(at, "an array holds 1 to %d elements in total, and this one would hold %lld", PURR_ARRAY_MOST,
+            diag_error_rule(at, "an array holds 1 to %d elements in total, and this one would hold %lld", PURR_ARRAY_MOST,
                        (long long)elements);
             diag_note("for more, use a list: 'List<%s>'", type_name(element));
             return;
         }
     }
-    diag_error(at, "%s can't be %s%s%s: its array has more than %d elements, too many to copy", what,
+    diag_error_rule(at, "%s can't be %s%s%s: its array has more than %d elements, too many to copy", what,
                t.kind == TY_STRUCT ? "'" : "", type_name(t), t.kind == TY_STRUCT ? "'" : "", PURR_ARRAY_MOST);
     diag_note("pass it as a 'mut' parameter, or use a list");
 }
@@ -2729,7 +2729,7 @@ static type resolve_alias_at(const checker *c, decl *d, const type_place place, 
 {
     if (d->type_param) return d->alias_type;
     if (d->alias_state == 1) {
-        diag_error(at, "type alias '" STR_FMT "' refers to itself", STR_ARG(d->qualified));
+        diag_error_purr(at, "type alias '" STR_FMT "' refers to itself", STR_ARG(d->qualified));
         diag_note_at(d->at, "an alias can name another alias, but the chain must end at a real type");
         return T_ERR;
     }
@@ -2763,13 +2763,13 @@ static type resolve_entity_of(const checker *c, const type_ref *r, const loc at)
     const char *name = local ? "LocalEntity" : "Entity";
     const type_ref *arg = r->args.count == 1 ? r->args.items[0] : NULL;
     if (!arg || arg->args.count || arg->optional || arg->sizes.count || arg->failure) {
-        diag_error(at, "%s takes one component in '<>', like '%s<Enemy>'", name, name);
+        diag_error_purr(at, "%s takes one component in '<>', like '%s<Enemy>'", name, name);
         return T_ERR;
     }
     const type of = resolve_type(c, arg, PLACE_LOCAL, arg->at);
     if (of.kind == TY_ERROR) return T_ERR;
     if (of.kind != TY_COMPONENT) {
-        diag_error(arg->at, "%s<...> takes a component, and %s is %s", name, type_name(of),
+        diag_error_purr(arg->at, "%s<...> takes a component, and %s is %s", name, type_name(of),
                    of.decl ? decl_what(of.decl) : "a value type");
         diag_note("for any entity, use '%s'", name);
         return T_ERR;
@@ -2779,7 +2779,7 @@ static type resolve_entity_of(const checker *c, const type_ref *r, const loc at)
     // (expected_of). A scene is of one world, as it's declared.
     decl *held = of.decl->placement_of ? of.decl->placement_of : of.decl;
     if (held->is_scene && held->is_local != local) {
-        diag_error(arg->at, "'" STR_FMT "' belongs to %s, and %s is an entity of %s", STR_ARG(held->name),
+        diag_error_rule(arg->at, "'" STR_FMT "' belongs to %s, and %s is an entity of %s", STR_ARG(held->name),
                    held->is_local ? "local state" : "the match", name, local ? "the local world" : "the match");
         diag_note("use %s '%s<" STR_FMT ">'", held->is_local ? "a" : "an", held->is_local ? "LocalEntity" : "Entity",
                   STR_ARG(held->name));
@@ -2880,13 +2880,13 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
     if (!r->args.count) return (type){TY_ENUM, prefab_values(c->prog), NULL};
     const type_ref *arg = r->args.count == 1 ? r->args.items[0] : NULL;
     if (!arg || arg->args.count || arg->optional || arg->sizes.count || arg->failure) {
-        diag_error(at, "Prefab takes one component in '<>', like 'Prefab<Enemy>'");
+        diag_error_purr(at, "Prefab takes one component in '<>', like 'Prefab<Enemy>'");
         return T_ERR;
     }
     const type of = resolve_type(c, arg, PLACE_LOCAL, arg->at);
     if (of.kind == TY_ERROR) return T_ERR;
     if (of.kind != TY_COMPONENT || of.decl->is_scene) {
-        diag_error(arg->at, "Prefab<...> takes a component, and %s is %s", type_name(of),
+        diag_error_purr(arg->at, "Prefab<...> takes a component, and %s is %s", type_name(of),
                    of.decl ? decl_what(of.decl) : "a value type");
         diag_note("for any prefab, use 'Prefab'");
         return T_ERR;
@@ -2902,12 +2902,12 @@ static type resolve_prefab_of(const checker *c, const type_ref *r, const loc at)
         // (`public PurrRigidbody puckPrefab;`) is a prefab with it on its root
         char name[128];
         host_type_name(arg->at, str_to_cstr(held->qualified), name, sizeof name);
-        diag_error(arg->at, "the project has no prefab with %s on its root GameObject", name);
+        diag_error_rule(arg->at, "the project has no prefab with %s on its root GameObject", name);
         diag_note("drag a GameObject with %s into the Project window, then set the field to it in the Inspector", name);
         return T_ERR;
     }
     if (!any) {
-        diag_error(arg->at, "no prefab has '" STR_FMT "' at its root, so 'Prefab<" STR_FMT ">' has nothing to name",
+        diag_error_rule(arg->at, "no prefab has '" STR_FMT "' at its root, so 'Prefab<" STR_FMT ">' has nothing to name",
                    STR_ARG(held->name), STR_ARG(held->name));
         diag_note("add '" STR_FMT ";' at the root of each prefab it should name: 'prefab Wolf { " STR_FMT "; }'",
                   STR_ARG(held->name), STR_ARG(held->name));
@@ -2926,7 +2926,7 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
     if (str_eq_c(name, "Task") || str_eq_c(name, "LocalTask")) {
         type value = T_VOID_;
         if (r->args.count > 1) {
-            diag_error(at, "a Task takes its full result type, like 'Task<int fails Error>'");
+            diag_error_purr(at, "a Task takes its full result type, like 'Task<int fails Error>'");
             return T_ERR;
         }
         if (r->args.count) {
@@ -2938,7 +2938,7 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
             if (value.kind == TY_ERROR) return T_ERR;
             if (!result_value_ok(value, held->at, "a task's result")) return T_ERR;
             if (held->optional && held->failure) {
-                diag_error(held->at, "a task's result can be optional or able to fail, not both");
+                diag_error_purr(held->at, "a task's result can be optional or able to fail, not both");
                 return T_ERR;
             }
             if (held->optional) value = optional_type(c, value, held->at);
@@ -2946,12 +2946,12 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
                 const type error = resolve_type(c, held->failure, PLACE_FUNCTION, held->failure->at);
                 if (error.kind == TY_ERROR) return T_ERR;
                 if (error.kind == TY_VOID || error.kind == TY_OPTIONAL || error.kind == TY_FAILABLE) {
-                    diag_error(held->failure->at, "a task's error must be a value type, not %s", type_name(error));
+                    diag_error_rule(held->failure->at, "a task's error must be a value type, not %s", type_name(error));
                     return T_ERR;
                 }
                 if (!result_value_ok(error, held->failure->at, "a task's error")) return T_ERR;
                 if (same_type(error, value)) {
-                    diag_error(held->failure->at, "a task's error needs a different type from its result, so 'is' can "
+                    diag_error_purr(held->failure->at, "a task's error needs a different type from its result, so 'is' can "
                                "tell them apart");
                     return T_ERR;
                 }
@@ -2966,13 +2966,13 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
     }
     if (r->args.count > 0 && str_eq_c(name, "Asset")) {
         if (r->args.count != 1) {
-            diag_error(at, "Asset takes one mesh type, like 'Asset<Mesh<Vertex3>>'");
+            diag_error_purr(at, "Asset takes one mesh type, like 'Asset<Mesh<Vertex3>>'");
             return T_ERR;
         }
         const type mesh = resolve_type(c, r->args.items[0], PLACE_ASSET, at);
         if (mesh.kind == TY_ERROR) return T_ERR;
         if (mesh.kind != TY_MESH && !(mesh.kind == TY_STRUCT && mesh.decl->skin_kind == SKIN_MESH)) {
-            diag_error(at, "Asset takes a Mesh<V> or SkinnedMesh<V>, not %s", type_name(mesh));
+            diag_error_purr(at, "Asset takes a Mesh<V> or SkinnedMesh<V>, not %s", type_name(mesh));
             return T_ERR;
         }
         return asset_reference_of(c, mesh, at, false);
@@ -2991,7 +2991,7 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
                                                 place == PLACE_FUNCTION || place == PLACE_RETURN);
     if (builtin_type_named(name, &t)) {
         if (t.kind == TY_RESIDENT && place != PLACE_FIELD && place != PLACE_FUNCTION && place != PLACE_ALIAS) {
-            diag_error(at, "Resident state can only be a match singleton's field in a package that comes with purr");
+            diag_error_purr(at, "Resident state can only be a match singleton's field in a package that comes with purr");
             return T_ERR;
         }
         return t;
@@ -3010,12 +3010,12 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
     }
     if (routine_place(place) || place == PLACE_ALIAS) {
         if ((place == PLACE_RETURN || place == PLACE_ALIAS) && str_eq_c(name, "void")) return T_VOID_;
-        for (int i = 0; i < c->prog->records.count; i++) { // Devices, Keyboard, ..., Button
+        for (int i = 0; !d && i < c->prog->records.count; i++) { // Devices, Keyboard, ..., Button, but for a type of the game's called so
             if (str_eq(c->prog->records.items[i]->name, name)) return (type){TY_RECORD, c->prog->records.items[i]};
         }
     }
     if (d && d->kind == DECL_GENERIC_STRUCT) {
-        diag_error(at, "'" STR_FMT "' is generic: it takes %d type%s in '<>', like '" STR_FMT "<int>'", STR_ARG(name),
+        diag_error_purr(at, "'" STR_FMT "' is generic: it takes %d type%s in '<>', like '" STR_FMT "<int>'", STR_ARG(name),
                    d->type_params.count, d->type_params.count == 1 ? "" : "s", STR_ARG(name));
         return T_ERR;
     }
@@ -3023,11 +3023,11 @@ static type resolve_named(const checker *c, const type_ref *r, const type_place 
     // The engine's World where a value's type goes: the place says where it belongs (world_misplaced)
     if ((routine_place(place) || place == PLACE_FIELD || place == PLACE_LOCAL || place == PLACE_ALIAS) && str_eq_c(name, "World")) return (type){TY_WORLD, NULL};
     if (place == PLACE_FUNCTION && str_eq_c(name, "void")) {
-        diag_error(at, "'void' can only be a method's return type");
+        diag_error_purr(at, "'void' can only be a method's return type");
         return T_ERR;
     }
     if (place != PLACE_LOOP && str_eq_c(name, "Mesh")) {
-        diag_error(at, "a Mesh needs its vertex type: 'Mesh<Vertex3>', or your own struct with a 'float3 position'");
+        diag_error_purr(at, "a Mesh needs its vertex type: 'Mesh<Vertex3>', or your own struct with a 'float3 position'");
         return T_ERR;
     }
     return unknown_type(c, r, at, place);
@@ -3136,7 +3136,7 @@ static bool array_element_ok(const type t, const loc at)
         return true;
     case TY_STRUCT:
         if (holds_grid(t)) {
-            diag_error(at, "an array's elements can't be '" STR_FMT "': it holds a grid", STR_ARG(t.decl->name));
+            diag_error_rule(at, "an array's elements can't be '" STR_FMT "': it holds a grid", STR_ARG(t.decl->name));
             diag_note("a grid can't be copied. Keep it in a component or a singleton");
             return false;
         }
@@ -3144,11 +3144,11 @@ static bool array_element_ok(const type t, const loc at)
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: return true;
     case TY_UNITY_MESH: case TY_UNITY_MATERIAL: case TY_UNITY_CLIP: return true;
     case TY_GRID:
-        diag_error(at, "an array's elements can't be grids");
+        diag_error_rule(at, "an array's elements can't be grids");
         diag_note("a grid can't be copied. Keep it in a component or a singleton");
         return false;
     default:
-        diag_error(at, "an array holds copyable values, not %s", type_name(t));
+        diag_error_purr(at, "an array holds copyable values, not %s", type_name(t));
         if (t.kind == TY_COMPONENT) diag_note("to keep entities in an array, store their Entity");
         return false;
     }
@@ -3166,12 +3166,12 @@ static type array_type(checker *c, const type element, expr *size, const loc at)
     if (st.kind == TY_ERROR) return T_ERR;
     number_named_enums(c, NULL, 0, size, 0); // int[int(Tree.Oak)]: the enums it reads, numbered first
     if (!type_is_integer(st) || !fold_int(size, &n)) {
-        diag_error(size->at, "an array's length must be a constant int, like 'int[32] cells' or 'int[CAP] cells'");
+        diag_error_purr(size->at, "an array's length must be a constant int, like 'int[32] cells' or 'int[CAP] cells'");
         if (!is_constant(c, size)) diag_note("an array's length is fixed. Use 'List<int>' for one that grows");
         return T_ERR;
     }
     if (n < 1 || n > PURR_ARRAY_LONGEST || (int64_t)array_elements(element) * n > PURR_ARRAY_LONGEST) {
-        diag_error(size->at, "an array holds 1 to %d elements in total, and this one would hold %lld", PURR_ARRAY_MOST,
+        diag_error_rule(size->at, "an array holds 1 to %d elements in total, and this one would hold %lld", PURR_ARRAY_MOST,
                    (long long)((int64_t)array_elements(element) * n));
         diag_note("for more, use a list: 'List<%s>'", type_name(element));
         return T_ERR;
@@ -3227,7 +3227,7 @@ static bool slots_reach(const checker *c, const expr *e)
 // Says that a grid's cell can't be changed where it is, and how to change it: false, for what asks whether it can
 static bool refuse_cell(const expr *target)
 {
-    diag_error(target->at, "a grid's cell is a copy, so it can't be changed in place");
+    diag_error_purr(target->at, "a grid's cell is a copy, so it can't be changed in place");
     diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
     return false;
 }
@@ -3242,7 +3242,7 @@ static bool element_in_place(const checker *c, const expr *receiver)
     if (slots_reach(c, receiver)) return true;
     for (const expr *e = receiver; through_element(e); e = e->object)
         if (e->kind == E_INDEX && e->object->type.kind == TY_GRID) return refuse_cell(receiver);
-    diag_error(receiver->at, "an indexed element is a copy, so what it holds can't be changed in place");
+    diag_error_purr(receiver->at, "an indexed element is a copy, so what it holds can't be changed in place");
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.parts.Add(x); items[i] = e;'");
     return false;
 }
@@ -3314,7 +3314,7 @@ static bool element_path_in_place(const checker *c, const expr *target)
     }
     if (cell) return refuse_cell(target);
     if (!why) return true;
-    diag_error(target->at, "an indexed element is a copy, so it can't be changed in place: %s", why);
+    diag_error_purr(target->at, "an indexed element is a copy, so it can't be changed in place: %s", why);
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.x = 5; items[i] = e;'");
     return false;
 }
@@ -3356,7 +3356,7 @@ static type check_default_value(checker *c, expr *e, const type want)
     e->type = T_ERR;
     if (want.kind == TY_ERROR || want.kind == TY_VOID) return T_ERR; // Reported where it goes
     if (want.kind == TY_RECORD || want.kind == TY_ACTION) {
-        diag_error(e->at, "'default' can't be %s", type_name(want));
+        diag_error_purr(e->at, "'default' can't be %s", type_name(want));
         if (want.kind == TY_RECORD) diag_note("only this machine's devices make one");
         return T_ERR;
     }
@@ -3371,7 +3371,7 @@ static type check_default_value(checker *c, expr *e, const type want)
 static void null_error(const expr *e, const type want)
 {
     if (want.kind == TY_ERROR) return;
-    diag_error(e->at, "'null' only works for a T? value, and this is %s", type_name(want));
+    diag_error_purr(e->at, "'null' only works for a T? value, and this is %s", type_name(want));
     if (want.kind == TY_ENTITY || want.kind == TY_LOCAL_ENTITY || want.kind == TY_PLAYER) {
         diag_note("for the null %s, use 'default'", want.kind == TY_PLAYER ? "player" : "entity");
     } else if (is_prefab_value(want)) {
@@ -3458,7 +3458,7 @@ static type check_prefab_name(const checker *c, expr *e, decl *named, const type
         if (c->prog->prefab_valued.items[i] == named) e->enum_member = &want.decl->members.items[i + 1];
     }
     if (!prefab_value_names(c->prog, want, named)) {
-        diag_error(e->at, "prefab '" STR_FMT "' has no '" STR_FMT "' at its root, so it can't be a %s",
+        diag_error_rule(e->at, "prefab '" STR_FMT "' has no '" STR_FMT "' at its root, so it can't be a %s",
                    STR_ARG(named->qualified), STR_ARG(want.of->name), type_name(want));
         diag_note("add '" STR_FMT ";' at its root, or use the plain type 'Prefab'", STR_ARG(want.of->name));
     }
@@ -3556,7 +3556,7 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
         return e->type = check_conditional(c, e, inner, checked);
     }
     if (e->kind == E_LIST) {
-        if (!takes_list) diag_error(e->at, "a list's type comes from where it goes: 'List<int> scores = [1, 2];'");
+        if (!takes_list) diag_error_purr(e->at, "a list's type comes from where it goes: 'List<int> scores = [1, 2];'");
         return check_list_literal(c, e, takes_list ? inner : T_ERR, checked);
     }
     if (is_new_grid(e)) {
@@ -3724,7 +3724,7 @@ static void note_give_at(const checker *c, const expr *target, const expr *value
 static type check_literal(checker *c, expr *e)
 {
     if (e->lambda) {
-        diag_error(e->at, "a lambda needs a Func type from its field, parameter or local");
+        diag_error_purr(e->at, "a lambda needs a Func type from its field, parameter or local");
         return T_ERR;
     }
     e->type_alias = e->command_value || e->type_arg_ref ? NULL : authored_alias(c, e->name, e->at);
@@ -3737,7 +3737,7 @@ static type check_literal(checker *c, expr *e)
     if (e->type_arg_ref && !e->command_value) { // Pair<int> { ... }
         const type t = resolve_type(c, e->type_arg_ref, PLACE_LOCAL, e->at);
         if (t.kind != TY_STRUCT) {
-            if (t.kind != TY_ERROR) diag_error(e->at, "only a struct has values like this, not %s", type_name(t));
+            if (t.kind != TY_ERROR) diag_error_purr(e->at, "only a struct has values like this, not %s", type_name(t));
             for (int i = 0; i < e->inits.count; i++) check_expr_want(c, e->inits.items[i].value, T_ERR);
             return T_ERR;
         }
@@ -3746,7 +3746,7 @@ static type check_literal(checker *c, expr *e)
         d = e->command_value ? e->command_value : find_type(c, e->name, e->at); // A command's call made it: its payload
     }
     if (d && d->kind == DECL_GENERIC_STRUCT) {
-        diag_error(e->at, "'" STR_FMT "' is generic: write its types, like '" STR_FMT "<int> { ... }'", STR_ARG(e->name), STR_ARG(e->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is generic: write its types, like '" STR_FMT "<int> { ... }'", STR_ARG(e->name), STR_ARG(e->name));
         for (int i = 0; i < e->inits.count; i++) check_expr_want(c, e->inits.items[i].value, T_ERR);
         return T_ERR;
     }
@@ -3754,10 +3754,10 @@ static type check_literal(checker *c, expr *e)
     if (!d && skinned_type_named(c->prog, e->name, &builtin)) d = builtin.decl;
     if (!d || (d->kind != DECL_COMPONENT && d->kind != DECL_STRUCT && d->kind != DECL_EVENT)) {
         if (d) {
-            diag_error(e->at, "'" STR_FMT "' isn't a component, struct or event, so it can't have values like this",
+            diag_error_purr(e->at, "'" STR_FMT "' isn't a component, struct or event, so it can't have values like this",
                        STR_ARG(e->name));
         } else {
-            diag_error(e->at, "unknown component, struct or event '" STR_FMT "'", STR_ARG(e->name));
+            diag_error_purr(e->at, "unknown component, struct or event '" STR_FMT "'", STR_ARG(e->name));
             suggestion s = suggest_start(e->name);
             suggest_decls(&s, c->prog, true, false, false);
             suggest_structs(&s, c->prog);
@@ -3789,9 +3789,9 @@ static type check_literal(checker *c, expr *e)
         const bool shared = init->numbers && init->numbers->checked == init->value && init->numbers->field == init->field;
         const type value = shared ? init->value->type : check_field_value(c, init->value, init->field);
         if (!init->field && local_field_of(d, init->name)) {
-            diag_error(init->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so a value can't set it",
+            diag_error_rule(init->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so a value can't set it",
                        STR_ARG(init->name), STR_ARG(d->name));
-            diag_note("set it in a view: 'view Name(mut " STR_FMT " %s) { %s." STR_FMT " = ...; }'", STR_ARG(d->name),
+            diag_note_purr("set it in a view: 'view Name(mut " STR_FMT " %s) { %s." STR_FMT " = ...; }'", STR_ARG(d->name),
                       example_name(d), example_name(d), STR_ARG(init->name));
             continue;
         }
@@ -3805,11 +3805,11 @@ static type check_literal(checker *c, expr *e)
         }
         if (!init->field) {
             if (owned_tweak(d, init->name)) { // Gun { kick = 2 }: a tweak field, every Gun's
-                diag_error(init->at, "'" STR_FMT "' is a tweak field of '" STR_FMT "', so a value can't set it. Change "
+                diag_error_rule(init->at, "'" STR_FMT "' is a tweak field of '" STR_FMT "', so a value can't set it. Change "
                            "it in a .tweaks file", STR_ARG(init->name), STR_ARG(d->name));
                 continue;
             }
-            diag_error(init->at, "%s '" STR_FMT "' has no field '" STR_FMT "'",
+            diag_error_purr(init->at, "%s '" STR_FMT "' has no field '" STR_FMT "'",
                        d->kind == DECL_STRUCT ? "struct" : d->kind == DECL_EVENT ? "event" : "component", STR_ARG(d->name),
                        STR_ARG(init->name));
             suggestion s = suggest_start(init->name);
@@ -3823,11 +3823,11 @@ static type check_literal(checker *c, expr *e)
         }
         for (int j = 0; j < i; j++) {
             if (str_eq(e->inits.items[j].name, init->name)) {
-                diag_error(init->at, "field '" STR_FMT "' is set twice", STR_ARG(init->name));
+                diag_error_purr(init->at, "field '" STR_FMT "' is set twice", STR_ARG(init->name));
             }
         }
         if (!type_assignable(init->field->type, value)) {
-            diag_error(init->value->at, "field '" STR_FMT "' is %s, not %s", STR_ARG(init->name),
+            diag_error_purr(init->value->at, "field '" STR_FMT "' is %s, not %s", STR_ARG(init->name),
                        type_name(init->field->type), type_name(value));
             note_conversion(init->field->type, value);
         }
@@ -3839,9 +3839,9 @@ static type check_literal(checker *c, expr *e)
 // unloaded with their own calls.
 static void scene_not_component(const expr *arg, const decl *d, const char *fn)
 {
-    diag_error(arg->at, "'" STR_FMT "' is a scene, so %s can't take it", STR_ARG(d->name), fn);
-    if (str_eq_c(str_from(fn), "Remove")) diag_note("unload the scene instead: 'Scene.Unload(scene)'");
-    else diag_note("load it instead: 'Scene.Load(" STR_FMT " { ... })'", STR_ARG(d->name));
+    diag_error_rule(arg->at, "'" STR_FMT "' is a scene, so %s can't take it", STR_ARG(d->name), fn);
+    if (str_eq_c(str_from(fn), "Remove")) diag_note_purr("unload the scene instead: 'Scene.Unload(scene)'");
+    else diag_note_purr("load it instead: 'Scene.Load(" STR_FMT " { ... })'", STR_ARG(d->name));
 }
 
 // A component argument to Spawn or Add: a type's defaults, a literal or a value.
@@ -3855,10 +3855,10 @@ static decl *check_component_arg(checker *c, expr *arg, const char *fn)
             return NULL;
         }
         if (t.kind == TY_STRUCT) {
-            diag_error(arg->at, "%s takes components, and '" STR_FMT "' is a struct", fn, STR_ARG(t.decl->name));
+            diag_error_purr(arg->at, "%s takes components, and '" STR_FMT "' is a struct", fn, STR_ARG(t.decl->name));
             diag_note("put it in a component, like 'component Name { " STR_FMT " value; }'", STR_ARG(t.decl->name));
         } else if (t.kind == TY_EVENT) {
-            diag_error(arg->at, "%s takes components, and '" STR_FMT "' is an event", fn, STR_ARG(t.decl->name));
+            diag_error_purr(arg->at, "%s takes components, and '" STR_FMT "' is an event", fn, STR_ARG(t.decl->name));
             diag_note("send it instead, like 'Send(" STR_FMT " { ... })'", STR_ARG(t.decl->name));
         }
         return t.kind == TY_COMPONENT ? t.decl : NULL;
@@ -3885,7 +3885,7 @@ static decl *check_component_arg(checker *c, expr *arg, const char *fn)
             if (arg->kind == E_MEMBER) mark_namespaces(arg->object);
             arg->bind = BIND_TYPE;
             arg->type_decl = d;
-            diag_error(arg->at, "%s takes components, and '" STR_FMT "' is %s", fn, STR_ARG(d->name), decl_what(d));
+            diag_error_purr(arg->at, "%s takes components, and '" STR_FMT "' is %s", fn, STR_ARG(d->name), decl_what(d));
             if (d->kind == DECL_STRUCT) {
                 diag_note("put it in a component, like 'component Name { " STR_FMT " value; }'", STR_ARG(d->name));
             } else {
@@ -3904,7 +3904,7 @@ static decl *check_component_arg(checker *c, expr *arg, const char *fn)
         return t.decl;
     }
     if (t.kind != TY_ERROR) {
-        diag_error(arg->at, "%s takes component types or values, like 'Player' or 'Player { speed = ... }'", fn);
+        diag_error_purr(arg->at, "%s takes component types or values, like 'Player' or 'Player { speed = ... }'", fn);
     }
     return NULL;
 }
@@ -4066,22 +4066,22 @@ static decl *component_placement(program *prog, decl *d, const bool local, const
 {
     if (d->placement_of) d = d->placement_of;
     if (d == prog->visibility && local) {
-        diag_error(at, "Visibility only works on match entities, not local ones");
+        diag_error_rule(at, "Visibility only works on match entities, not local ones");
         return d;
     }
     if (d->is_scene) {
-        if (d->is_local != local) diag_error(at, "'" STR_FMT "' belongs to %s", STR_ARG(d->name), d->is_local ? "local state" : "the match");
+        if (d->is_local != local) diag_error_rule(at, "'" STR_FMT "' belongs to %s", STR_ARG(d->name), d->is_local ? "local state" : "the match");
         return d;
     }
     if (local && d->local_part) {
-        diag_error(at, "'" STR_FMT "' has local fields, so it can't be placed locally", STR_ARG(d->name));
+        diag_error_rule(at, "'" STR_FMT "' has local fields, so it can't be placed locally", STR_ARG(d->name));
         return d;
     }
     if (!local) {
         for (int i = 0; i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
             if (holds_render_resource(f->type) || holds_callable(f->type) || holds_local_handle(f->type, 0)) {
-                diag_error(at, "'" STR_FMT "' has a local field '" STR_FMT "', so it can't be placed in the match",
+                diag_error_rule(at, "'" STR_FMT "' has a local field '" STR_FMT "', so it can't be placed in the match",
                            STR_ARG(d->name), STR_ARG(f->name));
                 diag_note("use local placement and access for this component");
                 break;
@@ -4103,7 +4103,7 @@ static decl *component_placement(program *prog, decl *d, const bool local, const
         for (size_t i = 0; i < name.len; i++) if (name.data[i] == '.') name.data[i] = '_';
         placed->c_name = name.data;
         if (placed->index >= MAX_COMPONENTS) {
-            diag_error(at, "too many component placements. The limit is %d for now", MAX_COMPONENTS);
+            diag_error_rule(at, "too many component placements. The limit is %d for now", MAX_COMPONENTS);
             return d;
         }
         vec_push(prog->components, placed);
@@ -4124,7 +4124,7 @@ static comp_mask check_component_list(checker *c, const expr *call, const char *
         }
         if (!d || !check_component_side(c, call->args.items[i], d)) continue;
         if (mask_has(mask, d->index)) {
-            diag_error(call->args.items[i]->at, "'" STR_FMT "' appears twice. An entity has at most one of each "
+            diag_error_rule(call->args.items[i]->at, "'" STR_FMT "' appears twice. An entity has at most one of each "
                        "component", STR_ARG(d->name));
         }
         mask = mask_or(mask, bit(d));
@@ -4186,7 +4186,7 @@ static bool add_own_component(program *prog, decl *d, const char *why)
         at = prog->components.items[i]->at;
         break;
     }
-    diag_error(at, "too many components; the limit is %d for now", MAX_COMPONENTS);
+    diag_error_rule(at, "too many components; the limit is %d for now", MAX_COMPONENTS);
     diag_note("%s needs one of its own", why);
     return false;
 }
@@ -4314,8 +4314,10 @@ static void ensure_shards(program *prog)
     state->c_name = "purr_shard_state";
     state->index = prog->singletons.count;
     // into: the id + 1 of the shard a retiring one gives what has no position to, 0 for none
-    static const char *const ints[] = {"shard", "role", "sent", "acked", "into"};
-    for (int i = 0; i < 5; i++) {
+    // tells: how many events local handlers hear on every machine it sent, each one's number (purr_shard_told_id)
+    // due: the tick from which `pack` may go, packed: the one its last event was sent in, and came: the one a machine last came in
+    static const char *const ints[] = {"shard", "role", "sent", "acked", "into", "tells", "due", "packed", "came"};
+    for (int i = 0; i < 9; i++) {
         f.name = str_from(ints[i]); // shard is the id + 1: 0 is a world that's no shard
         f.type = T_INT_;
         vec_push(state->fields, f);
@@ -4350,18 +4352,20 @@ static void ensure_shards(program *prog)
     }
     vec_push(prog->structs, word);
     static const char *const long_lists[] = {"heard", "pins", "asked", "gone", "held", "routes", "matches", "touching",
-                                             "spanned", "members", "early", "late"};
+                                             "spanned", "members", "early", "late", "spent"};
     // early and late: what came with an entity since the last tick (purr_shard_take_heard), its key, a shard and that
     // shard's message: something told every shard that it heard already where it was, or that it missed on its way
-    for (int i = 0; i < 12; i++) {
+    // spent: what it told the others of events only local handlers hear, against what it may (purr_shard_pack_room)
+    for (int i = 0; i < 13; i++) {
         f.name = str_from(long_lists[i]);
         f.type = list_of(prog, (type){TY_STRUCT, word});
         vec_push(state->fields, f);
     }
     // shared: the root's fields of singletons with [Native] state, as they last came (purr_shard_apply_shared)
     // told: what was sent to the match and told every shard, kept until nothing on its way can have missed it
-    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told"};
-    for (int i = 0; i < 4; i++) {
+    // pack: the events only local handlers hear, which go to every shard as one message (PURR_SHARD_HEARD)
+    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told", "pack"};
+    for (int i = 0; i < 5; i++) {
         f.name = str_from(byte_lists[i]);
         f.type = list_of(prog, (type){TY_BYTE, NULL});
         vec_push(state->fields, f);
@@ -4403,7 +4407,7 @@ static type check_construct(checker *c, expr *e, const type target)
             e->ctor = CTOR_PLAYER;
             return target;
         }
-        diag_error(e->at, "PlayerID(...) takes a player index, an int");
+        diag_error_purr(e->at, "PlayerID(...) takes a player index, an int");
         return T_ERR;
     }
 
@@ -4413,13 +4417,13 @@ static type check_construct(checker *c, expr *e, const type target)
         for (int i = 0; i < argc; i++) {
             const type t = e->args.items[i]->type;
             if (!type_is_numeric(t) || type_is_double_based(t)) {
-                diag_error(e->args.items[i]->at, "Color takes numbers and vectors, not %s", type_name(t));
+                diag_error_purr(e->args.items[i]->at, "Color takes numbers and vectors, not %s", type_name(t));
                 return T_ERR;
             }
             total += type_dim(t);
         }
         if (total != 3 && total != 4) {
-            diag_error(e->at, "Color needs 3 or 4 components, got %d", total);
+            diag_error_purr(e->at, "Color needs 3 or 4 components, got %d", total);
             return T_ERR;
         }
         e->ctor = CTOR_COLOR;
@@ -4437,7 +4441,7 @@ static type check_construct(checker *c, expr *e, const type target)
             e->ctor = CTOR_RECT;
             return target;
         }
-        diag_error(e->at, "Rect takes (x, y, width, height) or (position, size), with y down from the top left");
+        diag_error_purr(e->at, "Rect takes (x, y, width, height) or (position, size), with y down from the top left");
         return T_ERR;
     }
 
@@ -4454,10 +4458,10 @@ static type check_construct(checker *c, expr *e, const type target)
             return target;
         }
         if (argc != 1) {
-            diag_error(e->at, "char(...) takes one int, a character code");
+            diag_error_purr(e->at, "char(...) takes one int, a character code");
             return T_ERR;
         }
-        diag_error(e->args.items[0]->at, "char(...) takes an int, a character code, not %s", type_name(first));
+        diag_error_purr(e->args.items[0]->at, "char(...) takes an int, a character code, not %s", type_name(first));
         if (first.kind == TY_STRING) diag_note("to take a character from text, use 'text[i]'");
         else if (first.kind == TY_FLOAT) diag_note("convert it to an int first: 'char(int(x))'");
         else if (first.kind == TY_LONG) diag_note("convert it to an int first: 'char(int(x))'");
@@ -4472,7 +4476,7 @@ static type check_construct(checker *c, expr *e, const type target)
             e->ctor = CTOR_SCALAR;
             return target;
         }
-        diag_error(e->at, "%s(...) converts one number", name);
+        diag_error_purr(e->at, "%s(...) converts one number", name);
         return T_ERR;
     }
 
@@ -4491,16 +4495,16 @@ static type check_construct(checker *c, expr *e, const type target)
         for (int i = 0; i < argc; i++) {
             const type t = e->args.items[i]->type;
             if (!type_is_numeric(t) && !(type_is_double_based(target) && t.kind == TY_LONG)) {
-                diag_error(e->args.items[i]->at, "%s takes numbers and vectors, not %s", name, type_name(t));
+                diag_error_purr(e->args.items[i]->at, "%s takes numbers and vectors, not %s", name, type_name(t));
                 return T_ERR;
             }
             if ((type_is_int_based(target) && (type_is_float_based(t) || type_is_double_based(t)))
                 || (type_is_float_based(target) && type_is_double_based(t))) {
                 if (type_is_int_based(target)) {
-                    diag_error(e->args.items[i]->at, "%s takes ints, not %s", name, type_name(t));
+                    diag_error_purr(e->args.items[i]->at, "%s takes ints, not %s", name, type_name(t));
                     diag_note("convert it first, like 'int(x)' or '%s(v)'", name);
                 } else {
-                    diag_error(e->args.items[i]->at, "%s needs an explicit conversion from %s", name, type_name(t));
+                    diag_error_purr(e->args.items[i]->at, "%s needs an explicit conversion from %s", name, type_name(t));
                     diag_note("convert it first, like 'float(x)' or '%s(v)'", name);
                 }
                 return T_ERR;
@@ -4508,7 +4512,7 @@ static type check_construct(checker *c, expr *e, const type target)
             total += t.kind == TY_LONG ? 1 : type_dim(t);
         }
         if (total != dim) {
-            diag_error(e->at, "%s needs %d components, got %d", name, dim, total);
+            diag_error_purr(e->at, "%s needs %d components, got %d", name, dim, total);
             return T_ERR;
         }
         e->ctor = CTOR_COMPONENTS;
@@ -4532,7 +4536,7 @@ static type check_construct(checker *c, expr *e, const type target)
             e->ctor = CTOR_QUAT_FROM_MAT;
             return target;
         }
-        diag_error(e->at, "quaternion takes (x, y, z, w), a float4 or a float3x3");
+        diag_error_purr(e->at, "quaternion takes (x, y, z, w), a float4 or a float3x3");
         return T_ERR;
     }
 
@@ -4567,7 +4571,7 @@ static type check_construct(checker *c, expr *e, const type target)
             e->ctor = CTOR_MAT_FROM_ROT_T;
             return target;
         }
-        diag_error(e->at, "%s takes %d %s columns or %d numbers row by row", name, n, type_name(column), n * n);
+        diag_error_purr(e->at, "%s takes %d %s columns or %d numbers row by row", name, n, type_name(column), n * n);
         if (n == 3) diag_note("%s(quaternion) builds a rotation matrix", name);
         if (n == 4) diag_note("%s(%s rotation, %s translation) builds a transform", name,
                               type_name(type_is_double_based(target) ? double_matrix_type(3) : matrix_type(3)),
@@ -4575,7 +4579,7 @@ static type check_construct(checker *c, expr *e, const type target)
         return T_ERR;
     }
 
-    diag_error(e->at, "%s has no constructor", name);
+    diag_error_purr(e->at, "%s has no constructor", name);
     return T_ERR;
 }
 
@@ -4590,7 +4594,7 @@ static type check_enum_conversion(checker *c, expr *e, decl *d)
     if (d->data_shape) return data_conversion_refused(c, e, d);
     if (d->prefab_value) { // Prefab(2), Prefab<Enemy>(any): its values are the prefabs' names, and no number makes one
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "nothing converts to a Prefab");
+        diag_error_purr(e->at, "nothing converts to a Prefab");
         if (e->args.count == 1 && is_prefab_value(e->args.items[0]->type)) {
             diag_note("name each prefab: 'value == Wolf ? Wolf : default'");
         } else {
@@ -4614,7 +4618,7 @@ static type check_enum_conversion(checker *c, expr *e, decl *d)
     if (any_error) return T_ERR;
     const char *name = type_name(target);
     if (e->args.count != 1) {
-        diag_error(e->at, "%s(...) converts one int", name);
+        diag_error_purr(e->at, "%s(...) converts one int", name);
         if (d->members.count > 0) {
             diag_note("write a member with its enum, like '%s." STR_FMT "'", name, STR_ARG(d->members.items[0].name));
         }
@@ -4623,7 +4627,7 @@ static type check_enum_conversion(checker *c, expr *e, decl *d)
     const expr *arg = e->args.items[0];
     const type from = arg->type;
     if (!type_assignable(T_INT_, from)) {
-        diag_error(arg->at, "%s(...) converts an int, not %s", name, type_name(from));
+        diag_error_purr(arg->at, "%s(...) converts an int, not %s", name, type_name(from));
         if (from.kind == TY_FLOAT) diag_note("convert it to an int first: '%s(int(x))'", name);
         else if (from.kind == TY_LONG) diag_note("convert it to an int first: '%s(int(x))'", name);
         else if (from.kind == TY_ENUM && from.decl == d) diag_note("it's already one, so use it as it is");
@@ -4684,16 +4688,16 @@ static bool task_registry_access(checker *c, const bool local, const bool writes
 {
     decl *code = reading_code(c);
     if (!code || c->in_input || (in_routine(c) && !inherits(c) && !async_code(c))) {
-        diag_error(at, "only world code and its functions can use task handles, not %s",
+        diag_error_rule(at, "only world code and its functions can use task handles, not %s",
                    c->in_input ? input_code(c) : "this code");
         return false;
     }
     if (!in_routine(c) && !async_code(c) && local && !local_code(c)) {
-        diag_error(at, "a LocalTask belongs to this machine. Use it from local code");
+        diag_error_rule(at, "a LocalTask belongs to this machine. Use it from local code");
         return false;
     }
     if (!in_routine(c) && !async_code(c) && !local && writes && local_code(c)) {
-        diag_error(at, "local code can't cancel a match Task. Send a command to the match instead");
+        diag_error_rule(at, "local code can't cancel a match Task. Send a command to the match instead");
         return false;
     }
     if (in_async_function(c) && (local || writes) && !note_side(code, local ? TASK_LOCAL : TASK_MATCH, at)) return false;
@@ -4747,10 +4751,10 @@ static bool check_component_side(const checker *c, const expr *arg, const decl *
     if (inherits(c)) return true; // Its world is the entity's (same_world), and whether the caller may is its call's to say
     if (d->is_local == local_code(c)) return true;
     if (d->is_local) {
-        diag_error(arg->at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(d->name));
+        diag_error_rule(arg->at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(d->name));
         diag_note("put what the match needs in the input, or send it in a command");
     } else {
-        diag_error(arg->at, "%s can't change the match, and '" STR_FMT "' belongs to it", local_code_what(c->system),
+        diag_error_rule(arg->at, "%s can't change the match, and '" STR_FMT "' belongs to it", local_code_what(c->system),
                    STR_ARG(d->name));
         diag_note_host(arg->at, HW_CHANGES_MATCH_NOTE);
     }
@@ -4765,13 +4769,13 @@ static const char *routines(const checker *c);
 static bool refuse_act(const checker *c, const loc at, const char *does, const char *who)
 {
     if (in_routine(c) && !inherits(c)) {
-        if (c->method->is_interpolate) diag_error(at, "Interpolate only blends two values, so it can't %s", does);
-        else if (c->method->is_operator) diag_error(at, "an operator only computes a value, so it can't %s", does);
-        else diag_error(at, "%s can't %s. Use %s", routines(c), does, who);
+        if (c->method->is_interpolate) diag_error_rule(at, "Interpolate only blends two values, so it can't %s", does);
+        else if (c->method->is_operator) diag_error_rule(at, "an operator only computes a value, so it can't %s", does);
+        else diag_error_rule(at, "%s can't %s. Use %s", routines(c), does, who);
         return true;
     }
     if (c->in_input) {
-        diag_error(at, "%s runs outside the simulation, so it can't %s", input_code(c), does);
+        diag_error_rule(at, "%s runs outside the simulation, so it can't %s", input_code(c), does);
         return true;
     }
     return false;
@@ -4785,9 +4789,9 @@ static bool same_world(const expr *call, const bool local, const char *whose)
     for (int i = 0; i < call->args.count; i++) {
         const decl *d = call->args.items[i]->type_decl;
         if (!d || d->kind != DECL_COMPONENT || d->is_local == local) continue;
-        diag_error(call->args.items[i]->at, "'" STR_FMT "' is %s, and %s is %s", STR_ARG(d->name),
+        diag_error_rule(call->args.items[i]->at, "'" STR_FMT "' is %s, and %s is %s", STR_ARG(d->name),
                    d->is_local ? "local" : "the match's", whose, local ? "local" : "the match's");
-        diag_note("add match components to an Entity, and local ones to a LocalEntity");
+        diag_note_purr("add match components to an Entity, and local ones to a LocalEntity");
         return false;
     }
     return true;
@@ -4799,7 +4803,7 @@ static bool same_world(const expr *call, const bool local, const char *whose)
 static bool check_frame_use(checker *c, const loc at)
 {
     if (in_async_function(c)) {
-        diag_error(at, "a task runs between frames, so it can't read this frame's Devices");
+        diag_error_rule(at, "a task runs between frames, so it can't read this frame's Devices");
         diag_note("read them in the view that starts it, and pass it the values");
         return false;
     }
@@ -4811,7 +4815,7 @@ static bool check_frame_use(checker *c, const loc at)
         return true;
     }
     if (!c->method && !c->in_input && in_view(c)) return true;
-    diag_error(at, "Devices can only be used in views, and in functions they call");
+    diag_error_rule(at, "Devices can only be used in views, and in functions they call");
     if (c->method) diag_note("make it a function, like 'void Show(Stats stats) { ... }'");
     else diag_note("read them in a view: 'view Name(Devices devices) { ... }'");
     return false;
@@ -4824,7 +4828,7 @@ static bool check_io_use(checker *c, const loc at, const char *what, const bool 
     decl *code = c->method ? c->method : c->system;
     if (c->in_input || !code || (code->kind != DECL_FUNCTION && code->kind != DECL_SYSTEM)
         || (code->kind == DECL_SYSTEM && !is_local_code(code))) {
-        diag_error(at, "%s can only be used in local code, and in functions it calls", what);
+        diag_error_rule(at, "%s can only be used in local code, and in functions it calls", what);
         if (network) diag_note("the network is local. Send the match what it needs in a command");
         else diag_note("files are local. Send the match what it needs in a command");
         return false;
@@ -4870,7 +4874,7 @@ static type check_web_send(checker *c, expr *e)
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
     if (!check_io_use(c, e->at, "A request's Send", true)) return T_ERR;
     if (e->args.count) {
-        diag_error(e->at, "Send takes nothing: 'var response = await request.Send();'");
+        diag_error_purr(e->at, "Send takes nothing: 'var response = await request.Send();'");
         diag_note("set the request up first: 'request.SetMethod(\"POST\").SetBody(bytes)'");
         return T_ERR;
     }
@@ -4892,20 +4896,20 @@ static type check_web_send(checker *c, expr *e)
 static bool check_frame_time_use(checker *c, const loc at)
 {
     if (c->in_input) {
-        diag_error(at, "%s runs once per tick, not once per frame, so it can't read Frame.dt", input_code(c));
-        diag_note(c->in_extrapolate ? "compute the guess from the input alone"
+        diag_error_rule(at, "%s runs once per tick, not once per frame, so it can't read Frame.dt", input_code(c));
+        diag_note_purr(c->in_extrapolate ? "compute the guess from the input alone"
                                : c->in_sanitize ? "Sanitize runs on every machine, so use the input alone"
                                  : "keep what the input needs in local state in a view, and read it in Sample");
         return false;
     }
     decl *code = c->method ? c->method : c->system;
     if (code && code->kind == DECL_SYSTEM && !is_local_code(code)) {
-        diag_error(at, "the match runs the same on every machine, so it can't read Frame.dt");
-        diag_note("take 'Time time' and read 'time.dt', a tick's length");
+        diag_error_rule(at, "the match runs the same on every machine, so it can't read Frame.dt");
+        diag_note_purr("take 'Time time' and read 'time.dt', a tick's length");
         return false;
     }
     if (!code || (code->kind != DECL_FUNCTION && code->kind != DECL_SYSTEM)) {
-        diag_error(at, "Frame.dt can only be read in local code, and in functions it calls");
+        diag_error_rule(at, "Frame.dt can only be read in local code, and in functions it calls");
         if (c->method) diag_note("make it a function, like 'void Fade(mut Glow glow) { ... }'");
         else diag_note("read it in a view, a local handler or a local task");
         return false;
@@ -4925,7 +4929,7 @@ static bool check_frame_time_use(checker *c, const loc at)
 static bool refuse_frame_clock(const checker *c, const loc at, const str name, const bool call)
 {
     if (!builtin_frame_clock(name)) return false;
-    diag_error(at, "Frame has no %s '" STR_FMT "'", call ? "function" : "member", STR_ARG(name));
+    diag_error_purr(at, "Frame has no %s '" STR_FMT "'", call ? "function" : "member", STR_ARG(name));
     const decl *code = c->method ? c->method : c->system;
     if (code && code->kind == DECL_SYSTEM && !is_local_code(code)) {
         diag_note("take 'Time time' and read 'time.t', the seconds since the match started");
@@ -4953,8 +4957,8 @@ static bool check_random_use(checker *c, const loc at, const bool rolls)
     const char *what = rolls ? "roll random numbers" : "read Random.seed";
     // Sanitize gives every machine the same input for the same bytes, and nothing else
     if (c->in_sanitize) {
-        diag_error(at, "%s can't %s", input_code(c), what);
-        diag_note(c->in_extrapolate ? "compute the guess from the input alone, and roll in Sample"
+        diag_error_rule(at, "%s can't %s", input_code(c), what);
+        diag_note_purr(c->in_extrapolate ? "compute the guess from the input alone, and roll in Sample"
                                : "repair the input from the input alone, and roll in Sample");
         return false;
     }
@@ -4963,10 +4967,10 @@ static bool check_random_use(checker *c, const loc at, const bool rolls)
     if (!code || (!routine && code->kind != DECL_SYSTEM && code->kind != DECL_INPUT)) {
         if (code && code->is_interpolate) {
             // The engine calls it itself, as a view blends between two ticks: the same two give the same every frame
-            diag_error(at, "Interpolate can't %s", what);
-            diag_note("roll in a view, and keep the result in a local field");
+            diag_error_rule(at, "Interpolate can't %s", what);
+            diag_note_purr("roll in a view, and keep the result in a local field");
         } else {
-            diag_error(at, rolls ? "Random only rolls in systems, views, handlers, tasks, and the functions and "
+            diag_error_rule(at, rolls ? "Random only rolls in systems, views, handlers, tasks, and the functions and "
                                    "methods they call"
                                  : "Random.seed can only be read in systems, views, handlers, tasks, and the functions "
                                    "and methods they call");
@@ -5006,14 +5010,14 @@ static type check_roll(checker *c, expr *e)
 static bool check_typed_use(checker *c, const loc at)
 {
     if (c->in_input && !c->method) {
-        diag_error(at, "%s runs once per tick, so it can't read what's typed", input_code(c));
-        diag_note("read 'devices.keyboard.text' in a view that takes 'Devices devices', and keep what you need in "
+        diag_error_rule(at, "%s runs once per tick, so it can't read what's typed", input_code(c));
+        diag_note_purr("read 'devices.keyboard.text' in a view that takes 'Devices devices', and keep what you need in "
                   "local state");
         return false;
     }
     const decl *code = c->method ? NULL : c->system;
     if (code && code->kind == DECL_SYSTEM && !code->is_view && !code->is_local) {
-        diag_error(at, "the match can't read what's typed, which stays on this machine");
+        diag_error_rule(at, "the match can't read what's typed, which stays on this machine");
         diag_note("read 'devices.keyboard.text' in a view that takes 'Devices devices', and keep what you need in "
                   "local state");
         return false;
@@ -5030,7 +5034,7 @@ static decl *check_event_arg(checker *c, expr *arg)
         const type t = check_literal(c, arg);
         if (t.kind == TY_EVENT) return t.decl;
         if (t.kind != TY_ERROR) {
-            diag_error(arg->at, "Send takes events, and '" STR_FMT "' is %s", STR_ARG(t.decl->name), decl_what(t.decl));
+            diag_error_purr(arg->at, "Send takes events, and '" STR_FMT "' is %s", STR_ARG(t.decl->name), decl_what(t.decl));
             diag_note("declare it as 'event Name { ... }'");
         }
         return NULL;
@@ -5050,7 +5054,7 @@ static decl *check_event_arg(checker *c, expr *arg)
                 arg->type = (type){TY_EVENT, d};
                 return d;
             }
-            diag_error(arg->at, "Send takes events, and '" STR_FMT "' is %s", STR_ARG(d->name), decl_what(d));
+            diag_error_purr(arg->at, "Send takes events, and '" STR_FMT "' is %s", STR_ARG(d->name), decl_what(d));
             diag_note("declare it as 'event Name { ... }'");
             return NULL;
         }
@@ -5058,7 +5062,7 @@ static decl *check_event_arg(checker *c, expr *arg)
     const type t = check_expr(c, arg);
     if (t.kind == TY_EVENT) return t.decl;
     if (t.kind != TY_ERROR) {
-        diag_error(arg->at, "Send takes an event, like 'Send(RoundOver)' or 'target.Send(Hit { damage = 5 })', not %s",
+        diag_error_purr(arg->at, "Send takes an event, like 'Send(RoundOver)' or 'target.Send(Hit { damage = 5 })', not %s",
                    type_name(t));
     }
     return NULL;
@@ -5073,12 +5077,12 @@ static bool check_entity_side(const checker *c, const expr *e)
     if (in_async_function(c)) return note_task_side(c, kind == TY_LOCAL_ENTITY ? TASK_LOCAL : TASK_MATCH, e->at);
     if (inherits(c)) return true; // The entity's world is the change's, and each call says whether its caller may
     if (local_code(c) && kind == TY_ENTITY) {
-        diag_error(e->at, "%s can't change the match, and this entity belongs to it", local_code_what(c->system));
+        diag_error_rule(e->at, "%s can't change the match, and this entity belongs to it", local_code_what(c->system));
         diag_note_host(e->at, HW_CHANGES_MATCH_NOTE);
         return false;
     }
     if (!local_code(c) && kind == TY_LOCAL_ENTITY) {
-        diag_error(e->at, "a LocalEntity is local, and the match can't use local state");
+        diag_error_rule(e->at, "a LocalEntity is local, and the match can't use local state");
         return false;
     }
     return true;
@@ -5096,14 +5100,14 @@ static type check_send(checker *c, expr *e)
     e->call = CALL_SEND;
     e->local_world = local_code(c);
     if (e->args.count != 1) {
-        diag_error(e->at, "Send takes one event, like 'Send(RoundOver)' or 'target.Send(Hit { damage = 5 })'");
+        diag_error_purr(e->at, "Send takes one event, like 'Send(RoundOver)' or 'target.Send(Hit { damage = 5 })'");
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
     }
     decl *event = check_event_arg(c, e->args.items[0]);
     if (!event) return T_ERR;
     if (event->is_command && !e->command_call) {
-        diag_error(e->at, "call a command like a function: '" STR_FMT "(...)'", STR_ARG(event->name));
+        diag_error_purr(e->at, "call a command like a function: '" STR_FMT "(...)'", STR_ARG(event->name));
         return T_ERR;
     }
     // Local code's call of a command submits it: this machine's player asks, and the server's tick runs it. A
@@ -5111,7 +5115,7 @@ static type check_send(checker *c, expr *e)
     // handler's) has no player and no network: it goes on as an event's send does, queued for the end of the tick
     if (event->is_command && (local_code(c) || inherits(c) || in_async_function(c))) {
         if (e->kind == E_METHOD && e->object->type.kind != TY_ENTITY) {
-            diag_error(e->object->at, "a command's entity must be one of the match's: an Entity");
+            diag_error_rule(e->object->at, "a command's entity must be one of the match's: an Entity");
             return T_ERR;
         }
         if (in_async_function(c) && !note_task_side(c, TASK_LOCAL, e->at)) return T_ERR; // A task that calls one is local
@@ -5125,7 +5129,7 @@ static type check_send(checker *c, expr *e)
     if (event->is_command) event->match_called = true;
     if (e->kind == E_METHOD && !check_entity_side(c, e)) return T_ERR;
     if (event->builtin) {
-        diag_error(e->args.items[0]->at, "only the engine sends '" STR_FMT "'", STR_ARG(event->name));
+        diag_error_rule(e->args.items[0]->at, "only the engine sends '" STR_FMT "'", STR_ARG(event->name));
         if (event == c->prog->early_spawned) diag_note("it's sent to each entity when it spawns");
         else if (event == c->prog->spawned) diag_note("it's sent to each entity once EarlySpawned has run for "
                                                       "everything spawned with it");
@@ -5146,7 +5150,7 @@ static type check_send(checker *c, expr *e)
     if (inherits(c)) {
         // Its world is the event's, and an entity it's sent to is of that world
         if (e->kind == E_METHOD && (e->object->type.kind == TY_LOCAL_ENTITY) != event->is_local) {
-            diag_error(e->args.items[0]->at, "'" STR_FMT "' is %s, and this entity is %s", STR_ARG(event->name),
+            diag_error_rule(e->args.items[0]->at, "'" STR_FMT "' is %s, and this entity is %s", STR_ARG(event->name),
                        event->is_local ? "a local event" : "a match event", event->is_local ? "the match's" : "local");
             diag_note("send a match event to an Entity, and a local one to a LocalEntity");
             return T_ERR;
@@ -5159,10 +5163,10 @@ static type check_send(checker *c, expr *e)
     }
     if (event->is_local != e->local_world) {
         if (event->is_local) {
-            diag_error(e->args.items[0]->at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(event->name));
+            diag_error_rule(e->args.items[0]->at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(event->name));
             diag_note("send it from local code, or declare a match event instead");
         } else {
-            diag_error(e->args.items[0]->at, "%s can't change the match, and '" STR_FMT "' is a match event",
+            diag_error_rule(e->args.items[0]->at, "%s can't change the match, and '" STR_FMT "' is a match event",
                        local_code_what(c->system), STR_ARG(event->name));
             diag_note("put the request in the input, and send '" STR_FMT "' from a system", STR_ARG(event->name));
         }
@@ -5239,7 +5243,7 @@ static void declare_out(checker *c, stmt *local)
 {
     check_reserved(local->name, local->name_at);
     if (find_local(c, local->name) || find_param(c, local->name)) {
-        diag_error(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
+        diag_error_purr(local->name_at, "'" STR_FMT "' is already declared", STR_ARG(local->name));
         diag_note("write 'out " STR_FMT "' to assign the existing variable, or pick a new name",
                   STR_ARG(local->name));
         const str declares = up_to_name(local, local->at); // What editors offer: the name alone
@@ -5320,7 +5324,7 @@ static void finish_out_variable(checker *c, expr *arg, const type want)
 // names are known.
 static type refuse_out_arg(checker *c, expr *e)
 {
-    diag_error(e->out_at, "'out' only works for an 'out' parameter, and nothing here takes one");
+    diag_error_purr(e->out_at, "'out' only works for an 'out' parameter, and nothing here takes one");
     if (e->out_local && !str_eq_c(e->out_local->name, "_")) {
         diag_note("declare the variable first, like 'var " STR_FMT " = ...;', and pass it without 'out'",
                   STR_ARG(e->out_local->name));
@@ -5342,7 +5346,7 @@ static type refuse_out_arg(checker *c, expr *e)
 static void out_mismatch(checker *c, const decl *m, const param *p, const expr *arg)
 {
     if (p->is_out) {
-        diag_error(expr_start(arg), "'" STR_FMT "' sets its '" STR_FMT "', so the argument needs 'out'",
+        diag_error_purr(expr_start(arg), "'" STR_FMT "' sets its '" STR_FMT "', so the argument needs 'out'",
                    STR_ARG(m->name), STR_ARG(p->name));
         diag_note("write 'out' before a variable, 'out var " STR_FMT "' to declare one, or 'out _' to ignore it",
                   STR_ARG(p->name));
@@ -5351,10 +5355,10 @@ static void out_mismatch(checker *c, const decl *m, const param *p, const expr *
         return;
     }
     if (p->mode == PARAM_MUT) {
-        diag_error(arg->out_at, "'" STR_FMT "' changes its '" STR_FMT "', a 'mut' parameter, so pass the variable "
+        diag_error_purr(arg->out_at, "'" STR_FMT "' changes its '" STR_FMT "', a 'mut' parameter, so pass the variable "
                    "without 'out'", STR_ARG(m->name), STR_ARG(p->name));
     } else {
-        diag_error(arg->out_at, "'" STR_FMT "' takes its '" STR_FMT "' without 'out'", STR_ARG(m->name),
+        diag_error_purr(arg->out_at, "'" STR_FMT "' takes its '" STR_FMT "' without 'out'", STR_ARG(m->name),
                    STR_ARG(p->name));
     }
     if (arg->out_local && !arg->out_local->discard) {
@@ -5409,7 +5413,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         if (name.len == 0) {
             if (named) {
                 if (!quiet) {
-                    diag_error(e->args.items[i]->at, "an argument after a named one needs its name too");
+                    diag_error_purr(e->args.items[i]->at, "an argument after a named one needs its name too");
                     diag_note("put arguments without a name first, in the parameters' order");
                 }
                 ok = false;
@@ -5430,7 +5434,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         }
         if (found < 0) {
             if (!quiet) {
-                diag_error(e->arg_name_at.items[i], "'" STR_FMT "' has no parameter '" STR_FMT "'", STR_ARG(m->name), STR_ARG(name));
+                diag_error_purr(e->arg_name_at.items[i], "'" STR_FMT "' has no parameter '" STR_FMT "'", STR_ARG(m->name), STR_ARG(name));
                 suggestion s = suggest_start(name);
                 for (int k = 0; k < count; k++) suggest_consider(&s, m->params.items[k].name);
                 suggest_note(&s);
@@ -5448,7 +5452,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         }
         if (given[found]) {
             if (!quiet) {
-                diag_error(e->arg_name_at.items[i], "'" STR_FMT "' is given its '" STR_FMT "' twice", STR_ARG(m->name),
+                diag_error_purr(e->arg_name_at.items[i], "'" STR_FMT "' is given its '" STR_FMT "' twice", STR_ARG(m->name),
                            STR_ARG(name));
                 diag_note(found < unnamed ? "an unnamed argument already gives it. Remove one of them"
                                           : "remove one of them");
@@ -5464,9 +5468,9 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         if (!quiet) { // (What it's given of its caller is nobody's to pass: given.inc)
             const int asked = count - m->given_count, sent = written - (e->given ? e->given->put : 0);
             if (needed == count) {
-                diag_error(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(m->name), asked, asked == 1 ? "" : "s", sent);
+                diag_error_purr(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(m->name), asked, asked == 1 ? "" : "s", sent);
             } else {
-                diag_error(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - m->given_count, asked, sent);
+                diag_error_purr(e->at, "'" STR_FMT "' takes %d to %d arguments, not %d", STR_ARG(m->name), needed - m->given_count, asked, sent);
             }
             if (m->takes_action) diag_note("write its Action as a block after the call, not as an argument");
             task_queries_note(m);
@@ -5477,7 +5481,7 @@ static bool bind_args_as(const expr *e, const decl *m, int *param_of, const bool
         if (given[k] || m->params.items[k].default_value || k < left) continue;
         if (leaves && task_query_own(m, &m->params.items[k])) continue;
         if (!quiet) {
-            diag_error(e->at, "'" STR_FMT "' needs its '" STR_FMT "'", STR_ARG(m->name),
+            diag_error_purr(e->at, "'" STR_FMT "' needs its '" STR_FMT "'", STR_ARG(m->name),
                        STR_ARG(m->params.items[k].name));
             diag_note("it has no default, so pass it: '" STR_FMT ": ...'", STR_ARG(m->params.items[k].name));
         }
@@ -5561,7 +5565,7 @@ static bool order_named_args(expr *e, const char *names, const int optional)
     // What a call leaves out is at the end: the engine's functions have no values to fill a gap with
     for (int i = 0; i < written; i++) {
         if (param_of[i] < written) continue;
-        diag_error(e->arg_name_at.items[i], "'" STR_FMT "' is given its '" STR_FMT "', so it also needs the arguments "
+        diag_error_purr(e->arg_name_at.items[i], "'" STR_FMT "' is given its '" STR_FMT "', so it also needs the arguments "
                    "before it", STR_ARG(e->name), STR_ARG(called.params.items[param_of[i]].name));
         return false;
     }
@@ -5671,7 +5675,7 @@ static void check_method_args(checker *c, expr *e, decl *m)
     }
     for (int i = 0; i < m->params.count; i++) vec_push(e->arg_want, m->params.items[i].type);
     if (m->takes_action && !e->block) {
-        diag_error(e->at, "'" STR_FMT "' needs a block after the call: '" STR_FMT "(...) { ... }'", STR_ARG(m->name),
+        diag_error_purr(e->at, "'" STR_FMT "' needs a block after the call: '" STR_FMT "(...) { ... }'", STR_ARG(m->name),
                    STR_ARG(m->name));
     }
     if (!bound) {
@@ -5707,7 +5711,7 @@ static bool check_out_param(checker *c, const decl *m, const param *p, expr *arg
     if (!p->is_out) return true;
     if (arg->type.kind == TY_ERROR || p->type.kind == TY_ERROR) return true;
     if (!same_type(p->type, arg->type)) {
-        diag_error(arg->out_local && arg->out_local->type_at.line ? arg->out_local->type_at : arg->at,
+        diag_error_purr(arg->out_local && arg->out_local->type_at.line ? arg->out_local->type_at : arg->at,
                    "'" STR_FMT "' makes its '" STR_FMT "' %s, not %s", STR_ARG(m->name), STR_ARG(p->name), type_name(p->type),
                    type_name(arg->type));
         if (arg->out_local) {
@@ -5725,10 +5729,10 @@ static bool check_out_param(checker *c, const decl *m, const param *p, expr *arg
     } else if (arg->out_local) {
         // Its own, made here
     } else if (through_element(arg)) {
-        diag_error(arg->at, "an indexed element can't be an 'out' argument to '" STR_FMT "'", STR_ARG(m->name));
+        diag_error_purr(arg->at, "an indexed element can't be an 'out' argument to '" STR_FMT "'", STR_ARG(m->name));
         diag_note("write 'out var value', then assign value to the element");
     } else if (through_swizzle(arg)) {
-        diag_error(arg->at, "a swizzle of several components is a copy, so '" STR_FMT "' can't make it", STR_ARG(m->name));
+        diag_error_purr(arg->at, "a swizzle of several components is a copy, so '" STR_FMT "' can't make it", STR_ARG(m->name));
         diag_note("make a variable, then assign from it: '" STR_FMT "(..., out var made); v.xy = made;'",
                   STR_ARG(m->name));
     } else {
@@ -5757,19 +5761,19 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         }
         if (p->type.kind == TY_INPUT) {
             if (arg->type.kind != TY_ERROR && (arg->is_out || arg->type.kind != TY_INPUT || arg->kind != E_NAME || arg->bind != BIND_PARAM)) {
-                diag_error(arg->at, "pass the input parameter itself, not another value");
+                diag_error_purr(arg->at, "pass the input parameter itself, not another value");
             }
             continue;
         }
         if (p->type.kind == TY_QUERY) {
             if (c->parallel || c->compare || c->block_depth) {
-                diag_error(arg->at, "a query can't be passed from a parallel loop or a callback block");
+                diag_error_rule(arg->at, "a query can't be passed from a parallel loop or a callback block");
             }
             if (arg->type.kind == TY_QUERY && arg->bind == BIND_PARAM && task_query_arg(m, p, arg)) {
                 // (Said: an async function's query is its task's own, of the same entities as the one passed)
             } else if (arg->type.kind != TY_ERROR && (arg->type.kind != TY_QUERY || arg->bind != BIND_PARAM
                 || !query_fits(p, arg->param))) {
-                diag_error(arg->at, "'" STR_FMT "' needs a matching query for its '" STR_FMT "'", STR_ARG(m->name),
+                diag_error_purr(arg->at, "'" STR_FMT "' needs a matching query for its '" STR_FMT "'", STR_ARG(m->name),
                            STR_ARG(p->name));
                 diag_note("pass a query with every component and filter it asks for. Extra ones are fine");
             }
@@ -5792,15 +5796,15 @@ static void check_arg_types(checker *c, expr *e, decl *m)
         const bool exact = p->type.kind == arg->type.kind && p->type.decl == arg->type.decl;
         if (!check_out_param(c, m, p, arg) || p->is_out) continue;
         if (p->mode == PARAM_MUT && arg->type.kind != TY_ERROR && p->type.kind != TY_ERROR && !exact) {
-            diag_error(arg->at, "'" STR_FMT "' changes its '" STR_FMT "', which must be %s, not %s", STR_ARG(m->name),
+            diag_error_purr(arg->at, "'" STR_FMT "' changes its '" STR_FMT "', which must be %s, not %s", STR_ARG(m->name),
                        STR_ARG(p->name), type_name(p->type), type_name(arg->type));
         } else if (!type_assignable(p->type, arg->type)) {
-            diag_error(arg->at, "'" STR_FMT "' takes %s for '" STR_FMT "', not %s", STR_ARG(m->name), type_name(p->type),
+            diag_error_purr(arg->at, "'" STR_FMT "' takes %s for '" STR_FMT "', not %s", STR_ARG(m->name), type_name(p->type),
                        STR_ARG(p->name), type_name(arg->type));
             note_conversion(p->type, arg->type);
         } else if (p->mode == PARAM_MUT) {
             if (through_element(arg) && !arg_in_place(c, arg, m)) {
-                diag_error(arg->at, "an indexed element can't be a 'mut' argument to '" STR_FMT "'", STR_ARG(m->name));
+                diag_error_purr(arg->at, "an indexed element can't be a 'mut' argument to '" STR_FMT "'", STR_ARG(m->name));
                 if (c->fields_ordered && holds_long_array(arg->type)) { // Nothing takes one out to put it back
                     diag_note("pass what holds the element as 'mut', with its index, and change it there: "
                               "'sides[i].line[k]'");
@@ -5808,7 +5812,7 @@ static void check_arg_types(checker *c, expr *e, decl *m)
                     diag_note("copy it into a 'mut' local, pass that, then assign it back");
                 }
             } else if (through_swizzle(arg)) {
-                diag_error(arg->at, "a swizzle of several components is a copy, so '" STR_FMT "' can't change it", STR_ARG(m->name));
+                diag_error_purr(arg->at, "a swizzle of several components is a copy, so '" STR_FMT "' can't change it", STR_ARG(m->name));
                 diag_note("copy it, change it, and put it back: 'mut var part = v.xy; ...; v.xy = part;'");
             } else {
                 check_writable(c, arg, m, p);
@@ -5834,7 +5838,7 @@ static type check_condition(checker *c, expr *e)
 {
     const type cond = check_expr(c, e->cond);
     if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
-        diag_error(e->cond->at, "the condition of '?:' must be bool, not %s", type_name(cond));
+        diag_error_purr(e->cond->at, "the condition of '?:' must be bool, not %s", type_name(cond));
         if (type_is_numeric(cond) && type_dim(cond) == 1) diag_note("compare it, for example 'x != 0 ? a : b'");
     }
     return cond;
@@ -6076,7 +6080,7 @@ static bool type_arg_ok(const type t, const loc at, const str param)
 {
     if (type_arg_fits(t)) return true;
     if (t.kind == TY_ERROR) return false;
-    diag_error(at, "'" STR_FMT "' can't be %s. A type argument must be a value that a list can hold", STR_ARG(param), type_name(t));
+    diag_error_rule(at, "'" STR_FMT "' can't be %s. A type argument must be a value that a list can hold", STR_ARG(param), type_name(t));
     if (t.kind == TY_COMPONENT) diag_note("use a struct with the same fields");
     return false;
 }
@@ -6202,7 +6206,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
     put_generic_name(&name, g, args);
     const int depth = c->generic ? c->generic->generic_depth + 1 : 1;
     if (depth > GENERIC_DEPTH) {
-        diag_error(at, "'%s' would instantiate generics without end", name.data);
+        diag_error_rule(at, "'%s' would instantiate generics without end", name.data);
         diag_note_at(c->generic->generic_at, "'%s' is instantiated here", c->generic->generic_name);
         diag_note("the generic uses itself with a bigger type each time. The limit is %d levels", GENERIC_DEPTH);
         return NULL;
@@ -6261,7 +6265,7 @@ static void refuse_c_clash(const checker *c, const decl *d)
         c_name_of(other, &theirs);
         if (other->c_suffix) sb_put(&theirs, other->c_suffix);
         if (strcmp(mine.data, theirs.data) != 0) continue;
-        diag_error(d->generic_at, "'%s' and '" STR_FMT "' would have the same name in generated C, %s", d->generic_name,
+        diag_error_rule(d->generic_at, "'%s' and '" STR_FMT "' would have the same name in generated C, %s", d->generic_name,
                    STR_ARG(other->qualified), mine.data);
         diag_note("rename one of them");
         break;
@@ -6305,7 +6309,7 @@ static void place_generic_instance(checker *c, decl *d)
         sb_printf(&mine, STR_FMT "%s", STR_ARG(d->name), d->c_suffix ? d->c_suffix : "");
         sb_printf(&theirs, STR_FMT "%s", STR_ARG(other->name), other->c_suffix ? other->c_suffix : "");
         if (strcmp(mine.data, theirs.data) != 0) continue;
-        diag_error(d->generic_at, "'%s' and '%s' would have the same name in generated C", d->generic_name, signature_of(other));
+        diag_error_rule(d->generic_at, "'%s' and '%s' would have the same name in generated C", d->generic_name, signature_of(other));
         diag_note("rename one of them");
         break;
     }
@@ -6332,7 +6336,7 @@ static decl *instantiate_for_call(checker *c, expr *e, decl *g, const bool loud)
     for (int k = 0; k < n; k++) set[k] = false;
     if (e->type_args.count > 0) {
         if (e->type_args.count != n) {
-            if (loud) diag_error(e->type_args.items[0]->at, "'" STR_FMT "' takes %d type%s in '<>', not %d", STR_ARG(g->name), n,
+            if (loud) diag_error_purr(e->type_args.items[0]->at, "'" STR_FMT "' takes %d type%s in '<>', not %d", STR_ARG(g->name), n,
                                  n == 1 ? "" : "s", e->type_args.count);
             return NULL;
         }
@@ -6357,7 +6361,7 @@ static decl *instantiate_for_call(checker *c, expr *e, decl *g, const bool loud)
         int clash = -1;
         if (infer_type(g, g->params.items[param_of[i]].type_ref, arg->type, bound, set, &clash)) continue;
         if (loud) {
-            diag_error(arg->at, "'" STR_FMT "' is %s from an earlier argument, and this one gives another type",
+            diag_error_purr(arg->at, "'" STR_FMT "' is %s from an earlier argument, and this one gives another type",
                        STR_ARG(g->type_params.items[clash]), type_name(bound[clash]));
             diag_note("write the type in '<>', like '" STR_FMT "<%s>(...)', to convert the arguments to it",
                       STR_ARG(g->name), type_name(bound[clash]));
@@ -6385,7 +6389,7 @@ static decl *instantiate_for_call(checker *c, expr *e, decl *g, const bool loud)
             continue;
         }
         if (loud) {
-            diag_error(e->at, "the arguments don't say what '" STR_FMT "' of '" STR_FMT "' is",
+            diag_error_purr(e->at, "the arguments don't say what '" STR_FMT "' of '" STR_FMT "' is",
                        STR_ARG(g->type_params.items[k]), STR_ARG(g->name));
             diag_note("write the types in '<>', like '" STR_FMT "<int>(...)'", STR_ARG(g->name));
         }
@@ -6413,11 +6417,11 @@ static void check_type_rules(decl *g)
         }
         if (param < 0) {
             if (g->type_params.count == 0) {
-                diag_error(r->param_at, "'where' needs a type parameter, and '" STR_FMT "' has none",
+                diag_error_purr(r->param_at, "'where' needs a type parameter, and '" STR_FMT "' has none",
                            STR_ARG(g->name));
                 diag_note("add one after its name, like '" STR_FMT "<T>', or remove the 'where'", STR_ARG(g->name));
             } else {
-                diag_error(r->param_at, "'" STR_FMT "' isn't a type parameter of '" STR_FMT "'", STR_ARG(r->param), STR_ARG(g->name));
+                diag_error_purr(r->param_at, "'" STR_FMT "' isn't a type parameter of '" STR_FMT "'", STR_ARG(r->param), STR_ARG(g->name));
                 suggestion sg = suggest_start(r->param);
                 for (int k = 0; k < g->type_params.count; k++) suggest_consider(&sg, g->type_params.items[k]);
                 suggest_note(&sg);
@@ -6429,7 +6433,7 @@ static void check_type_rules(decl *g)
             if (str_eq_c(r->rule, rule_words[w])) bit = 1 << w;
         }
         if (!bit) {
-            diag_error(r->rule_at, "unknown rule '" STR_FMT "'. Use 'equatable' (== and !=), 'comparable' (<, <=, > "
+            diag_error_purr(r->rule_at, "unknown rule '" STR_FMT "'. Use 'equatable' (== and !=), 'comparable' (<, <=, > "
                        "and >=) or 'hashable' (a map's key)", STR_ARG(r->rule));
             suggestion sg = suggest_start(r->rule);
             for (int w = 0; w < 3; w++) suggest_consider_c(&sg, rule_words[w]);
@@ -6468,7 +6472,7 @@ static bool rule_met(const type t, const int bit)
 static void rule_unmet(const decl *g, const type t, const int param, const int bit, const loc at)
 {
     const int w = bit == RULE_EQUATABLE ? 0 : bit == RULE_COMPARABLE ? 1 : 2;
-    diag_error(at, "'" STR_FMT "' of '" STR_FMT "' must be %s, and %s isn't", STR_ARG(g->type_params.items[param]),
+    diag_error_purr(at, "'" STR_FMT "' of '" STR_FMT "' must be %s, and %s isn't", STR_ARG(g->type_params.items[param]),
                STR_ARG(g->name), rule_words[w], type_name(t));
     if (bit == RULE_HASHABLE) {
         diag_note("use an int, long, byte, char, int2, int3, int4, enum, Entity, PlayerID or text");
@@ -6631,7 +6635,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     put_generic_name(&name, g, args);
     const int depth = c->generic ? c->generic->generic_depth + 1 : 1;
     if (depth > GENERIC_DEPTH) {
-        diag_error(at, "'%s' would instantiate generics without end", name.data);
+        diag_error_rule(at, "'%s' would instantiate generics without end", name.data);
         diag_note_at(c->generic->generic_at, "'%s' is instantiated here", c->generic->generic_name);
         diag_note("the generic uses itself with a bigger type each time. The limit is %d levels", GENERIC_DEPTH);
         return NULL;
@@ -6741,13 +6745,13 @@ static type resolve_instance(const checker *c, const type_ref *r, const type_pla
     decl *g = find_named(c, r->name, at, NAME_TYPE);
     if (!g) return unknown_type(c, r, at, place);
     if (g->kind != DECL_GENERIC_STRUCT) {
-        diag_error(at, "'" STR_FMT "' isn't generic, so it takes no types", STR_ARG(r->name));
+        diag_error_purr(at, "'" STR_FMT "' isn't generic, so it takes no types", STR_ARG(r->name));
         diag_note("remove the '<...>'");
         return T_ERR;
     }
     const int n = g->type_params.count;
     if (r->args.count != n) {
-        diag_error(at, "'" STR_FMT "' takes %d type%s in '<>', not %d", STR_ARG(g->name), n, n == 1 ? "" : "s", r->args.count);
+        diag_error_purr(at, "'" STR_FMT "' takes %d type%s in '<>', not %d", STR_ARG(g->name), n, n == 1 ? "" : "s", r->args.count);
         return T_ERR;
     }
     type *args = arena_alloc(sizeof(type) * (size_t)n);
@@ -6890,9 +6894,9 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         sb args = {0};
         put_arg_types(&args, e);
         if (applicable == 0) {
-            diag_error(e->at, "no '" STR_FMT "' takes (%s)", STR_ARG(first->name), args.data ? args.data : "");
+            diag_error_purr(e->at, "no '" STR_FMT "' takes (%s)", STR_ARG(first->name), args.data ? args.data : "");
         } else {
-            diag_error(e->at, "'" STR_FMT "(%s)' matches more than one '" STR_FMT "'", STR_ARG(first->name),
+            diag_error_purr(e->at, "'" STR_FMT "(%s)' matches more than one '" STR_FMT "'", STR_ARG(first->name),
                        args.data ? args.data : "", STR_ARG(first->name));
         }
         for (int k = 0; k < same.count; k++) {
@@ -6934,7 +6938,7 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
         if (taken_by->mode != PARAM_MUT && arg->bind == BIND_ASSET) check_expr_want_checked(c, arg, want, true);
         if ((arg->type.kind == TY_STRUCT || arg->type.kind == TY_ARRAY) && holds_long_array(arg->type)
             && (taken_by->mode != PARAM_MUT || taken_by->is_out)) {
-            diag_error(arg->at, "'%s' holds an array of more than %d elements, so only a 'mut' parameter can take it",
+            diag_error_rule(arg->at, "'%s' holds an array of more than %d elements, so only a 'mut' parameter can take it",
                        type_name(arg->type), PURR_ARRAY_MOST);
         }
         int64_t value; // An int constant where a byte goes is one (as check_expr_want_any)
@@ -6955,11 +6959,11 @@ static void refuse_type_args(const expr *e, const decl *m)
 {
     if (e->type_args.count == 0) return;
     if (m->owner) { // A method, as a value's built-in methods say it
-        diag_error(e->type_args.items[0]->at, "'" STR_FMT "' isn't generic, so it takes no types", STR_ARG(m->name));
+        diag_error_purr(e->type_args.items[0]->at, "'" STR_FMT "' isn't generic, so it takes no types", STR_ARG(m->name));
         diag_note("remove the '<...>'");
         return;
     }
-    diag_error(e->type_args.items[0]->at, "'" STR_FMT "' isn't generic, so it takes no types", STR_ARG(m->name));
+    diag_error_purr(e->type_args.items[0]->at, "'" STR_FMT "' isn't generic, so it takes no types", STR_ARG(m->name));
     diag_note("remove the '<...>'");
 }
 
@@ -6990,18 +6994,18 @@ static void check_task_call(checker *c, expr *e, decl *fn)
     if (e->task_start_value) fn->handles_tasks = true;
     if (!awaited && in_routine(c) && !inherits(c)) {
         if (c->method->is_interpolate) {
-            diag_error(e->at, "Interpolate can't start a task, and '" STR_FMT "' is async", STR_ARG(fn->name));
+            diag_error_rule(e->at, "Interpolate can't start a task, and '" STR_FMT "' is async", STR_ARG(fn->name));
         } else if (c->method->is_operator) {
-            diag_error(e->at, "an operator can't start a task, and '" STR_FMT "' is async", STR_ARG(fn->name));
+            diag_error_rule(e->at, "an operator can't start a task, and '" STR_FMT "' is async", STR_ARG(fn->name));
         } else {
-            diag_error(e->at, "'" STR_FMT "' is async, so calling it starts a task, which %s can't do",
+            diag_error_rule(e->at, "'" STR_FMT "' is async, so calling it starts a task, which %s can't do",
                        STR_ARG(fn->name), routines(c));
         }
         diag_note("start it from a system, a view, a handler, or a function they call");
         return;
     }
     if (!awaited && (c->in_input || !from)) {
-        diag_error(e->at, "'" STR_FMT "' is async, so calling it starts a task, which %s can't do", STR_ARG(fn->name),
+        diag_error_rule(e->at, "'" STR_FMT "' is async, so calling it starts a task, which %s can't do", STR_ARG(fn->name),
                    c->in_input ? input_code(c) : "this code");
         return;
     }
@@ -7043,7 +7047,7 @@ static void check_task_call(checker *c, expr *e, decl *fn)
         // ...and its own component is the entity's it is passed for, by name, which the task is then
         // (task_world.inc, "A function starts a task with its component")
         if (handed && task_param_start(e, arg)) continue;
-        diag_error(arg->at, "'" STR_FMT "' is async, so its '" STR_FMT "' must be one of this code's own parameters",
+        diag_error_rule(arg->at, "'" STR_FMT "' is async, so its '" STR_FMT "' must be one of this code's own parameters",
                    STR_ARG(fn->name), STR_ARG(p->name));
         diag_note("a copy would miss changes made while the task waits");
     }
@@ -7195,14 +7199,14 @@ static type check_function_call(checker *c, expr *e, decl *fn)
         const type want = {TY_ENUM, c->prog->worker_priority};
         const type got = check_expr_want(c, priority, want);
         if (fn && !fn->is_worker) {
-            diag_error(priority_at, "'priority:' only works on a 'local worker' function, and '" STR_FMT "' isn't one",
+            diag_error_purr(priority_at, "'priority:' only works on a 'local worker' function, and '" STR_FMT "' isn't one",
                        STR_ARG(fn->name));
             diag_note("remove 'priority:'");
         } else if (got.kind != TY_ERROR && (got.kind != TY_ENUM || got.decl != want.decl)) {
-            diag_error(priority->at, "'priority:' takes a WorkerPriority, and this is %s", type_name(got));
+            diag_error_purr(priority->at, "'priority:' takes a WorkerPriority, and this is %s", type_name(got));
             diag_note("write 'priority: WorkerPriority.Urgent', 'WorkerPriority.Normal' or 'WorkerPriority.Background'");
         } else if (expr_waits(priority)) {
-            diag_error(priority->at, "a call's priority is read before anything it waits for. 'await' the value into a "
+            diag_error_purr(priority->at, "a call's priority is read before anything it waits for. 'await' the value into a "
                        "variable first");
         } else if (fn) e->priority_arg = priority;
     }
@@ -7239,7 +7243,7 @@ static type check_block_call(const checker *c, expr *e, param *p)
     e->param = p;
     p->read = true;
     if (e->args.count > 0) {
-        diag_error(e->at, "an Action takes no arguments. Call it as '" STR_FMT "();'", STR_ARG(e->name));
+        diag_error_purr(e->at, "an Action takes no arguments. Call it as '" STR_FMT "();'", STR_ARG(e->name));
         diag_note("its code already sees the variables where it was written");
     }
     return T_VOID_;
@@ -7265,7 +7269,7 @@ static type check_self_call(checker *c, expr *e, decl *m)
         }
     }
     if (m->is_mut_method && !c->method->is_mut_method) {
-        diag_error(e->at, "'" STR_FMT "' changes the fields, so only a mut method can call it", STR_ARG(m->name));
+        diag_error_purr(e->at, "'" STR_FMT "' changes the fields, so only a mut method can call it", STR_ARG(m->name));
         diag_note("declare '" STR_FMT "' as 'mut' too", STR_ARG(c->method->name));
         const fix f = {.kind = FIX_MUT_METHOD, .at = e->at, .method = c->method};
         vec_push(c->prog->fixes, f);
@@ -7464,7 +7468,7 @@ static expr *define_literal(checker *c, const expr *e, const str name, const typ
     }
     }
     if (!ok) {
-        diag_error(e->at, "the build gives '" STR_FMT "' the value '%s', but 'define(" STR_FMT ", ...)' needs %s",
+        diag_error_rule(e->at, "the build gives '" STR_FMT "' the value '%s', but 'define(" STR_FMT ", ...)' needs %s",
                    STR_ARG(name), value, STR_ARG(name), define_kind_name(t));
         switch (t.kind) {
         case TY_BOOL: diag_note("give true or false: '--define " STR_FMT "=true'", STR_ARG(name)); break;
@@ -7518,8 +7522,8 @@ static type check_symbol_call(checker *c, expr *e, const type want)
 {
     const bool valued = str_eq_c(e->name, "define");
     if (e->args.count != (valued ? 2 : 1) || e->args.items[0]->kind != E_NAME || e->type_args.count > 0) {
-        if (valued) diag_error(e->at, "define takes a symbol's name and a default value: 'define(ARMY_SIDE, 500)'");
-        else diag_error(e->at, "defined takes one symbol's name: 'defined(DEBUG)'");
+        if (valued) diag_error_purr(e->at, "define takes a symbol's name and a default value: 'define(ARMY_SIDE, 500)'");
+        else diag_error_purr(e->at, "defined takes one symbol's name: 'defined(DEBUG)'");
         diag_note("set a symbol with '--define NAME' or '--define NAME=value', or with '#define NAME' in the file");
         return e->type = T_ERR;
     }
@@ -7531,7 +7535,7 @@ static type check_symbol_call(checker *c, expr *e, const type want)
     // purr's versions and the packages' symbols never have a value, in any build: they're defined()'s to read
     const bool purr_version = name.len >= 5 && memcmp(name.ptr, "PURR_", 5) == 0;
     if (valued && (purr_version || (name.len >= 8 && memcmp(name.ptr, "PACKAGE_", 8) == 0))) {
-        diag_error(e->args.items[0]->at, "'" STR_FMT "' is set by purr and has no value for define to read",
+        diag_error_purr(e->args.items[0]->at, "'" STR_FMT "' is set by purr and has no value for define to read",
                    STR_ARG(name));
         diag_note(purr_version ? "check the purr version with 'defined(" STR_FMT ")'"
                                : "check for the package with 'defined(" STR_FMT ")'", STR_ARG(name));
@@ -7541,7 +7545,7 @@ static type check_symbol_call(checker *c, expr *e, const type want)
     bool own = false;
     const int defined = lex_read_symbol(name, e->at.file, &value, &own);
     if (defined < 0) {
-        diag_error(e->args.items[0]->at, "unknown symbol '" STR_FMT "'", STR_ARG(name));
+        diag_error_purr(e->args.items[0]->at, "unknown symbol '" STR_FMT "'", STR_ARG(name));
         diag_note("write a purr version like PURR_0_3_OR_NEWER, for purr 0.3 and newer");
         return e->type = T_ERR;
     }
@@ -7558,7 +7562,7 @@ static type check_symbol_call(checker *c, expr *e, const type want)
     while (root->kind == E_MEMBER && root->object) root = root->object;
     const bool variable = root->kind == E_NAME && (find_local(c, root->name) || find_param(c, root->name) || field_in_scope(c, root->name));
     if (variable || !is_constant(c, fallback)) {
-        diag_error(fallback->at, "define's second argument must be a constant: 'define(" STR_FMT ", 500)'",
+        diag_error_purr(fallback->at, "define's second argument must be a constant: 'define(" STR_FMT ", 500)'",
                    STR_ARG(name));
         suggest_constant(c, fallback);
         return e->type = T_ERR;
@@ -7576,7 +7580,7 @@ static type check_symbol_call(checker *c, expr *e, const type want)
     }
     const type t = converts ? want : given;
     if (!define_kind(t)) {
-        diag_error(fallback->at, "define gives a bool, byte, int, long, float, double, string or enum, not %s",
+        diag_error_purr(fallback->at, "define gives a bool, byte, int, long, float, double, string or enum, not %s",
                    type_name(given));
         diag_note("define each part instead: 'float3(define(X, 0.0), define(Y, 0.0), 0)'");
         return e->type = T_ERR;
@@ -7592,10 +7596,10 @@ static type check_symbol_call(checker *c, expr *e, const type want)
             e->args.count = 0;
             return e->type = T_BOOL_;
         }
-        diag_error(e->at, "'" STR_FMT "' is defined with no value, but 'define(" STR_FMT ", ...)' needs %s",
+        diag_error_rule(e->at, "'" STR_FMT "' is defined with no value, but 'define(" STR_FMT ", ...)' needs %s",
                    STR_ARG(name), STR_ARG(name), define_kind_name(t));
         if (own) { // The file's own #define, which never has one: no command line gives this file a value
-            diag_note("remove this file's '#define " STR_FMT "' to read '--define " STR_FMT "=<value>', or use a "
+            diag_note_purr("remove this file's '#define " STR_FMT "' to read '--define " STR_FMT "=<value>', or use a "
                       "constant: 'const int " STR_FMT " = 500;'", STR_ARG(name), STR_ARG(name), STR_ARG(name));
         } else {
             diag_note("give it a value with '--define " STR_FMT "=<value>', or check it with 'defined(" STR_FMT ")'",
@@ -7623,7 +7627,7 @@ static type check_entity_of(checker *c, expr *e)
     if (!ok) return T_ERR;
     const type plain = {target.kind, NULL, NULL};
     if (e->args.count != 1 || e->args.items[0]->type.kind != target.kind) {
-        diag_error(e->at, "%s(entity) takes one %s", type_name(target), type_name(plain));
+        diag_error_purr(e->at, "%s(entity) takes one %s", type_name(target), type_name(plain));
         if (e->args.count == 1 && type_is_entity(e->args.items[0]->type)) {
             diag_note("this is %s. A match entity and a local one can't convert to each other",
                       type_name(e->args.items[0]->type));
@@ -7649,9 +7653,9 @@ static void note_hidden_function(const checker *c, const expr *e, const decl *ow
 static type refuse_lambda_method(checker *c, const expr *e, const decl *own)
 {
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-    diag_error(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', and a lambda has none to call it on: it only keeps copies of what "
+    diag_error_rule(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', and a lambda has none to call it on: it only keeps copies of what "
                "it reads", STR_ARG(e->name), STR_ARG(own->owner->name));
-    diag_note("make '" STR_FMT "' a function outside '" STR_FMT "' that takes what it reads, under a name no method of it has",
+    diag_note_purr("make '" STR_FMT "' a function outside '" STR_FMT "' that takes what it reads, under a name no method of it has",
               STR_ARG(e->name), STR_ARG(own->owner->name));
     return T_ERR;
 }
@@ -7718,7 +7722,7 @@ static type check_call(checker *c, expr *e)
     if (str_eq_c(e->name, "Expected") && e->args.count == 1) {
         const type handle = check_expr(c, e->args.items[0]);
         if (handle.kind != TY_ENTITY && handle.kind != TY_ERROR) {
-            diag_error(e->args.items[0]->at, "Expected takes an Entity");
+            diag_error_purr(e->args.items[0]->at, "Expected takes an Entity");
             return T_ERR;
         }
         e->call = CALL_EXPECTED;
@@ -7729,7 +7733,7 @@ static type check_call(checker *c, expr *e)
     if (str_eq_c(e->name, "Maybe") && e->args.count == 1 && !e->args.items[0]->is_out) {
         const type handle = check_expr(c, e->args.items[0]);
         if (handle.kind != TY_ENTITY && handle.kind != TY_LOCAL_ENTITY && handle.kind != TY_ERROR) {
-            diag_error(e->args.items[0]->at, "Maybe takes an Entity");
+            diag_error_purr(e->args.items[0]->at, "Maybe takes an Entity");
             return T_ERR;
         }
         *e = *e->args.items[0];
@@ -7803,11 +7807,11 @@ static type check_call(checker *c, expr *e)
     }
 
     if (makes_value) {
-        diag_error(e->at, "write '" STR_FMT " { ... }' to make %s value", STR_ARG(e->name),
+        diag_error_purr(e->at, "write '" STR_FMT " { ... }' to make %s value", STR_ARG(e->name),
                    d->kind == DECL_STRUCT ? "a struct" : d->kind == DECL_EVENT ? "an event" : "a component");
         return T_ERR;
     }
-    diag_error(e->at, "unknown function '" STR_FMT "'", STR_ARG(e->name));
+    diag_error_purr(e->at, "unknown function '" STR_FMT "'", STR_ARG(e->name));
     const fix f = {.kind = FIX_CREATE_FUNCTION, .at = e->at, .call = e};
     vec_push(c->prog->fixes, f);
     const char *owner = builtin_function_owner(e->name);
@@ -7846,7 +7850,7 @@ static type check_command_call(checker *c, expr *e, decl *command)
         field_init init = {0};
         init.value = arg;
         if (arg->is_out) {
-            diag_error(arg->at, "a command's arguments are copied to the match, so they can't be 'out'");
+            diag_error_purr(arg->at, "a command's arguments are copied to the match, so they can't be 'out'");
             fine = false;
             continue;
         }
@@ -7855,7 +7859,7 @@ static type check_command_call(checker *c, expr *e, decl *command)
             init.name = name;
             init.at = e->arg_name_at.items[i];
             if (!field_named(command, name)) {
-                diag_error(init.at, "'" STR_FMT "' has no parameter '" STR_FMT "'", STR_ARG(command->name),
+                diag_error_purr(init.at, "'" STR_FMT "' has no parameter '" STR_FMT "'", STR_ARG(command->name),
                            STR_ARG(name));
                 suggestion s = suggest_start(name);
                 for (int k = 0; k < command->fields.count; k++) suggest_consider(&s, command->fields.items[k].name);
@@ -7864,15 +7868,15 @@ static type check_command_call(checker *c, expr *e, decl *command)
                 continue;
             }
         } else if (named) {
-            diag_error(arg->at, "put arguments without a name before the named ones");
+            diag_error_purr(arg->at, "put arguments without a name before the named ones");
             fine = false;
             continue;
         } else if (i >= command->fields.count) {
             if (command->fields.count == 0) {
-                diag_error(arg->at, "'" STR_FMT "' takes no arguments: '" STR_FMT "()'", STR_ARG(command->name),
+                diag_error_purr(arg->at, "'" STR_FMT "' takes no arguments: '" STR_FMT "()'", STR_ARG(command->name),
                            STR_ARG(command->name));
             } else {
-                diag_error(arg->at, "'" STR_FMT "' takes %d value%s, and this is one more", STR_ARG(command->name),
+                diag_error_purr(arg->at, "'" STR_FMT "' takes %d value%s, and this is one more", STR_ARG(command->name),
                            command->fields.count, command->fields.count == 1 ? "" : "s");
             }
             fine = false;
@@ -7884,7 +7888,7 @@ static type check_command_call(checker *c, expr *e, decl *command)
         bool twice = false;
         for (int k = 0; k < value->inits.count; k++) twice |= str_eq(value->inits.items[k].name, init.name);
         if (twice) {
-            diag_error(init.at, "'" STR_FMT "' is given twice", STR_ARG(init.name));
+            diag_error_purr(init.at, "'" STR_FMT "' is given twice", STR_ARG(init.name));
             fine = false;
             continue;
         }
@@ -7895,7 +7899,7 @@ static type check_command_call(checker *c, expr *e, decl *command)
         bool given = f->default_value != NULL;
         for (int i = 0; i < value->inits.count; i++) given |= str_eq(value->inits.items[i].name, f->name);
         if (given) continue;
-        diag_error(e->at, "'" STR_FMT "' needs its '" STR_FMT "'", STR_ARG(command->name), STR_ARG(f->name));
+        diag_error_purr(e->at, "'" STR_FMT "' needs its '" STR_FMT "'", STR_ARG(command->name), STR_ARG(f->name));
         diag_note("pass it, or give it a default where the command is declared: 'command(" STR_FMT " " STR_FMT " = "
                   "...)'", STR_ARG(f->type_name), STR_ARG(f->name));
         fine = false;
@@ -7922,13 +7926,13 @@ static type check_random_seeded(checker *c, expr *e)
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
     const type result = decl_type(c->prog->random);
     if (e->args.count != 1) {
-        diag_error(e->at, "Random takes a seed, like 'Random(42)', not %d arguments", e->args.count);
+        diag_error_purr(e->at, "Random takes a seed, like 'Random(42)', not %d arguments", e->args.count);
         diag_note("'Random { }' has no seed, and gets one when its entity spawns");
         return result;
     }
     const type seed = e->args.items[0]->type;
     if (seed.kind != TY_ERROR && !type_assignable(T_LONG_, seed)) {
-        diag_error(e->args.items[0]->at, "a Random's seed is an int or a long, not %s", type_name(seed));
+        diag_error_purr(e->args.items[0]->at, "a Random's seed is an int or a long, not %s", type_name(seed));
         if (seed.kind == TY_FLOAT) diag_note("convert a float with 'int(x)'");
         else diag_note("turn an int2, int3 or int4 into an int with 'Math.Hash(value)'");
         return result;
@@ -7976,7 +7980,7 @@ static decl *check_start_scene(checker *c, expr *arg, const char *call)
     if (arg->kind == E_LITERAL) {
         const type t = check_literal(c, arg);
         if (t.kind == TY_COMPONENT && t.decl->is_scene) scene = t.decl;
-        else if (t.kind != TY_ERROR) diag_error(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", call, STR_ARG(t.decl->name), decl_what(t.decl));
+        else if (t.kind != TY_ERROR) diag_error_purr(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", call, STR_ARG(t.decl->name), decl_what(t.decl));
     } else {
         str name;
         decl *d = (arg->kind == E_NAME || arg->kind == E_MEMBER) && qualified_text(arg, &name) ? find_type(c, name, arg->at) : NULL;
@@ -7987,19 +7991,19 @@ static decl *check_start_scene(checker *c, expr *arg, const char *call)
             arg->type_decl = d;
             arg->type = decl_type(d);
             if (d->kind == DECL_COMPONENT && d->is_scene) scene = d;
-            else diag_error(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", call, STR_ARG(d->name), decl_what(d));
+            else diag_error_purr(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", call, STR_ARG(d->name), decl_what(d));
         } else if (check_expr(c, arg).kind != TY_ERROR) {
-            diag_error(arg->at, "%s takes a scene, like '%s(Arena)' or '%s(Arena { size = 30 })'", call, call, call);
+            diag_error_purr(arg->at, "%s takes a scene, like '%s(Arena)' or '%s(Arena { size = 30 })'", call, call, call);
         }
     }
     if (!scene) return NULL;
     if (scene->is_local) {
-        diag_error(arg->at, "'" STR_FMT "' is local, and a match must start in a match scene", STR_ARG(scene->name));
-        diag_note("declare it without 'local': 'scene " STR_FMT " { ... }'", STR_ARG(scene->name));
+        diag_error_rule(arg->at, "'" STR_FMT "' is local, and a match must start in a match scene", STR_ARG(scene->name));
+        diag_note_purr("declare it without 'local': 'scene " STR_FMT " { ... }'", STR_ARG(scene->name));
         return NULL;
     }
     if (decl_holds_text(scene)) {
-        diag_error(arg->at, "a match can't start in '" STR_FMT "' yet: it holds text or lists", STR_ARG(scene->name));
+        diag_error_rule(arg->at, "a match can't start in '" STR_FMT "' yet: it holds text or lists", STR_ARG(scene->name));
         diag_note("fill them in the scene's EarlySpawned handler instead");
         return NULL;
     }
@@ -8067,12 +8071,12 @@ static type check_session_call(checker *c, expr *e)
         && !unwatch) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (str_eq_c(e->name, "Play") || str_eq_c(e->name, "Host")) {
-            diag_error(e->at, "Session." STR_FMT " is Session.Start now", STR_ARG(e->name));
+            diag_error_purr(e->at, "Session." STR_FMT " is Session.Start now", STR_ARG(e->name));
             diag_note(str_eq_c(e->name, "Play") ? "'Session.Start(Arena)' starts a match on this machine"
                                                 : "'Session.Start(Arena); Session.Open();' starts a match others can join");
             return T_ERR;
         }
-        diag_error(e->at, "Session has no '" STR_FMT "'. It has Start, Open, Close, Kick, KickAll, Ban, Unban, End, "
+        diag_error_purr(e->at, "Session has no '" STR_FMT "'. It has Start, Open, Close, Kick, KickAll, Ban, Unban, End, "
                    "Join, Connect, Leave, Watch and Unwatch", STR_ARG(e->name));
         suggestion s = suggest_start(e->name);
         suggest_consider_c(&s, "Start");
@@ -8099,19 +8103,19 @@ static type check_session_call(checker *c, expr *e)
     if ((in_routine(c) && !inherits(c)) || c->in_input || (!c->method && !local_code(c))) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (in_routine(c)) {
-            diag_error(e->at, "%s can't call Session." STR_FMT ". Call it from a view or a local handler", routines(c),
+            diag_error_rule(e->at, "%s can't call Session." STR_FMT ". Call it from a view or a local handler", routines(c),
                        STR_ARG(e->name));
         } else if (c->in_input) {
-            diag_error(e->at, "%s runs outside the simulation, so it can't call Session." STR_FMT, input_code(c),
+            diag_error_rule(e->at, "%s runs outside the simulation, so it can't call Session." STR_FMT, input_code(c),
                        STR_ARG(e->name));
         } else {
-            diag_error(e->at, "the match can't call Session." STR_FMT, STR_ARG(e->name));
+            diag_error_rule(e->at, "the match can't call Session." STR_FMT, STR_ARG(e->name));
             diag_note("call it from a view or a local handler, like a menu's button");
         }
         return T_ERR;
     }
     if (!watch && !unwatch && (c->loop_header > 0 || c->branch_depth > 0 || c->short_circuit_depth > 0)) {
-        diag_error(e->at, "Session." STR_FMT " must be its own statement", STR_ARG(e->name));
+        diag_error_purr(e->at, "Session." STR_FMT " must be its own statement", STR_ARG(e->name));
     }
     if (inherits(c)) {
         sb what = {0};
@@ -8130,7 +8134,7 @@ static type check_session_call(checker *c, expr *e)
     }
     if (e->args.count < least || e->args.count > most) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "%s", start     ? "Session.Start takes a scene, or nothing for Main: 'Session.Start(Arena)' "
+        diag_error_purr(e->at, "%s", start     ? "Session.Start takes a scene, or nothing for Main: 'Session.Start(Arena)' "
                                             "or 'Session.Start()'"
                                : open    ? "Session.Open takes nothing, a port or a room's code: 'Session.Open()', "
                                            "'Session.Open(7777)' or 'Session.Open(\"K7QF2M\")'"
@@ -8158,10 +8162,10 @@ static type check_session_call(checker *c, expr *e)
         const expr *arg = e->args.items[0];
         const type t = check_expr(c, e->args.items[0]);
         if (t.kind != TY_ERROR && t.kind != TY_STRING) {
-            diag_error(arg->at, "%s", join ? "Session.Join takes the room's code as text, like \"K7QF2M\""
+            diag_error_purr(arg->at, "%s", join ? "Session.Join takes the room's code as text, like \"K7QF2M\""
                                            : "Session.Connect takes the server's address as text, like \"192.168.1.5\"");
         } else if (join && arg->kind == E_STRING && arg->text.len == 0) {
-            diag_error(arg->at, "Session.Join needs a room's code, like \"K7QF2M\", and \"\" is empty");
+            diag_error_rule(arg->at, "Session.Join needs a room's code, like \"K7QF2M\", and \"\" is empty");
         } else if (join && arg->kind == E_STRING && !room_code(arg->text) && address_like(arg->text)) {
             // Text that isn't a room's code is for a game's own network to read (purr/network.h), which
             // purrc can't see. What reads as a machine's address is still most likely meant for Connect
@@ -8172,7 +8176,7 @@ static type check_session_call(checker *c, expr *e)
         }
         if (connect && e->args.count == 2) {
             const type port = check_expr(c, e->args.items[1]);
-            if (!type_assignable(T_INT_, port)) diag_error(e->args.items[1]->at, "a port is an int, like 7777");
+            if (!type_assignable(T_INT_, port)) diag_error_purr(e->args.items[1]->at, "a port is an int, like 7777");
         }
         return T_VOID_;
     }
@@ -8185,7 +8189,7 @@ static type check_session_call(checker *c, expr *e)
                          "letters and digits, without I, O, 0 or 1", STR_ARG(arg->text));
             diag_note("with Unity's Purr Transport any name works: pass it in a constant");
         } else if (t.kind != TY_ERROR && t.kind != TY_STRING && !type_assignable(T_INT_, t)) {
-            diag_error(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
+            diag_error_purr(arg->at, "Session.Open takes a port, like 7777, or a room's code as text, like \"K7QF2M\"");
         }
     }
     if (watch) {
@@ -8196,10 +8200,10 @@ static type check_session_call(checker *c, expr *e)
             if (t.kind == TY_ERROR) continue;
             const bool vector = t.kind == TY_FLOAT2 || t.kind == TY_FLOAT3 || t.kind == TY_DOUBLE2 || t.kind == TY_DOUBLE3;
             if (!vector) {
-                diag_error(arg->at, "Session.Watch takes the area's %s as a float2, float3, double2 or double3, not "
+                diag_error_purr(arg->at, "Session.Watch takes the area's %s as a float2, float3, double2 or double3, not "
                            "%s", i ? "size" : "center", type_name(t));
             } else if (axes && type_dim(t) != axes) {
-                diag_error(arg->at, "the area's size has %d axes and its center %d. Give both the same number",
+                diag_error_purr(arg->at, "the area's size has %d axes and its center %d. Give both the same number",
                            type_dim(t), axes);
             } else {
                 axes = type_dim(t);
@@ -8210,7 +8214,7 @@ static type check_session_call(checker *c, expr *e)
     if (kick || ban || unban) {
         const type t = check_expr(c, e->args.items[0]);
         if (t.kind != TY_ERROR && t.kind != TY_PLAYER) {
-            diag_error(e->args.items[0]->at, "%s, a PlayerID, not %s",
+            diag_error_purr(e->args.items[0]->at, "%s, a PlayerID, not %s",
                        kick ? "Session.Kick takes the player to remove" : ban ? "Session.Ban takes the player to keep out"
                                                                          : "Session.Unban takes the player to let back in",
                        type_name(t));
@@ -8220,7 +8224,7 @@ static type check_session_call(checker *c, expr *e)
         const expr *message = e->args.items[e->args.count - 1];
         const type t = check_expr(c, e->args.items[e->args.count - 1]);
         if (t.kind != TY_ERROR && t.kind != TY_STRING) {
-            diag_error(message->at, ban ? "a ban's message is text, like \"Cheating\"" : "a kick's message is text, like \"Be nice\"");
+            diag_error_purr(message->at, ban ? "a ban's message is text, like \"Cheating\"" : "a kick's message is text, like \"Be nice\"");
             diag_note("put a value in text with '$', like '$\"{value}\"'");
         }
     }
@@ -8232,12 +8236,12 @@ static type check_session_call(checker *c, expr *e)
         // package's code can't name (the game's Main may be in a namespace)
         scene = c->prog->main;
         if (!scene) {
-            diag_error(e->at, "Session.Start() starts a match in Main, and the program has no 'scene Main'");
+            diag_error_rule(e->at, "Session.Start() starts a match in Main, and the program has no 'scene Main'");
             diag_note("name the scene the match starts in, like 'Session.Start(Arena)'");
             return T_ERR;
         }
         if (scene->is_local) {
-            diag_error(e->at, "Session.Start() starts a match in Main, which is local here");
+            diag_error_rule(e->at, "Session.Start() starts a match in Main, which is local here");
             diag_note("name a match scene, like 'Session.Start(Arena)'");
             return T_ERR;
         }
@@ -8263,16 +8267,16 @@ static type check_player_camera_call(checker *c, expr *e)
 {
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
     if (!str_eq_c(e->name, "Of")) {
-        diag_error(e->at, "PurrPlayerCamera has one function, Of: PurrPlayerCamera.Of(player)");
+        diag_error_purr(e->at, "PurrPlayerCamera has one function, Of: PurrPlayerCamera.Of(player)");
         return T_ERR;
     }
     if (e->args.count != 1 || (e->args.items[0]->type.kind != TY_PLAYER && e->args.items[0]->type.kind != TY_ERROR)) {
-        diag_error(e->at, "PurrPlayerCamera.Of takes a player: PurrPlayerCamera.Of(player)");
+        diag_error_purr(e->at, "PurrPlayerCamera.Of takes a player: PurrPlayerCamera.Of(player)");
         return T_ERR;
     }
     decl *code = reading_code(c);
     if (!code || c->in_input || (in_routine(c) && !inherits(c))) {
-        diag_error(e->at, "PurrPlayerCamera.Of reads the players' inputs in the match, which %s has none of: call it in a system, "
+        diag_error_rule(e->at, "PurrPlayerCamera.Of reads the players' inputs in the match, which %s has none of: call it in a system, "
                           "a handler, a view or a function they call", c->in_input ? input_code(c) : "this code");
         return T_ERR;
     }
@@ -8288,16 +8292,16 @@ static type check_scene_call(checker *c, expr *e)
     if (str_eq_c(e->name, "Finish")) {
         if (e->args.count) {
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-            diag_error(e->at, "Scene.Finish takes no arguments. Keep the outcome in match state and call Scene.Finish()");
+            diag_error_purr(e->at, "Scene.Finish takes no arguments. Keep the outcome in match state and call Scene.Finish()");
             return T_ERR;
         }
         if (refuse_act(c, e->at, "finish the match", "a match system or handler")) return T_ERR;
         if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
-            diag_error(e->at, "only the simulation can finish the match. Call Scene.Finish() in a match system or handler");
+            diag_error_rule(e->at, "only the simulation can finish the match. Call Scene.Finish() in a match system or handler");
             return T_ERR;
         }
         if (c->prog->shards) {
-            diag_error(e->at, "Scene.Finish needs a single match world. A shard cannot decide when all regions finish");
+            diag_error_rule(e->at, "Scene.Finish needs a single match world. A shard cannot decide when all regions finish");
             return T_ERR;
         }
         if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
@@ -8314,25 +8318,25 @@ static type check_scene_call(checker *c, expr *e)
     if (str_eq_c(e->name, "JoinAgain")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (e->args.count != 1) {
-            diag_error(e->at, "Scene.JoinAgain takes the scene's entity: Scene.JoinAgain(scene)");
+            diag_error_purr(e->at, "Scene.JoinAgain takes the scene's entity: Scene.JoinAgain(scene)");
             return T_ERR;
         }
         const type_kind kind = e->args.items[0]->type.kind;
         if (kind == TY_LOCAL_ENTITY) {
-            diag_error(e->args.items[0]->at, "players join the match's scenes. Give Scene.JoinAgain a scene of the match");
+            diag_error_rule(e->args.items[0]->at, "players join the match's scenes. Give Scene.JoinAgain a scene of the match");
             return T_ERR;
         }
         if (kind != TY_ENTITY && kind != TY_ERROR) {
-            diag_error(e->args.items[0]->at, "Scene.JoinAgain takes the scene's entity, as Scene.Load gives it");
+            diag_error_purr(e->args.items[0]->at, "Scene.JoinAgain takes the scene's entity, as Scene.Load gives it");
             return T_ERR;
         }
         if (refuse_act(c, e->at, "make players join again", "a match system or handler")) return T_ERR;
         if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
-            diag_error(e->at, "only the simulation can make players join again. Call Scene.JoinAgain(scene) in a match system or handler");
+            diag_error_rule(e->at, "only the simulation can make players join again. Call Scene.JoinAgain(scene) in a match system or handler");
             return T_ERR;
         }
         if (c->prog->shards) {
-            diag_error(e->at, "a sharded match can't use Scene.JoinAgain, because its players join at the root");
+            diag_error_rule(e->at, "a sharded match can't use Scene.JoinAgain, because its players join at the root");
             return T_ERR;
         }
         if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
@@ -8348,32 +8352,32 @@ static type check_scene_call(checker *c, expr *e)
     if (str_eq_c(e->name, "Keep")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (e->args.count != 1 && e->args.count != 2) {
-            diag_error(e->at, "Scene.Keep takes the entity to keep: Scene.Keep(entity)");
+            diag_error_purr(e->at, "Scene.Keep takes the entity to keep: Scene.Keep(entity)");
             return T_ERR;
         }
         // Scene.Keep(entity, "words"): what the match says, once, where the entity is under another and isn't kept (a
         // front end's sentence in the developer's language: the node, its line, the fix)
         if (e->args.count == 2 && e->args.items[1]->kind != E_STRING) {
-            diag_error(e->args.items[1]->at, "Scene.Keep's second argument is what to say where the entity can't be kept, written as a string: Scene.Keep(entity, \"...\")");
+            diag_error_purr(e->args.items[1]->at, "Scene.Keep's second argument is what to say where the entity can't be kept, written as a string: Scene.Keep(entity, \"...\")");
             return T_ERR;
         }
         if (e->args.count == 2) vec_push(c->prog->keep_words, e->args.items[1]->text);
         const type_kind kind = e->args.items[0]->type.kind;
         if (kind == TY_LOCAL_ENTITY) {
-            diag_error(e->args.items[0]->at, "Scene.Keep keeps an entity of the match. This machine's entities stay until this machine's code destroys them or unloads their scene");
+            diag_error_rule(e->args.items[0]->at, "Scene.Keep keeps an entity of the match. This machine's entities stay until this machine's code destroys them or unloads their scene");
             return T_ERR;
         }
         if (kind != TY_ENTITY && kind != TY_ERROR) {
-            diag_error(e->args.items[0]->at, "Scene.Keep takes an entity: Scene.Keep(entity)");
+            diag_error_purr(e->args.items[0]->at, "Scene.Keep takes an entity: Scene.Keep(entity)");
             return T_ERR;
         }
         if (refuse_act(c, e->at, "keep entities across scene loads", "a match system or handler")) return T_ERR;
         if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
-            diag_error(e->at, "only the simulation can keep the match's entities across scene loads. Call Scene.Keep(entity) in a match system or handler");
+            diag_error_rule(e->at, "only the simulation can keep the match's entities across scene loads. Call Scene.Keep(entity) in a match system or handler");
             return T_ERR;
         }
         if (c->prog->shards) {
-            diag_error(e->at, "a sharded match can't use Scene.Keep yet, because its scenes are on several shards. Keep the entity's state in a singleton");
+            diag_error_rule(e->at, "a sharded match can't use Scene.Keep yet, because its scenes are on several shards. Keep the entity's state in a singleton");
             return T_ERR;
         }
         if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
@@ -8394,36 +8398,36 @@ static type check_scene_call(checker *c, expr *e)
             else check_expr(c, e->args.items[i]);
         }
         if (e->args.count != 2 && e->args.count != 4) {
-            diag_error(e->at, "Scene.Move takes the entity to move and the scene it goes to: Scene.Move(entity, scene)");
+            diag_error_purr(e->at, "Scene.Move takes the entity to move and the scene it goes to: Scene.Move(entity, scene)");
             return T_ERR;
         }
         // Scene.Move(entity, scene, "under", "not loaded"): what the match says, once, where the entity is under
         // another, and where the scene isn't loaded (a front end's sentences)
         for (int i = 2; i < e->args.count; i++) {
             if (e->args.items[i]->kind == E_STRING) continue;
-            diag_error(e->args.items[i]->at, "Scene.Move's last two arguments are what to say where the entity is under another and where the scene isn't loaded, written as strings: Scene.Move(entity, scene, \"...\", \"...\")");
+            diag_error_purr(e->args.items[i]->at, "Scene.Move's last two arguments are what to say where the entity is under another and where the scene isn't loaded, written as strings: Scene.Move(entity, scene, \"...\", \"...\")");
             return T_ERR;
         }
         for (int i = 2; i < e->args.count; i++) vec_push(c->prog->move_words, e->args.items[i]->text);
         for (int i = 0; i < 2; i++) {
             const type_kind kind = e->args.items[i]->type.kind;
             if (kind == TY_LOCAL_ENTITY) {
-                diag_error(e->args.items[i]->at, "Scene.Move moves an entity of the match to a scene of the match. This machine's own entities and scenes can't be in it");
+                diag_error_rule(e->args.items[i]->at, "Scene.Move moves an entity of the match to a scene of the match. This machine's own entities and scenes can't be in it");
                 return T_ERR;
             }
             if (kind != TY_ENTITY && kind != TY_ERROR) {
-                diag_error(e->args.items[i]->at, i ? "Scene.Move takes the scene's entity, as Scene.Load gives it: Scene.Move(entity, scene)"
+                diag_error_purr(e->args.items[i]->at, i ? "Scene.Move takes the scene's entity, as Scene.Load gives it: Scene.Move(entity, scene)"
                                                    : "Scene.Move takes an entity: Scene.Move(entity, scene)");
                 return T_ERR;
             }
         }
         if (refuse_act(c, e->at, "move entities between scenes", "a match system or handler")) return T_ERR;
         if (e->placement_local || e->object->placement_local || (!inherits(c) && local_code(c))) {
-            diag_error(e->at, "only the simulation can move the match's entities between scenes. Call Scene.Move(entity, scene) in a match system or handler");
+            diag_error_rule(e->at, "only the simulation can move the match's entities between scenes. Call Scene.Move(entity, scene) in a match system or handler");
             return T_ERR;
         }
         if (c->prog->shards) {
-            diag_error(e->at, "a sharded match can't use Scene.Move, because its scenes are on several shards. Destroy the entity and spawn it in the other scene");
+            diag_error_rule(e->at, "a sharded match can't use Scene.Move, because its scenes are on several shards. Destroy the entity and spawn it in the other scene");
             return T_ERR;
         }
         if (in_async_function(c) && !note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
@@ -8449,16 +8453,16 @@ static type check_scene_call(checker *c, expr *e)
     if (str_eq_c(e->name, "Of")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (e->args.count != 1) {
-            diag_error(e->at, "Scene.Of takes an entity: Scene.Of(entity)");
+            diag_error_purr(e->at, "Scene.Of takes an entity: Scene.Of(entity)");
             return T_ERR;
         }
         const type_kind kind = e->args.items[0]->type.kind;
         if (kind != TY_ENTITY && kind != TY_ERROR) {
-            diag_error(e->args.items[0]->at, "Scene.Of takes an entity of the match");
+            diag_error_rule(e->args.items[0]->at, "Scene.Of takes an entity of the match");
             return T_ERR;
         }
         if (c->method || !c->system || !c->system->is_handler || is_local_code(c->system)) {
-            diag_error(e->at, "Scene.Of reads where an entity is, in a match event handler. Call it in one");
+            diag_error_rule(e->at, "Scene.Of reads where an entity is, in a match event handler. Call it in one");
             return T_ERR;
         }
         c->prog->uses_scene_of = true;
@@ -8469,19 +8473,19 @@ static type check_scene_call(checker *c, expr *e)
         if (!order_named_args(e, "scene, player", 1)) return T_ERR;
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (e->args.count < 1 || e->args.count > 2) {
-            diag_error(e->at, "Scene.IsPrepared takes a scene entity and optionally a player: Scene.IsPrepared(scene, player)");
+            diag_error_purr(e->at, "Scene.IsPrepared takes a scene entity and optionally a player: Scene.IsPrepared(scene, player)");
             return T_ERR;
         }
         const type_kind kind = e->args.items[0]->type.kind;
         if (kind != TY_ENTITY && kind != TY_LOCAL_ENTITY && kind != TY_ERROR)
-            diag_error(e->args.items[0]->at, "Scene.IsPrepared takes the scene's entity handle");
+            diag_error_purr(e->args.items[0]->at, "Scene.IsPrepared takes the scene's entity handle");
         if (e->args.count == 2 && e->args.items[1]->type.kind != TY_PLAYER && e->args.items[1]->type.kind != TY_ERROR)
-            diag_error(e->args.items[1]->at, "Scene.IsPrepared's second argument is a PlayerID");
+            diag_error_purr(e->args.items[1]->at, "Scene.IsPrepared's second argument is a PlayerID");
         if (kind == TY_LOCAL_ENTITY && e->args.count == 2)
-            diag_error(e->at, "a local scene belongs to this machine. Use Scene.IsPrepared(scene) without a player");
+            diag_error_rule(e->at, "a local scene belongs to this machine. Use Scene.IsPrepared(scene) without a player");
         e->local_world = kind == TY_LOCAL_ENTITY;
         if (c->in_input || (in_routine(c) && !inherits(c) && !async_code(c))) {
-            diag_error(e->at, "only world code and its functions that aren't async can call Scene.IsPrepared");
+            diag_error_rule(e->at, "only world code and its functions that aren't async can call Scene.IsPrepared");
             return T_ERR;
         }
         decl *code = reading_code(c);
@@ -8490,7 +8494,7 @@ static type check_scene_call(checker *c, expr *e)
             if (e->local_world) {
                 code->world_local = true;
                 if (code->is_async) note_side(code, TASK_LOCAL, e->at);
-                else if (!in_routine(c) && !local_code(c)) diag_error(e->at, "match code can't read a local scene");
+                else if (!in_routine(c) && !local_code(c)) diag_error_rule(e->at, "match code can't read a local scene");
             } else code->world_match = true;
         }
         e->call = CALL_IS_PREPARED;
@@ -8505,7 +8509,7 @@ static type check_scene_call(checker *c, expr *e)
     const bool placed = e->placement_local || (e->object && e->object->placement_local);
     if (!load && !unload) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep, Move and Of", STR_ARG(e->name));
+        diag_error_purr(e->at, "Scene has no '" STR_FMT "'. It has Load, Switch, Unload, IsPrepared, Finish, JoinAgain, Keep, Move and Of", STR_ARG(e->name));
         if (str_eq_c(e->name, "AddPlayer") || str_eq_c(e->name, "RemovePlayer"))
             diag_note("choose who sees a scene with Visibility.Set(group, audience), using its root's Visibility "
                       "group");
@@ -8532,17 +8536,17 @@ static type check_scene_call(checker *c, expr *e)
                                         : "%s can't load or unload scenes. Use a system, a view or an event handler";
     } else if (c->in_input) error = "%s runs outside the simulation, so it can't load or unload scenes";
     if (error) {
-        diag_error(e->at, error, c->method ? routines(c) : input_code(c));
+        diag_error_rule(e->at, error, c->method ? routines(c) : input_code(c));
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
     }
     if (placed && unload) {
-        diag_error(e->at, "Scene.Unload doesn't take 'local'. Remove it");
+        diag_error_purr(e->at, "Scene.Unload doesn't take 'local'. Remove it");
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
     }
     if (placed && !passed && !in_async_function(c) && !local_code(c)) {
-        diag_error(e->at, "the match can't load local scenes. Use 'local %s' in a view or a local handler", loads);
+        diag_error_rule(e->at, "the match can't load local scenes. Use 'local %s' in a view or a local handler", loads);
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
     }
@@ -8550,7 +8554,7 @@ static type check_scene_call(checker *c, expr *e)
     e->local_world = local;
     e->switches_scene = switches;
     if (switches && c->prog->shards) {
-        diag_error(e->at, "a sharded match can't use Scene.Switch, because its scenes are on several servers");
+        diag_error_rule(e->at, "a sharded match can't use Scene.Switch, because its scenes are on several servers");
         diag_note("unload each scene with Scene.Unload(scene), then load the next with Scene.Load");
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
@@ -8558,7 +8562,7 @@ static type check_scene_call(checker *c, expr *e)
     if (load && e->args.count) {
         decl *prefab = prefab_named(c, e->args.items[0]);
         if (prefab) {
-            if (c->loop_header || c->branch_depth || c->short_circuit_depth) diag_error(e->at, "%s can't spawn a "
+            if (c->loop_header || c->branch_depth || c->short_circuit_depth) diag_error_rule(e->at, "%s can't spawn a "
                                                                                         "prefab in a condition, a "
                                                                                         "loop's step or '?:'. Make it "
                                                                                         "its own statement", loads);
@@ -8576,16 +8580,16 @@ static type check_scene_call(checker *c, expr *e)
     if (load) {
         if (e->args.count < 1) {
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-            diag_error(e->at, "%s takes a scene and optional root components, like '%s(Arena { size = 30 }, Visibility "
+            diag_error_purr(e->at, "%s takes a scene and optional root components, like '%s(Arena { size = 30 }, Visibility "
                        "{ group = group })'", loads, loads);
             return T_ERR;
         }
         // It creates an entity, and is written where it runs each time the code comes there
         if (c->loop_header > 0) {
-            diag_error(e->at, "%s can't be in a loop's condition or a for's step", loads);
+            diag_error_rule(e->at, "%s can't be in a loop's condition or a for's step", loads);
             diag_note("load in the loop's body instead");
         } else if (c->branch_depth > 0 || c->short_circuit_depth > 0) {
-            diag_error(e->at, "%s can't be %s", loads, c->branch_depth > 0 ? "inside '?:'" : c->short_circuit_side);
+            diag_error_rule(e->at, "%s can't be %s", loads, c->branch_depth > 0 ? "inside '?:'" : c->short_circuit_side);
             diag_note("that part only runs sometimes. Use an if/else instead");
         }
         expr *arg = e->args.items[0];
@@ -8593,7 +8597,7 @@ static type check_scene_call(checker *c, expr *e)
         if (arg->kind == E_LITERAL) {
             const type t = check_literal(c, arg);
             if (t.kind == TY_COMPONENT && t.decl->is_scene) scene = t.decl;
-            else if (t.kind != TY_ERROR) diag_error(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", loads, STR_ARG(t.decl->name), decl_what(t.decl));
+            else if (t.kind != TY_ERROR) diag_error_purr(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", loads, STR_ARG(t.decl->name), decl_what(t.decl));
         } else {
             str name;
             decl *d = (arg->kind == E_NAME || arg->kind == E_MEMBER) && qualified_text(arg, &name) ? find_type(c, name, arg->at) : NULL;
@@ -8604,9 +8608,9 @@ static type check_scene_call(checker *c, expr *e)
                 arg->type_decl = d;
                 arg->type = decl_type(d);
                 if (d->kind == DECL_COMPONENT && d->is_scene) scene = d;
-                else diag_error(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", loads, STR_ARG(d->name), decl_what(d));
+                else diag_error_purr(arg->at, "%s takes a scene, and '" STR_FMT "' is %s", loads, STR_ARG(d->name), decl_what(d));
             } else if (check_expr(c, arg).kind != TY_ERROR) {
-                diag_error(arg->at, "%s takes a scene, like '%s(Arena)' or '%s(Arena { size = 30 })'", loads, loads, loads);
+                diag_error_purr(arg->at, "%s takes a scene, like '%s(Arena)' or '%s(Arena { size = 30 })'", loads, loads, loads);
             }
         }
         if (!scene) return T_ERR;
@@ -8616,17 +8620,17 @@ static type check_scene_call(checker *c, expr *e)
         }
         if (passed) local = e->local_world = scene->is_local; // A function's world is the scene's, and its callers answer for it
         if (placed && !scene->is_local) {
-            diag_error(arg->at, "'" STR_FMT "' is a match scene. Remove 'local', or declare it as 'local scene'",
+            diag_error_rule(arg->at, "'" STR_FMT "' is a match scene. Remove 'local', or declare it as 'local scene'",
                        STR_ARG(scene->name));
             return T_ERR;
         }
         if (scene->is_local != local) {
             if (scene->is_local) {
-                diag_error(arg->at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(scene->name));
+                diag_error_rule(arg->at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(scene->name));
             } else {
-                diag_error(arg->at, "%s can't change the match, and '" STR_FMT "' is one of its scenes",
+                diag_error_rule(arg->at, "%s can't change the match, and '" STR_FMT "' is one of its scenes",
                            local_code_what(c->system), STR_ARG(scene->name));
-                diag_note("start a match in it with 'Session.Start(" STR_FMT ")'", STR_ARG(scene->name));
+                diag_note_purr("start a match in it with 'Session.Start(" STR_FMT ")'", STR_ARG(scene->name));
             }
             return T_ERR;
         }
@@ -8645,7 +8649,7 @@ static type check_scene_call(checker *c, expr *e)
             value->type = decl_type(comp);
             if (!check_component_side(c, value, comp)) continue;
             if (mask_has(e->spawn_mask, comp->index))
-                diag_error(value->at, "'" STR_FMT "' appears twice. An entity has at most one of each component",
+                diag_error_rule(value->at, "'" STR_FMT "' appears twice. An entity has at most one of each component",
                            STR_ARG(comp->name));
             e->spawn_mask = mask_or(e->spawn_mask, bit(comp));
             note_text_write(c, decl_holds_text(comp), value->at, comp, true);
@@ -8663,7 +8667,7 @@ static type check_scene_call(checker *c, expr *e)
 
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
     if (e->args.count != 1) {
-        diag_error(e->at, "Scene.Unload takes the scene's entity: 'Scene.Unload(scene)'");
+        diag_error_purr(e->at, "Scene.Unload takes the scene's entity: 'Scene.Unload(scene)'");
         return T_ERR;
     }
     const type scene = e->args.items[0]->type;
@@ -8675,12 +8679,12 @@ static type check_scene_call(checker *c, expr *e)
     const type_kind own = local ? TY_LOCAL_ENTITY : TY_ENTITY;
     if (scene.kind != TY_ERROR && scene.kind != own) {
         if (scene.kind == TY_ENTITY && local) {
-            diag_error(e->args.items[0]->at, "%s can't change the match, and this entity belongs to it", local_code_what(c->system));
+            diag_error_rule(e->args.items[0]->at, "%s can't change the match, and this entity belongs to it", local_code_what(c->system));
         } else if (scene.kind == TY_LOCAL_ENTITY && !local) {
-            diag_error(e->args.items[0]->at, "a LocalEntity is local, and the match can't use local state");
+            diag_error_rule(e->args.items[0]->at, "a LocalEntity is local, and the match can't use local state");
         } else {
             const expr *arg = e->args.items[0];
-            diag_error(arg->at, "Scene." STR_FMT " takes the scene's entity, not %s", STR_ARG(e->name), type_name(scene));
+            diag_error_purr(arg->at, "Scene." STR_FMT " takes the scene's entity, not %s", STR_ARG(e->name), type_name(scene));
             // The scene's data, which the code runs for: its entity is `this`.
             if (scene.kind == TY_COMPONENT && scene.decl->is_scene && arg->kind == E_NAME && arg->bind == BIND_PARAM
                 && !arg->param->function_param) {
@@ -8713,7 +8717,7 @@ static type check_wait(checker *c, expr *e)
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
     if ((ticks || frames || seconds) && !order_named_args(e, steps ? "steps" : ticks ? "ticks" : frames ? "frames" : "seconds", 0)) return T_ERR;
     if (!ticks && !frames && !seconds) {
-        diag_error(e->at, "Wait has no '" STR_FMT "'. It has Ticks, Frames, Seconds, UnscaledSeconds and Steps", STR_ARG(e->name));
+        diag_error_purr(e->at, "Wait has no '" STR_FMT "'. It has Ticks, Frames, Seconds, UnscaledSeconds and Steps", STR_ARG(e->name));
         suggestion s = suggest_start(e->name);
         suggest_consider_c(&s, "Ticks");
         suggest_consider_c(&s, "Frames");
@@ -8725,14 +8729,14 @@ static type check_wait(checker *c, expr *e)
     }
     const type want = seconds ? T_FLOAT_ : T_INT_;
     if (e->args.count != 1) {
-        diag_error(e->at, "Wait." STR_FMT " takes the number of %s to wait: 'await Wait." STR_FMT "(%s);'",
+        diag_error_purr(e->at, "Wait." STR_FMT " takes the number of %s to wait: 'await Wait." STR_FMT "(%s);'",
                    STR_ARG(e->name), steps ? "steps" : ticks ? "ticks" : frames ? "frames" : "seconds", STR_ARG(e->name),
                    seconds ? "0.5" : "30");
         return T_ERR;
     }
     const expr *arg = e->args.items[0];
     if (arg->type.kind != TY_ERROR && !type_assignable(want, arg->type)) {
-        diag_error(arg->at, "Wait." STR_FMT " takes %s, not %s", STR_ARG(e->name), seconds ? "seconds, a float" : "an int",
+        diag_error_purr(arg->at, "Wait." STR_FMT " takes %s, not %s", STR_ARG(e->name), seconds ? "seconds, a float" : "an int",
                    type_name(arg->type));
         return T_ERR;
     }
@@ -8743,7 +8747,7 @@ static type check_wait(checker *c, expr *e)
         if (in_async_function(c) && !task_of_views) {
             if (!note_task_side(c, frames ? TASK_LOCAL : TASK_MATCH, e->at)) return T_ERR;
         } else if (task_of_views || (!inherits(c) && local_code(c) != frames)) {
-            diag_error(e->at, frames ? "match code waits in ticks: 'await Wait.Ticks(n);'"
+            diag_error_rule(e->at, frames ? "match code waits in ticks: 'await Wait.Ticks(n);'"
                               : unscaled ? "local code's seconds follow no time scale: 'await Wait.Seconds(s);'"
                                          : "local code waits in frames: 'await Wait.Frames(n);'");
             return T_ERR;
@@ -8788,10 +8792,10 @@ static bool task_named(checker *c, expr *e, const expr *of)
     }
     if (e->task_fns.count) return true;
     if (any) {
-        diag_error(of->at, "'" STR_FMT "' isn't async, so it has no tasks to %s", STR_ARG(name), e->tasks_call == 1 ? "count" : "end");
+        diag_error_purr(of->at, "'" STR_FMT "' isn't async, so it has no tasks to %s", STR_ARG(name), e->tasks_call == 1 ? "count" : "end");
         diag_note("Task." STR_FMT " takes an entity, then the name of an async function or handler", STR_ARG(e->name));
     } else {
-        diag_error(of->at, "Task." STR_FMT " needs the name of an async function or handler here", STR_ARG(e->name));
+        diag_error_purr(of->at, "Task." STR_FMT " needs the name of an async function or handler here", STR_ARG(e->name));
         diag_note("write 'Task." STR_FMT "(entity, Burn)' for one function's tasks, or leave the name out for all of "
                   "them", STR_ARG(e->name));
     }
@@ -8812,12 +8816,12 @@ static type check_task_owner_call(checker *c, expr *e)
     }
     if (!known) {
         e->tasks_call = 0;
-        diag_error(e->at, "Task has no '" STR_FMT "'. It has Count and CancelAll", STR_ARG(e->name));
+        diag_error_purr(e->at, "Task has no '" STR_FMT "'. It has Count and CancelAll", STR_ARG(e->name));
         diag_note("use 'Task.Count(entity)' or 'Task.CancelAll(entity, Burn)', or call Cancel() on a task's handle");
         return T_ERR;
     }
     if (e->args.count < 1 || e->args.count > 2) {
-        diag_error(e->at, "Task." STR_FMT " takes an entity, and optionally an async function: "
+        diag_error_purr(e->at, "Task." STR_FMT " takes an entity, and optionally an async function: "
                    "'Task." STR_FMT "(entity)' or 'Task." STR_FMT "(entity, Burn)'", STR_ARG(e->name),
                    STR_ARG(e->name), STR_ARG(e->name));
         return T_ERR;
@@ -8825,13 +8829,13 @@ static type check_task_owner_call(checker *c, expr *e)
     const expr *owner = e->args.items[0];
     if (owner->type.kind == TY_ERROR) return T_ERR;
     if (owner->type.kind == TY_LOCAL_ENTITY) {
-        diag_error(owner->at, "Task." STR_FMT " only works on match entities, and this is a LocalEntity",
+        diag_error_rule(owner->at, "Task." STR_FMT " only works on match entities, and this is a LocalEntity",
                    STR_ARG(e->name));
         diag_note("keep the LocalTask you get when the task starts, and call Cancel() on it");
         return T_ERR;
     }
     if (owner->type.kind != TY_ENTITY) {
-        diag_error(owner->at, "Task." STR_FMT " takes an entity, not %s", STR_ARG(e->name), type_name(owner->type));
+        diag_error_purr(owner->at, "Task." STR_FMT " takes an entity, not %s", STR_ARG(e->name), type_name(owner->type));
         diag_note("write 'Task." STR_FMT "(entity)' in a system that takes 'Entity entity'", STR_ARG(e->name));
         return T_ERR;
     }
@@ -8839,7 +8843,7 @@ static type check_task_owner_call(checker *c, expr *e)
     const char *does = count ? "counts an entity's tasks" : "ends an entity's tasks";
     decl *from = reading_code(c);
     if (c->in_input || !from || (in_routine(c) && !inherits(c))) {
-        diag_error(e->at, "%s can't call Task." STR_FMT ", which is for match code",
+        diag_error_rule(e->at, "%s can't call Task." STR_FMT ", which is for match code",
                    c->in_input ? input_code(c) : in_routine(c) ? routines(c) : "this code", STR_ARG(e->name));
         diag_note("call it from a system, a match handler or a match task");
         return T_ERR;
@@ -8847,7 +8851,7 @@ static type check_task_owner_call(checker *c, expr *e)
     if (in_async_function(c)) {
         if (!note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
     } else if (!in_routine(c) && local_code(c)) {
-        diag_error(e->at, "local code can't %s an entity's tasks, which belong to the match", count ? "count" : "end");
+        diag_error_rule(e->at, "local code can't %s an entity's tasks, which belong to the match", count ? "count" : "end");
         if (count) diag_note("keep what the view shows in a component, set by match code when the tasks start and "
                              "end");
         else diag_note("send a command, and end them in its handler");
@@ -8885,7 +8889,7 @@ static type check_clipboard_call(checker *c, expr *e)
 {
     if (!str_eq_c(e->name, "Copy")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Clipboard has no '" STR_FMT "', only Copy", STR_ARG(e->name));
+        diag_error_purr(e->at, "Clipboard has no '" STR_FMT "', only Copy", STR_ARG(e->name));
         if (str_eq_c(e->name, "Paste") || str_eq_c(e->name, "text")) {
             diag_note("to paste, use a text field, which takes it as typing");
         }
@@ -8898,28 +8902,28 @@ static type check_clipboard_call(checker *c, expr *e)
     if ((in_routine(c) && !inherits(c)) || c->in_input || (!c->method && !local_code(c))) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (in_routine(c)) {
-            diag_error(e->at, "%s can't call Clipboard.Copy. Call it from a view or a local handler", routines(c));
+            diag_error_rule(e->at, "%s can't call Clipboard.Copy. Call it from a view or a local handler", routines(c));
         } else if (c->in_input) {
-            diag_error(e->at, "%s runs outside the simulation, so it can't call Clipboard.Copy", input_code(c));
+            diag_error_rule(e->at, "%s runs outside the simulation, so it can't call Clipboard.Copy", input_code(c));
         } else {
-            diag_error(e->at, "the match can't call Clipboard.Copy");
+            diag_error_rule(e->at, "the match can't call Clipboard.Copy");
             diag_note("call it from a view or a local handler, like a button's");
         }
         return T_ERR;
     }
     if (c->loop_header > 0 || c->branch_depth > 0 || c->short_circuit_depth > 0) {
-        diag_error(e->at, "Clipboard.Copy must be its own statement");
+        diag_error_purr(e->at, "Clipboard.Copy must be its own statement");
     }
     if (inherits(c)) note_act(c, true, e->at, "calls Clipboard.Copy", false, false);
     e->call = CALL_CLIPBOARD;
     if (e->args.count != 1 || !order_named_args(e, "text", 0)) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        if (e->args.count != 1) diag_error(e->at, "Clipboard.Copy takes the text to copy: 'Clipboard.Copy(session.room)'");
+        if (e->args.count != 1) diag_error_purr(e->at, "Clipboard.Copy takes the text to copy: 'Clipboard.Copy(session.room)'");
         return T_ERR;
     }
     const type t = check_expr(c, e->args.items[0]);
     if (t.kind != TY_ERROR && t.kind != TY_STRING) {
-        diag_error(e->args.items[0]->at, "Clipboard.Copy takes text, not %s", type_name(t));
+        diag_error_purr(e->args.items[0]->at, "Clipboard.Copy takes text, not %s", type_name(t));
         diag_note("put a value in text with '$', like '$\"{value}\"'");
     }
     return T_VOID_;
@@ -8937,23 +8941,23 @@ static type check_quit_call(checker *c, expr *e)
     if ((in_routine(c) && !inherits(c)) || c->in_input || (!c->method && !local_code(c))) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (in_routine(c)) {
-            diag_error(e->at, "%s can't call Application.Quit. Call it from a view or a local handler", routines(c));
+            diag_error_rule(e->at, "%s can't call Application.Quit. Call it from a view or a local handler", routines(c));
         } else if (c->in_input) {
-            diag_error(e->at, "%s runs outside the simulation, so it can't call Application.Quit", input_code(c));
+            diag_error_rule(e->at, "%s runs outside the simulation, so it can't call Application.Quit", input_code(c));
         } else {
-            diag_error(e->at, "the match can't call Application.Quit");
+            diag_error_rule(e->at, "the match can't call Application.Quit");
             diag_note("call it from a view or a local handler, like a menu's Quit button");
         }
         return T_ERR;
     }
     if (c->loop_header > 0 || c->branch_depth > 0 || c->short_circuit_depth > 0) {
-        diag_error(e->at, "Application.Quit must be its own statement");
+        diag_error_purr(e->at, "Application.Quit must be its own statement");
     }
     if (inherits(c)) note_act(c, true, e->at, "calls Application.Quit", false, false);
     e->call = CALL_QUIT;
     if (e->args.count != 0) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Application.Quit takes nothing, and exits with code 0: 'Application.Quit()'");
+        diag_error_purr(e->at, "Application.Quit takes nothing, and exits with code 0: 'Application.Quit()'");
         return T_ERR;
     }
     return T_VOID_;
@@ -8971,7 +8975,7 @@ static int vertex_dims(const decl *s, const loc at, const bool report)
         const bool number = (type_is_numeric(f->type) && f->type.kind != TY_BYTE) || f->type.kind == TY_COLOR;
         if (!number && f->type.kind != TY_ERROR) {
             if (report) {
-                diag_error(at, "'" STR_FMT "' can't be a mesh's vertex, because its '" STR_FMT "' is %s",
+                diag_error_rule(at, "'" STR_FMT "' can't be a mesh's vertex, because its '" STR_FMT "' is %s",
                            STR_ARG(s->name), STR_ARG(f->name), type_name(f->type));
                 diag_note("a vertex's fields are floats, ints, their vectors and colors. Keep anything else in a "
                           "separate list");
@@ -8983,7 +8987,7 @@ static int vertex_dims(const decl *s, const loc at, const bool report)
         else if (f->type.kind == TY_FLOAT3) dims = 3;
         else if (f->type.kind != TY_ERROR) {
             if (report) {
-                diag_error(at, "'" STR_FMT "' can't be a mesh's vertex, because its 'position' is %s",
+                diag_error_rule(at, "'" STR_FMT "' can't be a mesh's vertex, because its 'position' is %s",
                            STR_ARG(s->name), type_name(f->type));
                 diag_note("make 'position' a float2 for a 2D mesh, or a float3 for a 3D one");
             }
@@ -8991,12 +8995,12 @@ static int vertex_dims(const decl *s, const loc at, const bool report)
         }
     }
     if (dims == 0 && report) {
-        diag_error(at, "'" STR_FMT "' can't be a mesh's vertex, because it has no 'position'", STR_ARG(s->name));
+        diag_error_rule(at, "'" STR_FMT "' can't be a mesh's vertex, because it has no 'position'", STR_ARG(s->name));
         diag_note("add 'float2 position;' for a 2D mesh, or 'float3 position;' for a 3D one");
     }
     if (dims != 0 && s->fields.count > 12) {
         if (report) {
-            diag_error(at, "'" STR_FMT "' has %d fields, and a mesh's vertex can have 12 at most", STR_ARG(s->name),
+            diag_error_rule(at, "'" STR_FMT "' has %d fields, and a mesh's vertex can have 12 at most", STR_ARG(s->name),
                        s->fields.count);
             diag_note("combine values, like four floats in a float4, or remove unused fields");
         }
@@ -9270,7 +9274,7 @@ static param *component_world(checker *c, const loc at)
     if (!m || !m->owner || m->owner->kind != DECL_COMPONENT || m->is_interpolate) return NULL;
     for (int i = 0; i < m->params.count; i++) {
         if (m->params.items[i].type.kind != TY_WORLD) continue;
-        diag_error(at, "this method already takes a World. Use '" STR_FMT "', or remove that parameter to use the "
+        diag_error_purr(at, "this method already takes a World. Use '" STR_FMT "', or remove that parameter to use the "
                    "component's 'world'", STR_ARG(m->params.items[i].name));
         return NULL;
     }
@@ -9320,15 +9324,15 @@ static bool edit_conflict(const checker *c, const expr *e, const decl *d)
         if (s->call->type_decl != d || !same_handle_written(s->call->args.items[0], e->args.items[0])) continue;
         const str name = s->binding->name;
         if (str_eq_c(e->name, "Edit")) {
-            diag_error(e->at, "the Edit around this one already changes this entity's " STR_FMT ", as '" STR_FMT "'",
+            diag_error_purr(e->at, "the Edit around this one already changes this entity's " STR_FMT ", as '" STR_FMT "'",
                        STR_ARG(d->name), STR_ARG(name));
             diag_note("change '" STR_FMT "' here instead", STR_ARG(name));
         } else if (str_eq_c(e->name, "Set")) {
-            diag_error(e->at, "the Edit around this Set already changes this entity's " STR_FMT ", as '" STR_FMT "'",
+            diag_error_purr(e->at, "the Edit around this Set already changes this entity's " STR_FMT ", as '" STR_FMT "'",
                        STR_ARG(d->name), STR_ARG(name));
             diag_note("assign to it instead: '" STR_FMT " = value;'", STR_ARG(name));
         } else {
-            diag_error(e->at, "the Edit around this " STR_FMT " already has this entity's " STR_FMT ", as '" STR_FMT "'",
+            diag_error_purr(e->at, "the Edit around this " STR_FMT " already has this entity's " STR_FMT ", as '" STR_FMT "'",
                        STR_ARG(e->name), STR_ARG(d->name), STR_ARG(name));
             diag_note("read '" STR_FMT "' instead", STR_ARG(name));
         }
@@ -9350,37 +9354,37 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
     example[0] = (char)tolower((unsigned char)example[0]);
     const expr *name = e->args.items[1];
     if (!e->block || c->statement_call != e) {
-        diag_error(e->at, "Edit needs a block after the call: '" STR_FMT ".Edit<" STR_FMT ">(entity, %s) { ... }'",
+        diag_error_purr(e->at, "Edit needs a block after the call: '" STR_FMT ".Edit<" STR_FMT ">(entity, %s) { ... }'",
                    STR_ARG(world->name), STR_ARG(d->name), example);
         return false;
     }
     if (name->kind != E_NAME || name->is_out) {
-        diag_error(name->at, "Edit needs a name for the component its block changes: "
+        diag_error_purr(name->at, "Edit needs a name for the component its block changes: "
                    "'" STR_FMT ".Edit<" STR_FMT ">(entity, %s) { ... }'", STR_ARG(world->name), STR_ARG(d->name),
                    example);
         return false;
     }
     if (!d->is_local && !helper && code->is_view) {
-        diag_error(e->at, "a view can't change the match, so it can't call 'Edit<" STR_FMT ">'", STR_ARG(d->name));
+        diag_error_rule(e->at, "a view can't change the match, so it can't call 'Edit<" STR_FMT ">'", STR_ARG(d->name));
         diag_note("change it in a system");
         return false;
     }
     if (world->mode != PARAM_MUT) {
         if (world->given_refused) return false; // The Edit a call `at` an entity became, which is said there (given.inc)
-        diag_error(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
+        diag_error_purr(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
         diag_note("to call Edit, declare the parameter as 'mut World " STR_FMT "'", STR_ARG(world->name));
         const fix f = {.kind = FIX_ADD_MUT, .at = e->object->at, .param = world};
         vec_push(c->prog->fixes, f);
         return false;
     }
     if (c->parallel) {
-        diag_error(e->at, "a parallel loop's steps run at once, so each can only change its own place and the "
+        diag_error_rule(e->at, "a parallel loop's steps run at once, so each can only change its own place and the "
                    "variables it declares");
         diag_note("do it in a 'for' loop, which runs in order");
         return false;
     }
     if (c->compare) {
-        diag_error(e->at, "a comparison can't change anything outside it");
+        diag_error_rule(e->at, "a comparison can't change anything outside it");
         diag_note("do it before the sort, or use variables the comparison declares");
         return false;
     }
@@ -9391,18 +9395,18 @@ static bool edit_allowed(checker *c, const expr *e, const decl *d, const param *
             const param *p = &code->params.items[i];
             if (p->type.kind != TY_COMPONENT || p->type.decl != d || p->mode != PARAM_MUT) continue;
             if (p->given) { // Nobody wrote it
-                diag_error(e->args.items[0]->at, "a call here is given this entity's " STR_FMT " to change, so an Edit of it would be of another copy",
+                diag_error_purr(e->args.items[0]->at, "a call here is given this entity's " STR_FMT " to change, so an Edit of it would be of another copy",
                            STR_ARG(d->name));
                 diag_note("ask for it, 'mut " STR_FMT " " STR_FMT "', and change that", STR_ARG(d->name), STR_ARG(p->name));
                 return false;
             }
-            diag_error(e->args.items[0]->at, "the %s's parameter '" STR_FMT "' is already this entity's " STR_FMT,
+            diag_error_purr(e->args.items[0]->at, "the %s's parameter '" STR_FMT "' is already this entity's " STR_FMT,
                        code_what, STR_ARG(p->name), STR_ARG(d->name));
             diag_note("change '" STR_FMT "' itself", STR_ARG(p->name));
             return false;
         }
         if (helper && c->method->owner == d) {
-            diag_error(e->args.items[0]->at, "this is a method of " STR_FMT ", so its fields are already this entity's "
+            diag_error_purr(e->args.items[0]->at, "this is a method of " STR_FMT ", so its fields are already this entity's "
                        STR_FMT, STR_ARG(d->name), STR_ARG(d->name));
             diag_note("make it a 'mut' method, and change its fields");
             return false;
@@ -9435,7 +9439,7 @@ static void check_edit_block(checker *c, expr *e, decl *d)
     binding->edit = e;
     if (d) check_reserved(name->name, name->at);
     if (d && (find_local(c, name->name) || find_param(c, name->name))) {
-        diag_error(name->at, "'" STR_FMT "' is already declared", STR_ARG(name->name));
+        diag_error_purr(name->at, "'" STR_FMT "' is already declared", STR_ARG(name->name));
         diag_note("pick a new name for the Edit's component");
     }
     name->bind = BIND_PARAM;
@@ -9514,11 +9518,11 @@ static type check_world_call(checker *c, expr *e, param *world)
         const bool takes = str_eq_c(e->name, "Get") || str_eq_c(e->name, "GetPrevious") || str_eq_c(e->name, "Set")
                            || str_eq_c(e->name, "Edit");
         if (!takes) {
-            diag_error(mark->at, STR_FMT " asks whether the entity has the component, so it can't take "
+            diag_error_purr(mark->at, STR_FMT " asks whether the entity has the component, so it can't take "
                        "Expected(...)", STR_ARG(e->name));
             diag_note("write the entity alone");
         } else if (mark->args.count != 2 || mark->args.items[1]->kind != E_STRING || mark->arg_names.count) {
-            diag_error(mark->at, "Expected takes the entity and a message: 'Expected(target, \"'target' names nothing "
+            diag_error_purr(mark->at, "Expected takes the entity and a message: 'Expected(target, \"'target' names nothing "
                        "here\")'");
         } else {
             e->expected = mark->args.items[1]->text;
@@ -9572,19 +9576,19 @@ static type check_world_call(checker *c, expr *e, param *world)
     const bool turn = str_eq_c(e->name, "ParentTurn"), flips = str_eq_c(e->name, "ParentFlips");
     if (turn || flips || str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "Parent")) {
         if (e->type_arg.len || e->args.count != 1 || !order_named_args(e, "entity", 0)) {
-            diag_error(e->at, STR_FMT " takes one entity handle", STR_ARG(e->name));
+            diag_error_purr(e->at, STR_FMT " takes one entity handle", STR_ARG(e->name));
             return T_ERR;
         }
         const type handle = check_expr(c, e->args.items[0]);
         if (handle.kind != TY_ENTITY && handle.kind != TY_LOCAL_ENTITY) {
-            if (handle.kind != TY_ERROR) diag_error(e->args.items[0]->at, STR_FMT " takes an Entity or LocalEntity", STR_ARG(e->name));
+            if (handle.kind != TY_ERROR) diag_error_purr(e->args.items[0]->at, STR_FMT " takes an Entity or LocalEntity", STR_ARG(e->name));
             return T_ERR;
         }
         const bool local = handle.kind == TY_LOCAL_ENTITY;
         decl *transform = find_type(c, str_from("Transform"), e->at);
         transform = component_placement(c->prog, transform, local, e->at);
         if (!c->method && ((local && !is_local_code(c->system)) || (!local && c->system->is_handler && c->system->is_local))) {
-            diag_error(e->at, "this World can't read %s entities", local ? "local" : "match");
+            diag_error_rule(e->at, "this World can't read %s entities", local ? "local" : "match");
             return T_ERR;
         }
         if (task_world_local(c, transform, e->at)) return T_ERR;
@@ -9632,19 +9636,19 @@ static type check_world_call(checker *c, expr *e, param *world)
         const bool indexed = str_eq_c(e->name, "Child");
         if (e->type_arg.len || e->args.count != (deep ? 3 : indexed ? 2 : 1)
             || !order_named_args(e, deep ? "root, entity, down" : indexed ? "entity, index" : "entity", 0)) {
-            diag_error(e->at, STR_FMT " takes %s", STR_ARG(e->name), deep ? "two entity handles and a bool: 'world.NextUnder(root, entity, true)'"
+            diag_error_purr(e->at, STR_FMT " takes %s", STR_ARG(e->name), deep ? "two entity handles and a bool: 'world.NextUnder(root, entity, true)'"
                        : indexed ? "an entity handle and an int: 'world.Child(entity, 0)'" : "one entity handle");
             return T_ERR;
         }
         const type handle = check_expr(c, e->args.items[0]);
         if (handle.kind != TY_ENTITY && handle.kind != TY_LOCAL_ENTITY) {
-            if (handle.kind != TY_ERROR) diag_error(e->args.items[0]->at, STR_FMT " takes an Entity or LocalEntity", STR_ARG(e->name));
+            if (handle.kind != TY_ERROR) diag_error_purr(e->args.items[0]->at, STR_FMT " takes an Entity or LocalEntity", STR_ARG(e->name));
             return T_ERR;
         }
         if (indexed) {
             const type index = check_expr_want(c, e->args.items[1], (type){TY_INT, NULL});
             if (index.kind != TY_INT) {
-                if (index.kind != TY_ERROR) diag_error(e->args.items[1]->at, "Child's index is an int, counting from "
+                if (index.kind != TY_ERROR) diag_error_purr(e->args.items[1]->at, "Child's index is an int, counting from "
                                                        "0");
                 return T_ERR;
             }
@@ -9652,19 +9656,19 @@ static type check_world_call(checker *c, expr *e, param *world)
         if (deep) {
             const type entity = check_expr_want(c, e->args.items[1], (type){handle.kind, NULL});
             if (entity.kind != handle.kind) {
-                if (entity.kind != TY_ERROR) diag_error(e->args.items[1]->at, "NextUnder's entity is of the root's world: %s", type_name((type){handle.kind, NULL}));
+                if (entity.kind != TY_ERROR) diag_error_purr(e->args.items[1]->at, "NextUnder's entity is of the root's world: %s", type_name((type){handle.kind, NULL}));
                 return T_ERR;
             }
             const type down = check_expr_want(c, e->args.items[2], (type){TY_BOOL, NULL});
             if (down.kind != TY_BOOL) {
-                if (down.kind != TY_ERROR) diag_error(e->args.items[2]->at, "NextUnder's 'down' is a bool: whether to go to what is under the entity");
+                if (down.kind != TY_ERROR) diag_error_purr(e->args.items[2]->at, "NextUnder's 'down' is a bool: whether to go to what is under the entity");
                 return T_ERR;
             }
         }
         const bool local = handle.kind == TY_LOCAL_ENTITY;
         decl *transform = component_placement(c->prog, find_type(c, str_from("Transform"), e->at), local, e->at);
         if (!c->method && ((local && !is_local_code(c->system)) || (!local && c->system->is_handler && c->system->is_local))) {
-            diag_error(e->at, "this World can't read %s entities", local ? "local" : "match");
+            diag_error_rule(e->at, "this World can't read %s entities", local ? "local" : "match");
             return T_ERR;
         }
         if (task_world_local(c, transform, e->at)) return T_ERR;
@@ -9684,7 +9688,7 @@ static type check_world_call(checker *c, expr *e, param *world)
     // above. Has<T> would name a component, and wait for whoever adds one or takes one off
     if (str_eq_c(e->name, "Exists")) {
         if (e->type_arg.len || e->args.count != 1 || !order_named_args(e, "entity", 0)) {
-            diag_error(e->at, "Exists takes one entity handle: 'world.Exists(target)'");
+            diag_error_purr(e->at, "Exists takes one entity handle: 'world.Exists(target)'");
             if (e->type_arg.len) {
                 diag_note("to ask whether the entity has a component, write 'world.Has<" STR_FMT ">(target)'", STR_ARG(e->type_arg));
             }
@@ -9692,16 +9696,16 @@ static type check_world_call(checker *c, expr *e, param *world)
         }
         const type handle = check_expr(c, e->args.items[0]);
         if (handle.kind != TY_ENTITY && handle.kind != TY_LOCAL_ENTITY) {
-            if (handle.kind != TY_ERROR) diag_error(e->args.items[0]->at, "Exists takes an Entity or LocalEntity");
+            if (handle.kind != TY_ERROR) diag_error_purr(e->args.items[0]->at, "Exists takes an Entity or LocalEntity");
             return T_ERR;
         }
         const bool local = handle.kind == TY_LOCAL_ENTITY;
         if (!c->method && ((local && !is_local_code(c->system)) || (!local && c->system->is_handler && c->system->is_local))) {
-            diag_error(e->at, "this World can't read %s entities", local ? "local" : "match");
+            diag_error_rule(e->at, "this World can't read %s entities", local ? "local" : "match");
             return T_ERR;
         }
         if (local && in_async_function(c) && c->method->task_world) {
-            diag_error(e->at, "a task's World is the match's, so it can't ask whether a local entity exists");
+            diag_error_rule(e->at, "a task's World is the match's, so it can't ask whether a local entity exists");
             diag_note("ask it in a view or a local handler");
             return T_ERR;
         }
@@ -9723,7 +9727,7 @@ static type check_world_call(checker *c, expr *e, param *world)
     const bool edit = str_eq_c(e->name, "Edit"); // world.Edit<Party>(id, party) { ... } (check_world_edit)
     if (set || edit) world->written = true;
     if (!set && !try_get && !edit && !str_eq_c(e->name, "Get") && !str_eq_c(e->name, "Has")) {
-        diag_error(e->at, "the World has no method '" STR_FMT "'. It has Get, Has, TryGet, Set, Edit, GetPrevious, "
+        diag_error_purr(e->at, "the World has no method '" STR_FMT "'. It has Get, Has, TryGet, Set, Edit, GetPrevious, "
                    "HasPrevious, TryGetPrevious, Exists, Parent, ParentToWorld, LocalToWorld, ChildCount, Child, "
                    "FirstChild and NextSibling", STR_ARG(e->name));
         suggestion s = suggest_start(e->name);
@@ -9748,7 +9752,7 @@ static type check_world_call(checker *c, expr *e, param *world)
     }
     const char *usage = set ? "(entity, value)" : try_get ? "(entity, out var value)" : edit ? "(entity, health) { ... }" : "(entity)";
     if (e->type_arg.len == 0) {
-        diag_error(e->at, STR_FMT " needs the component's type: '" STR_FMT "." STR_FMT "<Health>%s'", STR_ARG(e->name),
+        diag_error_purr(e->at, STR_FMT " needs the component's type: '" STR_FMT "." STR_FMT "<Health>%s'", STR_ARG(e->name),
                    STR_ARG(world->name), STR_ARG(e->name), usage);
         check_world_args(c, e, 0);
         return T_ERR;
@@ -9758,14 +9762,14 @@ static type check_world_call(checker *c, expr *e, param *world)
     e->type_decl = d;
     if (!d || d->kind != DECL_COMPONENT) {
         if (!d) {
-            diag_error(e->type_arg_at, "unknown component '" STR_FMT "'", STR_ARG(e->type_arg));
+            diag_error_purr(e->type_arg_at, "unknown component '" STR_FMT "'", STR_ARG(e->type_arg));
             suggestion s = suggest_start(e->type_arg);
             suggest_decls(&s, c->prog, true, false, false);
             suggest_note(&s);
             const fix create = {.kind = FIX_CREATE_COMPONENT, .at = e->type_arg_at, .name = e->type_arg};
             vec_push(c->prog->fixes, create);
         } else {
-            diag_error(e->type_arg_at, STR_FMT " takes a component, and '" STR_FMT "' is %s", STR_ARG(e->name),
+            diag_error_purr(e->type_arg_at, STR_FMT " takes a component, and '" STR_FMT "' is %s", STR_ARG(e->name),
                        STR_ARG(d->name), decl_what(d));
             if (d->kind == DECL_SINGLETON) {
                 diag_note("in a %s, take a singleton as a parameter, like '" STR_FMT " name'", code_what,
@@ -9800,10 +9804,10 @@ static type check_world_call(checker *c, expr *e, param *world)
     const bool local_in_match = !helper && d->is_local && !is_local_code(code);
     if (local_in_match || (!helper && !d->is_local && code->is_handler && code->is_local)) {
         if (local_in_match) {
-            diag_error(e->type_arg_at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(d->name));
+            diag_error_rule(e->type_arg_at, "'" STR_FMT "' is local, and the match can't use local state", STR_ARG(d->name));
             diag_note("put what the match needs in the input, or send it in a command");
         } else {
-            diag_error(e->type_arg_at, "'" STR_FMT "' belongs to the match, so a local handler's World can't read it",
+            diag_error_rule(e->type_arg_at, "'" STR_FMT "' belongs to the match, so a local handler's World can't read it",
                        STR_ARG(d->name));
             diag_note("read it in a view, or take it as a parameter of a match event's local handler");
         }
@@ -9818,7 +9822,7 @@ static type check_world_call(checker *c, expr *e, param *world)
     bool ok = true;
     if (e->args.count > 0) {
         if (handle.kind != TY_ERROR && handle.kind != want) {
-            diag_error(e->args.items[0]->at, STR_FMT "<" STR_FMT "> takes %s, not %s", STR_ARG(e->name),
+            diag_error_purr(e->args.items[0]->at, STR_FMT "<" STR_FMT "> takes %s, not %s", STR_ARG(e->name),
                        STR_ARG(d->name), want == TY_ENTITY ? "an Entity" : "a LocalEntity", type_name(handle));
         }
         ok = handle.kind == want;
@@ -9827,7 +9831,7 @@ static type check_world_call(checker *c, expr *e, param *world)
         const type value = check_expr_want(c, e->args.items[1], decl_type(d));
         const bool fits = value.kind != TY_ERROR && type_assignable(decl_type(d), value);
         if (value.kind != TY_ERROR && !fits) {
-            diag_error(e->args.items[1]->at, "Set<" STR_FMT "> takes the entity's new " STR_FMT ", not %s", STR_ARG(d->name),
+            diag_error_purr(e->args.items[1]->at, "Set<" STR_FMT "> takes the entity's new " STR_FMT ", not %s", STR_ARG(d->name),
                        STR_ARG(d->name), type_name(value));
         }
         ok = ok && fits;
@@ -9850,7 +9854,7 @@ static type check_world_call(checker *c, expr *e, param *world)
         char named[96]; // An Edit's example names the component as its type does: `party` for a Party
         snprintf(named, sizeof named, "(entity, " STR_FMT ") { ... }", STR_ARG(d->name));
         named[9] = (char)tolower((unsigned char)named[9]);
-        diag_error(e->at, set       ? STR_FMT " takes an entity and its new component: "
+        diag_error_purr(e->at, set       ? STR_FMT " takes an entity and its new component: "
                                       "'" STR_FMT "." STR_FMT "<" STR_FMT ">%s'"
                           : try_get ? STR_FMT " takes an entity and a variable for its component: "
                                       "'" STR_FMT "." STR_FMT "<" STR_FMT ">%s'"
@@ -9881,7 +9885,7 @@ static type check_world_call(checker *c, expr *e, param *world)
         vec_push(called->params, value);
         check_out_param(c, called, &called->params.items[0], e->args.items[1]);
         if (holds_grid(decl_type(d))) { // A grid stays where it's made: the variable would be a copy of every chunk
-            diag_error(e->type_arg_at, "TryGet copies the component, and '" STR_FMT "' has a grid, which can't be "
+            diag_error_purr(e->type_arg_at, "TryGet copies the component, and '" STR_FMT "' has a grid, which can't be "
                        "copied", STR_ARG(d->name));
             diag_note("check for it with '" STR_FMT ".Has<" STR_FMT ">(entity)', and read its cells in a system that "
                       "takes the component", STR_ARG(world->name), STR_ARG(d->name));
@@ -9890,25 +9894,25 @@ static type check_world_call(checker *c, expr *e, param *world)
         if (builds(c->prog)) d->tried = true;
     }
     if (set && !d->is_local && !helper && code->is_view) {
-        diag_error(e->at, "a view can't change the match, so it can't call 'Set<" STR_FMT ">'", STR_ARG(d->name));
+        diag_error_rule(e->at, "a view can't change the match, so it can't call 'Set<" STR_FMT ">'", STR_ARG(d->name));
         diag_note("change it in a system");
         return T_ERR;
     }
     if (set && world->mode != PARAM_MUT) {
-        diag_error(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
+        diag_error_purr(e->object->at, "'" STR_FMT "' is read-only", STR_ARG(world->name));
         diag_note("to call Set, declare the parameter as 'mut World " STR_FMT "'", STR_ARG(world->name));
         const fix f = {.kind = FIX_ADD_MUT, .at = e->object->at, .param = world};
         vec_push(c->prog->fixes, f);
         return T_ERR;
     }
     if (set && c->parallel) {
-        diag_error(e->at, "a parallel loop's steps run at once, so each can only change its own place and the "
+        diag_error_rule(e->at, "a parallel loop's steps run at once, so each can only change its own place and the "
                    "variables it declares");
         diag_note("do it in a 'for' loop, which runs in order");
         return T_ERR;
     }
     if (set && c->compare) {
-        diag_error(e->at, "a comparison can't change anything outside it");
+        diag_error_rule(e->at, "a comparison can't change anything outside it");
         diag_note("do it before the sort, or use variables the comparison declares");
         return T_ERR;
     }
@@ -9916,20 +9920,20 @@ static type check_world_call(checker *c, expr *e, param *world)
     if (previous) { // Of the tick's start: nothing the schedule orders, read from what the tick kept
         const char *word = try_get ? "TryGetPrevious" : str_eq_c(e->name, "Has") ? "HasPrevious" : "GetPrevious";
         if (d->is_local) {
-            diag_error(e->type_arg_at, "'" STR_FMT "' is local, so it has no value from the start of the tick",
+            diag_error_rule(e->type_arg_at, "'" STR_FMT "' is local, so it has no value from the start of the tick",
                        STR_ARG(d->name));
-            diag_note("'%s' only works on the match's components", word);
+            diag_note_purr("'%s' only works on the match's components", word);
             return T_ERR;
         }
         if (!helper && (code->is_view || code->is_local)) {
-            diag_error(e->at, "'%s' only works during a tick, and %s runs between ticks", word,
+            diag_error_rule(e->at, "'%s' only works during a tick, and %s runs between ticks", word,
                        code->is_view ? "a view" : "local code");
             diag_note("use '" STR_FMT "." STR_FMT "<" STR_FMT ">' to read the current value", STR_ARG(world->name),
                       STR_ARG(e->name), STR_ARG(d->name));
             return T_ERR;
         }
         if (code->is_async) {
-            diag_error(e->at, "a task can't use '%s', because it goes on after the tick's changes are done", word);
+            diag_error_rule(e->at, "a task can't use '%s', because it goes on after the tick's changes are done", word);
             diag_note("read it in the system or handler that starts the task, and pass the value on");
             return T_ERR;
         }
@@ -10001,7 +10005,7 @@ static type check_mesh_decode(checker *c, expr *e, bool *handled)
     }
     if (!str_eq_c(e->name, "Decode")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "%s has the static method Decode(bytes), not '" STR_FMT "'", type_name(mesh), STR_ARG(e->name));
+        diag_error_purr(e->at, "%s has the static method Decode(bytes), not '" STR_FMT "'", type_name(mesh), STR_ARG(e->name));
         diag_note("to make a Mesh from lists, use 'Mesh(vertices, indices)'");
         return T_ERR;
     }
@@ -10042,7 +10046,7 @@ static type check_grid_from_bytes(checker *c, expr *e, bool *handled)
     *handled = true;
     if (bare) { // Grid3.FromBytes(bytes): which cells, the type says
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(receiver->at, "'" STR_FMT "." STR_FMT "' needs the grid's cell type, like "
+        diag_error_purr(receiver->at, "'" STR_FMT "." STR_FMT "' needs the grid's cell type, like "
                    "'" STR_FMT "<Block>." STR_FMT "(bytes)'", STR_ARG(receiver->name), STR_ARG(e->name),
                    STR_ARG(receiver->name), STR_ARG(e->name));
         return T_ERR;
@@ -10054,7 +10058,7 @@ static type check_grid_from_bytes(checker *c, expr *e, bool *handled)
     }
     if (!str_eq_c(e->name, "FromBytes")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "%s has the static function FromBytes(bytes), not '" STR_FMT "'", type_name(grid), STR_ARG(e->name));
+        diag_error_purr(e->at, "%s has the static function FromBytes(bytes), not '" STR_FMT "'", type_name(grid), STR_ARG(e->name));
         diag_note("make a grid with 'Grid%d(...)', or copy one with 'cells.Copy()'", grid.decl->dims);
         return T_ERR;
     }
@@ -10097,17 +10101,17 @@ str json_field_key(const field *f)
 static void check_json_attribute(const decl *d, const field *f, const attribute *a)
 {
     if (d->kind != DECL_STRUCT) {
-        diag_error(a->at, "[Json] only works on a struct's field, and '" STR_FMT "' is %s", STR_ARG(d->name),
+        diag_error_purr(a->at, "[Json] only works on a struct's field, and '" STR_FMT "' is %s", STR_ARG(d->name),
                    decl_what(d));
         return;
     }
     if (a->args.count || a->values.count != 1 || a->values.items[0]->kind != E_STRING) {
-        diag_error(a->at, "[Json] needs the field's JSON key in quotes: [Json(\"max_players\")]");
+        diag_error_purr(a->at, "[Json] needs the field's JSON key in quotes: [Json(\"max_players\")]");
         return;
     }
     const str key = a->values.items[0]->text;
     if (key.len > JSON_KEY_MOST) {
-        diag_error(a->values.items[0]->at, "a field's JSON key can have %d bytes at most, and this one has %d",
+        diag_error_rule(a->values.items[0]->at, "a field's JSON key can have %d bytes at most, and this one has %d",
                    JSON_KEY_MOST, key.len);
         return;
     }
@@ -10115,7 +10119,7 @@ static void check_json_attribute(const decl *d, const field *f, const attribute 
         const field *other = &d->fields.items[i];
         if (other == f || !str_eq(json_field_key(other), key)) continue;
         if (other > f && !str_eq(json_field_key(other), other->name)) continue; // Two [Json]s: said once, at the second
-        diag_error(a->values.items[0]->at, "'" STR_FMT "' already has a field with the key \"" STR_FMT "\" in JSON: '" STR_FMT "'",
+        diag_error_rule(a->values.items[0]->at, "'" STR_FMT "' already has a field with the key \"" STR_FMT "\" in JSON: '" STR_FMT "'",
                    STR_ARG(d->name), STR_ARG(key), STR_ARG(other->name));
         diag_note("give one of them another key");
         return;
@@ -10229,7 +10233,7 @@ static bool json_takes(const type t, const loc at, const char *call)
     if (t.kind == TY_ERROR) return false;
     const bool reads = strcmp(call, "Json.Read") == 0;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET) {
-        diag_error(at, "%s %s a struct, a List<T>, a Set<T> or a Map<K, T>, and this is %s", call, reads ? "reads" : "writes", type_name(t));
+        diag_error_rule(at, "%s %s a struct, a List<T>, a Set<T> or a Map<K, T>, and this is %s", call, reads ? "reads" : "writes", type_name(t));
         if (t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT || t.kind == TY_INPUT) {
             diag_note("copy what you need %s a struct", reads ? "from" : "into");
         } else {
@@ -10243,10 +10247,10 @@ static bool json_takes(const type t, const loc at, const char *call)
     type why = T_ERR;
     if (json_holds(t, false, &why, &in, &field_at, outer, 0)) return true;
     if (in) {
-        diag_error(at, "JSON can't hold %s, which is in '" STR_FMT "." STR_FMT "'", type_name(why), STR_ARG(in->name),
+        diag_error_rule(at, "JSON can't hold %s, which is in '" STR_FMT "." STR_FMT "'", type_name(why), STR_ARG(in->name),
                    STR_ARG(field_at->name));
     } else {
-        diag_error(at, "JSON can't hold %s", type_name(why));
+        diag_error_rule(at, "JSON can't hold %s", type_name(why));
     }
     if (why.kind == TY_MAP) {
         diag_note("a JSON map's key must be a string, byte, int, long or enum. Use a List<T> of structs with the key "
@@ -10284,36 +10288,36 @@ static type check_json_call(checker *c, expr *e)
         else check_expr(c, arg);
     }
     if (!reads && !str_eq_c(e->name, "Write")) {
-        diag_error(e->at, "Json has no function '" STR_FMT "'", STR_ARG(e->name));
+        diag_error_purr(e->at, "Json has no function '" STR_FMT "'", STR_ARG(e->name));
         diag_note("use 'Json.Read<T>(json)' or 'Json.Write(value)'");
         return T_ERR;
     }
     type t;
     if (reads) {
         if (e->type_arg.len == 0) {
-            diag_error(e->at, "Json.Read needs the type to read: 'Json.Read<LobbyInfo>(text)'");
+            diag_error_purr(e->at, "Json.Read needs the type to read: 'Json.Read<LobbyInfo>(text)'");
             return T_ERR;
         }
         t = resolve_type(c, e->type_arg_ref, PLACE_LOCAL, e->type_arg_qual_at);
         if (e->args.count != 1) {
-            diag_error(e->at, "Json.Read takes the JSON to read: 'Json.Read<" STR_FMT ">(text)'",
+            diag_error_purr(e->at, "Json.Read takes the JSON to read: 'Json.Read<" STR_FMT ">(text)'",
                        STR_ARG(e->type_arg));
             return T_ERR;
         }
         const type source = e->args.items[0]->type;
         if (source.kind == TY_ERROR) return T_ERR;
         if (source.kind != TY_STRING && !(source.kind == TY_LIST && list_element(source).kind == TY_BYTE)) {
-            diag_error(e->args.items[0]->at, "Json.Read reads a string or a List<byte> of UTF-8, not %s", type_name(source));
+            diag_error_purr(e->args.items[0]->at, "Json.Read reads a string or a List<byte> of UTF-8, not %s", type_name(source));
             return T_ERR;
         }
         if (!json_takes(t, e->type_arg_qual_at, "Json.Read")) return T_ERR;
     } else {
         if (e->type_arg.len > 0) {
-            diag_error(e->type_arg_qual_at, "Json.Write takes no type: 'Json.Write(value)'");
+            diag_error_purr(e->type_arg_qual_at, "Json.Write takes no type: 'Json.Write(value)'");
             return T_ERR;
         }
         if (e->args.count != 1) {
-            diag_error(e->at, "Json.Write takes one value: 'Json.Write(value)'");
+            diag_error_purr(e->at, "Json.Write takes one value: 'Json.Write(value)'");
             return T_ERR;
         }
         t = e->args.items[0]->type;
@@ -10349,23 +10353,23 @@ static void check_match_result_attribute(checker *c, const decl *d, const field 
 {
     program *prog = c->prog;
     if (a->values.count || a->args.count) {
-        diag_error(a->at, "[MatchResult] takes no arguments: '[MatchResult] RaceResult result;'");
+        diag_error_purr(a->at, "[MatchResult] takes no arguments: '[MatchResult] RaceResult result;'");
         return;
     }
     if (d->kind != DECL_SINGLETON || d->is_scene || d->is_local || d->part_of || f->is_local) {
-        diag_error(a->at, "[MatchResult] can only go on a field of a match singleton");
+        diag_error_rule(a->at, "[MatchResult] can only go on a field of a match singleton");
         diag_note("a match has one result, so keep it where the match has one value");
         return;
     }
     for (int i = 0; i < prog->result_marks.count; i++) {
         const struct field_mark *other = &prog->result_marks.items[i];
         if (other->component != d) {
-            diag_error(a->at, "the match's result is already in '" STR_FMT "', and a match has one", STR_ARG(other->component->name));
+            diag_error_rule(a->at, "the match's result is already in '" STR_FMT "', and a match has one", STR_ARG(other->component->name));
             diag_note("mark fields of one singleton, or put them in one struct and mark a field of it");
             return;
         }
         if (other->field == (int)(f - d->fields.items)) {
-            diag_error(a->at, "field '" STR_FMT "' already has [MatchResult]", STR_ARG(f->name));
+            diag_error_purr(a->at, "field '" STR_FMT "' already has [MatchResult]", STR_ARG(f->name));
             return;
         }
     }
@@ -10374,8 +10378,8 @@ static void check_match_result_attribute(checker *c, const decl *d, const field 
     const field *at = NULL;
     type why = T_ERR;
     if (!json_holds(f->type, true, &why, &in, &at, outer, 0)) {
-        if (in) diag_error(a->at, "the match's result can't hold %s, which is in '" STR_FMT "." STR_FMT "'", type_name(why), STR_ARG(in->name), STR_ARG(at->name));
-        else diag_error(a->at, "the match's result can't hold %s", type_name(why));
+        if (in) diag_error_rule(a->at, "the match's result can't hold %s, which is in '" STR_FMT "." STR_FMT "'", type_name(why), STR_ARG(in->name), STR_ARG(at->name));
+        else diag_error_rule(a->at, "the match's result can't hold %s", type_name(why));
         if (why.kind == TY_ENTITY || why.kind == TY_LOCAL_ENTITY)
             diag_note("an entity means nothing once the match is over: keep its owner's PlayerID, or its name");
         else diag_note("it holds players, bools, numbers, text, enums, vectors, colors, structs, and lists, sets and maps of them");
@@ -10394,14 +10398,14 @@ static type check_from_bytes(checker *c, expr *e)
         else check_expr(c, arg);
     }
     if (!str_eq_c(e->name, "FromBytes")) {
-        diag_error(e->at, "string has no function '" STR_FMT "'", STR_ARG(e->name));
+        diag_error_purr(e->at, "string has no function '" STR_FMT "'", STR_ARG(e->name));
         diag_note("use 'string.FromBytes(bytes)', or call the function on the text, like 'name.Trim()'");
         return T_ERR;
     }
     const type bytes = e->args.count == 1 ? e->args.items[0]->type : T_ERR;
     if (e->args.count == 1 && bytes.kind == TY_ERROR) return T_ERR;
     if (e->args.count != 1 || bytes.kind != TY_LIST || list_element(bytes).kind != TY_BYTE) {
-        diag_error(e->at, "string.FromBytes takes a List<byte> of UTF-8: 'string.FromBytes(bytes)'");
+        diag_error_purr(e->at, "string.FromBytes takes a List<byte> of UTF-8: 'string.FromBytes(bytes)'");
         return T_ERR;
     }
     const type result = optional_type(c, (type){TY_STRING, NULL}, e->at);
@@ -10452,7 +10456,7 @@ static type check_flags_test(checker *c, expr *e, const type flags)
     const str first = flags.decl->members.count ? flags.decl->members.items[0].name : str_from("Member");
     if (e->type_arg.len || e->args.count != 1) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "%s takes the members to look for: 'value.%s(%s." STR_FMT ")'", any ? "HasAny" : "Has",
+        diag_error_purr(e->at, "%s takes the members to look for: 'value.%s(%s." STR_FMT ")'", any ? "HasAny" : "Has",
                    any ? "HasAny" : "Has", type_name(flags), STR_ARG(first));
         return T_ERR;
     }
@@ -10460,7 +10464,7 @@ static type check_flags_test(checker *c, expr *e, const type flags)
     const type given = check_expr_want(c, sides, flags);
     if (given.kind == TY_ERROR) return T_ERR;
     if (!same_type(given, flags)) {
-        diag_error(sides->at, "%s takes a %s, not %s", any ? "HasAny" : "Has", type_name(flags), type_name(given));
+        diag_error_purr(sides->at, "%s takes a %s, not %s", any ? "HasAny" : "Has", type_name(flags), type_name(given));
         if (is_scalar_number(given)) diag_note("convert the number first: '%s(n)'", type_name(flags));
         return T_ERR;
     }
@@ -10547,7 +10551,7 @@ static bool check_namespaced_call(checker *c, expr *e, type *out)
         if (!named && !is_namespace(c->prog, qualified)) { // Nothing there to call: maybe misspelled
             mark_namespaces(e->object);
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-            diag_error(e->at, "namespace '" STR_FMT "' has no function '" STR_FMT "'", STR_ARG(ns), STR_ARG(e->name));
+            diag_error_purr(e->at, "namespace '" STR_FMT "' has no function '" STR_FMT "'", STR_ARG(ns), STR_ARG(e->name));
             suggestion s = suggest_start(e->name);
             for (int i = 0; i < c->prog->decls.count; i++) {
                 const decl *other = c->prog->decls.items[i];
@@ -10596,7 +10600,7 @@ static type check_method(checker *c, expr *e)
             if (e->object->kind == E_MEMBER) mark_namespaces(e->object->object);
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
             if (e->args.count || e->type_arg.len) {
-                diag_error(e->at, "%s.Count() takes no arguments or type arguments", type_name(e->object->type));
+                diag_error_purr(e->at, "%s.Count() takes no arguments or type arguments", type_name(e->object->type));
                 return T_ERR;
             }
             e->int_value = d->members.count - (d->data_shape ? 1 : 0); // A data type's rows: its none is no row
@@ -10616,21 +10620,21 @@ static type check_method(checker *c, expr *e)
             if (e->object->kind == E_MEMBER) mark_namespaces(e->object->object);
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
             if (e->args.count || e->type_arg.len) {
-                diag_error(e->at, "%s.Values() takes no arguments or type arguments", type_name(e->object->type));
+                diag_error_purr(e->at, "%s.Values() takes no arguments or type arguments", type_name(e->object->type));
                 return T_ERR;
             }
             if (d->members.count == 0) return T_ERR; // Said at the declaration: an enum needs a member
             // A data type's are its rows, without its none (member 0)
             const int first = d->data_shape ? 1 : 0;
             if (d->members.count == first) {
-                diag_error(e->at, "%s has no rows, so %s.Values() would be empty", type_name(e->object->type),
+                diag_error_rule(e->at, "%s has no rows, so %s.Values() would be empty", type_name(e->object->type),
                            type_name(e->object->type));
-                diag_note("add a row: 'data " STR_FMT " Name { ... }'. In a Unity project, each of its assets is a "
+                diag_note_purr("add a row: 'data " STR_FMT " Name { ... }'. In a Unity project, each of its assets is a "
                           "row", STR_ARG(d->name));
                 return T_ERR;
             }
             if (d->members.count - first > PURR_ARRAY_MOST) {
-                diag_error(e->at, "%s has %d members, and an array holds at most %d", type_name(e->object->type),
+                diag_error_rule(e->at, "%s has %d members, and an array holds at most %d", type_name(e->object->type),
                            d->members.count, PURR_ARRAY_MOST);
                 diag_note("loop over its numbers instead: 'for (int i = 0; i < " STR_FMT ".Count(); i++)'",
                           STR_ARG(d->name));
@@ -10671,7 +10675,7 @@ static type check_method(checker *c, expr *e)
             && (str_eq_c(e->object->name, "Scene") || str_eq_c(e->object->name, "Session") || str_eq_c(e->object->name, "Clipboard")
                 || str_eq_c(e->object->name, "string")));
     if (stray_type_arg && named_receiver) {
-        diag_error(e->type_arg_at, "'" STR_FMT "' takes no type in '<>'", STR_ARG(e->name));
+        diag_error_purr(e->type_arg_at, "'" STR_FMT "' takes no type in '<>'", STR_ARG(e->name));
         diag_note("to read a component, take 'World world' and call 'world.Get<Health>(entity)'");
     }
     if (names_wait(c, e->object)) {
@@ -10713,7 +10717,7 @@ static type check_method(checker *c, expr *e)
         // Color.WithAlpha(0.5): a Color's and a Rect's functions are every one a value's own, called on it
         if (str_eq_c(owner, "Color") || str_eq_c(owner, "Rect")) {
             const bool color = str_eq_c(owner, "Color");
-            diag_error(e->at, "'" STR_FMT "' must be called on a %s", STR_ARG(e->name), color ? "color" : "rect");
+            diag_error_purr(e->at, "'" STR_FMT "' must be called on a %s", STR_ARG(e->name), color ? "color" : "rect");
             if (color) diag_note("like 'glow." STR_FMT "(...)', or 'Color.red." STR_FMT "(...)'", STR_ARG(e->name), STR_ARG(e->name));
             else diag_note("like 'slot." STR_FMT "(...)'", STR_ARG(e->name));
             return T_ERR;
@@ -10750,12 +10754,12 @@ static type check_method(checker *c, expr *e)
         if (result.kind == TY_ERROR) return result;
         if (str_eq_c(owner, "Shards") && (str_eq_c(e->name, "Together") || str_eq_c(e->name, "Apart") || str_eq_c(e->name, "Spans"))
             && local_code(c)) {
-            diag_error(e->at, "only match code, like a system or a handler, can call Shards." STR_FMT,
+            diag_error_rule(e->at, "only match code, like a system or a handler, can call Shards." STR_FMT,
                        STR_ARG(e->name));
             return T_ERR;
         }
         if (str_eq_c(owner, "Shards") && str_eq_c(e->name, "Of") && c->system && !local_code(c)) {
-            diag_error(e->at, "only views and local handlers can call Shards.Of");
+            diag_error_rule(e->at, "only views and local handlers can call Shards.Of");
             return T_ERR;
         }
         check_default_args(c, e);
@@ -10805,7 +10809,7 @@ static type check_method(checker *c, expr *e)
         if (to.kind == TY_ENTITY || to.kind == TY_LOCAL_ENTITY) return check_command_call(c, e, command);
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (to.kind != TY_ERROR) {
-            diag_error(e->at, "'" STR_FMT "' is a command, sent for an entity, and this is %s", STR_ARG(command->qualified), type_name(to));
+            diag_error_purr(e->at, "'" STR_FMT "' is a command, sent for an entity, and this is %s", STR_ARG(command->qualified), type_name(to));
         }
         return T_ERR;
     }
@@ -10816,13 +10820,13 @@ static type check_method(checker *c, expr *e)
         && !(obj.kind == TY_LIST && e->block && (str_eq_c(e->name, "Select") || str_eq_c(e->name, "Fold")))
         && obj.kind != TY_ERROR && obj.kind != TY_STRUCT && obj.kind != TY_COMPONENT
         && obj.kind != TY_SINGLETON) {
-        diag_error(e->type_arg_at, "'" STR_FMT "' takes no type in '<>'", STR_ARG(e->name));
+        diag_error_purr(e->type_arg_at, "'" STR_FMT "' takes no type in '<>'", STR_ARG(e->name));
         diag_note("to read a component, take 'World world' and call 'world.Get<Health>(entity)'");
     }
     if (obj.kind == TY_STRUCT && obj.decl->task_handle) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         if (!str_eq_c(e->name, "Cancel") || e->args.count) {
-            diag_error(e->at, "a task handle only has Cancel(), isRunning, isCompleted and isCancelled");
+            diag_error_purr(e->at, "a task handle only has Cancel(), isRunning, isCompleted and isCancelled");
             return T_ERR;
         }
         if (!task_handle_access(c, obj.decl, true, e->at)) return T_ERR;
@@ -10904,7 +10908,7 @@ static type check_method(checker *c, expr *e)
         decl called = {0}; // For what the messages call it
         called.name = e->name;
         if (through_element(e->object)) {
-            diag_error(e->at, "an indexed Random is a copy, so '" STR_FMT "' can't update its state in place", STR_ARG(e->name));
+            diag_error_purr(e->at, "an indexed Random is a copy, so '" STR_FMT "' can't update its state in place", STR_ARG(e->name));
             diag_note("copy it, roll, and put it back: 'mut var r = items[i]; r." STR_FMT "(...); items[i] = r;'",
                       STR_ARG(e->name));
         } else {
@@ -10927,7 +10931,7 @@ static type check_method(checker *c, expr *e)
         }
         if (!m) {
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-            diag_error(e->at, "%s has no method '" STR_FMT "'", type_name(obj), STR_ARG(e->name));
+            diag_error_purr(e->at, "%s has no method '" STR_FMT "'", type_name(obj), STR_ARG(e->name));
             if (obj.kind == TY_COMPONENT && str_eq_c(e->name, "Snap")) {
                 diag_note("snap the whole entity instead, like 'this.Snap()'");
                 return T_ERR;
@@ -10939,7 +10943,7 @@ static type check_method(checker *c, expr *e)
         }
         if (m->is_interpolate) {
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-            diag_error(e->at, "only views call Interpolate, to blend %s between ticks", type_name(obj));
+            diag_error_purr(e->at, "only views call Interpolate, to blend %s between ticks", type_name(obj));
             return T_ERR;
         }
         const bool shared = m->shares_name || m->kind == DECL_GENERIC; // Which of them it is comes first
@@ -10955,7 +10959,7 @@ static type check_method(checker *c, expr *e)
             }
         }
         if (m->is_mut_method && !of_block_element(e->object) && through_element(e->object) && !method_in_place(c, e->object, m)) {
-            diag_error(e->at, "an indexed element is a copy, so the mut method '" STR_FMT "' can't change it in place", STR_ARG(m->name));
+            diag_error_purr(e->at, "an indexed element is a copy, so the mut method '" STR_FMT "' can't change it in place", STR_ARG(m->name));
             diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e." STR_FMT "(...); items[i] = e;'",
                       STR_ARG(m->name));
         } else if (m->is_mut_method) {
@@ -10969,7 +10973,7 @@ static type check_method(checker *c, expr *e)
         return check_flags_test(c, e, obj);
     }
     if (obj.kind != TY_ENTITY && obj.kind != TY_LOCAL_ENTITY) {
-        diag_error(e->at, "%s has no method '" STR_FMT "'", type_name(obj), STR_ARG(e->name));
+        diag_error_purr(e->at, "%s has no method '" STR_FMT "'", type_name(obj), STR_ARG(e->name));
         if (obj.kind == TY_ENUM && (str_eq_c(e->name, "Values") || str_eq_c(e->name, "Count"))) { // direction.Values()
             diag_note("call " STR_FMT "() on the enum: '" STR_FMT "." STR_FMT "()'", STR_ARG(e->name),
                       STR_ARG(obj.decl->qualified.len ? obj.decl->qualified : obj.decl->name), STR_ARG(e->name));
@@ -11001,7 +11005,7 @@ static type check_method(checker *c, expr *e)
 
     if (str_eq_c(e->name, "SetParent")) {
         if (e->type_arg.len || e->args.count < 1 || e->args.count > 2 || !order_named_args(e, "parent, worldPositionStays", 1)) {
-            diag_error(e->at, "SetParent takes a parent entity and optional bool worldPositionStays");
+            diag_error_purr(e->at, "SetParent takes a parent entity and optional bool worldPositionStays");
             return T_ERR;
         }
         if (e->args.items[0]->kind == E_NULL) e->args.items[0]->kind = E_DEFAULT;
@@ -11011,7 +11015,7 @@ static type check_method(checker *c, expr *e)
             if (e->through_parent) c->prog->through_changes[e->local_world] = true;
         }
         if (parent.kind != TY_ERROR && parent.kind != obj.kind) {
-            diag_error(e->args.items[0]->at, "a parent must belong to the same world as its child");
+            diag_error_rule(e->args.items[0]->at, "a parent must belong to the same world as its child");
             return T_ERR;
         }
         if (e->args.count == 2) check_expr_want(c, e->args.items[1], T_BOOL_);
@@ -11039,19 +11043,19 @@ static type check_method(checker *c, expr *e)
     const bool patch = str_eq_c(e->name, "PatchVisibility");
     if (patch || str_eq_c(e->name, "Add")) {
         e->call = CALL_ADD;
-        if (e->args.count == 0) diag_error(e->at, "Add needs at least one component");
+        if (e->args.count == 0) diag_error_purr(e->at, "Add needs at least one component");
         const comp_mask added = check_component_list(c, e, "Add");
         if (patch) {
             c->prog->patches_visibility = true;
             if (e->local_world || e->args.count != 1 || !c->prog->visibility || !mask_has(added, c->prog->visibility->index)) {
-                diag_error(e->at, "PatchVisibility needs one Visibility value on a match entity");
+                diag_error_purr(e->at, "PatchVisibility needs one Visibility value on a match entity");
                 return T_ERR;
             }
             if (e->type_arg.len) {
                 decl *component = find_type(c, e->type_arg, e->type_arg_at);
                 if (!component || component->kind != DECL_COMPONENT || component->is_scene ||
                     component->is_local || component == c->prog->visibility) {
-                    diag_error(e->type_arg_at, "PatchVisibility<T> needs a match component other than Visibility");
+                    diag_error_purr(e->type_arg_at, "PatchVisibility<T> needs a match component other than Visibility");
                     return T_ERR;
                 }
                 e->type_decl = component;
@@ -11074,17 +11078,17 @@ static type check_method(checker *c, expr *e)
 
     if (str_eq_c(e->name, "Remove")) {
         e->call = CALL_REMOVE;
-        if (e->args.count == 0) diag_error(e->at, "Remove needs at least one component");
+        if (e->args.count == 0) diag_error_purr(e->at, "Remove needs at least one component");
         comp_mask mask = mask_none();
         for (int i = 0; i < e->args.count; i++) {
             expr *arg = e->args.items[i];
             if (arg->kind == E_LITERAL) {
-                diag_error(arg->at, "Remove takes component types, like 'Stunned', not values");
+                diag_error_purr(arg->at, "Remove takes component types, like 'Stunned', not values");
                 continue;
             }
             decl *d = check_component_arg(c, arg, "Remove");
             if (d && arg->bind != BIND_TYPE) {
-                diag_error(arg->at, "Remove takes component types, like 'Stunned', not values");
+                diag_error_purr(arg->at, "Remove takes component types, like 'Stunned', not values");
                 continue;
             }
             if (d) {
@@ -11093,7 +11097,7 @@ static type check_method(checker *c, expr *e)
                 arg->type = decl_type(d);
             }
             if (!d || !check_component_side(c, arg, d)) continue;
-            if (mask_has(mask, d->index)) diag_error(arg->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
+            if (mask_has(mask, d->index)) diag_error_rule(arg->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
             mask = mask_or(mask, bit(d));
         }
         if (passed && !same_world(e, e->local_world, "this entity")) return T_ERR;
@@ -11109,7 +11113,7 @@ static type check_method(checker *c, expr *e)
     if (str_eq_c(e->name, "DestroyAlone")) {
         decl *const kept = e->type_arg.len ? find_type(c, e->type_arg, e->type_arg_at) : NULL;
         if (e->args.count != 0 || !kept || kept->kind != DECL_COMPONENT || kept->is_scene || kept->is_local || e->local_world) {
-            diag_error(e->at, "DestroyAlone<T>() takes no arguments and the match component of the children it lets go of, on a match entity");
+            diag_error_purr(e->at, "DestroyAlone<T>() takes no arguments and the match component of the children it lets go of, on a match entity");
             return T_ERR;
         }
         ensure_hierarchy(c->prog, false);
@@ -11126,7 +11130,7 @@ static type check_method(checker *c, expr *e)
 
     if (str_eq_c(e->name, "Destroy")) {
         e->call = CALL_DESTROY;
-        if (e->args.count != 0) diag_error(e->at, "Destroy takes no arguments");
+        if (e->args.count != 0) diag_error_purr(e->at, "Destroy takes no arguments");
         c->prog->uses_destroy = true;
         if (!e->local_world) note_acts_on(c, e->object, e->at);
         if (passed) note_act(c, e->local_world, e->at, e->local_world ? "destroys local entities" : "destroys entities", false, false);
@@ -11135,7 +11139,7 @@ static type check_method(checker *c, expr *e)
 
     if (str_eq_c(e->name, "Snap")) return check_snap(c, e, NULL);
 
-    diag_error(e->at, "%s has no method '" STR_FMT "'. It has Add, Remove, Destroy, Send and Snap", type_name(obj),
+    diag_error_purr(e->at, "%s has no method '" STR_FMT "'. It has Add, Remove, Destroy, Send and Snap", type_name(obj),
                STR_ARG(e->name));
     suggestion s = suggest_start(e->name);
     suggest_consider_c(&s, "Add");
@@ -11153,20 +11157,20 @@ static type check_method(checker *c, expr *e)
 static type check_snap(checker *c, expr *e, decl *singleton)
 {
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-    if (e->args.count != 0) diag_error(e->at, "Snap takes no arguments");
+    if (e->args.count != 0) diag_error_purr(e->at, "Snap takes no arguments");
     // An entity's in a function or a method is its callers' to answer for, as a Destroy is. A singleton's is a write of
     // the one it was given, which only match code can hand it
     const bool passed = inherits(c);
     if (refuse_act(c, e->at, "snap", "a system or an event handler")) return T_ERR;
     const bool local = singleton ? singleton->is_local : e->object->type.kind == TY_LOCAL_ENTITY;
     if (local) {
-        diag_error(e->at, "local state can't snap, because views never blend it");
+        diag_error_rule(e->at, "local state can't snap, because views never blend it");
         return T_ERR;
     }
     if (in_async_function(c)) {
         if (!note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
     } else if (local_code(c)) {
-        diag_error(e->at, "%s can't change the match, so it can't snap", local_code_what(c->system));
+        diag_error_rule(e->at, "%s can't change the match, so it can't snap", local_code_what(c->system));
         diag_note("snap it in the system that moves it");
         return T_ERR;
     }
@@ -11212,52 +11216,52 @@ static bool field_smoothed(const field *f)
 static type check_field_snap(checker *c, expr *e)
 {
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-    if (e->args.count != 0) diag_error(e->at, "Snap takes no arguments");
+    if (e->args.count != 0) diag_error_purr(e->at, "Snap takes no arguments");
     expr *place = e->object;
     field *f = place->field;
     const decl *owner = place->kind == E_MEMBER ? place->object->type.decl : c->method->owner;
     const type_kind kind = place->kind == E_MEMBER ? place->object->type.kind : decl_type((decl *)owner).kind;
     const str name = f->name;
     if (c->in_input || !owner || (kind != TY_COMPONENT && kind != TY_SINGLETON && kind != TY_STRUCT)) {
-        diag_error(e->at, "only a component's or a singleton's field can snap");
+        diag_error_rule(e->at, "only a component's or a singleton's field can snap");
         return T_ERR;
     }
     if (owner->is_local || owner->placement_of || f->is_local || place->local_field) {
-        diag_error(e->at, "local state can't snap, because views never blend it");
+        diag_error_rule(e->at, "local state can't snap, because views never blend it");
         return T_ERR;
     }
     if (kind == TY_STRUCT) {
-        diag_error(e->at, "a struct's field can't snap alone. Snap the component's or singleton's field that holds "
+        diag_error_rule(e->at, "a struct's field can't snap alone. Snap the component's or singleton's field that holds "
                    "it");
         return T_ERR;
     }
     if (owner->interpolate) {
-        diag_error(e->at, "'" STR_FMT "' blends with its own Interpolate, so one field can't snap alone",
+        diag_error_rule(e->at, "'" STR_FMT "' blends with its own Interpolate, so one field can't snap alone",
                    STR_ARG(owner->name));
-        diag_note("use 'this.Snap()', or return the newer value from Interpolate when it jumps");
+        diag_note_purr("use 'this.Snap()', or return the newer value from Interpolate when it jumps");
         return T_ERR;
     }
     for (int i = 0; i < f->attributes.count; i++) {
         if (!str_eq_c(f->attributes.items[i].name, "Snap")) continue;
-        diag_error(e->at, "'" STR_FMT "' is [Snap], so views never blend it", STR_ARG(name));
-        diag_note("remove [Snap] to blend it on every tick it doesn't snap");
+        diag_error_rule(e->at, "'" STR_FMT "' is [Snap], so views never blend it", STR_ARG(name));
+        diag_note_purr("remove [Snap] to blend it on every tick it doesn't snap");
         return T_ERR;
     }
     if (!type_blends(f->type)) {
-        diag_error(e->at, "views never blend %s, so '" STR_FMT "' doesn't need to snap", type_name(f->type),
+        diag_error_rule(e->at, "views never blend %s, so '" STR_FMT "' doesn't need to snap", type_name(f->type),
                    STR_ARG(name));
         return T_ERR;
     }
     if (field_smoothed(f)) {
-        diag_error(e->at, "'" STR_FMT "' is a [Position] or a [Rotation], so it can't snap alone", STR_ARG(name));
-        diag_note(kind == TY_COMPONENT ? "snap the whole entity with 'this.Snap()'"
+        diag_error_rule(e->at, "'" STR_FMT "' is a [Position] or a [Rotation], so it can't snap alone", STR_ARG(name));
+        diag_note_purr(kind == TY_COMPONENT ? "snap the whole entity with 'this.Snap()'"
                                        : "snap the whole singleton instead");
         return T_ERR;
     }
     if (in_async_function(c)) {
         if (!note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
     } else if (local_code(c)) {
-        diag_error(e->at, "%s can't change the match, so it can't snap", local_code_what(c->system));
+        diag_error_rule(e->at, "%s can't change the match, so it can't snap", local_code_what(c->system));
         diag_note("snap it in the system that changes it");
         return T_ERR;
     }
@@ -11320,8 +11324,8 @@ static decl *find_operator(const tok_kind op, const type l, const type r, const 
         }
     }
     if (ambiguous) {
-        if (unary) diag_error(at, "operator %s is ambiguous for %s", op_str(op), type_name(l));
-        else diag_error(at, "operator %s is ambiguous for %s and %s", op_str(op), type_name(l), type_name(r));
+        if (unary) diag_error_purr(at, "operator %s is ambiguous for %s", op_str(op), type_name(l));
+        else diag_error_purr(at, "operator %s is ambiguous for %s and %s", op_str(op), type_name(l), type_name(r));
         diag_note("convert an operand so that only one operator fits");
     }
     return best;
@@ -11485,7 +11489,7 @@ static bool check_text_context(const checker *c, const expr *value)
 {
     if (!in_routine(c) || value->type.kind != TY_SINGLETON
         || value->type.decl != c->prog->session) return true;
-    diag_error(value->at, "functions and methods can't show a whole Session, because its room belongs to the local "
+    diag_error_rule(value->at, "functions and methods can't show a whole Session, because its room belongs to the local "
                "world");
     diag_note("show its other fields one by one, or pass the room in as a string from the view or local handler");
     return false;
@@ -11496,8 +11500,8 @@ static void text_cant_show(const loc at, const type t)
     const decl *outer[TEXT_DEPTH];
     type why = t;
     text_shows_all(t, &why, outer, 0);
-    if (why.kind == t.kind && why.decl == t.decl) diag_error(at, "text can't show %s yet", type_name(t));
-    else diag_error(at, "text can't show %s yet, because it holds a %s", type_name(t), type_name(why));
+    if (why.kind == t.kind && why.decl == t.decl) diag_error_rule(at, "text can't show %s yet", type_name(t));
+    else diag_error_rule(at, "text can't show %s yet, because it holds a %s", type_name(t), type_name(why));
     if (matrix_dim(why) > 0) diag_note("show its columns instead, like 'm.c0'");
     else if (has_fields(why)) diag_note("show its fields instead, like 'value.field'");
 }
@@ -11542,12 +11546,12 @@ static int32_t text_pattern(const expr *value, const str format)
     const int decimals = digits - point;
     const int least_decimals = last > point ? last - point : 0;
     if (least > 63 || decimals > 63) {
-        diag_error(value->at, "'" STR_FMT "' writes %d digits %s the point, and the limit is 63", STR_ARG(format),
+        diag_error_rule(value->at, "'" STR_FMT "' writes %d digits %s the point, and the limit is 63", STR_ARG(format),
                    least > 63 ? least : decimals, least > 63 ? "before" : "after");
         return 0;
     }
     if (thousands > 3) {
-        diag_error(value->at, "'" STR_FMT "' divides by a thousand %d times, and the limit is 3", STR_ARG(format),
+        diag_error_rule(value->at, "'" STR_FMT "' divides by a thousand %d times, and the limit is 3", STR_ARG(format),
                    thousands);
         diag_note("divide the number first. Each ',' before the point divides it by a thousand");
         return 0;
@@ -11584,7 +11588,7 @@ static int32_t text_format(const expr *value, const str format)
         if (pattern >= 0) return pattern;
     }
     if (t.kind == TY_ERROR) return 0;
-    diag_error(value->at, "'" STR_FMT "' isn't a format for %s", STR_ARG(format), type_name(t));
+    diag_error_purr(value->at, "'" STR_FMT "' isn't a format for %s", STR_ARG(format), type_name(t));
     if (type_is_double_based(t)) diag_note("use F, N or P with up to 17 decimals, like '{x:F2}', or a pattern like "
                                            "'{x:#,##0.00}'");
     else if (floats) diag_note("use F, N or P with up to 9 decimals, like '{x:F2}', or a pattern like '{x:00.000}'");
@@ -11626,7 +11630,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if (op == T_PLUS) {
             text_cant_show(at, other);
         } else {
-            diag_error(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
+            diag_error_purr(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
             if (other.kind == TY_CHAR) {
                 diag_note("compare a char with a char, in single quotes: 'a', not \"a\"");
             } else {
@@ -11660,7 +11664,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
             if (dl == 1 && dr == 1 && (op == T_LT || op == T_LE || op == T_GT || op == T_GE || op == T_EQ || op == T_NE)) return T_BOOL_;
             if (dl > 1 && dl == dr && (op == T_EQ || op == T_NE)) return T_BOOL_; // Every component, as float vectors'
         }
-        diag_error(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
+        diag_error_purr(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
         note_vector_comparison(op, l, r);
         return T_ERR;
     }
@@ -11677,7 +11681,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         case T_SHL: case T_SHR:
             if (l.kind == TY_LONG && r.kind == TY_INT) return T_LONG_;
             if (integers) {
-                diag_error(at, "a shift count is an int, not long");
+                diag_error_purr(at, "a shift count is an int, not long");
                 diag_note("convert it with int(n)");
                 return T_ERR;
             }
@@ -11688,7 +11692,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         default:
             break;
         }
-        diag_error(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
+        diag_error_purr(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
         if (other.kind == TY_FLOAT) {
             diag_note("convert one of them: float(x) for the long, or long(x) for the float, which drops its "
                       "fraction");
@@ -11705,7 +11709,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
         if ((op == T_PLUS || op == T_MINUS || op == T_STAR) && other.kind == TY_COLOR) return l;
         if (op == T_STAR && is_scalar_number(other)) return (type){TY_COLOR, NULL};
         if (op == T_SLASH && l.kind == TY_COLOR && is_scalar_number(r)) return l;
-        diag_error(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
+        diag_error_purr(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
         if (op == T_EQ || op == T_NE || op == T_LT || op == T_LE || op == T_GT || op == T_GE) note_vector_comparison(op, l, r);
         else diag_note("colors only have +, - and *, and scale by a number: 'color * tint * 0.5'");
         return T_ERR;
@@ -11723,7 +11727,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
             if (op == T_STAR && l.kind == TY_QUATERNION && type_assignable((type){TY_FLOAT3, NULL}, r)) {
                 return (type){TY_FLOAT3, NULL};
             }
-            diag_error(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
+            diag_error_purr(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
             if (op == T_STAR && r.kind == TY_QUATERNION && l.kind == TY_FLOAT3) {
                 diag_note("put the rotation first: 'q * v'");
             } else {
@@ -11743,7 +11747,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
             if ((op == T_STAR || op == T_SLASH) && ml && type_assignable(type_scalar(matrix_column(l)), r)) return l;
             if (op == T_STAR && mr && type_assignable(type_scalar(matrix_column(r)), l)) return r;
             if (op == T_STAR) {
-                diag_error(at, "operator '*' can't multiply matrices");
+                diag_error_purr(at, "operator '*' can't multiply matrices");
                 diag_note("use Math.Mul(a, b)");
                 return T_ERR;
             }
@@ -11800,7 +11804,7 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
     default:
         break;
     }
-    diag_error(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
+    diag_error_purr(at, "operator %s can't be used with %s and %s", op_str(op), type_name(l), type_name(r));
     if (l.kind == TY_STRUCT || r.kind == TY_STRUCT) note_missing_operator(op, l, r, false);
     else if (l.kind == TY_ENUM || r.kind == TY_ENUM) note_enum_comparison(op, l, r);
     else note_vector_comparison(op, l, r);
@@ -11838,17 +11842,17 @@ static type check_namespace_member(checker *c, expr *e)
     if (d) {
         e->bind = BIND_TYPE;
         e->type_decl = d;
-        diag_error(e->at, "'" STR_FMT "' is a type, not a value", STR_ARG(text));
+        diag_error_purr(e->at, "'" STR_FMT "' is a type, not a value", STR_ARG(text));
         return T_ERR;
     }
     if (is_namespace(c->prog, text)) {
-        diag_error(e->at, "'" STR_FMT "' is a namespace, not a value", STR_ARG(text));
+        diag_error_purr(e->at, "'" STR_FMT "' is a namespace, not a value", STR_ARG(text));
         return T_ERR;
     }
     str ns;
     str name;
     split_qualified(text, &ns, &name);
-    diag_error(e->at, "namespace '" STR_FMT "' has no '" STR_FMT "'", STR_ARG(ns), STR_ARG(name));
+    diag_error_purr(e->at, "namespace '" STR_FMT "' has no '" STR_FMT "'", STR_ARG(ns), STR_ARG(name));
     suggestion s = suggest_start(name);
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *other = c->prog->decls.items[i];
@@ -11882,7 +11886,7 @@ static type check_enum_member(expr *e, decl *d)
             return (type){TY_ENUM, d};
         }
     }
-    diag_error(e->at, "enum '" STR_FMT "' has no member '" STR_FMT "'", STR_ARG(d->name), STR_ARG(e->member));
+    diag_error_purr(e->at, "enum '" STR_FMT "' has no member '" STR_FMT "'", STR_ARG(d->name), STR_ARG(e->member));
     suggestion s = suggest_start(e->member);
     for (int i = 0; i < d->members.count; i++) suggest_consider(&s, d->members.items[i].name);
     suggest_note(&s);
@@ -11983,7 +11987,7 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
     const decl *d = obj.decl;
     const decl *code = c->method ? NULL : c->system;
     if (code && code->kind == DECL_SYSTEM && !is_local_code(code)) {
-        diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so the match can't use it",
+        diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so the match can't use it",
                    STR_ARG(f->name), STR_ARG(d->name));
         diag_note("use it in a view, like 'view Name(mut " STR_FMT " %s) { ... }'", STR_ARG(d->name), example_name(d));
         return T_ERR;
@@ -11992,14 +11996,14 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
     // time it goes on; one that changes the match can't (a task runs in one world)
     decl *task = in_async_function(c) ? c->method : NULL;
     if (task && task->task_side == TASK_MATCH) {
-        diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so '" STR_FMT "', a match task, can't use "
+        diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so '" STR_FMT "', a match task, can't use "
                    "it", STR_ARG(f->name), STR_ARG(d->name), STR_ARG(task->name));
         diag_note_at(task->task_side_at, "it changes the match on line %d. Split it into a match task and a local one",
                      task->task_side_at.line);
         return T_ERR;
     }
     if (c->method && c->method->kind != DECL_FUNCTION && !row_binding(e->object)) {
-        diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so methods can't use it", STR_ARG(f->name),
+        diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so methods can't use it", STR_ARG(f->name),
                    STR_ARG(d->name));
         diag_note("write a function that takes the component instead: 'void Name(mut " STR_FMT " %s) { ... }'",
                   STR_ARG(d->name), example_name(d));
@@ -12007,7 +12011,7 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
     }
     param *p = local_fields_param(e->object, d);
     if (!p) {
-        diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', and this copy doesn't have it",
+        diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', and this copy doesn't have it",
                    STR_ARG(f->name), STR_ARG(d->name));
         diag_note("read it through the parameter of a view, or of a function the view passes it to");
         return T_ERR;
@@ -12018,7 +12022,7 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
         for (int i = 0; i < code->params.count; i++) {
             const param *twin = &code->params.items[i];
             if (twin == p || twin->verified || twin->type.decl != d || (twin->mode != PARAM_READ && twin->mode != PARAM_MUT)) continue;
-            diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so read it through '" STR_FMT "'",
+            diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so read it through '" STR_FMT "'",
                        STR_ARG(f->name), STR_ARG(d->name), STR_ARG(twin->name));
             diag_note("'" STR_FMT "' is '" STR_FMT "' as the server confirmed it, with only its match fields",
                       STR_ARG(p->name), STR_ARG(d->name));
@@ -12031,7 +12035,7 @@ static type check_local_field(const checker *c, expr *e, field *f, const type ob
         for (int i = 0; i < c->parallel->query->query.count; i++) {
             const param *b = &c->parallel->query->query.items[i];
             if (!param_binding(b) || b->mode != PARAM_MUT || b->type.decl != d) continue;
-            diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "' that this parallel loop changes, so a "
+            diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "' that this parallel loop changes, so a "
                        "step can only read its own row's", STR_ARG(f->name), STR_ARG(d->name));
             diag_note("copy the value into a variable before the loop");
             return T_ERR;
@@ -12056,7 +12060,7 @@ static type check_property(checker *c, expr *e, property *prop, const decl *plac
         return prop->get ? prop->get->result : prop->set ? prop->set->params.items[0].type : T_ERR;
     }
     if (!prop->get) {
-        diag_error(e->at, "property '" STR_FMT "' has no getter", STR_ARG(prop->name));
+        diag_error_purr(e->at, "property '" STR_FMT "' has no getter", STR_ARG(prop->name));
         diag_note("add 'get { return ...; }' to read it");
         return T_ERR;
     }
@@ -12139,12 +12143,12 @@ static type check_member(checker *c, expr *e)
         e->object->type_decl = c->prog->audience;
         if (str_eq_c(e->member, "All")) e->c_constant = "PURR_AUDIENCE_ALL";
         else if (str_eq_c(e->member, "None")) e->c_constant = "((Audience){0})";
-        else { diag_error(e->at, "Audience has All and None. For selected players, use Only(player) or From(players)"); return T_ERR; }
+        else { diag_error_purr(e->at, "Audience has All and None. For selected players, use Only(player) or From(players)"); return T_ERR; }
         return (type){TY_STRUCT, c->prog->audience};
     }
     if (e->enum_shorthand) {
         if (!e->type_decl) {
-            diag_error(e->at, "the enum of '." STR_FMT "' isn't known here. Write 'EnumName." STR_FMT "'",
+            diag_error_purr(e->at, "the enum of '." STR_FMT "' isn't known here. Write 'EnumName." STR_FMT "'",
                        STR_ARG(e->member), STR_ARG(e->member));
             return T_ERR;
         }
@@ -12153,7 +12157,7 @@ static type check_member(checker *c, expr *e)
     }
     if (names_random(c, e->object)) {
         if (!str_eq_c(e->member, "seed")) {
-            diag_error(e->at, "Random has no member '" STR_FMT "'", STR_ARG(e->member));
+            diag_error_purr(e->at, "Random has no member '" STR_FMT "'", STR_ARG(e->member));
             diag_note("it has 'seed', the match's seed, and rolls like 'Random.NextInt(6)'");
             return T_ERR;
         }
@@ -12217,7 +12221,7 @@ static type check_member(checker *c, expr *e)
 
     if (obj.kind == TY_STRUCT && obj.decl->task_handle) {
         if (!str_eq_c(e->member, "isRunning") && !str_eq_c(e->member, "isCompleted") && !str_eq_c(e->member, "isCancelled")) {
-            diag_error(e->at, "a task handle has isRunning, isCompleted and isCancelled. Await it for its result");
+            diag_error_purr(e->at, "a task handle has isRunning, isCompleted and isCancelled. Await it for its result");
             return T_ERR;
         }
         if (!task_handle_access(c, obj.decl, false, e->at)) return T_ERR;
@@ -12243,11 +12247,11 @@ static type check_member(checker *c, expr *e)
             }
         }
         if (!str_eq_c(e->member, "Value") && obj.decl->asset_ref_of->kind == DECL_MESH) {
-            diag_error(e->at, "a Mesh has 'vertices', 'indices' and 'Value', not '" STR_FMT "'", STR_ARG(e->member));
+            diag_error_purr(e->at, "a Mesh has 'vertices', 'indices' and 'Value', not '" STR_FMT "'", STR_ARG(e->member));
             return T_ERR;
         }
         if (!str_eq_c(e->member, "Value")) {
-            diag_error(e->at, "%s has 'Value', the currently loaded mesh, not '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+            diag_error_purr(e->at, "%s has 'Value', the currently loaded mesh, not '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
             return T_ERR;
         }
         e->asset_ref_value = true;
@@ -12258,7 +12262,7 @@ static type check_member(checker *c, expr *e)
     if (dim >= 2) {
         static const char *components[] = {"", "", "x, y", "x, y, z", "x, y, z, w"};
         if (!parse_swizzle(e, dim)) {
-            diag_error(e->at, "'" STR_FMT "' doesn't match %s's components (%s)", STR_ARG(e->member), type_name(obj),
+            diag_error_purr(e->at, "'" STR_FMT "' doesn't match %s's components (%s)", STR_ARG(e->member), type_name(obj),
                        components[dim]);
             return T_ERR;
         }
@@ -12266,7 +12270,7 @@ static type check_member(checker *c, expr *e)
     }
     if (obj.kind == TY_QUATERNION) {
         if (str_eq_c(e->member, "value")) return (type){TY_FLOAT4, NULL};
-        diag_error(e->at, "quaternion has one member, 'value' (a float4), not '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "quaternion has one member, 'value' (a float4), not '" STR_FMT "'", STR_ARG(e->member));
         return T_ERR;
     }
     if (obj.kind == TY_COLOR) {
@@ -12274,12 +12278,12 @@ static type check_member(checker *c, expr *e)
             return T_FLOAT_;
         }
         if (str_eq_c(e->member, "rgb")) return (type){TY_FLOAT3, NULL}; // Its color without its alpha: read, never assigned
-        diag_error(e->at, "Color has r, g, b and a, and rgb (a float3), not '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "Color has r, g, b and a, and rgb (a float3), not '" STR_FMT "'", STR_ARG(e->member));
         return T_ERR;
     }
     if (obj.kind == TY_MAP || obj.kind == TY_SET) {
         if (str_eq_c(e->member, "count")) return T_INT_;
-        diag_error(e->at, "a %s has 'count' and methods like %s, not '" STR_FMT "'", obj.kind == TY_SET ? "set" : "map",
+        diag_error_purr(e->at, "a %s has 'count' and methods like %s, not '" STR_FMT "'", obj.kind == TY_SET ? "set" : "map",
                    obj.kind == TY_SET ? "Add(...)" : "Has(...)", STR_ARG(e->member));
         suggestion sg = suggest_start(e->member);
         suggest_consider_c(&sg, "count");
@@ -12293,7 +12297,7 @@ static type check_member(checker *c, expr *e)
             e->c_constant = count.data;
             return T_INT_;
         }
-        diag_error(e->at, "%s has 'count', and its elements by index, not '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+        diag_error_purr(e->at, "%s has 'count', and its elements by index, not '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
         suggestion sg = suggest_start(e->member);
         suggest_consider_c(&sg, "count");
         suggest_note(&sg);
@@ -12302,7 +12306,7 @@ static type check_member(checker *c, expr *e)
     if (obj.kind == TY_MESH) { // tree.vertices and tree.indices: the pack's two lists, read like any list
         if (str_eq_c(e->member, "vertices")) return list_of(c->prog, mesh_vertex(obj));
         if (str_eq_c(e->member, "indices")) return list_of(c->prog, T_INT_);
-        diag_error(e->at, "a Mesh has 'vertices' and 'indices', not '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "a Mesh has 'vertices' and 'indices', not '" STR_FMT "'", STR_ARG(e->member));
         suggestion sg = suggest_start(e->member);
         suggest_consider_c(&sg, "vertices");
         suggest_consider_c(&sg, "indices");
@@ -12319,7 +12323,7 @@ static type check_member(checker *c, expr *e)
             }
             return T_INT_;
         }
-        diag_error(e->at, "a list has 'count' and methods like Add(...), not '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "a list has 'count' and methods like Add(...), not '" STR_FMT "'", STR_ARG(e->member));
         suggestion sg = suggest_start(e->member);
         suggest_consider_c(&sg, "count");
         suggest_note(&sg);
@@ -12327,7 +12331,7 @@ static type check_member(checker *c, expr *e)
     }
     if (obj.kind == TY_GRID) {
         if (str_eq_c(e->member, "size")) return obj.decl->dims == 2 ? (type){TY_INT2, NULL} : (type){TY_INT3, NULL};
-        diag_error(e->at, "a grid has 'size' and Clear(), not '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "a grid has 'size' and Clear(), not '" STR_FMT "'", STR_ARG(e->member));
         suggestion sg = suggest_start(e->member);
         suggest_consider_c(&sg, "size");
         suggest_note(&sg);
@@ -12335,7 +12339,7 @@ static type check_member(checker *c, expr *e)
     }
     if (obj.kind == TY_STRING) {
         if (str_eq_c(e->member, "length")) return T_INT_;
-        diag_error(e->at, "text has 'length' and methods like Contains(...), not '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "text has 'length' and methods like Contains(...), not '" STR_FMT "'", STR_ARG(e->member));
         suggestion s = suggest_start(e->member);
         suggest_consider_c(&s, "length");
         suggest_note(&s);
@@ -12350,7 +12354,7 @@ static type check_member(checker *c, expr *e)
         if (str_eq_c(e->member, "position") || str_eq_c(e->member, "size") || str_eq_c(e->member, "center")) {
             return (type){TY_FLOAT2, NULL};
         }
-        diag_error(e->at, "Rect has x, y, width and height, and position, size and center (each a float2), not '" STR_FMT "'",
+        diag_error_purr(e->at, "Rect has x, y, width and height, and position, size and center (each a float2), not '" STR_FMT "'",
                    STR_ARG(e->member));
         suggestion s = suggest_start(e->member);
         suggest_consider_c(&s, "position");
@@ -12368,7 +12372,7 @@ static type check_member(checker *c, expr *e)
         if (e->member.len == 2 && e->member.ptr[0] == 'c' && e->member.ptr[1] >= '0' && e->member.ptr[1] < '0' + n) {
             return matrix_column(obj);
         }
-        diag_error(e->at, "%s has columns c0 to c%d, not '" STR_FMT "'", type_name(obj), n - 1, STR_ARG(e->member));
+        diag_error_purr(e->at, "%s has columns c0 to c%d, not '" STR_FMT "'", type_name(obj), n - 1, STR_ARG(e->member));
         return T_ERR;
     }
 
@@ -12381,7 +12385,7 @@ static type check_member(checker *c, expr *e)
             return T_BOOL_;
         }
         if (edge) {
-            diag_error(e->at, "only input fields have '." STR_FMT "', like 'input.jump." STR_FMT "'",
+            diag_error_purr(e->at, "only input fields have '." STR_FMT "', like 'input.jump." STR_FMT "'",
                        STR_ARG(e->member), STR_ARG(e->member));
             if (c->in_input && !c->in_sanitize) {
                 diag_note("in Sample, take 'Devices devices' and read 'devices.keyboard.space.down'");
@@ -12389,7 +12393,7 @@ static type check_member(checker *c, expr *e)
             return T_ERR;
         }
         if (on_input_field && (str_eq_c(e->member, "pressed") || str_eq_c(e->member, "released"))) {
-            diag_error(e->at, "input fields have '.down' and '.up', not '." STR_FMT "'", STR_ARG(e->member));
+            diag_error_purr(e->at, "input fields have '.down' and '.up', not '." STR_FMT "'", STR_ARG(e->member));
             diag_note(str_eq_c(e->member, "pressed")
                           ? "read the field itself while it's held, or '.down' on the tick it's pressed"
                           : "read '.up' on the tick it's released");
@@ -12405,7 +12409,7 @@ static type check_member(checker *c, expr *e)
             e->c_constant = count.data;
             return T_INT_;
         }
-        diag_error(e->at, "%s has 'count', and its elements by index, not '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+        diag_error_purr(e->at, "%s has 'count', and its elements by index, not '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
         suggestion s = suggest_start(e->member);
         suggest_consider_c(&s, "count");
         if (s.distance <= 1) suggest_note(&s);
@@ -12424,7 +12428,7 @@ static type check_member(checker *c, expr *e)
     if ((session && (str_eq_c(e->member, "room") || invite || region)) || (disconnected && str_eq_c(e->member, "message"))) {
         if (session && in_routine(c)) {
             const char *what = invite ? "invite" : region ? "region" : "room";
-            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world", what);
+            diag_error_rule(e->at, "functions and methods can't read Session.%s, which belongs to the local world", what);
             diag_note("pass the %s in as a string from the view or local handler", what);
             return T_ERR;
         }
@@ -12461,7 +12465,7 @@ static type check_member(checker *c, expr *e)
                 }
                 // A Forgotten handler's entity is gone from the match
                 if (e->object->kind == E_NAME && e->object->bind == BIND_PARAM && is_forgotten_param(c, e->object->param)) {
-                    diag_error(e->at, "'" STR_FMT "' is a match field of '" STR_FMT "', and the entity is gone. Only "
+                    diag_error_rule(e->at, "'" STR_FMT "' is a match field of '" STR_FMT "', and the entity is gone. Only "
                                "its local fields are left", STR_ARG(f->name), STR_ARG(obj.decl->name));
                     diag_note("copy what the handler needs into a local field while the entity exists");
                     return T_ERR;
@@ -12473,13 +12477,13 @@ static type check_member(checker *c, expr *e)
                     return T_ERR;
                 }
                 if (f->type.kind == TY_RESIDENT && e != c->resident_arg) {
-                    diag_error(e->at, "'" STR_FMT "' is resident state, which only its package's C code can read",
+                    diag_error_purr(e->at, "'" STR_FMT "' is resident state, which only its package's C code can read",
                                STR_ARG(f->name));
                     diag_note("pass it to an extern function's 'in Resident' or 'mut Resident' parameter");
                     return T_ERR;
                 }
                 if (f == c->prog->seed) {
-                    diag_error(e->at, "the match's seed is now 'Random.seed'");
+                    diag_error_purr(e->at, "the match's seed is now 'Random.seed'");
                     diag_note("read it without a parameter: 'Math.Hash(int3(x, y, Random.seed))'");
                     if (e->object->kind == E_NAME) suggest_replacement(e->object->name, "Random");
                     return T_ERR;
@@ -12516,7 +12520,7 @@ static type check_member(checker *c, expr *e)
         if (tweak) {
             return use_constant(c, e, tweak);
         }
-        diag_error(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+        diag_error_purr(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
         if (obj.kind == TY_RECORD && str_eq_c(obj.decl->name, "Button") && str_eq_c(e->member, "released")) {
             diag_note("'up' is true on the tick the button is released");
             return T_ERR;
@@ -12532,7 +12536,7 @@ static type check_member(checker *c, expr *e)
         suggest_note(&s);
         return T_ERR;
     }
-    diag_error(e->at, "%s has no members", type_name(obj));
+    diag_error_purr(e->at, "%s has no members", type_name(obj));
     // A prefab's own `this.root` (prefab_bind_expr), written in code
     if (e->object->kind == E_THIS && str_eq_c(e->member, "root")) {
         diag_note("'this.root' only works in a prefab's own values. In code, 'world.Parent(entity)' gives an entity's "
@@ -12546,12 +12550,12 @@ static type check_member(checker *c, expr *e)
 static bool check_devices_use(checker *c, const loc at)
 {
     if (c->in_sanitize) {
-        diag_error(at, c->in_extrapolate ? "Extrapolate can only use the input, so it can't read Devices"
+        diag_error_rule(at, c->in_extrapolate ? "Extrapolate can only use the input, so it can't read Devices"
                                    : "Sanitize runs on every machine, so it can't read Devices");
         diag_note("read them in Sample");
         return false;
     }
-    diag_error(at, "'Devices' is a type, not a value. Take a 'Devices devices' parameter");
+    diag_error_purr(at, "'Devices' is a type, not a value. Take a 'Devices devices' parameter");
     return false;
 }
 
@@ -12568,12 +12572,12 @@ static type check_name(checker *c, expr *e)
         if (e == c->write_root) local->assigned = true; // `count += 1` alone never uses count
         else local->read = true;
         if (local->query && ((c->parallel && c->parallel != local) || c->block_depth || c->compare)) {
-            diag_error(e->at, "a query row can't be used in parallel loops or callback blocks");
+            diag_error_purr(e->at, "a query row can't be used in parallel loops or callback blocks");
             diag_note("copy the entity or a component into a variable before the loop or block");
             return T_ERR;
         }
         if (local->query && c->member_object != e) {
-            diag_error(e->at, "a query row can only be read through its entity or a named component");
+            diag_error_purr(e->at, "a query row can only be read through its entity or a named component");
             diag_note("read '" STR_FMT ".entity', or one of its components", STR_ARG(e->name));
             return T_ERR;
         }
@@ -12586,7 +12590,7 @@ static type check_name(checker *c, expr *e)
         const edit_scope *scope = &c->edits.items[i];
         if (scope->binding != p || (c->parallel == scope->parallel && c->compare == scope->compare)) continue;
         // A step and a comparison are functions of their own, handed what they read of the code around them
-        diag_error(e->at, "'" STR_FMT "' is the component an Edit's block changes, so %s can't use it",
+        diag_error_purr(e->at, "'" STR_FMT "' is the component an Edit's block changes, so %s can't use it",
                    STR_ARG(e->name), c->compare != scope->compare ? "a comparison" : "a parallel loop's step");
         diag_note("copy what you need into a local before the %s", c->compare != scope->compare ? "sort" : "loop");
         return T_ERR;
@@ -12598,22 +12602,22 @@ static type check_name(checker *c, expr *e)
         if (p->type.kind == TY_SINGLETON && !p->type.decl->is_local) vec_push(p->named, e);
         task_query_use(c, e, p); // A task's own query, named: where, for a call that leaves it out (task_world.inc)
         if (p->type.kind == TY_INPUT && c->member_object != e && c->input_value != e) {
-            diag_error(e->at, "an input can't be stored or returned");
+            diag_error_purr(e->at, "an input can't be stored or returned");
             diag_note("read its fields, or pass '" STR_FMT "' to a function's input parameter", STR_ARG(e->name));
             return T_ERR;
         }
         if (p->type.kind == TY_QUERY && c->query_value != e) {
-            diag_error(e->at, "a query can only be used in foreach, or passed to a query parameter");
+            diag_error_purr(e->at, "a query can only be used in foreach, or passed to a query parameter");
             diag_note("write 'foreach (var row in " STR_FMT ") { ... }', or pass it to a function's 'query (...)' "
                       "parameter", STR_ARG(e->name));
             return T_ERR;
         }
         if (p->type.kind == TY_ACTION) {
-            diag_error(e->at, "an Action can only be run: '" STR_FMT "();'", STR_ARG(e->name));
+            diag_error_purr(e->at, "an Action can only be run: '" STR_FMT "();'", STR_ARG(e->name));
             return T_ERR;
         }
         if (c->member_object != e && is_forgotten_param(c, p)) {
-            diag_error(e->at, "the entity is gone from the match, so '" STR_FMT "' only has its local fields",
+            diag_error_rule(e->at, "the entity is gone from the match, so '" STR_FMT "' only has its local fields",
                        STR_ARG(e->name));
             diag_note("read them one by one, like '" STR_FMT "." STR_FMT "'", STR_ARG(e->name),
                       STR_ARG(p->type.decl->local_part->fields.items[0].name));
@@ -12621,7 +12625,7 @@ static type check_name(checker *c, expr *e)
         }
         if (p->type.kind == TY_WORLD && c->world_value_ok) return p->type; // Passed on to a function that takes it
         if (p->type.kind == TY_WORLD) {
-            diag_error(e->at, "the World isn't a value. Call it, like '" STR_FMT ".Get<Health>(entity)'",
+            diag_error_purr(e->at, "the World isn't a value. Call it, like '" STR_FMT ".Get<Health>(entity)'",
                        STR_ARG(e->name));
             diag_note("or pass it to a function or method that takes 'World world'");
             return T_ERR;
@@ -12665,7 +12669,7 @@ static type check_name(checker *c, expr *e)
         return f->type;
     }
     if (c->in_input && sent_beside(c, c->system, e->name)) {
-        diag_error(e->at, "'" STR_FMT "' comes with all of a player's inputs, so '" STR_FMT "' can't read it here",
+        diag_error_rule(e->at, "'" STR_FMT "' comes with all of a player's inputs, so '" STR_FMT "' can't read it here",
                    STR_ARG(e->name), STR_ARG(c->system->name));
         diag_note("read it off the input in a system, like 'input." STR_FMT "'", STR_ARG(e->name));
         return T_ERR;
@@ -12679,7 +12683,7 @@ static type check_name(checker *c, expr *e)
     // A method's own local fields aren't in scope: a value has none
     if (c->method && c->method->owner && local_field_of(c->method->owner, e->name)) {
         const decl *owner = c->method->owner;
-        diag_error(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so methods can't use it", STR_ARG(e->name),
+        diag_error_rule(e->at, "'" STR_FMT "' is a local field of '" STR_FMT "', so methods can't use it", STR_ARG(e->name),
                    STR_ARG(owner->name));
         diag_note("write a function that takes the component instead: 'void Name(mut " STR_FMT " %s) { ... }'",
                   STR_ARG(owner->name), example_name(owner));
@@ -12691,19 +12695,19 @@ static type check_name(checker *c, expr *e)
     if (k) return use_asset(c, e, k);
     const decl *own = own_method(c, e->name);
     if (own) {
-        diag_error(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', so its name alone isn't a value", STR_ARG(e->name), STR_ARG(own->owner->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is a method of '" STR_FMT "', so its name alone isn't a value", STR_ARG(e->name), STR_ARG(own->owner->name));
         diag_note("a Func can hold a function: write it outside '" STR_FMT "', under a name no method of it has", STR_ARG(own->owner->name));
         return T_ERR;
     }
     decl *function = find_named(c, e->name, e->at, NAME_FUNCTION);
     if (function && function->kind == DECL_GENERIC) {
-        diag_error(e->at, "'" STR_FMT "' is generic, so its name alone isn't a value", STR_ARG(e->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is generic, so its name alone isn't a value", STR_ARG(e->name));
         diag_note("call it in a lambda, like '(int a, int b) => " STR_FMT "(a, b)'", STR_ARG(e->name));
         return T_ERR;
     }
     if (function) {
         if (function->shares_name || function->params.count > 16) {
-            diag_error(e->at, "to say which overload this function reference means, give it an explicit Func type");
+            diag_error_purr(e->at, "to say which overload this function reference means, give it an explicit Func type");
             return T_ERR;
         }
         type signature[17];
@@ -12717,7 +12721,7 @@ static type check_name(checker *c, expr *e)
     }
     const decl *d = find_type(c, e->name, e->at);
     if (d) {
-        diag_error(e->at, "'" STR_FMT "' is a type, not a value", STR_ARG(e->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is a type, not a value", STR_ARG(e->name));
         if (d->kind == DECL_SINGLETON) {
             char lower[64];
             snprintf(lower, sizeof lower, STR_FMT, STR_ARG(d->name));
@@ -12731,17 +12735,17 @@ static type check_name(checker *c, expr *e)
     }
     if (is_namespace(c->prog, e->name)) {
         e->bind = BIND_NAMESPACE;
-        diag_error(e->at, "'" STR_FMT "' is a namespace, not a value", STR_ARG(e->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is a namespace, not a value", STR_ARG(e->name));
         return T_ERR;
     }
     if (prefab_named(c, e)) { // A prefab's name is a value where a Prefab is asked (check_prefab_name), and nowhere else
-        diag_error(e->at, "'" STR_FMT "' is a prefab, so its name only works where a Prefab or a Prefab<T> is "
+        diag_error_purr(e->at, "'" STR_FMT "' is a prefab, so its name only works where a Prefab or a Prefab<T> is "
                    "expected", STR_ARG(e->name));
         diag_note("write 'Prefab what = " STR_FMT ";', or spawn it with 'Spawn(" STR_FMT ")'", STR_ARG(e->name),
                   STR_ARG(e->name));
         return T_ERR;
     }
-    diag_error(e->at, "unknown name '" STR_FMT "'", STR_ARG(e->name));
+    diag_error_purr(e->at, "unknown name '" STR_FMT "'", STR_ARG(e->name));
     // What's in scope, and the built-in names that start expressions (math. for Math.)
     suggestion s = suggest_start(e->name);
     for (int i = 0; i < c->locals.count; i++) suggest_consider(&s, c->locals.items[i]->name);
@@ -12765,18 +12769,18 @@ static type check_this(const checker *c, const expr *e)
 {
     decl *m = c->method;
     if (m && m->kind == DECL_FUNCTION) {
-        diag_error(e->at, "functions have no 'this'");
+        diag_error_purr(e->at, "functions have no 'this'");
         diag_note("pass the entity as a parameter, like 'Entity entity'");
         return T_ERR;
     }
     if (m && m->owner->kind != DECL_COMPONENT) {
-        diag_error(e->at, "'" STR_FMT "' is %s, not a component, so its methods have no 'this'",
+        diag_error_purr(e->at, "'" STR_FMT "' is %s, not a component, so its methods have no 'this'",
                    STR_ARG(m->owner->name), decl_what(m->owner));
         diag_note("only a component's methods have one");
         return T_ERR;
     }
     if (m && m->is_interpolate) {
-        diag_error(e->at, "Interpolate blends values, not an entity, so it has no 'this'");
+        diag_error_purr(e->at, "Interpolate blends values, not an entity, so it has no 'this'");
         return T_ERR;
     }
     if (m) {
@@ -12785,27 +12789,27 @@ static type check_this(const checker *c, const expr *e)
         return m->owner->is_local ? (type){TY_LOCAL_ENTITY, NULL} : T_ENTITY_;
     }
     if (c->in_input) {
-        diag_error(e->at, "%s works on a player's input, not an entity, so it has no 'this'", input_code(c));
+        diag_error_purr(e->at, "%s works on a player's input, not an entity, so it has no 'this'", input_code(c));
         return T_ERR;
     }
     const decl *sys = c->system;
     if (!sys) {
-        diag_error(e->at, "a default value has no 'this'");
+        diag_error_purr(e->at, "a default value has no 'this'");
         return T_ERR;
     }
     if (sys->per_entity) return sys->entity_local ? (type){TY_LOCAL_ENTITY, NULL} : T_ENTITY_;
     if (sys->is_handler && sys->event && sys->event->world_event) {
-        diag_error(e->at, "'" STR_FMT "' is sent to the world, not an entity, so '" STR_FMT "' has no 'this'",
+        diag_error_purr(e->at, "'" STR_FMT "' is sent to the world, not an entity, so '" STR_FMT "' has no 'this'",
                    STR_ARG(sys->event->name), STR_ARG(sys->name));
     } else if (sys->is_handler && sys->event) {
-        diag_error(e->at, "'" STR_FMT "' takes no component of the entity '" STR_FMT "' is sent to, so it has no "
+        diag_error_purr(e->at, "'" STR_FMT "' takes no component of the entity '" STR_FMT "' is sent to, so it has no "
                    "'this'", STR_ARG(sys->name), STR_ARG(sys->event->name));
         diag_note("take a component of that entity, or require one: 'event(" STR_FMT " ...) " STR_FMT "(with Name)'",
                   STR_ARG(sys->event->name), STR_ARG(sys->name));
     } else if (sys->is_handler) {
-        diag_error(e->at, "'" STR_FMT "' runs once per event, not for an entity, so it has no 'this'", STR_ARG(sys->name));
+        diag_error_purr(e->at, "'" STR_FMT "' runs once per event, not for an entity, so it has no 'this'", STR_ARG(sys->name));
     } else {
-        diag_error(e->at, "'" STR_FMT "' takes no components, so it runs once per %s, not for an entity, and has no 'this'",
+        diag_error_purr(e->at, "'" STR_FMT "' takes no components, so it runs once per %s, not for an entity, and has no 'this'",
                    STR_ARG(sys->name), sys->is_view ? "frame" : "tick");
         diag_note("take a component, or require one: '%s " STR_FMT "(with Name)'", sys->is_view ? "view" : "system",
                   STR_ARG(sys->name));
@@ -12816,7 +12820,7 @@ static type check_this(const checker *c, const expr *e)
 static bool check_side(const expr *side, const type t)
 {
     if (t.kind == TY_VOID) {
-        diag_error(side->at, "this side of '?:' doesn't produce a value");
+        diag_error_purr(side->at, "this side of '?:' doesn't produce a value");
         return false;
     }
     return t.kind != TY_ERROR;
@@ -12851,7 +12855,7 @@ static bool check_switch_cases(checker *c, expr *e)
     const type value = check_expr(c, e->object);
     const bool switchable = switch_takes(value);
     if (value.kind != TY_ERROR && !switchable) {
-        diag_error(e->object->at, "switch works on ints, longs, chars and enums, not %s", type_name(value));
+        diag_error_purr(e->object->at, "switch works on ints, longs, chars and enums, not %s", type_name(value));
     }
     bool fallback = false;
     VEC(int64_t) seen = {0};
@@ -12859,8 +12863,8 @@ static bool check_switch_cases(checker *c, expr *e)
         const field_init *arm = &e->inits.items[i];
         expr *label = arm->value;
         if (!label) {
-            if (fallback) diag_error(arm->at, "a switch expression can have only one '_' arm");
-            if (i != e->inits.count - 1) diag_error(arm->at, "the '_' arm must come last");
+            if (fallback) diag_error_purr(arm->at, "a switch expression can have only one '_' arm");
+            if (i != e->inits.count - 1) diag_error_purr(arm->at, "the '_' arm must come last");
             fallback = true;
             continue;
         }
@@ -12868,25 +12872,25 @@ static bool check_switch_cases(checker *c, expr *e)
         int64_t number;
         if (t.kind == TY_ERROR || !switchable) continue;
         if (!fold_int(label, &number)) {
-            diag_error(label->at, "a switch expression's case must be a constant int, char or enum member");
+            diag_error_purr(label->at, "a switch expression's case must be a constant int, char or enum member");
             continue;
         }
         label->int_value = number;
         if (!same_type(value, t) && !(value.kind == TY_LONG && (t.kind == TY_INT || t.kind == TY_BYTE || t.kind == TY_CHAR))
             && !(value.kind == TY_INT && (t.kind == TY_BYTE || t.kind == TY_CHAR))
             && !(value.kind == TY_BYTE && t.kind == TY_INT && number >= 0 && number <= 255)) {
-            diag_error(label->at, "the switch is on %s, so a case can't be %s", type_name(value), type_name(t));
+            diag_error_purr(label->at, "the switch is on %s, so a case can't be %s", type_name(value), type_name(t));
         }
         for (int j = 0; j < seen.count; j++) {
             if (seen.items[j] != number) continue;
             if (e->states) state_given_twice(e, i, number);
-            else diag_error(label->at, "this case is already handled above");
+            else diag_error_rule(label->at, "this case is already handled above");
             break;
         }
         vec_push(seen, number);
     }
     if (!fallback) {
-        diag_error(e->at, "a switch expression needs a final '_' arm");
+        diag_error_purr(e->at, "a switch expression needs a final '_' arm");
         diag_note("add '_ => ...'. An enum can hold a number that none of its members has");
     }
     return switchable && fallback;
@@ -12911,7 +12915,7 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
         const type t = contextual ? check_expr_want_checked(c, arm, want, checked) : check_expr_any(c, arm);
         pop_scope(c);
         if (t.kind == TY_VOID) {
-            diag_error(arm->at, "a switch expression's arm must produce a value");
+            diag_error_purr(arm->at, "a switch expression's arm must produce a value");
             failed = true;
             continue;
         }
@@ -12922,7 +12926,7 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
         if (want.kind == TY_ERROR) want = t;
         else if (!type_assignable(want, t)) {
             if (!contextual && type_assignable(t, want)) want = t;
-            else diag_error(arm->at, "switch expression arms must have compatible types: %s and %s", type_name(want), type_name(t));
+            else diag_error_purr(arm->at, "switch expression arms must have compatible types: %s and %s", type_name(want), type_name(t));
         }
     }
     if (!contextual) {
@@ -13011,7 +13015,7 @@ static type check_conditional(checker *c, expr *e, const type wanted, const bool
     if (whole.kind == TY_OPTIONAL && type_assignable(whole, a) && type_assignable(whole, b)) return whole;
     if (type_assignable(a, b)) return a;
     if (type_assignable(b, a)) return b;
-    diag_error(e->at, "the two sides of '?:' have different types: %s and %s", type_name(a), type_name(b));
+    diag_error_purr(e->at, "the two sides of '?:' have different types: %s and %s", type_name(a), type_name(b));
     diag_note("convert one side so both have the same type");
     return T_ERR;
 }
@@ -13028,7 +13032,7 @@ static type check_index(checker *c, expr *e)
         const bool flat = obj.decl->dims == 2;
         const type position = check_expr(c, e->lhs);
         if (position.kind != TY_ERROR && position.kind != (flat ? TY_INT2 : TY_INT3)) {
-            diag_error(e->lhs->at, "a Grid%d's cells are at %s positions, not %s", obj.decl->dims, flat ? "int2" : "int3",
+            diag_error_purr(e->lhs->at, "a Grid%d's cells are at %s positions, not %s", obj.decl->dims, flat ? "int2" : "int3",
                        type_name(position));
             diag_note(flat ? "like 'cells[x, y]', or 'cells[p]' for an int2 'p'" : "like 'cells[x, y, z]', or 'cells[p]' for an int3 'p'");
         }
@@ -13037,21 +13041,21 @@ static type check_index(checker *c, expr *e)
     if (obj.kind == TY_MAP) { // scores[key]: its value, or the value type's zero when the key isn't there
         const type key = check_expr_want(c, e->lhs, map_key(obj));
         if (key.kind != TY_ERROR && !type_assignable(map_key(obj), key)) {
-            diag_error(e->lhs->at, "%s is keyed by %s, not %s", type_name(obj), type_name(map_key(obj)), type_name(key));
+            diag_error_purr(e->lhs->at, "%s is keyed by %s, not %s", type_name(obj), type_name(map_key(obj)), type_name(key));
             note_conversion(map_key(obj), key);
         }
         return map_value(obj);
     }
     if (obj.kind == TY_SET) {
         check_expr(c, e->lhs);
-        diag_error(e->at, "a set can't be indexed");
+        diag_error_purr(e->at, "a set can't be indexed");
         diag_note("check a key with 'Has(key)', or loop over the keys with foreach");
         return T_ERR;
     }
     const type index = check_expr(c, e->lhs);
     if (obj.kind == TY_ERROR) return T_ERR;
     if (index.kind != TY_ERROR && !type_assignable(T_INT_, index)) {
-        diag_error(e->lhs->at, "%s index is an int, not %s", obj.kind == TY_ARRAY ? "an array's" : obj.kind == TY_STRING ? "a text's" : "a list's",
+        diag_error_purr(e->lhs->at, "%s index is an int, not %s", obj.kind == TY_ARRAY ? "an array's" : obj.kind == TY_STRING ? "a text's" : "a list's",
                    type_name(index));
         if (index.kind == TY_ENUM) { // SIZES[kind]: by the member's number
             str table, key;
@@ -13063,13 +13067,13 @@ static type check_index(checker *c, expr *e)
     if (obj.kind == TY_RECORD && obj.decl->array_of) return (type){TY_RECORD, obj.decl->array_of}; // touches[i]
     if (obj.kind == TY_ARRAY) return array_element(obj); // cells[i], or the element's zero past the end
     if (obj.kind == TY_STRING && c->constants_only) { // A constant indexes arrays and lists; text's characters are code's
-        diag_error(e->at, "a constant can't read a character of text");
+        diag_error_purr(e->at, "a constant can't read a character of text");
         diag_note("write the character itself, like 'a', or read it outside the constant");
         return T_ERR;
     }
     if (obj.kind == TY_STRING) return T_CHAR_; // name[i]: its character there, counting characters, or '\0' past either end
     if (obj.kind != TY_LIST) {
-        diag_error(e->at, "only lists, arrays, maps and text can be indexed, not %s", type_name(obj));
+        diag_error_purr(e->at, "only lists, arrays, maps and text can be indexed, not %s", type_name(obj));
         return T_ERR;
     }
     return list_element(obj);
@@ -13080,10 +13084,10 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
     if (e->sized) { // [default; n]: a list n long, each element its type's default
         expr *count = e->args.items[0];
         const type t = check_expr_want_checked(c, count, T_INT_, checked);
-        if (t.kind != TY_ERROR && !type_assignable(T_INT_, t)) diag_error(count->at, "a list's length is an int, not %s", type_name(t));
+        if (t.kind != TY_ERROR && !type_assignable(T_INT_, t)) diag_error_purr(count->at, "a list's length is an int, not %s", type_name(t));
         if (want.kind != TY_LIST) {
             if (want.kind != TY_ERROR) {
-                diag_error(e->at, "'[default; n]' is a list, and this is %s", type_name(want));
+                diag_error_purr(e->at, "'[default; n]' is a list, and this is %s", type_name(want));
                 if (want.kind == TY_ARRAY) diag_note("write 'default' for an array of zeros");
             }
             return T_ERR;
@@ -13099,7 +13103,7 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
             return want;
         }
         if (!e->entries) {
-            diag_error(e->at, "a map's entries are written 'key: value'");
+            diag_error_purr(e->at, "a map's entries are written 'key: value'");
             diag_note("like '[1: \"one\", 2: \"two\"]', or '[]' for none");
             for (int i = 0; i < e->args.count; i++) check_expr_want_checked(c, e->args.items[i], T_ERR, checked);
             return T_ERR;
@@ -13108,9 +13112,9 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
             expr *item = e->args.items[i];
             const type goes = i % 2 ? map_value(want) : map_key(want);
             const type t = check_expr_want_checked(c, item, goes, checked);
-            if (t.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the map");
+            if (t.kind == TY_VOID) diag_error_purr(item->at, "this doesn't produce a value to put in the map");
             else if (!type_assignable(goes, t))
-                diag_error(item->at, i % 2 ? "this map holds %s, not %s" : "this map's keys are %s, not %s", type_name(goes), type_name(t));
+                diag_error_purr(item->at, i % 2 ? "this map holds %s, not %s" : "this map's keys are %s, not %s", type_name(goes), type_name(t));
         }
         c->prog->uses_text = true; // Made in the scratch area
         e->type = want;
@@ -13118,7 +13122,7 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
     }
     if (e->entries) {
         if (want.kind != TY_ERROR) {
-            diag_error(e->at, "'key: value' is a map's entry, and this is %s", type_name(want));
+            diag_error_purr(e->at, "'key: value' is a map's entry, and this is %s", type_name(want));
             diag_note("write the values alone: '[a, b]'");
         }
         for (int i = 0; i < e->args.count; i++) check_expr_want_checked(c, e->args.items[i], T_ERR, checked);
@@ -13129,11 +13133,11 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
         for (int i = 0; i < e->args.count; i++) {
             expr *item = e->args.items[i];
             const type t = check_expr_want_checked(c, item, element, checked);
-            if (t.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the array");
-            else if (!type_assignable(element, t)) diag_error(item->at, "this array holds %s, not %s", type_name(element), type_name(t));
+            if (t.kind == TY_VOID) diag_error_purr(item->at, "this doesn't produce a value to put in the array");
+            else if (!type_assignable(element, t)) diag_error_purr(item->at, "this array holds %s, not %s", type_name(element), type_name(t));
         }
         if (e->args.count != want.decl->array_length) {
-            diag_error(e->at, "%s holds exactly %d values, and this has %d", type_name(want), want.decl->array_length, e->args.count);
+            diag_error_purr(e->at, "%s holds exactly %d values, and this has %d", type_name(want), want.decl->array_length, e->args.count);
             diag_note("write every element, or 'default' for all zeros");
         }
         e->type = want;
@@ -13148,8 +13152,8 @@ static type check_list_literal(checker *c, expr *e, const type want, const bool 
     for (int i = 0; i < e->args.count; i++) {
         expr *item = e->args.items[i];
         const type t = check_expr_want_checked(c, item, element, checked);
-        if (t.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the %s", set ? "set" : "list");
-        else if (!type_assignable(element, t)) diag_error(item->at, "this %s holds %s, not %s", set ? "set" : "list", type_name(element), type_name(t));
+        if (t.kind == TY_VOID) diag_error_purr(item->at, "this doesn't produce a value to put in the %s", set ? "set" : "list");
+        else if (!type_assignable(element, t)) diag_error_purr(item->at, "this %s holds %s, not %s", set ? "set" : "list", type_name(element), type_name(t));
     }
     c->prog->uses_text = true; // Made in the scratch area
     e->type = want;
@@ -13170,7 +13174,7 @@ static type items_type(checker *c, const expr *list, const int from, const int s
             continue;
         }
         if (untyped_arg(item)) continue;
-        if (item->type.kind == TY_VOID) diag_error(item->at, "this doesn't produce a value to put in the list");
+        if (item->type.kind == TY_VOID) diag_error_purr(item->at, "this doesn't produce a value to put in the list");
         if (item->type.kind == TY_ERROR || item->type.kind == TY_VOID) return T_ERR; // Reported
         if (held.kind == TY_VOID || (!type_assignable(held, item->type) && type_assignable(item->type, held))) held = item->type;
     }
@@ -13243,7 +13247,7 @@ static type check_read(checker *c, expr *e, const bool set)
     const type written = written_type(c, e, set);
     if (written.kind == TY_ERROR) return e->type = T_ERR;
     if (written.kind == TY_VOID) {
-        diag_error(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
+        diag_error_purr(e->at, "a list's type comes from where it goes, or from its values, and these have none of their own");
         diag_note("keep it in a local first: 'List<int> scores = [default];'");
         return e->type = T_ERR;
     }
@@ -13285,11 +13289,11 @@ static type check_map_method(checker *c, expr *e, const type map)
             else check_expr(c, arg);
         }
         if (!set && str_eq_c(e->name, "Add")) {
-            diag_error(e->at, "a map takes values by key: '" STR_FMT "[key] = value;'", STR_ARG(e->object->kind == E_NAME ? e->object->name : str_from("scores")));
+            diag_error_purr(e->at, "a map takes values by key: '" STR_FMT "[key] = value;'", STR_ARG(e->object->kind == E_NAME ? e->object->name : str_from("scores")));
         } else if (set && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet"))) {
-            diag_error(e->at, "a set has no values to get. Check a key with Has(key)");
+            diag_error_purr(e->at, "a set has no values to get. Check a key with Has(key)");
         } else {
-            diag_error(e->at, "a %s has no method '" STR_FMT "'", what, STR_ARG(e->name));
+            diag_error_purr(e->at, "a %s has no method '" STR_FMT "'", what, STR_ARG(e->name));
             suggestion sg = suggest_start(e->name);
             for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
                 if (!(set && methods[i].map_only) && !(!set && methods[i].set_only)) suggest_consider_c(&sg, methods[i].name);
@@ -13322,11 +13326,11 @@ static type check_map_method(checker *c, expr *e, const type map)
         }
     }
     if (e->args.count != argc) {
-        diag_error(e->at, "%s takes %d argument%s: '%s'", methods[m].name, argc, argc == 1 ? "" : "s", methods[m].form);
+        diag_error_purr(e->at, "%s takes %d argument%s: '%s'", methods[m].name, argc, argc == 1 ? "" : "s", methods[m].form);
         return T_ERR;
     }
     if (argc >= 1 && !type_assignable(key, e->args.items[0]->type)) {
-        diag_error(e->args.items[0]->at, "%s is keyed by %s, not %s", type_name(map), type_name(key), type_name(e->args.items[0]->type));
+        diag_error_purr(e->args.items[0]->at, "%s is keyed by %s, not %s", type_name(map), type_name(key), type_name(e->args.items[0]->type));
     }
     if (try_get) {
         decl *called = NEW(decl);
@@ -13374,7 +13378,7 @@ static void check_compare_stmt(checker *c, const stmt *s);
 // error, which is no C.
 static void compare_cant_fail(const loc at, const char *what)
 {
-    diag_error(at, "a comparison can't %s", what);
+    diag_error_rule(at, "a comparison can't %s", what);
     diag_note("do that before the sort, and compare the results");
 }
 
@@ -13384,7 +13388,7 @@ static void check_compare_expr(checker *c, const expr *e)
 {
     if (!e) return;
     if (e->kind == E_AWAIT) { // Said once, for the wait and not again for what it waits for (a task's comparison)
-        diag_error(e->at, "a comparison can't wait");
+        diag_error_rule(e->at, "a comparison can't wait");
         diag_note("it can only compare its two elements, and return whether the first goes before the second");
         return;
     }
@@ -13415,7 +13419,7 @@ static void check_compare_expr(checker *c, const expr *e)
     if (!what && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method && e->method->is_extern) what = "call C";
     if (!what && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method && e->method->is_async) what = "start tasks";
     if (what) {
-        diag_error(e->at, "a comparison can't %s", what);
+        diag_error_rule(e->at, "a comparison can't %s", what);
         diag_note("it can only compare its two elements, and return whether the first goes before the second");
     } else if (e->kind == E_TRY) {
         compare_cant_fail(e->at, "pass an error on");
@@ -13423,7 +13427,7 @@ static void check_compare_expr(checker *c, const expr *e)
         // A handle's Cancel(): the one effect a comparison written here was still let have, where a function that
         // cancels one was refused at its call already ("changes match tasks"). How often a sort asks its
         // comparison, and in what order, is the sort's own, and no program should come to rest on it.
-        diag_error(e->at, "a comparison can't end a task");
+        diag_error_rule(e->at, "a comparison can't end a task");
         diag_note("end the task before or after the sort");
     }
     check_compare_expr(c, e->object);
@@ -13466,7 +13470,7 @@ static type check_sort(checker *c, expr *e, const type list)
         for (int i = 0; i < e->args.count; i++) {
             if (e->args.items[i]->kind != E_NAME) check_expr(c, e->args.items[i]);
         }
-        diag_error(e->at, "Sort needs names for two elements, and a block that says whether the first goes before the "
+        diag_error_purr(e->at, "Sort needs names for two elements, and a block that says whether the first goes before the "
                    "second");
         diag_note("write it like 'items.Sort(a, b) { return a.x < b.x; }'");
         if (e->block) check_stmt(c, e->block);
@@ -13478,13 +13482,13 @@ static type check_sort(checker *c, expr *e, const type list)
                         : c->in_input                          ? input_code(c)
                                                                : NULL;
     if (refused) {
-        diag_error(e->at, "%s can't sort with a comparison yet", refused);
-        diag_note("sort in a system, a view, a handler or a plain function");
+        diag_error_rule(e->at, "%s can't sort with a comparison yet", refused);
+        diag_note_purr("sort in a system, a view, a handler or a plain function");
     }
     decl *changer = NEW(decl);
     changer->name = str_from("List.Sort");
     if (through_element(e->object) && (c->parallel || !slots_reach(c, e->object))) {
-        diag_error(e->at, "sorting a list inside another list only sorts a copy");
+        diag_error_purr(e->at, "sorting a list inside another list only sorts a copy");
         diag_note("sort it in a variable: 'mut var inner = rows[i]; inner.Sort(a, b) { ... } rows[i] = inner;'");
     } else {
         check_writable(c, e->object, changer, NULL);
@@ -13500,9 +13504,9 @@ static type check_sort(checker *c, expr *e, const type list)
         local->type = element;
         check_reserved(arg->name, arg->at);
         if (find_local(c, arg->name) || find_param(c, arg->name)) {
-            diag_error(arg->at, "'" STR_FMT "' is already declared", STR_ARG(arg->name));
+            diag_error_purr(arg->at, "'" STR_FMT "' is already declared", STR_ARG(arg->name));
         } else if (i == 1 && str_eq(arg->name, e->args.items[0]->name)) {
-            diag_error(arg->at, "the two elements need two names");
+            diag_error_purr(arg->at, "the two elements need two names");
         }
         vec_push(c->locals, local);
         arg->bind = BIND_LOCAL;
@@ -13528,7 +13532,7 @@ static type check_sort(checker *c, expr *e, const type list)
     c->switch_depth = switches;
     pop_scope(c);
     if (!always_returns(e->block)) {
-        diag_error(e->block->at, "the comparison doesn't return on every path");
+        diag_error_purr(e->block->at, "the comparison doesn't return on every path");
         diag_note("end every path with a return, like 'return %s;'", compare_example(e));
     }
     return T_VOID_;
@@ -13569,7 +13573,7 @@ static type check_list_method(checker *c, expr *e, const type list)
     }
     if (m < 0) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "a list has no method '" STR_FMT "'", STR_ARG(e->name));
+        diag_error_purr(e->at, "a list has no method '" STR_FMT "'", STR_ARG(e->name));
         suggestion sg = suggest_start(e->name);
         for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) suggest_consider_c(&sg, methods[i].name);
         for (size_t i = 0; i < sizeof list_forms / sizeof list_forms[0]; i++) suggest_consider_c(&sg, list_forms[i].name);
@@ -13583,7 +13587,7 @@ static type check_list_method(checker *c, expr *e, const type list)
         check_expr_want(c, e->args.items[i], is_element ? element : T_INT_);
     }
     if (e->args.count != methods[m].argc) {
-        diag_error(e->at, "%s takes %d argument%s: '%s'", methods[m].name, methods[m].argc, methods[m].argc == 1 ? "" : "s",
+        diag_error_purr(e->at, "%s takes %d argument%s: '%s'", methods[m].name, methods[m].argc, methods[m].argc == 1 ? "" : "s",
                    methods[m].form);
         return T_ERR;
     }
@@ -13592,12 +13596,12 @@ static type check_list_method(checker *c, expr *e, const type list)
         const bool is_element = methods[m].element && i == methods[m].argc - 1;
         const type want = is_element ? element : T_INT_;
         if (!type_assignable(want, arg->type)) {
-            diag_error(arg->at, "%s takes %s here, not %s: '%s'", methods[m].name, type_name(want), type_name(arg->type),
+            diag_error_purr(arg->at, "%s takes %s here, not %s: '%s'", methods[m].name, type_name(want), type_name(arg->type),
                        methods[m].form);
         }
     }
     if (methods[m].compares && element.kind != TY_ERROR && !equatable(element)) {
-        diag_error(e->at, "%s compares elements with '==', which %s doesn't have", methods[m].name, type_name(element));
+        diag_error_rule(e->at, "%s compares elements with '==', which %s doesn't have", methods[m].name, type_name(element));
         diag_note("loop over the list with 'foreach', and compare what matters");
     }
     if (methods[m].changes) {
@@ -13646,22 +13650,22 @@ static type check_new_grid(checker *c, expr *e, type want)
     for (int i = 0; i < e->args.count; i++) {
         const type t = check_expr_want(c, e->args.items[i], T_INT_);
         if (!type_assignable(T_INT_, t)) {
-            diag_error(e->args.items[i]->at, "a grid's size is an int, not %s", type_name(t));
+            diag_error_purr(e->args.items[i]->at, "a grid's size is an int, not %s", type_name(t));
         }
     }
     if (e->args.count > dims) {
-        diag_error(e->at, "Grid%d takes up to %d sizes, one per axis: 'Grid%d(%s)'", dims, dims, dims,
+        diag_error_purr(e->at, "Grid%d takes up to %d sizes, one per axis: 'Grid%d(%s)'", dims, dims, dims,
                    dims == 2 ? "width, height" : "width, height, depth");
         return e->type = T_ERR;
     }
     if (want.kind == TY_ERROR) return e->type = T_ERR;
     if (want.kind != TY_GRID) {
-        diag_error(e->at, "this grid's cell type isn't known here");
+        diag_error_purr(e->at, "this grid's cell type isn't known here");
         diag_note("write it, like 'Grid%d<int>(%s)'", dims, dims == 2 ? "256, 256" : "16, 16, 16");
         return e->type = T_ERR;
     }
     if (want.decl->dims != dims) {
-        diag_error(e->at, "this is a %s, made with Grid%d(...)", type_name(want), want.decl->dims);
+        diag_error_purr(e->at, "this is a %s, made with Grid%d(...)", type_name(want), want.decl->dims);
         return e->type = T_ERR;
     }
     e->call = CALL_NEW_GRID;
@@ -13689,7 +13693,7 @@ static type check_new_mesh(checker *c, expr *e, const type want)
     const bool levels = e->args.count == 3;
     if (e->args.count != 2 && !levels) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Mesh takes its vertices and its indices: 'Mesh(vertices, indices)'");
+        diag_error_purr(e->at, "Mesh takes its vertices and its indices: 'Mesh(vertices, indices)'");
         diag_note("pass a List<V> of a struct with a 'float3 position', and a List<int> with three indices per "
                   "triangle");
         return e->type = T_ERR;
@@ -13700,11 +13704,11 @@ static type check_new_mesh(checker *c, expr *e, const type want)
         const type want = list_of(c->prog, (type){TY_STRUCT, c->prog->mesh_level});
         const type got = check_expr_want(c, e->args.items[2], want);
         if (got.kind != TY_ERROR && !type_assignable(want, got)) {
-            diag_error(e->args.items[2]->at, "a Mesh's levels are a List<MeshLevel>, not %s", type_name(got));
+            diag_error_purr(e->args.items[2]->at, "a Mesh's levels are a List<MeshLevel>, not %s", type_name(got));
             return e->type = T_ERR;
         }
         if (!(c->method && c->method->is_build)) {
-            diag_error(e->at, "a Mesh's levels can only be set in a 'build' function or an asset's value");
+            diag_error_purr(e->at, "a Mesh's levels can only be set in a 'build' function or an asset's value");
             return e->type = T_ERR;
         }
     }
@@ -13713,26 +13717,26 @@ static type check_new_mesh(checker *c, expr *e, const type want)
     const type indices = check_expr_want(c, e->args.items[1], list_of(c->prog, T_INT_));
     if (vertices.kind == TY_ERROR || indices.kind == TY_ERROR) return e->type = T_ERR;
     if (vertices.kind != TY_LIST || vertices.decl->fields.items[0].type.kind != TY_STRUCT) {
-        diag_error(e->args.items[0]->at, "a Mesh's vertices are a List<V> of a vertex struct, like List<Vertex3>, not %s",
+        diag_error_purr(e->args.items[0]->at, "a Mesh's vertices are a List<V> of a vertex struct, like List<Vertex3>, not %s",
                    type_name(vertices));
         return e->type = T_ERR;
     }
     const type vertex = vertices.decl->fields.items[0].type;
     if (into.kind == TY_STRUCT && !same_type(vertex, into.decl->fields.items[1].type.decl->fields.items[0].type)) {
-        diag_error(e->args.items[0]->at, "this makes a Mesh<%s>, and a %s is needed here", type_name(vertex),
+        diag_error_purr(e->args.items[0]->at, "this makes a Mesh<%s>, and a %s is needed here", type_name(vertex),
                    type_name(into));
         return e->type = T_ERR;
     }
     const int dims = vertex_dims(vertex.decl, e->args.items[0]->at, true);
     if (dims == 0) return e->type = T_ERR;
     if (dims != 3) {
-        diag_error(e->args.items[0]->at, "a Mesh is 3D, and the 'position' of '" STR_FMT "' is a float2",
+        diag_error_purr(e->args.items[0]->at, "a Mesh is 3D, and the 'position' of '" STR_FMT "' is a float2",
                    STR_ARG(vertex.decl->name));
         diag_note("for 2D geometry, keep the vertices and a List<int> of indices in two lists");
         return e->type = T_ERR;
     }
     if (!type_assignable(list_of(c->prog, T_INT_), indices)) {
-        diag_error(e->args.items[1]->at, "a Mesh's indices are a List<int>, three per triangle, not %s",
+        diag_error_purr(e->args.items[1]->at, "a Mesh's indices are a List<int>, three per triangle, not %s",
                    type_name(indices));
         return e->type = T_ERR;
     }
@@ -13754,18 +13758,18 @@ static type check_grid_decode(checker *c, expr *e, const type grid)
     const type bytes = list_of(c->prog, (type){TY_BYTE, NULL});
     if (e->args.count != 1) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "Decode takes the PNG's bytes, a List<byte>: 'cells.Decode(bytes)'");
+        diag_error_purr(e->at, "Decode takes the PNG's bytes, a List<byte>: 'cells.Decode(bytes)'");
         return T_ERR;
     }
     const type given = check_expr_want(c, e->args.items[0], bytes);
     if (given.kind == TY_ERROR) return T_ERR;
     if (given.kind != TY_LIST || given.decl != bytes.decl) {
-        diag_error(e->args.items[0]->at, "Decode takes a List<byte> with the PNG's bytes, not %s", type_name(given));
+        diag_error_purr(e->args.items[0]->at, "Decode takes a List<byte> with the PNG's bytes, not %s", type_name(given));
         diag_note("get the bytes from File.ReadAllBytes, a command's List<byte> field, or await Web.Fetch");
         return T_ERR;
     }
     if (grid.decl->dims != 2 || grid.decl->fields.items[0].type.kind != TY_COLOR) {
-        diag_error(e->at, "Decode only fills a Grid2<Color>, and this is a %s", type_name(grid));
+        diag_error_purr(e->at, "Decode only fills a Grid2<Color>, and this is a %s", type_name(grid));
         return T_ERR;
     }
     e->call = CALL_GRID;
@@ -13785,7 +13789,7 @@ static type check_grid_method(checker *c, expr *e, const type grid)
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
     if (str_eq_c(e->name, "ToBytes")) { // Its cells as bytes, which Grid3<T>.FromBytes reads
         if (e->args.count) {
-            diag_error(e->at, "ToBytes takes no arguments: 'cells.ToBytes()'");
+            diag_error_purr(e->at, "ToBytes takes no arguments: 'cells.ToBytes()'");
             return T_ERR;
         }
         e->call = CALL_GRID_BYTES;
@@ -13795,13 +13799,13 @@ static type check_grid_method(checker *c, expr *e, const type grid)
         return list_of(c->prog, (type){TY_BYTE, NULL});
     }
     if (str_eq_c(e->name, "FromBytes")) {
-        diag_error(e->at, "call FromBytes on the grid's type: '%s.FromBytes(bytes)'", type_name(grid));
+        diag_error_purr(e->at, "call FromBytes on the grid's type: '%s.FromBytes(bytes)'", type_name(grid));
         diag_note("to replace this grid, write 'cells = %s.FromBytes(bytes)!;'", type_name(grid));
         return T_ERR;
     }
     if (str_eq_c(e->name, "Copy")) { // A grid of its own, with these cells
         if (e->args.count) {
-            diag_error(e->at, "Copy takes no arguments: 'cells.Copy()'");
+            diag_error_purr(e->at, "Copy takes no arguments: 'cells.Copy()'");
             return T_ERR;
         }
         e->call = CALL_GRID;
@@ -13809,7 +13813,7 @@ static type check_grid_method(checker *c, expr *e, const type grid)
         return grid;
     }
     if (!str_eq_c(e->name, "Clear")) {
-        diag_error(e->at, "a grid has no method '" STR_FMT "'", STR_ARG(e->name));
+        diag_error_purr(e->at, "a grid has no method '" STR_FMT "'", STR_ARG(e->name));
         suggestion sg = suggest_start(e->name);
         suggest_consider_c(&sg, "Clear");
         suggest_consider_c(&sg, "Copy");
@@ -13819,7 +13823,7 @@ static type check_grid_method(checker *c, expr *e, const type grid)
         return T_ERR;
     }
     if (e->args.count) {
-        diag_error(e->at, "Clear takes no arguments: 'cells.Clear()'");
+        diag_error_purr(e->at, "Clear takes no arguments: 'cells.Clear()'");
         return T_ERR;
     }
     e->call = CALL_GRID;
@@ -13847,19 +13851,19 @@ static type check_try(checker *c, expr *e)
     const type t = check_expr_any(c, e->lhs);
     if (t.kind == TY_ERROR) return T_ERR;
     if (t.kind == TY_OPTIONAL) {
-        diag_error(e->at, "'try' needs a call that can fail, and %s can't", type_name(t));
+        diag_error_purr(e->at, "'try' needs a call that can fail, and %s can't", type_name(t));
         diag_note("write '?? fallback', or test it with 'is %s'", pattern_example(wrapped_value(t), false));
         return T_ERR;
     }
     if (t.kind != TY_FAILABLE) {
-        diag_error(e->at, "'try' needs a call that can fail, and %s can't", wrapped_what(e->lhs));
+        diag_error_purr(e->at, "'try' needs a call that can fail, and %s can't", wrapped_what(e->lhs));
         diag_note("remove 'try'");
         return T_ERR;
     }
     const type error = wrapped_error(t);
     const decl *m = c->method;
     if (!m) {
-        diag_error(e->at, "'try' passes the error to the caller, and %s has none", code_what(c));
+        diag_error_purr(e->at, "'try' passes the error to the caller, and %s has none", code_what(c));
         if (wrapped_value(t).kind == TY_VOID)
             diag_note("handle the error here with 'is %s', or ignore it with 'call()!;'",
                       pattern_example(error, true));
@@ -13870,7 +13874,7 @@ static type check_try(checker *c, expr *e)
     }
     if (m->fails.kind == TY_VOID && m->fails_name.len > 0) return T_ERR; // Its `fails` is wrong, and said so
     if (m->fails.kind == TY_VOID) {
-        diag_error(e->at, "'" STR_FMT "' can't fail, so 'try' can't pass the error on", STR_ARG(m->name));
+        diag_error_purr(e->at, "'" STR_FMT "' can't fail, so 'try' can't pass the error on", STR_ARG(m->name));
         if (m->takes_action) {
             diag_note("a function that takes an Action can't fail. Handle the error here with 'is' or '!'");
         } else if (wrapped_value(t).kind == TY_VOID) {
@@ -13883,7 +13887,7 @@ static type check_try(checker *c, expr *e)
         return T_ERR;
     }
     if (!same_type(m->fails, error)) {
-        diag_error(e->at, "%s fails with %s, but '" STR_FMT "' fails with %s", wrapped_what(e->lhs), type_name(error),
+        diag_error_purr(e->at, "%s fails with %s, but '" STR_FMT "' fails with %s", wrapped_what(e->lhs), type_name(error),
                    STR_ARG(m->name), type_name(m->fails));
         if (wrapped_value(t).kind == TY_VOID)
             diag_note("'try' can't convert the error. Handle it here with 'is' or '!'");
@@ -13935,11 +13939,11 @@ static type check_defaulted(checker *c, expr *e)
     if (t.kind == TY_ERROR) return T_ERR;
     if (!is_wrapped(t)) {
         if (t.kind == TY_STRUCT && t.decl->task_handle) {
-            diag_error(e->at, "'!' unwraps a result, and this is %s. Await the task first", type_name(t));
+            diag_error_purr(e->at, "'!' unwraps a result, and this is %s. Await the task first", type_name(t));
             diag_note("write '(await operation)!' to use the default on failure");
             return T_ERR;
         }
-        diag_error(e->at, "'!' only works on a call that can fail, and %s can't", wrapped_what(e->lhs));
+        diag_error_purr(e->at, "'!' only works on a call that can fail, and %s can't", wrapped_what(e->lhs));
         if (t.kind == TY_BOOL) diag_note("to negate a bool, put '!' before it: '!value'");
         return T_ERR;
     }
@@ -13963,18 +13967,18 @@ static type check_coalesce(checker *c, expr *e)
     if (l.kind == TY_ERROR) return T_ERR;
     // Said before the right side's own error: `default`, `null` and [a, b] have no type to take here, and say nothing
     if (!is_wrapped(l)) {
-        diag_error(e->at, "'?\?' needs a call that can fail or a T?, and %s is %s", wrapped_what(e->lhs),
+        diag_error_purr(e->at, "'?\?' needs a call that can fail or a T?, and %s is %s", wrapped_what(e->lhs),
                    type_name(l));
         return T_ERR;
     }
     if (value.kind == TY_VOID) {
-        diag_error(e->at, "%s gives no value, so '?\?' can't replace it", wrapped_what(e->lhs));
+        diag_error_purr(e->at, "%s gives no value, so '?\?' can't replace it", wrapped_what(e->lhs));
         diag_note("ignore its error with '!', or handle it with 'is %s'", pattern_example(wrapped_error(l), true));
         return T_ERR;
     }
     if (r.kind == TY_ERROR) return T_ERR;
     if (r.kind == TY_VOID) {
-        diag_error(e->rhs->at, "this has no value to fall back to");
+        diag_error_purr(e->rhs->at, "this has no value to fall back to");
         return T_ERR;
     }
     if (is_wrapped(r)) {
@@ -13984,7 +13988,7 @@ static type check_coalesce(checker *c, expr *e)
     } else if (type_assignable(r, value)) {
         return r; // int ?? 0.5 is a float
     }
-    diag_error(e->rhs->at, "%s gives %s, so '?\?' needs %s too, not %s", wrapped_what(e->lhs), type_name(value),
+    diag_error_purr(e->rhs->at, "%s gives %s, so '?\?' needs %s too, not %s", wrapped_what(e->lhs), type_name(value),
                type_name(value), type_name(r));
     return T_ERR;
 }
@@ -14026,21 +14030,21 @@ static type check_is(checker *c, expr *e)
         stmt *b = e->binding;
         b->type = member ? T_ERR : pattern;
         if (member) {
-            diag_error(b->name_at, "'" STR_FMT "' is an error, so it takes no name", STR_ARG(e->pattern));
+            diag_error_purr(b->name_at, "'" STR_FMT "' is an error, so it takes no name", STR_ARG(e->pattern));
         } else if (!e->binding_ok) {
-            diag_error(b->name_at, "a name after 'is' only works in an if's or a loop's condition, joined by '&&'");
+            diag_error_purr(b->name_at, "a name after 'is' only works in an if's or a loop's condition, joined by '&&'");
             diag_note("remove the name, '... is " STR_FMT "', or unwrap the value with '?\?' or '!'",
                       STR_ARG(e->pattern));
         }
         check_reserved(b->name, b->name_at);
         if (find_local(c, b->name) || find_param(c, b->name)) {
-            diag_error(b->name_at, "'" STR_FMT "' is already declared", STR_ARG(b->name));
+            diag_error_purr(b->name_at, "'" STR_FMT "' is already declared", STR_ARG(b->name));
         }
         vec_push(c->locals, b);
     }
     if (t.kind == TY_ERROR || pattern.kind == TY_ERROR) return T_ERR;
     if (!is_wrapped(t)) {
-        diag_error(e->at, "'is' needs a call that can fail or a T? value, and %s is %s", wrapped_what(e->lhs),
+        diag_error_purr(e->at, "'is' needs a call that can fail or a T? value, and %s is %s", wrapped_what(e->lhs),
                    type_name(t));
         diag_note("'is' can't test a value's type");
         return T_ERR;
@@ -14049,12 +14053,12 @@ static type check_is(checker *c, expr *e)
     const type error = t.kind == TY_FAILABLE ? wrapped_error(t) : T_VOID_;
     if (member) {
         if (t.kind == TY_OPTIONAL) {
-            diag_error(e->pattern_at, "%s is %s or nothing, so it has no error to compare", wrapped_what(e->lhs),
+            diag_error_purr(e->pattern_at, "%s is %s or nothing, so it has no error to compare", wrapped_what(e->lhs),
                        type_name(value));
             return T_ERR;
         }
         if (!same_type(pattern, error)) {
-            diag_error(e->pattern_at, "%s fails with %s, not %s", wrapped_what(e->lhs), type_name(error), type_name(pattern));
+            diag_error_purr(e->pattern_at, "%s fails with %s, not %s", wrapped_what(e->lhs), type_name(error), type_name(pattern));
             return T_ERR;
         }
         e->looks_for = IS_MEMBER;
@@ -14067,15 +14071,15 @@ static type check_is(checker *c, expr *e)
     } else if (t.kind == TY_FAILABLE && same_type(pattern, error)) {
         e->looks_for = IS_ERROR;
     } else if (t.kind == TY_OPTIONAL) {
-        diag_error(e->pattern_at, "%s is %s or nothing, so 'is' takes '%s', not %s", wrapped_what(e->lhs),
+        diag_error_purr(e->pattern_at, "%s is %s or nothing, so 'is' takes '%s', not %s", wrapped_what(e->lhs),
                    type_name(value), type_name(value), type_name(pattern));
         return T_ERR;
     } else if (value.kind == TY_VOID) {
-        diag_error(e->pattern_at, "%s gives no value and fails with %s, so 'is' takes '%s', not %s", wrapped_what(e->lhs),
+        diag_error_purr(e->pattern_at, "%s gives no value and fails with %s, so 'is' takes '%s', not %s", wrapped_what(e->lhs),
                    type_name(error), type_name(error), type_name(pattern));
         return T_ERR;
     } else {
-        diag_error(e->pattern_at, "%s gives %s or fails with %s, so 'is' takes one of those, not %s", wrapped_what(e->lhs),
+        diag_error_purr(e->pattern_at, "%s gives %s or fails with %s, so 'is' takes one of those, not %s", wrapped_what(e->lhs),
                    type_name(value), type_name(error), type_name(pattern));
         return T_ERR;
     }
@@ -14093,7 +14097,7 @@ static type check_await(checker *c, expr *e)
     const type t = check_expr_any(c, call);
     c->awaiting = outer;
     if (!async_code(c)) {
-        diag_error(e->at, "only async functions and handlers can use 'await'");
+        diag_error_rule(e->at, "only async functions and handlers can use 'await'");
         if (in_routine(c) && c->method->is_worker) {
             diag_note("a worker can't wait. Await other work in the local async function that starts it");
         } else if (in_routine(c) && c->method->takes_action) {
@@ -14112,13 +14116,13 @@ static type check_await(checker *c, expr *e)
     }
     if (c->compare) return T_ERR; // A task's comparison: check_compare_expr says it can't wait, in a comparison's words
     if (c->block_depth > 0) {
-        diag_error(e->at, "a task can't wait inside a block written after a call");
+        diag_error_rule(e->at, "a task can't wait inside a block written after a call");
         diag_note("move the wait before or after the call");
         return T_ERR;
     }
     if (c->edits.count > 0) { // The edit is put back as its block ends, in the tick it began in
         const param *binding = c->edits.items[c->edits.count - 1].binding;
-        diag_error(e->at, "a task can't wait inside an Edit's block, which puts '" STR_FMT "' back on its entity in "
+        diag_error_rule(e->at, "a task can't wait inside an Edit's block, which puts '" STR_FMT "' back on its entity in "
                    "the same tick", STR_ARG(binding->name));
         diag_note("end the Edit before the wait, and start another one after it");
         return T_ERR;
@@ -14126,13 +14130,13 @@ static type check_await(checker *c, expr *e)
     if (task_waits_in_query(c, e)) return T_ERR;
     if (t.kind != TY_VOID && t.kind != TY_ERROR && attribute_named(in_routine(c) ? c->method : c->system, "Coroutine")
         && !(t.kind == TY_STRUCT && t.decl->task_handle && t.decl->task_value.kind == TY_VOID)) {
-        diag_error(e->at, "an 'await' in a [Coroutine] gives no value");
+        diag_error_purr(e->at, "an 'await' in a [Coroutine] gives no value");
         diag_note("await it in an async function without [Coroutine]");
         return T_ERR;
     }
     c->awaits++;
     if (c->grid_loops > 0) {
-        diag_error(e->at, "a task can't wait inside a foreach over a grid");
+        diag_error_rule(e->at, "a task can't wait inside a foreach over a grid");
         diag_note("use 'for' loops, which can wait: 'for (var y = 0; y < cells.size.y; y++) { ... }'");
         return T_ERR;
     }
@@ -14149,7 +14153,7 @@ static type check_await(checker *c, expr *e)
     if (call->storage_flush || call->web_fetch) return t;
     if (call->storage_await) return t; // Storage.Load and List in a match task: the store's answer is the value
     if ((call->kind == E_CALL || call->kind == E_METHOD) && call->call == CALL_FUNCTION && (call->method->is_async || call->method->is_worker)) return t;
-    diag_error(e->at, "'await' needs a task handle or an async call, like 'await Wait.Ticks(30)'");
+    diag_error_purr(e->at, "'await' needs a task handle or an async call, like 'await Wait.Ticks(30)'");
     if ((call->kind == E_CALL || call->kind == E_METHOD) && call->call == CALL_FUNCTION) {
         diag_note("'" STR_FMT "' isn't async. Remove 'await'", STR_ARG(call->method->name));
     }
@@ -14164,7 +14168,7 @@ static void refuse_arg_names(const expr *e, const type result)
     if (e->names_taken || result.kind == TY_ERROR) return;
     for (int i = 0; i < e->arg_names.count; i++) {
         if (e->arg_names.items[i].len == 0) continue;
-        diag_error(e->arg_name_at.items[i], "'" STR_FMT "' takes its arguments in order, without names", STR_ARG(e->name));
+        diag_error_purr(e->arg_name_at.items[i], "'" STR_FMT "' takes its arguments in order, without names", STR_ARG(e->name));
         diag_note("remove '" STR_FMT ":'", STR_ARG(e->arg_names.items[i]));
         return;
     }
@@ -14238,14 +14242,14 @@ static type check_expr_any_raw(checker *c, expr *e)
             const type o = other->kind == E_NULL ? T_ERR : check_expr_any(c, other);
             null_side->type = o;
             if (other->kind == E_NULL) {
-                diag_error(e->at, "the type of these nulls isn't known here");
+                diag_error_purr(e->at, "the type of these nulls isn't known here");
             } else if (!compared) {
-                diag_error(null_side->at, "'null' can't be used with operator %s", op_str(e->op));
+                diag_error_purr(null_side->at, "'null' can't be used with operator %s", op_str(e->op));
                 diag_note("null only works with == and !=, on a T?");
             } else if (o.kind == TY_OPTIONAL) {
                 t = T_BOOL_;
             } else if (o.kind == TY_FAILABLE) {
-                diag_error(null_side->at, "%s can fail, but it's never null", wrapped_what(other));
+                diag_error_purr(null_side->at, "%s can fail, but it's never null", wrapped_what(other));
                 diag_note("to test for failure, write 'is %s'", pattern_example(wrapped_error(o), true));
             } else {
                 null_error(null_side, o);
@@ -14255,7 +14259,7 @@ static type check_expr_any_raw(checker *c, expr *e)
         // `x == default`: it takes the other side's type. As in C#, it's only ever compared.
         expr *const dflt = e->lhs->kind == E_DEFAULT ? e->lhs : e->rhs->kind == E_DEFAULT ? e->rhs : NULL;
         if (dflt && !compared) {
-            diag_error(dflt->at, "'default' can't be used with operator %s", op_str(e->op));
+            diag_error_purr(dflt->at, "'default' can't be used with operator %s", op_str(e->op));
             diag_note("'default' only works with == and !=. Write the value itself here");
         }
         // `.Member` takes the other side's enum in a comparison: `phase == .Over`, and `phase < .Over`
@@ -14301,14 +14305,14 @@ static type check_expr_any_raw(checker *c, expr *e)
             check_text_context(c, l.kind == TY_STRING ? e->rhs : e->lhs);
         }
         if (ordered && (is_prefab_value(l) || is_prefab_value(r))) { // The number under one is the build's, and says nothing
-            diag_error(e->at, "a %s has no order, so it can't be compared with %s",
+            diag_error_purr(e->at, "a %s has no order, so it can't be compared with %s",
                        type_name(is_prefab_value(l) ? l : r), op_str(e->op));
             diag_note("use '==' or '!='");
             t = T_ERR;
             break;
         }
         if (ordered && (is_data_value(l) || is_data_value(r))) { // As a prefab's: data_check.inc
-            diag_error(e->at, "rows of %s have no order, so they can't be compared with %s",
+            diag_error_purr(e->at, "rows of %s have no order, so they can't be compared with %s",
                        type_name(is_data_value(l) ? l : r), op_str(e->op));
             diag_note("use '==' or '!=', or compare one of their fields");
             t = T_ERR;
@@ -14340,7 +14344,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             const type vt = check_expr(c, value);
             c->input_value = previous_input;
             if (vt.kind == TY_VOID) {
-                diag_error(value->at, "this doesn't produce a value to show in the text");
+                diag_error_purr(value->at, "this doesn't produce a value to show in the text");
             } else if (!text_can_hold(c->prog, vt)) {
                 text_cant_show(value->at, vt);
             } else {
@@ -14358,15 +14362,15 @@ static type check_expr_any_raw(checker *c, expr *e)
         }
         break;
     case E_LIST:
-        diag_error(e->at, "a list's type comes from where it goes: 'List<int> scores = [1, 2];'");
+        diag_error_purr(e->at, "a list's type comes from where it goes: 'List<int> scores = [1, 2];'");
         for (int i = 0; i < e->args.count; i++) check_expr_want(c, e->args.items[i], T_ERR);
         break;
     case E_DEFAULT:
-        diag_error(e->at, "the type of 'default' isn't known here");
+        diag_error_purr(e->at, "the type of 'default' isn't known here");
         diag_note("use it where a type is expected, like 'float2 center = default;' or an argument");
         break;
     case E_NULL:
-        diag_error(e->at, "the type of 'null' isn't known here");
+        diag_error_purr(e->at, "the type of 'null' isn't known here");
         diag_note("use it where a T? is expected, like 'int? best = null;', or 'return null;' in a function that "
                   "returns 'int?'");
         break;
@@ -14388,7 +14392,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             if (e->method) {
                 t = e->method->return_type;
             } else {
-                diag_error(e->at, "operator %s can't be used with %s", op_str(e->op), type_name(operand));
+                diag_error_purr(e->at, "operator %s can't be used with %s", op_str(e->op), type_name(operand));
                 note_missing_operator(e->op, operand, T_ERR, true);
             }
         } else if (e->op == T_NOT && operand.kind == TY_BOOL) t = T_BOOL_;
@@ -14397,12 +14401,12 @@ static type check_expr_any_raw(checker *c, expr *e)
         // Every member of a flags enum but those the value has: never a bit that no member has
         else if (e->op == T_TILDE && operand.kind == TY_ENUM && operand.decl->is_flags) t = operand;
         else if (e->op == T_TILDE && operand.kind == TY_ENUM && !operand.decl->prefab_value && !operand.decl->builtin) {
-            diag_error(e->at, "operator %s can't be used with %s", op_str(e->op), type_name(operand));
+            diag_error_purr(e->at, "operator %s can't be used with %s", op_str(e->op), type_name(operand));
             diag_note("a %s holds one member. Declare it as 'flags enum " STR_FMT "' to use '~'", type_name(operand),
                       STR_ARG(operand.decl->name));
         }
         else if (e->op == T_MINUS && (type_is_numeric(operand) || operand.kind == TY_LONG || matrix_dim(operand))) t = operand.kind == TY_BYTE ? T_INT_ : operand;
-        else diag_error(e->at, "operator %s can't be used with %s", op_str(e->op), type_name(operand));
+        else diag_error_purr(e->at, "operator %s can't be used with %s", op_str(e->op), type_name(operand));
         break;
     }
     }
@@ -14420,7 +14424,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             if (!code->render_resources) code->render_resources_at = e->at;
             code->render_resources = true;
             if (!c->method && !local_code(c)) {
-                diag_error(e->at, "the match can't use rendering resources, which belong to this machine");
+                diag_error_rule(e->at, "the match can't use rendering resources, which belong to this machine");
                 t = T_ERR;
             }
         }
@@ -14428,10 +14432,10 @@ static type check_expr_any_raw(checker *c, expr *e)
     // A value with a long array in it is only ever read where it is: anything else here would copy it
     if (!in_place && c->fields_ordered && (t.kind == TY_STRUCT || t.kind == TY_ARRAY) && holds_long_array(t)) {
         if (t.kind == TY_ARRAY) {
-            diag_error(e->at, "%s can't be copied, because it has more than %d elements", type_name(t),
+            diag_error_rule(e->at, "%s can't be copied, because it has more than %d elements", type_name(t),
                        PURR_ARRAY_MOST);
         } else {
-            diag_error(e->at, "'%s' can't be copied, because its array has more than %d elements", type_name(t),
+            diag_error_rule(e->at, "'%s' can't be copied, because its array has more than %d elements", type_name(t),
                        PURR_ARRAY_MOST);
         }
         diag_note("use an element, like 'tail[i]', loop with 'for (var i = 0; i < tail.count; i++)', or pass the whole "
@@ -14486,10 +14490,10 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
             }
             if (!storage) return true;
             if (local) {
-                diag_error(target->at, "a parallel loop can't change '" STR_FMT "', which holds text or lists",
+                diag_error_rule(target->at, "a parallel loop can't change '" STR_FMT "', which holds text or lists",
                            STR_ARG(local->member));
             } else {
-                diag_error(target->at, "a parallel loop can't change '" STR_FMT "', because its local fields hold text "
+                diag_error_rule(target->at, "a parallel loop can't change '" STR_FMT "', because its local fields hold text "
                            "or lists", STR_ARG(binding->type.decl->name));
             }
             diag_note("change it in a 'foreach', which runs in order");
@@ -14500,12 +14504,12 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
         int64_t at = 0;
         if (own_index(target->lhs, loop, &at) && at >= 0 && at < loop->block[0]) return true;
         if (loop->by) {
-            diag_error(target->at, "a parallel loop's step can only change its own block, from '" STR_FMT "' up to the "
+            diag_error_rule(target->at, "a parallel loop's step can only change its own block, from '" STR_FMT "' up to the "
                        "block's size", STR_ARG(loop->name));
             diag_note("write each element as '" STR_FMT " + 1', with constants below the block's size",
                       STR_ARG(loop->name));
         } else {
-            diag_error(target->at, "a parallel loop's step can only change its own element, '" STR_FMT "'",
+            diag_error_rule(target->at, "a parallel loop's step can only change its own element, '" STR_FMT "'",
                        STR_ARG(loop->name));
             diag_note("use a 'for' loop, which runs in order");
         }
@@ -14518,12 +14522,12 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
         for (int i = 0; own && i < dims; i++) own = at[i] >= 0 && at[i] < loop->block[i];
         if (own) return true;
         if (loop->by) {
-            diag_error(target->at, "a parallel loop's step can only change its own block, from '" STR_FMT "' up to the "
+            diag_error_rule(target->at, "a parallel loop's step can only change its own block, from '" STR_FMT "' up to the "
                        "block's size", STR_ARG(loop->name));
             diag_note("write each cell as '" STR_FMT " + %s(...)', with constants below the block's size",
                       STR_ARG(loop->name), dims == 2 ? "int2" : "int3");
         } else {
-            diag_error(target->at, "a parallel loop's step can only change its own cell, '" STR_FMT "'",
+            diag_error_rule(target->at, "a parallel loop's step can only change its own cell, '" STR_FMT "'",
                        STR_ARG(loop->name));
             diag_note("use a 'for' loop, which runs in order, or have each cell read what moves into it");
         }
@@ -14536,12 +14540,12 @@ static bool check_step_write(checker *c, const expr *target, const param *arg_of
         }
     }
     if (root && root->bind == BIND_LOCAL && root->local == loop && loop->query) {
-        diag_error(target->at, "query row '" STR_FMT "' is read-only in a parallel loop", STR_ARG(root->name));
+        diag_error_rule(target->at, "query row '" STR_FMT "' is read-only in a parallel loop", STR_ARG(root->name));
         diag_note("copy a component into a 'mut var', or send an event to the row's entity. In a view, a 'mut' binding "
                   "can change the row's local fields");
         return false;
     }
-    diag_error(target->at, "a parallel loop's steps run at once, so each can only change its own place and the "
+    diag_error_rule(target->at, "a parallel loop's steps run at once, so each can only change its own place and the "
                "variables it declares");
     diag_note("do it in a 'for' loop, which runs in order");
     return false;
@@ -14566,7 +14570,7 @@ static bool check_compare_write(checker *c, const expr *target)
             if (c->locals.items[i] == root->local) return true;
         }
     }
-    diag_error(target->at, "a comparison can't change anything outside it");
+    diag_error_rule(target->at, "a comparison can't change anything outside it");
     diag_note("do it before the sort, or use variables the comparison declares");
     return false;
 }
@@ -14607,7 +14611,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     change_in_local(target);
     for (const expr *part = target; part; part = (part->kind == E_MEMBER || part->kind == E_INDEX) ? part->object : NULL) {
         if (part->property) {
-            diag_error(target->at, "a property returns a value, so its members can't be changed");
+            diag_error_purr(target->at, "a property returns a value, so its members can't be changed");
             diag_note("copy the property into a 'mut var', change that, and assign it back");
             return false;
         }
@@ -14621,7 +14625,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     // A field declared T? is kept as its value and whether there is one, which no 'mut' or 'out' parameter points at
     if (arg_of && is_optional_field(target)) {
-        diag_error(target->at, "a T? field can't be passed as '%s'", arg_of->is_out ? "out" : "mut");
+        diag_error_purr(target->at, "a T? field can't be passed as '%s'", arg_of->is_out ? "out" : "mut");
         if (arg_of->is_out)
             diag_note("pass 'out mut var value', then assign value to the field");
         else
@@ -14632,97 +14636,97 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     if (c->compare && !check_compare_write(c, target)) return false;
     if (target->kind == E_THIS) {
         if (target->type.kind == TY_ERROR) return false; // Code with no 'this', said already (check_this)
-        diag_error(target->at, "'this' can't change");
+        diag_error_purr(target->at, "'this' can't change");
         if (called) diag_note("store it in a 'mut var' first");
         return false;
     }
     const expr *element = of_block_element(target);
     if (element) {
-        diag_error(element->at, "'" STR_FMT "' is a read-only copy of a foreach element", STR_ARG(element->name));
+        diag_error_purr(element->at, "'" STR_FMT "' is a read-only copy of a foreach element", STR_ARG(element->name));
         diag_note("change the list by index: 'for (var i = 0; i < items.count; i++) { ... items[i] = ...; }'");
         return false;
     }
     for (const expr *part = target; part->kind == E_MEMBER || part->kind == E_INDEX; part = part->object) {
         if (part->asset_ref_value) {
-            diag_error(target->at, "an Asset's Value is read-only. Assign a mesh asset to the reference instead");
+            diag_error_purr(target->at, "an Asset's Value is read-only. Assign a mesh asset to the reference instead");
             return false;
         }
         if (part->kind == E_MEMBER && part->object->type.decl == c->prog->view_time) {
-            diag_error(target->at, "ViewTime is read-only");
+            diag_error_purr(target->at, "ViewTime is read-only");
             return false;
         }
         if (part->kind == E_MEMBER && c->prog->max_rewind > 0 && part->object->type.kind == TY_INPUT && str_eq_c(part->member, "viewTime")) {
-            diag_error(target->at, "an input's viewTime is read-only");
+            diag_error_purr(target->at, "an input's viewTime is read-only");
             return false;
         }
         // name[0]: a character read out of the text, which only changes whole
         if (part->kind == E_INDEX && part->object->type.kind == TY_STRING) {
-            diag_error(target->at, "text can't be changed one character at a time");
+            diag_error_purr(target->at, "text can't be changed one character at a time");
             diag_note("build a new text, like 'name = name.Substring(0, i) + c + name.Substring(i + 1);'");
             return false;
         }
         if (part->skin_operation == SKIN_OP_HUMANOID_INDEX && (arg_of || through_element(part->object))) {
-            diag_error(target->at, "a humanoid bone can't be assigned here");
+            diag_error_purr(target->at, "a humanoid bone can't be assigned here");
             diag_note("copy the rig into a 'mut var', and assign its bone with 'rig[HumanoidBone.LeftHand] = bone'");
             return false;
         }
         if (part->kind == E_MEMBER && part->object->type.kind == TY_STRUCT
             && part->object->type.decl->skin_kind && part->object->type.decl->skin_kind != SKIN_TRANSFORM
             && part->object->type.decl->skin_kind != SKIN_HUMANOID_RIG && part->object->type.decl->skin_kind != SKIN_RETARGET_MAP) {
-            diag_error(target->at, "model members are read-only. Edit a Pose's local transforms through a Bone");
+            diag_error_purr(target->at, "model members are read-only. Edit a Pose's local transforms through a Bone");
             return false;
         }
         // mesh.vertices and mesh.indices, whatever holds the Mesh: a local's too, which only names the pack's
         if (part->kind == E_MEMBER && (part->object->type.kind == TY_MESH || (part->object->type.kind == TY_STRUCT
             && part->object->type.decl->asset_ref_of && part->object->type.decl->asset_ref_of->kind == DECL_MESH))) {
-            diag_error(target->at, "a Mesh's vertices and indices are read-only");
+            diag_error_purr(target->at, "a Mesh's vertices and indices are read-only");
             diag_note("copy them into your own list to change them, like 'mut var mine = mesh.vertices;'");
             return false;
         }
         // tint.rgb, slot.center: worked out of the value's own numbers, so there's nothing of theirs to write
         if (part->kind == E_MEMBER && part->object->type.kind == TY_COLOR && str_eq_c(part->member, "rgb")) {
-            diag_error(target->at, "a Color's rgb can't be assigned");
+            diag_error_purr(target->at, "a Color's rgb can't be assigned");
             diag_note("assign the whole color: 'tint = Color(rgb, tint.a);'");
             return false;
         }
         if (part->kind == E_MEMBER && part->object->type.kind == TY_RECT && !part->c_constant
             && (str_eq_c(part->member, "position") || str_eq_c(part->member, "size") || str_eq_c(part->member, "center"))) {
-            diag_error(target->at, "a Rect's " STR_FMT " can't be assigned", STR_ARG(part->member));
+            diag_error_purr(target->at, "a Rect's " STR_FMT " can't be assigned", STR_ARG(part->member));
             diag_note("assign its fields, like 'slot.x = at.x;', or the whole rect: 'slot = Rect(at.x, at.y, "
                       "slot.width, slot.height);'");
             return false;
         }
         if (part->kind == E_INDEX && part->object->type.kind == TY_RECORD && part->object->type.decl->array_of) {
             // touches[i], even of a copy
-            diag_error(target->at, "devices can only be read");
+            diag_error_purr(target->at, "devices can only be read");
             diag_note("copy the touch into a 'mut var' to change it");
             return false;
         }
     }
     for (const expr *part = target;; part = part->object) {
         if (part->bind == BIND_TWEAK || (part->bind == BIND_CONST && part->constant->is_tweak)) {
-            diag_error(target->at, "'" STR_FMT "' is a tweak, so code can only read it",
+            diag_error_rule(target->at, "'" STR_FMT "' is a tweak, so code can only read it",
                        STR_ARG(part->constant->name));
             diag_note("change it in a .tweaks file, or use a field for a value that changes in the game");
             return false;
         }
         if (part->bind == BIND_CONST) {
-            diag_error(target->at, "'" STR_FMT "' is a constant, so it can't change", STR_ARG(part->constant->name));
+            diag_error_purr(target->at, "'" STR_FMT "' is a constant, so it can't change", STR_ARG(part->constant->name));
             if (called) diag_note("copy it into a 'mut var' first");
             return false;
         }
         if (part->bind == BIND_ASSET) {
-            diag_error(target->at, "'" STR_FMT "' is an asset, which is read-only", STR_ARG(part->constant->name));
-            if (part->constant->return_type.kind == TY_GRID) diag_note("to change its pixels, copy its cells into your "
+            diag_error_rule(target->at, "'" STR_FMT "' is an asset, which is read-only", STR_ARG(part->constant->name));
+            if (part->constant->return_type.kind == TY_GRID) diag_note_purr("to change its pixels, copy its cells into your "
                                                                        "own Grid2<Color> field");
-            else diag_note("copy it into a 'mut var' first, or into a field");
+            else diag_note_purr("copy it into a 'mut var' first, or into a field");
             return false;
         }
         if (part->kind != E_MEMBER && part->kind != E_INDEX) break;
     }
     expr *root = assign_root(target);
     if (root && root->bind == BIND_FIELD && c->in_input && c->prog->max_rewind > 0 && str_eq_c(root->name, "viewTime")) {
-        diag_error(target->at, "an input's viewTime is read-only");
+        diag_error_purr(target->at, "an input's viewTime is read-only");
         return false;
     }
     if (root && root->bind == BIND_LOCAL && root->local->query) {
@@ -14733,7 +14737,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
         }
         if (binding && binding->mode == PARAM_MUT && arg_of && target->kind == E_MEMBER
             && target->type.kind == TY_COMPONENT) return true; // The helper's effects are checked after propagation.
-        diag_error(root->at, "query row '" STR_FMT "' is read-only", STR_ARG(root->name));
+        diag_error_purr(root->at, "query row '" STR_FMT "' is read-only", STR_ARG(root->name));
         if (arg_of) diag_note("'" STR_FMT "' %s its '" STR_FMT "'", STR_ARG(called->name), arg_of->is_out ? "makes" : "changes", STR_ARG(arg_of->name));
         else if (called) diag_note("'" STR_FMT "' is a mut method, so it changes what it's called on",
                                    STR_ARG(called->name));
@@ -14784,28 +14788,28 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     if (!root || root->bind == BIND_NONE || root->bind == BIND_TYPE || root->bind == BIND_NAMESPACE) {
         if (arg_of) {
-            diag_error(target->at, "'" STR_FMT "' %s its '" STR_FMT "', so pass it a variable or field",
+            diag_error_purr(target->at, "'" STR_FMT "' %s its '" STR_FMT "', so pass it a variable or field",
                        STR_ARG(called->name), arg_of->is_out ? "makes" : "changes", STR_ARG(arg_of->name));
             if (arg_of->is_out) diag_note("write 'out var " STR_FMT "' to declare a variable here",
                                           STR_ARG(arg_of->name));
             else diag_note("store the value in a 'mut var' first");
         } else if (called) {
-            diag_error(target->at, "'" STR_FMT "' changes what it's called on, so call it on a variable or field",
+            diag_error_purr(target->at, "'" STR_FMT "' changes what it's called on, so call it on a variable or field",
                        STR_ARG(called->name));
             diag_note("store the value in a 'mut var' first");
         } else {
-            diag_error(target->at, "can't assign to this expression");
+            diag_error_purr(target->at, "can't assign to this expression");
             diag_note("assign to a 'mut' variable, a writable field or an indexed element");
         }
         return false;
     }
     if (root->bind == BIND_PARAM) root->param->written = true;
     if (root->bind == BIND_DEVICES) {
-        diag_error(root->at, "devices can only be read");
+        diag_error_purr(root->at, "devices can only be read");
         return false;
     }
     if (root->bind == BIND_PARAM && root->param->type.kind == TY_RECORD) {
-        diag_error(root->at, "'" STR_FMT "' is read-only", STR_ARG(root->name));
+        diag_error_purr(root->at, "'" STR_FMT "' is read-only", STR_ARG(root->name));
         diag_note("devices can only be read");
         return false;
     }
@@ -14813,13 +14817,13 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     if (root->bind == BIND_PARAM && root->param->command_payload) {
         const expr *value = target; // `slot`, or `detail` of `detail.count`
         while (value->object && value->object != root && (value->kind == E_MEMBER || value->kind == E_INDEX)) value = value->object;
-        diag_error(root->at, "'" STR_FMT "' is read-only", STR_ARG(value->kind == E_MEMBER ? value->member : root->name));
+        diag_error_purr(root->at, "'" STR_FMT "' is read-only", STR_ARG(value->kind == E_MEMBER ? value->member : root->name));
         diag_note("copy it into a 'mut var' to change it here");
         return false;
     }
     if (root->bind == BIND_PARAM && root->param->mode != PARAM_MUT) {
         if (root->param->function_param) diag_error_host(root->at, HW_PARAM_READ_ONLY, STR_ARG(root->name));
-        else diag_error(root->at, "'" STR_FMT "' is read-only", STR_ARG(root->name));
+        else diag_error_purr(root->at, "'" STR_FMT "' is read-only", STR_ARG(root->name));
         if (arg_of) diag_note("'" STR_FMT "' %s its '" STR_FMT "'", STR_ARG(called->name), arg_of->is_out ? "makes" : "changes", STR_ARG(arg_of->name));
         else if (called) diag_note("'" STR_FMT "' is a mut method, so it changes what it's called on",
                                    STR_ARG(called->name));
@@ -14880,13 +14884,13 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
                 if (e->kind == E_MEMBER && e->object == root) changed = e->field;
             }
             if (changed) {
-                diag_error(target->at, "%s can't change the match, and '" STR_FMT "' is a match field of '" STR_FMT "'", what,
+                diag_error_rule(target->at, "%s can't change the match, and '" STR_FMT "' is a match field of '" STR_FMT "'", what,
                            STR_ARG(changed->name), STR_ARG(p->type.decl->name));
             } else {
-                diag_error(target->at, "%s can't change the match, and this changes '" STR_FMT "'", what,
+                diag_error_rule(target->at, "%s can't change the match, and this changes '" STR_FMT "'", what,
                            STR_ARG(p->type.decl->name));
             }
-            diag_note("'mut " STR_FMT " " STR_FMT "' only lets it write the local fields of '" STR_FMT "', like "
+            diag_note_purr("'mut " STR_FMT " " STR_FMT "' only lets it write the local fields of '" STR_FMT "', like "
                       "'" STR_FMT "'. Put the request in the input, and change the match in a system",
                       STR_ARG(p->type_name), STR_ARG(p->name), STR_ARG(p->type.decl->name),
                       STR_ARG(p->type.decl->local_part->fields.items[0].name));
@@ -14895,7 +14899,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     if (root->bind == BIND_LOCAL && !root->local->is_mut && root->local == c->loop_var) return true; // A for's step
     if (root->bind == BIND_LOCAL && !root->local->is_mut && root->local->loop_var) {
-        diag_error(root->at, "'" STR_FMT "' is read-only here", STR_ARG(root->name));
+        diag_error_purr(root->at, "'" STR_FMT "' is read-only here", STR_ARG(root->name));
         diag_note("to change a for's variable in the body, declare it as 'mut var'");
         const fix f = {.kind = FIX_MUT_LOCAL, .at = root->at, .local = root->local};
         vec_push(c->prog->fixes, f);
@@ -14903,13 +14907,13 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     if (root->bind == BIND_LOCAL && (root->local->kind == S_PARALLEL
                                      || (root->local->kind == S_FOREACH && root->local->value->type.kind == TY_GRID))) {
-        diag_error(root->at, "'" STR_FMT "' is the step's place in the %s, so it can't change", STR_ARG(root->name),
+        diag_error_purr(root->at, "'" STR_FMT "' is the step's place in the %s, so it can't change", STR_ARG(root->name),
                    root->local->value->type.kind == TY_LIST ? "list" : "grid");
         diag_note("copy it into a 'mut var' to work with another place");
         return false;
     }
     if (root->bind == BIND_LOCAL && root->local->kind == S_FOREACH) {
-        diag_error(root->at, "'" STR_FMT "' is a read-only copy of a foreach element", STR_ARG(root->name));
+        diag_error_purr(root->at, "'" STR_FMT "' is a read-only copy of a foreach element", STR_ARG(root->name));
         const type_kind source = root->local->value->type.kind;
         if (source == TY_SET) diag_note("change the set with Add or Remove instead");
         else if (source == TY_MAP) diag_note("assign to the map by key: 'items[key] = value;'");
@@ -14923,7 +14927,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
         && (c->initializing == target || (arg_of && arg_of->is_out))) return true;
     if (root->bind == BIND_LOCAL && !root->local->is_mut) {
         const stmt *local = root->local;
-        diag_error(root->at, "'" STR_FMT "' is read-only", STR_ARG(root->name));
+        diag_error_purr(root->at, "'" STR_FMT "' is read-only", STR_ARG(root->name));
         if (arg_of) diag_note("'" STR_FMT "' %s its '" STR_FMT "'", STR_ARG(called->name), arg_of->is_out ? "makes" : "changes", STR_ARG(arg_of->name));
         else if (called) diag_note("'" STR_FMT "' is a mut method, so it changes what it's called on",
                                    STR_ARG(called->name));
@@ -14952,7 +14956,7 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
         return false;
     }
     if (root->bind == BIND_FIELD && c->method && !c->method->is_mut_method) {
-        diag_error(root->at, "'" STR_FMT "' is read-only in '" STR_FMT "'", STR_ARG(root->name), STR_ARG(c->method->name));
+        diag_error_purr(root->at, "'" STR_FMT "' is read-only in '" STR_FMT "'", STR_ARG(root->name), STR_ARG(c->method->name));
         if (c->method->accessor) {
             diag_note("a getter can only read the fields. Make this change in a setter or a mut method");
             return false;
@@ -17013,12 +17017,12 @@ static void check_step_expr(checker *c, const expr *e)
         // values, as text can't be made on threads
         if (!c->parallel->query) what = "send events";
         else if (e->type_decl && (e->type_decl->is_command || e->local_world)) {
-            diag_error(e->at, "a parallel loop can only send match events, and '" STR_FMT "' is %s",
+            diag_error_rule(e->at, "a parallel loop can only send match events, and '" STR_FMT "' is %s",
                        STR_ARG(e->type_decl->name), e->type_decl->is_command ? "a command" : "local");
             diag_note("send it before or after the loop, or use 'foreach'");
             return;
         } else if (e->type_decl && decl_holds_text(e->type_decl)) {
-            diag_error(e->at, "a parallel loop can't send '" STR_FMT "': it holds text or lists",
+            diag_error_rule(e->at, "a parallel loop can't send '" STR_FMT "': it holds text or lists",
                        STR_ARG(e->type_decl->name));
             diag_note("send it from a 'foreach', or put a number in the event instead of the text");
             return;
@@ -17042,7 +17046,7 @@ static void check_step_expr(checker *c, const expr *e)
     if (e->tasks_call) what = "count or end an entity's tasks";
     if (e->call == CALL_GRID && same_place(e->object, c->parallel->value)) what = "change the whole grid";
     if (what) {
-        diag_error(e->at, "a parallel loop's step can't %s", what);
+        diag_error_rule(e->at, "a parallel loop's step can't %s", what);
         diag_note("do it before or after the loop, or use a 'for' loop");
         return;
     }
@@ -17077,7 +17081,7 @@ static void check_step_stmt(checker *c, const stmt *s, const int depth)
         check_step_stmt(c, s->then_stmt, depth + 1);
         break;
     case S_PARALLEL:
-        diag_error(s->at, "parallel loops can't be nested");
+        diag_error_rule(s->at, "parallel loops can't be nested");
         diag_note("write the inner one as a 'for' or 'foreach'");
         break;
     case S_SWITCH:
@@ -17096,13 +17100,13 @@ static void check_step_stmt(checker *c, const stmt *s, const int depth)
         break;
     case S_BREAK:
         if (depth == 0) {
-            diag_error(s->at, "a parallel loop can't use 'break'");
+            diag_error_rule(s->at, "a parallel loop can't use 'break'");
             diag_note("use 'continue' to end this step, or a 'for' loop to stop early");
         }
         break;
     case S_RETURN:
     case S_FAIL:
-        diag_error(s->at, "a parallel loop's step can't return");
+        diag_error_rule(s->at, "a parallel loop's step can't return");
         diag_note("use 'continue' to end this step");
         break;
     case S_CONTINUE:
@@ -17131,11 +17135,11 @@ static void check_parallel_query(checker *c, stmt *s, const type query)
     for (int i = 0; i < 3; i++) s->block[i] = 1;
     if (s->by || s->offset) {
         const expr *extra = s->by ? s->by : s->offset;
-        diag_error(extra->at, "a parallel loop over a query can't use '%s'", s->by ? "by" : "offset");
+        diag_error_rule(extra->at, "a parallel loop over a query can't use '%s'", s->by ? "by" : "offset");
         diag_note("remove it: 'parallel (var " STR_FMT " in " STR_FMT ")'", STR_ARG(s->name), STR_ARG(s->value->name));
     }
     if (s->type_name.len > 0) {
-        diag_error(s->type_at, "a query row can't have a written type: use 'parallel (var " STR_FMT " in ...)'",
+        diag_error_purr(s->type_at, "a query row can't have a written type: use 'parallel (var " STR_FMT " in ...)'",
                    STR_ARG(s->name));
     }
     check_parallel_steps(c, s);
@@ -17152,7 +17156,7 @@ static void check_parallel(checker *c, stmt *s)
     }
     const bool list = grid.kind == TY_LIST; // Its places are its elements' indices
     if (grid.kind != TY_GRID && !list && grid.kind != TY_ERROR) {
-        diag_error(s->value->at, "parallel takes a grid, a list or a query, not %s", type_name(grid));
+        diag_error_purr(s->value->at, "parallel takes a grid, a list or a query, not %s", type_name(grid));
     }
     const int dims = grid.kind == TY_GRID ? grid.decl->dims : list ? 1 : 2;
     const type position = list ? (type){TY_INT, NULL} : dims == 2 ? (type){TY_INT2, NULL} : (type){TY_INT3, NULL};
@@ -17160,19 +17164,19 @@ static void check_parallel(checker *c, stmt *s)
     if (grid.kind == TY_GRID || list) check_writable(c, s->value, NULL, NULL); // It changes the grid or list
     if (list && holds_heap(list_element(grid))) {
         const bool text = holds_text(list_element(grid));
-        diag_error(s->value->at, "a parallel loop can't go over this list: its elements hold %s", text ? "text" :
+        diag_error_rule(s->value->at, "a parallel loop can't go over this list: its elements hold %s", text ? "text" :
                    "lists");
         diag_note("keep a number in the list instead, or use a 'for' loop");
     }
     const expr *root = s->value;
     while (root->kind == E_MEMBER) root = root->object;
     if (grid.kind == TY_GRID && thread_grid(s->value) && !(c->method && c->method->is_worker)) {
-        diag_error(s->value->at, "a parallel loop needs a grid in a component or singleton, and this one is %s",
+        diag_error_rule(s->value->at, "a parallel loop needs a grid in a component or singleton, and this one is %s",
                    root->bind == BIND_LOCAL ? "a variable's" : "a parameter");
         diag_note("move the grid into a component or singleton, or use a 'foreach' loop");
     }
     if (list && root->kind == E_NAME && root->bind == BIND_LOCAL && !(c->method && c->method->is_worker)) {
-        diag_error(s->value->at, "a parallel loop needs a list in a component or singleton, and '" STR_FMT
+        diag_error_rule(s->value->at, "a parallel loop needs a list in a component or singleton, and '" STR_FMT
                    "' is a variable", STR_ARG(root->name));
         diag_note("move the list into a component or singleton, or use a 'for' loop");
     }
@@ -17188,15 +17192,15 @@ static void check_parallel(checker *c, stmt *s)
             known = fold_cell(s->by, dims, size);
         }
         if (t.kind != TY_ERROR && !known) {
-            if (list) diag_error(s->by->at, "a parallel loop's 'by' must be a constant int");
-            else diag_error(s->by->at, "a parallel loop's 'by' must be a constant int or %s", dims == 2 ? "an int2" :
+            if (list) diag_error_purr(s->by->at, "a parallel loop's 'by' must be a constant int");
+            else diag_error_purr(s->by->at, "a parallel loop's 'by' must be a constant int or %s", dims == 2 ? "an int2" :
                             "an int3");
             diag_note(list ? "write 'by 2'" : "write 'by 2' or 'by int2(2, 1)'");
         }
         for (int i = 0; known && i < dims; i++) {
             if (size[i] < 1 || size[i] > 64) {
-                if (list) diag_error(s->by->at, "a block must be 1 to 64 elements, not %lld", (long long)size[i]);
-                else diag_error(s->by->at, "a block must be 1 to 64 cells along each axis, not %lld", (long
+                if (list) diag_error_purr(s->by->at, "a block must be 1 to 64 elements, not %lld", (long long)size[i]);
+                else diag_error_rule(s->by->at, "a block must be 1 to 64 cells along each axis, not %lld", (long
                                 long)size[i]);
                 break;
             }
@@ -17206,15 +17210,15 @@ static void check_parallel(checker *c, stmt *s)
     if (s->offset) {
         const type t = check_expr(c, s->offset);
         if (!type_assignable(T_INT_, t) && t.kind != position.kind) {
-            if (list) diag_error(s->offset->at, "a parallel loop's offset must be an int, not %s", type_name(t));
-            else diag_error(s->offset->at, "a parallel loop's offset must be an int or %s, not %s", dims == 2 ?
+            if (list) diag_error_purr(s->offset->at, "a parallel loop's offset must be an int, not %s", type_name(t));
+            else diag_error_purr(s->offset->at, "a parallel loop's offset must be an int or %s, not %s", dims == 2 ?
                             "an int2" : "an int3", type_name(t));
         }
     }
     if (s->type_name.len > 0) {
         const type declared = local_type(c, s);
         if (declared.kind != TY_ERROR && !same_type(declared, position)) {
-            diag_error(s->type_at, "a %s's positions are %s, not %s", list ? "list" : "grid", type_name(position),
+            diag_error_purr(s->type_at, "a %s's positions are %s, not %s", list ? "list" : "grid", type_name(position),
                        type_name(declared));
             if (list) diag_note("the loop variable is an index: read the element as 'items[i]'");
         }
@@ -17228,17 +17232,17 @@ static void check_parallel_steps(checker *c, stmt *s)
 {
     s->parallel = true;
     if (c->parallel) {
-        diag_error(s->at, "parallel loops can't be nested");
+        diag_error_rule(s->at, "parallel loops can't be nested");
         return;
     }
     if ((in_routine(c) && !c->method->is_worker) || async_code(c) || c->in_input) {
-        diag_error(s->at, "a parallel loop must be in a system, view or handler%s", async_code(c) ? " that isn't async"
+        diag_error_rule(s->at, "a parallel loop must be in a system, view or handler%s", async_code(c) ? " that isn't async"
                    : "");
         diag_note("call it from one of those, or use a 'for' loop");
     }
     check_reserved(s->name, s->name_at);
     if (find_local(c, s->name) || find_param(c, s->name)) {
-        diag_error(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
+        diag_error_purr(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
     }
     push_scope(c);
     vec_push(c->locals, s);
@@ -17297,12 +17301,12 @@ static void check_assign(checker *c, const stmt *s)
     if (target.kind == TY_ERROR) return;
     if (s->target->property) {
         if ((s->op == T_PLUS_PLUS || s->op == T_MINUS_MINUS) && !type_is_integer(target) && target.kind != TY_FLOAT && target.kind != TY_DOUBLE) {
-            diag_error(s->at, "'%s' works on ints, longs and floats, not %s", s->op == T_PLUS_PLUS ? "++" : "--", type_name(target));
+            diag_error_purr(s->at, "'%s' works on ints, longs and floats, not %s", s->op == T_PLUS_PLUS ? "++" : "--", type_name(target));
             return;
         }
         property *prop = s->target->property;
         if (!prop->set) {
-            diag_error(s->target->at, "property '" STR_FMT "' has no setter", STR_ARG(prop->name));
+            diag_error_purr(s->target->at, "property '" STR_FMT "' has no setter", STR_ARG(prop->name));
             diag_note("add a 'set { ... }' accessor to assign it");
             return;
         }
@@ -17330,7 +17334,7 @@ static void check_assign(checker *c, const stmt *s)
         if (method->owner == c->prog->transform && row_position_accessor(c->prog, true)) check_placement_body(c, row_position_accessor(c->prog, true));
         if (set->object) check_writable(c, set->object, method, NULL);
         else if (!c->method->is_mut_method) {
-            diag_error(set->at, "setting '" STR_FMT "' changes fields, so this method must be 'mut'",
+            diag_error_purr(set->at, "setting '" STR_FMT "' changes fields, so this method must be 'mut'",
                        STR_ARG(prop->name));
         }
         expr *assigned = s->value;
@@ -17352,7 +17356,7 @@ static void check_assign(checker *c, const stmt *s)
             note_operator_call(c, assigned->method, assigned);
         }
         if (!type_assignable(target, result) && !(target.kind == TY_BYTE && s->op != T_ASSIGN && type_is_integer(result))) {
-            diag_error(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
+            diag_error_purr(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
             note_conversion(target, result);
         }
         set->method = method;
@@ -17375,7 +17379,7 @@ static void check_assign(checker *c, const stmt *s)
         return;
     }
     if (singleton_has_resident(target)) {
-        diag_error(s->target->at, "a singleton with a Resident field can't be assigned whole");
+        diag_error_purr(s->target->at, "a singleton with a Resident field can't be assigned whole");
         diag_note("set its other fields one by one");
         return;
     }
@@ -17385,7 +17389,7 @@ static void check_assign(checker *c, const stmt *s)
     if (got != s->target && got->kind == E_METHOD && got->call == CALL_WORLD) {
         const str world = got->object->name;
         const str component = got->type_decl->name;
-        diag_error(s->target->at, "Get returns a copy, so this change would be lost");
+        diag_error_purr(s->target->at, "Get returns a copy, so this change would be lost");
         diag_note("change a variable and set it back: 'mut var c = " STR_FMT ".Get<" STR_FMT ">(e); c.value = 5; "
                   STR_FMT ".Set<" STR_FMT ">(e, c);'", STR_ARG(world), STR_ARG(component), STR_ARG(world),
                   STR_ARG(component));
@@ -17404,13 +17408,13 @@ static void check_assign(checker *c, const stmt *s)
         return;
     }
     if (target.kind == TY_GRID && value.kind != TY_ERROR && !fresh_grid(s->value, false)) {
-        diag_error(s->value->at, "a grid can't be copied by assignment");
-        diag_note("use '.Copy()', or make a new one with 'Grid%d(...)'", target.decl->dims);
+        diag_error_rule(s->value->at, "a grid can't be copied by assignment");
+        diag_note_purr("use '.Copy()', or make a new one with 'Grid%d(...)'", target.decl->dims);
         return;
     }
     if (holds_grid(target) && target.kind != TY_GRID && value.kind != TY_ERROR && s->value->kind != E_LITERAL) {
-        diag_error(s->value->at, "'" STR_FMT "' holds a grid, so it can't be copied", STR_ARG(target.decl->name));
-        diag_note("set its other fields one by one, or give it a new value like '" STR_FMT " { ... }'", STR_ARG(target.decl->name));
+        diag_error_rule(s->value->at, "'" STR_FMT "' holds a grid, so it can't be copied", STR_ARG(target.decl->name));
+        diag_note_purr("set its other fields one by one, or give it a new value like '" STR_FMT " { ... }'", STR_ARG(target.decl->name));
         return;
     }
     c->initializing = s->op == T_ASSIGN ? s->target : NULL;
@@ -17426,7 +17430,7 @@ static void check_assign(checker *c, const stmt *s)
     // only as the last step: in v.xy.x the swizzle is a temporary copy.
     for (const expr *m = s->target->object; s->target->kind == E_MEMBER && m->kind == E_MEMBER; m = m->object) {
         if (m->swizzle_len > 1) {
-            diag_error(m->at, "can't assign through the swizzle '" STR_FMT "'", STR_ARG(m->member));
+            diag_error_purr(m->at, "can't assign through the swizzle '" STR_FMT "'", STR_ARG(m->member));
             diag_note("assign the components one by one");
             return;
         }
@@ -17435,7 +17439,7 @@ static void check_assign(checker *c, const stmt *s)
         for (int i = 0; i < s->target->swizzle_len; i++) {
             for (int j = 0; j < i; j++) {
                 if (s->target->swizzle[i] == s->target->swizzle[j]) {
-                    diag_error(s->target->at, "'" STR_FMT "' repeats a component, so it can't be assigned",
+                    diag_error_purr(s->target->at, "'" STR_FMT "' repeats a component, so it can't be assigned",
                                STR_ARG(s->target->member));
                     return;
                 }
@@ -17444,7 +17448,7 @@ static void check_assign(checker *c, const stmt *s)
     }
 
     if ((s->op == T_PLUS_PLUS || s->op == T_MINUS_MINUS) && !type_is_integer(target) && target.kind != TY_FLOAT && target.kind != TY_DOUBLE) {
-        diag_error(s->at, "'%s' works on ints, longs and floats, not %s", s->op == T_PLUS_PLUS ? "++" : "--", type_name(target));
+        diag_error_purr(s->at, "'%s' works on ints, longs and floats, not %s", s->op == T_PLUS_PLUS ? "++" : "--", type_name(target));
         if (target.kind == TY_CHAR) {
             diag_note("write 'c = char(c %s 1);'", s->op == T_PLUS_PLUS ? "+" : "-");
         } else {
@@ -17461,7 +17465,7 @@ static void check_assign(checker *c, const stmt *s)
     }
     // Compound byte assignments explicitly narrow the promoted integer result.
     if (!type_assignable(target, result) && !(target.kind == TY_BYTE && s->op != T_ASSIGN && type_is_integer(result))) {
-        diag_error(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
+        diag_error_purr(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
         note_conversion(target, result);
     }
 }
@@ -17898,7 +17902,7 @@ static void check_switch(checker *c, stmt *s)
     const type value = check_expr(c, s->cond);
     const bool switchable = type_is_integer(value) || value.kind == TY_ENUM || value.kind == TY_CHAR;
     if (value.kind != TY_ERROR && !switchable) {
-        diag_error(s->cond->at, "switch works on ints, longs, chars and enums, not %s", type_name(value));
+        diag_error_purr(s->cond->at, "switch works on ints, longs, chars and enums, not %s", type_name(value));
         if (value.kind == TY_BOOL) diag_note("use if/else");
         if (value.kind == TY_STRING) diag_note("switch on a character: 'switch (text[i])' with 'case 'a':'");
     }
@@ -17910,7 +17914,7 @@ static void check_switch(checker *c, stmt *s)
         for (int k = 0; k < section->labels.count; k++) {
             expr *label = section->labels.items[k];
             if (!label) {
-                if (has_default) diag_error(section->label_at.items[k], "a switch can only have one 'default'");
+                if (has_default) diag_error_rule(section->label_at.items[k], "a switch can only have one 'default'");
                 has_default = true;
                 continue;
             }
@@ -17918,8 +17922,8 @@ static void check_switch(checker *c, stmt *s)
             if (t.kind == TY_ERROR || !switchable) continue;
             int64_t number;
             if (!fold_int(label, &number)) {
-                diag_error(label->at, "a case must be a constant, like 'case %s:'", value.kind == TY_ENUM ?
-                           "Page.Title" : value.kind == TY_CHAR ? "'a'" : "3");
+                diag_error_rule(label->at, "a case must be a constant, like 'case %s:'", value.kind == TY_ENUM ?
+                                "Page.Title" : value.kind == TY_CHAR ? "'a'" : "3");
                 if (label->bind == BIND_CONST && label->constant && label->constant->build_fn)
                     diag_note("'" STR_FMT "' is made by build code, so a case can't use it",
                               STR_ARG(label->constant->qualified));
@@ -17932,14 +17936,14 @@ static void check_switch(checker *c, stmt *s)
             if (!same_type(value, t) && !(value.kind == TY_LONG && (t.kind == TY_INT || t.kind == TY_BYTE || t.kind == TY_CHAR))
                 && !(value.kind == TY_INT && (t.kind == TY_BYTE || t.kind == TY_CHAR))
                 && !(value.kind == TY_BYTE && t.kind == TY_INT && number >= 0 && number <= 255)) {
-                diag_error(label->at, "this switch is on %s, so a case can't be %s", type_name(value), type_name(t));
+                diag_error_purr(label->at, "this switch is on %s, so a case can't be %s", type_name(value), type_name(t));
                 if (value.kind == TY_CHAR && type_is_integer(t)) diag_note("write 'case 'a':' or 'case char(%lld):'",
                                                                            (long long)number);
                 continue;
             }
             for (int j = 0; j < seen.count; j++) {
                 if (seen.items[j] == number) {
-                    diag_error(label->at, "this case is already handled above");
+                    diag_error_rule(label->at, "this case is already handled above");
                     break;
                 }
             }
@@ -17951,7 +17955,7 @@ static void check_switch(checker *c, stmt *s)
         bool exits = false;
         for (int k = 0; k < section->body.count && !exits; k++) exits = always_exits(section->body.items[k]);
         if (!exits) {
-            diag_error(section->label_at.items[0], "a case must end with 'break;' or 'return;'");
+            diag_error_purr(section->label_at.items[0], "a case must end with 'break;' or 'return;'");
             diag_note("to run the same code for two cases, write their labels together: 'case 1: case 2:'");
         }
     }
@@ -17963,9 +17967,9 @@ static void check_return(checker *c, const stmt *s)
     if (c->compare) { // A comparison's answer: whether the first element goes before the second
         const type value = s->value ? check_expr_want(c, s->value, T_BOOL_) : T_VOID_;
         if (!s->value) {
-            diag_error(s->at, "a comparison must return a bool: 'return %s;'", compare_example(c->compare));
+            diag_error_purr(s->at, "a comparison must return a bool: 'return %s;'", compare_example(c->compare));
         } else if (value.kind != TY_ERROR && value.kind != TY_BOOL) {
-            diag_error(s->value->at, "a comparison must return a bool, not %s", type_name(value));
+            diag_error_purr(s->value->at, "a comparison must return a bool, not %s", type_name(value));
             diag_note("return whether the first goes before the second, like 'return %s;'",
                       compare_example(c->compare));
         }
@@ -17975,33 +17979,33 @@ static void check_return(checker *c, const stmt *s)
     const type value = s->value ? check_expr_want(c, s->value, m ? m->return_type : T_ERR) : T_VOID_;
     if (!m) {
         if (s->value) {
-            if (c->in_input) diag_error(s->value->at, "%s doesn't return a value; use 'return;'", input_code(c));
-            else if (c->system && c->system->is_command) diag_error(s->value->at, "a command can't return a value; use "
+            if (c->in_input) diag_error_purr(s->value->at, "%s doesn't return a value; use 'return;'", input_code(c));
+            else if (c->system && c->system->is_command) diag_error_purr(s->value->at, "a command can't return a value; use "
                                                                     "'return;'");
-            else diag_error(s->value->at, "a system can't return a value; use 'return;'");
+            else diag_error_purr(s->value->at, "a system can't return a value; use 'return;'");
         }
         return;
     }
     if (m->return_type.kind == TY_VOID) {
-        if (s->value) diag_error(s->value->at, "'" STR_FMT "' returns nothing; use 'return;'", STR_ARG(m->name));
+        if (s->value) diag_error_purr(s->value->at, "'" STR_FMT "' returns nothing; use 'return;'", STR_ARG(m->name));
         return;
     }
     if (!s->value) {
-        diag_error(s->at, "'" STR_FMT "' returns %s; write 'return value;'", STR_ARG(m->name), type_name(m->return_type));
+        diag_error_purr(s->at, "'" STR_FMT "' returns %s; write 'return value;'", STR_ARG(m->name), type_name(m->return_type));
         return;
     }
     if (gives_entities(value)) note_give(c, m, (str){0}, s->value, NULL);
     if (!type_assignable(m->return_type, value)) {
-        diag_error(s->value->at, "'" STR_FMT "' returns %s, not %s", STR_ARG(m->name), type_name(m->return_type),
+        diag_error_purr(s->value->at, "'" STR_FMT "' returns %s, not %s", STR_ARG(m->name), type_name(m->return_type),
                    type_name(value));
         note_conversion(m->return_type, value);
     } else if (value.kind == TY_GRID && !fresh_grid(s->value, true) && m->build_owner) { // asset Grid2<Color> a = b;
-        diag_error(s->value->at, "an asset can't return an existing grid");
-        diag_note("return a copy: '... = " STR_FMT ".Copy();'", STR_ARG(s->value->kind == E_NAME ? s->value->name :
+        diag_error_rule(s->value->at, "an asset can't return an existing grid");
+        diag_note_purr("return a copy: '... = " STR_FMT ".Copy();'", STR_ARG(s->value->kind == E_NAME ? s->value->name :
                   str_from("grid")));
     } else if (value.kind == TY_GRID && !fresh_grid(s->value, true)) {
-        diag_error(s->value->at, "a function can't return an existing grid");
-        diag_note("return a copy: 'return " STR_FMT ".Copy();'", STR_ARG(s->value->kind == E_NAME ? s->value->name :
+        diag_error_rule(s->value->at, "a function can't return an existing grid");
+        diag_note_purr("return a copy: 'return " STR_FMT ".Copy();'", STR_ARG(s->value->kind == E_NAME ? s->value->name :
                   str_from("grid")));
     }
 }
@@ -18013,7 +18017,7 @@ static void check_fail(checker *c, const stmt *s)
     const decl *m = c->method;
     const type value = check_expr_want(c, s->value, m && m->fails.kind != TY_VOID ? m->fails : T_ERR);
     if (!m) {
-        diag_error(s->at, "%s can't use 'fail': nothing would receive the error", code_what(c));
+        diag_error_rule(s->at, "%s can't use 'fail': nothing would receive the error", code_what(c));
         if (!c->in_input && c->system) {
             diag_note("use 'return;' to stop, or send an event to report the error");
         }
@@ -18021,7 +18025,7 @@ static void check_fail(checker *c, const stmt *s)
     }
     if (m->fails.kind == TY_VOID && m->fails_name.len > 0) return; // Its `fails` is wrong, and said so
     if (m->fails.kind == TY_VOID) {
-        diag_error(s->at, "'" STR_FMT "' isn't declared as able to fail", STR_ARG(m->name));
+        diag_error_purr(s->at, "'" STR_FMT "' isn't declared as able to fail", STR_ARG(m->name));
         if (m->takes_action) diag_note("a function that takes an Action can't fail yet");
         else if (value.kind != TY_ERROR && value.kind != TY_VOID) {
             diag_note("declare it: '" STR_FMT " " STR_FMT "(...) fails %s'", STR_ARG(m->return_type_name),
@@ -18030,7 +18034,7 @@ static void check_fail(checker *c, const stmt *s)
         return;
     }
     if (!type_assignable(m->fails, value)) {
-        diag_error(s->value->at, "'" STR_FMT "' fails with %s, not %s", STR_ARG(m->name), type_name(m->fails),
+        diag_error_purr(s->value->at, "'" STR_FMT "' fails with %s, not %s", STR_ARG(m->name), type_name(m->fails),
                    type_name(value));
     }
 }
@@ -18073,7 +18077,7 @@ static void check_var(checker *c, stmt *s)
         s->errors_before = diag_error_count();
         const type given = check_expr_want(c, s->value, s->type);
         if (!type_assignable(s->type, given)) {
-            diag_error(s->value->at, "can't initialize %s with %s", type_name(s->type), type_name(given));
+            diag_error_purr(s->value->at, "can't initialize %s with %s", type_name(s->type), type_name(given));
             note_conversion(s->type, given);
         }
         s->awaits_before = c->awaits;
@@ -18091,10 +18095,10 @@ static void check_var(checker *c, stmt *s)
     // list and `null` take it, and a T? takes a value or nothing.
     type value = T_ERR;
     if (s->value->kind == E_DEFAULT && s->type_name.len == 0) {
-        diag_error(s->value->at, "'var' can't take its type from 'default'");
+        diag_error_purr(s->value->at, "'var' can't take its type from 'default'");
         diag_note("write the type: 'float2 " STR_FMT " = default;'", STR_ARG(s->name));
     } else if (s->value->kind == E_NULL && s->type_name.len == 0) {
-        diag_error(s->value->at, "'var' can't take its type from 'null'");
+        diag_error_purr(s->value->at, "'var' can't take its type from 'null'");
         diag_note("write the type: 'int? " STR_FMT " = null;'", STR_ARG(s->name));
     } else if (s->type_name.len == 0) {
         // `var` holds a failable call's result, or a T?, as it is
@@ -18104,7 +18108,7 @@ static void check_var(checker *c, stmt *s)
 
     if (s->type_name.len == 0) {
         if (value.kind == TY_VOID) {
-            diag_error(s->value->at, "this expression has no value");
+            diag_error_purr(s->value->at, "this expression has no value");
             // Storage.Load(key) and Storage.List(prefix) ask for an event: a match task has the answer as a value only
             // by awaiting it
             const expr *v = s->value;
@@ -18124,7 +18128,7 @@ static void check_var(checker *c, stmt *s)
         const loc at = s->type_qual_at.line ? s->type_qual_at : s->at;
         s->type = resolve_type(c, &inner, PLACE_LOCAL, at);
         if (s->type.kind == TY_ACTION) {
-            diag_error(s->type_at, "an Action can only be a function's last parameter");
+            diag_error_purr(s->type_at, "an Action can only be a function's last parameter");
             s->type = T_ERR;
         } else if (s->type.kind == TY_WORLD) {
             world_misplaced(str_from("World"), s->type_at.line ? s->type_at : s->at);
@@ -18135,7 +18139,7 @@ static void check_var(checker *c, stmt *s)
             value = check_expr_want(c, s->value, s->type);
         } else if (s->value->kind == E_LIST) {
             if (s->type.kind != TY_LIST && s->type.kind != TY_SET && s->type.kind != TY_MAP && s->type.kind != TY_ARRAY && s->type.kind != TY_ERROR) {
-                diag_error(s->value->at, "can't initialize %s with a list", type_name(s->type));
+                diag_error_purr(s->value->at, "can't initialize %s with a list", type_name(s->type));
                 const type_kind k = s->type.kind;
                 const bool holdable = k != TY_COMPONENT && k != TY_SINGLETON && k != TY_INPUT && k != TY_RECORD
                                    && k != TY_EVENT && !holds_list(s->type);
@@ -18149,13 +18153,13 @@ static void check_var(checker *c, stmt *s)
             if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
         }
         if (!type_assignable(s->type, value)) {
-            diag_error(s->value->at, "can't initialize %s with %s", type_name(s->type), type_name(value));
+            diag_error_purr(s->value->at, "can't initialize %s with %s", type_name(s->type), type_name(value));
             note_conversion(s->type, value);
         }
     }
 
     if (singleton_has_resident(s->type)) {
-        diag_error(s->type_at.line ? s->type_at : s->value->at, "a local can't hold a singleton with a Resident field");
+        diag_error_purr(s->type_at.line ? s->type_at : s->value->at, "a local can't hold a singleton with a Resident field");
         diag_note("read its other fields through the singleton, or pass it to a function");
         s->type = T_ERR;
     }
@@ -18165,20 +18169,20 @@ static void check_var(checker *c, stmt *s)
     if (s->type.kind == TY_GRID) {
         // A task's grid goes in its frame as it waits, a copy of its own, as its lists do (codegen.c, gen_spill)
         if (s->value && s->value->type.kind == TY_GRID && !fresh_grid(s->value, false)) {
-            diag_error(s->value->at, "a grid can't be copied by assignment");
-            diag_note("use '.Copy()', or make a new one with 'Grid%d(...)'", s->type.decl->dims);
+            diag_error_rule(s->value->at, "a grid can't be copied by assignment");
+            diag_note_purr("use '.Copy()', or make a new one with 'Grid%d(...)'", s->type.decl->dims);
             s->type = T_ERR;
         }
     } else if (holds_grid(s->type)) {
         const loc at = s->type_at.line ? s->type_at : s->value->at;
-        if (s->type.kind == TY_GRID) diag_error(at, "a local can't hold a grid");
-        else diag_error(at, "a local can't hold '" STR_FMT "': it holds a grid", STR_ARG(s->type.decl->name));
-        diag_note("use the grid through its component, singleton or scene, like 'canvas.pixels[p]'");
+        if (s->type.kind == TY_GRID) diag_error_rule(at, "a local can't hold a grid");
+        else diag_error_rule(at, "a local can't hold '" STR_FMT "': it holds a grid", STR_ARG(s->type.decl->name));
+        diag_note_purr("use the grid through its component, singleton or scene, like 'canvas.pixels[p]'");
         s->type = T_ERR;
     }
 
     if (holds_mesh(s->type) && async_code(c)) {
-        diag_error(s->type_at.line ? s->type_at : s->value->at, "a task can't keep a Mesh across a wait");
+        diag_error_rule(s->type_at.line ? s->type_at : s->value->at, "a task can't keep a Mesh across a wait");
         diag_note("use the asset's name after the wait");
         s->type = T_ERR;
     }
@@ -18190,7 +18194,7 @@ static void check_var(checker *c, stmt *s)
             code->render_resources = true;
         }
         if (!c->method && !local_code(c)) {
-            diag_error(s->type_at.line ? s->type_at : s->at, "match code can't hold rendering resources");
+            diag_error_rule(s->type_at.line ? s->type_at : s->at, "match code can't hold rendering resources");
             diag_note("keep it in local state and use it in a view");
             s->type = T_ERR;
         }
@@ -18198,7 +18202,7 @@ static void check_var(checker *c, stmt *s)
 
     check_reserved(s->name, s->at);
     if (find_local(c, s->name) || find_param(c, s->name)) {
-        diag_error(s->at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
+        diag_error_purr(s->at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
     }
     s->awaits_before = c->awaits; // (task_world.inc)
     s->loops_around = c->loop_depth;
@@ -18344,7 +18348,7 @@ static void check_stmt(checker *c, stmt *s)
         push_scope(c);
         const type cond = check_expr(c, s->cond);
         if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
-            diag_error(s->cond->at, "condition must be bool, not %s", type_name(cond));
+            diag_error_purr(s->cond->at, "condition must be bool, not %s", type_name(cond));
         }
         push_scope(c);
         check_stmt(c, s->then_stmt);
@@ -18374,13 +18378,13 @@ static void check_stmt(checker *c, stmt *s)
         break;
     case S_BREAK:
         if (c->switch_depth == 0 && c->loop_depth == 0) {
-            diag_error(s->at, "'break' must be inside a loop or switch");
+            diag_error_purr(s->at, "'break' must be inside a loop or switch");
             diag_note("use 'return;' to end %s here", c->method ? "it" : "the system");
         }
         break;
     case S_CONTINUE:
         if (c->loop_depth == 0) {
-            diag_error(s->at, "'continue' must be inside a loop");
+            diag_error_purr(s->at, "'continue' must be inside a loop");
             diag_note("use 'return;' to end %s here", c->method ? "it" : "the system");
         }
         break;
@@ -18397,7 +18401,7 @@ static void check_stmt(checker *c, stmt *s)
             s->query = s->value->param;
             element = (type){TY_STRUCT, list.decl};
             if (c->parallel || c->block_depth || c->compare) {
-                diag_error(s->at, "a query foreach must be directly in its %s, not in a parallel loop or a callback",
+                diag_error_rule(s->at, "a query foreach must be directly in its %s, not in a parallel loop or a callback",
                            c->system ? system_what(c->system) : "system");
             }
         } else if (list.kind == TY_LIST) {
@@ -18415,24 +18419,24 @@ static void check_stmt(checker *c, stmt *s)
         } else if (list.kind == TY_STRING) { // Its characters, in order, of the text as the loop found it
             element = T_CHAR_;
         } else if (list.kind != TY_ERROR) {
-            diag_error(s->value->at, "foreach can't go over %s: use a list, array, map, set, grid, text or query",
+            diag_error_purr(s->value->at, "foreach can't go over %s: use a list, array, map, set, grid, text or query",
                        type_name(list));
         }
         if (s->type_name.len > 0) {
             if (s->query) {
-                diag_error(s->type_at, "a query row can't have a written type: use 'foreach (var " STR_FMT " in ...)'",
+                diag_error_purr(s->type_at, "a query row can't have a written type: use 'foreach (var " STR_FMT " in ...)'",
                            STR_ARG(s->name));
             }
             const type declared = s->query ? T_ERR : local_type(c, s);
             if (declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
-                diag_error(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
+                diag_error_purr(s->type_at, "the %s holds %s, not %s", list.kind == TY_STRING ? "text" : "list", type_name(element), type_name(declared));
                 diag_note("write 'foreach (var " STR_FMT " in ...)'", STR_ARG(s->name));
             }
         }
         s->type = element;
         check_reserved(s->name, s->name_at);
         if (find_local(c, s->name) || find_param(c, s->name)) {
-            diag_error(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
+            diag_error_purr(s->name_at, "'" STR_FMT "' is already declared", STR_ARG(s->name));
         }
         push_scope(c);
         vec_push(c->locals, s);
@@ -18467,7 +18471,7 @@ static void check_stmt(checker *c, stmt *s)
         push_scope(c);
         if (s->init) {
             if (s->init->kind == S_EXPR && s->init->value->block) {
-                diag_error(s->init->at, "a for must start with a variable, an assignment or a call");
+                diag_error_purr(s->init->at, "a for must start with a variable, an assignment or a call");
             }
             check_stmt(c, s->init);
         }
@@ -18476,7 +18480,7 @@ static void check_stmt(checker *c, stmt *s)
             allow_bindings(s->cond); // In scope in the step and the body
             const type cond = check_expr(c, s->cond);
             if (cond.kind != TY_ERROR && cond.kind != TY_BOOL) {
-                diag_error(s->cond->at, "a loop's condition must be bool, not %s", type_name(cond));
+                diag_error_purr(s->cond->at, "a loop's condition must be bool, not %s", type_name(cond));
             }
         }
         if (s->step) {
@@ -18509,7 +18513,7 @@ static void check_stmt(checker *c, stmt *s)
         const expr *called = e->kind == E_DEFAULTED || e->kind == E_TRY ? e->lhs : e;
         const builtin_call call = called->call;
         const bool effect = stands_alone(e);
-        if (!effect && e->type.kind != TY_ERROR) diag_error(e->at, "this expression does nothing");
+        if (!effect && e->type.kind != TY_ERROR) diag_error_rule(e->at, "this expression does nothing");
         // A function's or a method's call whose value nothing takes: whether the call does anything
         // else is known once every body is checked (warn_dropped_values)
         if (effect && (called->call == CALL_FUNCTION || called->call == CALL_METHOD) && called == e
@@ -18540,9 +18544,9 @@ static void check_stmt(checker *c, stmt *s)
                 // In a list of calls before a block, it's the call that's wrong: its "block" is the next one
                 const loc at = e->stacked ? e->at : e->block->at;
                 if (e->kind == E_METHOD && e->object->kind == E_NAME) {
-                    diag_error(at, "'" STR_FMT "." STR_FMT "' doesn't take a block", STR_ARG(e->object->name), STR_ARG(e->name));
+                    diag_error_purr(at, "'" STR_FMT "." STR_FMT "' doesn't take a block", STR_ARG(e->object->name), STR_ARG(e->name));
                 } else {
-                    diag_error(at, "'" STR_FMT "' doesn't take a block", STR_ARG(e->name));
+                    diag_error_purr(at, "'" STR_FMT "' doesn't take a block", STR_ARG(e->name));
                 }
                 if (e->stacked) {
                     diag_note("calls in a list separated by commas must all take a block");
@@ -18749,7 +18753,7 @@ static bool constant_element_ok(const type element, const char *what, const loc 
 {
     if (element.kind == TY_ERROR) return false;
     if (holds_heap(element) || holds_grid(element)) {
-        diag_error(at, "a constant %s can only hold plain values, not %s", what, type_name(element));
+        diag_error_purr(at, "a constant %s can only hold plain values, not %s", what, type_name(element));
         const field *f = NULL; // A struct's field that holds what a table can't
         for (int i = 0; element.kind == TY_STRUCT && !f && i < element.decl->fields.count; i++) {
             const type t = element.decl->fields.items[i].type;
@@ -18769,19 +18773,19 @@ static bool constant_element_ok(const type element, const char *what, const loc 
         return false;
     }
     if (holds_callable(element) || holds_render_resource(element) || element.kind == TY_MESH) {
-        diag_error(at, "a constant %s can't hold %s", what, type_name(element));
+        diag_error_purr(at, "a constant %s can't hold %s", what, type_name(element));
         if (holds_callable(element)) diag_note("keep it in a field of a local singleton, and set it in a view");
         else diag_note("declare meshes as assets, 'asset Mesh<Vertex3> rock = \"rock.obj\";', or keep them in a local "
                        "singleton");
         return false;
     }
     if (element.kind == TY_ENTITY || element.kind == TY_LOCAL_ENTITY) {
-        diag_error(at, "a constant %s can't hold %s: each would be the null entity", what, type_name(element));
+        diag_error_purr(at, "a constant %s can't hold %s: each would be the null entity", what, type_name(element));
         return false;
     }
     if (element.kind == TY_COMPONENT || element.kind == TY_SINGLETON || element.kind == TY_EVENT || element.kind == TY_INPUT
         || element.kind == TY_OPTIONAL) {
-        diag_error(at, "a constant %s can only hold plain values, not %s", what, type_name(element));
+        diag_error_purr(at, "a constant %s can only hold plain values, not %s", what, type_name(element));
         return false;
     }
     return true;
@@ -18796,13 +18800,13 @@ static type constant_type(const checker *c, const decl *k, const bool built)
     const bool grid = str_eq_c(r->name, "Grid2") || str_eq_c(r->name, "Grid3");
     if (takes_types && (grid || str_eq_c(r->name, "Map") || str_eq_c(r->name, "Set"))) {
         const char *what = str_eq_c(r->name, "Map") ? "map" : str_eq_c(r->name, "Set") ? "set" : "grid";
-        diag_error(at, "a constant can't be a %s yet", what);
+        diag_error_purr(at, "a constant can't be a %s yet", what);
         diag_note("use an array, 'const int[3] SIZES = [1, 2, 4];', or a list, 'const List<int> SIZES = [1, 2, 4];'");
         return T_ERR;
     }
     const type t = resolve_type(c, r, PLACE_CONST, at);
     if (takes_types && t.kind != TY_ERROR) { // Pair<int, int>, Task<int>; an unknown name has said it's one
-        diag_error(at, "a constant can't be %s yet", type_name(t));
+        diag_error_purr(at, "a constant can't be %s yet", type_name(t));
         diag_note("use an array, 'const int[3] SIZES = [1, 2, 4];', or a list, 'const List<int> SIZES = [1, 2, 4];'");
         return T_ERR;
     }
@@ -18813,25 +18817,25 @@ static type constant_type(const checker *c, const decl *k, const bool built)
         if (built) return t;
         return constant_element_ok(list_element(t), "list", at) ? t : T_ERR;
     case TY_MAP: case TY_SET: case TY_GRID:
-        diag_error(at, "a constant can't be a %s yet", t.kind == TY_MAP ? "map" : t.kind == TY_SET ? "set" : "grid");
+        diag_error_purr(at, "a constant can't be a %s yet", t.kind == TY_MAP ? "map" : t.kind == TY_SET ? "set" : "grid");
         return T_ERR;
     case TY_OPTIONAL:
-        diag_error(at, "a constant can't be a T? yet");
+        diag_error_purr(at, "a constant can't be a T? yet");
         return T_ERR;
     case TY_ERROR:
     case TY_STRING: return t;
     case TY_STRUCT:
     case TY_ENUM:
         if (holds_callable(t)) {
-            diag_error(at, "a constant can't hold a callable: keep it in local state");
+            diag_error_purr(at, "a constant can't hold a callable: keep it in local state");
             return T_ERR;
         }
         if (holds_render_resource(t)) {
-            diag_error(at, "a constant can't hold a struct with rendering resources");
+            diag_error_purr(at, "a constant can't hold a struct with rendering resources");
             return T_ERR;
         }
         if (holds_list(t)) {
-            diag_error(at, "a constant can't hold a list yet, and '" STR_FMT "' has one", STR_ARG(t.decl->name));
+            diag_error_purr(at, "a constant can't hold a list yet, and '" STR_FMT "' has one", STR_ARG(t.decl->name));
             return T_ERR;
         }
         return t;
@@ -18839,16 +18843,16 @@ static type constant_type(const checker *c, const decl *k, const bool built)
     case TY_SINGLETON:
     case TY_EVENT:
     case TY_INPUT:
-        diag_error(at, "a constant must be a built-in type, text, a struct or an enum, not %s", decl_what(t.decl));
+        diag_error_purr(at, "a constant must be a built-in type, text, a struct or an enum, not %s", decl_what(t.decl));
         diag_note("to set a component's starting values, give its fields defaults: 'int lives = 3;'");
         return T_ERR;
     default:
         if (holds_render_resource(t)) {
-            diag_error(at, "a constant can't hold rendering resources");
+            diag_error_purr(at, "a constant can't hold rendering resources");
             return T_ERR;
         }
         if (t.kind == TY_ENTITY || t.kind == TY_LOCAL_ENTITY) {
-            diag_error(at, "a constant can't be %s: it would always be the null entity", type_name(t));
+            diag_error_purr(at, "a constant can't be %s: it would always be the null entity", type_name(t));
             return T_ERR;
         }
         return t;
@@ -18864,7 +18868,7 @@ static void settle_list_constant(checker *c, decl *k)
 {
     const expr *v = k->value;
     if (v->kind == E_LIST && v->sized) {
-        diag_error(v->at, "a constant list must be written out, and '[default; n]' is only its length");
+        diag_error_purr(v->at, "a constant list must be written out, and '[default; n]' is only its length");
         diag_note("make it a field, which code can change, or write its values: '[1, 2, 3]'");
         return;
     }
@@ -18875,9 +18879,9 @@ static void settle_list_constant(checker *c, decl *k)
             return;
         }
         if (values > PURR_ARRAY_MOST) {
-            diag_error(v->at, "a constant list can hold at most %d values, and this one has %lld", PURR_ARRAY_MOST,
+            diag_error_rule(v->at, "a constant list can hold at most %d values, and this one has %lld", PURR_ARRAY_MOST,
                        (long long)values);
-            diag_note("make it with build code: 'const List<int> MANY = Many();', with 'build List<int> Many() { "
+            diag_note_purr("make it with build code: 'const List<int> MANY = Many();', with 'build List<int> Many() { "
                       "return [...]; }'");
             return;
         }
@@ -18893,7 +18897,7 @@ static void settle_list_constant(checker *c, decl *k)
         k->list_array = v->constant->list_array;
         return;
     }
-    diag_error(v->at, "a constant list must be written out, like '[1, 2, 3]', or be another constant list");
+    diag_error_purr(v->at, "a constant list must be written out, like '[1, 2, 3]', or be another constant list");
     diag_note("to compute it, call a function that returns the list: 'const List<int> SQUARES = Squares(16);'");
 }
 
@@ -18910,9 +18914,9 @@ static void check_tweak(checker *c, decl *k, const int errors)
         || kind == TY_INT3 || kind == TY_INT4 || kind == TY_DOUBLE2 || kind == TY_DOUBLE3 || kind == TY_DOUBLE4
         || kind == TY_COLOR || kind == TY_ENUM || kind == TY_ERROR;
     if (!takes) {
-        diag_error(k->return_type_at, "a tweak must be a number, a bool, a vector, a Color or an enum, not %s",
+        diag_error_rule(k->return_type_at, "a tweak must be a number, a bool, a vector, a Color or an enum, not %s",
                    type_name(k->return_type));
-        diag_note("make a tweak of each part, or use a 'const'");
+        diag_note_purr("make a tweak of each part, or use a 'const'");
         return;
     }
     if (kind == TY_ERROR) return;
@@ -18920,9 +18924,9 @@ static void check_tweak(checker *c, decl *k, const int errors)
     // every build, so one that builds is one that runs
     uint8_t bytes[32];
     if (diag_error_count() == errors && !tweak_value(k, bytes, sizeof bytes)) {
-        diag_error(k->value->at, "a tweak's value can only use literals, constants, other tweaks, operators, "
+        diag_error_rule(k->value->at, "a tweak's value can only use literals, constants, other tweaks, operators, "
                    "constructors and Math functions");
-        diag_note("use a 'const' for this value");
+        diag_note_purr("use a 'const' for this value");
     }
     if (!k->code_value || !is_constant(c, k->code_value)) return;
     const bool reading = c->tweak_value;
@@ -18930,7 +18934,7 @@ static void check_tweak(checker *c, decl *k, const int errors)
     const type t = check_constant_expr(c, k->code_value, true, k->return_type);
     c->tweak_value = reading;
     if (t.kind != TY_ERROR && !type_assignable(k->return_type, t)) {
-        diag_error(k->code_value->at, "tweak '" STR_FMT "' is %s, not %s", STR_ARG(k->name), type_name(k->return_type), type_name(t));
+        diag_error_purr(k->code_value->at, "tweak '" STR_FMT "' is %s, not %s", STR_ARG(k->name), type_name(k->return_type), type_name(t));
     }
 }
 
@@ -18954,12 +18958,12 @@ static void check_constant(checker *c, decl *k)
     } else if ((void)(k->return_type = constant_type(c, k, false)), !is_constant(c, k->value)) {
         const expr *built = first_built_constant(c, k->value);
         if (built) { // const List<float> SAME = CURVE;, of a CURVE build code makes
-            diag_error(built->at, "a constant can't use '" STR_FMT "', which is made by build code",
+            diag_error_purr(built->at, "a constant can't use '" STR_FMT "', which is made by build code",
                        STR_ARG(built->name));
             diag_note("make this constant with build code too, by calling a function, or read '" STR_FMT "' in code",
                       STR_ARG(built->name));
         } else {
-            diag_error(k->value->at, "a constant's value must be a constant expression");
+            diag_error_purr(k->value->at, "a constant's value must be a constant expression");
             diag_note("use literals, constants, constructors like float3(...), Math functions and operators, or call a "
                       "function");
             suggest_constant(c, k->value);
@@ -18967,7 +18971,7 @@ static void check_constant(checker *c, decl *k)
     } else {
         const type t = check_constant_expr(c, k->value, true, k->return_type);
         if (k->return_type.kind != TY_ERROR && t.kind != TY_ERROR && !type_assignable(k->return_type, t)) {
-            diag_error(k->value->at, "constant '" STR_FMT "' is %s, not %s", STR_ARG(k->name), type_name(k->return_type),
+            diag_error_purr(k->value->at, "constant '" STR_FMT "' is %s, not %s", STR_ARG(k->name), type_name(k->return_type),
                        type_name(t));
             note_conversion(k->return_type, t);
         } else if (k->return_type.kind == TY_LIST && t.kind == TY_LIST) {
@@ -19112,18 +19116,18 @@ static decl *startup_named(checker *c, expr *value)
 {
     str name;
     if (!qualified_text(value, &name)) {
-        diag_error(value->at, "startScene must name a prefab or scene, like 'startScene = Levels.Start;'");
+        diag_error_rule(value->at, "startScene must name a prefab or scene, like 'startScene = Levels.Start;'");
         return NULL;
     }
     decl *d = prefab_named(c, value);
     if (!d) d = find_named(c, name, value->at, NAME_TYPE);
     if (!d) {
-        diag_error(value->at, "no prefab or scene is named '" STR_FMT "'", STR_ARG(name));
+        diag_error_rule(value->at, "no prefab or scene is named '" STR_FMT "'", STR_ARG(name));
         diag_note("include its namespace, like 'Levels.Start'");
         return NULL;
     }
     if (d->kind != DECL_PREFAB && !(d->kind == DECL_COMPONENT && d->is_scene)) {
-        diag_error(value->at, "startScene must be a prefab or scene, and '" STR_FMT "' is %s", STR_ARG(d->qualified),
+        diag_error_rule(value->at, "startScene must be a prefab or scene, and '" STR_FMT "' is %s", STR_ARG(d->qualified),
                    decl_what(d));
         return NULL;
     }
@@ -19155,7 +19159,7 @@ static void check_startup(checker *c)
             values = toks ? parse_expression_text(prog, toks) : NULL;
             if (!values) return;
             if (values->kind != E_LITERAL) {
-                diag_error(values->at, "--scene takes a scene and its fields, like 'Battle { side = 50 }'");
+                diag_error_rule(values->at, "--scene takes a scene and its fields, like 'Battle { side = 50 }'");
                 return;
             }
             name->name = values->name;
@@ -19167,7 +19171,7 @@ static void check_startup(checker *c)
     decl *startup = prog->startup;
     if (!startup) return;
     if (values && startup->kind == DECL_PREFAB) {
-        diag_error(values->at, "'" STR_FMT "' is a prefab, so it can't take field values: pass only its name",
+        diag_error_rule(values->at, "'" STR_FMT "' is a prefab, so it can't take field values: pass only its name",
                    STR_ARG(startup->qualified));
         return;
     }
@@ -19227,7 +19231,7 @@ static void check_settings(checker *c)
             field *f = &block->fields.items[i];
             const setting *s = setting_named(f->name);
             if (!s) {
-                diag_error(f->at, "'" STR_FMT "' isn't a setting", STR_ARG(f->name));
+                diag_error_purr(f->at, "'" STR_FMT "' isn't a setting", STR_ARG(f->name));
                 int count;
                 const setting *all = settings_list(&count);
                 suggestion sg = suggest_start(f->name);
@@ -19240,7 +19244,7 @@ static void check_settings(checker *c)
             f->type = (type){s->kind, setting_enum(prog, s)};
             const field *other = set_before(prog, b, i);
             if (other) {
-                diag_error(f->at, "'" STR_FMT "' is set twice", STR_ARG(f->name));
+                diag_error_purr(f->at, "'" STR_FMT "' is set twice", STR_ARG(f->name));
                 const source *src = diag_source(other->at.file);
                 if (src && other->at.file != f->at.file) {
                     diag_note_at(other->at, "the other one is in %s, on line %d", src->path, other->at.line);
@@ -19256,7 +19260,7 @@ static void check_settings(checker *c)
                 continue;
             }
             if (!is_constant(c, value)) {
-                diag_error(value->at, "a setting's value must be a constant expression");
+                diag_error_purr(value->at, "a setting's value must be a constant expression");
                 diag_note("use literals, constants and operators");
                 suggest_constant(c, value);
                 continue;
@@ -19265,29 +19269,29 @@ static void check_settings(checker *c)
             if (t.kind == TY_ERROR) continue;
             number_named_enums(c, NULL, 0, value, 0); // tickRate = int(Rate.Fast) * 10: settings come before the enums
             if (!type_assignable(f->type, t)) {
-                diag_error(value->at, "'" STR_FMT "' is %s, not %s", STR_ARG(f->name), type_name(f->type), type_name(t));
+                diag_error_purr(value->at, "'" STR_FMT "' is %s, not %s", STR_ARG(f->name), type_name(f->type), type_name(t));
                 continue;
             }
             if (str_eq_c(f->name, "maxRewind")) {
                 float seconds;
                 if (!setting_float(value, &seconds, 0) || !(seconds >= 0.0f) || seconds - seconds != 0.0f) {
-                    diag_error(value->at, "maxRewind must be 0 or more seconds, like 'maxRewind = 0.25;'");
+                    diag_error_rule(value->at, "maxRewind must be 0 or more seconds, like 'maxRewind = 0.25;'");
                 } else prog->max_rewind = seconds;
             } else if (str_eq_c(f->name, "tickRate")) {
                 int64_t rate;
                 if (!fold_int(value, &rate)) {
-                    diag_error(value->at, "tickRate must be a constant int, like 'tickRate = 30;'");
+                    diag_error_rule(value->at, "tickRate must be a constant int, like 'tickRate = 30;'");
                 } else if (rate < 1 || rate > 1000) {
-                    diag_error(value->at, "tickRate must be 1 to 1000 ticks a second, not %lld", (long long)rate);
+                    diag_error_rule(value->at, "tickRate must be 1 to 1000 ticks a second, not %lld", (long long)rate);
                 } else {
                     prog->tick_rate = (uint32_t)rate;
                 }
             } else if (str_eq_c(f->name, "maxPlayers")) {
                 int64_t players;
                 if (!fold_int(value, &players)) {
-                    diag_error(value->at, "maxPlayers must be a constant int, like 'maxPlayers = 64;'");
+                    diag_error_rule(value->at, "maxPlayers must be a constant int, like 'maxPlayers = 64;'");
                 } else if (players < 1 || players > PURR_PLAYERS_MOST) {
-                    diag_error(value->at, "maxPlayers must be 1 to %u, not %lld", PURR_PLAYERS_MOST, (long
+                    diag_error_rule(value->at, "maxPlayers must be 1 to %u, not %lld", PURR_PLAYERS_MOST, (long
                                long)players);
                     if (players > PURR_PLAYERS_MOST) {
                         diag_note("network traffic grows with the square of the player count");
@@ -19298,24 +19302,24 @@ static void check_settings(checker *c)
             } else if (str_eq_c(f->name, "timeout")) {
                 int64_t seconds;
                 if (!fold_int(value, &seconds)) {
-                    diag_error(value->at, "timeout must be a constant whole number of seconds, like 'timeout = 10;'");
+                    diag_error_rule(value->at, "timeout must be a constant whole number of seconds, like 'timeout = 10;'");
                 } else if (seconds < 2 || seconds > 3600) {
-                    diag_error(value->at, "timeout must be 2 to 3600 seconds, not %lld", (long long)seconds);
+                    diag_error_rule(value->at, "timeout must be 2 to 3600 seconds, not %lld", (long long)seconds);
                 } else {
                     prog->timeout = (uint32_t)seconds;
                 }
             } else if (str_eq_c(f->name, "lateJoiners")) {
                 if (!fold_int(value, &late_joiners) || late_joiners < 0 || late_joiners > 2) {
                     late_joiners = 0;
-                    diag_error(value->at, "lateJoiners must be 'LateJoiners.Checked', 'LateJoiners.AlwaysChecked' or "
+                    diag_error_purr(value->at, "lateJoiners must be 'LateJoiners.Checked', 'LateJoiners.AlwaysChecked' or "
                                "'LateJoiners.NeverChecked'");
                 }
             } else if (str_eq_c(f->name, "lateJoinLimit")) {
                 int64_t seconds;
                 if (!fold_int(value, &seconds)) {
-                    diag_error(value->at, "lateJoinLimit must be a constant whole number of seconds, like 'lateJoinLimit = 60;'");
+                    diag_error_rule(value->at, "lateJoinLimit must be a constant whole number of seconds, like 'lateJoinLimit = 60;'");
                 } else if (seconds < 1 || seconds > PURR_LATE_JOIN_MOST) {
-                    diag_error(value->at, "lateJoinLimit must be 1 to %d seconds, not %lld", PURR_LATE_JOIN_MOST, (long long)seconds);
+                    diag_error_rule(value->at, "lateJoinLimit must be 1 to %d seconds, not %lld", PURR_LATE_JOIN_MOST, (long long)seconds);
                     if (seconds < 1) diag_note("to take a player's copy of the match right away, set 'lateJoiners = LateJoiners.NeverChecked;'");
                     else diag_note("for no time limit, set 'lateJoiners = LateJoiners.AlwaysChecked;'");
                 } else {
@@ -19324,36 +19328,36 @@ static void check_settings(checker *c)
                 }
             } else if (str_eq_c(f->name, "hostMigration")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "hostMigration must be true or false");
+                if (!known) diag_error_purr(value->at, "hostMigration must be true or false");
                 else { prog->host_migration = known->bool_value; prog->host_migration_at = value->at; }
             } else if (str_eq_c(f->name, "propagateOwnership")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "propagateOwnership must be true or false");
+                if (!known) diag_error_purr(value->at, "propagateOwnership must be true or false");
                 else prog->owners_alone = !known->bool_value;
             } else if (str_eq_c(f->name, "zUp") || str_eq_c(f->name, "rightHanded") || str_eq_c(f->name, "yDown")) {
                 // Read as written, before the program is checked (compile.c, read_frame)
-                if (value->kind != E_BOOL) diag_error(value->at, STR_FMT " must be written as true or false", STR_ARG(f->name));
+                if (value->kind != E_BOOL) diag_error_purr(value->at, STR_FMT " must be written as true or false", STR_ARG(f->name));
             } else if (str_eq_c(f->name, "meter")) {
                 float units;
                 if ((value->kind != E_INT && value->kind != E_FLOAT) || !setting_float(value, &units, 0) || !(units > 0.0f) || units - units != 0.0f) {
-                    diag_error(value->at, "meter must be written as a number above 0, like 'meter = 100;'");
+                    diag_error_rule(value->at, "meter must be written as a number above 0, like 'meter = 100;'");
                 }
             } else if (str_eq_c(f->name, "stats")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "stats must be true or false");
+                if (!known) diag_error_purr(value->at, "stats must be true or false");
                 else prog->stats = known->bool_value;
             } else if (str_eq_c(f->name, "debugViews")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "debugViews must be true or false");
+                if (!known) diag_error_purr(value->at, "debugViews must be true or false");
                 else prog->debug_views = known->bool_value;
             } else if (str_eq_c(f->name, "ticksAlongsideViews")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "ticksAlongsideViews must be true or false");
+                if (!known) diag_error_purr(value->at, "ticksAlongsideViews must be true or false");
                 else prog->ticks_alongside = known->bool_value;
             } else if (str_eq_c(f->name, "prediction")) {
                 int64_t member;
                 if (!fold_int(value, &member)) {
-                    diag_error(value->at, "prediction must be 'Prediction.Rollback', 'Prediction.Delay' or "
+                    diag_error_rule(value->at, "prediction must be 'Prediction.Rollback', 'Prediction.Delay' or "
                                "'Prediction.Owned'");
                 } else {
                     prog->delay_prediction = member == 1;
@@ -19361,7 +19365,7 @@ static void check_settings(checker *c)
                 }
             } else if (str_eq_c(f->name, "earlyInputs")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "earlyInputs must be true or false");
+                if (!known) diag_error_rule(value->at, "earlyInputs must be true or false");
                 else {
                     prog->late_inputs = !known->bool_value;
                     if (known->bool_value) prog->early_inputs_at = f->at;
@@ -19369,14 +19373,14 @@ static void check_settings(checker *c)
             } else if (str_eq_c(f->name, "title")) {
                 prog->title = text_literal(value);
                 if (!prog->title) {
-                    diag_error(value->at, "title must be constant text, like 'title = \"Asteroids\";'");
+                    diag_error_rule(value->at, "title must be constant text, like 'title = \"Asteroids\";'");
                 }
             } else if (str_eq_c(f->name, "appId")) {
                 prog->app_id = text_literal(value);
                 if (!prog->app_id) {
-                    diag_error(value->at, "appId must be constant text, like 'appId = \"com.studio.game\";'");
+                    diag_error_rule(value->at, "appId must be constant text, like 'appId = \"com.studio.game\";'");
                 } else if (!valid_app_id(prog->app_id->text)) {
-                    diag_error(value->at, "'" STR_FMT "' isn't a valid app ID on both Android and iOS",
+                    diag_error_rule(value->at, "'" STR_FMT "' isn't a valid app ID on both Android and iOS",
                                STR_ARG(prog->app_id->text));
                     diag_note("use letters and digits separated by dots, each part starting with a letter, like "
                               "'com.studio.game'");
@@ -19385,16 +19389,16 @@ static void check_settings(checker *c)
             } else if (str_eq_c(f->name, "version")) {
                 prog->version = text_literal(value);
                 if (!prog->version) {
-                    diag_error(value->at, "version must be constant text, like 'version = \"1.2.0\";'");
+                    diag_error_rule(value->at, "version must be constant text, like 'version = \"1.2.0\";'");
                 } else if (!valid_version(prog->version->text)) {
-                    diag_error(value->at, "'" STR_FMT "' isn't a valid version on both Android and iOS",
+                    diag_error_rule(value->at, "'" STR_FMT "' isn't a valid version on both Android and iOS",
                                STR_ARG(prog->version->text));
                     diag_note("use one to three numbers separated by dots, like '1.2.0'");
                     prog->version = NULL;
                 }
             } else if (str_eq_c(f->name, "shards")) {
                 const expr *known = bool_literal(value);
-                if (!known) diag_error(value->at, "shards must be true or false");
+                if (!known) diag_error_rule(value->at, "shards must be true or false");
                 else {
                     prog->shards = known->bool_value;
                     prog->shards_at = f->at;
@@ -19402,7 +19406,7 @@ static void check_settings(checker *c)
             } else if (str_eq_c(f->name, "predictionRange")) {
                 float range;
                 if (!setting_float(value, &range, 0) || !(range > 0.0f) || range - range != 0.0f) {
-                    diag_error(value->at, "predictionRange must be a number above 0, in world units, like "
+                    diag_error_rule(value->at, "predictionRange must be a number above 0, in world units, like "
                                "'predictionRange = 40;'");
                 } else {
                     prog->predict_range = range;
@@ -19411,7 +19415,7 @@ static void check_settings(checker *c)
             } else if (str_eq_c(f->name, "reach")) {
                 float range;
                 if (!setting_float(value, &range, 0) || !(range > 0.0f) || range - range != 0.0f) {
-                    diag_error(value->at, "reach must be a number above 0, in world units, like 'reach = 64;'");
+                    diag_error_rule(value->at, "reach must be a number above 0, in world units, like 'reach = 64;'");
                 } else {
                     prog->shard_range = range;
                     prog->shard_range_at = f->at;
@@ -19420,30 +19424,30 @@ static void check_settings(checker *c)
         }
     }
     if (prog->shards && prog->shard_range <= 0.0 && prog->shards_at.line) {
-        diag_error(prog->shards_at, "a sharded game must set 'reach', the farthest distance anything looks or acts");
+        diag_error_rule(prog->shards_at, "a sharded game must set 'reach', the farthest distance anything looks or acts");
         diag_note("set it to your longest sight, attack or query range, like 'reach = 64;'");
     } else if (!prog->shards && prog->shard_range > 0.0) {
-        diag_error(prog->shard_range_at, "reach needs 'shards = true;'");
+        diag_error_rule(prog->shard_range_at, "reach needs 'shards = true;'");
     }
     if (prog->shards && prog->shard_range > 0.0) ensure_shards(prog);
     if (prog->early_inputs_at.line && (prog->delay_prediction || prog->owned_prediction)) {
-        diag_error(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
+        diag_error_rule(prog->early_inputs_at, "earlyInputs needs 'prediction = Prediction.Rollback;': Prediction.%s doesn't "
                    "predict what other players do", prog->delay_prediction ? "Delay" : "Owned");
         diag_note("remove 'earlyInputs = true', or set 'prediction' to 'Prediction.Rollback'");
     }
     if (prog->delay_prediction || prog->owned_prediction) prog->late_inputs = true; // They have no use for the others' early
     if (late_joiners && late_limit_at.line) {
-        diag_error(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
+        diag_error_rule(late_limit_at, "lateJoinLimit needs 'lateJoiners = LateJoiners.Checked;': %s",
                    late_joiners == 1 ? "LateJoiners.AlwaysChecked has no time limit" : "LateJoiners.NeverChecked checks nothing");
         diag_note("remove one of the two");
     }
     if (late_joiners) prog->late_join = late_joiners == 1 ? PURR_LATE_JOIN_ALWAYS : PURR_LATE_JOIN_NEVER;
     if (prog->predict_range > 0.0 && prog->owned_prediction) {
-        diag_error(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
+        diag_error_rule(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
                    "Prediction.Owned ignores it");
     }
     if (prog->predict_range > 0.0 && prog->delay_prediction) {
-        diag_error(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
+        diag_error_rule(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
                    "Prediction.Delay predicts nothing");
     } else if (prog->predict_range > 0.0 || prog->owned_prediction) {
         // An entity a client's predicted ticks leave out: a hidden sparse tag
@@ -19466,7 +19470,7 @@ static decl *far_filter(const checker *c, const param *p, const decl *found)
 {
     if (found || !str_eq_c(p->type_name, "Far")) return NULL;
     if (p->mode != PARAM_WITH && p->mode != PARAM_WITHOUT) {
-        diag_error(p->type_at.line ? p->type_at : p->at, "'Far' can only be a filter: 'with Far' or 'without Far'");
+        diag_error_purr(p->type_at.line ? p->type_at : p->at, "'Far' can only be a filter: 'with Far' or 'without Far'");
         diag_note("it marks the entities a client doesn't predict because of 'predictionRange'");
         return NULL;
     }
@@ -19492,9 +19496,9 @@ static type use_tweak(checker *c, expr *e, decl *k)
 {
     const bool prelude = c->unit && c->unit->src && strcmp(c->unit->src->path, TWEAKS_PRELUDE_PATH) == 0;
     if (c->constants_only && !c->assets_constant && !prelude && !c->tweak_value) {
-        diag_error(e->at, "'" STR_FMT "' is a tweak, so it can't be used where a constant is needed",
+        diag_error_rule(e->at, "'" STR_FMT "' is a tweak, so it can't be used where a constant is needed",
                    STR_ARG(k->qualified));
-        diag_note("use a 'const'");
+        diag_note_purr("use a 'const'");
         return T_ERR;
     }
     if (c->constants_only || prelude) return k->return_type;
@@ -19510,12 +19514,12 @@ static type use_constant(checker *c, expr *e, decl *k)
     e->constant = k;
     check_constant(c, k);
     if (k->index == 1) {
-        diag_error(e->at, "'" STR_FMT "' depends on its own value", STR_ARG(k->name));
+        diag_error_rule(e->at, "'" STR_FMT "' depends on its own value", STR_ARG(k->name));
         diag_note("remove the reference back to it");
         return T_ERR;
     }
     if (k->build_fn && c->constants_only && !c->assets_constant) {
-        diag_error(e->at, "'" STR_FMT "' is made by build code, so it can't be used where a constant is needed",
+        diag_error_purr(e->at, "'" STR_FMT "' is made by build code, so it can't be used where a constant is needed",
                    STR_ARG(k->qualified));
         diag_note("read it in code or a field default, or write the value out in a 'const'");
         return T_ERR;
@@ -19523,9 +19527,9 @@ static type use_constant(checker *c, expr *e, decl *k)
     if (k->is_tweak) return use_tweak(c, e, k);
     if (k->asset && k->kind == DECL_CONST && !k->build_fn) { // A long list of numbers written out (settle_list_constant)
         if (c->constants_only && !c->assets_constant) {
-            diag_error(e->at, "'" STR_FMT "' has more than %d values, so it can't be used where a constant is needed",
+            diag_error_rule(e->at, "'" STR_FMT "' has more than %d values, so it can't be used where a constant is needed",
                        STR_ARG(k->qualified), PURR_ARRAY_MOST);
-            diag_note("read it in code or a field default, or write what's needed of it in a 'const' of its own");
+            diag_note_purr("read it in code or a field default, or write what's needed of it in a 'const' of its own");
             return T_ERR;
         }
         e->bind = BIND_ASSET;
@@ -19540,9 +19544,9 @@ static type use_asset(checker *c, expr *e, decl *k)
     e->bind = BIND_ASSET;
     e->constant = k;
     if (c->constants_only && !c->assets_constant) { // Art.hero and hero.count get this far: such a chain could be a constant's
-        diag_error(e->at, "'" STR_FMT "' is an asset, so it can't be used where a constant is needed",
+        diag_error_rule(e->at, "'" STR_FMT "' is an asset, so it can't be used where a constant is needed",
                    STR_ARG(k->qualified));
-        diag_note("read it in code, or name it in a field default: '" STR_FMT " value = " STR_FMT ";'",
+        diag_note_purr("read it in code, or name it in a field default: '" STR_FMT " value = " STR_FMT ";'",
                   STR_ARG(k->return_type_name), STR_ARG(k->qualified));
         return T_ERR;
     }
@@ -19576,7 +19580,7 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
         inner = list_element(inner);
     } else if (inner.kind == TY_MAP) {
         if (map_key(inner).kind != TY_STRING) {
-            diag_error(at, "a map of assets must be keyed by path: 'Map<string, ...>'");
+            diag_error_purr(at, "a map of assets must be keyed by path: 'Map<string, ...>'");
             return false;
         }
         *many = *is_map = true;
@@ -19589,7 +19593,7 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
     else if (inner.kind == TY_STRUCT && inner.decl->skin_kind == SKIN_ANIMATION) *kind = ASSET_ANIMATION;
     else if (inner.kind == TY_STRUCT && inner.decl->skin_kind == SKIN_HUMANOID_RIG) {
         if (*many) {
-            diag_error(at, "a HumanoidRig asset can't be a list or map: declare each rig separately");
+            diag_error_purr(at, "a HumanoidRig asset can't be a list or map: declare each rig separately");
             return false;
         }
         *kind = ASSET_HUMANOID;
@@ -19599,12 +19603,12 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
     else {
         if (inner.kind == TY_STRUCT && (str_eq_c(inner.decl->name, "AnimationCatalog") || str_eq_c(inner.decl->name, "Animation"))) {
             const bool catalog = str_eq_c(inner.decl->name, "AnimationCatalog");
-            diag_error(at, "an %s asset must use the built-in %s, and '%s' is another type", catalog ?
+            diag_error_purr(at, "an %s asset must use the built-in %s, and '%s' is another type", catalog ?
                        "AnimationCatalog" : "Animation", catalog ? "animation catalog" : "animation type",
                        type_name(inner));
             return false;
         }
-        diag_error(at, "an asset can't be '%s'", type_name(inner));
+        diag_error_purr(at, "an asset can't be '%s'", type_name(inner));
         diag_note("use string, List<byte>, Grid2<Color>, Mesh<V>, SkinnedMesh<V>, Animation, AnimationCatalog or "
                   "HumanoidRig, or a 'List<...>' or 'Map<string, ...>' of one for a glob");
         return false;
@@ -19613,13 +19617,13 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
         const type t = k->return_type.kind == TY_LIST ? list_element(k->return_type)
                      : k->return_type.kind == TY_MAP ? map_value(k->return_type) : k->return_type;
         if (t.kind != TY_STRUCT || t.decl->skin_kind != (*kind == ASSET_ANIMATION ? SKIN_ANIMATION : SKIN_ANIMATIONS)) {
-            diag_error(at, "an %s asset must use the built-in %s, and '%s' is another type", *kind == ASSET_ANIMATION ?
+            diag_error_purr(at, "an %s asset must use the built-in %s, and '%s' is another type", *kind == ASSET_ANIMATION ?
                        "Animation" : "AnimationCatalog", *kind == ASSET_ANIMATION ? "animation type" :
                        "animation catalog", type_name(t));
             return false;
         }
         if (*kind == ASSET_ANIMATION && *many) {
-            diag_error(at, "an Animation asset is one clip: declare each clip separately, or use an AnimationCatalog");
+            diag_error_purr(at, "an Animation asset is one clip: declare each clip separately, or use an AnimationCatalog");
             return false;
         }
     }
@@ -19643,7 +19647,7 @@ static bool mesh_vertex_ok(const decl *vertex, const loc at)
     const int dims = vertex_dims(vertex, at, true);
     if (dims == 0) return false;
     if (dims != 3) {
-        diag_error(at, "a Mesh asset needs a 3D vertex, and the 'position' of '" STR_FMT "' is a float2",
+        diag_error_purr(at, "a Mesh asset needs a 3D vertex, and the 'position' of '" STR_FMT "' is a float2",
                    STR_ARG(vertex->name));
         diag_note("use a 'float3 position', as the built-in Vertex3 does");
         return false;
@@ -19653,7 +19657,7 @@ static bool mesh_vertex_ok(const decl *vertex, const loc at)
         for (size_t k = 0; k < sizeof filled / sizeof filled[0]; k++) {
             if (!str_eq_c(f->name, filled[k].name) || f->type.kind == filled[k].kind || f->type.kind == filled[k].also
                 || f->type.kind == TY_ERROR) continue;
-            diag_error(at, "a mesh's '%s' must be %s, and '" STR_FMT "." STR_FMT "' is %s", filled[k].name,
+            diag_error_purr(at, "a mesh's '%s' must be %s, and '" STR_FMT "." STR_FMT "' is %s", filled[k].name,
                        filled[k].is, STR_ARG(vertex->name), STR_ARG(f->name), type_name(f->type));
             diag_note("change the field's type, or rename it if it isn't from the file");
             return false;
@@ -19723,22 +19727,22 @@ static bool attribute_pattern(const expr *value, str *out)
 static void check_parts_attribute(decl *k, const attribute *attr, const bool typed, const asset_kind read)
 {
     if (k->parts_chosen) {
-        diag_error(attr->at, "'" STR_FMT "' has two Parts attributes", STR_ARG(k->name));
+        diag_error_purr(attr->at, "'" STR_FMT "' has two Parts attributes", STR_ARG(k->name));
         return;
     }
     if (typed && read != ASSET_SKINNED) {
-        diag_error(attr->at, "Parts only works on skinned models, and '" STR_FMT "' is %s", STR_ARG(k->name),
+        diag_error_purr(attr->at, "Parts only works on skinned models, and '" STR_FMT "' is %s", STR_ARG(k->name),
                    type_name(k->return_type));
         diag_note("put it before a SkinnedMesh<V> asset: '[Parts(\"Body_LOD0\", \"Helmet*\")] asset "
                   "SkinnedMesh<Vertex3> knight = \"knight.fbx\";'");
         return;
     }
     if (attr->args.count) {
-        diag_error(attr->at, "Parts can't have named arguments: write '[Parts(\"Body_LOD0\", \"Helmet*\")]'");
+        diag_error_purr(attr->at, "Parts can't have named arguments: write '[Parts(\"Body_LOD0\", \"Helmet*\")]'");
         return;
     }
     if (!attr->values.count) {
-        diag_error(attr->at, "Parts needs the names of the parts to keep: '[Parts(\"Body_LOD0\", \"Helmet*\")]'");
+        diag_error_purr(attr->at, "Parts needs the names of the parts to keep: '[Parts(\"Body_LOD0\", \"Helmet*\")]'");
         diag_note("to keep every part, remove the attribute");
         return;
     }
@@ -19746,7 +19750,7 @@ static void check_parts_attribute(decl *k, const attribute *attr, const bool typ
     for (int i = 0; i < attr->values.count; i++) {
         str pattern;
         if (attribute_pattern(attr->values.items[i], &pattern)) vec_push(k->part_patterns, pattern);
-        else diag_error(attr->values.items[i]->at, "a Parts pattern must be constant text: a part's name, where * "
+        else diag_error_purr(attr->values.items[i]->at, "a Parts pattern must be constant text: a part's name, where * "
                         "matches any characters");
     }
 }
@@ -19755,25 +19759,25 @@ static void check_parts_attribute(decl *k, const attribute *attr, const bool typ
 static void check_blend_shapes_attribute(decl *k, const attribute *attr, const bool typed, const asset_kind kind)
 {
     if (k->blend_shapes_chosen) {
-        diag_error(attr->at, "'" STR_FMT "' has two BlendShapes attributes", STR_ARG(k->name));
+        diag_error_purr(attr->at, "'" STR_FMT "' has two BlendShapes attributes", STR_ARG(k->name));
         return;
     }
     if (typed && kind != ASSET_SKINNED) {
-        diag_error(attr->at, "BlendShapes only works on skinned models, and '" STR_FMT "' is %s", STR_ARG(k->name),
+        diag_error_purr(attr->at, "BlendShapes only works on skinned models, and '" STR_FMT "' is %s", STR_ARG(k->name),
                    type_name(k->return_type));
         diag_note("put it before a SkinnedMesh<V> asset: '[BlendShapes(\"jawOpen\", \"eye*\")] asset "
                   "SkinnedMesh<Vertex3> head = \"head.fbx\";'");
         return;
     }
     if (attr->args.count) {
-        diag_error(attr->at, "BlendShapes can't have named arguments: write '[BlendShapes(\"jawOpen\", \"eye*\")]'");
+        diag_error_purr(attr->at, "BlendShapes can't have named arguments: write '[BlendShapes(\"jawOpen\", \"eye*\")]'");
         return;
     }
     k->blend_shapes_chosen = true;
     for (int i = 0; i < attr->values.count; i++) {
         str pattern;
         if (attribute_pattern(attr->values.items[i], &pattern)) vec_push(k->blend_shape_patterns, pattern);
-        else diag_error(attr->values.items[i]->at, "a BlendShapes pattern must be constant text: a shape's name, where "
+        else diag_error_purr(attr->values.items[i]->at, "a BlendShapes pattern must be constant text: a shape's name, where "
                         "* matches any characters");
     }
 }
@@ -19788,7 +19792,7 @@ static void keep_blend_shapes(decl *k, const loc at)
         uint8_t *kept = NULL;
         uint32_t size = 0;
         if (!purr_skinned_data_keep_shapes(item->skinned, item->skinned_size, blend_shape_kept, k, &kept, &size)) {
-            diag_error(at, "can't choose the blend shapes of '%s': its imported model can't be read", item->key);
+            diag_error_rule(at, "can't choose the blend shapes of '%s': its imported model can't be read", item->key);
             continue;
         }
         uint8_t *owned = arena_alloc(size ? size : 1u);
@@ -19809,14 +19813,14 @@ static void check_asset_decl(checker *c, decl *k)
 {
     if (k->index == 2) return;
     if (k->index == 1) {
-        diag_error(k->at, "asset '" STR_FMT "' depends on itself through Retarget", STR_ARG(k->name));
+        diag_error_purr(k->at, "asset '" STR_FMT "' depends on itself through Retarget", STR_ARG(k->name));
         return;
     }
     k->index = 1;
     const unit *const outer = c->unit;
     c->unit = k->unit;
     check_reserved(k->name, k->at);
-    if (k->is_local) diag_error(k->local_at, "an asset can't be local");
+    if (k->is_local) diag_error_purr(k->local_at, "an asset can't be local");
     asset_kind kind = ASSET_BYTES;
     bool many = false, is_map = false;
     bool typed = asset_type(c, k, &kind, &many, &is_map);
@@ -19834,7 +19838,7 @@ static void check_asset_decl(checker *c, decl *k)
     for (int a = 0; a < k->attributes.count; a++) {
         attribute *attr = &k->attributes.items[a];
         if (str_eq_c(attr->name, "Retarget")) {
-            if (retarget) diag_error(attr->at, "'Retarget' can only be used once on an asset");
+            if (retarget) diag_error_purr(attr->at, "'Retarget' can only be used once on an asset");
             else retarget = attr;
         } else if (str_eq_c(attr->name, "BlendShapes")) {
             check_blend_shapes_attribute(k, attr, typed, kind);
@@ -19843,11 +19847,11 @@ static void check_asset_decl(checker *c, decl *k)
         } else if (str_eq_c(attr->name, "LOD")) {
             // Levels of detail: a mesh's, made as the game is built
             if (attr->args.count || attr->values.count > 1) {
-                diag_error(attr->at, "LOD takes one optional number: '[LOD]' or '[LOD(2)]'");
+                diag_error_purr(attr->at, "LOD takes one optional number: '[LOD]' or '[LOD(2)]'");
             } else if (k->lod) {
-                diag_error(attr->at, "'" STR_FMT "' has two LOD attributes", STR_ARG(k->name));
+                diag_error_purr(attr->at, "'" STR_FMT "' has two LOD attributes", STR_ARG(k->name));
             } else if (typed && kind != ASSET_MESH && kind != ASSET_SKINNED) {
-                diag_error(attr->at, "LOD only works on meshes, and '" STR_FMT "' is %s", STR_ARG(k->name),
+                diag_error_purr(attr->at, "LOD only works on meshes, and '" STR_FMT "' is %s", STR_ARG(k->name),
                            type_name(k->return_type));
                 diag_note("put it before a Mesh<V> or SkinnedMesh<V> asset: '[LOD] asset Mesh<Vertex3> rock = "
                           "\"art/rock.glb\";'");
@@ -19858,14 +19862,14 @@ static void check_asset_decl(checker *c, decl *k)
                     expr *value = attr->values.items[0];
                     float multiplier;
                     if (!is_constant(c, value)) {
-                        diag_error(value->at, "a LOD multiplier must be a constant number above 0");
+                        diag_error_purr(value->at, "a LOD multiplier must be a constant number above 0");
                         suggest_constant(c, value);
                     } else {
                         const type t = check_constant_expr(c, value, true, T_FLOAT_);
                         if (t.kind != TY_ERROR) {
                             if (!type_assignable(T_FLOAT_, t) || !setting_float(value, &multiplier, 0)
                                 || !(multiplier > 0.0f) || multiplier - multiplier != 0.0f) {
-                                diag_error(value->at, "a LOD multiplier must be a constant number above 0");
+                                diag_error_purr(value->at, "a LOD multiplier must be a constant number above 0");
                             } else k->lod_multiplier = multiplier;
                         }
                     }
@@ -19879,7 +19883,7 @@ static void check_asset_decl(checker *c, decl *k)
     // is a constant: as for a constant, one that calls something (build_check.inc)
     const bool built = k->value && !paths && build_calls(k->value) && !is_constant(c, k->value);
     const int path_count = !k->value || built ? 0 : paths ? k->value->args.count : 1;
-    if (!path_count && paths) diag_error(k->value->at, "an AnimationCatalog needs at least one file");
+    if (!path_count && paths) diag_error_purr(k->value->at, "an AnimationCatalog needs at least one file");
     bool valid = path_count > 0;
     for (int i = 0; i < path_count; i++) {
         expr *value = paths ? k->value->args.items[i] : k->value;
@@ -19887,9 +19891,9 @@ static void check_asset_decl(checker *c, decl *k)
         if (is_constant(c, value)) {
             const type t = check_constant_expr(c, value, true, (type){TY_STRING, NULL});
             if (t.kind == TY_STRING) path = text_literal(value);
-            else if (t.kind != TY_ERROR) diag_error(value->at, "an asset's path must be text, not %s", type_name(t));
+            else if (t.kind != TY_ERROR) diag_error_purr(value->at, "an asset's path must be text, not %s", type_name(t));
         } else {
-            diag_error(value->at, "an asset's path must be a string literal or a 'const string'");
+            diag_error_purr(value->at, "an asset's path must be a string literal or a 'const string'");
         }
         if (path) vec_push(k->asset_paths, (expr *)path);
         else valid = false;
@@ -19968,7 +19972,7 @@ static void check_default(checker *c, const field *f)
 {
     expr *value = f->default_value;
     if ((f->type.kind == TY_ENTITY || f->type.kind == TY_LOCAL_ENTITY) && value->kind != E_DEFAULT) {
-        diag_error(value->at, "%s fields can't have a default: they always start as the null entity",
+        diag_error_purr(value->at, "%s fields can't have a default: they always start as the null entity",
                    type_name(f->type));
         return;
     }
@@ -19981,7 +19985,7 @@ static void check_default(checker *c, const field *f)
     c->assets_constant = true;
     if (!is_constant(c, value)) {
         c->assets_constant = false;
-        diag_error(value->at, "a default value must be constant");
+        diag_error_purr(value->at, "a default value must be constant");
         diag_note("use literals, constants, assets, constructors like float3(...), Math functions and operators");
         suggest_constant(c, value);
         return;
@@ -19989,13 +19993,13 @@ static void check_default(checker *c, const field *f)
     const type t = check_constant_expr(c, value, true, f->type);
     c->assets_constant = false;
     if (f->type.kind == TY_GRID && t.kind == TY_GRID && !own_grid(value)) {
-        diag_error(value->at, "a field's default can't copy a grid");
+        diag_error_purr(value->at, "a field's default can't copy a grid");
         diag_note("start with an empty one, like 'Grid%d(%s)', or read an asset's grid by its name",
                   f->type.decl->dims, f->type.decl->dims == 2 ? "64, 64" : "64, 64, 64");
         return;
     }
     if (f->type.kind != TY_ERROR && !type_assignable(f->type, t)) {
-        diag_error(value->at, "field '" STR_FMT "' is %s, not %s", STR_ARG(f->name), type_name(f->type), type_name(t));
+        diag_error_purr(value->at, "field '" STR_FMT "' is %s, not %s", STR_ARG(f->name), type_name(f->type), type_name(t));
         note_conversion(f->type, t);
     }
 }
@@ -20005,7 +20009,7 @@ static void check_default(checker *c, const field *f)
 static void check_bound(checker *c, const field *f, expr *value)
 {
     if (!is_constant(c, value)) {
-        diag_error(value->at, "attribute bounds must be constants");
+        diag_error_purr(value->at, "attribute bounds must be constants");
         diag_note("use literals, constants, constructors like float2(...) and operators");
         suggest_constant(c, value);
         return;
@@ -20018,7 +20022,7 @@ static void check_bound(checker *c, const field *f, expr *value)
     const bool splat = type_dim(ft) > 1 && (type_is_numeric(t) || t.kind == TY_LONG)
                     && type_assignable(type_scalar(ft), t);
     if (!type_assignable(ft, t) && !splat) {
-        diag_error(value->at, "the bound is %s, but field '" STR_FMT "' is %s", type_name(t), STR_ARG(f->name),
+        diag_error_purr(value->at, "the bound is %s, but field '" STR_FMT "' is %s", type_name(t), STR_ARG(f->name),
                    type_name(f->type));
     }
 }
@@ -20028,14 +20032,14 @@ static void check_bound(checker *c, const field *f, expr *value)
 static void check_snap_attribute(const decl *d, const field *f, const attribute *a)
 {
     if (a->values.count > 0) {
-        diag_error(a->at, "[Snap] takes no arguments: '[Snap] float heading;'");
+        diag_error_purr(a->at, "[Snap] takes no arguments: '[Snap] float heading;'");
     } else if (d->kind == DECL_INPUT || d->kind == DECL_EVENT) {
-        diag_error(a->at, "[Snap] does nothing on %s", d->kind == DECL_INPUT ? "an input" : "an event");
+        diag_error_rule(a->at, "[Snap] does nothing on %s", d->kind == DECL_INPUT ? "an input" : "an event");
         diag_note("use [Snap] on fields of components, singletons and structs");
     } else if (d->is_local) {
-        diag_error(a->at, "[Snap] does nothing on local state, which views never blend");
+        diag_error_rule(a->at, "[Snap] does nothing on local state, which views never blend");
     } else if (f->type.kind != TY_ERROR && !type_blends(f->type)) {
-        diag_error(a->at, "views never blend %s, so '" STR_FMT "' doesn't need [Snap]", type_name(f->type),
+        diag_error_rule(a->at, "views never blend %s, so '" STR_FMT "' doesn't need [Snap]", type_name(f->type),
                    STR_ARG(f->name));
         diag_note("[Snap] is for floats, vectors, quaternions, colors and rects");
     }
@@ -20054,20 +20058,20 @@ static void check_kind_attribute(decl *d, const field *f, const attribute *a)
             name = isalnum(ch) || ch == '_' || ch == '$' || ch == '.' || ch >= 0x80u; // As a class's can be, wherever it was written
         }
         if (!name) {
-            diag_error(value->at, "[Kind] takes the names of the kinds 1, 2 and so on: '[Kind(\"Hunt\", \"Wander\")] int kind;'");
+            diag_error_purr(value->at, "[Kind] takes the names of the kinds 1, 2 and so on: '[Kind(\"Hunt\", \"Wander\")] int kind;'");
             return;
         }
         for (int k = 0; k < i; k++) {
             if (!str_eq(a->values.items[k]->text, value->text)) continue;
-            diag_error(value->at, "[Kind] names '" STR_FMT "' twice", STR_ARG(value->text));
+            diag_error_purr(value->at, "[Kind] names '" STR_FMT "' twice", STR_ARG(value->text));
             return;
         }
     }
     if (d->kind != DECL_STRUCT || (f->type.kind != TY_ERROR && f->type.kind != TY_INT)) {
-        diag_error(a->at, "[Kind] can only go on a struct's int field");
+        diag_error_purr(a->at, "[Kind] can only go on a struct's int field");
         diag_note("it says what the struct is one of, so views don't blend one kind's values into another's");
     } else if (d->kind_field && d->kind_field != (int)(f - d->fields.items) + 1) {
-        diag_error(a->at, "'" STR_FMT "' already has a [Kind], '" STR_FMT "'", STR_ARG(d->name), STR_ARG(d->fields.items[d->kind_field - 1].name));
+        diag_error_purr(a->at, "'" STR_FMT "' already has a [Kind], '" STR_FMT "'", STR_ARG(d->name), STR_ARG(d->fields.items[d->kind_field - 1].name));
     } else {
         d->kind_field = (int)(f - d->fields.items) + 1;
         d->kinds = a->values.count ? a : NULL;
@@ -20086,34 +20090,34 @@ static void check_absolute_attribute(const decl *d, const field *f, const attrib
         again |= str_eq_c(f->attributes.items[i].name, "Absolute");
     }
     if (a->values.count > 0 || a->args.count > 0) {
-        diag_error(a->at, "[Absolute] takes no arguments: '[Absolute] float2 aim;'");
+        diag_error_purr(a->at, "[Absolute] takes no arguments: '[Absolute] float2 aim;'");
     } else if (d->kind != DECL_INPUT) {
-        diag_error(a->at, "[Absolute] can only go on an input's own fields");
+        diag_error_rule(a->at, "[Absolute] can only go on an input's own fields");
         diag_note("it keeps a field's last value when guessing another player's input, instead of resetting it to its "
                   "default");
     } else if (again) {
-        diag_error(a->at, "field '" STR_FMT "' already has [Absolute]", STR_ARG(f->name));
+        diag_error_purr(a->at, "field '" STR_FMT "' already has [Absolute]", STR_ARG(f->name));
     }
 }
 
 static void check_dont_extrapolate_attribute(const decl *d, const field *f, const attribute *a)
 {
     if (a->values.count || a->args.count) {
-        diag_error(a->at, "[DontExtrapolate] takes no arguments: '[DontExtrapolate] bool jump;'");
+        diag_error_purr(a->at, "[DontExtrapolate] takes no arguments: '[DontExtrapolate] bool jump;'");
     } else if (d->kind != DECL_INPUT) {
-        diag_error(a->at, "[DontExtrapolate] can only go on an input's own fields");
+        diag_error_rule(a->at, "[DontExtrapolate] can only go on an input's own fields");
         diag_note("it resets the field to its default when a client guesses a future input");
     } else {
         for (int i = 0; i < f->attributes.count; i++) {
             const attribute *other = &f->attributes.items[i];
             if (other == a) continue;
             if (str_eq_c(other->name, "Absolute")) {
-                diag_error(a->at, "a field can't have both [DontExtrapolate] and [Absolute]");
+                diag_error_rule(a->at, "a field can't have both [DontExtrapolate] and [Absolute]");
                 diag_note("[DontExtrapolate] resets a guessed field, and [Absolute] keeps it");
                 break;
             }
             if (other < a && str_eq_c(other->name, "DontExtrapolate")) {
-                diag_error(a->at, "field '" STR_FMT "' already has [DontExtrapolate]", STR_ARG(f->name));
+                diag_error_purr(a->at, "field '" STR_FMT "' already has [DontExtrapolate]", STR_ARG(f->name));
                 break;
             }
         }
@@ -20164,11 +20168,11 @@ static bool bound_leaves_out_zero(const expr *e, const bool low)
 static void check_accumulate_attribute(const decl *d, const field *f, const attribute *a)
 {
     if (a->values.count || a->args.count) {
-        diag_error(a->at, "[Accumulate] takes no arguments: '[Accumulate] float2 look;'");
+        diag_error_purr(a->at, "[Accumulate] takes no arguments: '[Accumulate] float2 look;'");
         return;
     }
     if (d->kind != DECL_INPUT) {
-        diag_error(a->at, "[Accumulate] can only go on an input's own fields");
+        diag_error_rule(a->at, "[Accumulate] can only go on an input's own fields");
         diag_note("it adds up what's set in a field until a tick takes it, like how far the mouse moved");
         return;
     }
@@ -20176,26 +20180,26 @@ static void check_accumulate_attribute(const decl *d, const field *f, const attr
         const attribute *other = &f->attributes.items[i];
         if (other == a) continue;
         if (str_eq_c(other->name, "Absolute")) {
-            diag_error(a->at, "a field can't have both [Accumulate] and [Absolute]");
+            diag_error_rule(a->at, "a field can't have both [Accumulate] and [Absolute]");
             diag_note("[Accumulate] is for what happened, like how far something moved, which one tick takes, and [Absolute] for where it is, which stays");
             return;
         }
         if (str_eq_c(other->name, "DontExtrapolate")) {
-            diag_error(a->at, "a field can't have both [Accumulate] and [DontExtrapolate]");
+            diag_error_rule(a->at, "a field can't have both [Accumulate] and [DontExtrapolate]");
             diag_note("a guessed input has %s in an [Accumulate] field already: remove [DontExtrapolate]", f->type.kind == TY_BOOL ? "false" : "0");
             return;
         }
         if (other < a && str_eq_c(other->name, "Accumulate")) {
-            diag_error(a->at, "field '" STR_FMT "' already has [Accumulate]", STR_ARG(f->name));
+            diag_error_purr(a->at, "field '" STR_FMT "' already has [Accumulate]", STR_ARG(f->name));
             return;
         }
     }
     if (f->type.kind == TY_ERROR) return;
     const char *none = f->type.kind == TY_BOOL ? "false" : "0";
     if (f->type.kind != TY_BOOL && (f->type.kind == TY_BYTE || (!type_is_numeric(f->type) && f->type.kind != TY_LONG))) {
-        diag_error(a->at, "[Accumulate] works on bool, int, long, float, double and their vectors, not %s", type_name(f->type));
+        diag_error_rule(a->at, "[Accumulate] works on bool, int, long, float, double and their vectors, not %s", type_name(f->type));
     } else if (f->default_value && !zero_value(f->default_value)) {
-        diag_error(f->default_value->at, "an [Accumulate] field starts at %s, so '" STR_FMT "' can't have another default", none, STR_ARG(f->name));
+        diag_error_rule(f->default_value->at, "an [Accumulate] field starts at %s, so '" STR_FMT "' can't have another default", none, STR_ARG(f->name));
         diag_note("remove the default: a tick with no new input has %s in it", none);
     }
 }
@@ -20213,11 +20217,11 @@ const attribute *input_reads(const field *f)
 static void check_reads_attribute(const decl *d, const field *f, const attribute *a)
 {
     if (d->kind != DECL_INPUT) {
-        diag_error(a->at, "[Reads] can only go on an input's own fields");
+        diag_error_rule(a->at, "[Reads] can only go on an input's own fields");
         return;
     }
     if (a->args.count || a->values.count != 1 || a->values.items[0]->kind != E_STRING || !a->values.items[0]->text.len) {
-        diag_error(a->at, "[Reads] needs what the game's code reads there, in quotes: [Reads(\"jump.performed\")]");
+        diag_error_purr(a->at, "[Reads] needs what the game's code reads there, in quotes: [Reads(\"jump.performed\")]");
         return;
     }
     const str said = a->values.items[0]->text;
@@ -20225,7 +20229,7 @@ static void check_reads_attribute(const decl *d, const field *f, const attribute
         const field *other = &d->fields.items[i];
         const attribute *reads = input_reads(other);
         if (reads == a || (!str_eq(other->name, said) && (!reads || other > f || !str_eq(reads->values.items[0]->text, said)))) continue;
-        diag_error(a->values.items[0]->at, "'" STR_FMT "' already has a field called \"" STR_FMT "\": '" STR_FMT "'",
+        diag_error_rule(a->values.items[0]->at, "'" STR_FMT "' already has a field called \"" STR_FMT "\": '" STR_FMT "'",
                    STR_ARG(d->name), STR_ARG(said), STR_ARG(other->name));
         return;
     }
@@ -20241,11 +20245,11 @@ static void check_precision_attribute(const decl *d, field *f, const attribute *
     const double step = value && value->kind == E_FLOAT ? strtod(str_to_cstr(value->text), NULL) : 0.0;
     if (t.kind == TY_ERROR) return;
     if (t.kind != TY_STRUCT || !t.decl->tracked || (d->kind != DECL_INPUT && d->kind != DECL_STRUCT)) {
-        diag_error(a->at, "[Precision] can only go on a TrackedTransform in an input or a struct");
+        diag_error_rule(a->at, "[Precision] can only go on a TrackedTransform in an input or a struct");
     } else if (f->precision > 0.0) {
-        diag_error(a->at, "field '" STR_FMT "' already has [Precision]", STR_ARG(f->name));
+        diag_error_purr(a->at, "field '" STR_FMT "' already has [Precision]", STR_ARG(f->name));
     } else if (a->args.count || !(step >= 0.0001 && step <= 0.1)) {
-        diag_error(a->at, "[Precision] takes one number, from 0.0001 to 0.1 metres: '[Precision(0.001)]' is a millimetre");
+        diag_error_rule(a->at, "[Precision] takes one number, from 0.0001 to 0.1 metres: '[Precision(0.001)]' is a millimetre");
     } else {
         f->precision = step;
     }
@@ -20258,14 +20262,14 @@ static void check_gather_attribute(const decl *d, field *f, const attribute *a)
 {
     const type_kind t = f->type.kind;
     if (a->values.count || a->args.count) {
-        diag_error(a->at, "[Gather] takes no arguments: '[Gather] bool pressed;'");
+        diag_error_purr(a->at, "[Gather] takes no arguments: '[Gather] bool pressed;'");
     } else if (d->kind != DECL_SINGLETON || !d->is_local || d->part_of) {
-        diag_error(a->at, "[Gather] can only go on a local singleton's fields");
+        diag_error_rule(a->at, "[Gather] can only go on a local singleton's fields");
         diag_note("it keeps what another program writes between two of the input's samples");
     } else if (f->gather) {
-        diag_error(a->at, "field '" STR_FMT "' already has [Gather]", STR_ARG(f->name));
+        diag_error_purr(a->at, "field '" STR_FMT "' already has [Gather]", STR_ARG(f->name));
     } else if (t != TY_ERROR && t != TY_BOOL && t != TY_INT && t != TY_FLOAT && t != TY_FLOAT2 && t != TY_FLOAT3) {
-        diag_error(a->at, "[Gather] works on bool, int, float, float2 and float3, not %s", type_name(f->type));
+        diag_error_rule(a->at, "[Gather] works on bool, int, float, float2 and float3, not %s", type_name(f->type));
     } else {
         f->gather = true;
     }
@@ -20304,18 +20308,18 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
         attribute *a = &f->attributes.items[i];
         if (str_eq_c(a->name, "SceneRequired")) {
             const type t = is_stored_optional(f->type) ? f->type.decl->fields.items[0].type : f->type;
-            if (a->args.count || a->values.count) diag_error(a->at, "[SceneRequired] takes no arguments");
+            if (a->args.count || a->values.count) diag_error_purr(a->at, "[SceneRequired] takes no arguments");
             if (d->kind != DECL_COMPONENT || f->is_local || (t.kind != TY_ENTITY && t.kind != TY_LOCAL_ENTITY)) {
-                diag_error(a->at, "[SceneRequired] can only go on a component's Entity or LocalEntity field");
+                diag_error_purr(a->at, "[SceneRequired] can only go on a component's Entity or LocalEntity field");
             }
             continue;
         }
         if (str_eq_c(a->name, "Name")) {
             if (d->kind != DECL_STRUCT || f->type.kind != TY_STRUCT
                 || (f->type.decl->skin_kind != SKIN_ANIMATION && f->type.decl->skin_kind != SKIN_BONE)) {
-                diag_error(a->at, "[Name] can only go on an Animation or Bone field of a model contract");
+                diag_error_purr(a->at, "[Name] can only go on an Animation or Bone field of a model contract");
             } else if (a->args.count || a->values.count != 1 || !text_literal(a->values.items[0])) {
-                diag_error(a->at, "[Name] needs the exported name in quotes: [Name(\"Idle\")]");
+                diag_error_purr(a->at, "[Name] needs the exported name in quotes: [Name(\"Idle\")]");
             }
             continue;
         }
@@ -20326,19 +20330,19 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
         const bool rotation = str_eq_c(a->name, "Rotation");
         if (position || rotation) {
             if (a->values.count || a->args.count) {
-                diag_error(a->at, "[" STR_FMT "] takes no arguments", STR_ARG(a->name));
+                diag_error_purr(a->at, "[" STR_FMT "] takes no arguments", STR_ARG(a->name));
             } else if ((d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON && d->kind != DECL_STRUCT) || d->is_local
                        || d->part_of || f->is_local) {
-                diag_error(a->at, "[" STR_FMT "] can only go on match fields, not local state, inputs or events",
+                diag_error_rule(a->at, "[" STR_FMT "] can only go on match fields, not local state, inputs or events",
                            STR_ARG(a->name));
                 diag_note("put it on a field of a match component or singleton, or of a struct they hold");
             } else if (has_snap) {
-                diag_error(a->at, "a field can't have both [Snap] and [" STR_FMT "]", STR_ARG(a->name));
+                diag_error_rule(a->at, "a field can't have both [Snap] and [" STR_FMT "]", STR_ARG(a->name));
             } else if (f->view_correction) {
-                diag_error(a->at, "field '" STR_FMT "' already has [Position] or [Rotation]", STR_ARG(f->name));
+                diag_error_purr(a->at, "field '" STR_FMT "' already has [Position] or [Rotation]", STR_ARG(f->name));
             } else if (f->type.kind != TY_ERROR && (position ? !(type_is_float_based(f->type) || type_is_double_based(f->type)) || type_dim(f->type) < 1
                                                              : f->type.kind != TY_FLOAT && f->type.kind != TY_QUATERNION)) {
-                diag_error(a->at, position ? "[Position] works on float, double and their vectors, not %s"
+                diag_error_rule(a->at, position ? "[Position] works on float, double and their vectors, not %s"
                                           : "[Rotation] works on float radians and quaternion, not %s", type_name(f->type));
             } else {
                 f->view_correction = position ? 1 : 2;
@@ -20348,11 +20352,11 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
         }
         if (str_eq_c(a->name, "Together")) {
             if (a->values.count || a->args.count) {
-                diag_error(a->at, "[Together] takes no arguments");
+                diag_error_purr(a->at, "[Together] takes no arguments");
             } else if (d->kind != DECL_COMPONENT || d->is_scene || d->is_local || f->is_local || d->part_of) {
-                diag_error(a->at, "[Together] can only go on an Entity field of a match component");
+                diag_error_rule(a->at, "[Together] can only go on an Entity field of a match component");
             } else if (f->type.kind != TY_ERROR && f->type.kind != TY_ENTITY) {
-                diag_error(a->at, "[Together] needs an Entity field, not %s", type_name(f->type));
+                diag_error_rule(a->at, "[Together] needs an Entity field, not %s", type_name(f->type));
             } else {
                 bool known = false;
                 for (int i = 0; i < c->prog->together.count; i++) {
@@ -20370,16 +20374,16 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             const bool number = f->type.kind == TY_INT || f->type.kind == TY_LONG || f->type.kind == TY_BOOL
                              || f->type.kind == TY_FLOAT || f->type.kind == TY_DOUBLE || f->type.kind == TY_BYTE;
             if (a->values.count || a->args.count) {
-                diag_error(a->at, "[Native] takes no arguments");
+                diag_error_purr(a->at, "[Native] takes no arguments");
             } else if ((d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON) || d->is_scene || d->is_local || d->part_of
                        || f->is_local) {
-                diag_error(a->at, "[Native] can only go on a field of a match component or singleton");
+                diag_error_purr(a->at, "[Native] can only go on a field of a match component or singleton");
             } else if (d->kind == DECL_COMPONENT && f->type.kind != TY_ERROR && !number) {
-                diag_error(a->at, "a component's [Native] field must be a number or a bool, not %s",
+                diag_error_rule(a->at, "a component's [Native] field must be a number or a bool, not %s",
                            type_name(f->type));
-                diag_note("a singleton's [Native] field can be any type");
+                diag_note_purr("a singleton's [Native] field can be any type");
             } else if (d->kind == DECL_COMPONENT && f->default_value) {
-                diag_error(f->default_value->at, "a component's [Native] field can't have a default: it always starts "
+                diag_error_rule(f->default_value->at, "a component's [Native] field can't have a default: it always starts "
                            "at 0");
             } else {
                 f->native = true;
@@ -20417,7 +20421,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             continue;
         }
         if (str_eq_c(a->name, "DontPredict")) {
-            diag_error(a->at, "[DontPredict] is now [DontExtrapolate]");
+            diag_error_purr(a->at, "[DontPredict] is now [DontExtrapolate]");
             continue;
         }
         if (str_eq_c(a->name, "Precision")) {
@@ -20437,7 +20441,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             continue;
         }
         if (!clamp && !min && !max) {
-            diag_error(a->at, "unknown field attribute '" STR_FMT "'", STR_ARG(a->name));
+            diag_error_purr(a->at, "unknown field attribute '" STR_FMT "'", STR_ARG(a->name));
             suggestion s = suggest_start(a->name);
             suggest_consider_c(&s, "Clamp");
             suggest_consider_c(&s, "Min");
@@ -20459,22 +20463,22 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             continue;
         }
         if (d->kind != DECL_INPUT && d->kind != DECL_STRUCT && !d->is_command) {
-            diag_error(a->at, "[" STR_FMT "] only works on input and struct fields", STR_ARG(a->name));
+            diag_error_rule(a->at, "[" STR_FMT "] only works on input and struct fields", STR_ARG(a->name));
             diag_note("in an input, use [Clamp(lo, hi)], [Min(x)] or [Max(x)] to limit what players send");
             continue;
         }
         const int want = clamp ? 2 : 1;
         if (a->values.count != want) {
-            diag_error(a->at, clamp ? "[Clamp] needs two bounds: [Clamp(lo, hi)]" : min ? "[Min] takes one bound: "
+            diag_error_purr(a->at, clamp ? "[Clamp] needs two bounds: [Clamp(lo, hi)]" : min ? "[Min] takes one bound: "
                        "[Min(x)]" : "[Max] takes one bound: [Max(x)]");
             continue;
         }
         if ((clamp && has_clamp) || (min && has_min) || (max && has_max)) {
-            diag_error(a->at, "field '" STR_FMT "' already has [" STR_FMT "]", STR_ARG(f->name), STR_ARG(a->name));
+            diag_error_purr(a->at, "field '" STR_FMT "' already has [" STR_FMT "]", STR_ARG(f->name), STR_ARG(a->name));
             continue;
         }
         if ((clamp && (has_min || has_max)) || ((min || max) && has_clamp)) {
-            diag_error(a->at, "[Clamp] already sets both bounds: remove [Min] and [Max]");
+            diag_error_rule(a->at, "[Clamp] already sets both bounds: remove [Min] and [Max]");
             continue;
         }
         has_clamp |= clamp;
@@ -20484,7 +20488,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
         if (bounded.kind == TY_LIST) bounded = bounded.decl->fields.items[0].type;
         while (bounded.kind == TY_ARRAY) bounded = array_element(bounded);
         if (bounded.kind != TY_ERROR && !type_is_numeric(bounded) && bounded.kind != TY_LONG) {
-            diag_error(a->at, "[" STR_FMT "] works on numbers and vectors, not %s", STR_ARG(a->name), type_name(f->type));
+            diag_error_rule(a->at, "[" STR_FMT "] works on numbers and vectors, not %s", STR_ARG(a->name), type_name(f->type));
             continue;
         }
         for (int k = 0; k < a->values.count; k++) check_bound(c, f, a->values.items[k]);
@@ -20495,7 +20499,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
         if ((!clamp && !min && !max) || a->values.count != (clamp ? 2 : 1)) continue;
         if (!(clamp || min ? bound_leaves_out_zero(a->values.items[0], true) : false)
             && !(clamp || max ? bound_leaves_out_zero(a->values.items[clamp ? 1 : 0], false) : false)) continue;
-        diag_error(a->at, "the [" STR_FMT "] of '" STR_FMT "' leaves out 0, which an [Accumulate] field has in a tick with no new input",
+        diag_error_rule(a->at, "the [" STR_FMT "] of '" STR_FMT "' leaves out 0, which an [Accumulate] field has in a tick with no new input",
                    STR_ARG(a->name), STR_ARG(f->name));
         diag_note("make its bounds allow 0, like [Clamp(-30, 30)]");
     }
@@ -20508,12 +20512,12 @@ static bool optional_field_ok(const decl *d, const field *f, const type t, const
 {
     (void)d;
     if (t.kind == TY_GRID) {
-        diag_error(at, "a grid field can't be optional");
-        diag_note("remove the '?': '%s " STR_FMT ";'", type_name(t), STR_ARG(f->name));
+        diag_error_rule(at, "a grid field can't be optional");
+        diag_note_purr("remove the '?': '%s " STR_FMT ";'", type_name(t), STR_ARG(f->name));
         return false;
     }
     if (holds_render_resource(t)) {
-        diag_error(at, "a rendering resource field can't be optional");
+        diag_error_rule(at, "a rendering resource field can't be optional");
         diag_note("remove the '?': '%s " STR_FMT ";', and compare it with 'default' to see if it's set", type_name(t),
                   STR_ARG(f->name));
         return false;
@@ -20534,7 +20538,7 @@ static void resolve_field_types(const checker *c, const decl *d)
             // Resident state (purr/resident.h): a match singleton's, one of them, for the C of a package that comes with purr
             f->type = T_ERR;
             if (d->kind != DECL_SINGLETON || d->is_local || d->part_of) {
-                diag_error(at, "%s can't hold a Resident field: only a match singleton of a built-in package can",
+                diag_error_purr(at, "%s can't hold a Resident field: only a match singleton of a built-in package can",
                            d->kind == DECL_SINGLETON ? "a local singleton" : d->kind == DECL_COMPONENT ? "a component"
                            : d->kind == DECL_STRUCT ? "a struct" : d->kind == DECL_EVENT ? "an event" : d->kind ==
                            DECL_INPUT ? "an input" : "this");
@@ -20543,7 +20547,7 @@ static void resolve_field_types(const checker *c, const decl *d)
             bool another = false;
             for (int j = 0; j < i; j++) another = another || d->fields.items[j].type.kind == TY_RESIDENT;
             if (another) {
-                diag_error(at, "'" STR_FMT "' already has a Resident field", STR_ARG(d->name));
+                diag_error_purr(at, "'" STR_FMT "' already has a Resident field", STR_ARG(d->name));
                 continue;
             }
             f->type = (type){TY_RESIDENT, NULL};
@@ -20566,7 +20570,7 @@ static void resolve_field_types(const checker *c, const decl *d)
         }
         switch (t.kind) {
         case TY_ERROR: break;
-        case TY_ACTION: diag_error(at, "a field can't hold an Action: use it as a function's last parameter"); break;
+        case TY_ACTION: diag_error_purr(at, "a field can't hold an Action: use it as a function's last parameter"); break;
         case TY_WORLD: world_misplaced(str_from("World"), at); break;
         case TY_COMPONENT:
         case TY_SINGLETON:
@@ -20576,7 +20580,7 @@ static void resolve_field_types(const checker *c, const decl *d)
                                : t.kind == TY_SINGLETON ? "singletons"
                                : t.kind == TY_EVENT     ? "events"
                                                         : "inputs";
-            diag_error(at, "fields can't hold %s", what);
+            diag_error_rule(at, "fields can't hold %s", what);
             diag_note("to share fields between types, use a struct: 'struct Name { ... }'");
             break;
         }
@@ -20601,9 +20605,9 @@ static void check_enum_storage(const checker *c, decl *d)
         } else if (str_eq_c(d->backing, "ushort")) {
             d->width = 2;
         } else if (!names_type_as(c, d->backing, "int")) {
-            diag_error(d->backing_at, "an enum can be stored as a byte, a ushort or an int, not '" STR_FMT "'",
+            diag_error_rule(d->backing_at, "an enum can be stored as a byte, a ushort or an int, not '" STR_FMT "'",
                        STR_ARG(d->backing));
-            diag_note("write 'enum Voxel : byte' for members up to 255, or 'ushort' for up to 65535");
+            diag_note_purr("write 'enum Voxel : byte' for members up to 255, or 'ushort' for up to 65535");
         }
     }
 }
@@ -20681,22 +20685,22 @@ static void number_named_enums(checker *c, const decl *d, const int i, const exp
     if (owner == d) {
         if (member >= 0 && member < i) return;
         if (member == i) {
-            diag_error(e->at, "'" STR_FMT "." STR_FMT "' depends on its own value", STR_ARG(d->name), STR_ARG(name));
+            diag_error_rule(e->at, "'" STR_FMT "." STR_FMT "' depends on its own value", STR_ARG(d->name), STR_ARG(name));
         } else if (member > i) {
-            diag_error(e->at, "'" STR_FMT "." STR_FMT "' uses '" STR_FMT "." STR_FMT "', which is declared after it",
+            diag_error_purr(e->at, "'" STR_FMT "." STR_FMT "' uses '" STR_FMT "." STR_FMT "', which is declared after it",
                        STR_ARG(d->name), STR_ARG(name), STR_ARG(d->name), STR_ARG(d->members.items[member].name));
         } else if (held) { // ~Mask.A, Mask(3): held to every member's bits, which aren't all known yet
-            diag_error(e->at, "'" STR_FMT "." STR_FMT "' can't use %s on its own enum: later members have no numbers "
+            diag_error_purr(e->at, "'" STR_FMT "." STR_FMT "' can't use %s on its own enum: later members have no numbers "
                        "yet", STR_ARG(d->name), STR_ARG(name), held == 1 ? "'~'" : "a number's conversion");
         } else {
-            diag_error(e->at, "'" STR_FMT "." STR_FMT "' can't use '" STR_FMT ".Values()': later members have no "
+            diag_error_purr(e->at, "'" STR_FMT "." STR_FMT "' can't use '" STR_FMT ".Values()': later members have no "
                        "numbers yet", STR_ARG(d->name), STR_ARG(name), STR_ARG(d->name));
         }
         diag_note("use members declared before it, or members of another enum");
         return;
     }
     if (owner->numbered == 1) {
-        diag_error(e->at, "'" STR_FMT "." STR_FMT "' uses '" STR_FMT "', whose members depend on '" STR_FMT "'",
+        diag_error_purr(e->at, "'" STR_FMT "." STR_FMT "' uses '" STR_FMT "', whose members depend on '" STR_FMT "'",
                    STR_ARG(d->name), STR_ARG(name), STR_ARG(owner->name), STR_ARG(d->name));
         diag_note("write the numbers out in one of the two enums");
         return;
@@ -20713,7 +20717,7 @@ static void check_enum(checker *c, decl *d)
 {
     if (d->numbered) return; // Numbered already, before an enum declared ahead of it read its members
     d->numbered = 1;
-    if (d->members.count == 0) diag_error(d->at, "enum '" STR_FMT "' needs at least one member", STR_ARG(d->name));
+    if (d->members.count == 0) diag_error_rule(d->at, "enum '" STR_FMT "' needs at least one member", STR_ARG(d->name));
     check_enum_storage(c, d);
     const int64_t most = d->width == 1 ? 255 : d->width == 2 ? 65535 : INT32_MAX;
     int64_t next = 0;
@@ -20723,7 +20727,7 @@ static void check_enum(checker *c, decl *d)
         check_reserved(m->name, m->at);
         for (int j = 0; j < i; j++) {
             if (str_eq(d->members.items[j].name, m->name)) {
-                diag_error(m->at, "'" STR_FMT "' already has a member '" STR_FMT "'", STR_ARG(d->name), STR_ARG(m->name));
+                diag_error_purr(m->at, "'" STR_FMT "' already has a member '" STR_FMT "'", STR_ARG(d->name), STR_ARG(m->name));
             }
         }
         bool given = false;
@@ -20738,7 +20742,7 @@ static void check_enum(checker *c, decl *d)
             if (t.kind == TY_ERROR) {
             } else if (d->is_flags && diag_error_count() != errors) { // Said: what it read of its own enum has no number
             } else if ((!joined && !type_assignable(T_INT_, t)) || !fold_int(m->value, &number)) {
-                diag_error(m->value->at, "a member's value must be an int, like '" STR_FMT " = 3'", STR_ARG(m->name));
+                diag_error_purr(m->value->at, "a member's value must be an int, like '" STR_FMT " = 3'", STR_ARG(m->name));
                 if (d->is_flags) {
                     diag_note("or combine earlier members, like '" STR_FMT " = " STR_FMT "." STR_FMT " | ...'",
                               STR_ARG(m->name), STR_ARG(d->name), STR_ARG(d->members.items[0].name));
@@ -20754,7 +20758,7 @@ static void check_enum(checker *c, decl *d)
             next = 1;
             while (next <= bits) next <<= 1;
             if (next > most) {
-                diag_error(m->at, "flags enum '" STR_FMT "' has no bit left for '" STR_FMT "': %s has room for %d",
+                diag_error_rule(m->at, "flags enum '" STR_FMT "' has no bit left for '" STR_FMT "': %s has room for %d",
                            STR_ARG(d->name), STR_ARG(m->name), d->width == 1 ? "a byte" : d->width == 2 ? "a ushort" :
                            "an int", d->width == 4 ? 31 : d->width * 8);
                 if (d->width < 4) {
@@ -20766,13 +20770,13 @@ static void check_enum(checker *c, decl *d)
                 next = 0;
             }
         } else if (d->is_flags && d->width == 4 && next < 0) { // A member's number is never negative: bits 0 to 30
-            diag_error(m->value->at, "'" STR_FMT "' is %lld, and a flags enum's value must be 0 to %lld",
+            diag_error_rule(m->value->at, "'" STR_FMT "' is %lld, and a flags enum's value must be 0 to %lld",
                        STR_ARG(m->name), (long long)next, (long long)most);
             diag_note("to combine members, write '" STR_FMT " = " STR_FMT "." STR_FMT " | ...'", STR_ARG(m->name),
                       STR_ARG(d->name), STR_ARG(d->members.items[0].name));
             next = 0;
         } else if (d->width < 4 && (next < 0 || next > most)) {
-            diag_error(m->value ? m->value->at : m->at, "'" STR_FMT "' is %lld, but a %s can only hold 0 to %lld",
+            diag_error_rule(m->value ? m->value->at : m->at, "'" STR_FMT "' is %lld, but a %s can only hold 0 to %lld",
                        STR_ARG(m->name), (long long)next, d->width == 1 ? "byte" : "ushort", (long long)most);
             diag_note("use a bigger type, like '%senum " STR_FMT " : %s'", d->is_flags ? "flags " : "",
                       STR_ARG(d->name), d->width == 1 ? "ushort" : "int");
@@ -20791,7 +20795,7 @@ static void check_enum(checker *c, decl *d)
             sb theirs = {0};
             c_name_of(other, &theirs);
             if (strcmp(mine.data, theirs.data) == 0) {
-                diag_error(m->at, "'" STR_FMT "." STR_FMT "' and '" STR_FMT "' would have the same name in generated C, %s",
+                diag_error_rule(m->at, "'" STR_FMT "." STR_FMT "' and '" STR_FMT "' would have the same name in generated C, %s",
                            STR_ARG(d->qualified), STR_ARG(m->name), STR_ARG(other->qualified), mine.data);
                 diag_note("rename one of them");
             }
@@ -20816,9 +20820,9 @@ static void order_struct(program *prog, decl *d)
         decl *const inner = contained.decl;
         if (inner->index == 1) {
             if (inner == d) {
-                diag_error(f->type_at, "struct '" STR_FMT "' can't contain itself", STR_ARG(d->name));
+                diag_error_rule(f->type_at, "struct '" STR_FMT "' can't contain itself", STR_ARG(d->name));
             } else {
-                diag_error(f->type_at, "struct '" STR_FMT "' can't contain '" STR_FMT "': '" STR_FMT "' already contains '"
+                diag_error_rule(f->type_at, "struct '" STR_FMT "' can't contain '" STR_FMT "': '" STR_FMT "' already contains '"
                            STR_FMT "'", STR_ARG(d->name), STR_ARG(inner->name), STR_ARG(inner->name), STR_ARG(d->name));
             }
             diag_note("hold a List or an Entity instead");
@@ -20916,30 +20920,30 @@ static void check_fields(checker *c, const decl *d)
         field *f = &d->fields.items[i];
         if (f->hidden) continue;
         if (holds_local_task_in(f->type, NULL) && d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && !d->is_local) {
-            diag_error(f->at, "a LocalTask field must be in local state");
+            diag_error_rule(f->at, "a LocalTask field must be in local state");
         }
         if (holds_callable(f->type) && d->kind != DECL_STRUCT && !d->is_local && d->kind != DECL_COMPONENT) {
-            diag_error(f->at, "a callable field must be local");
+            diag_error_rule(f->at, "a callable field must be local");
         }
         if (d->is_command && holds_map_or_grid(f->type)) {
-            diag_error(f->type_at.line ? f->type_at : f->at, "a command can't hold a map, set or grid");
+            diag_error_rule(f->type_at.line ? f->type_at : f->at, "a command can't hold a map, set or grid");
             diag_note("send the keys and values as two lists");
         } else if (d->is_command && holds_unsized_list(f->type)) {
-            diag_error(f->type_at.line ? f->type_at : f->at, "a command's list can't hold text or other lists");
+            diag_error_rule(f->type_at.line ? f->type_at : f->at, "a command's list can't hold text or other lists");
             diag_note("use a List<T> of numbers, bools, enums, vectors, entities or structs of those, or send text as "
                       "its own string fields");
         }
         if (holds_render_resource(f->type)) {
             const loc at = f->type_qual_at.line ? f->type_qual_at : f->type_at.line ? f->type_at : f->at;
             if (d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && !d->is_local) {
-                diag_error(at, "'" STR_FMT "' is match state, so it can't hold rendering resources", STR_ARG(d->name));
+                diag_error_rule(at, "'" STR_FMT "' is match state, so it can't hold rendering resources", STR_ARG(d->name));
                 diag_note("make the field local, or move it to a local component or singleton");
             }
         }
         if (holds_heap(f->type)) {
             if (d->kind == DECL_INPUT) {
                 const loc at = f->type_qual_at.line ? f->type_qual_at : f->at;
-                diag_error(at, holds_text(f->type) ? "an input can't hold text" : "an input can't hold a list");
+                diag_error_rule(at, holds_text(f->type) ? "an input can't hold text" : "an input can't hold a list");
                 diag_note("use numbers, bools and enums");
             } else if (d->part_of) {
                 c->prog->local_heap = true; // The match's local fields: the local world's heap alone, as they're outside the match
@@ -20952,7 +20956,7 @@ static void check_fields(checker *c, const decl *d)
             else c->prog->uses_heap = true; // Grids keep their chunks in the heap
             if (d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON) {
                 const loc at = f->type_qual_at.line ? f->type_qual_at : f->at;
-                diag_error(at, "%s can't hold a grid", d->kind == DECL_STRUCT  ? "a struct"
+                diag_error_rule(at, "%s can't hold a grid", d->kind == DECL_STRUCT  ? "a struct"
                                                        : d->kind == DECL_EVENT ? "an event"
                                                        : d->kind == DECL_INPUT ? "an input"
                                                                                : "this");
@@ -20963,7 +20967,7 @@ static void check_fields(checker *c, const decl *d)
               || str_eq_c(f->name, "purr_preparedPlayers")))) check_reserved(f->name, f->at);
         for (int j = 0; j < i; j++) {
             if (str_eq(d->fields.items[j].name, f->name)) {
-                diag_error(f->at, "field '" STR_FMT "' is declared twice", STR_ARG(f->name));
+                diag_error_purr(f->at, "field '" STR_FMT "' is declared twice", STR_ARG(f->name));
             }
         }
         if (f->default_value) check_default(c, f);
@@ -20971,10 +20975,10 @@ static void check_fields(checker *c, const decl *d)
         if (f->type.kind == TY_LOCAL_ENTITY && d->kind != DECL_COMPONENT && (!d->is_local || d->kind == DECL_STRUCT)) {
             const loc at = f->type_qual_at.line ? f->type_qual_at : f->type_at.line ? f->type_at : f->at;
             if (d->kind == DECL_STRUCT) {
-                diag_error(at, "a struct can't hold a LocalEntity");
+                diag_error_rule(at, "a struct can't hold a LocalEntity");
                 diag_note("keep it in a local component or singleton");
             } else {
-                diag_error(at, "'" STR_FMT "' is match state, so it can't hold a LocalEntity", STR_ARG(d->name));
+                diag_error_rule(at, "'" STR_FMT "' is match state, so it can't hold a LocalEntity", STR_ARG(d->name));
                 diag_note("keep it in a local component or singleton");
             }
         }
@@ -20990,11 +20994,11 @@ static void check_local_part(const checker *c, const decl *part)
     for (int i = 0; i < part->fields.count; i++) {
         const field *f = &part->fields.items[i];
         for (int j = 0; j < of->fields.count; j++) {
-            if (str_eq(of->fields.items[j].name, f->name)) diag_error(f->at, "field '" STR_FMT "' is declared twice", STR_ARG(f->name));
+            if (str_eq(of->fields.items[j].name, f->name)) diag_error_purr(f->at, "field '" STR_FMT "' is declared twice", STR_ARG(f->name));
         }
         for (int j = 0; j < of->methods.count; j++) {
             if (str_eq(of->methods.items[j]->name, f->name)) {
-                diag_error(f->at, "'" STR_FMT "' is already a method of '" STR_FMT "'", STR_ARG(f->name), STR_ARG(of->name));
+                diag_error_purr(f->at, "'" STR_FMT "' is already a method of '" STR_FMT "'", STR_ARG(f->name), STR_ARG(of->name));
             }
         }
     }
@@ -21008,7 +21012,7 @@ static void check_local_part(const checker *c, const decl *part)
         sb theirs = {0};
         c_name_of(other, &theirs);
         if (strcmp(mine.data, theirs.data) != 0 || other->kind == DECL_SYSTEM) continue;
-        diag_error(other->at, "'" STR_FMT "' and the local fields of '" STR_FMT "' would have the same name in generated C, %s",
+        diag_error_rule(other->at, "'" STR_FMT "' and the local fields of '" STR_FMT "' would have the same name in generated C, %s",
                    STR_ARG(other->qualified), STR_ARG(of->qualified), mine.data);
         diag_note("rename one of them");
     }
@@ -21036,26 +21040,26 @@ static type method_type(const checker *c, const type_ref *r, const loc at, const
     case TY_GRID:
         if (c->grid_param) return t;
         if (is_return) {
-            diag_error(at, "this can't return a grid");
-            diag_note("only an ordinary function or method can, like 'Grid2<Color> Make(int size)'");
+            diag_error_rule(at, "this can't return a grid");
+            diag_note_purr("only an ordinary function or method can, like 'Grid2<Color> Make(int size)'");
         } else {
-            diag_error(at, "this can't take a grid");
-            diag_note("a function, method, task or worker can, like 'int Count(Grid2<int> cells)'");
+            diag_error_rule(at, "this can't take a grid");
+            diag_note_purr("a function, method, task or worker can, like 'int Count(Grid2<int> cells)'");
         }
         return T_ERR;
     case TY_ACTION:
         if (!is_return) return t;
-        diag_error(at, "a function can't return an Action, only take one as its last parameter");
+        diag_error_purr(at, "a function can't return an Action, only take one as its last parameter");
         return T_ERR;
     case TY_SINGLETON:
         if (!is_return) return t;
-        diag_error(at, "a function can't return a singleton");
+        diag_error_purr(at, "a function can't return a singleton");
         return T_ERR;
     case TY_EVENT:
         return t;
     case TY_INPUT:
         if (!is_return) return t;
-        diag_error(at, "a function can't return input: take it as a parameter");
+        diag_error_purr(at, "a function can't return input: take it as a parameter");
         return T_ERR;
     case TY_WORLD:
         world_misplaced(str_from("World"), at);
@@ -21075,21 +21079,21 @@ static void check_fails(const checker *c, decl *m)
     const type error = method_type(c, type_ref_or_text(m->fails_ref, m->fails_name), at, false);
     if (error.kind == TY_ERROR || m->return_type.kind == TY_ERROR) return;
     if (m->is_operator) {
-        diag_error(m->fails_at, "an operator can't fail");
+        diag_error_purr(m->fails_at, "an operator can't fail");
         diag_note("use a method or function: 'Money Parse(string text) fails ParseError'");
     } else if (m->is_extern) {
-        diag_error(m->fails_at, "a C function can't have 'fails'");
+        diag_error_purr(m->fails_at, "a C function can't have 'fails'");
         diag_note("check its result in a Purr function that fails, and call that");
     } else if (m->takes_action) {
-        diag_error(m->fails_at, "a function that takes an Action can't fail yet");
+        diag_error_purr(m->fails_at, "a function that takes an Action can't fail yet");
     } else if (error.kind == TY_OPTIONAL) {
-        diag_error(at, "an error's type can't be optional");
+        diag_error_purr(at, "an error's type can't be optional");
         diag_note("use an enum with a member for each error: 'enum ParseError { Empty, NotANumber }'");
     } else if (m->return_type.kind == TY_OPTIONAL) {
-        diag_error(m->fails_at, "a function that can fail can't also return a T?");
+        diag_error_purr(m->fails_at, "a function that can fail can't also return a T?");
         diag_note("fail when there's no value, or return '%s' without 'fails'", type_name(m->return_type));
     } else if (same_type(error, m->return_type)) {
-        diag_error(at, "'" STR_FMT "' can't fail with %s, because it also returns that type", STR_ARG(m->name),
+        diag_error_purr(at, "'" STR_FMT "' can't fail with %s, because it also returns that type", STR_ARG(m->name),
                    type_name(error));
         diag_note("give the error its own type, like 'enum ParseError { Empty, NotANumber }'");
     } else if (result_value_ok(error, at, "an error") && result_value_ok(m->return_type, m->return_type_qual_at, "the value of a function that can fail")) {
@@ -21107,16 +21111,16 @@ static void check_param_default(checker *c, const decl *m, const param *p)
     expr *value = p->default_value;
     const char *refused = NULL;
     if (m->is_operator) {
-        diag_error(value->at, "an operator's parameters can't have defaults");
+        diag_error_purr(value->at, "an operator's parameters can't have defaults");
         return;
     }
     if (p->is_out) {
-        diag_error(value->at, "an 'out' parameter can't have a default");
+        diag_error_purr(value->at, "an 'out' parameter can't have a default");
         diag_note("remove the default; a caller that doesn't need the value writes 'out _'");
         return;
     }
     if (p->mode == PARAM_MUT) {
-        diag_error(value->at, "a 'mut' parameter can't have a default");
+        diag_error_purr(value->at, "a 'mut' parameter can't have a default");
         diag_note("remove 'mut' or the default");
         return;
     }
@@ -21132,24 +21136,24 @@ static void check_param_default(checker *c, const decl *m, const param *p)
     }
     if (!refused && holds_render_resource(p->type)) refused = "a rendering resource";
     if (refused) {
-        diag_error(value->at, "'" STR_FMT "' can't have a default: it's %s", STR_ARG(p->name), refused);
+        diag_error_purr(value->at, "'" STR_FMT "' can't have a default: it's %s", STR_ARG(p->name), refused);
         diag_note("only plain values can have one, like 'float multiplier = 1'");
         return;
     }
     if ((p->type.kind == TY_ENTITY || p->type.kind == TY_LOCAL_ENTITY) && value->kind != E_DEFAULT) {
-        diag_error(value->at, "%s can only default to null: '" STR_FMT " = default'", type_name(p->type),
+        diag_error_purr(value->at, "%s can only default to null: '" STR_FMT " = default'", type_name(p->type),
                    STR_ARG(p->name));
         return;
     }
     if (value->kind != E_NULL && !is_constant(c, value)) { // null: the nothing of a T?
-        diag_error(value->at, "a parameter's default must be constant");
+        diag_error_purr(value->at, "a parameter's default must be constant");
         diag_note("use literals, constants, constructors like float3(...), Math functions and operators");
         suggest_constant(c, value);
         return;
     }
     const type t = check_constant_expr(c, value, true, p->type);
     if (t.kind != TY_ERROR && !type_assignable(p->type, t)) {
-        diag_error(value->at, "parameter '" STR_FMT "' is %s, not %s", STR_ARG(p->name), type_name(p->type), type_name(t));
+        diag_error_purr(value->at, "parameter '" STR_FMT "' is %s, not %s", STR_ARG(p->name), type_name(p->type), type_name(t));
         note_conversion(p->type, t);
     }
 }
@@ -21161,13 +21165,13 @@ static void check_world_param(const decl *m, param *p, const int k)
 {
     const char *what = m->owner ? "method" : "function";
     if (m->is_operator) {
-        diag_error(p->type_at, "an operator can't take a World");
+        diag_error_purr(p->type_at, "an operator can't take a World");
         diag_note("use a method or function: 'bool TryFind(Entity target, World world, out Health health)'");
         p->type = T_ERR;
         return;
     }
     if (p->is_out) {
-        diag_error(p->out_at, "a World parameter can't be 'out'");
+        diag_error_purr(p->out_at, "a World parameter can't be 'out'");
         diag_note("use 'World " STR_FMT "' to read, or 'mut World " STR_FMT "' to change it", STR_ARG(p->name),
                   STR_ARG(p->name));
         p->is_out = false;
@@ -21175,7 +21179,7 @@ static void check_world_param(const decl *m, param *p, const int k)
     }
     for (int j = 0; j < k; j++) {
         if (m->params.items[j].type.kind != TY_WORLD || m->params.items[j].given_refused) continue; // (That one's said: given.inc)
-        diag_error(p->at, "a %s can only have one World parameter", what);
+        diag_error_purr(p->at, "a %s can only have one World parameter", what);
         p->type = T_ERR;
         return;
     }
@@ -21190,7 +21194,7 @@ static void check_signature(checker *c, decl *m)
     m->return_type = method_type(c, type_ref_or_text(m->return_type_ref, m->return_type_name), m->return_type_qual_at, true);
     c->grid_param = false;
     if (holds_mesh(m->return_type) && (m->is_extern || m->is_async)) {
-        diag_error(m->return_type_qual_at, m->is_extern ? "C can't return a Mesh" : "a task can't return a Mesh");
+        diag_error_purr(m->return_type_qual_at, m->is_extern ? "C can't return a Mesh" : "a task can't return a Mesh");
         m->return_type = T_ERR;
     }
     if ((holds_render_resource(m->return_type) || holds_mesh_reference(m->return_type, 0))
@@ -21206,7 +21210,7 @@ static void check_signature(checker *c, decl *m)
         check_reserved(p->name, p->at);
         for (int j = 0; j < k; j++) {
             if (str_eq(m->params.items[j].name, p->name)) {
-                diag_error(p->name_at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
+                diag_error_purr(p->name_at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
             }
         }
         // `World world`: its caller's World, to read any entity's components through (a game's own type of
@@ -21216,11 +21220,11 @@ static void check_signature(checker *c, decl *m)
             if (m->is_async && !m->is_extern) p->function_param = false;
             else m->borrows_queries = true;
             if (m->is_extern || m->is_operator || m->is_interpolate) {
-                diag_error(p->at, "only ordinary functions and methods can take a query");
+                diag_error_purr(p->at, "only ordinary functions and methods can take a query");
             }
             check_entity_query(c, m, p);
             if (k && m->params.items[k - 1].default_value)
-                diag_error(p->at, "a query parameter can't have a default: move it before the parameters with defaults");
+                diag_error_purr(p->at, "a query parameter can't have a default: move it before the parameters with defaults");
             continue;
         }
         const bool world = names_type_as(c, p->type_name, "World") && !find_type(c, p->type_name, p->type_at);
@@ -21230,30 +21234,30 @@ static void check_signature(checker *c, decl *m)
         c->grid_param = false;
         if (p->type.kind == TY_INPUT) {
             if (m->is_async || m->is_extern || m->is_operator || m->is_interpolate) {
-                if (!p->given_refused) diag_error(p->type_at, "only ordinary functions and methods can take input");
+                if (!p->given_refused) diag_error_rule(p->type_at, "only ordinary functions and methods can take input");
                 p->type = T_ERR;
             } else if (p->mode != PARAM_READ || p->is_out) {
-                diag_error(p->at, "an input parameter can't be 'mut', 'out' or 'in': input is read-only");
+                diag_error_purr(p->at, "an input parameter can't be 'mut', 'out' or 'in': input is read-only");
                 p->mode = PARAM_READ;
                 p->is_out = false;
             }
         }
         if (p->type.kind == TY_COMPONENT && (m->is_async || p->placement_local)) {
             p->type.decl = component_placement(c->prog, p->type.decl, p->placement_local, p->type_at);
-        } else if (p->placement_local) diag_error(p->placement_at, "only a system, view, handler, query or async "
+        } else if (p->placement_local) diag_error_purr(p->placement_at, "only a system, view, handler, query or async "
                                                   "function can take local components here; an ordinary function takes "
                                                   "values");
         if (world) check_world_param(m, p, k);
         if (p->type.kind == TY_GRID) { // A grid the caller names: read, or with `mut` written where it is
             if (p->default_value) {
-                diag_error(p->name_at, "a grid parameter can't have a default");
+                diag_error_purr(p->name_at, "a grid parameter can't have a default");
                 p->type = T_ERR;
             } else if (p->is_out) {
-                diag_error(p->type_at, "a grid can't be an 'out' parameter: return it, like 'Grid2<Color> Make()', or "
+                diag_error_purr(p->type_at, "a grid can't be an 'out' parameter: return it, like 'Grid2<Color> Make()', or "
                            "take it as 'mut'");
                 p->type = T_ERR;
             } else if (p->mode == PARAM_MUT && m->is_worker) {
-                diag_error(p->type_at, "'" STR_FMT "' can't be 'mut': a worker can only read a grid", STR_ARG(p->name));
+                diag_error_purr(p->type_at, "'" STR_FMT "' can't be 'mut': a worker can only read a grid", STR_ARG(p->name));
                 p->type = T_ERR;
             }
         }
@@ -21268,14 +21272,14 @@ static void check_signature(checker *c, decl *m)
                                 : m->is_async ? "a task can't take a Mesh"
                                 : m->is_operator ? "an operator can't take a Mesh" : NULL;
             if (refused) {
-                diag_error(p->type_at, "%s", refused);
+                diag_error_purr(p->type_at, "%s", refused);
                 p->type = T_ERR;
             } else if (p->mode == PARAM_MUT && !m->is_build) { // Build code makes the mesh an asset is
-                diag_error(p->at, "a Mesh is read-only, so '" STR_FMT "' can't be '%s'", STR_ARG(p->name), p->is_out ? "out" : "mut");
+                diag_error_purr(p->at, "a Mesh is read-only, so '" STR_FMT "' can't be '%s'", STR_ARG(p->name), p->is_out ? "out" : "mut");
                 p->mode = PARAM_READ;
                 p->is_out = false;
             } else if (p->default_value) {
-                diag_error(p->name_at, "a Mesh parameter can't have a default");
+                diag_error_purr(p->name_at, "a Mesh parameter can't have a default");
                 p->type = T_ERR;
             }
         }
@@ -21285,22 +21289,22 @@ static void check_signature(checker *c, decl *m)
             check_param_default(c, m, p);
         } else if (k > 0 && m->params.items[k - 1].default_value && !names_type_as(c, p->type_name, "Action")) {
             if (p->is_out) {
-                diag_error(p->name_at, "'" STR_FMT "' is an 'out' parameter, so it can't come after a parameter with a "
+                diag_error_purr(p->name_at, "'" STR_FMT "' is an 'out' parameter, so it can't come after a parameter with a "
                            "default", STR_ARG(p->name));
                 diag_note("move '" STR_FMT "' before '" STR_FMT "'", STR_ARG(p->name), STR_ARG(m->params.items[k -
                           1].name));
             } else {
-                diag_error(p->name_at, "'" STR_FMT "' comes after a parameter with a default, so it needs one too", STR_ARG(p->name));
+                diag_error_purr(p->name_at, "'" STR_FMT "' comes after a parameter with a default, so it needs one too", STR_ARG(p->name));
                 diag_note("give '" STR_FMT "' a default, or move it before '" STR_FMT "'", STR_ARG(p->name),
                           STR_ARG(m->params.items[k - 1].name));
             }
         }
         if (p->type.kind == TY_RESIDENT) {
             if (!m->is_extern) {
-                diag_error(p->type_at, "only extern functions can take a Resident");
+                diag_error_purr(p->type_at, "only extern functions can take a Resident");
                 p->type = T_ERR;
             } else if (p->mode != PARAM_IN && p->mode != PARAM_MUT) {
-                diag_error(p->type_at, "C takes a Resident by address: write 'in Resident' to read it, or 'mut "
+                diag_error_purr(p->type_at, "C takes a Resident by address: write 'in Resident' to read it, or 'mut "
                            "Resident' to change it");
                 p->type = T_ERR;
             }
@@ -21308,40 +21312,40 @@ static void check_signature(checker *c, decl *m)
         if (p->itself && (p->type.kind != TY_COMPONENT || m->owner || m->is_async) && p->type.kind != TY_ERROR) {
             // (given.inc has written what it means by now)
             if (m->is_async) {
-                diag_error(p->at, "a task can't be handed a component as itself: it goes on when the entity may have changed");
+                diag_error_purr(p->at, "a task can't be handed a component as itself: it goes on when the entity may have changed");
                 diag_note("take the 'Entity', and read it with 'world.Get<" STR_FMT ">(entity)'", STR_ARG(p->type_name));
             } else {
-                diag_error(p->at, "'in' is for a component a function is handed%s", m->owner ? ", and this is a method" : "");
+                diag_error_purr(p->at, "'in' is for a component a function is handed%s", m->owner ? ", and this is a method" : "");
                 diag_note("remove 'in': a Purr %s's parameters are already read-only", m->owner ? "method" : "function");
             }
             p->itself = false;
         }
         if (p->is_out && m->is_operator) {
-            diag_error(p->out_at, "an operator's parameters can't be 'out'");
+            diag_error_purr(p->out_at, "an operator's parameters can't be 'out'");
             diag_note("use a method or function: 'bool TryFind(Entity target, out Health health)'");
             p->is_out = false;
             p->mode = PARAM_READ;
         }
         if (p->is_out && (p->type.kind == TY_RECORD || p->type.kind == TY_ACTION)) {
             if (p->type.kind == TY_RECORD) {
-                diag_error(p->out_at, "devices are read-only, so '" STR_FMT "' can't be 'out'", STR_ARG(p->name));
+                diag_error_purr(p->out_at, "devices are read-only, so '" STR_FMT "' can't be 'out'", STR_ARG(p->name));
             } else {
-                diag_error(p->out_at, "an Action can't be 'out'; run it with '" STR_FMT "();'", STR_ARG(p->name));
+                diag_error_purr(p->out_at, "an Action can't be 'out'; run it with '" STR_FMT "();'", STR_ARG(p->name));
             }
             p->is_out = false;
             p->mode = PARAM_READ;
         }
         if (p->type.kind == TY_RECORD && p->mode == PARAM_MUT) {
-            diag_error(p->at, "devices are read-only, so '" STR_FMT "' can't be 'mut'", STR_ARG(p->name));
+            diag_error_purr(p->at, "devices are read-only, so '" STR_FMT "' can't be 'mut'", STR_ARG(p->name));
         }
         if (p->type.kind != TY_ACTION) continue;
         if (m->kind != DECL_FUNCTION) {
-            diag_error(p->type_at, "a method can't take an Action, only a function can");
+            diag_error_purr(p->type_at, "a method can't take an Action, only a function can");
         } else if (k != m->params.count - 1) {
-            diag_error(p->type_at, "an Action must be the last parameter");
+            diag_error_purr(p->type_at, "an Action must be the last parameter");
             diag_note("the caller writes its code in braces after the call: 'Section(\"Audio\") { ... }'");
         } else if (p->mode == PARAM_MUT) {
-            diag_error(p->at, "an Action can't be 'mut'; run it with '" STR_FMT "();'", STR_ARG(p->name));
+            diag_error_purr(p->at, "an Action can't be 'mut'; run it with '" STR_FMT "();'", STR_ARG(p->name));
         } else {
             m->takes_action = true;
         }
@@ -21360,14 +21364,14 @@ static void check_signature(checker *c, decl *m)
                 mixed = same_type(p->type, other->type) && p->mode != other->mode;
             }
             if (mixed) {
-                diag_error(p->at, "a function can't take the same singleton both by value and as 'mut' when it has a "
+                diag_error_purr(p->at, "a function can't take the same singleton both by value and as 'mut' when it has a "
                            "Resident field");
                 diag_note("take it only as 'mut'");
             }
         }
     }
     if (m->takes_action && m->return_type.kind != TY_VOID && m->return_type.kind != TY_ERROR) {
-        diag_error(m->return_type_qual_at, "a function that takes an Action can't return a value");
+        diag_error_purr(m->return_type_qual_at, "a function that takes an Action can't return a value");
         diag_note("use a 'mut' parameter to pass a result back");
         m->takes_action = false;
     }
@@ -21391,33 +21395,33 @@ static bool same_params(const decl *a, const decl *b)
 // `Money operator +(Money a, Money b)`: in a struct, taking it, with C#'s rules.
 static void check_operator_decl(checker *c, const decl *d, decl *m, const int index)
 {
-    if (d->kind != DECL_STRUCT) diag_error(m->at, "operators must be declared in a struct");
+    if (d->kind != DECL_STRUCT) diag_error_purr(m->at, "operators must be declared in a struct");
     if (!m->signed_first) check_signature(c, m);
     const bool one = m->op == T_NOT || m->op == T_TILDE;
     const int n = m->params.count;
     if (one && n != 1) {
-        diag_error(m->at, "'" STR_FMT "' must have one parameter", STR_ARG(m->name));
+        diag_error_purr(m->at, "'" STR_FMT "' must have one parameter", STR_ARG(m->name));
     } else if (m->op == T_MINUS && n != 1 && n != 2) {
-        diag_error(m->at, "'operator -' must have one parameter to negate, or two to subtract");
+        diag_error_purr(m->at, "'operator -' must have one parameter to negate, or two to subtract");
     } else if (!one && m->op != T_MINUS && n != 2) {
-        diag_error(m->at, "'" STR_FMT "' must have two parameters", STR_ARG(m->name));
+        diag_error_purr(m->at, "'" STR_FMT "' must have two parameters", STR_ARG(m->name));
     }
     bool takes_it = false;
     for (int i = 0; i < n; i++) {
         const param *p = &m->params.items[i];
         if (p->type.kind == TY_ERROR || same_type(p->type, (type){TY_STRUCT, (decl *)d})) takes_it = true;
-        if (p->mode == PARAM_MUT) diag_error(p->at, "operator parameters can't be 'mut'");
+        if (p->mode == PARAM_MUT) diag_error_purr(p->at, "operator parameters can't be 'mut'");
     }
     if (!takes_it && n > 0) {
-        diag_error(m->at, "an operator in '" STR_FMT "' must take a '" STR_FMT "'", STR_ARG(d->name), STR_ARG(d->name));
+        diag_error_purr(m->at, "an operator in '" STR_FMT "' must take a '" STR_FMT "'", STR_ARG(d->name), STR_ARG(d->name));
     }
     if (is_comparison(m->op) && m->return_type.kind != TY_BOOL && m->return_type.kind != TY_ERROR) {
-        diag_error(m->return_type_qual_at, "'" STR_FMT "' must return bool", STR_ARG(m->name));
+        diag_error_purr(m->return_type_qual_at, "'" STR_FMT "' must return bool", STR_ARG(m->name));
     }
     for (int j = 0; j < index; j++) {
         const decl *other = d->methods.items[j];
         if (other->is_operator && other->op == m->op && same_params(other, m)) {
-            diag_error(m->at, "'" STR_FMT "' is already declared for these types", STR_ARG(m->name));
+            diag_error_purr(m->at, "'" STR_FMT "' is already declared for these types", STR_ARG(m->name));
         }
     }
 }
@@ -21437,7 +21441,7 @@ static void check_operator_pairs(const decl *d)
                 found = other->is_operator && other->op == pairs[k][1] && same_params(other, m);
             }
             if (!found) {
-                diag_error(m->at, "'" STR_FMT "' needs a matching 'operator %s'", STR_ARG(m->name),
+                diag_error_purr(m->at, "'" STR_FMT "' needs a matching 'operator %s'", STR_ARG(m->name),
                            op_symbol(pairs[k][1]));
                 diag_note("declare 'bool operator %s' with the same parameters", op_symbol(pairs[k][1]));
             }
@@ -21453,7 +21457,7 @@ static void check_interpolate_decl(checker *c, decl *d, decl *m)
     check_signature(c, m);
     m->is_interpolate = true;
     if (m->fails.kind != TY_VOID) {
-        diag_error(m->fails_at, "Interpolate can't fail");
+        diag_error_purr(m->fails_at, "Interpolate can't fail");
         m->fails = T_VOID_;
         m->result = m->return_type;
     }
@@ -21464,16 +21468,16 @@ static void check_interpolate_decl(checker *c, decl *d, decl *m)
     for (int i = 0; i < m->params.count; i++) mut |= m->params.items[i].mode == PARAM_MUT;
     for (int i = 0; i < m->params.count; i++) {
         if (!m->params.items[i].default_value) continue;
-        diag_error(m->params.items[i].default_value->at, "Interpolate's parameters can't have defaults");
+        diag_error_purr(m->params.items[i].default_value->at, "Interpolate's parameters can't have defaults");
         return;
     }
     if (!ok || mut) {
-        diag_error(m->at, "Interpolate must be '" STR_FMT " Interpolate(" STR_FMT " from, " STR_FMT " to, float t)'",
+        diag_error_purr(m->at, "Interpolate must be '" STR_FMT " Interpolate(" STR_FMT " from, " STR_FMT " to, float t)'",
                    STR_ARG(d->name), STR_ARG(d->name), STR_ARG(d->name));
         return;
     }
     if (d->interpolate) {
-        diag_error(m->at, "'" STR_FMT "' already has an Interpolate", STR_ARG(d->name));
+        diag_error_purr(m->at, "'" STR_FMT "' already has an Interpolate", STR_ARG(d->name));
         return;
     }
     d->interpolate = m;
@@ -21502,7 +21506,7 @@ static void check_correction_interpolates(const program *prog)
         if (!d->interpolate) continue;
         const field *f = correction_field(d, 0);
         if (!f) continue;
-        diag_error(f->at, "[Position] and [Rotation] don't work in '" STR_FMT "', which has its own Interpolate",
+        diag_error_purr(f->at, "[Position] and [Rotation] don't work in '" STR_FMT "', which has its own Interpolate",
                    STR_ARG(d->name));
         diag_note("remove the attribute or the Interpolate method");
     }
@@ -21518,7 +21522,7 @@ static void check_method_decls(checker *c, decl *d)
         }
         if (!m->accessor && str_eq_c(m->name, "Interpolate") && (d->kind == DECL_STRUCT || d->kind == DECL_COMPONENT)) {
             if (m->is_virtual) {
-                diag_error(m->virtual_at, "Interpolate can't be virtual");
+                diag_error_purr(m->virtual_at, "Interpolate can't be virtual");
                 diag_note("call a virtual method from it instead");
                 m->is_virtual = false;
             }
@@ -21526,34 +21530,34 @@ static void check_method_decls(checker *c, decl *d)
             continue;
         }
         if (d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON) {
-            diag_error(m->at, "only structs, components and singletons can have methods");
+            diag_error_purr(m->at, "only structs, components and singletons can have methods");
             if (d->kind == DECL_INPUT) diag_note("an input can only have Sample, Sanitize and Extrapolate");
             else diag_note("put the data and its methods in a struct");
         }
         check_reserved(m->name, m->at);
         if (field_named(d, m->name)) {
-            diag_error(m->at, "'" STR_FMT "' already has a field '" STR_FMT "'", STR_ARG(d->name), STR_ARG(m->name));
+            diag_error_purr(m->at, "'" STR_FMT "' already has a field '" STR_FMT "'", STR_ARG(d->name), STR_ARG(m->name));
         }
         for (int j = 0; j < i; j++) { // Methods that share a name: their parameters tell them apart
             decl *other = d->methods.items[j];
             if (other->accessor && other->accessor == m->accessor) continue;
             if (str_eq(other->name, m->name) && (m->accessor || other->accessor)) {
-                diag_error(m->at, "'" STR_FMT "' is already a member of '" STR_FMT "'", STR_ARG(m->name), STR_ARG(d->name));
+                diag_error_purr(m->at, "'" STR_FMT "' is already a member of '" STR_FMT "'", STR_ARG(m->name), STR_ARG(d->name));
             } else if (!other->is_operator && !other->is_interpolate && str_eq(other->name, m->name)) m->shares_name = other->shares_name = true;
         }
         check_signature(c, m);
         if (m->accessor && !m->is_mut_method && m->return_type.kind == TY_VOID)
-            diag_error(m->return_type_at, "a property can't be void");
+            diag_error_purr(m->return_type_at, "a property can't be void");
     }
     for (int i = 0; i < d->generic_methods.count; i++) { // A generic method shares its name as a function does
         decl *g = d->generic_methods.items[i];
         check_reserved(g->name, g->at);
-        if (field_named(d, g->name)) diag_error(g->at, "'" STR_FMT "' already has a field '" STR_FMT "'", STR_ARG(d->name), STR_ARG(g->name));
+        if (field_named(d, g->name)) diag_error_purr(g->at, "'" STR_FMT "' already has a field '" STR_FMT "'", STR_ARG(d->name), STR_ARG(g->name));
         for (int j = 0; j < d->methods.count; j++) {
             decl *m = d->methods.items[j];
             if (!m->is_operator && !m->accessor && !m->generic_of && str_eq(m->name, g->name)) m->shares_name = g->shares_name = true;
             else if (m->accessor && str_eq(m->name, g->name)) {
-                diag_error(g->at, "'" STR_FMT "' is already a member of '" STR_FMT "'", STR_ARG(g->name), STR_ARG(d->name));
+                diag_error_purr(g->at, "'" STR_FMT "' is already a member of '" STR_FMT "'", STR_ARG(g->name), STR_ARG(d->name));
             }
         }
         for (int j = 0; j < i; j++) {
@@ -21571,7 +21575,7 @@ static void check_method_decls(checker *c, decl *d)
             if (other->name.len != m->name.len + (int)strlen(m->c_suffix)) continue;
             if (memcmp(other->name.ptr, m->name.ptr, (size_t)m->name.len) != 0
                 || memcmp(other->name.ptr + m->name.len, m->c_suffix, strlen(m->c_suffix)) != 0) continue;
-            diag_error(other->at, "'" STR_FMT "' and '%s' would have the same name in generated C", STR_ARG(other->name), m->signature);
+            diag_error_rule(other->at, "'" STR_FMT "' and '%s' would have the same name in generated C", STR_ARG(other->name), m->signature);
             diag_note("rename '" STR_FMT "'", STR_ARG(other->name));
         }
     }
@@ -21617,12 +21621,12 @@ static const char *extern_c_name(const decl *fn)
         const attribute *a = &fn->attributes.items[i];
         if (!str_eq_c(a->name, "NativeName")) continue;
         if (native) {
-            diag_error(a->at, "'" STR_FMT "' has two NativeName attributes", STR_ARG(fn->name));
+            diag_error_purr(a->at, "'" STR_FMT "' has two NativeName attributes", STR_ARG(fn->name));
             continue;
         }
         native = a;
         if (a->values.count != 1 || a->args.count != 0 || a->values.items[0]->kind != E_STRING) {
-            diag_error(a->at, "NativeName needs the C function's name in quotes: [NativeName(\"stb_perlin_noise3\")]");
+            diag_error_purr(a->at, "NativeName needs the C function's name in quotes: [NativeName(\"stb_perlin_noise3\")]");
             return NULL;
         }
     }
@@ -21634,18 +21638,18 @@ static const char *extern_c_name(const decl *fn)
         identifier &= (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
     }
     if (!identifier) {
-        diag_error(at, "'" STR_FMT "' isn't a valid C function name", STR_ARG(name));
+        diag_error_purr(at, "'" STR_FMT "' isn't a valid C function name", STR_ARG(name));
         diag_note("use letters, digits and '_', and don't start with a digit");
         return NULL;
     }
     for (size_t i = 0; i < sizeof c_keywords / sizeof c_keywords[0]; i++) {
         if (!str_eq_c(name, c_keywords[i])) continue;
-        diag_error(at, "'" STR_FMT "' is a C keyword, so it can't be a function's name", STR_ARG(name));
+        diag_error_purr(at, "'" STR_FMT "' is a C keyword, so it can't be a function's name", STR_ARG(name));
         if (!native) diag_note("give the C function's name with [NativeName(\"...\")]");
         return NULL;
     }
     if (native && str_starts_with_c(name, "purr_")) {
-        diag_error(at, "names starting with 'purr_' are reserved");
+        diag_error_purr(at, "names starting with 'purr_' are reserved");
         return NULL;
     }
     return str_to_cstr(name);
@@ -21658,7 +21662,7 @@ static const char *extern_c_name(const decl *fn)
 static void check_extern_param(const checker *c, decl *fn, param *p)
 {
     if (p->is_out && p->type.kind == TY_STRING) {
-        diag_error(p->out_at, "a string passed to C can't be 'out'");
+        diag_error_purr(p->out_at, "a string passed to C can't be 'out'");
         diag_note("return the text instead: 'extern string Name(...);'");
         p->is_out = false;
         p->mode = PARAM_READ; // Said already: not again, of 'mut'
@@ -21666,10 +21670,10 @@ static void check_extern_param(const checker *c, decl *fn, param *p)
     if (p->type.kind == TY_STRING) {
         c->prog->uses_text = true; // C text that isn't already can be a copy
         if (p->mode == PARAM_MUT) {
-            diag_error(p->at, "a string passed to C can't be 'mut'");
+            diag_error_purr(p->at, "a string passed to C can't be 'mut'");
             diag_note("return the new text instead: 'extern string Name(...);'");
         } else if (p->mode == PARAM_IN) {
-            diag_error(p->at, "remove 'in': text is already passed to C as a 'const char *'");
+            diag_error_purr(p->at, "remove 'in': text is already passed to C as a 'const char *'");
         }
         return;
     }
@@ -21677,16 +21681,16 @@ static void check_extern_param(const checker *c, decl *fn, param *p)
         const type element = list_element(p->type);
         const char *refused = element.kind == TY_STRING ? "text" : c_refuses(element);
         if (refused) {
-            diag_error(p->type_at, "C functions can't take lists of %s yet", refused);
+            diag_error_purr(p->type_at, "C functions can't take lists of %s yet", refused);
             diag_note("use a list of numbers, vectors, enums or structs of them");
         } else if (p->mode == PARAM_IN) {
-            diag_error(p->at, "remove 'in': a list is already passed to C as a pointer");
+            diag_error_purr(p->at, "remove 'in': a list is already passed to C as a pointer");
         }
         return;
     }
     const char *refused = c_refuses(p->type);
     if (!refused) return;
-    diag_error(p->type_at, "C functions can't take %s yet", refused);
+    diag_error_purr(p->type_at, "C functions can't take %s yet", refused);
     if (p->type.kind == TY_ACTION) diag_note("take it in a Purr function instead");
     else diag_note("pass numbers, vectors, enums, text, lists, and structs of them");
     fn->takes_action = false;
@@ -21704,13 +21708,13 @@ static void check_extern_c_name(const checker *c, decl *fn)
         if (other == fn) break;
         if ((other->is_extern || other->extern_system) && other->c_name && strcmp(other->c_name, fn->c_name) == 0) {
             if (fn->shares_name && other->kind == fn->kind && str_eq(other->qualified, fn->qualified)) { // C has one function of a name
-                diag_error(fn->at, "extern %ss with the same name need different C functions, and both of these are %s",
+                diag_error_purr(fn->at, "extern %ss with the same name need different C functions, and both of these are %s",
                            system ? "system" : "function", fn->c_name);
                 diag_note("name each one's C function: '[NativeName(\"...\")] extern %s " STR_FMT "(...);'", system ?
                           "system" : "...", STR_ARG(fn->name));
                 return;
             }
-            diag_error(fn->at, "'" STR_FMT "' and '" STR_FMT "' are the same C function, %s", STR_ARG(fn->qualified),
+            diag_error_purr(fn->at, "'" STR_FMT "' and '" STR_FMT "' are the same C function, %s", STR_ARG(fn->qualified),
                        STR_ARG(other->qualified), fn->c_name);
             if (system != (other->kind == DECL_SYSTEM)) {
                 diag_note("an extern system and an extern function need separate C functions: name each with "
@@ -21728,7 +21732,7 @@ static void check_extern_c_name(const checker *c, decl *fn)
         sb theirs = {0};
         c_name_of(other, &theirs);
         if (strcmp(theirs.data, fn->c_name) != 0) continue;
-        diag_error(fn->at, "the C function %s and '" STR_FMT "' would have the same name in generated C", fn->c_name,
+        diag_error_purr(fn->at, "the C function %s and '" STR_FMT "' would have the same name in generated C", fn->c_name,
                    STR_ARG(other->qualified));
         if (system) { // A system and a component can share a name in Purr: it's the C function that needs another
             diag_note("name the C function with [NativeName(\"...\")], or rename '" STR_FMT "'",
@@ -21749,10 +21753,10 @@ static void check_extern_decl(const checker *c, decl *fn)
     if (fn->return_type.kind == TY_STRING) {
         c->prog->uses_text = true; // Copied into the scratch area
     } else if (fn->return_type.kind == TY_LIST) {
-        diag_error(fn->return_type_at, "a C function can't return a list");
+        diag_error_purr(fn->return_type_at, "a C function can't return a list");
         diag_note("pass it one to fill, as 'out List<T>' or 'mut List<T>'");
     } else if (c_refuses(fn->return_type)) {
-        diag_error(fn->return_type_at, "a C function can't return %s yet", c_refuses(fn->return_type));
+        diag_error_purr(fn->return_type_at, "a C function can't return %s yet", c_refuses(fn->return_type));
         diag_note("return a number, a vector, an enum, text or a struct of them");
     }
     check_extern_c_name(c, fn);
@@ -21771,27 +21775,27 @@ static void check_extern_system(const checker *c, decl *sys)
         const loc at = p->type_at.line ? p->type_at : p->at;
         switch (p->type.kind) {
         case TY_QUERY:
-            diag_error(p->at, "a system written in C can't take a query yet");
+            diag_error_purr(p->at, "a system written in C can't take a query yet");
             diag_note("write the system in Purr and call C from it: 'system " STR_FMT "(query (...) others) { ... }'",
                       STR_ARG(sys->name));
             break;
         case TY_WORLD:
-            diag_error(at, "a system written in C can't take the World yet");
+            diag_error_purr(at, "a system written in C can't take the World yet");
             diag_note("write the system in Purr and pass C what it needs: 'system " STR_FMT "(World world) { ... }'",
                       STR_ARG(sys->name));
             break;
         case TY_RECORD:
-            diag_error(at, "a system written in C can't read the devices yet");
+            diag_error_purr(at, "a system written in C can't read the devices yet");
             diag_note("copy what it needs into a component from a system written in Purr");
             break;
         case TY_INPUT:
-            diag_error(at, "a system written in C can't read the input yet");
+            diag_error_purr(at, "a system written in C can't read the input yet");
             diag_note("copy what it needs into a component from a system written in Purr");
             break;
         case TY_COMPONENT:
             // Nothing of a component with no fields is in a row: it's there or it isn't
             if ((p->mode == PARAM_READ || p->mode == PARAM_MUT) && p->type.decl->fields.count == 0) {
-                diag_error(at, "a system written in C can't take '" STR_FMT "': it has no fields",
+                diag_error_purr(at, "a system written in C can't take '" STR_FMT "': it has no fields",
                            STR_ARG(p->type.decl->name));
                 diag_note("to only require the component, write 'with " STR_FMT "'", STR_ARG(p->type_name));
                 const fix f = {.kind = FIX_USE_WITH, .at = p->name_at, .param = p};
@@ -21828,10 +21832,10 @@ static void check_extern_sparse(const program *prog)
             const loc at = p->type_at.line ? p->type_at : p->at;
             const bool filter = p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT;
             if (filter) {
-                diag_error(at, "a system written in C can't filter by a sparse component yet, and '" STR_FMT
+                diag_error_purr(at, "a system written in C can't filter by a sparse component yet, and '" STR_FMT
                            "' is sparse", STR_ARG(p->type.decl->name));
             } else {
-                diag_error(at, "a system written in C can't take a sparse component yet, and '" STR_FMT "' is sparse",
+                diag_error_purr(at, "a system written in C can't take a sparse component yet, and '" STR_FMT "' is sparse",
                            STR_ARG(p->type.decl->name));
             }
             diag_note("write the system in Purr, and call C for each entity: 'system " STR_FMT "(...) { ... }'",
@@ -21847,17 +21851,17 @@ static void check_extern_sparse(const program *prog)
 static void check_async_decl(decl *fn)
 {
     if (fn->is_extern) {
-        diag_error(fn->async_at, "a C function can't be async");
+        diag_error_purr(fn->async_at, "a C function can't be async");
         fn->is_async = false;
         return;
     }
-    if (fn->takes_action) diag_error(fn->async_at, "a function that takes an Action can't be async yet");
+    if (fn->takes_action) diag_error_purr(fn->async_at, "a function that takes an Action can't be async yet");
     if (holds_local_task_in(fn->result, NULL)) note_side(fn, TASK_LOCAL, fn->return_type_qual_at);
     for (int i = 0; i < fn->params.count; i++) {
         param *p = &fn->params.items[i];
         if (holds_local_task_in(p->type, NULL)) note_side(fn, TASK_LOCAL, p->type_at.line ? p->type_at : p->at);
         if (p->is_out) { // As in C#: its call returns before the task has made anything
-            diag_error(p->out_at, "an async function can't have an 'out' parameter like '" STR_FMT "'",
+            diag_error_purr(p->out_at, "an async function can't have an 'out' parameter like '" STR_FMT "'",
                        STR_ARG(p->name));
             diag_note("return the value instead, or a struct for several");
             p->is_out = false;
@@ -21882,17 +21886,17 @@ static void check_async_decl(decl *fn)
             continue;
         }
         if (p->type.kind == TY_RECORD) {
-            diag_error(p->at, "a task can't take Devices");
+            diag_error_rule(p->at, "a task can't take Devices");
             diag_note("pass it the values it needs, like 'bool jumped'");
         } else if (p->mode == PARAM_MUT && p->type.kind == TY_GRID) {
             // Its mut parameters are components and singletons alone: a grid it takes is a copy
-            diag_error(p->at, "a task can't change the caller's grid '" STR_FMT "'", STR_ARG(p->name));
+            diag_error_rule(p->at, "a task can't change the caller's grid '" STR_FMT "'", STR_ARG(p->name));
             diag_note("remove 'mut' to work on a copy, or take the component or singleton that holds the grid, like "
                       "'mut Chunk chunk'");
             p->mode = PARAM_READ;
             p->type = T_ERR; // Said: what the code does with it says nothing more
         } else if (p->mode == PARAM_MUT && p->type.kind != TY_ERROR) {
-            diag_error(p->at, "a task can't change the caller's '" STR_FMT "'", STR_ARG(p->name));
+            diag_error_rule(p->at, "a task can't change the caller's '" STR_FMT "'", STR_ARG(p->name));
             diag_note("return the new value, or take the component or singleton that holds it");
             p->mode = PARAM_READ;
         }
@@ -21902,21 +21906,21 @@ static void check_async_decl(decl *fn)
 static void check_function_decl(checker *c, decl *fn)
 {
     if (fn->is_mut_method) {
-        diag_error(fn->at, "a function can't be 'mut', only a method can");
+        diag_error_purr(fn->at, "a function can't be 'mut', only a method can");
         diag_note("make the parameter 'mut' instead, like 'void Heal(mut Stats stats)'");
     }
     check_signature(c, fn);
     if (fn->is_extern) check_extern_decl(c, fn);
     if (fn->is_async) check_async_decl(fn);
     if (fn->is_worker) {
-        if (fn->takes_action) diag_error(fn->worker_at, "a worker can't take an Action");
+        if (fn->takes_action) diag_error_purr(fn->worker_at, "a worker can't take an Action");
         for (int i = 0; i < fn->params.count; i++) {
             const param *p = &fn->params.items[i];
             if (p->mode != PARAM_READ || p->is_out) {
-                diag_error(p->at, "a worker can't have 'mut' or 'out' parameters: return the result instead");
+                diag_error_purr(p->at, "a worker can't have 'mut' or 'out' parameters: return the result instead");
             }
             if (str_eq_c(p->name, "priority")) {
-                diag_error(p->name_at, "a worker's parameter can't be named 'priority': calls use 'priority:' to set "
+                diag_error_purr(p->name_at, "a worker's parameter can't be named 'priority': calls use 'priority:' to set "
                            "the worker's priority");
             }
         }
@@ -21949,7 +21953,7 @@ static void check_method_body(checker *c, decl *m)
     check_body_assigned(c, m, m->body, outs, errors);
     const type_kind ret = m->return_type.kind;
     if (ret != TY_VOID && ret != TY_ERROR && !always_returns(m->body)) {
-        diag_error(m->at, "not every path of '" STR_FMT "' returns a value", STR_ARG(m->name));
+        diag_error_rule(m->at, "not every path of '" STR_FMT "' returns a value", STR_ARG(m->name));
         if (m->fails.kind != TY_VOID) {
             diag_note("end each path with 'return value;' (%s) or 'fail error;' (%s)", type_name(m->return_type),
                       type_name(m->fails));
@@ -21968,12 +21972,12 @@ static void check_method_body(checker *c, decl *m)
 static void check_verified_trigger(const decl *handler, param *p, const decl *d)
 {
     if (!handler->is_local) {
-        diag_error(p->verified_at, "only a local handler can hear 'verified' events");
+        diag_error_rule(p->verified_at, "only a local handler can hear 'verified' events");
         diag_note("make it local: 'local event(verified " STR_FMT " ...) " STR_FMT "(...)'", STR_ARG(d->name),
                   STR_ARG(handler->name));
         p->verified = false;
     } else if (d->is_local) {
-        diag_error(p->verified_at, "'" STR_FMT "' is a local event, so it can't be 'verified'", STR_ARG(d->name));
+        diag_error_rule(p->verified_at, "'" STR_FMT "' is a local event, so it can't be 'verified'", STR_ARG(d->name));
         diag_note("remove 'verified'");
         p->verified = false;
     }
@@ -21984,10 +21988,10 @@ static void check_trigger(const checker *c, decl *handler, param *p, decl *d)
     const loc at = p->type_at.line ? p->type_at : p->at;
     if (!d || d->kind != DECL_EVENT) {
         if (d) {
-            diag_error(at, "'" STR_FMT "' is %s, not an event", STR_ARG(d->name), decl_what(d));
+            diag_error_purr(at, "'" STR_FMT "' is %s, not an event", STR_ARG(d->name), decl_what(d));
             diag_note("declare an event, 'event Name { ... }', and send it with Send");
         } else {
-            diag_error(at, "unknown event '" STR_FMT "'", STR_ARG(p->type_name));
+            diag_error_purr(at, "unknown event '" STR_FMT "'", STR_ARG(p->type_name));
             suggestion s = suggest_start(p->type_name);
             suggest_events(&s, c->prog);
             suggest_note(&s);
@@ -21998,18 +22002,18 @@ static void check_trigger(const checker *c, decl *handler, param *p, decl *d)
     p->type = (type){TY_EVENT, d};
     handler->event = d;
     if (d->is_command && !handler->is_command) {
-        diag_error(at, "'" STR_FMT "' is a command, so an event handler can't handle it", STR_ARG(d->name));
+        diag_error_purr(at, "'" STR_FMT "' is a command, so an event handler can't handle it", STR_ARG(d->name));
         diag_note("send an event from the command, and handle that");
         return;
     }
     if (handler->is_command && !d->is_command) { // An override's: a command of its own declares its type
-        diag_error(at, "'" STR_FMT "' is an event, not a command; replace its handler with 'override event(...)'",
+        diag_error_purr(at, "'" STR_FMT "' is an event, not a command; replace its handler with 'override event(...)'",
                    STR_ARG(d->name));
         return;
     }
     if (handler->is_command) {
-        if (handler->is_local) diag_error(handler->local_at, "a command can't be local");
-        if (handler->is_async) diag_error(handler->async_at, "a command can't be async");
+        if (handler->is_local) diag_error_purr(handler->local_at, "a command can't be local");
+        if (handler->is_async) diag_error_purr(handler->async_at, "a command can't be async");
         // An override replaces the code, not what calls pass: it writes the command's own values, in order
         const decl *written = handler->written_payload;
         bool same = !written || written == d || written->fields.count == d->fields.count;
@@ -22023,13 +22027,13 @@ static void check_trigger(const checker *c, decl *handler, param *p, decl *d)
                 sb_printf(&values, "%s" STR_FMT " " STR_FMT, i ? ", " : "", STR_ARG(d->fields.items[i].type_name),
                           STR_ARG(d->fields.items[i].name));
             }
-            diag_error(handler->at, "an override of '" STR_FMT "' must take the command's parameters: 'command(%s)'",
+            diag_error_purr(handler->at, "an override of '" STR_FMT "' must take the command's parameters: 'command(%s)'",
                        STR_ARG(d->name), values.data ? values.data : "");
         }
         return;
     }
     if ((d == c->prog->shown || d == c->prog->hidden) && !handler->is_local) {
-        diag_error(at, "'" STR_FMT "' needs a local handler: 'local event(" STR_FMT ")'", STR_ARG(d->name),
+        diag_error_purr(at, "'" STR_FMT "' needs a local handler: 'local event(" STR_FMT ")'", STR_ARG(d->name),
                    STR_ARG(d->name));
     }
     if (p->verified) check_verified_trigger(handler, p, d);
@@ -22038,7 +22042,7 @@ static void check_trigger(const checker *c, decl *handler, param *p, decl *d)
     // it: it's a listener (decl.listens).
     if (d == c->prog->early_spawned || d == c->prog->spawned || d == c->prog->destroyed) return;
     if (d->is_local && !handler->is_local) {
-        diag_error(at, "'" STR_FMT "' is local, so its handler must be too: 'local event(" STR_FMT " ...) " STR_FMT
+        diag_error_rule(at, "'" STR_FMT "' is local, so its handler must be too: 'local event(" STR_FMT " ...) " STR_FMT
                    "(...)'", STR_ARG(d->name), STR_ARG(d->name), STR_ARG(handler->name));
     }
 }
@@ -22077,10 +22081,10 @@ static void check_changed(checker *c)
             int dot = 0;
             while (dot < path.len && path.ptr[dot] != '.') dot++;
             if (dot == path.len) {
-                diag_error(p->type_at, "'Changed' needs a field of a component or singleton, like "
+                diag_error_purr(p->type_at, "'Changed' needs a field of a component or singleton, like "
                            "'Changed<Health.value>'");
             } else {
-                diag_error(p->type_at, "unknown component or singleton '%.*s' in 'Changed<" STR_FMT ">'", dot, path.ptr, STR_ARG(path));
+                diag_error_purr(p->type_at, "unknown component or singleton '%.*s' in 'Changed<" STR_FMT ">'", dot, path.ptr, STR_ARG(path));
                 suggestion s = suggest_start((str){path.ptr, dot});
                 suggest_decls(&s, prog, true, true, true);
                 suggest_note(&s);
@@ -22088,12 +22092,12 @@ static void check_changed(checker *c)
             continue;
         }
         if (of->is_local) {
-            diag_error(p->type_at, "'Changed' only watches match state, and '" STR_FMT "' is local", STR_ARG(of->name));
+            diag_error_rule(p->type_at, "'Changed' only watches match state, and '" STR_FMT "' is local", STR_ARG(of->name));
             diag_note("react in the local code that changes it");
             continue;
         }
         if (of->builtin) {
-            diag_error(p->type_at, "'Changed' only watches your own components and singletons, and '" STR_FMT
+            diag_error_rule(p->type_at, "'Changed' only watches your own components and singletons, and '" STR_FMT
                        "' is built in", STR_ARG(of->name));
             continue;
         }
@@ -22115,12 +22119,12 @@ static void check_changed(checker *c)
                     local |= str_eq(in->local_part->fields.items[k].name, name);
                 }
                 if (local) {
-                    diag_error(p->type_at, "'Changed' only watches match state, and '" STR_FMT "' is a local field of "
+                    diag_error_rule(p->type_at, "'Changed' only watches match state, and '" STR_FMT "' is a local field of "
                                "'" STR_FMT "'", STR_ARG(name), STR_ARG(in->name));
                 } else if (in) {
-                    diag_error(p->type_at, "'" STR_FMT "' has no field '" STR_FMT "'", STR_ARG(in->name), STR_ARG(name));
+                    diag_error_purr(p->type_at, "'" STR_FMT "' has no field '" STR_FMT "'", STR_ARG(in->name), STR_ARG(name));
                 } else {
-                    diag_error(p->type_at, "'%.*s' isn't a struct, so 'Changed' can't watch a field inside it", at - 1,
+                    diag_error_purr(p->type_at, "'%.*s' isn't a struct, so 'Changed' can't watch a field inside it", at - 1,
                                path.ptr);
                     diag_note("watch the whole field: 'Changed<%.*s>'", at - 1, path.ptr);
                 }
@@ -22133,7 +22137,7 @@ static void check_changed(checker *c)
         }
         if (!ok) continue;
         if (fields.count == 0) {
-            diag_error(p->type_at, "'Changed' needs a field of '" STR_FMT "', like 'Changed<" STR_FMT ".%s>'",
+            diag_error_purr(p->type_at, "'Changed' needs a field of '" STR_FMT "', like 'Changed<" STR_FMT ".%s>'",
                        STR_ARG(of->name), STR_ARG(of->qualified), of->fields.count ? of->fields.items[0].name.ptr :
                        "value");
             continue;
@@ -22141,7 +22145,7 @@ static void check_changed(checker *c)
         const field *last = fields.items[fields.count - 1];
         if (last->type.kind == TY_ERROR) continue;
         if (holds_heap(last->type) || last->type.kind == TY_RESIDENT) {
-            diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', which is %s", STR_ARG(last->name),
+            diag_error_rule(p->type_at, "'Changed' can't watch '" STR_FMT "', which is %s", STR_ARG(last->name),
                        type_name(last->type));
             diag_note("watch a number that changes with it, like a count or a version");
             continue;
@@ -22212,7 +22216,7 @@ static bool check_param_side(const program *prog, const decl *sys, param *p, con
 {
     const loc at = p->type_at.line ? p->type_at : p->at;
     if (d->is_local && !is_local_code(sys)) {
-        diag_error(at, "match code can't use '" STR_FMT "', which is local", STR_ARG(d->name));
+        diag_error_rule(at, "match code can't use '" STR_FMT "', which is local", STR_ARG(d->name));
         diag_note("use it in a view or a local handler, or make it match state");
         return false;
     }
@@ -22227,7 +22231,7 @@ static bool check_param_side(const program *prog, const decl *sys, param *p, con
     const bool hears = sys->is_handler && sys->is_local && sys->event && !sys->event->is_local && !sys->is_command;
     if (!d->is_local && hears) {
         if (p->mode == PARAM_MUT && !d->local_part) {
-            diag_error(p->at, "a local handler can't change '" STR_FMT "', which is match state", STR_ARG(d->name));
+            diag_error_rule(p->at, "a local handler can't change '" STR_FMT "', which is match state", STR_ARG(d->name));
             diag_note("remove 'mut' from '" STR_FMT "', or keep the value in one of its local fields, like 'local "
                       "float timer;'", STR_ARG(d->name));
             return false;
@@ -22251,7 +22255,7 @@ static bool check_param_side(const program *prog, const decl *sys, param *p, con
         return false;
     }
     if (!d->is_local && sys->is_view && p->mode == PARAM_MUT && !d->local_part) {
-        diag_error(p->at, "a view can't change '" STR_FMT "', which is match state", STR_ARG(d->name));
+        diag_error_rule(p->at, "a view can't change '" STR_FMT "', which is match state", STR_ARG(d->name));
         diag_note("change '" STR_FMT "' in a system, or keep the value in one of its local fields, like 'local float "
                   "timer;'", STR_ARG(d->name));
         return false;
@@ -22272,21 +22276,21 @@ static void check_ownership(const checker *c, decl *sys, param *p)
     // A command handler's player is the one who sent it, whom the connection names: the same on every machine
     const bool command = sys->is_handler && !sys->is_local && sys->event && sys->event->is_command;
     if (!is_local_code(sys) && !command) {
-        diag_error(p->type_at, "%s can't filter by '%s ownership'", sys->is_handler ? "an event handler" : "a system",
+        diag_error_rule(p->type_at, "%s can't filter by '%s ownership'", sys->is_handler ? "an event handler" : "a system",
                    word);
         diag_note("use it in a view, or for entities that have %s owner write '%s Owner'", with ? "any" : "no", word);
         suggest_replacement(p->type_name, "Owner");
         return;
     }
     if (!command && !sys->is_view && (!sys->is_handler || !sys->event || sys->event->is_local || sys->event == c->prog->forgotten)) {
-        diag_error(p->type_at, "'%s ownership' only works in views and local handlers of match events", word);
+        diag_error_rule(p->type_at, "'%s ownership' only works in views and local handlers of match events", word);
         diag_note("local entities have no owner: remove it");
         return;
     }
     const int ownership = with ? OWNERSHIP_WITH : OWNERSHIP_WITHOUT;
     if (sys->ownership) {
-        if (sys->ownership == ownership) diag_error(p->at, "'%s ownership' appears twice", word);
-        else diag_error(p->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without ownership'",
+        if (sys->ownership == ownership) diag_error_purr(p->at, "'%s ownership' appears twice", word);
+        else diag_error_rule(p->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without ownership'",
                         sys->is_view ? "view" : "handler", STR_ARG(sys->name));
         return;
     }
@@ -22304,7 +22308,7 @@ static void check_forgotten(decl *sys)
 {
     bool said = false; // Something about its parameters already
     if (sys->is_async) {
-        diag_error(sys->async_at, "a Forgotten handler can't be async");
+        diag_error_purr(sys->async_at, "a Forgotten handler can't be async");
         diag_note("start a task from it and pass it what it needs");
     }
     for (int i = 0; i < sys->params.count; i++) {
@@ -22316,11 +22320,11 @@ static void check_forgotten(decl *sys)
         const loc at = p->type_at.line ? p->type_at : p->at;
         if (!d->local_part) {
             said = true;
-            diag_error(at, "'" STR_FMT "' has no local fields, so Forgotten is never sent for it", STR_ARG(d->name));
+            diag_error_purr(at, "'" STR_FMT "' has no local fields, so Forgotten is never sent for it", STR_ARG(d->name));
             diag_note("add a local field to '" STR_FMT "', like 'local List<Vertex3> verts;', or remove this handler",
                       STR_ARG(d->name));
         } else if (sys->forgets) {
-            diag_error(at, "a Forgotten handler can only take one component, and it already takes '" STR_FMT "'",
+            diag_error_purr(at, "a Forgotten handler can only take one component, and it already takes '" STR_FMT "'",
                        STR_ARG(sys->forgets->name));
             diag_note("write another handler for '" STR_FMT "'", STR_ARG(d->name));
         } else {
@@ -22328,7 +22332,7 @@ static void check_forgotten(decl *sys)
         }
     }
     if (!sys->forgets && !said) {
-        diag_error(sys->at, "a Forgotten handler must take the component or singleton whose local fields are going "
+        diag_error_purr(sys->at, "a Forgotten handler must take the component or singleton whose local fields are going "
                    "away");
         diag_note("like 'local event(Forgotten) " STR_FMT "(Box box) { ... }'", STR_ARG(sys->name));
     }
@@ -22360,7 +22364,7 @@ static void check_listener(const program *prog, decl *sys)
         if (p->type.decl->is_local && p->type.kind == TY_COMPONENT && !of_local) of_local = p;
     }
     if ((sys->event == prog->shown || sys->event == prog->hidden) && of_local) {
-        diag_error(of_local->at, "'" STR_FMT "' is about match entities, so its handler can't take a local component",
+        diag_error_rule(of_local->at, "'" STR_FMT "' is about match entities, so its handler can't take a local component",
                    STR_ARG(sys->event->name));
         diag_note("take a match component, and keep local data in its local fields or a local singleton");
     }
@@ -22369,7 +22373,7 @@ static void check_listener(const program *prog, decl *sys)
         const loc at = trigger->verified ? trigger->verified_at
                      : of_match ? (of_match->type_at.line ? of_match->type_at : of_match->at)
                                 : sys->at;
-        diag_error(at, "'" STR_FMT "' takes '" STR_FMT "', which is local, but %s", STR_ARG(sys->name),
+        diag_error_rule(at, "'" STR_FMT "' takes '" STR_FMT "', which is local, but %s", STR_ARG(sys->name),
                    STR_ARG(of_local->type_name), trigger->verified ? "its event is 'verified'" : of_match ?
                    "it also takes match state" : "it's marked [Embed]");
         diag_note("local and match entities need separate handlers");
@@ -22378,13 +22382,13 @@ static void check_listener(const program *prog, decl *sys)
     sys->listens = true;
     sys->listens_verified = trigger->verified;
     if (sys->is_async) {
-        diag_error(sys->async_at, "a local handler of a match event can't be async yet");
+        diag_error_rule(sys->async_at, "a local handler of a match event can't be async yet");
         diag_note("start a task from it and pass it what it needs");
     }
     for (int i = 1; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
         if (p->type.kind != TY_WORLD) continue;
-        diag_error(p->at, "a local handler of a match event can't take the World");
+        diag_error_rule(p->at, "a local handler of a match event can't take the World");
         diag_note("take the entity's components as parameters, or put the data in the event's fields");
     }
 }
@@ -22398,7 +22402,7 @@ static bool check_verified_param(const decl *sys, const param *p, const decl *d)
 {
     const loc at = p->verified_at;
     if (!is_local_code(sys)) {
-        diag_error(at, "%s can't read 'verified' state: only local code can", sys->is_handler ? "a match handler" :
+        diag_error_rule(at, "%s can't read 'verified' state: only local code can", sys->is_handler ? "a match handler" :
                    sys->is_async ? "a task" : "a system");
         diag_note("use it in a view, 'view Name(verified " STR_FMT " %s) { ... }', or in a local handler, 'local "
                   "event(verified Hit hit) Name(...)'", STR_ARG(p->type_name), d ? example_name(d) : "value");
@@ -22407,11 +22411,11 @@ static bool check_verified_param(const decl *sys, const param *p, const decl *d)
     if (sys->is_handler) {
         const param *trigger = &sys->params.items[0];
         if (trigger->verified) {
-            diag_error(at, "'" STR_FMT "' handles a 'verified' event, so everything it reads is already verified",
+            diag_error_rule(at, "'" STR_FMT "' handles a 'verified' event, so everything it reads is already verified",
                        STR_ARG(sys->name));
             diag_note("remove this 'verified'");
         } else {
-            diag_error(at, "a local handler can't read 'verified' state on its own");
+            diag_error_rule(at, "a local handler can't read 'verified' state on its own");
             diag_note("make the event 'verified': 'local event(verified " STR_FMT " ...) " STR_FMT "(...)'",
                       STR_ARG(trigger->type_name), STR_ARG(sys->name));
         }
@@ -22419,16 +22423,16 @@ static bool check_verified_param(const decl *sys, const param *p, const decl *d)
     }
     if (!d || (d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON)) {
         if (!d && str_eq_c(p->type_name, "World")) {
-            diag_error(at, "a view can't take a 'verified' World yet");
+            diag_error_rule(at, "a view can't take a 'verified' World yet");
             diag_note("take the components it reads, like 'verified Health health'");
         } else {
-            diag_error(at, "'verified' only works on match components and singletons, and '" STR_FMT "' isn't one",
+            diag_error_rule(at, "'verified' only works on match components and singletons, and '" STR_FMT "' isn't one",
                        STR_ARG(p->type_name));
         }
         return false;
     }
     if (d->is_local) {
-        diag_error(at, "'" STR_FMT "' is local, so it can't be 'verified'", STR_ARG(d->name));
+        diag_error_rule(at, "'" STR_FMT "' is local, so it can't be 'verified'", STR_ARG(d->name));
         diag_note("remove 'verified'");
         return false;
     }
@@ -22443,7 +22447,7 @@ static bool check_verified_binding(const decl *sys, const param *p)
 {
     const loc at = p->verified_at;
     if (!is_local_code(sys)) {
-        diag_error(at, "only a view's query can read 'verified' state");
+        diag_error_rule(at, "only a view's query can read 'verified' state");
         diag_note("use it in a view: 'view Name(query (verified " STR_FMT " %s) confirmed) { ... }'",
                   STR_ARG(p->type_name), p->name.len ? str_to_cstr(p->name) : "value");
         return false;
@@ -22451,11 +22455,11 @@ static bool check_verified_binding(const decl *sys, const param *p)
     if (sys->is_handler) {
         const param *trigger = &sys->params.items[0];
         if (trigger->verified) {
-            diag_error(at, "'" STR_FMT "' handles a 'verified' event, so its query is already verified",
+            diag_error_rule(at, "'" STR_FMT "' handles a 'verified' event, so its query is already verified",
                        STR_ARG(sys->name));
             diag_note("remove this 'verified'");
         } else {
-            diag_error(at, "a local handler's query can't read 'verified' state on its own");
+            diag_error_rule(at, "a local handler's query can't read 'verified' state on its own");
             diag_note("make the event 'verified': 'local event(verified " STR_FMT " ...) " STR_FMT "(...)'",
                       STR_ARG(trigger->type_name), STR_ARG(sys->name));
         }
@@ -22471,33 +22475,33 @@ static bool check_previous_binding(const decl *sys, const param *query, param *p
     const loc at = p->previous_at;
     const char *name = p->name.len ? str_to_cstr(p->name) : "other";
     if (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) {
-        diag_error(at, "'previous' does nothing on a filter like '" STR_FMT "'", STR_ARG(p->type_name));
+        diag_error_rule(at, "'previous' does nothing on a filter like '" STR_FMT "'", STR_ARG(p->type_name));
         diag_note("remove it, or bind the component to read its values: 'query (previous " STR_FMT " %s) others'",
                   STR_ARG(p->type_name), name);
         return false;
     }
     if (p->verified) {
-        diag_error(at, "a binding can't be both 'previous' and 'verified'");
+        diag_error_rule(at, "a binding can't be both 'previous' and 'verified'");
         return false;
     }
     if (query->function_param) {
-        diag_error(at, "a function's query can't use 'previous': put it on the system's query");
+        diag_error_rule(at, "a function's query can't use 'previous': put it on the system's query");
         diag_note("like 'system Sense(query (previous " STR_FMT " %s) others) { Look(others); }', with 'query (" STR_FMT
                   " %s) others' in the function", STR_ARG(p->type_name), name, STR_ARG(p->type_name), name);
         return false;
     }
     if (sys->kind != DECL_SYSTEM || sys->is_view || sys->is_local) {
-        diag_error(at, "%s", sys->is_view ? "a view's query can't use 'previous'" : "only the query of a system or a "
+        diag_error_rule(at, "%s", sys->is_view ? "a view's query can't use 'previous'" : "only the query of a system or a "
                    "match handler can use 'previous'");
         if (sys->is_view) diag_note("remove 'previous'");
         return false;
     }
     if (sys->is_async) {
-        diag_error(at, "a task's query can't use 'previous'");
+        diag_error_rule(at, "a task's query can't use 'previous'");
         return false;
     }
     if (p->mode == PARAM_MUT) {
-        diag_error(at, "a 'previous' binding can't be 'mut'");
+        diag_error_rule(at, "a 'previous' binding can't be 'mut'");
         p->mode = PARAM_READ;
         return false;
     }
@@ -22511,7 +22515,7 @@ static decl *scene_filter_of(const checker *c, param *p)
     p->type = (type){TY_VOID, NULL};
     const char *extra = p->verified ? "verified" : p->previous ? "previous" : p->placement_local ? "local" : NULL;
     if (extra) {
-        diag_error(p->verified ? p->verified_at : p->previous ? p->previous_at : p->placement_at,
+        diag_error_purr(p->verified ? p->verified_at : p->previous ? p->previous_at : p->placement_at,
                    "'%s' does nothing on '%s scene " STR_FMT "': it says how a component is read, and this names a scene",
                    extra, word, STR_ARG(p->type_name));
         diag_note("remove '%s'", extra);
@@ -22520,13 +22524,13 @@ static decl *scene_filter_of(const checker *c, param *p)
     decl *d = find_type(c, p->type_name, p->type_at);
     decl *other_prefab;
     if (!d || d->kind != DECL_COMPONENT || !d->is_scene) {
-        if (d) diag_error(p->type_at, "'" STR_FMT "' is %s, and '%s scene' needs a scene", STR_ARG(p->type_name),
+        if (d) diag_error_purr(p->type_at, "'" STR_FMT "' is %s, and '%s scene' needs a scene", STR_ARG(p->type_name),
                           decl_what(d), word);
         else if (lookup(c->prog, c->unit, p->type_name, NAME_PREFAB, &other_prefab)) {
-            diag_error(p->type_at, "'" STR_FMT "' is a prefab, and '%s scene' needs a scene", STR_ARG(p->type_name),
+            diag_error_purr(p->type_at, "'" STR_FMT "' is a prefab, and '%s scene' needs a scene", STR_ARG(p->type_name),
                        word);
         } else {
-            diag_error(p->type_at, "unknown scene '" STR_FMT "'", STR_ARG(p->type_name));
+            diag_error_purr(p->type_at, "unknown scene '" STR_FMT "'", STR_ARG(p->type_name));
         }
         diag_note("declare it with 'scene Arena { }', or use the name of a Unity scene that has Purr entities");
         return NULL;
@@ -22541,9 +22545,9 @@ static void add_scene_filter(scene_filters *to, const param *p, const char *neve
     decl *d = p->scene_of;
     const bool with = p->mode == PARAM_WITH;
     if (asks_scene(to, d, with)) {
-        diag_error(p->at, "'%s scene " STR_FMT "' appears twice", with ? "with" : "without", STR_ARG(d->name));
+        diag_error_purr(p->at, "'%s scene " STR_FMT "' appears twice", with ? "with" : "without", STR_ARG(d->name));
     } else if (asks_scene(to, d, !with)) {
-        diag_error(p->at, "%s: it's both 'with' and 'without' scene '" STR_FMT "'", never, STR_ARG(d->name));
+        diag_error_purr(p->at, "%s: it's both 'with' and 'without' scene '" STR_FMT "'", never, STR_ARG(d->name));
     } else if (with) {
         vec_push(to->in, d);
     } else {
@@ -22558,7 +22562,7 @@ static void check_scene_sides(const param *items, const int count, const bool lo
     for (int i = 0; i < count; i++) {
         const param *p = &items[i];
         if (!p->scene || !p->scene_of || p->scene_of->is_local == local) continue;
-        diag_error(p->type_at, "'" STR_FMT "' is a %s scene, but %s %s entities", STR_ARG(p->scene_of->name),
+        diag_error_rule(p->type_at, "'" STR_FMT "' is a %s scene, but %s %s entities", STR_ARG(p->scene_of->name),
                    p->scene_of->is_local ? "local" : "match", whose, local ? "local" : "match");
         diag_note("remove the filter, or name a %s scene: a scene only has entities of its own side",
                   local ? "local" : "match");
@@ -22572,7 +22576,7 @@ static bool check_query_scene(const checker *c, const decl *sys, param *query, p
     if (!d) return false;
     const char *word = p->mode == PARAM_WITH ? "with" : "without";
     if (!d->is_local && unheard) {
-        diag_error(p->type_at, "a local event's handler can't query by '" STR_FMT "', which is a scene of the match",
+        diag_error_rule(p->type_at, "a local event's handler can't query by '" STR_FMT "', which is a scene of the match",
                    STR_ARG(d->name));
         diag_note("only a local handler of a match event can, like 'local event(Hit hit) Name(query (%s scene " STR_FMT
                   ") others) { ... }'", word, STR_ARG(d->name));
@@ -22612,7 +22616,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
     // local handler's rows are its event's tick's, which a task that goes on in later frames has none of
     const bool refused = sys->is_async && sys->kind == DECL_SYSTEM && sys->is_local;
     if (refused) {
-        diag_error(query->at, "a local task can't take a query yet");
+        diag_error_rule(query->at, "a local task can't take a query yet");
         diag_note("pass it what it needs when you start it, or use a match task");
     }
     // What a local handler takes of the match is its event's: one of a local event has none
@@ -22635,7 +22639,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
         bind_alias_ref(c, p->type_ref);
         p->query_source = query;
         if (p->mode == PARAM_QUERY) {
-            diag_error(p->at, "a query can't contain another query");
+            diag_error_purr(p->at, "a query can't contain another query");
             p->type = T_ERR;
             refused_binding(row, p);
             continue;
@@ -22646,12 +22650,12 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
         }
         if (p->previous && !check_previous_binding(sys, query, p)) p->previous = false;
         if (p->mode == PARAM_MUT && !query->function_param && !is_local_code(sys)) {
-            diag_error(p->at, "a query's binding can't be 'mut'");
+            diag_error_purr(p->at, "a query's binding can't be 'mut'");
             p->mode = PARAM_READ;
         }
         if (p->verified && !check_verified_binding(sys, p)) p->verified = false;
         if (p->ownership) {
-            diag_error(p->at, "a query can't filter by 'ownership'");
+            diag_error_purr(p->at, "a query can't filter by 'ownership'");
             p->type = T_ERR;
             refused_binding(row, p);
             continue;
@@ -22659,11 +22663,11 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
         if (p->name.len) {
             check_reserved(p->name, p->name_at);
             if (str_eq_c(p->name, "entity")) {
-                diag_error(p->name_at, "a query binding can't be named 'entity': that's the row's Entity");
+                diag_error_purr(p->name_at, "a query binding can't be named 'entity': that's the row's Entity");
             }
             for (int j = 0; j < i; j++) {
                 if (str_eq(p->name, query->query.items[j].name)) {
-                    diag_error(p->name_at, "query binding '" STR_FMT "' is declared twice", STR_ARG(p->name));
+                    diag_error_purr(p->name_at, "query binding '" STR_FMT "' is declared twice", STR_ARG(p->name));
                 }
             }
         }
@@ -22678,7 +22682,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
         }
         if (d && d->kind == DECL_COMPONENT) d = component_placement(c->prog, d, p->placement_local || d->is_local, p->type_at);
         if (!d || d->kind != DECL_COMPONENT) {
-            diag_error(p->type_at, "a query can only take components, and '" STR_FMT "' isn't one",
+            diag_error_purr(p->type_at, "a query can only take components, and '" STR_FMT "' isn't one",
                        STR_ARG(p->type_name));
             p->type = T_ERR;
             refused_binding(row, p);
@@ -22694,7 +22698,7 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             continue;
         }
         if (p->mode == PARAM_MUT && (d->is_local || !d->local_part)) {
-            diag_error(p->at, "a 'mut' query binding can only change local fields, and '" STR_FMT "' has none",
+            diag_error_rule(p->at, "a 'mut' query binding can only change local fields, and '" STR_FMT "' has none",
                        STR_ARG(d->name));
             p->mode = PARAM_READ;
         }
@@ -22704,12 +22708,12 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             continue;
         }
         if (p->verified && d->is_local) {
-            diag_error(p->verified_at, "'" STR_FMT "' is local, so it can't be 'verified'", STR_ARG(d->name));
+            diag_error_rule(p->verified_at, "'" STR_FMT "' is local, so it can't be 'verified'", STR_ARG(d->name));
             diag_note("remove 'verified'");
             p->verified = false;
         }
         if (p->previous && d->is_local) {
-            diag_error(p->previous_at, "'" STR_FMT "' is local, so it can't be 'previous'", STR_ARG(d->name));
+            diag_error_rule(p->previous_at, "'" STR_FMT "' is local, so it can't be 'previous'", STR_ARG(d->name));
             diag_note("remove 'previous'");
             p->previous = false;
         }
@@ -22725,19 +22729,19 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
             // What the confirmed world keeps in its heap is read there, as for a view's own parameter
             if (param_binding(p) && decl_holds_text(d)) c->prog->uses_text = true;
             if (mask_has(seen_verified, d->index)) {
-                diag_error(p->at, "'verified " STR_FMT "' appears twice in the query", STR_ARG(d->name));
+                diag_error_purr(p->at, "'verified " STR_FMT "' appears twice in the query", STR_ARG(d->name));
             }
             seen_verified = mask_or(seen_verified, bit(d));
             if (p->mode == PARAM_WITHOUT) query->query_verified_without = mask_or(query->query_verified_without, bit(d));
             else query->query_verified_need = mask_or(query->query_verified_need, bit(d));
         } else {
-            if (mask_has(seen, d->index)) diag_error(p->at, "'" STR_FMT "' appears twice in the query", STR_ARG(d->name));
+            if (mask_has(seen, d->index)) diag_error_rule(p->at, "'" STR_FMT "' appears twice in the query", STR_ARG(d->name));
             seen = mask_or(seen, bit(d));
             if (p->mode == PARAM_WITHOUT) query->query_without_mask = mask_or(query->query_without_mask, bit(d));
             else query->query_need_mask = mask_or(query->query_need_mask, bit(d));
         }
         if (side_of && side_of->is_local != d->is_local) {
-            diag_error(p->type_at, "a query can't mix local and match components");
+            diag_error_rule(p->type_at, "a query can't mix local and match components");
         } else if (!side_of) side_of = d;
         if (!param_binding(p)) continue;
         field binding = {.name = p->name, .type_name = p->type_name, .type = p->type, .at = p->name_at,
@@ -22760,14 +22764,14 @@ static void check_entity_query(const checker *c, decl *sys, param *query)
         }
     }
     if (query->query.count > MAX_SYSTEM_PARAMS) {
-        diag_error(query->at, "a query can take at most %d components, and this one takes %d", MAX_SYSTEM_PARAMS, query->query.count);
+        diag_error_rule(query->at, "a query can take at most %d components, and this one takes %d", MAX_SYSTEM_PARAMS, query->query.count);
         diag_note("leave out the ones its code doesn't use, or split it in two");
     }
     if (mask_intersects(query->query_need_mask, query->query_without_mask)) {
-        diag_error(query->at, "a query both requires and excludes the same component");
+        diag_error_rule(query->at, "a query both requires and excludes the same component");
     }
     if (mask_intersects(query->query_verified_need, query->query_verified_without)) {
-        diag_error(query->at, "a query both requires and excludes the same 'verified' component");
+        diag_error_rule(query->at, "a query both requires and excludes the same 'verified' component");
     }
     // As a view's own parameters (check_params): with nothing of the world it
     // draws, the confirmed world's entities are the query's, and its masks
@@ -22845,7 +22849,7 @@ static void check_params(const checker *c, decl *sys)
             }
         }
         if (d && d->kind == DECL_COMPONENT) d = component_placement(c->prog, d, p->placement_local || d->is_local, p->type_at);
-        else if (p->placement_local) diag_error(p->placement_at, "only a component can have local access");
+        else if (p->placement_local) diag_error_purr(p->placement_at, "only a component can have local access");
         const bool is_entity = names_type_as(c, p->type_name, "Entity");
         const bool is_local_entity = names_type_as(c, p->type_name, "LocalEntity");
 
@@ -22853,13 +22857,13 @@ static void check_params(const checker *c, decl *sys)
             if (!(sys->preparation_owner && i == 1) && !p->command_payload) check_reserved(p->name, p->at);
             for (int j = 0; j < i; j++) {
                 if (str_eq(sys->params.items[j].name, p->name)) {
-                    diag_error(p->at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
+                    diag_error_purr(p->at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
                 }
             }
         }
 
         if (p->previous && p->mode != PARAM_QUERY) {
-            diag_error(p->previous_at, "'previous' only works on a query's binding, and this is %s", p->mode ==
+            diag_error_purr(p->previous_at, "'previous' only works on a query's binding, and this is %s", p->mode ==
                        PARAM_EVENT ? "the event" : "the code's own parameter");
             diag_note("use a query: 'system Name(mut " STR_FMT " %s, query (previous " STR_FMT " other) others) { ... "
                       "}'", STR_ARG(p->type_name), p->name.len ? str_to_cstr(p->name) : "mine", STR_ARG(p->type_name));
@@ -22870,7 +22874,7 @@ static void check_params(const checker *c, decl *sys)
         if (p->verified && p->mode != PARAM_EVENT && d && decl_holds_text(d)) c->prog->uses_text = true;
         if (p->mode == PARAM_SENDER) {
             if (!names_type_as(c, p->type_name, "PlayerID")) {
-                diag_error(p->type_at, "a command's sender must be a PlayerID");
+                diag_error_purr(p->type_at, "a command's sender must be a PlayerID");
                 p->type = T_ERR;
             } else p->type = (type){TY_PLAYER, NULL};
             continue;
@@ -22891,7 +22895,7 @@ static void check_params(const checker *c, decl *sys)
         // The entity the code runs for is `this`. The parameter still names it,
         // so its uses don't report errors of their own.
         if ((is_entity || is_local_entity) && sys->extern_system) { // C has no `this`: its rows say whose they are
-            diag_error(p->type_at.line ? p->type_at : p->at, "a system written in C can't take the entity as a "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "a system written in C can't take the entity as a "
                        "parameter");
             diag_note("remove the parameter: C gets the entities from 'purr_rows_entities(rows)'");
             entity = p;
@@ -22899,7 +22903,7 @@ static void check_params(const checker *c, decl *sys)
             continue;
         }
         if (is_entity || is_local_entity) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "%s can't take its entity as a parameter: use 'this'",
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "%s can't take its entity as a parameter: use 'this'",
                        sys->is_view ? "a view" : sys->is_handler ? "an event handler" : "a system");
             if (p->name.len > 0) {
                 diag_note("remove the parameter, and write 'this' in place of '" STR_FMT "'", STR_ARG(p->name));
@@ -22915,12 +22919,12 @@ static void check_params(const checker *c, decl *sys)
         // owner's devices, or the server's: the input sends what it reads.
         if (names_type_as(c, p->type_name, "Devices")) {
             if (!sys->is_view && is_local_code(sys)) {
-                diag_error(p->at, "local handlers can't read the devices yet");
+                diag_error_rule(p->at, "local handlers can't read the devices yet");
             }
             if (p->mode != PARAM_READ) {
-                diag_error(p->at, "devices can't be 'mut', 'with' or 'without': they're read-only");
+                diag_error_purr(p->at, "devices can't be 'mut', 'with' or 'without': they're read-only");
             }
-            if (has_devices) diag_error(p->at, "a %s can only have one Devices parameter", system_what(sys));
+            if (has_devices) diag_error_purr(p->at, "a %s can only have one Devices parameter", system_what(sys));
             has_devices = true;
             p->type = (type){TY_RECORD, prog->devices};
             continue;
@@ -22932,19 +22936,19 @@ static void check_params(const checker *c, decl *sys)
         // game's own World, in its namespace, comes first.
         if (!d && names_type_as(c, p->type_name, "World")) {
             if (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) {
-                diag_error(p->at, "a World can't be 'with' or 'without'");
+                diag_error_purr(p->at, "a World can't be 'with' or 'without'");
                 diag_note("take it as a parameter, 'World world', and write 'world.Has<Health>(entity)'");
                 p->type = T_ERR;
                 continue;
             }
-            if (has_world) diag_error(p->at, "a %s can only have one World parameter", system_what(sys));
+            if (has_world) diag_error_purr(p->at, "a %s can only have one World parameter", system_what(sys));
             has_world = true;
             p->type = (type){TY_WORLD, NULL};
             continue;
         }
 
         if ((d && d->kind == DECL_RESULT && d->fields.count == 1) || (!d && p->type_ref && p->type_ref->optional)) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "a %s's parameter can't be a T?", system_what(sys));
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "a %s's parameter can't be a T?", system_what(sys));
             diag_note("write two %ss, one 'with' the component and one 'without'", system_what(sys));
             p->type = T_ERR;
             continue;
@@ -22952,7 +22956,7 @@ static void check_params(const checker *c, decl *sys)
         // A prefab's name (a Unity prefab's or scene's too): its entities have no component of its name to filter by
         decl *other_prefab;
         if (!d && lookup(c->prog, c->unit, p->type_name, NAME_PREFAB, &other_prefab)) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is a prefab, and a %s can only take "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is a prefab, and a %s can only take "
                        "components and singletons", STR_ARG(p->type_name), system_what(sys));
             diag_note("filter by it, 'with In" STR_FMT "', or add a component to the prefab and take that",
                       STR_ARG(p->type_name));
@@ -22960,7 +22964,7 @@ static void check_params(const checker *c, decl *sys)
             continue;
         }
         if (!d) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'",
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'",
                        STR_ARG(p->type_name));
             suggestion s = suggest_start(p->type_name);
             suggest_decls(&s, prog, true, p->mode != PARAM_WITH && p->mode != PARAM_WITHOUT, true);
@@ -22974,7 +22978,7 @@ static void check_params(const checker *c, decl *sys)
         }
 
         if (d->kind == DECL_EVENT) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is an event; a system can only take "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is an event; a system can only take "
                        "components and singletons", STR_ARG(d->name));
             if (sys->is_handler) {
                 diag_note("a handler can only handle one event: 'event(" STR_FMT " ...) " STR_FMT "(...)'",
@@ -22987,7 +22991,7 @@ static void check_params(const checker *c, decl *sys)
         }
 
         if (d->kind == DECL_ENUM) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is an enum; a system can only take "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is an enum; a system can only take "
                        "components and singletons", STR_ARG(d->name));
             diag_note("put it in a component or singleton, like 'singleton Name { " STR_FMT " value; }'",
                       STR_ARG(d->name));
@@ -22999,14 +23003,14 @@ static void check_params(const checker *c, decl *sys)
         // the same value as `input.viewTime`, lets systems using Devices (or no custom input) rewind colliders.
         if (d == prog->view_time) {
             if (sys->is_async) {
-                diag_error(p->at, "a task can't take ViewTime: read it before starting the task");
+                diag_error_rule(p->at, "a task can't take ViewTime: read it before starting the task");
             } else if (sys->is_view || is_local_code(sys)) {
-                diag_error(p->at, "%s can't take ViewTime", sys->is_view ? "views" : "local handlers");
+                diag_error_rule(p->at, "%s can't take ViewTime", sys->is_view ? "views" : "local handlers");
             }
             if (p->mode != PARAM_READ) {
-                diag_error(p->at, "ViewTime can't be 'mut', 'with' or 'without': it's read-only");
+                diag_error_purr(p->at, "ViewTime can't be 'mut', 'with' or 'without': it's read-only");
             }
-            if (has_view_time) diag_error(p->at, "a %s can only have one ViewTime parameter", system_what(sys));
+            if (has_view_time) diag_error_purr(p->at, "a %s can only have one ViewTime parameter", system_what(sys));
             has_view_time = true;
             p->type = (type){TY_STRUCT, prog->view_time};
             p->view_time_param = true;
@@ -23015,7 +23019,7 @@ static void check_params(const checker *c, decl *sys)
         }
 
         if (d->kind == DECL_STRUCT) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is a struct; a system can only take "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is a struct; a system can only take "
                        "components and singletons", STR_ARG(d->name));
             diag_note("put it in a component or singleton, like 'component Name { " STR_FMT " value; }'",
                       STR_ARG(d->name));
@@ -23027,19 +23031,19 @@ static void check_params(const checker *c, decl *sys)
         // or the server's input when no player does. It doesn't filter entities.
         if (d->kind == DECL_INPUT) {
             if (sys->is_async) {
-                if (!p->given_refused) diag_error(p->at, "a task can't take input: pass it the fields it needs when you start it");
+                if (!p->given_refused) diag_error_rule(p->at, "a task can't take input: pass it the fields it needs when you start it");
             } else if (sys->is_view) {
-                diag_error(p->at, "a view can't read input yet");
+                diag_error_rule(p->at, "a view can't read input yet");
                 diag_note("read a component or singleton that a system updates from the input");
             } else if (is_local_code(sys)) {
-                diag_error(p->at, "a local handler can't read input");
+                diag_error_rule(p->at, "a local handler can't read input");
             }
             if (p->mode != PARAM_READ) {
-                diag_error(p->at, "input can't be 'mut', 'with' or 'without': it's read-only");
+                diag_error_purr(p->at, "input can't be 'mut', 'with' or 'without': it's read-only");
             }
             for (int j = 0; j < i; j++) {
                 if (sys->params.items[j].type.kind != TY_INPUT || sys->params.items[j].type.decl != d) continue;
-                diag_error(p->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
+                diag_error_purr(p->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
                 break;
             }
             p->type = (type){TY_INPUT, d};
@@ -23047,7 +23051,7 @@ static void check_params(const checker *c, decl *sys)
         }
 
         if (d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON) {
-            diag_error(p->type_at.line ? p->type_at : p->at, "a system can only take components and singletons, not %s",
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "a system can only take components and singletons, not %s",
                        type_name(decl_type(d)));
             p->type = T_ERR;
             continue;
@@ -23060,18 +23064,18 @@ static void check_params(const checker *c, decl *sys)
 
         if (d->kind == DECL_SINGLETON) {
             if (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) {
-                diag_error(p->at, "'with' and 'without' only work on components, and '" STR_FMT "' is a singleton",
+                diag_error_purr(p->at, "'with' and 'without' only work on components, and '" STR_FMT "' is a singleton",
                            STR_ARG(d->name));
             }
             if (p->mode == PARAM_MUT && d->builtin) {
-                diag_error(p->at, "'" STR_FMT "' is built in and read-only", STR_ARG(d->name));
+                diag_error_purr(p->at, "'" STR_FMT "' is built in and read-only", STR_ARG(d->name));
             }
             p->type = (type){TY_SINGLETON, d};
             for (int j = 0; j < i; j++) { // Once from each world at most: as it's drawn, and `verified`
                 const param *had = &sys->params.items[j];
                 // (Time and Time.Scale are two, though a program that never changes the scale has one singleton for both)
                 if (had->type.decl == d && had->verified == p->verified && names_unscaled(c->prog, had) == names_unscaled(c->prog, p)) {
-                    diag_error(p->at, "'%s" STR_FMT "' appears twice", p->verified ? "verified " : "", STR_ARG(d->name));
+                    diag_error_purr(p->at, "'%s" STR_FMT "' appears twice", p->verified ? "verified " : "", STR_ARG(d->name));
                 }
             }
             continue;
@@ -23079,12 +23083,12 @@ static void check_params(const checker *c, decl *sys)
 
         p->type = (type){TY_COMPONENT, d};
         if (p->verified) { // Of the entity as the server confirmed it
-            if (mask_has(seen_verified, d->index)) diag_error(p->at, "'verified " STR_FMT "' appears twice", STR_ARG(d->name));
+            if (mask_has(seen_verified, d->index)) diag_error_purr(p->at, "'verified " STR_FMT "' appears twice", STR_ARG(d->name));
             seen_verified = mask_or(seen_verified, bit(d));
             if (p->mode == PARAM_WITHOUT) sys->verified_without = mask_or(sys->verified_without, bit(d));
             else sys->verified_need = mask_or(sys->verified_need, bit(d));
         } else {
-            if (mask_has(seen, d->index)) diag_error(p->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
+            if (mask_has(seen, d->index)) diag_error_purr(p->at, "'" STR_FMT "' appears twice", STR_ARG(d->name));
             seen = mask_or(seen, bit(d));
             if (p->mode == PARAM_WITHOUT) sys->without_mask = mask_or(sys->without_mask, bit(d));
             else sys->need_mask = mask_or(sys->need_mask, bit(d));
@@ -23093,7 +23097,7 @@ static void check_params(const checker *c, decl *sys)
         if (side_of && side_of->is_local != d->is_local) {
             const decl *local = d->is_local ? d : side_of;
             const decl *match = d->is_local ? side_of : d;
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is local and '" STR_FMT "' is match state, "
+            diag_error_rule(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' is local and '" STR_FMT "' is match state, "
                        "and no entity has both", STR_ARG(local->name), STR_ARG(match->name));
             diag_note("split this in two, one for each");
         } else if (!side_of) {
@@ -23104,7 +23108,7 @@ static void check_params(const checker *c, decl *sys)
     for (int i = 0; sys->ownership && side_of && side_of->is_local && i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
         if (!p->ownership) continue;
-        diag_error(p->type_at, "'%s ownership' only works on match entities, and '" STR_FMT "' is local", p->mode ==
+        diag_error_rule(p->type_at, "'%s ownership' only works on match entities, and '" STR_FMT "' is local", p->mode ==
                    PARAM_WITH ? "with" : "without", STR_ARG(side_of->name));
         diag_note("remove it: local entities have no owner");
         break;
@@ -23112,22 +23116,22 @@ static void check_params(const checker *c, decl *sys)
 
     if (sys->params.count > MAX_SYSTEM_PARAMS) {
         const char *what = sys->is_view ? "view" : sys->is_handler ? "handler" : "system";
-        diag_error(sys->at, "a %s can have at most %d parameters, and '" STR_FMT "' has %d", what, MAX_SYSTEM_PARAMS, STR_ARG(sys->name),
+        diag_error_rule(sys->at, "a %s can have at most %d parameters, and '" STR_FMT "' has %d", what, MAX_SYSTEM_PARAMS, STR_ARG(sys->name),
                    sys->params.count);
         diag_note("split it in two");
     }
     if (sys->ownership == OWNERSHIP_WITH && mask_has(sys->without_mask, prog->owner->index)) {
-        diag_error(sys->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without Owner'",
+        diag_error_rule(sys->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without Owner'",
                    sys->is_view ? "view" : "handler", STR_ARG(sys->name));
     } else if (mask_intersects(sys->need_mask, sys->without_mask)) {
-        diag_error(sys->at, "system '" STR_FMT "' both requires and excludes the same component", STR_ARG(sys->name));
+        diag_error_rule(sys->at, "system '" STR_FMT "' both requires and excludes the same component", STR_ARG(sys->name));
     }
     // A view's `verified` components and filters. With none of the world it
     // draws, the confirmed world's entities are the ones it runs for, and its
     // masks are theirs; with some of both, it runs for the drawn world's
     // entities that are in the confirmed one too.
     if (mask_intersects(sys->verified_need, sys->verified_without)) {
-        diag_error(sys->at, "view '" STR_FMT "' both requires and excludes the same 'verified' component", STR_ARG(sys->name));
+        diag_error_rule(sys->at, "view '" STR_FMT "' both requires and excludes the same 'verified' component", STR_ARG(sys->name));
     }
     for (int i = 0; i < sys->params.count; i++) sys->takes_verified |= sys->params.items[i].verified && !sys->is_handler;
     if (mask_any(seen_verified) && !mask_any(seen) && !entity) {
@@ -23172,7 +23176,7 @@ static void check_params(const checker *c, decl *sys)
     // for the sender's own entities (or `without ownership`, only for others')
     if (sys->is_handler && sys->is_command && !sys->ownership
         && (sys->params.count < 2 || sys->params.items[1].mode != PARAM_SENDER)) {
-        diag_error(sys->at, "command '" STR_FMT "' must take its sender", STR_ARG(sys->name));
+        diag_error_purr(sys->at, "command '" STR_FMT "' must take its sender", STR_ARG(sys->name));
         diag_note("write '" STR_FMT "(..., PlayerID sender)', and check that the sender is allowed to do it",
                   STR_ARG(sys->name));
         // A per-entity handler can leave that to its filter; a global one has no entity to filter
@@ -23187,12 +23191,12 @@ static void check_params(const checker *c, decl *sys)
     if (each && sys->event) {
         const bool own = sys->event == prog->early_spawned || sys->event == prog->spawned || sys->event == prog->destroyed;
         if (sys->is_local || sys->is_command || own) {
-            diag_error(each->at, "[Each] is for a match handler of an event sent to the match, not for %s", sys->is_command ? "a command"
+            diag_error_rule(each->at, "[Each] is for a match handler of an event sent to the match, not for %s", sys->is_command ? "a command"
                        : sys->is_local ? "a local handler" : "an event of an entity's own");
             diag_note(sys->is_command ? "a command runs for the entity it's called on" : sys->is_local ? "go through the entities with a query"
                       : "remove [Each]: each entity hears its own");
         } else if (!sys->per_entity) {
-            diag_error(each->at, "[Each] runs '" STR_FMT "' for each entity with the components it takes, and it takes none", STR_ARG(sys->name));
+            diag_error_rule(each->at, "[Each] runs '" STR_FMT "' for each entity with the components it takes, and it takes none", STR_ARG(sys->name));
             diag_note("take one, or filter: 'with Name'. Without [Each] it runs once for the event");
         } else {
             sys->each = true;
@@ -23203,12 +23207,12 @@ static void check_params(const checker *c, decl *sys)
     // so every Send of that event must name one (see check_sends).
     if (sys->is_handler && sys->event && sys->per_entity && !sys->each) {
         if (sys->event->watches && sys->event->watches->kind == DECL_SINGLETON) {
-            diag_error(sys->at, "'" STR_FMT "' is about a singleton, so '" STR_FMT "' can't take components",
+            diag_error_purr(sys->at, "'" STR_FMT "' is about a singleton, so '" STR_FMT "' can't take components",
                        STR_ARG(sys->event->name), STR_ARG(sys->name));
             diag_note(sys->is_local ? "take the singleton, or find entities with a query"
                       : "take the singleton, or write [Each] before it to run it for every entity that has them");
         } else if (sys->event->world_event) {
-            diag_error(sys->at, "'" STR_FMT "' isn't sent to an entity, so '" STR_FMT "' can't take components",
+            diag_error_rule(sys->at, "'" STR_FMT "' isn't sent to an entity, so '" STR_FMT "' can't take components",
                        STR_ARG(sys->event->name), STR_ARG(sys->name));
             diag_note(sys->is_local ? "use the event's fields, like 'player'"
                       : "use the event's fields, like 'player', or write [Each] before it to run it for every entity that has them");
@@ -24219,18 +24223,18 @@ static void split_local_fields(program *prog, decl *d)
             continue;
         }
         if (data) {
-            diag_error(f->local_at, "'" STR_FMT "' is already local, so its fields are too", STR_ARG(d->name));
+            diag_error_purr(f->local_at, "'" STR_FMT "' is already local, so its fields are too", STR_ARG(d->name));
             diag_note("remove 'local' from the field");
             const fix remove = {.kind = FIX_LOCAL_WORD, .at = f->local_at};
             vec_push(prog->fixes, remove);
         } else if (d->kind == DECL_STRUCT) {
-            diag_error(f->local_at, "a struct's field can't be local");
-            diag_note("make the field that holds the struct local: 'local " STR_FMT " value;'", STR_ARG(d->name));
+            diag_error_rule(f->local_at, "a struct's field can't be local");
+            diag_note_purr("make the field that holds the struct local: 'local " STR_FMT " value;'", STR_ARG(d->name));
         } else if (d->kind == DECL_INPUT) {
-            diag_error(f->local_at, "an input's field can't be local");
-            diag_note("keep it in a local singleton, which Sample can read");
+            diag_error_rule(f->local_at, "an input's field can't be local");
+            diag_note_purr("keep it in a local singleton, which Sample can read");
         } else {
-            diag_error(f->local_at, "an event's field can't be local");
+            diag_error_rule(f->local_at, "an event's field can't be local");
             diag_note("only fields of match components and singletons can be local");
         }
         f->is_local = false;
@@ -24290,18 +24294,18 @@ static void collect_decls(program *prog)
             check_reserved(d->name, d->at);
             if (is_builtin_name(d->name) || (d->kind == DECL_ALIAS && (generic_form_named(d->name) || str_eq_c(d->name, "Func")
                                                                     || str_eq_c(d->name, "void")))) {
-                diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
+                diag_error_rule(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
             }
             // Max in a `namespace Math`: Math.Max would still be the language's. An enum and a command are called as a
             // function is (Math.Max(1)), and any other type's name is only a type's
             if ((is_kind(d, NAME_FUNCTION) || is_kind(d, NAME_CONST) || is_kind(d, NAME_ASSET) || d->kind == DECL_ENUM
                  || (d->kind == DECL_EVENT && d->is_command))
                 && is_builtin_name(ns) && builtin_has(ns, d->name)) {
-                diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->qualified));
+                diag_error_rule(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->qualified));
             }
             // The World a system takes, 'World world': a game's own goes in a namespace
             if (ns.len == 0 && str_eq_c(d->name, "World") && is_kind(d, NAME_TYPE)) {
-                diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
+                diag_error_rule(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
             }
             // Against those before it that it could clash with: the ones with
             // its name in generated C (which the same name in the same
@@ -24320,7 +24324,7 @@ static void collect_decls(program *prog)
                 if (!both_types && !both_systems && !function && !constant && !alias) continue;
                 if (str_eq(d->name, other->name) && str_eq(ns, decl_ns(other))) {
                     if (other->builtin) {
-                        diag_error(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
+                        diag_error_rule(d->at, "'" STR_FMT "' is a built-in name. Rename it", STR_ARG(d->name));
                     } else if (same_name_kind(d, other)) {
                         // Their parameters tell them apart, which is checked once those have their types (settle_shared_name)
                         d->shares_name = true;
@@ -24332,10 +24336,10 @@ static void collect_decls(program *prog)
                     } else if (games_own(other) && decl_home(d) && !decl_home(d)->src->package && !games_own(d)) {
                         // Purr's own code comes after the game's, so the game's is the one to say it at, and to rename
                         const char *path = decl_home(d)->src->path;
-                        diag_error(other->at, "'" STR_FMT "' is a built-in name%s. Rename it", STR_ARG(other->name),
+                        diag_error_rule(other->at, "'" STR_FMT "' is a built-in name%s. Rename it", STR_ARG(other->name),
                                    strcmp(path, STORAGE_PRELUDE_PATH) == 0 ? " in a game that uses Storage.Load or Storage.List" : "");
                     } else {
-                        diag_error(d->at, "'" STR_FMT "' is already declared", STR_ARG(d->qualified));
+                        diag_error_rule(d->at, "'" STR_FMT "' is already declared", STR_ARG(d->qualified));
                         const source *src = diag_source(other->at.file);
                         if (src && other->at.file != d->at.file) {
                             diag_note_at(other->at, "the other one is in %s", src->path);
@@ -24348,7 +24352,7 @@ static void collect_decls(program *prog)
                 sb theirs = {0};
                 c_name_of(other, &theirs);
                 if (strcmp(mine.data, theirs.data) == 0) {
-                    diag_error(d->at, "'" STR_FMT "' and '" STR_FMT "' would have the same name in generated C, %s",
+                    diag_error_rule(d->at, "'" STR_FMT "' and '" STR_FMT "' would have the same name in generated C, %s",
                                STR_ARG(d->qualified), STR_ARG(other->qualified), mine.data);
                     diag_note("rename one of them");
                 }
@@ -24359,30 +24363,30 @@ static void collect_decls(program *prog)
                              || (d->kind == DECL_SYSTEM && d->is_handler) || d->is_worker)) {
             switch (d->kind) {
             case DECL_STRUCT:
-                diag_error(d->local_at, "a struct can't be local: match and local state can both hold it");
+                diag_error_rule(d->local_at, "a struct can't be local: match and local state can both hold it");
                 break;
             case DECL_SYSTEM:
-                if (d->is_view) diag_error(d->local_at, "remove 'local': views are always local");
-                else diag_error(d->local_at, "a system can't be local: use a view for code that runs every frame");
+                if (d->is_view) diag_error_purr(d->local_at, "remove 'local': views are always local");
+                else diag_error_purr(d->local_at, "a system can't be local: use a view for code that runs every frame");
                 break;
             case DECL_INPUT:
-                diag_error(d->local_at, "the input can't be local");
+                diag_error_purr(d->local_at, "the input can't be local");
                 break;
             case DECL_CONST:
-                diag_error(d->local_at, "a constant can't be local");
+                diag_error_purr(d->local_at, "a constant can't be local");
                 break;
             case DECL_ASSET:
-                diag_error(d->local_at, "an asset can't be local");
+                diag_error_purr(d->local_at, "an asset can't be local");
                 break;
             case DECL_ENUM:
                 if (d->data_shape) { // data_check.inc
-                    diag_error(d->local_at, "a data type can't be local");
+                    diag_error_purr(d->local_at, "a data type can't be local");
                     break;
                 }
-                diag_error(d->local_at, "a function can't be local");
+                diag_error_purr(d->local_at, "a function can't be local");
                 break;
             default:
-                diag_error(d->local_at, "a function can't be local");
+                diag_error_purr(d->local_at, "a function can't be local");
                 break;
             }
             diag_note("only components, singletons, events and event handlers can be local");
@@ -24393,7 +24397,7 @@ static void collect_decls(program *prog)
         case DECL_COMPONENT:
             if (d->is_scene && str_eq_c(d->name, "Main") && !package_of(d)) { // A package's is an error of its own
                 if (prog->main) {
-                    diag_error(d->at, "there can only be one 'scene Main'");
+                    diag_error_purr(d->at, "there can only be one 'scene Main'");
                     const source *src = diag_source(prog->main->at.file);
                     if (src) diag_note_at(prog->main->at, "the other one is in %s", src->path);
                 } else {
@@ -24403,7 +24407,7 @@ static void collect_decls(program *prog)
             if (d == prog->transform || d == prog->visibility) { d->index = -1; break; }
             d->index = prog->components.count;
             if (d->index == MAX_COMPONENTS) {
-                diag_error(d->at, "too many components; the limit is %d for now", MAX_COMPONENTS);
+                diag_error_rule(d->at, "too many components; the limit is %d for now", MAX_COMPONENTS);
             }
             vec_push(prog->components, d);
             break;
@@ -24419,7 +24423,7 @@ static void collect_decls(program *prog)
             d->index = prog->events.count;
             vec_push(prog->events, d);
             if (d->is_command) {
-                if (d->is_local) diag_error(d->local_at, "a command can't be local");
+                if (d->is_local) diag_error_purr(d->local_at, "a command can't be local");
                 vec_push(prog->command_types, d);
             }
             break;
@@ -24725,7 +24729,7 @@ static void derive_archetypes(const checker *c)
         if (!next) break;
         next->sparse_fallback = true;
     }
-    diag_error((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
+    diag_error_rule((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
     diag_note("adding or removing components on an Entity from a field, a list or a query multiplies them: use 'this', or an "
               "entity the code has just spawned, there or in a function it's passed to");
     diag_note("or mark components that are often added and removed '[Sparse]'");
@@ -25632,7 +25636,7 @@ static void check_shard_fields(program *prog)
         const struct field_mark *first = &prog->positions.items[0], *m = &prog->positions.items[i];
         const field *f = &m->component->fields.items[m->field], *other = &first->component->fields.items[first->field];
         if (position_axes(f->type) == position_axes(other->type)) continue;
-        diag_error(m->at, "in a sharded game every [Position] must have the same number of axes: '" STR_FMT "." STR_FMT
+        diag_error_rule(m->at, "in a sharded game every [Position] must have the same number of axes: '" STR_FMT "." STR_FMT
                    "' has %d and '" STR_FMT "." STR_FMT "' has %d", STR_ARG(m->component->name), STR_ARG(f->name),
                    position_axes(f->type), STR_ARG(first->component->name), STR_ARG(other->name),
                    position_axes(other->type));
@@ -25646,7 +25650,7 @@ static void check_shard_fields(program *prog)
             const field *f = &d->fields.items[k];
             if (f->native || f->hidden || f->is_local || f->type.kind == TY_ERROR) continue;
             if (!holds_heap(f->type) && f->type.kind != TY_RESIDENT) continue;
-            diag_error(f->at, "'" STR_FMT "' has [Native] fields, so '" STR_FMT "' can't be %s in a sharded game",
+            diag_error_rule(f->at, "'" STR_FMT "' has [Native] fields, so '" STR_FMT "' can't be %s in a sharded game",
                        STR_ARG(d->name), STR_ARG(f->name), type_name(f->type));
             diag_note("mark it [Native] if the C library owns it, or move it to another singleton");
         }
@@ -25955,11 +25959,11 @@ static void check_sends(const checker *c)
         const decl *event = e->type_decl;
         if (e->kind == E_METHOD || !event->needs_target || e->implicit_target) continue;
         if (event->is_command) {
-            diag_error(e->at, "'" STR_FMT "' must be called on an entity", STR_ARG(event->name));
+            diag_error_rule(e->at, "'" STR_FMT "' must be called on an entity", STR_ARG(event->name));
             diag_note("write 'entity." STR_FMT "(...)'", STR_ARG(event->name));
             continue;
         }
-        diag_error(e->at, "'" STR_FMT "' handles " STR_FMT " on an entity, and this Send has none",
+        diag_error_rule(e->at, "'" STR_FMT "' handles " STR_FMT " on an entity, and this Send has none",
                    STR_ARG(event->needs_target->name), STR_ARG(event->name));
         diag_note("write 'entity.Send(" STR_FMT " { ... })'", STR_ARG(event->name));
     }
@@ -25969,7 +25973,7 @@ static void check_sends(const checker *c)
     for (int h = 0; c->prog->visibility_state && c->prog->spawned && h < c->prog->handlers.count; h++) {
         const decl *handler = c->prog->handlers.items[h];
         if (!handler->listens || handler->event != c->prog->spawned) continue;
-        diag_error(handler->at, "a local handler can't handle 'Spawned' when the match hides state, and '" STR_FMT
+        diag_error_rule(handler->at, "a local handler can't handle 'Spawned' when the match hides state, and '" STR_FMT
                    "' %s", STR_ARG(handler->name), handler->listens_verified ? "is 'verified'" : "takes match state");
         diag_note("handle 'EarlySpawned' instead: 'local event(EarlySpawned) " STR_FMT "(...)'",
                   STR_ARG(handler->name));
@@ -25977,26 +25981,26 @@ static void check_sends(const checker *c)
     // No player's machine has the whole of a match that hides state, and none may be given it: there's nothing for
     // another to go on from
     if (c->prog->visibility_state && c->prog->host_migration) {
-        diag_error(c->prog->host_migration_at, "hostMigration doesn't work in a match that hides state with Visibility "
+        diag_error_rule(c->prog->host_migration_at, "hostMigration doesn't work in a match that hides state with Visibility "
                    "or Chunks");
         diag_note("remove hostMigration, or use a dedicated server");
     }
     // The store, and the answers on their way, are the hosting machine's: a match can't move to another with them
     if (c->prog->uses_storage && c->prog->host_migration) {
-        diag_error(c->prog->storage_at, "hostMigration doesn't work in a match that uses Storage");
+        diag_error_rule(c->prog->storage_at, "hostMigration doesn't work in a match that uses Storage");
         diag_note("remove hostMigration, or use a dedicated server");
     }
     // A load's Loaded goes to the entity the load names, and a handler that takes components needs one
     const decl *loaded = storage_loaded(c->prog);
     if (c->prog->bare_load && loaded && loaded->needs_target) {
-        diag_error(c->prog->bare_load_at, "'" STR_FMT "' handles Loaded on an entity, and this Storage.Load has none",
+        diag_error_rule(c->prog->bare_load_at, "'" STR_FMT "' handles Loaded on an entity, and this Storage.Load has none",
                    STR_ARG(loaded->needs_target->name));
         diag_note("pass the entity: 'Storage.Load(key, entity)'");
     }
     // ...and a listing's Listed the same way
     const decl *listed = storage_listed(c->prog);
     if (c->prog->bare_list && listed && listed->needs_target) {
-        diag_error(c->prog->bare_list_at, "'" STR_FMT "' handles Listed on an entity, and this Storage.List has none",
+        diag_error_rule(c->prog->bare_list_at, "'" STR_FMT "' handles Listed on an entity, and this Storage.List has none",
                    STR_ARG(listed->needs_target->name));
         diag_note("pass the entity: 'Storage.List(prefix, entity)' or 'Storage.List(prefix, after, entity)'");
     }
@@ -26062,14 +26066,14 @@ static void check_sample(checker *c, decl *input)
         p->type = T_ERR;
         for (int j = 0; j < i; j++) {
             if (str_eq(input->params.items[j].name, p->name)) {
-                diag_error(p->at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
+                diag_error_purr(p->at, "parameter '" STR_FMT "' is declared twice", STR_ARG(p->name));
             }
         }
         if (p->given_refused) continue;
         if (names_type_as(c, p->type_name, "Devices")) {
-            if (p->mode != PARAM_READ) diag_error(p->at, "devices can't be 'mut', 'with' or 'without': they're "
+            if (p->mode != PARAM_READ) diag_error_purr(p->at, "devices can't be 'mut', 'with' or 'without': they're "
                                                   "read-only");
-            if (has_devices) diag_error(p->at, "Sample can only have one Devices parameter");
+            if (has_devices) diag_error_purr(p->at, "Sample can only have one Devices parameter");
             has_devices = true;
             p->type = (type){TY_RECORD, c->prog->devices};
             continue;
@@ -26077,23 +26081,23 @@ static void check_sample(checker *c, decl *input)
         decl *d = find_type(c, p->type_name, at);
         if (!d || d->kind != DECL_SINGLETON || !d->is_local) {
             if (d && d->kind == DECL_SINGLETON) {
-                diag_error(at, "Sample can only take local singletons, and '" STR_FMT "' is match state",
+                diag_error_rule(at, "Sample can only take local singletons, and '" STR_FMT "' is match state",
                            STR_ARG(d->name));
                 diag_note("copy what it needs into a local singleton from a view");
             } else if (d) {
-                diag_error(at, "Sample can only take local singletons, and '" STR_FMT "' is %s", STR_ARG(d->name),
+                diag_error_purr(at, "Sample can only take local singletons, and '" STR_FMT "' is %s", STR_ARG(d->name),
                            decl_what(d));
             } else if (builtin_type_named(p->type_name, &(type){0}) || str_eq_c(p->type_name, "string")) {
-                diag_error(at, "Sample can only take local singletons, and '" STR_FMT "' is a built-in type",
+                diag_error_purr(at, "Sample can only take local singletons, and '" STR_FMT "' is a built-in type",
                            STR_ARG(p->type_name));
                 diag_note("use a local singleton, like 'local singleton Settings { ... }'");
             } else {
-                diag_error(at, "unknown local singleton '" STR_FMT "'", STR_ARG(p->type_name));
+                diag_error_purr(at, "unknown local singleton '" STR_FMT "'", STR_ARG(p->type_name));
             }
             continue;
         }
         if (p->mode != PARAM_READ) {
-            diag_error(p->at, "'" STR_FMT "' can't be 'mut', 'with' or 'without': Sample only reads local state",
+            diag_error_rule(p->at, "'" STR_FMT "' can't be 'mut', 'with' or 'without': Sample only reads local state",
                        STR_ARG(d->name));
         }
         p->mode = PARAM_READ;
@@ -26142,7 +26146,7 @@ static void check_units(const program *prog)
         for (int k = 0; k < u->usings.count; k++) {
             const str used = u->usings.items[k];
             if (is_namespace(prog, used)) continue;
-            diag_error(u->using_at.items[k], "no namespace is named '" STR_FMT "'", STR_ARG(used));
+            diag_error_purr(u->using_at.items[k], "no namespace is named '" STR_FMT "'", STR_ARG(used));
             suggestion s = suggest_start(used);
             for (int j = 0; j < prog->units.count; j++) suggest_consider(&s, prog->units.items[j]->ns);
             suggest_note(&s);
@@ -26177,14 +26181,14 @@ static void check_packages(const program *prog)
             const unit *file = u->outer;
             while (file->outer) file = file->outer;
             if (file->ns.len > 0 || u->outer->outer) continue; // ...or inside a block that was said
-            diag_error(u->ns_at, "package %s can only use its own namespace, not '" STR_FMT "'", package,
+            diag_error_purr(u->ns_at, "package %s can only use its own namespace, not '" STR_FMT "'", package,
                        STR_ARG(u->ns));
             diag_note("write 'namespace %s { ... }' or 'namespace %s." STR_FMT " { ... }'", package, package,
                       STR_ARG(u->ns));
             continue;
         }
         if (u->ns.len > 0) {
-            diag_error(u->ns_at, "package %s can only use its own namespace, not '" STR_FMT "'", package,
+            diag_error_purr(u->ns_at, "package %s can only use its own namespace, not '" STR_FMT "'", package,
                        STR_ARG(u->ns));
             diag_note("write 'namespace %s;' or 'namespace %s." STR_FMT ";'", package, package, STR_ARG(u->ns));
             continue;
@@ -26197,7 +26201,7 @@ static void check_packages(const program *prog)
             if (prog->settings.items[k]->at.file == u->src->file) first = prog->settings.items[k]->at;
         }
         if (!first.line) continue; // Nothing declared
-        diag_error(first, "package %s must declare everything in its namespace, %s", package, package);
+        diag_error_purr(first, "package %s must declare everything in its namespace, %s", package, package);
         diag_note("start the file with 'namespace %s;', or wrap it in 'namespace %s { ... }'", package, package);
     }
     for (int i = 0; i < prog->decls.count; i++) {
@@ -26205,17 +26209,17 @@ static void check_packages(const program *prog)
         const char *package = package_of(d);
         if (!package) continue;
         if (d->kind == DECL_COMPONENT && d->is_scene && str_eq_c(d->name, "Main")) {
-            diag_error(d->at, "package %s can't declare Main: only the game can", package);
+            diag_error_rule(d->at, "package %s can't declare Main: only the game can", package);
             diag_note("give the scene another name");
         } else if (d->kind == DECL_INPUT) {
-            diag_error(d->at, "package %s can't declare the input: only the game can", package);
-            diag_note("take 'Devices' in the package's systems instead");
+            diag_error_rule(d->at, "package %s can't declare the input: only the game can", package);
+            diag_note_purr("take 'Devices' in the package's systems instead");
         }
     }
     for (int i = 0; i < prog->settings.count; i++) {
         const source *src = diag_source(prog->settings.items[i]->at.file);
         if (!src || !src->package) continue;
-        diag_error(prog->settings.items[i]->at, "package %s can't have settings: only the game can", src->package);
+        diag_error_rule(prog->settings.items[i]->at, "package %s can't have settings: only the game can", src->package);
     }
 }
 
@@ -26249,7 +26253,7 @@ static bool resolve_order_member(checker *c, const decl *d, qname *q, const bool
     str member_name;
     if (!split_qualified(q->text, &enum_name, &member_name)) {
         if (!required) return false;
-        diag_error(q->name_at, "Stage needs an enum member, like [Stage(RenderStages.Objects)]");
+        diag_error_purr(q->name_at, "Stage needs an enum member, like [Stage(RenderStages.Objects)]");
         return true;
     }
     return resolve_enum_member(c, d, q, required, enum_name, member_name);
@@ -26263,7 +26267,7 @@ static bool resolve_enum_member(checker *c, const decl *d, qname *q, const bool 
     decl *enumeration = lookup(c->prog, decl_home(d), enum_name, NAME_TYPE, &other);
     if (!enumeration) {
         if (!required) return false;
-        diag_error(q->at, "unknown enum '" STR_FMT "'", STR_ARG(enum_name));
+        diag_error_purr(q->at, "unknown enum '" STR_FMT "'", STR_ARG(enum_name));
         suggestion s = suggest_start(enum_name);
         for (int i = 0; i < c->prog->decls.count; i++) {
             if (c->prog->decls.items[i]->kind == DECL_ENUM) suggest_consider(&s, c->prog->decls.items[i]->name);
@@ -26272,7 +26276,7 @@ static bool resolve_enum_member(checker *c, const decl *d, qname *q, const bool 
         return true;
     }
     if (other) {
-        diag_error(q->at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(enum_name),
+        diag_error_purr(q->at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(enum_name),
                    STR_ARG(decl_ns(enumeration)), STR_ARG(decl_ns(other)));
         diag_note("write the full name, like '" STR_FMT "." STR_FMT "'", STR_ARG(enumeration->qualified),
                   STR_ARG(member_name));
@@ -26285,7 +26289,7 @@ static bool resolve_enum_member(checker *c, const decl *d, qname *q, const bool 
     }
     if (enumeration->kind != DECL_ENUM) {
         if (!required) return false;
-        diag_error(q->at, "'" STR_FMT "' is %s, not an enum", STR_ARG(enum_name), decl_what(enumeration));
+        diag_error_purr(q->at, "'" STR_FMT "' is %s, not an enum", STR_ARG(enum_name), decl_what(enumeration));
         return true;
     }
     for (int i = 0; i < enumeration->members.count; i++) {
@@ -26294,7 +26298,7 @@ static bool resolve_enum_member(checker *c, const decl *d, qname *q, const bool 
         q->enum_member = &enumeration->members.items[i];
         return true;
     }
-    diag_error(q->name_at, "enum '" STR_FMT "' has no member '" STR_FMT "'", STR_ARG(enumeration->name),
+    diag_error_purr(q->name_at, "enum '" STR_FMT "' has no member '" STR_FMT "'", STR_ARG(enumeration->name),
                STR_ARG(member_name));
     suggestion s = suggest_start(member_name);
     for (int i = 0; i < enumeration->members.count; i++) suggest_consider(&s, enumeration->members.items[i].name);
@@ -26305,12 +26309,12 @@ static bool resolve_enum_member(checker *c, const decl *d, qname *q, const bool 
 static void check_stage_attribute(checker *c, decl *d, attribute *attr)
 {
     if (d->kind != DECL_SYSTEM) {
-        diag_error(attr->at, "Stage only works on systems, views and event handlers, not '" STR_FMT "'",
+        diag_error_purr(attr->at, "Stage only works on systems, views and event handlers, not '" STR_FMT "'",
                    STR_ARG(d->name));
         return;
     }
     if (attr->args.count != 1 || attr->values.count > 1) {
-        diag_error(attr->at, "Stage needs an enum member and an optional int offset: [Stage(RenderStages.Objects, 10)]");
+        diag_error_purr(attr->at, "Stage needs an enum member and an optional int offset: [Stage(RenderStages.Objects, 10)]");
         return;
     }
     qname *q = &attr->args.items[0];
@@ -26319,18 +26323,18 @@ static void check_stage_attribute(checker *c, decl *d, attribute *attr)
     if (attr->values.count) {
         expr *value = attr->values.items[0];
         if (!is_constant(c, value)) {
-            diag_error(value->at, "a Stage offset must be a constant int");
+            diag_error_purr(value->at, "a Stage offset must be a constant int");
             suggest_constant(c, value);
             return;
         }
         const type t = check_constant_expr(c, value, true, T_INT_);
         if (t.kind == TY_ERROR) return;
         if (!type_assignable(T_INT_, t)) {
-            diag_error(value->at, "a Stage offset must be a constant int");
+            diag_error_purr(value->at, "a Stage offset must be a constant int");
             return;
         }
         if (!fold_int(value, &offset)) {
-            diag_error(value->at, "a Stage offset must be a constant int");
+            diag_error_purr(value->at, "a Stage offset must be a constant int");
             diag_note("use int literals, constants and operators");
             return;
         }
@@ -26356,34 +26360,34 @@ static void check_channel_attribute(checker *c, decl *d, attribute *attr)
 {
     const bool unordered = str_eq_c(attr->name, "Unordered");
     if (d->kind != DECL_EVENT || !d->is_command) {
-        diag_error(attr->at, "%s only works on commands, not '" STR_FMT "'", unordered ? "Unordered" : "Channel",
+        diag_error_purr(attr->at, "%s only works on commands, not '" STR_FMT "'", unordered ? "Unordered" : "Channel",
                    STR_ARG(d->name));
         diag_note("put it before a command: '[%s] command(int at) Ping(PlayerID sender) { ... }'", unordered ?
                   "Unordered" : "Channel(Channels.Chat)");
         return;
     }
     if (d->channel_at.line) {
-        diag_error(attr->at, "'" STR_FMT "' can only have one Channel or Unordered attribute", STR_ARG(d->name));
+        diag_error_purr(attr->at, "'" STR_FMT "' can only have one Channel or Unordered attribute", STR_ARG(d->name));
         return;
     }
     d->channel_at = attr->at;
     if (unordered) {
         if (attr->values.count > 0 || attr->args.count > 0) {
-            diag_error(attr->at, "Unordered takes no arguments: '[Unordered]'");
+            diag_error_purr(attr->at, "Unordered takes no arguments: '[Unordered]'");
             return;
         }
         d->unordered = true;
         return;
     }
     if (attr->args.count != 1 || attr->values.count > 0) {
-        diag_error(attr->at, "Channel needs one enum member: [Channel(Channels.Uploads)]");
+        diag_error_purr(attr->at, "Channel needs one enum member: [Channel(Channels.Uploads)]");
         return;
     }
     qname *q = &attr->args.items[0];
     str enum_name;
     str member_name;
     if (!split_qualified(q->text, &enum_name, &member_name)) {
-        diag_error(q->name_at, "Channel needs an enum member, like [Channel(Channels.Uploads)]");
+        diag_error_purr(q->name_at, "Channel needs an enum member, like [Channel(Channels.Uploads)]");
         diag_note("declare your channels as an enum: 'enum Channels { Uploads, Chat }'");
         return;
     }
@@ -26417,7 +26421,7 @@ static void number_channels(program *prog)
     // One of the default channel and PURR_COMMAND_CHANNELS_MOST - 1 of the game's own (purr/session.h)
     if (prog->channels.count > 63) {
         const command_channel *last = &prog->channels.items[63];
-        diag_error(last->member->at, "a game can have at most 63 command channels, and '" STR_FMT "." STR_FMT
+        diag_error_rule(last->member->at, "a game can have at most 63 command channels, and '" STR_FMT "." STR_FMT
                    "' is the 64th", STR_ARG(last->enumeration->name), STR_ARG(last->member->name));
     }
 }
@@ -26427,19 +26431,19 @@ static void number_channels(program *prog)
 static void check_shown_attribute(decl *d, const attribute *attr)
 {
     if (d->kind != DECL_EVENT || d->builtin || d->is_command || d->is_local) {
-        diag_error(attr->at, "Shown only works on match events, not '" STR_FMT "'", STR_ARG(d->name));
+        diag_error_purr(attr->at, "Shown only works on match events, not '" STR_FMT "'", STR_ARG(d->name));
         diag_note("use it like this: '[Shown] event Played { Entity self; int line; float volume; }'");
         return;
     }
     if (attr->values.count > 0 || attr->args.count > 0) {
-        diag_error(attr->at, "Shown takes no arguments: '[Shown]'");
+        diag_error_purr(attr->at, "Shown takes no arguments: '[Shown]'");
         return;
     }
     const field *self = d->fields.count > 0 ? &d->fields.items[0] : NULL;
     const field *line = d->fields.count > 1 ? &d->fields.items[1] : NULL;
     if (!self || !line || self->type.kind != TY_ENTITY || !str_eq_c(self->name, "self") || line->type.kind != TY_INT
         || !str_eq_c(line->name, "line")) {
-        diag_error(attr->at, "a Shown event must start with 'Entity self; int line;', and '" STR_FMT "' doesn't",
+        diag_error_purr(attr->at, "a Shown event must start with 'Entity self; int line;', and '" STR_FMT "' doesn't",
                    STR_ARG(d->name));
         diag_note("write '[Shown] event " STR_FMT " { Entity self; int line; ... }', or remove '[Shown]'",
                   STR_ARG(d->name));
@@ -26454,7 +26458,8 @@ static void check_shown_attribute(decl *d, const attribute *attr)
 // event as it hears the game's own; in any other build it is an empty local handler. The game's own events are tapped
 // already, and Spawned, EarlySpawned and Destroyed with nothing of the match are the local world's: a `with` filter of a
 // match component makes them the match's, `[Embed] local event(Spawned heard) PurrEmbed_Spawned(with Ball) { }`, as
-// Godot's lowering writes them.
+// Godot's lowering writes them. Of an event of the game's own it's a note alone, which the lowering writes as well: the
+// other program's code hears that one, so a split world's regions tell each other of it (decl.embed_hears).
 static void check_embed_attribute(const program *prog, decl *d, const attribute *attr)
 {
     // On a view: the other program runs it after its own views of the frame (purr_embed_late_views), and purr_frame
@@ -26464,17 +26469,17 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
     if (d->kind == DECL_SYSTEM && d->is_view) {
         const bool numbered = attr->values.count == 1 && attr->args.count == 0 && attr->values.items[0]->kind == E_INT;
         if (attr->args.count > 0 || (attr->values.count > 0 && !numbered)) {
-            diag_error(attr->at, "Embed takes no argument or a native pass: '[Embed]', '[Embed(1)]'");
+            diag_error_purr(attr->at, "Embed takes no argument or a native pass: '[Embed]', '[Embed(1)]'");
             return;
         }
         const int64_t pass = numbered ? attr->values.items[0]->int_value : 0;
         if (numbered && (pass < 1 || pass > INT32_MAX)) {
-            diag_error(attr->values.items[0]->at, "a view's native pass starts at 1, and this is %lld", (long
+            diag_error_purr(attr->values.items[0]->at, "a view's native pass starts at 1, and this is %lld", (long
                        long)pass);
             return;
         }
         if (d->is_dev) {
-            diag_error(attr->at, "Embed doesn't work on a dev view like '" STR_FMT "'", STR_ARG(d->name));
+            diag_error_purr(attr->at, "Embed doesn't work on a dev view like '" STR_FMT "'", STR_ARG(d->name));
             diag_note("remove '[Embed]' or 'dev'");
             return;
         }
@@ -26489,7 +26494,7 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
     // check_workers' to say, once its types are known.
     if (d->is_worker) {
         if (attr->values.count > 0 || attr->args.count > 0) {
-            diag_error(attr->at, "Embed takes no arguments on a worker: '[Embed] local worker'");
+            diag_error_purr(attr->at, "Embed takes no arguments on a worker: '[Embed] local worker'");
             return;
         }
         d->embed_worker = true;
@@ -26502,18 +26507,32 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
         const param *p = &d->params.items[i];
         filters_only = (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) && p->type.kind == TY_COMPONENT;
     }
-    if (d->kind != DECL_SYSTEM || !d->is_handler || !d->listens || !filters_only || !d->event || !d->event->builtin) {
-        diag_error(attr->at, "Embed only works on views, local workers and local handlers of built-in match events, not '" STR_FMT
+    const bool own = d->event && !d->event->builtin;
+    if (d->kind != DECL_SYSTEM || !d->is_handler || !d->listens || !filters_only || !d->event || (own && d->params.count > 1)) {
+        diag_error_purr(attr->at, "Embed only works on views, local workers and local handlers of match events, not '" STR_FMT
                    "'", STR_ARG(d->name));
         diag_note("a handler with it can only take the event and 'with'/'without' filters: '[Embed] local event(Hit "
                   "heard) PurrEmbed_Hit() { }'");
         return;
     }
     if (attr->values.count > 0 || attr->args.count > 0) {
-        diag_error(attr->at, "Embed takes no arguments here: '[Embed]'");
+        diag_error_purr(attr->at, "Embed takes no arguments here: '[Embed]'");
         return;
     }
+    if (own) d->event->embed_hears = true;
     if (prog->embedding) d->embed_tap = true;
+}
+
+// An [Embed] handler of an event of the game's own has said what it says, and runs nowhere
+static void drop_embed_notes(program *prog)
+{
+    int kept = 0;
+    for (int i = 0; i < prog->handlers.count; i++) {
+        decl *h = prog->handlers.items[i];
+        if (h->event && h->event->embed_hears && attribute_named(h, "Embed")) continue;
+        prog->handlers.items[kept++] = h;
+    }
+    prog->handlers.count = kept;
 }
 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
@@ -26536,17 +26555,17 @@ static void check_made_attribute(const program *prog, decl *d, const attribute *
         else fits = p->type.kind == TY_WORLD && p->mode != PARAM_MUT;
         if (!fits) odd = p;
     }
-    if (attr->values.count || attr->args.count) diag_error(attr->at, "Made takes no arguments: '[Made]'");
+    if (attr->values.count || attr->args.count) diag_error_purr(attr->at, "Made takes no arguments: '[Made]'");
     else if (!fits || changed != 1 || entities > 1) {
-        diag_error(attr->at, "a [Made] function changes one component of a new entity, and can also take its other components, the World "
+        diag_error_purr(attr->at, "a [Made] function changes one component of a new entity, and can also take its other components, the World "
                              "and the entity");
         if (odd) diag_note("'" STR_FMT "' is none of those: this function takes it, or one it calls asks for it", STR_ARG(odd->name));
         diag_note("write it like '%s'", form);
     } else if (made->builtin && made != prog->transform) {
-        diag_error(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
+        diag_error_purr(attr->at, "[Made] can't be on a function that changes '" STR_FMT "', which is the engine's own", STR_ARG(made->name));
         diag_note("change a component of the game's or a package's");
     } else if (made->made_by && made->made_by != d) {
-        diag_error(attr->at, "'" STR_FMT "' already has a [Made] function, '" STR_FMT "'", STR_ARG(made->name), STR_ARG(made->made_by->name));
+        diag_error_purr(attr->at, "'" STR_FMT "' already has a [Made] function, '" STR_FMT "'", STR_ARG(made->name), STR_ARG(made->made_by->name));
         diag_note("put what this one does in it");
     } else made->made_by = d;
 }
@@ -26568,7 +26587,7 @@ static void check_attributes(checker *c)
             attribute *attr = &d->attributes.items[a];
             if (str_eq_c(attr->name, "Stage")) {
                 if (stage_seen) {
-                    diag_error(attr->at, "'" STR_FMT "' has two Stage attributes", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "'" STR_FMT "' has two Stage attributes", STR_ARG(d->name));
                 } else {
                     check_stage_attribute(c, d, attr);
                 }
@@ -26577,7 +26596,7 @@ static void check_attributes(checker *c)
             }
             if (str_eq_c(attr->name, "NativeName")) { // Checked with the extern's signature
                 if (!d->is_extern && !d->extern_system) {
-                    diag_error(attr->at, "NativeName only works on extern functions and systems, not '" STR_FMT "'",
+                    diag_error_purr(attr->at, "NativeName only works on extern functions and systems, not '" STR_FMT "'",
                                STR_ARG(d->name));
                     if (d->kind == DECL_SYSTEM && !d->is_view && !d->is_handler) {
                         diag_note("to write a system in C, declare it with no body: 'extern system " STR_FMT "(...);'",
@@ -26590,11 +26609,11 @@ static void check_attributes(checker *c)
             }
             if (str_eq_c(attr->name, "ByChunk")) { // Its C is asked about whole chunks first (purr/rows.h, By chunk)
                 if (!d->extern_system || !d->per_entity) {
-                    diag_error(attr->at, "ByChunk only works on a system written in C that goes through entities, not '" STR_FMT "'",
+                    diag_error_purr(attr->at, "ByChunk only works on a system written in C that goes through entities, not '" STR_FMT "'",
                                STR_ARG(d->name));
                     diag_note("it goes before one with a component: '[ByChunk] extern system Move(mut Position position);'");
                 } else if (attr->values.count > 0 || attr->args.count > 0) {
-                    diag_error(attr->at, "ByChunk takes no arguments: '[ByChunk]'");
+                    diag_error_purr(attr->at, "ByChunk takes no arguments: '[ByChunk]'");
                 } else {
                     d->by_chunk = true;
                 }
@@ -26602,11 +26621,11 @@ static void check_attributes(checker *c)
             }
             if (str_eq_c(attr->name, "Rests")) { // Its chunks it leaves as they were are left alone (rest_codegen.inc)
                 if (d->kind != DECL_SYSTEM || d->is_view || d->is_handler || d->extern_system || !d->per_entity) {
-                    diag_error(attr->at, "Rests only works on a system written in Purr that goes through entities, not '" STR_FMT "'",
+                    diag_error_purr(attr->at, "Rests only works on a system written in Purr that goes through entities, not '" STR_FMT "'",
                                STR_ARG(d->name));
                     diag_note("it goes before one with a component: '[Rests] system Follow(mut Position position, Goal goal)'");
                 } else if (attr->values.count > 0 || attr->args.count > 0) {
-                    diag_error(attr->at, "Rests takes no arguments: '[Rests]'");
+                    diag_error_purr(attr->at, "Rests takes no arguments: '[Rests]'");
                 } else {
                     d->rests = true;
                     d->rests_at = attr->at;
@@ -26615,13 +26634,13 @@ static void check_attributes(checker *c)
             }
             if (str_eq_c(attr->name, "Name")) {
                 if (d->kind != DECL_ASSET || d->asset_kind != ASSET_ANIMATION)
-                    diag_error(attr->at, "Name only works on an Animation asset: [Name(\"Root|Run\")] asset Animation "
+                    diag_error_purr(attr->at, "Name only works on an Animation asset: [Name(\"Root|Run\")] asset Animation "
                                "run = \"run.fbx\";");
                 continue; // The selection was checked with the asset.
             }
             if (str_eq_c(attr->name, "Retarget")) {
                 if (d->kind != DECL_ASSET)
-                    diag_error(attr->at, "Retarget only works on an Animation or AnimationCatalog asset");
+                    diag_error_purr(attr->at, "Retarget only works on an Animation or AnimationCatalog asset");
                 continue;
             }
             if (str_eq_c(attr->name, "Channel") || str_eq_c(attr->name, "Unordered")) {
@@ -26633,27 +26652,27 @@ static void check_attributes(checker *c)
                 continue;
             }
             if (str_eq_c(attr->name, "HostOnly")) { // A front end's own commands: Unity's scenes (unity_assets.c)
-                if (attr->values.count || attr->args.count) diag_error(attr->at, "HostOnly takes no arguments: '[HostOnly]'");
+                if (attr->values.count || attr->args.count) diag_error_purr(attr->at, "HostOnly takes no arguments: '[HostOnly]'");
                 if (d->kind != DECL_EVENT || !d->is_command)
-                    diag_error(attr->at, "HostOnly only works on commands, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "HostOnly only works on commands, not '" STR_FMT "'", STR_ARG(d->name));
                 else d->host_only = true;
                 continue;
             }
             if (str_eq_c(attr->name, "BlendShapes")) {
                 if (d->kind != DECL_ASSET) // An asset's was read with it
-                    diag_error(attr->at, "BlendShapes only works on a SkinnedMesh asset, not '" STR_FMT "'",
+                    diag_error_purr(attr->at, "BlendShapes only works on a SkinnedMesh asset, not '" STR_FMT "'",
                                STR_ARG(d->name));
                 continue;
             }
             if (str_eq_c(attr->name, "Parts")) {
                 if (d->kind != DECL_ASSET) // An asset's was read with it
-                    diag_error(attr->at, "Parts only works on a SkinnedMesh asset, not '" STR_FMT "'",
+                    diag_error_purr(attr->at, "Parts only works on a SkinnedMesh asset, not '" STR_FMT "'",
                                STR_ARG(d->name));
                 continue;
             }
             if (str_eq_c(attr->name, "LOD")) {
                 if (d->kind != DECL_ASSET) { // An asset's was read with it
-                    diag_error(attr->at, "LOD only works on a mesh asset, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "LOD only works on a mesh asset, not '" STR_FMT "'", STR_ARG(d->name));
                     diag_note("put it before a Mesh<V> or SkinnedMesh<V> asset: '[LOD] asset Mesh<Vertex3> rock = "
                               "\"art/rock.glb\";'");
                 }
@@ -26670,7 +26689,7 @@ static void check_attributes(checker *c)
             if (str_eq_c(attr->name, "Native")) {
                 if (attr->values.count || attr->args.count || d->native_entry || d->kind != DECL_FUNCTION ||
                     !d->body || d->is_extern || d->is_async || d->is_worker || d->is_build || d->is_cached || d->type_params.count)
-                    diag_error(attr->at, "put [Native] once on an ordinary synchronous function with a body and no type parameters");
+                    diag_error_purr(attr->at, "put [Native] once on an ordinary synchronous function with a body and no type parameters");
                 else d->native_entry = true;
                 continue;
             }
@@ -26678,15 +26697,15 @@ static void check_attributes(checker *c)
             // On an async function a front end wrote of an engine's coroutine: each `await` in it takes a tick at least
             // (gen_wait_a_tick), where one of Purr's own goes on at once past what is done
             if (str_eq_c(attr->name, "Coroutine")) {
-                if (attr->values.count || attr->args.count) diag_error(attr->at, "Coroutine takes no arguments: '[Coroutine]'");
-                if (!d->is_async || (d->kind != DECL_FUNCTION && !d->is_handler)) diag_error(attr->at, "put [Coroutine] on an async function or handler");
+                if (attr->values.count || attr->args.count) diag_error_purr(attr->at, "Coroutine takes no arguments: '[Coroutine]'");
+                if (!d->is_async || (d->kind != DECL_FUNCTION && !d->is_handler)) diag_error_purr(attr->at, "put [Coroutine] on an async function or handler");
                 continue;
             }
             if (str_eq_c(attr->name, "SceneContainer")) {
                 if (attr->values.count || attr->args.count)
-                    diag_error(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
+                    diag_error_purr(attr->at, "'" STR_FMT "' takes no arguments", STR_ARG(attr->name));
                 if (d->kind != DECL_COMPONENT || d->is_scene || d->is_local)
-                    diag_error(attr->at, "put [SceneContainer] on a match component");
+                    diag_error_purr(attr->at, "put [SceneContainer] on a match component");
                 else d->scene_container = true;
                 continue;
             }
@@ -26698,48 +26717,48 @@ static void check_attributes(checker *c)
                 bool fits = !attr->args.count && attr->values.count >= 1 && attr->values.count <= 3;
                 for (int k = 1; fits && k < attr->values.count; k++) fits = attr->values.items[k]->kind == E_STRING;
                 const expr *number = fits ? attr->values.items[0] : NULL;
-                if (d->kind != DECL_COMPONENT || !d->is_scene || d->is_local) diag_error(attr->at, "put [SceneNumber] on a scene of the match");
+                if (d->kind != DECL_COMPONENT || !d->is_scene || d->is_local) diag_error_purr(attr->at, "put [SceneNumber] on a scene of the match");
                 else if (!number || number->kind != E_INT || number->int_value < 1)
-                    diag_error(attr->at, "SceneNumber takes the scene's number, from 1: '[SceneNumber(1)]'. 0 is Main");
+                    diag_error_purr(attr->at, "SceneNumber takes the scene's number, from 1: '[SceneNumber(1)]'. 0 is Main");
                 for (int k = 0; number && k < i; k++) {
                     const attribute *other = c->prog->decls.items[k]->is_scene ? attribute_named(c->prog->decls.items[k], "SceneNumber") : NULL;
                     if (!other || other->values.count < 1 || other->values.items[0]->int_value != number->int_value) continue;
-                    diag_error(attr->at, "'" STR_FMT "' has the number %lld too", STR_ARG(c->prog->decls.items[k]->name), (long long)number->int_value);
+                    diag_error_purr(attr->at, "'" STR_FMT "' has the number %lld too", STR_ARG(c->prog->decls.items[k]->name), (long long)number->int_value);
                     diag_note("give each scene a number of its own");
                 }
                 continue;
             }
             if (str_eq_c(attr->name, "Each")) { // Read with the handler's parameters
-                if (attr->values.count || attr->args.count) diag_error(attr->at, "Each takes no arguments: '[Each]'");
-                if (!d->is_handler) diag_error(attr->at, "put [Each] on a match event handler");
+                if (attr->values.count || attr->args.count) diag_error_purr(attr->at, "Each takes no arguments: '[Each]'");
+                if (!d->is_handler) diag_error_purr(attr->at, "put [Each] on a match event handler");
                 continue;
             }
             if (str_eq_c(attr->name, "Sparse")) { // Read as the archetypes derive (sparse_component)
                 if (d->kind != DECL_COMPONENT || d->is_scene) {
-                    diag_error(attr->at, "Sparse only works on components, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "Sparse only works on components, not '" STR_FMT "'", STR_ARG(d->name));
                     diag_note("use it on a component that's often added and removed: '[Sparse] component Stunned { "
                               "float left; }'");
                 } else if (attr->values.count > 0 || attr->args.count > 0) {
-                    diag_error(attr->at, "Sparse takes no arguments: '[Sparse]'");
+                    diag_error_purr(attr->at, "Sparse takes no arguments: '[Sparse]'");
                 }
                 continue;
             }
             if (str_eq_c(attr->name, "TickEnd")) { // Read before the calls merge
                 if (d->kind != DECL_COMPONENT || d->is_scene) {
-                    diag_error(attr->at, "TickEnd only works on components, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "TickEnd only works on components, not '" STR_FMT "'", STR_ARG(d->name));
                     diag_note("use it on a component that says a turn the whole game sees at the tick's end, also the code that makes "
                               "it: '[TickEnd] component Off { }'");
                 } else if (attr->values.count > 0 || attr->args.count > 0) {
-                    diag_error(attr->at, "TickEnd takes no arguments: '[TickEnd]'");
+                    diag_error_purr(attr->at, "TickEnd takes no arguments: '[TickEnd]'");
                 }
                 continue;
             }
             if (str_eq_c(attr->name, "InPlace")) { // Read where its methods are called (method_in_place)
                 if (d->kind != DECL_STRUCT && d->kind != DECL_GENERIC_STRUCT) {
-                    diag_error(attr->at, "InPlace only works on structs, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "InPlace only works on structs, not '" STR_FMT "'", STR_ARG(d->name));
                     diag_note("use it on a struct whose mut methods change it inside a list or a map: '[InPlace] struct Queue<T> { ... }'");
                 } else if (attr->values.count > 0 || attr->args.count > 0) {
-                    diag_error(attr->at, "InPlace takes no arguments: '[InPlace]'");
+                    diag_error_purr(attr->at, "InPlace takes no arguments: '[InPlace]'");
                 }
                 continue;
             }
@@ -26750,16 +26769,16 @@ static void check_attributes(checker *c)
             if (str_eq_c(attr->name, "FixedStep")) { // Read again where handlers find their event (fixed_step)
                 const bool system = d->kind == DECL_SYSTEM && !d->is_view && !d->is_handler && !d->extern_system;
                 if ((!system && d->kind != DECL_EVENT) || d->is_local || d->is_command) {
-                    diag_error(attr->at, "FixedStep only works on systems and match events, not '" STR_FMT "'", STR_ARG(d->name));
+                    diag_error_purr(attr->at, "FixedStep only works on systems and match events, not '" STR_FMT "'", STR_ARG(d->name));
                     diag_note("a system with it runs only in the ticks that have the fixed step: '[FixedStep] system Move(...)'");
                 } else if (attr->values.count > 0 || attr->args.count > 0) {
-                    diag_error(attr->at, "FixedStep takes no arguments: '[FixedStep]'");
+                    diag_error_purr(attr->at, "FixedStep takes no arguments: '[FixedStep]'");
                 } else d->fixed_step = true;
                 continue;
             }
             const bool before = str_eq_c(attr->name, "Before");
             if (!before && !str_eq_c(attr->name, "After")) {
-                diag_error(attr->at, "unknown attribute '" STR_FMT "'", STR_ARG(attr->name));
+                diag_error_purr(attr->at, "unknown attribute '" STR_FMT "'", STR_ARG(attr->name));
                 suggestion s = suggest_start(attr->name);
                 suggest_consider_c(&s, "FixedStep");
                 suggest_consider_c(&s, "Before");
@@ -26791,7 +26810,7 @@ static void check_attributes(checker *c)
                 continue;
             }
             if (attr->values.count > 0) {
-                diag_error(attr->values.items[0]->at, "'" STR_FMT "' needs a name, not text: [" STR_FMT "(Movement)]",
+                diag_error_purr(attr->values.items[0]->at, "'" STR_FMT "' needs a name, not text: [" STR_FMT "(Movement)]",
                            STR_ARG(attr->name), STR_ARG(attr->name));
                 continue;
             }
@@ -26800,13 +26819,13 @@ static void check_attributes(checker *c)
                 continue;
             }
             if (d->kind != DECL_SYSTEM) {
-                diag_error(attr->at, "'" STR_FMT "' only works on systems, views and event handlers, not '" STR_FMT "'",
+                diag_error_purr(attr->at, "'" STR_FMT "' only works on systems, views and event handlers, not '" STR_FMT "'",
                            STR_ARG(attr->name), STR_ARG(d->name));
                 continue;
             }
             const char *kind = system_what(d);
             if (attr->args.count == 0) {
-                diag_error(attr->at, "'" STR_FMT "' needs the %ss to run %s, like [" STR_FMT "(Movement)]",
+                diag_error_purr(attr->at, "'" STR_FMT "' needs the %ss to run %s, like [" STR_FMT "(Movement)]",
                            STR_ARG(attr->name), kind, before ? "before" : "after", STR_ARG(attr->name));
                 continue;
             }
@@ -26816,7 +26835,7 @@ static void check_attributes(checker *c)
                 decl *target = lookup(c->prog, home, q->text, NAME_SYSTEM, &other);
                 if (!target) {
                     if (resolve_order_member(c, d, q, false)) continue;
-                    diag_error(q->name_at, "unknown %s '" STR_FMT "'", kind, STR_ARG(q->text));
+                    diag_error_purr(q->name_at, "unknown %s '" STR_FMT "'", kind, STR_ARG(q->text));
                     suggestion s = suggest_start(q->text);
                     for (int j = 0; j < c->prog->decls.count; j++) {
                         const decl *candidate = c->prog->decls.items[j];
@@ -26829,7 +26848,7 @@ static void check_attributes(checker *c)
                     continue;
                 }
                 if (other) {
-                    diag_error(q->name_at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it",
+                    diag_error_purr(q->name_at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it",
                                STR_ARG(q->text), STR_ARG(decl_ns(target)), STR_ARG(decl_ns(other)));
                     diag_note("write the full name, like '" STR_FMT "'", STR_ARG(target->qualified));
                     continue;
@@ -26839,16 +26858,16 @@ static void check_attributes(checker *c)
                 if (!target) continue;
                 q->decl = target;
                 if (target == d) {
-                    diag_error(q->name_at, "a %s can't run %s itself", kind, before ? "before" : "after");
+                    diag_error_rule(q->name_at, "a %s can't run %s itself", kind, before ? "before" : "after");
                 } else if (target->is_handler != d->is_handler) {
-                    diag_error(q->name_at, "%s and event handlers can't be ordered against each other", d->is_view ||
+                    diag_error_rule(q->name_at, "%s and event handlers can't be ordered against each other", d->is_view ||
                                target->is_view ? "views" : "systems");
                 } else if (d->is_handler && d->event && target->event && d->event != target->event) {
-                    diag_error(q->name_at, "'" STR_FMT "' handles " STR_FMT " and '" STR_FMT "' handles " STR_FMT
+                    diag_error_rule(q->name_at, "'" STR_FMT "' handles " STR_FMT " and '" STR_FMT "' handles " STR_FMT
                                ": only handlers of the same event can be ordered", STR_ARG(d->name),
                                STR_ARG(d->event->name), STR_ARG(target->name), STR_ARG(target->event->name));
                 } else if (target->is_view != d->is_view) {
-                    diag_error(q->name_at, "a system and a view can't be ordered against each other");
+                    diag_error_rule(q->name_at, "a system and a view can't be ordered against each other");
                 } else if (before) {
                     order_after(target, d);
                 } else {
@@ -27095,11 +27114,11 @@ static void resolve_tasks(checker *c)
         if (from == TASK_EITHER || to == TASK_EITHER || from == to) continue;
         const char *does = t->awaited ? "await" : "start";
         if (to == TASK_LOCAL) {
-            diag_error(t->call->at, "'" STR_FMT "' uses local state on line %d, so match code can't %s it",
+            diag_error_rule(t->call->at, "'" STR_FMT "' uses local state on line %d, so match code can't %s it",
                        STR_ARG(t->to->name), t->to->task_side_at.line, does);
             diag_note("%s it from local code, like a view", does);
         } else {
-            diag_error(t->call->at, "'" STR_FMT "' %s on line %d, so local code can't %s it", STR_ARG(t->to->name),
+            diag_error_rule(t->call->at, "'" STR_FMT "' %s on line %d, so local code can't %s it", STR_ARG(t->to->name),
                        t->to->task_match_by ? t->to->task_match_by : "changes the match", t->to->task_side_at.line,
                        does);
             diag_note("put what it needs in the input, and %s it from a system", does);
@@ -27215,11 +27234,11 @@ static void check_frame_calls(checker *c)
         if (!site->to->view_context || (site->from->kind == DECL_FUNCTION && !site->from->is_async)) continue;
         if (site->from->kind == DECL_SYSTEM && site->from->is_view) continue;
         if (site->from->is_async) {
-            diag_error(site->call->at, "a task can't call '" STR_FMT "', which reads Devices", STR_ARG(site->to->name));
+            diag_error_rule(site->call->at, "a task can't call '" STR_FMT "', which reads Devices", STR_ARG(site->to->name));
             diag_note("read them in the view that starts the task, and pass it the values");
             continue;
         }
-        diag_error(site->call->at, "'" STR_FMT "' reads this frame's Devices, so only views can call it",
+        diag_error_rule(site->call->at, "'" STR_FMT "' reads this frame's Devices, so only views can call it",
                    STR_ARG(site->to->name));
         diag_note_at(site->to->view_context_at, "it reads them on line %d", site->to->view_context_at.line);
         if (site->from->kind == DECL_INPUT) {
@@ -27236,7 +27255,7 @@ static void check_frame_calls(checker *c)
         int seen_count = 0;
         const decl *through = NULL;
         if (!calls(fn, fn, seen, &seen_count, &through)) continue;
-        diag_error(fn->at, "'" STR_FMT "' takes an Action, so it can't call itself", STR_ARG(fn->name));
+        diag_error_rule(fn->at, "'" STR_FMT "' takes an Action, so it can't call itself", STR_ARG(fn->name));
         if (through) diag_note("it calls itself through '" STR_FMT "'", STR_ARG(through->name));
     }
 }
@@ -27264,7 +27283,7 @@ static void check_render_resource_calls(const checker *c)
         const call_site *site = &c->calls.items[i];
         if (!site->to->render_resources || site->from->kind == DECL_FUNCTION || site->from->kind == DECL_METHOD
             || is_local_code(site->from)) continue;
-        diag_error(site->call->at, "match code can't call '" STR_FMT "', which uses rendering resources",
+        diag_error_rule(site->call->at, "match code can't call '" STR_FMT "', which uses rendering resources",
                    STR_ARG(site->to->name));
         diag_note_at(site->to->render_resources_at, "it uses a UnityEngine object or a function value on line %d",
                      site->to->render_resources_at.line);
@@ -27299,12 +27318,12 @@ static void check_io_calls(const checker *c)
         if (!site->to->uses_io) continue;
         const char *does = site->to->io_network ? "reaches the network" : "accesses the filesystem";
         if (site->parallel || site->comparing) {
-            diag_error(site->call->at, "'" STR_FMT "' %s, so it can't run in %s", STR_ARG(site->to->name), does,
+            diag_error_rule(site->call->at, "'" STR_FMT "' %s, so it can't run in %s", STR_ARG(site->to->name), does,
                        site->parallel ? "a parallel loop" : "a sort comparison");
             continue;
         }
         if (site->from->kind == DECL_FUNCTION || is_local_code(site->from)) continue;
-        diag_error(site->call->at, "'" STR_FMT "' %s, so only local code can call it", STR_ARG(site->to->name), does);
+        diag_error_rule(site->call->at, "'" STR_FMT "' %s, so only local code can call it", STR_ARG(site->to->name), does);
         diag_note_at(site->to->io_at, "it %s on line %d", site->to->io_network ? "reaches the network" : "accesses this machine's files",
                      site->to->io_at.line);
     }
@@ -27353,9 +27372,9 @@ static void check_long_arrays(const checker *c)
             }
         }
         if (is_struct && d->methods.count && holds_long_array((type){TY_STRUCT, (decl *)d})) {
-            diag_error(d->methods.items[0]->at, "'" STR_FMT "' holds an array of more than %d elements, so it can't "
+            diag_error_rule(d->methods.items[0]->at, "'" STR_FMT "' holds an array of more than %d elements, so it can't "
                        "have methods", STR_ARG(d->name), PURR_ARRAY_MOST);
-            diag_note("use a function with a 'mut' parameter, like 'void Push(mut " STR_FMT " state, float sample)'",
+            diag_note_purr("use a function with a 'mut' parameter, like 'void Push(mut " STR_FMT " state, float sample)'",
                       STR_ARG(d->name));
         }
         for (int m = -1; m < d->methods.count; m++) {
@@ -27367,7 +27386,7 @@ static void check_long_arrays(const checker *c)
                 const bool by_address = q->mode == PARAM_MUT && !q->is_out && !code->is_operator && !code->is_extern
                                      && !code->is_async && holds_long_array(q->type);
                 if (by_address) continue;
-                diag_error(q->at, "'" STR_FMT "' holds an array of more than %d elements, so it must be 'mut': 'mut %s "
+                diag_error_purr(q->at, "'" STR_FMT "' holds an array of more than %d elements, so it must be 'mut': 'mut %s "
                            STR_FMT "'", STR_ARG(q->name), PURR_ARRAY_MOST, type_name(q->type), STR_ARG(q->name));
                 diag_note(code->is_extern || code->is_operator || code->is_async ? "only a function or method can take "
                           "it: C, operators and tasks can't" : "it's too big to copy");
@@ -27398,7 +27417,7 @@ static void check_frame_time_calls(const checker *c)
         // An async one is a local task: starting it from the match is reported as that (resolve_tasks)
         if (!site->to->frame_time || site->to->is_async) continue;
         if (site->from->kind == DECL_FUNCTION || is_local_code(site->from)) continue;
-        diag_error(site->call->at, "'" STR_FMT "' reads Frame.dt, so only local code can call it",
+        diag_error_rule(site->call->at, "'" STR_FMT "' reads Frame.dt, so only local code can call it",
                    STR_ARG(site->to->name));
         diag_note_at(site->to->frame_time_at, "it reads it on line %d%s", site->to->frame_time_at.line,
                      site->from->kind == DECL_METHOD || site->from->kind == DECL_INPUT ? "" : ". In match code, use "
@@ -27455,7 +27474,7 @@ static void check_roll_calls(const checker *c)
             why = "only systems, views, handlers, tasks and functions can";
         }
         if (!why) continue;
-        diag_error(site->call->at, "'" STR_FMT "' %s, so this code can't call it", STR_ARG(to->name), does);
+        diag_error_rule(site->call->at, "'" STR_FMT "' %s, so this code can't call it", STR_ARG(to->name), does);
         diag_note_at(where, "it does on line %d: %s", where.line, why);
     }
     // A default's or a constant's operator, worked out with no code running
@@ -27463,7 +27482,7 @@ static void check_roll_calls(const checker *c)
         const call_site *site = &c->bare.items[i];
         if (!site->to->rolls && !site->to->reads_seed) continue;
         const loc where = site->to->rolls ? site->to->rolls_at : site->to->reads_seed_at;
-        diag_error(site->call->at, "a default or a constant can't use this operator, which %s", site->to->rolls ?
+        diag_error_rule(site->call->at, "a default or a constant can't use this operator, which %s", site->to->rolls ?
                    "rolls with Random" : "reads Random.seed");
         diag_note_at(where, "it does on line %d. Set the value in code instead", where.line);
     }
@@ -27645,14 +27664,14 @@ static void check_local_field_calls(const checker *c)
             const param *p = &fn->params.items[k];
             if (!p->local_use || !p->match_write) continue;
             if (fn->is_async) {
-                diag_error(p->at, "'" STR_FMT "' changes match fields of '" STR_FMT "' and uses its local fields, and "
+                diag_error_rule(p->at, "'" STR_FMT "' changes match fields of '" STR_FMT "' and uses its local fields, and "
                            "a task can't do both", STR_ARG(fn->name), STR_ARG(p->name));
                 diag_note_at(p->match_write_at, "it changes a match field on line %d", p->match_write_at.line);
                 diag_note_at(p->local_use_at, "it uses a local field on line %d", p->local_use_at.line);
                 diag_note("split it into a match task and a local one");
                 continue;
             }
-            diag_error(p->at, "'" STR_FMT "' changes match fields of '" STR_FMT "' and uses its local fields, so "
+            diag_error_rule(p->at, "'" STR_FMT "' changes match fields of '" STR_FMT "' and uses its local fields, so "
                        "nothing can call it", STR_ARG(fn->name), STR_ARG(p->name));
             diag_note_at(p->match_write_at, "it changes a match field on line %d", p->match_write_at.line);
             diag_note_at(p->local_use_at, "it uses a local field on line %d. Split it into two functions",
@@ -27672,7 +27691,7 @@ static void check_local_field_calls(const checker *c)
                 bool local = false;
                 for (int n = 0; n < q->query.count; n++) local |= q->query.items[n].local_use;
                 if (local && from->kind == DECL_SYSTEM && !local_code) {
-                    diag_error(arg->at, "match code can't call '" STR_FMT "', which reads local fields through its "
+                    diag_error_rule(arg->at, "match code can't call '" STR_FMT "', which reads local fields through its "
                                "query", STR_ARG(to->name));
                     diag_note("call it from a view or local handler");
                 }
@@ -27683,14 +27702,14 @@ static void check_local_field_calls(const checker *c)
             param *bound = local_fields_param(arg, q->type.decl);
             const bool own = bound && bound->type.kind == q->type.kind;
             if (q->mode == PARAM_MUT && q->match_write && row_binding(arg)) {
-                diag_error(arg->at, "'" STR_FMT "' changes the match fields of a query row, which are read-only",
+                diag_error_rule(arg->at, "'" STR_FMT "' changes the match fields of a query row, which are read-only",
                            STR_ARG(to->name));
                 diag_note_at(q->match_write_at, "it does on line %d. Copy the component to change the value",
                              q->match_write_at.line);
                 continue;
             }
             if (q->mode == PARAM_MUT && q->match_write && local_code && own) {
-                diag_error(arg->at, "%s can't change the match, and '" STR_FMT "' changes match fields of its '"
+                diag_error_rule(arg->at, "%s can't change the match, and '" STR_FMT "' changes match fields of its '"
                            STR_FMT "'", local_code_what(from), STR_ARG(to->name), STR_ARG(q->name));
                 diag_note_at(q->match_write_at, "it does on line %d", q->match_write_at.line);
                 diag_note("put what it needs in the input, and change the match in a system");
@@ -27700,16 +27719,16 @@ static void check_local_field_calls(const checker *c)
             const decl *d = q->type.decl;
             if (from->kind == DECL_SYSTEM && !local_code && to->is_async) continue; // A local task: resolve_tasks says it
             if (from->kind == DECL_SYSTEM && !local_code) {
-                diag_error(site->call->at, "match code can't call '" STR_FMT "', which uses the local fields of '"
+                diag_error_rule(site->call->at, "match code can't call '" STR_FMT "', which uses the local fields of '"
                            STR_FMT "'", STR_ARG(to->name), STR_ARG(d->name));
                 diag_note_at(q->local_use_at, "it does on line %d", q->local_use_at.line);
                 diag_note("call it from a view");
             } else if (from->kind != DECL_SYSTEM && from->kind != DECL_FUNCTION
                        && !(from->kind == DECL_METHOD && row_binding(arg))) {
-                diag_error(site->call->at, "only views, local handlers and the functions they call can call '" STR_FMT
+                diag_error_rule(site->call->at, "only views, local handlers and the functions they call can call '" STR_FMT
                            "', which uses the local fields of '" STR_FMT "'", STR_ARG(to->name), STR_ARG(d->name));
             } else if (!own) {
-                diag_error(arg->at, "'" STR_FMT "' uses the local fields of its '" STR_FMT "', and this %s is a copy "
+                diag_error_rule(arg->at, "'" STR_FMT "' uses the local fields of its '" STR_FMT "', and this %s is a copy "
                            "without them", STR_ARG(to->name), STR_ARG(q->name), q->type.kind == TY_SINGLETON ?
                            "singleton" : "component");
                 diag_note("pass the parameter itself");
@@ -27864,7 +27883,7 @@ static void check_task_params(const checker *c)
             }
             if (arg->kind == E_NAME && arg->bind == BIND_PARAM
                 && (!arg->param->function_param || arg->param->task_ref || arg->param->task_own)) continue;
-            diag_error(arg->at, "'" STR_FMT "' starts a task with its '" STR_FMT "', so pass a parameter here, not a "
+            diag_error_rule(arg->at, "'" STR_FMT "' starts a task with its '" STR_FMT "', so pass a parameter here, not a "
                        "copy", STR_ARG(to->name), STR_ARG(q->name));
             diag_note_at(q->task_own_at, "it does on line %d", q->task_own_at.line);
         }
@@ -28006,13 +28025,13 @@ static void check_acts(checker *c)
         const loc where = to->acts[w] ? to->acts_at[w] : to->starts_at;
         const char *what = to->acts[w] ? to->acts_what[w] : to->starts_what;
         if (site->parallel) {
-            diag_error(at, "a parallel loop can't call '" STR_FMT "', which %s", STR_ARG(to->name), what);
+            diag_error_rule(at, "a parallel loop can't call '" STR_FMT "', which %s", STR_ARG(to->name), what);
             diag_note_at(where, "it does on line %d", where.line);
             diag_note("call it before or after the loop, or use a 'for' loop");
             continue;
         }
         if (site->comparing) {
-            diag_error(at, "a comparison can't call '" STR_FMT "', which %s", STR_ARG(to->name), what);
+            diag_error_rule(at, "a comparison can't call '" STR_FMT "', which %s", STR_ARG(to->name), what);
             diag_note_at(where, "it does on line %d", where.line);
             diag_note("call it before or after the sort");
             continue;
@@ -28025,13 +28044,13 @@ static void check_acts(checker *c)
         }
         if (passes_acts(from)) continue; // Its own callers answer for it
         if (from->kind == DECL_METHOD) {
-            diag_error(at, "%s can't call '" STR_FMT "', which %s", from->is_interpolate ? "Interpolate" :
+            diag_error_rule(at, "%s can't call '" STR_FMT "', which %s", from->is_interpolate ? "Interpolate" :
                        "an operator", STR_ARG(to->name), what);
             diag_note_at(where, "it does on line %d", where.line);
             continue;
         }
         if (from->kind == DECL_INPUT) {
-            diag_error(at, "%s can't call '" STR_FMT "', which %s", site->extrapolating ? "Extrapolate" : site->sanitizing ?
+            diag_error_rule(at, "%s can't call '" STR_FMT "', which %s", site->extrapolating ? "Extrapolate" : site->sanitizing ?
                        "Sanitize" : "Sample", STR_ARG(to->name), what);
             diag_note_at(where, "it does on line %d", where.line);
             continue;
@@ -28039,7 +28058,7 @@ static void check_acts(checker *c)
         if (from->kind != DECL_SYSTEM) continue;
         const bool local = is_local_code(from);
         if (to->acts[0] && local) {
-            diag_error(at, "%s can't call '" STR_FMT "', which %s", local_code_what(from), STR_ARG(to->name),
+            diag_error_rule(at, "%s can't call '" STR_FMT "', which %s", local_code_what(from), STR_ARG(to->name),
                        to->acts_what[0]);
             diag_note_at(to->acts_at[0], "it does on line %d", to->acts_at[0].line);
             diag_note("put what it needs in the input or send a command, and change the match in a system or a handler");
@@ -28048,7 +28067,7 @@ static void check_acts(checker *c)
         if (to->acts[1] && !local) {
             const bool command = strncmp(to->acts_what[1], "calls the command", 17) == 0;
             const bool asks = strncmp(to->acts_what[1], "calls ", 6) == 0; // Session's calls, and the clipboard's
-            diag_error(at, command ? "only local code can call '" STR_FMT "', which %s" : "match code can't call '"
+            diag_error_rule(at, command ? "only local code can call '" STR_FMT "', which %s" : "match code can't call '"
                        STR_FMT "', which %s", STR_ARG(to->name), to->acts_what[1]);
             diag_note_at(to->acts_at[1], "it does on line %d", to->acts_at[1].line);
             if (command) diag_note("call the command directly from a system or a match handler");
@@ -28155,11 +28174,11 @@ static void check_this_calls(const checker *c)
             const param *p = component_binding(call->args.items[k]);
             if (!p && (q->task_own || got_from_world(call->args.items[k]))) continue; // (Said already, with the task it would start: task_param_passed)
             if (!p) {
-                diag_error(call->args.items[k]->at, "'" STR_FMT "' needs a component on an entity, and this is a copy",
+                diag_error_rule(call->args.items[k]->at, "'" STR_FMT "' needs a component on an entity, and this is a copy",
                            STR_ARG(q->name));
                 diag_note("pass the component's parameter or query binding directly");
             } else if (p->type.decl->is_local != q->type.decl->is_local) {
-                diag_error(call->args.items[k]->at, "this component is in the other world: declare the parameter as "
+                diag_error_purr(call->args.items[k]->at, "this component is in the other world: declare the parameter as "
                            "'%slocal " STR_FMT "'", q->type.decl->is_local ? "without " : "", STR_ARG(q->type_name));
             }
         }
@@ -28169,7 +28188,7 @@ static void check_this_calls(const checker *c)
         const decl *m = site->to;
         char *name = str_to_cstr(m->owner->name);
         name[0] = (char)tolower((unsigned char)name[0]);
-        diag_error(call->at, "'" STR_FMT "' uses 'this', its " STR_FMT "'s entity, and this one is a copy without one",
+        diag_error_rule(call->at, "'" STR_FMT "' uses 'this', its " STR_FMT "'s entity, and this one is a copy without one",
                    STR_ARG(m->name), STR_ARG(m->owner->name));
         diag_note("call it on a parameter, like 'system Name(" STR_FMT " %s)'", STR_ARG(m->owner->name), name);
         diag_note_at(m->this_at, "'" STR_FMT "' uses 'this' on line %d", STR_ARG(m->name), m->this_at.line);
@@ -28262,7 +28281,7 @@ static void check_world_passing(checker *c)
             if (!m->uses_owner_world || m->owner_world) continue;
             for (int j = 0; j < m->params.count; j++) {
                 if (m->params.items[j].type.kind == TY_WORLD)
-                    diag_error(m->params.items[j].at, "a component method has its own 'world': remove the World "
+                    diag_error_purr(m->params.items[j].at, "a component method has its own 'world': remove the World "
                                "parameter");
             }
         }
@@ -28320,31 +28339,31 @@ static void check_world_passing(checker *c)
         bool writes = false;
         for (int k = 0; k < to->world_uses.count; k++) writes |= to->world_uses.items[k].writes;
         if (writes && site->parallel) {
-            diag_error(at, "a parallel loop's step can only change its own cell, element or block, and variables it "
+            diag_error_rule(at, "a parallel loop's step can only change its own cell, element or block, and variables it "
                        "declares");
             diag_note("'" STR_FMT "' sets components through its World: call it in a 'for' loop", STR_ARG(to->name));
             continue;
         }
         if (writes && site->comparing) {
-            diag_error(at, "a comparison can't change anything");
+            diag_error_rule(at, "a comparison can't change anything");
             diag_note("'" STR_FMT "' sets components through its World: call it before the sort", STR_ARG(to->name));
             continue;
         }
         if ((to->world_asks & 2u) && from->is_async) {
-            diag_error(at, "a task's World is the match's, so it can't call '" STR_FMT "', which asks about local entities", STR_ARG(to->name));
+            diag_error_rule(at, "a task's World is the match's, so it can't call '" STR_FMT "', which asks about local entities", STR_ARG(to->name));
             diag_note("call it in a view or a local handler");
             continue;
         }
         if (from->kind != DECL_SYSTEM) continue; // A function's own callers answer for it
         if (((to->world_asks & 2u) && !is_local_code(from)) || ((to->world_asks & 1u) && from->is_handler && from->is_local)) {
             const bool local = !is_local_code(from);
-            diag_error(at, "%s can't call '" STR_FMT "', which asks about %s entities through its World",
+            diag_error_rule(at, "%s can't call '" STR_FMT "', which asks about %s entities through its World",
                        local ? "match code" : "a local handler", STR_ARG(to->name), local ? "local" : "match");
             diag_note("call it in a view");
             continue;
         }
         if (to->previous_read_at.line && (from->is_view || from->is_local || from->is_async)) {
-            diag_error(at, "%s can't call '" STR_FMT "', which uses GetPrevious", from->is_async ? "a task" :
+            diag_error_rule(at, "%s can't call '" STR_FMT "', which uses GetPrevious", from->is_async ? "a task" :
                        "code outside a tick", STR_ARG(to->name));
             diag_note("call it from a system or a match handler");
             continue;
@@ -28354,20 +28373,20 @@ static void check_world_passing(checker *c)
             if (!u->through_world) continue;
             const decl *d = u->component;
             if (d->is_local && !is_local_code(from)) {
-                diag_error(at, "match code can't use '" STR_FMT "', which is local: '" STR_FMT "' reads it through its "
+                diag_error_rule(at, "match code can't use '" STR_FMT "', which is local: '" STR_FMT "' reads it through its "
                            "World", STR_ARG(d->name), STR_ARG(to->name));
                 diag_note("use it in a view, or make it match state");
                 break;
             }
             if (!d->is_local && from->is_handler && from->is_local) {
-                diag_error(at, "a local handler's World can't reach '" STR_FMT "', which is match state: '" STR_FMT
+                diag_error_rule(at, "a local handler's World can't reach '" STR_FMT "', which is match state: '" STR_FMT
                            "' uses it", STR_ARG(d->name), STR_ARG(to->name));
                 diag_note("read it in a view, or take the component as a parameter in a local handler of a match event");
                 break;
             }
             if (!u->writes) continue;
             if (!d->is_local && from->is_view) {
-                diag_error(at, "a view can't call '" STR_FMT "', which changes '" STR_FMT "' through its World",
+                diag_error_rule(at, "a view can't call '" STR_FMT "', which changes '" STR_FMT "' through its World",
                            STR_ARG(to->name), STR_ARG(d->name));
                 diag_note("change it in a system");
                 break;
@@ -28410,7 +28429,7 @@ static void collect_device_uses(checker *c)
             const decl *d = reached.items[r];
             for (int w = 0; w < DEVICE_WORDS; w++) prog->device_uses[w] |= d->device_uses[w];
             if (d->position_at.line) {
-                diag_error(d->position_at, "match code can't read %s, which depends on this machine's screen",
+                diag_error_rule(d->position_at, "match code can't read %s, which depends on this machine's screen",
                            d->position_what);
                 diag_note("compute what you need from it in the input's Sample, like an aim direction, and read that "
                           "from the input");
@@ -28510,7 +28529,7 @@ static void schedule(decl **list, const int n)
                     sb_printf(&chain, STR_FMT " runs after ", STR_ARG(path[i]->qualified));
                 }
                 sb_printf(&chain, STR_FMT, STR_ARG(d->qualified));
-                diag_error(d->at, "these %ss are ordered in a loop: %s", system_what(d), chain.data);
+                diag_error_rule(d->at, "these %ss are ordered in a loop: %s", system_what(d), chain.data);
                 bool phases = has_phase_order(d);
                 for (int i = seen >= 0 ? seen : 0; i < length; i++) phases |= has_phase_order(path[i]);
                 diag_note(phases ? "remove one of the Stage, Before or After attributes in the loop" : "remove one of "
@@ -28677,7 +28696,7 @@ static void override_owner(const checker *c, decl *o)
     decl *t = lookup(c->prog, o->unit, type_name, NAME_TYPE, &other);
     if (!t || t->builtin || (t->kind != DECL_STRUCT && t->kind != DECL_COMPONENT)) return;
     if (other) {
-        diag_error(o->override_qual_at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(type_name),
+        diag_error_purr(o->override_qual_at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(type_name),
                    STR_ARG(decl_ns(t)), STR_ARG(decl_ns(other)));
         diag_note("write the full name, like '" STR_FMT "." STR_FMT "'", STR_ARG(t->qualified), STR_ARG(name));
     }
@@ -28691,7 +28710,7 @@ static void nothing_to_override(const checker *c, const decl *o, const name_kind
 {
     const program *prog = c->prog;
     const char *what = code_kind(o) + (code_kind(o)[1] == 'n' ? 3 : 2); // Without its article
-    diag_error(o->at, "no %s is named '" STR_FMT "' to override", what, STR_ARG(o->override_name));
+    diag_error_purr(o->at, "no %s is named '" STR_FMT "' to override", what, STR_ARG(o->override_name));
     // Something else of that name: the declaration is another kind's
     static const name_kind kinds[] = {NAME_SYSTEM, NAME_FUNCTION};
     for (int k = 0; k < 2; k++) {
@@ -28732,7 +28751,7 @@ static bool override_agrees(const decl *o, const decl *v)
 {
     if (o->kind == DECL_SYSTEM) {
         if (o->is_view != v->is_view || o->is_handler != v->is_handler) {
-            diag_error(o->at, "'%s' is %s, and this is %s", replaced_name(v), code_kind(v), code_kind(o));
+            diag_error_purr(o->at, "'%s' is %s, and this is %s", replaced_name(v), code_kind(v), code_kind(o));
             diag_note("write '%s'", override_example(o, v));
             return false;
         }
@@ -28741,20 +28760,20 @@ static bool override_agrees(const decl *o, const decl *v)
         const param *mine = &o->params.items[0];
         const param *theirs = &v->params.items[0];
         if (o->event != v->event) {
-            diag_error(mine->type_at.line ? mine->type_at : mine->at, "'%s' handles '" STR_FMT "', not '" STR_FMT "'",
+            diag_error_purr(mine->type_at.line ? mine->type_at : mine->at, "'%s' handles '" STR_FMT "', not '" STR_FMT "'",
                        replaced_name(v), STR_ARG(v->event->name), STR_ARG(o->event->name));
             diag_note("write '%s'", override_example(o, v));
             return false;
         }
         if (o->is_local != v->is_local) {
-            diag_error(o->is_local ? o->local_at : o->at, "'%s' is %s, and this is %s", replaced_name(v), v->is_local ?
+            diag_error_rule(o->is_local ? o->local_at : o->at, "'%s' is %s, and this is %s", replaced_name(v), v->is_local ?
                        "a local handler, which runs on this machine" : "a handler of the match's", o->is_local ?
                        "local" : "the match's");
             diag_note("write '%s'", override_example(o, v));
             return false;
         }
         if (mine->verified != theirs->verified) {
-            diag_error(mine->verified ? mine->verified_at : mine->at, theirs->verified ? "'%s' handles a 'verified' '"
+            diag_error_rule(mine->verified ? mine->verified_at : mine->at, theirs->verified ? "'%s' handles a 'verified' '"
                        STR_FMT "', and this one isn't 'verified'" : "'%s' handles a '" STR_FMT "' that isn't "
                        "'verified', and this one is", replaced_name(v), STR_ARG(v->event->name));
             diag_note("write '%s'", override_example(o, v));
@@ -28763,7 +28782,7 @@ static bool override_agrees(const decl *o, const decl *v)
     } else {
         if (o->return_type.kind == TY_ERROR || v->return_type.kind == TY_ERROR) return false; // Said
         if (!same_type(o->return_type, v->return_type)) {
-            diag_error(o->return_type_qual_at, "'%s' returns %s, and this returns %s", replaced_name(v),
+            diag_error_purr(o->return_type_qual_at, "'%s' returns %s, and this returns %s", replaced_name(v),
                        v->return_type.kind == TY_VOID ? "nothing" : type_name(v->return_type),
                        o->return_type.kind == TY_VOID ? "nothing" : type_name(o->return_type));
             diag_note("return the same type: '%s'", override_example(o, v));
@@ -28771,10 +28790,10 @@ static bool override_agrees(const decl *o, const decl *v)
         }
         if (!same_type(o->fails, v->fails)) {
             if (v->fails.kind == TY_VOID) {
-                diag_error(o->fails_at, "'%s' can't fail, so its override can't either", replaced_name(v));
+                diag_error_purr(o->fails_at, "'%s' can't fail, so its override can't either", replaced_name(v));
                 diag_note("remove 'fails %s'", type_name(o->fails));
             } else {
-                diag_error(o->fails_at.line ? o->fails_at : o->at, "'%s' fails with %s, and this %s",
+                diag_error_purr(o->fails_at.line ? o->fails_at : o->at, "'%s' fails with %s, and this %s",
                            replaced_name(v), type_name(v->fails),
                            o->fails.kind == TY_VOID ? "can't fail" : "fails with another error");
                 diag_note("write 'fails %s' after the parameters", type_name(v->fails));
@@ -28787,11 +28806,11 @@ static bool override_agrees(const decl *o, const decl *v)
             const param *theirs = &v->params.items[j++];
             if (mine->is_out == theirs->is_out) continue;
             if (theirs->is_out) {
-                diag_error(mine->at, "'%s' has '" STR_FMT "' as an 'out' parameter, so its override must too",
+                diag_error_purr(mine->at, "'%s' has '" STR_FMT "' as an 'out' parameter, so its override must too",
                            replaced_name(v), STR_ARG(theirs->name));
                 diag_note("write 'out " STR_FMT " " STR_FMT "'", STR_ARG(mine->type_name), STR_ARG(mine->name));
             } else {
-                diag_error(mine->out_at, "the '" STR_FMT "' of '%s' isn't an 'out' parameter, so its override's can't "
+                diag_error_purr(mine->out_at, "the '" STR_FMT "' of '%s' isn't an 'out' parameter, so its override's can't "
                            "be", STR_ARG(theirs->name), replaced_name(v));
                 diag_note("remove 'out'");
             }
@@ -28800,16 +28819,16 @@ static bool override_agrees(const decl *o, const decl *v)
     }
     if (o->is_async != v->is_async) {
         if (v->is_async) {
-            diag_error(o->at, "'%s' is async, so its override must be too", replaced_name(v));
+            diag_error_purr(o->at, "'%s' is async, so its override must be too", replaced_name(v));
             diag_note("write '%s'", override_example(o, v));
         } else {
-            diag_error(o->async_at, "'%s' isn't async, so its override can't be", replaced_name(v));
+            diag_error_purr(o->async_at, "'%s' isn't async, so its override can't be", replaced_name(v));
             diag_note("remove 'async', and start a task from it if it has to wait");
         }
         return false;
     }
     if (o->is_worker != v->is_worker) {
-        diag_error(o->at, "an override of a 'local worker' must be one too");
+        diag_error_purr(o->at, "an override of a 'local worker' must be one too");
         return false;
     }
     return true;
@@ -28830,11 +28849,11 @@ static void match_override(const checker *c, decl *o)
             else vec_push(same, m);
         }
         if (same.count == 0 && other_kind) {
-            diag_error(o->at, "'" STR_FMT "' can't be overridden", STR_ARG(o->name));
+            diag_error_purr(o->at, "'" STR_FMT "' can't be overridden", STR_ARG(o->name));
             return;
         }
         if (same.count == 0) {
-            diag_error(o->at, "'" STR_FMT "' has no method '" STR_FMT "' to override", STR_ARG(o->owner->qualified), STR_ARG(o->name));
+            diag_error_purr(o->at, "'" STR_FMT "' has no method '" STR_FMT "' to override", STR_ARG(o->owner->qualified), STR_ARG(o->name));
             suggestion s = suggest_start(o->name);
             for (int i = 0; i < o->owner->methods.count; i++) {
                 if (!o->owner->methods.items[i]->is_operator) suggest_consider(&s, o->owner->methods.items[i]->name);
@@ -28851,7 +28870,7 @@ static void match_override(const checker *c, decl *o)
             return;
         }
         if (other) {
-            diag_error(o->at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(o->override_name),
+            diag_error_purr(o->at, "'" STR_FMT "' is ambiguous: both " STR_FMT " and " STR_FMT " have it", STR_ARG(o->override_name),
                        STR_ARG(decl_ns(first)), STR_ARG(decl_ns(other)));
             diag_note("write the full name, like '" STR_FMT "'", STR_ARG(first->qualified));
             return;
@@ -28871,7 +28890,7 @@ static void match_override(const checker *c, decl *o)
     if (!v) {
         sb written = {0};
         put_param_types(&written, own_params(o), own_param_count(o));
-        diag_error(o->at, "no '" STR_FMT "' takes (%s) to override", STR_ARG(o->override_name), written.data ?
+        diag_error_purr(o->at, "no '" STR_FMT "' takes (%s) to override", STR_ARG(o->override_name), written.data ?
                    written.data : "");
         for (int k = 0; k < same.count; k++) {
             diag_note("%s '%s'%s", same.count == 1 ? "it's" : k == 0 ? "there's" : "and", signature_of(same.items[k]),
@@ -28884,9 +28903,9 @@ static void match_override(const checker *c, decl *o)
     if (v->replaced_by) { // Another override got there first
         const decl *first = v->replaced_by;
         if (same_package(o, first)) {
-            diag_error(o->at, "'%s%s' is overridden twice in %s", replaced_name(v), named, package_text(o));
+            diag_error_purr(o->at, "'%s%s' is overridden twice in %s", replaced_name(v), named, package_text(o));
         } else {
-            diag_error(o->at, "'%s%s' is overridden twice: by %s here, and by %s", replaced_name(v), named,
+            diag_error_purr(o->at, "'%s%s' is overridden twice: by %s here, and by %s", replaced_name(v), named,
                        package_text(o), package_text(first));
         }
         diag_note_at(first->at, "the other override is in %s", file_of(first));
@@ -28894,7 +28913,7 @@ static void match_override(const checker *c, decl *o)
         return;
     }
     if (!v->is_virtual) {
-        diag_error(o->at, "'%s%s' isn't 'virtual', so it can't be overridden", replaced_name(v), named);
+        diag_error_purr(o->at, "'%s%s' isn't 'virtual', so it can't be overridden", replaced_name(v), named);
         diag_note_at(v->at, "it's declared in %s", file_of(v));
         diag_note("add 'virtual' before it, in %s", package_text(v));
         if (!package_of(v)) { // The game's own code, which whoever reads this can change
@@ -28904,7 +28923,7 @@ static void match_override(const checker *c, decl *o)
         return;
     }
     if (same_package(o, v)) {
-        diag_error(o->override_at, "an override must be in another package, and '%s' is in %s too", replaced_name(v),
+        diag_error_purr(o->override_at, "an override must be in another package, and '%s' is in %s too", replaced_name(v),
                    package_text(v));
         diag_note_at(v->at, "it's declared in %s", file_of(v));
         diag_note("change the declaration itself instead");
@@ -28914,7 +28933,7 @@ static void match_override(const checker *c, decl *o)
     // It runs where what it replaces did, so it writes no order of its own
     for (int a = 0; a < o->attributes.count; a++) {
         const attribute *attr = &o->attributes.items[a];
-        diag_error(attr->at, "an override keeps the order of what it replaces: remove '" STR_FMT "'",
+        diag_error_purr(attr->at, "an override keeps the order of what it replaces: remove '" STR_FMT "'",
                    STR_ARG(attr->name));
         break;
     }
@@ -29028,16 +29047,16 @@ static void check_generic_decl(const checker *c, decl *g)
         decl *other;
         decl *named = lookup(c->prog, g->unit, name, NAME_TYPE, &other);
         if (named || builtin_type_named(name, &builtin) || str_eq_c(name, "string")) {
-            diag_error(g->type_param_at.items[k], "'" STR_FMT "' is already a type, so it can't name a type parameter",
+            diag_error_purr(g->type_param_at.items[k], "'" STR_FMT "' is already a type, so it can't name a type parameter",
                        STR_ARG(name));
             diag_note("use another name, like 'T' or 'V'");
         }
         for (int j = 0; j < k; j++) {
-            if (str_eq(g->type_params.items[j], name)) diag_error(g->type_param_at.items[k], "'" STR_FMT "' is already a type parameter of '" STR_FMT "'", STR_ARG(name), STR_ARG(g->name));
+            if (str_eq(g->type_params.items[j], name)) diag_error_purr(g->type_param_at.items[k], "'" STR_FMT "' is already a type parameter of '" STR_FMT "'", STR_ARG(name), STR_ARG(g->name));
         }
     }
-    if (g->is_async) diag_error(g->async_at, "a generic function can't be async yet: write it for each type");
-    if (g->is_worker) diag_error(g->worker_at, "a worker can't be generic yet");
+    if (g->is_async) diag_error_rule(g->async_at, "a generic function can't be async yet: write it for each type");
+    if (g->is_worker) diag_error_rule(g->worker_at, "a worker can't be generic yet");
     check_type_rules(g);
     g->param_decls.count = 0;
     for (int k = 0; k < g->type_params.count; k++) { // Each parameter as tools name it (decl.param_decls)
@@ -29172,7 +29191,7 @@ bool check(program *prog)
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
             if (f->type.kind == TY_RESIDENT && ++residents > MAX_RESIDENT_FIELDS) {
-                diag_error(f->at, "a match can have at most %d Resident fields", MAX_RESIDENT_FIELDS);
+                diag_error_rule(f->at, "a match can have at most %d Resident fields", MAX_RESIDENT_FIELDS);
             }
         }
     }
@@ -29263,7 +29282,7 @@ bool check(program *prog)
         bool taken = false;
         for (int i = 0; i < prog->inputs.count; i++) {
             if (!field_named(prog->inputs.items[i], str_from("viewTime"))) continue;
-            diag_error(prog->inputs.items[i]->at, "viewTime is built in: remove this field from the input");
+            diag_error_rule(prog->inputs.items[i]->at, "viewTime is built in: remove this field from the input");
             taken = true;
         }
         if (!taken) {
@@ -29519,7 +29538,7 @@ bool check(program *prog)
             decl *code = k < 0 ? owner : owner->methods.items[k];
             if ((code->preparation_reads & 1u) && code->kind == DECL_SYSTEM && code->is_local
                 && !code->is_view && !code->is_async)
-                diag_error(code->at, "a local handler can't call Scene.IsPrepared: call it in a view");
+                diag_error_rule(code->at, "a local handler can't call Scene.IsPrepared: call it in a view");
             for (int j = 0; code->preparation_reads && j < prog->components.count; j++) {
                 decl *scene = prog->components.items[j];
                 if (!scene->is_scene || !(code->preparation_reads & (scene->is_local ? 2u : 1u))) continue;
@@ -29533,16 +29552,16 @@ bool check(program *prog)
         }
         const decl *h = owner;
         if (!h->preparation_owner) continue;
-        if (h->loads_scenes) diag_error(h->at, "prepare can't load a scene: load it after preparation");
-        if (h->starts_tasks) diag_error(h->at, "prepare can't start async tasks: start them in EarlySpawned");
-        if (prog->shards) diag_error(h->at, "a sharded game can't use prepare");
+        if (h->loads_scenes) diag_error_rule(h->at, "prepare can't load a scene: load it after preparation");
+        if (h->starts_tasks) diag_error_rule(h->at, "prepare can't start async tasks: start them in EarlySpawned");
+        if (prog->shards) diag_error_rule(h->at, "a sharded game can't use prepare");
     }
     for (int i = 0; i < c.calls.count; i++) {
         const call_site *site = &c.calls.items[i];
         if (!(site->to->preparation_reads & 2u)) continue;
         if (site->from->is_async) note_side(site->from, TASK_LOCAL, site->call->at);
         else if (site->from->kind == DECL_SYSTEM && !is_local_code(site->from))
-            diag_error(site->call->at, "only local code can call this helper, which uses Scene.IsPrepared");
+            diag_error_rule(site->call->at, "only local code can call this helper, which uses Scene.IsPrepared");
     }
     check_render_resource_calls(&c);
     check_io_calls(&c);
@@ -29580,11 +29599,11 @@ bool check(program *prog)
             const decl *d = prog->decls.items[i];
             if (!d->builtin && d->task_access[0]) { at = d->at; break; }
         }
-        diag_error(at, "a sharded game can't use match Task handles yet");
+        diag_error_rule(at, "a sharded game can't use match Task handles yet");
         diag_note("use LocalTask for local work, or await the async call directly");
     }
     if (prog->shards && prog->asks_tasks) {
-        diag_error(prog->asks_at, "a sharded game can't use Task.Count or Task.CancelAll yet");
+        diag_error_rule(prog->asks_at, "a sharded game can't use Task.Count or Task.CancelAll yet");
         diag_note("keep a count or a flag in the entity's component, and update it from the task");
     }
     check_this_calls(&c);
@@ -29671,6 +29690,7 @@ bool check(program *prog)
     }
 
     check_attributes(&c);
+    drop_embed_notes(prog);
     settle_client_runs(&c); // Once [Secret] is read, and what every piece of code does is known
     if (!diag_error_count()) check_native_entries(prog);
     check_embed_workers(&c);
@@ -29687,13 +29707,13 @@ bool check(program *prog)
         for (int i = 0; i < prog->handlers.count; i++) {
             decl *h = prog->handlers.items[i];
             if (h->is_command && h->event->handlers.count) {
-                diag_error(h->at, "command '" STR_FMT "' has more than one handler", STR_ARG(h->event->name));
+                diag_error_rule(h->at, "command '" STR_FMT "' has more than one handler", STR_ARG(h->event->name));
                 diag_note("combine them into one");
             }
             // The tick runs an event's handlers; its listeners hear it at the next frame
             if (h->listens) {
                 if (h->event->listeners.count == 64) {
-                    diag_error(h->at, "'" STR_FMT "' has more than 64 local handlers", STR_ARG(h->event->name));
+                    diag_error_rule(h->at, "'" STR_FMT "' has more than 64 local handlers", STR_ARG(h->event->name));
                     diag_note("combine some of them");
                     continue;
                 }
@@ -29713,7 +29733,7 @@ bool check(program *prog)
             const bool main = name.len == 4 && (name.ptr[0] == 'm' || name.ptr[0] == 'M') && memcmp(name.ptr + 1, "ain", 3) == 0;
             if (main && (!near || (d->kind == DECL_COMPONENT && d->is_scene))) near = d;
         }
-        diag_error(near ? near->at : (loc){1, 1, 0}, "the game has no 'scene Main'");
+        diag_error_rule(near ? near->at : (loc){1, 1, 0}, "the game has no 'scene Main'");
         if (near && near->kind == DECL_COMPONENT && near->is_scene) {
             diag_note("the name must be 'Main', with a capital M");
         } else if (near && str_eq_c(near->name, "Main")) {
@@ -29759,7 +29779,7 @@ bool check(program *prog)
         for (int k = 2; k < h->params.count; k++) {
             const param *p = &h->params.items[k];
             if (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT || p->ownership) {
-                diag_error(p->at, "prepare can't have entity filters: check the condition inside its body");
+                diag_error_rule(p->at, "prepare can't have entity filters: check the condition inside its body");
                 continue;
             }
             if (p->type.kind != TY_COMPONENT) continue;
@@ -29767,7 +29787,7 @@ bool check(program *prog)
                 if (!mask_has(prog->archetypes.items[a], h->preparation_owner->index)) continue;
                 const comp_mask available = mask_or(prog->archetypes.items[a], prog->possible.items[a]);
                 if (mask_has(available, p->type.decl->index)) continue;
-                diag_error(p->at, "prepare needs '" STR_FMT "' on the scene's root: pass it, like Scene.Load(" STR_FMT
+                diag_error_rule(p->at, "prepare needs '" STR_FMT "' on the scene's root: pass it, like Scene.Load(" STR_FMT
                            ", " STR_FMT ")", STR_ARG(p->type.decl->name), STR_ARG(h->preparation_owner->name),
                            STR_ARG(p->type.decl->name));
                 break;

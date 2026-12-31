@@ -61,6 +61,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             foreach (var said in result.SaidNames)
                 text.Append("name\t").Append(said.Key).Append('\t').Append(said.Value).Append('\n');
+            foreach (var (none, why) in result.Nothing.Select(n => (n.Key, n.Value)))
+                text.Append("nothing").Append(at(none), 0, at(none).Length - 1).Append('\t').Append(why).Append('\n');
             return text.ToString();
         }
 

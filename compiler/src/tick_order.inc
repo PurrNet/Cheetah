@@ -309,27 +309,27 @@ static void place_ticks(const checker *c)
 static void check_tick_attribute(checker *c, decl *d, attribute *attr)
 {
     if (d->kind != DECL_SYSTEM || d->is_view || d->is_handler) {
-        diag_error(attr->at, "Tick only works on systems, not '" STR_FMT "'", STR_ARG(d->name));
+        diag_error_rule(attr->at, "Tick only works on systems, not '" STR_FMT "'", STR_ARG(d->name));
         return;
     }
     if (d->tick) {
-        diag_error(attr->at, "'" STR_FMT "' has two Tick attributes", STR_ARG(d->name));
+        diag_error_rule(attr->at, "'" STR_FMT "' has two Tick attributes", STR_ARG(d->name));
         diag_note("write them as one: '[Tick(Last, PhysicsStages.Step)]'");
         return;
     }
     d->tick = TICK_ANY;
     if (attr->values.count) {
-        diag_error(attr->values.items[0]->at, "Tick takes First, Last or a step: '[Tick]', '[Tick(Last)]', '[Tick(PhysicsStages.Step)]'");
+        diag_error_rule(attr->values.items[0]->at, "Tick takes First, Last or a step: '[Tick]', '[Tick(Last)]', '[Tick(PhysicsStages.Step)]'");
         return;
     }
     for (int i = 0; i < attr->args.count; i++) {
         qname *q = &attr->args.items[i];
         const bool first = str_eq_c(q->text, "First");
         if (first || str_eq_c(q->text, "Last")) {
-            if (d->tick != TICK_ANY) diag_error(q->at, "'" STR_FMT "' can't be both First and Last: keep one", STR_ARG(d->name));
+            if (d->tick != TICK_ANY) diag_error_rule(q->at, "'" STR_FMT "' can't be both First and Last: keep one", STR_ARG(d->name));
             d->tick = first ? TICK_FIRST : TICK_LAST;
         } else if (!resolve_order_member(c, d, q, false) && !q->enum_member) {
-            diag_error(q->at, "Tick takes First, Last or a step, and '" STR_FMT "' is none of them", STR_ARG(q->text));
+            diag_error_rule(q->at, "Tick takes First, Last or a step, and '" STR_FMT "' is none of them", STR_ARG(q->text));
             diag_note("write '[Tick]', '[Tick(First)]', '[Tick(Last)]' or '[Tick(PhysicsStages.Step)]'");
         }
     }
@@ -340,19 +340,19 @@ static void check_tick_attribute(checker *c, decl *d, attribute *attr)
 static void check_step_attribute(checker *c, decl *d, attribute *attr, const bool before)
 {
     if (d->is_local || d->is_scene || (d->kind == DECL_SINGLETON && !before)) {
-        diag_error(attr->at, "'" STR_FMT "' names a step on a match component%s, not '" STR_FMT "'", STR_ARG(attr->name),
+        diag_error_rule(attr->at, "'" STR_FMT "' names a step on a match component%s, not '" STR_FMT "'", STR_ARG(attr->name),
                    before ? " or singleton" : "", STR_ARG(d->name));
         return;
     }
     if (!attr->args.count) {
-        diag_error(attr->at, "'" STR_FMT "' needs the step that %s '" STR_FMT "', like [" STR_FMT "(PhysicsStages.Step)]",
+        diag_error_rule(attr->at, "'" STR_FMT "' needs the step that %s '" STR_FMT "', like [" STR_FMT "(PhysicsStages.Step)]",
                    STR_ARG(attr->name), before ? "takes" : "gives", STR_ARG(d->name), STR_ARG(attr->name));
         return;
     }
     for (int k = 0; k < attr->args.count; k++) {
         qname *q = &attr->args.items[k];
         if (resolve_order_member(c, d, q, false) || q->enum_member) continue;
-        diag_error(attr->at, "'" STR_FMT "' only works on systems, views and event handlers, not '" STR_FMT "'", STR_ARG(attr->name),
+        diag_error_rule(attr->at, "'" STR_FMT "' only works on systems, views and event handlers, not '" STR_FMT "'", STR_ARG(attr->name),
                    STR_ARG(d->name));
         diag_note("on a component it names the step that %s it, like [" STR_FMT "(PhysicsStages.Step)], and '" STR_FMT "' is none",
                   before ? "takes" : "gives", STR_ARG(attr->name), STR_ARG(q->text));
