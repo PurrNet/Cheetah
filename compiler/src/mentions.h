@@ -22,6 +22,7 @@
 //      own last step. Which expressions are known to do neither is a list in mentions.c (`runs`): what isn't on it,
 //      a call of the game's, a look at something just spawned, an `await`, `c.units.Remove(x)` or `i++` in the middle, an
 //      `out` into something the game has, puts each type the statement's paths go through in the store.
+//   4. It's a list or a map in `x = x.Copy();`: a plain value has no other name to part from, and the checker leaves the line out.
 //
 // All else puts the type in the store: a local, a parameter, what a function gives, a foreach over it, a comparison with
 // null, `.Copy()`, a path from a constant, a data row, an event, an input or a local, and whatever this doesn't know. So does

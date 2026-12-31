@@ -15456,6 +15456,27 @@ static bool same_place(const expr *a, const expr *b)
     return false;
 }
 
+// The same through elements too, found by numbers, names and sums of them: rows[i + 1].tags
+static bool same_path(const expr *a, const expr *b)
+{
+    if (a->kind != b->kind || a->method || b->method) return false;
+    switch ((int)a->kind) {
+    case E_INT: return a->int_value == b->int_value;
+    case E_MEMBER: return str_eq(a->member, b->member) && same_path(a->object, b->object);
+    case E_INDEX: return same_path(a->object, b->object) && same_path(a->lhs, b->lhs);
+    case E_BINARY: return a->op == b->op && same_path(a->lhs, b->lhs) && same_path(a->rhs, b->rhs);
+    }
+    return same_place(a, b);
+}
+
+// `tags = tags.Copy();`: a list of its own for who has it under this name. A plain value has one name, so that's what it is
+static bool copies_itself(const stmt *s)
+{
+    const expr *const value = s->value;
+    return s->kind == S_ASSIGN && s->op == T_ASSIGN && value->copied && (value->type.kind == TY_LIST || value->type.kind == TY_MAP)
+        && s->target->type.kind == value->type.kind && same_path(s->target, value);
+}
+
 // at.x, at.x + 1 or at.x - 1 (constants): how far from the step's place along `axis`.
 static bool own_component(const expr *e, const stmt *loop, const int axis, int64_t *out)
 {
@@ -18464,6 +18485,7 @@ static void check_stmt(checker *c, stmt *s)
         break;
     case S_ASSIGN:
         check_assign(c, s);
+        if (s->kind == S_ASSIGN && copies_itself(s)) s->kind = S_BLOCK, s->value = s->target = NULL;
         break;
     case S_SWITCH:
         check_switch(c, s);

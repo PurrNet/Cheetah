@@ -165,6 +165,7 @@ struct Method { int n; mut void Add() { n += 1; } }
 struct Again { int n; }
 struct Put { int n; }
 struct Compared { int n; }
+struct CopiedOver { int n; }
 struct Copied { int n; }
 struct CopiedIn { int n; }
 struct CopiedOff { int n; }
@@ -235,6 +236,8 @@ component Off
     Put b;
     Compared? compared;
     List<Copied> copied;
+    List<Copied> copiedOther;
+    List<CopiedOver> copiedOver;
     CopiedIn copiedIn;
     List<CopiedOff> copiedOff;
     Picked p;
@@ -272,7 +275,8 @@ system Off_Run(mut Off c, World world)
     c.more.Add(c.again); // Again: used
     c.a = c.b; // Put: used
     if (c.compared == null) c.n += 1; // Compared: used
-    c.copied = c.copied.Copy(); // List<Copied>: used; Copied: copied
+    c.copied = c.copiedOther.Copy(); // List<Copied>: used; Copied: copied
+    c.copiedOver = c.copiedOver.Copy();
     c.copiedIn = c.copiedIn.Copy(); // CopiedIn: used
     c.copiedOff.Copy().Add(CopiedOff { }); // List<CopiedOff>: used; CopiedOff: copied
     c.p = c.on ? c.q : Picked { }; // Picked: used

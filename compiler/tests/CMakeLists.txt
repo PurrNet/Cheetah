@@ -3109,6 +3109,7 @@ purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and 
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
+purr_e2e_test(objects_parted) # `x = x.Copy();`: another list for one of two names
 purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps

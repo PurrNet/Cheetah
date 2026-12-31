@@ -1,0 +1,53 @@
+// `x = x.Copy();`: a list or a map of its own for who has it under this name, where another name has it too. What has no other
+// name is a plain value (a language with objects says so: `plain values`), and stays as it is.
+struct Card { int cost; }
+struct Seat { List<Card> cards; List<int> plain; }
+
+singleton Table
+{
+    List<Card> hand;
+    List<Card> shown;
+    Map<int, Card> by;
+    Map<int, Card> also;
+    List<Seat> seats;
+    List<int> numbers = [1, 2];
+    int kept;
+    int own;
+    int same;
+    int mapped;
+    int seated;
+    int plain;
+}
+
+event(EarlySpawned) Deal(mut Table table)
+{
+    var first = Card { cost = 3 };
+    table.hand = [first];
+    table.shown = table.hand;
+    table.hand = table.hand.Copy();
+    table.hand.Add(Card { cost = 4 });
+    table.kept = table.shown.count;
+    table.own = table.hand.count;
+    table.hand[0].cost = 8;
+    table.same = table.shown[0].cost;
+
+    table.by = [1: first];
+    table.also = table.by;
+    table.by = table.by.Copy();
+    table.by[2] = first;
+    table.mapped = table.also.count * 10 + table.by.count;
+
+    int at = 0;
+    table.seats = [Seat { cards = table.shown, plain = [5] }, Seat { cards = table.shown, plain = [6] }];
+    table.seats[at + 1].cards = table.seats[at + 1].cards.Copy();
+    table.seats[at + 1].cards.Clear();
+    table.seated = table.seats[0].cards.count * 10 + table.seats[1].cards.count;
+    table.seats[at].plain = table.seats[at].plain.Copy();
+    table.seats[at].plain.Add(7);
+    table.numbers = table.numbers.Copy();
+    table.numbers.Add(3);
+    table.plain = table.seats[0].plain.count * 10 + table.numbers.count;
+}
+
+scene Main { }
+// plain values:
