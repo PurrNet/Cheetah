@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -126,6 +127,9 @@ namespace PurrNet.Cheetah.CSharp
         // ...and `WaitForFixedUpdate` for a tick with the fixed step, on whose side the coroutine goes on (Identity.TimeScale)
         const string OneStep = "await Wait.Steps(1);";
 
+        // Whether a line of Purr declares a name, as `out int left` does: `timeout` doesn't, nor the text "out of time"
+        static bool DeclaresName(string line) => Regex.Matches(line, @"""(?:\\.|[^""\\])*""|(?<![\w.])out (?!_\W)").Cast<Match>().Any(found => found.Value[0] != '"');
+
         const string Waits = "Use `yield return null`, `new WaitForSeconds(seconds)`, `new WaitUntil(() => ready)`, another coroutine (`yield return Other();`) or what `StartCoroutine` returned.";
 
         static bool IsEnumerator(ITypeSymbol type) =>
@@ -212,7 +216,7 @@ namespace PurrNet.Cheetah.CSharp
                         string stopped = StoppedCheck();
                         // (a name the test declares, the game's as in `Ready(out int left)` or one that `Other()?.hp > 3` needs here, can
                         // be declared once: so the test is written once)
-                        if (condition.Contains("out "))
+                        if (DeclaresName(condition))
                         {
                             string waited = FreshLocal(y, "waited");
                             var once = new List<string> { "{", "    mut bool " + waited + " = false;", "    while (true)", "    {", "        if (" + condition + ") break;", "        " + waited + " = true;", "        " + OneTick };

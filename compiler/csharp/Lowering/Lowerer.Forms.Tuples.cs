@@ -284,6 +284,7 @@ namespace PurrNet.Cheetah.CSharp
             bool typed = target.Type != null && !target.Type.IsVar || x.Value != null && NeedsItsType(x.Value);
             string type = typed ? TypeOf(local, local.Type, (SyntaxNode)target.Type ?? target.At) : "var";
             Line(depth, (mutableLocals.Contains(local) ? "mut " : "") + type + " " + target.Name.ValueText + " = " + value() + ";");
+            ReadLeftOut(local, depth); // (Lowerer.Parts.cs)
         }
 
         // A value Purr gives its type from where it goes: `default`, `null`, `[]` for a new list.

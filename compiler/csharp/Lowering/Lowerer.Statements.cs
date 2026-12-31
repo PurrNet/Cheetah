@@ -17,11 +17,17 @@ namespace PurrNet.Cheetah.CSharp
 
         void Statement(StatementSyntax s, int depth)
         {
+            int from = LinesEnd;
+            StatementItself(s, depth);
+            ReadLeftOut(s, from, depth); // (Lowerer.Parts.cs)
+        }
+
+        void StatementItself(StatementSyntax s, int depth)
+        {
             From(s);
             if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // (Lowerer.Parts.cs)
             {
-                foreach (var local in OnlyReadBy(left.Expression))
-                    Line(depth, "_ = " + Expression(local) + ";");
+                LeftOut(left, depth);
                 return;
             }
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)

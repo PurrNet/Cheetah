@@ -5,7 +5,9 @@
 // C#'s own, or one that a tool writes, full of .NET.
 
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -75,7 +77,7 @@ namespace PurrNet.Cheetah.CSharp
             kind == "input" && (method.Name == "Sample" || method.Name == "Sanitize" || method.Name == "Extrapolate"
                 || method.Name == "Predict" && method.ReturnsVoid && method.Parameters.Length == 0); // Its old name, which purrc refuses with the new one
 
-        // ...and what it asks of any type, though no line of the game's names it: how a view blends two ticks' values is purrc's to find
+        // ...and of a struct or a component, though no line of the game's names it: how a view blends two ticks' values is purrc's to find
         static bool IsAskedByName(IMethodSymbol method, string kind) =>
             IsAskedOfInput(method, kind) || method.Name == "Interpolate" && !method.IsStatic && kind is "struct" or "component";
 
@@ -91,12 +93,20 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 if (Definition(symbol) is ISymbol member && IsOnDemand(member))
                     Reach(member);
-                // `Best(prices)`, of a `T Best<T>(List<T> all) where T : IComparable<T>`: Purr compares by `<`
                 if (symbol is IMethodSymbol { IsGenericMethod: true } generic)
-                    foreach (var less in generic.TypeParameters.Zip(generic.TypeArguments, (asks, given) => asks.ConstraintTypes.Length == 0 ? null : given.OriginalDefinition as INamedTypeSymbol)
-                        .Where(given => given != null).SelectMany(given => given.GetMembers(WellKnownMemberNames.LessThanOperatorName)).Where(IsOnDemand))
-                        Reach(less);
+                    ReachCompared(generic.TypeParameters, generic.TypeArguments);
             }
+        }
+
+        // ...and for the `<` of one that a generic method or struct is given, which Purr compares by: of `Best(prices)`, where that
+        // is a `T Best<T>(List<T> all) where T : IComparable<T>`, and of a `Podium<Price>` (Lowerer.Types.cs)
+        void ReachCompared(ImmutableArray<ITypeParameterSymbol> asks, ImmutableArray<ITypeSymbol> given)
+        {
+            if (given.Length == 0 || !AnyInParts())
+                return;
+            foreach (var less in asks.Zip(given, (its, type) => its.ConstraintTypes.Length == 0 ? null : type.OriginalDefinition as INamedTypeSymbol)
+                .Where(type => type != null).SelectMany(type => type.GetMembers(WellKnownMemberNames.LessThanOperatorName)).Where(IsOnDemand))
+                Reach(less);
         }
 
         bool? anyInParts;
@@ -123,6 +133,7 @@ namespace PurrNet.Cheetah.CSharp
             && written.Modifiers.Any(SyntaxKind.PartialKeyword);
 
         HashSet<SyntaxNode> callsLeftOut;
+        HashSet<ISymbol> namedLeftOut;
 
         // The calls that C# leaves out, each with what it's handed and what it's called on: `Changed(Next());` of a method with
         // no body. The study reads nothing of them: for `Changed(GetComponent<Health>());` no Health is needed
@@ -131,8 +142,13 @@ namespace PurrNet.Cheetah.CSharp
             if (callsLeftOut != null)
                 return callsLeftOut;
             if (basis != null)
-                return callsLeftOut = basis.CallsLeftOut();
+            {
+                callsLeftOut = basis.CallsLeftOut();
+                namedLeftOut = basis.namedLeftOut;
+                return callsLeftOut;
+            }
             callsLeftOut = new HashSet<SyntaxNode>();
+            namedLeftOut = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             foreach (var tree in GameTrees())
             {
                 foreach (var written in tree.Declared<MethodDeclarationSyntax>())
@@ -147,6 +163,7 @@ namespace PurrNet.Cheetah.CSharp
                         while (call.Parent is ConditionalAccessExpressionSyntax)
                             call = call.Parent;
                         callsLeftOut.Add(call);
+                        namedLeftOut.UnionWith(call.Under<IdentifierNameSyntax>().Select(name => use.Value.GetSymbolInfo(name).Symbol).OfType<ILocalSymbol>());
                     }
                 }
             }
@@ -155,29 +172,65 @@ namespace PurrNet.Cheetah.CSharp
 
         bool IsLeftOut(ExpressionSyntax call) => CallsLeftOut().Contains(call);
 
-        // The locals that only such a call reads, though other lines set them: `died` in `bool died = false; if (hp <= 0) died =
-        // true; Killed(died);`. A line still has to read them, or purrc says that they're never used
-        IEnumerable<IdentifierNameSyntax> OnlyReadBy(ExpressionSyntax call) =>
-            call.Under<IdentifierNameSyntax>().Where(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol { IsConst: false } local && (!NeverNamed(local) || IsTakenApart(local)) && !IsReadElsewhere(local))
-                .GroupBy(name => name.Identifier.ValueText).Select(same => same.First());
-
-        bool IsReadElsewhere(ILocalSymbol local) =>
-            ScopeOf(local).Under<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(name).Symbol, local) && !InCallLeftOut(name) && !IsOnlySet(name));
-
-        // `died = true;`, `info.amount = n;`, `at++;`
-        static bool IsOnlySet(ExpressionSyntax place)
-        {
-            while (place.Parent is MemberAccessExpressionSyntax of && of.Expression == place)
-                place = of;
-            return place.Parent is AssignmentExpressionSyntax set && set.Left == place && set.Parent is ExpressionStatementSyntax
-                || place.Parent is PostfixUnaryExpressionSyntax or PrefixUnaryExpressionSyntax { RawKind: (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression } && place.Parent.Parent is ExpressionStatementSyntax or ForStatementSyntax;
-        }
-
-        // `var (a, b) = Two();`, which gives each a line of its own, also one that nothing else names
-        static bool IsTakenApart(ILocalSymbol local) =>
-            local.DeclaringSyntaxReferences[0].GetSyntax() is SingleVariableDesignationSyntax { Parent: ParenthesizedVariableDesignationSyntax or DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax } } };
-
         // Whether a name is only there for such a call
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);
+
+        // C# has a local read by such a call, and purrc says of one that no line reads that it's never used. So a line of its own
+        // reads it, `_ = died;`, right after the one that declares it: `bool died = false; if (hp <= 0) died = true; Killed(died);`
+        void ReadLeftOut(ILocalSymbol local, int depth)
+        {
+            if (CallsLeftOut().Count > 0 && namedLeftOut.Contains(local))
+                Line(depth, "_ = " + local.Name + ";");
+        }
+
+        // ...of a statement whose lines are those written since `from`, where one of them declares it with a value: a component
+        // looked up is no local in Purr, nor is a list another name of the one it's taken from. An object that is one of a list's is
+        // the number of its place there (`foundAt`), and a Transform3D is two (`at_origin`, `at_turn`)
+        void ReadLeftOut(StatementSyntax s, int from, int depth)
+        {
+            if (!(s is LocalDeclarationStatementSyntax { IsConst: false } made) || CallsLeftOut().Count == 0)
+                return;
+            foreach (var local in made.Declaration.Variables.Select(v => model.GetDeclaredSymbol(v)).OfType<ILocalSymbol>().Where(namedLeftOut.Contains))
+            {
+                var lines = (capture != null ? capture.Skip(from).Where(line => line.Depth == depth).Select(line => line.Text)
+                    : output.ToString(from, output.Length - from).Split('\n').Where(line => line.Length > depth * 4 && line[depth * 4] != ' ').Select(line => line.Substring(depth * 4))).ToList();
+                foreach (var name in lines.Select(line => Regex.Match(line, @"^(?!(?:else|return)\b)\w[\w.<>\[\],? ]* (" + Regex.Escape(local.Name) + @"(?:At|_\w+)?) = ")).Where(its => its.Success).Select(its => its.Groups[1].Value).Distinct())
+                    if (!lines.Contains("_ = " + name + ";"))
+                        Line(depth, "_ = " + name + ";");
+            }
+        }
+
+        // Where the next line goes
+        int LinesEnd => capture?.Count ?? output.Length;
+
+        // What is written of such a call: a line that reads each local it names which another line declares in its middle, where that
+        // has a value by then. And those it declares itself, which C# has, with no value: `Got(Next(out int left)); left = 3;`
+        void LeftOut(ExpressionStatementSyntax call, int depth)
+        {
+            foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
+                if (model.GetDeclaredSymbol(made) is ILocalSymbol own && !NeverNamed(own))
+                    Line(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
+            ImmutableArray<ISymbol> assigned = default;
+            foreach (var name in call.Under<IdentifierNameSyntax>().GroupBy(name => name.Identifier.ValueText).Select(same => same.First()))
+            {
+                if (!(model.GetSymbolInfo(name).Symbol is ILocalSymbol local) || !IsNamedInLine(local) || call.Span.Contains(local.Locations[0].SourceSpan))
+                    continue;
+                if (assigned.IsDefault)
+                    assigned = ((SemanticModel)model).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry;
+                if (assigned.Contains(local, SymbolEqualityComparer.Default) && Expression(name) == RowName(local))
+                    Line(depth, "_ = " + RowName(local) + ";");
+            }
+        }
+
+        // `out int left` and `is int left`, but where only such calls name it, which is `out _` in Purr: not what a tuple is taken apart
+        // into, nor what a `case` names, which have a line each. And a loop's `int i = 0`, where its test doesn't read it
+        bool IsNamedInLine(ILocalSymbol local) => local.DeclaringSyntaxReferences[0].GetSyntax() switch
+        {
+            SingleVariableDesignationSyntax its => !(its.Parent is ParenthesizedVariableDesignationSyntax or DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax } })
+                && its.FirstAncestorOrSelf<CasePatternSwitchLabelSyntax>() == null && !NeverNamed(local),
+            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Variables: { Count: 1 }, Parent: ForStatementSyntax { Incrementors: { Count: < 2 }, Condition: var test } } } =>
+                test == null || !test.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == local.Name),
+            _ => false,
+        };
     }
 }

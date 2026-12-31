@@ -76,6 +76,7 @@ PURR_TEST(identity_waits_a_test_that_declares_a_name_is_asked_as_often)
     const Reader first = purr_get_Reader(&world, in_slot(READER)), second = purr_get_Reader(&world, in_slot(READER + 1));
     PURR_CHECK(first.wentOnOther == 11 && first.wentOnEither == 13 && first.wentOnBeats == 13 + 1 + 2);
     PURR_CHECK(second.wentOnOther == 14 && second.wentOnEither == 16 && second.wentOnBeats == 16 + 1 + 2);
+    PURR_CHECK(first.wentOnTimeout == first.wentOnBeats + 2);
     purr_world_free(&world);
 }
 

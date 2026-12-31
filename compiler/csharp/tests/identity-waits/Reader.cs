@@ -5,7 +5,8 @@ using UnityEngine;
 // A test that declares names of its own is asked as any other is (Asker), and so is one that needs a name in the match
 public partial class Reader : SimulatedIdentity
 {
-    public int age, readyAt, asked, wentOn, wentOnAgain, wentOnPast, wentOnLast, wentOnOther, wentOnEither, wentOnBeats;
+    public int age, readyAt, asked, wentOn, wentOnAgain, wentOnPast, wentOnLast, wentOnOther, wentOnEither, wentOnBeats, wentOnTimeout, timeout;
+    public string word = "out of time";
     public Reader other;
 
     [Simulate] public void OnTick()
@@ -41,5 +42,8 @@ public partial class Reader : SimulatedIdentity
         yield return beat;
         yield return Beats.Long;
         wentOnBeats = age;
+        timeout = age + 2;
+        yield return new WaitUntil(() => age >= timeout && word == "out of time"); // Declares nothing
+        wentOnTimeout = age;
     }
 }

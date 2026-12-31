@@ -423,14 +423,18 @@ namespace PurrNet.Cheetah.CSharp
                 var rest = code == null ? null : code.Lookups.Values.FirstOrDefault(l => l.EditRest == statements[i]);
                 if (rest == null)
                 {
-                    int first = i;
+                    int first = i, from = LinesEnd;
                     LetAnglesGo(statements[i], depth, false);
                     int written = code == null ? 0 : Made(statements, i, depth);
                     if (written == 0 && code != null)
                         written = GodotPhysicsQueryStatement(statements, i, depth);
                     // Several statements written as one thing (a Spawn's lines)
                     if (written > 0)
+                    {
                         i += written - 1;
+                        for (int one = first; one <= i; one++)
+                            ReadLeftOut(statements[one], from, depth); // (Lowerer.Parts.cs)
+                    }
                     else
                         Statement(statements[i], depth);
                     for (; first <= i; first++)

@@ -86,18 +86,34 @@ component Pack
     int named;
     int parted;
     int unnamed;
+    int loud;
+    int last;
     int? best;
     Side side;
     Slot slot;
+
+    int Loud
+    {
+        get
+        {
+            return loud;
+        }
+        set
+        {
+            _ = loud;
+            loud = value;
+        }
+    }
 }
 
-event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
+event(Spawned) Pack_OnSpawned(mut Transform transform, mut Pack pack, World world)
 {
     Pack_Pairs();
     Pack_Kept();
     Pack_Friends();
     Pack_Halves();
     Pack_Asked();
+    Pack_Unheard();
 }
 
 struct Tool
@@ -492,6 +508,82 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
     if (pack.best != null && pack.best != null && ValueNamed(pack.best!, out int got)) pack.unnamed += got * 10000;
 }
 
+void Pack_Unheard() given (mut Transform transform, mut Pack pack)
+{
+    mut int first = default;
+    foreach (var id in pack.needs)
+    {
+        if (id > 1)
+        {
+            first = id;
+            break;
+        }
+    }
+    _ = first;
+    mut int sum2 = 0;
+    foreach (var item in pack.needs)
+    {
+        sum2 += item;
+    }
+    _ = sum2;
+    mut bool any = false;
+    foreach (var id in pack.needs)
+    {
+        if (id > 5)
+        {
+            any = true;
+            break;
+        }
+    }
+    _ = any;
+    mut List<int> two = [1, 2];
+    _ = two;
+    two[0] = pack.loud;
+    var a = pack.needs.count;
+    _ = a;
+    var b = 2;
+    _ = b;
+    if (Pack_Give(out _) > 0)
+    {
+    }
+    if (pack.bag.TryGet(1, out mut var has))
+    {
+        has++;
+        _ = has;
+    }
+    {
+        mut int i = 0;
+        mut int n = 5;
+        _ = n;
+        mut bool first2 = true;
+        while (true)
+        {
+            if (!first2)
+            {
+                i++;
+            }
+            first2 = false;
+            if (!(i < 2)) break;
+            n--;
+        }
+    }
+    for (int i = 0; pack.loud < 4; i++)
+    {
+        _ = i;
+        pack.loud++;
+    }
+    if (pack.loud > 2)
+    {
+    }
+    mut int late;
+    if (pack.loud > 100) late = pack.loud;
+    mut int later;
+    later = 3;
+    _ = later;
+    pack.Loud += later;
+    Pack_Louder(10);
+}
+
 int Bag_CountOf<T>(List<T> list)
 {
     return list.count;
@@ -599,6 +691,19 @@ int Pack_Next() given (mut Pack pack)
 bool Pack_Odd(int v)
 {
     return ValueNamed(v, out int k) && k % 2 == 1;
+}
+
+int Pack_Give(out int one) given (mut Pack pack)
+{
+    one = ++pack.loud;
+    return one;
+}
+
+void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
+{
+    own.Loud += by;
+    transform.localPosition += float3(0, by, 0);
+    own.last = int(transform.localPosition.y);
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.

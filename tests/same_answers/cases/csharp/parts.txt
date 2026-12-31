@@ -270,3 +270,119 @@ public class It
         Say($"{hp} {asked}");
     }
 }
+
+### InPartsCompared
+public partial struct ItPrice : IComparable<ItPrice> { public int gold; }
+public partial struct ItPrice
+{
+    public int CompareTo(ItPrice other) => gold.CompareTo(other.gold);
+    public static bool operator <(ItPrice a, ItPrice b) => a.gold < b.gold;
+    public static bool operator >(ItPrice a, ItPrice b) => a.gold > b.gold;
+}
+public struct ItPodium<T> where T : IComparable<T>
+{
+    public T first, second;
+    public void Enter(T one)
+    {
+        if (one.CompareTo(first) > 0) { second = first; first = one; }
+        else if (one.CompareTo(second) > 0) second = one;
+    }
+}
+public struct ItPair<T> where T : IComparable<T>
+{
+    public T a, b;
+    public T Most() => a.CompareTo(b) < 0 ? b : a;
+}
+public class It
+{
+    public ItPodium<ItPrice> kept;
+    void Run()
+    {
+        foreach (int gold in new List<int> { 3, 9, 5, 7 }) kept.Enter(new ItPrice { gold = gold });
+        var pair = new ItPair<ItPrice> { a = kept.first, b = kept.second };
+        Say($"{kept.first.gold} {kept.second.gold} {pair.Most().gold}");
+    }
+}
+
+### NoBodyNames
+public class It
+{
+    int hp = 3;
+    int? maybe = 4;
+    Dictionary<int, int> ages = new Dictionary<int, int> { [3] = 4, [5] = 6 };
+    List<(int a, int b)> pairs = new List<(int a, int b)> { (1, 2), (3, 4) };
+    partial void Seen(int n);
+    int Next() { hp++; return hp; }
+    int Give(out int n) { n = Next(); return n; }
+    (int, int) Two() => (Next(), hp * 2);
+    void Run()
+    {
+        if (Give(out var a) > 2) Seen(a);
+        if (Give(out var b) > 2) { b = 3; Seen(b); }
+        if (hp > 0 || Give(out var c) > 2) hp++;
+        if (ages.TryGetValue(3, out var d)) Seen(d);
+        if (!ages.TryGetValue(4, out int e)) { e = 2; Seen(e); }
+        Give(out int f); f += 2; Seen(f);
+        if (Next() is int g && g > 0) { hp += 1; Seen(g); }
+        if (maybe is int h) Seen(h);
+        switch (hp) { case int k when k > 2: k = 3; Seen(k); break; default: hp = 0; break; }
+        while (Give(out var m) > 0 && hp < 30) Seen(m);
+        int p = 0; if (Give(out p) > 0) Seen(p);
+        var (q, r) = Two(); Seen(q); hp += r;
+        foreach (var (key, value) in ages) { Seen(key); hp += value; }
+        foreach (var (one, two) in pairs) { Seen(one); Seen(two); }
+        Seen(Give(out int s)); s = 3; hp += s;
+        Seen(ages.Values.Sum(x => { var (t, u) = Two(); return t + u + x; }));
+        Say($"{hp}");
+    }
+}
+
+### NoBodyLoops
+public class It
+{
+    int hp = 3;
+    List<int> kept = new List<int> { 4, 5, 6 };
+    partial void Seen(int n);
+    int Next() { hp++; return hp; }
+    void Run()
+    {
+        for (int i = 0; ; i++) { Seen(i); if (hp > 5) break; hp++; }
+        for (int i = 0; ;) { Seen(i); hp++; break; }
+        for (int i = 0, n = Next(); i < 2; i++) Seen(n);
+        for (int i = 0, k = 0; ; i++, k++) { Seen(i); Seen(k); hp++; if (hp > 14) break; }
+        int left; if (hp > 50) left = hp; Seen(left);
+        int more; if (hp > 50) Seen(more); more = 3; hp += more;
+        kept.ForEach(x => { int d = 0; d = x; Seen(d); });
+        kept.Sort((p, r) => { int d = 0; d = p - r; Seen(d); return r.CompareTo(p); });
+        Action tell = () => { int d = 0; d = 3; Seen(d); hp++; };
+        tell();
+        void Told(int by) { int d = 0; d = by; Seen(d); hp += by; }
+        Told(2);
+        Say($"{hp} {kept[0]}");
+    }
+}
+
+### NoBodySets
+public partial struct ItGold
+{
+    public int gold;
+    partial void Changed(int to);
+    public int Gold { get => gold; set { int was = gold; gold = value; Changed(was); if (gold > 2) { Changed(gold++); } } }
+    public int Silver { get { return gold * 10; } set => Changed(gold = value); }
+}
+public class It
+{
+    int hp = 3, gold;
+    public ItGold purse;
+    partial void Changed(int to);
+    partial void Told();
+    public int Hp { get => hp; set { if (hp == value) return; int was = hp; hp = value; Changed(was); Changed(hp++); Told(); } }
+    public int Gold { get { Changed(gold++); return gold; } set => gold = value; }
+    public int Lost { get => hp; set => Changed(hp = value); }
+    void Run()
+    {
+        Hp = 5; Hp += 2; Hp++; Gold = 3; Lost = 100;
+        purse.Gold = 4; purse.Gold += 2; purse.Silver = 7;
+        Say($"{hp} {Hp} {Gold} {gold} {purse.Gold} {purse.Silver}");
+    }
+}

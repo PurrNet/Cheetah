@@ -16,6 +16,7 @@ public partial class Pack : SimulatedIdentity
     public Pack friend, stranger;
     public Vector3? aim, goal;
     public int asked, named, parted, unnamed;
+    public int loud, last;
     public int? best;
     public Side side;
     public enum Side { Left, Right }
@@ -30,6 +31,7 @@ public partial class Pack : SimulatedIdentity
         Friends();
         Halves();
         Asked();
+        Unheard();
     }
 
     int Next() { asked++; return asked; }
@@ -158,5 +160,69 @@ public partial class Pack : SimulatedIdentity
         sack.Fill(4);
         sack.Jolt();
         halved = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
+    }
+
+    partial void Heard(int from);
+    partial void Counted(int[] all);
+    partial void Met(Pack one);
+    partial void Moved(Transform at);
+
+    public int Loud
+    {
+        get => loud;
+        set
+        {
+            int was = loud;
+            loud = value;
+            Heard(was);
+            Heard(loud++); // Left out with what it does
+        }
+    }
+
+    int Give(out int one)
+    {
+        one = ++loud;
+        return one;
+    }
+
+    // What only a call that C# leaves out reads: each is a local in C#, however it gets its value
+    void Unheard()
+    {
+        int big = needs.Find(id => id > 1), sum = needs.Sum();
+        bool any = needs.Any(id => id > 5);
+        Heard(any ? big : sum);
+        int[] two = { 1, 2 };
+        two[0] = loud;
+        Counted(two);
+        var (a, b) = (needs.Count, 2);
+        Heard(a + b);
+        if (Give(out int given) > 0) Heard(given);
+        if (bag.TryGetValue(1, out var has)) { has++; Heard(has); }
+        for (int i = 0, n = 5; i < 2; i++, Heard(n)) n--;
+        for (int i = 0; loud < 4; i++) { Heard(i); loud++; }
+        switch (loud)
+        {
+            case int k when k > 2: Heard(k); break;
+        }
+        int late;
+        if (loud > 100) late = loud;
+        Heard(late); // It has no value here, which C# doesn't ask of a call that it leaves out
+        Heard(Give(out int later)); // Never asked, so `loud` stays
+        later = 3;
+        Heard(needs.Sum(x => { var (c, d) = (x, later); return c * d; }));
+        Loud += later;
+        Louder(10);
+    }
+
+    // ...and in a helper, what it looks up
+    void Louder(int by)
+    {
+        var own = GetComponent<Pack>();
+        own.Loud += by;
+        Met(own);
+        var at = transform;
+        at.localPosition += new Vector3(0, by, 0);
+        Moved(at);
+        last = (int)transform.localPosition.y;
     }
 }
