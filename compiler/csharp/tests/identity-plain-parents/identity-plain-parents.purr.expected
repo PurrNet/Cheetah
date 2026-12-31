@@ -1,0 +1,142 @@
+settings
+{
+    title = "Plain";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Counted
+{
+    int at;
+}
+
+[Tick]
+system Counted_OnTick(mut Counted counted, World world, without UnityEngine.Inactive)
+{
+    counted.at = UnitySiblingIndex(world, this);
+}
+
+component Finder
+{
+    bool held;
+}
+
+[Tick]
+system Finder_OnTick(mut Finder finder, World world, without UnityEngine.Inactive)
+{
+    finder.held = UnityParentOf(world, world.Parent(this), this) != default;
+}
+
+scene Main { }
+
+component Grower { }
+
+[Tick]
+system Grower_OnTick(mut Transform transform, with Grower, without UnityEngine.Inactive)
+{
+    transform.localScale = float3(1, 1, 1);
+}
+
+component Hunter
+{
+    Prefab yard;
+    Entity<Target> target;
+    bool top;
+}
+
+[Tick]
+system Hunter_OnTick(mut Hunter hunter, World world, without UnityEngine.Inactive)
+{
+    if (!world.Has<Target>(hunter.target))
+    {
+        Spawn(hunter.yard);
+        return;
+    }
+    hunter.target.SetParent(default, false);
+    hunter.target.Send(UnityEngine.Settle { of = hunter.target });
+    hunter.top = UnityRootOf(world, hunter.target) == hunter.target;
+}
+
+component Leaver { }
+
+[Tick]
+system Leaver_OnTick(with Leaver, without UnityEngine.Inactive)
+{
+    this.SetParent(default, false);
+    this.Send(UnityEngine.Settle { of = this });
+}
+
+component Setter { }
+
+[Tick]
+system Setter_OnTick(mut Transform transform, with Setter, without UnityEngine.Inactive)
+{
+    transform.localPosition = float3(0, 0, 0);
+    transform.localRotation = quaternion.identity;
+}
+
+component Slider { }
+
+[Tick]
+system Slider_OnTick(mut Transform transform, with Slider, without UnityEngine.Inactive)
+{
+    transform.localPosition += float3(1, 0, 0);
+}
+
+component Target { }
+
+[Tick]
+system Target_OnTick(mut Transform transform, with Target, without UnityEngine.Inactive)
+{
+    transform.position += float3(0, 1, 0);
+}
+
+component Turner { }
+
+[Tick]
+system Turner_OnTick(mut Transform transform, with Turner, without UnityEngine.Inactive)
+{
+    transform.localRotation = quaternion.identity;
+}
+
+component Walker { }
+
+[Tick]
+system Walker_OnTick(mut Transform transform, with Walker, without UnityEngine.Inactive)
+{
+    transform.position += float3(1, 0, 0);
+    this.SetParent(default);
+    this.Send(UnityEngine.Settle { of = this });
+}
+
+// Unity's transform.parent: `above`, what `of` is under; none where that is its scene's own entity, which is no
+// object, but for one in a plain GameObject there, which has something above it.
+Entity UnityParentOf(World world, Entity above, Entity of)
+{
+    return world.Has<UnityEngine.SceneTop>(above) && !world.Has<UnityEngine.Grouped>(of) ? default : above;
+}
+
+// Unity's transform.root: the entity at the top of what `from` is under; itself where it has no parent.
+// A scene's own entity is no object: what is at the top of the scene is its own root, and what is in a plain
+// GameObject there isn't.
+Entity UnityRootOf(World world, Entity from)
+{
+    mut var at = from;
+    mut var above = world.Parent(at);
+    while (above != default && (!world.Has<UnityEngine.SceneTop>(above) || world.Has<UnityEngine.Grouped>(at)))
+    {
+        at = above;
+        above = world.Parent(at);
+    }
+    return at;
+}
+
+// Unity's transform.GetSiblingIndex(): the entity's place among the children of the entity above it, the first
+// given its parent first (a scene's top objects among the scene's); 0 where nothing is above it.
+int UnitySiblingIndex(World world, Entity entity)
+{
+    mut var index = 0;
+    for (var at = world.FirstChild(world.Parent(entity)); at != default && at != entity; at = world.NextSibling(at))
+        index++;
+    return index;
+}

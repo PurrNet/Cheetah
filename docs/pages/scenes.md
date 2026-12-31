@@ -601,17 +601,32 @@ public:
   place is worked out from the world's as the tick ends, which would undo a local position or rotation written after
   it.
 
+:::unity godot godot-csharp unreal
+- **An object that isn't simulated counts as a parent too, as in your engine**: what is under it has its local place on it.
+  The match has it where your scene does. Code outside the simulation that moves it changes nothing in the match, only what is
+  seen of the objects on it.
+:::
+
 :::unity
 - Writing `localPosition` or `localRotation` after `SetParent(parent)` is an error (PCS0589) at the `SetParent`.
 - **Put back under the parent it had in the scene or the prefab**, the object is back where it was in Unity's
   hierarchy, under the same plain GameObjects and among the same siblings. So is one the match lets go of.
-- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.** One in a plain
-  GameObject has a parent there too, but the match has nothing of that GameObject: not its place, nor which one it is.
+- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.**
+- `transform.parent` names a plain GameObject too. A script outside the simulation that turns it off or destroys it changes
+  nothing in the match either.
 - **Destroying a parent destroys what is under it.** Call `SetParent(null)` first for what should stay.
 :::
 
 :::godot-csharp
 - Writing `Position` or `Quaternion` after `Reparent(parent)` is an error (PCS0589) at the `Reparent`.
+:::
+
+:::godot
+- `get_parent()` gives the nearest simulated node above, past any that isn't, and `null` where there is none.
+:::
+
+:::godot-csharp
+- `GetParent()` gives the nearest simulated node above, past any that isn't, and `null` where there is none.
 :::
 
 :::godot godot-csharp
@@ -620,6 +635,8 @@ public:
 :::
 
 :::unreal
+- `GetAttachParentActor()` gives the nearest simulated Actor above, past any that isn't, and null where there is none. An Actor
+  that isn't simulated is in the match, and is given, where a `UPROPERTY` that simulated code reads points at it.
 - `SetActorRelativeLocation` after an attach with `KeepWorldTransform`, and `SetActorLocation` after one of the others, is an
   error (PUE0010) at that line.
 - **Destroying a parent leaves what is on it where it is**, as in Unreal. Destroy those too for what should go with it.

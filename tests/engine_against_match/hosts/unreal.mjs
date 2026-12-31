@@ -13,6 +13,8 @@
 //   --purr <purr>         An installed purr
 //   --library <file>      The match library, purr_unreal, as the release preset builds it
 //   --limit <seconds>     For a build or a run of Unreal's (3600)
+//   --beside <class>      One of cases/unreal/beside, in every match, which no scene has. What the build keeps of a level can
+//                         hang on what any code asks, and nothing may play otherwise for it
 //
 // Both projects stay in <work>/<Unreal's version>/, so the next run compiles what changed.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -71,6 +73,7 @@ export default function unreal(options) {
         options[tool] = resolve(options[tool]);
         if (!existsSync(options[tool])) throw Error(`--${tool} names ${options[tool]}, which isn't there`);
     }
+    if (options.beside && !existsSync(join(cases, "beside", `${options.beside}.h`))) throw Error(`--beside names ${options.beside}, which cases/unreal/beside doesn't have`);
     const engine = join(options.unreal, "Engine"), limit = Number(options.limit ?? 3600);
     const { MajorVersion, MinorVersion } = JSON.parse(readFileSync(join(engine, "Build/Build.version"), "utf8"));
     const work = join(options.work, `${MajorVersion}.${MinorVersion}`);
@@ -137,7 +140,7 @@ export default function unreal(options) {
         rmSync(out, { force: true });
         for (;;) {
             for (const f of [now, saved]) rmSync(f, { recursive: true, force: true });
-            const words = [join(at, "Against.uproject"), "-run=Against", `-Out=${out}`, ...only ? [`-Only=${only.join(",")}`] : [],
+            const words = [join(at, "Against.uproject"), "-run=Against", `-Out=${out}`, ...options.beside && name === "match" ? [`-Beside=${options.beside}`] : [], ...only ? [`-Only=${only.join(",")}`] : [],
                 "-nullrhi", "-unattended", "-nosound", "-nosplash", "-NoShaderCompile", ...withoutZen(engine), "-notraceserver", "-stdout", "-FullStdOutLogOutput", "-AllowUnsafeBlueprintCalls"];
             const code = await run(`Unreal's run of ${name}`, editorProgram(engine, system), words, log, limit, { PURR: options.purr });
             const did = existsSync(out) ? readFileSync(out, "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l)) : [];

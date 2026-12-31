@@ -77,6 +77,14 @@ namespace PurrNet.Cheetah.Unity
         // packet has the same asks Unity nothing of the object, and one with another Transform writes it without
         // reading what is there (PurrRunner.Place). False until the runner has placed it so, and once it is let go.
         internal bool Placed, PlacedRow;
+        // A plain GameObject, with nothing of the match on it, that is an entity for what the game's code asks of it
+        // (PurrRunner.Plain.cs): whether the match has it where its file does, so that where it is stays Unity's side's to
+        // say; whether the match ever had it elsewhere, which the runner then writes as any; and whether the runner hid it
+        [NonSerialized] internal bool Plain, PlainStill, PlainMoved, PlainHidden;
+        // The plain GameObject it is in that the runner leaves alone, as the runner asks it (PurrRunner.PlainStand), and its
+        // place in that one's list; null under any other
+        [NonSerialized] internal PurrRunner.PlainStand Stand;
+        [NonSerialized] internal int StandAt;
         // Its Transform is the package's to set each frame, not its entity's: a bone of a PurrAnimator above it
         // (PurrAnimatorsShown), or the mesh of a wheel (PurrWheelsShown). This can change without moving the entity in
         // the packet.
@@ -259,6 +267,13 @@ namespace PurrNet.Cheetah.Unity
         void OnEnable()
         {
             if (runner != null) runner.ActiveTurned(this);
+            if (Stand != null) Stand.Stirred = true; // (Unity says nothing of a new parent to one that is off)
+        }
+
+        // Something gave it, or an object above it, another parent in Unity
+        void OnTransformParentChanged()
+        {
+            if (Stand != null) Stand.Stirred = true;
         }
 
         void OnDisable()

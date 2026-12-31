@@ -10243,9 +10243,27 @@ static const void *cost_leaves_with;
 // each round. A pointer into an outer list/map can be invalidated by the body.
 static const expr *foreach_place(gen *g, const expr *e)
 {
-    if (e->hoisted || (e->kind != E_MEMBER && e->kind != E_INDEX)) return e;
+    const bool got = !e->hoisted && gets_component(e); // `world.Get<Pile>(other)`: of the entity it names as the loop begins
+    if (e->hoisted || (!got && e->kind != E_MEMBER && e->kind != E_INDEX)) return e;
     expr *path = NEW(expr);
     *path = *e;
+    if (got) {
+        const expr *const of = e->args.items[0];
+        const char *const whose = made_up(g, "whose");
+        indent(g, &g->c);
+        sb_printf(&g->c, "%s = ", const_decl(of->type, whose));
+        gen_expr(g, &g->c, of);
+        sb_put(&g->c, ";\n");
+        task_declare(g, whose, of->type);
+        expr *const entity = NEW(expr);
+        *entity = *of;
+        entity->hoisted = whose;
+        entity->kept = true;
+        memset(&path->args, 0, sizeof path->args);
+        vec_push(path->args, entity);
+        for (int i = 1; i < e->args.count; i++) vec_push(path->args, e->args.items[i]);
+        return path;
+    }
     path->object = (expr *)foreach_place(g, e->object);
     if (e->kind == E_INDEX) {
         const char *index = made_up(g, "index");
@@ -10270,10 +10288,27 @@ static bool foreach_looks(const gen *g, const stmt *s)
     return look && looked_unchanged(look, s);
 }
 
+// ...and whether it goes through one that its body may change, or a wait in it: read where the world has it each round, as
+// a loop over the code's own is. Of an entity that's gone there's nothing left to go through.
+static bool foreach_got(const stmt *s)
+{
+    const expr *look = s->value;
+    if (look->kept || !is_got_place(look)) return false;
+    for (; look->kind == E_MEMBER || look->kind == E_INDEX; look = look->object)
+        if (look->hoisted || (look->kind == E_MEMBER && (!look->field || look->property))) return false;
+    return !looked_unchanged(look, s);
+}
+
+// Whether a foreach goes over what it names where that is, rather than over a copy it makes first
+static bool foreach_in_place(const stmt *s)
+{
+    return !s->value->kept && (is_place(s->value) || foreach_got(s));
+}
+
 static const char *foreach_value(gen *g, const stmt *s)
 {
     expr *e = s->value;
-    if (is_place(e) && !e->kept) return expr_text(g, foreach_place(g, e));
+    if (foreach_in_place(s)) return expr_text(g, foreach_place(g, e));
     // A task's loop over an asset reads it where it is each round, as nothing but a pack loaded again changes one: a
     // copy kept in the frame as the task waits would copy each of its grids there (purr_list%d_carry), and go on
     // through the pack it was taken from after purr run loads another
@@ -10468,9 +10503,44 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
     if (!type_has_list(held) || g->task) return false;
     if (foreach_looks(g, s)) return true;
     // A place's list is read where it is (foreach_value); any other is the loop's own copy
-    const expr *src = is_place(s->value) && !s->value->kept ? s->value : NULL;
-    if (src && !borrow_followed(g, src)) return false;
+    const expr *src = foreach_in_place(s) ? s->value : NULL;
+    if (src && (!is_place(src) || !borrow_followed(g, src))) return false;
     return !borrow_disturbed_stmt(s->then_stmt, src);
+}
+
+// foreach over an array where it is, as one over a list goes: each round has what's in the array then
+static void gen_array_foreach(gen *g, const stmt *s)
+{
+    sb *o = &g->c;
+    const int mark = task_mark(g);
+    line(g, o, "{");
+    g->indent++;
+    expr *const element = NEW(expr), *const at = NEW(expr); // (With no line, as the code has neither: check_mentioned)
+    *at = (expr){.kind = E_NAME, .type = (type){TY_INT, NULL}, .hoisted = made_up(g, "i"), .kept = true};
+    *element = (expr){.kind = E_INDEX, .type = s->type, .object = (expr *)foreach_place(g, s->value), .lhs = at};
+    const bool borrows = !type_has_list(s->type) || foreach_borrows(g, s, s->type);
+    line(g, o, "int32_t %s = 0;", at->hoisted);
+    task_declare_place(g, at->hoisted, (type){TY_INT, NULL});
+    line(g, o, "for (; %s < %d; %s++) {", at->hoisted, s->value->type.decl->array_length, at->hoisted);
+    g->indent++;
+    const int round = task_mark(g);
+    const char *const name = local_cname(g, s->name);
+    line(g, o, "%s %s = %s%s%s;", s->type.kind == TY_STRING ? "purr_str" : elem_vtype(s->type), name, borrows ? "" : element_copy_open(s->type),
+         expr_text(g, element), borrows ? "" : ")");
+    line(g, o, "(void)%s;", name);
+    task_declare_local(g, name, s->type, s);
+    const gen_target loop = {g->frame, g->containers.count, true, true, made_up(g, "loop_end"), false, made_up(g, "next"), false, false};
+    vec_push(g->targets, loop);
+    gen_body_stmt(g, s->then_stmt);
+    const gen_target done = g->targets.items[--g->targets.count];
+    if (done.next_used) line(g, o, "%s:;", done.next);
+    task_pop(g, round);
+    g->indent--;
+    line(g, o, "}");
+    if (done.end_used) line(g, o, "%s:;", done.end);
+    g->indent--;
+    line(g, o, "}");
+    task_pop(g, mark);
 }
 
 // Whether a read-only local made from a place (`var piece = pieces.all[i];`) can have the place's lists as they
@@ -11694,6 +11764,10 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_grid_foreach(g, s);
             break;
         }
+        if (s->value->type.kind == TY_ARRAY && !array_unwritten(s->value->type.decl) && foreach_in_place(s)) {
+            gen_array_foreach(g, s);
+            break;
+        }
         if (s->value->type.kind == TY_RECORD || s->value->type.kind == TY_ARRAY) {
             // touches, or an array: a copy, which a wait in the loop keeps in the frame, then each element
             const decl *array = s->value->type.decl;
@@ -11702,7 +11776,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             const char *index = made_up(g, "i");
             line(g, o, "{");
             g->indent++;
-            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows,
+            // An array that no place has, or a copy: its lists copied too, unless the body can't change them (foreach_borrows,
             // which takes what's no place for the loop's own copy: a World look's is only that where nothing changes it)
             // (an array nothing writes has no copy, nor needs one)
             const bool deep = s->value->type.kind == TY_ARRAY && type_has_list(s->type) && !array_unwritten(array)
@@ -11788,7 +11862,13 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const char *list = foreach_value(g, s);
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
-        line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
+        if (foreach_got(s)) { // Its row, looked for once a round
+            const char *const now = made_up(g, "now");
+            line(g, o, "for (;; %s++) {", index);
+            line(g, o, "    const purr_list %s = %s;", now, list);
+            line(g, o, "    if (%s >= purr_list_count(%s)) break;", index, now);
+            list = now;
+        } else line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
         g->indent++;
         const int round = task_mark(g);
         // Each element is a copy, or borrowed where nothing in the body can change it (foreach_borrows)
@@ -22905,6 +22985,11 @@ static void gen_map_foreach(gen *g, const stmt *s)
     const char *map = foreach_value(g, s);
     line(g, o, "for (;;) {");
     g->indent++;
+    if (foreach_got(s)) { // Its row, looked for once a round
+        const char *const now = made_up(g, "now");
+        line(g, o, "const purr_map %s = %s;", now, map);
+        map = now;
+    }
     line(g, o, "const int32_t %s = purr_map_next(%s, &purr_map%d_kind, &%s, &%s);", index, map, m->index, order, next);
     line(g, o, "if (%s < 0) break;", index);
     line(g, o, "const purr_map%d_entry *const %s = purr_map_entry(%s, %s, &purr_map%d_kind);", m->index, entry, map, index, m->index);

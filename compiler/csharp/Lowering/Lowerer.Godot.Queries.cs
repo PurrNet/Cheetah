@@ -622,7 +622,7 @@ namespace PurrNet.Cheetah.CSharp
                 (pos, rot) = (body + ".position", body + (is2d ? ".angle" : ".rotation"));
                 return true;
             }
-            pos = global ? world + ".LocalToWorld(" + entity + ").c3" + (is2d ? ".xy" : ".xyz") : GodotTransformRead(of, transform, entity) + ".localPosition" + (is2d ? ".xy" : "");
+            pos = global ? world + ".LocalToWorld(" + entity + ").c3" + (is2d ? ".xy" : ".xyz") : GodotItsPlace(of, transform, entity, "localPosition") + (is2d ? ".xy" : "");
             rot = global ? GodotWorldRotationExpr(of, transform) : GodotRotationExpr(of, transform);
             if (is2d) rot = "Godot.Angle(" + rot + ")";
             return true;

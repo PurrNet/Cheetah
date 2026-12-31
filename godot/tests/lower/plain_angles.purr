@@ -1,0 +1,82 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Dial
+{
+    Entity other;
+    float3 seen = float3(0, 0, 0);
+    int asked = 0;
+}
+
+[Tick]
+system Dial__own(mut Dial dial, mut Transform transform, mut Godot.KeptAngles keptAngles, Time time, mut World world)
+{
+    float delta = time.delta;
+    { mut var turned_19_2 = Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)); turned_19_2.y += delta; PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, turned_19_2)); }
+    { mut var turned_20_2 = Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)); turned_20_2 *= 2.0; PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, turned_20_2)); }
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, (dial.seen) * 0.017453292519943295));
+    { mut var turned_22_2 = (Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)) * 57.29577951308232); turned_22_2.y -= 360.0; PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, (turned_22_2) * 0.017453292519943295)); }
+    dial.seen = Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform));
+    dial.seen.y = (Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)) * 57.29577951308232).y;
+    PlainParents.GodotPutTurn(world, this, transform, PlainParents.GodotTurn(world, this, transform));
+    Godot.Forget(keptAngles);
+    PlainParents.GodotPutTurn(world, this, transform, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), delta) * PlainParents.GodotTurn(world, this, transform)));
+    Godot.Forget(keptAngles);
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(dial.seen));
+    Godot.Forget(keptAngles);
+}
+
+[Tick]
+system Dial__others(mut Dial dial, mut World world)
+{
+    if (!world.Exists(dial.other))
+    {
+        return;
+    }
+    Godot.SetRotationOf(world, dial.other, quaternion.Euler(dial.seen));
+    { mut var turned_35_8 = Godot.Euler(Godot.RotationOf(world, dial.other)); turned_35_8 += dial.seen; Godot.SetRotationOf(world, dial.other, quaternion.Euler(turned_35_8)); }
+    { mut var turned_36_8 = (Godot.Euler(Godot.RotationOf(world, dial.other)) * 57.29577951308232); turned_36_8.x /= 2.0; Godot.SetRotationOf(world, dial.other, quaternion.Euler((turned_36_8) * 0.017453292519943295)); }
+    mut Entity node__37_2 = Dial_which();
+    { mut var turned_37_10 = Godot.Angles(world, node__37_2, Godot.RotationOf(world, node__37_2)); turned_37_10.y -= 1.0; Godot.SetRotationOf(world, node__37_2, Godot.Turned(world, node__37_2, turned_37_10)); }
+    dial.seen = Godot.Euler(Godot.RotationOf(world, dial.other));
+    mut Entity node__39_17 = Dial_which();
+    dial.seen = (Godot.Angles(world, node__39_17, Godot.RotationOf(world, node__39_17)) * 57.29577951308232);
+}
+
+Entity Dial_which() given (mut Dial dial)
+{
+    dial.asked += 1;
+    return dial.other;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return PlainParents.GodotTurn(world, e, t);
+        return quaternion.identity;
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        world.Edit<Transform>(e, t) { PlainParents.GodotPutTurn(world, e, t, v); }
+    }
+}

@@ -242,8 +242,10 @@ namespace PurrNet.Cheetah.CSharp
         // ---- The order of an entity among its siblings ----
 
         // `t.GetSiblingIndex()`: the entity's place among the children of the one above it, as `GetChild` counts them
-        string SiblingIndex(InvocationExpressionSyntax call, ExpressionSyntax receiver) =>
-            Use("UnitySiblingIndex",
+        string SiblingIndex(InvocationExpressionSyntax call, ExpressionSyntax receiver)
+        {
+            NoteAsked(siblingsAsked, receiver);
+            return Use("UnitySiblingIndex",
                 "// Unity's transform.GetSiblingIndex(): the entity's place among the children of the entity above it, the first\n" +
                 "// given its parent first (a scene's top objects among the scene's); 0 where nothing is above it.\n" +
                 "int UnitySiblingIndex(World world, Entity entity)\n" +
@@ -253,6 +255,7 @@ namespace PurrNet.Cheetah.CSharp
                 "        index++;\n" +
                 "    return index;\n" +
                 "}\n") + "(" + TheWorld(call) + ", " + AboveOf(call, receiver) + ")";
+        }
 
         // The call of such a statement; null for any other (an embedded one is written as a block of its own:
         // Lowerer.Statements.cs, Embedded)

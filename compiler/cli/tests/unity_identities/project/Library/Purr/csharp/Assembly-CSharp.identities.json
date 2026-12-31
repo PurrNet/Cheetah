@@ -7,6 +7,7 @@
       ],
       "requires": ["Health"],
       "movesTransform": true,
+      "localPlace": true,
       "methods": [{ "purr": "Game.Enemy_Chase", "method": "Chase", "kind": "simulate", "line": 13 }],
       "commands": [{ "purr": "Game.Enemy_Poison", "method": "Poison", "payload": [2, 0], "line": 20 }, { "purr": "Game.Enemy_Heal", "method": "Heal", "payload": [], "line": 23 }] },
     { "name": "Health", "class": "Health", "file": "Assets/Scripts/Health.cs", "line": 4, "transform": false,
