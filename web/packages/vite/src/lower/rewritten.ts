@@ -38,6 +38,8 @@ const NO_FURTHER = "/*forEach*/";
 /** A count's type, in a file that may import no i32. */
 const COUNT = 'import("@purrnet/cheetah").i32';
 const PAGES = /\b(view|viewCall|local)\b/;
+/** A list's methods that only ask what their function gives whether it's true. */
+const TESTS: ReadonlySet<string> = new Set(["filter", "find", "findIndex", "findLast", "findLastIndex", "some", "every"]);
 
 /** Whether the loop `node` goes over what its list had as it began, and no further. */
 export function goesNoFurther(node: ts.ForOfStatement): boolean {
@@ -82,7 +84,7 @@ export class Written {
 
     /** `said` with what the developer wrote for each name that is only here, and for what is read by one: `x` for `given1.x`. */
     named(said: string): string {
-        if (said.includes("given")) for (const [as, own] of [...this.names].sort((a, b) => b[0].length - a[0].length)) said = said.replaceAll(as, own);
+        if (this.names.size) for (const [as, own] of [...this.names].sort((a, b) => b[0].length - a[0].length)) said = said.replaceAll(as, own);
         return this.members.size ? unmarked(said).replace(/[A-Za-z_$][\w$]*/g, word => this.members.get(word) ?? word) : unmarked(said);
     }
 }
@@ -174,7 +176,7 @@ class Rewriter {
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
             : ts.isForOfStatement(node) ? this.canLoop(node)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
-            : ts.isBinaryExpression(node) ? !!typeAsked(node)
+            : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
         return is && this.isMatchs(node);
     }
@@ -223,7 +225,7 @@ class Rewriter {
             if (ts.isVariableDeclaration(node)) return this.declared(node);
             if (ts.isForOfStatement(node)) return this.loop(node);
             if (ts.isParameter(node)) return this.parameter(node);
-            if (ts.isBinaryExpression(node)) return this.isUndefined(node, typeAsked(node)!);
+            if (ts.isBinaryExpression(node)) return typeAsked(node) ? this.isUndefined(node, typeAsked(node)!) : this.there(node);
             if (ts.isExpressionStatement(node)) return this.eachOf(node) ? this.each(node, this.eachOf(node)!) : this.sets(node);
         }
         return null;
@@ -743,6 +745,102 @@ class Rewriter {
         return [...this.bare(asked.expression), ...this.ends(node.getStart(this.file), node.end), ...this.close(` ${is ? "===" : "!=="} undefined`, node)];
     }
 
+    // ---------------------------------------------------------------------------------------------------- a || b and a && b of objects
+
+    /** Whether `node` is `a || b`, `a ||= b` or `a && b` of objects alone, which JavaScript takes for true wherever there is one, and gives one of them. */
+    private isThere(node: ts.BinaryExpression): boolean {
+        const { left, right, operatorToken: { kind } } = node, or = kind === ts.SyntaxKind.BarBarToken;
+        if (kind === ts.SyntaxKind.BarBarEqualsToken) return this.isObjects(this.typeOf(left));
+        if (kind === ts.SyntaxKind.QuestionQuestionToken) return this.isLine(node);
+        return (or || kind === ts.SyntaxKind.AmpersandAmpersandToken) && !this.isTruth(node) && (or ? this.orNone(left) && this.areOne(left, right) : this.isObjects(this.typeOf(right)) && !!this.noneOf(left));
+    }
+
+    /** Whether all that is true of `e` is an object: what `||` goes on from it with is what `??` does. */
+    private orNone(e: ts.Expression): boolean {
+        const at = bare(e), kind = ts.isBinaryExpression(at) ? at.operatorToken.kind : undefined;
+        if (kind === ts.SyntaxKind.AmpersandAmpersandToken) return this.orNone((at as ts.BinaryExpression).right);
+        if (kind === ts.SyntaxKind.BarBarToken) return this.orNone((at as ts.BinaryExpression).left) && this.orNone((at as ts.BinaryExpression).right);
+        // (One that TypeScript knows to have none here is what it's declared as still: the match's `this.n = 0` in a method it calls)
+        const type = this.typeOf(at), name = type.flags & ts.TypeFlags.Never ? this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(at) ? at.name : at) : undefined;
+        return this.isObjects(name ? this.checker.getNonNullableType(this.checker.getTypeOfSymbol(name)) : type);
+    }
+
+    private isObjects(type: ts.Type): boolean {
+        return !(type.flags & ts.TypeFlags.Never) && (type.isUnion() ? type.types : [type]).every(t => !!(t.flags & ts.TypeFlags.Object) && !t.getCallSignatures().length);
+    }
+
+    /** Whether one variable can have either. */
+    private areOne(a: ts.Expression, b: ts.Expression): boolean {
+        const [first, second] = [bare(a), bare(b)].map(e => this.typeOf(ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ? e.right : e));
+        return this.checker.isTypeAssignableTo(second!, first!) || this.checker.isTypeAssignableTo(first!, second!);
+    }
+
+    /** What `e`, an object or none, is where there is none: null where it can be neither one alone. */
+    private noneOf(e: ts.Expression): "null" | "undefined" | null {
+        const type = this.checker.getTypeAtLocation(e), has = (flag: ts.TypeFlags) => type.isUnion() && type.types.some(t => !!(t.flags & flag));
+        const is = this.isObjects(this.checker.getNonNullableType(type)), none = has(ts.TypeFlags.Null);
+        return is && none !== has(ts.TypeFlags.Undefined) ? none ? "null" : "undefined" : null;
+    }
+
+    /** Whether `e` is only asked whether it's true, as a condition is, or is a line whose answer is nobody's. */
+    private isTruth(e: ts.Expression): boolean {
+        let at: ts.Node = e;
+        while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+        const up = at.parent;
+        if (ts.isBinaryExpression(up)) {
+            const { kind } = up.operatorToken;
+            if (kind === ts.SyntaxKind.AmpersandAmpersandToken) return up.left === at || this.isTruth(up);
+            return kind === ts.SyntaxKind.BarBarToken || kind === ts.SyntaxKind.CommaToken ? this.isTruth(up) : false;
+        }
+        if (ts.isConditionalExpression(up)) return up.condition === at || this.isTruth(up);
+        if (ts.isArrowFunction(up)) return ts.isCallExpression(up.parent) && ts.isPropertyAccessExpression(up.parent.expression) && TESTS.has(up.parent.expression.name.text);
+        return ts.isExpressionStatement(up) || ts.isIfStatement(up) || ts.isWhileStatement(up) || ts.isDoStatement(up) || ts.isForStatement(up)
+            || ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken;
+    }
+
+    /** Whether `e` is a line, or a part of one, whose answer is nobody's: `this.near ?? this.say("alone");` */
+    private isLine(e: ts.Expression): boolean {
+        let at: ts.Node = e;
+        while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+        const up = at.parent;
+        if (ts.isBinaryExpression(up)) return (up.operatorToken.kind === ts.SyntaxKind.CommaToken || up.right === at && isEither(up.operatorToken.kind)) && this.isLine(up);
+        if (ts.isConditionalExpression(up)) return up.condition !== at && this.isLine(up);
+        return ts.isExpressionStatement(up) || ts.isArrowFunction(up) && ts.isCallExpression(up.parent) && ts.isPropertyAccessExpression(up.parent.expression) && up.parent.expression.name.text === "forEach";
+    }
+
+    /** `a ?? b` for `a || b`, `a ? b : null` for `a && b`, and `a == null && b` for a line that is `a ?? b`. */
+    private there(node: ts.BinaryExpression): Piece[] {
+        if (node.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken) {
+            const { left, right } = node, held = ts.isBinaryExpression(left) || ts.isConditionalExpression(left);
+            return [...this.put(held ? "(" : "", left), ...this.bare(left), ...this.close(`${held ? ")" : ""} == null`, left), ...this.ends(left.end, right.getStart(this.file)), ...this.put(" && ", right), ...this.bare(right)];
+        }
+        const { left, right, operatorToken: op } = node, none = op.kind === ts.SyntaxKind.AmpersandAmpersandToken ? this.noneOf(left)! : null;
+        const all = none ? this.eitherOf(left, right, none) : [...op.kind === ts.SyntaxKind.BarBarToken ? this.first(left) : this.bare(left), ...this.own(left.end, op.getStart(this.file)),
+            ...this.put(op.kind === ts.SyntaxKind.BarBarToken ? "??" : "??=", op), ...this.own(op.end, right.getStart(this.file)), ...this.apart(right)];
+        this.names.set(all.map(p => p.text).join(""), node.getText(this.file));
+        return ts.isBinaryExpression(node.parent) && isEither(node.parent.operatorToken.kind) ? [...this.put("(", node), ...all, ...this.close(")", node)] : all;
+    }
+
+    private eitherOf(asked: ts.Expression, then: ts.Expression, none: string): Piece[] {
+        return [...this.put("(", asked), ...this.bare(asked), ...this.ends(asked.end, then.getStart(this.file)), ...this.put(" ? ", then), ...this.bare(then), ...this.close(` : ${none})`, then)];
+    }
+
+    /** What is before a `??` that was a `||`: `on && this.slot` is no false there. */
+    private first(e: ts.Expression): Piece[] {
+        const at = bare(e);
+        if (!ts.isBinaryExpression(at)) return this.bare(e);
+        if (at.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+            const { left, right } = at, inner = bare(right);
+            return [...this.put("(", at), ...this.bare(left), ...this.ends(left.end, right.getStart(this.file)), ...this.put(" ? ", right), ...ts.isBinaryExpression(inner) ? this.first(right) : this.bare(right), ...this.close(" : null)", at)];
+        }
+        return at.operatorToken.kind === ts.SyntaxKind.BarBarToken ? [...this.put("(", at), ...this.first(at.left), ...this.ends(at.left.end, at.right.getStart(this.file)), ...this.put(" ?? ", at.right), ...this.first(at.right), ...this.close(")", at)] : this.apart(e);
+    }
+
+    /** `e` beside a `??`, which takes no `&&` and no `||` there without parentheses. */
+    private apart(e: ts.Expression): Piece[] {
+        return ts.isBinaryExpression(e) && isEither(e.operatorToken.kind) && !this.isThere(e) ? [...this.put("(", e), ...this.bare(e), ...this.close(")", e)] : this.bare(e);
+    }
+
     // ---------------------------------------------------------------------------------------------------- [a, b] = [b, a]
 
     private canSet(node: ts.ExpressionStatement): boolean {
@@ -787,6 +885,10 @@ class Rewriter {
 function bare(e: ts.Expression): ts.Expression {
     while (ts.isParenthesizedExpression(e)) e = e.expression;
     return e;
+}
+
+function isEither(kind: ts.SyntaxKind): boolean {
+    return kind === ts.SyntaxKind.AmpersandAmpersandToken || kind === ts.SyntaxKind.BarBarToken || kind === ts.SyntaxKind.QuestionQuestionToken;
 }
 
 /** What `typeof unit === "undefined"` asks of, the same as `unit === undefined` for any name there is. */

@@ -117,3 +117,31 @@ export class It extends Simulated {
         this.at = a; a.n = 0; b.n = 0; this.at.n = this.swap(); this.out.push(`${a.n} ${b.n}`);
     }
 }
+
+### TakenOutInALine
+class ItCard { n: i32; constructor(n: i32) { this.n = n; } }
+interface ItCell { n: i32 }
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 0, 2]; k: i32[] = [3, 4, 5, 6]; t: string[] = ["", "b"]; at: Vec3[] = [new Vec3(1, 2, 3)]; empty: i32[] = []; v: i32 = 0; calls: i32 = 0;
+    deck: ItCard[] = [new ItCard(1), new ItCard(2), new ItCard(3), new ItCard(4)]; hand: ItCard[] = []; cells: ItCell[] = [{ n: 7 }, { n: 8 }]; who: It[] = [];
+    n(v: i32): i32 { this.calls++; return v; }
+    give(v: i32 | undefined): string { return v === undefined ? "none" : `${v}`; }
+    draw(): ItCard | undefined { return this.deck.pop(); }
+    last(): i32 { return this.k.pop()!; }
+    @on(Events.Spawned) run() {
+        let v: i32 = 0;
+        while ((v = this.l.pop() ?? 3) !== 3) this.out.push(`${v}`);
+        if ((v = this.k.pop() ?? 3) !== 3) this.out.push(`${v} ${this.k.length}`);
+        this.out.push(`${this.k.length} ${this.k.shift() ?? -1} ${this.k.length} ${this.last()} ${this.k.length} ${this.give(this.k.pop())} ${this.give(this.k.pop())} ${this.give(this.empty.shift())}`);
+        this.l.push(5, 6, 7, 8); this.out.push(`${this.l.pop()! - this.l.pop()!} ${this.l.length + (this.l.shift() ?? 0) * 10 + this.l.length * 100}`);
+        this.v = this.n(1) + (this.l.pop() ?? this.n(50)) + (this.l.pop() ?? this.n(60)); this.out.push(`${this.v} ${this.calls}`);
+        this.out.push(`[${this.t.shift() ?? "none"}] [${this.t.shift() || "none"}] [${this.t.shift() || "none"}] ${(this.at.pop() ?? new Vec3(0, -1, 0)).y} ${(this.at.pop() ?? new Vec3(0, -1, 0)).y}`);
+        this.hand.push(this.deck.pop()!); this.hand.push(this.deck.shift()!); this.out.push(`${this.hand[0]!.n} ${this.hand[1]!.n} ${this.deck.length}`);
+        const card = this.draw(); this.out.push(`${card ? card.n : -1} ${this.deck.length}`); this.hand[0]!.n += 10;
+        const next = this.deck.pop() ?? new ItCard(99), more = this.deck.pop() ?? new ItCard(98); this.out.push(`${next.n} ${more.n} ${this.deck.length}`);
+        const cell = this.cells.pop() ?? { n: 0 }; cell.n += 1; this.out.push(`${cell.n} ${this.cells.length} ${(this.cells.pop() ?? cell).n} ${(this.cells.pop() ?? cell).n}`);
+        this.who.push(this); this.out.push(`${this.who.pop() === this} ${this.who.pop() === undefined}`);
+        this.l = [1, 2, 3]; let i = this.l.shift(); while (i !== undefined) { this.out.push(`while ${i}`); i = this.l.shift(); } let c: i32 | undefined; this.l = [6, 0]; while ((c = this.l.shift()) !== undefined) this.out.push(`set ${c}`);
+        this.l = [4, 0]; while (this.l.length && this.l.pop() === 0) this.out.push("zero"); this.out.push(`${this.l.length} ${this.l.pop() ? "y" : "n"} ${this.l.pop() ? "y" : "n"}`);
+    }
+}

@@ -25,6 +25,7 @@ export const TRUTH_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrSomeText: [some("purrSomeText", "string", 'x! == ""')],
     purrSomeBool: [some("purrSomeBool", "bool", "!x!")],
     purrSomeEnum: [some("purrSomeEnum<T>", "T", "int(x!) == 0")],
+    purrSomeKind: ["T? purrSomeKind<T>(T x) { return x.kind == 0 ? null : x; }"], // (An object of a class with a constructor, or none: `this.find(3) ?? new Slot()`)
     purrMay: ["T? purrMay<T>(T? x) { return x; }"],
     purrNoInt: [none("purrNoInt", "int", "x == 0")],
     purrNoFloat: [none("purrNoFloat", "float", "x == 0.0 || x != x")],
