@@ -292,6 +292,7 @@ static value find_faces_call(lowering *l, const expr *call)
         say_none(l, call->at, face, BY_ACTORS);
         return lost(l);
     }
+    in_world(l, call->args.items[0]);
     const value found = lower_expr(l, call->args.items[2]);
     const type *of = found.type->kind == K_LIST ? found.type->item : NULL;
     if (!of || of->kind != K_OBJECT || of->of != every_actor(l)) {

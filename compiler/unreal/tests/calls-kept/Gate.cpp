@@ -1,4 +1,6 @@
 #include "Gate.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 
 // A return may give what gives nothing
 void AGate::Tick()
@@ -81,6 +83,14 @@ void AGate::Before()
 	case static_cast<uint8>(257): Fire(2); break;
 	default: break;
 	}
+}
+
+// Which World is all the same to the match, which has one, but what finds it is done
+void AGate::Worlds()
+{
+	for (TActorIterator<AGate> It(Pick(1)->GetWorld()); It; ++It) It->Fire(2);
+	for (AGate* One : TActorRange<AGate>(Other->GetWorld())) One->Fire(3);
+	Text = UGameplayStatics::GetCurrentLevelName(Pick(4));
 }
 
 double AGate::Rise(double By)

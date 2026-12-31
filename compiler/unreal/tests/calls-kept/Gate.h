@@ -18,6 +18,9 @@ public:
 	int32 Shots = 0;
 
 	UPROPERTY()
+	FString Text;
+
+	UPROPERTY()
 	TArray<int32> Items;
 
 	UPROPERTY()
@@ -45,6 +48,8 @@ public:
 	SIMULATE() void Leaves();
 
 	SIMULATE() void Before();
+
+	SIMULATE() void Worlds();
 
 	int32 Bump(int32 By);
 

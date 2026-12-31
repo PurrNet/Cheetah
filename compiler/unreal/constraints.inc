@@ -133,6 +133,7 @@ static const char *holder_of(lowering *l, const expr *e)
 {
     if (e->kind == E_NULL) return "default";
     const expr *const what = e->kind == E_CALL ? e->a : e;
+    if (e->kind == E_CALL) came(l, e); // Cast<...>(...), GetRootComponent() and GetComponent() are the Actor itself
     if (e->kind == E_CALL && what->kind == E_NAME && (str_eq_c(what->name, "Cast") || str_eq_c(what->name, "CastChecked")) && e->args.count == 1) return holder_of(l, e->args.items[0]);
     const bool calls = e->kind == E_CALL && e->args.count == 0, roots = str_eq_c(what->name, calls ? "GetRootComponent" : "RootComponent");
     const bool mine = what->kind == E_NAME || (what->kind == E_MEMBER && what->a->kind == E_THIS);

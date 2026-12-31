@@ -18,6 +18,7 @@ component AGate
 {
     int Age = 0;
     int Shots = 0;
+    string Text;
     List<int> Items;
     Map<int, int> Scores;
     Entity Other;
@@ -242,6 +243,22 @@ system AGate_Before(mut AGate self, Transform purrPlace, World purrWorld)
         default:
             break;
     }
+}
+
+[Tick]
+system AGate_Worlds(mut AGate self, query (with AGate, with Transform) everyAGate)
+{
+    _ = AGate_Pick(1);
+    foreach (var purrRow1 in everyAGate)
+    {
+        AGate_Fire(2) at purrRow1.entity;
+    }
+    foreach (var purrRow2 in everyAGate)
+    {
+        AGate_Fire(3) at purrRow2.entity;
+    }
+    _ = AGate_Pick(4);
+    self.Text = "Main";
 }
 
 int AGate_Bump(int By) given (mut AGate self)

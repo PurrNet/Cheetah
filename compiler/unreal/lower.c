@@ -1840,6 +1840,7 @@ static bool found_by_more(const expr *e);
 static value lower_place(lowering *l, const expr *e, const type *t);
 static value looked_at(lowering *l, const expr *e, const type *to);
 static void end_timers(lowering *l, loc at);
+static void in_world(lowering *l, const expr *e);
 
 // `v`, worked out here, where what is written is used after it may have changed
 static char *once(lowering *l, const value v, const type *t, const loc at)
@@ -4207,6 +4208,7 @@ static value read_call(lowering *l, const expr *e, receiver *of)
     }
     if (f->kind == E_MEMBER && is_timers(f->a)) {
         of->on.type = &t_timers;
+        in_world(l, f->a);
         return timer_call(l, e, f->name);
     }
     value implemented;
@@ -5564,6 +5566,7 @@ static void lower_local(lowering *l, const stmt *s)
         return;
     }
     if (s->e && is_timers(s->e) && (s->type->kind == K_TIMERS || s->type->kind == K_AUTO)) { // FTimerManager& Timers = GetWorldTimerManager();
+        in_world(l, s->e);
         add_local(l, s->name, &t_timers);
         because(l, another_name);
         return;
