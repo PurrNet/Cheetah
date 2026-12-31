@@ -5,19 +5,30 @@ settings
     maxPlayers = 1;
 }
 
+component Booth
+{
+    Fee fee;
+}
+
 event Dealt
 {
     Note note;
+    Memo memo;
+    Stamp stamp;
 }
 
 local event(Dealt dealt) Table_Heard()
 {
-    Debug.Log($"{dealt.note}");
+    Debug.Log($"{dealt.note}, {Table_Read(dealt)}, {dealt.stamp}");
 }
 
 component Dealer
 {
     Card card;
+    Suit suit;
+    Pile pile;
+    Trick trick;
+    Season season;
     Chip chip;
     Hand hand;
     Deal deal;
@@ -25,6 +36,7 @@ component Dealer
     Seat seat;
     Sight sight;
     Note note;
+    Entity<Booth> booth;
     int dealt;
     local float glow;
 
@@ -46,11 +58,12 @@ component Dealer
 }
 
 [Tick]
-system Dealer_Run(mut Dealer dealer, Time time)
+system Dealer_Run(mut Dealer dealer, Time time, World world)
 {
     dealer.dealt++;
     dealer.shift.seconds += time.delta;
-    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted}");
+    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.suit} {dealer.pile} {dealer.trick} {dealer.season} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted}");
+    if (time.tick == 2 && world.Has<Booth>(dealer.booth)) Debug.Log(Dealer_Charged());
     if (time.tick == 3) Send(Dealt { note = dealer.note });
 }
 
@@ -77,6 +90,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Runner);
     Spawn(Teller);
     Spawn(Dealer);
+    Spawn(Kiosk, Booth);
     Spawn(Shop);
 }
 
@@ -91,6 +105,8 @@ event(Struck struck) Rules_Heard()
 {
     Debug.Log($"{struck}, {Rules_Words(struck)}");
 }
+
+component Kiosk { }
 
 component Runner
 {
@@ -135,14 +151,54 @@ system Teller_Run(mut Teller teller, Time time)
     if (time.tick == 3) Debug.Log(TextJoinOf(", ", teller.orders));
 }
 
+struct Fee
+{
+    float seconds;
+}
+
 struct Note
 {
     Entity<Dealer> from;
 }
 
+struct Memo
+{
+    Entity<Dealer> from;
+}
+
+struct Stamp
+{
+    float seconds;
+}
+
+string Table_Read(Dealt dealt)
+{
+    return $"{dealt.memo}";
+}
+
 struct Card
 {
     int suit;
+}
+
+struct Suit
+{
+    int at;
+}
+
+struct Pile
+{
+    int cards;
+}
+
+struct Trick
+{
+    int by;
+}
+
+struct Season
+{
+    int at;
 }
 
 struct Chip
@@ -196,6 +252,11 @@ struct Sight
 string Table_Since(Shift shift)
 {
     return $"since {shift}";
+}
+
+string Dealer_Charged() given (Dealer dealer, World world)
+{
+    return (Booth_Words_any() at dealer.booth);
 }
 
 string Rules_Words(Struck struck)
@@ -281,6 +342,16 @@ struct Rank
 
 const int Hand_Most = 5;
 
+string Kiosk_Words() given (Booth booth)
+{
+    return $"{booth.fee}";
+}
+
+string Booth_Words()
+{
+    return "closed";
+}
+
 struct Late
 {
     float seconds;
@@ -290,6 +361,9 @@ string Times_At(Late late)
 {
     return $"at {late}";
 }
+
+// `Booth.Words` called for an entity: the body that runs for its class
+string Booth_Words_any() given (Entity<Booth> self) = Kiosk: Kiosk_Words, Booth_Words;
 
 // .NET's string.Join, of a list of what is no text: each as text shows it.
 string TextJoinOf<T>(string separator, List<T> parts)

@@ -7,6 +7,7 @@ public class Dealer : SimulatedIdentity
     public Suit suit;
     public Pile pile;
     public Trick trick;
+    public Season season;
     public Chip chip;
     public Hand hand;
     public Deal deal;
@@ -28,7 +29,7 @@ public class Dealer : SimulatedIdentity
         dealt++;
         shift.seconds += Match.deltaTime;
         if (Match.tick == 2)
-            Debug.Log($"{card} {suit} {pile} {trick} {chip} {hand.Now} {deal} {Since} {seat} {Sighted}");
+            Debug.Log($"{card} {suit} {pile} {trick} {season} {chip} {hand.Now} {deal} {Since} {seat} {Sighted}");
         if (Match.tick == 2 && booth != null)
             Debug.Log(Charged);
         if (Match.tick == 3)

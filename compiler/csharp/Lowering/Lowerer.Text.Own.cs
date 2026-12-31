@@ -92,7 +92,7 @@ namespace PurrNet.Cheetah.CSharp
         // `ToString`, and without each that it makes text with, itself or through what it calls. It may need nothing then
         void CantSayBelow(Facts callee, LoweringDiagnostic error, HashSet<ISymbol> seen)
         {
-            if (callee == null || !callee.Hidden && !callee.UsesDelta || !seen.Add(callee.Method))
+            if (callee == null || !callee.Hidden || !seen.Add(callee.Method))
                 return;
             if (Same(ItsToString(callee.Method.ContainingType), callee.Method))
                 cantSay[callee.Method] = error;
@@ -156,13 +156,11 @@ namespace PurrNet.Cheetah.CSharp
             if (!AnySaysItself)
                 return false;
             int before = unsaid.Count;
-            var asked = queued.OfType<IMethodSymbol>().Where(method => Same(ItsToString(method.ContainingType), method)).ToList();
-            foreach (var says in asked)
-                if (cantSay.TryGetValue(says, out var error))
-                    unsaid[says] = error;
+            foreach (var one in cantSay)
+                unsaid[one.Key] = one.Value;
             // (after those: what is said where one of them is asked for is no fault of another that names the same code)
             if (unsaid.Count == before)
-                foreach (var says in asked)
+                foreach (var says in queued.OfType<IMethodSymbol>().Where(method => Same(ItsToString(method.ContainingType), method)).ToList())
                     if (ErrorIn(says, new HashSet<ISymbol>(SymbolEqualityComparer.Default)) is LoweringDiagnostic error)
                         unsaid[says] = error;
             return unsaid.Count > before;
@@ -200,6 +198,8 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (IsLocalMember(named))
                 return $"`{named.Name}` is `[Local]`, so simulated code can't read it.";
+            if (named.IsStatic && IsUnityTime(named.ContainingType) && named.Name is "deltaTime" or "unscaledDeltaTime")
+                return $"`Time.{named.Name}` is how long this machine's frame took, which simulated code can't read.";
             if (!(named is IFieldSymbol { IsStatic: true, IsConst: false } shared))
                 return null;
             if (IsBuilder(shared.Type))
@@ -207,14 +207,16 @@ namespace PurrNet.Cheetah.CSharp
             if (shared.Type.TypeKind == TypeKind.Delegate)
                 return $"Simulated code can't keep a method in a static field, as `{shared.Name}` does. Call the method itself.";
             // (one that the match keeps, or that is said where it's declared)
-            if (!shared.IsReadOnly || Has(shared, "Asset") || IsPlainTable(shared) || IsStaticCandidate(shared) && (IsMatchStatic(shared) || BufferOf(shared) != null))
+            if (!shared.IsReadOnly || Has(shared, "Asset"))
                 return null;
+            if (IsPlainTable(shared) || IsStaticCandidate(shared) && (IsMatchStatic(shared) || BufferOf(shared) != null))
+                return StartsWrittenOut(shared) ? null : $"Simulated code can only keep a `static readonly` that starts as a plain value, written out, and `{shared.Name}` doesn't.";
             if (!ConstantHolds(shared.Type))
                 return shared.ContainingType.TypeKind == TypeKind.Class ? $"Simulated code can't keep `{shared.Name}` in a generic class. Move it to a static class without type parameters."
                     : $"Simulated code can't keep `{shared.Name}` in {(shared.ContainingType.TypeKind == TypeKind.Interface ? "an interface" : "a struct")}. Move it to a static class.";
             if (ChangesShared(at, m))
                 return $"`{shared.Name}` is a constant in simulated code, which can't change it.";
-            return IsWrittenOut(shared) ? null : $"A `ToString` in simulated code can only read a `static readonly` that is a plain value, written out, and `{shared.Name}` isn't. Make its value where you use it.";
+            return IsPlainConstant(shared.Type) && StartsWrittenOut(shared) ? null : $"A `ToString` in simulated code can only read a `static readonly` that is a plain value, written out, and `{shared.Name}` isn't. Make its value where you use it.";
         }
 
         // Whether code changes a `static readonly` list where `at` names it, also by a local that is another name for it, or in a
@@ -229,16 +231,16 @@ namespace PurrNet.Cheetah.CSharp
                     && CollectionChangedIn(named.FirstAncestorOrSelf<MemberDeclarationSyntax>(), local, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
         }
 
-        // Whether purrc surely takes a `static readonly` as a constant: a number, text, a vector, a struct of those or a list of
-        // them, written out. It takes more, and some of that by running it as the game is built, but a constant it refuses
-        // would stop a game that builds without the text
-        bool IsWrittenOut(IFieldSymbol field) =>
-            IsPlainValue(field.Type) && (!(InitializerOf(field) is ExpressionSyntax value) || IsWrittenOut(value, ModelOf(value.SyntaxTree)));
+        // Whether purrc surely takes what a `static readonly` starts as: a number, text, a vector, a struct of those or a list of
+        // them, written out. It takes more, and some of that by running it as the game is built, but one it refuses would stop
+        // a game that builds without the text
+        bool StartsWrittenOut(IFieldSymbol field) => !(InitializerOf(field) is ExpressionSyntax value) || IsWrittenOut(value, ModelOf(value.SyntaxTree));
 
-        static bool IsPlainValue(ITypeSymbol type, bool listed = false, bool within = false)
+        // The types a constant can have
+        static bool IsPlainConstant(ITypeSymbol type, bool listed = false, bool within = false)
         {
             if ((type is IArrayTypeSymbol { Rank: 1 } array ? array.ElementType : IsCollection(type, "List") ? ((INamedTypeSymbol)type).TypeArguments[0] : null) is ITypeSymbol element)
-                return !within && IsPlainValue(element, true, true);
+                return !within && IsPlainConstant(element, true, true);
             if (type.SpecialType == SpecialType.System_String)
                 return !listed;
             if (type.TypeKind == TypeKind.Enum || IsNumber(type) || type.SpecialType == SpecialType.System_Boolean || type.SpecialType == SpecialType.System_Char)
@@ -248,7 +250,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsUnity(named) || IsGodot(named) || IsMathematics(named))
                 return UnityTypes.ContainsKey(named.Name) || GodotValueTypes.ContainsKey(named.Name) || PurrMathematics.Contains(named.Name);
             return named.DeclaringSyntaxReferences.Length > 0 && !IsPurrApi(named) && Kind(named) == "struct"
-                && named.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic).All(f => IsPlainValue(f.Type, listed, true));
+                && named.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic).All(f => IsPlainConstant(f.Type, listed, true));
         }
 
         static bool IsWrittenOut(ExpressionSyntax e, CachedModel m)

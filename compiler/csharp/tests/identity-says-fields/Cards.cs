@@ -47,6 +47,19 @@ public struct Chip
     public override string ToString() => Format(worth);   // expect: PCS0946
 }
 
+// ...and a static class's list that a method makes
+public struct Season
+{
+    public int at;
+    public override string ToString() => Seasons.Names[at];   // expect: PCS0946
+}
+
+public static class Seasons
+{
+    public static readonly string[] Names = Make();
+    static string[] Make() => new[] { "spring", "summer" };
+}
+
 // Names in a static class are the match's to ask, which a property can't do, nor a method it calls
 public static class Ranks
 {

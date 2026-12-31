@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PurrNet.Cheetah;
 
 public struct Price
@@ -49,12 +50,12 @@ public struct Grade
 public struct Kept
 {
     public int coins;
-    public override string ToString() => $"{coins} of {Safe.most}";
+    public override string ToString() => $"{Safe.Words[coins]} coins";   // expect: PCS0918
 }
 
 public static class Safe
 {
-    public static int most;
+    public static readonly Dictionary<int, string> Words = new Dictionary<int, string> { { 3, "three" } };
     static Kept Held => new Kept { coins = 3 };
     public static string Said => $"{Held}";
 }

@@ -6,6 +6,11 @@ using static PurrNet.Cheetah.Match;
 
 public struct Main : IScene { }
 
+public static class Bodies
+{
+    public static RigidBody3D Loosened(this Node3D node) => node as RigidBody3D;
+}
+
 // `is RigidBody3D` is true of a crate and a car, and `as` gives them. A character and a platform have a body in the match
 // too, and aren't one
 public partial class Magnet : SimulatedArea3D
@@ -40,9 +45,15 @@ public partial class Magnet : SimulatedArea3D
         if (Held is RigidBody3D) Loose += 1;
         var body = Thing as RigidBody3D;
         if (body != null) Loose += 1;
+        if (Found(Thing) != null && Loosest != null) Loose += 1;
+        Thing.Loosened()?.ApplyCentralImpulse(Vector3.Up);
     }
 
     static bool Pushable(Node3D node) => node is RigidBody3D;
+
+    // Code that does nothing but ask with `as`
+    static RigidBody3D Found(Node3D node) => node as RigidBody3D;
+    RigidBody3D Loosest => Thing as RigidBody3D;
 
     // This machine's own code asks Godot
     public override void _Process(double delta)

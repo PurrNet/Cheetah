@@ -105,10 +105,10 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (callee == null || callee.Entry)
                 return;
-            if (localCode && code != null && !Has(code.Method, "View") && (callee.World != Access.None || callee.UsesDelta))
-                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match, or `Time.deltaTime`."), new HashSet<ISymbol>(SymbolEqualityComparer.Default));
             if (!callee.Hidden)
                 return;
+            if (localCode && code != null && !Has(code.Method, "View") && callee.World != Access.None)
+                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match."), new HashSet<ISymbol>(SymbolEqualityComparer.Default));
             if (code == null)
             {
                 int before = diagnostics.Count;
