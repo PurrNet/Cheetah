@@ -21,7 +21,7 @@ void b2t_check(bool on, bool whenever);
 #define DT (1.0f / 50.0f)
 
 // The match after its ticks, on every platform and in every configuration
-#define TOUCHES_HASH UINT64_C(0xb13881ecb499c537)
+#define TOUCHES_HASH UINT64_C(0xdabe12585dda0428)
 
 enum { TICKS = 60 };
 

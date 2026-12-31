@@ -318,6 +318,7 @@ namespace Identities.EditorTests
                 PurrInspected.Fill(market.gameObject);
                 PurrInspected.Greyed();
                 Assert.AreEqual(HideFlags.None, market.hideFlags, "this machine runs the match");
+                Assert.IsNull(PurrInspected.Fixed(market.gameObject), "nothing keeps its values from being changed");
                 var serialized = new SerializedObject(market);
                 SerializedProperty Of(string path)
                 {
@@ -400,6 +401,7 @@ namespace Identities.EditorTests
                 PurrInspected.Fill(market.gameObject);
                 PurrInspected.Greyed();
                 Assert.AreEqual(HideFlags.NotEditable, market.hideFlags, "a recording can't be changed");
+                StringAssert.StartsWith("a recording is showing", PurrInspected.Fixed(market.gameObject), "...which is said under its name");
                 PurrInspected.Greyed();
                 Assert.AreEqual(HideFlags.None, market.hideFlags, "no Inspector shows it now");
             }

@@ -296,8 +296,8 @@ PURR_TEST(box3d_gravity_that_changes_wakes_the_world)
 
 // The match of sensors after its 330 ticks, on every platform and in every
 // configuration: what a sensor holds of its visitors is in Box3D's image.
-#define SENSORS_HASH UINT64_C(0xc19ac7a36f8d80ad)
-#define SENSORS_IMAGES_HASH UINT64_C(0x2456c9a85fdc48b0)
+#define SENSORS_HASH UINT64_C(0x36b15308eabf9875)
+#define SENSORS_IMAGES_HASH UINT64_C(0x69cd087b1b7a982b)
 
 enum { SENSOR_TICKS = 330, LOOK = 150, SPRING = 250, RELEASE = 280 };
 
@@ -448,7 +448,7 @@ static const purr_entity nobody = {0};
 // ---------------------------------------------------------------------------
 // Shapes on entities of their own
 
-#define PARTS_HASH UINT64_C(0x35852aca6d17d472)
+#define PARTS_HASH UINT64_C(0x1ffa0e448bddd0e3)
 
 enum { PART_TICKS = 460, SAW = 200, CLEAR = 340 };
 
@@ -533,7 +533,7 @@ PURR_TEST(box3d_parts_are_shapes_on_entities_of_their_own)
 // ---------------------------------------------------------------------------
 // A body's type, and how it's to be, written after it's made
 
-#define CHANGES_HASH UINT64_C(0xb51f56c90a226893)
+#define CHANGES_HASH UINT64_C(0xaf4e26e6da37e61f)
 
 enum { CHANGE_TICKS = 900 };
 
@@ -669,7 +669,7 @@ PURR_TEST(box3d_a_bodys_type_and_settings_change)
 // ---------------------------------------------------------------------------
 // How the world is tuned, and what meets hard
 
-#define TUNING_HASH UINT64_C(0x095c402943324063)
+#define TUNING_HASH UINT64_C(0xfa30e2e3355e43bb)
 
 enum { TUNE_TICKS = 150 };
 
@@ -834,7 +834,7 @@ PURR_TEST(box3d_the_world_is_tuned_by_its_fields)
 // ---------------------------------------------------------------------------
 // What code asks of the world
 
-#define ASKING_HASH UINT64_C(0xf35e0d643b8c5c36)
+#define ASKING_HASH UINT64_C(0xed1066049c1c9b31)
 #define ANSWERS_HASH UINT64_C(0xa85b85fc823111a8)
 
 enum { ASK_TICKS = 260, DOOM = 120 };

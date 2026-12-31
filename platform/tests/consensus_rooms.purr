@@ -24,6 +24,7 @@ singleton Tally
     int level; // What the match was opened in, and what its first tick found of it
     int began;
     PlayerID placer; // Who said that level
+    int[300] marks; // Longer than a message of the room, for a developer to change
 }
 
 input Keys

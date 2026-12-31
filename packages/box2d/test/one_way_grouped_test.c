@@ -20,7 +20,7 @@ void b2t_check(bool on, bool whenever);
 enum { TICKS = 150 };
 
 // The match after its ticks, on every platform and in every configuration
-#define GROUPED_HASH UINT64_C(0xb1263227de5976a4)
+#define GROUPED_HASH UINT64_C(0xc2d4dfdfb90ac6a4)
 
 static Box2D_Body lane(const purr_world *w, const int number)
 {

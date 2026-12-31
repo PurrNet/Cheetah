@@ -22,7 +22,7 @@ void b3t_share_from(int32_t bodies);
 int32_t b3t_shared_steps(void);
 
 // The match's hashes, tick by tick, hashed
-#define OFF_THREADS_HASH UINT64_C(0xd456e4efc9378938)
+#define OFF_THREADS_HASH UINT64_C(0x4a99670353abe2b7)
 
 enum { TICKS = 120 };
 

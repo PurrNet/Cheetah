@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 72
+const EMBED_ABI := 73
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -930,6 +930,15 @@ func _shown_field(birth: int, lineage: int, type: int, field: String) -> Array:
 							f, _asked, PurrSchema.WHOLE | PurrSchema.OWN)] if place >= 0 else []
 		at = PurrPacket._align8(rows + bytes.decode_u32(at + 16))
 	return []
+
+
+# As the extension's, for the editor's Inspector on a game its debugger is in: no change of a web game's match is made there
+func _match_fixed() -> String:
+	return "the game plays in a browser."
+
+
+func _change_field(_birth: int, _lineage: int, _type: int, _field: String, _value: Array) -> String:
+	return _match_fixed()
 
 
 # The request's number, 0 for one that does nothing
