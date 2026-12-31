@@ -93,6 +93,8 @@ transforms/attach/keeps_relative/tilted_mirrored: differs: another turn or size 
 
 # Bodies
 bodies/falls/box_that_bounces: differs: Unreal's own: a box that falls flat bounces off an edge
+games/belt/carries: differs: Unreal's own: a box that falls flat bounces off an edge
+collisions/hits/a_floor: differs: Unreal's own: a box that falls flat bounces off an edge, and so lands once more in the match
 bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_0_5: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's

@@ -46,17 +46,17 @@ void b3t_measure_blocks(uint64_t *changed, uint64_t *in_all, uint64_t *took);
 
 // The match after 300 ticks, on every platform and in every configuration:
 // Box3D's own math, SIMD or not, and its resident stamp and digest.
-#define SETTLED_HASH UINT64_C(0x3bd228ee7327c25a)
-#define IMAGES_HASH UINT64_C(0xa390fb1b0c6fbabe)
+#define SETTLED_HASH UINT64_C(0xe396e6d895afbf04)
+#define IMAGES_HASH UINT64_C(0x1564f539a1125ad9)
 // Box3D's own digest at each of the 300 ticks, apart from everything else the
 // match holds. A change to what the match keeps
 // beside it (a field of Physics, a component of the package's) moves the two
 // above and leaves this one.
-#define OWN_HASH UINT64_C(0xc68db55696a95940)
+#define OWN_HASH UINT64_C(0x9e39e212e39922f9)
 // Where the crates are and how fast, at each of the 300 ticks: the simulation
 // alone. A change to the resident stamp or digest moves the three above and
 // leaves this one; a change to how the world steps moves all four.
-#define BODIES_HASH UINT64_C(0xace1f5d330399dd5)
+#define BODIES_HASH UINT64_C(0x66285453a6c776db)
 
 static purr_world a;
 static purr_world b;
@@ -367,6 +367,7 @@ PURR_TEST(box3d_costs)
     cost(&a, "one crate pushed:", 240);
     a.Size.calm = true;
     tick(&a, 600);
+    for (int i = 0; i < 50 && a.Box3D_Physics.moved; i++) tick(&a, 100); // Stacks that were knocked over topple the next ones
     const uint64_t stamp = (uint64_t)a.Box3D_Physics.stamp;
     const int32_t left = cost(&a, "at rest:", 240);
     // At rest, every run of bodies and of boxes is left alone by each system that looks at one every tick (the

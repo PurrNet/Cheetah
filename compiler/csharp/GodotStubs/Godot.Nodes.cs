@@ -550,6 +550,7 @@ namespace Godot
         public Vector3 Rotation { get; set; }
         public Vector3 GlobalRotation { get; set; }
         public Vector3 RotationDegrees { get; set; }
+        public Vector3 GlobalRotationDegrees { get; set; }
         public Quaternion Quaternion { get; set; } = Quaternion.Identity;
         public Basis Basis { get; set; } = Basis.Identity;
         public Basis GlobalBasis { get; set; } = Basis.Identity;
@@ -716,6 +717,7 @@ namespace Godot
         public float Rotation { get; set; }
         public float GlobalRotation { get; set; }
         public float RotationDegrees { get; set; }
+        public float GlobalRotationDegrees { get; set; }
         public Vector2 Scale { get; set; } = Vector2.One;
         public Transform2D Transform { get; set; } = Transform2D.Identity;
         public Transform2D GlobalTransform { get; set; } = Transform2D.Identity;

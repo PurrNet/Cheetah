@@ -1,0 +1,215 @@
+settings
+{
+    title = "KeptAngles";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Bolt
+    {
+        float Heading;
+    }
+
+    [Tick]
+    system Bolt_Fly(Transform transform, Godot.KeptAngles keptAngles, mut Bolt bolt)
+    {
+        bolt.Heading = Godot.Angles(keptAngles, transform.localRotation).y;
+    }
+
+    component Door
+    {
+        int Rounds;
+    }
+
+    [Tick]
+    system Door_Turn(mut Transform transform, mut Godot.KeptAngles keptAngles, mut Door door, Time time)
+    {
+        transform.localRotation = Godot.Turned(keptAngles, ((Godot.Angles(keptAngles, transform.localRotation) * 57.29578) + (float3(0, 350.0 * time.delta, 0))) * 0.017453292);
+        if ((Godot.Angles(keptAngles, transform.localRotation) * 57.29578).y >= 360.0)
+        {
+            transform.localRotation = Godot.Turned(keptAngles, ((Godot.Angles(keptAngles, transform.localRotation) * 57.29578) - (float3(0, 360.0, 0))) * 0.017453292);
+            door.Rounds++;
+        }
+    }
+
+    component Gun
+    {
+        int Shots;
+    }
+
+    component Hero
+    {
+        float3 Seen;
+    }
+
+    [Tick]
+    system Hero_Walk(mut Box3D.Body body, mut Godot.KeptAngles keptAngles, mut Godot.Character3D character, mut Hero hero, Time time, Box3D.Physics physics)
+    {
+        body.rotation = Godot.Turned(keptAngles, Godot.Angles(keptAngles, body.rotation) + (float3(time.delta, 0, 0)));
+        hero.Seen = Godot.Angles(keptAngles, body.rotation);
+        Godot.Forget(keptAngles);
+        if (Godot.MoveAndSlide(physics, body, character, time.dt)) hero.Seen = Godot.Angles(keptAngles, body.rotation);
+        Hero_Stop();
+    }
+
+    component Looker
+    {
+        Entity Head;
+        float Speed;
+    }
+
+    [Tick]
+    system Looker_Look(mut Transform transform, Looker looker, Time time, mut World world)
+    {
+        transform.localRotation = quaternion.Euler(Godot.Euler(transform.localRotation) - (float3(0, looker.Speed * time.delta, 0)));
+        world.Edit<Transform>(looker.Head, purrEd) { purrEd.localRotation = quaternion.Euler(float3(Math.Clamp(Godot.Euler(purrEd.localRotation).x - looker.Speed * time.delta, -1.5, 1.5), 0, 0)); }
+        transform.localPosition += Math.Rotate(quaternion.AxisAngle(float3(0, 1, 0), Godot.Euler(transform.localRotation).y), float3(0, 0, -1)) * time.delta;
+    }
+
+    component Raft
+    {
+        float Tilt;
+    }
+
+    [Tick]
+    system Raft_Rock(mut Box3D.Body body, mut Godot.KeptAngles keptAngles, mut Raft raft, Time time)
+    {
+        body.rotation = Godot.Turned(keptAngles, Godot.Angles(keptAngles, body.rotation) + (float3(0, 0, time.delta)));
+        raft.Tilt = Godot.Angles(keptAngles, body.rotation).z;
+        body.rotation = quaternion.Euler(Godot.Euler(body.rotation) + (float3(0, time.delta, 0)));
+        Godot.Forget(keptAngles);
+    }
+
+    [Tick]
+    system Tower_Lean(mut Box3D.Body body, mut Godot.KeptAngles keptAngles, Time time, with Game.Raft)
+    {
+        body.rotation = Godot.Turned(keptAngles, Godot.Angles(keptAngles, body.rotation) - (float3(0, 0, time.delta * 0.5)));
+        body.rotation = quaternion.identity;
+        Godot.Forget(keptAngles);
+    }
+
+    event(EarlySpawned) Setup_Begin(with Main)
+    {
+        Spawn(Wheel, Godot.KeptAngles, Transform);
+        Spawn(Door, Godot.KeptAngles, Transform);
+        Spawn(Gun, Godot.KeptAngles, Transform);
+        Spawn(Turret, Godot.KeptAngles, Transform);
+        Spawn(Hero, Box3D.Body, Godot.Character3D, Godot.KeptAngles);
+        Spawn(Raft, Box3D.Body, Godot.KeptAngles);
+        Spawn(Looker, Transform);
+        Spawn(Bolt, Godot.KeptAngles, Transform);
+    }
+
+    component Turret
+    {
+        Entity<Gun> Gun;
+        Prefab<Bolt> BoltScene;
+        List<Entity<Gun>> Guns = [];
+        float3 Seen;
+    }
+
+    [Tick]
+    system Turret_Aim(mut Transform transform, mut Godot.KeptAngles keptAngles, mut Turret turret, Time time, mut World world)
+    {
+        {
+            quaternion purrTo = Godot.Turned(world, turret.Gun, Godot.Angles(world, turret.Gun, world.Get<Transform>(turret.Gun).localRotation) + (float3(time.delta, 0, 0)));
+            world.Edit<Transform>(turret.Gun, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        {
+            Entity purrOf = Turret_Nearest();
+            quaternion purrTo = Godot.Turned(world, purrOf, Godot.Angles(world, purrOf, world.Get<Transform>(purrOf).localRotation) - (float3(time.delta, 0, 0)));
+            world.Edit<Transform>(purrOf, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        turret.Seen = (GodotAnglesOf3D(world, Turret_Nearest()) * 57.29578);
+        Turret_Raise(turret.Gun, time.delta);
+        mut var turned = Godot.Angles(keptAngles, transform.localRotation);
+        turned.x += time.delta;
+        transform.localRotation = Godot.Turned(keptAngles, turned);
+        transform.localRotation = Godot.Turned(keptAngles, float3(Godot.Angles(keptAngles, transform.localRotation).x + time.delta, Godot.Angles(keptAngles, transform.localRotation).y, 0.3));
+        transform.localRotation = Godot.Turned(keptAngles, Godot.Angles(keptAngles, transform.localRotation) / (2.0));
+        turret.Seen = Godot.Angles(keptAngles, transform.localRotation);
+        transform.localRotation = transform.localRotation;
+        Godot.Forget(keptAngles);
+        turret.Seen = Godot.Angles(keptAngles, transform.localRotation);
+        if (time.delta > 1.0)
+        {
+            transform.position += float3(0, 1, 0);
+            Godot.Forget(keptAngles);
+        }
+        world.Edit<Transform>(turret.Gun, purrEd) { purrEd.localRotation = Godot.TurnUnder(world.ParentToWorld(turret.Gun), quaternion.Euler(float3(0, 0, 0))); }
+        Godot.Forget(world, turret.Gun);
+        transform.localPosition += float3(0, 1, 0);
+        turret.Seen = (Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)) * 57.29578);
+    }
+
+    [Tick]
+    system Turret_Swing(query (with Bolt) everyBolt, Time time, mut World world, with Turret)
+    {
+        mut List<Entity<Bolt>> these = [];
+        foreach (var bolt in everyBolt) these.Add(bolt.entity);
+        foreach (var bolt in these)
+        {
+            {
+                quaternion purrTo = Godot.Turned(world, bolt, Godot.Angles(world, bolt, world.Get<Transform>(bolt).localRotation) + (float3(time.delta, 0, 0)));
+                world.Edit<Transform>(bolt, purrEd) { purrEd.localRotation = purrTo; }
+            }
+        }
+    }
+
+    event(Spawned) Turret_Begin(mut Turret turret, mut World world)
+    {
+        turret.Guns.Add(turret.Gun);
+        quaternion madeRotation = quaternion.Euler(float3(0, 7, 0));
+        Entity<Bolt> made = Spawn(turret.BoltScene, ifPresent: Transform { localRotation = madeRotation }, ifPresent: Box3D.Body { rotation = madeRotation }, ifPresent: Godot.KeptAngles { set = float3(0, 7, 0), of = quaternion.Euler(float3(0, 7, 0)) });
+        Godot.PutUnder(world, made, this);
+        float3 otherRotation = (turret.Seen * 2.0) * 0.017453292;
+        quaternion otherRotation2 = quaternion.Euler(otherRotation);
+        Entity<Bolt> other = Spawn(turret.BoltScene, ifPresent: Transform { localRotation = otherRotation2 }, ifPresent: Box3D.Body { rotation = otherRotation2 }, ifPresent: Godot.KeptAngles { set = otherRotation, of = quaternion.Euler(otherRotation) });
+        Godot.PutUnder(world, other, this);
+        Entity<Bolt> made2 = Spawn(turret.BoltScene);
+        Godot.PutUnder(world, made2, this);
+    }
+
+    component Wheel { }
+
+    [Tick]
+    system Wheel_Roll(mut Transform transform, mut Godot.KeptAngles keptAngles, Time time, with Wheel)
+    {
+        transform.localRotation = Godot.Turned(keptAngles, Godot.Angles(keptAngles, transform.localRotation) + (float3(3.0 * time.delta, 0, 0)));
+    }
+
+    void Hero_Stop() given (mut Box3D.Body body, mut Godot.KeptAngles keptAngles, mut Godot.Character3D character, Time time, Box3D.Physics physics)
+    {
+        Godot.MoveAndSlide(physics, body, character, time.dt);
+        Godot.Forget(keptAngles);
+    }
+
+    Entity<Gun> Turret_Nearest() given (Turret turret)
+    {
+        return turret.Guns.count > 0 ? turret.Guns[0] : turret.Gun;
+    }
+
+    void Turret_Raise(Entity what, float by) given (mut World world)
+    {
+        {
+            quaternion purrTo = Godot.Turned(world, what, ((Godot.Angles(world, what, world.Get<Transform>(what).localRotation) * 57.29578) + (float3(by, 0, 0))) * 0.017453292);
+            world.Edit<Transform>(what, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        {
+            quaternion purrTo = Godot.Turned(world, what, Godot.Angles(world, what, world.Get<Transform>(what).localRotation) * (0.5));
+            world.Edit<Transform>(what, purrEd) { purrEd.localRotation = purrTo; }
+        }
+    }
+}
+
+// The angles another node has, as Godot keeps them
+float3 GodotAnglesOf3D(World world, Entity node)
+{
+    return Godot.Angles(world, node, world.Get<Transform>(node).localRotation);
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

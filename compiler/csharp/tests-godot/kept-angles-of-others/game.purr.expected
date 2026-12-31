@@ -1,0 +1,29 @@
+settings
+{
+    title = "KeptAnglesOfOthers";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Pointer
+    {
+        Entity Arm;
+        float3 Seen;
+    }
+
+    [Tick]
+    system Pointer_Point(mut Pointer pointer, Time time, mut World world)
+    {
+        if (!world.Exists(pointer.Arm)) return;
+        {
+            quaternion purrTo = Godot.Turned(world, pointer.Arm, Godot.Angles(world, pointer.Arm, world.Get<Transform>(pointer.Arm).localRotation) + (float3(time.delta, 0, 0)));
+            world.Edit<Transform>(pointer.Arm, purrEd) { purrEd.localRotation = purrTo; }
+        }
+        pointer.Seen = Godot.Angles(world, pointer.Arm, world.Get<Transform>(pointer.Arm).localRotation);
+    }
+}
+
+// No other line names Godot.KeptAngles
