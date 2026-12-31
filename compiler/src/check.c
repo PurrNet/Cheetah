@@ -6466,7 +6466,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
         sb_put(&suffix, "_takes");
         put_own_c_suffix(&suffix, d);
     }
-    if (objects) sb_printf(&suffix, "_keeps%llx", (unsigned long long)objects);
+    if (objects) sb_printf(&suffix, objects_unit(c->prog, g->unit) ? "_lent%llx" : "_keeps%llx", (unsigned long long)objects);
     d->c_suffix = suffix.data;
     d->signature = g->type_params.count ? d->generic_name : g->signature;
     return d;
@@ -6541,6 +6541,11 @@ static void place_generic_instance(checker *c, decl *d)
     const int errors = diag_error_count();
     check_method_body(&nested, d);
     if (diag_error_count() > errors && d->type_args.count) diag_note_at(d->generic_at, "in '%s', which this call instantiates", d->generic_name);
+    for (int k = 0; diag_error_count() > errors && k < d->params.count; k++) {
+        if (!d->params.items[k].lent) continue;
+        diag_note_at(d->generic_at, "'" STR_FMT "' is %s, handed over on line %d. Hand it a copy there, with '.Copy()'", STR_ARG(d->params.items[k].name),
+                     d->params.items[k].lent, d->generic_at.line);
+    }
     diag_quiet_warnings(quiet);
     merge_nested(c, &nested);
 }
@@ -7266,7 +7271,7 @@ static bool picked_by_args(const decl *m)
 static decl *check_routine_args(checker *c, expr *e, decl *m)
 {
     given_find_picks(c, e);
-    if (picked_by_args(m)) return check_overloaded_args(c, e, m);
+    if (picked_by_args(m) || may_lend(c, e, m)) return check_overloaded_args(c, e, m);
     refuse_type_args(e, m);
     check_method_args(c, e, m);
     return m;
@@ -18161,7 +18166,8 @@ static void check_var(checker *c, stmt *s)
     } else if (s->type_name.len == 0) {
         // `var` holds a failable call's result, or a T?, as it is
         value = untyped_list_side(s->value) ? check_read(c, s->value, false) : check_expr_any(c, s->value);
-        value = kept_value(c, s->value, value);
+        s->lent = s->is_mut ? NULL : lent_here(c, s->value, value);
+        if (!s->lent) value = kept_value(c, s->value, value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 
@@ -18207,6 +18213,11 @@ static void check_var(checker *c, stmt *s)
                 else diag_note("use a list: 'List<int> " STR_FMT " = [1, 2];'", STR_ARG(s->name));
             }
             value = check_list_literal(c, s->value, s->type, false);
+        } else if (!s->is_mut && is_kept(s->type) && may_last(c, s->value)) { // `List<byte> bytes = table;`, as with `var`
+            value = check_expr_any(c, s->value);
+            s->lent = same_but_kept(s->type, value) ? lent_here(c, s->value, value) : NULL;
+            if (s->lent) s->type = value;
+            else value = check_expr_want_checked(c, s->value, s->type, true);
         } else {
             value = check_expr_want(c, s->value, s->type);
             if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
@@ -18489,7 +18500,7 @@ static void check_stmt(checker *c, stmt *s)
             const type declared = s->query ? T_ERR : local_type(c, s);
             const bool copies = (is_kept(declared) && same_value(unkept(declared), element)) // Of plain values, as a data row's are
                 || (copies_objects(c) && same_but_kept(declared, element));                  // ...or Purr's own code's, which copies
-            if (copies && !copies_objects(c) && must_store(c, element)) {
+            if (copies && !copies_objects(c) && must_store(c, element) && !lent_here(c, s->value, element)) {
                 diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
                 diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
@@ -18498,6 +18509,7 @@ static void check_stmt(checker *c, stmt *s)
             }
         }
         s->type = element;
+        s->lent = lent_here(c, s->value, element);
         s->of_objects = in_objects(c);
         own_element(c, s, element);
         if (!s->typed) check_reserved(s->name, s->name_at);
@@ -21319,7 +21331,10 @@ static void check_signature(checker *c, decl *m)
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
         if (outside_match(c)) p->type = valued(c, p->type, p->at);
-        if (k < 64 && (m->object_params >> k & 1)) {
+        if (k < 64 && (m->object_params >> k & 1) && objects_unit(c->prog, m->unit)) {
+            p->type = valued(c, p->type, p->at);
+            p->lent = "an asset";
+        } else if (k < 64 && (m->object_params >> k & 1)) {
             c->keeps_all = true;
             p->type = kept_here(c, p->type, PLACE_FIELD, p->at);
             c->keeps_all = false;

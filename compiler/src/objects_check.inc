@@ -596,6 +596,8 @@ static const char *lasting_place(const expr *e)
 {
     for (; e; e = e->object) {
         if (e->kind != E_NAME && e->kind != E_MEMBER && e->kind != E_INDEX) return NULL;
+        if (e->kind == E_NAME && e->bind == BIND_PARAM && e->param->lent) return e->param->lent;
+        if (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local && e->local->lent) return e->local->lent;
         if (e->mesh_part || (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_MESH)) return NULL; // `mesh.vertices` is another list each time
         if (e->bind == BIND_CONST) return "a constant";
         if (e->bind == BIND_ASSET) return "an asset";
@@ -666,15 +668,72 @@ static bool same_but_kept(type a, type b)
 }
 
 static decl *generic_instance(checker *c, decl *g, const type *args, loc at, uint64_t objects);
+static bool names_value(const checker *c, str name);
 static bool untyped_arg(const expr *arg);
+
+// Whether the call of `m` lends its parameter `p` the checked `arg`: a plain value that something has for good, an asset's or a
+// data row's, which code that only reads it reads where it is. So it's not a copy, and a line there that keeps it is an error
+static bool lends(const checker *c, const decl *m, const param *p, const expr *arg)
+{
+    if (!m->body || m->is_virtual || m->is_override || m->is_worker || m->is_async || m->is_cached || m->dispatch.count || m->takes_action) return false;
+    if (p->mode != PARAM_READ || p->is_out || p->names_object || !p->type_ref || local_code(c) || copies_objects(c)) return false;
+    return objects_unit(c->prog, m->unit) && is_kept(p->type) && !is_kept(arg->type) && same_but_kept(p->type, arg->type) && lasting_place(arg);
+}
+
+// Whether `name` is an asset, a constant, a data row or a parameter that's lent, or with a `part` of it named may be where one is
+static bool names_lasting(const checker *c, const str name, const bool part)
+{
+    const param *own = find_param(c, name);
+    const stmt *local = own ? NULL : find_local(c, name);
+    const type t = own ? own->type : local ? local->type : (type){0};
+    if (own || local) return (own && own->lent) || (local && local->lent) || (part && t.decl && t.decl->data_shape);
+    decl *other;
+    if (lookup(c->prog, c->unit, name, NAME_CONST, &other) || lookup(c->prog, c->unit, name, NAME_ASSET, &other)) return true;
+    return part && !names_value(c, name) && !lookup(c->prog, c->unit, name, NAME_TYPE, &other);
+}
+
+// ...of what `e` says, which isn't checked yet
+static bool may_last(const checker *c, const expr *e)
+{
+    const bool part = e->kind == E_MEMBER || e->kind == E_INDEX;
+    while (e && (e->kind == E_MEMBER || e->kind == E_INDEX)) e = e->object;
+    return e && e->kind == E_NAME && names_lasting(c, e->name, part);
+}
+
+// Whether the call `e`, whose arguments aren't checked yet, may lend one
+static bool may_lend(const checker *c, const expr *e, const decl *m)
+{
+    if (!c->prog->objects || !objects_unit(c->prog, m->unit) || !m->body) return false;
+    for (int i = 0; i < e->args.count; i++) if (may_last(c, e->args.items[i])) return true;
+    return false;
+}
+
+// What has the checked `e` for good, a plain `t`, where a local that isn't changed names it: such a local is lent it too
+static const char *lent_here(const checker *c, const expr *e, const type t)
+{
+    if (!c->prog->objects || !t.decl || !objects_unit(c->prog, c->unit) || local_code(c) || copies_objects(c) || holds_objects(t)) return NULL;
+    return lasting_place(e);
+}
 
 // The version of `m` that the call `e` runs. Purr's own code, and a package's, changes the plain value it's handed: where
 // that's an object of the match's, it's changed where it is, by a version of the code that has its number. NULL with the error
 // said where there can't be one
 static decl *version_called(checker *c, const expr *e, decl *m, const int *param_of)
 {
-    if (!m->object_takes) return m;
     uint64_t objects = 0;
+    const char *lent = NULL;
+    for (int i = 0; c->prog->objects && i < e->args.count && param_of[i] < 64; i++) {
+        const expr *arg = e->args.items[i];
+        if (arg->is_out || untyped_arg(arg) || arg->type.kind == TY_ERROR || !lends(c, m, &m->params.items[param_of[i]], arg)) continue;
+        objects |= (uint64_t)1 << param_of[i];
+        lent = lasting_place(arg);
+    }
+    if (objects) {
+        decl *made = generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, objects);
+        for (int k = 0; made && k < made->params.count; k++) if (made->params.items[k].lent) made->params.items[k].lent = lent;
+        return made;
+    }
+    if (!m->object_takes) return m;
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
         const param *p = &m->params.items[param_of[i]];

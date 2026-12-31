@@ -19,6 +19,9 @@ PURR_TEST(objects_assets)
         PURR_CHECK(world.W.shared == 32); // The match's two names have one list, of 3, and the asset has 2
         PURR_CHECK(world.W.mapped == 32);
         PURR_CHECK(world.W.nested == 1);
+        PURR_CHECK(world.W.lent == 37470 * 3 + 7 + 7);
+        PURR_CHECK(world.W.each == 300 - 2 * 3);
+        PURR_CHECK(world.W.late == (tick ? 37470 + 300 : 0));
         PURR_CHECK(world.W.again == 0);
     }
     purr_world_free(&world);
