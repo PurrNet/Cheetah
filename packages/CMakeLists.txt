@@ -651,6 +651,14 @@ endif()
 add_test(NAME purr_box2d_targets COMMAND purr_box2d_targets)
 set_tests_properties(purr_box2d_targets PROPERTIES TIMEOUT 120)
 
+# A ball that bounces with friction, turned the way the floor drags it and as fast (box2d/test/bounces_test.c)
+purr_add_game(purr_box2d_bounces SOURCES box2d/bridge.c box2d/test/bounces.purr NAME bounces PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/bounces_test.c)
+target_include_directories(purr_box2d_bounces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_bounces PRIVATE purr_box2d)
+add_test(NAME purr_box2d_bounces COMMAND purr_box2d_bounces)
+set_tests_properties(purr_box2d_bounces PROPERTIES TIMEOUT 120)
+
 # How fast two bodies came together where they touch (Physics.TouchVelocity, Unity's Collision2D.relativeVelocity):
 # with what code wrote, pushed and sent in the step that finds them touching and with their spin there, and a match set
 # back to any of its ticks the same from there
@@ -1063,6 +1071,14 @@ purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.p
 target_include_directories(purr_box3d_stretched PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_stretched PRIVATE purr_box3d)
 add_test(NAME purr_box3d_stretched COMMAND purr_box3d_stretched)
+
+# A ball that bounces with friction, turned the way the floor drags it and as fast (box3d/test/bounces_test.c)
+purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/bounces_test.c)
+target_include_directories(purr_box3d_bounces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_bounces PRIVATE purr_box3d)
+add_test(NAME purr_box3d_bounces COMMAND purr_box3d_bounces)
+set_tests_properties(purr_box3d_bounces PROPERTIES TIMEOUT 120)
 
 # A part turned off on its own, and with its body (box3d/test/parts_off_test.c)
 purr_add_game(purr_box3d_parts_off SOURCES box3d/bridge.c box3d/test/parts_off.purr NAME parts_off PACKAGES Box3D box3d/box3d.purr
