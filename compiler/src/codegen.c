@@ -483,6 +483,8 @@ typedef struct gen {
     // which each call of the system's code is handed (gen_rows_function, gen_system_args)
     bool row_run;
     bool row_ix; // Rows/chunk loop holds purr_xq_c for per-entity indexed query caching
+    bool row_gc; // Rows/chunk loop holds purr_gc for per-entity grid chunk caching
+    bool grid_ro; // Current system writes no world heaps: grid cache reads skip atomic moves check
     bool row_copied; // A row's call is handed copies of its components (purr_c<i>, gen_row_call)
     bool direct_lanes; // System body accesses component fields directly from chunk lane arrays
     bool row_direct;   // Rows function invokes a direct-lane system body in place without gather/scatter
@@ -6860,7 +6862,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             }
             // Through the function's cache, or one of its own where there's no function: a field's default that
             // reads an asset's cell, `Color tint = picture[0, 0];`, is written where the value is made
-            if (g->grid_caches) sb_printf(o, "purr_grid%d_get(&purr_gc[%d], ", e->object->type.decl->index, e->object->type.decl->index);
+            if (g->grid_caches) sb_printf(o, "purr_grid%d_get%s(&purr_gc[%d], ", e->object->type.decl->index,
+                                          g->grid_ro ? "_ro" : "", e->object->type.decl->index);
             else sb_printf(o, "purr_grid%d_get(&(purr_grid_cache){0}, ", e->object->type.decl->index);
             gen_expr(g, o, e->object);
             sb_put(o, ", ");
@@ -14021,13 +14024,13 @@ static void gen_list_helpers(gen *g, const bool bodies)
         }
         const char *sz = elem_ctype(e);
         sb_printf(o, "// List<%s>: `where` is where the list is (see purr/text.h)\n", type_name(e));
-        sb_printf(o, "PURR_HELPER %s purr_list%d_get(const purr_list l, const int32_t i)\n{\n", vc, k);
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_get(const purr_list l, const int32_t i)\n{\n", vc, k);
         sb_printf(o, "    const %s *p = purr_list_at(l, i, sizeof(%s));\n", ec, sz);
         if (e.kind == TY_STRING) sb_put(o, "    return p ? purr_text_view(*p) : PURR_STR_EMPTY;\n}\n\n");
         else sb_printf(o, "    return p ? *p : (%s){0};\n}\n\n", ec);
         // The same through the function's cache for this list type (purr_lc), so
         // a loop over its elements finds each chunk once
-        sb_printf(o, "PURR_HELPER %s purr_list%d_cget(purr_list_cache *cache, const purr_list l, const int32_t i)\n{\n", vc, k);
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_cget(purr_list_cache *cache, const purr_list l, const int32_t i)\n{\n", vc, k);
         sb_printf(o, "    const %s *p = purr_list_cached_at(cache, l, i, sizeof(%s));\n", ec, sz);
         if (e.kind == TY_STRING) sb_put(o, "    return p ? purr_text_view(*p) : PURR_STR_EMPTY;\n}\n\n");
         else sb_printf(o, "    return p ? *p : (%s){0};\n}\n\n", ec);
@@ -14759,29 +14762,37 @@ static void gen_grid_helpers(gen *g)
         sb_printf(o, " cells\nconst purr_grid_shape %s = {%du, %du, {%du, %du, %du}};\n\n", shape, size, grid->dims, shift[0],
                   shift[1], shift[2]);
         // Through the function's cache for this grid type (purr_gc), so a loop
-        // looks each chunk up once
-        sb_printf(o, "PURR_HELPER %s purr_grid%d_get(purr_grid_cache *cache, const purr_grid g, const %s p)\n{\n", cell, k, at);
-        sb_printf(o, "    const %s *c = purr_grid_cached_peek(cache, g, p.x, p.y, %s, &%s);\n", cell, z, shape);
+        // looks each chunk up once. Kept inline across split builds with compile-time
+        // chunk shifts and cell size so hot cell reads avoid cross-TU calls and runtime shifts.
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_grid%d_get(purr_grid_cache *cache, const purr_grid g, const %s p)\n{\n", cell, k, at);
+        sb_printf(o, "    const %s *c = purr_grid_cached_peek_shape(cache, g, p.x, p.y, %s, &%s, %du, %du, %du, %du, true);\n",
+                  cell, z, shape, shift[0], shift[1], shift[2], size);
         sb_printf(o, "    return c ? *c : (%s){0};\n}\n\n", cell);
-        sb_printf(o, "PURR_HELPER void purr_grid%d_set(purr_grid_cache *cache, purr_grid *g, const %s p, const %s v, const uint32_t where)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_grid%d_get_ro(purr_grid_cache *cache, const purr_grid g, const %s p)\n{\n", cell, k, at);
+        sb_printf(o, "    const %s *c = purr_grid_cached_peek_shape(cache, g, p.x, p.y, %s, &%s, %du, %du, %du, %du, false);\n",
+                  cell, z, shape, shift[0], shift[1], shift[2], size);
+        sb_printf(o, "    return c ? *c : (%s){0};\n}\n\n", cell);
+        sb_printf(o, "PURR_INLINE_HELPER void purr_grid%d_set(purr_grid_cache *cache, purr_grid *g, const %s p, const %s v, const uint32_t where)\n{\n",
                   k, at, cell);
         sb_printf(o, "    static const %s zero;\n", cell);
-        sb_printf(o, "    %s *c = purr_grid_cached_poke(cache, g, p.x, p.y, %s, &%s, memcmp(&v, &zero, sizeof v) != 0, where);\n",
-                  cell, z, shape);
+        sb_printf(o, "    %s *c = purr_grid_cached_poke_shape(cache, g, p.x, p.y, %s, &%s, %du, %du, %du, %du, memcmp(&v, &zero, sizeof v) != 0, where);\n",
+                  cell, z, shape, shift[0], shift[1], shift[2], size);
         sb_put(o, "    if (c) *c = v;\n}\n\n");
         // A parallel loop's step writes into its chunk's buffer (purr_par_cell)
-        sb_printf(o, "PURR_HELPER void purr_grid%d_pset(purr_par_loop *l, purr_par_cache *cache, const %s p, const %s v)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER void purr_grid%d_pset(purr_par_loop *l, purr_par_cache *cache, const %s p, const %s v)\n{\n",
                   k, at, cell);
         sb_printf(o, "    *(%s *)purr_par_cell(l, cache, p.x, p.y, %s) = v;\n}\n\n", cell, z);
         // ...in a loop whose rows are shared out by their cells (purr/grid.h, purr_grid_scatter_*)
-        sb_printf(o, "PURR_HELPER %s purr_grid%d_sget(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_grid%d_sget(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p)\n{\n",
                   cell, k, at);
-        sb_printf(o, "    const %s *c = purr_grid_scatter_peek(cache, t, p.x, p.y, %s);\n", cell, z);
+        sb_printf(o, "    const %s *c = purr_grid_scatter_peek_shape(cache, t, p.x, p.y, %s, %du, %du, %du, %du);\n",
+                  cell, z, shift[0], shift[1], shift[2], size);
         sb_printf(o, "    return c ? *c : (%s){0};\n}\n\n", cell);
-        sb_printf(o, "PURR_HELPER void purr_grid%d_sset(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p, const %s v, const uint64_t op)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER void purr_grid%d_sset(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p, const %s v, const uint64_t op)\n{\n",
                   k, at, cell);
         sb_printf(o, "    static const %s zero;\n", cell);
-        sb_printf(o, "    %s *c = purr_grid_scatter_poke(cache, t, p.x, p.y, %s, memcmp(&v, &zero, sizeof v) != 0, op);\n", cell, z);
+        sb_printf(o, "    %s *c = purr_grid_scatter_poke_shape(cache, t, p.x, p.y, %s, %du, %du, %du, %du, memcmp(&v, &zero, sizeof v) != 0, op);\n",
+                  cell, z, shift[0], shift[1], shift[2], size);
         sb_put(o, "    if (c) *c = v;\n}\n\n");
         sb_printf(o, "PURR_HELPER %s purr_grid%d_size(const purr_grid g)\n{\n    int32_t s[3];\n    purr_grid_size(g, s);\n", at, k);
         sb_printf(o, "    return (%s){s[0], s[1]%s};\n}\n\n", at, three ? ", s[2]" : "");
@@ -25177,6 +25188,21 @@ static int system_ix_caches(const gen *g, const decl *sys)
     return ix_stmt_count(sys->body);
 }
 
+// Per-entity match systems hoist their grid chunk caches to task level so adjacent entities reuse cached chunks.
+static bool system_grid_caches(const gen *g, const decl *sys)
+{
+    return g->prog->grids.count > 0 && sys && sys->kind == DECL_SYSTEM && sys->per_entity
+        && !sys->is_handler && !sys->is_view && !sys->is_local && !sys->extern_system;
+}
+
+// Match systems that write no world heaps cannot invalidate cached world-heap grid chunks while running.
+static bool system_grid_ro(const gen *g, const decl *sys)
+{
+    return g->prog->grids.count > 0 && sys && sys->kind == DECL_SYSTEM
+        && !sys->is_handler && !sys->is_view && !sys->is_local
+        && !sys->starts_tasks && sys->heap_owners.count == 0;
+}
+
 // The caches (purr_xq_c) a system's quick form goes by, a bit each, or 0 for a system with none (gen_system_body)
 static uint64_t system_quick_caches(const gen *g, const decl *sys)
 {
@@ -25190,6 +25216,10 @@ static void gen_ix_caches_local(gen *g, const decl *sys)
 {
     const int n = sys->per_entity ? system_ix_caches(g, sys) : 0;
     if (n > 0) sb_printf(&g->c, "    purr_ix_quick purr_xq_c[%d] = {0};\n    (void)purr_xq_c;\n", n);
+    if (system_grid_caches(g, sys)) {
+        sb_printf(&g->c, "    purr_grid_cache purr_gc[%d];\n    purr_grid_caches_none(purr_gc, %du);\n    (void)purr_gc;\n",
+                  g->prog->grids.count, g->prog->grids.count);
+    }
 }
 
 // A system's, view's or handler's code as a C function. BODY_DESTROYING: purr_update_<System>, which returns
@@ -25301,6 +25331,8 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     if (logs) sb_put(o, ", purr_gather *const purr_log");
     const int ix_n = !guard ? system_ix_caches(g, sys) : 0;
     if (ix_n > 0 && sys->per_entity) sb_put(o, ", purr_ix_quick *restrict purr_xq_c");
+    const bool has_gc = !guard && system_grid_caches(g, sys);
+    if (has_gc) sb_put(o, ", purr_grid_cache *restrict purr_gc");
     const bool direct_put = !guard && system_has_direct_put(sys);
     if (direct_put) {
         sb_put(o, ", const uint32_t purr_put_row");
@@ -25403,7 +25435,14 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "(void)purr_dice;");
     }
     gen_shard_system_entry(g, sys); // A sharded game's: what its shard owns, and what waits on the border
-    gen_grid_caches(g);
+    if (has_gc) {
+        declare_list_caches(g, &g->c);
+        line(g, o, "(void)purr_gc;");
+        g->grid_caches = true;
+    } else {
+        gen_grid_caches(g);
+    }
+    g->grid_ro = !guard && system_grid_ro(g, sys);
     g->ix_fn_caches = ix_n;
     g->ix_fn_slot = 0;
     g->ix_quick_mask = 0u;
@@ -25479,6 +25518,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     }
     g->gather = NULL;
     g->gather_of = NULL;
+    g->grid_ro = false;
     g->row_above = false; // (Its loops' steps and its sorts' functions, below, are functions of their own)
     close_list_caches(g);
     g->indent = 0;
@@ -26553,6 +26593,9 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
     if (sys->gathers && !g->guard_call) sb_put(o, ", purr_log"); // Its task's log (gen_log_local); never beside a run
     if (!g->guard_call && sys->per_entity && system_ix_caches(g, sys) > 0) {
         sb_put(o, g->row_ix ? ", purr_xq_c" : ", NULL");
+    }
+    if (!g->guard_call && system_grid_caches(g, sys)) {
+        sb_put(o, g->row_gc ? ", purr_gc" : ", NULL");
     }
     if (!g->guard_call && a >= 0 && system_has_direct_put(sys)) {
         sb_put(o, ", purr_i");
@@ -30315,6 +30358,7 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     if (staged) gen_lanes_places(g, sys, a, pad, read_only, false, -1);
     const int ix_n = sys->per_entity ? system_ix_caches(g, sys) : 0;
     g->row_ix = ix_n > 0;
+    g->row_gc = system_grid_caches(g, sys);
     if (rows_batched(g, sys, a)) {
         const char *event = type_cname(batch_event(sys)->type_decl);
         sb_printf(o, "%spurr_queue *restrict const purr_queue_out = purr_recording(&purr_w->commands);\n", pad);
@@ -30341,6 +30385,7 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
         sb_printf(o, ");%s\n", clear);
         sb_printf(o, "%s    }\n%s}\n%s}\n", pad, pad, pad);
         g->row_ix = false;
+        g->row_gc = false;
         return;
     }
     g->lanes_in = staged && !read_only;
@@ -30395,6 +30440,7 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     sb_printf(o, "%s}\n", pad);
     g->lanes_in = false;
     g->row_ix = false;
+    g->row_gc = false;
     gen_chunk_lanes_end(g, sys, a, pad, read_only, staged);
 }
 
@@ -30517,9 +30563,9 @@ static int rows_arrays(const decl *sys, const int c, const bool apart)
 // way (MAX_SYSTEM_PARAMS).
 static int rows_parameters(const gen *g, const decl *sys, const int a, const bool apart)
 {
-    // purr_w, purr_from, purr_to and purr_ent, then what a variant can have: purr_xq_c, purr_xo, purr_selection and the
+    // purr_w, purr_from, purr_to and purr_ent, then what a variant can have: purr_xq_c, purr_gc, purr_xo, purr_selection and the
     // live one's two
-    int count = 9 + (g->prog->uses_text ? 1 : 0) + (arch_scene_column(g, a) ? 1 : 0);
+    int count = 11 + (g->prog->uses_text ? 1 : 0) + (arch_scene_column(g, a) ? 1 : 0);
     for (int c = 0; c < g->prog->components.count; c++) {
         if (comp_sparse(g, c) && arch_stores(g, a, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c))) count++;
         if (rows_take(g, sys, a, c)) count += rows_arrays(sys, c, apart);
@@ -30577,6 +30623,9 @@ static void gen_rows_columns(gen *g, const decl *sys, const int a, const bool ap
     }
     if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && sys->per_entity && system_ix_caches(g, sys) > 0) {
         sb_put(o, kind == ROWS_PARAMS ? ", purr_ix_quick *const restrict purr_xq_c" : ", purr_xq_c");
+    }
+    if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && system_grid_caches(g, sys)) {
+        sb_put(o, kind == ROWS_PARAMS ? ", purr_grid_cache *const restrict purr_gc" : ", purr_gc");
     }
     if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && rows_queue_sorted(g, sys)) {
         sb_put(o, kind == ROWS_PARAMS ? ", purr_row_order *const purr_xo" : ", purr_xo");
@@ -30869,6 +30918,8 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     const int ix_n = !live && sys->per_entity ? system_ix_caches(g, sys) : 0;
     g->row_ix = ix_n > 0;
     if (ix_n > 0) sb_put(o, "    (void)purr_xq_c;\n");
+    g->row_gc = !live && system_grid_caches(g, sys);
+    if (g->row_gc) sb_put(o, "    (void)purr_gc;\n");
     if (g->row_ix && !uses_root_rows(g, sys, a) && system_quick_caches(g, sys) && system_flat_count(g, sys) > 0) {
         gen_ix_flat_init(g, sys);
     }
@@ -30987,6 +31038,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     g->lanes_in = false;
     g->row_run = false;
     g->row_ix = false;
+    g->row_gc = false;
     g->row_guarded = false;
     g->row_apart = false;
     g->row_direct = false;
