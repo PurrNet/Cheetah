@@ -29,10 +29,9 @@
 #endif
 
 // What a tick and a loop outside one need instead while the pool's threads
-// stay awake between rounds (purr_jobs.awake), as they do in the update of a
-// client that predicts what's near it: a tick of that is 25 to 60 us, which
-// pays for threads that need no waking.
-#define AWAKE_WORK (PARALLEL_WORK / 20u)
+// stay awake between rounds (purr_jobs.awake): small near ticks (~10-50 us)
+// stay on one thread, while heavier ticks (~150+ us) fan out without wake cost.
+#define AWAKE_WORK (PARALLEL_WORK / 4u)
 
 static bool threads_awake(const purr_jobs *jobs)
 {
@@ -57,7 +56,7 @@ static bool threads_awake(const purr_jobs *jobs)
 // loop costs less than waking them for a tick, which then runs every system
 // on them, so it's a tenth of PARALLEL_WORK.
 #define ROUND_WORK (PARALLEL_WORK / 10u)
-#define AWAKE_ROUND_WORK (ROUND_WORK / 8u) // ...while they stay awake
+#define AWAKE_ROUND_WORK (ROUND_WORK / 2u) // ...while they stay awake
 
 // A system with fewer chunks than there are threads runs each chunk in pieces
 // (purr_system_tasks.run): about two tasks a thread, each worth at least this
