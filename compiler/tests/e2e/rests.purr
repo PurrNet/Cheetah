@@ -1,0 +1,123 @@
+// Systems whose chunks are left alone while what they go by is the same ([Rests], purr/rest.h): a match comes out as it
+// does with every row run in every tick, whatever is written, moved, hung under another, spawned or destroyed, and a
+// chunk where nothing is isn't run (rests_test.c).
+
+scene Main { }
+
+component Piece { int id; }
+component Goal { int at; bool loud; }
+component Place { int at; int steps; }
+component Seen { float3 at; Entity up; int looks; }
+component Noise { int heard; }
+component Count { int of; }
+component Lamp { }
+[Sparse] component Frozen { int since; }
+
+singleton Level
+{
+    int pieces = 3000;
+    int moving = 8;     // Of every 400, as many move in every tick
+    int first = 0;      // ...from this one on: every 50th has the others under it, and moves them too
+    int calm = 1;       // Nothing is stirred but in one tick of so many
+    int seed = 7;
+    bool built;
+    List<Entity> all;
+}
+
+int Next(mut Level level, int most)
+{
+    level.seed = (level.seed * 1103515245 + 12345) & 2147483647;
+    return level.seed / 65536 % most;
+}
+
+Entity Make(int id)
+{
+    var placed = Transform { localPosition = float3(id % 40, 0, id / 40) };
+    if (id % 3 == 1) return Spawn(placed, Piece { id = id }, Goal, Place, Seen, Noise, Count, Lamp);
+    return Spawn(placed, Piece { id = id }, Goal, Place, Seen, Noise, Count);
+}
+
+system Build(mut Level level)
+{
+    if (level.built) return;
+    level.built = true;
+    for (int i = 0; i < level.pieces; i++)
+    {
+        Entity made = Make(i);
+        if (i % 50 != 0) made.SetParent(level.all[i / 50 * 50], false);
+        level.all.Add(made);
+    }
+}
+
+// Some of what a game's code does, a few pieces at a time
+[After(Build)]
+system Stir(mut Level level, mut World world, Time time)
+{
+    if (time.tick % level.calm != 0 || level.all.count == 0) return;
+    for (int n = 0; n < 6; n++)
+    {
+        int index = Next(level, level.all.count);
+        Entity it = level.all[index];
+        int what = Next(level, 9);
+        if (what == 0) world.Set<Goal>(it, Goal { at = Next(level, 5), loud = false });
+        if (what == 1 && world.TryGet<Goal>(it, out var goal)) world.Set<Goal>(it, Goal { at = goal.at, loud = !goal.loud });
+        if (what == 2 && world.TryGet<Transform>(it, out var placed))
+        {
+            mut var moved = placed;
+            moved.localPosition.y += 1;
+            world.Set<Transform>(it, moved);
+        }
+        if (what == 3) it.SetParent(index == 0 || Next(level, 4) == 0 ? default : level.all[Next(level, index)], false);
+        if (what == 4 && world.Has<Frozen>(it)) it.Remove(Frozen);
+        else if (what == 4) it.Add(Frozen { since = 1 });
+        if (what == 5 && world.TryGet<Place>(it, out var place)) world.Set<Place>(it, place); // What it held
+        if (what == 6 && world.TryGet<Place>(it, out var gone)) world.Set<Place>(it, Place { at = gone.at + 3, steps = gone.steps });
+        if (what == 7 && index % 50 != 0 && index == level.all.count - 1) // The last, which nothing is under
+        {
+            it.Destroy();
+            level.all.RemoveAt(index);
+        }
+        if (what == 8 && level.all.count < level.pieces + 40) level.all.Add(Make(level.all.count));
+    }
+}
+
+// A few that never stand still, stored among the others
+[After(Stir)]
+system Wander(Piece piece, mut Transform transform, Level level)
+{
+    if (level.moving == 0 || (piece.id + 400 - level.first) % 400 >= level.moving) return;
+    transform.localPosition.z += 1;
+}
+
+// By its entity's own alone, and a while until it comes to nothing
+[Rests, After(Wander)]
+system Follow(mut Place place, Goal goal)
+{
+    if (place.at < goal.at) place.at += 1;
+    if (place.at > goal.at) place.at -= 1;
+    if (place.at != goal.at) place.steps += 1;
+}
+
+// By what is above it too, and it writes in every run
+[Rests, After(Wander)]
+system Look(mut Seen seen, Transform transform, World world)
+{
+    seen.at = transform.position;
+    seen.up = world.Parent(this);
+}
+
+// What its test lets through goes by the tick, and the others are nothing to it
+[Rests, After(Wander)]
+system Hear(mut Noise noise, Goal goal, Time time)
+{
+    if (!goal.loud) return;
+    noise.heard += time.tick % 7;
+}
+
+// Both, for entities that haven't a component others have
+[Rests, After(Follow)]
+system Tally(mut Count count, Goal goal, Place place, without Frozen)
+{
+    if (goal.at == 0) return;
+    if (count.of < goal.at + place.steps) count.of += 1;
+}

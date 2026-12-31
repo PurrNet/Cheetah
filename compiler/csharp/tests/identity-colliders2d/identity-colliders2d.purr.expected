@@ -227,6 +227,9 @@ float UnityCollider2DBounciness(World world, Entity collider)
     if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).bounce;
     if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).bounce;
     if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).bounce;
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider)) return world.Get<Box2D.Pieces>(collider).bounce;
+#endif
     return 0;
 }
 
@@ -251,6 +254,9 @@ float UnityCollider2DFriction(World world, Entity collider)
     if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).friction;
     if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).friction;
     if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).friction;
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider)) return world.Get<Box2D.Pieces>(collider).friction;
+#endif
     return 0;
 }
 
@@ -264,6 +270,9 @@ bool UnityCollider2DIsTrigger(World world, Entity collider)
     if (world.Has<Box2D.Capsule>(collider)) return world.Get<Box2D.Capsule>(collider).sensor;
     if (world.Has<Box2D.Polygon>(collider)) return world.Get<Box2D.Polygon>(collider).sensor;
     if (world.Has<Box2D.Segment>(collider)) return world.Get<Box2D.Segment>(collider).sensor;
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider)) return world.Get<Box2D.Pieces>(collider).sensor;
+#endif
     return false;
 }
 
@@ -275,6 +284,9 @@ Entity UnityCollider2DOn(World world, Entity entity)
     {
         return entity;
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(entity)) return entity;
+#endif
     return default;
 }
 
@@ -354,6 +366,15 @@ void UnityCollider2DTriggerShape(mut World world, Entity collider, bool trigger)
             shape.sensor = trigger;
         }
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(collider))
+    {
+        world.Edit<Box2D.Pieces>(collider, shape)
+        {
+            shape.sensor = trigger;
+        }
+    }
+#endif
 }
 
 // A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the

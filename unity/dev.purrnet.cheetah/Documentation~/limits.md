@@ -53,7 +53,7 @@ takes that long goes over several ticks.
   the package's components, such as `PurrNavMeshAgent`, `PurrRigidbody` and its joints.
 - A `NavMeshObstacle` on a `Rigidbody` of Unity's own isn't in the match. Use a `PurrRigidbody` there.
 - A terrain's trees have no colliders in the match. Put colliders on objects of their own.
-- Tiles changed by code while the game runs don't change a tilemap's colliders in the match. Make each tile that can
-  break or appear a prefab with a simulated class and a collider, and destroy or spawn it.
+- A tile's **Default Game Object** isn't in the match. Spawn a prefab for a tile that needs an object
+  ([Tilemaps](tilemaps.md#not-in-the-match)).
 - A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`.
 - [Turning objects off](active.md#not-yet) has the cases `SetActive` doesn't cover yet.

@@ -1781,7 +1781,7 @@ static void run_on_threads(void *world, const purr_tick_systems *tick, const pur
         const uint32_t chunks = system->count(world, &work);
         st->work = work;
         work = work_of(costs ? &costs[s] : NULL, work);
-        st->pieces = system->splits ? pieces_for(chunks, work, threads) : 1u;
+        st->pieces = system->splits && system->splits != PURR_SPLITS_WHOLE ? pieces_for(chunks, work, threads) : 1u;
         st->tasks = chunks * st->pieces;
         // A few at a time where each is next to nothing, but no fewer takings
         // than threads. Whole chunks by purrc's reckoning alone: their time on

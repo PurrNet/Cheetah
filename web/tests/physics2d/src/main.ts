@@ -10,6 +10,8 @@ import {
     Crate,
     Ghost,
     Hatch,
+    Pit,
+    PitState,
     Lander,
     Ledge,
     Marble,
@@ -164,6 +166,10 @@ try {
     check("a tilemap turned off drops what stands on each of its pieces, and not what is on another box, and it's on again",
         marbles[4]! < 5 && marbles[5]! < 5 && Math.abs(marbles[6]! - 6.75) < 0.08 && hatch.state.wasOff && hatch.tiles.enabled,
         `y=${marbles}, wasOff=${hatch.state.wasOff}, tiles=${hatch.tiles.enabled}`);
+    const pit = sim.entities(Pit)[0]!, cells = [0, 1, 1.5, 18, 19, 20, -1].map(col => pit.ground.isSolid(col, 0) ? 1 : 0).join("");
+    check("a tile dug drops what stands on it alone, one built holds what lands on it, and the page and a view read both",
+        marbles[10]! < 5 && Math.abs(marbles[11]! - 7) < 0.08 && Math.abs(marbles[12]! - 7) < 0.08 && cells === "1001000" && pit.ground.columns === 20
+        && pit.ground === pit.ground && PitState.drawn === "1010true", `y=${marbles.slice(10)}, cells=${cells}, drawn=${PitState.drawn}`);
 
     // 8. Three.js Object3D syncing (x, y, 0) and rotation.z from Box2D.Body
     const crateModel = sim.modelOf(crate)!;

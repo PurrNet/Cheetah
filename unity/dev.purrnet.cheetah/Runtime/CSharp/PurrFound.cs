@@ -107,6 +107,8 @@ namespace PurrNet.Cheetah.Unity
                 case "PurrAnimator": return schema.TypeIndex("Animator.Animated");
                 case "PurrNavMeshAgent": return schema.TypeIndex("Navigation.Agent");
                 case "NavMeshObstacle": return schema.TypeIndex("Navigation.Obstacle");
+                case "Tilemap": return schema.TypeIndex("Tiles.Tilemap");
+                case "Grid": return schema.TypeIndex("Tiles.CellGrid");
                 default: return -1;
             }
         }

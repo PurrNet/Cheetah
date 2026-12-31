@@ -1246,6 +1246,7 @@ system Begin(Time time, World world, mut Physics physics)
 // copy each body out to look at it. It takes Physics to write, which keeps it
 // on one thread: what it does to the world is noted in the order of its rows.
 [Stage(PhysicsStages.Step, 4)]
+[ByChunk]
 [NativeName("b3t_enter")]
 extern system Enter(mut Body body, mut Physics physics);
 
@@ -1263,13 +1264,34 @@ system Own(mut Physics physics)
     }
 }
 
+// Each part has its body's id from here on. Written in C, which looks at the parts whose bodies came, went or changed
+// (parts.inc), and names the ones it found on no body to DropParts.
 [Stage(PhysicsStages.Step, 5)]
-system PrepareParts(mut Part part, World world)
+[ByChunk]
+[NativeName("b3t_prepare_parts")]
+extern system PrepareParts(mut Part part, mut Physics physics);
+
+[NativeName("b3t_lost_parts")]
+extern int CountLostParts();
+[NativeName("b3t_lost_part")]
+extern Entity LostPart(int index);
+
+[Stage(PhysicsStages.Step, 5)]
+system DropParts(mut World world)
 {
-    part.body = 0;
-    if (world.TryGet<Body>(part.of, out var body)) { part.body = body.id; return; }
-    // In a sharded world, one whose body is another shard's waits: it goes where its body is
-    if (part.body == 0 && Shards.Owns(part.of)) this.Destroy();
+    int lost = CountLostParts();
+    for (int i = 0; i < lost; i++)
+    {
+        Entity entity = LostPart(i);
+        if (!world.TryGet<Part>(entity, out var part)) continue;
+        if (world.TryGet<Body>(part.of, out var body)) // One spawned in this tick, which has no rows yet
+        {
+            if (body.id != part.body) world.Edit<Part>(entity, on) { on.body = body.id; }
+            continue;
+        }
+        // In a sharded world, one whose body is another shard's waits: it goes where its body is
+        if (Shards.Owns(part.of)) entity.Destroy();
+    }
 }
 
 [Stage(PhysicsStages.Step, 2)]
@@ -1446,23 +1468,22 @@ extern int FoundRecord(int index);
 // whose body is another than the entity's (a part's: its body's entity's), are dropped. The bridge says which
 // records those can be, the ones of the entities that changed (changed.inc), or that it can't say, and then
 // every record is looked at. A part's shapes are on another entity's body, which its own slot says nothing
-// of: with a Part in the world, every record is looked at.
+// of: CheckParts says which parts that is so of (parts.inc).
 //
 // This only finds them, and DropPruned drops them: dropping one changes Physics's lists and map and gives
 // blocks back to the match's heap, and the schedule knows that of a system that takes Physics `mut` in C, not of
 // C that a system written in Purr calls, which it knows by what the call hands it.
 // Nothing found depends on what was dropped before it, so the records go as they did.
 [Stage(PhysicsStages.Step, 3)]
-system PruneShapes(World world, Physics physics, query (with Part) parts)
+[ByChunk]
+[NativeName("b3t_check_parts")]
+extern system CheckParts(Part part, mut Physics physics);
+
+[Stage(PhysicsStages.Step, 3)]
+system PruneShapes(World world, Physics physics)
 {
     if (!physics.topologyChanged) return;
-    mut bool parted = false;
-    foreach (var row in parts)
-    {
-        parted = true;
-        break;
-    }
-    int some = parted ? -1 : PruneSome();
+    int some = PruneSome();
     int count = some < 0 ? physics.colliders.count : some;
     for (int k = 0; k < count; k++)
     {
@@ -1484,30 +1505,38 @@ system PruneShapes(World world, Physics physics, query (with Part) parts)
 extern system DropPruned(mut Physics physics);
 
 [Stage(PhysicsStages.Step, 6)]
+[ByChunk]
 [NativeName("b3t_live_box")]
 extern system AttachBoxes(mut Body body, mut Box shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 9)]
+[ByChunk]
 [NativeName("b3t_live_box_parts")]
 extern system AttachBoxesParts(Part part, mut Box shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 7)]
+[ByChunk]
 [NativeName("b3t_live_sphere")]
 extern system AttachSpheres(mut Body body, mut Sphere shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 10)]
+[ByChunk]
 [NativeName("b3t_live_sphere_parts")]
 extern system AttachSpheresParts(Part part, mut Sphere shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 8)]
+[ByChunk]
 [NativeName("b3t_live_capsule")]
 extern system AttachCapsules(mut Body body, mut Capsule shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 11)]
+[ByChunk]
 [NativeName("b3t_live_capsule_parts")]
 extern system AttachCapsulesParts(Part part, mut Capsule shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 12)]
+[ByChunk]
 [NativeName("b3t_live_mesh")]
 extern system AttachMeshes(mut Body body, mut MeshCollider shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 13)]
+[ByChunk]
 [NativeName("b3t_live_mesh_parts")]
 extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics physics);
 
@@ -1517,16 +1546,20 @@ extern system AttachMeshesParts(Part part, mut MeshCollider shape, mut Physics p
 extern system SayMeshAlone(MeshCollider shape, without Body, without Part);
 
 [Stage(PhysicsStages.Step, 14)]
+[ByChunk]
 [NativeName("b3t_live_hull")]
 extern system AttachHulls(mut Body body, mut HullCollider shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 15)]
+[ByChunk]
 [NativeName("b3t_live_hull_parts")]
 extern system AttachHullsParts(Part part, mut HullCollider shape, mut Physics physics);
 
 [Stage(PhysicsStages.Step, 16)]
+[ByChunk]
 [NativeName("b3t_live_height")]
 extern system AttachHeightFields(mut Body body, mut HeightFieldCollider shape, mut Physics physics, without Part);
 [Stage(PhysicsStages.Step, 17)]
+[ByChunk]
 [NativeName("b3t_live_height_parts")]
 extern system AttachHeightFieldsParts(Part part, mut HeightFieldCollider shape, mut Physics physics);
 
@@ -1555,17 +1588,11 @@ system RegisterShapes(mut Physics physics)
     }
 }
 
+// Each part has the handles its records have: the ones a shape was made or let go for in this tick (parts.inc)
 [Stage(PhysicsStages.Step, 18)]
-system RecordParts(mut Part part, Physics physics)
-{
-    var slots = physics.colliderIndex[this];
-    part.box = slots.box > 0 ? physics.colliders[slots.box - 1].shape : 0;
-    part.sphere = slots.sphere > 0 ? physics.colliders[slots.sphere - 1].shape : 0;
-    part.capsule = slots.capsule > 0 ? physics.colliders[slots.capsule - 1].shape : 0;
-    part.mesh = slots.mesh > 0 ? physics.colliders[slots.mesh - 1].shape : 0;
-    part.hull = slots.hull > 0 ? physics.colliders[slots.hull - 1].shape : 0;
-    part.heightField = slots.heightField > 0 ? physics.colliders[slots.heightField - 1].shape : 0;
-}
+[ByChunk]
+[NativeName("b3t_record_parts")]
+extern system RecordParts(mut Part part, Physics physics);
 
 [Stage(PhysicsStages.Step, 20)]
 // The step isn't named Step: games name the phase, PhysicsStages.Step.
@@ -1580,6 +1607,7 @@ system Simulate(Time time, mut Physics physics)
 
 // Where the step left each body that it moved, into the fields that say so.
 [Stage(PhysicsStages.Step, 21)]
+[ByChunk]
 [NativeName("b3t_leave")]
 extern system Leave(mut Body body, Physics physics, without Far);
 
@@ -2225,6 +2253,7 @@ system BeginHistory(Time time, mut Physics physics)
 }
 
 [Stage(PhysicsStages.Step, 23)]
+[ByChunk]
 [NativeName("b3t_capture_history")]
 extern system CaptureHistory(Body body, mut Physics physics);
 
@@ -2625,6 +2654,7 @@ system TurnOff(Body body, mut Physics physics, with Off)
 }
 
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_body_settings")]
 extern system ConfigureBodies(mut Body body, mut BodySettings settings, mut Physics physics);
 
@@ -2678,6 +2708,7 @@ extern Found HullCastCapsule(in Collider collider, in HullGeometry hull, in Caps
 extern bool HullOverlapCapsule(in Collider collider, in HullGeometry hull, in Capsule shape, float3 at, quaternion rotation);
 
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_default_body_settings")]
 extern system DefaultBodySettings(mut Body body, mut Physics physics, without BodySettings);
 
@@ -2707,6 +2738,7 @@ system TurnOn(World world, mut Physics physics)
 
 // ...and what pushed a body while it was out of the world: given it in the step it's back for, or gone (off.inc)
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_give_pushes")]
 extern system GivePushes(mut Body body, mut Physics physics);
 
@@ -2724,6 +2756,7 @@ system DropPushes(mut Body body, with Off)
 // (a shape made, taken off or changed, its type, its locks), and before the
 // step. Box3D is asked only on a change.
 [Stage(PhysicsStages.Step, 19)]
+[ByChunk]
 [NativeName("b3t_weigh")]
 extern system Weigh(mut Body body, mut Physics physics);
 
@@ -2740,12 +2773,14 @@ system PushBodies(mut Physics physics)
 [NativeName("b3t_topology")]
 extern system CheckTopology(mut Physics physics);
 [Stage(PhysicsStages.Step, 18)]
+[ByChunk]
 [NativeName("b3t_apply_filters")]
 extern system ApplyFilters(CollisionFilter filter, mut Physics physics);
 
 // A remove/add can return an entity to exactly the same archetype and row.
 // Its fresh Body still has id zero, so the old owner must be pruned.
 [Stage(PhysicsStages.Step, 0)]
+[ByChunk]
 [NativeName("b3t_check_bodies")]
 extern system CheckBodies(Body body, mut Physics physics);
 
@@ -2838,7 +2873,7 @@ float3 IncomingCapsulePush(World world, Entity entity, Body obstacle, Box box, f
 
 // A body other than a kinematic one put where its target says, before Enter tells Box3D what code wrote. In C
 // (targets.inc), as a game whose code moves any object's body gives every body a target, few of them set in a tick:
-// where none is sent, no copy of the bodies is made to write to. What's off is sent nowhere: its target is dropped first.
+// where none is sent, no copy of the bodies is made to write to, and a chunk where none is set is left alone. What's off is sent nowhere: its target is dropped first.
 [Stage(PhysicsStages.Step, 2)]
 system DropTargets(mut Target target, with Off)
 {
@@ -2848,6 +2883,7 @@ system DropTargets(mut Target target, with Off)
 }
 
 [Stage(PhysicsStages.Step, 2)]
+[ByChunk]
 [NativeName("b3t_place_targets")]
 extern system PlaceTargets(mut Body body, Target target);
 

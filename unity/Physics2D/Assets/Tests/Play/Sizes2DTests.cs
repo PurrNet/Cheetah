@@ -1,7 +1,7 @@
 // The Sizes2D scene, played in Unity (Assets/Editor/SizesSetup2D.cs makes it): colliders whose own size the simulated code sets
-// are as large as Unity's own beside them, whose code sets the same, and what rests on a floor by one rests as high. And
-// Unity's collider of a simulated object is told each size. The scene is not in Build Settings, so it is opened by its
-// path: an editor's test.
+// are as large as Unity's own beside them, whose code sets the same, and what rests on a floor by one rests as high. So is a
+// box that Auto Tiling makes as wide as its sprite is drawn. And Unity's collider of a simulated object is told each size.
+// The scene is not in Build Settings, so it is opened by its path: an editor's test.
 
 #if UNITY_EDITOR
 using System;
@@ -43,12 +43,12 @@ namespace Yard2D.Tests
         [UnityTest]
         public IEnumerator CollidersAreAsLargeAsTheirCodeSets()
         {
-            string[] names = { "ShapedBox", "ShapedBall", "ShapedPill", "ShapedCrate" };
+            string[] names = { "ShapedBox", "ShapedBall", "ShapedPill", "ShapedCrate", "ShapedTile" };
             var mine = names.Select(name => GameObject.Find(name).GetComponent<Shaper2D>()).ToArray();
             var theirs = names.Select(name => GameObject.Find("Unity" + name).GetComponent<UnityShaper2D>()).ToArray();
             var box = mine[0].GetComponent<BoxCollider2D>();
             int Each(int kind) => kind == 3 ? 1 : Shaper2D.Rays;
-            bool Asked() => Enumerable.Range(0, 4).All(kind => mine[kind].tops.Count >= (Shaper2D.Stages + 1) * Each(kind) && theirs[kind].tops.Count >= (Shaper2D.Stages + 1) * Each(kind));
+            bool Asked() => Enumerable.Range(0, names.Length).All(kind => mine[kind].tops.Count >= (Shaper2D.Stages + 1) * Each(kind) && theirs[kind].tops.Count >= (Shaper2D.Stages + 1) * Each(kind));
             var started = Time.realtimeSinceStartup;
             var told = 0; // The stages in which Unity's collider of the simulation's box had the box's size
             for (var last = -1; !Asked();)
@@ -67,7 +67,7 @@ namespace Yard2D.Tests
             for (var stage = 0; stage <= Shaper2D.Stages; stage++)
             {
                 var said = $"[measured] stage {stage}:";
-                for (var kind = 0; kind < 4; kind++)
+                for (var kind = 0; kind < names.Length; kind++)
                 {
                     for (var i = 0; i < Each(kind); i++)
                     {
@@ -82,6 +82,9 @@ namespace Yard2D.Tests
             }
             Assert.AreEqual(0, wrong, "places where the simulation's colliders and Unity's own aren't as high (logged)");
             Assert.GreaterOrEqual(told, Shaper2D.Stages, "stages in which Unity's collider was told the size");
+            // (one that Auto Tiling makes larger keeps its own, or it would be tiled from the larger one)
+            var tile = mine[4].GetComponent<BoxCollider2D>().bounds.size;
+            Assert.Less(Vector3.Distance(tile, theirs[4].GetComponent<BoxCollider2D>().bounds.size), 0.01f, $"Unity's collider of the simulation's tiled box is {tile}");
         }
     }
 }

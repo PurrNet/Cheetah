@@ -1,0 +1,33 @@
+component BigGun { }
+
+component Gun
+{
+    int Rounds = 6;
+}
+
+[Tick]
+system Gun_Step(Transform transform, mut Gun gun)
+{
+    if (gun.Rounds == 0) return;
+    gun.Rounds--;
+    int left = gun.Rounds;
+    var from = transform.localPosition;
+    Send(PurrShown_Game_int_float3 { self = this, line = 818924061, a0 = left, a1 = from });
+    if (left == 0) Send(PurrShown_Game { self = this, line = 624848115 });
+}
+
+[Shown]
+event PurrShown_Game
+{
+    Entity self;
+    int line;
+}
+
+[Shown]
+event PurrShown_Game_int_float3
+{
+    Entity self;
+    int line;
+    int a0;
+    float3 a1;
+}

@@ -1,0 +1,52 @@
+[gd_resource type="TileSet" format=3]
+
+[ext_resource type="Texture2D" path="res://addons/purrnet/icons/purricon.png" id="1_k624x"]
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_k4cho"]
+texture = ExtResource("1_k624x")
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+0:0/0/custom_data_1 = "dirt"
+1:0/next_alternative_id = 2
+1:0/0 = 0
+1:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, 16, 16, -16, 16, 16)
+1:0/0/custom_data_0 = 10
+1:0/0/custom_data_1 = "slope"
+1:0/1 = 1
+1:0/1/physics_layer_0/polygon_0/points = PackedVector2Array(-16, 0, 16, 0, 16, 16, -16, 16)
+2:0/0 = 0
+2:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, -8, -16, -8)
+2:0/0/physics_layer_0/polygon_1/points = PackedVector2Array(-16, 8, 16, 8, 16, 16, -16, 16)
+2:0/0/physics_layer_0/polygon_2/points = PackedVector2Array(-16, -16, -8, -16, -8, 16, -16, 16)
+2:0/0/physics_layer_0/polygon_3/points = PackedVector2Array(8, -16, 16, -16, 16, 16, 8, 16)
+2:0/0/custom_data_0 = 20
+2:0/0/custom_data_1 = "frame"
+3:0/0 = 0
+3:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, -8, -16, -8)
+3:0/0/physics_layer_0/polygon_0/one_way = true
+3:0/0/custom_data_0 = 30
+3:0/0/custom_data_1 = "ledge"
+4:0/0 = 0
+4:0/0/physics_layer_1/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+4:0/0/custom_data_0 = 40
+4:0/0/custom_data_1 = "glass"
+5:0/0 = 0
+5:0/0/custom_data_0 = 50
+5:0/0/custom_data_1 = "grass"
+6:0/0 = 0
+6:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-8, 8, 8, -8, 8, 8)
+6:0/0/custom_data_0 = 60
+6:0/0/custom_data_1 = "wedge"
+
+[resource]
+tile_shape = 2
+tile_layout = 1
+tile_offset_axis = 1
+tile_size = Vector2i(32, 32)
+physics_layer_0/collision_layer = 1
+physics_layer_1/collision_layer = 2
+custom_data_layer_0/name = "hardness"
+custom_data_layer_0/type = 2
+custom_data_layer_1/name = "named"
+custom_data_layer_1/type = 4
+sources/3 = SubResource("TileSetAtlasSource_k4cho")

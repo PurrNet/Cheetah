@@ -319,9 +319,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       # Each shard saves what it compiled, for the next run's build; also when a test
-      # failed, so the fix's run builds little
+      # failed, so the fix's run builds little. Not a run of some tests by name: it would save a whole copy of what it
+      # restored, up to 1.5 GB of the 10 GB GitHub keeps, in the place of the caches whole runs use
       - name: Save compiled objects
-        if: always() && !cancelled() && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && inputs.tests == '' && steps.compiled-objects.outputs.cache-primary-key != '' && steps.compiled-objects.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: build/ccache

@@ -58,7 +58,7 @@ add_executable(purr_cli_tests tests/libraries_test.c tests/packages_test.c
     tests/unzip_test.c tests/sys_test.c tests/unity_assets_test.c tests/unity_code_test.c tests/unity_own_physics_test.c
     tests/unity_own_physics2d_test.c tests/unity_hints_test.c tests/unity_meshes_test.c tests/unity_part_hears_test.c tests/unity_hides_test.c
     tests/unity_animators_test.c tests/unity_models_test.c tests/unity_scene_scale_test.c tests/unity_kept_test.c tests/folder_look_test.c
-    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c tests/unity_animated_test.c
+    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c tests/unity_tilemaps_test.c tests/unity_animated_test.c
     libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c" "${PROJECT_SOURCE_DIR}/tests/test_main.c"
     "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c") # A zip's CRC (unzip.c)

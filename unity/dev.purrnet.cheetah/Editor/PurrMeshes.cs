@@ -22,7 +22,8 @@ namespace PurrNet.Cheetah.Editor
     // build listed that wasn't, and the game is built once more with it (PurrBuild). Nothing is said of it: the
     // Console is for what needs fixing. The list's `animator` lines, a PurrAnimator's controller on its avatar, are
     // PurrAnimators' to export, its `model` lines, a model's objects an instance of it adds to, PurrModels', and its
-    // `navmesh` lines, a NavMesh simulated code asks, PurrNavMeshes'. A mesh kept in a scene's or a prefab's own file
+    // `navmesh` lines, a NavMesh simulated code asks, PurrNavMeshes', and its `tile` lines, a tile simulated code may put in
+    // a Tilemap, PurrTiles'. A mesh kept in a scene's or a prefab's own file
     // (ProBuilder's) is listed by that file's guid, and is PurrKeptMeshes' to say the staleness of, and to find in a scene.
     //
     // An export is the asset's own numbers, with no arithmetic on them: a mesh's points each once, two being one where
@@ -68,7 +69,9 @@ namespace PurrNet.Cheetah.Editor
             }
             var exported = 0;
             var clips = new HashSet<string>(); // A clip two controllers play is sampled once a pass (PurrAnimators)
-            Dictionary<string, List<long>> shapes = null, kept = null;
+            Dictionary<string, List<long>> kept = null;
+            Dictionary<string, List<(string word, long id)>> shapes = null;
+            var tiles = new List<(string guid, long id)>();
             foreach (var line in lines)
             {
                 var parts = line.Split(' ');
@@ -96,16 +99,18 @@ namespace PurrNet.Cheetah.Editor
                     continue;
                 }
                 var terrain = parts.Length == 3 && parts[2] == "terrain";
-                var shaped = parts.Length == 3 && parts[2] == PurrShapes2D.Word;
-                if ((parts.Length != 2 && !terrain && !shaped) || parts[0].Length != 32
+                var shaped = parts.Length == 3 && PurrShapes2D.Has(parts[2]);
+                var tile = parts.Length == 3 && parts[2] == PurrShapes2D.TileWord;
+                if ((parts.Length != 2 && !terrain && !shaped && !tile) || parts[0].Length != 32
                     || !long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) continue;
                 if (shaped)
                 {
                     // A scene's or a prefab's tilemaps and composites, each file opened once (PurrShapes2D)
-                    shapes ??= new Dictionary<string, List<long>>();
-                    if (!shapes.TryGetValue(parts[0], out var ids)) shapes[parts[0]] = ids = new List<long>();
-                    ids.Add(id);
+                    shapes ??= new Dictionary<string, List<(string word, long id)>>();
+                    if (!shapes.TryGetValue(parts[0], out var ids)) shapes[parts[0]] = ids = new List<(string word, long id)>();
+                    ids.Add((parts[2], id));
                 }
+                else if (tile) tiles.Add((parts[0], id));
                 else if (terrain)
                 {
                     if (ExportTerrain(parts[0], id)) exported++;
@@ -123,7 +128,22 @@ namespace PurrNet.Cheetah.Editor
                     else if (ExportOne(parts[0], id, path)) exported++;
                 }
             }
+#if PURR_UNITY_TILEMAP
+            try
+            {
+                if (shapes != null) exported += PurrShapes2D.Export(Folder, shapes);
+                foreach (var (guid, id) in tiles) // (those of a map were exported with it)
+                {
+                    if (PurrTiles.Export(Folder, guid, id)) exported++;
+                }
+            }
+            finally
+            {
+                PurrTiles.Done();
+            }
+#else
             if (shapes != null) exported += PurrShapes2D.Export(Folder, shapes);
+#endif
             if (kept != null) exported += PurrKeptMeshes.Export(Folder, kept);
             return exported;
         }
@@ -140,7 +160,7 @@ namespace PurrNet.Cheetah.Editor
 
         /// <summary>
         /// Whether what the last build listed has an export only its scene can give (a mesh kept in it), or its scene or
-        /// prefab (its tilemaps' shapes), that's missing or of what that was: Export would open it.
+        /// prefab (its tilemaps' shapes), or a tile, that's missing or of what that was: Export would open it.
         /// </summary>
         internal static bool SceneChanged()
         {
@@ -151,11 +171,12 @@ namespace PurrNet.Cheetah.Editor
                 foreach (var line in File.ReadAllLines(list))
                 {
                     var parts = line.Split(' ');
-                    var shaped = parts.Length == 3 && parts[2] == PurrShapes2D.Word;
-                    if ((parts.Length != 2 && !shaped) || !long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) continue;
+                    var shaped = parts.Length == 3 && PurrShapes2D.Has(parts[2]);
+                    var tile = parts.Length == 3 && parts[2] == PurrShapes2D.TileWord;
+                    if ((parts.Length != 2 && !shaped && !tile) || !long.TryParse(parts[1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var id)) continue;
                     var path = AssetDatabase.GUIDToAssetPath(parts[0]);
-                    if (string.IsNullOrEmpty(path) || !(PurrKeptMeshes.IsScene(path) || (shaped && PurrKeptMeshes.IsPrefab(path)))) continue;
-                    if (!(shaped ? PurrShapes2D.Current(Folder, parts[0], id, path) : PurrKeptMeshes.Current(Folder, parts[0], id, path))) return true;
+                    if (string.IsNullOrEmpty(path) || !(tile || PurrKeptMeshes.IsScene(path) || (shaped && PurrKeptMeshes.IsPrefab(path)))) continue;
+                    if (!(shaped || tile ? PurrShapes2D.Current(Folder, parts[0], id, parts[2], path) : PurrKeptMeshes.Current(Folder, parts[0], id, path))) return true;
                 }
             }
             catch (IOException)
