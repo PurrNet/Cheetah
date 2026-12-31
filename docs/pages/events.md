@@ -447,12 +447,17 @@ An event sent to one object still reaches only the players who are near it.
 **An object in the event may be `null`** on a machine whose player isn't near it. Send what a banner needs along with it,
 such as the boss's name.
 
-**In order:** what one region sends is heard in the order it was sent. Events of two regions can change places by a few
+**In order:** events of one type from one region are heard in the order they were sent. Others can change places by a few
 ticks. A player who joins later hears what's sent from then on.
 
-**What it costs:** each event is a small message to every player, if some code on their machine listens for it. Eight
-regions that each send 50 a second cost a player about 13 KB a second. A region takes in 64 messages a tick from the
-others, and the rest waits for the next tick, so send what a whole world should know, not every shot.
+**What it costs:** it depends on who hears the event.
+
+- Only `[Local]` methods and `PurrEvents.Subscribe`: eight regions that each send 50 a second cost a player about 5 KB a
+  second. The game's play never waits for these, and they never cost a player more than about 35 KB a second. Past some
+  3,000 a second from all regions together, players near a region still hear all it sends, and the others miss some of the
+  type that's sent most.
+- `[On<RoundOver>]` methods of objects too: every region gets every one. A region takes in 64 messages a tick from the
+  others, and the rest waits for the next tick, so send what a whole world should know, not every shot.
 :::
 
 :::web
