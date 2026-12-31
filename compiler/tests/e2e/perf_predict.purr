@@ -155,7 +155,20 @@ system Remember(mut History history, Time time)
     else history.values[time.tick % 4] = time.tick;
 }
 #endif
-#if TASKS
+#if CENSUS
+singleton Census { int count; float sum; }
+system Count(mut Census census, query (Transform at, Unit unit) units)
+{
+    census.count = 0;
+    census.sum = 0;
+    foreach (var row in units)
+    {
+        census.count++;
+        census.sum += row.at.localPosition.x + row.unit.bumps;
+    }
+}
+#endif
+#if TASKS || CENSUS
 async void Pulse(mut Unit unit)
 {
     while (true) { await Wait.Ticks(2); unit.bumps += 1; }
