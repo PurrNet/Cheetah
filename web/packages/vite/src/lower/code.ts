@@ -3074,7 +3074,7 @@ export class Code {
     /** Whether what `e` gives is the same for as long as this method can name it: a constant, `this`, a const. */
     private stays(e: ts.Expression): boolean {
         const at = skipOuter(e);
-        if (isConstant(this.classes, at) || at.kind === ts.SyntaxKind.ThisKeyword) return true;
+        if (isConstant(this.classes, at) || at.kind === ts.SyntaxKind.ThisKeyword || this.staticsAt(at)) return true;
         const made = ts.isIdentifier(at) ? this.checker.getSymbolAtLocation(at)?.valueDeclaration : undefined;
         return !!made && (ts.isParameter(made) || ts.isBindingElement(made) || ts.isVariableDeclaration(made) && !!(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const));
     }
