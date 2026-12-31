@@ -335,13 +335,20 @@ namespace PurrNet.Cheetah.CSharp
         // which a query's row doesn't have, so it's read and changed through the World.
         Held HandedAs(Held held, ITypeSymbol asked, ExpressionSyntax e, Facts f) =>
             !(asked is INamedTypeSymbol owner) ? held
-            : Rebase(held, owner, f) ?? (held.Kind == Hold.Found || held.Kind == Hold.Row
-                ? new Held { Kind = Hold.Reference, Type = owner, Variable = held.Variable, Entity = e, Previous = held.Previous } : held);
+            : Rebase(held, owner, f) ?? BesideRow(held, owner, e, held.Variable) ?? held;
 
-        // A field of a class above the rows' a query holds: refused, with what to write.
+        // A query's row holds the component of its class alone: that of a class above it is read and changed through the
+        // World, by the row's entity. Null for what is no row. `loop`: the row's own variable, where the loop is known to change it.
+        static Held BesideRow(Held held, INamedTypeSymbol owner, ExpressionSyntax row, ISymbol loop = null) => held != null && row != null && (held.Kind == Hold.Found || held.Kind == Hold.Row)
+            ? new Held { Kind = Hold.Reference, Type = owner, Variable = loop, Entity = row, Previous = held.Previous } : null;
+
+        // A field of a class above the one the code holds, where that is neither the code's own entity's nor a row's:
+        // refused, with what to write.
         Held NotOnRow(ExpressionSyntax at, Held held, INamedTypeSymbol owner)
         {
             var on = ReceiverOf(at);
+            if (BesideRow(held, owner, on) is Held beside)
+                return beside;
             var name = at is MemberBindingExpressionSyntax asked ? asked.Name : (at as MemberAccessExpressionSyntax)?.Name;
             RefuseAt(at, "PCS0525", $"`{on}` only has the fields of `{held.Type.Name}`, and `{name}` is a field of `{owner.Name}`. Loop over `FindAll<{owner.Name}>()`, or read `{on}.GetComponent<{owner.Name}>().{name}`.");
             return held;

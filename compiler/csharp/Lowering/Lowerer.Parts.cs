@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -246,11 +245,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Of a loop's starts or its steps, those that C# runs
-        IEnumerable<ExpressionSyntax> WithoutLeftOut(IEnumerable<ExpressionSyntax> steps)
+        IEnumerable<ExpressionSyntax> WithoutLeftOut(IEnumerable<ExpressionSyntax> steps, int depth)
         {
             foreach (var step in steps)
                 if (IsLeftOut(step))
-                    SayLeftOut(step);
+                    WithoutCall(step, depth);
                 else
                     yield return step;
         }
@@ -258,60 +257,30 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a name is only there for such a call
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);
 
-        // Whether code that C# doesn't leave out reads a local or a parameter, and not only sets it or a part of it
-        bool IsReadBesides(ISymbol symbol, SyntaxNode body)
-        {
-            var set = new HashSet<SyntaxNode>(Writes(body).Select(target => (SyntaxNode)Root(target)));
-            return body.Under<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == symbol.Name && !set.Contains(name) && !InCallLeftOut(name) && Same(model.GetSymbolInfo(name).Symbol, symbol));
-        }
+        // What a line begins with that says which locals such a call reads (DIAG_READ, compiler/src/common.h)
+        const string SaidRead = "//purr:read ";
 
-        // Whether a line around one at `depth` declares a local by this name: `int was = hp;`, `Entity other = touched.otherPart;`,
-        // `Got(out int left);`. Many a local of C# is none in the match: another name for a place, this machine's own, or in parts
-        bool IsDeclared(string name, int depth)
-        {
-            const string type = @"(?:mut )?[\w.]+(?:<[^()=]*>)?[\w\[\]?]* ";
-            var declares = new Regex(@"^(?!else )" + type + Regex.Escape(name) + @" = |\bout " + type + Regex.Escape(name) + "[,)]");
-            string text = output.ToString();
-            // (a blank line parts two functions, and never is in one)
-            var lines = text.Substring(text.LastIndexOf("\n\n", StringComparison.Ordinal) + 1).Split('\n').Where(line => line != "")
-                .Select(line => (Depth: (line.Length - line.TrimStart(' ').Length) / 4, Text: line.TrimStart(' ')));
-            if (capture != null)
-                lines = lines.Concat(capture.Select(line => (line.Depth, line.Text)));
-            foreach (var (at, line) in lines.Reverse())
-            {
-                if (at > depth) // in a block that's over
-                    continue;
-                if (declares.IsMatch(line))
-                    return true;
-                depth = at;
-            }
-            return false;
-        }
-
-        // What is written of such a call: the names it declares, which the code around it has too, with no value:
-        // `Got(Next(out int left)); left = 3;`. And the locals it names are read, as for C#, or purrc would say that `was` is
-        // never used: `int was = hp; hp = value; Changed(was);`. So are the objects and touches a hook or a command is handed,
-        // `Entity other = touched.otherPart;`, and a parameter the code changes, which are locals too
+        // What is written of such a call. The names it declares, with no value, where the code around it has them too:
+        // `Got(Next(out int left)); left = 3;`. And a line that says which locals it reads, as for C# it does, or purrc would warn
+        // of one that nothing else reads: `int was = hp; hp = value; Changed(was);` ends with `//purr:read was`. A local that is
+        // only another name in the match has no line there, `var also = list;`, so what each is declared with is said too. To say
+        // it of a name that is no local does nothing
         void WithoutCall(ExpressionSyntax call, int depth)
         {
             SayLeftOut(call);
-            var function = ((SemanticModel)model).GetEnclosingSymbol(call.SpanStart);
-            var body = call.Ancestors().First(at => at is MemberDeclarationSyntax || at is LocalFunctionStatementSyntax || at is AnonymousFunctionExpressionSyntax);
-            var set = ((SemanticModel)model).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry;
-            var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            foreach (var name in call.DescendantNodes().OfType<IdentifierNameSyntax>())
+            var names = call.DescendantNodes().OfType<IdentifierNameSyntax>().ToList();
+            var read = new List<string>();
+            for (int i = 0; i < names.Count; i++)
             {
-                var symbol = model.GetSymbolInfo(name).Symbol;
-                if (!(symbol is ILocalSymbol local && (local.IsConst || set.Contains(local)) || symbol is IParameterSymbol { RefKind: RefKind.None })
-                        || !Same(symbol.ContainingSymbol, function) || !seen.Add(symbol) || !IsDeclared(RowName(symbol), depth))
+                var symbol = model.GetSymbolInfo(names[i]).Symbol;
+                if (!(symbol is ILocalSymbol or IParameterSymbol) || read.Contains(RowName(symbol)))
                     continue;
-                // (of a list its count is, as it would be copied. One of the game's own structs or classes may have lists, so not
-                // where other code reads it anyway)
-                var type = model.GetTypeInfo(name).Type;
-                if (type.DeclaringSyntaxReferences.Length > 0 && type.TypeKind != TypeKind.Enum && IsReadBesides(symbol, body))
-                    continue;
-                Beside(depth, "_ = " + RowName(symbol) + (!IsShared(type) && !(type.Name is "KeyCollection" or "ValueCollection") ? "" : type is IArrayTypeSymbol { Rank: > 1 } || IsQueue(type) || IsStack(type) ? ".items.count" : ".count") + ";");
+                read.Add(RowName(symbol));
+                if (symbol is ILocalSymbol local && BoundTo(local) is ExpressionSyntax with)
+                    names.AddRange(with.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>());
             }
+            if (read.Count > 0)
+                Beside(depth, SaidRead + string.Join(" ", read));
             foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
                 if (model.GetDeclaredSymbol(made) is ILocalSymbol own && ScopeOf(own).Under<IdentifierNameSyntax>().Any(name => !call.Span.Contains(name.Span) && name.Identifier.ValueText == own.Name && Same(model.GetSymbolInfo(name).Symbol, own)))
                     Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");

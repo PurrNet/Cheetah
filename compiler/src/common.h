@@ -245,6 +245,10 @@ void diag_error_purr(loc at, const char *fmt, ...);
 // (PUR0001). How many there are.
 #define DIAG_LOST "//purr:lost"
 int diag_lost_lines(int file);
+// Whether the function around `at` says `//purr:read` (DIAG_READ) of this local, as a front end does where the game's own
+// code reads one in a call that its language leaves out, so that no Purr reads it: `//purr:read was gold`
+#define DIAG_READ "//purr:read "
+bool diag_said_read(loc at, str name);
 void diag_warning(loc at, const char *fmt, ...);
 void diag_info(loc at, const char *fmt, ...);
 // While true, warnings and infos aren't said (nor their notes): code checked for its errors alone, as a generic nothing
