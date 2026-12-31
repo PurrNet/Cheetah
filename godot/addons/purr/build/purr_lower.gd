@@ -73,6 +73,9 @@ var uses_animator := false
 ## Reads a PackedScene for the lowering: res:// path -> the node description PurrBuild makes of its root
 ## ({class, fields, position, rotation, scale, body}), or {} where it can't. The build sets it.
 var scene_reader: Callable
+## Finds the project's scenes with one of these scripts at their root, `{script's path: true}`: {res:// path: what
+## `scene_reader` says of it}. Asked where code loads a scene by a path worked out as the game runs
+var scenes_finder: Callable
 ## The match's nodes of a scene simulated code changes to, as the main scene's are handed to lower() (PurrBuild
 ## _scene_nodes), or null where there's no scene at that path
 var level_reader: Callable
@@ -236,6 +239,8 @@ var _class_helpers := {}  # generated functions that name a script's class: outs
 var _scene_index := {}   # res:// path: its index in scenes
 var _scenes_read := {}   # res:// path: what scene_reader said of it
 var _scene_info: Array = []   # scenes' root descriptions, by index
+var _paths_asked := {}   # whose code loads a scene by a path worked out as the game runs (scene_by_path): true
+var _finding := false    # Those scenes are being read (_find_scenes)
 var _spawned := {}       # class: {file, line, col} of the first instantiate() of it
 var _by_class := {}      # "<Class>.<helper>": the function that picks the one of a node's class (by_class): {fn, variants}
 var _calls := {}         # "<Class>.<func>": {"<Class>.<helper>": where it calls it for its own node}
@@ -722,6 +727,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit_behavior_trees()
 	_settle_sides()
 	_emit_by_class()
+	_find_scenes()
 	moves = PurrLowerCarried.moves("\n".join(_out), typed)
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
 	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
@@ -4582,7 +4588,8 @@ func _levels() -> void:
 	_main_level()
 	if levels_packed:
 		for sc in scenes.duplicate():
-			level_of(sc.path)
+			if not sc.get("found", false):
+				level_of(sc.path)
 	levels[0].nodes = nodes
 	levels[0].components = components
 	for k in range(1, levels.size()):
@@ -6114,6 +6121,54 @@ func scene_in_code(path: String, by: String) -> int:
 	return scene_of(path)
 
 
+## Whether code loads a scene by a path worked out as the game runs
+func finds_scenes() -> bool:
+	return not _paths_asked.is_empty()
+
+
+## The number of the scene at `path`, the text of one worked out as the game runs. `by` as in `scene_in_code`
+func scene_by_path(path: String, by: String) -> String:
+	_paths_asked[by] = true
+	return "GodotScenes.Named(%s)" % path
+
+
+# The scenes such a path may name: each of the project's whose root is of a class that code instantiates. The runner loads one
+# as it's first made (`found`), as a game may have hundreds and make a few
+func _find_scenes() -> void:
+	if _paths_asked.is_empty() or not scenes_finder.is_valid():
+		return
+	var roots := {}
+	for cls: String in _classes:
+		if _classes[cls].chain.any(func(c: String) -> bool: return _spawned.has(c)):
+			roots[_classes[cls].file] = true
+	var found: Dictionary = scenes_finder.call(roots)
+	var paths := found.keys()
+	paths.sort()   # in one order on every machine, whatever its disk's
+	_finding = true
+	for path: String in paths:
+		if not _scene_index.has(path):
+			var said := errors.size()
+			_scenes_read[path] = found[path]
+			scenes[scene_of(path)]["found"] = true
+			_let_off(_scene_index[path], said)
+		for by: String in _paths_asked:
+			scene_in_code(path, by)
+	_finding = false
+
+
+# A found scene that the match can't have, by what `errors` has since `said`, is a warning and left out: it may be half made,
+# with nothing that makes it yet. Whether it was
+func _let_off(i: int, said: int) -> bool:
+	if not scenes[i].get("found", false) or errors.size() == said:
+		return false
+	for e: Dictionary in errors.slice(said):
+		_warn(e.merged({"file": scenes[i].path, "line": 0, "col": 0,
+			"message": "`load` can't give this scene to simulated code until this is mended: " + e.message}, true))
+	errors.resize(said)
+	scenes[i]["unfit"] = true
+	return true
+
+
 # The nodes of a scene code can instantiate, its root first
 func _nodes_made(path: String) -> Array:
 	if not _scenes_read.has(path):
@@ -6124,6 +6179,8 @@ func _nodes_made(path: String) -> Array:
 ## The index of a scene code can instantiate, read the first time it's named
 func scene_of(path: String) -> int:
 	if _scene_index.has(path):
+		if not _finding:
+			scenes[_scene_index[path]].erase("found")   # a node's field holds it, so it's loaded with that node
 		return _scene_index[path]
 	var i := scenes.size()
 	_scene_index[path] = i
@@ -6200,7 +6257,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 
 # For each class code instantiates: its scenes' values, and the Spawn of each (GodotScenes)
 func _scenes_code() -> void:
-	if _spawned.is_empty():
+	if _spawned.is_empty() and _paths_asked.is_empty():
 		return
 	_emit("\n// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it\nnamespace GodotScenes\n{", "", 0)
 	var held := {}   # each scene looked at: whether its shapes are right
@@ -6216,9 +6273,10 @@ func _scenes_code() -> void:
 			var info: Dictionary = _scene_info[i]
 			# One whose root's class extends this one is one of these too: `as Enemy` of a scene with a Ghost
 			var root: String = info.get("class", "")
-			if not _classes.has(root) or not _classes[root].chain.has(cls):
+			if scenes[i].get("unfit", false) or not _classes.has(root) or not _classes[root].chain.has(cls):
 				continue
 			_placing = scenes[i].path
+			var before := [errors.size(), _out.size(), values.size(), spawns.size()]
 			if not held.has(i):
 				_link_scene(i, info)
 				held[i] = _shapes_held(info, scenes[i].path)
@@ -6227,6 +6285,8 @@ func _scenes_code() -> void:
 			values.append("        if (scene == %d)\n        {\n            position = %s;\n            rotation = %s;\n            return %s { %s };\n        }" % [
 				i, at, turn, cls, ", ".join(_field_values(cls, info.get("fields", {})))])
 			if not held[i]:
+				if _let_off(i, before[0]):
+					values.resize(before[2])
 				continue
 			if not whole.has(i):
 				var text := _prefab(i, info)
@@ -6253,6 +6313,11 @@ func _scenes_code() -> void:
 				spawns.append("        if (scene == %d)\n        {\n            if (owned) return Spawn(%s);\n            return Spawn(%s);\n        }" % [i, owned, ", ".join(parts)])
 			else:
 				spawns.append("        if (scene == %d)\n        {\n            mut Entity made = default;\n            if (owned) made = Spawn(%s);\n            else made = Spawn(%s);\n            %s\n            return made;\n        }" % [i, owned, ", ".join(parts), after])
+			if _let_off(i, before[0]):
+				_out.resize(before[1])
+				_from.resize(before[1])
+				values.resize(before[2])
+				spawns.resize(before[3])
 		_placing = ""
 		if spawns.is_empty():
 			if values.is_empty():   # (what is wrong with its scene is said, where it has one)
@@ -6265,7 +6330,20 @@ func _scenes_code() -> void:
 			cls, cls, pose_out, "\n".join(values), "0.0" if flat else "quaternion.identity", cls], "", 0)
 		_emit("    Entity Spawn%s(int scene, %s, %s value, bool owned, PlayerID owner%s)\n    {\n%s\n        Debug.Log($\"Purr: no scene with a %s at its root is number {scene}: set the PackedScene in the Inspector\");\n        return default;\n    }" % [
 			cls, place, cls, (", Godot.KeptAngles angles" if turned else "") + (", int given = 0" if _given_nodes.has(cls) else ""), "\n".join(spawns), cls], "", 0)
+	if not _paths_asked.is_empty():
+		_emit(_named_scenes(), "", 0)
 	_emit("}", "", 0)
+
+
+# `load(path)` of a path worked out as the game runs: the number of the scene there, -1 (null) where there's none
+func _named_scenes() -> String:
+	var lines := PackedStringArray()
+	for i in scenes.size():
+		var root: String = _scene_info[i].get("class", "")
+		if not scenes[i].get("unfit", false) and _classes.has(root) and _classes[root].chain.any(func(c: String) -> bool: return _spawned.has(c)):
+			lines.append("        if (path == \"%s\") return %d;" % [_escape_str(scenes[i].path), i])
+	return "    int Named(string path)\n    {\n%s\n        Debug.Log($\"Purr: load(\\\"{path}\\\") found no scene that simulated code can make: there's none there, or its root isn't a %s\");\n        return -1;\n    }" % [
+		"\n".join(lines), " or a ".join(_spawned.keys())]
 
 
 # The components of the root of the scene code makes as number `i`, put at `at` and turned by `turn`, those of its classes as

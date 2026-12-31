@@ -358,11 +358,17 @@ static func _library_inputs(inputs: Dictionary) -> void:
 			inputs[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
 
 
-static func _resource(inputs: Dictionary, reference: String) -> void:
+# The path of what a resource needs, as ResourceLoader.get_dependencies names it
+static func _path_of(reference: String) -> String:
 	var path := reference.get_slice("::", 0)
 	if path.begins_with("uid://"):
 		var uid := ResourceUID.text_to_id(path)
 		path = ResourceUID.get_id_path(uid) if ResourceUID.has_id(uid) else reference.get_slice("::", 2)
+	return path
+
+
+static func _resource(inputs: Dictionary, reference: String) -> void:
+	var path := _path_of(reference)
 	if path == "" or inputs.has(path) or path.get_extension() not in ["tscn", "scn", "tres", "res"]:
 		return
 	inputs[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else ""
@@ -383,6 +389,11 @@ static func _baked_inputs(inputs: Dictionary) -> void:
 		for key in ["scenes", "levels"]:
 			for entry in data.get(key, []):
 				_resource(inputs, str(entry.get("path", "")))
+		if data.get("finds", false):   # A scene that came or went may be one that code loads by its path
+			var paths := []
+			_scene_files("res://", paths, SCENE_KINDS)
+			paths.sort()
+			inputs["the project's scenes"] = "\n".join(paths).sha256_text()
 
 
 func stale_input() -> String:
@@ -575,6 +586,7 @@ func lower_project(plain := {}) -> PurrLower:
 	# A scene simulated code changes to: its nodes as the main scene's
 	lower.main_scene = PurrLower.main_scene_path()
 	lower.level_reader = func(path: String): return _scene_nodes(path, simulated)
+	lower.scenes_finder = func(roots: Dictionary) -> Dictionary: return _found_scenes(roots, simulated)
 	var simulated_in := func(_root: Node) -> Dictionary: return simulated
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
 	lower.pedals_finder = _scenes_have_pedals
@@ -652,6 +664,11 @@ func lower_project(plain := {}) -> PurrLower:
 		shown.merge({"tiles": lower.tiles.tiles, "tilemaps": lower.tiles.maps})
 	if lower.menu:
 		shown.menu = true
+	for its: Dictionary in lower.scenes:
+		if its.get("found", false):
+			its.scripts = _scripts_in(load(its.path))
+	if lower.finds_scenes():
+		shown.finds = true
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
@@ -1551,6 +1568,73 @@ func _stray_component(root: Node, node: Node) -> void:
 	diagnostics.append({"file": where, "line": 0, "col": 0, "severity": "error", "code": "",
 		"message": "Purr: %s (%s, a SimulatedComponent) isn't right under a simulated node, whose entity its fields go on. Move it under the simulated node or body it belongs to, in %s." % [
 			str(root.get_path_to(node)), cls if cls != "" else node.get_script().resource_path.get_file(), where], "notes": []})
+
+
+const SCENE_KINDS := ["tscn", "scn"]
+var _found := {}   # {path: what _scene_root says} of the scenes _found_scenes looked at, {} for one the match can't have
+
+
+## The project's scenes whose root has one of the scripts `roots`, each as `_scene_root` says it: those that code may load by a
+## path worked out as the game runs. Only scenes that name such a script, or another scene that does, are loaded for it. What is
+## wrong with one is a warning, as nothing may make it yet, and it's left out
+func _found_scenes(roots: Dictionary, simulated: Dictionary) -> Dictionary:
+	var paths := []
+	_scene_files("res://", paths, SCENE_KINDS)
+	var naming := {}
+	var out := {}
+	for path: String in paths:
+		if not _names_script(path, roots, naming):
+			continue
+		var packed := load(path) as PackedScene
+		if packed == null or not roots.has(_root_script(packed)):
+			continue
+		if not _found.has(path):
+			var said := diagnostics.size()
+			_found[path] = _scene_root(path, simulated)
+			for problem: Dictionary in diagnostics.slice(said):
+				if problem.severity == "error":
+					problem.severity = "warning"
+					problem.message = "`load` can't give this scene to simulated code until this is mended: " + problem.message
+					_found[path] = {}
+		if not _found[path].is_empty():
+			out[path] = _found[path].duplicate(true)
+	return out
+
+
+# Whether the scene at `path` names one of `scripts`, or a scene that does. `known`: the answers so far
+static func _names_script(path: String, scripts: Dictionary, known: Dictionary) -> bool:
+	if not known.has(path):
+		known[path] = false
+		for reference in ResourceLoader.get_dependencies(path):
+			var on := _path_of(reference)
+			if scripts.has(on) or on.get_extension() in SCENE_KINDS and _names_script(on, scripts, known):
+				known[path] = true
+				break
+	return known[path]
+
+
+# The path of the script at a scene's root, its own or that of the scene it's made from; "" for none
+static func _root_script(packed: PackedScene) -> String:
+	while packed != null:
+		var state := packed.get_state()
+		for i in state.get_node_property_count(0) if state.get_node_count() > 0 else 0:
+			if state.get_node_property_name(0, i) == &"script":
+				var script := state.get_node_property_value(0, i) as Script
+				return script.resource_path if script != null else ""
+		packed = state.get_node_instance(0) if state.get_node_count() > 0 else null
+	return ""
+
+
+# The scripts of a scene's nodes, which the runner reads before it loads the scene
+static func _scripts_in(packed: PackedScene) -> Array:
+	var out := {}
+	var state := packed.get_state()
+	for n in state.get_node_count():
+		for i in state.get_node_property_count(n):
+			var held: Variant = state.get_node_property_value(n, i)
+			if held is Script and held.resource_path != "" and not held.resource_path.contains("::"):
+				out[held.resource_path] = true
+	return out.keys()
 
 
 # A scene code instantiates: its root, described as a node of the main scene is

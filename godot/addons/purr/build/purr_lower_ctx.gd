@@ -5633,6 +5633,9 @@ func _scene_change(e: Dictionary, change: String) -> Array:
 	if arg.k == "call" and arg.callee.k == "name" and arg.callee.id in ["preload", "load"] and arg.args.size() == 1 and arg.args[0].k == "str":
 		var k2 := lower.level_of(str(arg.args[0].text), arg.args[0].get("line", e.line), arg.args[0].get("col", e.col))
 		return ["SceneLoads.To(%d)" % k2, "void"] if k2 >= 0 else ["", ""]
+	if arg.k == "call" and arg.callee.k == "name" and arg.callee.id == "load":   # (a scene code makes is what `load` finds, and no level)
+		err(arg, "PGD0112", "For a path worked out as the game runs, change to the scene by its path: `get_tree().change_scene_to_file(path)`.")
+		return ["", ""]
 	var packed := expr(arg)
 	if packed[0] == "":
 		return ["", ""]
@@ -5949,6 +5952,12 @@ func _called(e: Dictionary) -> Array:
 		err(e, "PGD0020", "Use `randf()`, `randi()`, `randf_range()` or `randi_range()` instead of `RandomNumberGenerator`. They give every machine the same values.")
 		return ["", ""]
 	if callee.k == "name" and callee.id in ["preload", "load"]:
+		if callee.id == "load" and e.args.size() == 1 and e.args[0].k != "str":
+			var worked_out := expr(e.args[0])
+			if worked_out[1] == "String":
+				return [lower.scene_by_path(worked_out[0], _whose()), "PackedScene"]
+			if worked_out[0] == "":
+				return ["", ""]
 		if e.args.size() != 1 or e.args[0].k != "str" or not str(e.args[0].text).ends_with(".tscn") and not str(e.args[0].text).ends_with(".scn"):
 			err(e, "PGD0070", "`%s` needs a scene path in simulated code: `preload(\"res://bullet.tscn\")`." % callee.id)
 			return ["", ""]
