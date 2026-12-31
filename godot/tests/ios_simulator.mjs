@@ -27,6 +27,10 @@ export async function onSimulator({ project, peers, work, templates, godot, host
     run("xcrun", ["simctl", "bootstatus", phone.udid, "-b"]);
     console.log(`ios: ${phone.name} is up`);
     const app = (name, from, feature) => {
+        copyFileSync(join(root, "godot/addons/purrnet/icons/purricon.png"), join(from, "icon.png"));
+        const settings = join(from, "project.godot"), had = readFileSync(settings, "utf8"), has = had.replace(/\[application\]\r?\n/, (at) => `${at}\nconfig/icon="res://icon.png"\n`);
+        if (has === had) fail("no [application] in project.godot");
+        writeFileSync(settings, has);
         copyFileSync(lib, join(from, "addons/purr/bin/libpurr_godot.ios.arm64.a"));
         const out = join(at, name); mkdirSync(out, { recursive: true });
         writeFileSync(join(from, "export_presets.cfg"), `[preset.0]\nname="ios"\nplatform="iOS"\nrunnable=false\ncustom_features="${feature}"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\nexport_path=""\n\n[preset.0.options]\ncustom_template/release="${join(at, "templates/ios.zip")}"\narchitectures/arm64=true\napplication/app_store_team_id="ABCDE12345"\napplication/bundle_identifier="dev.purrnet.${name}"\napplication/export_project_only=true\n`);
