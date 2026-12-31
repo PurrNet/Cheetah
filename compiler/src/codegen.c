@@ -489,6 +489,7 @@ typedef struct gen {
     bool direct_lanes; // System body accesses component fields directly from chunk lane arrays
     bool row_direct;   // Rows function invokes a direct-lane system body in place without gather/scatter
     bool row_cow;      // Rows function writes changed component lanes lazily with per-lane COW
+    bool row_blend;    // Rows function runs branchlessly over the chunk and blends written lanes by filter
     bool rows_live_call; // The arguments being written are purr_live_<System>_<n>'s, which runs no row's code
     const struct gather_plan *gather_of; // The plan gather_hit is of: the system's, or that function's
     // ...and one of its statements being written as the log runs it, its captures under their names (gather_owner)
@@ -563,6 +564,7 @@ static int direct_lane_field_kind(const decl *comp, const field *f, int *lane_ou
 static bool direct_lane_field_written(const gen *g, const decl *sys, const decl *comp, int lane);
 static bool changes_component(const decl *sys, int c, bool read_only);
 static bool rows_alone(const decl *sys);
+static unsigned system_rests(const gen *g, const decl *sys);
 static bool system_direct_lanes(const gen *g, const decl *sys);
 static const char *this_expr(const gen *g) { return g->direct_lanes ? "purr_ent[purr_i]" : "purr_this"; }
 static const char *scene_expr(const gen *g) { return g->direct_lanes ? "purr_scn[purr_i]" : "purr_scene"; }
@@ -19326,7 +19328,8 @@ static void gen_apply(gen *g, const bool local)
             uint16_t comps = 0;
             for (int i = 0; i < prog->components.count; i++) {
                 if (!arch_stores(g, a, i)) continue;
-                if (comp_sparse(g, i)) arch_has_sparse = true;
+                if (comp_sparse(g, i) && !(!local && predicts_near(g) && prog->components.items[i] == prog->predict_far))
+                    arch_has_sparse = true;
                 comps++;
             }
             unsigned flags = 1u | (arch_has_sparse ? 2u : 0u)
@@ -19361,12 +19364,17 @@ static void gen_apply(gen *g, const bool local)
                          "            if (purr_cmd[purr_f->has_offset]) {\n"
                          "                *(uint8_t *)purr_table_cell(purr_t, purr_ad->columns, row, (int)(purr_f->col - 1u)) = 1;\n"
                          "                purr_table_scatter(purr_t, purr_ad->columns, row, purr_f->col, purr_f->lanes, purr_f->width, purr_cmd + purr_f->value_offset);\n"
-                         "            }\n"
+                         "            }%s\n"
                          "        } else if (purr_has_sparse) {\n"
                          "            purr_table_scatter(purr_t, purr_ad->columns, row, purr_f->col, purr_f->lanes, purr_f->width, purr_cmd + purr_f->value_offset);\n"
                          "        } else {\n"
                          "            purr_table_scatter_raw(purr_t, purr_ad->columns, row, purr_f->col, purr_f->lanes, purr_f->width, purr_cmd + purr_f->value_offset);\n"
-                         "        }\n    }\n", p);
+                         "        }\n    }\n", p,
+                      !local && predicts_near(g)
+                          ? " else if (!purr_has_sparse && *(const uint8_t *)purr_table_get(purr_t, purr_ad->columns, row, (int)(purr_f->col - 1u)) != 0u) {\n"
+                            "                *(uint8_t *)purr_table_cell(purr_t, purr_ad->columns, row, (int)(purr_f->col - 1u)) = 0;\n"
+                            "            }"
+                          : "");
         }
         sb_put(o, "    purr_entity_set_location_direct(&w->entities, c->entity, (purr_location){c->id, row});\n");
         if (prog->prefab_sites.count) sb_put(o, "    if (c->prefab_pending) return;\n");
@@ -26642,6 +26650,25 @@ static void gen_row_puts(gen *g, const decl *sys, const char *pad, const bool re
             }
             continue;
         }
+        if (g->row_blend) {
+            const decl *d = p->type.decl;
+            const int lanes = comp_lanes(d), width = comp_width(d);
+            if (!lanes) continue;
+            const char *comp = type_cname(d);
+            const char *ut = width == 4 ? "uint32_t" : width == 2 ? "uint16_t" : "uint8_t";
+            lane_run runs[LANE_MASK_MOST];
+            const int n = written_runs(g, sys, d->index, runs);
+            for (int r = 0; r < n; r++) {
+                for (int k = 0; k < runs[r].count; k++) {
+                    const int lane = runs[r].first + k;
+                    sb_printf(&g->c, "%s{ %s purr_nw, purr_ow; memcpy(&purr_nw, (const uint8_t *)&purr_v%d + %d, %d); "
+                                     "memcpy(&purr_ow, purr_in_%s[%d] + (size_t)purr_i * %d, %d); "
+                                     "((%s *)(void *)purr_col_%s[%d])[purr_i] = purr_run ? purr_nw : purr_ow; }\n",
+                              pad, ut, i, lane * width, width, comp, lane, width, width, ut, comp, lane);
+                }
+            }
+            continue;
+        }
         if (g->row_single) {
             // A handler's one row: of the lanes its code can write (written_runs), those whose bytes are no longer
             // the table's are written, each page made the table's own as it is. So a lane that came out as it was
@@ -31012,6 +31039,89 @@ static bool rows_selectable(const gen *g, const decl *sys, const int a)
     return rows_filtered(g, sys, a) && rows_alone(sys) && !sys->calls_c && !filters_owner(g, sys, a);
 }
 
+static bool blend_expr_ok(const expr *e)
+{
+    if (!e) return true;
+    if (e->bind == BIND_CONST) return !e->constant->build_fn && blend_expr_ok(e->constant->value);
+    if (e->method || e->property || e->local_field || e->edge != EDGE_NONE || e->block || e->lambda || e->lambda_body
+        || e->io_operation || e->path_operation || e->storage_flush || e->web_fetch || e->skin_operation
+        || e->snapped_field || e->arg_mut || e->arg_out || type_has_text(e->type)) return false;
+    if (e->call != CALL_NONE && e->call != CALL_BUILTIN && e->call != CALL_CONSTRUCT && e->call != CALL_ENUM_COUNT) return false;
+    if (e->call == CALL_BUILTIN && (e->type.kind == TY_VOID || !e->c_callee)) return false;
+    if (e->call == CALL_CONSTRUCT && !type_is_numeric(e->type)) return false;
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_THIS: break;
+    case E_NAME:
+        if (e->bind != BIND_PARAM && e->bind != BIND_LOCAL && e->bind != BIND_TYPE) return false;
+        break;
+    case E_MEMBER: case E_CALL: case E_METHOD: case E_BINARY: case E_UNARY: case E_CONDITIONAL: break;
+    default: return false;
+    }
+    const bool skip_obj = e->call == CALL_BUILTIN && e->object && e->object->kind == E_NAME
+        && (e->object->bind == BIND_NONE || e->object->bind == BIND_NAMESPACE || e->object->bind == BIND_TYPE);
+    if ((!skip_obj && !blend_expr_ok(e->object)) || !blend_expr_ok(e->lhs) || !blend_expr_ok(e->rhs) || !blend_expr_ok(e->cond)) return false;
+    for (int i = 0; i < e->args.count; i++) if (!blend_expr_ok(e->args.items[i])) return false;
+    return true;
+}
+
+static bool blend_stmt_ok(const stmt *s)
+{
+    if (!s) return true;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) if (!blend_stmt_ok(s->stmts.items[i])) return false;
+        return true;
+    case S_VAR:
+        return destroy_row_number(s->type) && blend_expr_ok(s->value);
+    case S_ASSIGN:
+        return !s->operator_decl && !s->property_set && s->target && destroy_row_number(s->target->type)
+            && blend_expr_ok(s->target) && blend_expr_ok(s->value);
+    case S_IF:
+        return blend_expr_ok(s->cond) && blend_stmt_ok(s->then_stmt) && blend_stmt_ok(s->else_stmt);
+    case S_RETURN:
+        return !s->value;
+    default:
+        return false;
+    }
+}
+
+// Plain row-local arithmetic systems under partial prediction can run branchlessly
+// over dense-near chunks and blend written lanes by the filter, staying vectorized.
+static bool rows_blendable(const gen *g, const decl *sys, const int a)
+{
+    if (!predicts_near(g) || for_debugger(g->opts) || !rows_filtered(g, sys, a) || !rows_alone(sys)) return false;
+    if (sys->is_view || sys->is_handler || sys->is_local || sys->entity_local || !sys->per_entity || !sys->body) return false;
+    if (world_reads_own_writes(sys) || system_rests(g, sys) || system_guarded(g, sys) || system_direct_lanes(g, sys)) return false;
+    if (sys->gathers || sys->starts_tasks || sys->calls_c || sys->rolls || sys->reaches_extern || sys->logs
+        || sys->world_uses.count || touches_text(sys) || batch_event(sys) || system_has_direct_put(sys)) return false;
+    if (filters_owner(g, sys, a) || reads_owner(g, sys, a) || system_root_rows(sys)) return false;
+    if (!batch_destroy(sys) && rows_queue_sorted(g, sys)) return false;
+    int total_written = 0;
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->local_use || p->verified) return false;
+        if (p->type.kind == TY_COMPONENT) {
+            const decl *d = p->type.decl;
+            if (decl_has_text(d) || d->has_preparation_state) return false;
+            if ((p->mode == PARAM_READ || p->mode == PARAM_MUT) && comp_sparse(g, d->index)) return false;
+            if (p->mode == PARAM_MUT) {
+                const int w = comp_width(d), lanes = comp_lanes(d);
+                if ((w != 1 && w != 2 && w != 4) || lanes <= 0 || lanes > LANE_MASK_MOST) return false;
+                lane_run runs[LANE_MASK_MOST];
+                const int rn = written_runs(g, sys, d->index, runs);
+                for (int r = 0; r < rn; r++) total_written += runs[r].count;
+            }
+        } else if (p->type.kind == TY_SINGLETON) {
+            if (p->mode != PARAM_READ || decl_has_text(p->type.decl)) return false;
+        } else {
+            return false;
+        }
+    }
+    if (total_written <= 0 || total_written > 32) return false;
+    if (batch_destroy(sys)) return true;
+    return blend_stmt_ok(sys->body);
+}
+
 // Layout-table descriptor for a per-entity system whose matching archetypes share one chunk-dispatch body
 // (gen_system_chunk / gen_system_pieces): instead of emitting a copy of the chunk setup for every archetype,
 // each matching archetype is one compact struct entry `{arch, col[], pres[]}` in a static const array. Where the rows
@@ -31198,16 +31308,19 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
         sb_printf(o, "    purr_sent_%s *const purr_reserved = NULL;\n", type_cname(batch_event(sys)->type_decl));
     }
     g->lanes_in = staged || cow_sel;
+    const bool blended = !live && !every && selection == ROWS_FILTERED && rows_blendable(g, sys, a);
     // Apart, a loop that leaves rows out puts those back as they were: every
     // row's copies of what it changes are made and put back, and what's
     // between only runs for the rows it's for
-    const bool through = apart && !every && rows_filtered(g, sys, a);
+    const bool through = apart && !every && !blended && rows_filtered(g, sys, a);
     // Branchless compaction of a bounded block removes the unpredictable
     // presence branch from mixed in-place loops. Matching rows still run in
     // order and skipped bodies never run. Structural changes are deferred, so
     // these presence/scene reads stay valid; exclude aliasing, C and ownership
     // paths conservatively. Apart loops still copy skipped rows unchanged.
-    const bool destroying = batch_destroy(sys) && !rows_filtered(g, sys, a) && rows_alone(sys);
+    const bool destroying = batch_destroy(sys) && rows_alone(sys)
+        && (!rows_filtered(g, sys, a) || (predicts_near(g) && (every || blended)));
+    const bool cached_destroy = !live && cached_sel && predicts_near(g) && batch_destroy(sys) && rows_alone(sys);
     const bool selected = selection != ROWS_FILTERED;
     // Its guard, where its code starts with tests (row_lanes_codegen.inc): each row's copies as far as the
     // tests read, then the rest for the rows they let through. A row left out is put back only where the
@@ -31215,7 +31328,8 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     g->row_guarded = system_guarded(g, sys) && !system_guard_singleton_only(g, sys);
     g->row_apart = apart && staged;
     g->row_cow = cow_sel;
-    g->row_direct = !live && !apart && !cow_sel && !destroying && system_direct_lanes(g, sys);
+    g->row_blend = blended;
+    g->row_direct = !live && !apart && !cow_sel && !destroying && !blended && system_direct_lanes(g, sys);
     if (cached_sel) {
         const bool prefetch = gen_rows_cache_prefetchable(g, sys, a);
         if (prefetch) gen_rows_cache_prefetch(g, sys, a, true, cow_sel);
@@ -31252,6 +31366,11 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
         pad = "            ";
         gen_row_filter(g, sys, a, pad, "break");
         gen_row_copies(g, sys, a, pad, COPIES_READ);
+    } else if (blended) {
+        sb_printf(o, "%sconst bool purr_run = ", pad);
+        gen_rows_pass(g, sys, a, "purr_i", "purr_scn");
+        sb_put(o, ";\n");
+        gen_row_copies(g, sys, a, pad, COPIES_ALL);
     } else {
         if (!every && !selected) gen_row_filter(g, sys, a, pad, "continue");
         gen_row_copies(g, sys, a, pad, COPIES_ALL);
@@ -31277,11 +31396,17 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
         }
         sb_printf(o, "%s}\n", pad);
     } else {
-        if (g->row_runs && !destroying) sb_printf(o, "%s(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n", pad);
+        if (g->row_runs && !destroying && !cached_destroy) sb_printf(o, "%s(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n", pad);
         if (destroying) {
-            sb_printf(o, "%spurr_destroy[purr_i - purr_base] = purr_update_%s(purr_w", pad, decl_cname(sys));
+            sb_printf(o, "%spurr_destroy[purr_i - purr_base] = %spurr_update_%s(purr_w", pad,
+                      blended ? "(bool)((unsigned)purr_run & (unsigned)" : "", decl_cname(sys));
             gen_system_args(g, sys, a);
-            sb_printf(o, ");%s\n", clear);
+            sb_printf(o, ")%s;%s\n", blended ? ")" : "", clear);
+        } else if (cached_destroy) {
+            sb_printf(o, "%sif (purr_update_%s(purr_w", pad, decl_cname(sys));
+            gen_system_args(g, sys, a);
+            sb_printf(o, ")) { purr_cmd_destroy(purr_w, purr_ent[purr_i]);%s }%s\n",
+                      rows_queue_sorted(g, sys) ? " purr_row_ran(purr_xo, purr_ent[purr_i]);" : "", clear);
         } else gen_row_call(g, sys, a, call, clear, pad);
     }
     if (through) sb_put(o, "        } while (0);\n");
@@ -31302,6 +31427,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     g->row_guarded = false;
     g->row_apart = false;
     g->row_cow = false;
+    g->row_blend = false;
     g->row_direct = false;
 }
 
@@ -32294,7 +32420,9 @@ static void gen_system_chunk(gen *g, const decl *sys, const int a, const rows_se
     } else {
         // (Rows left out of the run aren't written, so the others aren't apart: gen_rest_copies)
         const char *all = rests & REST_STILL ? "!purr_some && " : "";
-        const char *dense = predicts_near(g) && rows_filtered(g, sys, a) ? "purr_pass >= (purr_to - purr_from + 1u) / 2u && " : "";
+        const char *dense = predicts_near(g) && rows_filtered(g, sys, a)
+            ? (rows_blendable(g, sys, a) && rows_cacheable(g, sys, a) ? "!purr_cache_rare && " : "purr_pass >= (purr_to - purr_from + 1u) / 2u && ")
+            : "";
         if (pieced) sb_printf(o, "%sbool purr_apart = false;\n%sif (__builtin_expect(purr_pieces <= 1u, 1)) {\n%s    purr_apart = %s%spurr_whole && (", pad, pad, pad, all, dense);
         else sb_printf(o, generating_canonical_range ? "%sconst bool purr_apart = %spurr_whole && purr_from == 0u && purr_to == purr_n && (" : "%sconst bool purr_apart = %s%spurr_whole && (", pad, generating_canonical_range ? dense : all, generating_canonical_range ? "" : dense);
         gen_rows_shared(g, sys, a, sat);
@@ -34323,7 +34451,7 @@ static void gen_system_run(gen *g, const decl *sys)
         rows[a].apart = part && !direct ? gen_rows(g, sys, a, call.data, clear, true, false, ROWS_FILTERED, &rows_made) : -1;
         rows[a].place_every = every ? gen_rows(g, sys, a, call.data, clear, false, true, ROWS_FILTERED, &rows_made) : -1;
         rows[a].apart_every = every && !direct ? gen_rows(g, sys, a, call.data, clear, true, true, ROWS_FILTERED, &rows_made) : -1;
-        rows[a].place_selected = rows_selectable(g, sys, a)
+        rows[a].place_selected = rows_selectable(g, sys, a) && !rows_blendable(g, sys, a)
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_SELECTED, &rows_made) : -1;
         rows[a].place_masked = rows_selectable(g, sys, a) && !scene_filtered(g, sys, a)
             && !(predicts_near(g) && rows_cacheable(g, sys, a))
