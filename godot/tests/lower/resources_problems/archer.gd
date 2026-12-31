@@ -30,3 +30,9 @@ func _step(_delta: float) -> void:
 	count = load("res://bow/%s.tres" % id).damage
 	bow = 3
 	count = bow
+	count = bow.bolts
+	count = bow.split()
+	var red := bow as RedBow
+	count = red.split()
+	red.bolts = 3
+	count = red.arrows

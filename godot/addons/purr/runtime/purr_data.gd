@@ -48,8 +48,8 @@ func read(data: Dictionary) -> void:
 			_scripts[type] = {"script": script, "path": path, "name": classes[type].name.replace(".", "/")}
 			if type.begins_with("Entity:"):
 				_scripts[type].component = StringName(type.trim_prefix("Entity:"))
-			elif classes[type].get("resource", false):
-				_scripts[type].resource = true
+			elif classes[type].has("resource"):   # (the class whose rows it's one of: itself, or one it extends)
+				_scripts[type].resource = classes[type].resource
 		else:
 			_missing[type] = true
 			push_error("Purr: %s has no `class %s`, which the game was built with. Build the game again." % [path, classes[type].name])
@@ -122,7 +122,7 @@ func made(type: String, v: Variant, kept: Variant = null) -> Variant:
 	if _scripts[type].has("component"):
 		return component.call(v, _scripts[type].component) if component.is_valid() else v
 	if _scripts[type].has("resource"):   # (its row's number, 0 for none)
-		return resource.call(type, v) if resource.is_valid() and v is int else null
+		return resource.call(_scripts[type].resource, v) if resource.is_valid() and v is int else null
 	if not v is Dictionary:
 		return null
 	var known: Dictionary = _scripts[type]

@@ -205,6 +205,7 @@ func resource_class(source: String, file: String, known := {}) -> Dictionary:
 		var began := _i
 		if t.k == "annotation":
 			_i += 1
+			_abstract = _abstract or t.text == "@abstract"
 			exported = exported or t.text.begins_with("@export") and not t.text in ["@export_group", "@export_subgroup", "@export_category", "@export_tool_button"]
 			_skip_parens()
 			continue
@@ -212,6 +213,7 @@ func resource_class(source: String, file: String, known := {}) -> Dictionary:
 			_i += 1
 			c.name = _expect_ident().text
 			c.line = t.line
+			_abstract = false   # the class's own
 		elif _is(t, "var"):
 			_exported_here = exported
 			var v := _var_decl(true)
@@ -239,6 +241,7 @@ func resource_class(source: String, file: String, known := {}) -> Dictionary:
 			var fn: String = _peek(1).text
 			_bound_sim = {fn: true}   # whatever its name begins with
 			var f := _func(false, fixed)
+			_abstract = false
 			if not errors.is_empty():
 				f = {"name": fn, "params": [], "ret": "", "body": [], "line": t.line, "read": false, "static": fixed, "problem": errors[0]}
 			c.funcs.append(f)
@@ -1682,6 +1685,7 @@ func _func(has_rpc: bool, is_static := false) -> Dictionary:
 	if _abstract and not _is(_peek(), ":"):
 		# `@abstract func points() -> int`: each class under this one gives it a body, so this one's never runs
 		_end_line()
+		f.abstract = true
 		if f.ret not in ["", "void"]:
 			f.body = [{"k": "abstract", "line": t.line, "col": t.col}]
 		f.tokens = _toks.slice(signature, _i)

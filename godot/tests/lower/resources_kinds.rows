@@ -1,0 +1,22 @@
+data Arm Row_great_blade__first { purrClass = 3, damage = 4, next = Arm.Row_bow_arm__short, BladeArm_edge = BladeArm_Edge(1), BladeArm_length = 2, GreatBlade_weight = 1.5 }
+data Arm Row_bow_arm__short { purrClass = 4, damage = 1, next = default, BowArm_length = 9 }
+
+namespace GodotResources
+{
+    Arm Arm(string path)
+    {
+        if (path == "res://bow_arm/short.tres") return Arm.Row_bow_arm__short;
+        if (path == "res://great_blade/first.tres") return Arm.Row_great_blade__first;
+        return default;
+    }
+    Arm BladeArm(string path)
+    {
+        if (path == "res://great_blade/first.tres") return Arm.Row_great_blade__first;
+        return default;
+    }
+    Arm GreatBlade(string path)
+    {
+        if (path == "res://great_blade/first.tres") return Arm.Row_great_blade__first;
+        return default;
+    }
+}

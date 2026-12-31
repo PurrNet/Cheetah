@@ -1591,7 +1591,7 @@ static func _signature(params: Array) -> String:
 func _purr_type(t: String, ctx_cls := "") -> String:
 	if shared_types.has(t):
 		resources.use(t)
-		return t
+		return resources.data_of(t) if resources.is_one(t) else t
 	if TYPES.has(t):
 		return TYPES[t]
 	var ek := resolve_enum(t, ctx_cls)
@@ -1709,7 +1709,7 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 func purr_of_ctx(t: String) -> String:
 	if shared_types.has(t):
 		resources.use(t)
-		return t
+		return resources.data_of(t) if resources.is_one(t) else t
 	if t == "Collision":
 		return "Godot.Collision2D" if flat else "Godot.Collision3D"
 	if TYPES.has(t):

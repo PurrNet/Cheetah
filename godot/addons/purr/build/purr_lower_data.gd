@@ -191,7 +191,7 @@ func object_of(type: String) -> bool:
 	if structs.classes.has(type):
 		return true
 	if lower.resources.is_one(type):
-		structs.classes[type] = {"path": lower.resources.types[type].file, "name": "", "resource": true}
+		structs.classes[type] = {"path": lower.resources.types[type].file, "name": "", "resource": lower.resources.data_of(type)}
 		return true
 	if type.begins_with("Entity:"):
 		var c: Dictionary = lower._classes.get(type.trim_prefix("Entity:"), {})

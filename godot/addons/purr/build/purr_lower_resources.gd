@@ -4,6 +4,11 @@
 ##
 ## A class is declared where a simulated script names it, and written where simulated code uses it: one that only this machine's
 ## code has (`var _item: ItemData`) stays Godot's own, whatever it has in it.
+##
+## Classes that extend one another are one type, the one at the root's: a field typed by it holds a file of any of them. A row says
+## by a number (`purrClass`) which class it is of, numbered from the root down so that a class and those under it are one range. The
+## root's variables keep their names, and another class's has the class's before it (`Sword_edge`). A function that classes under
+## one have too is called by a function that asks the number, `Weapon_hit__any`.
 @tool
 class_name PurrLowerResources
 extends RefCounted
@@ -14,7 +19,11 @@ const KINDS := ["tres", "res"]
 const _TAKES := {"append": 0, "push_back": 0, "push_front": 0, "insert": 1, "has": 0, "find": 0, "erase": 0, "count": 0, "fill": 0}
 
 var lower: PurrLower
-var types := {}      # a class's name: its script, parsed (PurrGDParser.resource_class), with `held`: {a variable's name: its type, as the lowering names it}
+## A class's name: its script, parsed (PurrGDParser.resource_class), with, of its own variables and those of the classes it extends,
+## `held`: {a variable's name: its type, as the lowering names it}, `said`: {...: its name in the row}, `of`: {...: whose it is}.
+## `kin`: the classes of its type, from the root down, itself alone where there are no others. `number`, `last`: its own among them
+## and the last one's under it
+var types := {}
 var refused := {}    # ...of one the match can't have: why
 var rows: PurrBuildResources   # the project's files, as the build found them
 var found := {}      # the classes that code loads by paths worked out as the game runs
@@ -25,6 +34,8 @@ var _consts := {}    # "<Class>.<NAME>": the constant, of those it reads
 var _names := {}     # the names of the classes' functions
 var _shapes := []    # the types of the variables, by the number PurrBuildResources has for each
 var _paths := {}     # a file's path: the class it is of
+var _any := {}       # "<Class>.<function>__any" of each function that asks which class one is of
+var _tests := {}     # "RowIs_<Class>", "RowAs_<Class>": the function, of those that code asks
 
 
 func _init(l: PurrLower) -> void:
@@ -53,8 +64,12 @@ func declare(scripts: Array) -> void:
 			named[_class_of(file.get_string(1))] = true
 		for name: String in named:
 			if all.has(name) and not types.has(name) and not refused.has(name):
-				if _declare(all[name], all):
-					left.append(all[name].text)
+				# ...with those it extends, and those under it: a field that names one may hold a file of any
+				for one: String in _under(_root_of(name, all), all):
+					if _declare(all[one], all):
+						left.append(all[one].text)
+	for name: String in types:
+		_number(name)
 	lower.shared_types = lower.shared_types.duplicate()   # (the build's own, which it keeps)
 	for name: String in types:
 		lower.shared_types[name] = {"fields": {}, "members": {}}
@@ -63,10 +78,48 @@ func declare(scripts: Array) -> void:
 		more = false
 		for name: String in types:
 			more = _infer(name) or more
-	for name: String in types:
+	for name: String in types:   # (each after those it extends)
 		for k: Dictionary in types[name].consts:
 			lower._classes[name].statics.erase(k.name)
 		_declare_fields(name)
+
+
+# The class of the project's that one extends, "" for Resource itself
+static func _parent_of(name: String, all: Dictionary) -> String:
+	var h: Dictionary = all[name].header
+	if h.extends_path == "":
+		return h.extends if all.has(h.extends) else ""
+	for other: String in all:
+		if all[other].path == h.extends_path:
+			return other
+	return ""
+
+
+static func _root_of(name: String, all: Dictionary) -> String:
+	while _parent_of(name, all) != "":
+		name = _parent_of(name, all)
+	return name
+
+
+# A class and those under it, each before the ones that extend it
+static func _under(name: String, all: Dictionary) -> Array:
+	var out := [name]
+	var names := all.keys()
+	names.sort()
+	for other: String in names:
+		if _parent_of(other, all) == name:
+			out.append_array(_under(other, all))
+	return out
+
+
+func _number(name: String) -> void:
+	var chain: Array = lower._classes[name].chain
+	var c: Dictionary = types[name]
+	c.kin = types.keys().filter(func(other: String) -> bool: return lower._classes[other].chain[0] == chain[0])
+	c.number = c.kin.find(name) + 1
+	c.last = c.number
+	while c.last < c.kin.size() and is_under(c.kin[c.last], name):
+		c.last += 1
 
 
 func _infer(name: String) -> bool:
@@ -75,8 +128,12 @@ func _infer(name: String) -> bool:
 
 func _declare(s: Dictionary, all: Dictionary) -> bool:
 	var name: String = s.header.name
-	if s.header.extends != "Resource":
-		refused[name] = "it extends `%s`, and the match has the Resources whose class extends `Resource` itself. Put what both have in one class, with an enum that says which kind each is" % s.header.extends
+	var parent := _parent_of(name, all)
+	if refused.has(parent):
+		refused[name] = "it extends `%s`, which the match can't have: %s" % [parent, refused[parent]]
+		return false
+	if parent == "" and s.header.extends != "Resource":
+		refused[name] = "it extends %s, which has no `class_name`. Give that script one" % (s.header.extends_path if s.header.extends_path != "" else s.header.extends)
 		return false
 	if not name.is_valid_ascii_identifier() or PurrLower._reserved_class(name):
 		refused[name] = "its name is one the match can't have. Rename the class, for example to `Game%s`" % name
@@ -87,7 +144,8 @@ func _declare(s: Dictionary, all: Dictionary) -> bool:
 		return false
 	types[name] = c
 	c.name = name
-	c.held = {}
+	for all_of: String in ["held", "said", "of"]:
+		c[all_of] = {}
 	PurrLower._escape_locals(c, s.text)
 	var consts := {}
 	for k: Dictionary in c.consts:
@@ -99,13 +157,18 @@ func _declare(s: Dictionary, all: Dictionary) -> bool:
 			f["shown"] = f.params
 			f.params = [{"name": "self__", "type": name, "line": f.line, "col": 1}] + f.params
 	# (as a .purr file's component is one: with nothing of a node's)
-	lower._classes[name] = PurrLower._class_with({"name": name, "file": s.path, "line": c.line, "base": "SimulatedComponent", "fields": {}, "local_fields": {},
-		"chain": [name], "purr": true, "resource": true, "consts": consts, "enums": lower._register_enums(c), "funcs": c.funcs})
+	lower._classes[name] = PurrLower._class_with({"name": name, "file": s.path, "line": c.line, "base": "SimulatedComponent", "fields": {}, "local_fields": {}, "parent": parent,
+		"chain": (lower._classes[parent].chain if parent != "" else []) + [name], "purr": true, "resource": true, "consts": consts, "enums": lower._register_enums(c), "funcs": c.funcs})
 	return true
 
 
 func _declare_fields(name: String) -> void:
 	var c: Dictionary = types[name]
+	var parent: String = lower._classes[name].parent
+	if parent != "":
+		for all_of: String in ["held", "said", "of", "problems"]:
+			c[all_of].merge(types[parent][all_of])
+		lower.shared_types[name].fields.merge(types[parent].held)
 	for f: Dictionary in c.fields:
 		if c.problems.has(f.name):
 			continue
@@ -115,6 +178,8 @@ func _declare_fields(name: String) -> void:
 		var type := lower._ctx_type(f.type, name)
 		if _holds(type):
 			c.held[f.name] = type
+			c.said[f.name] = PurrLower.word(f.name) if parent == "" else "%s_%s" % [name, f.name]
+			c.of[f.name] = name
 			lower.shared_types[name].fields[f.name] = type
 		elif f.type.begins_with("Dictionary"):
 			c.problems[f.name] = "is a Dictionary, which the match can't read of a Resource. Use an Array, or one for the keys and one for the values"
@@ -143,6 +208,51 @@ func is_one(type: String) -> bool:
 func use(type: String) -> void:
 	if types.has(type):
 		_used[type] = true
+
+
+## The type of the match's that has a class's rows: the one at the root of those it extends
+func data_of(type: String) -> String:
+	return lower._classes[type].chain[0]
+
+
+## Whether one of the project's Resource classes is another, or extends it
+func is_under(type: String, of: String) -> bool:
+	return types.has(type) and types.has(of) and of in lower._classes[type].chain
+
+
+## The nearest class that both are of, "" where one is none of these or they have none
+func common(a: String, b: String) -> String:
+	if not types.has(a) or not types.has(b):
+		return ""
+	while a != "" and not is_under(b, a):
+		a = lower._classes[a].parent
+	return a
+
+
+# `purrClass` of `row` against the numbers of a class and those under it
+func _asks(row: String, type: String) -> String:
+	var c: Dictionary = types[type]
+	return "%s.purrClass == %d" % [row, c.number] if c.number == c.last else "%s.purrClass >= %d && %s.purrClass <= %d" % [row, c.number, row, c.last]
+
+
+## `held is Sword`, where `held` is a `type`
+func is_of(row: String, type: String, asked: String) -> String:
+	if is_under(type, asked):
+		return ""
+	if not is_under(asked, type):
+		return "false"
+	use(asked)
+	_tests["RowIs_" + asked] = "bool RowIs_%s(%s row) { return %s; }" % [asked, data_of(asked), _asks("row", asked)]
+	return "RowIs_%s(%s)" % [asked, row]
+
+
+## `held as Sword`, and one given where a `Sword` goes: none where it's of another class
+func as_of(row: String, type: String, asked: String) -> String:
+	if is_under(type, asked):
+		return row
+	use(asked)
+	_tests["RowAs_" + asked] = "%s RowAs_%s(%s row) { return %s ? row : default; }" % [data_of(asked), asked, data_of(asked), _asks("row", asked)]
+	return "RowAs_%s(%s)" % [asked, row]
 
 
 ## Why the match can't have a type that names a Resource of the project's, "" where nothing says so
@@ -180,7 +290,7 @@ func load_of(ctx: RefCounted, e: Dictionary) -> Array:
 		else:
 			use(type)
 			loads.append({"path": path, "of": type, "made": "%s(\"%s\")" % [e.callee.id, path], "file": lower._file, "line": e.line})
-			return ["%s.%s" % [type, PurrLowerScene.name_of(path, "Row_", ".tres")], type]
+			return ["%s.%s" % [data_of(type), PurrLowerScene.name_of(path, "Row_", ".tres")], type]
 		return ["", ""]
 	if e.has("resource"):
 		var path: Array = ctx.expr(e.args[0])
@@ -267,7 +377,7 @@ func call_of(ctx: RefCounted, e: Dictionary) -> Array:
 	if on_self:
 		if own == "":
 			return []
-		var f := _func(own, name)
+		var f := _func(_whose(own, name), name)
 		if f.is_empty():
 			if callee.k == "attr" or ClassDB.class_has_method("Resource", name):
 				return _no_function(ctx, e, own, name)
@@ -279,6 +389,8 @@ func call_of(ctx: RefCounted, e: Dictionary) -> Array:
 			ctx.err(e, CODE, "Simulated code can't make a `%s`: the match has those that are saved. Save it as a .tres file and load it by its path, `load(\"res://%s.tres\")`, or keep what changes in fields of your own." % [cls, cls.to_snake_case()])
 			return ["", ""]
 		var f := _func(cls, name)
+		if not f.is_empty() and _any.has("%s.%s" % [own, ctx.fname]):   # `Sword.hit(level)`, which the function that asks the class runs
+			return _runs(ctx, e, f, {"text": "self__", "type": own})
 		if f.is_empty() or not f.static:
 			return _no_function(ctx, e, cls, name)
 		return _called(ctx, e, cls, f, {})
@@ -292,8 +404,13 @@ func call_of(ctx: RefCounted, e: Dictionary) -> Array:
 	var type: String = ctx._quietly(callee.obj)[1]
 	if not types.has(type):
 		return []
-	var f := _func(type, name)
+	var f := _func(_whose(type, name), name)
 	if f.is_empty():
+		var some := _below(type, name)
+		if some.size() > 1:
+			ctx.err(e, CODE, "`%s` has no function `%s`, and more than one class that extends it does (%s). Say which it is: `(%s as %s).%s(...)`." % [
+				type, name, ", ".join(some.map(func(one: String) -> String: return "`%s`" % one)), ctx._gd_text(callee.obj), some[0], name])
+			return ["", ""]
 		return _no_function(ctx, e, type, name)
 	if f.static:
 		return _called(ctx, e, type, f, {})
@@ -312,14 +429,111 @@ func _no_function(ctx: RefCounted, e: Dictionary, cls: String, name: String) -> 
 	return ["", ""]
 
 
+# A class's function, its own or the nearest it extends that has one
 func _func(cls: String, name: String) -> Dictionary:
-	for f: Dictionary in types[cls].funcs:
-		if f.name == name:
-			return f
+	while cls != "":
+		for f: Dictionary in types[cls].funcs:
+			if f.name == name:
+				return f
+		cls = lower._classes[cls].parent
 	return {}
 
 
+# The classes under one that have a function or a variable of a name which it hasn't, each the nearest to it
+func _below(cls: String, name: String) -> Array:
+	return types[cls].kin.filter(func(one: String) -> bool:
+		if one == cls or not is_under(one, cls) or not _has(one, name):
+			return false
+		var parent: String = lower._classes[one].parent
+		return parent == cls or not _has(parent, name))
+
+
+# Whether a class or one that it extends has a function or a variable of a name
+func _has(cls: String, name: String) -> bool:
+	return types[cls].held.has(name) or not _func(cls, name).is_empty() or not _getter(cls, name).is_empty()
+
+
+# The function that a variable with a getter is, `{}` for one with none
+func _getter(cls: String, name: String) -> Dictionary:
+	for one: String in lower._classes[cls].chain:
+		for f: Dictionary in types[one].funcs:
+			if f.get("property", "") == name:
+				return f
+	return {}
+
+
+# The class that `held.edge` or `held.cut()` means, where `held` is a `cls`: itself, or where it hasn't one, the one class under it
+# that has, as `if held is Sword:` leaves `held` a `Weapon` in Godot too
+func _whose(cls: String, name: String) -> String:
+	if _has(cls, name) or types[cls].problems.has(name):
+		return cls
+	var some := _below(cls, name)
+	return some[0] if some.size() == 1 else cls
+
+
+## `super()` and `super.hit()` in a function of one's
+func super_of(ctx: RefCounted, e: Dictionary, name: String) -> Array:
+	var parent: String = lower._classes[ctx.info.name].parent
+	var f := _func(parent, name)
+	if f.is_empty() or f.get("abstract", false):
+		ctx.err(e, "PGD0081", "No class that `%s` extends has a `%s` that runs. Remove `super`." % [ctx.info.name, name])
+		return ["", ""]
+	return _runs(ctx, e, f, {} if f.static else {"text": "self__", "type": ctx.info.name})
+
+
+# A call of a function by what it's called on: `f` where no class under `cls` has its own, else one that asks which class it's of
 func _called(ctx: RefCounted, e: Dictionary, cls: String, f: Dictionary, on: Dictionary) -> Array:
+	if not is_under(cls, f.cls):
+		cls = f.cls
+	if f.static or types[cls].kin.size() == 1 or not types[cls].kin.any(func(one: String) -> bool: return one != f.cls and is_under(one, cls) and one != cls and _func(one, f.name).cls == one):
+		return _runs(ctx, e, f, on)
+	for of: String in lower._classes[f.cls].chain:   # (the first that has one)
+		if not _func(of, f.name).is_empty():
+			return _runs(ctx, e, _asking(of, _func(of, f.name)), on)
+	return ["", ""]
+
+
+# The function that runs a class's own, each asked before the class it extends
+func _asking(cls: String, f: Dictionary) -> Dictionary:
+	var name: String = f.name + "__any"
+	if _any.has("%s.%s" % [cls, name]):
+		return _any["%s.%s" % [cls, name]]
+	var gives: bool = not f.ret in ["", "void"]
+	var given := ", ".join(f.shown.map(func(p: Dictionary) -> String: return p.name))
+	var text := "func %s():\n" % name
+	var kin: Array = types[cls].kin.duplicate()
+	kin.reverse()
+	for one: String in kin:
+		if one == cls or not is_under(one, cls) or _func(one, f.name).cls != one:
+			continue
+		var run := "%s.%s(%s)" % [one, f.name, given]
+		text += "\tif self is %s:\n\t\t%s\n" % [one, "return " + run if gives else run + "\n\t\treturn"]
+	if not f.get("abstract", false):
+		text += "\t%s%s.%s(%s)\n" % ["return " if gives else "", cls, f.name, given]
+	elif gives:   # (none is of an abstract class, but `null`)
+		text += "\treturn none__\n"
+	var parsed := PurrGDParser.new().resource_class(text, types[cls].file, {})
+	var body: Array = parsed.funcs[0].body
+	_at_line(body, f.line)
+	var out := f.merged({"name": name, "body": body}, true)
+	out.erase("abstract")
+	_any["%s.%s" % [cls, name]] = out
+	lower._classes[cls].funcs.append(out)   # (where what a call changes is looked for)
+	return out
+
+
+static func _at_line(code: Variant, line: int) -> void:
+	if code is Array:
+		for one in code:
+			_at_line(one, line)
+	elif code is Dictionary:
+		if code.has("line"):
+			code.line = line
+		_at_line(code.values(), line)
+
+
+func _runs(ctx: RefCounted, e: Dictionary, f: Dictionary, on: Dictionary) -> Array:
+	var cls: String = f.cls
 	if f.has("problem"):
 		ctx.err(e, CODE, "Simulated code can't call `%s.%s`: %s (%s, line %d)." % [cls, f.name, str(f.problem.message).trim_suffix("."), types[cls].file.get_file(), f.problem.line])
 		return ["", ""]
@@ -336,16 +550,22 @@ func _called(ctx: RefCounted, e: Dictionary, cls: String, f: Dictionary, on: Dic
 func attr(ctx: RefCounted, e: Dictionary, o: Array, name: String, target: bool) -> Array:
 	if not types.has(o[1]):
 		return []
-	var c: Dictionary = types[o[1]]
 	if target:
 		return _read_only(ctx, e, o[1], ctx._gd_text(e))
+	o = [o[0], _whose(o[1], name)]
+	var c: Dictionary = types[o[1]]
 	if c.held.has(name):
 		use(o[1])
-		return ["%s.%s" % [o[0], name], c.held[name]]
-	for f: Dictionary in c.funcs:
-		if f.get("property", "") == name:
-			return _called(ctx, e.merged({"args": []}), o[1], f, {"text": o[0], "type": o[1]})
-	if lower._classes[o[1]].consts.has(name):
+		return ["%s.%s" % [o[0], c.said[name]], c.held[name]]
+	var some := _below(o[1], name)
+	if some.size() > 1:
+		ctx.err(e, CODE, "`%s` has no `%s`, and more than one class that extends it does (%s). Say which it is: `(%s as %s).%s`." % [
+			o[1], name, ", ".join(some.map(func(one: String) -> String: return "`%s`" % one)), ctx._gd_text(e.obj) if e.has("obj") else "self", some[0], name])
+		return ["", ""]
+	var getter := _getter(o[1], name)
+	if not getter.is_empty():
+		return _called(ctx, e.merged({"args": []}), o[1], getter, {"text": o[0], "type": o[1]})
+	if lower.declaring(o[1], "consts", name) != "":
 		return ctx._const(o[1], name)
 	ctx.err(e, CODE, "`%s` of `%s` %s." % [name, o[1], str(c.problems[name]).trim_suffix(".")] if c.problems.has(name)
 		else "`%s` has no exported variable `%s`, so simulated code can't read it." % [o[1], name], name)
@@ -360,7 +580,9 @@ func own(ctx: RefCounted, e: Dictionary, target: bool) -> Array:
 	if e.id == "self":
 		return ["self__", cls]
 	var c: Dictionary = types[cls]
-	if c.held.has(e.id) or c.problems.has(e.id) or c.funcs.any(func(f: Dictionary) -> bool: return f.get("property", "") == e.id):
+	if e.id == "none__" and _any.has("%s.%s" % [cls, ctx.fname]):   # (what a call on none gives)
+		return ["default", ctx.ret_type]
+	if c.held.has(e.id) or c.problems.has(e.id) or not _getter(cls, e.id).is_empty():
 		return attr(ctx, e, ["self__", cls], e.id, target)
 	return []
 
@@ -427,27 +649,39 @@ func emit_functions() -> void:
 func emit() -> void:
 	if _used.is_empty():
 		return
+	for type: String in _used.keys():
+		for one: String in types[type].kin:
+			_used[one] = true
 	var left := _used.keys()
 	while not left.is_empty():   # ...with those that one holds
 		for type: String in types[left.pop_back()].held.values():
 			var one: String = PurrLower.parse_generic(type)[1] if type.begins_with("Array[") else type
 			if types.has(one) and not _used.has(one):
-				_used[one] = true
-				left.append(one)
+				for kin: String in types[one].kin:
+					_used[kin] = true
+					left.append(kin)
 	var said := []
 	for name: String in types:
-		if not _used.has(name):
+		if not _used.has(name) or data_of(name) != name:
 			continue
 		var c: Dictionary = types[name]
-		var fields := []
 		lower._emit("\ndata %s\n{" % name, c.file, c.line)
-		for f: Dictionary in c.fields:
-			if c.held.has(f.name):
-				lower._emit("    %s %s;" % [lower.purr_of_ctx(c.held[f.name]), PurrLower.word(f.name)], c.file, f.line)
-				fields.append({"name": f.name, "said": PurrLower.word(f.name), "shape": _shapes.size()})
-				_shapes.append(c.held[f.name])
+		if c.kin.size() > 1:
+			lower._emit("    int purrClass;", c.file, c.line)
+		var shape := {}   # a row's field: its number in `_shapes`
+		for one: String in c.kin:
+			var its: Dictionary = types[one]
+			for f: Dictionary in its.fields:
+				if its.held.has(f.name):
+					lower._emit("    %s %s;" % [lower.purr_of_ctx(its.held[f.name]), its.said[f.name]], its.file, f.line)
+					shape[its.said[f.name]] = _shapes.size()
+					_shapes.append(its.held[f.name])
+			var data := {"name": one, "file": its.file, "fields": its.held.keys().map(func(field: String) -> Dictionary:
+				return {"name": field, "said": its.said[field], "of": its.of[field], "shape": shape[its.said[field]]})}
+			said.append(data.merged({"row": name, "number": its.number, "last": its.last}) if c.kin.size() > 1 else data)
 		lower._emit("}", c.file, c.line)
-		said.append({"name": name, "file": c.file, "fields": fields})
+	for asks: String in _tests:
+		lower._emit("\n" + _tests[asks], "", 0)
 	if lower.resource_finder.is_valid():
 		rows = lower.resource_finder.call(said, _literal)
 		rows.find()

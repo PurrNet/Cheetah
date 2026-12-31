@@ -887,7 +887,7 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 
 
 ## The project's own Resource classes, of its scripts (as `_find_scripts` read them): those with a `class_name` that extend
-## Resource, or another of these
+## Resource, or another that does (one whose script has no name too, which the lowering says)
 static func resource_scripts(all: Array) -> Array:
 	var names := {}   # class name: path
 	for s: Dictionary in all:
@@ -898,10 +898,10 @@ static func resource_scripts(all: Array) -> Array:
 	while found:
 		found = false
 		for s: Dictionary in all:
-			if s.header.name != "" and not out.has(s.path) and (s.header.extends == "Resource" or out.has(_parent_path(s.header, names))):
+			if not out.has(s.path) and (s.header.extends == "Resource" or out.has(_parent_path(s.header, names))):
 				out[s.path] = s
 				found = true
-	return all.filter(func(s: Dictionary) -> bool: return out.has(s.path))
+	return all.filter(func(s: Dictionary) -> bool: return s.header.name != "" and out.has(s.path))
 
 
 # The class of the Resource at a path: the project's own by its name, or Godot's, "" where there's none

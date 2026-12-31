@@ -58,14 +58,21 @@ static func files() -> Array:
 	return out
 
 
-## A Resource's row, `Game.WeaponData.Row_weapons__sword`, "default" for none and for one of another class. One of a class the match
-## doesn't know is of the nearest it extends
+## A Resource's row, `Game.WeaponData.Row_weapons__sword`, "default" for none and for one of another class
 func row(its: Resource) -> String:
 	var script := its.get_script() as Script if its != null else null
 	while script != null and not _types.has(script.resource_path.to_lower()):
 		script = script.get_base_script()
 	var type: Dictionary = _types[script.resource_path.to_lower()] if script != null else {}
 	if type.is_empty():
+		return "default"
+	if script != its.get_script():   # (what its own class has and does would be lost)
+		var own: String = its.get_script().resource_path
+		var unnamed := {"file": own if own != "" else its.resource_path, "line": 1 if own != "" else 0, "col": 0, "severity": "error", "code": "", "notes": [],
+			"message": ("Purr: a field holds %s, whose script extends %s and isn't a class the match knows. Give the script a `class_name` "
+			+ "that no other class has, and build again.") % [its.resource_path if its.resource_path != "" else "a Resource", _short(type.name)]}
+		if not problems.has(unnamed):
+			problems.append(unnamed)
 		return "default"
 	if its.resource_path == "":
 		var said := {"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "notes": [],

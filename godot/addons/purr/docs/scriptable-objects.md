@@ -54,8 +54,8 @@ func upgrade() -> void:
 - **Field types**: exported numbers and `bool`, `String`, vectors, quaternions and colors, enums, typed arrays of those
   (`Array[int]`), a `PackedScene` of a simulated class, and other Resources of yours. A texture or a sound can be there too, for
   a view to read. A `Dictionary` can be there, and simulated code can't read it.
-- **A class simulated code reads has a `class_name` and extends `Resource` itself**: one that extends another of yours is refused
-  (PGD0005).
+- **A class simulated code reads has a `class_name`**. It may extend another of yours: a `Weapon` field can hold a `Sword`,
+  `weapon.hit()` runs the sword's own `hit`, and `weapon is Sword`, `weapon as Sword` and `super()` work as in Godot.
 - **A variable without `@export`** isn't saved in the file, so simulated code can't read it (PGD0208). Nor can it read one that
   starts with `_`, or has a getter.
 - **A Resource only your views read** has none of these limits: it stays Godot's own. Hold it in a variable that starts with `_`.

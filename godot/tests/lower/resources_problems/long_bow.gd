@@ -1,2 +1,2 @@
 class_name LongBow
-extends Bow
+extends "res://resources_problems/plain_bow.gd"

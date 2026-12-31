@@ -3287,6 +3287,8 @@ func _kept_as(r: Array, type: String) -> String:
 			if list.get_string().begins_with("["):
 				scenes = scenes.left(list.get_start()) + list.get_string().replace("default", "-1") + scenes.substr(list.get_end())
 		return scenes
+	if lower.resources.is_under(type, r[1]) or lower.resources.is_under(r[1], type):   # (one of a class under it is one)
+		return lower.resources.as_of(r[0], r[1], type)
 	if (_unlike(r[1], type) or (lower.resources.is_one(type) or lower.resources.is_one(r[1])) and not r[1] in ["Null", "?", ""] and type != "?") and not _now.is_empty():
 		err(_now, "PGD0008", "This gives %s where %s goes. Write a value of that type." % [_type_said(r[1]), _type_said(type)])
 		return r[0]
@@ -3605,6 +3607,10 @@ func _expr(e: Dictionary, target := false) -> Array:
 			elif "Array[Null]" in [a[1], b[1]] and "Array[PackedScene]" in [a[1], b[1]]:   # `scenes if c else [null]`
 				a = [_kept_as(a, "Array[PackedScene]"), "Array[PackedScene]"]
 				b = [_kept_as(b, "Array[PackedScene]"), "Array[PackedScene]"]
+			var both: String = lower.resources.common(a[1], b[1])
+			if both != "":
+				a[1] = both
+				b[1] = both
 			if _unlike(a[1], b[1]):
 				err(e, "PGD0008", "This gives %s or %s. Give one type both ways." % [_type_said(a[1]), _type_said(b[1])])
 				return ["", ""]
@@ -3697,7 +3703,10 @@ func _expr(e: Dictionary, target := false) -> Array:
 				if _unlike(elem, r[1]):
 					err(e, "PGD0008", "This array has %s and %s in it. Keep one type in an array." % [_type_said(elem), _type_said(r[1])])
 					return ["", ""]
-				if elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
+				var both: String = lower.resources.common(elem, r[1])
+				if both != "":
+					elem = both
+				elif elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
 					elem = r[1]
 				elif elem != r[1] and "Enum:" in [elem.left(5), r[1].left(5)] and _number([elem, elem])[1] in ["int", "float"] and _number(r)[1] in ["int", "float"]:
 					elem = "float" if "float" in [elem, r[1]] else "int"   # `[Mood.CHASE, 7]`: ints
@@ -4634,8 +4643,11 @@ func _other_body(type: String, name: String) -> Array:
 func _is_as(e: Dictionary, op: String) -> Array:
 	var r: Dictionary = e.r
 	var l := expr(lower.resources.wanted(e.l, r.id) if op == "as" and r.k == "name" else e.l)
-	if op == "is" and lower.resources.is_one(l[1]):   # (each is of the one class, or none)
-		return ["%s != default" % _under(l[0], _HOLDS["=="]) if _gd_text(r) == l[1] else "false", "bool"]
+	if op == "is" and lower.resources.is_one(l[1]):   # (the row says of which class)
+		var asks: String = lower.resources.is_of(l[0], l[1], _gd_text(r))
+		return [asks if asks != "" else "%s != default" % _under(l[0], _HOLDS["=="]), "bool"]
+	if op == "as" and lower.resources.common(l[1], _gd_text(r)) != "":
+		return [lower.resources.as_of(l[0], l[1], _gd_text(r)), _gd_text(r)]
 	if op == "as" and l[0] != "" and not l[1].begins_with("Entity") and not l[1].begins_with("Instance") and not l[1].begins_with("Shape:"):
 		return _made_as(e, l, _gd_text(r))
 	if r.k != "name":
@@ -7764,6 +7776,8 @@ func _for_node(o: String, other: String, name: String, variants: Array, texts: A
 # `super(...)` in a handler or helper (or `super.name(...)`): the nearest ancestor's `name`; a plain helper is called
 # directly (`<Class>_<name>`), while a bound handler is also written as `<Class>_<name>_Super` (PurrLower._super_targets)
 func _super_call(e: Dictionary, name: String) -> Array:
+	if info.has("resource"):
+		return lower.resources.super_of(self, e, name)
 	var chain: Array = info.get("chain", [])
 	# Above the class that writes this function: a copy of Enemy's `_tick` as a Minion's calls Enemy's ancestor's
 	var from: int = chain.find(fclass) - 1 if chain.has(fclass) else chain.size() - 2
