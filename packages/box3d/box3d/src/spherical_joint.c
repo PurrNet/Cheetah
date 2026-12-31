@@ -351,7 +351,7 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context )
 
 	if ( base->fixedRotation == false )
 	{
-		joint->rotationMass = b3InvertMatrix( invInertiaSum );
+		joint->rotationMass = b3InvertSymmetric( invInertiaSum );
 	}
 	else
 	{
