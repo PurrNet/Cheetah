@@ -232,6 +232,7 @@ void unity_assets_set_meshes(bool required);
 // rows are in a source of its own. One not exported is left out and said, as a mesh is; with `required` it's an error.
 #define UNITY_TILES_PATH "Library/Purr/UnityTiles.purr"
 #define NAVMESH_SURFACE_GUID "7a5ac11cc976e418e8d13136b07e1f52" // com.unity.ai.navigation's NavMeshSurface.cs, the same in every version
+#define NAVMESH_LINK_GUID "6eeb5dc026fdf4b488bc7ae0138ab719" // ...and its NavMeshLink.cs
 #define PURR_MESH_COLLIDER_GUID "7b3c8d42e6a94520b11f3d7e9c5a2b43" // PurrMeshCollider.cs.meta's (Runtime/Api)
 #define PURR_CHUNK_VIEWER_GUID "5f8a2b75d9e14842b33f5a9b2e7c4d65"  // PurrChunkViewer.cs.meta's (Runtime/Api)
 #define PURR_CAR_GUID "495488126f3542dea596692d50ce9fc0"           // PurrCar.cs.meta's (Runtime/Api)

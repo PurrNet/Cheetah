@@ -833,3 +833,270 @@ PURR_TEST(unity_agents_that_dont_look_again)
     unity_sources_free(&s);
     sys_remove_tree(SCRATCH);
 }
+
+// ---- The ways over ----
+
+// The AI Navigation package's NavMeshLink as it saves one now (`fields`: what isn't as it starts), and Unity's old OffMeshLink
+#define NAVLINK(id, n, enabled, fields) \
+    "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: " enabled "\n" \
+    "  m_Script: {fileID: 11500000, guid: " NAVMESH_LINK_GUID ", type: 3}\n  m_SerializedVersion: 1\n" fields
+#define OLDER_NAVLINK(id, n, fields) \
+    "--- !u!114 &" #id "0" #n "\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+    "  m_Script: {fileID: 11500000, guid: " NAVMESH_LINK_GUID ", type: 3}\n" fields
+#define OFFMESH(id, n, start, end, fields) \
+    "--- !u!191 &" #id "0" #n "\nOffMeshLink:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n  serializedVersion: 3\n" \
+    "  m_Start: {fileID: " start "}\n  m_End: {fileID: " end "}\n" fields
+#define PLAIN(more) "Navigation.Link { info = Navigation.LinkInfo { start = float3(0, 0, -2.5), end = float3(0, 0, 2.5), " more
+#define POINT "reach = -1, rise = -1, single = true, sized = false"
+#define LINKS(more) AGENTS(", \"navigation_links\": true" more)
+
+// A NavMeshLink is the package's Link, with Unity's rules and every setting of its Inspector: on scenery the match has nothing else of too
+PURR_TEST(unity_links_carried)
+{
+    static const char *const scene[] = {
+        WALKED, OBJECT(11, "Plain") NAVLINK(11, 2, "1", "  m_CostModifier: 1\n  m_IsOverridingCost: 0\n  m_Bidirectional: 1\n  m_Area: 0\n"),
+        NODE(12, "Ladder", "1", "{x: 5, y: 0, z: 2}", 0, " []")
+            NAVLINK(12, 2, "1", "  m_AgentTypeID: -1372625422\n  m_StartPoint: {x: 0, y: 0, z: 0}\n  m_EndPoint: {x: 1, y: 3, z: 0}\n  m_Width: 2\n  m_CostModifier: 4\n"
+                                "  m_IsOverridingCost: 1\n  m_Bidirectional: 0\n  m_AutoUpdatePosition: 1\n  m_Area: 2\n"),
+        // One of an older package: its cost is below 0 where the area says it, and an end at its own object is none
+        OBJECT(13, "Old") OLDER_NAVLINK(13, 2, "  m_CostModifier: -1\n  m_Area: 3\n  m_StartTransform: {fileID: 1301}\n"),
+        OBJECT(14, "Old cost") OLDER_NAVLINK(14, 2, "  m_CostModifier: 1\n  m_Area: 31\n"), // (the last there is)
+        // Between two objects, which nothing else has in the match
+        OBJECT(15, "Rope") NAVLINK(15, 2, "1", "  m_StartTransform: {fileID: 1601}\n  m_EndTransform: {fileID: 1701}\n"),
+        NODE(16, "Near", "1", "{x: 1, y: 0, z: 0}", 0, " []"), NODE(17, "Far", "1", "{x: 9, y: 0, z: 0}", 0, " []"),
+        OBJECT(18, "Off") NAVLINK(18, 2, "0", ""), OBJECT(19, "Shut") NAVLINK(19, 2, "1", "  m_Activated: 0\n"),
+        NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    make_project(scene, AGENTS(", \"navigation_ground\": [null]"));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, "        " PLAIN("everyAgent = false, mask = 1, area = 0, " POINT ", follows = false } };\n")));
+    PURR_CHECK(has(text, "        Navigation.Link { info = Navigation.LinkInfo { end = float3(1, 3, 0), width = 2, bothWays = false, everyAgent = false, agent = \"Large\", "
+                         "mask = 4, cost = 4, reach = 0, rise = -1, single = true, sized = false } };\n"));
+    PURR_CHECK(has(text, PLAIN("everyAgent = false, mask = 8, area = 3, " POINT ", follows = false } };\n")));
+    PURR_CHECK(has(text, PLAIN("everyAgent = false, mask = 0x80000000, " POINT ", follows = false } };\n")));
+    PURR_CHECK(has(text, "Navigation.Link { info = Navigation.LinkInfo { startOf = Near, endOf = Far, everyAgent = false, mask = 1, area = 0, " POINT ", follows = false } };\n"));
+    PURR_CHECK(has(text, "entity Near") && has(text, "entity Far") && times(text, "Navigation.Link {") == 5 && lacks(text, "Shut"));
+    unity_sources_free(&s);
+    // ...and those that are off, where the code may turn them on
+    make_project(scene, LINKS(", \"navigation_ground\": [null]"));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, "Navigation.LinkInfo { enabled = false, start = float3") && has(text, "Navigation.LinkInfo { closed = true, start = float3") && times(text, "Navigation.Link {") == 7);
+    unity_sources_free(&s);
+}
+
+// Any number of them on one object, in the Inspector's order: each past the first is an entity of its own there, which a field
+// set to it names
+PURR_TEST(unity_links_of_one_object)
+{
+    static const char *const scene[] = {
+        WALKED,
+        "--- !u!1 &1100\nGameObject:\n  m_Component:\n  - component: {fileID: 1101}\n  - component: {fileID: 1104}\n  - component: {fileID: 1102}\n  - component: {fileID: 1103}\n"
+        "  m_Name: Ways\n  m_IsActive: 1\n--- !u!4 &1101\nTransform:\n  m_GameObject: {fileID: 1100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: " ZERO "\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        NAVLINK(11, 2, "1", "  m_Area: 2\n") NAVLINK(11, 3, "1", "  m_Area: 3\n") NAVLINK(11, 4, "1", "  m_Area: 4\n"),
+        "--- !u!114 &1202\nMonoBehaviour:\n  m_GameObject: {fileID: 1200}\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " THING ", type: 3}\n"
+        "  first: {fileID: 1104}\n  second: {fileID: 1102}\n  third: {fileID: 1103}\n" OBJECT(12, "Keeper"),
+        NULL,
+    };
+    static const char keeps[] =
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", \"class\": \"Thing\", \"file\": \"Assets/Thing.cs\", \"line\": 1, \"fields\": ["
+        "{\"name\": \"first\", \"key\": \"first\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}, {\"name\": \"second\", \"key\": \"second\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}, {\"name\": \"third\", \"key\": \"third\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}], "
+        "\"requires\": [], \"methods\": [], \"commands\": []}], \"shapes\": [{\"form\": \"entity\", \"type\": \"Entity\", \"of\": \"NavMeshLink\"}], \"navigation\": [], \"navigation_agents\": true, "
+        "\"navigation_links\": true, \"navigation_ground\": [null]}\n";
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, keeps);
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, "        " PLAIN("everyAgent = false, mask = 16, area = 4, ")));
+    PURR_CHECK(has(text, "        entity NavMeshLink_2 // Ways's second link\n        {\n            offered Transform { localPosition = float3(0, 0, 0), "
+                         "localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };\n            " PLAIN("everyAgent = false, mask = 4, area = 2, ")));
+    PURR_CHECK(has(text, "        entity NavMeshLink_3 // Ways's third link\n") && times(text, "follows = false }, of = Ways };\n") == 2);
+    PURR_CHECK(has(text, "first = Ways") && has(text, "second = Ways.NavMeshLink_2") && has(text, "third = Ways.NavMeshLink_3"));
+    unity_sources_free(&s);
+}
+
+// As a prefab has it, and as a scene changes it where it places the prefab: a setting, an end, off, and taken away
+PURR_TEST(unity_links_of_prefabs)
+{
+    static const char gate[] = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" NODE(1, "Gate", "1", ZERO, 0, "\n  - {fileID: 201}") SIMULATED(1, 2)
+        NAVLINK(1, 3, "1", "  m_StartTransform: {fileID: 201}\n  m_Width: 1\n") NODE(2, "Foot", "1", "{x: 0, y: 0, z: -3}", 101, " []");
+#define OF_GATE(path, value, object) "\n    - target: {fileID: 103, guid: " PREFAB ", type: 3}\n      propertyPath: " path "\n      value: " value "\n      objectReference: " object
+    static const char *const scene[] = {
+        WALKED, ISLAND(500, " []"),
+        ISLAND(501, OF_GATE("m_Width", "3", "{fileID: 0}") OF_GATE("m_EndPoint.y", "2", "{fileID: 0}") OF_GATE("m_StartTransform", "", "{fileID: 0}")),
+        ISLAND(502, OF_GATE("m_EndTransform", "", "{fileID: 1101}")), OBJECT(11, "There"), ISLAND(503, OF_GATE("m_Enabled", "0", "{fileID: 0}")),
+        "--- !u!1001 &504\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications: []\n"
+        "    m_RemovedComponents:\n    - {fileID: 103, guid: " PREFAB ", type: 3}\n  m_SourcePrefab: {fileID: 100100000, guid: " PREFAB ", type: 3}\n",
+        NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, AGENTS(", \"navigation_ground\": [null]"));
+    write_asset("Island.prefab", PREFAB, gate);
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, "Assets/Island.prefab"), "    Navigation.Link { info = Navigation.LinkInfo { startOf = Foot, end = float3(0, 0, 2.5), width = 1, everyAgent = false, "
+                                                        "mask = 1, area = 0, reach = 0, rise = -1, single = true, sized = false, follows = false } };\n"));
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, ".Foot, end = float3(0, 0, 2.5), width = 1, "));
+    PURR_CHECK(has(text, "Navigation.LinkInfo { start = float3(0, 0, -2.5), end = float3(0, 2, 2.5), width = 3, "));
+    PURR_CHECK(has(text, ".Foot, endOf = There, width = 1, ") && times(text, "Navigation.Link {") == 3);
+    unity_sources_free(&s);
+}
+
+// Unity's old OffMeshLink, which goes between two objects
+PURR_TEST(unity_links_old)
+{
+    static const char *const scene[] = {
+        WALKED, OBJECT(11, "Pole") OFFMESH(11, 2, "1201", "1301", "  m_AreaIndex: 2\n  m_CostOverride: -1\n  m_BiDirectional: 1\n  m_Activated: 1\n  m_AutoUpdatePositions: 0\n")
+            OFFMESH(11, 3, "1201", "1301", "  m_AreaIndex: 2\n  m_CostOverride: 7\n  m_BiDirectional: 0\n  m_Activated: 1\n  m_AutoUpdatePositions: 1\n"),
+        NODE(12, "Top", "1", "{x: 0, y: 3, z: 0}", 0, " []"), NODE(13, "Bottom", "1", ZERO, 0, " []"),
+        // One end isn't set: it goes nowhere in Unity either
+        OBJECT(14, "Loose") OFFMESH(14, 2, "1201", "0", ""), NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, AGENTS(", \"navigation_ground\": [null]"));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *text = text_of(&s, "Assets/Level.unity");
+    PURR_CHECK(has(text, "        Navigation.Link { info = Navigation.LinkInfo { startOf = Top, endOf = Bottom, everyAgent = false, mask = 4, area = 2, " POINT ", follows = false } };\n"));
+    PURR_CHECK(has(text, "entity OffMeshLink_2") && has(text, "startOf = Top, endOf = Bottom, bothWays = false, everyAgent = false, mask = 4, cost = 7, " POINT " }, of = Pole };\n"));
+    PURR_CHECK(times(text, "Navigation.Link {") == 2);
+    unity_sources_free(&s);
+}
+
+// The ones Unity made as it baked a NavMesh are in its row, which says who walks there too: they reach as far as those are wide
+PURR_TEST(unity_links_that_unity_made)
+{
+    static const char *const scene[] = {WALKED, NULL};
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, AGENTS(""));
+    sys_write_text(EXPORTS AT(FLOOR) ".navmesh",
+        "{ \"purrnavmesh\": 1, \"agentTypeID\": 0, " HERE ", \"radius\": 0.25, \"height\": 1,\n\"vertices\": [0,0,0,0,0,4,4,0,0,4,0,4],\n\"indices\": [0,1,2,2,1,3],\n"
+        "\"areas\": [0,3],\n\"links\": [{ \"start\": [1,0,1], \"end\": [2,0,1], \"bothWays\": false, \"mask\": 4, \"area\": 2, \"reach\": 0.5, \"rise\": -1, \"single\": true, \"kind\": 2 }] }\n");
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    const char *rows = text_of(&s, UNITY_NAVMESHES_PATH);
+    PURR_CHECK(has(rows, "Navigation.BakedLink { start = float3(1, 0, 1), end = float3(2, 0, 1), reach = 0.5, rise = -1, area = 2, mask = 4, bothWays = false, single = true, kind = 2 }"));
+    PURR_CHECK(has(rows, "radius = 0.25"));
+    unity_sources_free(&s);
+}
+
+// An end that no NavMesh of the scene is near enough to is said, with how far off the nearest is: but for one that may move, and where
+// ground may come from elsewhere
+PURR_TEST(unity_links_that_join_nothing)
+{
+    // (the ground is a triangle's half and another of a square from 0 to 4)
+    static const char *const scene[] = {
+        WALKED, NODE(11, "Good", "1", "{x: 2, y: 0.5, z: 1}", 0, " []") NAVLINK(11, 2, "1", "  m_StartPoint: {x: 0, y: 0, z: 0}\n  m_EndPoint: {x: 0, y: 0, z: 2}\n"),
+        NODE(12, "Wide", "1", "{x: 2, y: 0, z: 1}", 0, " []") NAVLINK(12, 2, "1", "  m_StartPoint: {x: 0, y: 0, z: 0}\n  m_EndPoint: {x: 0, y: 0, z: 5}\n  m_Width: 1\n"),
+        NODE(13, "Aside", "1", "{x: 2, y: 0, z: 2}", 0, " []") NAVLINK(13, 2, "1", "  m_StartPoint: {x: 0, y: 0, z: 0}\n  m_EndPoint: {x: 4, y: 0, z: 0}\n"),
+        NODE(14, "High", "1", "{x: 2, y: 0, z: 2}", 0, " []") NAVLINK(14, 2, "1", "  m_StartPoint: {x: 0, y: -2, z: 0}\n  m_EndPoint: {x: 6, y: 1, z: 0}\n"),
+        NODE(15, "Turned", "1", "{x: 2, y: 0, z: 2}", 0, "\n  - {fileID: 1601}"),
+        NODE(16, "Lift", "1", ZERO, 1501, " []") BODY(16, 2, "1") BOX(16, 4) NAVLINK(16, 3, "1", "  m_EndPoint: {x: 20, y: 0, z: 0}\n"),
+        // Another agent type's, which has no NavMesh here
+        OBJECT(17, "Large") NAVLINK(17, 2, "1", "  m_AgentTypeID: -1372625422\n  m_EndPoint: {x: 20, y: 0, z: 0}\n"),
+        OBJECT(18, "Gone") NAVLINK(18, 2, "1", "  m_AgentTypeID: 77\n"),
+        // (a wide one joins only ground that's under its end, however near)
+        NODE(19, "Near", "1", "{x: 2, y: 0, z: 1}", 0, " []") NAVLINK(19, 2, "1", "  m_StartPoint: {x: 0, y: 0, z: 0}\n  m_EndPoint: {x: 0, y: 0, z: 3.05}\n  m_Width: 2\n"), NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, AGENTS(""));
+    sys_remove(SCRATCH "/Assets/Island.prefab");
+    sys_remove(SCRATCH "/Assets/Island.prefab.meta");
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+#define NEAREST " the nearest NavMesh, so no simulated agent crosses it. Move that end "
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Wide (\"Wide\") has a NavMeshLink that ends 2 m beside" NEAREST "over the NavMesh, or bake the NavMesh again\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Aside (\"Aside\") has a NavMeshLink that ends 2 m beside" NEAREST "to within 0.5 m of it, or bake the NavMesh again\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: High (\"High\") has a NavMeshLink that starts 2 m below" NEAREST "to within 0.8 m of its height, or bake the NavMesh again\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: High (\"High\") has a NavMeshLink that ends 4 m beside and 1 m above" NEAREST
+                         "to within 0.5 m of it and within 0.8 m of its height, or bake the NavMesh again\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Gone (\"Gone\") has a NavMeshLink, whose agent type isn't in the Navigation window any more, so no simulated agent crosses "
+                         "it. Pick another Agent Type in its Inspector\n"));
+    PURR_CHECK(has(said, "Assets/Level.unity: warning: Near (\"Near\") has a NavMeshLink that ends 0.05 m beside" NEAREST "over the NavMesh, or bake the NavMesh again\n"));
+    PURR_CHECK(times(said, "warning") == 6 && lacks(said, "error"));
+    unity_sources_free(&s);
+    // The prefab has ground too, which may be spawned anywhere
+    make_project(scene, AGENTS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && times(said, "warning") == 1);
+    unity_sources_free(&s);
+}
+
+// One that Unity's own physics moves is left out, and said; one on an object that's saved off is out of the match until it's on; and with
+// no code that walks a NavMesh or turns a link, none is of the match
+PURR_TEST(unity_links_left_out)
+{
+    static const char *const scene[] = {
+        WALKED, OBJECT(11, "Raft") UNITY_BODY(11, 2, "0") NAVLINK(11, 3, "1", ""), OBJECT(12, "Pole") UNITY_BODY(12, 2, "0") OFFMESH(12, 3, "1301", "1301", ""),
+        NODE(13, "Late", "0", ZERO, 0, " []") SIMULATED(13, 2) NAVLINK(13, 3, "1", "") NAVLINK(13, 4, "1", ""), NULL,
+    };
+#define ADRIFT " on a Rigidbody of Unity's own, which each machine moves by itself, so simulated agents don't cross it. Convert it to a PurrRigidbody (right-click the object > " \
+               "PurrNet Cheetah > Make Bodies Simulated), or add UnityOnlyPhysics to keep Unity's physics\n"
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, AGENTS(", \"active\": true, \"navigation_ground\": [null]"));
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Raft (\"Raft\") has a NavMeshLink" ADRIFT) && has(said, "Pole (\"Pole\") has an OffMeshLink" ADRIFT) && times(said, "warning") == 2);
+    PURR_CHECK(times(text_of(&s, "Assets/Level.unity"), "Navigation.Link {") == 2 && times(text_of(&s, "Assets/Level.unity"), "        Navigation.Off;\n") == 1);
+    unity_sources_free(&s);
+    make_project(scene, FACTS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(lacks(text_of(&s, "Assets/Level.unity"), "Navigation"));
+    unity_sources_free(&s);
+    make_project(scene, FACTS("], \"active\": true, \"navigation_links\": true, \"unused\": ["));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && times(text_of(&s, "Assets/Level.unity"), "Navigation.Link {") == 2);
+    unity_sources_free(&s);
+}
+
+// `NavMesh.GetAreaFromName("Mud")` and `link.agentTypeID` are the project's own numbers and names, declared where code asks them
+PURR_TEST(unity_links_names_of_the_project)
+{
+    static const char *const scene[] = {WALKED, OBJECT(11, "Plain") NAVLINK(11, 2, "1", ""), NULL};
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, LINKS(", \"navigation_names\": true"));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    bool declared = false;
+    for (int i = 0; i < s.count; i++) declared |= strstr(s.items[i].text, "namespace UnityEngine.NavMeshNames\n{\n"
+        "    string AgentType(int id)\n    {\n        if (id == 0) return \"\";\n        if (id == -1372625422) return \"Large\";\n        return $\"{id}\";\n    }\n\n"
+        "    int AgentTypeID(string name)\n    {\n        if (name == \"Humanoid\" || name == \"\") return 0;\n        if (name == \"Large\") return -1372625422;\n        return -1;\n    }\n\n"
+        "    int Area(string name)\n    {\n        if (name == \"Walkable\") return 0;\n        if (name == \"Not Walkable\") return 1;\n        if (name == \"Jump\") return 2;\n"
+        "        if (name == \"Mud\") return 3;\n        return -1;\n    }\n}\n") != NULL;
+    PURR_CHECK(declared);
+    unity_sources_free(&s);
+    make_project(scene, LINKS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said));
+    for (int i = 0; i < s.count; i++) PURR_CHECK(lacks(s.items[i].text, "NavMeshNames"));
+    unity_sources_free(&s);
+}
+
+// A class whose code reaches its own object's NavMeshLink needs one there; and an agent whose Auto Traverse is off crosses by code
+PURR_TEST(unity_links_a_class_needs)
+{
+    static const char needs[] =
+        "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Thing\", \"class\": \"Thing\", "
+        "\"file\": \"Assets/Thing.cs\", \"line\": 1, \"fields\": [], \"requires\": [\"Navigation.Link\"], \"methods\": [], \"commands\": []}], "
+        "\"navigation_links\": true}\n";
+    static const char *const scene[] = {OBJECT(11, "Bare") SIMULATED(11, 2), OBJECT(13, "Has") SIMULATED(13, 2) NAVLINK(13, 3, "0", ""), NULL};
+    unity_sources s;
+    static char said[32768];
+    make_project(scene, needs);
+    sys_remove(SCRATCH "/Assets/Island.prefab");
+    sys_remove(SCRATCH "/Assets/Island.prefab.meta");
+    PURR_CHECK(!bake_saying(&s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Level.unity: error: Bare (\"Bare\") has Thing, which needs a NavMeshLink on the same object. Add a NavMeshLink to it\n"));
+    PURR_CHECK(times(said, "error") == 1);
+    unity_sources_free(&s);
+    static const char *const leaper[] = {WALKED, OBJECT(11, "Leaper") AGENT(11, 2, "1", "  m_AutoTraverseOffMeshLink: 0\n"), OBJECT(12, "Plain") AGENT(12, 2, "1", "  m_AutoTraverseOffMeshLink: 1\n"), NULL};
+    make_project(leaper, AGENTS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said) && !said[0]);
+    PURR_CHECK(has(text_of(&s, "Assets/Level.unity"), "Navigation.Agent { crossesLinks = false };\n") && has(text_of(&s, "Assets/Level.unity"), "Navigation.Agent;\n"));
+    unity_sources_free(&s);
+    sys_remove_tree(SCRATCH);
+}

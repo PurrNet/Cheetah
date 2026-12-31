@@ -200,6 +200,7 @@ export const DESIGN = [
     [/^PTS0003$/, /which belongs to the page|belongs to the page\.|page code|^A constructor can't/, "the match's and this machine's in one place"],
     [/^PTS0007$/, /./, "the match's and this machine's in one place"],
     [/^PTS0002$/, /is @local/, "the match's and this machine's in one place"],
+    [/^PTS000[1234]$/, /it's this machine's\. (?!Make \w+ extend Simulated)/, "the match's and this machine's in one place"],
     [/^PTS0002$/, /^Use .*spawn/, "`new` for an object of the match"],
     [/^PTS0001$/, /^(?:THREE|CANNON|Phaser)\.[\w.]+ isn't|^(?:Object3D|Group\b.*|Stats|CSM|\w+Renderer) isn't|can only extend a class/, "an object of the engine kept in the match"],
 ];
@@ -217,6 +218,7 @@ export const KNOCK_ON = [
     [/^PTS0010$/, /./, "the base class the marks took away"],
     [/^PTS0002$/, /has no simulated (?:field|method)/, "a field refused before it, or of the base class the marks took away"],
     [/^PTS0002$/, /a Quat\b|a number (?:has no|isn't)|is a number, which has no/, "the base class the marks took away"],
+    [/^PTS000[1234]$/, /it's this machine's\. Make \w+ extend Simulated/, "a class that wasn't marked"],
     [/^PTS0001$/, /^(?!Vector\d|Quaternion|Euler|Matrix\d)\w+ isn't supported|^Expected an? /, "a class that wasn't marked"],
 ];
 

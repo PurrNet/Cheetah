@@ -14,7 +14,7 @@ import {
     type SupportLines,
 } from "./code.js";
 import {
-    heardByEach, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
+    heardByEach, isNavKind, isNavSlot, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
     type NavKind, type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
@@ -22,6 +22,7 @@ import { Constants } from "./constants.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
+import { rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { handedType, handsOf } from "./params.js";
@@ -235,6 +236,16 @@ export class Frontend {
         return program;
     }
 
+    /** `program` with the files of `written` as they're read there. Nothing else in it is read or parsed again. */
+    private programWith(written: ReadonlyMap<string, Written>, program: ts.Program): ts.Program {
+        const options = program.getCompilerOptions(), host = ts.createCompilerHost(options), parse = host.getSourceFile;
+        host.getSourceFile = (name, how, onError, again) => {
+            const as = written.get(name);
+            return as ? ts.createSourceFile(name, as.text, how) : program.getSourceFile(name) ?? parse(name, how, onError, again);
+        };
+        return ts.createProgram({ rootNames: program.getRootFileNames(), options, host, oldProgram: program });
+    }
+
     /** Each file the last lowering read: its program's, tsconfig.json, and the assets it sampled. */
     inputs(lowered: Lowered): string[] {
         return [`${this.root}/tsconfig.json`, ...(this.program?.getSourceFiles().map(f => f.fileName) ?? []),
@@ -249,14 +260,18 @@ export class Frontend {
         const read = ts.readConfigFile(configPath, ts.sys.readFile);
         if (read.error) return failed(configPath, "PTS0010", flatten(read.error.messageText));
         const config = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(configPath), undefined, configPath);
-        const program = this.programOf(shared.file ? [...new Set([...config.fileNames, shared.file])] : config.fileNames,
-                                       { ...config.options, noEmit: true });
-        this.program = program;
-        const checker = program.getTypeChecker();
-        const conflict = shared.conflict(program);
+        const own = this.programOf(shared.file ? [...new Set([...config.fileNames, shared.file])] : config.fileNames,
+                                   { ...config.options, noEmit: true });
+        this.program = own;
+        const conflict = shared.conflict(own);
         if (conflict) return failed(conflict.file, "PTS0001", conflict.message, conflict.line, conflict.column);
-        const sources = program.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
-        const files = sources.filter(f => holdsSimulated(checker, f));
+        const sourcesOf = (of: ts.Program) => of.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
+        const ownSources = sourcesOf(own), ownChecker = own.getTypeChecker(), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
+        // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
+        const written = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
+        const said = new Places(written, program);
+        const checker = program.getTypeChecker(), sources = written.size ? sourcesOf(program) : ownSources;
+        const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
         const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
         addConstructors(checker, classes);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
@@ -264,26 +279,29 @@ export class Frontend {
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
-        const addTypeScriptErrors = (file: ts.SourceFile) => {
-            for (const d of [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)]) {
+        const typeScripts = new Set<Problem>(), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
+            const file = own.getSourceFile(fileName);
+            for (const d of [...own.getSyntacticDiagnostics(file), ...own.getSemanticDiagnostics(file)]) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said
-                if (classes.problems.some(p => p.file === d.file!.fileName && p.line === line + 1
+                if (classes.problems.map(p => said.problem(p)).some(p => p.file === d.file!.fileName && p.line === line + 1
                     && p.column === character + 1)) continue;
-                problems.push({ code: "PTS0010", file: d.file.fileName, line: line + 1, column: character + 1,
-                                message: `TypeScript says: ${flatten(d.messageText)}` });
+                const problem: Problem = { code: "PTS0010", file: d.file.fileName, line: line + 1, column: character + 1,
+                                           message: `TypeScript says: ${flatten(d.messageText)}` };
+                typeScripts.add(problem);
+                problems.push(problem);
             }
         };
         for (const file of withClasses) addTypeScriptErrors(file);
-        const said = classes.problems.length;
+        const before = classes.problems.length;
         const tree = new Tree(classes.all, classes.functions), helpers = new Helpers(checker, classes, tree, sources);
         const writer = new Writer(checker, classes, tree, helpers, problems, settings);
         const out = writer.write();
         problems.push(...helpers.problems());
         // What reading a type said while the methods were lowered (a local's type, a struct first named in a body):
         // once each, since a method is lowered more than once
-        for (const late of classes.problems.slice(said)) {
+        for (const late of classes.problems.slice(before)) {
             if (!problems.some(p => p.file === late.file && p.line === late.line && p.column === late.column
                 && p.code === late.code && p.message === late.message)) problems.push(late);
         }
@@ -382,9 +400,10 @@ export class Frontend {
             const lay = "Give the object that is the ground its NavMesh when it spawns, like @on(Events.Spawned) lay() { " +
                 "Navigation.setGround(this, Navigation.NavMesh.fromMesh(floor)); }";
             for (const ent of classes.entities) {
-                const agent = navSlot(ent.slots, "agent"), obstacle = navSlot(ent.slots, "obstacle");
+                const agent = navSlot(ent.slots, "agent"), obstacle = navSlot(ent.slots, "obstacle"), link = navSlot(ent.slots, "link");
                 if (agent) problems.push(problemAt("PTS0004", agent.node, `${ent.name}'s PurrNavMeshAgent goes nowhere: the match has no ground to walk. ${lay}`));
                 if (obstacle) problems.push(problemAt("PTS0004", obstacle.node, `${ent.name}'s PurrNavMeshObstacle is in nobody's way: the match has no ground to walk. ${lay}`));
+                if (link) problems.push(problemAt("PTS0004", link.node, `${ent.name}'s PurrNavMeshLink leads nowhere: the match has no ground to walk. ${lay}`));
             }
             for (const [node, what] of classes.groundAsks) problems.push(problemAt("PTS0004", node, `${what}: the match has no ground to walk. ${lay}`));
         }
@@ -393,6 +412,15 @@ export class Frontend {
                 problems.push(problemAt("PTS0004", node, "Navigation.removeObstacle takes nothing away: nothing in the match has an obstacle. Give something one with " +
                     "Navigation.setObstacle or a PurrNavMeshObstacle in its defineEntity, or remove this line."));
             }
+        }
+        if (!classes.givesLinks) {
+            for (const node of classes.removesLinks) {
+                problems.push(problemAt("PTS0004", node, "Navigation.setLinks takes nothing away here: an empty list takes away the links that setLinks gave, and it gives none anywhere. " +
+                    "Remove this line. For a PurrNavMeshLink, set its enabled to false."));
+            }
+        }
+        for (const [node, { why, unless }] of classes.linkAsks) {
+            if (!unless.some(name => classes.setsLink.has(name))) problems.push(problemAt("PTS0004", node, why));
         }
         // One that has no hole goes by nothing that's said of it. (With carving: false it's there to be turned on again)
         if (!classes.setsCarving) {
@@ -405,19 +433,20 @@ export class Frontend {
             }
         }
         // What else the lowering has against an expression that names what TypeScript can't have of a library: that is why
-        const refused = refusals.map(r => wholeOf(r.node));
+        const refused = refusals.map(r => said.range(wholeOf(r.node)));
         // A method the classes under its own inherit is lowered for each: its mistake is one
         const once = new Set<string>();
-        const each = problems.filter(p => {
-            if (p.code !== "PTS0099" && refused.some(node => holds(node, p))) return false;
+        const each = problems.map(p => typeScripts.has(p) ? p : said.problem(p)).filter(p => {
+            if (p.code !== "PTS0099" && refused.some(range => holds(range, p))) return false;
             const key = `${p.file}:${p.line}:${p.column}:${p.code}:${p.message}`;
             return !once.has(key) && !!once.add(key);
         });
         const assets = animatorAssets(classes.animatorControllers, classes.playedAnimators(), [...classes.animatorUses.values()]);
         const assetSources = classes.animatorControllers.flatMap(ctrl => ctrl.sources);
-        return { purr: out.text(), assets, assetSources, map: out.map(), problems: each, files: bindings, texts, families, unset: unsetOf(checker, classes, writer.shown),
-                 empty: classes.all.length === 0 && classes.entities.length === 0, loads: loadsOf(program),
-                 opensRooms: opensRooms(program) };
+        for (const [name, { file }] of written) if (texts.has(name)) texts.set(name, file.text);
+        return { purr: out.text(), assets, assetSources, map: said.map(out.map()), problems: each, files: said.bindings(bindings), texts, families, unset: unsetOf(checker, classes, writer.shown),
+                 empty: classes.all.length === 0 && classes.entities.length === 0, loads: loadsOf(own),
+                 opensRooms: opensRooms(own) };
     }
 }
 
@@ -429,11 +458,64 @@ function wholeOf(node: ts.Node): ts.Node {
     return more ? wholeOf(parent) : node;
 }
 
-function holds(node: ts.Node, problem: Problem): boolean {
-    const file = node.getSourceFile();
+interface Range {
+    readonly file: ts.SourceFile;
+    readonly start: number;
+    readonly end: number;
+}
+
+function holds({ file, start, end }: Range, problem: Problem): boolean {
     if (file.fileName !== problem.file) return false;
     const at = file.getPositionOfLineAndCharacter(problem.line - 1, problem.column - 1);
-    return node.getStart(file) <= at && at < node.end;
+    return start <= at && at < end;
+}
+
+/** Where things are in the developer's files, of what is said of them as the lowering reads them. */
+class Places {
+    constructor(private readonly written: ReadonlyMap<string, Written>, private readonly program: ts.Program) {}
+
+    problem(p: Problem): Problem {
+        const as = this.written.get(p.file);
+        return as ? { ...p, ...this.at(as, p.file, p.line, p.column), message: as.named(p.message) } : p;
+    }
+
+    range(node: ts.Node): Range {
+        const file = node.getSourceFile(), as = this.written.get(file.fileName), start = node.getStart(file);
+        return as ? { file: as.file, start: as.place(start), end: as.place(node.end - 1) + 1 } : { file, start, end: node.end };
+    }
+
+    private at(as: Written, file: string, line: number, column: number): { line: number; column: number } {
+        const at = as.place(this.program.getSourceFile(file)!.getPositionOfLineAndCharacter(line - 1, column - 1)), own = as.file.getLineAndCharacterOfPosition(at);
+        return { line: own.line + 1, column: own.character + 1 };
+    }
+
+    /** The Purr's map (Out.map). */
+    map(map: string): string {
+        if (!this.written.size) return map;
+        return map.split("\n").map(entry => {
+            const all = entry.split("\t"), [file, line, column] = all.slice(-3), as = all.length > 3 ? this.written.get(file!) : undefined; // (A line's place, or a name's)
+            if (!as) return entry;
+            const own = this.at(as, file!, Number(line), Number(column));
+            return [...all.slice(0, -2), own.line, own.column].join("\t");
+        }).join("\n");
+    }
+
+    /** What the page's bundle keeps and takes out of each file, by where it is there. */
+    bindings(all: Map<string, Binding[]>): Map<string, Binding[]> {
+        for (const [name, as] of this.written) {
+            const found = all.get(name);
+            if (found) all.set(name, moved(found, as));
+        }
+        return all;
+    }
+}
+
+/** `of` with every place in it, a `start` or an `end`, in the developer's file. */
+function moved<T>(of: T, as: Written): T {
+    if (Array.isArray(of)) return of.map(x => moved<unknown>(x, as)) as T;
+    if (!of || typeof of !== "object" || Object.getPrototypeOf(of) !== Object.prototype) return of;
+    return Object.fromEntries(Object.entries(of).map(([key, x]) => [key, key === "values" ? x : typeof x !== "number" ? moved<unknown>(x, as) // (An enum may name one of its values `end`)
+        : key === "start" || key === "brace" ? as.place(x) : key === "end" || key === "body" ? as.place(x - 1) + 1 : x])) as T;
 }
 
 function failed(file: string, code: string, message: string, line = 1, column = 1): Lowered {
@@ -493,9 +575,9 @@ function flatten(text: string | ts.DiagnosticMessageChain): string {
     return ts.flattenDiagnosticMessageText(text, "\n");
 }
 
-/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, an obstacle, or the one that keeps a part of it. */
+/** The component of its entity that a parameter asks for: a class, a body, a collider, an agent, an obstacle, a link, or the one that keeps a part of it. */
 function asked(p: SimParam): string {
-    if (p.component === "agent" || p.component === "obstacle") return NAV_PARTS[p.component].component;
+    if (isNavKind(p.component)) return NAV_PARTS[p.component].component;
     return p.part ?? (p.type.k === "entity" && p.type.of ? p.type.of.name : purrType(p.type));
 }
 
@@ -1250,7 +1332,7 @@ class Writer {
         }
     }
 
-    /** The member of a wheel, an agent or an obstacle that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
+    /** The member of a wheel, an agent, an obstacle or a link that `expr` is or is in (`car.frontLeft.steerAngle`, `wheel.suspensionSpring.spring`). */
     private partMemberIn(expr: ts.Expression): { name: string; of: "wheel" | NavKind } | null {
         if (this.classes.physics !== 3 && !this.classes.usesNav.size) return null;
         for (let at = expr; ts.isPropertyAccessExpression(at); at = at.expression) {
@@ -1292,7 +1374,7 @@ class Writer {
             }
             const part = expr && this.partMemberIn(expr);
             if (part) {
-                // Reached from a parameter, an object of the page's or a variable: a wheel, an agent or an obstacle is the match's wherever it is
+                // Reached from a parameter, an object of the page's or a variable: a wheel, an agent, an obstacle or a link is the match's wherever it is
                 if (write) {
                     this.problems.push(problemAt("PTS0009", node,
                         `${part.name} is read-only here. Change it in @simulate or store a @local value.`));
@@ -1426,7 +1508,7 @@ function entityBindingOf(ent: SimEntity): Binding {
         ? { key: s.key, kind: "simulated" as const, simulated: s.cls.name }
         : s.kind === "animator"
             ? { key: s.key, kind: "component" as const, componentName: "Animator.Animated" }
-        : s.kind === "agent" || s.kind === "obstacle"
+        : isNavSlot(s)
             ? { key: s.key, kind: "component" as const, componentName: NAV_PARTS[s.kind].component }
             : {
                 key: s.key, kind: "component" as const, componentName: s.part && s.tsName === "TilemapCollider" ? s.purr : s.schemaName, ...(s.part ? { part: s.part.kept } : {}),

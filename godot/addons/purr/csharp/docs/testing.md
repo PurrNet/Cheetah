@@ -695,3 +695,14 @@ With players of other machines in the match, pausing stops only what this machin
 and resuming shows its latest tick.
 
 While it does, `Background` is true.
+
+## Change a value while playing
+
+While the game runs, open **Remote** in the Scene dock and select a simulated node. The Inspector shows its values in the
+match. Change a field of its script there, and the match goes on with the new value.
+
+The field's `[OnChanged]` methods run too. Godot shows a C# field there if it's an `[Export]`.
+
+- It works in a match your machine runs, and in a [Consensus room](consensus.md#change-a-value-while-you-play) while
+  everyone in it plays in the editor. Otherwise the match's fields are read only, and the Inspector says why.
+- The match takes no change of Godot's own properties, such as `position` or a body's `mass`.

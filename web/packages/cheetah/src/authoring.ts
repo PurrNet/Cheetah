@@ -101,7 +101,10 @@ export namespace Events {
      * Use it with `@local`: `@on(Events.Shown) @local shown()`.
      */
     export class Shown { private declare readonly shown: never; }
-    /** This machine stopped showing the entity, because it was destroyed or rolled back. Use it with `@local`. */
+    /**
+     * This machine stopped showing the entity, which wasn't destroyed: a rollback took it back, say. One that is destroyed has
+     * `Events.Destroyed` instead, so free in both what `Events.Shown` made. Use it with `@local`.
+     */
     export class Hidden { private declare readonly hidden: never; }
 }
 
@@ -812,6 +815,8 @@ export interface SimulatedHost {
     valuesByName(entity: object, componentName: string): Record<string, unknown> | undefined;
     /** One field of an entity's built-in component by its name in the game, or of what only this machine keeps of it (`local`). */
     componentField(entity: object, componentName: string, name: string): unknown;
+    /** Every entity with a built-in component, by its name in the game. */
+    entitiesOf(componentName: string): object[];
     singleValues(singleton: Singleton): Record<string, unknown> | undefined;
     singleValuesByName(singletonName: string): Record<string, unknown> | undefined;
     parentOf(entity: object): Entity | null;

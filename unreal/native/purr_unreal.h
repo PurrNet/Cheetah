@@ -13,9 +13,9 @@ extern "C" {
 
 // The table below as it's written by hand: one more whenever that changes. What tools/embed_api.mjs writes of it changes
 // with the embed's own number, so the whole's version has both
-#define PURR_UNREAL_TABLE 32u
+#define PURR_UNREAL_TABLE 33u
 // <embed_api version>
-#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 71u)
+#define PURR_UNREAL_VERSION (PURR_UNREAL_TABLE * 1000u + 72u)
 // </embed_api>
 
 typedef struct purr_unreal_match purr_unreal_match;
@@ -373,8 +373,10 @@ typedef struct purr_unreal_api {
     // those. NULL or false where it can't be. `out` has why, or what was saved or loaded and what of it was dropped
     const uint8_t *(*checkpoint_save)(purr_unreal_match *match, uint32_t *size, purr_unreal_checkpoint *out);
     bool (*checkpoint_load)(purr_unreal_match *match, const uint8_t *data, uint32_t size, purr_unreal_checkpoint *out);
-    // Changes a field of the match, on the machine that runs its server: its bytes, then its text or list
+    // Changes a field of the match, on the machine that runs its server or for everyone in its Consensus room: its bytes,
+    // then its text or list. `fixed` says why it can't now, "" where it can, until the next call
     bool (*change)(purr_unreal_match *match, uint32_t type, uint32_t offset, uint64_t birth, uint64_t lineage, const void *value, uint32_t size);
+    const char *(*fixed)(const purr_unreal_match *match);
 
     // Where the match's time went in the last `seconds`, or since profile_clear for 0: what the editor's Profiler window
     // shows. The bytes are laid out as purr_embed_profile_window says, hold until the next call, and are NULL while

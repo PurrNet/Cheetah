@@ -6,6 +6,7 @@ import { PHYSICS_COMPONENT, type PhysicsComponent } from "./authoring.js";
 import { ObstacleAvoidanceType } from "./avoidance.js";
 import type { f32, i32 } from "./math.js";
 import { Vec3 } from "./math.js";
+import { NO_LINK, type OffMeshLinkData } from "./nav-link.js";
 import { PathStatus } from "./navigation.js";
 import { simulatedOnly } from "./simulated-only.js";
 
@@ -22,6 +23,8 @@ export interface PurrNavMeshAgentOptions {
     readonly autoBraking?: boolean;
     /** Whether it looks for another path by itself where an obstacle is on the one it has (default `true`). */
     readonly autoRepath?: boolean;
+    /** Whether it crosses links by itself (default `true`). Off, it stops where one begins, and simulated code takes it over: `isOnOffMeshLink`. */
+    readonly autoTraverseOffMeshLink?: boolean;
     /** How far above the ground the entity's own place is (default `0`). */
     readonly baseOffset?: f32;
     /** How near a corner of its path it comes before it turns to the next (default `0.5`). */
@@ -62,6 +65,11 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     autoBraking: boolean;
     /** Whether it looks for another path by itself where an obstacle is on the one it has. Off, `isPathStale` says when to. */
     autoRepath: boolean;
+    /**
+     * Whether it crosses links by itself, at its `speed`. Off, it stops where one begins with `isOnOffMeshLink` true: simulated code moves its
+     * entity to `currentOffMeshLinkData.endPos`, and then calls `completeOffMeshLink()`.
+     */
+    autoTraverseOffMeshLink: boolean;
     /** How far above the ground the entity's own place is. */
     baseOffset: f32;
     /** How near a corner of its path it comes before it turns to the next. */
@@ -110,6 +118,12 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     readonly steeringTarget: Vec3 = Vec3.zero;
     /** Where its path ends. */
     readonly pathEndPosition: Vec3 = Vec3.zero;
+    /** Whether it's on a link. */
+    readonly isOnOffMeshLink: boolean = false;
+    /** The link it's on: `valid` is false where it's on none. */
+    readonly currentOffMeshLinkData: OffMeshLinkData = NO_LINK;
+    /** The next link on its way: `valid` is false where there's none. */
+    readonly nextOffMeshLinkData: OffMeshLinkData = NO_LINK;
 
     constructor(options: PurrNavMeshAgentOptions = {}) {
         this.speed = options.speed ?? 3.5;
@@ -118,6 +132,7 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
         this.stoppingDistance = options.stoppingDistance ?? 0;
         this.autoBraking = options.autoBraking ?? true;
         this.autoRepath = options.autoRepath ?? true;
+        this.autoTraverseOffMeshLink = options.autoTraverseOffMeshLink ?? true;
         this.baseOffset = options.baseOffset ?? 0;
         this.radius = options.radius ?? 0.5;
         this.height = options.height ?? 2;
@@ -139,4 +154,8 @@ export class PurrNavMeshAgent implements PhysicsComponent<PurrNavMeshAgentOption
     warp(_newPosition: Vec3): boolean { throw simulatedOnly("PurrNavMeshAgent.warp(...)"); }
     /** Moves it by `offset` along the ground, as far as that goes. */
     move(_offset: Vec3): void { throw simulatedOnly("PurrNavMeshAgent.move(...)"); }
+    /** Says that it's over the link it's on: it stands at the other end and goes on from there. */
+    completeOffMeshLink(): void { throw simulatedOnly("PurrNavMeshAgent.completeOffMeshLink()"); }
+    /** Lets others go into the link it's on, or not: that link's `activated`. */
+    activateCurrentOffMeshLink(_activated: boolean): void { throw simulatedOnly("PurrNavMeshAgent.activateCurrentOffMeshLink(...)"); }
 }

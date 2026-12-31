@@ -12,6 +12,10 @@
 [ext_resource type="Script" path="res://tests/agents/door.gd" id="10_378se"]
 [ext_resource type="Script" path="res://tests/agents/visitor.gd" id="11_kagyl"]
 [ext_resource type="Script" path="res://tests/agents/truck.gd" id="12_icxwj"]
+[ext_resource type="Script" path="res://tests/agents/leaper.gd" id="13_qy5pr"]
+[ext_resource type="Script" path="res://tests/agents/bridge.gd" id="14_l4kyi"]
+[ext_resource type="Script" path="res://tests/agents/maker.gd" id="15_cnrxy"]
+[ext_resource type="PackedScene" path="res://tests/agents/span.tscn" id="16_g5mb8"]
 [ext_resource type="Script" path="res://tests/agents/watch.gd" id="7_nawlk"]
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_38337"]
@@ -65,6 +69,62 @@ vertices = PackedVector3Array(-2, 0.5, 2.5, 2, 0.5, 2.5, 2, 0.5, -2.5, -2, 0.5, 
 polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
 border_size = 1.0
 filter_baking_aabb = AABB(-3, -2, -4, 6, 10, 8)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_u78at"]
+vertices = PackedVector3Array(-3.5, 0.5, -3.5, -3.5, 0.5, 3.5, 3.5, 0.5, 3.5, 3.5, 0.5, -3.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -5, 10, 10, 10)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_3srwa"]
+vertices = PackedVector3Array(-3.5, 0.5, -3.5, -3.5, 0.5, 3.5, 3.5, 0.5, 3.5, 3.5, 0.5, -3.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -5, 10, 10, 10)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_2stsr"]
+vertices = PackedVector3Array(-3.5, 0.5, -3.5, -3.5, 0.5, 3.5, 3.5, 0.5, 3.5, 3.5, 0.5, -3.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -5, 10, 10, 10)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_41vr7"]
+size = Vector3(8, 1, 8)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_r6d8f"]
+vertices = PackedVector3Array(-3.5, 0.5, -3.5, -3.5, 0.5, 3.5, 3.5, 0.5, 3.5, 3.5, 0.5, -3.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -5, 10, 10, 10)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_47l0s"]
+size = Vector3(8, 1, 8)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_fbbgn"]
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_v3rof"]
+vertices = PackedVector3Array(-3.5, 0.5, -11.5, -3.5, 0.5, 11.5, 3.5, 0.5, 11.5, 3.5, 0.5, -11.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -13, 10, 10, 26)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_3kico"]
+vertices = PackedVector3Array(-3.5, 0.5, -11.5, -3.5, 0.5, 11.5, 3.5, 0.5, 11.5, 3.5, 0.5, -11.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -13, 10, 10, 26)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_wrrsa"]
+vertices = PackedVector3Array(-3.5, 0.5, -11.5, -3.5, 0.5, 11.5, 3.5, 0.5, 11.5, 3.5, 0.5, -11.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -13, 10, 10, 26)
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_j413n"]
+vertices = PackedVector3Array(-3.5, 0.5, -11.5, -3.5, 0.5, 11.5, 3.5, 0.5, 11.5, 3.5, 0.5, -11.5)
+polygons = [PackedInt32Array(3, 2, 0), PackedInt32Array(0, 2, 1)]
+border_size = 1.0
+filter_baking_aabb = AABB(-5, -2, -13, 10, 10, 26)
 
 [node name="Rig" type="Node3D"]
 
@@ -411,7 +471,114 @@ script = ExtResource("2_a7mx6")
 avoidance_enabled = true
 time_horizon_obstacles = 1.0
 
-[node name="Watch" type="Node" parent="." node_paths=PackedStringArray("walker", "meets")]
+[node name="StepNear" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1494, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_u78at")
+
+[node name="StepFar" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1506, 1.5, 0)
+navigation_mesh = SubResource("NavigationMesh_3srwa")
+
+[node name="Step" type="NavigationLink3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1497.5, 0, 0)
+end_position = Vector3(5, 2, 0)
+
+[node name="Crosser" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1492, 0, 0)
+script = ExtResource("1_j4yml")
+goals = PackedVector3Array(1508, 2, 0, 1492, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Crosser"]
+script = ExtResource("2_a7mx6")
+
+[node name="PitNear" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1594, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_2stsr")
+
+[node name="Pit0" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1594, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Pit0"]
+shape = SubResource("BoxShape3D_41vr7")
+
+[node name="PitFar" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1606, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_r6d8f")
+
+[node name="Pit1" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1606, -0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Pit1"]
+shape = SubResource("BoxShape3D_47l0s")
+
+[node name="Pit" type="NavigationLink3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1597.5, 0, 0)
+end_position = Vector3(5, 0, 0)
+
+[node name="Leaper" type="CharacterBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1592, 0, 0)
+script = ExtResource("13_qy5pr")
+goals = PackedVector3Array(1608, 0, 0, 1592, 0, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Leaper"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("CapsuleShape3D_fbbgn")
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Leaper"]
+script = ExtResource("2_a7mx6")
+
+[node name="BridgeNear" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1694, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_v3rof")
+
+[node name="BridgeFar" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1706, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_3kico")
+
+[node name="Bridge" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1697.5, 0, 0)
+script = ExtResource("14_l4kyi")
+detour = Vector3(0, 0, 10)
+
+[node name="Way" type="NavigationLink3D" parent="Bridge"]
+start_position = Vector3(0, 0, -4)
+end_position = Vector3(5, 0, -4)
+
+[node name="Turner" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1692, 0, -4)
+script = ExtResource("1_j4yml")
+goals = PackedVector3Array(1708, 0, -4, 1692, 0, -4)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Turner"]
+script = ExtResource("2_a7mx6")
+
+[node name="SpanNear" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1794, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_wrrsa")
+
+[node name="SpanFar" type="NavigationRegion3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1806, -0.5, 0)
+navigation_mesh = SubResource("NavigationMesh_j413n")
+
+[node name="Strider" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1792, 0, 0)
+script = ExtResource("1_j4yml")
+goals = PackedVector3Array(1808, 0, 0, 1792, 0, 0, 1808, 0, 0, 1792, 0, 0)
+
+[node name="PurrNavigationAgent3D" type="Node" parent="Strider"]
+script = ExtResource("2_a7mx6")
+path_desired_distance = 0.1
+target_desired_distance = 0.5
+
+[node name="Maker" type="Node3D" parent="." node_paths=PackedStringArray("walker")]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 1800, 0, 0)
+script = ExtResource("15_cnrxy")
+span = ExtResource("16_g5mb8")
+walker = NodePath("../Strider")
+
+[node name="Watch" type="Node" parent="." node_paths=PackedStringArray("walker", "meets", "crosser", "turner")]
 script = ExtResource("7_nawlk")
 walker = NodePath("../Fine")
 meets = NodePath("../Meets0")
+crosser = NodePath("../Crosser")
+turner = NodePath("../Turner")

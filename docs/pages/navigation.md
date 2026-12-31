@@ -403,15 +403,15 @@ public:
 :::godot
 - **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
 - **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed`,
-  `waypoint_reached`, whose handler takes `details`, with its `details.position`, and `velocity_computed`, by which agents
-  [go around each other](#going-around-each-other).
+  `waypoint_reached` and `link_reached`, whose handlers take `details` ([a leap](#jumps-and-ladders)), and `velocity_computed`,
+  by which agents [go around each other](#going-around-each-other).
 :::
 
 :::godot-csharp
 - **The path is there in the tick you set the target.** `NavigationLayers` are the regions it walks.
 - **Its signals** are events: `Events.TargetReached`, `Events.NavigationFinished`, `Events.PathChanged`,
-  `Events.WaypointReached`, with its `Position`, and `Events.VelocityComputed`, by which agents
-  [go around each other](#going-around-each-other).
+  `Events.WaypointReached` and `Events.LinkReached` ([a leap](#jumps-and-ladders)), and `Events.VelocityComputed`, by which
+  agents [go around each other](#going-around-each-other).
 :::
 
 :::unreal
@@ -422,13 +422,10 @@ public:
 - **In a Blueprint** its calls are nodes of the component, and Move Completed is an event of the Actor.
 :::
 
+- **It crosses [links](#jumps-and-ladders)**: a jump, a ladder or a drop between two pieces of ground.
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
-
-What agents don't do yet:
-
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 :::unity
 ### Doors and crates
@@ -465,6 +462,54 @@ public class Door : SimulatedIdentity
   and defaults of Unity's, and `Navigation.RemoveObstacle(this);` takes it away.
 - **Somebody who falls can lie in the way.** Give them an obstacle that's off, and turn it on once the agent is off:
   `agent.enabled = false; body.enabled = true;`.
+
+### Jumps and ladders
+
+A **NavMesh Link** takes the match's agents from one piece of ground to another: over a gap, up a ladder, down from a roof.
+Add Unity's own to any object, also to one that's only scenery. Agents go over it by themselves, in a straight line at their
+own speed, one at a time.
+
+For a crossing of your own, untick the agent's **Auto Traverse Off Mesh Link**. It then stops where a link begins, and your
+code takes it over, here in a leap:
+
+```csharp unity project=leap
+using PurrNet.Cheetah;
+using UnityEngine;
+
+public class Leaper : SimulatedIdentity
+{
+    public Transform goal;
+    PurrNavMeshAgent agent;
+    Vector3 from;
+    float t;
+
+    [On<Events.Spawned>]
+    void Setup()
+    {
+        agent = GetComponent<PurrNavMeshAgent>();
+        agent.SetDestination(goal.position);
+    }
+
+    [Simulate]
+    void Leap()
+    {
+        if (!agent.isOnOffMeshLink) { t = 0; from = transform.position; return; }
+        t = Mathf.Min(1, t + Match.deltaTime / 0.5f);
+        var to = agent.currentOffMeshLinkData.endPos + Vector3.up * agent.baseOffset;
+        transform.localPosition = Vector3.Lerp(from, to, t) + Vector3.up * (8f * (t - t * t));
+        if (t >= 1) agent.CompleteOffMeshLink();
+    }
+}
+```
+
+- **Your code opens and closes a link**: `bridge.activated = lowered;`, with `bridge` a `NavMeshLink` field (before Unity 6,
+  it's `bridge.enabled`). Who's on their way to a closed one finds another way, or stops as near as they get. Who's on it
+  already still gets over.
+- **The links a bake makes** work too: tick **Generate Links** on the NavMesh Surface, and give the agent type a **Drop
+  Height** or a **Jump Distance** in the Navigation window.
+- **What code makes** can have links: `Navigation.SetLinks(this, links);`, with `links` a list of `Navigation.Link`. Each has
+  the names and defaults of Unity's, and an empty list takes them away.
+- **An older scene's Off Mesh Link** works as it is.
 :::
 
 :::unreal
@@ -511,6 +556,62 @@ public:
 - **What code makes** can block too: `FMatchNavObstacle Wall; Wall.BoxExtent = FVector(200, 20, 100);` and
   `FMatchNavigation::SetObstacle(this, Wall);`. `FMatchNavigation::RemoveObstacle(this);` takes it away. Both are nodes in a
   Blueprint, and so are Set Area Class and Set Navigation Relevancy of a Nav Modifier.
+:::
+
+:::unreal
+### Jumps and ladders
+
+Unreal's own **Nav Link Proxy** joins two pieces of ground, and the match's agents go over it. A **simple link** needs no code:
+who comes to it walks straight on, and falls where the ground ends. So it's a way down.
+
+For a gap or a way up, tick **Smart Link Is Relevant** and put both ends of its Smart Link on the ground. The Actor that comes
+to it hears so, and your code takes it across:
+
+```cpp unreal project=links file=Raider.h
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "PurrPathFollowing.h"
+#include "Raider.generated.h"
+
+UCLASS()
+class ARaider : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrPathFollowing> Path;
+
+	ARaider()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Path = CreateDefaultSubobject<UPurrPathFollowing>(TEXT("Path"));
+	}
+
+	ON(SmartLinkReached) void Jump(const FSmartLinkReached& Link)
+	{
+		FVector Speed;
+		if (UGameplayStatics::SuggestProjectileVelocity_CustomArc(this, Speed, GetActorLocation(), Link.Destination))
+		{
+			Movement->Launch(Speed, true, true);
+		}
+	}
+};
+```
+
+- **It goes on by itself** once it's across. `Link.Link` is the Nav Link Proxy, and `Link.Destination` is where the Actor's own
+  location is at the other end.
+- **Code switches a smart link**: `Gate->SetSmartLinkEnabled(false);`, where `Gate` is a `TObjectPtr<ANavLinkProxy>` of yours.
+  Who's on the way there takes another way, or stops as near as it gets. Simple links stay as they were when paths were built.
+- **A one-way link goes the way its arrow points**, a Right To Left one too. (Unreal 5.8's own AI crosses that one the other way
+  round.)
+- **What code makes** can have links too, such as a plank:
+  `FMatchNavigation::SetLinks(this, { FNavigationLink(FVector(-200, 0, 0), FVector(200, 0, 0)) });`. They go where the Actor
+  goes, and an empty list takes them away.
+- **In a Blueprint** the event is On Smart Link Reached (Simulated), of the Actor that walks. The calls above are nodes.
 :::
 
 :::unreal
@@ -704,6 +805,107 @@ public partial class Door : SimulatedIdentity
   Navigation Mesh off, as the hole would be under the agent too.
 :::
 
+:::godot godot-csharp
+### Jumps and ladders
+
+A **NavigationLink3D** leads from one piece of ground to another: a ladder, a jump, a drop, a plank. Put one in the scene as
+for Godot's own agents, both ends on the ground. Paths go over it, and an agent that walks to each next corner crosses it
+like any other stretch. To have it leap instead:
+:::
+
+:::godot
+```gdscript godot project=jumps file=jumper.gd
+class_name Jumper
+extends SimulatedCharacterBody3D
+
+@export var goal := Vector3(8.0, 0.0, 8.0)
+@export var speed := 4.0
+
+var leaping := false
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+
+#@simulate
+func _run(delta: float) -> void:
+	agent.target_position = goal
+	if leaping:
+		velocity += get_gravity() * delta
+	elif agent.is_navigation_finished():
+		return
+	else:
+		velocity = position.direction_to(agent.get_next_path_position()) * speed
+	move_and_slide()
+	leaping = leaping and not is_on_floor()
+
+
+#@on(agent.link_reached)
+func _leap(details: Dictionary) -> void:
+	velocity = (details.link_exit_position - position) / 0.8 - get_gravity() * 0.4     # there in 0.8 seconds
+	leaping = true
+```
+
+- **`link_reached` comes once**, where the agent gets to the link, and the leap starts in the next tick.
+- **`details.owner`** is the NavigationLink3D. Compare it to tell a ladder from a jump: `details.owner == $"../Ladder"`, or by its
+  `navigation_layers`.
+- **Bidirectional off** makes it a drop, which nobody comes back up.
+- **`$Bridge.enabled = false`** shuts one. Who's on it goes on, and the others take another way, or wait where theirs ends.
+- **Each end joins the nearest ground** within a meter, the project's **Default Link Connection Radius**. The Output panel says
+  where one joins none.
+- **To keep some off it**, give it Navigation Layers of its own. A **Travel Cost** of 3 makes a meter of it cost as much as 3 on
+  the ground.
+- **Your code can give anything a list of them**, with the same settings: `var up := Navigation.Link.new()`,
+  `up.end_position = Vector3(0, 3, 1)`, then `Navigation.set_links(self, [up])`. A new list takes the place of the last one, and
+  an empty one takes them away.
+:::
+
+:::godot-csharp
+```csharp godot-csharp project=jumps file=Jumper.cs
+public partial class Jumper : SimulatedCharacterBody3D
+{
+    [Export] public Vector3 Goal = new Vector3(8f, 0f, 8f);
+    [Export] public float Speed = 4f;
+
+    public bool Leaping;
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    [Simulate]
+    void Run()
+    {
+        agent.TargetPosition = Goal;
+        if (Leaping) Velocity += GetGravity() * Match.DeltaTime;
+        else if (agent.IsNavigationFinished()) return;
+        else Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+        MoveAndSlide();
+        Leaping = Leaping && !IsOnFloor();
+    }
+
+    [On<Events.LinkReached>]
+    void Leap(Events.LinkReached e)
+    {
+        Velocity = (e.LinkExitPosition - Position) / 0.8f - GetGravity() * 0.4f;     // there in 0.8 seconds
+        Leaping = true;
+    }
+}
+```
+
+- **`LinkReached` comes once**, where the agent gets to the link, and the leap starts in the next tick.
+- **`e.Owner`** is the NavigationLink3D. Compare it to tell a ladder from a jump:
+  `e.Owner == GetNode<NavigationLink3D>("../Ladder")`, or by its `NavigationLayers`.
+- **Bidirectional off** makes it a drop, which nobody comes back up.
+- **`Bridge.Enabled = false;`** shuts one. Who's on it goes on, and the others take another way, or wait where theirs ends.
+- **Each end joins the nearest ground** within a meter, the project's **Default Link Connection Radius**. The Output panel says
+  where one joins none.
+- **To keep some off it**, give it Navigation Layers of its own. A **Travel Cost** of 3 makes a meter of it cost as much as 3 on
+  the ground.
+- **Your code can give anything a list of them**, with the same settings:
+  `Navigation.SetLinks(this, new List<Navigation.Link> { new() { EndPosition = new Vector3(0, 3, 1) } });`. A new list takes the
+  place of the last one, and an empty one takes them away.
+:::
+
 :::web
 ### Doors and crates
 
@@ -734,6 +936,41 @@ export const DoorEntity = defineEntity({
   `Navigation.removeObstacle(this);` takes it away.
 - **An agent that stops to block the way** has both, with one on at a time: spawn it with the obstacle's `enabled: false`, and
   when it stands, `agent.enabled = false; obstacle.enabled = true;`.
+:::
+
+:::web
+### Jumps and ladders
+
+A `PurrNavMeshLink` leads from one piece of ground to another: a ladder, a jump, a drop, a plank. Paths go over it, and agents
+cross it by themselves, at their own `speed`. A bridge that breaks:
+
+```ts web project=agent file=bridge.ts
+import { command, defineEntity, PurrNavMeshLink, Simulated, simulate, Vec3, type Sender } from "@purrnet/cheetah";
+
+export class Bridge extends Simulated {
+    broken = false;
+
+    @command cut(sender: Sender) { this.broken = true; }
+    @simulate check(link: PurrNavMeshLink) { link.activated = !this.broken; }
+}
+
+export const BridgeEntity = defineEntity({
+    bridge: Bridge,
+    link: new PurrNavMeshLink({ startPoint: new Vec3(0, 0, -3), endPoint: new Vec3(0, 0, 3), width: 2 }),
+});
+```
+
+- **Its two ends are in its entity's own space** and move with it. Put both on the ground: the console says where one isn't.
+  `startTransform` and `endTransform` take the place of another entity instead, like a raft's.
+- **`bidirectional: false`** makes it a drop, which nobody comes back up.
+- **Switched off**, nobody goes into it. Who's on it goes on, and the others take another way, or wait where theirs ends.
+- **Any number cross at once**, side by side over one with a `width`. `link.occupied` says whether anyone is on it.
+- **For a leap of your own**, give the agent `autoTraverseOffMeshLink: false`. While `agent.isOnOffMeshLink`, move it to
+  `agent.currentOffMeshLinkData.endPos`, and there call `agent.completeOffMeshLink()`.
+- **To keep some off it**, give it an `area`, and leave that out of their `areaMask`. A `costModifier` of 3 makes a meter of it
+  cost as much as 3 on the ground.
+- **Your code can give anything a list of them**: `Navigation.setLinks(this, [{ endPoint: new Vec3(0, 3, 1) }]);`. A new list
+  takes the place of the last one, and an empty one takes them away.
 :::
 
 ## Ground your code gives

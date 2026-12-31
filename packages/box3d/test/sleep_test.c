@@ -427,9 +427,9 @@ PURR_TEST(box3d_gravity_wakes_what_sleeps_and_not_what_is_put_to_sleep_with_it)
 // The scripted match after its ticks, on every platform and in every
 // configuration: whether a body is asleep is in its component and in Box3D's
 // image.
-#define SCRIPT_HASH UINT64_C(0xbb3664d2d1964234)
+#define SCRIPT_HASH UINT64_C(0x5d408efd9b98bdeb)
 // Images 1, 131 and 252 include newly spawned bodies with stepSleepTime still at -1.
-#define SCRIPT_IMAGES_HASH UINT64_C(0x8438fb60a5193e59)
+#define SCRIPT_IMAGES_HASH UINT64_C(0x1403ac3bc5babb1f)
 
 enum { SCRIPT_TICKS = 320, KEPT_AT = 95 };
 

@@ -688,7 +688,7 @@ static const char *const cpp_flags[] = {"-std=c++20",      "-nostdinc++",       
 // is compiled again at an edit, so it has a level that is quicker to make.
 typedef enum c_kind {
     C_GAME,      // The game's own, left as written for its debugger
-    C_GENERATED, // The generated plumbing, and with it code lowered from C# (splits_plumbing)
+    C_GENERATED, // The generated plumbing, and with it code lowered from C#, C++, GDScript or TypeScript (splits_plumbing)
     C_ENGINE,    // The engine's and packages'
 } c_kind;
 
@@ -708,7 +708,9 @@ static const char *debug_level(const c_kind kind)
 static void build_flags(args *a, const build_options *opts, const c_kind kind)
 {
     arg(a, opts->optimization ? opts->optimization : opts->distribution || opts->release ? "-O3" : debug_level(kind));
-    arg(a, opts->distribution ? "-DNDEBUG" : "-g");
+    // A page's generated code is stepped through by nobody: names and lines, for a stack, are quicker to compile and link
+    const bool lines = opts->web && opts->embed && kind == C_GENERATED;
+    arg(a, opts->distribution ? "-DNDEBUG" : lines ? "-gline-tables-only" : "-g");
 }
 
 // These compile flags are part of every object's stamp. The link runs on
@@ -2253,6 +2255,13 @@ static void queue_package_c(const build *b, compiles *list, int p, file_list *ob
 static bool splits_plumbing(const build *b)
 {
     return !b->opts->release && !b->opts->distribution && !b->opts->optimization;
+}
+
+// Whether the game's .purr is made of its developers' C#, C++, GDScript or TypeScript, which is what they step through:
+// for an engine or a web page, or a dedicated server its players join. Its code is compiled optimized in a debug build too.
+static bool purr_is_made(const build_options *opts)
+{
+    return opts->embed || opts->embedded_clients;
 }
 
 // Whether a part the generate marks for ThinLTO is compiled for it. On a Mac it's an object as any other: Apple's
@@ -4253,8 +4262,9 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
 #endif
     const codegen_options codegen = {.name = "game", .out_dir = gen, .line_directives = true, .layout = layout,
                                      .split_plumbing = splits_plumbing(b), .split_own_code = true,
-                                     .code_optimized = b->opts->unity, // Its .purr is made: nobody steps through it
-                                     .split_code = true, .split_code_min_bytes = b->opts->unity && splits_plumbing(b) ? 1024u * 1024u : 4u * 1024u * 1024u,
+                                     .code_optimized = purr_is_made(b->opts),
+                                     // (With its code the plumbing's, a small game in one file compiled whole at every edit)
+                                     .split_code = true, .split_code_min_bytes = purr_is_made(b->opts) && splits_plumbing(b) ? 0u : 4u * 1024u * 1024u,
                                      .split_code_parts = splits_plumbing(b) ? 32 : 16, // A debug build: plain objects, more of them
                                      .split_code_part_bytes = splits_plumbing(b) ? 128u * 1024u : 512u * 1024u,
                                      .build_cc = build_cc, .build_flags = native_flags, .build_libs = build_libs,
@@ -5580,18 +5590,19 @@ static const char *const embed_exports[] = {
     "purr_embed_session_next", "purr_embed_player_at", "purr_embed_packet_type", "purr_embed_hear_packets",
     "purr_embed_send_packet", "purr_embed_packet_next", "purr_embed_words", "purr_embed_travel_of",
     "purr_embed_travel_keep", "purr_embed_pause", "purr_embed_step", "purr_embed_show", "purr_embed_continue",
-    "purr_embed_match_field", "purr_embed_recording", "purr_embed_replay", "purr_embed_replay_end",
-    "purr_embed_checkpoint_save", "purr_embed_checkpoint_go", "purr_embed_checkpoint_save_bytes",
-    "purr_embed_checkpoint_load_bytes", "purr_embed_background", "purr_embed_profile", "purr_embed_profile_window",
-    "purr_embed_profile_clear", "purr_embed_profile_of", "purr_embed_desync_check",
-    "purr_embed_correction_smoothing", "purr_embed_network_supply", "purr_embed_tick_rate", "purr_embed_timeout",
-    "purr_embed_late_join", "purr_embed_network_says_lost", "purr_embed_network_reliable",
-    "purr_embed_network_takes_codes", "purr_embed_consensus_room", "purr_embed_consensus_roster",
-    "purr_embed_consensus_registers", "purr_embed_consensus_unregistered", "purr_embed_consensus_registered",
-    "purr_embed_consensus_refusal", "purr_embed_network_of", "purr_embed_network_address",
-    "purr_embed_network_peer", "purr_embed_network_failed", "purr_embed_network_place", "purr_embed_network_self",
-    "purr_embed_network_in", "purr_embed_network_out", "purr_embed_authenticates", "purr_embed_proof_wanted",
-    "purr_embed_prove", "purr_embed_prove_failed", "purr_embed_check_next", "purr_embed_check_answer",
+    "purr_embed_match_field", "purr_embed_match_fixed", "purr_embed_recording", "purr_embed_replay",
+    "purr_embed_replay_end", "purr_embed_checkpoint_save", "purr_embed_checkpoint_go",
+    "purr_embed_checkpoint_save_bytes", "purr_embed_checkpoint_load_bytes", "purr_embed_background",
+    "purr_embed_profile", "purr_embed_profile_window", "purr_embed_profile_clear", "purr_embed_profile_of",
+    "purr_embed_desync_check", "purr_embed_correction_smoothing", "purr_embed_network_supply",
+    "purr_embed_tick_rate", "purr_embed_timeout", "purr_embed_late_join", "purr_embed_network_says_lost",
+    "purr_embed_network_reliable", "purr_embed_network_takes_codes", "purr_embed_consensus_room",
+    "purr_embed_consensus_roster", "purr_embed_consensus_registers", "purr_embed_consensus_unregistered",
+    "purr_embed_consensus_registered", "purr_embed_consensus_refusal", "purr_embed_network_of",
+    "purr_embed_network_address", "purr_embed_network_peer", "purr_embed_network_failed",
+    "purr_embed_network_place", "purr_embed_network_self", "purr_embed_network_in", "purr_embed_network_out",
+    "purr_embed_authenticates", "purr_embed_proof_wanted", "purr_embed_prove", "purr_embed_prove_failed",
+    "purr_embed_check_next", "purr_embed_check_answer",
     // </embed_api>
     NULL};
 

@@ -1,0 +1,119 @@
+`++`, `--` and an assignment inside a line, which read and write in their turn there.
+
+### StepsInLines
+export class ItBag extends Simulated { n: i32 = 0; f: f32 = 0; items: i32[] = [1, 2, 3]; last: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; at: i32 = 0; f: f32 = 1.5; items: i32[] = [10, 20, 30, 40]; calls: i32 = 0; static made: i32 = 0;
+    next(): i32 { this.calls += 1; return this.calls; }
+    peek(): i32 { return this.at; }
+    two(a: number, b: number, c: number): string { return `${a}/${b}/${c}`; }
+    @on(Events.Spawned) run() {
+        let i = 0, j: i32 = 5, f = 0.5;
+        this.out.push(`${i++} ${i} ${++i} ${i} ${i--} ${--i} ${j++ + j} ${j + j++} ${j-- - --j} ${f++} ${f} ${--f}`);
+        this.out.push(`${this.at++} ${this.at} ${++this.at + this.at} ${this.at + this.at++} ${this.f--} ${this.f} ${It.made++} ${++It.made} ${It.made}`);
+        this.at = 0; this.out.push(`${this.items[this.at++]} ${this.items[this.at++]} ${this.items[++this.at]} ${this.at}`);
+        this.at = 1; this.items[this.at++] = this.at; this.items[this.at] = this.at++; this.out.push(`${this.all(this.items)} ${this.at}`);
+        this.out.push(`${this.items[0]++} ${++this.items[1]} ${this.items[this.next()]--} ${this.all(this.items)} ${this.calls}`);
+        this.at = 3; this.out.push(`${this.two(this.at++, this.at, this.at++)} ${this.two(this.at, this.peek(), --this.at)} ${this.two(this.peek(), this.at++, this.peek())}`);
+        let rounds = 0; while (i++ < 4) rounds++; this.out.push(`${rounds} ${i}`);
+        let left = 3; while (left--) this.out.push(`left ${left}`); this.out.push(`${left}`);
+        if (--this.at <= 3) this.out.push("low"); else this.out.push(`high ${this.at}`);
+        this.at = 2; this.out.push(`${this.at > 5 && this.at++ > 0} ${this.at > 1 || --this.at > 0} ${this.at} ${this.at > 1 ? this.at++ : this.at--} ${this.at} ${-this.at--} ${-(--this.at)} ${!this.at--} ${this.at}`);
+        const m = i++ * 2 + i; this.out.push(`${m} ${i} ${Math.max(i++, i++)} ${i} ${Math.min(j--, 9)} ${j}`);
+        this.out.push(`${this.step()} ${this.step()} ${this.at}`);
+        for (let k = 0; k++ < 3;) this.out.push(`k ${k}`);
+        const list: i32[] = [this.at++, this.at++, this.at]; this.out.push(`${this.all(list)} ${list[this.at - this.at++]} ${this.at}`);
+        this.at = 0; this.out.push(`${this.items.filter(x => x > this.at++).length} ${this.at}`);
+    }
+    all(of: i32[]): string { let text = ""; for (const n of of) text += `${n},`; return text; }
+    step(): i32 { return this.at++; }
+}
+
+### StepsOfAnother
+export class ItBag extends Simulated { n: i32 = 0; f: f32 = 0.25; }
+export class It extends Simulated {
+    out: string[] = []; bag: ItBag | null = null; n: i32 = 0;
+    @on(Events.Spawned) run() {
+        const bag = new ItBag(); this.bag = bag;
+        this.out.push(`${bag.n++} ${bag.n} ${++bag.n} ${bag.n + bag.n--} ${bag.n} ${bag.f++} ${bag.f} ${--bag.f}`);
+        this.out.push(`${(bag.n = 7)} ${bag.n} ${(bag.n += 2) + bag.n} ${bag.n - (bag.n -= 4)} ${this.bag.n++} ${this.bag.n}`);
+        this.n = bag.n = 3; this.out.push(`${this.n} ${bag.n}`);
+        bag.n = this.n = bag.n + 1; this.out.push(`${this.n} ${bag.n}`);
+        bag.f = bag.n = this.n = 9; this.out.push(`${bag.f} ${bag.n} ${this.n}`);
+        while (bag.n-- > 6) this.out.push(`n ${bag.n}`);
+    }
+}
+
+### AssignedInLines
+enum ItMode { Off, On, Both }
+export class It extends Simulated {
+    out: string[] = []; a: i32 = 1; b: i32 = 2; f: f32 = 0; best?: i32; near: It | null = null; name: string = "n"; on: boolean = false; mode: ItMode = ItMode.Off; items: i32[] = [1, 2, 3]; calls: i32 = 0; at: Vec3 = Vec3.zero; to: Vec3 = Vec3.zero;
+    next(): i32 { this.calls += 1; return 4 - this.calls; }
+    maybe(): i32 | undefined { this.calls += 1; return this.calls < 9 ? this.calls : undefined; }
+    who(): It | null { this.calls += 1; return this.calls % 2 ? this : null; }
+    @on(Events.Spawned) run() {
+        this.a = this.b = 7; this.out.push(`${this.a} ${this.b}`);
+        let x = 1, y = 2, n: i32, z: f32; x = y = 5.5; this.out.push(`${x} ${y}`);
+        this.a = this.b = this.a + 1; this.out.push(`${this.a} ${this.b} ${this.a + (this.a = 3) + this.a} ${(this.a = 4) + this.a}`);
+        while ((n = this.next()) > 0) this.out.push(`n ${n} ${this.calls}`); this.out.push(`${n} ${this.calls}`);
+        if ((this.f = this.a / 8) > 0.4) this.out.push(`f ${this.f}`);
+        this.f = z = this.b = 2; this.out.push(`${this.f} ${z}`);
+        this.name = this.name + (this.name = "m") + this.name; this.out.push(this.name);
+        this.on = this.mode === (this.mode = ItMode.On); this.out.push(`${this.on} ${this.mode} ${(this.on = true)} ${(this.mode = ItMode.Both)}`);
+        this.out.push(`${this.a += 2} ${this.a} ${(this.a -= 1) * 2} ${(this.a *= 3) - this.a} ${(this.f /= 4)} ${(this.name += "!") + this.name} ${(this.name += this.a)} ${(this.a %= 4)} ${(this.a <<= 2)}`);
+        this.calls = 0; while ((this.best = this.maybe()) !== undefined) { if (this.best > 6) this.out.push(`best ${this.best}`); } this.out.push(`${this.best} ${this.calls}`);
+        this.best = this.a = 2; this.out.push(`${this.best + 1} ${(this.best = 5) + this.best}`);
+        this.calls = 0; let who: It | null; if ((who = this.who()) !== null && who.calls === 1) this.out.push("me"); if ((who = this.who())) this.out.push("never"); this.out.push(`${who === null} ${this.calls}`);
+        if ((this.near = this.who()) && this.near.calls === 3) this.out.push("near"); this.near = who = this; this.out.push(`${this.near === this} ${who === this}`);
+        this.a = 0; this.items[this.a] = this.a = 2; this.out.push(`${this.all(this.items)} ${this.a}`);
+        this.items[0] = this.items[1] = 9; this.out.push(`${this.all(this.items)} ${(this.items[2] += 5) + this.items[2]}`);
+        this.items[this.items[0] - 9] = this.items[0] = 1; this.out.push(`${this.all(this.items)}`);
+        this.at = this.to = new Vec3(1, 2, 3); this.out.push(`${this.at.x} ${this.to.y} ${(this.at = this.to.scale(2)).z}`);
+        this.out.push(`${this.say(this.a = 6, this.a, this.a = 8)} ${this.a}`);
+    }
+    all(of: i32[]): string { let text = ""; for (const n of of) text += `${n},`; return text; }
+    say(a: i32, b: i32, c: i32): string { return `${a}${b}${c}`; }
+}
+
+### WrittenInObjects
+interface ItSpot { x: f32; y: f32 }
+interface ItSlot { n: i32; at: ItSpot; tag?: string }
+class ItGun { ammo: i32 = 3; last?: i32; heat: f32 = 0; shoot(): boolean { return this.ammo-- > 0; } mark(n: i32): i32 { return (this.last = n) + (this.ammo = n * 2); } both(): f32 { this.heat = this.ammo = 4; return this.heat++ + this.ammo; } }
+export class It extends Simulated {
+    out: string[] = []; slot: ItSlot = { n: 1, at: { x: 1, y: 2 } }; slots: ItSlot[] = [{ n: 5, at: { x: 0, y: 0 } }, { n: 6, at: { x: 3, y: 4 } }]; gun: ItGun = new ItGun(); guns: ItGun[] = [new ItGun(), new ItGun()]; k: i32 = 0; byId: Map<i32, i32> = new Map(); names: string[] = ["a", "b"]; static best: i32 = 0; static seen?: i32;
+    grow(): i32 { this.names.push("more"); return this.names.length; }
+    move(): i32 { this.k = 1; return 9; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.slot.n++} ${++this.slot.n} ${this.slot.at.x++} ${this.slot.at.x} ${(this.slot.at.y = 7) + this.slot.at.y} ${this.slot.n = this.k = 4}`);
+        this.out.push(`${this.slots[0]!.n++} ${this.slots[this.k - 3]!.n--} ${this.slots[0]!.n} ${this.slots[1]!.n} ${--this.slots[1]!.at.x} ${this.slots[1]!.at.x}`);
+        const slot = this.slots[1]!, n = slot.n++, m = ++slot.n; this.out.push(`${n} ${m} ${slot.n} ${this.slots[1]!.n}`);
+        for (const s of this.slots) this.out.push(`${s.n++ + s.n}`);
+        this.out.push(`${this.gun.shoot()} ${this.gun.ammo} ${this.gun.mark(5)} ${this.gun.last} ${this.gun.ammo} ${this.gun.both()} ${this.gun.heat}`);
+        this.k = 0; this.out.push(`${this.gun.ammo-- + this.gun.ammo} ${this.gun.ammo}`);
+        let shots = 0; while (this.guns[1]!.ammo-- > 0) shots++; this.out.push(`${shots} ${this.guns[1]!.ammo} ${this.guns[0]!.ammo}`);
+        this.out.push(`${this.names[0] = "z"} ${this.names[this.k] += "y"} ${this.names[this.k++]} ${this.k}`);
+        this.names[this.k] = this.names[0] = "q"; this.out.push(`${this.names[0]} ${this.names[1]} ${It.best = 5} ${It.best += 2} ${It.best++} ${It.best}`);
+        this.k = 0; this.slots[this.k]!.n = this.k = 1; this.out.push(`${this.slots[0]!.n} ${this.slots[1]!.n} ${this.k}`);
+    }
+}
+
+### WrittenBeforeItsPlace
+export class ItBag extends Simulated { n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; a: ItBag | null = null; b: ItBag | null = null; at: ItBag | null = null; items: i32[] = [1, 2, 3]; k: i32 = 0;
+    swap(): i32 { this.at = this.b; this.k += 1; return 5; }
+    @on(Events.Spawned) run() {
+        const a = new ItBag(), b = new ItBag(); this.a = a; this.b = b; this.at = a; let got = 0;
+        got = this.at.n = this.swap(); this.out.push(`${got} ${a.n} ${b.n}`);
+        this.at = a; got = (this.at.n = this.swap()) + a.n; this.out.push(`${got} ${a.n} ${b.n}`);
+        this.k = 0; got = this.items[this.k] = this.swap(); this.out.push(`${got} ${this.items[0]} ${this.items[1]} ${this.k}`);
+        this.k = 0; got = this.items[this.k++] = this.k; this.out.push(`${got} ${this.items[0]} ${this.items[1]} ${this.k}`);
+        this.k = 0; this.items[this.k] = this.swap(); this.out.push(`${this.items[0]} ${this.items[1]} ${this.k}`);
+        this.k = 0; this.items[this.k] += this.swap(); this.out.push(`${this.items[0]} ${this.items[1]} ${this.k}`);
+        this.k = 1; got = this.k += this.swap(); this.out.push(`${got} ${this.k}`);
+        this.k = 1; this.k += this.swap(); this.out.push(`${this.k}`);
+        this.k = 1; got = this.k + (this.k += this.k++ + this.k); this.out.push(`${got} ${this.k}`);
+        let i = 2; i = i++ + i; this.out.push(`${i}`); i += i++ * 2; this.out.push(`${i}`); i = i-- - --i; this.out.push(`${i}`);
+        this.at = a; a.n = 0; b.n = 0; this.at.n = this.swap(); this.out.push(`${a.n} ${b.n}`);
+    }
+}

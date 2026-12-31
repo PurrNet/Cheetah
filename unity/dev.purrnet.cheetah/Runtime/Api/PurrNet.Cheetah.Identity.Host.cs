@@ -1227,6 +1227,24 @@ namespace PurrNet.Cheetah
             return host == null ? had : host.BodyOn<T>(new Entity(birth, lineage));
         }
 
+#if PURR_UNITY_AI
+#pragma warning disable 618 // Unity's older OffMeshLink, which scenes still have
+        /// <summary>
+        /// Whether an agent is on a NavMesh Link: one of the match's, where the link is. It's what <c>link.occupied</c> reads in
+        /// plain C#, as Unity's own says it of Unity's agents alone.
+        /// </summary>
+        public static bool Occupied(global::UnityEngine.Component link)
+        {
+            var host = IdentityHost.Current;
+            if (host != null && host.LinkOccupied(link, out var occupied)) return occupied;
+#if PURR_AI_NAVIGATION_2
+            if (link is global::Unity.AI.Navigation.NavMeshLink its) return its.occupied;
+#endif
+            return ((global::UnityEngine.AI.OffMeshLink)link).occupied;
+        }
+#pragma warning restore 618
+#endif
+
         /// <summary>Finds the ScriptableObject asset a field refers to, or null for none.</summary>
         public static T Row<T>(IntPtr row, int at) where T : global::UnityEngine.ScriptableObject
         {

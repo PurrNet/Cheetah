@@ -2,7 +2,8 @@
 // picked, a room opened in the editor's Play whose build the editor registers with the account signed in there, a second
 // game in the room, which goes on when the one that opened it leaves, and an export's build registered as it's made, by
 // the account and by a build machine's token. Then rooms with no project linked, and its export's warning, and in one
-// two editors, each on its own copy of the project, whose edits both go into the match. The
+// two editors, each on its own copy of the project, whose edits both go into the match, and the values both change in
+// their Inspectors. The
 // balancer, the relay and purrnet.dev are this machine's.
 //
 //   node godot/tests/consensus_rooms.mjs --godot <Godot console executable> --addon <the addon> --purr <purr> --work <folder>
@@ -285,9 +286,34 @@ export_path=""
         assert(!/SCRIPT ERROR: /.test(who.out), who.out);
     }
     assert.equal(lay.apart, undefined, `the world came out differently for ${lay.apart}`);
+    step("two editors' edits go into one match, joined");
+
+    // A value changed in either one's Inspector goes to both, in the match's own order. The code adds a little to it each tick
+    const shows = who => asks(who).inspector ?? {};
+    const from = (value, ticks) => ticks >= value && ticks < value + 1000000;
+    for (const who of editors) {
+        await tell(who.at, 'editor', { do: 'look', ids: [see(who).lobby] });
+        await wait('the Inspector shows the lobby', () => 'ticks' in (shows(who).rows ?? {}));
+    }
+    await new Promise(done => setTimeout(done, 700));
+    for (const [who, value] of [[one, 7000000], [two, 9000000]]) {
+        assert(shows(who).note === '' && !shows(who).fixed.includes('ticks'), JSON.stringify(shows(who)));
+        await tell(who.at, 'editor', { do: 'type', property: 'ticks', value: `${value}` });
+        for (const each of editors) await until(each, 'both have the value', g => from(value, g.ticks));
+        await new Promise(done => setTimeout(done, 1300)); // ...past where the node is given what the match has
+        for (const each of editors) assert(from(value, see(each).ticks), `${see(each).ticks} is not from ${value}`);
+    }
+    await tell(one.at, 'game', { do: 'pause' });
+    await wait('a paused one says why it takes none', () => shows(one).fixed.includes('ticks')
+        && shows(one).note === "These values can't be changed now: the match is paused on this machine alone, and goes on in its Consensus room. Resume it first.");
+    assert(!shows(two).fixed.includes('ticks'), 'one that pauses stops the other');
+    await tell(one.at, 'game', { do: 'resume' });
+    await wait('it takes them again', () => shows(one).note === '' && !shows(one).fixed.includes('ticks'));
+    for (const who of editors) assert(!/Can't change|SCRIPT ERROR: /.test(who.out), who.out);
+    assert.equal(lay.apart, undefined, `the world came out differently for ${lay.apart}`);
     for (const who of editors) await tell(who.at, 'editor', { do: 'quit' });
     await Promise.all(editors.map(e => e.ended));
-    step("two editors' edits go into one match, joined");
+    step("a value changed in either editor's Inspector is in both games");
 } finally {
     lay.close();
     await registry.close();

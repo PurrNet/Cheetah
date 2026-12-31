@@ -725,3 +725,14 @@ you just added can be read by plain scripts after the next Play.
 Save the main scene, and a simulated node or a body you added to it joins the running match, and one you took out leaves
 it. One that is tied to others, by a joint, a field or a simulated parent, comes at the next Play. So does a new position
 or Inspector value of a node that was already there.
+
+## Change a value while playing
+
+While the game runs, open **Remote** in the Scene dock and select a simulated node. The Inspector shows its values in the
+match. Change a field of its script there, and the match goes on with the new value.
+
+The field's `#@on_changed` functions run too.
+
+- It works in a match your machine runs, and in a [Consensus room](consensus.md#change-a-value-while-you-play) while
+  everyone in it plays in the editor. Otherwise the match's fields are read only, and the Inspector says why.
+- The match takes no change of Godot's own properties, such as `position` or a body's `mass`.
