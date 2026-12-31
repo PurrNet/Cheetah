@@ -9,10 +9,11 @@ MonoBehaviour:
   m_GameObject: {fileID: 0}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0757595b73db417c82795fa21c219477, type: 3}
+  m_Script: {fileID: 11500000, guid: c9bec1892e9342ce8e9570d64aea4d8a, type: 3}
   m_Name: Missile
   m_EditorClassIdentifier: 
   cost: 150
   prefab: {fileID: 4192855338167520454, guid: 8d8e59898698d384aa217828b45e247c, type: 3}
   upgrade: {fileID: 0}
   upgradeCosts: 3c000000
+  warhead: 35

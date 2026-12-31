@@ -158,6 +158,7 @@ typedef struct map_field {
     bool turned; // A GameObject the simulation turns on and off and never asks the place of (unity_referenced.inc)
     char *starts; // What the struct in it starts with, `Stats { hp = 3 }`, as the facts write it: what a file saved before
                   // the struct had one of its fields leaves out (start_of); NULL for zeros
+    char *said;   // A data type's field that a class under the type's own declares: its name in the row (Sword_edge), else NULL
 } map_field;
 
 typedef struct map_shape {
@@ -218,6 +219,10 @@ typedef struct map_component {
     map_field *hides; // ...and its fields whose objects this machine's own code turns off (the facts' `hides`): unity_hides.inc
     int hide_count;
     bool tile; // A data type whose assets are tiles, of a class under TileBase (the facts' `tile`): unity_tilemaps.inc
+    char *family;     // A ScriptableObject class that others extend, or that extends one: the root's name, whose data type its
+                      // assets are rows of (the facts' `row`); NULL for a class alone
+    int number, last; // ...its number among them, which its rows say, and the last of those under it
+    bool abstract;    // ...and whether no asset is of the class itself
 } map_component;
 
 // What of the physics' touch events a simulated class's methods hear (map_component.touches): Box3D's Touched or
@@ -364,7 +369,8 @@ typedef struct map_layer {
 typedef struct map_row {
     char guid[33];         // Its file's
     int64_t file_id;       // Its object's in the file
-    int type;              // Its data type, in project's data
+    int type;              // Its class, in project's data
+    int data;              // ...and its data type, which is the class's root's where that extends another (data_class_row)
     int item;              // Its file, in project's items
     char *unity;           // Its name in Unity (m_Name)
     char *name;            // ...as Purr's, its type's alone
@@ -422,8 +428,9 @@ static map_field *read_fields(const json *fields, int *count)
         char *name = json_dup(f, "name"), *key = json_dup(f, "key");
         if (name && key && shape && shape->kind == JSON_NUMBER) {
             map_field *to = &out[(*count)++];
-            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+            *to = (map_field){name, key, (int)shape->number, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
             to->starts = json_dup(f, "starts");
+            to->said = json_dup(f, "said");
             if (formerly) to->formerly = read_strings(formerly, &to->formerly_count);
             const json *spawned = json_get(f, "spawned");
             to->spawned = spawned ? json_dup(spawned, "file") : NULL;
@@ -446,6 +453,7 @@ static void free_fields_of(map_field *fields, const int count)
         free(fields[k].spawned);
         free(fields[k].initial);
         free(fields[k].starts);
+        free(fields[k].said);
     }
     free(fields);
 }
@@ -824,6 +832,11 @@ static void read_data(project *p, const json *data, const int base)
         if (!m->class_name) m->class_name = dup(name);
         const json *tile = json_get(j, "tile");
         m->tile = tile && tile->kind == JSON_TRUE;
+        m->family = json_dup(j, "row");
+        m->number = json_int(json_get(j, "number"), 0);
+        m->last = json_int(json_get(j, "last"), 0);
+        const json *abstract = json_get(j, "abstract");
+        m->abstract = abstract && abstract->kind == JSON_TRUE;
         m->fields = read_fields(json_get(j, "fields"), &m->field_count);
         for (int k = 0; k < m->field_count; k++) m->fields[k].shape += base;
     }
@@ -987,7 +1000,7 @@ static void read_identities(void *user, const char *path)
                 if (strcmp(kind, "state") != 0 && strcmp(kind, "prefab") != 0 && !effect && !listeners) continue;
                 const int at = effect ? effect_shape(p) : listeners ? listeners_shape(p) : (int)shape->number + base;
                 map_field *to = &m->fields[m->field_count++];
-                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+                *to = (map_field){dup(field), dup(key), at, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
                 to->starts = json_dup(f, "starts");
                 to->formerly = read_strings(json_get(f, "formerly"), &to->formerly_count);
                 const json *turned = json_get(f, "turned");
@@ -1174,12 +1187,17 @@ static void find_scripts(project *p)
 
 // Each data type's script GUID, its C# file's, which its assets name it by. Unity makes an asset of the class a file
 // is named after and of no other (one of another class is saved with no script, and lost), so a ScriptableObject in a
-// file of another name, or inside another class, has no assets: an error, as no asset of it could be made.
+// file of another name, or inside another class, has no assets: an error, as no asset of it could be made. But an abstract
+// class needs none, and one that extends another of the game's may be there for its code alone.
 static void find_data_scripts(project *p)
 {
     for (int i = 0; i < p->data_count; i++) {
         map_component *c = &p->data[i];
         char *outer = outer_class(c);
+        if (c->abstract || (c->number > 1 && (outer || !named_as_its_file(c)))) {
+            free(outer);
+            continue;
+        }
         if (outer) {
             say_error_at(c->file, c->line, 0,
                          "the ScriptableObject %s is inside another class, %s, so Unity can't make assets of "
@@ -1367,6 +1385,7 @@ static void free_component(map_component *c)
     free(c->keeps);
     free(c->class_name);
     free(c->assembly);
+    free(c->family);
 }
 
 static void free_components(project *p)
@@ -4354,6 +4373,34 @@ static int compare_rows(const void *a, const void *b)
     return by_file ? by_file : (x->file_id > y->file_id) - (x->file_id < y->file_id);
 }
 
+// The data type a class's rows are of, in project's data: itself, or the root of those it extends
+static int data_class_row(const project *p, const int type)
+{
+    for (int i = 0; p->data[type].family && i < p->data_count; i++) {
+        if (strcmp(p->data[i].name, p->data[type].family) == 0) return i;
+    }
+    return type;
+}
+
+// The class whose assets a field of a data type's shape takes: the one its C# type says (`cs`), or the type's own. -1 for none
+static int data_taken(const project *p, const map_shape *s)
+{
+    int named = -1;
+    for (int i = 0; i < p->data_count; i++) {
+        if (s->cs && p->data[i].class_name && strcmp(p->data[i].class_name, s->cs) == 0) return i;
+        if (strcmp(p->data[i].name, s->type) == 0) named = i;
+    }
+    return named;
+}
+
+// Whether an asset of the class `type` is one of `taken`: that class's, or of one under it
+static bool data_under(const project *p, const int type, const int taken)
+{
+    if (type == taken) return true;
+    const map_component *a = &p->data[type], *b = &p->data[taken];
+    return a->family && b->family && strcmp(a->family, b->family) == 0 && a->number >= b->number && a->number <= b->last;
+}
+
 // The row Unity's reference (guid, file_id) is, or NULL
 static const map_row *row_at(const project *p, const char *guid, const int64_t file_id)
 {
@@ -4392,12 +4439,12 @@ static char *row_name(const char *unity)
     return t.s;
 }
 
-// Whether a row of `type` before this one has `name`: rows' places in `taken`, by their names' hashes
-static bool row_named(const project *p, const int *taken, const uint32_t mask, const int type, const char *name)
+// Whether a row of `data` before this one has `name`: rows' places in `taken`, by their names' hashes
+static bool row_named(const project *p, const int *taken, const uint32_t mask, const int data, const char *name)
 {
-    for (uint32_t at = (path_hash(name) ^ (uint32_t)type * 0x9E3779B1u) & mask; taken[at] >= 0; at = (at + 1) & mask) {
+    for (uint32_t at = (path_hash(name) ^ (uint32_t)data * 0x9E3779B1u) & mask; taken[at] >= 0; at = (at + 1) & mask) {
         const map_row *r = &p->rows[taken[at]];
-        if (r->type == type && strcmp(r->name, name) == 0) return true;
+        if (r->data == data && strcmp(r->name, name) == 0) return true;
     }
     return false;
 }
@@ -4414,14 +4461,14 @@ static void name_rows(project *p)
         map_row *r = &p->rows[i];
         char *base = row_name(r->unity);
         r->name = dup(base);
-        for (int k = 2; row_named(p, taken, size - 1, r->type, r->name); k++) {
+        for (int k = 2; row_named(p, taken, size - 1, r->data, r->name); k++) {
             free(r->name);
             text t = {0};
             putf(&t, "%s_%d", base, k);
             r->name = t.s;
         }
         free(base);
-        uint32_t at = (path_hash(r->name) ^ (uint32_t)r->type * 0x9E3779B1u) & (size - 1);
+        uint32_t at = (path_hash(r->name) ^ (uint32_t)r->data * 0x9E3779B1u) & (size - 1);
         while (taken[at] >= 0) at = (at + 1) & (size - 1);
         taken[at] = i;
     }
@@ -4478,6 +4525,7 @@ static void read_rows(project *p)
             memcpy(r->guid, a->guid, sizeof r->guid);
             r->file_id = d->file_id;
             r->type = type;
+            r->data = data_class_row(p, type);
             r->item = i;
             r->unity = dup(yaml_text(d->body, "m_Name", ""));
             r->body = d->body;
@@ -4508,7 +4556,9 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
     }
     if (strcmp(s->type, "Tiles.Tile") == 0) return tile_put(e, n, o, s, path, r, t);
     const map_row *row = r->guid[0] ? row_at(e->p, r->guid, r->file_id) : NULL;
-    if (row && strcmp(e->p->data[row->type].name, s->type) == 0) {
+    const int taken = data_taken(e->p, s);
+    const char *wanted = taken >= 0 ? e->p->data[taken].name : s->type; // (as an error names it)
+    if (row && taken >= 0 && data_under(e->p, row->type, taken)) {
         char *type = written_name(e, s->type);
         putf(t, "%s.%s", type, row->name);
         free(type);
@@ -4521,18 +4571,18 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
     if (!r->guid[0]) {
         say_error_at(e->file->local, 0, 0, "%s's %s is set to %s in this %s, but it needs an asset. Set it to a %s from the "
                      "Project window", object, field.s,
-                r->target ? r->target->name : "a deleted object", e->scene ? "scene" : "prefab", s->type);
+                r->target ? r->target->name : "a deleted object", e->scene ? "scene" : "prefab", wanted);
     } else if (row) {
         say_error_at(e->file->local, 0, 0, "%s's %s is set to %s, which is a %s. Set it to a %s asset", object,
-                field.s, named ? named->local : r->guid, e->p->data[row->type].name, s->type);
+                field.s, named ? named->local : r->guid, e->p->data[row->type].name, wanted);
     } else if (!named) {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to an asset that isn't in the project's Assets folder (GUID %s). Set it "
-                     "to a %s asset in Assets", object, field.s, r->guid, s->type);
+                     "to a %s asset in Assets", object, field.s, r->guid, wanted);
     } else {
         say_error_at(e->file->local, 0, 0,
                      "%s's %s is set to %s, which isn't a %s asset saved as text in a .asset file. Set it to a "
-                     "%s asset", object, field.s, named->local, s->type, s->type);
+                     "%s asset", object, field.s, named->local, wanted, wanted);
     }
     e->p->failed = true;
     free(field.s);
@@ -4963,7 +5013,7 @@ static char *write_rows(project *p)
     text_shape.form = string_form;
     text_shape.type = string_form;
     text_shape.element = -1;
-    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL};
+    const map_field name_field = {name_key, m_name, -1, NULL, 0, NULL, 0, NULL, NULL, NULL, NULL, false, false, false, false, NULL, NULL};
     for (int i = 0; i < p->row_count; i++) {
         const map_row *row = &p->rows[i];
         const map_component *c = &p->data[row->type];
@@ -4989,7 +5039,7 @@ static char *write_rows(project *p)
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
         bool named = false;
-        for (int k = 0; k < c->field_count; k++) named |= strcmp(c->fields[k].name, "name") == 0;
+        for (int k = 0; k < c->field_count; k++) named |= !c->fields[k].said && strcmp(c->fields[k].name, "name") == 0;
         if (!named) {
             set_flat(o, m_name, row->unity);
             e.field = &name_field;
@@ -5000,6 +5050,7 @@ static char *write_rows(project *p)
                 values = with;
             }
         }
+        if (c->family) putf(&values, "%spurrClass = %d", values.n ? ", " : "", c->number);
         for (int k = 0; k < c->field_count; k++) {
             const map_field *f = &c->fields[k];
             e.field = f;
@@ -5007,7 +5058,7 @@ static char *write_rows(project *p)
             text value = {0};
             puts_(&value, "");
             if (put_form(&e, n, o, shape_of(p, f->shape), f->key, &value)) {
-                putf(&values, "%s%s = %s", values.n ? ", " : "", f->name, value.s);
+                putf(&values, "%s%s = %s", values.n ? ", " : "", f->said ? f->said : f->name, value.s);
             }
             free(value.s);
         }
@@ -5024,7 +5075,7 @@ static char *write_rows(project *p)
                     s && s->cs ? s->cs : s ? s->type : "type", use);
             p->failed = true;
         }
-        putf(&out, "\n// %s\ndata %s %s { %s }\n", a->local, c->name, row->name, values.s);
+        putf(&out, "\n// %s\ndata %s %s { %s }\n", a->local, p->data[row->data].name, row->name, values.s);
         free(values.s);
         free_node(n);
     }
@@ -6814,15 +6865,18 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     // place from 1, 0 none)
     char *rows = write_rows(&p);
     if (p.data_count || tilemaps_asked) puts_(&map, ", \"data\": [");
+    bool listed = false;
     for (int i = 0; i < p.data_count; i++) {
-        puts_(&map, i ? ",\n    {\"type\": " : "\n    {\"type\": ");
+        if (data_class_row(&p, i) != i) continue; // (its rows are among the root's, by which Unity's side finds them)
+        puts_(&map, listed ? ",\n    {\"type\": " : "\n    {\"type\": ");
+        listed = true;
         put_json(&map, p.data[i].name);
         puts_(&map, ", \"class\": ");
         put_json(&map, p.data[i].class_name);
         puts_(&map, ", \"rows\": [");
         int said = 0;
         for (int k = 0; k < p.row_count; k++) {
-            if (p.rows[k].type != i) continue;
+            if (p.rows[k].data != i) continue;
             puts_(&map, said++ ? ", {\"guid\": " : "{\"guid\": ");
             put_json(&map, p.rows[k].guid);
             putf(&map, ", \"file\": %lld, \"name\": ", (long long)p.rows[k].file_id);
