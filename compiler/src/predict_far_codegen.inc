@@ -1391,8 +1391,8 @@ static void gen_far_reads(gen *g)
                   "\n");
     }
     if (draw_rows_direct(g)) {
-        sb_put(o, "static bool purr_draw_split;\n"
-                  "static purr_far_bounds purr_draw_box, purr_draw_ahead;\n"
+        sb_put(o, "static bool purr_draw_split __attribute__((unused));\n"
+                  "static purr_far_bounds purr_draw_box __attribute__((unused)), purr_draw_ahead __attribute__((unused));\n"
                   "#ifdef PURR_TEST_DRAW_PARITY\n"
                   "bool purr_test_draw_force_members;\n"
                   "#endif\n\n");
@@ -1557,7 +1557,7 @@ static void gen_draw_end(gen *g, bool more)
 {
     if (!far_reads(g)) return;
     (void)more;
-    if (draw_rows_direct(g)) sb_put(&g->c, "    purr_draw_split = false;\n");
+    if (draw_rows_direct(g)) sb_put(&g->c, "    purr_draw_split = false;\n    (void)purr_draw_box;\n    (void)purr_draw_ahead;\n");
     else if (draw_rows_only(g)) sb_put(&g->c, "    purr_draw_filtered = NULL;\n");
     if (sharded(g)) sb_put(&g->c, "    if (draw) purr_shard_use(purr_draw_origin, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (g->prog->uses_heap) sb_put(&g->c, "    purr_text_put_back(purr_draw_heaps);\n");
