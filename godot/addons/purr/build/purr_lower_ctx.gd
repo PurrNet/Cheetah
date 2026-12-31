@@ -1362,11 +1362,11 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
 	var names := PurrLower._assigned(s.body)
-	if not _settled(args[end_at], names, s.body) and not _kept.has(to):
+	if not _stays_through(args[end_at], names, s.body) and not _kept.has(to):
 		out.append({"text": "%sint %s__end_%d = %s;" % [pad, s.name, s.line, to], "line": s.line})
 		to = "%s__end_%d" % [s.name, s.line]
 	var step := "1" if given.size() < 3 else str(given[2][0])
-	if not step.is_valid_int() and not _settled(args[2], names, s.body) and not _kept.has(step):
+	if not step.is_valid_int() and not _stays_through(args[2], names, s.body) and not _kept.has(step):
 		out.append({"text": "%sint %s__step_%d = %s;" % [pad, s.name, s.line, step], "line": s.line})
 		step = "%s__step_%d" % [s.name, s.line]
 	if step.is_valid_int() and int(step) == 0:
@@ -1385,6 +1385,12 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 	if i != s.name:
 		s.body = [{"k": "loop_copy", "name": s.name, "from": i, "line": s.line, "col": s.col}] + s.body.filter(func(b): return b.k != "loop_copy")
 	return true
+
+
+# Whether a loop's end or step is the same through all of it, however its body changes what it reads: an array has other names too,
+# and a function that's called may have one of them
+func _stays_through(e: Dictionary, names: Dictionary, body: Array) -> bool:
+	return _settled(e, names, body) and (lower.order == null or not PurrLowerOrder.touches(lower.order.changed_in(body, fname, locals), lower.order.read_in(e, locals)))
 
 
 # Whether a loop's end reads the same each time round without being kept: a number, a constant, or a local, a field or a
