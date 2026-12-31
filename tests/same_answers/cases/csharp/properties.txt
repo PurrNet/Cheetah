@@ -71,7 +71,32 @@ public class It
     {
         rows[0].From = (ItRow[])rows.Clone(); rows[2].From = (ItRow[])rows.Clone(); foreach (var row in rows) Say($"{row.stored}");
         var own = new[] { new ItRow { stored = 4 }, new ItRow { stored = 5 } }; var before = (ItRow[])own.Clone(); own[0].From = before; own[1].From = (ItRow[])own.Clone();
-        var other = new[] { new ItRow { stored = 6 } }; other[0].From = own; Say($"{own[0].stored} {own[1].stored} {before[0].stored} {other[0].stored}");
+        var other = new[] { new ItRow { stored = 6 } }; other[0].From = (ItRow[])own.Clone(); Say($"{own[0].stored} {own[1].stored} {before[0].stored} {other[0].stored}");
+    }
+}
+
+### PropertyHandedNewLists
+public struct ItRow
+{
+    public int stored; public ItRow[] kids;
+    public ItRow[] Kids { get => kids; set { stored += 100 + value.Length; if (value.Length > 0) stored += value[0].stored * 10; kids = (ItRow[])value.Clone(); } }
+}
+public struct ItSlot
+{
+    public int sum; public List<int> items;
+    public List<int> Items { set { items.Clear(); items.AddRange(value); sum = 0; foreach (int item in value) sum = sum * 10 + item; } }
+    public ItSlot[] From { set { items.Add(7); sum = value[0].items.Count * 10 + value.Length; } }
+}
+public class It
+{
+    ItRow[] rows = { new ItRow { stored = 1 }, new ItRow { stored = 2 }, new ItRow { stored = 3 } };
+    ItRow[] Made(int stored) { var made = new ItRow[2]; made[0].stored = stored; return made; }
+    void Run()
+    {
+        rows[0].Kids = Made(4); rows[1].Kids = rows[1..]; rows[2].Kids = rows.Length > 3 ? new ItRow[4] : new[] { rows[0] }; foreach (var row in rows) Say($"{row.stored} {row.Kids.Length}");
+        var kept = rows.Where(row => row.stored > 150).ToArray(); rows[0].Kids = kept; rows[1].Kids = new ItRow[0]; rows[2].Kids = rows[0].Kids[0].Kids.ToArray(); foreach (var row in rows) Say($"{row.stored}");
+        var slots = new[] { new ItSlot { items = new List<int> { 1 } }, new ItSlot { items = new List<int> { 2, 3 } } }; slots[0].Items = slots[1].items.ToList(); slots[1].Items = new List<int>(slots[1].items) { 4 };
+        slots[0].From = slots.Select(one => new ItSlot { items = new List<int>(one.items) }).ToArray(); Say($"{slots[0].sum} {slots[0].items.Count} {slots[1].sum}");
     }
 }
 
@@ -97,7 +122,41 @@ public class It
     void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; var same = rows; rows[1].From = same; Say($"{rows[1].stored}"); }
 }
 
-### PropertyHandedWhatHoldsIt: refused PCS0401
+### PropertyHandedItByAChoice: refused PCS0402
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+}
+public class It
+{
+    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; var other = new ItRow[2]; rows[0].From = rows.Length > 1 ? rows : other; Say($"{rows[0].stored}"); }
+}
+
+### PropertyHandedItByAMethod: refused PCS0402
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+}
+public class It
+{
+    ItRow[] Same(ItRow[] of) => of;
+    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; rows[0].From = Same(rows); Say($"{rows[0].stored}"); }
+}
+
+### PropertyHandedItOutOfAMap: refused PCS0402
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+}
+public class It
+{
+    void Run() { var map = new Dictionary<int, ItRow[]> { { 4, new[] { new ItRow { stored = 1 }, default } } }; if (map.TryGetValue(4, out var found)) map[4][0].From = found; Say($"{map[4][0].stored}"); }
+}
+
+### PropertyHandedWhatHoldsIt: refused PCS0402
 public struct ItRow
 {
     public int stored;
@@ -107,6 +166,29 @@ public struct ItTable { public ItRow[] rows; public int other; }
 public class It
 {
     void Run() { var table = new ItTable { rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } } }; table.rows[0].Table = table; Say($"{table.rows[0].stored}"); }
+}
+
+### PropertyHandedWhatIsMadeOfIt: refused PCS0402
+public struct ItRow
+{
+    public int stored;
+    public ItTable Table { set { stored = 100; stored += value.rows[0].stored + value.rows.Length; } }
+}
+public struct ItTable { public ItRow[] rows; public int other; }
+public class It
+{
+    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; rows[0].Table = new ItTable { rows = rows }; Say($"{rows[0].stored}"); }
+}
+
+### PropertyHandedACopyOfItsLists: refused PCS0402
+public struct ItRow
+{
+    public int stored; public int[] cells;
+    public ItRow[] From { set { cells[0] = 50; stored = value[0].cells[0] + value.Length; } }
+}
+public class It
+{
+    void Run() { var rows = new[] { new ItRow { cells = new[] { 1 } }, new ItRow { cells = new[] { 2 } } }; rows[0].From = (ItRow[])rows.Clone(); Say($"{rows[0].stored}"); }
 }
 
 ### PropertySteps

@@ -118,13 +118,16 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
                                                               && node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().LastOrDefault() is TypeDeclarationSyntax walks:
                     offers.Add(new FixOffer(AgentSwap.MendsLink(message) ? "Use the match's OffMeshLinkData" : "Use the match's PurrNavMeshAgent", "agent", () => AgentSwap.Swapped(root, AgentSwap.Of(walks, model()))));
                     break;
-                case "PCS0402" when node.FirstAncestorOrSelf<AssignmentExpressionSyntax>() is AssignmentExpressionSyntax assignment:
+                // None where a copy isn't enough (Lowerer.Collections.Itself)
+                case "PCS0402" when node.FirstAncestorOrSelf<AssignmentExpressionSyntax>() is AssignmentExpressionSyntax assignment && !message.Contains("simulated code doesn't. Give it "):
                 {
                     var semantic = model();
                     var type = semantic.GetTypeInfo(assignment.Right).Type;
                     if (type != null)
                     {
-                        var copy = SyntaxFactory.ParseExpression("new " + type.ToMinimalDisplayString(semantic, assignment.SpanStart) + "(" + assignment.Right + ")");
+                        string name = type.ToMinimalDisplayString(semantic, assignment.SpanStart), of = assignment.Right.ToString();
+                        bool plain = assignment.Right is IdentifierNameSyntax || assignment.Right is MemberAccessExpressionSyntax || assignment.Right is ElementAccessExpressionSyntax || assignment.Right is InvocationExpressionSyntax;
+                        var copy = SyntaxFactory.ParseExpression(type is IArrayTypeSymbol ? $"({name}){(plain ? of : $"({of})")}.Clone()" : $"new {name}({of})");
                         Replace(offers, "Copy it", id, root, assignment.Right, copy.WithTriviaFrom(assignment.Right));
                     }
                     break;
