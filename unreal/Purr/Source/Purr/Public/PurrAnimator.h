@@ -106,13 +106,13 @@ public:
 	/** Goes to a state at once, with no blend. A Layer of -1 is the first that has it, and a Normalized Time of -1 its start, or where it is if it plays already. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Animator")
 	void Play(FName State, int32 Layer = -1, float NormalizedTime = -1) { Purr::OnlySimulated(TEXT("Play")); }
-	/** ...from so many seconds into it. */
+	/** Goes to a state right away, with no blend, from Fixed Time seconds into it. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Animator")
 	void PlayInFixedTime(FName State, int32 Layer = -1, float FixedTime = -1) { Purr::OnlySimulated(TEXT("PlayInFixedTime")); }
 	/** Blends to a state over a part of what plays now: 0.25 is a quarter of its length. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Animator")
 	void CrossFade(FName State, float NormalizedTransitionDuration, int32 Layer = -1, float NormalizedTimeOffset = 0) { Purr::OnlySimulated(TEXT("CrossFade")); }
-	/** ...over so many seconds. */
+	/** Blends to a state over Fixed Transition Duration seconds. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Animator")
 	void CrossFadeInFixedTime(FName State, float FixedTransitionDuration, int32 Layer = -1, float FixedTimeOffset = 0) { Purr::OnlySimulated(TEXT("CrossFadeInFixedTime")); }
 	/** Starts it over, its variables as the Animation Blueprint has them. */

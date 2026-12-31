@@ -6,7 +6,7 @@ import { BoxGeometry, Mesh, MeshBasicMaterial, Scene, SphereGeometry } from "thr
 import { Simulation } from "@purrnet/three";
 import { game } from "./game/game.js";
 import {
-    Crate, Door, Dumbbell, Floater, Ghost, Lander, Ledge, Marble, Mover, PendulumBob, PhysicsWorld, Probe, SensorZone, Sinker, Trapdoor, seen,
+    Crate, Door, Dumbbell, Floater, Ghost, Lander, Ledge, Marble, Mover, PendulumBob, PhysicsWorld, Probe, SensorZone, Sinker, Top, Trapdoor, seen,
 } from "./world.js";
 
 const post = (path: string, body: string) => fetch(path, { method: "POST", body });
@@ -185,6 +185,10 @@ try {
     const floater = sim.entities(Floater)[0]!;
     check("a force set on a body whose definition has no settings holds it up",
         Math.abs(floater.position.y - 4) < 0.1, `y=${floater.position.y}`);
+    const tops = [...sim.entities(Top)].sort((a, b) => a.position.x - b.position.x).map(t => [t.state.spin, t.body.maxAngularVelocity] as const);
+    check("a body spins no faster than its own limit, set as the game runs too, and one with none no faster than the world's",
+        tops.length === 2 && Math.abs(tops[0]![0] - 3) < 0.01 && tops[0]![1] === 3 && Math.abs(tops[1]![0] - 20) < 0.01 && tops[1]![1] === -1,
+        `spin, limit=${tops.join("; ")}`);
 
     // 7. Three.js Object3D model pose sync
     const checkModelSync = (name: string, entity: { readonly position: { x: number; y: number; z: number } }) => {

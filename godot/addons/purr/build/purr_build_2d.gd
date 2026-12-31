@@ -129,7 +129,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 	elif node is StaticBody2D:
 		b = {"type": "Static"}
 	elif node is Area2D:
-		b = {"type": "Area"}
+		b = {"type": "Area", "deaf": not (node as Area2D).monitoring}
 	else:
 		return {}
 	var co := node as CollisionObject2D

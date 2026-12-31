@@ -71,6 +71,7 @@ func _deep() -> void:
 	_y(33, "Ball", 18.5, 19.2, "it fell for half a second")
 	_y(59, "Ball", 18.5, 19.2, "disabled, it hangs where it was")
 	_y(120, "Ball", 7.5, 10.5, "on again, it falls on at the speed it had")
+	_traps()
 
 
 func _flat() -> void:
@@ -86,6 +87,22 @@ func _flat() -> void:
 	_y(33, "Ball", 100.0, 140.0, "it fell for half a second")
 	_y(88, "Ball", 100.0, 140.0, "disabled, it hangs where it was")
 	_y(120, "Ball", 200.0, 490.0, "on again, it falls")
+	_traps()
+
+
+# Areas with a ball in them from the start, whose Monitoring is turned: what's in one goes as it's turned off, and comes as
+# it's turned on
+func _traps() -> void:
+	_has(29, "Trap", {"came": 0, "went": 0}, "its Monitoring is saved off")
+	_has(50, "Trap", {"came": 1, "went": 0}, "on since tick 30")
+	_has(88, "Trap", {"came": 1, "went": 1}, "off since tick 60, whatever its mask is set to")
+	_has(120, "Trap", {"came": 2, "went": 1}, "on again since tick 90")
+	_has(29, "Snare", {"came": 1, "went": 0}, "its Monitoring is on")
+	_has(50, "Snare", {"came": 1, "went": 1}, "its own code turned it off in tick 30")
+	_has(88, "Snare", {"came": 2, "went": 1}, "its own code turned it on in tick 60")
+	_has(120, "Snare", {"came": 2, "went": 2, "heard": 60}, "its own code turned it off in tick 90")
+	_said(40, "trap_was", false)
+	_said(40, "trap_is", true)
 
 
 # A script's variable, by its name in GDScript or in C#
@@ -99,6 +116,13 @@ func _ran(tick: int, path: String, low: int, high: int, why: String) -> void:
 	checks.append([tick, "%s: %s's ticks %d to %d" % [why, path, low, high],
 		func(scene: Node) -> bool: return _at(scene, path) != null and _of(_at(scene, path), "ticks") >= low and _of(_at(scene, path), "ticks") <= high,
 		func(scene: Node) -> String: return str(_of(_at(scene, path), "ticks")) if _at(scene, path) != null else "no such node"])
+
+
+# What a node's fields are
+func _has(tick: int, path: String, fields: Dictionary, why: String) -> void:
+	for field: String in fields:
+		checks.append([tick, "%s: %s's %s %s" % [why, path, field, fields[field]], func(scene: Node) -> bool: return _of(scene.get_node(path), field) == fields[field],
+			func(scene: Node) -> String: return str(_of(scene.get_node(path), field))])
 
 
 func _mode(tick: int, path: String, mode: int) -> void:

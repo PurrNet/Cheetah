@@ -18,6 +18,12 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// The match's animator, the same on every machine. It has the members of Unity's Animator. In simulated code, use
+    /// <c>GetComponent&lt;PurrAnimator&gt;()</c>. This machine's own code (<c>Update</c>, a <c>[View]</c>) reads what
+    /// the match shows this frame. What it would change (<c>SetFloat</c>, <c>Play</c>, <c>speed</c>) stays as the match
+    /// has it, with an error that says so.
+    /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("PurrNet Cheetah/Purr Animator")]
     public sealed class PurrAnimator : MonoBehaviour
@@ -79,18 +85,34 @@ namespace PurrNet.Cheetah
         // once a member, each game (PurrKept)
         bool Kept(string member, bool call) => PurrKept.Kept(this, "PurrAnimator", member, call, "the match's animator plays");
 
+        /// <summary>The Animator Controller it plays.</summary>
         public RuntimeAnimatorController runtimeAnimatorController { get => m_Controller; set { if (!Kept("runtimeAnimatorController", false)) m_Controller = value; } }
+
+        /// <summary>The avatar its humanoid animations use.</summary>
         public Avatar avatar { get => m_Avatar; set { if (!Kept("avatar", false)) m_Avatar = value; } }
+
+        /// <summary>Moves the object by the animation's own movement.</summary>
         public bool applyRootMotion { get => Shown(out var a) ? a.ApplyRootMotion : m_ApplyRootMotion; set { if (!Kept("applyRootMotion", false)) m_ApplyRootMotion = value; } }
+
+        /// <summary>Whether its avatar is a humanoid.</summary>
         public bool isHuman => m_Avatar != null && m_Avatar.isHuman;
+
+        /// <summary>Whether the animation moves the object.</summary>
         public bool hasRootMotion => Shown(out var a) && a.ApplyRootMotion;
+
+        /// <summary>Whether the match shows this object, with its animator.</summary>
         public bool isInitialized => Shown(out _);
+
+        /// <summary>How fast the animator plays. 1 is normal, 0 stops it.</summary>
         public float speed { get => Shown(out var a) ? a.Speed : 1; set => Kept("speed", false); }
+
+        /// <summary>How many layers it has.</summary>
         public int layerCount => Shown(out var a) ? a.LayerCount : 0;
+
+        /// <summary>How many parameters it has.</summary>
         public int parameterCount => Shown(out var a) ? a.ParameterCount : 0;
 
-        // This tick's root motion, as the match moved it. Unity's is in the world, by the turns and by the scales of the object
-        // and of all above it, each multiplied by itself (the Animator package's RootApart)
+        /// <summary>How far the animation moved the object this tick, in the world.</summary>
         public Vector3 deltaPosition
         {
             get
@@ -107,35 +129,69 @@ namespace PurrNet.Cheetah
             }
         }
 
-        // ...and Unity's turn is in the object's own axes: transform.rotation *= anim.deltaRotation
+        /// <summary>How much the animation turned the object this tick, around its own axes.</summary>
         public Quaternion deltaRotation => Shown(out var a) ? a.RootRotation : Quaternion.identity;
 
+        /// <summary>
+        /// The number for a name, which every method here also takes. Keep it in a <c>static readonly</c> field instead
+        /// of passing the name each tick.
+        /// </summary>
         public static int StringToHash(string name) => Animator.StringToHash(name);
 
         float Value(int id) => Shown(out var a) ? a.Value(id) : 0;
 
+        /// <summary>A float parameter's value, or 0 if there is none by that name.</summary>
         public float GetFloat(string name) => Value(Animator.StringToHash(name));
+        /// <inheritdoc cref="GetFloat(string)"/>
         public float GetFloat(int id) => Value(id);
+
+        /// <summary>A bool parameter's value, or false if there is none by that name.</summary>
         public bool GetBool(string name) => Value(Animator.StringToHash(name)) != 0;
+        /// <inheritdoc cref="GetBool(string)"/>
         public bool GetBool(int id) => Value(id) != 0;
+
+        /// <summary>An int parameter's value, or 0 if there is none by that name.</summary>
         public int GetInteger(string name) => (int)Value(Animator.StringToHash(name));
+        /// <inheritdoc cref="GetInteger(string)"/>
         public int GetInteger(int id) => (int)Value(id);
 
+        /// <summary>Sets a float parameter. Simulated code only.</summary>
         public void SetFloat(string name, float value) => Kept("SetFloat", true);
+        /// <inheritdoc cref="SetFloat(string, float)"/>
         public void SetFloat(int id, float value) => Kept("SetFloat", true);
+
+        /// <summary>
+        /// Moves a float parameter smoothly toward a value, in about <paramref name="dampTime"/> seconds. Call it every
+        /// tick, with <c>Match.DeltaTime</c>. Simulated code only.
+        /// </summary>
         public void SetFloat(string name, float value, float dampTime, float deltaTime) => Kept("SetFloat", true);
+        /// <inheritdoc cref="SetFloat(string, float, float, float)"/>
         public void SetFloat(int id, float value, float dampTime, float deltaTime) => Kept("SetFloat", true);
+
+        /// <summary>Sets a bool parameter. Simulated code only.</summary>
         public void SetBool(string name, bool value) => Kept("SetBool", true);
+        /// <inheritdoc cref="SetBool(string, bool)"/>
         public void SetBool(int id, bool value) => Kept("SetBool", true);
+
+        /// <summary>Sets an int parameter. Simulated code only.</summary>
         public void SetInteger(string name, int value) => Kept("SetInteger", true);
+        /// <inheritdoc cref="SetInteger(string, int)"/>
         public void SetInteger(int id, int value) => Kept("SetInteger", true);
+
+        /// <summary>Sets a trigger, which stays on until a transition uses it. Simulated code only.</summary>
         public void SetTrigger(string name) => Kept("SetTrigger", true);
+        /// <inheritdoc cref="SetTrigger(string)"/>
         public void SetTrigger(int id) => Kept("SetTrigger", true);
+
+        /// <summary>Turns a trigger off before a transition uses it. Simulated code only.</summary>
         public void ResetTrigger(string name) => Kept("ResetTrigger", true);
+        /// <inheritdoc cref="ResetTrigger(string)"/>
         public void ResetTrigger(int id) => Kept("ResetTrigger", true);
 
+        /// <summary>A layer's name.</summary>
         public string GetLayerName(int layerIndex) => Shown(out var a) && (uint)layerIndex < (uint)a.LayerCount ? a.LayerNames[layerIndex] : null;
 
+        /// <summary>A layer's index, or -1 if there is none by that name.</summary>
         public int GetLayerIndex(string layerName)
         {
             if (!Shown(out var a)) return -1;
@@ -146,19 +202,29 @@ namespace PurrNet.Cheetah
             return -1;
         }
 
+        /// <summary>How much a layer shows, from 0 to 1.</summary>
         public float GetLayerWeight(int layerIndex)
         {
             if (layerIndex == 0) return 1;
             return Shown(out var a) && (uint)layerIndex < (uint)a.LayerCount ? a.Weights[layerIndex] : 0;
         }
 
+        /// <summary>Sets how much a layer shows, from 0 to 1. Simulated code only.</summary>
         public void SetLayerWeight(int layerIndex, float weight) => Kept("SetLayerWeight", true);
 
+        /// <summary>The state a layer is in.</summary>
         public AnimatorStateInfo GetCurrentAnimatorStateInfo(int layerIndex) => Shown(out var a) && (uint)layerIndex < (uint)a.LayerCount ? a.Current[layerIndex] : default;
+
+        /// <summary>The state a layer is changing to. Empty when it isn't changing.</summary>
         public AnimatorStateInfo GetNextAnimatorStateInfo(int layerIndex) => Shown(out var a) && (uint)layerIndex < (uint)a.LayerCount ? a.Next[layerIndex] : default;
+
+        /// <summary>The transition a layer is in. Empty when it isn't in one.</summary>
         public AnimatorTransitionInfo GetAnimatorTransitionInfo(int layerIndex) => Shown(out var a) && (uint)layerIndex < (uint)a.LayerCount ? a.Transitions[layerIndex] : default;
+
+        /// <summary>Whether a layer is changing from one state to another.</summary>
         public bool IsInTransition(int layerIndex) => Shown(out var a) && (uint)layerIndex < (uint)a.LayerCount && a.InTransition[layerIndex];
 
+        /// <summary>Whether a layer has the state with this hash.</summary>
         public bool HasState(int layerIndex, int stateID)
         {
             if (!Shown(out var a)) return false;
@@ -170,6 +236,7 @@ namespace PurrNet.Cheetah
         }
 
         // A bone's Transform: in simulated code its position and rotation are the match's pose's, in the world
+        /// <summary>A humanoid bone's Transform, or null if it has none.</summary>
         public Transform GetBoneTransform(HumanBodyBones humanBoneId)
         {
             var at = (int)humanBoneId;
@@ -201,14 +268,38 @@ namespace PurrNet.Cheetah
             return null;
         }
 
+        /// <summary>
+        /// Goes to a state right away. <paramref name="normalizedTime"/> is where to start in it, from 0 to 1.
+        /// Simulated code only.
+        /// </summary>
         public void Play(string stateName, int layer = -1, float normalizedTime = float.NegativeInfinity) => Kept("Play", true);
+        /// <inheritdoc cref="Play(string, int, float)"/>
         public void Play(int stateNameHash, int layer = -1, float normalizedTime = float.NegativeInfinity) => Kept("Play", true);
+
+        /// <summary>
+        /// Goes to a state right away. <paramref name="fixedTime"/> is where to start in it, in seconds. Simulated code
+        /// only.
+        /// </summary>
         public void PlayInFixedTime(string stateName, int layer = -1, float fixedTime = float.NegativeInfinity) => Kept("PlayInFixedTime", true);
+        /// <inheritdoc cref="PlayInFixedTime(string, int, float)"/>
         public void PlayInFixedTime(int stateNameHash, int layer = -1, float fixedTime = float.NegativeInfinity) => Kept("PlayInFixedTime", true);
+
+        /// <summary>
+        /// Blends to a state. The time it takes is a part of the current state's length: 0.25 is a quarter of it.
+        /// Simulated code only.
+        /// </summary>
         public void CrossFade(string stateName, float normalizedTransitionDuration, int layer = -1, float normalizedTimeOffset = float.NegativeInfinity, float normalizedTransitionTime = 0f) => Kept("CrossFade", true);
+        /// <inheritdoc cref="CrossFade(string, float, int, float, float)"/>
         public void CrossFade(int stateHashName, float normalizedTransitionDuration, int layer = -1, float normalizedTimeOffset = 0f, float normalizedTransitionTime = 0f) => Kept("CrossFade", true);
+
+        /// <summary>Blends to a state in this many seconds. Simulated code only.</summary>
         public void CrossFadeInFixedTime(string stateName, float fixedTransitionDuration, int layer = -1, float fixedTimeOffset = 0f, float normalizedTransitionTime = 0f) => Kept("CrossFadeInFixedTime", true);
+        /// <inheritdoc cref="CrossFadeInFixedTime(string, float, int, float, float)"/>
         public void CrossFadeInFixedTime(int stateHashName, float fixedTransitionDuration, int layer = -1, float fixedTimeOffset = 0f, float normalizedTransitionTime = 0f) => Kept("CrossFadeInFixedTime", true);
+
+        /// <summary>
+        /// Puts the animator back to its first states and its parameters to their defaults. Simulated code only.
+        /// </summary>
         public void Rebind() => Kept("Rebind", true);
 
         // IK goals, in the world as Unity's. In simulated code a [Simulate] method's are the match's, solved on the pose
@@ -217,21 +308,70 @@ namespace PurrNet.Cheetah
         // frame's views ran, the same frame (PurrAnimatorsShown.Late), and lets go of them; the match's pose, what its
         // code reads and its hash are as they were. A humanoid's limb by its AvatarIKGoal, any rig's by its end bone's
         // path from this object ("Root/Leg/Foot").
+        /// <summary>
+        /// Puts a hand, foot or other bone at a place in the world. It needs a weight too. In simulated code it's the
+        /// match's. In plain C# only this machine shows it, for this frame. A path to a bone is from this object, like
+        /// <c>Root/Leg/Foot</c>.
+        /// </summary>
         public void SetIKPosition(AvatarIKGoal goal, Vector3 goalPosition) { if (Goal(Limb((int)goal), out var g)) g.Position = transform.InverseTransformPoint(goalPosition); }
+        /// <inheritdoc cref="SetIKPosition(AvatarIKGoal, Vector3)"/>
         public void SetIKPosition(string bonePath, Vector3 goalPosition) { if (Goal(Path(bonePath), out var g)) g.Position = transform.InverseTransformPoint(goalPosition); }
+
+        /// <summary>How much a bone goes to its IK position. 0 is not at all, 1 is all the way.</summary>
         public void SetIKPositionWeight(AvatarIKGoal goal, float value) { if (Goal(Limb((int)goal), out var g)) g.PositionWeight = value; }
+        /// <inheritdoc cref="SetIKPositionWeight(AvatarIKGoal, float)"/>
         public void SetIKPositionWeight(string bonePath, float value) { if (Goal(Path(bonePath), out var g)) g.PositionWeight = value; }
+
+        /// <summary>
+        /// Turns a hand, foot or other bone to a rotation in the world. It needs a weight too. In plain C# only this
+        /// machine shows it, for this frame.
+        /// </summary>
         public void SetIKRotation(AvatarIKGoal goal, Quaternion goalRotation) { if (Goal(Limb((int)goal), out var g)) g.Rotation = Quaternion.Inverse(transform.rotation) * goalRotation; }
+        /// <inheritdoc cref="SetIKRotation(AvatarIKGoal, Quaternion)"/>
         public void SetIKRotation(string bonePath, Quaternion goalRotation) { if (Goal(Path(bonePath), out var g)) g.Rotation = Quaternion.Inverse(transform.rotation) * goalRotation; }
+
+        /// <summary>How much a bone turns to its IK rotation. 0 is not at all, 1 is all the way.</summary>
         public void SetIKRotationWeight(AvatarIKGoal goal, float value) { if (Goal(Limb((int)goal), out var g)) g.RotationWeight = value; }
+        /// <inheritdoc cref="SetIKRotationWeight(AvatarIKGoal, float)"/>
         public void SetIKRotationWeight(string bonePath, float value) { if (Goal(Path(bonePath), out var g)) g.RotationWeight = value; }
+
+        /// <summary>A place in the world that an elbow or knee bends toward. It needs a weight too.</summary>
         public void SetIKHintPosition(AvatarIKHint hint, Vector3 hintPosition) { if (Goal(Limb((int)hint), out var g)) g.Hint = transform.InverseTransformPoint(hintPosition); }
+
+        /// <summary>How much an elbow or knee bends toward its hint. 0 is not at all, 1 is all the way.</summary>
         public void SetIKHintPositionWeight(AvatarIKHint hint, float value) { if (Goal(Limb((int)hint), out var g)) g.HintWeight = value; }
+
+        /// <summary>A place in the world for the character to look at. It needs a weight too.</summary>
         public void SetLookAtPosition(Vector3 lookAtPosition) { if (Looks()) Look.Position = transform.InverseTransformPoint(lookAtPosition); }
+
+        /// <summary>
+        /// How much the character looks at the place: all of it, then its body, head and eyes, each from 0 to 1. The
+        /// clamp is how far it may turn: 0 is freely, and 1 is not at all.
+        /// </summary>
         public void SetLookAtWeight(float weight) => LookWeights(weight, 0, 1, 0, 0.5f);
+
+        /// <summary>
+        /// How much the character looks at the place: all of it, then its body, head and eyes, each from 0 to 1. The
+        /// clamp is how far it may turn: 0 is freely, and 1 is not at all.
+        /// </summary>
         public void SetLookAtWeight(float weight, float bodyWeight) => LookWeights(weight, bodyWeight, 1, 0, 0.5f);
+
+        /// <summary>
+        /// How much the character looks at the place: all of it, then its body, head and eyes, each from 0 to 1. The
+        /// clamp is how far it may turn: 0 is freely, and 1 is not at all.
+        /// </summary>
         public void SetLookAtWeight(float weight, float bodyWeight, float headWeight) => LookWeights(weight, bodyWeight, headWeight, 0, 0.5f);
+
+        /// <summary>
+        /// How much the character looks at the place: all of it, then its body, head and eyes, each from 0 to 1. The
+        /// clamp is how far it may turn: 0 is freely, and 1 is not at all.
+        /// </summary>
         public void SetLookAtWeight(float weight, float bodyWeight, float headWeight, float eyesWeight) => LookWeights(weight, bodyWeight, headWeight, eyesWeight, 0.5f);
+
+        /// <summary>
+        /// How much the character looks at the place: all of it, then its body, head and eyes, each from 0 to 1. The
+        /// clamp is how far it may turn: 0 is freely, and 1 is not at all.
+        /// </summary>
         public void SetLookAtWeight(float weight, float bodyWeight, float headWeight, float eyesWeight, float clampWeight) => LookWeights(weight, bodyWeight, headWeight, eyesWeight, clampWeight);
 
         // This frame's goals, as the package's IKGoal and LookAt have them, in this object's space: kept from frame to

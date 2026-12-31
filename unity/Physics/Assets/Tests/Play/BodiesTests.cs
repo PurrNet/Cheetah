@@ -190,6 +190,7 @@ namespace Yard.Tests
             Assert.IsNull(puck.GetComponent<Rigidbody>());
             var from = puck.transform.position;
             Assert.AreEqual(0f, code.velocity.magnitude, 1e-6f, "the ball floats where it is: its PurrRigidbody uses no gravity");
+            Assert.AreEqual(50f, puck.GetComponent<PurrRigidbody>().maxAngularVelocity, "it may spin as fast as the project says");
             Assert.IsTrue(runner.SendCommand("Yard.Puck_Kick", IdOf(puck), new object[] { new Vector3(4, 0, 0) }));
             yield return Until(() => code.kicks == 1, 10, "the ball's code to give the push");
             // A frame shows a float field blended between two ticks, as it does a place: from two ticks after the one
@@ -201,6 +202,7 @@ namespace Yard.Tests
             Assert.AreEqual(0f, code.velocity.z, 1e-4f);
             Assert.AreEqual(2f, puck.GetComponent<PurrRigidbody>().linearVelocity.x, 1e-4f, "plain C# reads the same of the component");
             Assert.AreEqual(2f, puck.GetComponent<PurrRigidbody>().mass, 1e-6f);
+            Assert.AreEqual(12f, puck.GetComponent<PurrRigidbody>().maxAngularVelocity, "...and the limit its code gave it");
             yield return Until(() => puck.transform.position.x > from.x + 1, 10, "the ball to go a meter along x");
             Assert.AreEqual(from.y, puck.transform.position.y, 1e-3f, "the ball goes along x alone");
             Assert.AreEqual(from.z, puck.transform.position.z, 1e-3f);

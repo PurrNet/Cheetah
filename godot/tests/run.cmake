@@ -536,7 +536,7 @@ endif()
 # The rig of collision shapes code turns off and on (tests/shapes), of bodies under nodes that move (tests/carried), or of
 # plain nodes that fields are set to (tests/pointed), of nodes under moved, turned and scaled plain ones (tests/under), of bodies code asks things of as it makes them (tests/made), of RayCast nodes that code asks (tests/rays), of regions it walks (tests/navigation), of who it tells the way (tests/agents), of nodes turned by their angles (tests/angles), of scenes that another build numbers otherwise (tests/numbers), of objects of C#'s classes (tests/objects), or of TileMapLayers it changes (tests/tiles), as this copy's main scene, its 3D scene or its 2D one; the same scenes
 # for GDScript's scripts and for C#'s
-if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles)(2d)?(_csharp)?$")
+if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles|found)(2d)?(_csharp)?$")
     set(rigs "${CMAKE_MATCH_1}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.tscn")
     file(REMOVE ${arena_files})
@@ -555,7 +555,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|ag
     if(MODE MATCHES "_csharp$")
         file(GLOB scripts RELATIVE "${project}/tests/${rigs}" "${project}/tests/${rigs}/*.gd")
         list(REMOVE_ITEM scripts play_${rigs}.gd)
-        file(GLOB scenes "${project}/tests/${rigs}/*.tscn")
+        file(GLOB_RECURSE scenes "${project}/tests/${rigs}/*.tscn")
         foreach(script IN LISTS scripts)   # ghost2d.gd's is RigGhost2D.cs
             string(REPLACE ".gd" "" name "${script}")
             string(SUBSTRING "${name}" 0 1 first)
@@ -597,9 +597,11 @@ if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|ag
                 endforeach()
             elseif(rigs STREQUAL "numbers")
                 set(walked Gem Cave)
+            elseif(rigs STREQUAL "found")
+                set(walked Damage Arrows)
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
-                    Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Keep Ferry Pier Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them
+                    Counter Hero Above Mover Saved Dozer Door Ball Trap Itself Eye Watch Guard Sleeper Pooled From To Keep Ferry Pier Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them
                 string(TOLOWER "${field}" name)
                 if(NOT field MATCHES "Crate|Hero|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew|Bolt|Span")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
@@ -817,9 +819,10 @@ if(MODE STREQUAL "lower")
     godot("nodes fields are set to" 120 --script res://tests/pointed_cases.gd -- "${OUT}/pointed")
     godot("RayCast nodes code asks" 120 --script res://tests/rays_cases.gd -- "${OUT}/rays")
     godot("TileMapLayers code changes" 120 --script res://tests/tiles_cases.gd -- "${OUT}/tiles")
+    godot("scenes code loads by their paths" 120 --script res://tests/found_cases.gd -- "${OUT}/found")
     godot("values set in the Inspector" 120 --script res://tests/inspector_cases.gd -- "${OUT}/inspector")
     set(cases "")
-    foreach(kind IN ITEMS spawner shapes carried pointed rays tiles inspector)
+    foreach(kind IN ITEMS spawner shapes carried pointed rays tiles inspector found)
         file(GLOB of_kind "${OUT}/${kind}/*.purr")
         if(NOT of_kind)
             message(FATAL_ERROR "${kind}_cases.gd wrote no case to ${OUT}/${kind}")
@@ -1266,7 +1269,7 @@ elseif(MODE STREQUAL "physics")
     # Record each simulated tick even when the machine cannot draw a real-time frame per tick.
     godot("play" 120 --fixed-fps 120 --script res://tests/physics/play_physics.gd)
     shown_both_ways(360)
-elseif(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles)(2d)?(_csharp)?$")
+elseif(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|agents|angles|numbers|objects|tiles|found)(2d)?(_csharp)?$")
     if(NOT DEFINED PURR OR NOT EXISTS "${PURR}")
         message(FATAL_ERROR "MODE=${MODE} needs -DPURR=<purr executable>, an installed purr that builds games")
     endif()

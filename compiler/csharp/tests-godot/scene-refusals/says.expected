@@ -1,4 +1,4 @@
-PGC0003 loads a scene by a path worked out as the game runs >> put them in an `[Export] public PackedScene[]` field
+PGC0009 For a path worked out as the game runs, change to the scene by its path >> `GetTree().ChangeSceneToFile("res://level_" + Level + ".tscn")`
 PGC0003 The build finds a scene by its `res://` path, and `uid://c5r1kq` isn't one
 PGC0003 `Shared` is static >> `static readonly PackedScene Shared = GD.Load<PackedScene>
 PGC0003 Simulated code can't read the scenes of `Several`, an `Array<PackedScene>` >> `[Export] public PackedScene[] Several;`

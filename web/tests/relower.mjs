@@ -16,7 +16,7 @@ const write = (path, text, age = 0) => {
     const time = Date.now() / 1000 - age;
     if (age) utimesSync(join(project, path), time, time);
 };
-const config = strict => JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler',
+const config = (strict, isolatedModules = false) => JSON.stringify({ compilerOptions: { isolatedModules, target: 'ES2022', module: 'ESNext', moduleResolution: 'bundler',
     experimentalDecorators: false, noImplicitAny: strict, lib: ['ES2022', 'DOM'], types: [], skipLibCheck: true }, include: ['src'] });
 const runner = (speed, more = '') => `import { simulate, Simulated, type f32 } from "@purrnet/cheetah";
 import { Lane } from "./lane.js";
@@ -67,3 +67,50 @@ check('...and came back', () => write('src/lane.ts', 'export enum Lane { Left = 
 const loose = 'export function twice(x) { return x + x; }';
 check('what one tsconfig.json lets through', () => write('src/runner.ts', runner(3.25, loose)), fine(/speed = 3\.25/));
 check('...and another does not', () => write('tsconfig.json', config(true)), wrong(/PTS0010 .*implicitly/));
+
+// TypeScript's errors are kept per file: one in a file that wasn't saved comes and goes with what it names, however far away that is
+const far = (body, more = '') => `export const far = () => { ${body} };\n${more}`;
+const near = 'import { far } from "./far.js";\nexport interface Face { a: number; }\nexport const near = () => far();\n';
+const reader = (sum = 'for (const v of this.l) sum += v;') => `import { simulate, Simulated, type i32 } from "@purrnet/cheetah";
+import { near } from "./near.js";
+export class Reader extends Simulated {
+    n: i32 = 1; l: i32[] = [1, 2];
+    @simulate add() { let sum: i32 = 0; ${sum} this.n = sum; }
+}
+export const read: number = near();
+`;
+const none = fine(/component Reader/), reads = wrong(/reader\.ts:7:14 PTS0010 .*not assignable to type 'number'/);
+const late = text => `import { Simulated, simulate, type i32 } from "@purrnet/cheetah";
+import type { Face } from "./near.js";
+export class Late extends Simulated { n: i32 = 1; @simulate add() { this.n += 1; } }
+export const late: number = ${text};
+`;
+const lacks = wrong(/late\.ts:4:29 PTS0010 .*'given'/), lacksB = wrong(/late\.ts:4:42 PTS0010 .*'b'/);
+for (const isolated of [false, true]) {
+    write('tsconfig.json', config(false, isolated));
+    write('src/far.ts', far('return 1;'), 60);
+    write('src/near.ts', near, 60);
+    write('src/reader.ts', reader(), 60);
+    write('src/runner.ts', runner(3.25), 60);
+    check(`a function two files away${isolated ? ', with isolatedModules' : ''}`, null, none);
+    assert.deepEqual(check('...gives another value', () => write('src/far.ts', far('return 2;')), none), ['src/far.ts']);
+    assert.deepEqual(check('...gives a text', () => write('src/far.ts', far('return "2";')), reads), ['src/far.ts']);
+    check('...and nothing changed', null, reads);
+    check('...and another file is saved', () => write('src/runner.ts', runner(4.25)), reads);
+    check('...gives a number again', () => write('src/far.ts', far('return 3;')), none);
+    check('...while this file has a line that is read as another', () => write('src/reader.ts', reader('this.l.forEach(v => { sum += v; });')), none);
+    check('...gives a text', () => write('src/far.ts', far('return "4";')), reads);
+    check('...and the line is changed too', () => write('src/reader.ts', reader('this.l.forEach(v => { sum -= v; });')), reads);
+    check('...gives a number', () => write('src/far.ts', far('return 5;')), none);
+    write('src/late.ts', late('given'));
+    check('a name that no file declares', null, lacks);
+    check('...and a file declares for all', () => write('src/far.ts', far('return 5;', 'declare global { var given: number; }\n')), none);
+    check('...as a text', () => write('src/far.ts', far('return 5;', 'declare global { var given: string; }\n')), wrong(/late\.ts:4:14 PTS0010 .*'string'/));
+    check('...and does not any more', () => write('src/far.ts', far('return 5;')), lacks);
+    check('...and a script declares', () => write('src/given.ts', 'var given = 2;\n'), none);
+    check('...and the script went', () => rmSync(join(project, 'src/given.ts')), lacks);
+    check('a field that its interface lacks', () => write('src/late.ts', late('({} as Face).b')), lacksB);
+    check('...and another file adds', () => write('src/far.ts', far('return 5;', 'declare module "./near.js" { interface Face { b: number; } }\n')), none);
+    check('...and does not any more', () => write('src/far.ts', far('return 5;')), lacksB);
+    rmSync(join(project, 'src/late.ts'));
+}

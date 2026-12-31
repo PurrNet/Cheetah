@@ -29,7 +29,7 @@ You need [Node.js](https://nodejs.org) 24.22.1 or newer.
 :::
 
 :::unreal
-You need Unreal Engine 5.8 or 5.9 and its C++ build tools (on Windows, Visual Studio with **Game development with C++**), and a
+You need Unreal Engine 5.6 to 5.9 and its C++ build tools (on Windows, Visual Studio with **Game development with C++**), and a
 C++ project: **Tools > New C++ Class** turns a Blueprint project into one. This guide uses C++. A Blueprint can be
 simulated too, with the same words ([Simulated scripts](scripts.md)).
 :::

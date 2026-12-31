@@ -302,6 +302,19 @@ export const Marble = defineEntity({
     ball: new Physics2D.CircleCollider({ radius: 0.5 }),
 });
 
+/** A coin that starts faster than the world has bodies spin. */
+export class CoinState extends Simulated {
+    spin: f32 = 0;
+
+    @simulate @after(Stages.Physics) look(body: Physics2D.Body) { this.spin = body.spin; }
+}
+
+export const Coin = defineEntity({
+    state: CoinState,
+    body: new Physics2D.Body({ type: "dynamic", gravityScale: 0, spin: 40 }),
+    round: new Physics2D.CircleCollider({ radius: 0.5 }),
+});
+
 export class Physics2DWorld extends Simulated {
     static ticks: i32 = 0;
 
@@ -331,6 +344,8 @@ export class Physics2DWorld extends Simulated {
     @on(Events.Started)
     static start() {
         Physics2D.gravity = new Vec2(0, -10);
+        Physics2D.maxSpin = 20;
+        Coin.spawn({ position: new Vec2(30, 6) });
 
         TileFloor.spawn({ position: new Vec2(0, 0) });
         Crate.spawn({ position: new Vec2(-2, 3) });

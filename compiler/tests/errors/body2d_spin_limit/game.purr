@@ -1,0 +1,6 @@
+// expect: a 2D body has no spin limit of its own. Set 'physics.maxSpin' for all of them
+scene Main { }
+event(EarlySpawned) Start(with Main)
+{
+    Spawn(Box2D.Body { maxAngularVelocity = 7 });
+}

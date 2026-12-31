@@ -9,6 +9,15 @@
 // happens in these systems, from what the components say: code that wants a
 // body to move writes its component.
 
+// How fast bodies may spin, `maxAngularVelocity`: the world's, and a body's own. An engine's bake gives the world its project's
+// by SetSpinLimit, so that the bodies of a game that never names one's own hold nothing for it
+#if PACKAGE_NAMED_maxAngularVelocity
+#define OWN_SPINS
+#endif
+#if OWN_SPINS || PACKAGE_NAMED_SetSpinLimit || PACKAGE_NAMED_SpinLimit || PACKAGE_NAMED_SpinLimitOf
+#define WORLD_SPINS
+#endif
+
 namespace Box3D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -95,6 +104,9 @@ component Body
     float mass; // In kilograms, whatever its shapes' volumes: 0 is what their densities make it
     float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
+#if OWN_SPINS
+    float maxAngularVelocity = -1; // The fastest it spins as a step starts, in radians a second: Physics.maxAngularVelocity where negative
+#endif
 }
 
 // A box on the entity's body, `size` wide, high and deep around `offset`, and
@@ -435,6 +447,24 @@ singleton Physics
     [Native] Map<Entity, Copy> copies;
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
+#if WORLD_SPINS
+    // The fastest a dynamic body with no limit of its own spins as a step starts, in radians a second, and none where negative. What
+    // it touches and is joined to can spin it faster until the next step. A body turns by an eighth of a turn a step at most, or by
+    // what its limit makes of that, up to a quarter
+    float maxAngularVelocity = -1;
+
+    // For code that a front end writes: the field's name in a game gives each body one of its own
+    float SpinLimit() { return maxAngularVelocity; }
+
+    // What a body's is: its own, or else the world's
+    float SpinLimitOf(Body body)
+    {
+#if OWN_SPINS
+        if (body.maxAngularVelocity >= 0) return body.maxAngularVelocity;
+#endif
+        return maxAngularVelocity;
+    }
+#endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
     // all other geometry at the current physics step. Invalid times fail.
@@ -1117,7 +1147,7 @@ extern float LengthUnits();
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst, float spinLimit);
 
 
 [NativeName("b3t_touches")]
@@ -1612,13 +1642,38 @@ system RegisterShapes(mut Physics physics)
 [NativeName("b3t_record_parts")]
 extern system RecordParts(mut Part part, Physics physics);
 
+#if WORLD_SPINS
+// The world's limit, said by an engine's bake
+void SetSpinLimit(mut Physics physics, float most)
+{
+    physics.maxAngularVelocity = most;
+}
+#endif
+
+// The fastest a body with no limit of its own spins as the step starts, and -1 for any speed
+float StepSpinLimit(Physics physics)
+{
+#if WORLD_SPINS
+    return physics.maxAngularVelocity;
+#else
+    return -1;
+#endif
+}
+
+#if OWN_SPINS
+// ...and the ones that have their own, for the step
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_limit_spins")]
+extern system LimitSpins(Body body, mut Physics physics);
+#endif
+
 [Stage(PhysicsStages.Step, 20)]
 // The step isn't named Step: games name the phase, PhysicsStages.Step.
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
-                           physics.dampFirst);
+                           physics.dampFirst, StepSpinLimit(physics));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;

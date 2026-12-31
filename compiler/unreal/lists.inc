@@ -332,9 +332,11 @@ static bool list_change(lowering *l, const expr *call, const value v, const str 
         const bool empty = IS("InsertDefaulted") || IS("InsertZeroed") || IS("InsertDefaulted_GetRef");
         const char *place = held(l, call, 0, &t_int);
         if (empty && args == 2) {
-            const char *many = text("purrFrom%d", ++l->made);
+            const char *count = held(l, call, 1, &t_int), *one = default_of(l, item, at);
+            const int n = ++l->made;
+            const char *many = text("purrFrom%d", n);
             put(l, at, "mut %s %s = [];", type_name(l, v.type, at), many);
-            put(l, at, "for (mut int purrI%d = 0; purrI%d < %s; purrI%d++) %s.Add(%s);", l->made, l->made, held(l, call, 1, &t_int), l->made, many, default_of(l, item, at));
+            put(l, at, "for (mut int purrI%d = 0; purrI%d < %s; purrI%d++) %s.Add(%s);", n, n, count, n, many, one);
             insert_all(l, at, v, many, place);
         } else put_change(l, at, v, "", text(".Insert(%s, %s)", place, empty ? default_of(l, item, at) : settled(l, v, added(l, call, 1, item), item, false, at)));
         if (ref) *gives = (value){.s = (char *)(uintptr_t)place, .type = &t_int, .simple = true};
