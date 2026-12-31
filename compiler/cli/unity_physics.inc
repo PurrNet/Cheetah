@@ -249,8 +249,9 @@ static int physics_kind_named(const map_component *c)
 static bool physics_component(const map_component *c)
 {
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
-           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || c == &tilemap_component || c == &grid_component
-           || navmesh_place(c) >= 0; // (each baked like physics)
+           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
+           || navmesh_place(c) >= 0 // (each baked like physics)
+           || animated_component(c); // (and these two not at all)
 }
 
 // A reference at `path` to an object kept in the file itself (`{fileID: N}`, no GUID: a mesh ProBuilder made, or one a
@@ -1374,15 +1375,23 @@ static const char *physics_ordinal(const int i, char *buffer, const size_t size)
 static void unity_layer_filter(text *out, int depth, const char *component, int layer, const uint32_t rows[UNITY_LAYERS]);
 static const uint32_t *physics_layer_rows(project *p);
 
+static void part_name(const node *n, const char *is, int place, int piece, char *name, size_t size);
+
 // The name of the entity one of the object's colliders is as a part of its own, which a field set to that collider
 // names too (put_collider): no entity under the object has it, whose names are all given before any is written
 static void physics_part_name(const node *n, const physics_kind kind, const int place, const int piece, char *name, const size_t size)
 {
+    part_name(n, physics_keys[kind], place, piece, name, size);
+}
+
+// ...and of any other component's that is a part (unity_links.inc)
+static void part_name(const node *n, const char *is, const int place, const int piece, char *name, const size_t size)
+{
     node **kids = NULL;
     int count = 0, capacity = 0;
     collect((node *)n, &kids, &count, &capacity);
-    if (piece > 1) snprintf(name, size, "%s_%d_%d", physics_keys[kind], place, piece);
-    else snprintf(name, size, "%s_%d", physics_keys[kind], place);
+    if (piece > 1) snprintf(name, size, "%s_%d_%d", is, place, piece);
+    else snprintf(name, size, "%s_%d", is, place);
     for (bool taken = true; taken;) {
         taken = false;
         for (int i = 0; i < count; i++) taken |= kids[i]->emitted && strcmp(kids[i]->emitted, name) == 0;

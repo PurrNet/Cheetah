@@ -13,6 +13,7 @@
 #include "Misc/ScopeExit.h"
 #include "NavAreas/NavArea.h"
 #include "NavAreas/NavArea_Null.h"
+#include "NavLinkCustomComponent.h"
 #include "NavModifierComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAssets.h"
@@ -246,6 +247,7 @@ FPurrMirror::~FPurrMirror()
 void FPurrMirror::StreamShown(int32 Stream, const ULevel& Shown)
 {
 	bUnclaimed = true;
+	StreamLevels.Add(Stream, &Shown);
 	TMap<uint64, TWeakObjectPtr<ASimulatedActor>>& Its = Streams.FindOrAdd(Stream);
 	for (AActor* Actor : Shown.Actors)
 	{
@@ -494,6 +496,7 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 	LearnSwitches(Lines);
 	LearnPlains(Lines);
 	Animators.Learn(InApi, InMatch, Lines);
+	Links.Learn(InApi, InMatch);
 	LearnCommands(Lines);
 	Purr::LearnLeft(Lines);
 	LearnHides(Lines);
@@ -699,6 +702,7 @@ void FPurrMirror::LearnSwitches(TConstArrayView<FString> Lines)
 		ModifierType = PURR_UNREAL_NONE;
 	}
 	bObstacles = Lines.Contains(TEXT("obstacles"));
+	bLinks = Lines.Contains(TEXT("links"));
 	Areas.Reset();
 	Areas.Emplace(-1, TStrongObjectPtr<UClass>(UNavArea_Null::StaticClass()));
 	for (const FString& Line : Lines)
@@ -929,7 +933,7 @@ namespace
 	// machine's Actor has is right
 	bool HoldsConstraints(const FProperty* Type)
 	{
-		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return (Object->PropertyClass->IsChildOf(USceneComponent::StaticClass()) && !Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass())) || Object->PropertyClass->IsChildOf(UNavModifierComponent::StaticClass());
+		if (const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(Type)) return (Object->PropertyClass->IsChildOf(USceneComponent::StaticClass()) && !Object->PropertyClass->IsChildOf(UPurrWheelComponent::StaticClass())) || Object->PropertyClass->IsChildOf(UNavModifierComponent::StaticClass()) || Object->PropertyClass->IsChildOf(UNavLinkCustomComponent::StaticClass());
 		if (const FArrayProperty* Array = CastField<FArrayProperty>(Type)) return HoldsConstraints(Array->Inner);
 		if (const FSetProperty* Set = CastField<FSetProperty>(Type)) return HoldsConstraints(Set->ElementProp);
 		const FMapProperty* Map = CastField<FMapProperty>(Type);
@@ -1282,6 +1286,10 @@ void FPurrMirror::Copy(const FProperty* Property, void* To, const uint8* From, u
 		{
 			if (Take(From, Size, Number)) static_cast<FNavAvoidanceMask*>(To)->Packed = Number;
 		}
+		else if (Struct->Struct == FNavAgentSelector::StaticStruct())
+		{
+			if (Take(From, Size, Number)) static_cast<FNavAgentSelector*>(To)->PackedBits = uint32(Number) | FNavAgentSelector::InitializedBit;
+		}
 		else if (FPurrCurve::IsOne(Struct->Struct))
 		{
 			int64 Which;
@@ -1442,6 +1450,7 @@ bool FPurrMirror::Write(const FProperty* Property, const void* From, uint8* To, 
 		}
 		if (Struct->Struct == FPlayerID::StaticStruct()) return Fill(To, Size, static_cast<const FPlayerID*>(From)->Number);
 		if (Struct->Struct == FNavAvoidanceMask::StaticStruct()) return Fill(To, Size, static_cast<const FNavAvoidanceMask*>(From)->Packed);
+		if (Struct->Struct == FNavAgentSelector::StaticStruct()) return Fill(To, Size, int32(static_cast<const FNavAgentSelector*>(From)->GetAgentBits()));
 		if (int32 Curve; FPurrCurve::IsOne(Struct->Struct)) return FPurrAssets::Number(*Struct->Struct, From, Curve) && FillNumber(To, Size, Curve);
 		for (const FStep& Step : TArray<FStep>(StepsOfStruct(Struct->Struct))) // A struct in it may move the map's
 		{
@@ -2352,6 +2361,12 @@ void FPurrMirror::Update(const purr_unreal_api& InApi, purr_unreal_match* InMatc
 			Actor->OwnerId.Number = Frame.shown[Frame.owned[i]].owner;
 		}
 	}
+	const auto StandsFor = [this](const FPurrEntity& Entity) -> AActor*
+	{
+		const uint32* Slot = SlotOf.Find(Entity);
+		return Slot ? StoodAt(*Slot) : nullptr;
+	};
+	Links.Show(InApi, InMatch, StandsFor, [this](int32 Number) { const TStrongObjectPtr<UClass>* Is = Areas.Find(Number); return Is ? Is->Get() : nullptr; });
 	TArray<FPurrAnimators::FShows> Plays;
 	Animators.Read(InApi, InMatch, [&](uint32 Row) -> ASimulatedActor*
 	{

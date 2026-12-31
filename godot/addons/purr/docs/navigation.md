@@ -81,16 +81,13 @@ func _bite() -> void:
 
 - **The path is there in the tick you set the target.** `navigation_layers` are the regions it walks.
 - **Its signals** are handled with `#@on(agent.target_reached)`, and as well `navigation_finished`, `path_changed`,
-  `waypoint_reached`, whose handler takes `details`, with its `details.position`, and `velocity_computed`, by which agents
-  [go around each other](#going-around-each-other).
+  `waypoint_reached` and `link_reached`, whose handlers take `details` ([a leap](#jumps-and-ladders)), and `velocity_computed`,
+  by which agents [go around each other](#going-around-each-other).
 
+- **It crosses [links](#jumps-and-ladders)**: a jump, a ladder or a drop between two pieces of ground.
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
-
-What agents don't do yet:
-
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 ### Going around each other
 
@@ -168,6 +165,56 @@ func _shut(_delta: float) -> void:
 - **A bridge or a gate can be a region of its own**: `gate.enabled = false` on its NavigationRegion3D shuts it.
 - **An obstacle on an agent's own node** is only for the others, while Godot's own agents are pushed by theirs. Leave its Affect
   Navigation Mesh off, as the hole would be under the agent too.
+
+### Jumps and ladders
+
+A **NavigationLink3D** leads from one piece of ground to another: a ladder, a jump, a drop, a plank. Put one in the scene as
+for Godot's own agents, both ends on the ground. Paths go over it, and an agent that walks to each next corner crosses it
+like any other stretch. To have it leap instead:
+
+```gdscript
+class_name Jumper
+extends SimulatedCharacterBody3D
+
+@export var goal := Vector3(8.0, 0.0, 8.0)
+@export var speed := 4.0
+
+var leaping := false
+
+@onready var agent: PurrNavigationAgent3D = $PurrNavigationAgent3D
+
+
+#@simulate
+func _run(delta: float) -> void:
+	agent.target_position = goal
+	if leaping:
+		velocity += get_gravity() * delta
+	elif agent.is_navigation_finished():
+		return
+	else:
+		velocity = position.direction_to(agent.get_next_path_position()) * speed
+	move_and_slide()
+	leaping = leaping and not is_on_floor()
+
+
+#@on(agent.link_reached)
+func _leap(details: Dictionary) -> void:
+	velocity = (details.link_exit_position - position) / 0.8 - get_gravity() * 0.4     # there in 0.8 seconds
+	leaping = true
+```
+
+- **`link_reached` comes once**, where the agent gets to the link, and the leap starts in the next tick.
+- **`details.owner`** is the NavigationLink3D. Compare it to tell a ladder from a jump: `details.owner == $"../Ladder"`, or by its
+  `navigation_layers`.
+- **Bidirectional off** makes it a drop, which nobody comes back up.
+- **`$Bridge.enabled = false`** shuts one. Who's on it goes on, and the others take another way, or wait where theirs ends.
+- **Each end joins the nearest ground** within a meter, the project's **Default Link Connection Radius**. The Output panel says
+  where one joins none.
+- **To keep some off it**, give it Navigation Layers of its own. A **Travel Cost** of 3 makes a meter of it cost as much as 3 on
+  the ground.
+- **Your code can give anything a list of them**, with the same settings: `var up := Navigation.Link.new()`,
+  `up.end_position = Vector3(0, 3, 1)`, then `Navigation.set_links(self, [up])`. A new list takes the place of the last one, and
+  an empty one takes them away.
 
 ## Ground your code gives
 

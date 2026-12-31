@@ -1,0 +1,158 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "links-maybe";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bridge
+{
+    float3? aim;
+    float? size;
+    int? where;
+    Navigation.LinkInfo jump = Navigation.LinkInfo { end = float3(0.0, 0.0, 4.0), width = 1.0, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    Navigation.LinkInfo? spare;
+    Navigation.LinkInfo? old;
+}
+
+component Floor
+{
+    float? speed;
+}
+
+component Walker
+{
+    float3? at;
+    Entity by;
+}
+
+component Ground { }
+
+component BridgeEntity { }
+
+component Who { }
+
+[Tick]
+system Bridge_change(mut Bridge purrSelf, mut Navigation.Link link)
+{
+    link.info.end = (purrSelf.aim ?? float3(0, 1, 0));
+    link.info.width = (purrSelf.size ?? 2.0);
+    Navigation.SetLinkArea(link.info, (purrSelf.where ?? 3));
+    if (purrSelf.aim != null)
+    {
+        link.info.start = purrSelf.aim!;
+    }
+    purrSelf.aim = link.info.end;
+    purrSelf.size = link.info.width;
+    purrSelf.where = Navigation.LinkAreaOf(link.info);
+    Bridge_shut(Entity<Navigation.Link>(this), null);
+    Bridge_shut(Entity<Navigation.Link>(this), 2.0);
+    Bridge_shut(default, 2.0);
+    purrSelf.size = purrSelf.jump.width;
+    purrSelf.size = purrSelf.jump.width;
+    purrSelf.aim = purrSelf.jump.end;
+    if (true)
+    {
+        purrSelf.size = purrSelf.jump.width;
+    }
+    purrSelf.jump = purrLinkFrom_width_endPoint(purrSelf.jump, (purrSelf.size ?? 1.0), (purrSelf.aim ?? float3(0, 1, 0)));
+    Navigation.SetLinks(this, [purrSelf.jump, Navigation.LinkInfo { end = (purrSelf.aim ?? float3(0, 1, 0)), width = purrSelf.size!, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }]);
+    purrSelf.spare = purrSelf.jump;
+    purrSelf.spare = null;
+    purrSelf.old = purrSelf.old != null ? null : Navigation.LinkInfo { end = float3(0, 1, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    if (purrSelf.spare != null)
+    {
+        Navigation.SetLinks(this, [purrSelf.spare!]);
+    }
+    if (purrSelf.old != null)
+    {
+        purrSelf.jump = purrSelf.old!;
+    }
+    purrSelf.jump = (purrSelf.old ?? purrSelf.jump);
+}
+
+void Bridge_shut(Entity<Navigation.Link> link, float? by) given (mut Bridge purrSelf, mut World purrWorld)
+{
+    if (link != default)
+    {
+        purrWorld.Edit<Navigation.Link>(link, purrEdit1)
+        {
+            purrEdit1.info.closed = true;
+        }
+    }
+    if (link != default && by != null)
+    {
+        float purrValue2 = by!;
+        purrWorld.Edit<Navigation.Link>(link, purrEdit2)
+        {
+            purrEdit2.info.width -= purrValue2;
+        }
+    }
+    float w = (link != default ? purrWorld.Get<Navigation.Link>(link).info.width : 0.0);
+    if (link != default && purrLink_occupied(purrWorld, link))
+    {
+        purrSelf.size = w;
+    }
+    purrSelf.size = (link != default ? purrWorld.Get<Navigation.Link>(link).info.width : null);
+}
+
+event(PlayerJoined) Floor_joined()
+{
+    Spawn(Ground, Floor, Transform);
+    Spawn(BridgeEntity, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { end = float3(0.0, 0.0, 3.0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(Who, Walker, Transform, Navigation.Agent);
+}
+
+event(Spawned) Floor_lay(with Floor)
+{
+    Navigation.SetGround(this, Navigation.FromMesh(Geometry.Mesh { }), false, 0.5, 2.0, 0.2);
+}
+
+void Floor_slow(Entity<Navigation.Agent> agent) given (mut Floor purrSelf, World purrWorld)
+{
+    float w = (agent != default ? purrWorld.Get<Navigation.Agent>(agent).speed : 0.0);
+    if (agent != default && purrWorld.Get<Navigation.Agent>(agent).stopped)
+    {
+        purrSelf.speed = w;
+    }
+    purrSelf.speed = (agent != default ? purrWorld.Get<Navigation.Agent>(agent).speed : null);
+}
+
+[Tick]
+system Walker_go(mut Walker purrSelf, mut Navigation.Agent agent, query (with Floor) purrAllFloor, World purrWorld)
+{
+    PurrLinkData link = purrLinkData(Navigation.LinkOf(agent));
+    purrSelf.at = Navigation.OnLink(agent) ? link.endPos : null;
+    purrSelf.by = link.owner;
+    if (Navigation.OnLink(agent) && purrWorld.Exists(link.owner))
+    {
+        Navigation.CompleteLink(agent, this);
+    }
+    purrSelf.at = link.valid ? link.startPos : purrSelf.at;
+    foreach (var purrRow1 in purrAllFloor)
+    {
+        Floor_slow(Entity<Navigation.Agent>(this)) at purrRow1.entity;
+    }
+}
+
+struct PurrLinkData { bool valid; bool activated; float3 startPos; float3 endPos; Entity owner; }
+PurrLinkData purrLinkData(Navigation.LinkCrossing by)
+{
+    return PurrLinkData { valid = by.any, activated = Navigation.LinkOpen(by), startPos = by.entry, endPos = by.exit, owner = by.link };
+}
+
+Navigation.LinkInfo purrLinkFrom_width_endPoint(Navigation.LinkInfo link, float width, float3 endPoint)
+{
+    mut Navigation.LinkInfo made = link;
+    made.width = width;
+    made.end = endPoint;
+    return made;
+}
+
+bool purrLink_occupied(World world, Entity<Navigation.Link> entity)
+{
+    return Navigation.LinkBusy(entity);
+}

@@ -1,0 +1,81 @@
+scene Main;
+
+// NavigationLink3D (links.purr) between two floors: what code reads and sets of one that's under a node which is turned, moved and
+// scaled, and the way over it. The host (links_test.c) says what's asked
+enum Orders { None, Layer, NoLayer, Start, End, Lose, Corner }
+
+singleton Setup
+{
+    Orders order;
+    int layer = 3;
+    float3 at;
+    bool made;
+}
+
+singleton Log
+{
+    Navigation.LinkInfo link;
+    float3 start; // in the world
+    float3 end;
+    List<bool> layers;
+    Navigation.PathStatus status;
+    List<float3> corners;
+    float3 entry;
+}
+
+component Way { }
+
+Navigation.NavMesh Floor(float3 at)
+{
+    mut Geometry.Mesh floor = default;
+    floor.AddGrid(at, float2(4), int2(1, 1), []);
+    return Navigation.FromMesh(floor);
+}
+
+system Make(with Main, mut Setup setup)
+{
+    if (setup.made) return;
+    setup.made = true;
+    // One floor to each side of a gap 4 m wide, the second 1 m higher
+    Navigation.SetGround(this, Floor(float3(-4, 0, 0)));
+    var other = Spawn(Transform { });
+    Navigation.SetGround(other, Floor(float3(4, 1, 0)));
+    // From (-2.5, 0, 0) to (2.5, 1, 0): its node is turned by a quarter, is 1 m up and is twice as large
+    var above = Spawn(Transform { localPosition = float3(0, 1, 0), localRotation = quaternion.AxisAngle(float3(0, 1, 0), Math.PI / 2), localScale = float3(2) });
+    var way = Spawn(Transform { localPosition = float3(0, 0, 0.5) }, Way { },
+        Navigation.Link { info = Navigation.LinkInfo { mask = 1, start = float3(0, -0.5, -1.75), end = float3(0, 0, 0.75) } });
+    way.SetParent(above, false);
+}
+
+system Do(mut World world, mut Setup setup, mut Log log, query (with Way) links)
+{
+    foreach (var one in links)
+    {
+        var on = one.entity;
+        switch (setup.order)
+        {
+            case Orders.Layer: Godot.SetLinkLayer(world, on, setup.layer, true); break;
+            case Orders.NoLayer: Godot.SetLinkLayer(world, on, setup.layer, false); break;
+            case Orders.Start: Godot.SetLinkStart(world, on, setup.at); break;
+            case Orders.End: Godot.SetLinkEnd(world, on, setup.at); break;
+            case Orders.Lose: on.Destroy(); break;
+            default: break;
+        }
+    }
+    if (setup.order == Orders.Corner) log.entry = Godot.Begun(default).entry;
+    setup.order = Orders.None;
+}
+
+[Tick(Last)]
+system See(mut Log log, query (with Way) links, World world)
+{
+    foreach (var one in links)
+    {
+        log.link = Godot.LinkOf(world, one.entity);
+        log.start = Godot.LinkStart(world, one.entity);
+        log.end = Godot.LinkEnd(world, one.entity);
+        log.layers.Clear();
+        for (var i = 1; i <= 32; i++) log.layers.Add(Godot.OnLinkLayer(world, one.entity, i));
+    }
+    log.status = Navigation.BakedPath("", float3(-5, 0, 0), float3(5, 1, 0), 1, log.corners);
+}

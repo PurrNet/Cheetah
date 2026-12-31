@@ -1,0 +1,22 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// bridge.gd in C#: the short way over a gap, which is shut for a while, and a longer one that code makes
+public partial class RigBridge : SimulatedIdentity
+{
+    [Export] public int Shuts = 40;
+    [Export] public int Opens = 400;
+    [Export] public Vector3 Detour;
+    public int Ticks;
+
+    [On<Events.Spawned>]
+    void Start() => Navigation.SetLinks(this, new List<Navigation.Link> { new Navigation.Link { StartPosition = Detour, EndPosition = Detour + new Vector3(5, 0, 0) } });
+
+    [Simulate]
+    void Swing()
+    {
+        Ticks++;
+        GetNode<NavigationLink3D>("Way").Enabled = Ticks < Shuts || Ticks >= Opens;
+    }
+}

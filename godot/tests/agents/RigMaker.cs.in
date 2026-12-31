@@ -1,0 +1,34 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// maker.gd in C#: makes a scene with ways over a gap in it, here and turned as this is, and frees it as somebody is on the way
+// to one
+public partial class RigMaker : SimulatedIdentity
+{
+    [Export] public PackedScene Span;
+    [Export] public RigWalker Walker;
+    public int Ticks;
+    public int Left = 10;
+    public int Freed;
+    public RigSpan Made;
+
+    [Simulate]
+    void Make()
+    {
+        Ticks++;
+        if (Ticks == 5)
+        {
+            Made = Span.Instantiate<RigSpan>();
+            Made.Position = Position;
+            Made.Rotation = Rotation;
+            Made.Walker = Walker;
+            GetParent().AddChild(Made);
+        }
+        if (Walker.Leg == 3 && Made != null && --Left == 0)
+        {
+            Made.QueueFree();
+            Freed = Ticks;
+            Made = null;
+        }
+    }
+}

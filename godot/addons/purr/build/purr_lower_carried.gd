@@ -64,15 +64,15 @@ static func scaled_how(base: String) -> String:
 ## changes a place or ends its own (its class's among them), others: whether any changes another node's, gives:
 ## whether any puts a node there is under another, ends: whether any frees another, under: whether any puts a node under
 ## another, scales: whether any scales a node, itself: those of `names` that surely change their own, leaves: those that free
-## their own node or keep it when the scene changes, keeps: whether any keeps another}. One the same code has just made is no other: it's where it begins that is
-## changed
+## their own node or keep it when the scene changes, keeps: whether any keeps another}. One the same code has just made is no
+## other, in a variable or in a field: it's where it begins that is changed
 static func moves(code: String) -> Dictionary:
 	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false, "itself": {}, "leaves": {}, "keeps": false}
 	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
-	var given := RegEx.create_from_string("\\b(\\w+) = (Spawn\\()?|\\bvar (\\w+)")
+	var given := RegEx.create_from_string("\\b([A-Za-z_][\\w.]*) = (Spawn\\()?|\\bvar (\\w+)")
 	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(|Godot\\.Put(?:Under|Beside)\\(world, ([^,]*),")
 	var of := ""   # the signature a line is under
-	var made := {}   # the variables of what the code under it has made, in a C# game's
+	var made := {}   # the variables and fields of what the code under it has made, in a C# game's, and how far in the line is
 	var began := false   # whether it has said where one of those begins
 	var put_own := false   # ...by putting it under another
 	var waits := false   # whether it has waited since: what it made is a node like any other
@@ -83,6 +83,11 @@ static func moves(code: String) -> Dictionary:
 			began = false
 			put_own = false
 			waits = false
+		var deep := line.length() - line.lstrip(" \t").length()
+		for one: String in made.keys():   # A field may have an old one past the block that sets it, and past a call that changes it
+			var its := one.get_slice(".", 0)
+			if one.contains(".") and (deep < made[one] and deep < line.length() or line.contains(its + ",") or line.contains(its + ")")):
+				made.erase(one)
 		var ends := line.contains(".Destroy(")
 		out.ends = out.ends or ends and not line.contains("this.Destroy(")
 		var keeps := line.contains("Godot.KeepParts(")
@@ -98,8 +103,8 @@ static func moves(code: String) -> Dictionary:
 		if line.contains(".SetParent(") or line.contains("Godot.PutUnder(") or line.contains("Godot.PutBeside("):
 			out.under = true
 		for gets in given.search_all(line):
-			if gets.get_string(2) != "":
-				made[gets.get_string(1)] = true
+			if gets.get_string(2) != "" and (not gets.get_string(1).contains(".") or gets.get_start() == deep):
+				made[gets.get_string(1)] = deep
 			else:
 				made.erase(gets.get_string(1) + gets.get_string(3))
 		for one in placed.search_all(line):
@@ -123,8 +128,8 @@ static func moves(code: String) -> Dictionary:
 
 
 ## Leaves `carried` on those of a scene's nodes alone that go with a node that moves, `grows` with it where code scales any,
-## marks `moved` the static bodies code moves by a field, `goes` the nodes that may move in the match or leave it, `leaves`
-## those code may free or keep when the scene changes, by themselves or with what they're under,
+## marks `moved` the static bodies code moves by a field, `goes` the nodes that may move in the match or leave it, `stands` those
+## of them that code may only free, `leaves` those code may free or keep when the scene changes, by themselves or with what they're under,
 ## and `rigid` the 2D bodies on an animator's bone that none moves on it. `moves`: as above. `root`: a made scene's, {} for one the match opens. `classes(n)`: the names of
 ## a node's components of the game's own; `fields(n)`: the paths of the nodes in its fields. Returns what to warn of
 static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: Callable, fields: Callable) -> PackedStringArray:
@@ -145,9 +150,12 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 			still.append(n)
 	for n: Dictionary in still:
 		n.erase("carried")
+	var kept := moves.merged({"ends": false}, true)
 	for n: Dictionary in by.values():
 		if not _scenery(n) and _goes(by, n.path, root, moves, classes):
 			n["goes"] = true
+			if not _goes(by, n.path, root, kept, classes):
+				n["stands"] = true
 	for n: Dictionary in by.values():
 		if _leaves(by, n.path, moves, classes):
 			n["leaves"] = true

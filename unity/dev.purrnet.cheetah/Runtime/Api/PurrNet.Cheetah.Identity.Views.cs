@@ -373,7 +373,8 @@ namespace PurrNet.Cheetah
                 if (beside != null)
                     for (var i = 0; i < beside.Length; i++)
                         if (!ReferenceEquals(beside[i], null) && !beside[i].lost) return Own<T>(beside[i]);
-                return ReferenceEquals(view, null) ? null : view.GetComponent<T>();
+                // (a second link of an object is an entity that no GameObject shows)
+                return ReferenceEquals(view, null) ? host.BodyOn<T>(entity) : view.GetComponent<T>();
             }
             return Own<T>(one);
         }

@@ -49,14 +49,19 @@ const CALLS := {
 const SAFE := "velocity_computed"
 
 ## Its signals: the match's event that each is, and what that carries, by GDScript's types. A Dictionary is Godot's own, `details`,
-## of which the match has the `position` (detail)
+## which code reads by its keys (detail)
 const SIGNALS := {"path_changed": ["Navigation.PathChanged", {}], "waypoint_reached": ["Navigation.WaypointReached", {"details": DETAILS}],
-	"target_reached": ["Navigation.TargetReached", {}], "navigation_finished": ["Navigation.PathFinished", {}],
+	"link_reached": ["Navigation.LinkReached", {"details": DETAILS}], "target_reached": ["Navigation.TargetReached", {}], "navigation_finished": ["Navigation.PathFinished", {}],
 	SAFE: ["", {"safe_velocity": "Vector3"}]}
 
 const DETAILS := "Dictionary"
-## ...and what such a parameter is to the code that has it
-const WAYPOINT := "Waypoint"
+## ...and what such a parameter is to the code that has it: a corner's, where a link may begin, or that of a link
+const TOLD := {"waypoint_reached": "Waypoint", "link_reached": "Crossing"}
+## The keys of both, and those there where a link begins: [the type, what has it]
+const KEYS := {"position": "Vector3", "type": "int", "owner": "Entity:NavigationLink3D"}
+const ENDS := {"link_entry_position": "entry", "link_exit_position": "exit"}
+## What `type` is, by Godot's names
+const SEGMENTS := {"PATH_SEGMENT_TYPE_REGION": 0, "PATH_SEGMENT_TYPE_LINK": 1}
 
 const HAS := "Simulated code can set `target_position`, `path_desired_distance`, `target_desired_distance`, `path_max_distance`, " \
 	+ "`path_height_offset`, `navigation_layers`, `velocity` and what's under Avoidance in the Inspector, and call `get_next_path_position()`, " \
@@ -111,30 +116,70 @@ static func _uses(ctx: RefCounted, a: String, changes: bool) -> void:
 static func _minds(ctx: RefCounted, name: String, sets: bool) -> void:
 	if sets and name in MINDS:
 		ctx.lower.navigation.avoids_set = true
+	if sets and name in ["navigation_layers", "set_navigation_layer_value"]:
+		ctx.lower.navigation.layers_set = true
 
 
-## `details` of `waypoint_reached` as code has it: `details.position`, `details["position"]`, `details.get("position")` or
-## `details.has("position")`. [] for any expression of another
+## Whether a name of the code's is `details`
+static func tells(ctx: RefCounted, e: Dictionary) -> bool:
+	return e.k == "name" and ctx.locals.get(e.id, "") in TOLD.values()
+
+
+# Which key of `details` an expression reads: `details.position`, `details["position"]` or `details.get("position")`
+static func _key(e: Dictionary) -> String:
+	if e.k == "attr":
+		return e.name
+	if e.k == "index":
+		return e.index.text if e.index.k == "str" else ""
+	return e.args[0].text if e.callee.name in ["get", "has"] and not e.args.is_empty() and e.args[0].k == "str" else ""
+
+
+## Whether an expression is `details.owner`, the link that begins there
+static func is_owner(ctx: RefCounted, e: Dictionary) -> bool:
+	var of: Dictionary = e.callee if e.k == "call" else e
+	return of.k in ["attr", "index"] and tells(ctx, of.obj) and _key(e) == "owner"
+
+
+## `details` of `waypoint_reached` and `link_reached` as code has it, by its keys, and `details.has("link_exit_position")`. [] for any
+## expression of another
 static func detail(ctx: RefCounted, e: Dictionary, target := false) -> Array:
 	var of: Dictionary = e.callee if e.k == "call" else e
-	if not of.k in ["attr", "index"] or of.obj.k != "name" or ctx.locals.get(of.obj.id, "") != WAYPOINT:
+	if not of.k in ["attr", "index"] or not tells(ctx, of.obj):
 		return []
-	var key := ""
-	if e.k == "attr":
-		key = e.name
-	elif e.k == "index":
-		key = e.index.text if e.index.k == "str" else ""
-	elif of.k == "attr" and of.name in ["get", "has"] and not e.args.is_empty() and e.args[0].k == "str":
-		key = e.args[0].text
-		if of.name == "has":
-			return ["true" if key == "position" else "false", "bool"]
-	if key == "position" and not target:
-		return [ctx.renamed.get(of.obj.id, of.obj.id), "Vector3"]
-	if key == "position":
-		ctx.err(e, CODE, "`%s` says what happened, and can't be changed. Copy it first: `var at: Vector3 = %s.position`." % [of.obj.id, of.obj.id])
-	else:
-		ctx.err(e, CODE, "%s `position` is all that `waypoint_reached` tells in the match: `%s.position`." % ["There's no `%s`." % key if key != "" else "Read it by its name.", of.obj.id])
-	return ["", ""]
+	var key := _key(e)
+	var told: String = ctx.renamed.get(of.obj.id, of.obj.id)
+	var link: bool = ctx.locals[of.obj.id] == TOLD.link_reached
+	if e.k == "call" and of.name == "has" and key != "":
+		return has(ctx, of.obj, key)
+	if not KEYS.has(key) and not ENDS.has(key):
+		ctx.err(e, CODE, "The match has no RIDs. Compare the node: `%s.owner == way`, with `@onready var way: NavigationLink3D = $Way`." % of.obj.id if key == "rid"
+			else "%s `%s` has `position`, `type`, `owner`, `link_entry_position` and `link_exit_position`: `%s.position`." % ["There's no `%s`." % key if key != "" else "Read it by one of its names.", of.obj.id, of.obj.id])
+		return ["", ""]
+	if target:
+		var type: String = KEYS.get(key, "Vector3")
+		ctx.err(e, CODE, "`%s` says what happened, and can't be changed. Copy it first: `var at: %s = %s.%s`." % [of.obj.id, type.trim_prefix("Entity:"), of.obj.id, key])
+		return ["", ""]
+	if e.k == "call" and e.args.size() > 1 and not link and ENDS.has(key):   # `details.get("link_exit_position", goal)`
+		var other: Array = ctx.expr(e.args[1])
+		if other[1] == "Vector3":
+			return ["(%s.overLink.any ? %s.overLink.%s : %s)" % [told, told, ENDS[key], other[0]], "Vector3"]
+		if other[0] != "":
+			ctx.err(e.args[1], CODE, "`%s` is a Vector3. This is %s." % [key, PurrLowerLists._a(other[1])])
+		return ["", ""]
+	match key:
+		"position":
+			return [told + ".position", "Vector3"]
+		"type":
+			return [str(SEGMENTS.PATH_SEGMENT_TYPE_LINK) if link else "(%s.overLink.any ? 1 : 0)" % told, "int"]
+		"owner":
+			return [told + ".overLink.link", KEYS.owner]
+	return [("%s.overLink.%s" if link else "Godot.Begun(%s.overLink).%s") % [told, ENDS[key]], "Vector3"]
+
+
+## `details.has("link_exit_position")`, `"link_exit_position" in details`
+static func has(ctx: RefCounted, details: Dictionary, key: String) -> Array:
+	var link: bool = ctx.locals[details.id] == TOLD.link_reached
+	return [ctx.renamed.get(details.id, details.id) + ".overLink.any" if ENDS.has(key) and not link else str(KEYS.has(key) or ENDS.has(key)), "bool"]
 
 
 ## What a line of code says of how the agent's node goes, or the function `name` hears, which the build holds the scenes' nodes
@@ -248,7 +293,7 @@ static func signal_of(lower: RefCounted, info: Dictionary, its: Dictionary, bkin
 	if not whole and (info.is_empty() or lower.declaring(info.name, "agents", its.obj.id) == ""):
 		return _of_godots(lower, info, its)
 	if not SIGNALS.has(its.name):
-		lower._error(its.line, its.col, CODE, "`%s` is no signal of the match's PurrNavigationAgent3D. It has `velocity_computed`, `path_changed`, `waypoint_reached`, `target_reached` and `navigation_finished`." % its.name)
+		lower._error(its.line, its.col, CODE, "`%s` is no signal of the match's PurrNavigationAgent3D. It has `velocity_computed`, `path_changed`, `waypoint_reached`, `link_reached`, `target_reached` and `navigation_finished`." % its.name)
 		return {"kind": ""}
 	if its.name == SAFE and bkind == "verified":
 		lower._error(its.line, its.col, CODE, "`velocity_computed` comes with every frame here, as this machine shows the match, so there is none to wait for. Remove `@verified`.")
@@ -275,3 +320,8 @@ static func _of_godots(lower: RefCounted, info: Dictionary, its: Dictionary) -> 
 ## What a signal carries, by its name: its fields, by GDScript's types
 static func carries(sig_name: String) -> Dictionary:
 	return SIGNALS[sig_name.trim_prefix(TYPE + ".")][1]
+
+
+## ...and what a Dictionary of its is to the code that has it, one of TOLD
+static func told_as(sig_name: String) -> String:
+	return TOLD[sig_name.trim_prefix(TYPE + ".")]

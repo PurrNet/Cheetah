@@ -1,6 +1,6 @@
-## How rig.tscn and crew.tscn were made: ground baked round walls, a pool of mud, a ledge no one can get to, who walks it, and a
+## How rig.tscn, crew.tscn and span.tscn were made: ground baked round walls, a pool of mud, a ledge no one can get to, who walks it, and a
 ## raft whose ground code makes, with a rider in the scene and one that code makes. And who meets whom off the ground, and what's
-## in the way of others: a door, a crate, a gate, a post and a truck. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
+## in the way of others: a door, a crate, a gate, a post and a truck. And gaps that links lead over, those of a scene that code makes too. Run again in a project with the addon and this folder at res://tests/agents, and commit what it writes:
 ##   godot --headless --path <project> --script res://tests/agents/make_rig.gd
 ## (without the unique_id that a newer Godot gives each node)
 extends SceneTree
@@ -12,6 +12,7 @@ var _root: Node3D
 
 func _initialize() -> void:
 	_crew()
+	_span()
 	_root = Node3D.new()
 	_root.name = "Rig"
 	var ground := NavigationMeshSourceGeometryData3D.new()
@@ -86,6 +87,7 @@ func _initialize() -> void:
 	_agent(stroller, {"avoidance_enabled": true})
 	_halls()
 	_posts()
+	_gaps()
 	var watch := Node.new()
 	watch.name = "Watch"
 	_root.add_child(watch)
@@ -93,6 +95,8 @@ func _initialize() -> void:
 	watch.set_script(load(HERE + "watch.gd"))
 	watch.walker = _root.get_node("Fine")
 	watch.meets = _root.get_node("Meets0")
+	watch.crosser = _root.get_node("Crosser")
+	watch.turner = _root.get_node("Turner")
 	var packed := PackedScene.new()
 	packed.pack(_root)
 	ResourceSaver.save(packed, HERE + "rig.tscn")
@@ -148,6 +152,57 @@ func _posts() -> void:
 		_passer("By" + name, at, Vector3(12, 0, 0), minds)
 
 
+# Two floors each with 5 m between where they can be walked, and a link over that: up a step, for one who just goes on along it;
+# for one who leaps; one that's shut as somebody is on their way to it, beside a longer way that code makes; and those of a scene
+# that code makes
+func _gaps() -> void:
+	for name: String in ["Step", "Pit", "Bridge", "Span"]:
+		var at := Vector3(1500 + 100 * ["Step", "Pit", "Bridge", "Span"].find(name), 0, 0)
+		var wide := 24 if name in ["Bridge", "Span"] else 8
+		var up := Vector3(0, 2, 0) if name == "Step" else Vector3.ZERO
+		for side: int in [-1, 1]:
+			var floor_ := NavigationMeshSourceGeometryData3D.new()
+			_box(floor_, Vector3(0, -0.5, 0), Vector3(8, 1, wide))
+			var middle := at + Vector3(6 * side, 0, 0) + (up if side == 1 else Vector3.ZERO)
+			_region(name + ("Near" if side == -1 else "Far"), _baked(floor_, AABB(Vector3(-4, -1, -wide / 2.0), Vector3(8, 8, wide)))).position = middle - Vector3(0, 0.5, 0)   # (a bake lies that much above its floor)
+			if name == "Pit":
+				var body := _add(StaticBody3D.new(), "Pit%d" % maxi(side, 0), _root) as StaticBody3D
+				body.position = middle - Vector3(0, 0.5, 0)
+				_shape(body, Vector3(8, 1, wide))
+		if name == "Span":
+			var walker := _walker("Strider", at + Vector3(-8, 0, 0), [at + Vector3(8, 0, 0), at + Vector3(-8, 0, 0), at + Vector3(8, 0, 0), at + Vector3(-8, 0, 0)],
+				{"path_desired_distance": 0.1, "target_desired_distance": 0.5})
+			var maker := _add(Node3D.new(), "Maker", _root) as Node3D
+			maker.set_script(load(HERE + "maker.gd"))
+			maker.position = at
+			maker.rotation.y = PI / 2
+			maker.span = load(HERE + "span.tscn")
+			maker.walker = walker
+			continue
+		var from := at + Vector3(-2.5, 0, 0)
+		if name == "Bridge":
+			var bridge := _add(Node3D.new(), name, _root) as Node3D
+			bridge.set_script(load(HERE + "bridge.gd"))
+			bridge.position = from
+			bridge.detour = Vector3(0, 0, 10)
+			_link(bridge, "Way", Vector3(0, 0, -4), Vector3(5, 0, -4))
+		else:
+			_link(_root, name, Vector3.ZERO, Vector3(5, 0, 0) + up).position = from
+		var home := at + Vector3(-8, 0, -4 if name == "Bridge" else 0)
+		var there := at + Vector3(8, 0, -4 if name == "Bridge" else 0) + up
+		if name != "Pit":
+			_walker("Crosser" if name == "Step" else "Turner", home, [there, home], {})
+			continue
+		var leaper := _add(CharacterBody3D.new(), "Leaper", _root) as CharacterBody3D
+		leaper.set_script(load(HERE + "leaper.gd"))
+		leaper.position = home
+		leaper.goals = PackedVector3Array([there, home])
+		var capsule := _add(CollisionShape3D.new(), "Shape", leaper) as CollisionShape3D
+		capsule.shape = CapsuleShape3D.new()
+		capsule.position.y = 1
+		_agent(leaper, {})
+
+
 # Corners that keep out: the other way round they keep in
 func _square(x: float, z: float) -> PackedVector3Array:
 	return PackedVector3Array([Vector3(-x, 0, -z), Vector3(x, 0, -z), Vector3(x, 0, z), Vector3(-x, 0, z)])
@@ -162,6 +217,33 @@ func _crew() -> void:
 	var packed := PackedScene.new()
 	packed.pack(_root)
 	ResourceSaver.save(packed, HERE + "crew.tscn")
+	_root.free()
+
+
+# Three ways of 5 m over a gap, and what's in the way behind it, in a scene whose root has a scale: 5 m along z are 4 of its own
+func _span() -> void:
+	_root = Node3D.new()
+	_root.name = "Span"
+	_root.scale = Vector3(2, 1, 1.25)
+	_link(_root, "Way", Vector3(0, 0, -2), Vector3(0, 0, 2)).position = Vector3(2, 0, 0)
+	var arm := _add(Node3D.new(), "Arm", _root) as Node3D
+	arm.position = Vector3(-2, 0, 0)
+	arm.rotation.y = -PI / 2
+	var over := _link(arm, "Over", Vector3(-2.5, 0, 0), Vector3(1.5, 0, 0))
+	over.position = Vector3(0.5, 0, 0)
+	_obstacle(arm, "Block", {"position": Vector3(4.4, 0, -2.4), "vertices": _square(0.6, 0.7), "affect_navigation_mesh": true})
+	var ferry := _add(AnimatableBody3D.new(), "Ferry", _root) as AnimatableBody3D
+	ferry.set_script(load(HERE + "ferry.gd"))
+	ferry.sync_to_physics = false
+	_shape(ferry, Vector3(1, 0.5, 1))
+	var plank := _link(ferry, "Plank", Vector3(0, 0, -2), Vector3(0, 0, 2))
+	for link: NavigationLink3D in [over, plank]:
+		link.enabled = false
+	_root.set_script(load(HERE + "span.gd"))
+	_root.plank = plank
+	var packed := PackedScene.new()
+	packed.pack(_root)
+	ResourceSaver.save(packed, HERE + "span.tscn")
 	_root.free()
 
 
@@ -188,6 +270,13 @@ func _obstacle(under: Node, name: String, settings: Dictionary) -> void:
 	var obstacle := _add(NavigationObstacle3D.new(), name, under)
 	for setting: String in settings:
 		obstacle.set(setting, settings[setting])
+
+
+func _link(under: Node, name: String, start: Vector3, end: Vector3) -> NavigationLink3D:
+	var link := _add(NavigationLink3D.new(), name, under) as NavigationLink3D
+	link.start_position = start
+	link.end_position = end
+	return link
 
 
 func _walker(name: String, at: Vector3, goals: Array, settings: Dictionary) -> Node3D:

@@ -149,7 +149,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             receiver = Strip(receiver);
             if (receiver is InvocationExpressionSyntax search)
-                return m.GetSymbolInfo(search).Symbol is IMethodSymbol by && IsGodotShapeSearch(by) && GodotShapeFound(search, m) != null;
+                return GodotSought(search, m) != null && GodotShapeFound(search, m) != null;
             if (receiver is ElementAccessExpressionSyntax element)
                 receiver = Strip(element.Expression);
             var held = m.GetSymbolInfo(receiver).Symbol;

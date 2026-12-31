@@ -1,0 +1,78 @@
+using Navigation;
+
+// What link.purr's game doesn't do: said by the host of link_break_test.c
+
+enum Mores
+{
+    None,
+    Relink, // its link is taken away and another put on in one tick
+    Relist, // SetLinks with none and then with `links`, in one tick
+    Unlist, // ...and with `links` and then none
+    Scale, // its object by `to`
+    Lean, // its object is turned about x by `to`.x and about z by `to`.z
+    PlaceUp, // a link placed on it as Unreal's are, zUp
+    Ground, // it's given ground: a floor of `plan`
+    Mask, // the agent's mask is `mask`
+    Cast, // a walk straight over its ground from `from` to `to`, and what that costs: `said`
+}
+
+struct Casted { bool stops; float3 hit; float cost; }
+
+struct More
+{
+    Mores what;
+    int who;
+    int of = -1;
+    int mask;
+    float3 from;
+    float3 to;
+    LinkInfo link;
+    List<LinkInfo> links;
+    Plan plan;
+}
+
+singleton Moring { List<More> all; List<Casted> said; }
+
+[Tick, Before(ObstacleStages.Cut), After(Do)]
+system DoMore(with Main, mut Moring moring, Things things, mut World world)
+{
+    if (moring.all.count > 0) moring.said.Clear();
+    foreach (var more in moring.all)
+    {
+        Entity on = ThingOf(things, more.who);
+        if (on == default) continue;
+        switch (more.what)
+        {
+            case Mores.Relink:
+                on.Remove(Link);
+                on.Add(Link { info = more.link });
+                break;
+            case Mores.Relist:
+                SetLinks(on, []);
+                SetLinks(on, more.links);
+                break;
+            case Mores.Unlist:
+                SetLinks(on, more.links);
+                SetLinks(on, []);
+                break;
+            case Mores.Scale:
+                world.Edit<Transform>(on, at) { at.localScale = more.to; }
+                break;
+            case Mores.Lean:
+                world.Edit<Transform>(on, at) { at.localRotation = Math.Mul(quaternion.AxisAngle(float3(1, 0, 0), more.to.x), quaternion.AxisAngle(float3(0, 0, 1), more.to.z)); }
+                break;
+            case Mores.PlaceUp: SetLink(on, Link { info = more.link, zUp = true, of = more.of >= 0 ? ThingOf(things, more.of) : default }); break;
+            case Mores.Ground: SetGround(on, Floor(more.plan), false, more.plan.radius, 2, more.plan.step); break;
+            case Mores.Mask:
+                world.Edit<Agent>(on, agent) { SetMask(agent.way, more.mask); }
+                break;
+            case Mores.Cast:
+                mut Casted its = default;
+                its.stops = world.Get<Ground>(on).mesh.Walk(more.from, more.to, more.mask, true, out its.hit, out its.cost);
+                moring.said.Add(its);
+                break;
+            default: break;
+        }
+    }
+    moring.all.Clear();
+}

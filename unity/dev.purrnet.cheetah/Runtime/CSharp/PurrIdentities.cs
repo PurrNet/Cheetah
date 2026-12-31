@@ -89,6 +89,8 @@ namespace PurrNet.Cheetah.Unity
             // The body or wheel on the GameObject showing the entity, asked of Unity once an object
             internal override T BodyOn<T>(Entity entity)
             {
+                // (a link, of which an object may have any number, and whose second no GameObject shows)
+                if (Runner != null && Runner.LinkOn(entity.birth, entity.lineage) is T link) return link;
                 var view = Runner != null ? Runner.ShownAs(entity.birth, entity.lineage) : null;
                 if (ReferenceEquals(view, null)) return null;
                 if (view.Body is T kept && kept != null) return kept;
@@ -101,6 +103,8 @@ namespace PurrNet.Cheetah.Unity
 
             internal override Entity EntityOf(global::UnityEngine.Component body)
             {
+                var link = Runner != null ? Runner.LinkEntity(body) : default;
+                if (!link.IsNull) return new Entity(link.birth, link.lineage);
                 return body.TryGetComponent<PurrEntity>(out var view) && view.runner == Runner && view.Row >= 0 && !view.local
                     ? new Entity(view.entity.birth, view.entity.lineage) : default;
             }

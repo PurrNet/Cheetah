@@ -24,6 +24,7 @@ namespace PurrNet.Cheetah.CSharp.Porting
                 public TypeDeclarationSyntax Type;
                 public Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> Swaps;
                 public List<string> Dragged;
+                public bool Agent;      // ...and not only what one says of the link it's on (OffMeshLinkData)
                 public string Key => PortPlan.Key(File, Type.Identifier.ValueText);
             }
 
@@ -33,7 +34,7 @@ namespace PurrNet.Cheetah.CSharp.Porting
             List<Walks> WalksOf(Compilation compilation)
             {
                 var all = new List<Walks>();
-                foreach (var file in files.Where(f => plan.Ported.Contains(f) && f.Text.Contains("NavMeshAgent")))
+                foreach (var file in files.Where(f => plan.Ported.Contains(f) && (f.Text.Contains("NavMeshAgent") || f.Text.Contains("OffMeshLinkData"))))
                 {
                     var tree = compilation.SyntaxTrees.First(t => t.FilePath == file.Path);
                     var model = compilation.GetSemanticModel(tree);
@@ -43,7 +44,8 @@ namespace PurrNet.Cheetah.CSharp.Porting
                             continue;
                         var swaps = AgentSwap.Of(type, model);
                         if (swaps.Count > 0)
-                            all.Add(new Walks { File = file, Type = type, Swaps = swaps, Dragged = AgentSwap.Dragged(type, model) });
+                            all.Add(new Walks { File = file, Type = type, Swaps = swaps, Dragged = AgentSwap.Dragged(type, model),
+                                Agent = swaps.Keys.Any(s => AgentSwap.IsAgent(model.GetSymbolInfo(s).Symbol)) });
                     }
                 }
                 return all;
@@ -84,6 +86,11 @@ namespace PurrNet.Cheetah.CSharp.Porting
                     {
                         foreach (var w in walks)
                         {
+                            if (!w.Agent)
+                            {
+                                Record(w.File, "fix", w.Type.Identifier.ValueText, null, "`OffMeshLinkData` is now `Navigation.OffMeshLinkData`", "what the match's agents say of the link they're on, with the same members.");
+                                continue;
+                            }
                             string fields = string.Join(" and ", w.Dragged.Select(f => $"`{f}`"));
                             Record(w.File, "fix", w.Type.Identifier.ValueText, null, "`NavMeshAgent` is now `PurrNavMeshAgent`",
                                 "the match's own agent, with the same members. Change the object's too: right-click its NavMeshAgent in the Inspector and pick Make Simulated (PurrNavMeshAgent)."

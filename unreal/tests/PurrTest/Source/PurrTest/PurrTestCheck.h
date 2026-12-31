@@ -119,6 +119,9 @@ void CheckAvoidance(class UPurrMatch* Match, class UWorld* World);
 /** What cuts the NavMesh as the match goes: Dynamic Obstacles, Nav Modifiers, what's solid, and code's own. */
 void CheckObstacles(class UPurrMatch* Match, class UWorld* World);
 
+/** Navigation links: Nav Link Proxies and components, smart ones that code switches and hears of, and code's own. */
+void CheckLinks(class UPurrMatch* Match, class UWorld* World);
+
 /** A Blueprint's Timelines, held to Unreal's own of the same graph, and what its events read of one another. */
 void CheckTimelines(class UPurrMatch* Match, class UWorld* World);
 
