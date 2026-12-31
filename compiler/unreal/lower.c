@@ -296,7 +296,7 @@ static char *text(const char *fmt, ...)
 
 #define SAY(l, at, ...)                                                        \
     do {                                                                       \
-        if ((l)->said && !(l)->again) diag_error(at, __VA_ARGS__);                            \
+        if ((l)->said && !(l)->again) diag_error_rule(at, __VA_ARGS__);                            \
     } while (0)
 #define NOTE(l, ...)                                                           \
     do {                                                                       \
@@ -3451,8 +3451,8 @@ static void say_mixed(method *m)
 {
     m->said_mixed = true;
     const char *const uses = m->shows_by ? "calls" : "uses";
-    if (m->changes_at.line && m->changes_what) diag_error(m->shows_at, "PUE0006: " STR_FMT " %s " STR_FMT ", which is this machine's, and changes what is the match's: %s (%s)", STR_ARG(m->name), uses, STR_ARG(m->shows), m->changes_what, where_of(m->changes_at));
-    else diag_error(m->shows_at, "PUE0006: " STR_FMT " %s " STR_FMT ", which is this machine's, and changes the match too", STR_ARG(m->name), uses, STR_ARG(m->shows));
+    if (m->changes_at.line && m->changes_what) diag_error_rule(m->shows_at, "PUE0006: " STR_FMT " %s " STR_FMT ", which is this machine's, and changes what is the match's: %s (%s)", STR_ARG(m->name), uses, STR_ARG(m->shows), m->changes_what, where_of(m->changes_at));
+    else diag_error_rule(m->shows_at, "PUE0006: " STR_FMT " %s " STR_FMT ", which is this machine's, and changes the match too", STR_ARG(m->name), uses, STR_ARG(m->shows));
     if (m->shows_by) diag_note("mark " STR_FMT " VIEW_CALL() UFUNCTION(), and each machine runs it after the tick, or call it from Tick", STR_ARG(m->shows));
     else diag_note("write this line in a method of its own, marked VIEW_CALL() UFUNCTION(), and call that here%s", m->shows_bare ? text(". If " STR_FMT " is the match's, put UPROPERTY() before it", STR_ARG(m->shows)) : "");
 }
@@ -3489,7 +3489,7 @@ static bool says_shows(lowering *l, const loc at, method *m)
     const method *root = m;
     for (int depth = 0; root->shows_by && depth < 64; depth++) root = root->shows_by;
     const char *const through = root == m ? "it" : text("it calls " STR_FMT ", which", STR_ARG(root->name));
-    diag_error(at, "PUE0006: " STR_FMT " is this machine's, as %s uses " STR_FMT " (%s): simulated code can't call it", STR_ARG(m->name), through, STR_ARG(root->shows), where_of(root->shows_at));
+    diag_error_rule(at, "PUE0006: " STR_FMT " is this machine's, as %s uses " STR_FMT " (%s): simulated code can't call it", STR_ARG(m->name), through, STR_ARG(root->shows), where_of(root->shows_at));
     const char *const bare = root->shows_bare ? text(". If " STR_FMT " is the match's, put UPROPERTY() before it", STR_ARG(root->shows)) : "";
     if (m->returns->kind != K_VOID) diag_note("what one machine has isn't the same on every other: work it out from the match's fields%s", bare);
     else if (!m->owner->simulated || m->is_static) diag_note("call it in a method marked VIEW_CALL() UFUNCTION(), and call that here: each machine runs it after the tick%s", bare);
@@ -7724,12 +7724,12 @@ static void local_commands(lowering *l, decl *d)
         const method *m = d->methods.items[k];
         if (m->mark != M_COMMAND || !m->local) continue;
         if (!m->dev || !m->is_function || m->with_sender || m->with_ownership || m->secret || m->returns->kind != K_VOID || m->params.count > 64)
-            diag_error(m->at, "PUE0003: use COMMAND(Dev, Local) UFUNCTION() void " STR_FMT "(...) without a sender, ownership or Secret", STR_ARG(m->name));
+            diag_error_rule(m->at, "PUE0003: use COMMAND(Dev, Local) UFUNCTION() void " STR_FMT "(...) without a sender, ownership or Secret", STR_ARG(m->name));
         for (int j = 0; j < m->params.count; ++j) {
             const param *p = &m->params.items[j];
             const type_kind type = p->type->kind;
             if (p->changes || !((type >= K_BOOL && type <= K_TURN) || type == K_ENUM))
-                diag_error(p->at, "PUE0003: a local command takes numbers, bool, FString, FName, vectors, rotations and enums by value or const reference");
+                diag_error_rule(p->at, "PUE0003: a local command takes numbers, bool, FString, FName, vectors, rotations and enums by value or const reference");
         }
         sb_printf(&l->held, "local\t" STR_FMT "\t" STR_FMT "\n", STR_ARG(d->name), STR_ARG(m->name));
     }
@@ -7787,7 +7787,7 @@ static bool state_method(const state_machine *sm, const expr *e, method **out)
     if (e->kind == E_NULL) return true;
     const str c = sm->owner->name;
     if (e->kind != E_UNARY || !str_eq_c(e->name, "&") || e->a->kind != E_SCOPE) {
-        diag_error(e->at, "PUE0012: a state's method is one of " STR_FMT "'s, as &" STR_FMT "::Patrol, or nullptr for none", STR_ARG(c), STR_ARG(c));
+        diag_error_rule(e->at, "PUE0012: a state's method is one of " STR_FMT "'s, as &" STR_FMT "::Patrol, or nullptr for none", STR_ARG(c), STR_ARG(c));
         return false;
     }
     const str n = e->a->name;
@@ -7795,34 +7795,34 @@ static bool state_method(const state_machine *sm, const expr *e, method **out)
     if (!m) {
         const method *above = sm->owner->parent ? method_of(sm->owner->parent, n) : NULL;
         if (above) {
-            diag_error(e->at, "PUE0012: " STR_FMT " is " STR_FMT "'s: declare " STR_FMT " on " STR_FMT ", where " STR_FMT " is declared", STR_ARG(n), STR_ARG(above->owner->name),
+            diag_error_rule(e->at, "PUE0012: " STR_FMT " is " STR_FMT "'s: declare " STR_FMT " on " STR_FMT ", where " STR_FMT " is declared", STR_ARG(n), STR_ARG(above->owner->name),
                 STR_ARG(sm->name), STR_ARG(above->owner->name), STR_ARG(n));
             diag_note("or give " STR_FMT " a method of its own for the state", STR_ARG(c));
-        } else diag_error(e->at, "PUE0012: " STR_FMT " has no method " STR_FMT " for a state", STR_ARG(c), STR_ARG(n));
+        } else diag_error_rule(e->at, "PUE0012: " STR_FMT " has no method " STR_FMT " for a state", STR_ARG(c), STR_ARG(n));
         return false;
     }
     if (m->params.count || m->returns->kind != K_VOID || m->is_static) {
-        diag_error(e->at, "PUE0012: " STR_FMT "::" STR_FMT " %s, and a state's method is a void method of " STR_FMT "'s that takes nothing", STR_ARG(c), STR_ARG(n),
+        diag_error_rule(e->at, "PUE0012: " STR_FMT "::" STR_FMT " %s, and a state's method is a void method of " STR_FMT "'s that takes nothing", STR_ARG(c), STR_ARG(n),
             m->is_static ? "is static" : m->params.count ? "takes parameters" : "returns a value", STR_ARG(c));
         diag_note("what it needs is on the Actor already: read it there");
         return false;
     }
     if (m->is_virtual) {
-        diag_error(e->at, "PUE0012: " STR_FMT " is virtual, and a state runs " STR_FMT "'s own: an override in a class under it wouldn't run", STR_ARG(n), STR_ARG(c));
+        diag_error_rule(e->at, "PUE0012: " STR_FMT " is virtual, and a state runs " STR_FMT "'s own: an override in a class under it wouldn't run", STR_ARG(n), STR_ARG(c));
         diag_note("make " STR_FMT " non-virtual, or have it call a virtual method", STR_ARG(n));
         return false;
     }
     if (m->mark) {
-        diag_error(e->at, "PUE0012: " STR_FMT " is marked already, and a state's method is one only its states run", STR_ARG(n));
+        diag_error_rule(e->at, "PUE0012: " STR_FMT " is marked already, and a state's method is one only its states run", STR_ARG(n));
         diag_note("move what both need to a method of its own, and call it from both");
         return false;
     }
     if (m->instead) {
-        diag_error(e->at, "PUE0007: %s", m->instead);
+        diag_error_rule(e->at, "PUE0007: %s", m->instead);
         return false;
     }
     if (!m->from) {
-        diag_error(e->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(c), STR_ARG(n));
+        diag_error_rule(e->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(c), STR_ARG(n));
         return false;
     }
     *out = m;
@@ -7837,21 +7837,21 @@ static void find_state_machines(lowering *l)
         if (!d->simulated) continue;
         for (int k = 0; k < d->plain.count; k++)
             if (is_machine_type(d->plain.items[k].type)) {
-                diag_error(d->plain.items[k].at, "PUE0012: a state machine is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...",
+                diag_error_rule(d->plain.items[k].at, "PUE0012: a state machine is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...",
                     STR_ARG(d->plain.items[k].type->name), STR_ARG(d->plain.items[k].name));
             }
         for (int k = 0; k < d->fields.count; k++) {
             const field *f = &d->fields.items[k];
             if (!is_machine_type(f->type)) continue;
             if (!f->constant) {
-                diag_error(f->at, "PUE0012: a state machine is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...", STR_ARG(f->type->name),
+                diag_error_rule(f->at, "PUE0012: a state machine is the class's, built once: static inline const " STR_FMT " " STR_FMT " = ...", STR_ARG(f->type->name),
                     STR_ARG(f->name));
                 diag_note("and with no UPROPERTY: its state is in the Actor's component already");
                 continue;
             }
             const tok *t = f->value;
             if (!t || !tok_is(t, "TStateMachine")) {
-                diag_error(f->at, "PUE0012: give " STR_FMT " its states where it's declared: = TStateMachine(&" STR_FMT "::State).State(...)", STR_ARG(f->name), STR_ARG(d->name));
+                diag_error_rule(f->at, "PUE0012: give " STR_FMT " its states where it's declared: = TStateMachine(&" STR_FMT "::State).State(...)", STR_ARG(f->name), STR_ARG(d->name));
                 continue;
             }
             t++;
@@ -7868,7 +7868,7 @@ static void find_state_machines(lowering *l)
             const tok *end = tok_is(t, "(") ? past_argument(t + 1) : t;
             if (!of || !tok_is(end, ")") || of->kind != E_UNARY || !str_eq_c(of->name, "&") || of->a->kind != E_SCOPE ||
                 (!str_eq(of->a->scope, d->name) && !str_eq_c(of->a->scope, "ThisClass"))) {
-                diag_error(f->at, "PUE0012: " STR_FMT " runs over an enum UPROPERTY of " STR_FMT "'s: TStateMachine(&" STR_FMT "::State)", STR_ARG(f->name), STR_ARG(d->name),
+                diag_error_rule(f->at, "PUE0012: " STR_FMT " runs over an enum UPROPERTY of " STR_FMT "'s: TStateMachine(&" STR_FMT "::State)", STR_ARG(f->name), STR_ARG(d->name),
                     STR_ARG(d->name));
                 continue;
             }
@@ -7876,13 +7876,13 @@ static void find_state_machines(lowering *l)
             const decl *declared = NULL;
             const field *state = field_of(d, sm->field, &declared);
             if (state && declared != d) {
-                diag_error(f->at, "PUE0012: " STR_FMT " is " STR_FMT "'s: declare " STR_FMT " on " STR_FMT ", where " STR_FMT " is declared", STR_ARG(sm->field),
+                diag_error_rule(f->at, "PUE0012: " STR_FMT " is " STR_FMT "'s: declare " STR_FMT " on " STR_FMT ", where " STR_FMT " is declared", STR_ARG(sm->field),
                     STR_ARG(declared->name), STR_ARG(f->name), STR_ARG(declared->name), STR_ARG(sm->field));
                 diag_note("its Run works for the classes under it too");
                 continue;
             }
             if (!state || state->constant || state->type->kind != K_ENUM || !state->type->of) {
-                diag_error(f->at, "PUE0012: " STR_FMT " isn't an enum UPROPERTY of " STR_FMT "'s, which a state machine's state is", STR_ARG(sm->field), STR_ARG(d->name));
+                diag_error_rule(f->at, "PUE0012: " STR_FMT " isn't an enum UPROPERTY of " STR_FMT "'s, which a state machine's state is", STR_ARG(sm->field), STR_ARG(d->name));
                 diag_note("run it over a field such as UPROPERTY() EMode Mode = EMode::First;, with a UENUM() enum class EMode");
                 continue;
             }
@@ -7893,7 +7893,7 @@ static void find_state_machines(lowering *l)
             t = end + 1;
             while (ok && !tok_is(t, ";") && t->kind != T_EOF) {
                 if (!tok_is(t, ".") || !tok_is(t + 1, "State") || !tok_is(t + 2, "(")) {
-                    diag_error(t->at, "PUE0012: after TStateMachine(...) come its states: .State(" STR_FMT "::First, Enter, Simulate, Exit)", STR_ARG(en));
+                    diag_error_rule(t->at, "PUE0012: after TStateMachine(...) come its states: .State(" STR_FMT "::First, Enter, Simulate, Exit)", STR_ARG(en));
                     ok = false;
                     break;
                 }
@@ -7908,13 +7908,13 @@ static void find_state_machines(lowering *l)
                 }
                 const loc at = t[1].at;
                 if (!tok_is(a, ")")) {
-                    diag_error(a->at, "PUE0012: close .State( with ): .State(" STR_FMT "::First, Enter, Simulate, Exit)", STR_ARG(en));
+                    diag_error_rule(a->at, "PUE0012: close .State( with ): .State(" STR_FMT "::First, Enter, Simulate, Exit)", STR_ARG(en));
                     ok = false;
                     break;
                 }
                 t = a + 1;
                 if (count < 1 || count > 4) {
-                    diag_error(at, "PUE0012: .State takes the state and up to three methods: .State(" STR_FMT "::First, Enter, Simulate, Exit), nullptr for one it hasn't", STR_ARG(en));
+                    diag_error_rule(at, "PUE0012: .State takes the state and up to three methods: .State(" STR_FMT "::First, Enter, Simulate, Exit), nullptr for one it hasn't", STR_ARG(en));
                     ok = false;
                     break;
                 }
@@ -7923,7 +7923,7 @@ static void find_state_machines(lowering *l)
                 for (int m = 0; v->kind == E_SCOPE && str_eq(v->scope, en) && m < sm->of->fields.count; m++)
                     if (str_eq(sm->of->fields.items[m].name, v->name)) index = m;
                 if (index < 0) {
-                    diag_error(v->at, "PUE0012: a state is a value of " STR_FMT ", as " STR_FMT "::" STR_FMT, STR_ARG(en), STR_ARG(en),
+                    diag_error_rule(v->at, "PUE0012: a state is a value of " STR_FMT ", as " STR_FMT "::" STR_FMT, STR_ARG(en), STR_ARG(en),
                         STR_ARG(sm->of->fields.count ? sm->of->fields.items[0].name : str_from("First")));
                     ok = false;
                     break;
@@ -7937,7 +7937,7 @@ static void find_state_machines(lowering *l)
             // Its Run is a function of the class's in the match: a method of that name would be written twice
             const str own = str_from(text(STR_FMT "_Run", STR_ARG(f->name)));
             const method *clash = cpp_method(d, own);
-            if (clash) diag_error(clash->at, "PUE0012: " STR_FMT "::" STR_FMT " has the name of " STR_FMT "'s own function in the match: rename the method, or the machine",
+            if (clash) diag_error_rule(clash->at, "PUE0012: " STR_FMT "::" STR_FMT " has the name of " STR_FMT "'s own function in the match: rename the method, or the machine",
                 STR_ARG(d->name), STR_ARG(own), STR_ARG(f->name));
             sm->run = (method){.name = own, .at = f->at, .owner = d, .returns = &t_void, .parsed = true};
             vec_push(l->machines, sm);
@@ -8071,21 +8071,21 @@ static void check_specifiers(const decl *d)
             const field *f = &lists[l][i];
             const tok *r = d->simulated ? f->replicated : NULL;
             if (r) {
-                diag_error(r->at, says, STR_ARG(r->s));
+                diag_error_rule(r->at, says, STR_ARG(r->s));
                 if (str_eq_c(r->s, "Replicated")) diag_note("take it off: every machine has " STR_FMT " by itself, as it's a UPROPERTY of a simulated class", STR_ARG(f->name));
                 else diag_note("take it off, and mark the method that hears it: ON_CHANGED(" STR_FMT ", Local, Verified) UFUNCTION() void " STR_FMT "();", STR_ARG(f->name),
                     STR_ARG(tok_is(r + 1, "=") && r[2].kind == T_NAME ? r[2].s : f->name));
             }
             if (!f->smooth) continue;
             if (!d->simulated) {
-                diag_error(f->smooth_at, "PUE0011: %s goes on a UPROPERTY of a simulated class, and " STR_FMT " isn't one", f->smooth, STR_ARG(d->name));
+                diag_error_rule(f->smooth_at, "PUE0011: %s goes on a UPROPERTY of a simulated class, and " STR_FMT " isn't one", f->smooth, STR_ARG(d->name));
                 diag_note("it has a wrong guess of where something is eased out on the screen: remove meta = (%s) from " STR_FMT, f->smooth, STR_ARG(f->name));
                 continue;
             }
             const type_kind k = f->type->kind;
             const bool turns = f->smooth[0] == 'R';
             if (turns ? k == K_QUAT : k == K_VEC3 || k == K_VEC2 || k == K_FLOAT || k == K_DOUBLE) continue;
-            diag_error(f->smooth_at, turns ? "PUE0011: Rotation goes on an FQuat, and " STR_FMT " isn't one" : "PUE0011: Position goes on an FVector, an FVector2D or a float, and " STR_FMT " is none",
+            diag_error_rule(f->smooth_at, turns ? "PUE0011: Rotation goes on an FQuat, and " STR_FMT " isn't one" : "PUE0011: Position goes on an FVector, an FVector2D or a float, and " STR_FMT " is none",
                 STR_ARG(f->name));
             if (turns) diag_note("keep it as one: UPROPERTY(meta = (Rotation)) FQuat " STR_FMT " = FQuat::Identity;, and " STR_FMT " = FRotator(0, Degrees, 0).Quaternion();", STR_ARG(f->name), STR_ARG(f->name));
             else diag_note("remove meta = (Position) from " STR_FMT, STR_ARG(f->name));
@@ -8094,7 +8094,7 @@ static void check_specifiers(const decl *d)
         const method *m = d->methods.items[i];
         const tok *r = m->replicated;
         if (!r) continue;
-        diag_error(r->at, says, STR_ARG(r->s));
+        diag_error_rule(r->at, says, STR_ARG(r->s));
         if (str_eq_c(r->s, "Server")) diag_note("write COMMAND(WithSender) or COMMAND(WithOwnership) in its place, and send it with SendCommand<&" STR_FMT "::" STR_FMT ">(...)", STR_ARG(d->name), STR_ARG(m->name));
         else diag_note("write VIEW_CALL() UFUNCTION() in its place: simulated code calls it, and each machine runs it after the tick");
     }
@@ -8112,7 +8112,7 @@ static void two_parts(const decl *d)
                 const field *o = &c->fields.items[k];
                 if (!first || !is_part(o) || (!is_a(f->type->of, o->type->of) && !is_a(o->type->of, f->type->of))) continue;
                 first = false;
-                diag_error(f->at, "PUE0004: " STR_FMT " has two " STR_FMT " components, " STR_FMT " and " STR_FMT ", and an Actor of the match has one of a class",
+                diag_error_rule(f->at, "PUE0004: " STR_FMT " has two " STR_FMT " components, " STR_FMT " and " STR_FMT ", and an Actor of the match has one of a class",
                     STR_ARG(d->name), STR_ARG(o->type->of->name), STR_ARG(o->name), STR_ARG(f->name));
                 diag_note("keep them in a TArray of a USTRUCT in one component");
             }
@@ -8206,14 +8206,14 @@ static void say_where(const method *m, const char *write, const char *more)
 static void say_undone(const loc at, const method *m, const char *what, const str name)
 {
     if (probed(at, text(STR_FMT, STR_ARG(name)))) return;
-    diag_error(at, "PUE0006: " STR_FMT " is this machine's, and %s the match's, which writes over this", STR_ARG(m->name), text(what, STR_ARG(name)));
+    diag_error_rule(at, "PUE0006: " STR_FMT " is this machine's, and %s the match's, which writes over this", STR_ARG(m->name), text(what, STR_ARG(name)));
     say_where(m, "it", "");
 }
 
 static void say_nothing(const method *m, const tok *name, const char *what)
 {
     if (probed(name->at, text(strcmp(what, "wheel") == 0 ? "a %s" : "its %s", what))) return;
-    diag_error(name->at, "PUE0006: " STR_FMT " changes the match's %s, and " STR_FMT " is this machine's: it does nothing here", STR_ARG(name->s), what, STR_ARG(m->name));
+    diag_error_rule(name->at, "PUE0006: " STR_FMT " changes the match's %s, and " STR_FMT " is this machine's: it does nothing here", STR_ARG(name->s), what, STR_ARG(m->name));
     say_where(m, "it", "");
 }
 
@@ -8244,7 +8244,7 @@ static void check_shown_wheel(const method *m, const tok *name)
     while (tok_is(next, ".") && next[1].kind == T_NAME) next += 2; // FrontLeft->ForwardFriction.Stiffness = 2
     if (!assigns(next) && !tok_is(name - 2, "++") && !tok_is(name - 2, "--")) return;
     if (probed(name->at, "a wheel")) return;
-    diag_error(name->at, "PUE0006: " STR_FMT " is what the match made its wheel with, and " STR_FMT " is this machine's: this changes nothing", STR_ARG(name->s), STR_ARG(m->name));
+    diag_error_rule(name->at, "PUE0006: " STR_FMT " is what the match made its wheel with, and " STR_FMT " is this machine's: this changes nothing", STR_ARG(name->s), STR_ARG(m->name));
     say_where(m, text("%s(...)", setter), "");
 }
 
@@ -8261,7 +8261,7 @@ static void check_shown_cuts_of(const lowering *l, const method *m, const type *
 {
     if (t->kind == K_OBJECT && (is_collider(t) || is_modifier(t))) check_shown_cut(l, m, name);
     if (!l->navigates || !t->plain || !str_eq_c(t->name, "ANavModifierVolume") || !tok_is(name + 1, "(") || !str_eq_c(name->s, "SetAreaClass") || probed(name->at, "a Nav Modifier Volume")) return;
-    diag_error(name->at, "PUE0006: SetAreaClass changes this machine's NavMesh alone, and the match finds its paths over its own: it does nothing there");
+    diag_error_rule(name->at, "PUE0006: SetAreaClass changes this machine's NavMesh alone, and the match finds its paths over its own: it does nothing there");
     diag_note("%s", volume_instead);
 }
 
@@ -8278,13 +8278,13 @@ static void check_shown_constraint(const method *m, const tok *name)
     for (size_t i = 0; tok_is(name + 1, "(") && i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(name->s, reads[i])) continue;
         if (probed_ask(name->at, "what holds it")) return;
-        diag_error(name->at, "PUE0006: " STR_FMT " gives this machine nothing in " STR_FMT ": the match holds the two, and Unreal's own physics doesn't", STR_ARG(name->s), STR_ARG(m->name));
+        diag_error_rule(name->at, "PUE0006: " STR_FMT " gives this machine nothing in " STR_FMT ": the match holds the two, and Unreal's own physics doesn't", STR_ARG(name->s), STR_ARG(m->name));
         diag_note("keep it in a UPROPERTY in a SIMULATE method, Swung = Hinge->" STR_FMT "(%s);, and read that here", STR_ARG(name->s), i == 3 ? "Force, Torque" : "");
         return;
     }
     if (str_eq_c(name->s, "OnConstraintBroken")) {
         if (probed_ask(name->at, "what holds it")) return;
-        diag_error(name->at, "PUE0006: OnConstraintBroken is never called in " STR_FMT ": the match holds the two, and Unreal's own physics doesn't", STR_ARG(m->name));
+        diag_error_rule(name->at, "PUE0006: OnConstraintBroken is never called in " STR_FMT ": the match holds the two, and Unreal's own physics doesn't", STR_ARG(m->name));
         diag_note("write a method of the Actor's marked ON(ConstraintBroken, Local), which this machine hears it by, or ON(ConstraintBroken) for the match to");
         return;
     }
@@ -8339,7 +8339,7 @@ static void check_shown_method(const lowering *l, const method *m, const loc at,
     if (called->mark == M_COMMAND && !called->local) {
         if (m && str_eq_c(m->name, event_graph)) return; // A call of a Blueprint's sends it
         if (probed(at, text("by " STR_FMT, STR_ARG(called->name)))) return;
-        diag_error(at, "PUE0006: " STR_FMT " is a COMMAND, which the match runs: called from " STR_FMT " it does nothing that lasts", STR_ARG(called->name), STR_ARG(m->name));
+        diag_error_rule(at, "PUE0006: " STR_FMT " is a COMMAND, which the match runs: called from " STR_FMT " it does nothing that lasts", STR_ARG(called->name), STR_ARG(m->name));
         diag_note("send it: SendCommand<&" STR_FMT "::" STR_FMT ">(...)", STR_ARG(called->owner->name), STR_ARG(called->name));
         return;
     }
@@ -8376,7 +8376,7 @@ static void check_shown_method(const lowering *l, const method *m, const loc at,
     }
     if (changes) {
         const char *const what = text(by && by->changes_what ? "what " STR_FMT " changes (%s) is" : "what " STR_FMT " changes is", STR_ARG(called->name), by ? by->changes_what : "");
-        diag_error(at, "PUE0006: " STR_FMT " is this machine's, and %s the match's, which writes over this", STR_ARG(m->name), what);
+        diag_error_rule(at, "PUE0006: " STR_FMT " is this machine's, and %s the match's, which writes over this", STR_ARG(m->name), what);
         say_where(m, "it", "");
         return;
     }
@@ -8388,7 +8388,7 @@ static void check_shown_method(const lowering *l, const method *m, const loc at,
 static void say_match_timer(const loc at, const method *m, const str name)
 {
     if (probed_ask(at, text(STR_FMT, STR_ARG(name)))) return;
-    diag_error(at, "PUE0006: " STR_FMT " names a timer of the match's, and " STR_FMT " is this machine's, whose own timers it isn't among", STR_ARG(name), STR_ARG(m->name));
+    diag_error_rule(at, "PUE0006: " STR_FMT " names a timer of the match's, and " STR_FMT " is this machine's, whose own timers it isn't among", STR_ARG(name), STR_ARG(m->name));
     diag_note("to show how long is left, keep it where the match sets it: UPROPERTY() float " STR_FMT "Left = 0, and " STR_FMT "Left = GetWorldTimerManager().GetTimerRemaining(" STR_FMT ") in a "
         "SIMULATE method. For a timer of this machine's own, write an FTimerHandle of its own", STR_ARG(name), STR_ARG(name), STR_ARG(name));
 }
@@ -8402,10 +8402,10 @@ static void check_shown_end(const method *m, const tok *name)
         return;
     }
     if (str_eq_c(name->s, "Destroy") || str_eq_c(name->s, "SetLifeSpan")) {
-        diag_error(name->at, "PUE0006: when an Actor of the match's ends is the match's to say, and " STR_FMT " is this machine's", STR_ARG(m->name));
+        diag_error_rule(name->at, "PUE0006: when an Actor of the match's ends is the match's to say, and " STR_FMT " is this machine's", STR_ARG(m->name));
         say_where(m, text(STR_FMT "(%s)", STR_ARG(name->s), str_eq_c(name->s, "Destroy") ? "" : "2"), "");
     } else if (str_eq_c(name->s, "GetLifeSpan")) {
-        diag_error(name->at, "PUE0006: the match counts how long an Actor lasts, and " STR_FMT " is this machine's: GetLifeSpan is 0 here", STR_ARG(m->name));
+        diag_error_rule(name->at, "PUE0006: the match counts how long an Actor lasts, and " STR_FMT " is this machine's: GetLifeSpan is 0 here", STR_ARG(m->name));
         diag_note("to show it, keep it where the match counts it: UPROPERTY() float LifeLeft = 0, and LifeLeft = GetLifeSpan() in a SIMULATE method");
     }
 }
@@ -8415,12 +8415,12 @@ static void say_stops(const method *m, const tok *name)
 {
     if (str_starts_with_c(name->s, "SetReplicate")) {
         if (probe.on) return;
-        diag_error(name->at, "PUE0020: " STR_FMT " is Unreal's own replication, which carries nothing of a match", STR_ARG(name->s));
+        diag_error_rule(name->at, "PUE0020: " STR_FMT " is Unreal's own replication, which carries nothing of a match", STR_ARG(name->s));
         diag_note("take it off: every machine has the match by itself");
         return;
     }
     if (probed(name->at, "whether something meets it")) return;
-    diag_error(name->at, "PUE0006: whether something meets the Actor is the match's, and " STR_FMT " is this machine's", STR_ARG(m->name));
+    diag_error_rule(name->at, "PUE0006: whether something meets the Actor is the match's, and " STR_FMT " is this machine's", STR_ARG(m->name));
     say_where(m, text(STR_FMT "(...)", STR_ARG(name->s)), "");
 }
 
@@ -8433,7 +8433,7 @@ static void check_shown_level(const method *m, const tok *name)
     if (!is) return;
     if (probed(name->at, "which levels the match is in")) return;
     const bool opens = str_starts_with_c(name->s, "Open");
-    diag_error(name->at, "PUE0006: " STR_FMT " is this machine's, and which levels the match is in is the match's: %s", STR_ARG(m->name),
+    diag_error_rule(name->at, "PUE0006: " STR_FMT " is this machine's, and which levels the match is in is the match's: %s", STR_ARG(m->name),
         opens ? "this would take this machine alone out of it" : "this would do it on this machine alone");
     say_where(m, "it",
         opens ? ". To leave the match, as for a menu, call it from what isn't simulated: a widget, the Player Controller or the Game Mode"
@@ -8524,7 +8524,7 @@ static void check_shown(const lowering *l, method *m)
                 const struct placing *const p = tok_is(next, "(") ? placing_of(name->s) : NULL;
                 if (!p && tok_is(next, "(")) showed(name->at, name->s, false, NULL);
                 if (in->used && p && p->how == TAKES && !probed(name->at, "where a component is")) {
-                    diag_error(name->at, "PUE0006: " STR_FMT " moves a component on this machine alone, and " STR_FMT " is this machine's: the match asks where that component is, and has it where it was", STR_ARG(name->s), STR_ARG(m->name));
+                    diag_error_rule(name->at, "PUE0006: " STR_FMT " moves a component on this machine alone, and " STR_FMT " is this machine's: the match asks where that component is, and has it where it was", STR_ARG(name->s), STR_ARG(m->name));
                     say_where(m, "it", ". To move only what's seen, attach another component to this one and move that");
                 }
                 break;
@@ -8745,7 +8745,7 @@ static void find_overrides(lowering *l)
                 m->over = base;
                 if (base->mark == M_NONE || base->mark == M_COMMAND || base->local) continue;
                 if (m->mark && (m->mark != base->mark || m->local || (m->mark == M_ON && (!str_eq(m->event, base->event) || m->watches != base->watches)) || m->verified != base->verified)) {
-                    diag_error(m->mark_at, "PUE0003: " STR_FMT "::" STR_FMT " is marked otherwise, and this overrides it. Take its mark off: it runs as its base's does",
+                    diag_error_rule(m->mark_at, "PUE0003: " STR_FMT "::" STR_FMT " is marked otherwise, and this overrides it. Take its mark off: it runs as its base's does",
                         STR_ARG(base->owner->name), STR_ARG(base->name));
                     continue;
                 }
@@ -8805,12 +8805,12 @@ static void say_marked(const decl *d)
         for (const tok *q = t + 2; tok_is(t, "COMMAND") && q < cpp_past(t + 1); q++) local |= tok_is(q, "Local");
         if (local && d->kind == D_CLASS) continue;
         if (!d->apart) {
-            diag_error(t->at, "PUE0003: " STR_FMT " isn't simulated, so the match runs nothing of it: " STR_FMT " is for a method of a simulated class", STR_ARG(d->name), STR_ARG(t->s));
+            diag_error_rule(t->at, "PUE0003: " STR_FMT " isn't simulated, so the match runs nothing of it: " STR_FMT " is for a method of a simulated class", STR_ARG(d->name), STR_ARG(t->s));
             if (d->kind == D_STRUCT) diag_note("write it in the ASimulatedActor or USimulatedComponent that has the struct, and call the struct's method there");
             else diag_note("derive " STR_FMT " from ASimulatedActor, or from USimulatedComponent for a component, or move the method to a class that does", STR_ARG(d->name));
             continue;
         }
-        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
+        diag_error_rule(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
         if (d->wheel) diag_note("write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)");
         else if (d->modifier) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Modifier->SetAreaClass(UNavArea_Null::StaticClass())");
         else if (d->scene) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Muzzle->GetComponentLocation(). One with code of the match's derives from USimulatedComponent");
@@ -8898,23 +8898,23 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         d->asset = d->kind == D_CLASS && (derives(&l.prog, d, "UDataAsset") || derives(&l.prog, d, "UPrimaryDataAsset"));
         d->is_input = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchInput");
         if (d->is_input && !str_eq_c(d->base, "FMatchInput")) {
-            diag_error(d->at, "PUE0011: " STR_FMT " derives from " STR_FMT ", and a game's input derives from FMatchInput itself", STR_ARG(d->name), STR_ARG(d->base));
+            diag_error_rule(d->at, "PUE0011: " STR_FMT " derives from " STR_FMT ", and a game's input derives from FMatchInput itself", STR_ARG(d->name), STR_ARG(d->base));
             diag_note("derive it from FMatchInput too, with the fields it adds: a method may take several inputs");
         }
         d->is_result = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchResult");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor may be a table's row too
             d->is_result |= str_eq_c(d->bases.items[k], "FMatchResult");
         if (d->is_result && l.result && !str_eq(d->name, l.result->name)) {
-            diag_error(d->at, "PUE0022: " STR_FMT " and " STR_FMT " both derive from FMatchResult, and a match has one result", STR_ARG(l.result->name), STR_ARG(d->name));
+            diag_error_rule(d->at, "PUE0022: " STR_FMT " and " STR_FMT " both derive from FMatchResult, and a match has one result", STR_ARG(l.result->name), STR_ARG(d->name));
             diag_note("put the fields of both in one");
         } else if (d->is_result && !str_eq_c(d->base, "FMatchResult") && derives(&l.prog, d, "FMatchResult")) {
-            diag_error(d->at, "PUE0022: " STR_FMT " derives from " STR_FMT ", and a match's result derives from FMatchResult itself", STR_ARG(d->name), STR_ARG(d->base));
+            diag_error_rule(d->at, "PUE0022: " STR_FMT " derives from " STR_FMT ", and a match's result derives from FMatchResult itself", STR_ARG(d->name), STR_ARG(d->base));
             diag_note("a match has one result: put the fields of both in it");
         } else if (d->is_result && !l.result) l.result = d;
         d->sent_to_match |= str_eq_c(d->name, "FChunkLoading") || str_eq_c(d->name, "FChunkUnloading"); // chunks.inc
         for (int k = 0; k < i; k++)
             if (str_eq(l.prog.decls.items[k]->name, d->name) && (d->simulated || d->is_event || (d->is_input && l.prog.decls.items[k]->is_input) || (d->is_result && l.prog.decls.items[k]->is_result)))
-                diag_error(d->at, "PUE0003: the project has two " STR_FMT "s", STR_ARG(d->name));
+                diag_error_rule(d->at, "PUE0003: the project has two " STR_FMT "s", STR_ARG(d->name));
     }
     find_faces(&l);
     for (int i = 0, all = l.prog.decls.count; i < all; i++) {
@@ -8966,9 +8966,9 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
             method *m = d->methods.items[k];
             if (m->mark == M_NONE) continue;
             if (m->local || m->mark == M_VIEW_CALL) continue; // Unreal's to run (put_heard, put_view_call)
-            if (m->verified) diag_error(m->mark_at, "PUE0003: Verified is for what this machine hears: %s(" STR_FMT ", Local, Verified)", m->watches ? "ON_CHANGED" : "ON", STR_ARG(m->event));
+            if (m->verified) diag_error_rule(m->mark_at, "PUE0003: Verified is for what this machine hears: %s(" STR_FMT ", Local, Verified)", m->watches ? "ON_CHANGED" : "ON", STR_ARG(m->event));
             else if (m->is_virtual && m->mark == M_COMMAND) {
-                diag_error(m->at, "PUE0002: a COMMAND can't be virtual: " STR_FMT " is sent by the class that has it", STR_ARG(m->name));
+                diag_error_rule(m->at, "PUE0002: a COMMAND can't be virtual: " STR_FMT " is sent by the class that has it", STR_ARG(m->name));
                 diag_note("have it call a virtual method, which each class overrides");
             } else m->reached = !m->pure && (!d->library || d->used);
         }
@@ -8984,7 +8984,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
             method *m = d->methods.items[k];
             if (!m->reached || m->from) continue;
             m->reached = false;
-            diag_error(m->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(d->name), STR_ARG(m->name));
+            diag_error_rule(m->at, "PUE0009: " STR_FMT "::" STR_FMT " has no body in the project's sources", STR_ARG(d->name), STR_ARG(m->name));
         }
     }
     for (int i = 0; i < l.prog.decls.count; i++) // Every body's mistakes of form at once

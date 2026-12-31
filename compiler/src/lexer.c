@@ -131,7 +131,7 @@ static bool skip_trivia(lexer *lx)
                 lx->p++;
             }
             if (lx->p >= lx->end) {
-                diag_error(start, "this comment has no closing '*/'");
+                diag_error_purr(start, "this comment has no closing '*/'");
                 return false;
             }
             lx->p += 2;
@@ -241,7 +241,7 @@ static char lex_text(lexer *lx, const bool values, const loc start)
                 lx->p += 2;
                 continue;
             }
-            diag_error(here(lx), "write '}}' for a '}' in text");
+            diag_error_purr(here(lx), "write '}}' for a '}' in text");
             lx->p++;
             return 0;
         }
@@ -249,7 +249,7 @@ static char lex_text(lexer *lx, const bool values, const loc start)
             const char esc = lx->p + 1 < lx->end ? lx->p[1] : '\0';
             if (esc == '\0' || is_line_end(lx->p + 1, lx->end)) break;
             if (esc != '"' && esc != '\\' && esc != 'n' && esc != 'r' && esc != 't') {
-                diag_error(here(lx), "unknown escape '\\%c'; text can use \\\", \\\\, \\n, \\r and \\t", esc);
+                diag_error_purr(here(lx), "unknown escape '\\%c'; text can use \\\", \\\\, \\n, \\r and \\t", esc);
                 lx->p += 2;
                 return 0;
             }
@@ -257,7 +257,7 @@ static char lex_text(lexer *lx, const bool values, const loc start)
             continue;
         }
         if (ch < ' ' || ch == 0x7F) {
-            diag_error(here(lx), "text can't hold control characters: use \\n for a new line and \\t for a tab");
+            diag_error_purr(here(lx), "text can't hold control characters: use \\n for a new line and \\t for a tab");
             lx->p++;
             return 0;
         }
@@ -268,7 +268,7 @@ static char lex_text(lexer *lx, const bool values, const loc start)
                 valid = lx->p + i < lx->end && ((unsigned char)lx->p[i] & 0xC0u) == 0x80u;
             }
             if (!valid) {
-                diag_error(here(lx), "text isn't valid UTF-8: save the file as UTF-8");
+                diag_error_rule(here(lx), "text isn't valid UTF-8: save the file as UTF-8");
                 lx->p++;
                 return 0;
             }
@@ -277,7 +277,7 @@ static char lex_text(lexer *lx, const bool values, const loc start)
         }
         lx->p++;
     }
-    diag_error(start, "text has no closing '\"'");
+    diag_error_purr(start, "text has no closing '\"'");
     return 0;
 }
 
@@ -578,7 +578,7 @@ static bool cond_primary(cond_reader *c)
     c->value = NULL;
     if (c->p >= c->end) {
         if (c->ok) {
-            diag_error(cond_here(c), "a condition is missing");
+            diag_error_purr(cond_here(c), "a condition is missing");
             diag_note("use a symbol, like '#if DEBUG' or '#if PURR_0_3_OR_NEWER', with !, && and ||");
         }
         c->ok = false;
@@ -596,7 +596,7 @@ static bool cond_primary(cond_reader *c)
         if (c->p < c->end && *c->p == ')') {
             c->p++;
         } else if (c->ok) {
-            diag_error(open, "this '(' has no ')'");
+            diag_error_purr(open, "this '(' has no ')'");
             c->ok = false;
         }
         c->valued = (str){NULL, 0}; // What's in parentheses is a condition, no symbol
@@ -617,7 +617,7 @@ static bool cond_primary(cond_reader *c)
                 int len = 0;
                 while (inner + len < c->end && is_ident_char(inner[len])) len++;
                 const str symbol = len ? (str){inner, len} : str_from("DEBUG");
-                diag_error(at, "'#if' takes the symbol's name alone: '#if " STR_FMT "'", STR_ARG(symbol));
+                diag_error_purr(at, "'#if' takes the symbol's name alone: '#if " STR_FMT "'", STR_ARG(symbol));
                 diag_note("'defined(" STR_FMT ")' only works in code: 'const bool HAS = defined(" STR_FMT ");'",
                           STR_ARG(symbol), STR_ARG(symbol));
             }
@@ -632,7 +632,7 @@ static bool cond_primary(cond_reader *c)
         // PURR_ is purr's own: a version misspelled doesn't quietly leave code out
         if (name.len >= 5 && memcmp(name.ptr, "PURR_", 5) == 0) {
             if (c->ok) {
-                diag_error(at, "unknown symbol '" STR_FMT "'", STR_ARG(name));
+                diag_error_purr(at, "unknown symbol '" STR_FMT "'", STR_ARG(name));
                 diag_note("for a version of purr, write PURR_0_3_OR_NEWER, which is true in 0.3 and newer");
             }
             c->ok = false;
@@ -651,7 +651,7 @@ static bool cond_primary(cond_reader *c)
         return defined;
     }
     if (c->ok) {
-        diag_error(cond_here(c), "a condition can't have '%c'", *c->p);
+        diag_error_purr(cond_here(c), "a condition can't have '%c'", *c->p);
         diag_note("use symbols, like '#if DEBUG' or '#if PURR_0_3_OR_NEWER', with !, &&, ||, == and !=");
     }
     c->ok = false;
@@ -678,7 +678,7 @@ static bool cond_equality(cond_reader *c)
         cond_space(c);
         if (c->p < c->end && (isdigit((unsigned char)*c->p) || *c->p == '"' || *c->p == '\'' || *c->p == '-' || *c->p == '.')) {
             if (c->ok) {
-                diag_error(cond_here(c), "'#if' can't read a symbol's value, only whether it's defined");
+                diag_error_purr(cond_here(c), "'#if' can't read a symbol's value, only whether it's defined");
                 cond_value_note();
             }
             c->ok = false;
@@ -692,7 +692,7 @@ static bool cond_equality(cond_reader *c)
         }
         if (valued.len) {
             if (c->ok) {
-                diag_error(op, "'#if' can't read the value of '" STR_FMT "' ('%s'), only whether it's defined",
+                diag_error_purr(op, "'#if' can't read the value of '" STR_FMT "' ('%s'), only whether it's defined",
                            STR_ARG(valued), valued_value);
                 cond_value_note();
             }
@@ -735,10 +735,10 @@ static bool read_condition(cond_reader *c)
     cond_space(c);
     if (c->p < c->end && c->ok) {
         if (*c->p == '<' || *c->p == '>' || *c->p == '=') { // #if SIDE > 3, #if SIDE = 3: a value compared
-            diag_error(cond_here(c), "'#if' can't compare a symbol's value, only check whether it's defined");
+            diag_error_purr(cond_here(c), "'#if' can't compare a symbol's value, only check whether it's defined");
             cond_value_note();
         } else {
-            diag_error(cond_here(c), "unexpected '%.*s' after the condition", (int)(c->end - c->p), c->p);
+            diag_error_purr(cond_here(c), "unexpected '%.*s' after the condition", (int)(c->end - c->p), c->p);
         }
         c->ok = false;
     }
@@ -826,12 +826,12 @@ static bool directive(lexer *lx, cond_stack *conds, lex_spans *spans, file_symbo
     } else if (str_eq_c(word, "elif") || str_eq_c(word, "else")) {
         const bool is_else = str_eq_c(word, "else");
         if (!top) {
-            diag_error(at, "'#" STR_FMT "' has no #if", STR_ARG(word));
+            diag_error_purr(at, "'#" STR_FMT "' has no #if", STR_ARG(word));
             lx->p = line_end;
             return false;
         }
         if (top->in_else) {
-            diag_error(at, "'#" STR_FMT "' can't come after #else", STR_ARG(word));
+            diag_error_purr(at, "'#" STR_FMT "' can't come after #else", STR_ARG(word));
             diag_note_at(top->at, "its #if is here");
             ok = false;
         }
@@ -840,7 +840,7 @@ static bool directive(lexer *lx, cond_stack *conds, lex_spans *spans, file_symbo
             top->in_else = true;
             cond_space(&c);
             if (c.p < c.end) {
-                diag_error(cond_here(&c), "#else can't have a condition: use #elif");
+                diag_error_purr(cond_here(&c), "#else can't have a condition: use #elif");
                 ok = false;
             }
         } else {
@@ -850,13 +850,13 @@ static bool directive(lexer *lx, cond_stack *conds, lex_spans *spans, file_symbo
         top->taken = top->taken || value;
     } else if (str_eq_c(word, "endif")) {
         if (!top) {
-            diag_error(at, "'#endif' has no #if");
+            diag_error_purr(at, "'#endif' has no #if");
             lx->p = line_end;
             return false;
         }
         cond_space(&c);
         if (c.p < c.end) {
-            diag_error(cond_here(&c), "#endif can't have anything after it");
+            diag_error_purr(cond_here(&c), "#endif can't have anything after it");
             ok = false;
         }
         conds->count--;
@@ -869,20 +869,20 @@ static bool directive(lexer *lx, cond_stack *conds, lex_spans *spans, file_symbo
         const str name = {start, (int)(c.p - start)};
         cond_space(&c);
         if (name.len == 0 || !is_ident_start(*start) || c.p < c.end) {
-            diag_error(name_at, "'#" STR_FMT "' takes one symbol, like '#" STR_FMT " FAST'", STR_ARG(word),
+            diag_error_purr(name_at, "'#" STR_FMT "' takes one symbol, like '#" STR_FMT " FAST'", STR_ARG(word),
                        STR_ARG(word));
             diag_note("for a value, use a constant, 'const int SIDE = 500;', or '--define SIDE=500' and 'define(SIDE, "
                       "500)' in code");
             ok = false;
         } else if (str_eq_c(name, "true") || str_eq_c(name, "false")) {
-            diag_error(name_at, "a symbol can't be named '" STR_FMT "'", STR_ARG(name));
+            diag_error_purr(name_at, "a symbol can't be named '" STR_FMT "'", STR_ARG(name));
             ok = false;
         } else if (reserved_symbol(name)) {
-            diag_error(name_at, "'" STR_FMT "' can't be defined here: names starting with PURR_ or PACKAGE_ are "
+            diag_error_purr(name_at, "'" STR_FMT "' can't be defined here: names starting with PURR_ or PACKAGE_ are "
                        "reserved", STR_ARG(name));
             ok = false;
         } else if (!before_code) {
-            diag_error(at, "'#" STR_FMT "' must come before the file's first declaration", STR_ARG(word));
+            diag_error_purr(at, "'#" STR_FMT "' must come before the file's first declaration", STR_ARG(word));
             diag_note("move it to the top of the file, or use `purr build --define " STR_FMT "` for the whole game",
                       STR_ARG(name));
             ok = false;
@@ -893,7 +893,7 @@ static bool directive(lexer *lx, cond_stack *conds, lex_spans *spans, file_symbo
             vec_push(kept_symbols, kept);
         }
     } else {
-        diag_error(at, "unknown directive '#" STR_FMT "'", STR_ARG(word));
+        diag_error_purr(at, "unknown directive '#" STR_FMT "'", STR_ARG(word));
         diag_note("the directives are #if, #elif, #else, #endif, #define and #undef");
         lx->p = line_end;
         return false;
@@ -912,7 +912,7 @@ static bool lex_char(lexer *lx, const loc start)
     const char *line_end = p;
     while (line_end < lx->end && !is_line_end(line_end, lx->end)) line_end++;
     if (p < line_end && *p == '\'') {
-        diag_error(start, "a char can't be empty");
+        diag_error_purr(start, "a char can't be empty");
         diag_note("use '\\0' for no character, or \"\" for empty text");
         lx->p = p + 1;
         return false;
@@ -924,7 +924,7 @@ static bool lex_char(lexer *lx, const loc start)
     if (p < line_end && *p == '\\') {
         const char esc = p + 1 < line_end ? p[1] : '\0';
         if (esc && !strchr("'\"\\nrt0", esc)) {
-            diag_error(start, "unknown escape '\\%c'; a char can use \\', \\\", \\\\, \\n, \\r, \\t and \\0", esc);
+            diag_error_purr(start, "unknown escape '\\%c'; a char can use \\', \\\", \\\\, \\n, \\r, \\t and \\0", esc);
             lx->p = close < line_end ? close + 1 : p + 2;
             return false;
         }
@@ -932,7 +932,7 @@ static bool lex_char(lexer *lx, const loc start)
     } else if (p < line_end) {
         const unsigned char ch = (unsigned char)*p;
         if (ch < ' ' || ch == 0x7F) {
-            diag_error(start, "write control characters in a char as escapes: '\\n' for a new line, '\\t' for a tab");
+            diag_error_purr(start, "write control characters in a char as escapes: '\\n' for a new line, '\\t' for a tab");
             lx->p = p + 1;
             return false;
         }
@@ -952,7 +952,7 @@ static bool lex_char(lexer *lx, const loc start)
                 valid = false;
             }
             if (!valid) {
-                diag_error(start, "this char isn't valid UTF-8: save the file as UTF-8");
+                diag_error_rule(start, "this char isn't valid UTF-8: save the file as UTF-8");
                 lx->p = p + 1;
                 return false;
             }
@@ -961,11 +961,11 @@ static bool lex_char(lexer *lx, const loc start)
     }
     if (len == 0 || p + len >= line_end || p[len] != '\'') {
         if (len > 0 && close < line_end) { // 'ab': more than a character between the quotes
-            diag_error(start, "a char can only be one character");
+            diag_error_purr(start, "a char can only be one character");
             diag_note("for text, use double quotes: \"%.*s\"", (int)(close - p), p);
             lx->p = close + 1;
         } else {
-            diag_error(start, "this char has no closing quote");
+            diag_error_purr(start, "this char has no closing quote");
             diag_note("write one character in single quotes, like 'a'");
             lx->p = p + len;
         }
@@ -1024,11 +1024,11 @@ static token *lex_impl(const source *src, const bool tolerant, lex_spans *spans,
 
         if (lx.p >= lx.end) {
             if (values.count > 0) {
-                diag_error(t.at, "this text has no closing '}' and quote");
+                diag_error_purr(t.at, "this text has no closing '}' and quote");
                 ok = false;
             }
             for (int i = 0; i < conds.count; i++) {
-                diag_error(conds.items[i].at, "this #if has no #endif");
+                diag_error_purr(conds.items[i].at, "this #if has no #endif");
                 ok = false;
             }
             t.kind = T_EOF;
@@ -1075,13 +1075,13 @@ static token *lex_impl(const source *src, const bool tolerant, lex_spans *spans,
             t.text = (str){start, (int)(lx.p - start)};
             // "0x" or "0b" with no digits after it.
             if (t.text.len == 2 && t.text.ptr[0] == '0' && strchr("xXbB", t.text.ptr[1])) {
-                diag_error(t.at, "'" STR_FMT "' needs digits after it", STR_ARG(t.text));
+                diag_error_purr(t.at, "'" STR_FMT "' needs digits after it", STR_ARG(t.text));
                 diag_note("like 0x1F or 0b1010");
                 ok = false;
                 continue;
             }
             if (lx.p < lx.end && is_ident_char(*lx.p)) {
-                diag_error(t.at, "invalid number '%.*s'", (int)(lx.p - start) + 1, start);
+                diag_error_purr(t.at, "invalid number '%.*s'", (int)(lx.p - start) + 1, start);
                 if (start[0] == '0' && lx.p - start >= 2 && (start[1] == 'b' || start[1] == 'B'))
                     diag_note("a binary integer can only have 0, 1, '_' between digits and an L suffix");
                 else if (start[0] == '0' && lx.p - start >= 2 && (start[1] == 'x' || start[1] == 'X'))
@@ -1213,13 +1213,13 @@ static token *lex_impl(const source *src, const bool tolerant, lex_spans *spans,
         case '|': t.kind = n == '|' ? (len = 2, T_OR) : n == '=' ? (len = 2, T_PIPE_ASSIGN) : T_PIPE; break;
         default:
             if ((unsigned char)c >= 0x80) {
-                diag_error(t.at, "only comments, text and chars can have non-ASCII characters: use letters, digits and "
+                diag_error_purr(t.at, "only comments, text and chars can have non-ASCII characters: use letters, digits and "
                            "'_' in names");
                 // Skip the rest of the UTF-8 sequence so one character is one error.
                 lx.p++;
                 while (lx.p < lx.end && ((unsigned char)*lx.p & 0xC0) == 0x80) lx.p++;
             } else {
-                diag_error(t.at, "unexpected character '%c'", c);
+                diag_error_purr(t.at, "unexpected character '%c'", c);
                 lx.p++;
             }
             ok = false;

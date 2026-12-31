@@ -610,7 +610,7 @@ static void say_cached_errors(const program *prog)
         if (d->keeps) {
             const type of = d->return_type.kind == TY_LIST ? d->return_type.decl->fields.items[0].type : d->return_type;
             if (pure_plain_value(of)) continue;
-            diag_error(d->cached_at, "'" STR_FMT "' is cached and goes through a query's rows, so it returns a plain value or a list of them", STR_ARG(d->name));
+            diag_error_rule(d->cached_at, "'" STR_FMT "' is cached and goes through a query's rows, so it returns a plain value or a list of them", STR_ARG(d->name));
             diag_note("return entities or numbers, such as List<Entity>, or remove 'cached'");
             continue;
         }

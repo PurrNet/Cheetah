@@ -159,7 +159,7 @@ static type resolve_callable(const checker *c, const type_ref *r, const loc at)
         const bool result = i == r->args.count - 1;
         if (i < r->arg_mut.count && r->arg_mut.items[i].line) {
             if (result) {
-                diag_error(r->arg_mut.items[i], "a Func's result can't be 'mut'");
+                diag_error_purr(r->arg_mut.items[i], "a Func's result can't be 'mut'");
                 return T_ERR;
             }
             mut |= 1u << i;

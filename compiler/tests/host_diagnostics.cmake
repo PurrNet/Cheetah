@@ -93,6 +93,29 @@ if(NOT count EQUAL 1)
 ${said}")
 endif()
 
+# A rule of the match's the game's own code breaks is said as it is, and nothing of what only follows from it: an unknown
+# function, where it's one this build leaves out
+expect(rules out/game.purr
+    "Scripts/Ball.cs(9,9): error: the match runs the same on every machine, so it can't read Frame.dt"
+    "Scripts/Ball.cs(10,9): error: 'Ball_Cheat' is 'dev', and this isn't a dev build"
+    "Scripts/Ball.cs(15,9): error: a view can't change the match, and 'Ball' belongs to it"
+    "Scripts/Ball.cs(16,9): error: a view can't change the match, and 'Hit' is a match event"
+    "Scripts/Ball.cs(17,9): error: a view can't change the match, and 'Pit' is one of its scenes"
+    "Scripts/Ball.cs(18,9): error: a view can't change the match, and this entity belongs to it"
+    "Scripts/Ball.cs(19,9): error: a view can't change the match, and this entity belongs to it"
+    "Scripts/Ball.cs(24,9): error: 'Ball' appears twice. An entity has at most one of each component"
+    "Scripts/Ball.cs(25,9): error: an array holds 1 to 4096 elements in total, and this one would hold 100000")
+execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/rules" WORKING_DIRECTORY "${SOURCE}/rules" OUTPUT_QUIET ERROR_VARIABLE said)
+string(REGEX MATCHALL "error: " errors "${said}")
+list(LENGTH errors count)
+if(NOT count EQUAL 9 OR said MATCHES "PUR000")
+    message(FATAL_ERROR "rules: nine are broken, and purrc said:
+${said}")
+endif()
+set(purrc_extra --dev)
+expect(rules out/game.purr "Scripts/Ball.cs(10,9): error: 'Ball_Cheat' is 'dev', so 'Ball_Tick' can't use it")
+unset(purrc_extra)
+
 # ...and so are the match's settings that don't go together, or are out of their range
 expect(settings out/game.purr
     "Assets/Match.cs(4,5): error: timeout must be 2 to 3600 seconds, not 1"

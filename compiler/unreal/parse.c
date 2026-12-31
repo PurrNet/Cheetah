@@ -59,8 +59,8 @@ static void fail(parser *p, const tok *at, const char *what)
     if (p->failed) return;
     p->failed = true;
     if (p->quiet) return;
-    if (at->kind == T_EOF) diag_error(at->at, "PUE0001: %s, but the file ends here", what);
-    else diag_error(at->at, "PUE0001: %s, found '" STR_FMT "'", what, STR_ARG(at->s));
+    if (at->kind == T_EOF) diag_error_rule(at->at, "PUE0001: %s, but the file ends here", what);
+    else diag_error_rule(at->at, "PUE0001: %s, found '" STR_FMT "'", what, STR_ARG(at->s));
 }
 
 static bool take(parser *p, const char *text)
@@ -340,7 +340,7 @@ static expr *parse_lambda(parser *p)
         const tok *const name = tok_is(p->t, "&") ? p->t + 1 : p->t;
         if (name->kind == T_NAME && tok_is(name + 1, "=") && !p->failed) {
             p->failed = true;
-            diag_error(name->at, "PUE0002: a lambda of simulated code has no locals of its own in its [ ]");
+            diag_error_rule(name->at, "PUE0002: a lambda of simulated code has no locals of its own in its [ ]");
             diag_note("make '" STR_FMT "' a local on the line before, and write [&]", STR_ARG(name->s));
         }
     }
@@ -349,7 +349,7 @@ static expr *parse_lambda(parser *p)
     for (; tok_is(p->t, "mutable") || tok_is(p->t, "constexpr") || tok_is(p->t, "noexcept"); p->t++)
         if (tok_is(p->t, "mutable") && !p->failed) {
             p->failed = true;
-            diag_error(p->t->at, "PUE0002: a lambda of simulated code can't be mutable");
+            diag_error_rule(p->t->at, "PUE0002: a lambda of simulated code can't be mutable");
             diag_note("take what it counts by &, from a local before it: int32 Seen = 0; ... [&Seen](...) { Seen++; ... }");
         }
     if (take(p, "->")) m->returns = try_type(p);
@@ -443,14 +443,14 @@ static expr *parse_primary(parser *p)
     }
     if (tok_is(t, "R") && t[1].kind == T_STRING && !p->failed) {
         p->failed = true;
-        diag_error(t->at, "PUE0002: simulated code has no raw string, R\"(...)\"");
+        diag_error_rule(t->at, "PUE0002: simulated code has no raw string, R\"(...)\"");
         diag_note("write a \\ before each \" and each \\ in it: TEXT(\"say \\\"go\\\"\")");
         return node(E_NULL, t);
     }
     if (tok_is(t, "new") || tok_is(t, "delete") || tok_is(t, "reinterpret_cast") || tok_is(t, "const_cast") || tok_is(t, "co_yield")) {
         if (!p->failed) {
             p->failed = true;
-            diag_error(t->at, "PUE0002: simulated code can't use `" STR_FMT "`", STR_ARG(t->s));
+            diag_error_rule(t->at, "PUE0002: simulated code can't use `" STR_FMT "`", STR_ARG(t->s));
             if (tok_is(t, "new")) diag_note("to put an Actor in the match, write Match::Spawn<AClass>(Location)");
             if (tok_is(t, "delete")) diag_note("to take an Actor out of the match, write Destroy()");
             if (tok_is(t, "co_yield")) diag_note("to go on in the next tick, write co_await Match::NextTick()");
@@ -662,7 +662,7 @@ static stmt *parse_local(parser *p)
             continue;
         }
         if (tok_is(p->t, "static")) {
-            if (!p->failed) diag_error(p->t->at, "PUE0002: simulated code can't keep a static: it isn't rolled back, so machines would differ");
+            if (!p->failed) diag_error_rule(p->t->at, "PUE0002: simulated code can't keep a static: it isn't rolled back, so machines would differ");
             if (!p->failed) diag_note("make it a UPROPERTY of the class, or constexpr outside it");
             p->failed = true;
             s->type = simple(K_BAD, str_from("static"));
@@ -690,7 +690,7 @@ static stmt *parse_local(parser *p)
     }
     if (tok_is(p->t, "[") && !p->failed) {
         p->failed = true;
-        diag_error(p->t->at, "PUE0002: simulated code takes a value apart by [...] only where a for goes through a TMap");
+        diag_error_rule(p->t->at, "PUE0002: simulated code takes a value apart by [...] only where a for goes through a TMap");
         diag_note("keep the whole of it, and read its fields: const FSpan Span = Find(); Span.From");
         return s;
     }
@@ -712,7 +712,7 @@ static stmt *parse_local(parser *p)
         if (tok_is(p->t, "[")) { // int32 Steps[] = { 1, 2 };, a list of them
             const tok *const of = p->t + 1;
             if (tok_is(cpp_past(p->t), "[")) {
-                if (!p->failed) diag_error(name->at, "PUE0004: " STR_FMT " is an array of arrays", STR_ARG(name->s));
+                if (!p->failed) diag_error_rule(name->at, "PUE0004: " STR_FMT " is an array of arrays", STR_ARG(name->s));
                 if (!p->failed) diag_note("write one of all of them, and read it by its row and its column: " STR_FMT "[Row * Columns + Column]", STR_ARG(name->s));
                 p->failed = true;
                 break;
@@ -723,7 +723,7 @@ static stmt *parse_local(parser *p)
             p->t = cpp_past(p->t);
             const int given = values_in(tok_is(p->t, "=") ? p->t + 1 : p->t);
             if (!given || (of->kind == T_NUMBER && strtol(of->s.ptr, NULL, 0) > given)) {
-                if (!p->failed) diag_error(name->at, "PUE0004: " STR_FMT " is a C array with values left to say", STR_ARG(name->s));
+                if (!p->failed) diag_error_rule(name->at, "PUE0004: " STR_FMT " is a C array with values left to say", STR_ARG(name->s));
                 if (!p->failed) diag_note("give each of them, or write a TArray: TArray<" STR_FMT "> " STR_FMT "; " STR_FMT ".Init(0, Count);", STR_ARG(s->type->kind == K_LIST ? s->type->item->name : s->type->name), STR_ARG(name->s),
                     STR_ARG(name->s));
                 p->failed = true;
@@ -745,7 +745,7 @@ static stmt *parse_local(parser *p)
         if (!p->lines || pointer) {
             if (!pointer && !p->failed) {
                 p->failed = true;
-                diag_error(p->t->at, "PUE0002: a for of simulated code has one counter of its own");
+                diag_error_rule(p->t->at, "PUE0002: a for of simulated code has one counter of its own");
                 diag_note("declare the other on the line above, and change it at the end of the loop's body, and before each continue");
                 break;
             }
@@ -793,7 +793,7 @@ static void no_comma(parser *p)
 {
     if (!tok_is(p->t, ",") || p->failed) return;
     p->failed = true;
-    diag_error(p->t->at, "PUE0002: simulated code has no `,` that does one thing after another");
+    diag_error_rule(p->t->at, "PUE0002: simulated code has no `,` that does one thing after another");
     diag_note("write each on a line of its own. In a for's step, change one counter there and the other at the end of the loop's body, and before each continue");
 }
 
@@ -815,7 +815,7 @@ static void parse_leaves(parser *p, const tok *t, const bool goes_on)
 {
     if (p->failed || (goes_on ? p->rounds : p->inside)) return;
     p->failed = true;
-    diag_error(t->at, goes_on ? "PUE0001: this `continue` is in no loop" : "PUE0001: this `break` is in no loop and no switch");
+    diag_error_rule(t->at, goes_on ? "PUE0001: this `continue` is in no loop" : "PUE0001: this `break` is in no loop and no switch");
     diag_note("to end the method or the lambda here, write `return`");
 }
 
@@ -828,7 +828,7 @@ static stmt *parse_stmt(parser *p)
     const bool jumps = tok_is(t, "goto") || tok_is(t, "try") || tok_is(t, "throw");
     if (jumps || ((tok_is(t, "unsigned") || tok_is(t, "signed") || tok_is(t, "short") || tok_is(t, "long")) && t[1].kind == T_NAME)) {
         if (!p->failed) {
-            diag_error(t->at, jumps ? "PUE0002: simulated code has no `" STR_FMT "`" : "PUE0004: simulated code can't hold a number of the type `" STR_FMT "`", STR_ARG(t->s));
+            diag_error_rule(t->at, jumps ? "PUE0002: simulated code has no `" STR_FMT "`" : "PUE0004: simulated code can't hold a number of the type `" STR_FMT "`", STR_ARG(t->s));
             diag_note("%s", tok_is(t, "goto") ? "leave a loop by break or by a return: a method of its own can return out of several" : jumps ? "return a bool that says whether it worked, and test that"
                 : "write int32, int64 or uint8");
         }
@@ -960,10 +960,10 @@ static bool under_if(const tok *t, const tok *const end)
     if (t >= end || !t->under) return false;
     const if_line *const c = t->under;
     if (c->why == COND_UNKNOWN) {
-        diag_error(t->at, "PUE0002: simulated code is under `#" STR_FMT "` of line %d, and nothing in this file says what that is", STR_ARG(c->said), c->at.line);
+        diag_error_rule(t->at, "PUE0002: simulated code is under `#" STR_FMT "` of line %d, and nothing in this file says what that is", STR_ARG(c->said), c->at.line);
         diag_note("make it a constant and an if, which every machine of the match has the same: static constexpr bool bCheats = false; ... if (bCheats) { ... }. Or #define it above, in this file");
     } else {
-        diag_error(t->at, "PUE0002: simulated code is under `#" STR_FMT "` of line %d, which two %s of one match may answer differently, and all of them run the same simulated code", STR_ARG(c->said),
+        diag_error_rule(t->at, "PUE0002: simulated code is under `#" STR_FMT "` of line %d, which two %s of one match may answer differently, and all of them run the same simulated code", STR_ARG(c->said),
             c->at.line, c->why == COND_BUILD ? "builds" : "machines");
         diag_note("take the line out of the #if, or make it a constant and an if: static constexpr bool bLogs = true; ... if (bLogs) { ... }. What only shows goes in Tick, where an #if is this machine's");
     }
@@ -1085,7 +1085,7 @@ static void parse_mark(parser *p, method *m)
         if (tok_is(t, "Verified") && m->mark == M_VIEW_CALL) m->verified = true;
         else if (m->mark == M_VIEW_CALL) {
             p->failed = true;
-            diag_error(t->at, "PUE0003: VIEW_CALL doesn't take '" STR_FMT "'", STR_ARG(t->s));
+            diag_error_rule(t->at, "PUE0003: VIEW_CALL doesn't take '" STR_FMT "'", STR_ARG(t->s));
             diag_note("it takes Verified, which plays it once the server confirmed the tick: VIEW_CALL(Verified). VIEW_CALL() plays it as predicted");
         } else if (tok_is(t, "WithOwner") && m->mark != M_COMMAND) m->with_owner = true;
         else if (tok_is(t, "Local") && (m->mark == M_ON || m->mark == M_COMMAND)) m->local = true;
@@ -1109,7 +1109,7 @@ static void parse_mark(parser *p, method *m)
             }
         } else if (!p->failed) {
             p->failed = true;
-            diag_error(t->at, "PUE0003: %s doesn't take '" STR_FMT "'", m->mark == M_SIMULATE ? "SIMULATE" : m->watches ? "ON_CHANGED" : m->mark == M_ON ? "ON" : "COMMAND", STR_ARG(t->s));
+            diag_error_rule(t->at, "PUE0003: %s doesn't take '" STR_FMT "'", m->mark == M_SIMULATE ? "SIMULATE" : m->watches ? "ON_CHANGED" : m->mark == M_ON ? "ON" : "COMMAND", STR_ARG(t->s));
             diag_note(m->mark == M_SIMULATE ? "it takes WithOwner, After = Method and Before = Method, and a stage: After = Stages::Tick, Stages::Animation, Stages::Physics"
                 : m->watches ? "after the field it takes Local, Verified, WithOwner, After = Method and Before = Method"
                 : m->mark == M_ON ? "after the event it takes Local, Verified, WithOwner, After = Method and Before = Method"
@@ -1636,7 +1636,7 @@ static void parse_decl(program *prog, decl *d)
         }
         if ((tok_is(t, "SIMULATE") || tok_is(t, "ON") || tok_is(t, "ON_CHANGED") || tok_is(t, "COMMAND") || tok_is(t, "VIEW_CALL")) && tok_is(t + 1, "(")) {
             if (next.mark) {
-                diag_error(t->at, "PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND and VIEW_CALL");
+                diag_error_rule(t->at, "PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND and VIEW_CALL");
                 return;
             }
             parse_mark(&p, &next);
@@ -1663,7 +1663,7 @@ static void parse_decl(program *prog, decl *d)
                         const char *moves = tok_is(m, "Position") ? "Position" : tok_is(m, "Rotation") ? "Rotation" : NULL;
                         if (moves && !tok_is(m - 1, "=") && !tok_is(m + 1, "=")) {
                             if (smooth) {
-                                diag_error(m->at, "PUE0011: the field is %s already", smooth);
+                                diag_error_rule(m->at, "PUE0011: the field is %s already", smooth);
                                 diag_note("keep one of the two");
                             }
                             smooth = moves;
@@ -1672,19 +1672,19 @@ static void parse_decl(program *prog, decl *d)
                         if (tok_is(m, "Precision") && !tok_is(m - 1, "=")) precision = m;
                         machines |= d->shared && tok_is(m, "Local");
                         if (tok_is(m, "DontPredict") && !tok_is(m - 1, "=")) {
-                            diag_error(m->at, "PUE0011: DontPredict is now DontExtrapolate");
+                            diag_error_rule(m->at, "PUE0011: DontPredict is now DontExtrapolate");
                             continue;
                         }
                         const char *said = NULL;
                         for (int g = 0; g < GUESSES; g++) if (tok_is(m, guesses[g].word)) said = guesses[g].word;
                         if (!said || tok_is(m - 1, "=")) continue; // meta = (ToolTip = "Absolute") says nothing of it
                         if (guess && strcmp(guess, said) == 0) {
-                            diag_error(m->at, "PUE0011: the field is %s already", said);
+                            diag_error_rule(m->at, "PUE0011: the field is %s already", said);
                             diag_note("remove the second");
                             continue;
                         }
                         if (guess) {
-                            diag_error(m->at, "PUE0011: a field is %s or %s, not both", guess, said);
+                            diag_error_rule(m->at, "PUE0011: a field is %s or %s, not both", guess, said);
                             diag_note("a late player's guessed input %s and %s: keep one", guess_does(guess), guess_does(said));
                             continue;
                         }
@@ -1798,7 +1798,7 @@ static void parse_decl(program *prog, decl *d)
             const bool whole = with_its_body(d, m);
             const method *same = whole ? NULL : cpp_method(d, m->name);
             if (same && (same->mark || m->mark)) {
-                diag_error(m->at, "PUE0003: " STR_FMT " has two methods named " STR_FMT ", and one is the match's. Give each its own name",
+                diag_error_rule(m->at, "PUE0003: " STR_FMT " has two methods named " STR_FMT ", and one is the match's. Give each its own name",
                     STR_ARG(d->name), STR_ARG(m->name));
             }
             if (!whole) add_method(d, m);
@@ -1806,7 +1806,7 @@ static void parse_decl(program *prog, decl *d)
             field f = {.name = name->s, .type = type, .at = name->at, .constant = constant || (is_static && fixed), .guess = guess, .guess_at = guess_at, .smooth = smooth, .smooth_at = smooth_at,
                 .replicated = replicated, .purr = purr, .precision = precision};
             if (guess && (d->kind != D_STRUCT || !str_eq_c(d->base, "FMatchInput"))) {
-                diag_error(guess_at, "PUE0011: %s goes on a UPROPERTY of the player's input, a USTRUCT that derives from FMatchInput, and " STR_FMT " isn't",
+                diag_error_rule(guess_at, "PUE0011: %s goes on a UPROPERTY of the player's input, a USTRUCT that derives from FMatchInput, and " STR_FMT " isn't",
                     guess, STR_ARG(d->name));
                 diag_note(strcmp(guess, "Accumulate") == 0 ? "it says that each Session::SetInput adds to one of its fields until a tick takes it: remove meta = (%s) from " STR_FMT
                                                            : "it says what a late player's guessed input does with one of its fields: remove meta = (%s) from " STR_FMT, guess, STR_ARG(f.name));
@@ -1818,7 +1818,7 @@ static void parse_decl(program *prog, decl *d)
                 f.type = simple(K_BOOL, type->name);
             }
             if (f.guess && strcmp(f.guess, "Accumulate") == 0 && !adds_up(f.type)) {
-                diag_error(guess_at, "PUE0011: Accumulate adds up int32, int64, float, double, bool, vectors and FRotator, and " STR_FMT " is " STR_FMT, STR_ARG(f.name), STR_ARG(type->name));
+                diag_error_rule(guess_at, "PUE0011: Accumulate adds up int32, int64, float, double, bool, vectors and FRotator, and " STR_FMT " is " STR_FMT, STR_ARG(f.name), STR_ARG(type->name));
                 diag_note("change its type, or remove meta = (Accumulate): every tick has the last one set");
                 f.guess = NULL;
             }
@@ -1828,7 +1828,7 @@ static void parse_decl(program *prog, decl *d)
                 sb_printf(&whole, STR_FMT STR_FMT, STR_ARG(type->name), STR_ARG(spelled(after, cpp_past(after))));
                 f.type = simple(K_BAD, str_from(whole.data));
             }
-            else if (property) diag_error(f.at, "PUE0004: " STR_FMT " is a C array, which simulated code doesn't hold. Write TArray", STR_ARG(f.name));
+            else if (property) diag_error_rule(f.at, "PUE0004: " STR_FMT " is a C array, which simulated code doesn't hold. Write TArray", STR_ARG(f.name));
             for (int i = 0; f.constant && !f.value && i < prog->values.count; i++) // const TArray<int32> AShop::Costs = { 1, 2 };, in a .cpp
                 if (str_eq(prog->values.items[i].owner, d->name) && str_eq(prog->values.items[i].name, f.name)) {
                     parser there = {.prog = prog, .t = prog->values.items[i].type};

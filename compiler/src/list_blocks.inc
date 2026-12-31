@@ -279,7 +279,7 @@ static void lb_run(lb_flow *f, stmt *const *items, const int count, stmts_of *ou
         }
         if (s->kind == S_RETURN) { // What's after it never runs
             if (!s->value) {
-                diag_error(s->at, "this 'return' needs the block's value");
+                diag_error_purr(s->at, "this 'return' needs the block's value");
                 return;
             }
             if (s->value->kind != E_NAME || !str_eq(s->value->name, f->said)) vec_push(*out, lb_set(s->at, lb_name(s->at, f->said), s->value));
@@ -356,7 +356,7 @@ static void lb_in_place(expr *e, const str name, const expr *place);
 
 static void lb_taken(const loc at, const str name, const str other)
 {
-    if (str_eq(name, other)) diag_error(at, "'" STR_FMT "' is already declared", STR_ARG(name));
+    if (str_eq(name, other)) diag_error_purr(at, "'" STR_FMT "' is already declared", STR_ARG(name));
 }
 
 static void lb_in_place_stmt(stmt *s, const str name, const expr *place)
@@ -409,7 +409,7 @@ static void lb_in_place(expr *e, const str name, const expr *place)
 
 static void lb_usage(const loc at, const int form, const char *wrong)
 {
-    diag_error(at, "%s %s", list_forms[form].name, wrong);
+    diag_error_purr(at, "%s %s", list_forms[form].name, wrong);
     diag_note("write it like '%s'", list_forms[form].example);
 }
 
@@ -471,7 +471,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         e->args.count = e->arg_names.count = last;
     }
     if (over_count && !from) {
-        diag_error(over_count->at, "%s's 'count' goes with a 'from'", list_forms[which].name);
+        diag_error_purr(over_count->at, "%s's 'count' goes with a 'from'", list_forms[which].name);
         diag_note("write it like 'items.%s(one, from: 3, count: 5) { return one > 0; }'", list_forms[which].name);
         c->list_blocks--;
         return T_ERR;
@@ -491,9 +491,9 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         return T_ERR;
     }
     const stmt *leaves = lb_leaves(e->block, false, false);
-    if (leaves) diag_error(leaves->at, "'%s' can't leave %s's block. End it with 'return'", leaves->kind == S_BREAK ? "break" : "continue", list_forms[which].name);
+    if (leaves) diag_error_rule(leaves->at, "'%s' can't leave %s's block. End it with 'return'", leaves->kind == S_BREAK ? "break" : "continue", list_forms[which].name);
     if (!leaves && !always_returns(e->block)) {
-        diag_error(e->block->at, "%s's block doesn't return a value on every path", list_forms[which].name);
+        diag_error_purr(e->block->at, "%s's block doesn't return a value on every path", list_forms[which].name);
         diag_note("write it like '%s'", list_forms[which].example);
         leaves = e->block;
     }
@@ -539,7 +539,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
             gives = check_expr(c, e->args.items[0]);
             e->args.items[0]->prechecked = true;
         }
-        else diag_error(at, "Select needs the type of what its block returns: 'items.Select<int>(one) { ... }'");
+        else diag_error_purr(at, "Select needs the type of what its block returns: 'items.Select<int>(one) { ... }'");
         if (gives.kind == TY_ERROR) {
             pop_scope(c);
             c->list_blocks--;
@@ -598,7 +598,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
         if (own_name == one && !places) continue; // (the foreach says it)
         check_reserved(own_name->name, own_name->at);
         if (find_local(c, own_name->name) || find_param(c, own_name->name)) {
-            diag_error(own_name->at, "'" STR_FMT "' is already declared", STR_ARG(own_name->name));
+            diag_error_purr(own_name->at, "'" STR_FMT "' is already declared", STR_ARG(own_name->name));
         }
     }
 
@@ -719,7 +719,7 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     expr *result = lb_name(at, answer);
     check_expr_any(c, result);
     if (c->awaits != waits && diag_error_count() == errors) {
-        diag_error(e->block->at, "%s's block can't wait", list_forms[which].name);
+        diag_error_rule(e->block->at, "%s's block can't wait", list_forms[which].name);
         diag_note("loop over the list with 'foreach', which can");
     }
     pop_scope(c);

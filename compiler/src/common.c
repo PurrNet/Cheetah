@@ -471,16 +471,25 @@ void diag_reset(void)
     muted = false;
 }
 
-// Whether this diagnostic was said already; remembers it if not.
-static bool said_before(const diag_severity severity, const loc at, const char *message)
+static uint64_t said_key(const diag_severity severity, const loc at, const char *message)
 {
     uint64_t h = 1469598103934665603ull;
     const int place[4] = {(int)severity, at.file, at.line, at.col};
     for (size_t i = 0; i < sizeof place; i++) h = (h ^ ((const unsigned char *)place)[i]) * 1099511628211ull;
     for (const char *c = message; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull;
+    return h;
+}
+
+static bool is_said(const uint64_t key)
+{
     for (int i = 0; i < said_count; i++) {
-        if (said[i] == h) return true;
+        if (said[i] == key) return true;
     }
+    return false;
+}
+
+static void remember(const uint64_t key)
+{
     if (said_count == said_room) {
         said_room = said_room ? said_room * 2 : 64;
         said = realloc(said, (size_t)said_room * sizeof *said);
@@ -488,7 +497,15 @@ static bool said_before(const diag_severity severity, const loc at, const char *
             say_fatal("out of memory");
         }
     }
-    said[said_count++] = h;
+    said[said_count++] = key;
+}
+
+// Whether this diagnostic was said already; remembers it if not.
+static bool said_before(const diag_severity severity, const loc at, const char *message)
+{
+    const uint64_t h = said_key(severity, at, message);
+    if (is_said(h)) return true;
+    remember(h);
     return false;
 }
 
@@ -911,6 +928,17 @@ static char *message_of(char *fixed, const size_t room, const char *fmt, va_list
     return message;
 }
 
+// The developer's line `at` is of, where a front end lowered it, as one that has an error (is_said)
+static bool line_with_error(const loc at, uint64_t *key)
+{
+    const lines_place *e = lowered_entry_at(at);
+    if (!e) return false;
+    char line[1100];
+    snprintf(line, sizeof line, "%s\t%d", e->file, e->line);
+    *key = said_key(DIAG_ERROR, (loc){-1, 0, at.file}, line);
+    return true;
+}
+
 // Says a diagnostic, unless it was said already; false then, with its notes muted.
 static bool diagnose(const diag_severity severity, const loc at, const char *fmt, va_list args)
 {
@@ -919,6 +947,8 @@ static bool diagnose(const diag_severity severity, const loc at, const char *fmt
     noted_file = at.file;
     message = in_host_words(at.file, message, fixed);
     muted = said_before(severity, at, message);
+    uint64_t key;
+    if (!muted && severity == DIAG_ERROR && line_with_error(at, &key) && !is_said(key)) remember(key);
     if (!muted) {
         if (sink) to_sink(severity, at, message);
         else report(at, severity, message);
@@ -966,9 +996,16 @@ static void note_as_is(const char *text)
 }
 
 // `message`, purrc's of Purr that isn't right, where a front end wrote it: said as a line it didn't expect. What the
-// Purr is and what's wrong with it is for the report, and the developer's line is where to go around it.
+// Purr is and what's wrong with it is for the report, and the developer's line is where to go around it. Nothing on a line
+// that has a rule's error: a name a rule hides is an unknown one next, and theirs to fix first.
 static void front_ends_mistake(const loc at, const char *message)
 {
+    uint64_t key;
+    if (line_with_error(at, &key) && is_said(key)) {
+        error_count++; // Said or not, what it's of has one (diag_error_count)
+        muted = true;
+        return;
+    }
     const bool said_now = said_of_line(at, "PUR0002: Unexpected line: it doesn't compile for the match. "
         "Write it another way, and please report it with the text below.", false);
     if (said_now) {
@@ -981,7 +1018,7 @@ static void front_ends_mistake(const loc at, const char *message)
         note_as_is(text);
         snprintf(text, sizeof text, "its Purr: " STR_FMT, STR_ARG(purr));
         note_as_is(text);
-    }
+    } else error_count++;
     muted = true; // What else is said of it is how to write Purr
 }
 
@@ -1004,7 +1041,7 @@ int diag_lost_lines(const int file)
     return lost;
 }
 
-void diag_error(const loc at, const char *fmt, ...)
+void diag_error_purr(const loc at, const char *fmt, ...)
 {
     if (only_echoes(at)) {
         muted = true; // Its notes too
@@ -1085,6 +1122,15 @@ static void note(const loc at, const char *fmt, va_list args)
 
 void diag_note(const char *fmt, ...)
 {
+    va_list args;
+    va_start(args, fmt);
+    note((loc){0, 0, 0}, fmt, args);
+    va_end(args);
+}
+
+void diag_note_purr(const char *fmt, ...)
+{
+    if (lowered_of(noted_file)) return;
     va_list args;
     va_start(args, fmt);
     note((loc){0, 0, 0}, fmt, args);

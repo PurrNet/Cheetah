@@ -94,7 +94,7 @@ static bool build_constant_type_ok(const type t, const loc at)
         const type element = t.decl->fields.items[0].type;
         if (holds_heap(element) || holds_render_resource(element) || holds_callable(element)
             || element.kind == TY_ENTITY || element.kind == TY_LOCAL_ENTITY || element.kind == TY_MESH) {
-            diag_error(at, "a constant list can only hold plain values (numbers, vectors, colors, enums and structs of "
+            diag_error_purr(at, "a constant list can only hold plain values (numbers, vectors, colors, enums and structs of "
                        "them), not %s", type_name(element));
             return false;
         }
@@ -197,7 +197,7 @@ static void check_build_code(const checker *c)
             const char *effect = build_effect(d);
             if (effect) {
                 const decl *owner = root->build_owner;
-                if (owner) diag_error(owner->at, "%s '" STR_FMT "' is made by build code, which can't %s",
+                if (owner) diag_error_rule(owner->at, "%s '" STR_FMT "' is made by build code, which can't %s",
                                       owner->kind == DECL_ASSET ? "asset" : "constant", STR_ARG(owner->name), effect);
                 else diag_error_rule(root->build_at, "build function '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
                 if (d != root) diag_note_at(d->at, "it calls '" STR_FMT "', which does", STR_ARG(d->name));

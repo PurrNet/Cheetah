@@ -158,7 +158,7 @@ static void assign_place(const flow *f, const expr *e, uint8_t *st)
         const stmt *local = f->vars.items[v];
         if (local->delayed && !local->is_mut && (st[f->firsts.items[v]] & 2) && !f->reassigned[v]) {
             f->reassigned[v] = true;
-            diag_error(e->at, "'" STR_FMT "' may already be assigned, and a read-only local can only be assigned once",
+            diag_error_purr(e->at, "'" STR_FMT "' may already be assigned, and a read-only local can only be assigned once",
                        STR_ARG(local->name));
             diag_note("declare it as 'mut " STR_FMT " " STR_FMT "' to change it later", STR_ARG(local->type_name),
                       STR_ARG(local->name));
@@ -237,12 +237,12 @@ static void flow_read(flow *f, const expr *e, const field *part, uint8_t *st)
     if (v >= f->params) {
         const stmt *local = f->vars.items[v];
         if (local->delayed) {
-            diag_error(e->at, "'" STR_FMT "' is read before it's assigned", STR_ARG(local->name));
+            diag_error_purr(e->at, "'" STR_FMT "' is read before it's assigned", STR_ARG(local->name));
             diag_note("assign it on every path that reaches this read. A switch needs a 'default' that assigns it or "
                       "returns");
             return;
         }
-        diag_error(e->at, "'" STR_FMT "' may not be assigned here, because the call that sets it may not have run",
+        diag_error_purr(e->at, "'" STR_FMT "' may not be assigned here, because the call that sets it may not have run",
                    STR_ARG(name->name));
         diag_note("read '" STR_FMT "' only where that call ran, like inside the 'if' whose condition makes the call",
                   STR_ARG(name->name));
@@ -250,11 +250,11 @@ static void flow_read(flow *f, const expr *e, const field *part, uint8_t *st)
     }
     const param *p = name->param;
     if (part) {
-        diag_error(e->at, "'" STR_FMT "." STR_FMT "' is read before it's assigned", STR_ARG(name->name), STR_ARG(part->name));
+        diag_error_purr(e->at, "'" STR_FMT "." STR_FMT "' is read before it's assigned", STR_ARG(name->name), STR_ARG(part->name));
     } else if (missing) {
-        diag_error(e->at, "'" STR_FMT "' is read before its '" STR_FMT "' is assigned", STR_ARG(name->name), STR_ARG(missing->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is read before its '" STR_FMT "' is assigned", STR_ARG(name->name), STR_ARG(missing->name));
     } else {
-        diag_error(e->at, "'" STR_FMT "' is read before it's assigned", STR_ARG(name->name));
+        diag_error_purr(e->at, "'" STR_FMT "' is read before it's assigned", STR_ARG(name->name));
     }
     diag_note("an 'out' parameter starts unassigned. Assign it first, or take it as 'mut " STR_FMT " " STR_FMT "' to "
               "read the caller's value", STR_ARG(p->type_name), STR_ARG(name->name));
@@ -447,7 +447,7 @@ static void flow_leave(const flow *f, const loc at, const uint8_t *st, const boo
         if (missing) sb_printf(&what, "'" STR_FMT "." STR_FMT "'", STR_ARG(p->name), STR_ARG(missing->name));
         else sb_printf(&what, "its '" STR_FMT "'", STR_ARG(p->name));
         const char *ends = at_end ? "can end" : "returns here";
-        diag_error(at, "'" STR_FMT "' %s without assigning %s", STR_ARG(f->code->name), ends, what.data);
+        diag_error_purr(at, "'" STR_FMT "' %s without assigning %s", STR_ARG(f->code->name), ends, what.data);
         diag_note("assign it on every path that returns, like '" STR_FMT " = default;'", STR_ARG(p->name));
         const fix assign = {.kind = FIX_ASSIGN_OUT, .at = at, .param = p, .method = f->code};
         vec_push(f->prog->fixes, assign);

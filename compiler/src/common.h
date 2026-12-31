@@ -223,12 +223,16 @@ void diag_add_source(source *src);
 const source *diag_source(int file);
 int diag_source_count(void);
 void diag_set_sink(diag_sink sink, void *user); // NULL says them again (say.h).
+// An error says whose it is, by what it's about. Could a game in any language break it? Then it's a rule.
+//
+// A rule: what the game's own code did. What a view can't do, a limit it goes over, an asset that isn't there. It's said as
+// it is, wherever the code was lowered from, so write it for a developer who never saw Purr.
+void diag_error_rule(loc at, const char *fmt, ...);
 // Purr that isn't right as Purr: a name, a type, a word. In Purr a front end lowered no developer can have written that,
 // so there it's said as a line Cheetah didn't expect, at theirs, with what Purr says of it for the report (PUR0002).
-void diag_error(loc at, const char *fmt, ...);
-// What the game's own code did: a rule of the match's it breaks, a limit it goes over, an asset that isn't there. Every
-// front end passes these on as they're written, so it's said as it is wherever the code was lowered from.
-void diag_error_rule(loc at, const char *fmt, ...);
+void diag_error_purr(loc at, const char *fmt, ...);
+// Neither of the two doesn't compile
+#define diag_error(...) _Static_assert(0, "say whose error it is: diag_error_rule or diag_error_purr (common.h)")
 // The lines of `file`, one a front end lowered, that say `//purr:lost` (DIAG_LOST): the front end wrote it where a statement
 // of the developer's gave no Purr, and neither an error nor a reason was given. Each is an error at their line
 // (PUR0001). How many there are.
@@ -240,6 +244,7 @@ void diag_info(loc at, const char *fmt, ...);
 // instantiates is. The quiet there was before, to put back.
 bool diag_quiet_warnings(bool quiet);
 void diag_note(const char *fmt, ...); // Attaches to the previous error or warning.
+void diag_note_purr(const char *fmt, ...); // How it's written in Purr: not said of code a front end lowered
 // A note about another place in the code, which its text names too: a sink
 // gets `at`, where diag_note gives it none.
 void diag_note_at(loc at, const char *fmt, ...);

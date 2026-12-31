@@ -44,7 +44,7 @@ static loc reader_loc(const json_reader *r)
 
 static void json_fail(json_reader *r, const char *what)
 {
-    if (!r->failed) diag_error(reader_loc(r), "this graph file isn't valid JSON: %s", what);
+    if (!r->failed) diag_error_rule(reader_loc(r), "this graph file isn't valid JSON: %s", what);
     r->failed = true;
 }
 
@@ -478,7 +478,7 @@ static void gerror(lw *w, const graph_json *at, const char *fmt, ...)
     va_start(args, fmt);
     vsnprintf(message, sizeof message, fmt, args);
     va_end(args);
-    diag_error(at ? at->at : (loc){1, 1, w->src->file}, "%s", message);
+    diag_error_rule(at ? at->at : (loc){1, 1, w->src->file}, "%s", message);
     w->failed = true;
 }
 
@@ -2237,7 +2237,7 @@ static bool lower(source *src)
         while (at_line + 1 < map->line_starts.count && map->line_starts.items[at_line + 1] <= h->offset) at_line++;
         hole_port = h->port;
         hole_index = h->index;
-        diag_error((loc){at_line + 1, h->offset - map->line_starts.items[at_line] + 1, src->file}, "%s", h->message);
+        diag_error_rule((loc){at_line + 1, h->offset - map->line_starts.items[at_line] + 1, src->file}, "%s", h->message);
     }
     hole_port = NULL;
     hole_index = -1;

@@ -2558,7 +2558,7 @@ static void causal_held(const gen *g, const stmt *code, const size_t from)
     for (size_t i = from; i + n <= g->c.len; i++) {
         if (memcmp(g->c.data + i, name, n) != 0) continue;
         if ((i && causal_name_char(g->c.data[i - 1u])) || (i + n < g->c.len && causal_name_char(g->c.data[i + n]))) continue;
-        diag_error(code->at, "internal error in purrc: this code should make no identity but does; report it with this code");
+        diag_error_purr(code->at, "internal error in purrc: this code should make no identity but does; report it with this code");
         return;
     }
 }
@@ -5803,7 +5803,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     // (The log's run has a case for each statement of the functions the system's plan found: were this one not
     // among them, what it logs would be dropped)
     if (logs && g->gather && !gather_goes_through(g->gather, m)) {
-        diag_error(e->at, "internal error in purrc: '" STR_FMT "' writes through the World and its system has no plan "
+        diag_error_purr(e->at, "internal error in purrc: '" STR_FMT "' writes through the World and its system has no plan "
                    "for it; report it with that system", STR_ARG(m->name));
     }
     // ...and from the code of a system none of whose entities is ever under a Transform, and from a root form, a
@@ -23441,7 +23441,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         // (What names a query is found in the code as written, view_rows_from; were one missed, the C would
         // read rows that aren't made yet, and say nothing of it)
         if (lazy_rows && i < rows_from && text_names_rows(sys, o->data + stmt_at, o->len - stmt_at)) {
-            diag_error(sys->body->stmts.items[i]->at, "internal error in purrc: view '" STR_FMT "' reads a query's "
+            diag_error_purr(sys->body->stmts.items[i]->at, "internal error in purrc: view '" STR_FMT "' reads a query's "
                        "rows before they're made; report it with this view", STR_ARG(sys->name));
         }
         if (sys->preparation_owner) {
@@ -23460,7 +23460,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     // (Were one of a gathering system's statements written some other way than as a statement, it would run in
     // the rows, on threads, out of order)
     if (gathering && variant == BODY_SYSTEM && gather_missed(gathering, g->gather_hit, g->gather_skipped)) {
-        diag_error(sys->at, "internal error in purrc: system '" STR_FMT "' has a put-off change missing from its log; "
+        diag_error_purr(sys->at, "internal error in purrc: system '" STR_FMT "' has a put-off change missing from its log; "
                    "report it with this system", STR_ARG(sys->name));
     }
     g->gather = NULL;
@@ -25624,7 +25624,7 @@ static void gen_routine(gen *g, const decl *m)
     if (m->result.kind == TY_FAILABLE && m->return_type.kind == TY_VOID) line(g, o, "return (%s){.ok = true};", c_type(m->result));
     // (Were one of its World writes written some other way than as a statement, it would run in the rows)
     if (logs && gather_missed(logs, g->gather_hit, g->gather_skipped)) {
-        diag_error(m->at, "internal error in purrc: '" STR_FMT "' has a put-off World write missing from its log; "
+        diag_error_purr(m->at, "internal error in purrc: '" STR_FMT "' has a put-off World write missing from its log; "
                    "report it with this function", STR_ARG(m->name));
     }
     g->gather_of = NULL;
@@ -38768,7 +38768,7 @@ bool codegen(program *prog, const codegen_options *opts)
             sb_printf(&plumbing_path, "%s/%s_plumbing.c", opts->out_dir, opts->name);
             ok = write_file(plumbing_path.data, &whole);
         } else {
-            diag_error((loc){0}, "can't split the generated C: %s", split_why ? split_why : "unknown declaration");
+            diag_error_purr((loc){0}, "can't split the generated C: %s", split_why ? split_why : "unknown declaration");
             ok = false;
         }
     }

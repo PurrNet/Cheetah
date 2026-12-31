@@ -33,7 +33,7 @@ static void number_assets(lowering *l, decl *d, int *number)
             m->over = base;
         }
         if (m->mark == M_NONE) continue;
-        diag_error(m->mark_at, "PUE0003: " STR_FMT " is a data asset, which nothing runs: " STR_FMT " is for a method of a simulated class", STR_ARG(d->name), STR_ARG(m->name));
+        diag_error_rule(m->mark_at, "PUE0003: " STR_FMT " is a data asset, which nothing runs: " STR_FMT " is for a method of a simulated class", STR_ARG(d->name), STR_ARG(m->name));
         diag_note("take its mark off, and call it from the Actor that has the asset: Weapon->" STR_FMT "()", STR_ARG(m->name));
     }
     for (int i = 0; i < l->prog.decls.count; i++)

@@ -179,7 +179,7 @@ bool tweaks_read(program *prog, const char *const *folders, const int count, con
                 continue;
             }
             if (d->tweaked_file) {
-                diag_error(entry->at, "'" STR_FMT "' is set twice", STR_ARG(entry->name));
+                diag_error_rule(entry->at, "'" STR_FMT "' is set twice", STR_ARG(entry->name));
                 diag_note_at(d->tweaked_at, "it's also set here: remove one of them");
                 ok = false;
                 continue;

@@ -96,9 +96,9 @@ static bool accept(parser *p, const tok_kind kind)
 static _Noreturn void fail_at(parser *p, const token *t, const char *what)
 {
     if (t->kind == T_EOF) {
-        diag_error(t->at, "expected %s, found end of file", what);
+        diag_error_purr(t->at, "expected %s, found end of file", what);
     } else {
-        diag_error(t->at, "expected %s, found '" STR_FMT "'", what, STR_ARG(t->text));
+        diag_error_purr(t->at, "expected %s, found '" STR_FMT "'", what, STR_ARG(t->text));
     }
     longjmp(p->fail, 1);
 }
@@ -131,7 +131,7 @@ static token *expect_ident(parser *p, const char *what)
 {
     const token *t = peek(p);
     if (t->kind != T_IDENT && t->kind != T_EOF && lex_is_keyword(t->text)) {
-        diag_error(t->at, "expected %s, found '" STR_FMT "'", what, STR_ARG(t->text));
+        diag_error_purr(t->at, "expected %s, found '" STR_FMT "'", what, STR_ARG(t->text));
         if (diag_host_of(t->at) == DIAG_HOST_PURR) diag_note("it's one of the language's words: write '@" STR_FMT "' for something named so", STR_ARG(t->text));
         longjmp(p->fail, 1);
     }
@@ -241,10 +241,10 @@ static void check_deep(parser *p, const int deep, const bool value)
 {
     if (deep <= DEEP_MOST + (value ? DEEP_VALUE : 0)) return;
     if (value) {
-        diag_error(peek(p)->at, "this value has too many parts in one another to be built");
-        diag_note("give some of them a name, like 'var part = ...;', and write the value with those");
+        diag_error_rule(peek(p)->at, "this value has too many parts in one another to be built");
+        diag_note_purr("give some of them a name, like 'var part = ...;', and write the value with those");
     } else {
-        diag_error(peek(p)->at, "this is nested too deep in other code to be built");
+        diag_error_rule(peek(p)->at, "this is nested too deep in other code to be built");
         diag_note("each 'else if' is one deeper than the 'if' before it, and about %d is the most. Use a 'switch', or "
                   "move a part of it into a function", DEEP_MOST / DEEP_STMT);
     }
@@ -357,7 +357,7 @@ static type_ref *parse_type(parser *p, const char *what)
             }
             if (at(p, T_QUESTION) || at(p, T_COALESCE)) { // List<int?>: what a container holds is always there
                 const type_ref *held = r->args.items[r->args.count - 1];
-                diag_error(peek(p)->at, "a " STR_FMT " can't hold a T?", STR_ARG(q.text));
+                diag_error_purr(peek(p)->at, "a " STR_FMT " can't hold a T?", STR_ARG(q.text));
                 diag_note("use a struct with an optional field: 'struct Slot { " STR_FMT "? value; }'",
                           STR_ARG(held->text));
                 advance(p);
@@ -376,7 +376,7 @@ static type_ref *parse_type(parser *p, const char *what)
     while (at(p, T_LBRACKET)) { // int[32]: an array of that many, N a constant expression
         advance(p);
         if (at(p, T_RBRACKET)) {
-            diag_error(peek(p)->at, "an array needs a constant length: 'int[32] cells'");
+            diag_error_purr(peek(p)->at, "an array needs a constant length: 'int[32] cells'");
             diag_note("for a list that can grow, use 'List<int> cells'");
             longjmp(p->fail, 1);
         }
@@ -393,7 +393,7 @@ static type_ref *parse_decl_type(parser *p, const char *what)
 {
     type_ref *r = parse_type(p, what);
     if (at(p, T_COALESCE)) { // int??: a T? of a T?
-        diag_error(peek(p)->at, "'" STR_FMT "?\?' isn't a type", STR_ARG(r->text));
+        diag_error_purr(peek(p)->at, "'" STR_FMT "?\?' isn't a type", STR_ARG(r->text));
         diag_note("write '" STR_FMT "?'", STR_ARG(r->text));
     } else if (!at(p, T_QUESTION)) {
         return r;
@@ -403,7 +403,7 @@ static type_ref *parse_decl_type(parser *p, const char *what)
     r->end = (loc){r->question_at.line, r->question_at.col + 1, r->question_at.file};
     set_type_text(r);
     if (at(p, T_LBRACKET)) { // int?[4]: an array's elements are always there
-        diag_error(peek(p)->at, "an array can't hold a T?");
+        diag_error_purr(peek(p)->at, "an array can't hold a T?");
         diag_note("use a struct with an optional field: 'struct Slot { " STR_FMT " value; }'", STR_ARG(r->text));
         while (!at(p, T_RBRACKET) && !at(p, T_EOF) && !at(p, T_SEMI)) advance(p);
         if (at(p, T_RBRACKET)) advance(p);
@@ -453,7 +453,7 @@ static void parse_args(parser *p, expr *call)
                 vec_push(call->arg_name_at, name ? name->at : ((loc){0}));
             }
             if (at(p, T_MUT)) { // TextField("Code", mut lobby.code): the word is the parameter's
-                diag_error(peek(p)->at, "an argument can't be 'mut'");
+                diag_error_purr(peek(p)->at, "an argument can't be 'mut'");
                 diag_note("remove 'mut': the parameter already says it");
                 longjmp(p->fail, 1);
             }
@@ -579,7 +579,7 @@ static expr *parse_primary(parser *p)
             if (ch == '_') continue; // Digit separator.
             const uint64_t d = (uint64_t)(ch <= '9' ? ch - '0' : (ch | 0x20) - 'a' + 10);
             if (v > (limit - d) / (uint64_t)base) {
-                diag_error(t->at, "integer '" STR_FMT "' is too large for long", STR_ARG(t->text));
+                diag_error_purr(t->at, "integer '" STR_FMT "' is too large for long", STR_ARG(t->text));
                 if (base == 10)
                     diag_note("use a value up to 9223372036854775807, or a double with a 'd' suffix");
                 else
@@ -607,7 +607,7 @@ static expr *parse_primary(parser *p)
             }
             digits[count] = '\0';
             if (!isfinite(strtod(digits, NULL))) {
-                diag_error(t->at, "double literal '" STR_FMT "' is too large for double", STR_ARG(t->text));
+                diag_error_purr(t->at, "double literal '" STR_FMT "' is too large for double", STR_ARG(t->text));
                 diag_note("the largest double is about 1.7976931348623157e308d");
                 longjmp(p->fail, 1);
             }
@@ -624,7 +624,7 @@ static expr *parse_primary(parser *p)
             digits[count] = '\0';
             const float degrees = strtof(digits, NULL);
             if (!isfinite(degrees)) {
-                diag_error(t->at, "degree literal '" STR_FMT "' is too large for float", STR_ARG(t->text));
+                diag_error_purr(t->at, "degree literal '" STR_FMT "' is too large for float", STR_ARG(t->text));
                 diag_note("use a smaller angle, like one within a full turn");
                 longjmp(p->fail, 1);
             }
@@ -754,7 +754,7 @@ static expr *parse_primary(parser *p)
                 }
                 if (e->args.count == 1) e->entries = at(p, T_COLON);
                 if (e->entries != at(p, T_COLON)) {
-                    diag_error(e->args.items[e->args.count - 1]->at, "a map's entries are each 'key: value'");
+                    diag_error_purr(e->args.items[e->args.count - 1]->at, "a map's entries are each 'key: value'");
                     longjmp(p->fail, 1);
                 }
                 if (accept(p, T_COLON)) vec_push(e->args, parse_expr(p));
@@ -1063,7 +1063,7 @@ static expr *parse_prefixed(parser *p)
                 parse_unary(p);
                 const token *last = &p->toks[p->pos - 1];
                 const str operand = {value->text.ptr, (int)(last->text.ptr + last->text.len - value->text.ptr)};
-                diag_error(open->at, "Purr has no '(" STR_FMT ")value' cast", STR_ARG(target));
+                diag_error_purr(open->at, "Purr has no '(" STR_FMT ")value' cast", STR_ARG(target));
                 diag_note("write '" STR_FMT "(" STR_FMT ")'", STR_ARG(target), STR_ARG(operand));
                 longjmp(p->fail, 1);
             }
@@ -1073,7 +1073,7 @@ static expr *parse_prefixed(parser *p)
     if (at(p, T_TRY)) {
         const token *keyword = advance(p);
         if (at(p, T_LBRACE)) {
-            diag_error(keyword->at, "Purr has no 'try { } catch'");
+            diag_error_purr(keyword->at, "Purr has no 'try { } catch'");
             diag_note("put 'try' before a call that can fail to pass its error on: 'var score = try Parse(text);'");
             longjmp(p->fail, 1);
         }
@@ -1256,7 +1256,7 @@ static expr *parse_conditional(parser *p)
     e->cond = cond;
     e->lhs = parse_expr(p);
     if (at(p, T_INTERP_FORMAT)) { // $"{a ? b : c}": the ':' started a format
-        diag_error(peek(p)->at, "in text, '?:' needs parentheses: '{(a ? b : c)}'");
+        diag_error_purr(peek(p)->at, "in text, '?:' needs parentheses: '{(a ? b : c)}'");
         diag_note("without them, ':' starts a format, like '{x:F2}'");
         longjmp(p->fail, 1);
     }
@@ -1511,7 +1511,7 @@ static stmt *parse_block(parser *p)
     while (!at(p, T_RBRACE)) {
         if (at(p, T_EOF) || (p->recover && at_decl_start(p))) {
             if (!p->recover) fail_at(p, peek(p), "'}'");
-            diag_error(peek(p)->at, "expected '}' to close the block on line %d", open->at.line);
+            diag_error_purr(peek(p)->at, "expected '}' to close the block on line %d", open->at.line);
             s->end = peek(p)->at;
             return s;
         }
@@ -1553,7 +1553,7 @@ static stmt *parse_var(parser *p)
         return s;
     }
     if (!at(p, T_ASSIGN)) {
-        diag_error(name->at, "local variable '" STR_FMT "' needs a value or a type", STR_ARG(s->name));
+        diag_error_purr(name->at, "local variable '" STR_FMT "' needs a value or a type", STR_ARG(s->name));
         diag_note("write 'var " STR_FMT " = ...;', or a type to set it later, like 'int " STR_FMT ";'",
                   STR_ARG(s->name), STR_ARG(s->name));
         longjmp(p->fail, 1);
@@ -1577,7 +1577,7 @@ static stmt *parse_switch(parser *p)
     while (!at(p, T_RBRACE)) {
         if (at(p, T_EOF) || (p->recover && at_decl_start(p))) {
             if (!p->recover) fail_at(p, peek(p), "'}'");
-            diag_error(peek(p)->at, "expected '}' to close the switch on line %d", open->at.line);
+            diag_error_purr(peek(p)->at, "expected '}' to close the switch on line %d", open->at.line);
             s->end = peek(p)->at;
             return s;
         }
@@ -1733,7 +1733,7 @@ static stmt *parse_one_stmt(parser *p)
         advance(p);
         stmt *s = new_stmt(S_FAIL, t->at);
         if (at(p, T_SEMI)) {
-            diag_error(t->at, "'fail' needs an error, like 'fail ParseError.Empty;'");
+            diag_error_purr(t->at, "'fail' needs an error, like 'fail ParseError.Empty;'");
             longjmp(p->fail, 1);
         }
         s->value = parse_expr(p);
@@ -1796,7 +1796,7 @@ static stmt *parse_one_stmt(parser *p)
         // indexed foreach (...) or indexed parallel (...): the loop promises to visit only rows its guard can pass
         advance(p);
         if (!at(p, T_FOREACH) && !at(p, T_PARALLEL)) {
-            diag_error(peek(p)->at, "'indexed' must come before a loop: 'indexed foreach (...)' or 'indexed parallel "
+            diag_error_purr(peek(p)->at, "'indexed' must come before a loop: 'indexed foreach (...)' or 'indexed parallel "
                        "(...)'");
             longjmp(p->fail, 1);
         }
@@ -1842,7 +1842,7 @@ static stmt *parse_one_stmt(parser *p)
         // first maybe qualified, as in `Combat.Stats stats = ...`.
         if (t->kind == T_IDENT && word_is(t, "const") && peek_at(p, 1)->kind == T_IDENT
             && peek_at(p, 2)->kind == T_IDENT) {
-            diag_error(t->at, "a constant must be at the top of a file, outside any code");
+            diag_error_purr(t->at, "a constant must be at the top of a file, outside any code");
             diag_note("for a local, remove 'const': '" STR_FMT " " STR_FMT " = ...;'", STR_ARG(peek_at(p, 1)->text),
                       STR_ARG(peek_at(p, 2)->text));
             longjmp(p->fail, 1);
@@ -1869,7 +1869,7 @@ static stmt *parse_one_stmt(parser *p)
                 const token *start = peek(p);
                 stmt *next = parse_simple(p);
                 if (next->kind != S_EXPR || (next->value->kind != E_CALL && next->value->kind != E_METHOD)) {
-                    diag_error(start->at, "only calls that take a block can be listed with commas");
+                    diag_error_purr(start->at, "only calls that take a block can be listed with commas");
                     diag_note("end a statement with ';', or write 'Panel(area), Row() { ... }'");
                     longjmp(p->fail, 1);
                 }
@@ -1879,7 +1879,7 @@ static stmt *parse_one_stmt(parser *p)
             }
             last->value->stacked = true;
             if (!at(p, T_LBRACE)) {
-                diag_error(peek(p)->at, "calls listed with commas need a block: expected '{'");
+                diag_error_purr(peek(p)->at, "calls listed with commas need a block: expected '{'");
                 diag_note("end a call that takes no block with ';'");
                 longjmp(p->fail, 1);
             }
@@ -1928,18 +1928,18 @@ static void parse_sample(parser *p, decl *d, const token *name)
 {
     const bool spelled_sample = word_is(name, "Sample") || word_is(name, "sample");
     if (d->kind != DECL_INPUT) {
-        if (spelled_sample) diag_error(name->at, "only an input can have Sample");
-        else diag_error(name->at, "only an input can have methods; give fields defaults instead of a constructor");
+        if (spelled_sample) diag_error_purr(name->at, "only an input can have Sample");
+        else diag_error_purr(name->at, "only an input can have methods; give fields defaults instead of a constructor");
         longjmp(p->fail, 1);
     }
     if (d->body) {
-        diag_error(name->at, "an input can only have one Sample");
+        diag_error_purr(name->at, "an input can only have one Sample");
         longjmp(p->fail, 1);
     }
     if (word_is(name, "sample")) {
-        diag_error(name->at, "write 'Sample()' with a capital S");
+        diag_error_purr(name->at, "write 'Sample()' with a capital S");
     } else if (!spelled_sample) {
-        diag_error(name->at, "an input reads the devices in 'Sample()'");
+        diag_error_purr(name->at, "an input reads the devices in 'Sample()'");
     }
     d->body_at = name->at;
     expect(p, T_LPAREN, "'('");
@@ -1962,14 +1962,14 @@ static void parse_sample(parser *p, decl *d, const token *name)
 static void parse_sanitize(parser *p, decl *d, const token *name)
 {
     if (d->kind != DECL_INPUT) {
-        diag_error(name->at, "only an input can have Sanitize");
+        diag_error_purr(name->at, "only an input can have Sanitize");
         longjmp(p->fail, 1);
     }
     if (d->sanitize) {
-        diag_error(name->at, "an input can only have one Sanitize");
+        diag_error_purr(name->at, "an input can only have one Sanitize");
         longjmp(p->fail, 1);
     }
-    if (name->text.ptr[0] == 's') diag_error(name->at, "write 'Sanitize()' with a capital S");
+    if (name->text.ptr[0] == 's') diag_error_purr(name->at, "write 'Sanitize()' with a capital S");
     d->sanitize_at = name->at;
     expect(p, T_LPAREN, "'('");
     expect(p, T_RPAREN, "')': Sanitize takes no parameters");
@@ -1980,15 +1980,15 @@ static void parse_sanitize(parser *p, decl *d, const token *name)
 static void parse_extrapolate(parser *p, decl *d, const token *name)
 {
     if (d->kind != DECL_INPUT) {
-        diag_error(name->at, "only an input can have Extrapolate");
+        diag_error_purr(name->at, "only an input can have Extrapolate");
         longjmp(p->fail, 1);
     }
     if (d->extrapolate) {
-        diag_error(name->at, "an input can only have one Extrapolate");
+        diag_error_purr(name->at, "an input can only have one Extrapolate");
         longjmp(p->fail, 1);
     }
-    if (word_is(name, "Predict")) diag_error(name->at, "an input's 'Predict()' is now 'Extrapolate()'");
-    else if (name->text.ptr[0] == 'e') diag_error(name->at, "write 'Extrapolate()' with a capital E");
+    if (word_is(name, "Predict")) diag_error_purr(name->at, "an input's 'Predict()' is now 'Extrapolate()'");
+    else if (name->text.ptr[0] == 'e') diag_error_purr(name->at, "write 'Extrapolate()' with a capital E");
     d->extrapolate_at = name->at;
     expect(p, T_LPAREN, "'('");
     expect(p, T_RPAREN, "')': Extrapolate takes no parameters");
@@ -2043,7 +2043,7 @@ static void parse_property(parser *p, decl *owner, const type_ref *type, const t
         const bool set = word_is(word, "set");
         if (!set && !word_is(word, "get")) fail_at(p, word, "'get' or 'set'");
         if (set ? prop->set != NULL : prop->get != NULL) {
-            diag_error(word->at, "a property can only have one '%s' accessor", set ? "set" : "get");
+            diag_error_purr(word->at, "a property can only have one '%s' accessor", set ? "set" : "get");
             longjmp(p->fail, 1);
         }
         decl *m = new_decl(DECL_METHOD, name);
@@ -2099,7 +2099,7 @@ static void parse_field(parser *p, decl *d)
     const token *field_name = expect_ident(p, "field name");
     if (at(p, T_LBRACE)) {
         if (local || p->field_pending.count) {
-            diag_error(field_name->at, "a computed property can't be 'local' or have field attributes: put them on its "
+            diag_error_purr(field_name->at, "a computed property can't be 'local' or have field attributes: put them on its "
                        "backing field");
             longjmp(p->fail, 1);
         }
@@ -2140,7 +2140,7 @@ static void parse_routine_param_list(parser *p, decl *m)
             if ((at(p, T_MUT) || (at(p, T_IDENT) && word_is(peek(p), "out")))
                 && peek_at(p, 1)->kind == T_IDENT && word_is(peek_at(p, 1), "query")
                 && peek_at(p, 2)->kind == T_LPAREN) {
-                diag_error(peek(p)->at, "a query parameter can't be 'mut' or 'out'");
+                diag_error_purr(peek(p)->at, "a query parameter can't be 'mut' or 'out'");
                 longjmp(p->fail, 1);
             }
             if (at(p, T_IDENT) && word_is(peek(p), "query") && peek_at(p, 1)->kind == T_LPAREN) {
@@ -2155,7 +2155,7 @@ static void parse_routine_param_list(parser *p, decl *m)
                 prm.name_at = peek(p)->at;
                 prm.name = expect_ident(p, "query parameter name")->text;
                 if (at(p, T_ASSIGN)) {
-                    diag_error(peek(p)->at, "a query parameter can't have a default");
+                    diag_error_purr(peek(p)->at, "a query parameter can't have a default");
                     longjmp(p->fail, 1);
                 }
                 vec_push(m->params, prm);
@@ -2184,7 +2184,7 @@ static void parse_routine_param_list(parser *p, decl *m)
             if (prm.mode != PARAM_IN && at(p, T_IDENT) && word_is(peek(p), "out") && peek_at(p, 1)->kind == T_IDENT
                 && (after == T_IDENT || after == T_DOT || after == T_LT || after == T_QUESTION)) {
                 if (mut) {
-                    diag_error(mut->at, "a parameter can't be both 'out' and 'mut': remove 'mut'");
+                    diag_error_purr(mut->at, "a parameter can't be both 'out' and 'mut': remove 'mut'");
                     diag_note("like 'bool TryFind(Entity target, out Health health)'");
                     const token *word = peek(p);
                     if (word->at.line == mut->at.line) { // What editors offer: `mut out` as `out`
@@ -2199,7 +2199,7 @@ static void parse_routine_param_list(parser *p, decl *m)
             // `verified Health health` is a view's parameter: a function takes the value it's passed
             if (at(p, T_IDENT) && word_is(peek(p), "verified") && peek_at(p, 1)->kind == T_IDENT
                 && (after == T_IDENT || after == T_DOT || after == T_LT)) {
-                diag_error(peek(p)->at, "a function's parameter can't be 'verified'");
+                diag_error_purr(peek(p)->at, "a function's parameter can't be 'verified'");
                 diag_note("use it in the view and pass the value on: 'view Name(verified Health health) { "
                           "Show(health); }'");
                 longjmp(p->fail, 1);
@@ -2239,7 +2239,7 @@ static void parse_routine_params(parser *p, decl *m)
             param *g = &clause.params.items[i];
             g->given = true;
             if (!g->default_value && !g->is_out) continue;
-            diag_error(g->name_at, "what a function is given can't %s", g->is_out ? "be 'out'" : "have a default");
+            diag_error_purr(g->name_at, "what a function is given can't %s", g->is_out ? "be 'out'" : "have a default");
             longjmp(p->fail, 1);
         }
         m->givens.items = clause.params.items;
@@ -2275,7 +2275,7 @@ static decl *parse_extern(parser *p)
     const bool view = word_is(peek(p), "view") && peek_at(p, 1)->kind == T_IDENT && peek_at(p, 2)->kind == T_LPAREN;
     const bool handler = (word_is(peek(p), "event") || word_is(peek(p), "command")) && peek_at(p, 1)->kind == T_LPAREN;
     if (view || handler) {
-        diag_error(peek(p)->at, "%s can't be written in C yet, only a system can: 'extern system Name(...);'", view ?
+        diag_error_purr(peek(p)->at, "%s can't be written in C yet, only a system can: 'extern system Name(...);'", view ?
                    "a view" : "an event handler");
         diag_note("write it in Purr, and call an 'extern' function from it");
         longjmp(p->fail, 1);
@@ -2292,7 +2292,7 @@ static decl *parse_extern(parser *p)
     parse_routine_params(p, m);
     m->body_at = name->at;
     if (at(p, T_LBRACE)) {
-        diag_error(peek(p)->at, "an extern function can't have a body: its code is in C");
+        diag_error_purr(peek(p)->at, "an extern function can't have a body: its code is in C");
         diag_note("end it with ';', like 'extern float Noise(float x);', or remove 'extern'");
         longjmp(p->fail, 1);
     }
@@ -2304,7 +2304,7 @@ static decl *parse_extern(parser *p)
 static decl *parse_const(parser *p)
 {
     if (peek(p)->kind == T_IDENT && peek_at(p, 1)->kind == T_ASSIGN) {
-        diag_error(peek(p)->at, "a constant needs a type: 'const int " STR_FMT " = ...;'", STR_ARG(peek(p)->text));
+        diag_error_purr(peek(p)->at, "a constant needs a type: 'const int " STR_FMT " = ...;'", STR_ARG(peek(p)->text));
         longjmp(p->fail, 1);
     }
     const type_ref *type = parse_type(p, "the constant's type");
@@ -2316,7 +2316,7 @@ static decl *parse_const(parser *p)
     d->return_type_qual_at = type->at;
     d->return_type_ref = type;
     if (!at(p, T_ASSIGN)) {
-        diag_error(peek(p)->at, "a constant needs a value: 'const " STR_FMT " " STR_FMT " = ...;'", STR_ARG(type->text),
+        diag_error_purr(peek(p)->at, "a constant needs a value: 'const " STR_FMT " " STR_FMT " = ...;'", STR_ARG(type->text),
                    STR_ARG(name->text));
         if (at(p, T_LBRACE)) diag_note("to compute it, call a function: 'const " STR_FMT " " STR_FMT " = Make();'",
                                        STR_ARG(type->text), STR_ARG(name->text));
@@ -2335,7 +2335,7 @@ static decl *parse_const(parser *p)
 static decl *parse_asset(parser *p)
 {
     if (peek(p)->kind == T_IDENT && peek_at(p, 1)->kind == T_ASSIGN) {
-        diag_error(peek(p)->at, "an asset needs a type: 'asset Grid2<Color> " STR_FMT " = \"art/" STR_FMT ".png\";'",
+        diag_error_purr(peek(p)->at, "an asset needs a type: 'asset Grid2<Color> " STR_FMT " = \"art/" STR_FMT ".png\";'",
                    STR_ARG(peek(p)->text), STR_ARG(peek(p)->text));
         diag_note("use string, List<byte> or Grid2<Color>, or a List or Map<string, ...> of one for a glob");
         longjmp(p->fail, 1);
@@ -2349,7 +2349,7 @@ static decl *parse_asset(parser *p)
     d->return_type_qual_at = type->at;
     d->return_type_ref = type;
     if (!at(p, T_ASSIGN)) {
-        diag_error(peek(p)->at, "an asset needs its file's path, relative to this file: 'asset " STR_FMT " " STR_FMT
+        diag_error_purr(peek(p)->at, "an asset needs its file's path, relative to this file: 'asset " STR_FMT " " STR_FMT
                    " = \"...\";'", STR_ARG(type->text), STR_ARG(name->text));
         diag_note("or make it with build code: 'asset " STR_FMT " " STR_FMT " = Make();'", STR_ARG(type->text),
                   STR_ARG(name->text));
@@ -2358,7 +2358,7 @@ static decl *parse_asset(parser *p)
     advance(p);
     d->value = parse_expr(p);
     if (at(p, T_LBRACE)) {
-        diag_error(peek(p)->at, "an asset can't have a block");
+        diag_error_purr(peek(p)->at, "an asset can't have a block");
         diag_note("to make or change it with code, call a function: 'asset " STR_FMT " " STR_FMT " = Outlined(source, "
                   "Color.red);'", STR_ARG(type->text), STR_ARG(name->text));
         longjmp(p->fail, 1);
@@ -2372,7 +2372,7 @@ static decl *parse_alias(parser *p)
     const token *name = expect_ident(p, "a type alias name");
     decl *d = new_decl(DECL_ALIAS, name);
     if (at(p, T_LT)) {
-        diag_error(peek(p)->at, "a type alias can't have type parameters: write 'using Name = Type;'");
+        diag_error_purr(peek(p)->at, "a type alias can't have type parameters: write 'using Name = Type;'");
         longjmp(p->fail, 1);
     }
     expect(p, T_ASSIGN, "'=' and the aliased type, like 'using Point = float3;'");
@@ -2388,7 +2388,7 @@ static void parse_setting(parser *p, decl *d)
     int past = 1; // `Type name =`: past a qualified type's parts
     while (peek_at(p, past)->kind == T_DOT && peek_at(p, past + 1)->kind == T_IDENT) past += 2;
     if (at(p, T_IDENT) && peek_at(p, past)->kind == T_IDENT) {
-        diag_error(peek(p)->at, "a setting has no type: '" STR_FMT " = ...;'", STR_ARG(peek_at(p, past)->text));
+        diag_error_purr(peek(p)->at, "a setting has no type: '" STR_FMT " = ...;'", STR_ARG(peek_at(p, past)->text));
         diag_note("for your own value, declare a constant at the top of a file: 'const " STR_FMT " " STR_FMT " = ...;'",
                   STR_ARG(peek(p)->text), STR_ARG(peek_at(p, past)->text));
         longjmp(p->fail, 1);
@@ -2411,7 +2411,7 @@ static decl *parse_settings(parser *p, const token *keyword)
     expect(p, T_LBRACE, "'{'");
     while (!at(p, T_RBRACE)) {
         if (p->recover && (at(p, T_EOF) || at_decl_start(p))) {
-            diag_error(peek(p)->at, "expected '}' to close 'settings'");
+            diag_error_purr(peek(p)->at, "expected '}' to close 'settings'");
             d->end = peek(p)->at;
             return d;
         }
@@ -2481,7 +2481,7 @@ static void parse_dispatch(parser *p, decl *m)
             one.component_at = name.at;
             name = parse_qname(p, "the function that runs for it");
         } else if (at(p, T_COMMA)) {
-            diag_error(peek(p)->at, "only the last function runs for the entities none of the others do");
+            diag_error_purr(peek(p)->at, "only the last function runs for the entities none of the others do");
             diag_note("say which component the ones before it are for: 'Aura: " STR_FMT "'", STR_ARG(name.text));
             longjmp(p->fail, 1);
         }
@@ -2507,12 +2507,12 @@ static decl *parse_method(parser *p, decl *owner)
         const token *open = peek(p);
         parse_type_params(p, m);
         if (owner && owner->kind != DECL_STRUCT && owner->kind != DECL_GENERIC_STRUCT) {
-            diag_error(open->at, "only a struct's methods can have type parameters");
+            diag_error_purr(open->at, "only a struct's methods can have type parameters");
             diag_note("use a function instead, like 'void Fill<V>(mut " STR_FMT " value, List<V> items)'",
                       STR_ARG(owner->name));
             m->type_params.count = 0;
         } else if (p->overriding) {
-            diag_error(open->at, "a generic function can't be virtual or an override");
+            diag_error_purr(open->at, "a generic function can't be virtual or an override");
             m->type_params.count = 0;
         } else {
             m->kind = DECL_GENERIC;
@@ -2582,7 +2582,7 @@ static decl *parse_operator(parser *p, decl *owner)
     const token *keyword = advance(p);
     const token *op = advance(p);
     if (!is_overloadable(op->kind)) {
-        diag_error(op->at, "expected an operator after 'operator'");
+        diag_error_purr(op->at, "expected an operator after 'operator'");
         diag_note("a struct can have: + - * / %% & | ^ << >> == != < <= > >= ! ~");
         longjmp(p->fail, 1);
     }
@@ -2651,7 +2651,7 @@ static decl *parse_prefab(parser *p)
 {
     decl *d = new_named_decl(p, DECL_PREFAB, "prefab name");
     d->prefab_root = parse_prefab_node(p, (str){0}, d->at, 0);
-    if (d->prefab_root->base.len) diag_error(d->at, "a top-level prefab can't be based on another: nest it with "
+    if (d->prefab_root->base.len) diag_error_purr(d->at, "a top-level prefab can't be based on another: nest it with "
                                              "'entity Name : Prefab'");
     d->end = p->toks[p->pos - 1].at;
     return d;
@@ -2661,11 +2661,11 @@ static void parse_preparation(parser *p, decl *scene)
 {
     const token *word = advance(p);
     if (!scene->is_scene) {
-        diag_error(word->at, "prepare(...) must be inside a scene");
+        diag_error_purr(word->at, "prepare(...) must be inside a scene");
         longjmp(p->fail, 1);
     }
     if (scene->preparation) {
-        diag_error(word->at, "a scene can only have one prepare block");
+        diag_error_purr(word->at, "a scene can only have one prepare block");
         longjmp(p->fail, 1);
     }
     decl *h = new_decl(DECL_SYSTEM, word);
@@ -2708,7 +2708,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
         const token *open = peek(p);
         parse_type_params(p, d);
         if (kind != DECL_STRUCT) {
-            diag_error(open->at, "only a struct can have type parameters, not %s", kind == DECL_COMPONENT ? (is_scene ?
+            diag_error_purr(open->at, "only a struct can have type parameters, not %s", kind == DECL_COMPONENT ? (is_scene ?
                        "a scene" : "a component") : kind == DECL_SINGLETON ? "a singleton" : kind == DECL_EVENT ?
                        "an event" : "the input");
             diag_note("use a generic struct as a field, like 'Stack<Item> items;'");
@@ -2731,7 +2731,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
             continue;
         }
         if (p->recover && (at(p, T_EOF) || at_decl_start_or_function(p, false))) {
-            diag_error(peek(p)->at, "expected '}' to close '" STR_FMT "'", STR_ARG(name->text));
+            diag_error_purr(peek(p)->at, "expected '}' to close '" STR_FMT "'", STR_ARG(name->text));
             d->end = peek(p)->at;
             return d;
         }
@@ -2741,7 +2741,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
             continue;
         }
         if (p->field_pending.count > 0 && ((at(p, T_IDENT) && peek_at(p, 1)->kind == T_LPAREN) || at_method(p))) {
-            diag_error(p->field_pending.items[0].at, "field attributes must be right before a field");
+            diag_error_purr(p->field_pending.items[0].at, "field attributes must be right before a field");
             p->field_pending.count = 0;
         }
         // Sample(...), or a constructor: the type's own name followed by '('.
@@ -2763,14 +2763,14 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
             continue;
         }
         if (at(p, T_IDENT) && word_is(peek(p), "extern") && peek_at(p, 1)->kind == T_IDENT) {
-            diag_error(peek(p)->at, "an extern function must be at the top of a file, outside '" STR_FMT "'",
+            diag_error_purr(peek(p)->at, "an extern function must be at the top of a file, outside '" STR_FMT "'",
                        STR_ARG(name->text));
             if (!p->recover) longjmp(p->fail, 1);
             skip_statement(p);
             continue;
         }
         if (at(p, T_IDENT) && word_is(peek(p), "const") && peek_at(p, 1)->kind == T_IDENT) {
-            diag_error(peek(p)->at, "a constant must be at the top of a file, outside '" STR_FMT "'",
+            diag_error_purr(peek(p)->at, "a constant must be at the top of a file, outside '" STR_FMT "'",
                        STR_ARG(name->text));
             diag_note("to set a field's starting value, give it a default: 'int lives = 3;'");
             if (!p->recover) longjmp(p->fail, 1);
@@ -2778,7 +2778,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
             continue;
         }
         if (at(p, T_IDENT) && word_is(peek(p), "cached") && at_method_from(p, 1, false)) {
-            diag_error(peek(p)->at, "a method can't be cached, only a function can");
+            diag_error_purr(peek(p)->at, "a method can't be cached, only a function can");
             diag_note("write a function outside '" STR_FMT "': 'cached float Name(" STR_FMT " value) { ... }'",
                       STR_ARG(name->text), STR_ARG(name->text));
             suggest_replacement(word_and_space(peek(p)), "");
@@ -2787,7 +2787,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
             continue;
         }
         if (at(p, T_IDENT) && word_is(peek(p), "async") && (peek_at(p, 1)->kind == T_IDENT || peek_at(p, 1)->kind == T_MUT)) {
-            diag_error(peek(p)->at, "a method can't be async yet, only a function can");
+            diag_error_purr(peek(p)->at, "a method can't be async yet, only a function can");
             diag_note("write a function outside '" STR_FMT "': 'async void Name(...) { ... }'", STR_ARG(name->text));
             if (!p->recover) longjmp(p->fail, 1);
             advance(p);
@@ -2817,7 +2817,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
         if (at(p, T_IDENT) && word_is(peek(p), "dev") && (peek_at(p, 1)->kind == T_IDENT || peek_at(p, 1)->kind == T_MUT)) {
             dev = advance(p);
             if (!at_method(p) && !at_replace_word(p, true)) {
-                diag_error(dev->at, "'dev' must come before a method or a whole declaration");
+                diag_error_purr(dev->at, "'dev' must come before a method or a whole declaration");
                 diag_note("for a dev-only field, use a dev component or singleton");
                 if (!p->recover) longjmp(p->fail, 1);
                 dev = NULL;
@@ -2831,7 +2831,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
             if (at_operator(p)) {
                 refuse_replace_word(word, "an operator can't be replaced, but it can call a virtual method");
             } else if (word_is(word, "override")) {
-                diag_error(word->at, "an override must be outside the type");
+                diag_error_purr(word->at, "an override must be outside the type");
                 diag_note("write it at the top level: 'override bool " STR_FMT ".IsDead() { ... }'",
                           STR_ARG(name->text));
                 suggest_replacement(word_and_space(word), "");
@@ -2858,7 +2858,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
                 vec_push(d->generic_methods, d->methods.items[before]);
                 d->methods.count = before;
                 decl *generic = d->generic_methods.items[d->generic_methods.count - 1];
-                if (virtual) diag_error(virtual->at, "a generic method can't be virtual");
+                if (virtual) diag_error_purr(virtual->at, "a generic method can't be virtual");
                 if (dev) {
                     generic->is_dev = true;
                     generic->dev_at = dev->at;
@@ -2916,7 +2916,7 @@ static void parse_query_params(parser *p, decl *d)
             if (first->kind == T_IDENT && word_is(first, "chunk")
                 && (peek_at(p, 1)->kind == T_MUT || (peek_at(p, 1)->kind == T_IDENT && peek_at(p, 2)->kind != T_COMMA
                                                      && peek_at(p, 2)->kind != T_RPAREN))) {
-                diag_error(first->at, "chunk systems no longer exist: use a parallel loop");
+                diag_error_purr(first->at, "chunk systems no longer exist: use a parallel loop");
                 diag_note("write 'system Fall(mut Field field) { parallel (var at in field.cells) { ... } }'");
                 longjmp(p->fail, 1);
             }
@@ -2936,7 +2936,7 @@ static void parse_query_params(parser *p, decl *d)
                     const token *keyword = advance(p);
                     const qname component = parse_qname(p, "component name");
                     const str name = at(p, T_IDENT) ? peek(p)->text : str_from("health");
-                    diag_error(keyword->at, "'lookup' parameters no longer exist: use the World");
+                    diag_error_purr(keyword->at, "'lookup' parameters no longer exist: use the World");
                     if (prm.mode == PARAM_MUT) {
                         diag_note("take 'mut World world', and write 'world.Get<" STR_FMT ">(entity)' for '" STR_FMT
                                   "[entity]' and 'world.Set<" STR_FMT ">(entity, value)' for '" STR_FMT
@@ -2953,7 +2953,7 @@ static void parse_query_params(parser *p, decl *d)
                               && (peek_at(p, 2)->kind == T_IDENT || peek_at(p, 2)->kind == T_DOT || peek_at(p, 2)->kind == T_LT
                                   || peek_at(p, 2)->kind == T_QUESTION);
                 if (out) { // An `out` parameter is for the code that calls, and the engine calls these
-                    diag_error(peek(p)->at, "only functions and methods can have 'out' parameters");
+                    diag_error_purr(peek(p)->at, "only functions and methods can have 'out' parameters");
                     if (peek_at(p, 2)->kind == T_IDENT) {
                         diag_note("use 'mut' instead: 'mut " STR_FMT " " STR_FMT "'", STR_ARG(peek_at(p, 1)->text),
                                   STR_ARG(peek_at(p, 2)->text));
@@ -2980,7 +2980,7 @@ static void parse_query_params(parser *p, decl *d)
             // `previous Trooper other`, in a system's query: a word of its own before a binding's type, and a name
             // like any other everywhere else (`previous score`, a component or a field named previous)
             if (at(p, T_IDENT) && word_is(peek(p), "previous") && peek_at(p, 1)->kind == T_MUT) {
-                diag_error(peek(p)->at, "a 'previous' binding can't be 'mut'");
+                diag_error_purr(peek(p)->at, "a 'previous' binding can't be 'mut'");
                 suggest_replacement((str){peek(p)->text.ptr, (int)(peek_at(p, 1)->text.ptr + peek_at(p, 1)->text.len - peek(p)->text.ptr)},
                                     "previous");
                 longjmp(p->fail, 1);
@@ -3022,7 +3022,7 @@ static void parse_query_params(parser *p, decl *d)
                 prm.name = expect_ident(p, "parameter name")->text;
             }
             if (at(p, T_ASSIGN)) { // Nothing calls it, so nothing leaves a parameter out
-                diag_error(peek(p)->at, "a parameter can't have a default here");
+                diag_error_purr(peek(p)->at, "a parameter can't have a default here");
                 diag_note("only a function or a method can have one: 'float Damage(float base, float multiplier = 1)'");
                 longjmp(p->fail, 1);
             }
@@ -3127,7 +3127,7 @@ static decl *parse_extern_system(parser *p)
     d->extern_system = true;
     parse_query_params(p, d);
     if (at(p, T_LBRACE)) {
-        diag_error(peek(p)->at, "an extern system can't have a body: its code is in C");
+        diag_error_purr(peek(p)->at, "an extern system can't have a body: its code is in C");
         diag_note("end it with ';', like 'extern system Move(mut Position position, Time time);', or remove 'extern'");
         longjmp(p->fail, 1);
     }
@@ -3211,7 +3211,7 @@ static decl *parse_command(parser *p, decl **payload)
             while (at(p, T_LBRACKET)) parse_field_attributes(p);
             if (at(p, T_MUT) || (at(p, T_IDENT) && word_is(peek(p), "out") && peek_at(p, 1)->kind == T_IDENT
                                  && peek_at(p, 2)->kind == T_IDENT)) {
-                diag_error(peek(p)->at, "a command's argument can't be '" STR_FMT "'", STR_ARG(peek(p)->text));
+                diag_error_purr(peek(p)->at, "a command's argument can't be '" STR_FMT "'", STR_ARG(peek(p)->text));
                 diag_note("put the match state it changes in the second parentheses: 'command(int slot) PickCard(mut "
                           "Hand hand)'");
                 longjmp(p->fail, 1);
@@ -3233,7 +3233,7 @@ static decl *parse_command(parser *p, decl **payload)
             if (accept(p, T_ASSIGN)) f.default_value = parse_expr(p);
             for (int i = 0; i < type->fields.count; i++) {
                 if (!str_eq(type->fields.items[i].name, f.name)) continue;
-                diag_error(f.at, "the command has two arguments named '" STR_FMT "'", STR_ARG(f.name));
+                diag_error_purr(f.at, "the command has two arguments named '" STR_FMT "'", STR_ARG(f.name));
                 longjmp(p->fail, 1);
             }
             vec_push(type->fields, f);
@@ -3241,7 +3241,7 @@ static decl *parse_command(parser *p, decl **payload)
     }
     expect(p, T_RPAREN, "')' after what the command is called with");
     if (at(p, T_LPAREN)) {
-        diag_error(peek(p)->at, "a command's name must be between its two parentheses: 'command(int slot) PickCard(mut "
+        diag_error_purr(peek(p)->at, "a command's name must be between its two parentheses: 'command(int slot) PickCard(mut "
                    "Hand hand)'");
         longjmp(p->fail, 1);
     }
@@ -3277,7 +3277,7 @@ static decl *parse_command(parser *p, decl **payload)
         const param *prm = &d->params.items[i];
         for (int k = 0; prm->name.len && k < type->fields.count; k++) {
             if (!str_eq(type->fields.items[k].name, prm->name)) continue;
-            diag_error(prm->name_at.line ? prm->name_at : prm->at, "'" STR_FMT "' is both a command argument and a "
+            diag_error_purr(prm->name_at.line ? prm->name_at : prm->at, "'" STR_FMT "' is both a command argument and a "
                        "parameter", STR_ARG(prm->name));
             diag_note("rename one of them");
         }
@@ -3312,7 +3312,7 @@ static void parse_signature(parser *p, sig_items *out)
             item.at = peek(p)->at;
             item.mode = PARAM_READ;
             if (at(p, T_MUT)) {
-                diag_error(peek(p)->at, "remove 'mut': only the parameters' types go here");
+                diag_error_purr(peek(p)->at, "remove 'mut': only the parameters' types go here");
                 longjmp(p->fail, 1);
             }
             if (at(p, T_IDENT) && word_is(peek(p), "query") && peek_at(p, 1)->kind == T_LPAREN) {
@@ -3339,7 +3339,7 @@ static void parse_signature(parser *p, sig_items *out)
             item.type_qual_at = type->at;
             item.type_ref = type;
             if (at(p, T_IDENT)) {
-                diag_error(peek(p)->at, "remove the parameter's name: only the types go here");
+                diag_error_purr(peek(p)->at, "remove the parameter's name: only the types go here");
                 diag_note("write '" STR_FMT "' alone", STR_ARG(type->text));
                 longjmp(p->fail, 1);
             }
@@ -3432,7 +3432,7 @@ static void parse_file_header(parser *p, const token *keyword)
         }
     }
     if (p->seen_decl) {
-        diag_error(keyword->at, "'" STR_FMT "' must be at the top of the file", STR_ARG(keyword->text));
+        diag_error_purr(keyword->at, "'" STR_FMT "' must be at the top of the file", STR_ARG(keyword->text));
         if (is_namespace) {
             diag_note("to put only some declarations in a namespace, use a block: 'namespace Name { ... }'");
         } else if (p->unit->outer) {
@@ -3444,7 +3444,7 @@ static void parse_file_header(parser *p, const token *keyword)
     expect(p, T_SEMI, is_namespace ? "';', or '{' and the namespace's declarations" : "';'");
     if (is_namespace) {
         if (p->unit->ns.len > 0) {
-            diag_error(keyword->at, "a file can only have one namespace, and it's already '" STR_FMT "'",
+            diag_error_purr(keyword->at, "a file can only have one namespace, and it's already '" STR_FMT "'",
                        STR_ARG(p->unit->ns));
             diag_note("use a block for another, 'namespace Name { ... }', inside '" STR_FMT "'", STR_ARG(p->unit->ns));
             return;
@@ -3470,9 +3470,9 @@ static str word_and_space(const token *word)
 static void refuse_replace_word(const token *word, const char *why)
 {
     if (word_is(word, "virtual")) {
-        diag_error(word->at, "'virtual' only works on a system, a view, a handler, a function or a method");
+        diag_error_purr(word->at, "'virtual' only works on a system, a view, a handler, a function or a method");
     } else {
-        diag_error(word->at, "'override' only works on a system, a view, a handler, a function or a method");
+        diag_error_purr(word->at, "'override' only works on a system, a view, a handler, a function or a method");
     }
     diag_note("%s", why);
     suggest_replacement(word_and_space(word), "");
@@ -3510,7 +3510,7 @@ static const char *replace_refusal(const parser *p)
 static void mark_replace_words(decl *d, const token *virtual, const token *override)
 {
     if (virtual && override) {
-        diag_error(virtual->at, "an override can't be virtual");
+        diag_error_purr(virtual->at, "an override can't be virtual");
         diag_note("remove 'virtual'");
         suggest_replacement(word_and_space(virtual), "");
         virtual = NULL;
@@ -3566,7 +3566,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         // '}' ends the namespace block it's in
         if (t->kind == T_RBRACE && p.unit->outer) {
             if (p.pending.count > 0) {
-                diag_error(p.pending.items[0].at, "attributes must be right before a declaration");
+                diag_error_purr(p.pending.items[0].at, "attributes must be right before a declaration");
                 p.pending.count = 0;
                 if (!recover) return false;
             }
@@ -3633,13 +3633,13 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
                            && (peek_at(&p, 2)->kind == T_ASSIGN || peek_at(&p, 2)->kind == T_LT);
         if (!alias && t->kind == T_IDENT && followed_by_name && (word_is(t, "namespace") || word_is(t, "using"))) {
             advance(&p);
-            if (local) diag_error(local->at, "'local' must come before a declaration, like 'local singleton Fx { ... "
+            if (local) diag_error_purr(local->at, "'local' must come before a declaration, like 'local singleton Fx { ... "
                                   "}'");
-            if (dev) diag_error(dev->at, "'dev' must come before a declaration, like 'dev command GiveAmmo { int "
+            if (dev) diag_error_purr(dev->at, "'dev' must come before a declaration, like 'dev command GiveAmmo { int "
                                 "amount; }'");
             if (replace_word) refuse_replace_word(replace_word, "a namespace can't be replaced");
             if (p.pending.count > 0 && word_is(t, "namespace")) {
-                diag_error(p.pending.items[0].at, "a namespace can't have attributes");
+                diag_error_purr(p.pending.items[0].at, "a namespace can't have attributes");
                 diag_note("put them on the declarations inside it");
                 p.pending.count = 0;
                 if (!recover) return false;
@@ -3653,14 +3653,14 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         // settings { ... }: kept apart from the declarations, as it names nothing
         if (t->kind == T_IDENT && word_is(t, "settings") && peek_at(&p, 1)->kind == T_LBRACE) {
-            if (prefab_file) diag_error(t->at, "a .tprefab file can only have prefabs: put settings and code in a "
+            if (prefab_file) diag_error_purr(t->at, "a .tprefab file can only have prefabs: put settings and code in a "
                                         ".purr file");
             advance(&p);
-            if (local) diag_error(local->at, "settings can't be local");
-            if (dev) diag_error(dev->at, "settings can't be 'dev'");
+            if (local) diag_error_purr(local->at, "settings can't be local");
+            if (dev) diag_error_purr(dev->at, "settings can't be 'dev'");
             if (replace_word) refuse_replace_word(replace_word, "settings can't be replaced");
             if (p.pending.count > 0) {
-                diag_error(p.pending.items[0].at, "settings can't have attributes");
+                diag_error_purr(p.pending.items[0].at, "settings can't have attributes");
                 p.pending.count = 0;
             }
             vec_push(prog->settings, parse_settings(&p, t));
@@ -3671,9 +3671,9 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         if (at_data_row(&p)) {
             const token *word = local ? local : dev ? dev : replace_word ? replace_word : flags ? flags : tweak ? tweak : async ? async
                                 : worker ? worker : build ? build : cached;
-            if (word) diag_error(word->at, "a data row can't be '" STR_FMT "'", STR_ARG(word->text));
+            if (word) diag_error_purr(word->at, "a data row can't be '" STR_FMT "'", STR_ARG(word->text));
             if (p.pending.count > 0) {
-                diag_error(p.pending.items[0].at, "a data row can't have attributes");
+                diag_error_purr(p.pending.items[0].at, "a data row can't have attributes");
                 p.pending.count = 0;
             }
             vec_push(prog->data_rows, parse_data_row(&p));
@@ -3707,7 +3707,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "struct")) d = parse_data_decl(&p, DECL_STRUCT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "event")) d = parse_data_decl(&p, DECL_EVENT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "command")) {
-            diag_error(t->at, "a command must be declared with its code");
+            diag_error_purr(t->at, "a command must be declared with its code");
             diag_note("write 'command(int slot) " STR_FMT "(mut Hand hand, with ownership) { ... }'",
                       STR_ARG(peek(&p)->text));
             longjmp(p.fail, 1);
@@ -3724,17 +3724,17 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "const")) d = parse_const(&p);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "asset")) d = parse_asset(&p);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "external")) {
-            diag_error(t->at, "did you mean 'extern'? It declares a C function: 'extern float Noise(float x);'");
+            diag_error_purr(t->at, "did you mean 'extern'? It declares a C function: 'extern float Noise(float x);'");
             longjmp(p.fail, 1);
         }
         else fail_at(&p, t, "'component', 'scene', 'singleton', 'struct', 'enum', 'event', 'input', 'system', 'view', 'extern', 'const', 'asset' or a function"); // Consumed, so recovery skips it
         d->unit = p.unit;
-        if (prefab_file && d->kind != DECL_PREFAB) diag_error(d->at, "a .tprefab file can only have prefabs: put "
+        if (prefab_file && d->kind != DECL_PREFAB) diag_error_purr(d->at, "a .tprefab file can only have prefabs: put "
                                                               "components and code in a .purr file");
         p.overriding = false;
         if (local) {
             if (d->kind == DECL_COMPONENT && !d->is_scene) {
-                diag_error(local->at, "a component can't be local: use 'local Spawn(...)' and 'local' component access");
+                diag_error_purr(local->at, "a component can't be local: use 'local Spawn(...)' and 'local' component access");
             } else {
                 d->is_local = true;
                 d->local_at = local->at;
@@ -3746,7 +3746,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
                 d->is_flags = true;
                 d->flags_at = flags->at;
             } else {
-                diag_error(flags->at, "'flags' must come before an enum: 'flags enum Sides { Left, Right }'");
+                diag_error_purr(flags->at, "'flags' must come before an enum: 'flags enum Sides { Left, Right }'");
             }
         }
         if (dev) {
@@ -3757,31 +3757,31 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         if (worker) {
             if ((d->kind != DECL_FUNCTION && d->kind != DECL_GENERIC) || d->is_extern) { // A generic one: check.c refuses it
-                diag_error(worker->at, "'local worker' must come before a function: 'local worker Result Build(Input "
+                diag_error_purr(worker->at, "'local worker' must come before a function: 'local worker Result Build(Input "
                            "input) { ... }'");
             } else {
                 d->is_worker = true;
                 d->worker_at = worker->at;
-                if (!local) diag_error(worker->at, "a worker must be local: write 'local worker'");
-                if (async) diag_error(async->at, "a worker can't be async: remove 'async', and await it from a local "
+                if (!local) diag_error_purr(worker->at, "a worker must be local: write 'local worker'");
+                if (async) diag_error_purr(async->at, "a worker can't be async: remove 'async', and await it from a local "
                                       "async function");
             }
         }
         if (build) {
             if (d->kind != DECL_FUNCTION || d->is_extern) {
-                diag_error(build->at, "'build' must come before a function: 'build Grid2<Color> Checker(int size) { "
+                diag_error_purr(build->at, "'build' must come before a function: 'build Grid2<Color> Checker(int size) { "
                            "... }'");
             } else {
                 d->is_build = true;
                 d->build_at = build->at;
-                if (local) diag_error(local->at, "a build function can't be local");
-                if (async) diag_error(async->at, "a build function can't be async");
-                if (worker) diag_error(worker->at, "a build function can't be a worker");
+                if (local) diag_error_purr(local->at, "a build function can't be local");
+                if (async) diag_error_purr(async->at, "a build function can't be async");
+                if (worker) diag_error_purr(worker->at, "a build function can't be a worker");
             }
         }
         if (cached) {
             if ((d->kind != DECL_FUNCTION && d->kind != DECL_GENERIC) || d->is_extern) {
-                diag_error(cached->at, "'cached' must come before a function: 'cached Box Bounds(Catalog catalog, int "
+                diag_error_purr(cached->at, "'cached' must come before a function: 'cached Box Bounds(Catalog catalog, int "
                            "def) { ... }'");
                 if (d->kind == DECL_FUNCTION) diag_note("a C function can't be cached");
             } else {
@@ -3793,7 +3793,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
             d->is_async = true;
             d->async_at = async->at;
         } else if (async) {
-            diag_error(async->at, "'async' must come before a function or an event handler, like 'async void "
+            diag_error_purr(async->at, "'async' must come before a function or an event handler, like 'async void "
                        "Countdown() { ... }'");
             if (d->kind == DECL_SYSTEM) diag_note("%s can't wait, but it can start a task by calling an async function",
                                                   d->is_view ? "a view" : "a system");
@@ -3828,18 +3828,18 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         if (d->preparation) {
             d->preparation->unit = d->unit;
-            if (d->is_local) diag_error(d->preparation->at, "a local scene can't use prepare: use an EarlySpawned "
+            if (d->is_local) diag_error_purr(d->preparation->at, "a local scene can't use prepare: use an EarlySpawned "
                                         "handler");
             vec_push(prog->decls, d->preparation);
         }
     }
     if (p.unit->outer) {
-        diag_error(peek(&p)->at, "expected '}' to close the namespace '" STR_FMT "', opened on line %d",
+        diag_error_purr(peek(&p)->at, "expected '}' to close the namespace '" STR_FMT "', opened on line %d",
                    STR_ARG(p.unit->ns_written), p.unit->open_at.line);
         if (!recover) return false;
     }
     if (p.pending.count > 0) {
-        diag_error(p.pending.items[0].at, "attributes must be right before a declaration");
+        diag_error_purr(p.pending.items[0].at, "attributes must be right before a declaration");
         if (!recover) return false;
     }
     return true;
@@ -3906,7 +3906,7 @@ expr *parse_expression_text(program *prog, token *toks)
     if (setjmp(p.fail)) return NULL;
     expr *e = parse_expr(&p);
     if (!at(&p, T_EOF)) {
-        diag_error(peek(&p)->at, "--scene takes a prefab, a scene, or a scene and its fields, like 'Battle { side = 50 "
+        diag_error_rule(peek(&p)->at, "--scene takes a prefab, a scene, or a scene and its fields, like 'Battle { side = 50 "
                    "}'");
         return NULL;
     }

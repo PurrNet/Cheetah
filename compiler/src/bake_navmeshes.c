@@ -712,7 +712,7 @@ void bake_navmeshes(baker *b, const graph_json *is)
         if (!bake_navmesh_lacks(b->host, agents.items, agents.count, bake_text(b, one, "agent", ""), walks, &problem, &fix)) continue;
         // A function any code may call is of every match the project has, and nothing of this one may call it
         const bool maybe = bake_flag(b, one, "anyone", false);
-        (maybe ? diag_warning : diag_error)(bake_place(b, one), walks ? "%s" STR_FMT " %s. %s." : "%s`" STR_FMT "` %s. %s.", codes[b->host] ? codes[b->host] : "",
+        (maybe ? diag_warning : diag_error_rule)(bake_place(b, one), walks ? "%s" STR_FMT " %s. %s." : "%s`" STR_FMT "` %s. %s.", codes[b->host] ? codes[b->host] : "",
                                               STR_ARG(bake_text(b, one, "said", "this")), problem.data, fix.data);
         b->failed = b->failed || !maybe;
     }

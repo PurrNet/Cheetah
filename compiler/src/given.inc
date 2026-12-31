@@ -1556,7 +1556,7 @@ static void given_find_with(given_walk *w, expr *call)
     }
     if (*of && (*of)->kind == DECL_COMPONENT) return;
     *of = NULL;
-    diag_error(given_in(call)->held->at, "'" STR_FMT "' is no component this code has", STR_ARG(name));
+    diag_error_purr(given_in(call)->held->at, "'" STR_FMT "' is no component this code has", STR_ARG(name));
     diag_note("after 'with' comes the name of a parameter, of what 'world.Get' or 'world.TryGet' gave or of what a 'world.Edit' holds: the component "
               "that entity has");
 }
@@ -2056,13 +2056,13 @@ static given_code *given_registered(checker *c, decl *d, stmt **body)
             type builtin;
             if (p->type_ref && !p->type_ref->args.count && !builtin_type_named(p->type_name, &builtin) && !str_eq_c(p->type_name, "string")
                 && !find_named(c, p->type_name, p->at, NAME_TYPE)) {
-                diag_error(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'", STR_ARG(p->type_name));
+                diag_error_purr(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'", STR_ARG(p->type_name));
                 suggestion s = suggest_start(p->type_name);
                 suggest_decls(&s, c->prog, true, true, true);
                 suggest_note(&s);
                 continue;
             }
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' can't be given a " STR_FMT ": a function is given "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' can't be given a " STR_FMT ": a function is given "
                        "components, singletons, the World and queries", STR_ARG(d->name), STR_ARG(p->type_name));
             diag_note("write it among the function's own parameters, and pass it");
             continue;
@@ -2123,7 +2123,7 @@ static void given_write_dispatch(checker *c, decl *d)
         const loc at = one->function->at;
         decl *component = one->component.len ? given_type_named(c, d->unit, one->component) : NULL;
         if (one->component.len && (!component || component->kind != DECL_COMPONENT)) {
-            diag_error(one->component_at, "unknown component '" STR_FMT "'", STR_ARG(one->component));
+            diag_error_purr(one->component_at, "unknown component '" STR_FMT "'", STR_ARG(one->component));
             given_no_dispatch(d);
             return;
         }
@@ -2309,9 +2309,9 @@ static void given_refuse(checker *c, given_code *code)
         for (int k = 0; need->kind == GIVEN_WORLD && k < code->needs.count; k++)
             if (code->needs.items[k].kind == GIVEN_WORLD && code->needs.items[k].fixed) reads = &code->needs.items[k];
         if (reads) {
-            diag_error(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
+            diag_error_rule(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
                        STR_ARG(need->asks->name), STR_ARG(d->name));
-            diag_note("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
+            diag_note_purr("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
                       STR_ARG(reads->as.name), STR_ARG(d->name), STR_ARG(reads->as.name));
             code->needs.items[i].refused = code->code->params.items[reads->place].given_refused = true;
             return;
@@ -2335,7 +2335,7 @@ static void given_refuse(checker *c, given_code *code)
             return;
         }
         if (d->is_virtual || d->is_override) {
-            diag_error(need->at, "'" STR_FMT "' is %s, whose parameters are those it's written with, and this needs %s",
+            diag_error_purr(need->at, "'" STR_FMT "' is %s, whose parameters are those it's written with, and this needs %s",
                        STR_ARG(d->name), d->is_override ? "an override" : "virtual", given_what(need));
             diag_note("take it as a parameter");
             return;
@@ -2575,7 +2575,7 @@ static void write_givens(checker *c)
         for (int k = -1; k < d->methods.count; k++) {
             decl *code = k < 0 ? d : d->methods.items[k];
             if (code->given_at.line && (k >= 0 || !given_function(d) || d->is_extern)) {
-                diag_error(code->given_at, "only an ordinary function can be given what its caller has");
+                diag_error_purr(code->given_at, "only an ordinary function can be given what its caller has");
                 diag_note("take it as a parameter, and pass it");
                 continue;
             }
@@ -2604,7 +2604,7 @@ static void write_givens(checker *c)
             if (code->code->dispatch.count) given_names_hands(code->code, given_in(call)->callee);
             if (given_in(call)->callee) vec_push(given_in(call)->callee->callers, code);
             else if (given_in(call)->entity || given_in(call)->held) {
-                diag_error(given_in(call)->entity ? given_in(call)->at : given_in(call)->held->at,
+                diag_error_purr(given_in(call)->entity ? given_in(call)->at : given_in(call)->held->at,
                            "'" STR_FMT "' isn't a function that can be given an entity's components", STR_ARG(call->name));
                 diag_note("only a call of one of the game's functions can be '%s'", given_in(call)->entity ? "at an entity" : "with a component");
             }

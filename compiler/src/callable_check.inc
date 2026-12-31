@@ -116,7 +116,7 @@ static type check_callable_value(checker *c, expr *e, const type want)
     if (e->lambda) {
         const int arguments = signature->call_types.count - 1;
         if (e->lambda_params.count != arguments) {
-            diag_error(e->at, "this Func takes %d arguments, and the lambda has %d", arguments,
+            diag_error_purr(e->at, "this Func takes %d arguments, and the lambda has %d", arguments,
                        e->lambda_params.count);
             return e->type = T_ERR;
         }
@@ -141,11 +141,11 @@ static type check_callable_value(checker *c, expr *e, const type want)
             param p = e->lambda_params.items[i];
             p.type = resolve_type(c, p.type_ref, PLACE_FUNCTION, p.type_at);
             if (!same_type(p.type, signature->call_types.items[i]))
-                diag_error(p.type_at, "lambda argument %d is %s, and this Func needs %s", i + 1, type_name(p.type),
+                diag_error_purr(p.type_at, "lambda argument %d is %s, and this Func needs %s", i + 1, type_name(p.type),
                            type_name(signature->call_types.items[i]));
             const param_mode mode = signature->call_mut & (1u << i) ? PARAM_MUT : PARAM_READ;
             if (p.mode != mode)
-                diag_error(p.at, "lambda argument %d must be %s to match this Func", i + 1,
+                diag_error_purr(p.at, "lambda argument %d must be %s to match this Func", i + 1,
                            mode == PARAM_MUT ? "mut" : "read-only (remove mut)");
             vec_push(fn->params, p);
         }
@@ -191,19 +191,19 @@ static type check_callable_value(checker *c, expr *e, const type want)
             }
             if (!callable_matches(signature, candidate)) continue;
             if (fn) {
-                diag_error(e->at, "function '" STR_FMT "' has more than one matching Func signature", STR_ARG(name));
+                diag_error_purr(e->at, "function '" STR_FMT "' has more than one matching Func signature", STR_ARG(name));
                 return e->type = T_ERR;
             }
             fn = candidate;
         }
         if (!fn && generic) {
-            diag_error(e->at, "'" STR_FMT "' is generic, and none of its versions matches this Func", STR_ARG(name));
+            diag_error_purr(e->at, "'" STR_FMT "' is generic, and none of its versions matches this Func", STR_ARG(name));
             diag_note("call it in a lambda, like '(int a, int b) => " STR_FMT "<int>(a, b)'", STR_ARG(name));
             return e->type = T_ERR;
         }
         if (fn && fn->generic_of) place_generic_instance(c, fn); // A value of it is called, so it's generated
         if (!fn) {
-            diag_error(e->at, "function '" STR_FMT "' doesn't match this Func's arguments, result or 'mut' parameters",
+            diag_error_purr(e->at, "function '" STR_FMT "' doesn't match this Func's arguments, result or 'mut' parameters",
                        STR_ARG(name));
             return e->type = T_ERR;
         }
@@ -290,7 +290,7 @@ static void finish_callables(checker *c)
             if (fn->return_type.kind == TY_VOID && fn->body->stmts.count
                 && fn->body->stmts.items[0]->value && fn->body->stmts.items[0]->value->type.kind != TY_VOID
                 && fn->body->stmts.items[0]->value->type.kind != TY_ERROR)
-                diag_error(fn->at, "a void lambda's expression must return void");
+                diag_error_purr(fn->at, "a void lambda's expression must return void");
         }
     }
     for (int i = 0; i < c->prog->decls.count; i++) {
