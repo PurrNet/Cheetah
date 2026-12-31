@@ -2546,7 +2546,9 @@ export class Code {
         else {
             this.out.line(indent, this.edit(target.component, target.entity, `purrEdit${n}`), node);
             this.out.line(indent, "{", null);
-            for (const line of lines(`purrEdit${n}.${target.field}`)) this.out.line(indent + 1, line, node);
+            // `other.hits[other.at]!++`, `other.items.push(other.items.length)`: what it reads of the same entity is the Edit's
+            const read = /^[\w.]+$/.test(target.entity) ? `purrWorld.Get<${target.component}>(${target.entity})` : null;
+            for (const line of lines(`purrEdit${n}.${target.field}`)) this.out.line(indent + 1, read ? line.replaceAll(read, `purrEdit${n}`) : line, node);
             this.out.line(indent, "}", null);
         }
         if (guard) this.out.line(indent - 1, "}", null);
