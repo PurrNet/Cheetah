@@ -1,0 +1,55 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Fighter", "class": "Fighter", "file": "Fighter.cs", "line": 7, "transform": false,
+      "fields": [
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rack", "key": "rack", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "owned", "key": "owned", "kind": "state", "serialized": true, "shape": 2, "default": "[]" },
+        { "name": "hurt", "key": "hurt", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "swords", "key": "swords", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "far", "key": "far", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "shown", "key": "shown", "kind": "state", "serialized": true, "shape": 5, "default": "\"\"" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Fighter_Step", "method": "Step", "kind": "simulate", "line": 19 }],
+      "commands": [{ "purr": "Fighter_Pick", "method": "Pick", "payload": [1], "line": 44 }] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "Weapon" },
+    { "form": "data", "type": "Weapon", "cs": "Sword" },
+    { "form": "list", "type": "List<Weapon>", "element": 0 },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "string", "type": "string" },
+    { "form": "prefab", "type": "Prefab" }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "Bow", "class": "Bow", "file": "Bow.cs", "line": 3, "row": "Weapon", "number": 2, "last": 2,
+      "fields": [
+        { "name": "damage", "key": "damage", "shape": 3 },
+        { "name": "next", "key": "next", "shape": 0 },
+        { "name": "edge", "key": "edge", "said": "Bow_edge", "shape": 3 },
+        { "name": "arrow", "key": "arrow", "said": "Bow_arrow", "spawned": { "file": "Fighter.cs", "line": 32 }, "shape": 6 },
+        { "name": "name", "key": "name", "said": "Bow_name", "shape": 5 }
+      ] },
+    { "name": "Greatsword", "class": "Greatsword", "file": "Greatsword.cs", "line": 4, "row": "Weapon", "number": 4, "last": 4,
+      "fields": [
+        { "name": "damage", "key": "damage", "shape": 3 },
+        { "name": "next", "key": "next", "shape": 0 },
+        { "name": "edge", "key": "edge", "said": "Sword_edge", "shape": 3 },
+        { "name": "length", "key": "length", "said": "Greatsword_length", "shape": 4 }
+      ] },
+    { "name": "Sword", "class": "Sword", "file": "Sword.cs", "line": 1, "row": "Weapon", "number": 3, "last": 4,
+      "fields": [
+        { "name": "damage", "key": "damage", "shape": 3 },
+        { "name": "next", "key": "next", "shape": 0 },
+        { "name": "edge", "key": "edge", "said": "Sword_edge", "shape": 3 }
+      ] },
+    { "name": "Weapon", "class": "Weapon", "file": "Weapon.cs", "line": 8, "row": "Weapon", "number": 1, "last": 4, "abstract": true,
+      "fields": [
+        { "name": "damage", "key": "damage", "shape": 3 },
+        { "name": "next", "key": "next", "shape": 0 }
+      ] }
+  ] }
