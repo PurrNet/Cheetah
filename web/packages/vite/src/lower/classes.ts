@@ -24,6 +24,7 @@ import {
     PHYSICS2D_EVENTS, PHYSICS3D_EVENTS, physicsComponentFromOwn, physicsComponentSpec, type PhysicsDim,
 } from "./physics.js";
 import { fieldsOf, onlyHas } from "./joined.js";
+import { madeIn, PageTypes } from "./page-types.js";
 import { isWheel, trackedStruct, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
 import { leftOut, noneIn, noneWritten, nothing, orNone, valueOf, type None } from "./maybe.js";
 import { BUILTIN, ENGINE, WORDS } from "./words.g.js";
@@ -47,6 +48,9 @@ const ADDS_UP: ReadonlySet<string> = new Set(["float", "int", "bool", "vec2", "v
 
 /** Where @purrnet/cheetah's own declarations are: what a name of the game's code is checked against. */
 const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|nav-link|avoidance|packets)\.(?:d\.ts|ts)$/;
+
+/** ...and all of @purrnet/cheetah's: none of what it has is a page's by its type. */
+const FRAMEWORK_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
 
 /** Whether `node` is in a file of the game's own. */
 function isGames(node: ts.Node): boolean {
@@ -133,6 +137,7 @@ export class Classes {
     readonly byNode = new Map<ts.ClassDeclaration, SimClass>();
     /** The plain classes under a base class or an interface, and what a call of their methods runs. */
     readonly families: Families;
+    readonly pageTypes: PageTypes;
     readonly entities: SimEntity[] = [];
     readonly byEntityNode = new Map<ts.VariableDeclaration, SimEntity>();
     readonly animatorControllers: SimAnimatorController[] = [];
@@ -243,6 +248,8 @@ export class Classes {
                 private readonly sources: readonly ts.SourceFile[] = files, readonly defines = true, readonly options: ts.CompilerOptions = { strict: true }) {
         this.functions = new FunctionNames(this.all);
         this.families = new Families(checker, symbol => this.gamesNode(symbol), () => this.byNode.keys(), sources);
+        this.pageTypes = new PageTypes(checker, isGames, ({ symbol }) => !!symbol && (!!this.classOf(symbol) || !!this.entityOf(symbol) || !!shared.name(checker, symbol)
+            || !!symbol.declarations?.some(d => FRAMEWORK_FILE.test(d.getSourceFile().fileName))));
         for (const file of files) this.scanLocalCommands(file);
         // The classes first, so a field or defineEntity may name one declared after it
         for (const file of files) ts.forEachChild(file, node => this.find(file, node));
@@ -453,6 +460,10 @@ export class Classes {
                 refuse("PTS0001", member.name, `${name}.${field} needs a type, like : f32 or : Vec3`);
                 continue;
             }
+            if (this.cantHoldPages(member, name)) {
+                struct.broken = true;
+                continue;
+            }
             const before = this.problems.length;
             const written = this.typeOfNode(member.type, member.name), type = member.questionToken ? this.mayBeLeftOut(written, member.name) : written;
             if (!type) {
@@ -496,7 +507,7 @@ export class Classes {
             const above = members.get(this.families.above(n) ?? n) ?? null;
             const cls: SimClass = {
                 name: n.name!.text, kind: "plain", node: n as ts.ClassDeclaration, file: n.getSourceFile(), doc: docOf(n), fields: [], statics: [],
-                behaviorTrees: [], locals: [], methods: [], staticsName: `${n.name!.text}Statics`, base: above?.cls ?? null,
+                behaviorTrees: [], locals: [], pageTyped: new Map(), methods: [], staticsName: `${n.name!.text}Statics`, base: above?.cls ?? null,
                 isAbstract: !group?.kinds.includes(n as ts.ClassDeclaration) && !!group,
             };
             members.set(n, { struct, above, has: new Set(), cls, starts: new Map(), maker: null, kept: new Set() });
@@ -607,6 +618,10 @@ export class Classes {
                     if (loose) refuse("PTS0001", member.name, `The match has a value for every field, so ${name}.${field} can't be optional. Remove the ?, and give it one in each class.`);
                     continue;
                 }
+                if (this.cantHoldPages(member, name)) {
+                    struct.broken = true;
+                    continue;
+                }
                 if (!loose && !start && !maker) {
                     refuse("PTS0001", member.name, `${name}.${field} needs a starting value, like = 0.`);
                     continue;
@@ -634,6 +649,10 @@ export class Classes {
                 continue;
             }
             const named = p.name, isField = !!ts.getModifiers(p)?.length, before = this.problems.length;
+            if (isField && this.cantHoldPages(p, name)) {
+                struct.broken = true;
+                continue;
+            }
             const type = this.typeOfParam(p, named), loose = type && this.mayLeaveOut(p, named, type);
             // (A constant is what `new Machine()` hands it, and what a field's start is made with)
             const constant = loose?.start && isConstant(this, loose.start), { given, ...without } = loose ?? {} as SimParam;
@@ -1826,7 +1845,7 @@ export class Classes {
         if (cls) return cls;
         const written = new Map(node.members.filter(ts.isPropertyDeclaration).map(m => [m.name.getText(), m]));
         cls = {
-            name, kind: "event", node, file: node.getSourceFile(), doc: "", statics: [], behaviorTrees: [], locals: [], methods: [],
+            name, kind: "event", node, file: node.getSourceFile(), doc: "", statics: [], behaviorTrees: [], locals: [], pageTyped: new Map(), methods: [],
             staticsName: "", base: null, isAbstract: false,
             fields: fields.map(([field, type]) => ({ name: field, purr: purrWord(field), type, node: written.get(field)!, doc: "", isStatic: false, correction: undefined })),
         };
@@ -1862,7 +1881,7 @@ export class Classes {
         const name = node.name.text;
         const cls: SimClass = {
             name, kind: BASES[base], node, file, doc: docOf(node), ...(!extended ? { nativeOnly: true } : {}),
-            fields: [], statics: [], behaviorTrees: [], locals: [], methods: [], staticsName: `${name}Statics`,
+            fields: [], statics: [], behaviorTrees: [], locals: [], pageTyped: new Map(), methods: [], staticsName: `${name}Statics`,
             base: null, isAbstract: (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Abstract) !== 0,
         };
         this.all.push(cls);
@@ -1987,6 +2006,12 @@ export class Classes {
                 this.problems.push(problemAt("PTS0001", p.name, `${p.name.text} needs a type, like ${p.name.text}: f32.`));
                 continue;
             }
+            const given = this.checker.getTypeAtLocation(p);
+            if (this.pageTypes.has(given)) {
+                if (ts.getModifiers(p)?.length) this.isPages(cls, p, p.name.text);
+                this.problems.push(problemAt("PTS0001", p.name, `A constructor can't take ${p.name.text}, it's this machine's. Use it in ${madeIn(this.pageTypes.holds(given), cls.name)}.`));
+                continue;
+            }
             const type = this.typeOfParam(p, p.name), param = type && this.mayLeaveOut(p, p.name, type);
             if (!param) continue;
             const why = ENTITYS_OWN.has(type.k) ? "Ask for it in an @on(Events.Spawned) method." : NOT_MADE_WITH.has(type.k) ? "Pass the values it needs." : null;
@@ -2006,6 +2031,22 @@ export class Classes {
             after: [], before: [], isAbstract: false,
             begins: { written: node, starts: [], kept, keptFirst: false, ...params.length < node.parameters.length ? { refused: true as const } : {} },
         });
+    }
+
+    /** Whether the field `node` of `name`, which the match has whole, is refused for its type: one of the page's objects. */
+    private cantHoldPages(node: ts.PropertyDeclaration | ts.PropertySignature | ts.ParameterDeclaration, name: string): boolean {
+        if (!this.pageTypes.has(this.checker.getTypeAtLocation(node))) return false;
+        this.problems.push(problemAt("PTS0001", node.name, `The match can't hold ${node.name.getText()}, it's this machine's. Remove it from ${name}.`));
+        return true;
+    }
+
+    /** Whether the field `node` is this machine's by its type, as if it had `@local`: one of the page's objects. */
+    private isPages(cls: SimClass, node: ts.PropertyDeclaration | ts.ParameterDeclaration, name: string): boolean {
+        const type = this.checker.getTypeAtLocation(node);
+        if (!this.pageTypes.has(type)) return false;
+        cls.locals.push(name);
+        cls.pageTyped.set(name, this.pageTypes.holds(type));
+        return true;
     }
 
     /** The field a constructor's parameter is, `constructor(private speed: f32)`: a new one of `cls`, or one above it that it declares again. */
@@ -2142,6 +2183,7 @@ export class Classes {
             this.problems.push(problemAt("PTS0001", node, "An input can't have static fields. Each player has their own input."));
             return;
         }
+        if (!isStatic && (cls.kind === "simulated" ? !marks.length && this.isPages(cls, node, name) : this.cantHoldPages(node, cls.name))) return;
         if (!pose && this.isOwnTyped(node, "BehaviorTree")) {
             if (!isStatic || !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Readonly)) {
                 this.problems.push(problemAt("PTS0004", node.name, `Make ${name} \`static readonly\`. A BehaviorTree<T> is built once, when the match starts.`));
@@ -2771,8 +2813,8 @@ export class Classes {
                         const hit = at.fields.find(f => f.name === fieldName);
                         if (hit) { foundField = hit; fieldOwner = at; break; }
                         if (at.locals.includes(fieldName)) {
-                            this.problems.push(problemAt("PTS0004", arg,
-                                `@onChanged("${fieldName}") can't watch a @local field. Watch a simulated field.`));
+                            this.problems.push(problemAt("PTS0004", arg, at.pageTyped.has(fieldName) ? `@onChanged can't watch ${fieldName}, it's this machine's. Watch a field of the match.`
+                                : `@onChanged("${fieldName}") can't watch a @local field. Watch a simulated field.`));
                             return;
                         }
                     }

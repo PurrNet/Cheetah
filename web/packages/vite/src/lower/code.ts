@@ -28,7 +28,8 @@ import {
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
 import { leaves, runsAfter } from "./flow.js";
-import { isConstant, type Helpers } from "./helpers.js";
+import { isConstant, type Helpers, type Use } from "./helpers.js";
+import { madeIn, notInMatch } from "./page-types.js";
 import { classOfField, emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { returnsOf, type Halved, type Sharing } from "./sharing.js";
@@ -917,7 +918,16 @@ export class Code {
         }
         if (ts.isVariableStatement(node)) {
             const isConst = (node.declarationList.flags & ts.NodeFlags.Const) !== 0;
-            for (const d of node.declarationList.declarations) this.variable(d, isConst, indent);
+            let refused: unknown = null;
+            for (const d of node.declarationList.declarations) { // (One that is refused says nothing of the next)
+                try {
+                    this.variable(d, isConst, indent);
+                } catch (err) {
+                    if (!(err instanceof Refused)) throw err;
+                    refused = err;
+                }
+            }
+            if (refused) throw refused;
             return;
         }
         if (ts.isExpressionStatement(node)) {
@@ -1089,8 +1099,24 @@ export class Code {
         try { run(); } finally { this.scopes.pop(); }
     }
 
+    /** Keeps the name of a variable whose declaration was refused, so that later lines say nothing wrong of it. */
+    private stillNamed(name: ts.Identifier, type: PType | null): void {
+        const tsType = this.checker.getTypeAtLocation(name), struct = this.classes.structOfType(tsType);
+        const flags = this.checker.getNonNullableType(tsType).flags, none = noneIn(tsType);
+        const value: PType = struct ? { k: "struct", of: struct } : (flags & ts.TypeFlags.StringLike) !== 0 ? TEXT : (flags & ts.TypeFlags.BooleanLike) !== 0 ? BOOL : FLOAT;
+        const fallback: PType = type ?? (none && !struct ? orNone(value, none) ?? value : value);
+        this.declare(name.text, fallback, name, fallback.k === "float", false, undefined, struct ? this.absentToo(name) : undefined);
+        const symbol = this.checker.getSymbolAtLocation(name);
+        if (symbol && !type && (this.classes.isReference(name) || !struct && this.classes.isKept(tsType))) this.unknown.add(symbol);
+    }
+
     private variable(d: ts.VariableDeclaration, isConst: boolean, indent: number): void {
-        if (!ts.isIdentifier(d.name)) throw this.refuse("PTS0002", d.name, "Destructuring isn't supported here. Declare each variable.");
+        if (!ts.isIdentifier(d.name)) {
+            const named = (name: ts.BindingName): void => ts.isIdentifier(name) ? this.stillNamed(name, null)
+                : name.elements.forEach(e => { if (!ts.isOmittedExpression(e)) named(e.name); });
+            named(d.name);
+            throw this.refuse("PTS0002", d.name, "Destructuring isn't supported here. Declare each variable.");
+        }
         if (!d.initializer) {
             // `let best: number | undefined;` is undefined, and one TypeScript has set before it's read starts as its zero
             const type = d.type && this.classes.typeOfNode(d.type, d.name);
@@ -1164,17 +1190,7 @@ export class Code {
             const init = d.initializer, name = d.name;
             if (!named) this.notHalved(type, () => this.ctx.sharing.halvedIn(name, init));
         } catch (err) {
-            if (err instanceof Refused) {
-                // Keep the local name in scope so downstream lines don't cascade misleading PTS0003 errors.
-                const tsType = this.checker.getTypeAtLocation(d.name);
-                const struct = this.classes.structOfType(tsType);
-                const flags = this.checker.getNonNullableType(tsType).flags, none = noneIn(tsType);
-                const value: PType = struct ? { k: "struct", of: struct } : (flags & ts.TypeFlags.StringLike) !== 0 ? TEXT : (flags & ts.TypeFlags.BooleanLike) !== 0 ? BOOL : FLOAT;
-                const fallback: PType = type ?? (none && !struct ? orNone(value, none) ?? value : value);
-                this.declare(d.name.text, fallback, d.name, false, false, undefined, struct ? this.absentToo(d.name) : undefined);
-                const symbol = this.checker.getSymbolAtLocation(d.name);
-                if (symbol && !type && (this.classes.isReference(d.name) || !struct && this.classes.isKept(tsType))) this.unknown.add(symbol);
-            }
+            if (err instanceof Refused) this.stillNamed(d.name, type);
             throw err;
         }
         // A const list, map, set, Geometry.Mesh, Navigation.NavMesh or Audience changed in place is mut in Purr too
@@ -3680,7 +3696,7 @@ export class Code {
         const found = this.tree.field(name, cls);
         if (found) return found;
         if (this.tree.isLocal(name, cls)) {
-            throw this.refuse("PTS0002", node, `${cls.name}.${name} is @local. Use it in a @view method.`);
+            throw this.refuse("PTS0002", node, this.pagesOwn(cls, name) ?? `${cls.name}.${name} is @local. Use it in a @view method.`);
         }
         if (name === "owner" || name === "isOwner" || name === "alive") {
             throw this.refuse("PTS0002", node, name === "owner"
@@ -5867,11 +5883,17 @@ export class Code {
             && this.givenNow(made.initializer);
     }
 
+    /** What is wrong with `name` in simulated code where it's this machine's by its type. */
+    private pagesOwn(cls: SimClass, name: string): string | null {
+        const holds = this.tree.pageTyped(name, cls);
+        return holds ? notInMatch(this.method.name, name, holds) : null;
+    }
+
     private readableField(cls: SimClass, name: string, node: ts.Node) {
         const found = this.tree.field(name, cls);
         if (found) return found;
         if (this.tree.isLocal(name, cls)) {
-            throw this.refuse("PTS0002", node, `${cls.name}.${name} is @local. Read it in a @view method.`);
+            throw this.refuse("PTS0002", node, this.pagesOwn(cls, name) ?? `${cls.name}.${name} is @local. Read it in a @view method.`);
         }
         if (name === "isOwner") {
             throw this.refuse("PTS0002", node, "isOwner only works on the page. Compare owners here: this.owner === sender");
@@ -7167,7 +7189,8 @@ export class Code {
                 } else {
                     const found = this.tree.field(name, cls);
                     if (!found) {
-                        throw this.refuse("PTS0002", p.name, this.tree.isLocal(name, cls)
+                        const holds = this.tree.pageTyped(name, cls);
+                        throw this.refuse("PTS0002", p.name, holds ? `spawn can't set ${name}, it's this machine's. Set it in ${madeIn(holds, cls.name)}.` : this.tree.isLocal(name, cls)
                             ? `${name} is @local, so spawn can't set it`
                             : `${cls.name} has no field ${name}. spawn takes its fields, position, rotation and owner.`);
                     }
@@ -9694,7 +9717,7 @@ export class Code {
             const use = also ? this.ctx.helpers.pageUse(this.method, node) : null;
             if (use && !use.plain) {
                 code = "PTS0003";
-                message = this.method.begins ? constructorCant(use.said)
+                message = this.method.begins ? constructorCant(use, this.method.owner.name) : use.local?.holds === "device" && !use.local.sets ? notInMatch(this.method.name, use.local.name, "device")
                     : `${this.method.name} ${use.said}, which belongs to the page, and it also ${also}. Put the page's part in View(() => ...), or in a method of its own.`;
             }
         }
@@ -9731,9 +9754,11 @@ function asksWhether(node: ts.Expression): boolean {
 }
 
 /** What a constructor can't do with the page's, `uses document`, and where to do it. */
-function constructorCant(said: string): string {
-    const [, does, what] = /^(\w+?)s (.*)$/s.exec(said.replace(/ \([^()]*:\d+\)$/, "").replace(/(, which .*), a @local field$/, "$1")) ?? ["", "use", said], local = /^(.*), a @local field$/.exec(what!)?.[1];
-    return local ? `A constructor can't ${does} ${local}, it's @local. Set it in a @view.` : `A constructor can't ${does} ${what}. ${does![0]!.toUpperCase()}${does!.slice(1)} it in a @view.`;
+function constructorCant({ said, local }: Use, cls: string): string {
+    const [, does, what] = /^(\w+?)s (.*)$/s.exec(said.replace(/ \([^()]*:\d+\)$/, "").replace(/, a @local field$/, "")) ?? ["", "use", said];
+    const where = !local ? "in a @view" : local.declared ? "where it's declared" : `in ${madeIn(local.holds, cls)}`;
+    if (local && what === local.name) return `A constructor can't ${local.sets ? "set" : "use"} ${what}, it's this machine's. ${local.sets ? "Set" : "Use"} it ${where}.`;
+    return `A constructor can't ${does} ${what}. ${does![0]!.toUpperCase()}${does!.slice(1)} it ${where}.`;
 }
 
 /** `node` without the `!`s that say it has a value: in `this.best! ?? 3` it's asked for it all the same. */

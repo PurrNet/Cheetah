@@ -3,6 +3,7 @@
 
 import ts from "@typescript/typescript6";
 import type { None } from "./maybe.js";
+import type { Holds } from "./page-types.js";
 import { BUILTIN, ENGINE, GENERIC, LEADING, WORDS } from "./words.g.js";
 
 /** A type the match holds. */
@@ -659,6 +660,8 @@ export interface SimClass {
     readonly statics: SimField[];
     readonly behaviorTrees: SimBehaviorTree[];
     readonly locals: string[];
+    /** Those of `locals` that are this machine's by their type (page-types.ts), and what one holds. */
+    readonly pageTyped: Map<string, Holds>;
     readonly methods: SimMethod[];
     /** Its statics' singleton in Purr, RunnerStatics. */
     readonly staticsName: string;

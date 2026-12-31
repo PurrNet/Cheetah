@@ -7,6 +7,8 @@ import ts from "@typescript/typescript6";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
+import { nothing } from "./maybe.js";
+import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
 import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
@@ -18,6 +20,8 @@ export interface Use {
     readonly said: string;
     /** A function or a value that could be the match's too, once written as the match's: no View is its fix. */
     readonly plain?: boolean;
+    /** The field of this machine's that it uses, whether it sets it, and where to do that instead. */
+    readonly local?: { readonly name: string; readonly sets: boolean; readonly holds: Holds; readonly declared: boolean };
 }
 
 /** What a helper is to those who call it. A `mixed` one is an error in itself, so its callers say nothing. */
@@ -1195,14 +1199,29 @@ export class Helpers {
         }
     }
 
+    /** Whether the value that a constructor sets this machine's field to can be where that is declared, and whether it's the scene's, as what `holds` a model is. */
+    private howSet(value: ts.Expression | null, holds: Holds): { readonly holds: Holds; readonly declared: boolean } {
+        let needs = false, scene = false;
+        const visit = (n: ts.Node): void => {
+            const made = ts.isIdentifier(n) ? this.checker.getSymbolAtLocation(n)?.valueDeclaration : undefined;
+            if (n.kind === ts.SyntaxKind.ThisKeyword || made && (ts.isParameter(made) || ts.isVariableDeclaration(made) && !ts.isSourceFile(made.parent.parent.parent))) needs = true;
+            if (made && this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n)) === "scene") scene = true;
+            ts.forEachChild(n, visit);
+        };
+        if (value) visit(value);
+        return { holds: scene ? "scene" : holds, declared: !!value && !needs && (holds !== "scene" || !!nothing(value)) }; // clock = new THREE.Clock()
+    }
+
     /** What `n` itself uses of the page. */
     private pageOfNode(n: ts.Node, inside: (d: ts.Node | undefined) => boolean): Use | null {
         if (ts.isPropertyAccessExpression(n)) {
             const symbol = this.checker.getSymbolAtLocation(n.name);
             const declared = symbol?.declarations?.[0];
-            if (declared && ts.isPropertyDeclaration(declared) && ts.isClassDeclaration(declared.parent)
-                && this.classes.byNode.get(declared.parent)?.locals.includes(n.name.text)) {
-                return { node: n, said: `uses ${n.name.text}, a @local field` };
+            const of = classOfField(declared), cls = of && this.classes.byNode.get(of), { text: name } = n.name;
+            if (cls?.locals.includes(name)) {
+                const typed = cls.pageTyped.get(name) ?? null, sets = ts.isBinaryExpression(n.parent) && n.parent.left === n && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+                return { node: n, said: `uses ${name}${typed === null ? ", a @local field" : ""}`,
+                         local: { name, sets, ...this.howSet(sets ? (n.parent as ts.BinaryExpression).right : null, typed ?? this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n))) } };
             }
             if (n.name.text === "isOwner" && FRAMEWORK.test(declared?.getSourceFile().fileName ?? "")) return { node: n, said: "reads isOwner" };
             const called = this.named(n.name);

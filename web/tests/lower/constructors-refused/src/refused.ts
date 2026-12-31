@@ -15,10 +15,10 @@ export class Under extends Simulated {
 export class Glows extends Simulated {
     hp: i32 = 1;
     @local glow = 0;
-    bright = this.glow > 1; // expect: PTS0003 includes: A constructor can't use glow, it's @local. Set it in a @view.
+    bright = this.glow > 1; // expect: PTS0003 includes: A constructor can't use glow, it's this machine's. Use it in an @on(Events.Shown) @local method.
     constructor() {
         super();
-        this.glow = 1; // expect: PTS0003 includes: A constructor can't use glow, it's @local. Set it in a @view.
+        this.glow = 1; // expect: PTS0003 includes: A constructor can't set glow, it's this machine's. Set it where it's declared.
     }
 }
 export class Page extends Simulated {
