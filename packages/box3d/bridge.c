@@ -386,6 +386,11 @@ static int32_t parted_room;
 // body touches and finds it again in the step, so what still touches is said
 // to have parted and to have met: b3t_touches says neither.
 static bool retyped;
+// ...and whether ConfigureBodies and Weigh had anything to tell Box3D in this tick (controls.inc)
+static bool settings_moved, weights_moved;
+static bool no_copies(void); // changed.inc
+static void body_table_seen(const purr_rows *rows); // parts.inc
+static void parts_start(void);
 
 // Whether what doesn't move by itself was changed in the running tick, for the wheels standing on it whose bodies are
 // asleep (wheels.inc): 1 once a static body was moved, retyped or brought back, 0 where nothing was, and -1 until
@@ -838,7 +843,7 @@ bool b3t_open(purr_resident *state)
     synced_count = 0;
     parted_count = 0;
     touch_count = 0;
-    retyped = false;
+    retyped = settings_moved = weights_moved = false;
     clear_wheels();
     starts_open();
     restore_state(state);
@@ -1533,29 +1538,38 @@ static void project_bodies(purr_rows *rows)
 // is looked at before it's written and never after, and the ones not yet
 // written are the same in both.
 //
-// A run none of whose bodies has anything written is kept (kept.inc), by what
-// its bodies' fields hold: whether a body has something written is those
-// fields compared with each other (`written`), and nothing else is done for a
-// body that has nothing. So a world's scenery, and a world at rest, cost the
-// asking and not the comparisons.
+// It's asked by chunk (purr/rows.h, By chunk) which bodies have anything
+// written, and a chunk with none is kept (kept.inc), by what its bodies'
+// fields hold: whether a body has something written is those fields compared
+// with each other (`written`), and nothing else is done for a body that has
+// nothing. So a world's scenery, and a world at rest, cost the asking and not
+// the comparisons.
 void b3t_enter(purr_rows *rows, physics *p)
 {
     if (projecting) {
-        project_bodies(rows);
+        if (purr_rows_asked(rows)) purr_rows_all_due(rows);
+        else project_bodies(rows);
         return;
     }
-    touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this run's (changed.inc)
     const uint32_t count = purr_rows_count(rows);
-    const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
-    if (kept_has(key)) return;
+    if (purr_rows_asked(rows)) {
+        touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this chunk's (changed.inc)
+        const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
+        if (kept_has(key)) return;
+        const body_fields f = fields_of(rows);
+        uint8_t wrote[AT_ONCE];
+        bool nothing = true;
+        for (uint32_t i = 0; i < count; i++) {
+            if (i % AT_ONCE == 0) written(&f, i, count - i < AT_ONCE ? count - i : AT_ONCE, wrote);
+            if (!wrote[i % AT_ONCE] || !purr_rows_has(rows, i)) continue;
+            nothing = false;
+            purr_rows_due(rows, i);
+        }
+        if (nothing) kept_add(key);
+        return;
+    }
     const purr_entity *entities = purr_rows_entities(rows);
-    const body_fields f = fields_of(rows);
-    uint8_t wrote[AT_ONCE];
-    bool nothing = true;
     for (uint32_t i = 0; i < count; i++) {
-        if (i % AT_ONCE == 0) written(&f, i, count - i < AT_ONCE ? count - i : AT_ONCE, wrote);
-        if (!wrote[i % AT_ONCE]) continue;
-        nothing = false;
         body b;
         purr_rows_get(rows, 0, i, &b);
         if (!numbers_good(&b)) {
@@ -1579,7 +1593,6 @@ void b3t_enter(purr_rows *rows, physics *p)
         synced[synced_count++] = b.id; // For the step to note, if it leaves the body alone
         purr_rows_set(rows, 0, i, &b); // Its id, and the impulses it was given, which are gone
     }
-    if (nothing) kept_add(key);
 }
 
 // The bodies the tick's Enter made, for the system that gives each its entity:
@@ -2382,6 +2395,7 @@ void b3t_leave(purr_rows *rows, const physics *p)
         low = UINT32_MAX;
         high = 0;
         for (uint32_t i = 0; i < count; i++) {
+            if (!purr_rows_has(rows, i)) continue;
             const uint32_t index = (uint32_t)ids[i];
             if (index < low) low = index;
             if (index > high) high = index;
@@ -2399,6 +2413,7 @@ void b3t_leave(purr_rows *rows, const physics *p)
         // The step says nothing of it: it's as its component says, but where bodies were put to sleep for
         // code, and this one was awake, and isn't one that never moves
         if (!said && (!lulled || index == 0 || flags_step_asleep(flags[i]) || types[i] == b3_staticBody)) continue;
+        if (!purr_rows_has(rows, i)) continue; // An entity that left the chunk, maybe with its body
         const left *l = said ? &lefts[index] : NULL;
         const int64_t id = (int64_t)((uint64_t)index | (uint64_t)(uint32_t)ids_high[i] << 32);
         if (l && l->id != id) continue; // Another body's, which has the index now: this one is gone
@@ -3592,17 +3607,25 @@ void b3t_capture_history(purr_rows *rows, physics *p)
 {
     if (!(p->history_limit > 0)) return;
     // Which bodies keep a history is a byte of each (`rewind`, the low one of the four it's in, as flags_apart
-    // reads the bytes of its own four): read down its array, and a run with none is kept by what that array holds
-    // (kept.inc), so the bodies that keep none cost the asking
-    const uint64_t key = content_key(rows, 'H', 0, offsetof(body, rewind), 4);
-    if (kept_has(key)) return;
-    const uint32_t *rewinds = (const uint32_t *)purr_rows_ints(rows, 0, offsetof(body, rewind));
-    bool none_kept = true;
+    // reads the bytes of its own four): read down its array, and a chunk with none is kept by what that array holds
+    // (kept.inc), so the bodies that keep none cost the asking. The ones that do are handed over in their order
+    // (purr/rows.h, By chunk), which the records are in
+    if (purr_rows_asked(rows)) {
+        const uint64_t key = content_key(rows, 'H', 0, offsetof(body, rewind), 4);
+        if (kept_has(key)) return;
+        const uint32_t *rewinds = (const uint32_t *)purr_rows_ints(rows, 0, offsetof(body, rewind));
+        bool none_kept = true;
+        for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
+            if (!(rewinds[i] & 0xffu) || !purr_rows_has(rows, i)) continue;
+            none_kept = false;
+            purr_rows_due(rows, i);
+        }
+        if (none_kept) kept_add(key);
+        return;
+    }
     const world *w = at(p->stamp);
     const purr_entity *entities = purr_rows_entities(rows);
     for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
-        if (!(rewinds[i] & 0xffu)) continue;
-        none_kept = false;
         body b;
         purr_rows_get(rows, 0, i, &b);
         bool added;
@@ -3629,7 +3652,6 @@ void b3t_capture_history(purr_rows *rows, physics *p)
         }
         free(records);
     }
-    if (none_kept) kept_add(key);
 }
 
 // Geometry was captured by the physics step; identity/Snap metadata is final
@@ -4005,6 +4027,8 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "wheels.inc"
 
 #include "changed.inc"
+
+#include "parts.inc"
 
 #include "hull_queries.inc"
 

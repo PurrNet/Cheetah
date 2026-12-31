@@ -159,5 +159,37 @@
     "godot-csharp": "`e.Rejoined`",
     "web": "`e.rejoined`",
     "unreal": "`bRejoined`, the second parameter of an `ON(PlayerJoined)` method,"
+  },
+  "tile-hit": {
+    "godot": "`hit.get_collider() as TileMapLayer`",
+    "godot-csharp": "`hit.GetCollider() as TileMapLayer`"
+  },
+  "tile-hit-cell": {
+    "godot": "`ground.local_to_map(ground.to_local(hit.get_position() - hit.get_normal()))`",
+    "godot-csharp": "`Ground.LocalToMap(Ground.ToLocal(hit.GetPosition() - hit.GetNormal()))`"
+  },
+  "tile-enabled": {
+    "godot": "`enabled`",
+    "godot-csharp": "`Enabled`"
+  },
+  "tile-collision-enabled": {
+    "godot": "`collision_enabled`",
+    "godot-csharp": "`CollisionEnabled`"
+  },
+  "tile-looks": {
+    "godot": "`visible`, `modulate` and `z_index`",
+    "godot-csharp": "`Visible`, `Modulate` and `ZIndex`"
+  },
+  "tile-terrain": {
+    "godot": "`set_cells_terrain_connect`, `set_cells_terrain_path`",
+    "godot-csharp": "`SetCellsTerrainConnect`, `SetCellsTerrainPath`"
+  },
+  "tile-pattern": {
+    "godot": "`get_pattern`, `set_pattern`",
+    "godot-csharp": "`GetPattern`, `SetPattern`"
+  },
+  "tile-new": {
+    "godot": "`TileMapLayer.new()`",
+    "godot-csharp": "`new TileMapLayer()`"
   }
 }

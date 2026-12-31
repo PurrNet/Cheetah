@@ -6,7 +6,8 @@ using static PurrNet.Cheetah.Match;
 
 public struct Main : IScene { }
 
-// `is RigidBody3D` is true of a crate and a car. A character and a platform have a body in the match too, and aren't one
+// `is RigidBody3D` is true of a crate and a car, and `as` gives them. A character and a platform have a body in the match
+// too, and aren't one
 public partial class Magnet : SimulatedArea3D
 {
     [Export] public Node3D Thing;
@@ -37,6 +38,8 @@ public partial class Magnet : SimulatedArea3D
         if (Thing is RigidBody3D) Loose += 1;
         if (Pushable(Thing)) Loose += 1;
         if (Held is RigidBody3D) Loose += 1;
+        var body = Thing as RigidBody3D;
+        if (body != null) Loose += 1;
     }
 
     static bool Pushable(Node3D node) => node is RigidBody3D;

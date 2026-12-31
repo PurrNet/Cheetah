@@ -57,6 +57,8 @@ system Magnet_Look(mut Magnet magnet, World world)
     if (world.Has<Godot.RigidBody3D>(magnet.Thing)) magnet.Loose += 1;
     if (Magnet_Pushable(magnet.Thing)) magnet.Loose += 1;
     if (world.Has<Godot.RigidBody3D>(magnet.Held)) magnet.Loose += 1;
+    var body = GodotAsRigidBody3D(world, magnet.Thing);
+    if (world.Exists(body)) magnet.Loose += 1;
 }
 
 bool Magnet_Pushable(Entity node) given (World world)
@@ -69,6 +71,9 @@ namespace Godot
 {
     component RigidBody3D { }
 }
+
+// The node, where it's a RigidBody3D
+Entity GodotAsRigidBody3D(World world, Entity node) { return world.Has<Godot.RigidBody3D>(node) ? node : default; }
 
 // Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
 void GodotPushOther3D(mut World world, Entity other, float3 push)

@@ -17,6 +17,11 @@ static func part(b: Dictionary) -> String:
 	return body(b).trim_suffix("@@") + "-part@@"
 
 
+## ...and that of a part with layers of its own, whatever its body's are: a TileMapLayer's further physics layers
+static func apart(b: Dictionary) -> String:
+	return body(b).trim_suffix("@@") + "-apart@@"
+
+
 ## A ray's QueryFilter, the last of its call's arguments, with the comma before it
 static func ray(mask: int) -> String:
 	return ", @@ray:%d@@" % mask
@@ -44,9 +49,9 @@ static func resolve(lower, text: String, code := {}) -> String:
 	var kept: bool = code.get("kept", false)
 	# (Box3D has a shape with no filter on every layer, and Box2D on the first)
 	var active: bool = kept or (code.get("masked", false) and not lower.flat)
-	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, whether it's a part's, the mask Box's filter asks by]
-	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part)?@@").search_all(text):
-		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) == "area", m.get_string(4) != ""]
+	var bodies := {}   # each mark: [layer, mask, whether it's an Area's, whose part it is ("-part", "-apart" or "" for a body's own), the mask Box's filter asks by]
+	for m in RegEx.create_from_string("@@filter:(\\d+):(\\d+):(solid|still|area)(-part|-apart)?@@").search_all(text):
+		var b := [int(m.get_string(1)), int(m.get_string(2)), m.get_string(3) == "area", m.get_string(4)]
 		b.append(0 if m.get_string(3) == "still" else b[1])   # A body physics doesn't move is held up by nothing
 		bodies[m.get_string(0)] = b
 		active = active or b[0] != 1 or b[1] != 1
@@ -55,9 +60,9 @@ static func resolve(lower, text: String, code := {}) -> String:
 		var has := PackedStringArray()
 		if active:
 			has.append("%s.CollisionFilter { category = %s, mask = %s }" % [lower.box(), literal(category(b[0], b[4])), literal(mask_of(b[0], b[4], b[2]))])
-		if kept and b[3]:
+		if kept and b[3] == "-part":
 			has.append(lower.box() + ".FiltersAsBody")
-		elif kept:
+		elif kept and b[3] == "":
 			has.append("Godot.Layers { layer = %s, mask = %s }" % [literal(b[0]), literal(b[1])])
 			if b[2] and code.get("tagged", false):
 				has.append("Godot.Area")

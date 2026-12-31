@@ -119,7 +119,7 @@ static void say_lost(const purr_rows *rows)
     const uint32_t count = purr_rows_count(rows);
     const body_fields f = fields_of(rows);
     for (uint32_t i = 0; i < count; i++) {
-        if ((int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32) != lost) continue;
+        if ((int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32) != lost || !purr_rows_has(rows, i)) continue;
         const float at[2] = {f.x[i], f.y[i]};
         purr_refused_lost("Box2D", purr_entity_words(rows->entities, purr_rows_entities(rows)[i]), at, 2, lost_count - 1);
         return;
