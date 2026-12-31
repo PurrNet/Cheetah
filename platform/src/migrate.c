@@ -45,8 +45,20 @@ typedef struct new_store {
     bool numbered; // Collections some places of which say what their numbers are, which this build has otherwise
     placed *places; // ...and by an object's number less one, the first place that said so of it
     uint32_t place_room;
-    bool told; // Every key of those of the match's that this machine's places have was said (tell_key)
+    // This machine's: which of the match's its places have only in this build, as an object of the match's that's a plain
+    // value now had them, and those the old build's places had too, a bit for each by its number less one (lend_now)
+    struct lent_now *more;
+    uint32_t more_count, more_room;
+    uint8_t *lent;
+    uint32_t lent_bits;
+    bool told; // The key of each that the old build's places had was said (tell_key)
+    uint32_t more_told; // ...and of how many of `more`
 } new_store;
+
+typedef struct lent_now {
+    uint32_t id;
+    uint64_t key;
+} lent_now;
 
 // An object being copied out as a plain value, and those it's in: one that holds itself can't be one
 typedef struct copied {
@@ -1069,15 +1081,57 @@ static bool stays_lent(const carry *c, const int32_t to_type, const uint32_t id)
     return s && had_object(s, id & ~PURR_STORE_ELSEWHERE);
 }
 
-// What the new build has of which of the match's objects the local state's places have, in store `s`: as the old one did,
-// where both have such places. Written to `w` where that's given. Its bytes
+// How many of the match's objects of the type of `s` the old build's local places had, where those of both can
+static uint32_t had_lent(const new_store *s)
+{
+    return s->was && lends(s->type) && lends(s->was->type) ? s->was->lent_count : 0u;
+}
+
+// A place of this machine's has the match's object `id` in the new build, with the key the match has there: noted once, where
+// the old build's places didn't have it
+static void lend_now(const carry *c, new_store *s, const uint32_t id)
+{
+    if (id & PURR_STORE_ELSEWHERE) return; // (Only the old build's own places say so)
+    const old_store *const from = store_with(c->after, c->after_count, s->type);
+    const purr_layout_field *const key = from && had_object(from, id) ? key_of(s->type) : NULL;
+    if (!key) return;
+    if (!s->lent) {
+        s->lent_bits = from->count;
+        s->lent = purr_alloc_zeroed((size_t)from->count / 8u + 1u, 1u);
+        purr_reader r = {.data = had_lent(s) ? s->was->lent : NULL, .size = had_lent(s) * PURR_LENT_BYTES};
+        while (r.at < r.size) {
+            const uint32_t one = purr_read_u32(&r) - 1u;
+            (void)purr_read_bytes(&r, PURR_LENT_BYTES - 4u);
+            if (one < s->lent_bits) s->lent[one / 8u] |= (uint8_t)(1u << (one % 8u));
+        }
+    }
+    uint8_t *const bits = &s->lent[(id - 1u) / 8u], bit = (uint8_t)(1u << ((id - 1u) % 8u));
+    if (*bits & bit) return;
+    *bits |= bit;
+    if (s->more_count == s->more_room) {
+        const uint32_t room = s->more_room ? s->more_room * 2u : 16u;
+        s->more = purr_realloc(s->more, s->more_room * sizeof *s->more, room * sizeof *s->more);
+        s->more_room = room;
+    }
+    lent_now *const one = &s->more[s->more_count++];
+    one->id = id;
+    memcpy(&one->key, from->columns[key - s->type->fields] + (size_t)(id - 1u) * sizeof one->key, sizeof one->key);
+}
+
+// What the new build has of which of the match's objects the local state's places have, in store `s`: those the old one's
+// had, and those that only this one's do. Written to `w` where that's given. Its bytes
 static uint32_t carry_lent(const carry *c, const new_store *s, purr_writer *w)
 {
     if (!c->own) return 0u;
-    const uint32_t count = s->was && lends(s->type) && lends(s->was->type) ? s->was->lent_count : 0u, bytes = count * PURR_LENT_BYTES;
-    if (w) purr_write_u32(w, count);
-    if (w && count) purr_write_bytes(w, s->was->lent, bytes);
-    return 4u + bytes;
+    const uint32_t count = had_lent(s);
+    if (w) purr_write_u32(w, count + s->more_count);
+    if (w && count) purr_write_bytes(w, s->was->lent, count * PURR_LENT_BYTES);
+    for (uint32_t i = 0; w && i < s->more_count; i++) { // (As purr_objects_lent_pack writes one)
+        purr_write_u32(w, s->more[i].id);
+        purr_write_u64(w, 0u);
+        purr_write_u64(w, s->more[i].key);
+    }
+    return 4u + (count + s->more_count) * PURR_LENT_BYTES;
 }
 
 static uint32_t own_of_match(carry *c, const int32_t to_type, const int32_t from_type, const uint32_t id)
@@ -1131,7 +1185,10 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
     if (tf->kind == ff->kind) {
         uint32_t id;
         memcpy(&id, from, sizeof id);
-        if (c->own && id && !(id & c->own) && !stays_lent(c, tf->decl, id)) id = own_of_match(c, tf->decl, ff->decl, purr_objects_itself(id));
+        if (c->own && id && !(id & c->own)) {
+            if (stays_lent(c, tf->decl, id)) lend_now(c, store_of(c, tf->decl), id);
+            else id = own_of_match(c, tf->decl, ff->decl, purr_objects_itself(id));
+        }
         if (!c->own || id & c->own) note_place(c, tf, ff, purr_objects_itself(id) & ~c->own);
         memcpy(to, &id, sizeof id);
         return true;
@@ -1297,16 +1354,17 @@ static void tell_key(carry *c, const purr_layout_field *tf, const uint8_t *at)
     memcpy(&id, at, sizeof id);
     new_store *const s = id && !(id & c->own) ? store_of(c, tf->decl) : NULL;
     const purr_layout_field *const key = s ? key_of(s->type) : NULL, *const had = key && s->was ? key_of(s->was->type) : NULL;
-    if (!key || s->told) return;
+    if (!key) return;
     const uint32_t store = (uint32_t)(s - c->stores);
-    if (c->own) { // Those of the match's: as the old build packed them (purr_objects_lent_pack)
-        purr_reader r = {.data = had ? s->was->lent : NULL, .size = had ? s->was->lent_count * PURR_LENT_BYTES : 0u};
+    if (c->own) { // Those of the match's: as the old build packed them (purr_objects_lent_pack), and those it had not (lend_now)
+        purr_reader r = {.data = had ? s->was->lent : NULL, .size = had && !s->told ? s->was->lent_count * PURR_LENT_BYTES : 0u};
         while (r.at < r.size) {
             const uint32_t one = purr_read_u32(&r);
             (void)purr_read_u64(&r);
             c->binding->carry->object(c->heaps, store, one, purr_read_u64(&r));
         }
         s->told = true;
+        for (; s->more_told < s->more_count; s->more_told++) c->binding->carry->object(c->heaps, store, s->more[s->more_told].id, s->more[s->more_told].key);
         return;
     }
     uint64_t of = made_key(c, s->type, id);
@@ -1367,6 +1425,7 @@ static bool open_heaps(carry *c)
     if (!c->heaps) {
         c->heaps = api->begin(c->heap, c->heap_size);
         c->failed = !c->heaps || (c->match_heap && !api->beside(c->heaps, c->match_heap, c->match_heap_size));
+        if (c->heaps && c->store_count) api->object(c->heaps, c->store_count - 1u, 0u, 0u); // (An entry's key can be of any)
     }
     return !c->failed;
 }
@@ -2275,6 +2334,8 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     for (uint32_t k = 0; k < c.store_count; k++) {
         free(c.stores[k].rows);
         free(c.stores[k].places);
+        free(c.stores[k].more);
+        free(c.stores[k].lent);
         free(c.stores[k].alive);
     }
     free(c.stores);

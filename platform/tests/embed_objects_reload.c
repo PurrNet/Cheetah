@@ -44,7 +44,7 @@ static int failures;
     } while (0)
 
 typedef struct seen {
-    int32_t build, tick, kept, gone, same, apart, list, score, mine, both, own, held, log, ranks, nuts, extra;
+    int32_t build, tick, kept, gone, same, apart, list, score, mine, both, own, held, log, ranks, nuts, extra, crate;
 } seen;
 
 static purr_embed *embed;
@@ -114,9 +114,11 @@ static void check(const seen *now, const seen *before)
     CHECK(now->mine == before->mine + 1);
     CHECK(now->ranks == 1289 && now->nuts == 5678 + (now->build == 2 ? 10000 : 0));
     CHECK(now->extra == (gems ? 1107 : 0) + (parted ? 2000 : 0) + (now->build != 2 ? 0 : now->tick > took ? 110 : 10));
+    // (This machine's nuts are its own again where nothing else of its keeps one, back from plain values)
+    CHECK(now->crate == (parted ? 5500 : 5544));
     if (failures != had) {
-        printf("    build %d tick %d: kept %d gone %d same %d apart %d list %d score %d mine %d (%d) both %d own %d held %d log %d ranks %d nuts %d extra %d\n", now->build, now->tick,
-               now->kept, now->gone, now->same, now->apart, now->list, now->score, now->mine, before->mine, now->both, now->own, now->held, now->log, now->ranks, now->nuts, now->extra);
+        printf("    build %d tick %d: kept %d gone %d same %d apart %d list %d score %d mine %d (%d) both %d own %d held %d log %d ranks %d nuts %d extra %d crate %d\n", now->build, now->tick,
+               now->kept, now->gone, now->same, now->apart, now->list, now->score, now->mine, before->mine, now->both, now->own, now->held, now->log, now->ranks, now->nuts, now->extra, now->crate);
     }
 }
 

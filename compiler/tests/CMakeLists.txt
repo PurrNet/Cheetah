@@ -3135,6 +3135,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_carried PRIVATE purr_platform)
     purr_e2e_test(objects_carried_new LAYOUT) # ...to one whose new fields start with objects
     target_link_libraries(purrc_e2e_objects_carried_new PRIVATE purr_platform)
+    purr_e2e_test(objects_carried_local LAYOUT) # ...and with them what this machine's own maps find by them
+    target_link_libraries(purrc_e2e_objects_carried_local PRIVATE purr_platform)
     purr_e2e_test(objects_constants_carried LAYOUT) # ...and what it has of the game's constants, where the two builds say the same
     target_link_libraries(purrc_e2e_objects_constants_carried PRIVATE purr_platform)
     purr_e2e_test(objects_ring_kinds LAYOUT) # Objects that lead back to themselves in each kind of code and state
