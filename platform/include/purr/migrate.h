@@ -19,6 +19,13 @@
 //   default (a map's key whose member is gone goes, with its value), and a
 //   grid's cell that is all zeros, as one nobody set is, stays zeros. A build
 //   made before layouts said what these hold has them carried byte for byte.
+// - An int that has the number the build gave an asset, a scene or an object
+//   in one (purr_layout.numberings) has the new build's number for the same
+//   one, by its key. Where that's gone it has the field's declared default (a
+//   map's key goes, with its value), or the number it had where such a number
+//   is no other's (`kept`), and its name is said. A scene's own type
+//   carries over by the scene's key the same way. A build made before layouts
+//   said what such numbers stand for has them carried as they are.
 // - Entities keep their IDs. An entity whose component was removed goes where
 //   entities with the rest of its components go, and is dropped when no such
 //   storage exists in the new build.
@@ -43,6 +50,9 @@ typedef struct purr_migration {
     // Whose the dropped tasks were: the async functions and handlers they waited in, each once, in the old build's
     // order ("Burn, Wander"), with "..." after those that fit
     char tasks_named[96];
+    // The assets, and the objects in them, that a value of the world's stood for and the new build hasn't, each once
+    // ("Assets/Crate.prefab, Door of Assets/Level.unity"), with "..." after those that fit
+    char gone_named[160];
     char failed[160]; // Why the world couldn't be carried over, or empty
     char scene_dropped[64]; // purr_migrate_world_forced: a scene that's gone, whose entities it dropped, or empty
 } purr_migration;
@@ -73,6 +83,15 @@ bool purr_migrate_input(const purr_layout *from_layout, int32_t from_type, const
 // How many fields both layouts have, of the same name in the same type, whose
 // values can't carry over: their type changed to one they don't convert to.
 uint32_t purr_layout_fields_reset(const purr_layout *from, const purr_layout *to);
+
+// Whether two builds whose data lies the same way number things otherwise (purr_layout.numberings), by numbers their hash
+// leaves out as they are made of the things' names: 2 where some thing has another number, so a world has to be carried
+// over, 1 where some are only gone, so it has to be to know which of them it names, and 0 for neither.
+uint32_t purr_layout_numbers_differ(const purr_layout *from, const purr_layout *to);
+
+// Whether a build of the game takes the worlds and the local state of the one before it where they are.
+struct purr_host_game;
+bool purr_same_data(const struct purr_host_game *old, const struct purr_host_game *next);
 
 // A layout in one block of memory with offsets for pointers, which can go to
 // another program: where each new build is a program of its own (the web), the

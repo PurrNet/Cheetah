@@ -30,6 +30,11 @@ singleton Asked
     quaternion turn;
     float3 angles;
     float3 angles2; // ...by GodotSharp's rule
+    float4x4 above; // A 3D node's parent, and its own turn and scale there
+    quaternion own;
+    float3 scale;
+    quaternion facing; // Its global_rotation, and what it's turned by there for one of `turn`
+    quaternion under;
     float2 v;
     float x;
     float y;
@@ -310,6 +315,8 @@ system Answer(mut Asked a)
 {
     a.angles = Godot.Euler(a.turn);
     a.angles2 = Godot.Euler(a.turn, 0.000001);
+    a.facing = Godot.GlobalTurn(a.above, Transform { localPosition = float3(1.0, -2.0, 0.5), localRotation = a.own, localScale = a.scale });
+    a.under = Godot.TurnUnder(a.above, a.turn);
     a.round = float4(Godot.Round(a.x), Godot.FMod(a.x, a.y), Godot.FPosMod(a.x, a.y), Godot.Wrap(a.x, a.y, a.z));
     a.snapped = float4(Godot.Snapped(a.x, a.y), Godot.Snapped(a.v, float2(a.y, a.y)).x, Godot.CSharp.Snapped(a.v, float2(a.y, a.y)).x,
         Godot.CSharp.Wrap(a.x, a.y, a.z));

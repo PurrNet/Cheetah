@@ -219,7 +219,7 @@ static void joint_in_body(const node *body, const double world[3], double out[3]
     const physics_frame f = physics_frame_of(body);
     double from[3], back[4];
     for (int i = 0; i < 3; i++) from[i] = world[i] - f.p[i];
-    conjugate(f.q, back);
+    conjugate(f.turn, back);
     rotate(back, from, out);
     const double largest = fmax(fabs(out[0]), fmax(fabs(out[1]), fabs(out[2])));
     for (int a = 0; a < 3; a++) out[a] = fabs(out[a]) <= 5e-7 * largest ? 0 : physics_clean((float)out[a]);
@@ -820,7 +820,7 @@ static void joint_plan_of(const node *n, const owned *o, const physics_kind kind
     }
     const physics_frame f = physics_frame_of(n);
     double turned[4];
-    joint_multiply(f.q, plan->turn_b, turned); // The frame's turn in the world, as the game starts
+    joint_multiply(f.turn, plan->turn_b, turned); // The frame's turn in the world, as the game starts
     // The other frame, on the connected body (Box3D's a), where this one is and turned as it is as the game starts: at
     // the anchor's place (Auto Configure Connected Anchor), or at the Connected Anchor, in the connected body's space
     const bool automatic = physics_number(o, "m_AutoConfigureConnectedAnchor", 1) != 0 || kind == PHYSICS_FIXED;
@@ -833,7 +833,7 @@ static void joint_plan_of(const node *n, const owned *o, const physics_kind kind
         joint_in_body(plan->connected, at, plan->anchor_a);
         const physics_frame fc = physics_frame_of(plan->connected);
         double back[4];
-        conjugate(fc.q, back);
+        conjugate(fc.turn, back);
         joint_multiply(back, turned, plan->turn_a);
     } else {
         // The world: a static body of the joint's own entity, at the frame's place, unturned

@@ -215,6 +215,11 @@ export interface Status {
     readonly player: number;
     /** Code for others to join with `Session.join`, or "". */
     readonly room: string;
+    /**
+     * Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After a
+     * join it can take a moment to be known.
+     */
+    readonly region: string;
     /** True if this machine runs the match's server. */
     readonly server: boolean;
     /** Round trip to the server in milliseconds. */
@@ -1913,6 +1918,7 @@ export class Simulation implements SimulatedHost {
             joinProgress: f32(bytes, at.joinProgress),
             server: bytes[at.server] !== 0,
             room: textAt(bytes, at.room, STATUS_ROOM.room),
+            region: textAt(bytes, at.region, STATUS_ROOM.region),
             message: textAt(bytes, at.message, STATUS_ROOM.message),
             reason: DISCONNECT_REASONS[u32(bytes, at.reason)] ?? "failed",
         };
@@ -2718,6 +2724,11 @@ export const Session: {
     start(): void;
     /** The code others join this match with, or "" when it isn't open. */
     readonly room: string;
+    /**
+     * Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After a
+     * join it can take a moment to be known.
+     */
+    readonly region: string;
     /** Every player in the match, this machine's included. Empty when this machine is in no match. */
     readonly players: readonly PlayerID[];
     /**
@@ -2830,6 +2841,9 @@ export const Session: {
     get room(): string {
         if (!current || current === "loading") return "";
         return current.status.room;
+    },
+    get region(): string {
+        return current && current !== "loading" ? current.status.region : "";
     },
     get players(): readonly PlayerID[] {
         return current && current !== "loading" ? current.players : [];

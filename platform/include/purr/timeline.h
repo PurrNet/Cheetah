@@ -159,6 +159,7 @@ typedef struct purr_timeline_about {
     // worlds laid out the old way: purr_timeline_check stays at its start)
     bool other_layout;
     uint32_t fields_reset, entities_dropped, tasks_dropped;
+    char gone_named[160]; // ...and what its first world showed that this build hasn't (purr_migration.gone_named)
     // Written as its match ran (purr/recording.h) and never closed: its host
     // stopped, or is still writing it. It has every tick written whole.
     bool unfinished;

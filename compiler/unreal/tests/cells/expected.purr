@@ -86,7 +86,7 @@ void ACellBoard_Four() given (ACellBoard self, Entity purrMe, Transform purrPlac
     Debug.Log($"{UnrealText(A)}, {double(Math.Length(A)):F3}, {double(Math.Length((A).xyz)):F3}");
     Debug.Log($"{UnrealText(A.xyz)}, {UnrealText(self.Mark.Plane)}");
     Debug.Log($"{(UnrealEquals(A, A * 1.0, 0.0001) ? 1 : 0)} {(UnrealEquals((float4(0, 0, 0, 5)).xyz, float3(0, 0, 0), 0.0001) ? 1 : 0)}");
-    Debug.Log($"{UnrealText(purrPlace.localPosition)}, {UnrealTurnText(UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)))}");
+    Debug.Log($"{UnrealText(purrPlace.localPosition)}, {UnrealTurnText(UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation)))}");
 }
 
 void ACellBoard_Keyed() given (mut ACellBoard self, Entity purrMe, Transform purrPlace)
@@ -132,7 +132,19 @@ int2 ACellBoard_CellOf(float3 At, float Across)
 
 [Shown] event PurrShown_ACellBoard_ShowCell { Entity self; int line; int2 a0; int3 a1; float4 a2; }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
 {

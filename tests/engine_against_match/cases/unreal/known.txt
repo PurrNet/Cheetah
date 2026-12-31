@@ -130,14 +130,10 @@ characters/slopes/jumps_up_70: differs: jump after jump at a slope too steep for
 characters/stands/as_it_begins: differs: it isn't on the floor under it for the first two ticks, and says that it landed
 characters/jumps/at_every_landing: differs: Jump called in every tick jumps once, and in Unreal again at every landing
 characters/edges/stands_on_the_rim: differs: it slides off a rim slowly that Unreal lets it stand on
-characters/walls/corner: differs: it trembles in a corner, and Unreal's stands still
-characters/doorways/60_wide: differs: it goes back and forth before a doorway too narrow for it, and Unreal's stands still
-characters/doorways/60_wide_aslant: differs: it goes back and forth before a doorway too narrow for it, and Unreal's stands still
 characters/doorways/69_wide: differs: it sticks in a doorway 1 cm wider than itself
 characters/doorways/69_wide_aslant: differs: it sticks in a doorway 1 cm wider than itself
 characters/doorways/180_high: differs: it goes slower for 5 ticks as it comes under a beam 4 cm higher than itself
 characters/doorways/177_high: differs: it goes under a beam 1 cm higher than itself, and Unreal's stops there
-characters/doorways/170_high: differs: it goes back and forth before a beam that it doesn't fit under
 characters/crouches/under_a_beam: differs: it crouches about its middle's height: Unreal lowers the Actor by 48 cm
 characters/round/pebble: differs: a round stone of 30 cm stops it, and Unreal walks over it
 characters/crouches/and_stands: differs: it crouches about its middle's height: Unreal lowers the Actor by 48 cm

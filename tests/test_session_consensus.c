@@ -4415,7 +4415,7 @@ PURR_TEST(consensus_what_moved_is_in_one_tick)
 }
 
 // What the room had too late is in the next input this machine sends it, once
-static uint8_t reel_sent[256]; // By its tick
+static uint8_t reel_sent[640]; // By its tick
 
 static void reel_send(void *self, purr_address to, const void *data, uint32_t size)
 {
@@ -4476,6 +4476,222 @@ PURR_TEST(consensus_session_owes_what_the_room_had_too_late)
     // Every tick's turn, those it had too late among them, but for what went to ticks still to come
     PURR_CHECK(turned == 60 * 3 && expected.held[0] == 60);
     purr_session_destroy(link.s);
+}
+
+// ...and so is a press that none of its ticks had. The game's input has four buttons, its high bits (purr_game.pressed)
+static void reel_pressed(const void *input, uint64_t *down)
+{
+    down[0] |= *(const uint8_t *)input >> 4;
+}
+
+static void reel_press(void *input, const uint64_t *turned)
+{
+    *(uint8_t *)input ^= (uint8_t)(turned[0] << 4);
+}
+
+enum { PRESS_TICKS = 420 };
+static uint8_t press_made[640];        // What the player holds down in each tick
+static bool press_late[PRESS_TICKS];   // Whose input comes too late
+static uint8_t press_had[PRESS_TICKS]; // What the match has
+
+static void press_sample(void *user, uint32_t tick, void *input)
+{
+    (void)user;
+    *(uint8_t *)input = (uint8_t)((tick < sizeof press_made ? press_made[tick] : 0u) << 4);
+}
+
+// Plays it in a room: what this machine sent is in reel_sent
+static void press_play(const uint32_t ticks)
+{
+    purr_game game = reel_game;
+    game.presses = 4;
+    game.pressed = reel_pressed;
+    game.press = reel_press;
+    memset(reel_sent, 0, sizeof reel_sent);
+    room_link link = {.limit = 600};
+    link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = press_sample, .user = &link});
+    const purr_transport network = {.self = &link, .send = reel_send, .receive = room_receive, .close = room_close};
+    purr_session_join_consensus(link.s, network, purr_loopback_address(1), NULL, 0);
+    purr_session_update(link.s, 0);
+    room_welcome(&link, 1, 0);
+    reel_world expected = {.seed = 87, .active = 3};
+    for (uint32_t tick = 0; tick < ticks; tick++) {
+        PURR_REQUIRE(link.inputs > tick && !link.closes);
+        const uint8_t mine = reel_sent[tick];
+        uint8_t row[24];
+        purr_writer w = {row, sizeof row, 0, false, false};
+        purr_write_u8(&w, 0x82);
+        purr_write_varint(&w, tick);
+        purr_write_u8(&w, tick ? 0 : 2);
+        if (!tick) purr_write_bytes(&w, (const uint8_t[]){0, 0, 0, 1}, 4);
+        purr_write_u8(&w, press_late[tick] ? 1 : 0);
+        if (!press_late[tick]) purr_write_bytes(&w, (const uint8_t[]){1, mine}, 2);
+        purr_write_bytes(&w, (const uint8_t[]){1, 0}, 2);
+        purr_write_u8(&w, 0);
+        room_deliver(&link, 0.25 + tick / 60.0, row, w.size);
+        reel_input(&expected, purr_player_from_index(1), &(uint8_t){0});
+        if (!press_late[tick]) reel_input(&expected, purr_player_from_index(0), &mine);
+        reel_tick(&expected, NULL);
+        press_had[tick] = (uint8_t)(expected.inputs[0] >> 4);
+        PURR_REQUIRE(link.reports == tick + 1u);
+        PURR_CHECK(link.hash == reel_hash(&expected));
+    }
+    purr_session_destroy(link.s);
+}
+
+static void press_clear(void)
+{
+    memset(press_made, 0, sizeof press_made);
+    memset(press_late, 0, sizeof press_late);
+}
+
+static void press_from(const uint32_t from, const uint32_t to, const uint8_t buttons)
+{
+    for (uint32_t t = from; t < to; t++) press_made[t] |= buttons;
+}
+
+static void press_lose(const uint32_t from, const uint32_t to)
+{
+    for (uint32_t t = from; t < to; t++) press_late[t] = true;
+}
+
+// The ticks from `from` on that sent a button the player didn't hold, up to `most` of them: how many
+static uint32_t press_added(const uint32_t from, uint32_t *at, const uint32_t most)
+{
+    uint32_t n = 0;
+    for (uint32_t t = from; t < PRESS_TICKS; t++) {
+        if ((reel_sent[t] >> 4 & ~press_made[t]) == 0) continue;
+        if (n < most) at[n] = t;
+        n++;
+    }
+    return n;
+}
+
+static bool press_sent_as_made(void)
+{
+    for (uint32_t t = 0; t < PRESS_TICKS; t++) if (reel_sent[t] >> 4 != press_made[t]) return false;
+    return true;
+}
+
+PURR_TEST(consensus_press_no_tick_had_is_made_again_once)
+{
+    uint32_t at[4] = {0};
+    press_clear(); // Three ticks long, and all three too late: once more, for one tick
+    press_from(100, 103, 1);
+    press_lose(98, 104);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_added(0, at, 4) == 1 && at[0] > 103 && at[0] < 125);
+    PURR_CHECK(press_had[at[0]] == 1 && !press_had[at[0] - 1u] && !press_had[at[0] + 1u]);
+
+    press_clear(); // That one too late as well, and the one after it: again until one is in time
+    press_from(100, 103, 1);
+    press_lose(98, 104);
+    press_lose(at[0], at[0] + 1u);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_added(0, at + 1, 3) == 2 && at[1] == at[0] && at[2] > at[1] + 1u && at[2] < at[1] + 25u);
+    PURR_CHECK(!press_had[at[1]] && press_had[at[2]] == 1 && !press_had[at[2] + 1u]);
+
+    press_clear(); // Two buttons at once, one let go after the other: both, and no third that was never held
+    press_from(100, 102, 2);
+    press_from(101, 104, 4);
+    press_lose(95, 106);
+    press_play(PRESS_TICKS);
+    uint32_t seen[4] = {0};
+    for (uint32_t t = 0; t < PRESS_TICKS; t++) for (uint32_t b = 0; b < 4; b++) seen[b] += press_had[t] >> b & 1u;
+    PURR_CHECK(!seen[0] && seen[1] == 1 && seen[2] == 1 && !seen[3]);
+}
+
+PURR_TEST(consensus_press_a_tick_had_is_not_made_again)
+{
+    press_clear(); // Nothing late: what's sent is what was made
+    for (uint32_t t = 20; t < 400; t += 9) press_from(t, t + 1u + t % 4u, (uint8_t)(1u << t % 3u));
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_sent_as_made());
+
+    press_clear();
+    press_from(100, 103, 1); // Its last tick was in time
+    press_lose(98, 102);
+    press_from(150, 153, 1); // ...its first
+    press_lose(151, 156);
+    press_from(200, 260, 1); // Held on through a stall
+    press_lose(210, 235);
+    press_from(300, 310, 1); // Let go too late: the match has it down for longer, as always
+    press_lose(308, 316);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_sent_as_made());
+    PURR_CHECK(press_had[102] == 1 && !press_had[101] && press_had[155] == 1 && press_had[315] == 1 && !press_had[316]);
+
+    press_clear(); // So long ago that it answers nothing any more
+    press_from(100, 103, 1);
+    press_lose(95, 200);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(!press_had[200] && press_added(200, NULL, 0) == 0);
+}
+
+PURR_TEST(consensus_press_made_again_stays_apart_from_others)
+{
+    press_clear(); // Two of one button in a stall: two, with it up between
+    press_from(100, 102, 1);
+    press_from(104, 106, 1);
+    press_lose(98, 107);
+    press_play(PRESS_TICKS);
+    uint32_t at[4];
+    PURR_REQUIRE(press_added(0, at, 4) == 2);
+    PURR_CHECK(at[1] >= at[0] + 2u && press_had[at[0]] && !press_had[at[0] + 1u] && press_had[at[1]]);
+
+    // The player's own press right after the one made again starts a tick later, and one of a single tick is in the match too
+    for (uint32_t length = 1; length <= 3; length++) {
+        press_from(at[1] + 1u, at[1] + 1u + length, 1);
+        press_play(PRESS_TICKS);
+        uint32_t presses = 0;
+        for (uint32_t t = 1; t < PRESS_TICKS; t++) presses += press_had[t] && !press_had[t - 1u];
+        PURR_CHECK(presses == 3);
+        for (uint32_t t = at[1] + 1u; t < PRESS_TICKS; t++) press_made[t] = 0;
+    }
+
+    press_clear(); // One already held again waits until it's let go
+    press_from(100, 102, 1);
+    press_from(105, 140, 1);
+    press_lose(98, 104);
+    press_play(PRESS_TICKS);
+    PURR_REQUIRE(press_added(0, at, 4) == 1);
+    PURR_CHECK(at[0] == 141);
+}
+
+// Whatever is pressed and whatever comes too late: every press is in exactly one run of ticks the match had, and the match
+// never counts more of them than were made
+PURR_TEST(consensus_every_press_is_in_the_match_once)
+{
+    uint32_t dice = 1, made = 0, again = 0;
+#define PRESS_ROLL(n) (dice = dice * 1664525u + 1013904223u, (dice >> 8) % (n))
+    for (uint32_t round = 0; round < 60; round++) {
+        press_clear();
+        for (uint32_t b = 0; b < 3; b++) { // Mashed, tapped, held
+            for (uint32_t t = 20 + PRESS_ROLL(9); t < PRESS_TICKS - 110;) {
+                const uint32_t length = 1 + PRESS_ROLL(b == 2 ? 20 : 4);
+                press_from(t, t + length, (uint8_t)(1u << b));
+                t += length + (b ? 12 + PRESS_ROLL(30) : 3 + PRESS_ROLL(4));
+            }
+        }
+        for (uint32_t t = 25; t < PRESS_TICKS - 100; t += 14 + PRESS_ROLL(30)) press_lose(t, t + 1 + PRESS_ROLL(12));
+        press_play(PRESS_TICKS);
+        for (uint32_t b = 0; b < 3; b++) {
+            uint32_t presses = 0, had = 0, edges = 0;
+            for (uint32_t t = 1, in = 0; t < PRESS_TICKS; t++) {
+                presses += (press_made[t] >> b & 1u) && !(press_made[t - 1u] >> b & 1u);
+                edges += (press_had[t] >> b & 1u) && !(press_had[t - 1u] >> b & 1u);
+                if (!(reel_sent[t] >> (4 + b) & 1u)) in = 0;
+                else if (!in && !press_late[t]) in = 1, had++; // The first of its ticks that was in time
+            }
+            PURR_CHECK(had == presses);
+            PURR_CHECK(edges <= presses);
+            made += presses;
+        }
+        again += press_added(0, NULL, 0);
+    }
+#undef PRESS_ROLL
+    printf("    %u presses, %u of them made again\n", made, again);
+    PURR_CHECK(again > 200);
 }
 
 static void wide_let_go(void *input, const void *held)

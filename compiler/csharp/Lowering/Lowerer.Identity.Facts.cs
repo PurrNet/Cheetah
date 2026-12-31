@@ -1578,9 +1578,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             switch (member.Name)
             {
-                // `transform.rotation *= turn` is the entity's own rotation with the turn after it, whatever is above
-                case "rotation" when access.Parent is AssignmentExpressionSyntax turned && turned.Left == access && turned.IsKind(SyntaxKind.MultiplyAssignmentExpression):
-                    return false;
                 case "rotation": case "eulerAngles": case "forward": case "up": case "right": case "lossyScale":
                 case "localToWorldMatrix": case "worldToLocalMatrix":
                 case "TransformPoint": case "InverseTransformPoint": case "TransformVector": case "InverseTransformVector":
@@ -1591,7 +1588,8 @@ namespace PurrNet.Cheetah.CSharp
                 case "Rotate":
                 {
                     // Translate goes along the entity's axes in the world unless it is told the world's own; Rotate
-                    // turns the entity's own rotation unless it is told the world's axes
+                    // turns the entity's own rotation unless it is told the world's axes, but about an axis it goes by
+                    // whether what is above mirrors the entity
                     if (!(member is IMethodSymbol method) || method.Parameters.Length == 0 || !(access.Parent is InvocationExpressionSyntax call)
                         || call.ArgumentList.Arguments.Count != method.Parameters.Length)
                         return false;
@@ -1599,6 +1597,8 @@ namespace PurrNet.Cheetah.CSharp
                     var said = call.ArgumentList.Arguments[call.ArgumentList.Arguments.Count - 1].Expression;
                     if (last.Name == "Transform")
                         return !IsNull(said);
+                    if (member.Name == "Rotate" && method.Parameters.Length >= 2 && method.Parameters[1].Name == "angle")
+                        return true;
                     string space = last.Name == "Space" ? (m.GetSymbolInfo(Strip(said)).Symbol as IFieldSymbol)?.Name : "Self";
                     return space == (member.Name == "Translate" ? "Self" : "World");
                 }

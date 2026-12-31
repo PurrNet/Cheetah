@@ -7919,6 +7919,8 @@ typedef struct pending_frame {
     uint32_t events_digest;
     bool invalid;
     bool has_report; // A historical consensus tick may have a comparison hash.
+    const uint8_t *edits; // In Consensus, what developers changed in it (consensus_edits.h): in `data`, once it's kept
+    uint32_t edits_size;
 } pending_frame;
 
 static void drop_frame(pending_frame *f)
@@ -8351,6 +8353,8 @@ struct purr_client {
     uint32_t late; // Ticks the server ran without an input this machine sampled for them, which came too late
     uint8_t *owed; // The movement in those since the last it sampled (owe_late), an input: NULL for none
     uint32_t owed_until; // ...of the ticks before this one
+    struct owed_presses *presses; // The buttons pressed in those (session_presses.h): NULL while none is late
+    uint32_t presses_until; // ...of the ticks before this one, each once
     double hold_until; // No clock changes until then: it's still losing what the last one found
 
     uint8_t *packet;  // PURR_NET_MTU, then the last CLIENT packet sent
@@ -9893,6 +9897,7 @@ static bool same_predicted_input(const purr_game *g, uint8_t *theirs, const uint
 // theirs stays, unless what came of it early was something else.
 static bool as_predicted(const purr_client *c, const pending_frame *f)
 {
+    if (f->edits_size) return false;
     purr_reader r = {f->data, f->size, 0, false};
     purr_read_u64(&r);
     const uint8_t parts = purr_read_u8(&r);
@@ -10035,22 +10040,37 @@ static bool own_late(const purr_client *c, const pending_frame *f)
     return !r.failed && purr_players_has(&late, (uint32_t)c->player);
 }
 
+#include "session_presses.h"
+
 // The movement in the inputs of the ticks before `end` that the server ran without them, as they came too late: owed to
-// the next one it samples (pack_sample), so a mouse turned that far turns the player that far. Each tick is asked once,
-// as its frame is run or a world that has it is taken in its place, which has no movement of its own in it either.
+// the next one it samples (pack_sample), so a mouse turned that far turns the player that far, and so are the presses
+// that were in no others. Each tick is asked once, as its frame is run or a world that has it is taken in its place,
+// which has no movement of its own in it either.
 static void owe_late(purr_client *c, const uint32_t end)
 {
     const purr_game *g = c->game;
-    if (!g->owe_input || c->mirror) return;
-    if (c->owed_until + c->w.history < end) c->owed_until = end - c->w.history; // No older one's frame is kept
+    if ((!g->owe_input && !g->presses) || c->mirror) return;
+    if (c->owed_until + c->w.history < end) { // No older one's frame is kept
+        c->owed_until = end - c->w.history;
+        press_untold(c, c->owed_until);
+    }
     for (; c->owed_until < end; c->owed_until++) {
-        const pending_frame *f = &c->frames[c->owed_until % c->w.history];
+        const uint32_t tick = c->owed_until;
+        const pending_frame *f = &c->frames[tick % c->w.history];
         uint32_t size = 0;
-        const bool came = f->data && f->tick == c->owed_until && f->had == f->pieces && !f->invalid;
-        const uint8_t *own = came && own_late(c, f) ? own_input(c, c->owed_until, &size) : NULL;
+        const bool came = f->data && f->tick == tick && f->had == f->pieces && !f->invalid;
+        const bool late = came && own_late(c, f);
+        if (!came) press_untold(c, tick + 1u);
+        if (!late && !(came && c->presses)) continue;
+        const uint8_t *own = own_input(c, tick, &size);
         if (!own || !g->read_input(own, size, c->input)) continue;
-        if (!c->owed) c->owed = purr_alloc_zeroed(1, g->input_size);
-        g->owe_input(c->input, c->owed);
+        if (late && g->owe_input) {
+            if (!c->owed) c->owed = purr_alloc_zeroed(1, g->input_size);
+            g->owe_input(c->input, c->owed);
+        }
+        if (!g->presses || tick < c->presses_until) continue;
+        c->presses_until = tick + 1u;
+        press_closed(c, tick, late);
     }
 }
 
@@ -10059,7 +10079,8 @@ static void forget_owed(purr_client *c, const uint32_t from)
 {
     free(c->owed);
     c->owed = NULL;
-    c->owed_until = from;
+    c->owed_until = c->presses_until = from;
+    presses_free(c);
 }
 
 // Room for one more snapshot. The ones in use keep their ticks; the others,
@@ -10221,6 +10242,7 @@ static bool journal_known(purr_client *c, pending_frame *f)
 static void consensus_retain(purr_client *c, uint32_t boundary, uint64_t hash);
 static uint64_t consensus_hash(const purr_client *c, uint64_t actual);
 static bool consensus_changes(const purr_client *c);
+static void consensus_apply_edits(purr_client *c, void *world, const pending_frame *f, bool record);
 
 static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64_t expected, uint64_t actual)
 {
@@ -10374,6 +10396,7 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
     if (r.failed || r.at != r.size) return -1;
     if (record) run_tick(c, world, f->tick);
     else g->tick(world, c->desc.jobs);
+    if (f->edits_size) consensus_apply_edits(c, world, f, record);
     const uint64_t actual = g->client_hash ? g->client_hash(world, purr_player_from_index(c->player))
                                           : hash_of(g, world, c->desc.jobs);
     if (computed) *computed = actual;
@@ -11463,6 +11486,7 @@ static inline uint32_t pack_sample(purr_client *c, uint32_t tick, uint8_t *packe
         free(c->owed);
         c->owed = NULL;
     }
+    press_again(c, tick);
     if (g->set_view_time) g->set_view_time(c->input, c->presented_view);
     return g->write_input(c->input, packed, g->max_input_bytes);
 }
@@ -11475,9 +11499,9 @@ static double sampled_late(const purr_client *c, const uint32_t tick)
 }
 
 // After a frame longer than most, an input for the ticks that came meanwhile would reach the server when it had run them, and
-// a tap in it be lost. So those have none, which the server goes on without as if it were late, and the input waits here for
-// the next tick, with the tap in it. By what the network takes of late (early_reach). Never twice in a row: a network
-// that got worse is only heard of by inputs that go.
+// a tap in it count later still (press_again). So those have none, which the server goes on without as if it were late,
+// and the input waits here for the next tick, with the tap in it. By what the network takes of late (early_reach). Never
+// twice in a row: a network that got worse is only heard of by inputs that go.
 static void hold_input(purr_client *c, const int64_t due)
 {
     if (!c->desc.lead_frame || !c->desc.lead || c->consensus || c->catching_up || !c->early_heard_of
@@ -11890,7 +11914,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             } else if (tick + 1u < c->ahead) {
                 stale = true;
                 stale_count++;
-                if (own_was_late || (parts & (FRAME_EVENTS | FRAME_COMMANDS | FRAME_SHARD))) urgent = true;
+                if (own_was_late || (parts & (FRAME_EVENTS | FRAME_COMMANDS | FRAME_SHARD)) || f->edits_size) urgent = true;
             }
             c->ran_now++;
         }
@@ -12721,6 +12745,7 @@ void purr_client_destroy(purr_client *c)
     free(c->inputs);
     free(c->input);
     free(c->owed);
+    free(c->presses);
     free(c->scratch);
     free(c->packet);
     if (c->consensus) {
@@ -12738,6 +12763,7 @@ void purr_client_destroy(purr_client *c)
         free(c->consensus->pieces);
         free(c->consensus->past);
         consensus_early_free(c->consensus);
+        consensus_edits_free(c->consensus);
         free(c->consensus);
     }
     early_free(c);
@@ -14070,6 +14096,7 @@ static void join_session(purr_session *s, purr_transport network, const purr_add
         .guess_seconds = s->desc.guess_seconds,
         .correct_views = s->desc.correct_views,
         .events = &s->heard,
+        .edits = &s->desc.edits,
     };
     if (s->desc.game->shards && !migrating) { // A sharded world, joined at its front: its root shard
         s->shard_nonce = purr_hash(&server, sizeof server) ^ (uint64_t)(now * 1e6);
@@ -14976,6 +15003,33 @@ purr_rebuild_wait purr_session_rebuild_wait_of(const purr_session *s)
             && !(room->offers && !memcmp(room->readied[p], room->offer, 32))) wait.with |= bit;
     }
     return wait;
+}
+
+purr_room_edits_state purr_session_room_edits(const purr_session *s, uint64_t *without)
+{
+    if (without) *without = 0;
+    if (!purr_session_hostless(s) || s->desc.edits.as != PURR_ROOM_EDITS_MADE || !s->desc.edits.apply) return PURR_ROOM_EDITS_NONE;
+    const purr_client *c = s->client;
+    const consensus_client *room = c->consensus;
+    if (!c->welcomed || !c->loaded || c->state != PURR_SESSION_CONNECTED || room->finished || room->agreed) return PURR_ROOM_EDITS_WAIT;
+    const uint64_t mine = consensus_bit((uint32_t)c->player), missing = room->active & ~room->edits->told;
+    if (without) *without = missing & ~mine;
+    if (missing & ~mine) return PURR_ROOM_EDITS_OTHERS;
+    return (room->active & mine) && !missing ? PURR_ROOM_EDITS_OPEN : PURR_ROOM_EDITS_WAIT;
+}
+
+bool purr_session_room_edit(purr_session *s, const uint64_t key, const uint8_t *data, const uint32_t size)
+{
+    return data && size && size <= PURR_ROOM_EDIT_BYTES && purr_session_room_edits(s, NULL) == PURR_ROOM_EDITS_OPEN &&
+           consensus_edit_add(s->client, key, data, size);
+}
+
+const uint8_t *purr_session_room_edit_waits(const purr_session *s, const uint32_t index, uint32_t *size)
+{
+    if (!purr_session_hostless(s) || index >= s->client->consensus->edits->count) return NULL;
+    const consensus_edit *edit = &s->client->consensus->edits->mine[index];
+    *size = edit->size;
+    return edit->data;
 }
 
 void purr_session_set_game(purr_session *s, const purr_game *game)

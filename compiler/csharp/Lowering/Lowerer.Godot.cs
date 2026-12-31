@@ -367,7 +367,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 helpers["godot component GodotScene"] =
                     "// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)\n" +
-                    "component GodotScene { int scene; }\n";
+                    "component GodotScene { [Number(\"GodotScene\")] int scene = -1; }\n";
             }
             if (godotQueriesPick) // The bake reads the line (purr_build_csharp.gd, _layers_in_code)
                 helpers["godot layers"] = "// A query's mask may leave layer 1 out, so every body has its layer\n// @layers masks\n";

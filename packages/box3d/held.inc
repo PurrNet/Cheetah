@@ -30,7 +30,7 @@ static int64_t held_step(purr_resident *state, world *w, const float dt)
     measure_drop(); // No joint is solved: BreakJoints finds no reading, and a joint keeps what it had (joints.inc)
     if (w->stamp != 0 && w->chain == (uint64_t)w->stamp) return w->stamp; // Nothing done to it: as it was
     note('h', &dt, sizeof dt); // Another state than a step from the same world would have made
-    push_new(w);
+    push_new(w, 0); // The next step damps them
     slept = put_to_sleep(w);
     // No move events. Enter still changed bodies, so Leave must refresh their step fields.
     // Otherwise restoring a rider's pre-pause speed looks like no write on the first step back.

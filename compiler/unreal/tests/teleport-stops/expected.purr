@@ -28,10 +28,10 @@ system ABall_PutBack(mut ABall self, mut Transform purrPlace, mut Box3D.Body pur
         return;
     }
     purrPlace.position = self.Home;
-    purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0)));
+    purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), UnrealRotator(float3(0)));
     purrMe.Snap();
     purrBody.position = purrPlace.position;
-    purrBody.rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation);
+    purrBody.rotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation);
     purrBody.velocity = float3(0);
 }
 
@@ -44,10 +44,10 @@ system ABall_PutBackAgain(ABall self, mut Transform purrPlace, mut Box3D.Body pu
         return;
     }
     purrPlace.position = self.Home;
-    purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0)));
+    purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), UnrealRotator(float3(0)));
     purrMe.Snap();
     purrBody.position = purrPlace.position;
-    purrBody.rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation);
+    purrBody.rotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation);
     ABall_Stop();
 }
 
@@ -58,9 +58,9 @@ system ABall_PutUp(ABall self, mut Transform purrPlace, mut World purrWorld)
     if (self.Ticks == 12)
     {
         purrPlace.position = float3(0, 0, 500);
-        purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), UnrealRotator(float3(0)));
+        purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), UnrealRotator(float3(0)));
         purrMe.Snap();
-        UnrealJumpBody(purrWorld, purrMe, purrPlace.position, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation));
+        UnrealJumpBody(purrWorld, purrMe, purrPlace.position, UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation));
     }
 }
 
@@ -70,6 +70,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -118,7 +119,19 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 // How far it goes up from where it rests
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 // Its body, where it has one, there already, so that it isn't sent there over the step
 void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
 {

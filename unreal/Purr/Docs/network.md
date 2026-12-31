@@ -215,6 +215,8 @@ In Blueprint they are nodes of the **Purr Match** subsystem: **Open**, **Join**,
 These calls work in a menu too, a level with no simulated Actors: give them the level to play
 ([A menu before the match](scenes.md#a-menu-before-the-match)).
 
+In a Consensus room, `GetRegion()` is [where the room is](consensus.md#show-the-rooms-region).
+
 `GetState()` is `Offline`, `Connecting` or `Connected`, and `IsServer()` says whether this machine runs the match. A guest is
 `Connected` with `IsServer()` false. After `Leave` or a refused join this machine is `Offline`, and the Actors stay where they
 were. Keep the menu outside the match, so it can show the message and let the player try again. To play alone, call

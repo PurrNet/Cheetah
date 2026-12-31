@@ -126,26 +126,11 @@ namespace PurrNet.Cheetah.Editor
             return dot >= 0 ? name.Substring(dot + 1) : name;
         }
 
-        // Whether this machine can change the match's state: it runs the match, and no recording shows
+        // Whether this machine can change the match's state: it runs the match, or is in a Consensus room of editors alone
         public static bool MatchEditable(PurrRunner runner, out string why)
         {
-            why = "";
-            if (runner.travel.state == PurrTravelState.Replay)
-            {
-                why = "Recordings can't be changed";
-                return false;
-            }
-            if (runner.status.server == 0)
-            {
-                why = "Another machine runs the match. Change it there";
-                return false;
-            }
-            if (runner.travel.followed != 0)
-            {
-                why = "This machine only follows the match";
-                return false;
-            }
-            return true;
+            why = runner.MatchFixed();
+            return why.Length == 0;
         }
     }
 }

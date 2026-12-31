@@ -2958,7 +2958,7 @@ static void gen_embed(gen *g)
                  "    purr_embed_view, purr_embed_command, purr_embed_start, purr_embed_schema, purr_embed_defaults,\n"
                  "    %d, %s,\n    purr_embed_set_local,\n    purr_embed_write_local,\n    purr_embed_write_local_field,\n    purr_embed_read_local_field,\n    %d, %s, %s,\n    %s,\n"
                  "    purr_embed_write_match_field,\n    purr_embed_edit_match_field,\n    %s,\n    %d,\n    %d,\n    %s, %du,\n    %d, %s, %s, %s, %s, %s, %s,\n    %s,\n    %s,\n"
-                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n    %d, %s,\n    %s,\n};\n",
+                 "    %du, // The front end's words (purr_front)\n    %d, %s,\n    %d, %s,\n    %s,\n    %s,\n};\n",
               components, components ? "purr_embed_components" : "NULL", components ? "purr_embed_component_locals" : "NULL",
               components ? "purr_embed_component_scenes" : "NULL",
               singletons, singletons ? "purr_embed_singletons" : "NULL", singletons ? "purr_embed_singleton_locals" : "NULL",
@@ -2977,5 +2977,6 @@ static void gen_embed(gen *g)
               workers ? "purr_embed_work_priority" : "NULL", workers ? "purr_embed_work_frame" : "NULL",
               events ? "purr_embed_taken" : "NULL", events ? "purr_embed_hear_again" : "NULL", (unsigned)embed_front(),
               !prog->input ? 0 : several_inputs(prog) ? prog->inputs.count : 1, prog->input ? "purr_embed_inputs" : "NULL",
-              accumulates, accumulates ? "purr_embed_accumulates" : "NULL", players ? "purr_embed_present" : "NULL");
+              accumulates, accumulates ? "purr_embed_accumulates" : "NULL", players ? "purr_embed_present" : "NULL",
+              g->opts->dev ? "true" : "false");
 }

@@ -242,11 +242,59 @@ make up for that, lower them again.
 **A kinematic body moved with `MovePosition` or `MoveRotation`** now says how fast it goes (`linearVelocity`,
 `angularVelocity`), as in Unity. Set `isKinematic = false` and it flies on at that speed, where it stopped before. To let it
 go at rest, set both to zero there too.
+
+**A 2D collider of several shapes** (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a
+tilemap's, a composite) now sends one Enter and one Exit, and one Stay a step, as in Unity, where each of its shapes sent its
+own before. Code that worked around that, such as a count of the shapes touched, can go.
+
+**A 2D cast** (`Collider2D.Cast`, `Rigidbody2D.Cast`, `BoxCast`, `CircleCast`, `CapsuleCast` and their All forms) from where a
+body rests now goes along the floor and meets the wall ahead, as in Unity, where a box met the floor at a `distance` of 0
+before. Where a cast starts in a collider, its `normal` is now the way out of it, as in Unity. Code that skipped the floor's
+hit can go.
+
+**A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
+object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
+out first with `SetParent(null)`.
+:::
+
+:::godot godot-csharp
+**A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
+where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
+where one whose TileSet has two physics layers was two bodies.
+
+**`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
+wall, as in Godot, where the next body of the floor stopped them before.
+:::
+
+:::web
+**A `TilemapCollider` or a `ChainCollider`** is now one collider to what touches it, and to `raycastAll` and `castAll`, where
+each of its shapes was met by itself before. Code that worked around that, such as a count of the tiles touched, can go.
+
+**`Physics2D.sweep`** along a floor made of several bodies no longer meets the next one of them as a wall, and neither does a
+`Physics2D.cast` with a `skin`.
 :::
 
 :::unreal
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
+
+**`ON(Touched)`, `ON(Parted)` and `ON(Hit)`** now come once for each other Actor, however many components of the two touch,
+where they came for each pair of components before.
+
+**Linear and Angular Damping** now slow a body as much as in Unreal, where they slowed it less before. With a Linear Damping
+of 6, a body that's thrown goes 10% less far and one that falls ends 10% slower. If you raised them to make up for that,
+lower them again. With Unreal's default damping there's next to no difference.
+:::
+
+:::godot godot-csharp
+**`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
+Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
+
+**A frozen `RigidBody2D` whose Freeze Mode is Kinematic**, moved by its position, now goes there over the step and pushes
+what is in its way, as in Godot and as in 3D.
+
+**Linear and Angular Damp** now slow a body as much as in Godot. With a Linear Damp of 6, a body that's kicked goes 10% less
+far than before, and one a steady force pushes goes 4% faster. With Godot's default damp there's next to no difference.
 :::
 
 :::unity

@@ -34,7 +34,7 @@ system Shooter_Pushes(mut Transform transform, mut Shooter shooter, mut Box3D.Bo
     var rotation2 = quaternion.Euler(float3(x2, y2, z2) * 0.017453292);
     var position2 = shooter.at;
     transform.position = position2;
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), rotation2);
+    transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), rotation2);
 }
 
 [Tick]
@@ -115,6 +115,12 @@ bool UnityCheckSphere(Box3D.Physics physics, float3 position, float radius, int 
 void UnityExplode(mut Box3D.Body body, Box3D.Physics physics, float force, float3 at, float radius, float upwards)
 {
     if (physics.Explosion(body, force, at, radius, upwards, out var push, out var point)) UnityPushAt(body, physics, push, point);
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
 }
 
 // Unity's Mathf.Clamp: min first, so a min above max gives min.
@@ -206,12 +212,10 @@ struct UnityRaycastHit
     float distance;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
 }
 
 // Unity's Vector3.LerpUnclamped, for an `a` that is worked out: once.

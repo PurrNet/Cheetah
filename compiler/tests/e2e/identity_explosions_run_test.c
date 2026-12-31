@@ -218,3 +218,23 @@ PURR_TEST(identity_explosions_run_weight_and_bounds)
     PURR_CHECK(near3("the nearest point of its bounds", 3, w.nearest, 0.5f, 0.2f, -50));
     purr_world_free(&world);
 }
+
+// ...and once its code made it kinematic and turns it, 2 degrees a tick about where it is: its weight stays where it was, and
+// what turns goes about its place, as Unity 6000.0.85f2 and 6000.3.29f1 have it of one that was dynamic
+PURR_TEST(identity_explosions_run_weight_of_one_that_is_held)
+{
+    purr_world_init(&world, 1.0f / 50.0f);
+    purr_world_tick(&world);
+    const float ball = 4.0f / 3.0f * 3.14159265f * 0.125f;
+    const float up = 2 * ball / (1 + ball), step = 2 * 3.14159265f / 180;
+    for (int tick = 4; tick <= 12; tick++) {
+        tick_to(tick);
+        const Weigher w = purr_get_Weigher(&world, find_Weigher());
+        const float turned = step * (float)(tick - 4), spin = tick > 4 ? step * 50 : 0;
+        PURR_CHECK(near3("its center of mass", tick, w.heldCenter, 0, up, 0));
+        PURR_CHECK(near3("its center of mass in the world", tick, w.heldWorldCenter, -up * sinf(turned), up * cosf(turned), -50));
+        PURR_CHECK(near3("its place's speed", tick, w.place, 0, 0, 0));
+        PURR_CHECK(near3("its top's speed", tick, w.top, -spin * cosf(turned), -spin * sinf(turned), 0));
+    }
+    purr_world_free(&world);
+}

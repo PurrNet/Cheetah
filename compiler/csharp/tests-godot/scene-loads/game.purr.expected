@@ -49,4 +49,4 @@ event(EarlySpawned) Arena_Setup(with Main)
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

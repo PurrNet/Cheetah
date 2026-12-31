@@ -1,0 +1,212 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "tilemap-once";
+    rightHanded = true;
+}
+
+scene Main { }
+
+/// What each query meets of a level: a row for each level, 20 apart.
+component Asker
+{
+    int row;
+    bool trigger;
+    int rays;
+    int casts;
+    float first;
+    int around;
+}
+
+/// Goes along a level and off its end, or through its arms.
+component Rolls
+{
+    int on;
+    int touches;
+    int parts;
+}
+
+component Doors
+{
+    int ticks;
+}
+
+component Zoned
+{
+    int within;
+}
+
+component Named { }
+
+component Unnamed { }
+
+component Beside { }
+
+component Zone { }
+
+component Roller { }
+
+/// A TilemapCollider the code names: what its boxes go by
+component PurrTiles { bool off; }
+
+component PurrTile { Entity<PurrTiles> of; }
+
+[Stage(PhysicsStages.Step, 0)]
+system PurrTilesSwitch(PurrTile tile, Box box, mut World world)
+{
+    bool off = world.TryGet<PurrTiles>(tile.of, out var tiles) && tiles.off;
+    if (box.off == off) return;
+    world.Edit<Box>(this, its)
+    {
+        its.off = off;
+    }
+}
+
+/// The tiles of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_tiles { Entity<PurrTiles> of; }
+
+[Tick]
+system Asker_ask(mut Asker purrSelf, Physics purrPhysics)
+{
+    int y = 20 * purrSelf.row;
+    float2 from = float2(-2.0, y + 0.5);
+    float2 to = float2(12.0, y + 0.5);
+    purrSelf.rays = purrRaycastAll2D(purrPhysics, from, to, default, purrSelf.trigger, QueryFilter { category = -1 }).count;
+    List<RayHit> met = purrCastAllCircle2D(purrPhysics, Circle { radius = 0.1 }, from, 0.0, to, default, purrSelf.trigger, QueryFilter { category = -1 }, 0.0);
+    purrSelf.casts = met.count;
+    purrSelf.first = met.count > 0 ? met[0].fraction : -1.0;
+    purrSelf.around = purrOverlapBox2D(purrPhysics, Box { size = float2(10.0, 3.0) }, float2(4.0, y + 1), 0.0, purrSelf.trigger, QueryFilter { category = -1 }).count;
+}
+
+event(EarlySpawned) Asker_start(with Main)
+{
+    purrAttachParts_Named(Spawn(Named, Doors, Body { position = float2(0.0, 0.0), type = BodyType.Static }, PurrTiles_tiles { of = purrPart_PurrTiles(PurrTiles { }, out var purrPart1) }), purrPart1);
+    Spawn(Asker { row = 0 }, Transform);
+    purrAttachParts_Unnamed(Spawn(Unnamed, Body { position = float2(0.0, 20.0), type = BodyType.Static }, Box { size = float2(1.5, 1.5), offset = float2(1.0, 1.0) }));
+    Spawn(Asker { row = 1 }, Transform);
+    purrAttachParts_Beside(Spawn(Beside, Body { position = float2(0.0, 40.0), type = BodyType.Static }, Circle { radius = 0.1, offset = float2(10.0, 0.5) }));
+    Spawn(Asker { row = 2 }, Transform);
+    purrAttachParts_Zone(Spawn(Zone, Zoned, Body { position = float2(0.0, 60.0), type = BodyType.Static }, Box { size = float2(2.0, 2.0), offset = float2(1.0, 1.0), sensor = true }));
+    Spawn(Asker { row = 3, trigger = true }, Transform);
+    for (float i = 0.0; i < 4.0; i++)
+    {
+        Spawn(Roller, Rolls { on = int(i) }, Body { position = float2(-1.0, 20.0 * i + (i < 3.0 ? 2.3 : 0.5)), fixedRotation = true }, Box { size = float2(1.6, 0.5), friction = 0.0 });
+    }
+}
+
+[Tick]
+system Rolls_roll(Rolls purrSelf, mut Body body)
+{
+    body.velocity = float2(8.0, purrSelf.on < 3 ? -1.0 : 0.0);
+}
+
+event(Touched) Rolls_touch(mut Rolls purrSelf)
+{
+    purrSelf.touches += 1;
+}
+
+event(Parted) Rolls_part(mut Rolls purrSelf)
+{
+    purrSelf.parts += 1;
+}
+
+[Tick]
+system Doors_swing(mut Doors purrSelf, PurrTiles_tiles tiles, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    purrWorld.Edit<PurrTiles>(tiles.of, purrEdit1)
+    {
+        purrEdit1.off = false;
+    }
+}
+
+[Tick]
+system Zoned_look(mut Zoned purrSelf, Physics purrPhysics)
+{
+    purrSelf.within = Math.Max(purrSelf.within, purrInside(purrPhysics, this).count);
+}
+
+[Stage(PhysicsStages.Step, 0)]
+system PurrTilesSwitchOutline(PurrTile tile, Chain chain, mut World world)
+{
+    bool off = world.TryGet<PurrTiles>(tile.of, out var tiles) && tiles.off;
+    if (chain.off == off) return;
+    world.Edit<Chain>(this, its)
+    {
+        its.off = off;
+    }
+}
+
+Entity<Named> purrAttachParts_Named(Entity<Named> owner, Entity<PurrTiles> tiles)
+{
+    tiles.Add(Part { of = owner });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(1.0, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(3.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(6.5, 1.0) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(2.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(4.5, 1.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(2.0, 0.0), float2(2.0, 1.0), float2(3.0, 1.0), float2(3.0, 0.0), float2(4.0, 0.0), float2(4.0, 1.0), float2(5.0, 1.0), float2(5.0, 0.0), float2(8.0, 0.0), float2(8.0, 2.0), float2(0.0, 2.0)], loop = true }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    return owner;
+}
+
+Entity<Unnamed> purrAttachParts_Unnamed(Entity<Unnamed> owner)
+{
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(3.5, 1.0) }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(6.5, 1.0) }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(2.5, 1.5) }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(4.5, 1.5) }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(2.0, 0.0), float2(2.0, 1.0), float2(3.0, 1.0), float2(3.0, 0.0), float2(4.0, 0.0), float2(4.0, 1.0), float2(5.0, 1.0), float2(5.0, 0.0), float2(8.0, 0.0), float2(8.0, 2.0), float2(0.0, 2.0)], loop = true }, PieceOf { collider = owner });
+    return owner;
+}
+
+Entity<Beside> purrAttachParts_Beside(Entity<Beside> owner)
+{
+    var purrTiles1 = Spawn(Part { of = owner }, Box { size = float2(1.5, 1.5), offset = float2(1.0, 1.0) });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.5), offset = float2(3.5, 1.0) }, PieceOf { collider = purrTiles1 });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 1.5), offset = float2(6.5, 1.0) }, PieceOf { collider = purrTiles1 });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(2.5, 1.5) }, PieceOf { collider = purrTiles1 });
+    Spawn(Part { of = owner }, Box { size = float2(1.5, 0.5), offset = float2(4.5, 1.5) }, PieceOf { collider = purrTiles1 });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(2.0, 0.0), float2(2.0, 1.0), float2(3.0, 1.0), float2(3.0, 0.0), float2(4.0, 0.0), float2(4.0, 1.0), float2(5.0, 1.0), float2(5.0, 0.0), float2(8.0, 0.0), float2(8.0, 2.0), float2(0.0, 2.0)], loop = true }, PieceOf { collider = purrTiles1 });
+    return owner;
+}
+
+Entity<Zone> purrAttachParts_Zone(Entity<Zone> owner)
+{
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 2.0), offset = float2(3.5, 1.0), sensor = true }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(3.0, 2.0), offset = float2(6.5, 1.0), sensor = true }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(2.5, 1.5), sensor = true }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(1.0, 1.0), offset = float2(4.5, 1.5), sensor = true }, PieceOf { collider = owner });
+    return owner;
+}
+
+List<RayHit> purrCastAllCircle2D(Physics physics, Circle shape, float2 from, float angle, float2 to, Body ignore, bool includeSensors, QueryFilter filter, float skin)
+{
+    if (physics.CastAll(shape, from, angle, to, out var hits, ignore, includeSensors, filter, skin)) return hits;
+    return [];
+}
+
+List<Entity> purrInside(Physics physics, Entity sensor)
+{
+    if (physics.Inside(sensor, out var found)) return found;
+    return [];
+}
+
+List<Entity> purrOverlapBox2D(Physics physics, Box shape, float2 at, float angle, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, angle, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+List<RayHit> purrRaycastAll2D(Physics physics, float2 from, float2 to, Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.RaycastAll(from, to, out var hits, ignore, includeSensors, filter)) return hits;
+    return [];
+}
+
+Entity<PurrTiles> purrPart_PurrTiles(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, shape);
+    return part;
+}
