@@ -8,7 +8,8 @@
 // What a physics package says of a shape or a joint it can't make: an error, once for each reason and kind of entity
 // (purr_debug_error_once), that names the entity as the game's developer knows it (its own components, and where it
 // is), says the number that's wrong and how to put it right. The reason is worked out only where something was refused,
-// so what's made pays nothing for it. Box2D's and Box3D's bridges use it alike.
+// so what's made pays nothing for it. Box2D's and Box3D's bridges use it alike. A parent the match can't give an entity
+// is said the same way (purr_refused_parent, from the game's generated C).
 
 // "Crate at (1, 2, 3)", or "an object at (1, 2, 3)" for an entity with no component of the game's own
 static inline void purr_refused_who(char *out, const size_t size, const char *words, const float *at, const int axes)
@@ -146,6 +147,36 @@ static inline void purr_refused_lost(const char *package, const char *words, con
              "purr: %s: %s%s got a push too large to be a number, and stays where it was, at rest. Look for a joint whose two ends are very far "
              "apart, an impulse that's very large, or a mass that's almost 0",
              package, who, others);
+    purr_debug_error_once(key, text);
+}
+
+// Why the match didn't give an entity the parent its code asked for (a SetParent, a Reparent or an attachment, in every
+// engine)
+enum {
+    PURR_PARENT_OF_SCENE, // The child is a loaded scene's root
+    PURR_PARENT_BELOW,    // The new parent is the child, or under it
+    PURR_PARENT_NO_PLACE, // The child has no place to keep
+    PURR_PARENT_FLAT,     // Its place in the world can't be kept under one with a scale of 0
+};
+
+// "purr: Shelf keeps the parent it had: Crate is under it. Move Crate out first", said once for each reason and pair of
+// kinds. Both are there, and nothing in the match changed.
+static inline void purr_refused_parent(const purr_entities *entities, const purr_entity child, const purr_entity parent, const int reason)
+{
+    const char *who = purr_entity_words(entities, child), *under = purr_entity_is_null(parent) ? "" : purr_entity_words(entities, parent);
+    char key[512], why[640], text[1024];
+    snprintf(key, sizeof key, "parent %d of %s: %s", reason, who, under);
+    if (!under[0]) under = "the new parent";
+    if (reason == PURR_PARENT_OF_SCENE) snprintf(why, sizeof why, "it's the root of a loaded scene, which can't be under another object");
+    else if (reason == PURR_PARENT_BELOW && purr_entity_equal(child, parent)) snprintf(why, sizeof why, "an object can't be its own parent");
+    else if (reason == PURR_PARENT_BELOW) snprintf(why, sizeof why, "%s is under it. Move %s out first", under, under);
+    else if (reason == PURR_PARENT_NO_PLACE) snprintf(why, sizeof why, "it has no Transform, so there is no place in the world to keep. Keep the local place instead");
+    else
+        snprintf(why, sizeof why,
+                 "%s, or something above it, has a scale of 0 or a place too large, so the object can't keep its place in the world under it. Give "
+                 "it a scale other than 0, or keep the local place instead",
+                 under);
+    snprintf(text, sizeof text, "purr: %s keeps the parent it had: %s", who[0] ? who : "an object", why);
     purr_debug_error_once(key, text);
 }
 
