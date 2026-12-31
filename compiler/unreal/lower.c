@@ -146,6 +146,7 @@ typedef struct naming {
     void (*then)(lowering *l, value place, const void *of);
     const void *of;
     bool done; // They were
+    bool ends; // After which the code never goes on: it leaves by itself
 } naming;
 
 struct lowering {
@@ -213,6 +214,13 @@ struct lowering {
     struct asked *asked; // The lambda whose lines are written, NULL for none (lambdas.inc)
     naming *naming;         // The call whose function's lines are to be written there (handed.inc)
     const handed *handing;  // ...and the one whose lines are
+    bool straight;          // ...which are to have no loop of their own around them
+    int arms;               // How many choices of a place the code is written in, once for each it may be
+    int looks;              // What is written is only looked at (looked_at)
+    const expr *wanted;     // The copy that a call would change, whose place it's to be written with
+    bool part;              // Only a part of a line is looked at, which by itself may be this machine's (part_of)
+    const expr *asked_in;   // The call of which that is asked (changed_in),
+    bool asking;            // ...and whether it's the one being read
     const decl *within; // What a function that is no Actor's is of, whose names it writes bare (functions.inc)
     const decl *written; // ...and where that is a USTRUCT's that derives from another, the one whose code it is, NULL for its own
     int inlined;      // How many calls the lines being written are read through
@@ -3572,7 +3580,7 @@ static void say_mixed(method *m)
 static bool shows(lowering *l, const loc at, const str name, const bool bare)
 {
     method *const m = l->m;
-    if (!m || m->mark) return false;
+    if (!m || m->mark || l->part) return false;
     if (!m->shows_at.line) {
         m->shows_at = at;
         m->shows = name;
@@ -3929,8 +3937,14 @@ static char *in_small(value v);
 static value whole_row(lowering *l, value v, loc at); // tables.inc
 static void put_each(lowering *l, loc at, value v, const char *from, const char *test, bool has);
 static void lower_expr_stmt(lowering *l, const expr *e);
-static void at_place(lowering *l, const expr *e, void (*then)(lowering *l, value place, const void *of), const void *of); // handed.inc
+static void give_place(lowering *l, const expr *e, const handed *h); // handed.inc
 static void hand_back(lowering *l, value place, const void *of);
+static const expr *copied_in(lowering *l, const expr *e);
+static bool may_copy(const expr *e);
+static const method *gave_in(const lowering *l, const expr *e);
+static value read_expr(lowering *l, const expr *e);
+static void lower_local(lowering *l, const stmt *s);
+static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all);
 static bool hand_over(lowering *l, const expr *call, method *m, const value *on);
 static bool can_hand(lowering *l, method *m, bool others);
 static bool base_asked(lowering *l, const decl *of, const expr *e);
@@ -5073,6 +5087,24 @@ static expr *named_value(lowering *l, const value v, const loc at)
     return name;
 }
 
+// `e`, with what's right of its = worked out before what's left of it
+static const expr *right_first(lowering *l, const expr *e)
+{
+    if (e->kind != E_ASSIGN) return e;
+    l->sets = e->a->kind != E_CALL ? 0 : op(e, "=") ? 2 : 1;
+    const value to = looked_at(l, e->a, NULL);
+    l->sets = 0;
+    if (to.type->kind == K_BAD || looked_at(l, e->b, to.type).type->kind == K_BAD) return e;
+    const value v = lower_for(l, e->b, to.type);
+    if (v.type->kind == K_VOID || v.type->kind == K_NULL || v.type->kind == K_FOUND || v.is_constant || is_literal(v)) return e;
+    char *const name = text("purrRight%d", ++l->made);
+    put(l, e->at, "%s %s = %s;", type_name(l, v.type, e->at), name, v.s);
+    expr *const is = NEW(expr);
+    *is = *e;
+    is->b = named_value(l, (value){.s = name, .type = v.type, .simple = true}, e->b->at);
+    return is;
+}
+
 // The change `e`, its parts in C++'s order and each worked out once: what's right of the = before where it goes
 static const expr *in_order(lowering *l, const expr *e)
 {
@@ -5080,22 +5112,11 @@ static const expr *in_order(lowering *l, const expr *e)
     const bool adds = e->kind == E_ASSIGN && !op(e, "=") && expr_changes(l, e->b) && !(e->a->kind == E_NAME && find_local(l, e->a->name)); // Count += Next()
     const bool right = adds || (e->kind == E_ASSIGN && found_by_more(e->a) && (moves || moves_on(l, e->b)));
     if (!moves && !right) return e;
+    if (right) e = right_first(l, e);
+    if (!moves) return e;
     expr *is = NEW(expr);
     *is = *e;
-    const int sets = e->a->kind != E_CALL ? 0 : op(e, "=") ? 2 : 1;
-    l->sets = sets;
-    const value to = right ? looked_at(l, e->a, NULL) : (value){.type = &bad};
-    l->sets = 0;
-    if (to.type->kind != K_BAD && looked_at(l, e->b, to.type).type->kind != K_BAD) {
-        const value v = lower_for(l, e->b, to.type);
-        if (v.type->kind != K_VOID && v.type->kind != K_NULL && v.type->kind != K_FOUND && !v.is_constant && !is_literal(v)) {
-            char *const name = text("purrRight%d", ++l->made);
-            put(l, e->at, "%s %s = %s;", type_name(l, v.type, e->at), name, v.s);
-            is->b = named_value(l, (value){.s = name, .type = v.type, .simple = true}, e->b->at);
-        }
-    }
-    if (!moves) return is;
-    l->sets = sets;
+    l->sets = e->a->kind != E_CALL ? 0 : op(e, "=") ? 2 : 1;
     const value place = lower_place(l, e->a, NULL);
     l->sets = 0;
     if (place.type->kind != K_BAD) is->a = named_value(l, place, e->a->at);
@@ -5109,6 +5130,8 @@ static value changed_value(lowering *l, const expr *e)
         SAY(l, e->at, "PUE0002: write " STR_FMT " on a line of its own: a default is a value", STR_ARG(e->name));
         return lost(l);
     }
+    const expr *const copy = copy_changed(l, e->a);
+    if (copy) return by_places(l, right_first(l, e), copy);
     e = in_order(l, e);
     value was = {0};
     if (e->kind == E_POSTFIX) {
@@ -5386,7 +5409,8 @@ static value read_expr(lowering *l, const expr *e)
         if (a.type->kind == K_STRUCT) { // Its own operator[]
             use(l, a.type->of);
             const methods all = methods_named(l, a.type->of, str_from("operator[]"));
-            const expr call = {.kind = E_CALL, .at = e->at, .args.items = (expr *[]){e->b}, .args.count = 1};
+            expr on = {.kind = E_MEMBER, .at = e->at, .name = str_from("operator[]"), .a = e->a};
+            const expr call = {.kind = E_CALL, .at = e->at, .a = &on, .args.items = (expr *[]){e->b}, .args.count = 1};
             if (all.count && l->naming && l->naming->call == e) l->naming->call = &call;
             if (all.count) return function_call(l, &call, &all, &a);
         }
@@ -5422,7 +5446,11 @@ static value lower_expr(lowering *l, const expr *e)
     const loc was = l->reading;
     l->reading = e->at;
     const effect had = begin_effect(l);
-    const value v = end_effect(l, e, read_expr(l, e), had);
+    const bool asking = l->asking;
+    l->asking = l->asked_in == e;
+    if (l->asking) l->asked_in = NULL;
+    const value v = end_effect(l, e, e->kind == E_CALL || e->kind == E_INDEX ? read_placed(l, e) : read_expr(l, e), had);
+    l->asking = asking;
     if (v.type->kind == K_BAD) lose(l, e->at); // An error said why, or the statement it's in is marked (end_stmt)
     l->reading = was;
     return v;
@@ -5457,6 +5485,10 @@ static bool can_change(lowering *l, const expr *e, const value v)
         return true;
     }
     if (v.type->kind == K_BAD) return false;
+    if (l->looks && may_copy(e)) { // What it's a copy of is changed instead
+        if (l->asking && !l->wanted) l->wanted = copied_in(l, e);
+        return true;
+    }
     if (v.asset) {
         say_asset(l, e->at);
         return false;
@@ -5469,9 +5501,10 @@ static bool can_change(lowering *l, const expr *e, const value v)
         SAY(l, e->at, "PUE0005: " STR_FMT " is const", STR_ARG(v.local->name));
         return false;
     }
-    if (v.gave) {
-        SAY(l, e->at, "PUE0005: %s gives a copy in the match, so changing it changes nothing", said_function(v.gave));
-        NOTE(l, "one that is a single `return` gives what it names itself: have it return the index, and write Items[Index] here");
+    const method *const gave = v.gave ? v.gave : gave_in(l, e);
+    if (gave) {
+        SAY(l, e->at, "PUE0005: %s gives a copy in the match, so changing it changes nothing", said_function(gave));
+        NOTE(l, "have it return the index, and write Items[Index] here");
         return false;
     }
     if (v.type->kind == K_CHAR && e->kind == E_INDEX) {
@@ -5512,6 +5545,11 @@ static bool can_change(lowering *l, const expr *e, const value v)
 
 static void lower_change(lowering *l, const expr *e)
 {
+    const expr *const copy = copy_changed(l, e->a);
+    if (copy) { // (First ? Mine : More)[0] = Turn();, whose right side C++ works out first
+        name_place(l, right_first(l, e), copy, as_line, NULL, false);
+        return;
+    }
     e = in_order(l, e);
     if (op(e, "+=")) { // Books += More: a TArray's Append
         const bool list = looked_at(l, e->a, NULL).type->kind == K_LIST;
@@ -5771,6 +5809,7 @@ static void lower_local(lowering *l, const stmt *s)
     }
     if (refers && s->e && !v.place && v.gave && !s->constant) {
         can_change(l, s->e, v);
+        add_local(l, s->name, v.type);
         return;
     }
     if (s->e && (v.type->kind == K_OBJECT || v.type->kind == K_ASSET) && s->refers && t->kind == K_BAD && t->of && (t->of->simulated || t->of->face || t->of->asset)) t = pointer_to(t->of); // const AHero& Hero = *Other
@@ -6077,9 +6116,19 @@ static void lower_list(lowering *l, const stmt *block)
 {
     const int had = l->fresh.count, had_chosen = l->chosen.count;
     const stmt *const around = l->block;
-    for (int i = 0; i < block->list.count; i++) {
+    lower_from(l, block, 0);
+    l->block = around;
+    l->fresh.count = had;
+    l->chosen.count = had_chosen;
+}
+
+// ...from the one at `i`
+static void lower_from(lowering *l, const stmt *block, int i)
+{
+    for (; i < block->list.count; i++) {
         const stmt *s = block->list.items[i];
         l->block = block;
+        if (s->kind == S_LOCAL && lower_named(l, s, block, i)) return; // ...and those after it
         const bool sets = s->kind == S_EXPR && s->e->kind == E_ASSIGN && op(s->e, "=") && s->e->a->kind == E_NAME;
         const expr *e = s->kind == S_LOCAL ? s->e : sets ? s->e->b : NULL;
         if (!e || e->kind != E_CALL || e->a->kind != E_SCOPE || !str_eq_c(e->a->scope, "Match") || !str_eq_c(e->a->name, "Spawn")) {
@@ -6090,9 +6139,6 @@ static void lower_list(lowering *l, const stmt *block)
         i = lower_spawned(l, block, i);
         end_stmt(l, s, before);
     }
-    l->block = around;
-    l->fresh.count = had;
-    l->chosen.count = had_chosen;
 }
 
 // Those of a body, which may not have run: what it spawned and waited for says nothing of the lines after it
@@ -6141,6 +6187,9 @@ static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all)
 
 static void each_over(lowering *l, const stmt *s, value v, bool refers, bool apart);
 
+// Whether a loop can go through `v` by its place: a const T& of a list, which gives none to change, still names one to read
+static bool goes_by_place(const value v, const bool apart) { return v.place || (apart && (v.of || v.local || v.entity)); }
+
 static void each_there(lowering *l, const value v, const void *of)
 {
     const stmt *const s = of;
@@ -6150,7 +6199,7 @@ static void each_there(lowering *l, const value v, const void *of)
         return;
     }
     const bool apart = s->init->refers && told_apart(l, v, s->e, s, s->init->second.len ? s->init->second : s->init->name);
-    each_over(l, s, v, s->init->refers && (!s->init->constant || apart) && v.place, apart);
+    each_over(l, s, v, s->init->refers && (!s->init->constant || apart) && goes_by_place(v, apart), apart);
 }
 
 static void lower_each(lowering *l, const stmt *s)
@@ -6185,7 +6234,7 @@ static void lower_each(lowering *l, const stmt *s)
     // A copy in Purr of a list that is somewhere. One that a function gives is as good where the loop changes nothing
     const expr *const copy = e->kind == E_MAKE ? NULL : copied_in(l, e);
     if (copy && (copy->kind == E_COND || (s->init->refers && !s->init->constant) || stmt_changes(l, s->body, s))) {
-        at_place(l, e, each_there, s);
+        at_place(l, e, each_there, s, false);
         return;
     }
     const bool kept = l->captures;
@@ -6202,7 +6251,7 @@ static void lower_each(lowering *l, const stmt *s)
         put(l, s->at, "%s %s = %s;", type_name(l, v.type, e->at), all, v.s);
         v = (value){.s = (char *)all, .type = v.type, .simple = true};
     }
-    const bool refers = l->captures && v.place; // Its items are the list's own, which a write changes there
+    const bool refers = l->captures && goes_by_place(v, apart); // Its items are the list's own, which a write changes there
     l->captures = kept;
     each_over(l, s, v, refers, apart);
 }
@@ -6340,6 +6389,34 @@ static void lower_whole(lowering *l, const stmt *s)
     put(l, s->at, "if (%s) break;", l->asked->left);
 }
 
+static void lower_if(lowering *l, const stmt *s)
+{
+    const int had = l->locals.count;
+    if (s->init) {
+        put(l, (loc){0}, "{");
+        l->depth++;
+        lower_local(l, s->init);
+    }
+    char *test;
+    if (s->e) test = condition(l, s->e);
+    else {
+        const local *v = &l->locals.items[l->locals.count - 1];
+        const bool alias = v->is && (v->type->kind == K_BODY || v->type->kind == K_ANIMATOR);
+        test = as(l, alias ? *v->is : (value){.s = v->out, .type = v->type, .simple = true, .asked = v->asked}, &t_bool, s->init->at);
+    }
+    put(l, s->at, "if (%s)", test);
+    lower_body(l, s->body);
+    if (s->other) {
+        put(l, (loc){0}, "else");
+        lower_body(l, s->other);
+    }
+    if (s->init) {
+        l->depth--;
+        put(l, (loc){0}, "}");
+    }
+    l->locals.count = had;
+}
+
 static void lower_stmt(lowering *l, const stmt *s)
 {
     const outcome had = begin_stmt(l, s);
@@ -6394,30 +6471,7 @@ static void lower_one(lowering *l, const stmt *s)
             l->because = true;
             return;
         }
-        const int had = l->locals.count;
-        if (s->init) {
-            put(l, (loc){0}, "{");
-            l->depth++;
-            lower_local(l, s->init);
-        }
-        char *test;
-        if (s->e) test = condition(l, s->e);
-        else {
-            const local *v = &l->locals.items[l->locals.count - 1];
-            const bool alias = v->is && (v->type->kind == K_BODY || v->type->kind == K_ANIMATOR);
-            test = as(l, alias ? *v->is : (value){.s = v->out, .type = v->type, .simple = true, .asked = v->asked}, &t_bool, s->init->at);
-        }
-        put(l, s->at, "if (%s)", test);
-        lower_body(l, s->body);
-        if (s->other) {
-            put(l, (loc){0}, "else");
-            lower_body(l, s->other);
-        }
-        if (s->init) {
-            l->depth--;
-            put(l, (loc){0}, "}");
-        }
-        l->locals.count = had;
+        if (!s->init || !lower_named(l, s, NULL, 0)) lower_if(l, s);
         return;
     }
     case S_WHILE: {

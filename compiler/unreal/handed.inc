@@ -12,7 +12,7 @@ typedef struct scope {
     asked *asked;
     const handed *handing;
     int sets, writing, inlined;
-    bool captures;
+    bool captures, straight;
 } scope;
 
 struct handed {
@@ -25,7 +25,7 @@ struct handed {
 
 static scope scope_of(const lowering *l)
 {
-    return (scope){l->within, l->written, l->line, l->block, l->asked, l->handing, l->sets, l->writing, l->inlined, l->captures};
+    return (scope){l->within, l->written, l->line, l->block, l->asked, l->handing, l->sets, l->writing, l->inlined, l->captures, l->straight};
 }
 
 static void set_scope(lowering *l, const scope s)
@@ -40,70 +40,153 @@ static void set_scope(lowering *l, const scope s)
     l->writing = s.writing;
     l->inlined = s.inlined;
     l->captures = s.captures;
+    l->straight = s.straight;
 }
 
-// What `e` is reached through that is worked out first and is a copy here of a place in C++: a ?: of two, or a call. NULL for none
+// What `e` is reached through, NULL for a name or what is made there
+static const expr *reached_by(const expr *e)
+{
+    if (e->kind == E_PAREN || e->kind == E_MEMBER || e->kind == E_INDEX || (e->kind == E_UNARY && op(e, "*"))) return e->a;
+    return e->kind == E_CALL && e->a->kind == E_MEMBER ? e->a->a : NULL;
+}
+
+// What `e`, a part of a line, is by itself
+static value part_of(lowering *l, const expr *e)
+{
+    const bool part = l->part;
+    const int sets = l->sets; // What's asked of the line is still to be done
+    naming *const names = l->naming;
+    l->part = true;
+    l->sets = 0;
+    l->naming = NULL;
+    const value v = looked_at(l, e, NULL);
+    l->part = part;
+    l->sets = sets;
+    l->naming = names;
+    return v;
+}
+
+// The copy that `e`, a call, would change, by what it's called on or by a T& it takes: the first of them. NULL for none.
+// `gives`: what it gives
+static const expr *changed_in(lowering *l, const expr *e, value *gives)
+{
+    const expr *const wanted = l->wanted, *const asked_in = l->asked_in;
+    l->wanted = NULL;
+    l->asked_in = e;
+    const value v = part_of(l, e);
+    const expr *const copy = l->wanted;
+    l->wanted = wanted;
+    l->asked_in = asked_in;
+    if (gives) *gives = v;
+    return copy;
+}
+
+// What of that is worked out first and is a copy here of a place in C++: a ?: of two, or a call, one it hands on by a T& before
+// what it gives itself. NULL for none
 static const expr *copied_in(lowering *l, const expr *e)
 {
-    const expr *of = e->kind == E_PAREN || e->kind == E_MEMBER || e->kind == E_INDEX ? e->a : e->kind == E_CALL && e->a->kind == E_MEMBER ? e->a->a : NULL;
+    const expr *of = reached_by(e);
     if (of && e->kind != E_PAREN) { // Which Actor or asset it is is all that's asked of a pointer
-        const type_kind k = looked_at(l, of, NULL).type->kind;
+        const type_kind k = part_of(l, of).type->kind;
         if (k == K_OBJECT || k == K_ASSET) of = NULL;
     }
     const expr *const first = of ? copied_in(l, of) : NULL;
     if (first) return first;
     if (e->kind != E_COND && e->kind != E_CALL && e->kind != E_INDEX) return NULL; // (a USTRUCT's own operator[])
-    const value v = looked_at(l, e, NULL);
-    return v.either || v.gave ? e : NULL;
+    value v;
+    const expr *const handed_on = changed_in(l, e, &v);
+    return handed_on ? handed_on : v.either || v.gave ? e : NULL;
 }
 
-// `e`, with `is` where `of` is in what it's reached through
-static expr *standing(const expr *e, const expr *of, expr *is)
+static bool may_copy(const expr *e)
 {
-    if (e == of) return is;
-    expr *const with = NEW(expr);
-    *with = *e;
-    with->a = standing(e->a, of, is);
-    return with;
+    for (const expr *at = e; at; at = reached_by(at))
+        if (at->kind == E_COND || at->kind == E_CALL || at->kind == E_INDEX) return true;
+    return false;
 }
 
+// ...asked only of what may be one. A look goes on with the copy, which has the place's type
+static const expr *copy_changed(lowering *l, const expr *e) { return !l->looks && may_copy(e) ? copied_in(l, e) : NULL; }
+
+// The function whose copy `e` is, or is in, where its lines couldn't be written here
+static const method *gave_in(const lowering *l, const expr *e)
+{
+    while (reached_by(e)) e = reached_by(e);
+    const local *const v = e->kind == E_NAME ? find_local(l, e->name) : NULL;
+    return v && v->is ? v->is->gave : NULL;
+}
+
+// `e`, with `is` in place of `of`. `e` itself where that isn't in it
+static const expr *standing(const expr *e, const expr *of, const expr *is)
+{
+    if (!e || e == of) return e ? is : NULL;
+    expr with = *e;
+    with.a = (expr *)(uintptr_t)standing(e->a, of, is);
+    with.b = (expr *)(uintptr_t)standing(e->b, of, is);
+    with.c = (expr *)(uintptr_t)standing(e->c, of, is);
+    bool in = with.a != e->a || with.b != e->b || with.c != e->c;
+    if (e->args.count) with.args.items = arena_alloc(sizeof(expr *) * (size_t)(with.args.cap = e->args.count));
+    for (int i = 0; i < e->args.count; i++) {
+        with.args.items[i] = (expr *)(uintptr_t)standing(e->args.items[i], of, is);
+        in |= with.args.items[i] != e->args.items[i];
+    }
+    if (!in) return e;
+    expr *const one = NEW(expr);
+    *one = with;
+    return one;
+}
+
+// What each call in `from` was asked of, said of the one in `to` it stood for (harmless)
+static void tell_asked(const expr *from, const expr *to)
+{
+    if (!from || !to || from == to || from->kind != to->kind) return;
+    ((expr *)(uintptr_t)to)->asked_of = from->asked_of;
+    tell_asked(from->a, to->a);
+    tell_asked(from->b, to->b);
+    tell_asked(from->c, to->c);
+    for (int i = 0; i < from->args.count; i++) tell_asked(from->args.items[i], to->args.items[i]);
+}
+
+typedef void with_expr(lowering *l, const expr *e, const void *of);
+
+// `first`, a copy in `e`, and what is done with `e` once that is a place
 typedef struct chosen_place {
     const expr *e, *first;
-    with_place *then;
+    with_expr *then;
     const void *of;
+    bool ends; // ...after which the code never goes on
 } chosen_place;
 
-static void at_place(lowering *l, const expr *e, with_place *then, const void *of);
+static void at_place(lowering *l, const expr *e, with_place *then, const void *of, bool ends);
 
 static void go_on(lowering *l, const value v, const void *of)
 {
     const chosen_place *const p = of;
-    const int had = l->locals.count;
+    const int had = l->locals.count, fresh = l->fresh.count, chosen = l->chosen.count, waited = l->waited; // As lower_lines
     const expr *const with = standing(p->e, p->first, named_value(l, v, p->first->at));
-    at_place(l, with, p->then, p->of);
-    for (const expr *from = with, *to = p->e; to != p->first; from = from->a, to = to->a) ((expr *)(uintptr_t)to)->asked_of = from->asked_of; // (harmless)
+    p->then(l, with, p->of);
+    tell_asked(with, p->e);
     l->locals.count = had;
+    l->fresh.count = fresh;
+    l->chosen.count = chosen;
+    l->waited = waited;
 }
 
 static void arm_place(lowering *l, const expr *e, const chosen_place *p)
 {
     put(l, (loc){0}, "{");
     l->depth++;
-    at_place(l, e, go_on, p);
+    l->arms++;
+    at_place(l, e, go_on, p, p->ends);
+    l->arms--;
     l->depth--;
     put(l, (loc){0}, "}");
 }
 
-// Does `then` with the place `e` names, in each of the places here where it's known which that is
-static void at_place(lowering *l, const expr *e, with_place *then, const void *of)
+// Does `then` with `e`, in each of the places here where it's known which place `first` in it is
+static void name_place(lowering *l, const expr *e, const expr *first, with_expr *then, const void *of, const bool ends)
 {
-    const expr *const first = copied_in(l, e);
-    if (!first) {
-        const value v = lower_place(l, e, NULL);
-        if (v.type->kind != K_BAD) then(l, v, of);
-        return;
-    }
-    const chosen_place p = {e, first, then, of};
+    const chosen_place p = {e, first, then, of, ends};
     if (first->kind == E_COND) {
         put(l, first->at, "if (%s)", condition(l, first->a));
         arm_place(l, first->b, &p);
@@ -111,12 +194,190 @@ static void at_place(lowering *l, const expr *e, with_place *then, const void *o
         arm_place(l, first->c, &p);
         return;
     }
-    naming its = {.call = first, .then = go_on, .of = &p};
+    naming its = {.call = first, .then = go_on, .of = &p, .ends = ends};
     naming *const around = l->naming;
     l->naming = &its;
     const value v = lower_expr(l, first);
     l->naming = around;
     if (!its.done && v.type->kind != K_BAD) go_on(l, v, &p); // It stays a copy, which can_change says of a line that changes it
+}
+
+typedef struct place_then {
+    with_place *then;
+    const void *of;
+    bool ends;
+} place_then;
+
+static void again_at(lowering *l, const expr *e, const void *of)
+{
+    const place_then *const next = of;
+    at_place(l, e, next->then, next->of, next->ends);
+}
+
+// ...with the place `e` itself names
+static void at_place(lowering *l, const expr *e, with_place *then, const void *of, const bool ends)
+{
+    const expr *const first = copied_in(l, e);
+    if (first) {
+        name_place(l, e, first, again_at, &(place_then){then, of, ends}, ends);
+        return;
+    }
+    const value v = lower_place(l, e, NULL);
+    if (v.type->kind != K_BAD) then(l, v, of);
+}
+
+static void as_line(lowering *l, const expr *e, const void *of)
+{
+    (void)of;
+    lower_expr_stmt(l, e);
+}
+
+typedef struct given_to {
+    const char *name;
+    const type *type;
+} given_to;
+
+static void as_value(lowering *l, const expr *e, const void *of)
+{
+    const given_to *const to = of;
+    const value v = lower_expr(l, e);
+    if (v.type->kind != K_BAD) put(l, e->at, "%s = %s;", to->name, as(l, v, to->type, e->at));
+}
+
+// `e`, a call or a change that changes what `copy` in it is a copy of, written for each place that may be. What it gives is kept
+// beside, where anything takes it
+static value by_places(lowering *l, const expr *e, const expr *copy)
+{
+    value gives = {.type = &t_void};
+    if (l->line != e) gives = looked_at(l, e, NULL);
+    const type *const t = gives.type;
+    const expr *const line = l->line;
+    l->line = NULL;
+    if (t->kind == K_VOID || t->kind == K_BAD) {
+        name_place(l, e, copy, as_line, NULL, false);
+        l->line = line;
+        return t->kind == K_BAD ? lost(l) : made("", &t_void);
+    }
+    const given_to to = {text("purrGives%d", ++l->made), t};
+    put(l, e->at, "mut %s %s = %s;", type_name(l, t, e->at), to.name, default_of(l, t, e->at));
+    name_place(l, e, copy, as_value, &to, false);
+    l->line = line;
+    return (value){.s = (char *)(uintptr_t)to.name, .type = t, .simple = true, .either = gives.place || gives.gave || gives.either};
+}
+
+// What a call gives, or an item. One that would change a copy (can_change) is written with each place that may be of
+static value read_placed(lowering *l, const expr *e)
+{
+    bool may = false;
+    if (!l->looks) {
+        const expr *const of = reached_by(e);
+        may = of && may_copy(of);
+        for (int i = 0; i < e->args.count; i++) may |= may_copy(e->args.items[i]);
+    }
+    const expr *const copy = may ? changed_in(l, e, NULL) : NULL;
+    return copy ? by_places(l, e, copy) : read_expr(l, e);
+}
+
+// ---------------------------------------------------------------------------
+// The lines of a block after T& Name = ...;, which are what is done with the place
+
+typedef struct rest {
+    const stmt *s, *block; // ...NULL for an if
+    int at;        // Which of its lines the local is
+    bool straight; // What was asked of them around it,
+    bool now;      // ...and of the function that gives the place
+    bool ends;     // They never go on past them
+} rest;
+
+// Whether a break or a continue in `s` is for a loop around it
+static bool leaves_loop(const stmt *s, const bool in_switch)
+{
+    if (!s) return false;
+    if (s->kind == S_BREAK) return !in_switch;
+    if (s->kind == S_CONTINUE) return true;
+    if (s->kind == S_FOR || s->kind == S_EACH || s->kind == S_WHILE || s->kind == S_DO) return false;
+    for (int i = 0; i < s->list.count; i++)
+        if (leaves_loop(s->list.items[i], in_switch || s->kind == S_SWITCH)) return true;
+    return leaves_loop(s->body, in_switch || s->kind == S_SWITCH) || leaves_loop(s->other, in_switch);
+}
+
+static void lower_from(lowering *l, const stmt *block, int i);
+static void lower_if(lowering *l, const stmt *s);
+
+static void rest_there(lowering *l, const expr *e, const void *of)
+{
+    const rest *const r = of;
+    const expr *const copy = copied_in(l, e);
+    if (copy) { // int32& Best = Larger(Row(1).Hp, Row(2).Hp);
+        name_place(l, e, copy, rest_there, r, r->ends);
+        return;
+    }
+    l->straight = r->straight;
+    stmt *const names = NEW(stmt);
+    if (!r->block) { // if (int32* It = Counts().Find(3)), whose own lines they are
+        stmt *const one = NEW(stmt);
+        *one = *r->s;
+        *names = *r->s->init;
+        names->e = (expr *)(uintptr_t)e;
+        one->init = names;
+        lower_if(l, one);
+    } else {
+        *names = *r->s;
+        names->e = (expr *)(uintptr_t)e;
+        lower_local(l, names);
+        lower_from(l, r->block, r->at + 1);
+    }
+    l->straight = r->now;
+}
+
+// Items.Find(Id), whose T* is another name of the item
+static bool finds(const expr *e)
+{
+    return e->kind == E_CALL && e->a->kind == E_MEMBER && str_eq_c(e->a->name, "Find");
+}
+
+// Writes `s`, and what is after it at `i` in `block`, where it's T& Name = ...; or T* Name = ....Find(...); of a copy, or an if of
+// that. False for any other
+static bool lower_named(lowering *l, const stmt *s, const stmt *block, const int i)
+{
+    const stmt *const names = s->kind == S_IF ? s->init : s;
+    const bool many = l->arms >= 5; // Each writes them twice
+    const bool may = !many && names && names->kind == S_LOCAL && names->e && names->e->kind != E_LAMBDA && (names->refers || finds(names->e));
+    const expr *const copy = may ? copy_changed(l, names->e) : NULL;
+    if (!copy) return false;
+    const value is = looked_at(l, names->e, NULL);
+    const type_kind k = is.type->kind;
+    if (k != K_FOUND && (!names->refers || k == K_OBJECT || k == K_ASSET)) return false; // (a pointer to an Actor, whatever C++ calls it)
+    rest its = {.s = s, .block = block, .at = i, .straight = l->straight};
+    bool sets = false, leaves = false, returns = false, ends = false;
+    for (int j = block ? i + 1 : 0; j < (block ? block->list.count : 1); j++) {
+        const stmt *const line = block ? block->list.items[j] : s;
+        sets |= stmt_changes(l, line, block ? block : s);
+        leaves |= leaves_loop(line, false);
+        returns |= returns_in(line);
+        ends |= never_past(line);
+    }
+    if (!sets && (names->constant || k == K_FOUND)) return false;
+    if (names->constant && k != K_FOUND) { // A copy of it does where nobody can tell, and in C++ it's one of another type's
+        if (names->type->kind != K_AUTO && !same(names->type, is.type)) return false;
+        if (!told_apart(l, is, names->e, names, names->name)) return false;
+    }
+    const outcome had = block ? begin_stmt(l, s) : (outcome){0}; // (an if's is on)
+    // The function's lines are in a loop of their own where it may return early, which a break of these would end
+    l->straight = its.now = leaves || (returns && l->asked && !l->asked->blocks && !l->asked->straight);
+    its.ends = ends && !its.now;
+    name_place(l, names->e, copy, rest_there, &its, its.ends);
+    l->straight = its.straight;
+    if (block) end_stmt(l, s, had);
+    return true;
+}
+
+// Whether a function may return before its last line
+static bool returns_early(const stmt *body)
+{
+    bool early = body->list.items[body->list.count - 1]->kind != S_RETURN;
+    for (int i = 0; i < body->list.count - 1; i++) early |= returns_in(body->list.items[i]);
+    return early;
 }
 
 // What a function gives, with which the code that called it goes on, by its own names
@@ -129,20 +390,73 @@ static void hand_back(lowering *l, value place, const void *of)
     const int had = l->locals.count;
     const bool *const was = hide(l, h->had);
     for (int i = 0; i < h->had; i++) l->locals.items[i].hidden = h->was[i];
+    const bool arm = returns_early(h->m->body);
     set_scope(l, h->around);
+    l->arms += arm;
     h->to->then(l, place, h->to->of);
+    l->arms -= arm;
     set_scope(l, its);
     for (int i = 0; i < h->had; i++) l->locals.items[i].hidden = true;
     unhide(l, h->had, had, was);
+}
+
+// return E; in the lines of a function that are written where it's called
+static void give_place(lowering *l, const expr *e, const handed *h)
+{
+    l->straight = h->around.straight;
+    at_place(l, e, hand_back, h, h->to->ends);
+    l->straight = false;
+}
+
+// Whether each return in `s`, after which a function has no line, can be the last thing done: one in an if with lines after it,
+// where those can go to its other side
+static bool in_tail(const stmt *s)
+{
+    if (!returns_in(s) || s->kind == S_RETURN) return true;
+    if (s->kind == S_IF) return in_tail(s->body) && in_tail(s->other);
+    if (s->kind != S_BLOCK) return false;
+    const int last = s->list.count - 1;
+    for (int i = 0; i < last; i++) {
+        const stmt *const line = s->list.items[i];
+        if (!returns_in(line)) continue;
+        if (line->kind != S_IF || line->init || !in_tail(line)) return false;
+        const stmt *const goes_on = never_past(line->body) ? line->other : line->body;
+        if (returns_in(goes_on) || (goes_on == line->body && !never_past(line->other))) return false;
+    }
+    return in_tail(s->list.items[last]);
+}
+
+// ...and puts them there
+static void to_tail(stmt *s)
+{
+    if (!s || !returns_in(s)) return;
+    if (s->kind == S_IF) {
+        to_tail(s->body);
+        to_tail(s->other);
+    }
+    for (int i = 0; s->kind == S_BLOCK && i < s->list.count; i++) {
+        stmt *const line = s->list.items[i];
+        if (!returns_in(line)) continue;
+        if (i + 1 < s->list.count) {
+            stmt **const goes_on = never_past(line->body) ? &line->other : &line->body;
+            stmt *const more = NEW(stmt);
+            *more = (stmt){.kind = S_BLOCK, .at = s->list.items[i + 1]->at};
+            if (*goes_on) vec_push(more->list, *goes_on);
+            for (int k = i + 1; k < s->list.count; k++) vec_push(more->list, s->list.items[k]);
+            *goes_on = more;
+            s->list.count = i + 1;
+        }
+        to_tail(line);
+    }
 }
 
 // Writes the lines of `m` here, and at each of its returns what is done with what that names
 static void lines_of(lowering *l, const loc at, const method *m, const handed *h, const bool others)
 {
     const method its_own = {.body = stmt_again(m->body, others)};
-    const stmt *const body = its_own.body, *const end = body->list.items[body->list.count - 1];
-    bool early = end->kind != S_RETURN; // It may return before its last line
-    for (int i = 0; i < body->list.count - 1; i++) early |= returns_in(body->list.items[i]);
+    const stmt *const body = its_own.body;
+    if (in_tail(body)) to_tail(its_own.body);
+    const bool early = !in_tail(body) && !h->to->ends; // Its lines are in a loop, which each return leaves
     asked a = {.hands = h, .straight = !early, .left = text("purrLeft%d", ++l->made)};
     l->asked = &a;
     if (!early) {
@@ -212,7 +526,7 @@ static bool can_hand_past(lowering *l, method *m, const bool others, const int d
         if (h->m == m) return false;
     if (around > 8 || !m->refers || m->purr || m->local || m->absent || m->instead || view_call_of(m) || !cpp_body(&l->prog, m)) return false;
     cpp_parse_body(&l->prog, m);
-    return m->body->list.count > 0 && !(others && asks_base(l, m->owner, m->body, deep));
+    return m->body->list.count > 0 && !(l->straight && !in_tail(m->body)) && !(others && asks_base(l, m->owner, m->body, deep));
 }
 
 static bool can_hand(lowering *l, method *m, const bool others)
@@ -274,9 +588,9 @@ static bool hand_over(lowering *l, const expr *call, method *m, const value *on)
         add_local(l, this_name, self.type)->is = is;
     }
     for (int i = 0; i < m->params.count; i++) bind(l, &m->params.items[i], given.items[i], line || given.items[i].is_constant);
-    set_scope(l, (scope){.within = loose(m) || on ? m->owner : NULL, .written = m->root ? m->root->owner : NULL, .handing = &h, .writing = l->writing, .inlined = l->inlined + 1});
+    set_scope(l, (scope){.within = loose(m) || on ? m->owner : NULL, .written = m->root ? m->root->owner : NULL, .handing = &h, .writing = l->writing, .inlined = l->inlined + 1, .straight = line && l->straight});
     const bool others = on && on->type->kind == K_OBJECT;
-    if (line) at_place(l, others ? expr_again(line, true) : line, hand_back, &h);
+    if (line) at_place(l, others ? expr_again(line, true) : line, hand_back, &h, to->ends);
     else lines_of(l, call->at, m, &h, others);
     set_scope(l, h.around);
     unhide(l, 0, h.had, h.was);

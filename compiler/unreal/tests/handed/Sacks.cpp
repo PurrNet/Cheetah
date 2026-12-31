@@ -26,6 +26,14 @@ public:
 		for (int32& One : Held()) One += 10;
 		Tell(TEXT("fills"));
 	}
+	void Mend()
+	{
+		Held()[0]--;
+		TArray<int32>& Mine = Held();
+		Mine.Add(Mine.Num());
+		if (Mine.Num() > 5) Mine.RemoveAt(1);
+		Tell(TEXT("mends"));
+	}
 	void Tell(const FString& What) const
 	{
 		FString All;
@@ -149,5 +157,28 @@ public:
 		}
 		for (int32& One : Sheet[Match::Tick()]) One += 3;
 		for (int32 One : Sheet[0]) { Sheet.Marks[0] = 50; UE_LOG(LogTemp, Display, TEXT("marked %d"), One); }
+		Change();
+	}
+
+	// ...by a line that changes it, which has no loop
+	void Change()
+	{
+		for (ASack* Sack : Match::FindAll<ASack>())
+		{
+			Sack->Held()[0] = 4;
+			Which(Sack)->Held().Add(Sack->Seen().Num());
+			TArray<int32>& Held = Sack->Held();
+			if (Held.Num() > 4) Held.RemoveAt(1);
+			Held[0] += Match::Tick();
+			Sack->Tell(TEXT("changed"));
+			Sack->Mend();
+			UE_LOG(LogTemp, Display, TEXT("took %d"), Sack->Held().Pop());
+		}
+		Cart->Basket->All()[0]++;
+		(Match::Tick() > 1 ? Cart->Basket->All() : Last->Held()).Add(9);
+		if (IHolder* Holder = Cast<IHolder>(Cart)) Holder->Kept()[1] = 8;
+		for (const int32 One : Cart->Basket->Fruit) UE_LOG(LogTemp, Display, TEXT("then %d, asked %d"), One, Cart->Basket->Asked);
+		Sheet[1][0] -= 2;
+		UE_LOG(LogTemp, Display, TEXT("marks %d"), Sheet.Marks[0]);
 	}
 };

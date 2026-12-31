@@ -27,7 +27,7 @@ static bool returns_in(const stmt *s)
 static void lower_answer(lowering *l, const stmt *s)
 {
     asked *a = l->asked;
-    if (a->hands && s->e) at_place(l, s->e, hand_back, a->hands);
+    if (a->hands && s->e) give_place(l, s->e, a->hands);
     else if (s->e && a->to && a->to->kind == K_VOID) { // Nothing takes what it gives
         if (s->e->kind == E_CALL) lower_expr_stmt(l, s->e);
         else {
