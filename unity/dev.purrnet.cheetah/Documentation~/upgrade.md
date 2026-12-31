@@ -77,6 +77,12 @@ send it to an object there instead, or check the distance in the handler. What r
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
 
+**A body spins as fast as your project lets it**, as in Unity: in 3D the **Default Max Angular Speed** (Project Settings >
+Physics), in 2D the **Max Rotation Speed** (Project Settings > Physics 2D). Before, each could turn 45 degrees a tick, whatever
+those said. Many an older project has 7 radians a second there, about one turn, so its fast bodies now spin slower. Raise it for
+all of them, or for one with `rb.maxAngularVelocity = 50;` in simulated code. Where the project's limit is high, as a new
+one's is, a body may now turn up to 90 degrees a tick.
+
 **A kinematic body moved with `MovePosition` or `MoveRotation`** now says how fast it goes (`linearVelocity`,
 `angularVelocity`), as in Unity. Set `isKinematic = false` and it flies on at that speed, where it stopped before. To let it
 go at rest, set both to zero there too.

@@ -225,3 +225,54 @@ public class It
         string s = ""; foreach (int v in pile.ToArray()) { pile.Pop(); s += v + ","; } Say($"{s}");
     }
 }
+
+### MadeBySwitch
+public class ItPiece : object { public int Id; public int[] Cells; public ItPiece(int id, int[] cells) { Id = id; Cells = cells; } }
+public class It
+{
+    ItPiece now; List<ItPiece> all = new List<ItPiece>();
+    ItPiece Make(int id) => id switch { 0 => new ItPiece(1, new int[] { 1, 2 }), 1 => new ItPiece(2, new int[] { 3 }), _ => new ItPiece(3, new int[0]) };
+    void Run()
+    {
+        now = Make(1); now.Id += 5; Say($"{now.Id} {now.Cells.Length}");
+        all.Add(Make(0)); all.Add(Make(7)); all[0].Cells[1] = 9; all[1].Id = 8; Say($"{all[0].Cells[1]} {all[1].Id}");
+        for (int i = 0; i < 3; i++) { var p = i switch { 0 => new ItPiece(4, new int[] { 4 }), 1 => Make(0), _ => new ItPiece(6, new int[2]) }; p.Id += i; all.Add(p); }
+        Say($"{string.Join(",", all.Select(a => a.Id * 10 + a.Cells.Length))}");
+        now = all.Count switch { 5 => new ItPiece(50, new int[1]), _ => new ItPiece(60, new int[2]) }; now.Id++; Say($"{now.Id}");
+    }
+}
+
+### KeptBySwitch: refused PCS0536
+public class ItPiece : object { public int Id; }
+public class It
+{
+    ItPiece one = new ItPiece { Id = 1 };
+    ItPiece Pick(int id) => id switch { 0 => one, _ => new ItPiece { Id = 3 } };
+    void Run() { var p = Pick(0); p.Id += 5; Say($"{one.Id}"); }
+}
+
+### AskedOfItsList
+public class ItMark : object { public int Kind; public int Left = 2; }
+public class ItCreep : object { public int Hp = 9; public List<ItMark> Marks = new List<ItMark> { new ItMark() }; }
+public class It
+{
+    List<ItCreep> creeps = new List<ItCreep> { new ItCreep(), new ItCreep() };
+    void Slow(ItCreep c) { if (!c.Marks.Any(e => e.Kind == 1)) c.Marks.Add(new ItMark { Kind = 1 }); c.Hp -= c.Marks.Count(e => e.Left > 1); }
+    void Hurt(ItCreep c) { c.Hp--; c.Hp -= c.Marks.Where(e => e.Left > 0).ToList().FindAll(e => e.Kind == 0).Sum(e => e.Left); }
+    void Age(ItCreep c) { c.Marks.ForEach(e => e.Left--); c.Marks.RemoveAll(e => e.Left <= 0); }
+    void Run()
+    {
+        foreach (var c in creeps) { Slow(c); Slow(c); Hurt(c); }
+        Age(creeps[0]); Say($"{creeps[0].Hp} {creeps[0].Marks.Count} {creeps[0].Marks[0].Left} {creeps[1].Marks[0].Left}");
+        Age(creeps[0]); Say($"{creeps[0].Marks.Count} {creeps[1].Marks.Count}");
+    }
+}
+
+### AskedOfAnotherList: refused PCS0536
+public class ItCreep : object { public int Hp = 9; }
+public class It
+{
+    List<ItCreep> creeps = new List<ItCreep> { new ItCreep(), new ItCreep() };
+    void Hit(ItCreep c) { c.Hp -= creeps.Count(o => o.Hp > 3); c.Hp--; }
+    void Run() { foreach (var c in creeps) { Hit(c); } Say($"{creeps[0].Hp} {creeps[1].Hp}"); }
+}

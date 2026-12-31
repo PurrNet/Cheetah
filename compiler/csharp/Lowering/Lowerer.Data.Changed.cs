@@ -633,6 +633,8 @@ namespace PurrNet.Cheetah.CSharp
                         || IsQueue(method.ContainingType) && method.Name == "Dequeue" || IsStack(method.ContainingType) && method.Name == "Pop");
                 case ConditionalExpressionSyntax either:
                     return IsMade(either.WhenTrue) && IsMade(either.WhenFalse);
+                case SwitchExpressionSyntax picked:
+                    return picked.Arms.All(arm => IsMade(arm.Expression));
             }
             return false;
         }
@@ -720,6 +722,41 @@ namespace PurrNet.Cheetah.CSharp
             }
             return null;
         }
+
+        // ...and through what a list's or a query's lambda is handed to the list it is asked of: `e` of
+        // `creep.effects.Any(e => e.kind == 1)` is reached from `creep`.
+        ISymbol ElementRoot(ExpressionSyntax e)
+        {
+            var root = RootOf(e);
+            for (int guard = 0; guard < 16; guard++)
+            {
+                if (!(root is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } } handed)
+                    || !(handed.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax().FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() is { Parent: ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } })
+                    || !(AskedOf(call, HandsElements) is ExpressionSyntax list))
+                    return root;
+                while (Strip(list) is InvocationExpressionSyntax before && AskedOf(before, GivesElements) is ExpressionSyntax its)
+                    list = its;
+                root = RootOf(list);
+            }
+            return root;
+        }
+
+        // What .NET's own method of one of these names is called on. Null for any other.
+        ExpressionSyntax AskedOf(InvocationExpressionSyntax call, HashSet<string> names) =>
+            call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && !IsGames(method) && names.Contains(method.Name) ? on.Expression : null;
+
+        // The queries that give some of a list's own elements
+        static readonly HashSet<string> GivesElements = new HashSet<string>
+        {
+            "Where", "FindAll", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Skip", "SkipWhile", "Take", "TakeWhile", "Reverse", "ToList", "ToArray",
+        };
+
+        // ...and all whose lambda is handed the elements, and nothing else that is kept
+        static readonly HashSet<string> HandsElements = new HashSet<string>(GivesElements)
+        {
+            "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "SingleOrDefault", "Sum", "Min", "Max", "Average", "Select",
+            "Exists", "Find", "FindIndex", "FindLast", "FindLastIndex", "RemoveAll", "TrueForAll", "ForEach", "Sort",
+        };
 
         // ---- A name for a place ----
 
@@ -1703,7 +1740,7 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     }
                     // Any other way to one: a field of the class it is in, a local of another place
-                    var other = body.Under<ExpressionSyntax>().FirstOrDefault(e => OtherWay(e, type) && !Same(RootOf(e)?.OriginalDefinition, p.OriginalDefinition));
+                    var other = body.Under<ExpressionSyntax>().FirstOrDefault(e => OtherWay(e, type) && !Same(ElementRoot(e)?.OriginalDefinition, p.OriginalDefinition));
                     if (other != null)
                         RefuseAt(other, "PCS0536", $"`{Brief(other)}` could be the same object as `{p.Name}`, which `{method.Name}` changes. Make `{method.Name}` a method of `{type.Name}`, or pass an index: {index}.");
                     continue;

@@ -244,7 +244,7 @@ PURR_TEST(unity_own_physics2d_baked)
     const char *settings = text_of(&s, UNITY_PROJECT_PATH);
     PURR_CHECK(lacks(settings, "tickRate")); // Fixed Timestep is 0.025 there, and is Unity's own physics' alone
     PURR_CHECK(has(settings, "    event(EarlySpawned) ProjectPhysics2D(with Main, mut Box2D.Physics physics)\n    {\n"
-                             "        physics.gravity = float2(0, -12);\n        physics.bounceSpeed = 2;\n"));
+                             "        physics.gravity = float2(0, -12);\n        physics.bounceSpeed = 2;\n        physics.engineTurnLimit = 360;\n"));
     PURR_CHECK(lacks(settings, "Box3D"));
     unity_sources_free(&s);
 }
@@ -1094,6 +1094,29 @@ PURR_TEST(unity_own_physics2d_query_settings)
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
     PURR_CHECK(says(said, ""));
     unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// Max Rotation Speed as it's written, never less than Unity takes, and a number where it's none; Unity's 360 where nothing says it
+PURR_TEST(unity_own_physics2d_max_rotation_speed)
+{
+    static const char *const turns[][2] = {{"", "360"}, {"  m_MaxRotationSpeed: 45\n", "45"}, {"  m_MaxRotationSpeed: 0\n", "0.0001"},
+                                           {"  m_MaxRotationSpeed: -5\n", "0.0001"}, {"  m_MaxRotationSpeed: Infinity\n", "1e+09"}};
+    char *root = scratch("turns"), *assets = path_join(root, "Assets");
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    for (size_t i = 0; i < sizeof turns / sizeof turns[0]; i++) {
+        char file[256], line[96];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n%s", turns[i][0]);
+        snprintf(line, sizeof line, "        physics.engineTurnLimit = %s;\n", turns[i][1]);
+        put(root, "ProjectSettings/Physics2DSettings.asset", file);
+        unity_sources s;
+        static char said[8192];
+        PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+        PURR_CHECK(has(text_of(&s, UNITY_PROJECT_PATH), line) && says(said, ""));
+        unity_sources_free(&s);
+    }
     free(assets);
     free(root);
 }

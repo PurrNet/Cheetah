@@ -26,7 +26,7 @@ import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
 import {
-    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, outlineTilemapCells, PACKAGE, physicsComponentFromOwn, tilemapRows,
+    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, noPhysicsMember, outlineTilemapCells, PACKAGE, physicsComponentFromOwn, tilemapRows,
     physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS, wordPurr, wordsOf,
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
@@ -1134,6 +1134,7 @@ export class Code {
             : ts.isThrowStatement(node) || ts.isTryStatement(node) ? "throw and try aren't supported in simulated code. Use if and return."
             : ts.isForInStatement(node) ? "for ... in isn't supported. Use for ... of or a counted for."
             : ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) ? "Functions and classes can't be declared inside a simulated method. Use a class method."
+            : ts.isLabeledStatement(node) ? "Labels aren't supported. Put the loops in a method of their own and leave them with return."
             : "This statement isn't supported in simulated code";
         throw this.refuse("PTS0002", node, what);
     }
@@ -2735,7 +2736,7 @@ export class Code {
                     const field = spec?.fields[name];
                     if (!field) {
                         throw this.refuse("PTS0002", node.name,
-                            `Physics${local.type.dim}D.${local.type.name} has no field ${name}`);
+                            noPhysicsMember(local.type.dim, local.type.name, "field", name));
                     }
                     if (field.read) throw this.leftByStep(node, local.type.dim, local.type.name);
                     if (field.target === "self") {
@@ -2807,7 +2808,7 @@ export class Code {
                 if (slot.part?.kept) return this.partTarget(node, slot.dim, slot.tsName, `purrWorld.Get<${slot.part.kept}>(${baseVal.code}).of`);
                 const spec = physicsComponentSpec(slot.dim, slot.tsName);
                 const field = spec?.fields[name];
-                if (!field) throw this.refuse("PTS0002", node.name, `Physics${slot.dim}D.${slot.tsName} has no field ${name}`);
+                if (!field) throw this.refuse("PTS0002", node.name, noPhysicsMember(slot.dim, slot.tsName, "field", name));
                 if (field.read) throw this.leftByStep(node, slot.dim, slot.tsName);
                 return {
                     kind: "edit",
@@ -2941,8 +2942,8 @@ export class Code {
         if (!root) return;
         const { local, at } = root, itself = at === skipOuter(object);
         if (local.given && ["struct", "list", "map", "set"].includes(valueOf(local.type).k)) {
-            throw this.refuse("PTS0002", node, struct?.plain ? `${object.getText()} is a copy the match made of ${of}, so ${name} would change nothing where it came from. ` +
-                `Call ${name} where the match keeps it, like this.brain.${name}, or pass its place in a list.`
+            throw this.refuse("PTS0002", node, struct?.plain ? `${object.getText()} is a copy the match made of ${of}, so what this changes would be lost. ` +
+                `Change the ${struct.said} where the match keeps it, by a method of its own: this.list[at].change(1).`
                 : itself && struct ? `${object.getText()} is a copy the match made of ${of}, so changing it changes nothing where it came from. ` +
                     `Copy it to a variable and change that: const mine = { ...${object.getText()} }; mine.${name} = ...;`
                 : `${at.getText()} is a copy the match made, so changing ${object.getText()} changes nothing where it came from. Change it where the match keeps it.`);
@@ -5528,6 +5529,9 @@ export class Code {
                 : "You can also calculate it inside a simulated method using match values.";
             throw this.refuse("PTS0003", node, `${node.text} is computed on the page. Use a numeric literal for the shared constant. ${fix}`);
         }
+        if (declared && ts.isEnumDeclaration(declared) && ts.isElementAccessExpression(node.parent) && node.parent.expression === node) {
+            throw this.refuse("PTS0002", node, `The match has no names of ${node.text}, only its values. Write a switch that gives each one's text, or read ${node.text}[...] in View(() => ...) or @view.`);
+        }
         throw this.refuse("PTS0003", node, `${node.text} belongs to the page. Access it in View(() => ...) or @view. Only literal constants can be shared.`);
     }
 
@@ -5664,7 +5668,7 @@ export class Code {
                     const field = spec?.fields[name];
                     if (!field) {
                         throw this.refuse("PTS0002", node.name,
-                            `Physics${local.type.dim}D.${local.type.name} has no field ${name}`);
+                            noPhysicsMember(local.type.dim, local.type.name, "field", name));
                     }
                     if (field.target === "self") {
                         this.needs.param(local.componentParam.tsName, 1);
@@ -5773,6 +5777,7 @@ export class Code {
             }
             const spec = physicsComponentSpec(value.type.dim, value.type.name);
             const field = spec?.fields[name];
+            if (!field && value.type.name === "Body") throw this.refuse("PTS0002", node.name, noPhysicsMember(value.type.dim, "Body", "field", name));
             if (!field) break;
             if (field.target === "self") return { code: fieldOf(value.code, field), type: field.type };
             if (value.ownerEntity) {
@@ -7763,7 +7768,7 @@ export class Code {
             }
             for (const [k, expr] of merged) {
                 const f = spec.fields[k];
-                if (!f) throw this.refuse("PTS0002", expr, `Physics${bodySlot.dim}D.Body has no option ${k}`);
+                if (!f) throw this.refuse("PTS0002", expr, noPhysicsMember(bodySlot.dim, "Body", "option", k));
                 const rendered = this.renderPhysicsField(expr, f);
                 if (f.target === "self") bodyFields.push(`${f.purr} = ${rendered}`);
                 else if (f.target === "filter") filterFields.push(`${f.purr} = ${rendered}`);
