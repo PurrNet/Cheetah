@@ -1494,6 +1494,15 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 	if instead(what, gd_type) != "":
 		_error(line, col, code, instead(what, gd_type))
 		return
+	if gd_type.contains("StringName"):
+		var texts := RegEx.create_from_string("\\bStringName\\b").sub(gd_type, "String", true)
+		_error(line, col, code, "%s can't %s in the match. Write `%s`: it's compared and joined the same." % [what, "be a StringName" if gd_type == "StringName" else "have type `%s`" % gd_type, texts])
+		return
+	var untyped := RegEx.create_from_string("^(Array\\[|Dictionary\\[.+, ?)(Array|Dictionary)\\]$").search(gd_type)
+	if untyped != null:
+		_error(line, col, code, "%s can't have type `%s` in the match, as `%s` says nothing of what is in it. Give what one has a class, such as `class Entry:` with `%s` in it, and write `%sEntry]`." % [
+			what, gd_type, untyped.get_string(2), "var items: Array[int] = []" if untyped.get_string(2) == "Array" else "var count := 0", untyped.get_string(1)])
+		return
 	if PurrLowerAgent.godots(gd_type) != "":
 		_error(line, col, PurrLowerAgent.CODE, PurrLowerAgent.godots(gd_type))
 		return
