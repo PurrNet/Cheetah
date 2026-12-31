@@ -6,7 +6,8 @@
 // server has said that it came: a round trip.
 //
 // It is a guess as any other. Only predicted worlds have it, each tick confirmed runs as the server says, and nothing of
-// it is sent. The guess goes as soon as the shard it left predicts otherwise, or the other's confirmed world has it.
+// it is sent. A handover goes as soon as the shard it left predicts otherwise, or the other's confirmed world has it.
+// Ghosts already here only borrow their owner's values. A later change of mind waits for confirmation.
 #pragma once
 
 #define HAND_OVERS_MOST 4u // Borders one thing crosses in the ticks predicted that one update looks for: the next finds more
@@ -19,7 +20,24 @@ typedef struct arrival {
     bool there; // The shard it left still says so
 } arrival;
 
+// The last confirmed ghost gives the relative clock. Reports can cross a machine boundary or skip a tick.
+// Match against confirmed history only. A missing world or a changed owner is no evidence for a new offset.
+typedef struct held_ghost {
+    purr_entity entity;
+    uint32_t source;
+} held_ghost;
+
+typedef struct ghost_time {
+    int64_t ahead;
+    bool known, moving;
+    const void *world;
+} ghost_time;
+
 struct arrivals {
+    held_ghost *ghosts;
+    ghost_time *times;
+    uint32_t ghost_tick, ghost_count, ghost_room, time_room;
+    bool *pulled;
     arrival *items; // By tick, then by who sent them and in what order
     uint32_t count, room;
     uint32_t changed;    // The first tick that goes otherwise than it was predicted: UINT32_MAX for none
@@ -34,6 +52,9 @@ static void arrivals_free(purr_client *c)
 {
     if (!c->arrivals) return;
     for (uint32_t i = 0; i < c->arrivals->count; i++) free(c->arrivals->items[i].data);
+    free(c->arrivals->ghosts);
+    free(c->arrivals->times);
+    free(c->arrivals->pulled);
     free(c->arrivals->items);
     free(c->arrivals->sent);
     free(c->arrivals);
@@ -63,7 +84,8 @@ static bool arrivals_take(purr_client *c, void *world, const uint32_t tick, cons
 // Whether the world before `tick` was predicted with any: it's never the server's then
 static bool arrivals_in(const purr_client *c, const uint32_t tick)
 {
-    return c->arrivals && c->arrivals->count && c->arrivals->items[0].tick <= tick;
+    const struct arrivals *a = c->arrivals;
+    return a && ((a->count && a->items[0].tick <= tick) || (tick && a->pulled[(tick - 1u) % a->sent_room]));
 }
 
 typedef struct arrivals_heard {
@@ -112,9 +134,12 @@ static void arrivals_start(purr_client *c, const uint32_t tick)
     if (!c->arrivals) {
         c->arrivals = purr_alloc_zeroed(1, sizeof *c->arrivals);
         c->arrivals->sent_room = c->w.history;
+        c->arrivals->pulled = purr_alloc_zeroed(c->arrivals->sent_room, sizeof(bool));
         c->arrivals->sent = purr_alloc_zeroed(c->arrivals->sent_room, sizeof *c->arrivals->sent);
         c->arrivals->changed = UINT32_MAX;
     }
+    c->arrivals->ghost_tick = UINT32_MAX;
+    memset(c->arrivals->pulled, 0, c->arrivals->sent_room * sizeof(bool));
     c->arrivals->sent_from = tick;
     arrivals_note(c, world_at(c, tick), tick);
     arrivals_came(c);
@@ -177,6 +202,95 @@ static bool arrivals_ready(const purr_client *c)
 static int64_t arrivals_world_tick(const purr_client *c, const uint32_t tick)
 {
     return (int64_t)c->game->world_tick(world_at(c, c->verified)) + (int64_t)tick - (int64_t)c->verified;
+}
+
+static void ghost_here(void *user, purr_entity e, int32_t source)
+{
+    struct arrivals *a = user;
+    if (source < 0 || (uint32_t)source >= a->time_room) return;
+    if (a->ghost_count == a->ghost_room) {
+        a->ghost_room = a->ghost_room ? a->ghost_room * 2u : 32u;
+        a->ghosts = realloc(a->ghosts, a->ghost_room * sizeof *a->ghosts);
+        if (!a->ghosts) purr_out_of_memory();
+    }
+    a->ghosts[a->ghost_count++] = (held_ghost){e, (uint32_t)source};
+}
+
+static const void *ghost_history(const purr_client *c, int64_t tick)
+{
+    if (tick < first_kept(c) || tick > c->ahead || !world_kept(c, (uint32_t)tick)) return NULL;
+    const void *w = world_at(c, (uint32_t)tick);
+    if (!w || (int64_t)c->game->world_tick(w) != arrivals_world_tick(c, (uint32_t)tick)) return NULL;
+    return w;
+}
+
+static void ghost_times(purr_client *c)
+{
+    struct arrivals *a = c->arrivals;
+    const purr_shard_game *api = c->game->shards;
+    if (a->time_room < c->peer_count) {
+        free(a->times);
+        a->times = purr_alloc_zeroed(c->peer_count, sizeof *a->times);
+        a->time_room = c->peer_count;
+    }
+    memset(a->times, 0, a->time_room * sizeof *a->times);
+    a->ghost_count = 0;
+    a->ghost_tick = c->verified;
+    api->held(world_at(c, c->verified), ghost_here, a);
+    for (uint32_t i = 0; i < a->ghost_count; i++) {
+        const held_ghost g = a->ghosts[i];
+        purr_client *home = g.source < c->peer_count ? c->peers[g.source] : NULL;
+        ghost_time *time = &a->times[g.source];
+        if (time->moving || home == c || !arrivals_ready(home) || c->game != home->game) continue;
+        // A report after tick T is normally applied before T+1. Use the latest overlapping confirmed worlds.
+        const int64_t base = arrivals_world_tick(c, 0) - arrivals_world_tick(home, 0);
+        const int64_t last = (int64_t)home->verified - base + 1;
+        const int64_t here = last < c->verified ? last : c->verified;
+        const void *local = ghost_history(c, here);
+        if (!local) continue;
+        // A stationary first ghost says nothing about delay. Prefer a changing one.
+        // Look up to the prediction horizon either side of the usual one-tick delay.
+        for (int64_t k = 0; k <= 2 * (int64_t)c->w.prediction; k++) {
+            const int64_t offset = base + (k & 1 ? -(k + 1) / 2 : k / 2);
+            const int64_t at = here + offset - 1;
+            const void *there = at <= home->verified ? ghost_history(home, at) : NULL;
+            if (!there) continue;
+            const int same = api->pull(NULL, local, there, g.entity, g.source);
+            if (same < 0) break;
+            if (same) continue;
+            const void *before = ghost_history(home, at - 1);
+            time->moving = before && api->pull(NULL, local, before, g.entity, g.source) > 0;
+            if (!time->known || time->moving) time->ahead = offset;
+            time->known = true;
+            break;
+        }
+    }
+}
+
+static void ghosts_before(purr_client *c, void *world, uint32_t tick)
+{
+    struct arrivals *a = c->arrivals;
+    const purr_shard_game *api = c->game->shards;
+    if (!a || !api->pull || !api->held || !c->peer_count) return;
+    if (a->ghost_tick != c->verified) ghost_times(c);
+    for (uint32_t i = 0; i < c->peer_count; i++) {
+        ghost_time *time = &a->times[i];
+        if (!time->known) continue;
+        const purr_client *home = c->peers[i];
+        const int64_t at = tick + time->ahead;
+        time->world = arrivals_ready(home) && home->predicts ? ghost_history(home, at) : NULL;
+        // The neighbour may already have confirmed this tick. Its snapshot has no far tags.
+        if (time->world && at <= home->verified && home->game->predict_far)
+            time->world = drawn_world(home, (uint32_t)at);
+    }
+    bool changed = false;
+    for (uint32_t i = 0; i < a->ghost_count; i++) {
+        const held_ghost g = a->ghosts[i];
+        const void *there = a->times[g.source].world;
+        if (there && api->pull(world, world, there, g.entity, g.source) > 0) changed = true;
+    }
+    // A changed ghost also rules out promoting a frame which brought no ghost at all.
+    a->pulled[tick % a->sent_room] = changed;
 }
 
 // What left shard `from`, as its client has predicted it, to the clients of the shards it went to
@@ -274,4 +388,22 @@ void purr_clients_hand_over(purr_client *const *clients, const uint32_t count)
         }
     }
     arrivals_correct(clients, count);
+}
+
+// Shards borrow one another's history only while the set the machine follows is stable.
+void purr_clients_update(purr_client *const *clients, uint32_t count, double now)
+{
+    for (uint32_t i = 0; i < count; i++) {
+        if (!clients[i]) continue;
+        clients[i]->peers = clients;
+        clients[i]->peer_count = count;
+        if (clients[i]->arrivals) clients[i]->arrivals->ghost_tick = UINT32_MAX;
+        purr_client_update(clients[i], now);
+    }
+    purr_clients_hand_over(clients, count);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!clients[i]) continue;
+        clients[i]->peer_count = 0;
+        clients[i]->peers = NULL;
+    }
 }

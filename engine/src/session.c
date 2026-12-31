@@ -8044,6 +8044,8 @@ struct purr_client {
     bool out, out_ahead;
     packet_port *packets; // Its session's: NULL for a client with none
     struct early_inputs *early; // The others' inputs before their ticks run: NULL in a match without them (session_early.h)
+    purr_client *const *peers; // Other shards on this machine, borrowed during the update
+    uint32_t peer_count;
     struct arrivals *arrivals; // What other shards' clients predict comes here: NULL where none does (session_arriving.h)
     // Its session's, for a recorder (purr_session_record): each tick it confirms from the server's frame, as a
     // journal record of it (journal_tick's: the frame and the downloads it names), with the worlds before and after
@@ -9091,6 +9093,7 @@ static void measure(purr_client *c, const uint16_t echo, const uint32_t held_ms)
 
 static void load_snapshot(purr_client *c);
 static bool world_kept(const purr_client *c, uint32_t tick);
+static uint32_t first_kept(const purr_client *c);
 
 // Whether what player `slot` presses can change predicted tick `tick`: not where all of theirs is left out of it as far
 static bool plays_near(const purr_client *c, const uint32_t tick, const uint32_t slot)
@@ -10870,6 +10873,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
             } else purr_players_union(&c->near_players, &near);
         }
     }
+    if (c->peers) ghosts_before(c, world, tick);
     if (c->early) early_use(c, world, tick);
     bool changed = false;
     if (g->predict_inputs) {
@@ -10909,7 +10913,9 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     // A handover can replace a ghost or bring an entire tree, with old birth keys.
     if (arrivals_take(c, world, tick + 1u, false) && g->predict_far) {
         purr_player_set near = {0};
-        tag_predicted(c, world, tick + 1u, &near);
+        if (tick >= c->far_from && g->shards->tag_arrivals)
+            g->shards->tag_arrivals(world, world_at(c, tick), purr_player_from_index(c->player), &near);
+        else tag_predicted(c, world, tick + 1u, &near);
         purr_players_union(&c->near_players, &near);
     }
     arrivals_note(c, world, tick + 1u);
@@ -11011,7 +11017,7 @@ static void predict_from(purr_client *c, uint32_t from)
     uint32_t remaining = from;
     // One range of skipped snapshots is kept: a run from after an earlier one leaves that as it is
     const bool try_in_place = c->miss_streak >= 2u && c->ahead > from + 2u
-        && !(c->skipped_from < c->skipped_to && c->skipped_from <= from) && !g->predict_far && !g->client_state;
+        && !(c->skipped_from < c->skipped_to && c->skipped_from <= from) && !g->predict_far && !g->client_state && !c->peers;
     uint32_t keep_from = c->ahead > 0u ? c->ahead - 1u : 0u;
     if (try_in_place && c->desc.correct_views && c->presented) {
         const uint32_t earliest = c->presented_previous && c->presented_tick > 0u
@@ -12115,6 +12121,13 @@ static void play_through(purr_client *c, const uint32_t minimum)
             // does the predicted ones after it (predict_from)
             purr_profile *profile = tick < c->ahead && c->desc.jobs ? c->desc.jobs->profile : NULL;
             const uint64_t rollback_began = purr_profile_now(profile);
+            // Ghost updates are unnumbered. They change rows, not heard/sent counters.
+            // Keep the entire shard state in both hashes: a handover or a stale base must still refuse.
+            const purr_game *game = c->game;
+            const bool whole_shard = (parts & FRAME_SHARD) && !game->predict_far && !game->client_hash && c->peers && c->arrivals
+                && game->shards->predicted_hash && !stale && !c->stale_pending && !f->edits_size
+                && tick + 1u < c->ahead && world_kept(c, tick + 1u);
+            const uint64_t predicted_hash = whole_shard ? game->shards->predicted_hash(world_at(c, tick + 1u)) : 0;
             if (near_kept) {
                 if (!c->near_kept) c->near_kept = purr_alloc_zeroed(1, c->game->world_size);
                 c->game->copy_world(c->near_kept, world_at(c, tick + 1u));
@@ -12129,8 +12142,9 @@ static void play_through(purr_client *c, const uint32_t minimum)
             finish_view_rewrite(c, tick + 1u);
             arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
-            if (ok && near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)) {
-                c->far_from = tick + 1u; // The ticks after it stand, run as they were
+            if (ok && ((whole_shard && predicted_hash == hash)
+                       || (near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)))) {
+                if (near_kept) c->far_from = tick + 1u; // The ticks after it stand, run as they were
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right
             } else if (tick + 1u < c->ahead) {

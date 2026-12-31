@@ -40114,6 +40114,7 @@ static void gen_game_api(gen *g)
     sb_put(o, "static int32_t purr_game_world_tick(const void *p)\n{\n"
               "    return ((const purr_world *)p)->Time.tick;\n}\n\n");
     gen_predict_far(g);
+    if (sharded(g)) gen_shard_tag_arrivals(g);
     vec_push(g->code_at, o->len);
     gen_heap_shape(g);
     gen_collision_room(g);

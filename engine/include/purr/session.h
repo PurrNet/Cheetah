@@ -1147,7 +1147,7 @@ typedef struct purr_client_status {
     // Repairs taken, in a game with client projections: what this player may know of a tick, sent in the world's
     // place after a tick came out otherwise here, or by the server in a frame's place. No count of faults.
     uint32_t repairs;
-    uint32_t near_kept;            // Confirmed ticks, run whole as something was far, that kept the predicted ticks after them
+    uint32_t near_kept;            // Confirmed ticks run whole that kept later predictions (far rows or shard messages)
     uint64_t world_bytes;          // Bytes the server sent of worlds so far: whole, as deltas, and the hashes of their pages
     uint64_t cookie;               // What makes this player this player again, on the next connection
     char message[PURR_MESSAGE_BYTES]; // Why it left, in words to show the player: a kick's or a ban's, what differs in a wrong build
@@ -1221,6 +1221,8 @@ float purr_client_ease_seconds(const purr_client *c);
 // A sharded match's client of a shard beside the one its machine plays in
 // (purr/shard_client.h): what it corrects says so (purr_view_correction.beside).
 void purr_client_set_beside(purr_client *c, bool beside);
+// Update the shards this machine follows together so each can borrow the others' predicted worlds.
+void purr_clients_update(purr_client *const *clients, uint32_t count, double now);
 // The clients of a sharded match's shards that one machine follows, by shard (NULL for one it doesn't), once they were
 // updated: what one's world as predicted sent into another's shard is in that one's as predicted from then on, as its
 // server will have it (engine/src/session_arriving.h).
