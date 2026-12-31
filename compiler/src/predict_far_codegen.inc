@@ -102,8 +102,10 @@ static void gen_near_same_value(gen *g, const decl *d, const char *a, const char
 // predicted one of the same tick but for its far rows.
 // Pages both share from the world before
 // are the same without a look; the rest is compared, rows that are far in the
-// predicted world left out. Anything else that differs, an entity made or
-// destroyed, a list, a command, an input of a player in `near`, says they aren't.
+// predicted world left out but for who owns them: one given to this player is
+// near from then on. Anything else that differs, an entity made or
+// destroyed, a list, a command, an input of a player in `near`, says they aren't. So does
+// something near that is owned by a player not in `near`: what they press counts from now on.
 static void gen_near_same(gen *g)
 {
     const program *prog = g->prog;
@@ -112,7 +114,8 @@ static void gen_near_same(gen *g)
     // A chunk's rows of one component in the two worlds, compared once for the component: every archetype that
     // stores it calls this, where each had the rows' gathers and its fields' comparisons of its own (a wide
     // component in many archetypes was seconds of the plumbing's compile). `tags` leaves the far rows out, and
-    // `here` and `there` say which rows have a sparse one; NULL for neither.
+    // `here` and `there` say which rows have a sparse one; NULL for neither. An Owner's gets `near` too.
+    const int owner = prog->owner ? prog->owner->index : -1;
     for (int k = 0; k < prog->components.count; k++) {
         const decl *d = prog->components.items[k];
         if (k == far || d->is_local || comp_lanes(d) == 0) continue;
@@ -120,13 +123,19 @@ static void gen_near_same(gen *g)
         for (int a = 0; a < prog->archetypes.count && !stored; a++) stored = !arch_local(g, a) && arch_stores(g, a, k);
         if (!stored) continue;
         sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
-                     "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint32_t n)\n{\n"
+                     "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint32_t n%s)\n{\n"
                      "    for (uint32_t i = 0; i < n; i++) {\n"
-                     "        if (purr_row_gone(&ent[i]) || (tags && tags[i])) continue;\n"
+                     "        if (purr_row_gone(&ent[i])%s) continue;\n"
                      "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
                      "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
-                  type_cname(d), type_cname(d), type_cname(d), type_cname(d));
+                  type_cname(d), k == owner ? ", const purr_player_set *const near" : "", k == owner ? "" : " || (tags && tags[i])",
+                  type_cname(d), type_cname(d), type_cname(d));
         gen_near_same_value(g, d, "u", "v", "        ");
+        if (k == owner) {
+            sb_printf(o, "        const int32_t who = purr_player_index(u.%s);\n"
+                         "        if (near && who >= 0 && !(tags && tags[i]) && !purr_players_has(near, (uint32_t)who)) return false;\n",
+                      field_cname(&d->fields.items[0]));
+        }
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
     sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near)\n{\n    (void)near;\n"
@@ -211,8 +220,8 @@ static void gen_near_same(gen *g)
             }
             sb_printf(o, "                if (%sshared) goto next_%d_%d;\n", sparse ? "here == there && " : "", a, k);
             if (lanes > 0) {
-                sb_printf(o, "                if (!purr_near_same_rows_%s(x, y, ent, %s, %s, %s, n)) return false;\n            }\n            next_%d_%d:;\n",
-                          type_cname(d), tagged ? "tags" : "NULL", sparse ? "here" : "NULL", sparse ? "there" : "NULL", a, k);
+                sb_printf(o, "                if (!purr_near_same_rows_%s(x, y, ent, %s, %s, %s, n%s)) return false;\n            }\n            next_%d_%d:;\n",
+                          type_cname(d), tagged ? "tags" : "NULL", sparse ? "here" : "NULL", sparse ? "there" : "NULL", k == owner ? ", near" : "", a, k);
                 continue;
             }
             if (!sparse) sb_printf(o, "                (void)n;\n");

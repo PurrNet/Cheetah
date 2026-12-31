@@ -130,3 +130,42 @@ PURR_TEST(predict_owned_finds_a_childs_root_whatever_world_was_used_last)
     purr_world_free(&world);
     purr_world_free(&other);
 }
+
+// ...and who owns it isn't left out with the rest of a far row: given to this player, it is near from then on. Nor may
+// something near be a player's whose input isn't guessed at
+PURR_TEST(predict_owned_keeps_no_ticks_from_before_something_was_given)
+{
+    static purr_world predicted, confirmed;
+    purr_world_init(&confirmed, 1.0f / 60.0f);
+    const purr_player_id me = purr_player_from_index(0), other = purr_player_from_index(1);
+    purr_game_api.player_joined(&confirmed, me);
+    purr_game_api.player_joined(&confirmed, other);
+    purr_world_tick(&confirmed);
+    purr_entity mine = {0}, theirs = {0};
+    for (uint32_t slot = 0; slot < purr_entity_slots_used(&confirmed.entities); slot++) {
+        const purr_entity e = purr_entity_in_slot(&confirmed.entities, slot);
+        if (purr_entity_is_null(e) || !purr_has_Owner(&confirmed, e)) continue;
+        if (purr_player_equal(purr_get_Owner(&confirmed, e).player, me)) mine = e;
+        else theirs = e;
+    }
+    Transform at = purr_get_Transform(&confirmed, theirs);
+    at.localPosition.x = 3000.0f;
+    purr_set_Transform(&confirmed, theirs, at);
+    purr_player_set near = {0};
+    purr_game_api.copy_world(&predicted, &confirmed);
+    PURR_CHECK(purr_game_api.predict_far(&predicted, me, &near));
+    PURR_CHECK(purr_has_purr_far(&predicted, theirs) && !purr_has_purr_far(&predicted, mine));
+    PURR_CHECK(purr_players_has(&near, 0) && !purr_players_has(&near, 1));
+    at.localPosition.x = 3001.0f;
+    purr_set_Transform(&confirmed, theirs, at);
+    PURR_CHECK(purr_game_api.near_same(&predicted, &confirmed, &near));
+    purr_set_Owner(&confirmed, theirs, (Owner){me});
+    PURR_CHECK(!purr_game_api.near_same(&predicted, &confirmed, &near));
+    purr_set_Owner(&confirmed, theirs, (Owner){other});
+    PURR_CHECK(purr_game_api.near_same(&predicted, &confirmed, &near));
+    purr_set_Owner(&confirmed, mine, (Owner){other}); // Both of them say so
+    purr_set_Owner(&predicted, mine, (Owner){other});
+    PURR_CHECK(!purr_game_api.near_same(&predicted, &confirmed, &near));
+    purr_world_free(&predicted);
+    purr_world_free(&confirmed);
+}
