@@ -373,3 +373,67 @@ func go() -> void:
 		if b:
 			b.hp += 1
 	print("nm_over2 ", foes[0].hp)
+
+### none_value_two_names
+var line: Array[int] = [0, 5]
+func held() -> Array[int]:
+	return line
+func go() -> void:
+	var other := line
+	print("nv_a ", other.pop_front() == null, " ", line.size(), " ", held().pop_back() != null, " ", other.size())
+	print("nv_b ", other.pop_back() == null, " ", held().pop_front() == null, " ", line.max() == null)
+	held().append(3)
+	print("nv_c ", other.back() == null, " ", line.back(), " ", held().pop_at(0) == null, " ", line.size())
+
+### none_value_in_object
+class Bag:
+	var left: Array[int] = [4, 0]
+	var by: Dictionary[String, int] = {"a": 0}
+	func queue() -> Array[int]:
+		return left
+var bags: Array[Bag] = [Bag.new(), Bag.new()]
+func go() -> void:
+	var one := bags[0]
+	print("nvo_a ", one.left.pop_front() != null, " ", bags[0].left.size(), " ", bags[0].queue().pop_back() == null)
+	print("nvo_b ", bags[0].left.pop_back() == null, " ", one.left.pop_front() == null, " ", bags[1].left.front() == null)
+	print("nvo_c ", one.by.get("a") == null, " ", bags[0].by.get("b") == null, " ", bags[1].queue().min() == null)
+
+### none_value_local_drains
+var line: Array[int] = [1, 2, 3]
+func more(on: Array[int], n: int) -> void:
+	if n < 6:
+		on.append(n)
+func go() -> void:
+	var same := line
+	var next = same.pop_front()
+	var sum := 0
+	while next != null:
+		sum = sum * 10 + next
+		more(line, next + 3)
+		next = same.pop_front()
+	print("nvd ", sum, " ", next == null, " ", line.size())
+
+### none_value_index_moves
+var line: Array[int] = [7, 8, 9]
+var turns := 0
+func turn() -> int:
+	turns += 1
+	line.append(turns)
+	return turns
+func go() -> void:
+	print("nvi ", line.pop_at(turn()) == null, " ", line.size(), " ", line.pop_at(-2) == null, " ", line.size(), " ", turns)
+
+### none_value_then_object
+class Card:
+	var id := 7
+var deck: Array[Card] = [Card.new()]
+var ids: Array[int] = [2]
+func go() -> void:
+	var c: Card = deck.pop_back()
+	var n = ids.pop_back()
+	if c != null and n != null:
+		c.id += n
+	print("nvt_a ", c.id, " ", n)
+	c = deck.pop_back()
+	n = ids.pop_back()
+	print("nvt_b ", c == null, " ", n == null)

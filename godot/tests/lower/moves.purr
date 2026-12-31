@@ -42,14 +42,4 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
-{
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
-}
-
 // plain values: 

@@ -3336,9 +3336,13 @@ func _put_maybe(call: Dictionary, into: String) -> Array:
 	if call.callee.name == "get":
 		var got := expr(call.merged({"maybe": true}))
 		return [] if got[0] == "" else ["%s = %s;" % [into, got[0]]]
-	var list := _receiver(call.callee.obj, call.callee.name)
-	if list[0] == "" or call.callee.name in PurrLower.MUTATING_METHODS and PurrLowerAliases.changes_given(self, call, call.callee.obj, call.callee.name):
+	var changes: bool = call.callee.name in PurrLower.MUTATING_METHODS
+	var from: Dictionary = _called(call.callee.obj) if changes else call.callee.obj
+	var list := expr(from, changes)
+	if list[0] == "":
 		return []
+	if changes:
+		list = _changeable(from, list)
 	var on := {"k": "data_raw", "text": _once(call.callee.obj, list[0], list[1], "list"), "type": list[1], "line": call.line, "col": call.col}
 	var there := "%s.count > 0" % on.text
 	var args: Array = call.args

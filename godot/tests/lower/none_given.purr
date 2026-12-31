@@ -40,9 +40,9 @@ system Pocket__step(mut Pocket pocket)
     pocket.said.Add(Pocket_found(3));
     pocket.said.Add(Pocket_found(5));
     Pocket_add((pocket.line.count == 0));
-    mut int? taken__56_11 = null;
-    if (pocket.line.count > 0) taken__56_11 = Godot.PopBack_int(pocket.line);
-    Pocket_add(taken__56_11 == null);
+    mut int? taken__60_11 = null;
+    if (pocket.line.count > 0) taken__60_11 = Godot.PopBack_int(pocket.line);
+    Pocket_add(taken__60_11 == null);
     Pocket_add((pocket.line.count == 0) || !(pocket.line.count == 0));
     pocket.line.Add(0);
     pocket.line.Add(5);
@@ -51,27 +51,27 @@ system Pocket__step(mut Pocket pocket)
     Pocket_add((pocket.line.count == 0));
     Pocket_add(!(pocket.line.count == 0));
     Pocket_add(!(pocket.line.count == 0));
-    mut int? taken__65_11 = null;
-    if (pocket.line.count > 0) taken__65_11 = Godot.PopFront_int(pocket.line);
-    Pocket_add(taken__65_11 == null);
-    mut int? taken__66_11 = null;
-    if (-4 >= -pocket.line.count && -4 < pocket.line.count) taken__66_11 = Godot.PopAt_int(pocket.line, -4);
-    Pocket_add(taken__66_11 == null);
-    mut int? taken__67_11 = null;
-    if (1 >= -pocket.line.count && 1 < pocket.line.count) taken__67_11 = Godot.PopAt_int(pocket.line, 1);
-    Pocket_add(taken__67_11 != null);
-    mut bool both__68_16 = pocket.turns > 5;
-    if (both__68_16)
-    {
-        mut int? taken__68_25 = null;
-        if (pocket.line.count > 0) taken__68_25 = Godot.PopFront_int(pocket.line);
-        both__68_16 = taken__68_25 != null;
-    }
-    Pocket_add(both__68_16);
-    pocket.said.Add(pocket.line.count);
+    mut int? taken__69_11 = null;
+    if (pocket.line.count > 0) taken__69_11 = Godot.PopFront_int(pocket.line);
+    Pocket_add(taken__69_11 == null);
     mut int? taken__70_11 = null;
-    if (pocket.line.count > 0) taken__70_11 = Godot.PopBack_int(pocket.line);
-    Pocket_add(taken__70_11 != null);
+    if (-4 >= -pocket.line.count && -4 < pocket.line.count) taken__70_11 = Godot.PopAt_int(pocket.line, -4);
+    Pocket_add(taken__70_11 == null);
+    mut int? taken__71_11 = null;
+    if (1 >= -pocket.line.count && 1 < pocket.line.count) taken__71_11 = Godot.PopAt_int(pocket.line, 1);
+    Pocket_add(taken__71_11 != null);
+    mut bool both__72_16 = pocket.turns > 5;
+    if (both__72_16)
+    {
+        mut int? taken__72_25 = null;
+        if (pocket.line.count > 0) taken__72_25 = Godot.PopFront_int(pocket.line);
+        both__72_16 = taken__72_25 != null;
+    }
+    Pocket_add(both__72_16);
+    pocket.said.Add(pocket.line.count);
+    mut int? taken__74_11 = null;
+    if (pocket.line.count > 0) taken__74_11 = Godot.PopBack_int(pocket.line);
+    Pocket_add(taken__74_11 != null);
     pocket.line.Add(4);
     pocket.line.Add(2);
     mut int? next = null;
@@ -93,30 +93,40 @@ system Pocket__step(mut Pocket pocket)
     mut float3? spot = pocket.spots.Get(4);
     if (spot != null)
     {
-        mut float3 part__88_3 = spot!;
-        part__88_3.y = 8.0;
-        spot = part__88_3;
+        mut float3 part__92_3 = spot!;
+        part__92_3.y = 8.0;
+        spot = part__92_3;
         pocket.said.Add(int(spot!.y + pocket.spots[4].y));
     }
-    List<int> key__in_90 = [1, 2];
-    foreach (var key in key__in_90)
+    List<int> key__in_94 = [1, 2];
+    foreach (var key in key__in_94)
     {
         int? had = pocket.bag.Get(key);
         pocket.said.Add((had != null ? had! : -5));
     }
-    List<int> key__in_93 = [1, 2];
-    foreach (var key in key__in_93)
+    List<int> key__in_97 = [1, 2];
+    foreach (var key in key__in_97)
     {
         int had = (pocket.bag.Get(key) ?? 40);
         pocket.said.Add(had);
     }
     while (true)
     {
-        mut int? taken__96_13 = null;
-        if (pocket.line.count > 0) taken__96_13 = Godot.PopBack_int(pocket.line);
-        if (!(taken__96_13 != null)) break;
+        mut int? taken__100_13 = null;
+        if (pocket.line.count > 0) taken__100_13 = Godot.PopBack_int(pocket.line);
+        if (!(taken__100_13 != null)) break;
         pocket.said.Add(100);
     }
+    pocket.line.Add(11);
+    mut List<int> given__104_6 = Pocket_held();
+    mut int? taken__104_13 = null;
+    if (given__104_6.count > 0) taken__104_13 = Godot.PopBack_int(given__104_6);
+    Pocket_add(taken__104_13 != null);
+    pocket.said.Add(pocket.line.count);
+    mut List<int> given__106_6 = Pocket_held();
+    mut int? taken__106_13 = null;
+    if (given__106_6.count > 0) taken__106_13 = Godot.PopBack_int(given__106_6);
+    Pocket_add(taken__106_13 == null);
 }
 
 int Pocket_turn() given (mut Pocket pocket)
@@ -128,6 +138,11 @@ int Pocket_turn() given (mut Pocket pocket)
 void Pocket_add(bool yes) given (mut Pocket pocket)
 {
     pocket.said.Add((yes ? 1 : 0));
+}
+
+List<int> Pocket_held() given (Pocket pocket)
+{
+    return pocket.line;
 }
 
 int Pocket_found(int key) given (Pocket pocket)
@@ -180,3 +195,5 @@ namespace Godot
         return taken;
     }
 }
+
+// plain values: 
