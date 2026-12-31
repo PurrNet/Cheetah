@@ -11,3 +11,6 @@
 16:5 `many` can't have type `Array[Transform3D]` in the match. For each, keep its place in a Vector3 and its rotation in a Quaternion.
 17:5 `done` can't be a Callable in the match.
 18:5 The type of `other` can't be told from its value. Write it, for example `var other: int = 0`
+19:5 `drops` can't have type `Array[Dictionary]` in the match, as `Dictionary` says nothing of what is in it. Give what one has a class
+20:5 `by_place` can't have type `Dictionary[int, Array]` in the match, as `Array` says nothing of what is in it
+22:5 `flags` can't have type `Dictionary[StringName, bool]` in the match. Write `Dictionary[String, bool]`

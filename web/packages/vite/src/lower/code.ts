@@ -2638,6 +2638,20 @@ export class Code {
         return place.kind === "plain" ? { ...place, code: `${place.code}!`, type, guard } : { ...place, field: `${place.field}!`, type, guard };
     }
 
+    /** The lines to write for a `set` or an `add` on what another gave, `node` one of them: `m.set(1, a); m.set(2, b);` for `m.set(1, a).set(2, b)`. */
+    private chainOf(node: ts.Expression): string | null {
+        const puts = (n: ts.Node): n is ts.CallExpression & { expression: ts.PropertyAccessExpression } => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)
+            && (n.expression.name.text === "set" || n.expression.name.text === "add")
+            && /^(Map|Set)$/.test(this.checker.getTypeAtLocation(n.expression.expression).getSymbol()?.getName() ?? "");
+        if (!puts(node)) return null;
+        let base: ts.Expression = node;
+        for (let up: ts.Node = node.parent.parent; puts(up); up = up.parent.parent) base = up;
+        const calls: string[] = [];
+        for (; puts(base); base = skipOuter(base.expression.expression)) calls.unshift(`${base.expression.name.text}(${base.arguments.map(a => a.getText()).join(", ")});`);
+        const made = ts.isNewExpression(base) ? "made" : base.getText();
+        return `${made === "made" ? `const made = ${base.getText()}; ` : ""}${calls.map(call => `${made}.${call}`).join(" ")}`;
+    }
+
     /** What an assignment changes: a local, a field of this entity or of the statics, or another entity's. */
     private place(node: ts.Expression, keep?: (code: string, type: PType) => string): Target {
         while (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
@@ -2671,6 +2685,13 @@ export class Code {
         }
         if (!ts.isPropertyAccessExpression(node)) {
             if (this.classes.isKept(this.checker.getTypeAtLocation(node))) {
+                // this.byId.set(1, a).set(2, b); and what `this.shelves()` gives, which no place has
+                const puts = this.chainOf(node);
+                if (puts) throw this.refuse("PTS0002", node, `Put each on a line of its own: ${puts}`);
+                const asked = ts.isCallExpression(node) ? this.checker.getResolvedSignature(node)?.declaration : undefined;
+                if (asked && !asked.getSourceFile().isDeclarationFile) {
+                    throw this.refuse("PTS0002", node, `Keep what ${node.getText()} gives in a variable first, and use that.`);
+                }
                 const from = ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "filter" ? node.expression.expression : null;
                 if (ts.isCallExpression(node) && isRead(node)) throw this.refuse("PTS0002", node, `${node.getText()} is a getter, which gives the match a copy. Change the field itself.`);
                 throw this.refuse("PTS0002", node, `${node.getText()} gives the match a copy, so changing that would change nothing the match keeps. ` +
@@ -5069,7 +5090,7 @@ export class Code {
             return { code: `${target.code}.Remove(${key})`, type: BOOL };
         }
         case "set": case "clear":
-            throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the Map`);
+            throw this.refuse("PTS0002", node, `Put ${this.chainOf(node) ?? `${node.getText()};`} on its own line because it changes the Map`);
         case "entries": case "keys": case "values":
             throw this.refuse("PTS0002", node, `Loop over a Map's ${name}() with for (const [k, v] of map)`);
         }
@@ -5099,7 +5120,7 @@ export class Code {
             return { code: `${target.code}.Remove(${key})`, type: BOOL };
         }
         case "add": case "clear":
-            throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the Set`);
+            throw this.refuse("PTS0002", node, `Put ${this.chainOf(node) ?? `${node.getText()};`} on its own line because it changes the Set`);
         case "keys": case "values":
             throw this.refuse("PTS0002", node, "Loop over a Set with for (const k of set)");
         }
@@ -5174,6 +5195,7 @@ export class Code {
      */
     private notShared(node: ts.Expression, value: Value, named = false, asked = true): void {
         if (value.type.k !== "list" && value.type.k !== "map" && value.type.k !== "set" && value.type.k !== "struct") return;
+        if (value.type.k === "struct" && this.ctx.helpers.isSettled(value.type.of)) return;
         let e = skipOuter(node);
         while (ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = skipOuter(e.expression);
         if (nothing(e)) return;

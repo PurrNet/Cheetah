@@ -49,6 +49,10 @@ func _process(_delta: float) -> bool:
 	_check("the damage Maker read of both", maker.hurt, 8)
 	_check("whether a path with no scene is null", maker.none, true)
 	_check("whether a scene nobody made is loaded", ResourceLoader.has_cached(ITEMS + "shield.tscn"), false)
+	_check("how many scenes with an item code counts", maker.listed, 3)
+	_check("how many with a bow", maker.bows, 1)
+	_check("the last by their paths", maker.last, "sword")
+	_check("what this machine's code lists", _listed(), ["more/bow", "shield", "sword"])
 	if not failures.is_empty():
 		return _done()
 	kept = maker.get_children()
@@ -63,6 +67,10 @@ func _process(_delta: float) -> bool:
 	return false
 
 
+func _listed() -> Array:
+	return Simulated.scenes(FoundItem).map(func(s: PackedScene) -> String: return s.resource_path.trim_prefix(ITEMS).trim_suffix(".tscn"))
+
+
 # The build is taken in, and the added scene made
 func _after(maker: Node) -> bool:
 	var added := maker.get_children().filter(func(n: Node) -> bool: return n.scene_file_path == ITEMS + "added.tscn")
@@ -73,6 +81,7 @@ func _after(maker: Node) -> bool:
 		_check("the added one's damage", added[0].damage, 7)
 	_check("whether the others stayed the nodes they were", kept.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.get_parent() == maker), true)
 	_check("how many are under Maker", maker.get_child_count(), 3)
+	_check("what this machine's code lists then", _listed(), ["added", "more/bow", "shield", "sword"])
 	return _done()
 
 

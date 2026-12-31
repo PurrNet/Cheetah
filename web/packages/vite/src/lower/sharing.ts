@@ -669,7 +669,8 @@ export class Sharing {
 
     /** What changes an object that `to` and what it shares it with both have, and so would be two in the match. */
     private changed(s: Shared, to: Place, whole: Place, value: ts.Expression): ts.Node | null {
-        const { from } = s;
+        const { from } = s, struct = this.classes.structOfType(this.typeOf(s.said));
+        if (struct && this.helpers.isSettled(struct)) return null;
         // this.cells = this.cells.filter(...): out of the one as it goes into the other
         if (from.name === to.name && same(from.path, to.path) && whole.exact !== undefined && from.texts.includes(whole.exact)) return null;
         // Once a place gives it up, what may still have it (`const slot = this.bag[0]!`), and what changes it by that
