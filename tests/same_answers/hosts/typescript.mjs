@@ -64,6 +64,7 @@ function whole(node) {
     return node.k === "binary" && node.op === "/" && node.type === "int" ? { k: "whole", of: made, type: "int" } : made;
 }
 
+const GAME = 400; // Programs a game has: its kinds of component are 1024 at most (MAX_COMPONENTS)
 const LOOPS = { over: ["all", "few", "by", "tags"], sized: "live", mapSized: "live", given: "another", ordered: true, emptyMaps: true };
 const types = { int: "i32", float: "f32", bool: "boolean", text: "string", ints: "i32[]" };
 const members = `    out: string[] = [];
@@ -180,6 +181,7 @@ export default async function typescript(options) {
 
     // Lowered and played together. One that is refused, or the game stops at, is said and left out of another go
     async function match(list) {
+        if (list.length > GAME) return new Map([...await match(list.slice(0, GAME)), ...await match(list.slice(GAME))]);
         const answers = new Map();
         let left = list;
         const without = found => {
