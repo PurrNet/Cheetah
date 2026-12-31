@@ -1267,3 +1267,52 @@ export class It extends Simulated {
     more() { this.slots.push({ count: 6 }); for (const s of this.slots) s.count += 10; }
     @on(Events.Spawned) run() { this.last = this.hand; this.hand.length = 0; this.hand = []; this.out.push(`t ${this.ticks}`); for (const z of this.hand) this.out.push(`h ${z}`); for (const z of this.last) this.out.push(`l ${z}`);  for (const s of this.slots) this.out.push(`s ${s.count}`); for (const s of this.low) this.out.push(`w ${s.count}`); }
 }
+
+### ShuffledBySwaps
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = []; hand: ItCard[] = []; a: ItCard = new ItCard(8); b: ItCard = new ItCard(9);
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) { this.draw.push(new ItCard(i)); this.hand.push(new ItCard(i + 5)); }
+        this.draw[2]!.up = true;
+        for (let i: i32 = 3; i > 0; i--) { const j: i32 = (i * 7) % (i + 1); [this.draw[i], this.draw[j]] = [this.draw[j]!, this.draw[i]!]; }
+        for (let i: i32 = 0; i < 4; i++) [this.draw[i], this.hand[3 - i]] = [this.hand[3 - i]!, this.draw[i]!];
+        this.draw[0]!.up = true; this.hand[1]!.id = 0;
+        [this.a, this.b] = [this.b, this.a]; this.a.id = 5; [this.a, this.draw[3]] = [this.draw[3]!, this.a]; this.a.up = true;
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); for (const c of this.hand) s += c.id; this.out.push(`${s} ${this.a.id} ${this.b.id}`);
+    }
+}
+
+### SwappedByTwoNames
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = [];
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) this.draw.push(new ItCard(i));
+        this.draw[2]!.up = true;
+        for (let i: i32 = 3; i > 0; i--) { const j: i32 = i - 1; const a = this.draw[j]!, b = this.draw[i]!; this.draw[i] = a; this.draw[j] = b; }
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); this.out.push(s);
+    }
+}
+
+### OneInBothOfASwap: refused PTS0002
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = [];
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) this.draw.push(new ItCard(i));
+        [this.draw[0], this.draw[1]] = [this.draw[1]!, this.draw[1]!]; this.draw[1]!.id = 9;
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); this.out.push(s);
+    }
+}
+
+### OneByTwoNames: refused PTS0002
+class ItCard { up = false; constructor(public id: i32 = 0) {} }
+export class It extends Simulated {
+    out: string[] = []; draw: ItCard[] = []; held: ItCard = new ItCard(8);
+    @on(Events.Spawned) run() {
+        for (let i = 0; i < 4; i++) this.draw.push(new ItCard(i));
+        const a = this.draw[0]!; this.held = a; const b = this.held; this.held = a; this.draw[1] = b; b.id = 7;
+        let s = ""; for (const c of this.draw) s += c.id + (c.up ? "+" : ""); this.out.push(`${s} ${this.held.id}`);
+    }
+}
