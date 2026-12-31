@@ -4675,7 +4675,7 @@ export class Code {
             if (!args.length) throw this.refuse("PTS0002", node!, "push needs a value");
             if (args.some(ts.isSpreadElement)) { // push(...more): every item there is by then, whichever list it's from
                 const more = this.listJoined(args, target.type);
-                this.notHalved(target.type, () => args.reduce<Halved | null>((found, a) => found ?? this.ctx.sharing.halvedBy(node!, ts.isSpreadElement(a) ? a.expression : a), null));
+                this.notHalved(target.type, () => args.reduce<Halved | null>((found, a) => found ?? this.ctx.sharing.halvedBy(node!, a), null));
                 lines.push(`List<${purrType(of)}> purrMore${n} = ${more.code};`, `foreach (${purrType(of)} purrItem in purrMore${n}) ${list}.Add(purrItem);`);
                 break;
             }
