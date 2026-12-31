@@ -1323,3 +1323,213 @@ func next_turn() -> int:
 	return turn
 func go() -> void:
 	print("a_parameter_that_is_never_read ", held.put_on_top(held.cards, next_turn()), held.cards)
+
+### constants_beside_its_own
+const PLANK_COSTS: Dictionary[int, int] = {5: 2, 6: 4}
+const FIRST_NAMES: Array[String] = ["ace", "king"]
+const FIRST_CARDS: Array[int] = [3, 1, 2]
+class Bag:
+	var items: Dictionary[int, int] = {5: 9, 6: 8}
+	var names: Array[String] = []
+	var cards: Array[int] = []
+	func pay_costs(cost: Dictionary[int, int]) -> int:
+		var paid := 0
+		for kind in cost:
+			paid += cost[kind]
+			items[kind] -= cost[kind]
+		return paid
+	func add_names(more: Array[String]) -> void:
+		var n := more.size()
+		for i in n:
+			names.append(more[i])
+	func add_cards(more: Array[int]) -> int:
+		cards.append(more.size())
+		return more.size()
+	func own_ones() -> int:
+		add_names(names)
+		return add_cards(cards) * 100 + pay_costs(items)
+var bag := Bag.new()
+func go() -> void:
+	bag.add_names(FIRST_NAMES)
+	bag.add_names(self.FIRST_NAMES)
+	print("constants_beside_its_own ", bag.pay_costs(PLANK_COSTS), bag.items[5], bag.items[6], bag.add_cards(FIRST_CARDS), bag.cards)
+	print("constants_beside_its_own ", bag.own_ones(), bag.names, bag.items[5], bag.items[6], bag.cards, PLANK_COSTS[5], FIRST_CARDS.size())
+
+### a_property_that_gives_the_field_itself: refused PGD0038
+var pile: Array[int] = [1, 2, 3, 4]
+var top_pile: Array[int]:
+	get:
+		return pile
+func add_then_count(list: Array[int]) -> int:
+	pile.append(9)
+	return list.size()
+func go() -> void:
+	add_then_count(pile)
+	print("a_property_that_gives_the_field_itself ", add_then_count(top_pile), pile)
+
+### properties_that_give_another_field_or_a_new_one
+var pile: Array[int] = [1, 2, 3, 4]
+var spare: Array[int] = [5, 6]
+var turned: Array[int]:
+	get:
+		return spare
+var doubled: Array[int]:
+	get:
+		var out: Array[int] = []
+		for card in pile:
+			out.append(card * 2)
+		return out
+func add_and_measure(list: Array[int]) -> int:
+	pile.append(9)
+	return list.size()
+func go() -> void:
+	add_and_measure(pile)
+	print("properties_that_give_another_field_or_a_new_one ", add_and_measure(turned), add_and_measure(doubled), pile, spare)
+
+### a_loop_whose_function_changes_it
+class Deck:
+	var cards: Array[int] = [3, 1, 2]
+	func take_from(list: Array[int]) -> int:
+		return list.pop_back() if not list.is_empty() else -1
+	func take_all(list: Array[int]) -> int:
+		var turns := 0
+		for i in list.size():
+			turns += 1 + take_from(list)
+		return turns
+	func take_all_of_its_own() -> int:
+		return take_all(cards)
+var deck := Deck.new()
+var kinds: Dictionary[int, int] = {1: 1, 2: 2}
+func take_top(list: Array[int]) -> int:
+	return list.pop_back() if not list.is_empty() else -1
+func put_kind(into: Dictionary[int, int], kind: int) -> void:
+	if into.size() < 20:
+		into[kind + 100] = 1
+func take_each_top(list: Array[int]) -> int:
+	var sum := 0
+	for i in range(1, list.size()):
+		sum = sum * 10 + take_top(list)
+	return sum
+func go() -> void:
+	var made: Array[int] = [1, 2, 3, 4, 5, 6]
+	var got: Array[int] = []
+	for i in made.size():
+		got.append(take_top(made))
+	var more: Array[int] = [4, 5, 6, 7]
+	var sum := take_each_top(more)
+	var same: Array[int] = [1, 2, 3, 4]
+	var mine := same
+	for i in same.size():
+		sum += take_top(mine)
+	var turns := 0
+	for i in kinds.size():
+		put_kind(kinds, i)
+		turns += 1
+	print("a_loop_whose_function_changes_it ", got, made, sum, more, same, turns, kinds.size(), deck.take_all_of_its_own(), deck.cards)
+
+### a_loop_by_the_size_of_a_field_with_another_name
+var cards: Array[int] = [3, 1, 2, 5, 6, 7]
+var kinds: Dictionary[int, int] = {1: 1, 2: 2}
+var hand: Array[int] = []
+func deal_each() -> int:
+	var turns := 0
+	var from := cards
+	for i in cards.size():
+		hand.append(from.pop_back())
+		turns += 1
+	return turns
+func add_for_each() -> int:
+	var turns := 0
+	var mine := cards
+	var again := mine
+	for i in range(0, 3 + self.cards.size()):
+		mine.append(i)
+		turns += 1
+	for i in mine.size():
+		again.append(6)
+		turns += 1
+	for i in self.cards.size():
+		again.push_back(7)
+		turns += 1
+	return turns
+func add_kinds() -> int:
+	var turns := 0
+	var mine := kinds
+	for i in kinds.size():
+		mine[10 + turns] = i
+		turns += 1
+	return turns
+func go() -> void:
+	print("a_loop_by_the_size_of_a_field_with_another_name ", deal_each(), hand, cards, add_for_each(), cards.size(), add_kinds(), kinds.size())
+
+### a_name_whose_first_is_only_read_later
+var on := true
+var kind := 2
+func put_in(list: Array[int], n: int) -> void:
+	list.append(n)
+func go() -> void:
+	var made: Array[int] = [1, 2]
+	var mine := made
+	mine.append(7)
+	print("a_name_whose_first_is_only_read_later ", made)
+	if on:
+		var one := made
+		put_in(one, 8)
+	for n in 2:
+		var each := made
+		each.append(n)
+	match kind:
+		2:
+			var other := made
+			other[0] = 4
+	print("a_name_whose_first_is_only_read_later ", made)
+
+### a_name_of_a_name_in_a_block
+var on := true
+func go() -> void:
+	var sum := 0
+	var kinds: Dictionary[int, int] = {1: 1}
+	for n in 3:
+		var row: Array[int] = [n]
+		if on:
+			var mine := kinds
+			mine[n + 5] = n
+			if n > 0:
+				var first := row
+				var again := first
+				again.append(5)
+				again.append(6)
+		sum = sum * 10 + row.size() + row[-1]
+	print("a_name_of_a_name_in_a_block ", sum, kinds.size(), kinds.get(7, 0))
+
+### a_name_that_gets_another_array_first
+var on := true
+func go() -> void:
+	var usual: Array[int] = [1, 2]
+	var chosen := usual
+	if on:
+		chosen = []
+		chosen.append(7)
+	print("a_name_that_gets_another_array_first ", chosen)
+	print("a_name_that_gets_another_array_first ", usual)
+
+### one_array_changed_by_each_of_its_names
+var cards: Array[int] = [3, 1, 2]
+func add_one(list: Array[int], n: int) -> void:
+	list.append(n)
+func go() -> void:
+	var first := cards
+	var second := cards
+	first.append(9)
+	var sum := second.size()
+	var made: Array[int] = [1, 2]
+	var all := made
+	for n in 2:
+		var each := made
+		add_one(each, n)
+	sum = sum * 10 + all.size()
+	var one := made
+	var two := one
+	one.append(5)
+	one[0] = two.size()
+	print("one_array_changed_by_each_of_its_names ", sum, all, two.size(), cards)

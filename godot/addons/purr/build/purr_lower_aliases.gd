@@ -23,7 +23,8 @@ static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
 		and PurrLowerOrder.own_name(place) != "" and PurrLowerData._alike(PurrLowerLists.written(line.target), place)))
 	var others := {}   # the names given what `b` holds in turn
 	var type := _type_of(ctx, s.value)
-	_handed_on(ctx, after, s.name, PurrLower.by_reference(type.substr(type.find("[") + 1).trim_suffix("]").get_slice(", ", 1 if type.begins_with("Dictionary") else 0)), others)
+	var parts := PurrLower.by_reference(type.substr(type.find("[") + 1).trim_suffix("]").get_slice(", ", 1 if type.begins_with("Dictionary") else 0))
+	_handed_on(ctx, after, s.name, parts, others)
 	if not others.values().has(PurrLowerOrder.FIELD):
 		after = _while_read(after, [s.name] + others.keys())
 	var changes := ctx.lower.order.changed_in(after, ctx.fname)
@@ -41,20 +42,24 @@ static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
 	for name in ctx.lower.order.handed_in(after, _fields(ctx, sources), ctx.fname, ctx.locals):
 		if name != s.name:
 			theirs |= changes.get(name, 0) & EDITED
-	if own & EDITED == 0 and theirs & EDITED == 0:
+	var at := PurrLowerLists.written(s.get("steady", place))
+	var stays: bool = own & SET == 0 and not s.has("lost") and _still(ctx, at, changes, s.has("steady"))   # (one place as long as `b` is used)
+	var by_others := stays and _by_others(ctx, s.name, sources, after, changes, parts)
+	if own & EDITED == 0 and theirs & EDITED == 0 and not by_others:
 		return false   # a copy, which nobody can tell from it
 	if not PurrLower.by_reference(type):
 		return false
-	if own & EDITED == 0 and not _mentions(after, s.name) or _gone(ctx, sources, after, place, s.name):
+	if own & EDITED == 0 and not _mentions(after, s.name):
+		return false
+	if _gone(ctx, sources, after, place, s.name) and not (by_others or stays and own & EDITED != 0 and _outlives(ctx, sources)):
 		return false
 	if s.has("lost"):
 		ctx.err(s, "PGD0124", "`%s` names `%s`, and line %d moves that or puts another there, so the match can't find which one `%s` is after it. Use `%s` before that line, or name it again after." % [
 			s.name, PurrLowerOrder.text(place), s.lost, s.name, s.name])
 		ctx.locals[s.name] = "Failed"
 		return true
-	place = PurrLowerLists.written(s.get("steady", place))
-	if own & SET == 0 and _still(ctx, place, changes, s.has("steady")):
-		ctx.aliases[s.name] = _own(ctx, place)
+	if stays:
+		ctx.aliases[s.name] = _own(ctx, at)
 		ctx.locals[s.name] = "Alias"
 		ctx.renamed.erase(s.name)
 		return true
@@ -243,6 +248,31 @@ static func _gone(ctx: PurrLowerCtx, sources: Dictionary, after: Array, from: Di
 		if not given_up:
 			return false
 	return true
+
+
+# Whether a local that has the array is used once its new name isn't any more: `if on: var b := a; b.append(1)`, then `print(a)`
+static func _outlives(ctx: PurrLowerCtx, sources: Dictionary) -> bool:
+	var names := _names_of(ctx, sources)
+	return sources.keys().any(func(name: String) -> bool:
+		if sources[name] != PurrLowerOrder.LOCAL or not ctx.locals.has(name):
+			return false
+		var after := _after(ctx, name)
+		return ([name] + names).any(func(one: String) -> bool: return _mentions(after, one)))
+
+
+# The locals that are other names for what `sources` hold: `a` of `var a := cards`
+static func _names_of(ctx: PurrLowerCtx, sources: Dictionary) -> Array:
+	return ctx.aliases.keys().filter(func(name: String) -> bool: return ctx.locals.get(name, "") == "Alias" and _held_by(ctx, {"k": "name", "id": name}).keys().any(func(of: String) -> bool: return sources.has(of)))
+
+
+# Whether the array `local` is given is changed by another of its names: `var a := cards`, `var b := cards`, then `a.append(4)`
+static func _by_others(ctx: PurrLowerCtx, local: String, sources: Dictionary, after: Array, changes: Dictionary, parts: bool) -> bool:
+	var names := _names_of(ctx, sources)
+	var later := {}
+	for name in sources.keys() + names:
+		_handed_on(ctx, after, name, parts, later)
+	return (names + later.keys().filter(func(name: String) -> bool: return later[name] == PurrLowerOrder.LOCAL)).any(func(name: String) -> bool:
+		return name != local and changes.get(name, 0) & EDITED != 0)
 
 
 # The lines that run after this one whatever happens, until one leaves: the rest of its block, then of those around it,

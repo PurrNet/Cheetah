@@ -1427,11 +1427,12 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
 	var names := PurrLower._assigned(s.body)
-	if not _settled(args[end_at], names, s.body) and not _kept.has(to):
+	var changed := names.merged(lower.handed_written(s.body))   # (`take(cards)`, where `take` changes what it is handed)
+	if not _settled(args[end_at], changed, s.body) and not _kept.has(to):
 		out.append({"text": "%sint %s__end_%d = %s;" % [pad, s.name, s.line, to], "line": s.line})
 		to = "%s__end_%d" % [s.name, s.line]
 	var step := "1" if given.size() < 3 else str(given[2][0])
-	if not step.is_valid_int() and not _settled(args[2], names, s.body) and not _kept.has(step):
+	if not step.is_valid_int() and not _settled(args[2], changed, s.body) and not _kept.has(step):
 		out.append({"text": "%sint %s__step_%d = %s;" % [pad, s.name, s.line, step], "line": s.line})
 		step = "%s__step_%d" % [s.name, s.line]
 	if step.is_valid_int() and int(step) == 0:
@@ -1504,11 +1505,19 @@ func _settled(e: Dictionary, names: Dictionary, body: Array) -> bool:
 # them, or gave it that name itself
 func _changed_by_another(e: Dictionary, names: Dictionary, body: Array) -> bool:
 	var its := PurrLowerOrder.own_name(e)
-	var changed := names.keys().map(func(n: String) -> String: return n if locals.get(n, "") != "Alias" else PurrLower._place_root(_named_place({"k": "name", "id": n})))
+	var changed := names.keys().map(_place_named)
 	var given := is_given(its) and not e.has("own")
 	if given and _shares(its) or locals.get(its, "") == "Alias" and not e.has("own"):
-		return changed.any(func(n: String) -> bool: return not _is_own(n) or n == PurrLower._place_root(_named_place(e))) or _runs_code(body)
+		return changed.any(func(n: String) -> bool: return not _is_own(n) or n == _place_named(its)) or _runs_code(body)
 	return changed.has(its) or not given and not _is_own(its) and changed.any(func(n: String) -> bool: return is_given(n) and lower.written_by_name(fname).has(_number_of(n)))
+
+
+# The local or the field that `name` is another one for, `cards` for the `deck` of `var deck := cards`. Itself where it is none
+func _place_named(name: String) -> String:
+	if locals.get(name, "") != "Alias":
+		return name
+	var on := _named_place({"k": "name", "id": name})
+	return PurrLower._place_root(aliases.get(on.id, on) if on.k == "name" and locals.get(on.id, "") == "Alias" else on)
 
 
 # Whether a local has an array or a value of its own, which no other name has
@@ -7948,28 +7957,42 @@ func _part(e: Dictionary, part: Dictionary, whole: Array) -> Array:
 func _handed_over(e: Dictionary, ai: int, f: Dictionary, cls: String, parts: Dictionary, given := []) -> Array:
 	var before: int = _put_backs.back().size()
 	var only := lower.shares(cls, f.name, ai, true)
-	var r := _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f, given, only and not _has_place(e.args[ai]))
+	var r := _handed_itself(e.args[ai], lower.param_ctx_type(cls, f.name, ai, f.params[ai].type), f, given, only and not _has_place(e.args[ai], f))
 	if only and not parts.values().any(func(part: Dictionary) -> bool: return part.object == ai and not (part.fields.is_empty() and lower.shares(cls, f.name, part.array, true))):
 		for taken: Dictionary in _put_backs.back().slice(before):
 			taken.back = ""
 	return r
 
 
-# Whether an array is somewhere it can be handed over from: not a constant, one a property or a function gives, one that a loop
-# or a lambda has a copy of, or another node's
-func _has_place(a: Dictionary) -> bool:
+# Whether an array is somewhere it can be handed over to `f` from: not a constant, one a property or a function gives, one that a
+# loop or a lambda has a copy of, or another node's
+func _has_place(a: Dictionary, f: Dictionary) -> bool:
 	var on := _named_place(a)
 	var name := PurrLowerOrder.own_name(on)
-	while on.k in ["attr", "index", "data_some", "data_get"]:
+	while on.k in ["attr", "index", "data_some", "data_get"] and not _is_constant(on):
 		on = _named_place(on.e if on.k == "data_some" else on.obj)
 		name = PurrLowerOrder.own_name(on) if on.k != "name" or on.id != "self" else name
 		if on.k == "name" and on.id != "self" and (_quietly(on)[1] + ":").get_slice(":", 0) in ["Entity", "Row"]:
 			return false
-	if on.k != "name":
+	if on.k != "name" or _is_constant(on):
 		return false
 	if on.id != "self" and locals.has(name):
 		return not _read_only.get(name, false)
-	return _const(const_class, name).is_empty() and not lower.has_property(info.get("name", ""), name)
+	if not lower.has_property(info.get("name", ""), name):
+		return true
+	var gives := lower.order.gives(PurrGDParser.GETTER % name)   # (a field `f` changes: a copy wouldn't have that, so it's refused)
+	return gives.keys().any(func(of: Variant) -> bool: return lower.order.of(f.name).get(of, 0) & PurrLowerOrder.EDITED != 0)
+
+
+# Whether `on` is a constant, `COSTS` or `Config.COSTS`. A dictionary's and one of texts are among their class's statics
+func _is_constant(on: Dictionary) -> bool:
+	var others: bool = on.k == "attr" and on.obj.k == "name" and on.obj.id != "self" and not locals.has(on.obj.id)
+	var name: String = on.name if others else PurrLowerOrder.own_name(on)
+	if name == "" or on.k == "name" and locals.has(name):
+		return false
+	var cls: String = on.obj.id if others else const_class
+	var owner := lower.declaring(cls, "statics", name)
+	return not _const(cls, name).is_empty() or owner != "" and lower._classes[owner].statics[name].get("in_match", false)
 
 
 # An array, a dictionary or a mesh handed to a function that changes it: the place itself, or a local of what was

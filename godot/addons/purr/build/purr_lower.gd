@@ -3589,14 +3589,17 @@ static func _assigned(stmts: Array, declared = null) -> Dictionary:
 # The same of a function's locals and parameters, and of what each has another name for: `var mine := list`
 func _assigned_too(stmts: Array, declared = null) -> Dictionary:
 	var out := _assigned(stmts, declared)
+	out.merge(handed_written(stmts))   # (`take(mine)`, where `take` changes what it is handed)
 	var pairs: Array = _ctx_script._all_stmts(stmts)
 	pairs.reverse()
+	var by_another := {}   # (`var again := mine`, and `again` is what's changed)
 	for pair in pairs:
 		var s: Dictionary = pair[0]
-		if s.k == "var" and s.value != null and out.has(s.name) and _changed_at(stmts, s.name) >= 0:
+		if s.k == "var" and s.value != null and out.has(s.name) and (by_another.has(s.name) or _changed_at(stmts, s.name) >= 0):
 			var from := PurrLowerLists.written(s.value)
 			if from.k == "name":
 				out[from.id] = true
+				by_another[from.id] = true
 	return out
 
 
