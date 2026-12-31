@@ -17,8 +17,10 @@
 #endif
 #endif
 
-static const uint32_t slot_sizes[3] = {4u, 4u, 4u};
-static const purr_objects_desc slot_desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u};
+static const uint32_t slot_sizes[4] = {4u, 4u, 4u, 8u};
+static const purr_objects_desc slot_desc = {.data_cols = 4u, .col_sizes = slot_sizes, .total_cols = 6u};
+// ...of a type whose objects say which each is
+static const purr_objects_desc keyed_slot_desc = {.data_cols = 4u, .col_sizes = slot_sizes, .total_cols = 6u, .name = "Slot", .key = 4u};
 
 static void slot_set(purr_store *st, const uint32_t id, const int32_t item, const int32_t count, const float wear)
 {
@@ -28,6 +30,11 @@ static void slot_set(purr_store *st, const uint32_t id, const int32_t item, cons
     if (p0) *p0 = item;
     if (p1) *p1 = count;
     if (p2) *p2 = wear;
+}
+
+static void slot_key(purr_store *st, const uint32_t id, const uint64_t key)
+{
+    memcpy(purr_objects_write_at(st, &keyed_slot_desc, 3u, 8u, id), &key, sizeof key);
 }
 
 static int32_t slot_count_of(const purr_store *st, const uint32_t id)
@@ -668,6 +675,8 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     const uint32_t stays = purr_objects_alloc_owned(&now, &slot_desc), goes = purr_objects_alloc_owned(&now, &slot_desc);
     slot_set(&now, stays, 1, 10, 0.f);
     slot_set(&now, goes, 1, 20, 0.f);
+    slot_key(&now, stays, 1u);
+    slot_key(&now, goes, 2u);
     purr_objects_copy(&before, &now, &slot_desc);
 
     slot_set(&now, stays, 1, 14, 0.f);
@@ -677,6 +686,8 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     PURR_CHECK(next == goes); // At the number of one there was
     slot_set(&now, next, 3, 40, 0.f);
     slot_set(&now, made, 7, 80, 0.f);
+    slot_key(&now, next, 3u);
+    slot_key(&now, made, 4u);
 
     purr_objects_rows rows;
     PURR_CHECK(purr_objects_rows_between(&rows, &before, &now, &slot_desc, 0u));
@@ -746,10 +757,9 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     purr_gliding_end(&other);
     PURR_CHECK(purr_glides == &frame && slot_read(swapped) == 45);
 
-    // What a place of this machine's own keeps is that object alone, by when it was made (the first lane): never on its way
+    // What a place of this machine's own keeps is that object alone, by its key: never on its way
     // from the one that had its number, nor what it holds
-    static const purr_objects_desc told_desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u, .made = 1u, .name = "Slot"};
-    static const purr_objects_desc *const told_descs[1] = {&told_desc};
+    static const purr_objects_desc *const told_descs[1] = {&keyed_slot_desc};
     purr_gliding_begin(&other, told_descs, betweens);
     other.worlds[0] = frame.worlds[0];
     const uint32_t kept = purr_objects_kept(purr_objects_gliding(next), true), same = purr_objects_kept(purr_objects_gliding(stays), true);
@@ -771,7 +781,7 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
 
 PURR_TEST(store_objects_of_this_machine_beside_the_matchs)
 {
-    static const purr_objects_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u}, *const descs[1] = {&desc};
+    static const purr_objects_desc desc = {.data_cols = 4u, .col_sizes = slot_sizes, .total_cols = 6u}, *const descs[1] = {&desc};
     purr_store match[1] = {0}, mine[1] = {0}, beside[1];
     purr_heaps heap = {0}, local = {0};
     const uint32_t first = purr_objects_alloc_owned(&match[0], &desc);
@@ -827,15 +837,17 @@ static void store_hears(const int kind, const char *text, const char *file, cons
 }
 
 // The match's objects a machine keeps: two places of its own have `kept`, one has `other`, and each is told apart from
-// whatever has its number later (the second lane says when it was made)
+// whatever has its number later
 PURR_TEST(store_the_matchs_objects_this_machine_keeps)
 {
-    static const purr_objects_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u, .made = 2u, .name = "Slot"};
-    static const purr_objects_desc *const descs[1] = {&desc};
+    static const purr_objects_desc *const descs[1] = {&keyed_slot_desc};
+    const purr_objects_desc desc = keyed_slot_desc;
     purr_store match[1] = {0}, mine[1] = {0}, beside[1], heard[1] = {0};
     const uint32_t kept = purr_objects_alloc_owned(&match[0], &desc), other = purr_objects_alloc_owned(&match[0], &desc);
     slot_set(&match[0], kept, 10, 1, 0.f);
     slot_set(&match[0], other, 20, 1, 0.f);
+    slot_key(&match[0], kept, 11u);
+    slot_key(&match[0], other, 12u);
     purr_stores_beside(beside, match, mine, descs, 1u);
     purr_stores_use(beside);
     PURR_CHECK(purr_objects_borrows(PURR_IN_LOCAL, kept) && !purr_objects_borrows(PURR_IN_MATCH, kept) && !purr_objects_borrows(PURR_IN_SCRATCH, kept));
@@ -852,6 +864,7 @@ PURR_TEST(store_the_matchs_objects_this_machine_keeps)
     purr_objects_release_now(&match[0], &desc, kept);
     PURR_REQUIRE(purr_objects_alloc_owned(&match[0], &desc) == kept);
     slot_set(&match[0], kept, 90, 5, 0.f);
+    slot_key(&match[0], kept, 15u);
     PURR_CHECK(purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
     PURR_CHECK(purr_objects_let_go(&mine[0], &a) && purr_objects_let_go(&mine[0], &b) && !purr_objects_let_go(&mine[0], &c));
     purr_objects_lent_end(&mine[0]);
@@ -862,9 +875,9 @@ PURR_TEST(store_the_matchs_objects_this_machine_keeps)
     // An event has a copy of that one, of the other, and of one with its number now
     const uint32_t copies[3] = {purr_objects_alloc_raw(&heard[0], &desc, false), purr_objects_alloc_raw(&heard[0], &desc, false), purr_objects_alloc_raw(&heard[0], &desc, false)};
     slot_set(&heard[0], copies[0], 11, 1, 0.f);
-    purr_objects_copy_of(&heard[0], copies[0], kept, 1u);
-    purr_objects_copy_of(&heard[0], copies[1], other, 1u);
-    purr_objects_copy_of(&heard[0], copies[2], kept, 5u);
+    purr_objects_copy_of(&heard[0], copies[0], kept, 11u);
+    purr_objects_copy_of(&heard[0], copies[1], other, 12u);
+    purr_objects_copy_of(&heard[0], copies[2], kept, 15u);
     beside[0].heard = &heard[0];
     uint32_t old = copies[0] | PURR_STORE_HEARD, still = copies[1] | PURR_STORE_HEARD, new = copies[2] | PURR_STORE_HEARD;
     const purr_store *const st = &beside[0];
@@ -905,7 +918,7 @@ PURR_TEST(store_the_matchs_objects_this_machine_keeps)
 
     // Many of them, kept and given back as code runs
     for (uint32_t i = 0; i < 300u; i++) PURR_REQUIRE(purr_objects_alloc_owned(&match[0], &desc));
-    for (uint32_t id = 1u; id <= match[0].count; id++) slot_set(&match[0], id, (int)id, (int)id, 0.f);
+    for (uint32_t id = 1u; id <= match[0].count; id++) slot_set(&match[0], id, (int)id, (int)id, 0.f), slot_key(&match[0], id, 1000u + id);
     purr_stores_beside(beside, match, mine, descs, 1u);
     for (uint32_t id = 1u; id <= match[0].count; id++) purr_objects_lend(&beside[0], &desc, id);
     for (uint32_t id = 1u; id <= match[0].count; id++) if (id % 3u) purr_objects_give_back(&beside[0], id);
@@ -918,6 +931,36 @@ PURR_TEST(store_the_matchs_objects_this_machine_keeps)
     }
     purr_objects_lent_end(&mine[0]);
     PURR_CHECK(!purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
+
+    // Once the match has them again they're found, at whatever numbers it has them
+    for (uint32_t id = 6u; id <= match[0].count; id += 6u) {
+        const uint32_t back = purr_objects_alloc_owned(&match[0], &desc);
+        PURR_REQUIRE(back);
+        slot_key(&match[0], back, 1000u + (match[0].count / 6u * 6u + 6u - id));
+    }
+    PURR_CHECK(purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
+    uint32_t found = 0u, elsewhere = 0u;
+    for (uint32_t n = 1u; n <= mine[0].past; n++) {
+        uint32_t place = PURR_STORE_PAST | n;
+        if (!purr_objects_let_go(&mine[0], &place)) continue;
+        PURR_CHECK(!(place & PURR_STORE_PAST) && place <= match[0].count);
+        found++;
+        elsewhere += place % 6u != 0u || place != match[0].count / 6u * 6u + 6u - place;
+    }
+    purr_objects_lent_end(&mine[0]);
+    PURR_CHECK(found == match[0].count / 6u && elsewhere);
+    PURR_CHECK(!purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
+
+    // Those that are gone as the match ends never are
+    for (uint32_t id = 6u; id <= match[0].count; id += 6u) purr_objects_release_now(&match[0], &desc, id);
+    PURR_CHECK(purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
+    purr_objects_lent_end(&mine[0]);
+    purr_store same[1] = {0};
+    for (uint32_t id = 1u; id <= match[0].count; id++) slot_key(&same[0], purr_objects_alloc_owned(&same[0], &desc), 1000u + id);
+    PURR_CHECK(purr_objects_lent_check(&mine[0], NULL, NULL, &desc)); // (The ones it still had go with it)
+    purr_objects_lent_end(&mine[0]);
+    PURR_CHECK(!purr_objects_lent_check(&mine[0], &same[0], NULL, &desc));
+    purr_objects_free(&same[0], &desc);
 
     purr_stores_use(NULL);
     purr_objects_free(&match[0], &desc);
@@ -938,7 +981,7 @@ static uint32_t keyed_one(purr_store *st, const purr_objects_desc *desc, const u
 PURR_TEST(store_objects_said_by_their_keys)
 {
     static const uint32_t sizes[2] = {4u, 8u};
-    static const purr_objects_desc desc = {.data_cols = 2u, .col_sizes = sizes, .total_cols = 4u, .made = 2u, .name = "Slot", .key = 2u};
+    static const purr_objects_desc desc = {.data_cols = 2u, .col_sizes = sizes, .total_cols = 4u, .name = "Slot", .key = 2u};
     static const purr_objects_desc *const descs[2] = {&desc, &desc};
     const uint64_t low = 7u, high = UINT64_C(7) << 32; // (Alike in how they're found in a table)
 

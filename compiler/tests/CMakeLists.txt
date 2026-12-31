@@ -3113,6 +3113,11 @@ purr_e2e_test(objects_sorted) # A function that sorts by what an object says
 purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
+purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
+purr_e2e_test(objects_back)    # ...of which one that goes is found again once it's back
+purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
+purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
+purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
@@ -3130,6 +3135,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_carried_new PRIVATE purr_platform)
     purr_e2e_test(objects_constants_carried LAYOUT) # ...and what it has of the game's constants, where the two builds say the same
     target_link_libraries(purrc_e2e_objects_constants_carried PRIVATE purr_platform)
+    purr_e2e_test(objects_ring_kinds LAYOUT) # Objects that lead back to themselves in each kind of code and state
+    target_link_libraries(purrc_e2e_objects_ring_kinds PRIVATE purr_platform)
+    # ...where nothing is hidden, and as an engine's dev build has the game
+    purr_add_game(purrc_e2e_objects_ring_kinds_open LAYOUT EMBED DEV VISUALIZERS SOURCES e2e/objects_ring_kinds.purr NAME game DEFINES OPEN
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_ring_kinds_test.c")
+    target_include_directories(purrc_e2e_objects_ring_kinds_open PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_link_libraries(purrc_e2e_objects_ring_kinds_open PRIVATE purr_platform)
+    add_test(NAME purrc_e2e_objects_ring_kinds_open COMMAND purrc_e2e_objects_ring_kinds_open)
 endif()
 purr_e2e_test(objects_input)   # An input with a class in it: values on the way in, and one object for all of a tick in the match
 target_compile_definitions(purrc_e2e_objects_input PRIVATE PURR_MAKING_CHECKS)

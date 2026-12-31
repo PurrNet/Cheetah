@@ -873,8 +873,8 @@ typedef struct decl {
     bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
     int cycle_scc;    // Strongly connected component ID among `shared_structs`, from 0 up, what holds another first (-1 if !can_cycle)
     bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
-    int made_field;   // 1 + the field that says when each was made, where this machine's state may keep one of the match's; or 0
-    int key_field;    // 1 + the field that says which of the match's each is, on every machine (objects_keyed); or 0
+    int key_field;    // 1 + the field that says which of the match's each is, by what made it (objects_caused); or 0
+    bool lent;        // This machine's state may keep one of the match's, by that
     bool leads_to_gliding; // ...or its fields hold one of such a type: a view's fields that hold one say so (type_blends)
     comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
     comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
@@ -2729,6 +2729,7 @@ typedef struct program {
     VEC(decl *) structs; // In an order where each comes after the structs it contains.
     VEC(decl *) shared_structs; // `shared struct` declarations, in declaration order.
     bool uses_shared; // True iff shared_structs.count > 0.
+    bool objects_lent; // This machine's state may keep one of the match's objects, of the types that say so (decl.lent)
     VEC(decl *) plains; // Every decl.plain, each after those it holds (plain.h)
     bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.
     bool objects_glide; // True iff at least one `glides`

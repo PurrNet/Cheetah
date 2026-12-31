@@ -59,8 +59,8 @@ static void gen_shapes(gen *g, const layout_decls *extras)
     embed_shapes shapes = {0};
     VEC(int) fields = {0};
     for (int i = 0; i < types.count + (extras ? extras->count : 0); i++) {
-        const decl *d = plain_decl(i < types.count ? types.items[i] : extras->items[i - types.count]);
-        if (i < types.count && types.items[i]->is_shared) continue; // The layout says no fields of it: its objects are in a store
+        const decl *type = i < types.count ? types.items[i] : extras->items[i - types.count], *d = plain_decl(type);
+        if (type->is_shared) continue; // (What its objects have is a type of its own there, and none of another program's)
         for (int k = 0; k < d->fields.count; k++) vec_push(fields, embed_shape_of(&shapes, d->fields.items[k].type));
     }
     const embed_types worked = extras ? embed_work_field_types(prog) : (embed_types){0};
@@ -148,7 +148,7 @@ static void gen_embed_fix(gen *g, const decl *d)
     }
     if (!any) return;
     const char *name = type_cname(d);
-    sb_printf(o, "PURR_HELPER void purr_embed_fix_%s(%s *v, purr_packet *out)\n{\n    (void)out;\n", name, name);
+    sb_printf(o, "PURR_HELPER void purr_embed_fix_%s(%s *v, purr_packet *out)\n{\n    (void)v;\n    (void)out;\n", name, name);
     for (int i = 0; i < paths.count; i++) {
         const heap_path *hp = &paths.items[i];
         if (hp->shared) continue;
@@ -1422,7 +1422,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     } else sb_printf(o, "    purr_packet_begin_kept(out, 0x%016llXull);\n", (unsigned long long)g->game_hash);
     const bool heard = heard_wanted && embed_event_count(prog) > 0;
     if (heard) sb_put(o, "    purr_packet_heard_begin(&purr_embed_heard, out, w != NULL);\n");
-    if (prog->local_objects) sb_printf(o, "    purr_store purr_beside[%d]; // The match's, with this machine's own beside them\n", prog->shared_structs.count);
+    if (prog->local_objects) sb_printf(o, "    purr_store purr_beside[%d]; // The match's, with this machine's own beside them\n    (void)purr_beside;\n", prog->shared_structs.count);
     sb_put(o, "    if (!w) {\n        uint32_t n = 0;\n");
     // This machine's local entities and singletons outside a match too, as local state is there before one starts and
     // after it ends (views run on it): the other program shows and reads them, and writes them from what they hold

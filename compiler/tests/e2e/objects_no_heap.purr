@@ -1,0 +1,45 @@
+// A match whose objects hold no text and no lists has no heap of its own (objects_no_heap_test.c): an event with one, a handler
+// that reads rows beside it, and what this machine keeps of both
+
+shared struct Box { int x; Box? next; }
+
+component Holder { Box? b; }
+singleton State { int tick; Box? last; }
+
+event Ping { Box b; }
+event Tock { }
+
+local singleton Log
+{
+    Box? kept;
+    int seen;       // Of the event's own
+    int rows;       // ...and of the rows its tick left
+    int now;        // Of what's kept, as the match has it
+}
+
+system Emit(mut State state)
+{
+    state.tick += 1;
+    if (state.last is Box) state.last!.x += 100;
+    Box made = Box { x = 7 * state.tick };
+    if (state.tick % 4 == 1) state.last = made;
+    Send(Ping { b = made });
+    Send(Tock { });
+    if (state.tick <= 3) Spawn(Holder { b = made });
+}
+
+local event(Ping p) Hear(mut Log log)
+{
+    if (log.kept == null) log.kept = p.b;
+    log.seen = p.b.x;
+}
+
+local event(Tock) Read(mut Log log, query (Holder h) rows)
+{
+    log.rows = 0;
+    foreach (var row in rows) if (row.h.b is Box b) log.rows += b.x;
+}
+
+view Show(mut Log log) { if (log.kept is Box b) log.now = b.x; }
+
+scene Main { }
