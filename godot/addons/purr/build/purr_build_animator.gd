@@ -71,6 +71,7 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		_rig_2d(d, node as Node2D, sm)
 	else:
 		d["bones"] = _extract_skeleton(skeleton)
+		d["motion_scale"] = skeleton.motion_scale if skeleton != null else 1.0
 		for i: int in d.bones.size():
 			d.bone_of[d.bones[i].name] = i
 	d["root"] = {} if d.flat else _root_motion(d, node, tree, skeleton)
@@ -431,7 +432,7 @@ static func _bake_clip(d: Dictionary, anim: Animation, anim_name: String, node: 
 	var length: float = pieces[-1][1]
 	var loops := (node.loop_mode if node.use_custom_timeline else anim.loop_mode) != Animation.LOOP_NONE
 	var clip := {"name": row, "called": anim_name, "length": length, "loop": loops, "events": _extract_clip_events(anim, pieces, loops)}
-	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root), d.root))
+	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root, d.motion_scale), d.root))
 	if clip.has("bytes"):
 		clip["file"] = "clips/%s.clip" % row
 	d.clips.append(clip)
@@ -532,7 +533,7 @@ static func _extract_skeleton(skel: Skeleton3D) -> Array:
 
 
 # What the AnimationTree's Root Motion Track says: {path, above (where that bone's or node's parent is, in the object), rest
-# (where it is under that, where a clip doesn't say)}. {} for none. As in Godot, that track moves no bone: it's what the object goes by
+# (where it is under that, where a clip doesn't say), far (what its positions are taken by, _moves_3d)}. {} for none. As in Godot, that track moves no bone: it's what the object goes by
 static func _root_motion(d: Dictionary, node: Node, tree: AnimationTree, skeleton: Skeleton3D) -> Dictionary:
 	var path := tree.root_motion_track
 	if path.is_empty():
@@ -559,7 +560,7 @@ static func _root_motion(d: Dictionary, node: Node, tree: AnimationTree, skeleto
 		if at is Node3D:
 			above = (at as Node3D).transform * above
 		at = at.get_parent()
-	return {"path": path, "above": above, "rest": rest.orthonormalized()}
+	return {"path": path, "above": above, "rest": rest.orthonormalized(), "far": d.motion_scale if path.get_subname_count() > 0 else 1.0}
 
 
 # How a character's node walks by root motion: as far as a capsule in its shape goes, over the floors it may stand on. ""
@@ -906,8 +907,9 @@ static func _fmt_turn(q: Quaternion) -> String:
 
 
 # The bones an animation moves in 3D: {bone: how it's placed at a time, a Callable that gives [position, rotation, scale]}, as it
-# rests where no track says. The root motion's track moves no bone
-static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: Dictionary) -> Dictionary:
+# rests where no track says. The root motion's track moves no bone. `far`: the skeleton's Motion Scale, by which Godot takes
+# the positions of its bones' tracks
+static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: Dictionary, far: float) -> Dictionary:
 	var by := {}   # bone: {type: track}
 	for t in anim.get_track_count():
 		var path := anim.track_get_path(t)
@@ -920,7 +922,7 @@ static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: 
 		var tracks: Dictionary = by[bi]
 		var rest: Dictionary = bones[bi]
 		out[bi] = func(time: float) -> Array:
-			return [anim.position_track_interpolate(tracks[Animation.TYPE_POSITION_3D], time) if tracks.has(Animation.TYPE_POSITION_3D) \
+			return [anim.position_track_interpolate(tracks[Animation.TYPE_POSITION_3D], time) * far if tracks.has(Animation.TYPE_POSITION_3D) \
 					else Vector3(rest.position[0], rest.position[1], rest.position[2]),
 				anim.rotation_track_interpolate(tracks[Animation.TYPE_ROTATION_3D], time).normalized() if tracks.has(Animation.TYPE_ROTATION_3D) \
 					else Quaternion(rest.rotation[0], rest.rotation[1], rest.rotation[2], rest.rotation[3]),
@@ -978,14 +980,14 @@ static func _sample_clip(anim: Animation, pieces: Array, bones: Array, moves: Di
 		var under := above.affine_inverse()
 		var before := Transform3D.IDENTITY   # how far the pieces before this one took it
 		var piece: Array = pieces[0]
-		var start := _root_at(anim, goes, root.rest, piece[2]).affine_inverse()
+		var start := _root_at(anim, goes, root, piece[2]).affine_inverse()
 		for f in frames:
 			var clock := length * f / (frames - 1)
 			while clock >= piece[1] and piece != pieces[-1]:
-				before = before * _root_at(anim, goes, root.rest, piece[3]) * start
+				before = before * _root_at(anim, goes, root, piece[3]) * start
 				piece = pieces[pieces.find(piece) + 1]
-				start = _root_at(anim, goes, root.rest, piece[2]).affine_inverse()
-			var gone := above * before * _root_at(anim, goes, root.rest, _time_in(piece, clock)) * start * under
+				start = _root_at(anim, goes, root, piece[2]).affine_inverse()
+			var gone := above * before * _root_at(anim, goes, root, _time_in(piece, clock)) * start * under
 			var turned := gone.basis.get_rotation_quaternion().normalized()
 			for v: float in [gone.origin.x, gone.origin.y, gone.origin.z, turned.x, turned.y, turned.z, turned.w]:
 				samples[o] = v
@@ -998,11 +1000,12 @@ static func _sample_clip(anim: Animation, pieces: Array, bones: Array, moves: Di
 
 
 # Where the root motion's tracks have the root at a time, under its parent
-static func _root_at(anim: Animation, goes: Dictionary, rest: Transform3D, time: float) -> Transform3D:
+static func _root_at(anim: Animation, goes: Dictionary, root: Dictionary, time: float) -> Transform3D:
+	var rest: Transform3D = root.rest
 	if goes.has(Animation.TYPE_ROTATION_3D):
 		rest.basis = Basis(anim.rotation_track_interpolate(goes[Animation.TYPE_ROTATION_3D], time).normalized())
 	if goes.has(Animation.TYPE_POSITION_3D):
-		rest.origin = anim.position_track_interpolate(goes[Animation.TYPE_POSITION_3D], time)
+		rest.origin = anim.position_track_interpolate(goes[Animation.TYPE_POSITION_3D], time) * float(root.far)
 	return rest
 
 
