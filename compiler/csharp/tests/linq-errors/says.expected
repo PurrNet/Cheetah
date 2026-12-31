@@ -87,6 +87,11 @@ PCS0551 Store `Pieces()` in a local before sorting it.
 PCS0551 `Array.Sort` needs a comparison to sort `Piece`: `Array.Sort(row, (a, b) => a.hp.CompareTo(b.hp));`
 PCS0550 `OrderBy` can't use `new ByHp()` in simulated code. Sort a copy instead: `var sorted = pieces.ToList(); sorted.Sort(new ByHp());`
 # A sort by a roll is a shuffle
+PCS0550 `OrderBy` with a random key doesn't work in simulated code. Shuffle in a loop: `var shuffled = pieces.Where(p => p.alive).ToList(); for (int i = shuffled.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }`
+# A lambda that changes something, where .NET leaves some of the elements out or runs them all first
+PCS0550 The lambda in `Select` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
+PCS0550 The lambda in `Aggregate` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { total = ...; }`
+PCS0550 The query's `let` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
 # A dictionary's entries sorted, whose loop takes them apart
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `prices.Keys.OrderByDescending(key => prices[key])`, then `First()`, `Take(3)` or `ToList()`.
 # Board.cs: a dictionary's entry kept

@@ -111,7 +111,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "Reverse":
                 {
                     var other = chain.Steps.Take(place).FirstOrDefault(s => !(StepName(s, model) is "Where" or "Select" or "AsEnumerable"));
-                    if (other != null || chain.Source == null)
+                    if (other != null || chain.Source == null && chain.Made == null)
                     {
                         RefuseAt(step, "PCS0550", $"`Reverse` can't follow `{(other == null ? "GroupBy" : StepName(other, model))}`. Move it to the start, or store the list with `.ToList()` and loop from its end.");
                         return false;
@@ -121,8 +121,8 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(step, "PCS0550", "The two `Reverse` steps cancel out. Remove both.");
                         return false;
                     }
-                    var type = model.GetTypeInfo(chain.Source).Type;
-                    if (!(IsCollection(type, "List") || type is IArrayTypeSymbol || IsQueue(type) || IsStack(type)) || FoundSource(chain.Source, model, out _, out _) != null)
+                    var type = chain.Made != null ? null : model.GetTypeInfo(chain.Source).Type;
+                    if (chain.Made == null && (!(IsCollection(type, "List") || type is IArrayTypeSymbol || IsQueue(type) || IsStack(type)) || FoundSource(chain.Source, model, out _, out _) != null))
                     {
                         RefuseAt(step, "PCS0550", $"`Reverse` needs a List, an array, a Queue or a Stack. Use `.ToList()` and loop from the end: `for (int i = list.Count - 1; i >= 0; i--)`.");
                         return false;
@@ -411,7 +411,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // C#'s `Reverse` takes the source as it is when the loop starts: where the loop may change it, the loop goes
                 // through a copy
-                if (reversed && !chain.Backwards && (body != null && Mentions(body, from) || loop.Works))
+                if (reversed && from != null && body != null && ChangesSource(body, from))
                 {
                     string copy = ChainName("reversed", from);
                     lines.Add("var " + copy + " = " + (SayCopies && IsPlace(Strip(from)) ? Copied(from) : source) + ";");
@@ -420,7 +420,7 @@ namespace PurrNet.Cheetah.CSharp
                 else
                     source = Once(source, from, lines);
                 loop.At = lines.Count;
-                string i = ChainName("purrAt", from); // (no name of the code's: what is said of an element names the lambda's own)
+                string i = ChainName("purrAt", (SyntaxNode)from ?? chain.Steps[0]); // (no name of the code's: what is said of an element names the lambda's own)
                 string items = IsQueue(type) || IsStack(type) ? source + ".items" : source;
                 string low = IsQueue(type) ? source + ".head" : "0";
                 bool up = IsQueue(type) ? !reversed : IsStack(type) && reversed;
@@ -588,7 +588,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(lambda, "PCS0550", "`Aggregate` needs a single-expression lambda. Move the block to a method and write `(total, item) => ...`.");
                 return false;
             }
-            return true;
+            return ChangesAllowed(end, LambdaBody(lambda), "`Aggregate`", "Use a loop: `foreach (var item in ...) { total = ...; }`");
         }
 
         // What `Average` adds up: the selector's value, or the elements.

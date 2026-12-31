@@ -94,6 +94,8 @@ namespace PurrNet.Cheetah.CSharp
                             RefuseAt(from.Type, "PCS0550", $"Remove the type from this `from`: `from {from.Identifier} in ...`.");
                             return false;
                         }
+                        if (!ClauseAllowed(step, from.Expression))
+                            return false;
                         inner = from.Expression;
                     }
                     else
@@ -225,7 +227,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(lambda, "PCS0550", $"`{name}` needs a single-expression lambda. Move the block to a method and write `{shape}`.");
                 return false;
             }
-            return true;
+            return ChangesAllowed(step, LambdaBody(lambda), $"`{name}`");
         }
 
         // ---- Their lines in the loop ----

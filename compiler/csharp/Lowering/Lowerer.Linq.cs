@@ -345,7 +345,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         if (!(model.GetSymbolInfo(call).Symbol is IMethodSymbol method))
                             return false;
-                        if (IsQuiet(method) || QuietLibrary(method) || ApiOf(method) is Api.FindAll or Api.TryGetComponent || SearchOf(method) == Search.All || IsPurr(method.ContainingType, "Found"))
+                        if (IsQuiet(method) || QuietLibrary(method) || ReadsDevices(method) || ApiOf(method) is Api.FindAll or Api.TryGetComponent || SearchOf(method) == Search.All || IsPurr(method.ContainingType, "Found"))
                             break;
                         // A query of Unity's Physics asks the simulation's physics and changes nothing (one that
                         // writes a hit has an `out`, above): `Physics.OverlapSphere(...).Count(c => ...)`
@@ -572,10 +572,10 @@ namespace PurrNet.Cheetah.CSharp
             // list first, which the loop then goes through
             bool sorted = chain.Steps.Any(step => IsOrder(StepName(step, model)));
             // (a sort with steps after it, the sorted list first and the loop over it with them: Lowerer.Linq.Query.cs)
-            var (head, tail) = chain.End == null && sorted ? Staged(chain, true) : default;
+            var (head, tail) = chain.End == null && sorted ? Staged(chain, true) : StepsFirst(chain, fe.Statement) is int before and > 0 ? Parted(chain, before) : default;
             if (head != null)
             {
-                string sortedList = ChainName(wanted + "Sorted", fe);
+                string sortedList = ChainName(wanted + (sorted ? "Sorted" : "Items"), fe);
                 first = ChainLines(head, sortedList, null, fe.Expression, list: true);
                 if (first == null)
                     return null;
@@ -957,7 +957,7 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(lambda, "PCS0550", $"`{name}` needs a single-expression lambda. Move the block to a method and write `item => ...`.");
                 return false;
             }
-            return true;
+            return ChangesAllowed(step, LambdaBody(lambda), $"`{name}`");
         }
 
         static string StepAdvice(string step)

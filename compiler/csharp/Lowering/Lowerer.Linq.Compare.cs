@@ -300,6 +300,20 @@ namespace PurrNet.Cheetah.CSharp
             && (sorting.Name == "Sort" && (IsCollection(sorting.ContainingType, "List") || sorting.ContainingType?.SpecialType == SpecialType.System_Array)
                 || IsLinq(sorting) && sorting.Name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "MinBy" or "MaxBy");
 
+        // `OrderBy(x => Random.value).First()`: a shuffle with something after its sort, where .NET rolls the keys in another way
+        // in one version and another. The shuffle written as a loop is said, a roll for each place from the last (Fisher and
+        // Yates), which lowers as it reads. Null where the key rolls nothing, or the step is no sort.
+        string ShuffleRefused(InvocationExpressionSyntax step, string name, LambdaExpressionSyntax key)
+        {
+            if (!(name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending") || !key.Body.DescendantNodesAndSelf().Any(n =>
+                    (n is MemberAccessExpressionSyntax || n is InvocationExpressionSyntax) && model.GetSymbolInfo(n).Symbol is ISymbol rolled
+                    && (rolled is IPropertySymbol || rolled is IMethodSymbol) && rolled.ContainingType?.Name == "Random"))
+                return null;
+            string rows = name.StartsWith("OrderBy", System.StringComparison.Ordinal) && step.Expression is MemberAccessExpressionSyntax on ? Short(on.Expression) : "items";
+            return $"`{name}` with a random key doesn't work in simulated code. Shuffle in a loop: "
+                + $"`var shuffled = {rows}.ToList(); for (int i = shuffled.Count - 1; i > 0; i--) {{ int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }}`";
+        }
+
         // A sort step's comparer (`OrderBy(x => x.hp, comparer)`, `MaxBy(x => x.hp, comparer)`): read by no loop, the
         // step's to write or refuse (ChainLambda), and no part of what a chain reads before its line.
         bool SortComparer(ExpressionSyntax a) =>

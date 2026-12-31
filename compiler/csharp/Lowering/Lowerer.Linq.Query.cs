@@ -102,7 +102,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (step is InvocationExpressionSyntax call)
                 return ChainLambda(call, SortLambda(call));
-            return true;
+            return ClauseAllowed(step, StepBody(step));
         }
 
         // The element a step gives (`null`: the one before it), where it gives another: a Select's value, a call's

@@ -208,8 +208,14 @@ public class Tally : SimulatedIdentity
         Array.Sort(row); // expect: PCS0551
         total = pieces.OrderBy(p => p, new ByHp()).First().hp; // expect: PCS0550
         // A sort by a roll is a shuffle
-        total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp;
+        total = pieces.Where(p => p.alive).OrderBy(p => UnityEngine.Random.value).First().hp; // expect: PCS0550
         total = scores.Select(s => new Halved { Whole = s }).Sum(h => h.half);
+        // A lambda that changes something, taken where every element goes through in turn and in no other query, as .NET
+        // leaves some of them out or runs them all first there
+        total = scores.Where(s => s > Roll()).Select(s => s + Roll()).Take(3).Sum();
+        total = scores.Select(s => s + Roll()).Last(); // expect: PCS0550
+        total = scores.Distinct().Aggregate((a, b) => a + Roll()); // expect: PCS0550
+        total = (from s in scores let r = Roll() select s + r).Last(); // expect: PCS0550
     }
 }
 

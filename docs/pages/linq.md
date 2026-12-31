@@ -83,8 +83,11 @@ finds. A list's own `Find`, `FindLast`, `FindAll`, `FindIndex`, `Exists` and `Tr
 A method by its name does for a lambda: `log.Count(char.IsDigit)` is `log.Count(c => char.IsDigit(c))`.
 
 A chain can stand anywhere in a line: in an `if` or a `while`, under `?:` or `??`, in another chain's lambda. It runs
-when .NET runs it, and so do its lambdas, once for each element they reach, those that change something too:
-`units.OrderBy(u => Random.value).ToList()` is a shuffle.
+when .NET runs it, and so do its lambdas, once for each element they reach.
+
+A lambda can change something where each element goes through in turn: after `Where`, `Select`, `Take`, `TakeWhile` and
+`SkipWhile` alone, to an end that takes them all or stops at the one it looks for (`foes.Where(f => f.Hit(5)).ToList()`,
+`foes.All(f => f.Hit(5))`), and in a sort with nothing after it: `units.OrderBy(u => Random.value).ToList()` is a shuffle.
 
 ## What each one is
 
@@ -200,6 +203,7 @@ agree.
 | `reaches.Distinct()`, a `ToHashSet()` or `ToDictionary(...)` keyed by a float, a bool or a struct | sets and dictionaries are keyed by whole numbers, chars, enums, text, entities, `PlayerID`s and whole-number vectors | `.Select(x => (int)(x * 100))`, or key by a field |
 | `set.Reverse()`, `FindAll<T>().Reverse()` | they come in no order to turn round | `.ToList()`, and loop from its end |
 | `a.Where(...).Concat(b)`, `a.Concat(b.Where(...))` | `Concat` is written first, over sources the loop is written for | make that part a list where it is joined: `a.Concat(b.Where(...).ToList())` |
+| a lambda that changes something in any other chain: `foes.Select(f => f.Hit(5)).Last()`, `.Any()`, `.Skip(1)`, `.Reverse()`, a sort's `.First()` | .NET leaves some elements' lambdas out there, or runs them all first, and not the same in each version | `.ToList()` right after the lambda, and the rest on that list; or a loop |
 | a block `{ ... }` lambda, a function kept in a field | a lambda is written into the chain's loop as one expression | an expression; the method by its name |
 | a comparer (`Distinct(comparer)`, `ToHashSet(comparer)`, `GroupBy`, `Join`, `Except`, `SequenceEqual`) | a comparer is .NET's own | take it off: values are compared as they are. For text, `StringComparer.Ordinal` and `StringComparer.OrdinalIgnoreCase` are taken |
 | `OrderBy(u => u, new ByHealth())`, `OrderBy(u => u.hp, Comparer<int>.Create(...))` | a sort step orders its keys by their own order | sort a copy in that order: `var sorted = units.ToList(); sorted.Sort(new ByHealth());` (or `sorted.Sort((a, b) => ...)`) |
