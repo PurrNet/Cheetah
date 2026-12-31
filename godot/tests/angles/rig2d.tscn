@@ -70,6 +70,27 @@ position = Vector2(1400, 0)
 script = ExtResource("roller")
 by = 6.1
 
+[node name="Shelf" type="Node2D" parent="."]
+position = Vector2(100, 300)
+rotation = 0.5
+scale = Vector2(2, 2)
+
+[node name="Turner" type="Node2D" parent="Shelf" node_paths=PackedStringArray("arm")]
+position = Vector2(20, 0)
+rotation = 0.7
+script = ExtResource("turner")
+arm = NodePath("Arm")
+bolt = ExtResource("bolt")
+first = 1
+
+[node name="Arm" type="Node2D" parent="Shelf/Turner"]
+
+[node name="Door" type="Node2D" parent="Shelf"]
+position = Vector2(60, 0)
+rotation = 20.0
+script = ExtResource("roller")
+by = 6.1
+
 [node name="Walker" type="CharacterBody2D" parent="."]
 position = Vector2(1600, 0)
 script = ExtResource("walker")

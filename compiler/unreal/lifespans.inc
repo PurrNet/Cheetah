@@ -124,9 +124,14 @@ static void put_life_spans_end(lowering *l)
     for (int i = 0; i < l->prog.decls.count; i++)
         if (l->prog.decls.items[i]->expires) sb_printf(&but, ", without " STR_FMT, STR_ARG(l->prog.decls.items[i]->name));
     if (l->sets_lives) put_timers_order(l); // One set again in the tick it would end in lasts
-    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s)", but.len ? but.data : "");
+    const bool lets = l->attaches && l->level_parents; // As put_destroy
+    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s%s)", lets ? ", mut World world" : "", but.len ? but.data : "");
     put(l, (loc){0}, "{");
-    put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "this.DestroyAlone<ASimulatedActor>()" : "this.Destroy()");
+    if (lets) {
+        put(l, (loc){0}, "    if (life.due <= 0 || life.due > time.ticks + 0.001) return;");
+        put(l, (loc){0}, "    PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));");
+        put(l, (loc){0}, "    this.DestroyAlone<ASimulatedActor>();");
+    } else put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "this.DestroyAlone<ASimulatedActor>()" : "this.Destroy()");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
 }

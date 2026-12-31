@@ -1,0 +1,92 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/under/slide2d.gd" id="slide"]
+[ext_resource type="Script" path="res://tests/under/ball2d.gd" id="ball"]
+[ext_resource type="Script" path="res://tests/under/pull2d.gd" id="pull"]
+[ext_resource type="Script" path="res://tests/under/cart2d.gd" id="cart"]
+[ext_resource type="Script" path="res://tests/under/hop2d.gd" id="hop"]
+[ext_resource type="Script" path="res://tests/under/make2d.gd" id="make"]
+[ext_resource type="PackedScene" path="res://tests/under/crate2d.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://tests/under/slab2d.tscn" id="slab"]
+[ext_resource type="Script" path="res://tests/under/tile2d.gd" id="tile"]
+
+[sub_resource type="TileSet" id="bare"]
+tile_size = Vector2i(8, 8)
+
+[sub_resource type="PlaceholderTexture2D" id="look"]
+size = Vector2(8, 8)
+
+[sub_resource type="TileSetAtlasSource" id="source"]
+texture = SubResource("look")
+texture_region_size = Vector2i(8, 8)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-4, -4, 4, -4, 4, 4, -4, 4)
+
+[sub_resource type="TileSet" id="solid"]
+tile_size = Vector2i(8, 8)
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("source")
+
+[node name="Rig" type="Node2D"]
+
+[node name="Group" type="Node2D" parent="."]
+position = Vector2(0, 40)
+scale = Vector2(1.5, 1.5)
+
+[node name="Shelf" type="Node2D" parent="Group"]
+position = Vector2(30, -20)
+rotation = 0.5
+scale = Vector2(2, 2)
+
+[node name="Slide" type="Node2D" parent="Group/Shelf"]
+position = Vector2(5, 2.5)
+script = ExtResource("slide")
+
+[node name="Make" type="Node2D" parent="Group/Shelf"]
+script = ExtResource("make")
+crate = ExtResource("crate")
+slab = ExtResource("slab")
+
+[node name="Floor" type="TileMapLayer" parent="Group/Shelf"]
+position = Vector2(2, 4)
+tile_set = SubResource("bare")
+
+[node name="Wall" type="TileMapLayer" parent="Group/Shelf"]
+position = Vector2(40, 4)
+rotation = 0.2
+tile_set = SubResource("solid")
+
+[node name="Tile" type="Node2D" parent="." node_paths=PackedStringArray("ground", "wall")]
+script = ExtResource("tile")
+ground = NodePath("../Group/Shelf/Floor")
+wall = NodePath("../Group/Shelf/Wall")
+
+[node name="Bent" type="Node2D" parent="."]
+position = Vector2(-50, 10)
+rotation = 0.5
+scale = Vector2(-1, 2)
+
+[node name="Ball" type="Node2D" parent="Bent"]
+position = Vector2(10, 5)
+script = ExtResource("ball")
+
+[node name="Hop" type="Node2D" parent="Bent" node_paths=PackedStringArray("to")]
+position = Vector2(0, 20)
+script = ExtResource("hop")
+to = NodePath("../../Cart")
+
+[node name="Keep" type="Node2D" parent="Group/Shelf" node_paths=PackedStringArray("to")]
+position = Vector2(0, 10)
+script = ExtResource("hop")
+to = NodePath("../../../Cart")
+keep = true
+
+[node name="Cart" type="Node2D" parent="."]
+position = Vector2(0, 80)
+rotation = 0.25
+scale = Vector2(1.5, 1.5)
+script = ExtResource("cart")
+
+[node name="Pull" type="Node2D" parent="." node_paths=PackedStringArray("ball")]
+script = ExtResource("pull")
+ball = NodePath("../Bent/Ball")

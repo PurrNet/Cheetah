@@ -694,6 +694,7 @@ namespace PurrNet.Cheetah.Editor
                     case "children": said.Add("the game's code looks at its children"); break;
                     case "named": said.Add("the game's code finds it by name"); break;
                     case "referenced": said.Add("a simulated field is set to it"); break;
+                    case "above": said.Add("the game's code can reach it from an object under it"); break;
                 }
             }
             return said;

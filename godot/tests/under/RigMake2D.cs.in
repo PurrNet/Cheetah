@@ -1,0 +1,38 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// make2d.gd in C#: makes nodes beside itself, placed on the plain node they're under and in the world
+public partial class RigMake2D : SimulatedIdentity2D
+{
+    [Export] public PackedScene Crate;
+    [Export] public PackedScene Slab;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 3)
+        {
+            var near = Crate.Instantiate<RigShard2D>();
+            near.Position = new Vector2(5, 2);
+            AddSibling(near);
+        }
+        if (Ticks == 4)
+        {
+            var far = Crate.Instantiate<RigShard2D>();
+            AddSibling(far);
+            far.GlobalPosition = new Vector2(60, 10);
+        }
+        if (Ticks == 5)
+        {
+            var on = Slab.Instantiate<RigSlab2D>();
+            on.Position = new Vector2(5, 12);
+            on.Rotation = 0.3f;
+            AddSibling(on);
+            var off = Slab.Instantiate<RigSlab2D>();
+            AddSibling(off);
+            off.GlobalPosition = new Vector2(-60, 10);
+        }
+    }
+}

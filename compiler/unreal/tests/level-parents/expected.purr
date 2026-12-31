@@ -1,0 +1,491 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "level-parents"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+    int Relinked = -1; // The tick in which code last changed what it's attached to and kept its place on it (UnrealRelink)
+}
+
+struct FTransform
+{
+    quaternion Rotation = quaternion.identity;
+    float3 Translation;
+    float3 Scale3D = float3(1);
+}
+
+component AShelfCart
+{
+    int GoesAt = 0;
+    float Lasts = 0;
+}
+
+component AShelfBook
+{
+    string Called;
+    Entity Cart;
+    Entity Next;
+    float3 There = float3(0, 0, 0);
+    float3 Faces = float3(0, 0, 0);
+}
+
+component AShelfJar
+{
+    float3 There = float3(0, 0, 0);
+}
+
+component AShelfCrate
+{
+}
+
+// How long an Actor lasts (InitialLifeSpan, SetLifeSpan)
+component UnrealLifeSpan
+{
+    float seconds; // 0 for ever
+    int since; // The tick it was set in
+    double due; // The tick it ends in, 0 for none
+}
+
+void UnrealLast(mut UnrealLifeSpan life, float seconds, double now, Time time)
+{
+    life.seconds = seconds;
+    life.since = time.tick;
+    life.due = seconds > 0 ? now + UnrealTimerTicks(seconds, time.dt) : 0;
+}
+
+// One that spawns at the end of this tick has all of its own left
+float UnrealLifeSpanLeft(UnrealLifeSpan life, double now, Time time, float delta) { return life.due > 0 ? float(Math.Max(life.due - now, 0.0)) * time.dt + (life.since == time.tick ? 0.0 : delta) : life.seconds; }
+
+event(EarlySpawned) UnrealLifeSpanStarts(mut UnrealLifeSpan life, Time time)
+{
+    if (life.due == 0) UnrealLast(life, life.seconds, time.ticks, time);
+}
+
+// A wheel as large as its Actor's scale makes it, from the one it was sized by
+void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
+{
+    float by = Box3D.Rescaled(now.z, its.Size.z);
+    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);
+    wheel.radius *= by;
+    wheel.suspensionDistance *= by;
+    wheel.forceAppPointDistance *= by;
+    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+    its.Scale *= by;
+    its.Size = now;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(with Box3D.FollowsScale, Transform at, mut World world)
+{
+    float3 now = Box3D.ScaleOf(world, this, at, true);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;
+        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }
+        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }
+    }
+}
+
+[Stage(Box3D.PhysicsStages.Step, 0)]
+system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Box3D.Part part, World world)
+{
+    if (!world.TryGet<Transform>(part.of, out var at)) return;
+    float3 now = Box3D.ScaleOf(world, part.of, at, true);
+    if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
+system UnrealLoose(Box3D.Body body, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic || world.Parent(this) == default) return;
+    if (world.Get<Box3D.Wheel>(Expected(this, "An Actor whose body simulates physics was attached to another. In the match, as in Unreal, it isn't carried, so it was let go of. Call SetSimulatePhysics(false) on its Purr Body before AttachToActor.")).radius > 0) return; // It has none, which says so
+    this.SetParent(default);
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing in the level
+system UnrealLooseInLevel(Box3D.Body body, with PlainParents.Parent)
+{
+    if (body.type == Box3D.BodyType.Dynamic) this.Remove(PlainParents.Parent);
+}
+
+[Tick]
+system AShelfCart_Go(AShelfCart self, mut UnrealLifeSpan self_UnrealLifeSpan, Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    if ((self.Lasts > 0) && (purrTime.tick == 1))
+    {
+        UnrealLast(self_UnrealLifeSpan, self.Lasts, purrTime.ticks, purrTime);
+    }
+    if ((self.GoesAt != 0) && (purrTime.tick == self.GoesAt))
+    {
+        PlainParents.LetStand(purrWorld, purrMe, purrPlace.position, UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe));
+        purrMe.DestroyAlone<ASimulatedActor>();
+    }
+}
+
+void AShelfBook_Say(string When) given (AShelfBook self, Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    float3 At = purrPlace.position;
+    float3 On = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);
+    float3 Size = purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe);
+    float3 OnSize = PlainParents.UnrealSizeOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localScale);
+    float3 Turn = UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation));
+    float3 OnTurn = UnrealDegrees(PlainParents.UnrealTurnOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localRotation));
+    Debug.Log($"{self.Called} {When}: ({double(At.x):F1}, {double(At.y):F1}, {double(At.z):F1}) yaw {double(Turn.y):F1} x{double(Size.x):F1}, there ({double(On.x):F1}, {double(On.y):F1}, {double(On.z):F1}) yaw {double(OnTurn.y):F1} x{double(OnSize.x):F1}, {(purrWorld.Has<ASimulatedActor>(purrWorld.Parent(purrMe)) ? "on an Actor" : "on none")}");
+}
+
+[Tick]
+system AShelfBook_Step(mut AShelfBook self, mut Transform purrPlace, Time purrTime, mut World purrWorld)
+{
+    Entity purrMe = this;
+    int Tick = purrTime.tick;
+    if (Tick == 1)
+    {
+        AShelfBook_Say("begins");
+    }
+    if (Tick == 2)
+    {
+        purrPlace.localPosition = PlainParents.PutAt(purrWorld, purrMe, float3(10, 0, 0));
+    }
+    if (Tick == 3)
+    {
+        AShelfBook_Say("at 10 on it");
+    }
+    if (Tick == 3)
+    {
+        purrPlace.localRotation = PlainParents.UnrealPutTurn(purrWorld, purrMe, UnrealRotator(float3(0, 30, 0)));
+    }
+    if (Tick == 4)
+    {
+        purrPlace.localScale = PlainParents.UnrealPutSize(purrWorld, purrMe, float3(3));
+    }
+    if (Tick == 5)
+    {
+        AShelfBook_Say("turned by 30, 3 as large");
+    }
+    if (Tick == 5)
+    {
+        purrPlace.localPosition = purrPlace.localPosition + PlainParents.UnrealAlong(PlainParents.Of(purrWorld, purrMe), purrPlace.localRotation, float3(1, 0, 0));
+    }
+    if (Tick == 6)
+    {
+        purrPlace.localRotation = Math.Normalize(PlainParents.UnrealTurned(PlainParents.Of(purrWorld, purrMe), purrPlace.localRotation, UnrealRotator(float3(0, 15, 0))));
+    }
+    if (Tick == 7)
+    {
+        AShelfBook_Say("1 on and 15 round");
+    }
+    if (Tick == 7)
+    {
+        float3 purrGiven1 = float3(0, 0, 0);
+        float3 purrGiven2 = float3(1, 2, 3);
+        float3 purrGiven3 = float3(1);
+        FTransform purrTo4 = FTransform { Rotation = UnrealRotator(purrGiven1), Translation = purrGiven2, Scale3D = purrGiven3 };
+        purrPlace.localPosition = PlainParents.PutAt(purrWorld, purrMe, purrTo4.Translation);
+        purrPlace.localRotation = PlainParents.UnrealPutTurn(purrWorld, purrMe, purrTo4.Rotation);
+        purrPlace.localScale = PlainParents.UnrealPutSize(purrWorld, purrMe, purrTo4.Scale3D);
+    }
+    if (Tick == 8)
+    {
+        AShelfBook_Say("at 1, 2, 3");
+    }
+    if ((Tick == 8) && (purrWorld.Has<AShelfBook>(self.Next)))
+    {
+        float3 purrTo5 = PlainParents.PutAt(purrWorld, self.Next, PlainParents.AtOn(PlainParents.Of(purrWorld, self.Next), purrWorld.Get<Transform>(self.Next).localPosition) + float3(0, 0, 100));
+        purrWorld.Edit<Transform>(self.Next, purrOther) { purrOther.localPosition = purrTo5; }
+    }
+    if (Tick == 9)
+    {
+        AShelfBook_Say("as another puts it");
+    }
+    if ((Tick == 9) && (purrWorld.Has<AShelfCart>(self.Cart)))
+    {
+        if (self.Cart != default)
+        {
+            purrPlace.localPosition = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);
+            purrPlace.localRotation = PlainParents.UnrealTurnOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localRotation);
+            purrPlace.localScale = PlainParents.UnrealSizeOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localScale);
+            Entity<AShelfBook>(purrMe).SetParent(Entity<AShelfCart>(self.Cart), false);
+            PlainParents.Leave(purrWorld, purrMe);
+            purrMe.Snap();
+            UnrealRelink(purrWorld, purrMe, purrTime);
+            UnrealPutCarried(purrWorld, purrMe, Math.Mul(purrWorld.LocalToWorld(self.Cart), UnrealMatrixOf(purrPlace)), Math.Normalize(UnrealTurned(UnrealTurned(purrWorld.ParentTurn(self.Cart), purrWorld.ParentFlips(self.Cart), purrWorld.Get<Transform>(self.Cart).localRotation), UnrealFlips(UnrealScaleIn(purrWorld, self.Cart)), purrPlace.localRotation)), UnrealFlips(UnrealScaleIn(purrWorld, self.Cart)) * UnrealFlips(purrPlace.localScale), true);
+            UnrealJumpBody(purrWorld, purrMe, UnrealOn(purrWorld.LocalToWorld(self.Cart), purrPlace.localPosition), Math.Normalize(UnrealTurned(UnrealTurned(purrWorld.ParentTurn(self.Cart), purrWorld.ParentFlips(self.Cart), purrWorld.Get<Transform>(self.Cart).localRotation), UnrealFlips(UnrealScaleIn(purrWorld, self.Cart)), purrPlace.localRotation)));
+        }
+    }
+    if (Tick == 11)
+    {
+        AShelfBook_Say("on the cart, where it was on the shelf");
+    }
+    if ((Tick == 11) && (purrWorld.Has<AShelfCart>(self.Cart)))
+    {
+        purrPlace.localPosition = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);
+        purrPlace.localRotation = PlainParents.UnrealTurnOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localRotation);
+        purrPlace.localScale = PlainParents.UnrealSizeOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localScale);
+        Entity<AShelfBook>(purrMe).SetParent(default, false);
+        PlainParents.Leave(purrWorld, purrMe);
+        purrMe.Snap();
+        UnrealRelink(purrWorld, purrMe, purrTime);
+        UnrealPutCarried(purrWorld, purrMe, UnrealMatrixOf(purrPlace), purrPlace.localRotation, UnrealFlips(purrPlace.localScale), false);
+        UnrealSendBody(purrWorld, purrMe, purrPlace.localPosition, purrPlace.localRotation);
+    }
+    if (Tick == 13)
+    {
+        AShelfBook_Say("on nothing");
+    }
+    if (Tick == 40)
+    {
+        purrPlace.localPosition = PlainParents.PutAt(purrWorld, purrMe, float3(4, 5, 6));
+    }
+    self.There = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);
+    self.Faces = UnrealDegrees(PlainParents.UnrealTurnOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localRotation));
+}
+
+[Tick]
+system AShelfJar_Look(mut AShelfJar self, Transform purrPlace, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    float3 At = purrPlace.position;
+    float3 On = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);
+    self.There = On;
+    if ((purrTime.tick != 1) && (purrTime.tick != 8))
+    {
+        return;
+    }
+    Debug.Log($"jar: ({double(At.x):F1}, {double(At.y):F1}, {double(At.z):F1}), there ({double(On.x):F1}, {double(On.y):F1}, {double(On.z):F1}), {(purrWorld.Has<ASimulatedActor>(purrWorld.Parent(purrMe)) ? "on an Actor" : "on none")}");
+}
+
+[Tick]
+system AShelfCrate_Fall(with AShelfCrate, Transform purrPlace, mut Box3D.Body purrBody, Time purrTime, World purrWorld)
+{
+    Entity purrMe = this;
+    if (purrTime.tick == 3)
+    {
+        UnrealSimulate(purrBody, true);
+        if (purrBody.type == Box3D.BodyType.Dynamic && purrWorld.Parent(purrMe) != default) purrMe.SetParent(default);
+    }
+    if ((purrTime.tick == 2) || (purrTime.tick == 5))
+    {
+        Debug.Log($"crate: {double(purrPlace.position.x):F0}, there {double(PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition).x):F0}");
+    }
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+    physics.dampOnce = true;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World world) { UnrealPutBody(body, at, world, this); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at, World world, Entity me)
+{
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, me, at);
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world, Time time)
+{
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));
+    if ((at.position != body.position || turn.value != body.rotation.value) && UnrealRelinks(world, this, time)) return;
+    if (at.position != body.position)
+    {
+        target.position = at.position;
+        target.moves = true;
+    }
+    if (turn.value != body.rotation.value)
+    {
+        target.rotation = turn;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world, Time time)
+{
+    // Its place is on what it's attached to from the tick's end on already
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world, Time time)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;
+    at.position = body.position;
+    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// Simulate Physics, on and off. One that stops simulating stands where it is, as Unreal's does: Box3D's would go on at the
+// speed it had. One that didn't simulate goes on at the speed code gave it
+void UnrealSimulate(mut Box3D.Body body, bool on)
+{
+    if (!on && body.type == Box3D.BodyType.Dynamic)
+    {
+        body.velocity = float3(0);
+        body.angularVelocity = float3(0);
+    }
+    body.type = on ? Box3D.BodyType.Dynamic : Box3D.BodyType.Kinematic;
+}
+
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));
+}
+
+// One that's spawned on another has its body there from the start, and isn't brought there over a step
+event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
+{
+    if (world.Parent(this) == default) return;
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// The place in the level that's `at` on what stands there
+float3 UnrealOn(float4x4 on, float3 at) { return on.c3.xyz + on.c0.xyz * at.x + on.c1.xyz * at.y + on.c2.xyz * at.z; }
+
+// Its body, where it has one, there already, so that it isn't sent there over the step
+void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (!world.Has<Box3D.Body>(e)) return;
+    world.Edit<Box3D.Body>(e, body)
+    {
+        body.position = at;
+        body.rotation = turn;
+    }
+}
+
+// Its body, where it has one, goes there over the step, pushing what's in its way
+void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (world.Has<Box3D.Target>(e)) world.Edit<Box3D.Target>(e, to) { to = Box3D.Target { position = at, rotation = turn, moves = true, turns = true }; }
+}
+
+float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }
+
+// The bodies of what's attached to one that's put `there`, turned so and flipped along `signs`, go with it, at any depth:
+// `jump`, they're there already, or over the step
+void UnrealPutCarried(mut World world, Entity on, float4x4 there, quaternion turn, float3 signs, bool jump)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+    {
+        if (!world.TryGet<Transform>(one, out var at)) continue;
+        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));
+        quaternion turned = Math.Normalize(UnrealTurned(turn, signs, at.localRotation));
+        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)
+        {
+            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turned);
+            else UnrealSendBody(world, one, its.c3.xyz, turned);
+        }
+        UnrealPutCarried(world, one, its, turned, signs * UnrealFlips(at.localScale), jump);
+    }
+}
+
+// Its place is already the one on what it's attached to from the tick's end on, and what it's attached to isn't yet: the
+// two make a place it's never at, so its body, which is where it's to be or on its way, isn't sent there in this tick, and
+// neither are those of what it carries (UnrealToBody)
+void UnrealRelink(mut World world, Entity e, Time time)
+{
+    if (world.Has<ASimulatedActor>(e)) world.Edit<ASimulatedActor>(e, its) { its.Relinked = time.tick; }
+}
+
+bool UnrealRelinks(World world, Entity e, Time time)
+{
+    for (mut var up = e; up != default; up = world.Parent(up))
+        if (world.TryGet<ASimulatedActor>(up, out var its) && its.Relinked == time.tick) return true;
+    return false;
+}
+
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}
+// Seconds as ticks, a whole number of them where it's that but for how a float holds it
+double UnrealTimerTicks(float seconds, float dt)
+{
+    double ticks = double(seconds) / double(dt);
+    double whole = Math.Floor(ticks + 0.5);
+    return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
+}
+
+[After(AShelfCart_Go, AShelfBook_Step, AShelfJar_Look, AShelfCrate_Fall)]
+[After(Box3D.PhysicsStages.Step)]
+system UnrealLifeSpans(UnrealLifeSpan life, Time time, mut World world)
+{
+    if (life.due <= 0 || life.due > time.ticks + 0.001) return;
+    PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));
+    this.DestroyAlone<ASimulatedActor>();
+}
+

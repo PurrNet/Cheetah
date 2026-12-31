@@ -41,7 +41,7 @@ const runs = (program, ...words) => new Promise((done) => {
 const library = join(here, "..", "..", "..", "unreal", "Purr", "Source", "Purr", "Simulated");
 // What Project Settings hand over for a fixture that shoots at the past, and the editor for one whose level attaches Actors or
 // whose classes hold themselves
-const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], "obstacles-asked": ["--obstacles"], "obstacles-channels": ["--obstacles"], "obstacles-off": ["--obstacles"], "obstacles-doors": ["--obstacles", "--avoidance"], "nav-links-asked": ["--links"], spawner: ["--library-class", "APurrPlayerSpawner"] };
+const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "level-parents": ["--attached", "--level-parents"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], "obstacles-asked": ["--obstacles"], "obstacles-channels": ["--obstacles"], "obstacles-off": ["--obstacles"], "obstacles-doors": ["--obstacles", "--avoidance"], "nav-links-asked": ["--links"], spawner: ["--library-class", "APurrPlayerSpawner"] };
 let failed = false;
 const fail = (what, said) => {
     failed = true;

@@ -25,6 +25,20 @@ func _node(name: String, how: Array, under: Node = null) -> Node2D:
 	return node
 
 
+# 60 random ways to move or turn a node by what a call gives that moves or turns it first, for scripts/shover.gd. Not in the world
+# under an uneven parent, which cases above have
+func _shoves(seed_of_it: int, uneven: bool) -> Dictionary:
+	var random := RandomNumberGenerator.new()
+	random.seed = seed_of_it
+	var ways: Array[int] = []
+	var by: Array[Vector2] = []
+	for tick in 60:
+		var way := random.randi() % 21
+		ways.append(way if not uneven or not way in [5, 6, 7, 9, 16] else 3)
+		by.append(Vector2(random.randf_range(-30, 30), random.randf_range(-30, 30)))
+	return {"ways": ways, "by": by}
+
+
 func cases() -> void:
 	for parent: String in PARENTS:
 		for how: String in WAYS if parent != "uneven" else ["position", "global_position", "rotate", "look_at"]:
@@ -54,6 +68,29 @@ func cases() -> void:
 	var flipped := script(_node("Flipped", [Vector2(20, 0), 30.0, Vector2(-1, 1)]), "pivot", {"way": Vector2(50, 0), "turn": 1.0})
 	watch(flipped, "place turn size")
 	watch(script(_node("Child", [Vector2(50, 0), 0.0, Vector2.ONE], flipped), "pivot"), "place")
+
+	for parent: String in PARENTS:
+		scenario("shuttle_under_%s" % parent, 1.0, "A node goes to and fro under a %s parent, and turns back once it's there." % parent, NEAR)
+		watch(script(_node("Child", [Vector2(50, 50), 20.0, Vector2.ONE], _node("Parent", PARENTS[parent])), "shuttle"), "place turn size at turns sized")
+	# What a call gives is worked out before the place is read, or after, as in Godot: on a plain node too
+	for parent: String in PARENTS:
+		for i in 4:
+			scenario("shoved_first_under_%s_%d" % [parent, i + 1], 1.1, "A node under a %s parent moves and turns itself and a friend by what calls give that move or turn them first, 60 random ways." % parent, {"turn": {"within": 0.5, "ticks": 0}, "place": {"within": 0.1, "ticks": 0}, "number": {"within": 0.1, "ticks": 0}})
+			var under := _node("Parent", PARENTS[parent])
+			var friend := script(_node("Friend", [Vector2(20, 90), 50.0, Vector2.ONE], under), "shover")
+			watch(script(_node("Child", [Vector2(50, 50), 20.0, Vector2.ONE], under), "shover", _shoves(i + 1, parent == "uneven").merged({"friend": friend})), "place turn own angle its_own its_angle")
+			watch(friend, "place turn")
+
+	# From a plain node, which the match doesn't have, to one it has and on to the next; and what's made beside one that's on it
+	for parent: String in PARENTS:
+		for keep: bool in [true, false]:
+			scenario("hops_%s_from_%s" % ["keeping" if keep else "along", parent], 0.6, "A node under a %s parent goes to another by `reparent(node, %s)`, and to a third." % [parent, keep], NEAR)
+			var first := script(_node("First", [Vector2(-100, 0), 45.0, Vector2.ONE]), "pivot", {"way": Vector2(50, 0)})
+			var then := script(_node("Then", [Vector2(0, -200), 0.0, Vector2(2, 2)]), "pivot")
+			watch(script(_node("Child", [Vector2(50, 50), 20.0, Vector2.ONE], _node("Parent", PARENTS[parent])), "hopper", {"first": first, "then": then, "keep": keep}), "place turn size at")
+		for beside: bool in [true, false]:
+			scenario("makes_%s_under_%s" % ["beside" if beside else "in_its_parent", parent], 0.5, "A node under a %s parent makes a scene by `%s`." % [parent, "add_sibling" if beside else "get_parent().add_child"], NEAR)
+			watch(script(_node("Child", [Vector2(50, 50), 20.0, Vector2.ONE], _node("Parent", PARENTS[parent])), "hatcher", {"beside": beside}), "place at on its_at its_on")
 
 	# A floor under a node that goes, turns, grows or is mirrored: where it is, by a ray and by a character on it
 	for how: Array in [["goes", {"way": Vector2(50, 0)}, Vector2.ONE], ["turns", {"turn": 0.3}, Vector2.ONE], ["scaled", {"way": Vector2(50, 0)}, Vector2(2, 1)],

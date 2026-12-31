@@ -87,6 +87,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (!LeavesParent(line.Expression, m, out var stays))
                     continue;
                 sceneTaken.Add(owner.OriginalDefinition);
+                if (stays == "false" && inProject)
+                    placesAsked.Classes.Add(owner.OriginalDefinition); // Its place under its parent is what it keeps
                 Line(depth, "this.SetParent(default" + (stays == null ? "" : ", " + stays) + ");");
                 if (childrenTurn)
                     Line(depth, SettleLine("this"));

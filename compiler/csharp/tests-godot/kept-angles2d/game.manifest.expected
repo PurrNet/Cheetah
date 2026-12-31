@@ -95,5 +95,6 @@
   "classes": [
     { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 11, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 14 }], "commands": [] }
   ] }
-
+,
+  "places": ["", "Game.Hand", "Game.Wheel"]
 }

@@ -11,6 +11,7 @@
 #include "PurrDrawing.h"
 #include "PurrMatch.h"
 #include "PurrTestCheck.h"
+#include "level-parents/LevelShelves.h"
 
 AFreight::AFreight()
 {
@@ -202,8 +203,67 @@ namespace
 	}
 }
 
+// On Actors of the level that aren't in the match: a place on one is counted from where the level has it, and this machine shows
+// each where the match has it in the level, whatever its own code does with the other
+namespace
+{
+	void OnTheLevels(UPurrMatch* Match, UWorld* World)
+	{
+		const auto Stand = [World](const FVector& At, const FRotator& Turn, const FVector& Size)
+		{
+			AActor* One = World->SpawnActor<AActor>();
+			USceneComponent* Root = NewObject<USceneComponent>(One, TEXT("Root"));
+			One->SetRootComponent(Root);
+			Root->RegisterComponent();
+			One->SetActorTransform(FTransform(Turn, At, Size));
+			return One;
+		};
+		AActor* const Stands[] = { Stand(FVector(500, 0, 0), FRotator(0, 90, 0), FVector(2)), Stand(FVector(500, 0, 0), FRotator(20, 50, 35), FVector(1, 2, 3)), Stand(FVector(500, 0, 0), FRotator(20, 50, 35), FVector(1, -1, 1)) };
+		AShelfBook* Books[3];
+		for (int32 i = 0; i < 3; i++)
+		{
+			Books[i] = World->SpawnActor<AShelfBook>(FVector(480, 100 * i, 30), FRotator(0, 15, 0));
+			Books[i]->AttachToActor(Stands[i], FAttachmentTransformRules::KeepWorldTransform);
+		}
+		AShelfCart* Cart = World->SpawnActor<AShelfCart>(FVector(1000, 0, 0), FRotator(0, 90, 0));
+		AActor* OnCart = Stand(FVector(1000, 20, 0), FRotator(0, 90, 0), FVector(1));
+		AShelfJar* Jar = World->SpawnActor<AShelfJar>(FVector(1000, 40, 5), FRotator(0, 90, 0));
+		OnCart->AttachToActor(Cart, FAttachmentTransformRules::KeepWorldTransform);
+		Jar->AttachToActor(OnCart, FAttachmentTransformRules::KeepWorldTransform);
+		World->SetBegunPlay(true);
+		Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level with Actors on others that aren't in the match builds"));
+		int32 Ticks = 0;
+		const auto Until = [&](int32 Tick)
+		{
+			for (; Ticks < Tick; Ticks++) Match->Advance(1 / 60.0f);
+		};
+		bool bThere = true;
+		Until(25);
+		for (int32 i = 0; i < 3; i++)
+		{
+			const USceneComponent* Root = Books[i]->GetRootComponent();
+			UE_LOG(LogTemp, Display, TEXT("PURR_TEST      %s: %s facing %s there, by the match %s facing %s"), *Books[i]->GetName(), *Root->GetRelativeLocation().ToString(), *Root->GetRelativeRotation().ToString(), *Books[i]->There.ToString(), *Books[i]->Faces.ToString());
+			bThere &= Books[i]->GetAttachParentActor() == Stands[i] && Root->GetRelativeLocation().Equals(Books[i]->There, 0.05) && Root->GetRelativeRotation().Quaternion().AngularDistance(Books[i]->Faces.Quaternion()) < 0.01
+				&& Books[i]->There.Equals(FVector(1, 2, 3), 0.01);
+		}
+		Check(bThere, TEXT("a place on one that isn't in the match is the one Unreal has, turned, uneven and mirrored"));
+		Check(Jar->There.Equals(FVector(20, 0, 5), 0.01) && Jar->GetActorLocation().Equals(FVector(1000, 40, 5), 0.05), TEXT("...and so is one on what stands on an Actor of the match"));
+		const FVector Was = Stands[0]->GetActorTransform().TransformPosition(FVector(4, 5, 6));
+		Stands[0]->SetActorLocation(FVector(500, 0, 900)); // This machine's own doing
+		Until(35);
+		Check(Books[0]->There.Equals(FVector(1, 2, 3), 0.01), TEXT("which this machine's own code doesn't change in the match"));
+		Until(60);
+		Check(Books[0]->There.Equals(FVector(4, 5, 6), 0.01) && Books[0]->GetActorLocation().Equals(Was, 0.05), TEXT("...and what the match moves is where it has it in the level"));
+		Match->Stop();
+		World->SetBegunPlay(false);
+		for (AShelfBook* One : Books) One->Destroy();
+		for (AActor* One : TArray<AActor*>{ Jar, OnCart, Cart, Stands[0], Stands[1], Stands[2] }) One->Destroy();
+	}
+}
+
 void CheckAttached(UPurrMatch* Match, UWorld* World)
 {
 	Carried(Match, World);
+	OnTheLevels(Match, World);
 	Drawn(Match, World);
 }

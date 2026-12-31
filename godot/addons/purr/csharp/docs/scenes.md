@@ -141,7 +141,13 @@ public partial class Hand : SimulatedIdentity
   place is worked out from the world's as the tick ends, which would undo a local position or rotation written after
   it.
 
+- **An object that isn't simulated counts as a parent too, as in your engine**: what is under it has its local place on it.
+  The match has it where your scene does. Code outside the simulation that moves it changes nothing in the match, only what is
+  seen of the objects on it.
+
 - Writing `Position` or `Quaternion` after `Reparent(parent)` is an error (PCS0589) at the `Reparent`.
+
+- `GetParent()` gives the nearest simulated node above, past any that isn't, and `null` where there is none.
 
 - A physics body can't be put under another node. One that's under it in the scene
   [goes with it](physics.md#a-body-under-a-node-that-moves).

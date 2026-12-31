@@ -151,5 +151,7 @@
   "classes": [
     { "name": "Setup", "class": "Setup", "file": "Setup.cs", "line": 9, "methods": [{ "purr": "Setup_Begin", "method": "Begin", "kind": "on", "line": 12 }], "commands": [] }
   ] }
-
+,
+  "places": ["Game.Picker", "Game.Spawner", "Game.Unit"],
+  "beside": ["Game.Unit"]
 }

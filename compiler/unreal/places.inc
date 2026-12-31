@@ -3,6 +3,12 @@
 //
 // lowering.attaches: an Actor is attached to another somewhere, in the code or in a level. Only then do its scale in the
 // level, its body's place and its Destroy count what it's attached to in, so any other match is as if there were none.
+//
+// lowering.level_parents: a level has an Actor attached to one that isn't in the match, a mesh dragged in or an empty one, and
+// code asks for its place on that. The match has the Actor where it is in the level, and beside it where that other one stands
+// (PlainParents.Parent, which PurrBuild.cpp writes): a place on it is worked out from the two (packages/plainparents). Nothing
+// else of the match knows of it, so an Actor's place in the level, its body and what's seen of it are as in a match whose code
+// doesn't ask.
 
 static bool can_change(lowering *l, const expr *e, value v);
 static void put_change(lowering *l, loc at, value to, const char *before, const char *after);
@@ -95,7 +101,7 @@ static void put_edit(lowering *l, const loc at, const char *of, const char *e, c
 // `to`, a `type` by a name where it asks what an Edit of another's Transform changes, which can't be asked inside it
 static const char *ahead(lowering *l, const loc at, const char *e, const char *type, const char *to)
 {
-    if (!e || (!strstr(to, "ToWorld(") && !strstr(to, ".ParentTurn(") && !strstr(to, "UnrealScale"))) return to;
+    if (!e || (!strstr(to, "ToWorld(") && !strstr(to, ".ParentTurn(") && !strstr(to, "UnrealScale") && !strstr(to, "PlainParents."))) return to;
     const char *name = text("purrTo%d", ++l->made);
     put(l, at, "%s %s = %s;", type, name, to);
     return name;
@@ -219,10 +225,54 @@ static void link_changes(lowering *l, const char *who, const bool world)
     vec_push(l->linked, ((struct linked){who, world}));
 }
 
+// Code asks for a place on what an Actor is attached to, which the level is to say for one on what isn't in the match
+static void asks_on(lowering *l)
+{
+    l->grew |= !l->asks_on;
+    l->asks_on = true;
+}
+
+// ...or moves one by such a place, which is another way there only where that is of another size
+static void moves_along(lowering *l)
+{
+    l->grew |= !l->moves_on;
+    l->moves_on = true;
+}
+
+static bool link_changed(lowering *l, const char *e)
+{
+    if (l->linked.count == 0) return false;
+    const char *who = e ? e : me(l);
+    for (int i = 0; i < l->linked.count; i++)
+        if (strcmp(l->linked.items[i].who, who) == 0) return true;
+    return false;
+}
+
+// Where what an Actor is attached to stands, for one that isn't in the match. NULL in a match whose levels have none, and
+// after a line that attaches it to another or to nothing
+static const char *level_parent(lowering *l, const char *e)
+{
+    return l->level_parents && !link_changed(l, e) ? text("PlainParents.Of(%s, %s)", world(l, false), e ? e : me(l)) : NULL;
+}
+
+// A place, a turn or a size that code gives it there, as its Transform has it: "PutAt", "UnrealPutTurn" or "UnrealPutSize"
+static const char *put_on(lowering *l, const char *on, const char *e, const char *put, const char *to)
+{
+    return on ? text("PlainParents.%s(%s, %s, %s)", put, world(l, true), e ? e : me(l), to) : to;
+}
+
+// As it goes: what's on one that isn't in the match and is attached to it stands in the level from then on, as it does
+static void put_let_stand(lowering *l, const loc at, const char *e)
+{
+    put(l, at, "PlainParents.LetStand(%s, %s, %s, %s, %s);", world(l, true), e ? e : me(l), location_of(l, e), turn_of(l, e), scale_of(l, e));
+}
+
 static void put_destroy(lowering *l, const loc at, const char *who)
 {
-    if (l->attaches) put(l, at, "%s.DestroyAlone<ASimulatedActor>();", who); // As Unreal: what's attached to it stays where it is
-    else put(l, at, "%s.Destroy();", who);
+    if (l->attaches) {
+        if (l->level_parents) put_let_stand(l, at, strcmp(who, me(l)) == 0 ? NULL : who);
+        put(l, at, "%s.DestroyAlone<ASimulatedActor>();", who); // As Unreal: what's attached to it stays where it is
+    } else put(l, at, "%s.Destroy();", who);
 }
 
 enum { RULE_RELATIVE, RULE_WORLD, RULE_SNAP };
@@ -271,6 +321,10 @@ static bool rules_of(lowering *l, const expr *e, const bool lets_go, int rules[3
 static void put_rules(lowering *l, const loc at, const char *e, const char *to, const int rules[3])
 {
     const char *const size = to ? text("UnrealScaleIn(%s, %s)", world(l, false), to) : NULL, *const its = to && (rules[0] == RULE_WORLD || rules[1] == RULE_WORLD) ? turn_of(l, to) : NULL;
+    const char *const on = level_parent(l, e), *const own = on ? text("%s", e ? other(l, NULL, e) : place(l, false)) : NULL;
+    if (on && rules[0] == RULE_RELATIVE) put_place(l, at, e, "float3", "localPosition", text("PlainParents.AtOn(%s, %s.localPosition)", on, own));
+    if (on && rules[1] == RULE_RELATIVE) put_place(l, at, e, "quaternion", "localRotation", text("PlainParents.UnrealTurnOn(%s, %s.localRotation)", on, own));
+    if (on && rules[2] == RULE_RELATIVE) put_place(l, at, e, "float3", "localScale", text("PlainParents.UnrealSizeOn(%s, %s.localScale)", on, own));
     if (rules[0] == RULE_SNAP) put_place(l, at, e, "float3", "localPosition", "float3(0, 0, 0)");
     else if (rules[0] == RULE_WORLD) {
         l->uses_under |= to != NULL;
@@ -315,6 +369,7 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     if (!rules_of(l, call->args.items[1], false, rules)) return lost(l);
     attaches(l);
     if (rules[2] != RULE_WORLD) resizes(l);
+    if (rules[0] == RULE_RELATIVE || rules[1] == RULE_RELATIVE || rules[2] == RULE_RELATIVE) asks_on(l);
     use(l, to.type->of);
     // Its place where it is now is put on the other before the tick's end
     for (int i = l->linked.count - 1; !all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE) && i >= 0; i--) {
@@ -333,8 +388,10 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
         put(l, (loc){0}, "{");
         l->depth++;
     }
-    if (moves) put_rules(l, call->at, on.own ? NULL : who, in, rules);
+    const bool leaves = level_parent(l, on.own ? NULL : who) && !on.fresh;
+    if (moves || (leaves && all_of(rules, RULE_RELATIVE))) put_rules(l, call->at, on.own ? NULL : who, in, rules);
     put(l, call->at, "%s.SetParent(%s%s);", typed(of, who), typed(to.type->of, in), all_of(rules, RULE_WORLD) ? "" : ", false");
+    if (leaves) put(l, call->at, "PlainParents.Leave(%s, %s);", world(l, true), who);
     if (!on.fresh && !all_of(rules, RULE_WORLD)) put_jump(l, call->at, on.own ? NULL : who, true, in);
     link_changes(l, who, all_of(rules, RULE_WORLD));
     if (!sure) {
@@ -349,11 +406,14 @@ static value detach_call(lowering *l, const expr *call, const char *e, const dec
     int rules[3] = {0};
     if (!takes(l, call, 1, 1) || !rules_of(l, call->args.items[0], true, rules)) return lost(l);
     if (rules[2] != RULE_WORLD) resizes(l);
+    if (rules[0] == RULE_RELATIVE || rules[1] == RULE_RELATIVE || rules[2] == RULE_RELATIVE) asks_on(l);
+    const bool leaves = level_parent(l, e) != NULL;
     if (!all_of(rules, RULE_WORLD) && !all_of(rules, RULE_RELATIVE)) {
         if (too_late(l, call->at, e, call->a->name, true)) return lost(l);
         put_rules(l, call->at, e, NULL, rules);
-    }
+    } else if (leaves && all_of(rules, RULE_RELATIVE)) put_rules(l, call->at, e, NULL, rules);
     put(l, call->at, "%s.SetParent(default%s);", typed(of, e ? e : me(l)), all_of(rules, RULE_WORLD) ? "" : ", false");
+    if (leaves) put(l, call->at, "PlainParents.Leave(%s, %s);", world(l, true), e ? e : me(l));
     if (!all_of(rules, RULE_WORLD)) put_jump(l, call->at, e, true, NULL);
     link_changes(l, e ? e : me(l), all_of(rules, RULE_WORLD));
     return made("", &t_void);
@@ -402,10 +462,10 @@ static value attached_call(lowering *l, const expr *call, const char *e)
 static bool root_call(lowering *l, const expr *call, const expr *f, value *v)
 {
     static const struct {
-        const char *name, *field;
+        const char *name, *field, *on;
         const type *type;
     } reads[] = {
-        {"GetRelativeLocation", ".localPosition", &t_vec3}, {"GetRelativeRotation", ".localRotation", &t_turn}, {"GetRelativeScale3D", ".localScale", &t_vec3}, {"GetRelativeTransform", "", NULL},
+        {"GetRelativeLocation", ".localPosition", "AtOn", &t_vec3}, {"GetRelativeRotation", ".localRotation", "UnrealTurnOn", &t_turn}, {"GetRelativeScale3D", ".localScale", "UnrealSizeOn", &t_vec3}, {"GetRelativeTransform", "", NULL, NULL},
     };
     const bool called = f->a->kind == E_CALL && !f->a->args.count;
     const expr *root = called ? f->a->a : f->a;
@@ -415,8 +475,15 @@ static bool root_call(lowering *l, const expr *call, const expr *f, value *v)
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(f->name, reads[i].name) || !takes(l, call, 0, 0)) continue;
         if (too_late(l, call->at, of.own ? NULL : of.s, f->name, false)) return *v = lost(l), true;
+        asks_on(l);
         char *its = text("%s%s", of.own ? place(l, false) : text("%s.Get<Transform>(%s)", world(l, false), of.s), reads[i].field);
-        if (!reads[i].type) *v = transform_of(l, text("%s.localPosition", its), text("%s.localRotation", its), text("%s.localScale", its));
+        const char *const on = level_parent(l, of.own ? NULL : of.s);
+        if (on && !reads[i].type) *v = transform_of(l, text("PlainParents.AtOn(%s, %s.localPosition)", on, its), text("PlainParents.UnrealTurnOn(%s, %s.localRotation)", on, its), text("PlainParents.UnrealSizeOn(%s, %s.localScale)", on, its));
+        else if (on) {
+            its = text("PlainParents.%s(%s, %s)", reads[i].on, on, its);
+            if (reads[i].type == &t_turn) *v = turn_made(l, its);
+            else *v = made(its, reads[i].type);
+        } else if (!reads[i].type) *v = transform_of(l, text("%s.localPosition", its), text("%s.localRotation", its), text("%s.localScale", its));
         else if (reads[i].type == &t_turn) *v = turn_made(l, its);
         else *v = (value){.s = its, .type = reads[i].type, .simple = true};
         return true;
@@ -466,24 +533,45 @@ static bool move_call(lowering *l, const expr *call, const str n, const char *e,
     const bool own = moves[i].own;
     if (moves[i].what == SCALE || moves[i].what == WHOLE) resizes(l);
     if (moves[i].what != LOCAL_TURN && too_late(l, at, e, n, !own)) return *v = lost(l), true;
+    if (own) asks_on(l);
+    if (moves[i].what == LOCAL_OFFSET || moves[i].what == LOCAL_TURN) moves_along(l);
     const char *to = arg(l, call, 0, moves[i].type ? moves[i].type : transform_type(l)), *was = e ? "purrOther" : place(l, true);
+    const char *const on = own || moves[i].what == LOCAL_OFFSET || moves[i].what == LOCAL_TURN ? level_parent(l, e) : NULL;
     switch (moves[i].what) {
-    case LOCATION: put_place(l, at, e, "float3", own ? "localPosition" : "position", to); break;
-    case ROTATION: put_place(l, at, e, "quaternion", "localRotation", own ? to : turn_to(l, e, to)); break;
-    case SCALE: put_place(l, at, e, "float3", "localScale", own ? to : scale_to(l, e, to)); break;
+    case LOCATION: put_place(l, at, e, "float3", own ? "localPosition" : "position", own ? put_on(l, on, e, "PutAt", to) : to); break;
+    case ROTATION: put_place(l, at, e, "quaternion", "localRotation", own ? put_on(l, on, e, "UnrealPutTurn", to) : turn_to(l, e, to)); break;
+    case SCALE: put_place(l, at, e, "float3", "localScale", own ? put_on(l, on, e, "UnrealPutSize", to) : scale_to(l, e, to)); break;
     case WHOLE: {
         const char *name = text("purrTo%d", ++l->made);
         put(l, at, "%s %s = %s;", type_name(l, transform_type(l), at), name, to);
         const char *turn = text("%s.Rotation", name), *scale = text("%s.Scale3D", name);
-        put_place(l, at, e, "float3", own ? "localPosition" : "position", text("%s.Translation", name));
-        put_place(l, at, e, "quaternion", "localRotation", own ? turn : turn_to(l, e, turn));
-        put_place(l, at, e, "float3", "localScale", own ? scale : scale_to(l, e, scale));
+        const char *const there = text("%s.Translation", name);
+        put_place(l, at, e, "float3", own ? "localPosition" : "position", own ? put_on(l, on, e, "PutAt", there) : there);
+        put_place(l, at, e, "quaternion", "localRotation", own ? put_on(l, on, e, "UnrealPutTurn", turn) : turn_to(l, e, turn));
+        put_place(l, at, e, "float3", "localScale", own ? put_on(l, on, e, "UnrealPutSize", scale) : scale_to(l, e, scale));
         break;
     }
     case WORLD_OFFSET: put_place(l, at, e, "float3", "position", text("%s.position + %s", was, wrap((value){.s = text("%s", ahead(l, at, e, "float3", to)), .compound = true}))); break;
-    case LOCAL_OFFSET: put_place(l, at, e, "float3", "position", text("%s.position + %s", was, ahead(l, at, e, "float3", text("Math.Rotate(%s, %s)", turn_of(l, e), to)))); break;
+    case LOCAL_OFFSET:
+        // Along its own axes on what it's attached to, as large as that makes it
+        if (on) {
+            const char *const from = ahead(l, at, e, "PlainParents.Parent", on);
+            put_place(l, at, e, "float3", "localPosition", text("%s.localPosition + PlainParents.UnrealAlong(%s, %s.localRotation, %s)", was, from, was, ahead(l, at, e, "float3", to)));
+            break;
+        }
+        if (l->attaches && !link_changed(l, e)) {
+            put_place(l, at, e, "float3", "localPosition", text("%s.localPosition + Math.Rotate(%s.localRotation, %s)", was, was, wrap((value){.s = text("%s", ahead(l, at, e, "float3", to)), .compound = true})));
+            break;
+        }
+        put_place(l, at, e, "float3", "position", text("%s.position + %s", was, ahead(l, at, e, "float3", text("Math.Rotate(%s, %s)", turn_of(l, e), to)))); break;
     case WORLD_TURN: put_place(l, at, e, "quaternion", "localRotation", text("Math.Normalize(%s)", turn_to(l, e, text("Math.Mul(%s, %s)", to, turn_of(l, e))))); break;
-    default: put_place(l, at, e, "quaternion", "localRotation", text("Math.Normalize(Math.Mul(%s.localRotation, %s))", was, ahead(l, at, e, "quaternion", to))); break;
+    default:
+        if (on) {
+            const char *const from = ahead(l, at, e, "PlainParents.Parent", on);
+            put_place(l, at, e, "quaternion", "localRotation", text("Math.Normalize(PlainParents.UnrealTurned(%s, %s.localRotation, %s))", from, was, ahead(l, at, e, "quaternion", to)));
+            break;
+        }
+        put_place(l, at, e, "quaternion", "localRotation", text("Math.Normalize(Math.Mul(%s.localRotation, %s))", was, ahead(l, at, e, "quaternion", to))); break;
     }
     if (jump) put_jump(l, at, e, false, NULL);
     return true;
@@ -574,6 +662,28 @@ static void put_loose(lowering *l)
         "",
     };
     if (l->attaches && l->physics) PUT_LINES(l, glue);
+}
+
+// Before the project's own methods too, as put_loose
+static void put_level_loose(lowering *l)
+{
+    static const char *const glue[] = {
+        "// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing in the level",
+        "system UnrealLooseInLevel(Box3D.Body body, with PlainParents.Parent)",
+        "{",
+        "    if (body.type == Box3D.BodyType.Dynamic) this.Remove(PlainParents.Parent);",
+        "}",
+        "",
+    };
+    if (l->level_parents && l->physics) PUT_LINES(l, glue);
+}
+
+// What the plugin is told, so that it writes where the others stand (PurrBuild.cpp)
+static void say_level_parents(lowering *l)
+{
+    if (l->said && l->asks_on) sb_put(&l->held, "places-on\n"); // So the plugin writes where what an Actor is attached to stands
+    else if (l->said && l->moves_on) sb_put(&l->held, "moves-on\n"); // ...of one that has another size
+    if (l->said && l->level_parents) sb_put(&l->held, "level-parents\n");
 }
 
 static void put_attached(lowering *l)

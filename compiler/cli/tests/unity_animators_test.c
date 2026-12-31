@@ -426,10 +426,12 @@ PURR_TEST(unity_animators_bring_their_package)
 // A GameObject `id` (its documents id00, id01...) at `at`, under `father` (0 for none), its children `children`, its
 // components' lines `more`
 #define NODE(id, name, at, father, children, more) SCALED(id, name, at, "{x: 1, y: 1, z: 1}", father, children, more)
-#define SCALED(id, name, at, scale, father, children, more) \
+#define SCALED(id, name, at, scale, father, children, more) PLACED(id, name, at, "{x: 0, y: 0, z: 0, w: 1}", scale, father, children, more)
+#define TURNED(id, name, at, turn, father, children, more) PLACED(id, name, at, turn, "{x: 1, y: 1, z: 1}", father, children, more)
+#define PLACED(id, name, at, turn, scale, father, children, more) \
     "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n" more "  m_Name: " name "\n" \
     "  m_IsActive: 1\n--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n" \
-    "  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n  m_LocalPosition: " at "\n  m_LocalScale: " scale "\n" \
+    "  m_LocalRotation: " turn "\n  m_LocalPosition: " at "\n  m_LocalScale: " scale "\n" \
     "  m_Children:" children "\n  m_Father: {fileID: " #father "}\n"
 #define HAS(id, k) "  - component: {fileID: " #id "0" #k "}\n"
 #define ZERO "{x: 0, y: 0, z: 0}"
@@ -600,7 +602,9 @@ PURR_TEST(unity_animators_root_motion_under_a_scale)
         PURR_CHECK(bake_saying(&s, said, sizeof said, 0));
         const char *text = text_of(&s, "Assets/Mirror.unity");
         PURR_CHECK(times(text, "Animator.Animated { controller = Animator.Controller.K_" PAIR ", applyRootMotion = true };\n") == 2);
-        PURR_CHECK(times(text, "applyRootMotion = true };\n        Animator.RootMovesApart;\n") == (given ? 2 : 1));
+        // The flipped one is an entity for it (unity_plain.inc): folded, it wouldn't tell which way the object turns
+        PURR_CHECK(has(text, "    entity Mirror // Mirror\n") && times(text, "applyRootMotion = true };\n            Animator.RootMovesApart;\n") == 1);
+        PURR_CHECK(times(text, "applyRootMotion = true };\n        Animator.RootMovesApart;\n") == (given ? 1 : 0));
         unity_sources_free(&s);
     }
 }
@@ -622,6 +626,85 @@ PURR_TEST(unity_animators_root_motion_on_2d_bodies)
     PURR_CHECK(lacks(text, "RootMovesApart")); // (nothing above any is scaled, and its game is as before)
     PURR_CHECK(times(text, "Box2D.Body {") == 3 && has(text, "Box2D.Body { type = Box2D.BodyType.Kinematic")
                && has(text, "Box2D.Body { type = Box2D.BodyType.Static"));
+    unity_sources_free(&s);
+}
+
+static const char *const stage[] = {
+    // Bodies root motion moves, each under a GameObject with no script: two sized by it, and one only moved
+    SCALED(40, "Large", ZERO, "{x: 2, y: 2, z: 2}", 0, "\n  - {fileID: 4101}\n  - {fileID: 4201}", ""),
+    NODE(41, "Flat", ZERO, 4001, " []", HAS(41, 2) HAS(41, 3) HAS(41, 4)) ANIMATOR(41, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1")
+    BODY2D(41, 0) BOX2D(41),
+    NODE(42, "Round", ZERO, 4001, " []", HAS(42, 2) HAS(42, 3)) ANIMATOR(42, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1")
+    "--- !u!114 &4203\nMonoBehaviour:\n  m_GameObject: {fileID: 4200}\n  m_Enabled: 1\n"
+    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n",
+    NODE(43, "Away", "{x: 9, y: 0, z: 0}", 0, "\n  - {fileID: 4401}", ""),
+    NODE(44, "Beside", ZERO, 4301, " []", HAS(44, 2) HAS(44, 3) HAS(44, 4)) ANIMATOR(44, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1")
+    BODY2D(44, 0) BOX2D(44),
+    NULL,
+};
+
+static void bake_with(const char *facts, const char *scene, const char *const *nodes, char *said, const size_t size, unity_sources *s)
+{
+    make_project(facts);
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity");
+    sys_remove_tree(SCRATCH "/Assets/Arena.unity.meta");
+    write_scene(scene, "a41e0000000000000000000000000108", nodes);
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(s, said, size, 2));
+    PURR_CHECK(lacks(said, "error"));
+}
+
+// ...and so under a GameObject with no script that is an entity because code asks for a place under it (unity_plain.inc)
+PURR_TEST(unity_animators_bodies_sized_from_above)
+{
+    static const char facts[] = FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE);
+    static char asked[sizeof facts + 100], said[32768];
+    unity_sources s;
+    bake_with(facts, "Stage.unity", stage, said, sizeof said, &s);
+    PURR_CHECK(times(text_of(&s, "Assets/Stage.unity"), "RootMovesApart;\n") == 2 && lacks(text_of(&s, "Assets/Stage.unity"), "entity Large"));
+    unity_sources_free(&s);
+    // Where code asks a place under the parent
+    snprintf(asked, sizeof asked, "{\"localPlaceOfAny\": true, %s", facts + 1);
+    bake_with(asked, "Stage.unity", stage, said, sizeof said, &s);
+    const char *text = text_of(&s, "Assets/Stage.unity");
+    PURR_CHECK(has(text, "    entity Large // Large\n") && has(text, "    entity Away // Away\n"));
+    PURR_CHECK(times(text, "Animator.RootMovesApart;\n") == 2);
+    unity_sources_free(&s);
+    // ...and what only moves one may size it once code sets a scale
+    snprintf(asked, sizeof asked, "{\"localPlaceOfAny\": true, \"scalesSet\": true, %s", facts + 1);
+    bake_with(asked, "Stage.unity", stage, said, sizeof said, &s);
+    PURR_CHECK(times(text_of(&s, "Assets/Stage.unity"), "RootMovesApart") == 3);
+    unity_sources_free(&s);
+}
+
+static const char *const wings[] = {
+    // Animated objects with no body: one under what is evenly sized, one straight under what isn't, which may turn as it plays,
+    // and one turned under it
+    SCALED(40, "Large", ZERO, "{x: 2, y: 2, z: 2}", 0, "\n  - {fileID: 4101}", ""),
+    NODE(41, "Flat", ZERO, 4001, " []", HAS(41, 2)) ANIMATOR(41, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1"),
+    SCALED(42, "Wide", ZERO, "{x: 3, y: 1, z: 0.5}", 0, "\n  - {fileID: 4301}", ""),
+    NODE(43, "Straight", ZERO, 4201, " []", HAS(43, 2)) ANIMATOR(43, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1"),
+    SCALED(44, "Broad", ZERO, "{x: 3, y: 1, z: 0.5}", 0, "\n  - {fileID: 4501}", ""),
+    TURNED(45, "Aside", ZERO, "{x: 0, y: 0.70710678, z: 0, w: 0.70710678}", 4401, " []", HAS(45, 2)) ANIMATOR(45, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1"),
+    NULL,
+};
+
+// ...and one that's an entity because it's uneven and root motion moves something under it
+PURR_TEST(unity_animators_turned_under_an_uneven_scale)
+{
+    static const char facts[] = FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE);
+    static char asked[sizeof facts + 100], said[32768];
+    unity_sources s;
+    bake_with(facts, "Wings.unity", wings, said, sizeof said, &s);
+    const char *text = text_of(&s, "Assets/Wings.unity");
+    PURR_CHECK(lacks(text, "entity Large") && has(text, "    entity Wide // Wide\n") && has(text, "    entity Broad // Broad\n"));
+    PURR_CHECK(times(text, "Animator.RootMovesApart;\n") == 3);
+    unity_sources_free(&s);
+    snprintf(asked, sizeof asked, "{\"localPlaceOfAny\": true, %s", facts + 1);
+    bake_with(asked, "Wings.unity", wings, said, sizeof said, &s);
+    text = text_of(&s, "Assets/Wings.unity");
+    PURR_CHECK(has(text, "    entity Large // Large\n") && has(text, "    entity Wide // Wide\n"));
+    PURR_CHECK(times(text, "Animator.RootMovesApart;\n") == 3);
     unity_sources_free(&s);
 }
 

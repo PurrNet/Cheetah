@@ -1,0 +1,52 @@
+// Root motion on objects under one that's scaled, as root_apart.purr has them, where that one grows as the match plays, and
+// on a 2D body. An engine's bake writes the marker (compiler/cli/unity_animators.inc).
+// bodies_sized_test.c finds each by its Case and ticks the world 16 times a second.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> WalkSamples = "clips/Walk.clip"; // The root goes 1 forward (z) a loop, of a second
+asset List<byte> WheelSamples = "clips/Wheel.clip"; // ...1 right as it rolls a quarter, in the plane
+
+data Clip Walk { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = WalkSamples, rooted = true }
+data Clip Wheel { length = 1, loop = true, rate = 4, frames = 5, tracks = 0, samples = WheelSamples, rooted = true }
+
+data Controller Walker { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Walk }] }
+data Controller Wheeler { layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }], motions = [MotionNode { clip = Clip.Wheel }] }
+
+component Case { int which; }
+
+const quaternion AboutY = quaternion(0, 0.70710678, 0, 0.70710678); // a quarter turn, z to x
+
+singleton Above { Entity sizes; Entity flat; }
+
+event(EarlySpawned) Setup(with Main, mut Above above)
+{
+    var walks = Animated { controller = Controller.Walker, applyRootMotion = true };
+    var wheels = Animated { controller = Controller.Wheeler, applyRootMotion = true };
+    above.sizes = Spawn(Transform { localRotation = AboutY, localScale = float3(3) });
+    above.flat = Spawn(Transform { localScale = float3(3) });
+
+    // Each half its size under what is three times its own: 1.5 in the world
+    var stepped = Spawn(Case { which = 0 }, walks, Transform { localScale = float3(0.5) }, Box3D.Body { gravityScale = 0 }, Box3D.Sphere, RootMovesApart);
+    var rolled = Spawn(Case { which = 1 }, wheels, Transform { localScale = float3(0.5) }, Box2D.Body { gravityScale = 0 }, Box2D.Circle, RootMovesApart);
+    // ...and one with nothing above it, which has no marker
+    Spawn(Case { which = 2 }, walks, Transform { localScale = float3(0.5) }, Box3D.Body { position = float3(20, 0, 0), gravityScale = 0 }, Box3D.Sphere);
+    stepped.SetParent(above.sizes, false);
+    rolled.SetParent(above.flat, false);
+
+    // One with no body, a quarter turned under what is three times as wide and half as long: half a meter a second, along x
+    var uneven = Spawn(Transform { localScale = float3(3, 1, 0.5) });
+    var turned = Spawn(Case { which = 3 }, walks, Transform { localRotation = AboutY }, RootMovesApart);
+    turned.SetParent(uneven, false);
+}
+
+// What is above grows at tick 10
+[Before(AnimatorStages.Step)]
+system Grow(Above above, mut World world, Time time)
+{
+    if (time.tick != 10) return;
+    world.Edit<Transform>(above.sizes, at) { at.localScale = float3(4); }
+    world.Edit<Transform>(above.flat, at) { at.localScale = float3(4); }
+}

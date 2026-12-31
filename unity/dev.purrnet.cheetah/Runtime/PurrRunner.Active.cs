@@ -117,10 +117,12 @@ namespace PurrNet.Cheetah.Unity
             }
             var on = Row(inactiveSelfType, row) < 0;
             var turned = view.ActiveKnown && view.ActiveWas == on; // The entity's flag stayed since the last frame
+            if (view.Plain) turned |= !view.ActiveKnown && on;     // (or, a plain GameObject's, since its file)
             if (turned && !view.ActiveAsked) return;               // ...and nothing turned its object
             view.ActiveAsked = false;
             view.ActiveKnown = true;
             view.ActiveWas = on;
+            if (view.Plain && turned) return; // Unity's side's to turn, until the match does (PurrRunner.Plain.cs)
             var shown = view.gameObject;
             if (shown.activeSelf == on) return;
             if (turned) TurnedBack(shown, on);

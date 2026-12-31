@@ -8,6 +8,10 @@
 //
 //   node tests/engine_against_match/run.mjs --engine unity --work <folder> --unity <a Unity editor, 6000.0 or later>
 //        --purr <an installed purr> [--editors <how many at once for the matches, 1 with nothing said>] [--only ...]
+//        [--beside <a script of cases/unity/beside>]
+//
+// --beside puts one more simulated script in every match's project, which no scene has. What the build keeps of a scene can
+// hang on what any code of the project asks, and what a scene does may not: the same known.txt holds with it.
 //
 // In --work, a folder's `engine` and `match` (`match2`...) are those projects, kept from one run to the next for Unity's import of them.
 // match.log and engine.log are what the editors said.
@@ -80,6 +84,8 @@ export default function unity(options) {
         options[tool] = resolve(options[tool]);
         if (!existsSync(options[tool])) throw Error(`--${tool} names ${options[tool]}, which isn't there`);
     }
+    const beside = options.beside && join(cases, "beside", `${options.beside}.cs`);
+    if (beside && !existsSync(beside)) throw Error(`--beside names ${beside}, which isn't there`);
     const work = join(options.work, editorVersion(options.unity));
 
     const scripts = new Map(folders.flatMap(f => {
@@ -154,6 +160,7 @@ export default function unity(options) {
             const each = its.map(([game, all]) => [game, all.map(s => s.name)]);
             const at = project(name, each, ["PurrNet.Cheetah.Api", "PurrNet.Cheetah.Runtime", "PurrNet.Cheetah.Editor"], [...harness, "PlayMatch.cs"]);
             for (const [game, all] of its) for (const script of withTheirs(all.flatMap(s => s.scripts))) put(join(at, "Games", game), script, scripts.get(script));
+            if (beside) for (const [game] of its) cpSync(beside, join(at, "Games", game, `${options.beside}.cs`));
             return play(at, name, each);
         }));
         return { said: all.flatMap(g => g.said), traces: Object.assign({}, ...all.map(g => g.traces)) };
