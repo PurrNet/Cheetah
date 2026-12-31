@@ -658,7 +658,7 @@ static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
     const char *name = type_cname(d), *fn = field_cname(f), *ct = shared_column_type(f->type);
     const bool confirms = confirms_objects(g) && type_needs_own(f->type), glides = !f->hidden && !field_snaps(f) && type_leads_to_gliding(f->type);
     const bool made = d->leads_to_gliding && field_between(f) && text_between(d, f);
-    sb_printf(o, "PURR_STORE_COLD static const %s *purr_sfar_%s_%s(%s h)\n{\n", ct, name, fn, name);
+    sb_printf(o, "PURR_STORE_COLD static __attribute__((unused)) const %s *purr_sfar_%s_%s(%s h)\n{\n", ct, name, fn, name);
     if (confirms || glides || made) sb_put(o, "    const uint32_t said = h.id;\n");
     sb_printf(o, "    const purr_store *const st = purr_objects_far(&h.id, %du);\n    const uint32_t idx = h.id - 1u;\n"
                  "    if (!st || idx >= st->count) return &purr_snone_%s_%s;\n"
