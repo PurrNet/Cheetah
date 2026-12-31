@@ -257,10 +257,11 @@ static uint32_t hand_put_events(const purr_consensus_hand *hand, purr_writer *w,
         const uint8_t *event = hand->follows.rows.data + from->row.events_at + 2u * i;
         const uint64_t bit = consensus_bit(event[1]);
         // A taken one comes where the recording has them come, and only leaves when told
-        if ((hand->taken & bit) && (event[0] || (hand->gone & bit))) continue;
-        if ((joined & bit) || ((*active & bit) != 0) != (event[0] == 1)) continue;
-        if (!event[0] && !joined) *first = event[1];
-        if (!event[0]) joined |= bit;
+        const bool joins = event[0] != CONSENSUS_LEAVES;
+        if ((hand->taken & bit) && (!joins || (hand->gone & bit))) continue;
+        if ((joined & bit) || ((*active & bit) != 0) == joins) continue;
+        if (joins && !joined) *first = event[1];
+        if (joins) joined |= bit;
         *active ^= bit;
         *changed |= bit;
         purr_write_u8(w, event[0]);
@@ -278,7 +279,7 @@ static uint32_t hand_put_events(const purr_consensus_hand *hand, purr_writer *w,
         if (joins) joined |= bit;
         *active ^= bit;
         *changed |= bit;
-        purr_write_u8(w, joins ? 0 : 1);
+        purr_write_u8(w, joins ? CONSENSUS_JOINS : CONSENSUS_LEAVES);
         purr_write_u8(w, (uint8_t)p);
         events++;
     }

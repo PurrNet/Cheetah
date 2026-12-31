@@ -20,6 +20,7 @@ namespace PurrNet.Cheetah.Unity
         // Entity as its PurrEntityId, a ScriptableObject as its row (int), null for one the game wasn't built with.
         // Any other as it is.
         internal static Func<Type, object, object> InspectedAs;
+#endif
 
         // The project's prefab the game names `name` (UnityEngine.Prefabs.Enemies.Wolf, for Assets/Enemies/Wolf.prefab),
         // null for none of the build's, or where two would have the name
@@ -49,7 +50,6 @@ namespace PurrNet.Cheetah.Unity
             }
             return kept.ToString();
         }
-#endif
 
         PurrPacket inspected;
         int inspectedFrame = -1;

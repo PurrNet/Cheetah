@@ -1,11 +1,20 @@
-// Arrays, which plain C# isn't shown, read in methods the match calls without naming their class: through an interface,
-// an abstract method, a property of either and a state class's method. Nothing is said of those; what plain C# calls the
-// same way is said, and so is a method nothing here calls, which a button of the Inspector may.
+// Values plain C# isn't shown (a `Lot<int>`), read in methods the match calls without naming their class: through an
+// interface, an abstract method, a property of either and a state class's method. Nothing is said of those; what
+// plain C# calls the same way is said, and so is a method nothing here calls, which a button of the Inspector may.
 
 using PurrNet.Cheetah;
 
 namespace Reach
 {
+    // One class for each kind of value, which the match has none of
+    public class Lot<T>
+    {
+        readonly T[] all;
+        public Lot(params T[] all) => this.all = all;
+        public ref T this[int at] => ref all[at];
+        public int Length => all.Length;
+    }
+
     public interface IHurt
     {
         int Left { get; }
@@ -40,9 +49,9 @@ namespace Reach
 
     public class Burst : Gun
     {
-        public int[] pattern = { 3, 1 };
-        public int[] extra = { 1 };
-        public int[] loaded = { 1 };
+        public Lot<int> pattern = new Lot<int>(3, 1);
+        public Lot<int> extra = new Lot<int>(1);
+        public Lot<int> loaded = new Lot<int>(1);
 
         protected override int Shots() => pattern[0];
         protected override int Extra(int fired) => extra[0] + fired;
@@ -51,12 +60,12 @@ namespace Reach
 
     public class Door : SimulatedIdentity, IHurt, IOpened<int>
     {
-        public int[] boards = { 5, 5 };
-        public int[] hinges = { 2 };
-        public int[] keys = { 1 };
-        public int[] bells = { 1 };
-        public int[] lamps = { 1 };
-        public int[] knocks = { 1 };
+        public Lot<int> boards = new Lot<int>(5, 5);
+        public Lot<int> hinges = new Lot<int>(2);
+        public Lot<int> keys = new Lot<int>(1);
+        public Lot<int> bells = new Lot<int>(1);
+        public Lot<int> lamps = new Lot<int>(1);
+        public Lot<int> knocks = new Lot<int>(1);
         public DoorState state = new Shut();
         [Local] public int heard;
 
@@ -99,7 +108,7 @@ namespace Reach
     {
         public override void Tick(Door door) => Step(door.hinges, door);
 
-        static void Step(int[] hinges, Door door)
+        static void Step(Lot<int> hinges, Door door)
         {
             if (door.hinges[0] > hinges.Length) door.Creak();
         }
