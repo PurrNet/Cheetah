@@ -293,8 +293,8 @@ try {
     assert.match(debugBare.said, /'DEBUG' is defined with no value, but 'define\(DEBUG, \.\.\.\)' needs an int/);
     put(join(defined, "game.purr"), "scene Main { }\n");
 
-    // Large generated code is in parts, as many as its size takes, and its data's, with ThinLTO compilation and a
-    // cached link; on a Mac, whose linker and lipo read no newer LLVM's bitcode, as plain objects.
+    // Large generated code is in parts, as many as its size takes, with ThinLTO compilation and a cached link; on
+    // a Mac, whose linker and lipo read no newer LLVM's bitcode, as plain objects.
     const thin = process.platform === "darwin" ? "PURR_TEST_BUILD_FORBID_THIN" : "PURR_TEST_BUILD_REQUIRE_THIN";
     const large = join(root, "large");
     const largeSource = amount => "scene Main { }\nsingleton State { int value; }\nsystem Tick(mut State state) {\n"
@@ -307,10 +307,10 @@ try {
     const manifest = readFileSync(join(large, ".purr", "native-release", "gen", "game_parts.txt"), "utf8");
     const partNames = manifest.trim().split("\n").map(line => line.slice(4));
     assert.equal(partNames[0], "game.c");
-    assert.equal(partNames.at(-2), "game_data.c");
     assert.equal(partNames.at(-1), "game_identity.c"); // The identity alone, so its change compiles nothing else
-    assert([6, 10, 18].includes(partNames.length), `a power of two of code parts, the data's and the identity: ${partNames}`);
-    for (let i = 1; i < partNames.length - 2; i++) assert.equal(partNames[i], `game_part${i}.c`);
+    // No data's part: this game has no big tables, and an empty part isn't compiled
+    assert([5, 9, 17].includes(partNames.length), `a power of two of code parts and the identity: ${partNames}`);
+    for (let i = 1; i < partNames.length - 1; i++) assert.equal(partNames[i], `game_part${i}.c`);
     const compiledLarge = () => JSON.parse(readFileSync(largeReport, "utf8")).compiles.files.map(file => basename(file.source));
     assert.deepEqual(compiledLarge().filter(name => partNames.includes(name)).sort(), [...partNames].sort());
     const largeWarm = await run(["build", large, "--release", "--report", largeReport]);
