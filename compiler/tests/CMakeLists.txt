@@ -3614,6 +3614,7 @@ purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME 
 target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
 purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
 purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME game DEFINES OWNED
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whose_test.c)

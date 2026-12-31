@@ -425,7 +425,10 @@ typedef struct purr_game {
     // commands, singletons, tasks, the inputs of the server and of
     // the players in `near` (predict_far's), and reachable heap values. Skip
     // far rows' private tasks and anchors, and packages'
-    // [Native] fields, which are C's own. Then the predicted ticks after it
+    // [Native] fields, which are C's own. With predictionRange, values of
+    // what is in the outermost tenth of the range in both may differ: they
+    // are put right as the predicted ticks run again for their age, within
+    // a quarter of a second. Then the predicted ticks after it
     // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Commands are bounded, copied wire values. Checking only decodes them,

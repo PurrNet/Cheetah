@@ -85,6 +85,54 @@ static void gen_far_rows(gen *g, const int a, const char *pad, const bool places
 
 #include "predict_value_codegen.inc"
 
+// Whether differing values at the edge of the range wait (purr_row_waits). With Prediction.Owned there is no edge
+static bool edge_waits(const gen *g)
+{
+    return !g->prog->owned_prediction && comp_stored_count(g, g->prog->predict_far->index) > 0;
+}
+
+// purr_row_waits(p, q, e, edge): whether what differs of `e` between the predicted world and the confirmed one may stay
+// until the predicted ticks run again for their age (FAR_STALE_SECONDS in session.c). It may in the outermost tenth of the
+// range, in both worlds, and only values: whose it is, its scene and which components it has count at once. So does all of
+// the player's own, and of a player whose input the predicted ticks hadn't heard of.
+static void gen_row_waits(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (!edge_waits(g)) return;
+    sb_put(o, "typedef struct purr_far_edge { const purr_player_set *near; purr_player_id player; bool made; purr_far_bounds predicted, confirmed; } purr_far_edge;\n\n"
+              "PURR_HELPER bool purr_at_edge(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n"
+              "    purr_far_bounds inside = *box;\n");
+    sb_printf(o, "    for (uint32_t k = 0; k < 3u; k++) {\n        inside.lo[k] += %.17g;\n        inside.hi[k] -= %.17g;\n    }\n"
+                 "    return !purr_beyond(w, e, box) && purr_beyond(w, e, &inside);\n}\n\n", prog->predict_range / 10.0, prog->predict_range / 10.0);
+    sb_put(o, "static __attribute__((noinline)) bool purr_row_waits(const purr_world *p, const purr_world *q, const purr_entity e, purr_far_edge *edge)\n{\n"
+              "    if (!edge->made) {\n        edge->made = true;\n"
+              "        edge->predicted = purr_far_bounds_of(p, edge->player);\n        edge->confirmed = purr_far_bounds_of(q, edge->player);\n    }\n"
+              "    if (!purr_at_edge(p, e, &edge->predicted) || !purr_at_edge(q, e, &edge->confirmed)) return false;\n"
+              "    const purr_location at = purr_entity_location(&p->entities, e), to = purr_entity_location(&q->entities, e);\n"
+              "    if (at.archetype == PURR_ARCHETYPE_NONE || at.archetype != to.archetype) return false;\n");
+    if (has_scenes(prog, false)) {
+        sb_put(o, "    const purr_columns *const cols = purr_arches[at.archetype].columns;\n"
+                  "    if (!purr_entity_equal(*(const purr_entity *)purr_table_get(purr_arch_table_c(p, at.archetype), cols, at.row, 1),\n"
+                  "                           *(const purr_entity *)purr_table_get(purr_arch_table_c(q, to.archetype), cols, to.row, 1))) return false;\n");
+    }
+    for (int i = 0; i < prog->components.count; i++) {
+        const decl *d = prog->components.items[i];
+        if (d->is_local || d == prog->predict_far || !comp_sparse(g, i) || !comp_stored_count(g, i)) continue;
+        sb_printf(o, "    if (purr_has_%s_at(p, at) != purr_has_%s_at(q, to)) return false;\n", type_cname(d), type_cname(d));
+    }
+    const decl *owner = prog->owner;
+    if (owner && owner->index >= 0 && comp_stored_count(g, owner->index)) {
+        const char *name = type_cname(owner), *player = field_cname(&owner->fields.items[0]);
+        sb_printf(o, "    %s was, is;\n    if (purr_load_%s_at(p, at, &was) && purr_load_%s_at(q, to, &is)) {\n"
+                     "        if (!purr_player_equal(was.%s, is.%s) || purr_player_equal(is.%s, edge->player)) return false;\n"
+                     "        const int32_t who = purr_player_index(is.%s);\n"
+                     "        if (edge->near && who >= 0 && !purr_players_has(edge->near, (uint32_t)who)) return false;\n    }\n",
+                  name, name, name, player, player, player, player);
+    }
+    sb_put(o, "    return true;\n}\n\n");
+}
+
 // After a change of membership compare live rows by key. The placement
 // of rows in memory and the free list belong to each world separately.
 static void gen_same_live(gen *g, const client_codec *types)
@@ -121,8 +169,10 @@ static void gen_same_live(gen *g, const client_codec *types)
               "        if (n == 4u ? memcmp(u + r * 4u, v + z * 4u, 4u) : memcmp(u + r * n, v + z * n, n)) return false;\n"
               "    }\n"
               "    return true;\n}\n\n");
-    sb_put(o, "static bool purr_same_live(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player, bool commanded)\n"
-              "{\n    (void)near;\n"
+    const bool waits = edge_waits(g);
+    sb_printf(o, "static bool purr_same_live(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player, bool commanded%s)\n",
+              waits ? ", purr_far_edge *edge" : "");
+    sb_put(o, "{\n    (void)near;\n"
               "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
               "    for (uint32_t i = 0; i < purr_entity_slots_used(&p->entities); i++) {\n"
               "        const purr_entity_slot *s = purr_entity_slot_of(&p->entities, i);\n"
@@ -144,8 +194,8 @@ static void gen_same_live(gen *g, const client_codec *types)
                   type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
     }
     sb_put(o, "            continue;\n        }\n"
-              "        if (at == UINT32_MAX || t->archetype != a || t->snaps != s->snaps) return false;\n"
-              "        if (!purr_same_row(p, q, s, t)) return false;\n");
+              "        if (at == UINT32_MAX || t->archetype != a || t->snaps != s->snaps) return false;\n");
+    sb_printf(o, "        if (!purr_same_row(p, q, s, t)%s) return false;\n", waits ? " && !purr_row_waits(p, q, s->entity, edge)" : "");
     if (owned) {
         sb_printf(o, "        %s of;\n"
                      "        if (near && purr_load_%s_at(p, (purr_location){a, s->row}, &of)) {\n"
@@ -187,7 +237,8 @@ static void gen_same_live(gen *g, const client_codec *types)
 // predicted one of the same tick but for its far rows.
 // Pages both share from the world before
 // are the same without a look; the rest is compared, rows that are far in the
-// predicted world left out but for who owns them: one given to this player is near from then on. Command receipts are
+// predicted world left out but for who owns them: one given to this player is near from then on. What differs at the edge of
+// the range waits (purr_row_waits). Command receipts are
 // transport bookkeeping. What a command did, like what any other code did, counts, and so does something near owned by a
 // player not in `near`: what they press counts from now on.
 static void gen_near_same(gen *g)
@@ -209,6 +260,9 @@ static void gen_near_same(gen *g)
         if (task_table_in(g->tasks.items[i].fn, false)) near_types(&types, g->tasks.items[i].frame);
     }
     gen_near_values(g, &types);
+    const bool waits = edge_waits(g);
+    const char *edge = waits ? ", &edge" : "";
+    gen_row_waits(g);
     if (stored_far) gen_same_live(g, &types);
     // A chunk's rows of one component in the two worlds, compared once for the component: every archetype that
     // stores it calls this, where each had the rows' gathers and its fields' comparisons of its own (a wide
@@ -221,12 +275,18 @@ static void gen_near_same(gen *g)
         bool stored = false;
         for (int a = 0; a < prog->archetypes.count && !stored; a++) stored = !arch_local(g, a) && arch_stores(g, a, k);
         if (!stored) continue;
+        if (waits && k != owner) {
+            sb_printf(o, "PURR_HELPER bool purr_near_same_%s(const purr_world *p, const purr_world *q, const %s *u, const %s *v)\n{\n    (void)p; (void)q; (void)u; (void)v;\n",
+                      type_cname(d), type_cname(d), type_cname(d));
+            gen_near_same_value(g, &types, d, "(*u)", "(*v)", "    ");
+            sb_put(o, "    return true;\n}\n\n");
+        }
         sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const purr_world *p, const purr_world *q, const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
                      "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint32_t n%s)\n{\n"
                      "    (void)p; (void)q;\n"
                      "    for (uint32_t i = 0; i < n; i++) {\n"
                      "        if (purr_row_gone(&ent[i])) continue;\n",
-                  type_cname(d), k == owner ? ", const purr_player_set *const near, const purr_player_id player" : "");
+                  type_cname(d), k == owner ? ", const purr_player_set *const near, const purr_player_id player" : waits ? ", purr_far_edge *const edge" : "");
         if (k == owner) {
             sb_printf(o, "        if (tags && tags[i]) {\n            if (there && !there[i]) continue;\n"
                          "            %s v;\n            purr_gather_%s(&v, y, i);\n"
@@ -236,7 +296,9 @@ static void gen_near_same(gen *g)
         sb_printf(o, "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
                      "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
                   type_cname(d), type_cname(d), type_cname(d));
-        gen_near_same_value(g, &types, d, "u", "v", "        ");
+        if (waits && k != owner) {
+            sb_printf(o, "        if (!purr_near_same_%s(p, q, &u, &v) && !purr_row_waits(p, q, ent[i], edge)) return false;\n", type_cname(d));
+        } else gen_near_same_value(g, &types, d, "u", "v", "        ");
         if (k == owner) {
             sb_printf(o, "        const int32_t who = purr_player_index(u.%s);\n"
                          "        if (near && who >= 0 && !purr_players_has(near, (uint32_t)who)) return false;\n",
@@ -246,6 +308,7 @@ static void gen_near_same(gen *g)
     }
     sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
+    if (waits) sb_put(o, "    purr_far_edge edge = {.near = near, .player = player};\n    (void)edge;\n");
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                   "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"
@@ -270,15 +333,15 @@ static void gen_near_same(gen *g)
     if (stored_far) {
         sb_put(o, "    if (p->entities.unkeyed_next != q->entities.unkeyed_next) return false;\n");
         if (prog->command_types.count) {
-            sb_put(o, "    // A command can bring an old far row into the prediction set.\n"
-                      "    if (memcmp(&p->purr_command_state, &q->purr_command_state, sizeof p->purr_command_state))\n"
-                      "        return purr_same_live(p, q, near, player, true);\n");
+            sb_printf(o, "    // A command can bring an old far row into the prediction set.\n"
+                         "    if (memcmp(&p->purr_command_state, &q->purr_command_state, sizeof p->purr_command_state))\n"
+                         "        return purr_same_live(p, q, near, player, true%s);\n", edge);
         }
-        sb_put(o, "    // Even identical keys can mean a predicted far birth and a confirmed near one.\n"
-                  "    if (q->entities.key_clock + 1u == q->purr_identity_clock) return purr_same_live(p, q, near, player, false);\n");
+        sb_printf(o, "    // Even identical keys can mean a predicted far birth and a confirmed near one.\n"
+                     "    if (q->entities.key_clock + 1u == q->purr_identity_clock) return purr_same_live(p, q, near, player, false%s);\n", edge);
     }
-    sb_printf(o, "    if (purr_entities_hash(PURR_HASH_START, &p->entities) != purr_entities_hash(PURR_HASH_START, &q->entities)) return %s;\n",
-              stored_far ? "purr_same_live(p, q, near, player, false)" : "false");
+    sb_printf(o, "    if (purr_entities_hash(PURR_HASH_START, &p->entities) != purr_entities_hash(PURR_HASH_START, &q->entities)) return %s%s%s;\n",
+              stored_far ? "purr_same_live(p, q, near, player, false" : "false", stored_far ? edge : "", stored_far ? ")" : "");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         const char *cols = arch_columns(g, a);
@@ -332,7 +395,7 @@ static void gen_near_same(gen *g)
                 }
                 sb_printf(o, "                %sif (!purr_near_same_rows_%s(p, q, x, y, ent, %s, %s, %s, n%s)) return false;\n            }\n",
                           decl_has_text(d) ? "" : "    ", type_cname(d), tagged ? "tags" : "NULL", sparse ? "here" : "NULL", sparse ? "there" : "NULL",
-                          k == owner ? ", near, player" : "");
+                          k == owner ? ", near, player" : waits ? ", &edge" : "");
                 continue;
             }
             if (sparse) sb_printf(o, "                for (uint32_t i = 0; here != there && i < n; i++) {\n"
