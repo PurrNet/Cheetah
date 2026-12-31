@@ -615,6 +615,13 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	# A value that names a class declared after its own, `var season := Calendar.Season.SPRING`, and one that names that one
+	var inferred := true
+	while inferred:
+		inferred = false
+		for c in ordered:
+			_file = c.file
+			inferred = _infer_types(c) or inferred
 	data.settle()
 	for c in ordered:
 		_file = c.file
@@ -1123,8 +1130,15 @@ func _declare(c: Dictionary) -> void:
 		f["cls"] = c.name
 		if f.read and f.name != "_order":
 			_overrides(chain, f.name)
-	# `var cap := TOP_SPEED * 2`: a field, static or const of the type its first value works out to. A problem in the
-	# value is said where the component or singleton is written
+	_infer_types(c)
+
+
+# `var cap := TOP_SPEED * 2`: a field, static or const of the type its first value works out to. A problem in the
+# value is said where the component or singleton is written. True where one that had no type has one now
+func _infer_types(c: Dictionary) -> bool:
+	var statics: Dictionary = _classes[c.name].statics
+	var untyped := func(f: Dictionary) -> bool: return f.type == ""
+	var had: int = (c.consts + c.fields + c.get("statics", [])).filter(untyped).size()
 	for f in c.consts + c.fields + c.get("statics", []):
 		if f.type == "" and f.value != null and (f.get("inferred", false) or f in c.consts):
 			var packed := _packed_array(f.value)
@@ -1151,6 +1165,7 @@ func _declare(c: Dictionary) -> void:
 			statics[k.name] = k
 			if not k in c.statics:
 				c.statics.append(k)
+	return (c.consts + c.fields + c.get("statics", [])).filter(untyped).size() < had
 
 
 func _kept_in_match(k: Dictionary, cls: String) -> bool:

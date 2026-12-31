@@ -4145,8 +4145,8 @@ export class Code {
             throw this.refuse("PTS0002", node, "Simulated code can only await Match.wait(seconds), Match.nextTick() or an async simulated method");
         }
         if (ts.isNonNullExpression(node)) {
-            const innerExpr = skipOuter(node.expression), found = this.done.get(innerExpr);
-            if (found) return found;
+            const innerExpr = skipOuter(node.expression), done = this.done.get(innerExpr);
+            if (done) return done;
             if (ts.isCallExpression(innerExpr) && ts.isPropertyAccessExpression(innerExpr.expression)
                 && innerExpr.expression.name.text === "get" && this.isMap(innerExpr.expression.expression)) {
                 const map = this.receiver(innerExpr.expression.expression);
@@ -4157,7 +4157,7 @@ export class Code {
                 }
             }
             const inner = this.expression(node.expression, want);
-            if (inner.optional) return { code: `${held(inner, STRENGTH["."])}!`, type: inner.type };
+            if (inner.optional) return found(inner);
             return this.settled(inner, node.expression);
         }
         if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
