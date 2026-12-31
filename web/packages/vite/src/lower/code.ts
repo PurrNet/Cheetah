@@ -17,6 +17,7 @@ import type { Plan } from "./names.js";
 import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
+import { does, doIt, isCalmRead, isRead, runsAsRead } from "./accessors.js";
 import { goesNoFurther } from "./rewritten.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
@@ -1833,6 +1834,14 @@ export class Code {
             return !!type && ["physicsComp", "wheel", "agent", "obstacle", "link", "linkData", "animator", "rayHit", "defined"].includes(type.k);
         };
         const visit = (n: ts.Node): void => {
+            // this.hp of a getter: what it gives here, as a field's is
+            if (ts.isCallExpression(n) && isRead(n) && (n.expression as ts.PropertyAccessExpression).expression.kind === ts.SyntaxKind.ThisKeyword) {
+                const getter = this.ctx.helpers.named((n.expression as ts.PropertyAccessExpression).name);
+                if (getter && !this.ctx.helpers.matchOf(getter) && !this.ctx.helpers.pageOf(getter)) {
+                    capture(n);
+                    return;
+                }
+            }
             // A write: of the match's, or of what's copied
             const target = ts.isBinaryExpression(n) && isAssignment(n.operatorToken.kind) ? n.left
                 : (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n))
@@ -1851,7 +1860,7 @@ export class Code {
                 const name = n.name.text;
                 const helper = this.ctx.helpers.named(n.name), changing = helper?.kind === "helper" && this.ctx.helpers.matchOf(helper);
                 if (changing) {
-                    throw this.refuse("PTS0007", n, `View(() => ...) can't call ${name}: it ${this.ctx.helpers.changes(changing)}, which only the match can. Call it before View().`);
+                    throw this.refuse("PTS0007", n, `View(() => ...) can't ${does(helper)}: it ${this.ctx.helpers.changes(changing)}, which only the match can. ${doIt(helper)} before View().`);
                 }
                 if (ofComponent(root)) {
                     if (!ts.isCallExpression(n.parent) || n.parent.expression !== n) {
@@ -4003,7 +4012,8 @@ export class Code {
     /** Whether `node` can be worked out twice: it has no call in it but a Map's `get` and `has`. */
     private steadily(node: ts.Node): boolean {
         const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || !!writes(n)
-            || ts.isCallExpression(n) && !(ts.isPropertyAccessExpression(n.expression) && ["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression))
+            || ts.isCallExpression(n) && !isCalmRead(n) && !(ts.isPropertyAccessExpression(n.expression) && ["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression))
+            || ts.isPropertyAccessExpression(n) && runsAsRead(n)
             || !!ts.forEachChild(n, calls));
         return !calls(node);
     }
@@ -6266,7 +6276,8 @@ export class Code {
 
     /** Whether `node` may be worked out twice: a variable, a field or an element, with no call in it but one done on a line before. */
     private placed(node: ts.Expression): boolean {
-        const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isCallExpression(n) || ts.isNewExpression(n) || !!writes(n) || !!ts.forEachChild(n, calls));
+        const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isCallExpression(n) && !isCalmRead(n) || ts.isNewExpression(n) || ts.isPropertyAccessExpression(n) && runsAsRead(n)
+            || !!writes(n) || !!ts.forEachChild(n, calls));
         return !calls(node);
     }
 
@@ -8105,7 +8116,7 @@ export class Code {
         }
         if (method.isAbstract) {
             throw this.refuse("PTS0002", node, this.runsFor.isAbstract
-                ? `${this.method.name} can't call abstract ${method.name} here. Call it from @simulate or @on(...) in each subclass.`
+                ? `${this.method.name} can't ${does(method).replace(" ", " abstract ")} here. ${doIt(method)} from @simulate or @on(...) in each subclass.`
                 : `Implement ${method.owner.name}.${method.name} in ${this.runsFor.name}.`);
         }
         const given = this.args(node, [leastGiven(method.params), method.params.length]);

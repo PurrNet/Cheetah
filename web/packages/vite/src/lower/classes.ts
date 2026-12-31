@@ -3,6 +3,7 @@
 
 import type { Shared } from "../shared.js";
 import ts from "@typescript/typescript6";
+import { extended, wasWritten } from "./accessors.js";
 import {
     animatedClasses,
     parseAnimatorController,
@@ -51,6 +52,11 @@ const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physic
 
 /** ...and all of @purrnet/cheetah's: none of what it has is a page's by its type. */
 const FRAMEWORK_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+
+/** Whether `node` is a getter, or a method that a simulated class's is read as. */
+function isGetter(node: ts.Node): boolean {
+    return ts.isGetAccessor(node) || wasWritten(node)?.as === "get";
+}
 
 /** Whether `node` is in a file of the game's own. */
 function isGames(node: ts.Node): boolean {
@@ -594,16 +600,22 @@ export class Classes {
             if (!other) struct.fields.push({ name: field, type, node: member, doc: docOf(member) });
         };
         const maker = isClass ? node.members.find((m): m is ts.ConstructorDeclaration => ts.isConstructorDeclaration(m) && !!m.body) : undefined;
+        let top: SimPlain = plain;
+        while (top.above && ts.isClassDeclaration(top.above.cls.node)) top = top.above;
+        const isPages = ts.isClassDeclaration(top.cls.node) && !!extended(top.cls.node);
         for (const member of node.members as Iterable<ts.ClassElement | ts.TypeElement>) {
+            // Under a class of the page's, which is refused above, setters and # names are as they were written (accessors.ts)
+            if (isPages && (ts.isSetAccessor(member) || member.name && ts.isPrivateIdentifier(member.name))) {
+                struct.broken = true;
+                continue;
+            }
             if (ts.canHaveDecorators(member) && ts.getDecorators(member)?.length) {
                 refuse("PTS0004", ts.getDecorators(member)![0]!, `Only a class that extends Simulated has these. Remove the decorator from ${name}, or mark the method that calls it.`);
             } else if (ts.isPropertyDeclaration(member) || ts.isPropertySignature(member)) {
                 const flags = ts.getCombinedModifierFlags(member);
                 if (flags & ts.ModifierFlags.Static) continue; // The page's, unless the match's code names it (plainStatic)
                 if (!ts.isIdentifier(member.name)) {
-                    refuse("PTS0001", member.name, ts.isPrivateIdentifier(member.name)
-                        ? `The match keeps ${member.name.text} by its name, so write private ${member.name.text.slice(1)}.`
-                        : `${name} can only have fields with plain names, like x: i32.`);
+                    refuse("PTS0001", member.name, `${name} can only have fields with plain names, like x: i32.`);
                     continue;
                 }
                 const field = member.name.text, start = ts.isPropertyDeclaration(member) ? member.initializer : undefined;
@@ -628,15 +640,11 @@ export class Classes {
                 }
                 if (start) starts.set(field, start);
                 add(member.name, member, () => member.questionToken ? this.mayBeLeftOut(this.fieldType(member), member.name) : this.fieldType(member));
-            } else if (ts.isSetAccessor(member)) {
-                refuse("PTS0002", member, "The match's classes can't have setters. Use a method.");
+
             } else if (ts.isClassStaticBlockDeclaration(member)) {
                 refuse("PTS0002", member, "The match's classes can't have static blocks.");
             } else if (ts.isMethodDeclaration(member) || ts.isGetAccessor(member) || ts.isMethodSignature(member)) {
-                if (!ts.isIdentifier(member.name)) {
-                    refuse("PTS0002", member.name, ts.isPrivateIdentifier(member.name) ? `Write private ${member.name.text.slice(1)}: the match has no # names.`
-                        : "The match's methods need plain names.");
-                }
+                if (!ts.isIdentifier(member.name)) refuse("PTS0002", member.name, "The match's methods need plain names.");
             } else if (!ts.isConstructorDeclaration(member) && !ts.isSemicolonClassElement(member)) {
                 refuse("PTS0001", member, ts.isIndexSignatureDeclaration(member) || isClass ? `${name}'s fields are named, so it can't have [key]. Give it a Map<K, V> field.`
                     : `${name} can only have methods and fields with plain names.`);
@@ -1976,7 +1984,9 @@ export class Classes {
             if (ts.isPropertyDeclaration(member) || ts.isConstructorDeclaration(member)) continue;
             if (ts.isMethodDeclaration(member)) this.method(cls, member);
             else if (ts.isGetAccessor(member) || ts.isSetAccessor(member)) {
-                this.problems.push(problemAt("PTS0002", member, "Simulated classes can't have getters or setters. Use a method."));
+                // (Any other is read as a method: accessors.ts)
+                const mark = ts.getDecorators(member)?.[0];
+                this.problems.push(problemAt("PTS0002", mark?.expression ?? member, `A ${ts.isGetAccessor(member) ? "getter" : "setter"} can't have ${mark?.getText().replace(/\(.*/s, "") ?? "this"}. Use a method.`));
             } else if (ts.isClassStaticBlockDeclaration(member)) {
                 this.problems.push(problemAt("PTS0002", member, "Simulated classes can't have static blocks. Use a static @on(Events.Started) method."));
             } else if (!ts.isSemicolonClassElement(member) && !ts.isIndexSignatureDeclaration(member)) {
@@ -2825,7 +2835,8 @@ export class Classes {
                     const existsOtherSide = isStatic
                         ? cls.fields.some(f => f.name === fieldName)
                         : cls.statics.some(f => f.name === fieldName);
-                    this.problems.push(problemAt("PTS0004", arg, existsOtherSide
+                    const isAccessor = cls.node.members.some(m => ["get", "set"].includes(wasWritten(m)?.as ?? "") && wasWritten(m)!.name === fieldName);
+                    this.problems.push(problemAt("PTS0004", arg, isAccessor ? `@onChanged can't watch ${fieldName}, it has a getter. Watch a field the getter reads.` : existsOtherSide
                         ? `"${fieldName}" is ${isStatic ? "not static" : "static"}. Make this @onChanged method ${isStatic ? "non-static" : "static"} too.`
                         : `${cls.name} has no ${isStatic ? "static " : ""}field "${fieldName}" to watch`));
                     return;
@@ -3326,7 +3337,7 @@ export class Classes {
             const type = signature && this.checker.getReturnTypeOfSignature(signature);
             const awaited = isAsync && type ? this.checker.getAwaitedType(type) : type;
             if (awaited && !(awaited.flags & ts.TypeFlags.Void)) {
-                this.problems.push(problemAt("PTS0001", node.name, `Add a return type: ${isAsync ? `async ${name}(...): Promise<f32>` : `${name}(...): f32`}`));
+                this.problems.push(problemAt("PTS0001", node.name, `Add a return type: ${isAsync ? `async ${name}(...): Promise<f32>` : isGetter(node) ? `get ${name}(): f32` : `${name}(...): f32`}`));
             }
         }
         if (kind === "viewCall" && !node.type) {

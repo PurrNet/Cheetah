@@ -103,6 +103,12 @@ try {
         JSON.stringify([thinker.swings, thinker.left, thinker.right, thinker.more, [...thinker.named]]));
     check("the page reads them with their methods", thinker.left.said() === "left is calm after 2" && !thinker.right.cross
         && thinker.more[0]!.said() === "first is calm after 2" && thinker.named.get("gone")!.said() === "kept is calm after 3", thinker.left.said());
+    await frames("a plain class's getter reads a # field of the match's", () => thinker.left.heat === 0.5 && thinker.right.heat === 0.5); // (A page's fractions go there from tick to tick)
+    check("a simulated class's getters on the page, and what a View reads of one is as it was at its line", thinker.done && thinker.most === 9 && Thinker.kinds === 3
+        && thoughts.left === "9 of 9, 9", JSON.stringify([thinker.done, thinker.most, thoughts]));
+    const loose = thinker as unknown as Record<string, unknown>; // (By its type it's refused as it's built: PTS0007)
+    refused("a getter that changes the match", "PWB0015", () => loose.next, "can't read Thinker's next");
+    refused("a setter that does", "PWB0015", () => { loose.most = 3; }, "can't set Thinker's most");
     check("so do a @view and a View(() => ...)", thoughts.shown === "left is calm after 2, right is calm after 1"
         && thoughts.sent[0] === "left is calm after 2", JSON.stringify(thoughts));
     const dreamer = sim.entities(Dreamer)[0]!;

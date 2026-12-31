@@ -4,6 +4,7 @@
 // Nothing is said of one that does neither or only one of them, called or not.
 
 import ts from "@typescript/typescript6";
+import { does, doesSo, doIt, wasWritten } from "./accessors.js";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
@@ -143,7 +144,7 @@ export class Helpers {
         if (page) return page;
         for (const n of named) {
             const of = n.to.kind === "helper" ? this.pageOf(n.to) : undefined;
-            if (of) return { ...this.page.get(of)!, node: n.node, said: `calls ${of.name}, which ${this.uses(of)}` };
+            if (of) return { ...this.page.get(of)!, node: n.node, said: `${doesSo(of)}, which ${this.uses(of)}` };
         }
         return null;
     }
@@ -151,10 +152,12 @@ export class Helpers {
     /** Why simulated code can't call `m`, one of the page's, and what to write at `call`. */
     refusal(m: SimMethod, call: ts.CallExpression | null, asked: boolean): string {
         const use = this.page.get(m)!;
-        const why = `Simulated code can't call ${m.name}: it ${this.uses(m)}`;
+        const why = `Simulated code can't ${does(m)}: it ${this.uses(m)}`;
         if (use.plain) return `${why}. Write what it needs as a method or a static method of a Simulated class.`;
         if (!call) return `${why}, which belongs to the page. Call it in View(() => ...) from a method the match runs.`;
         if (asked) return `${why}, which belongs to the page. Read it on the page and send it in the player's Input or a @command.`;
+        const was = wasWritten(m.node);
+        if (was && was.as !== "#") return `${why}, which belongs to the page. ${doIt(m)} in View(() => ...).`;
         const text = call.getText();
         const written = text.length <= 60 && !text.includes("\n") ? text : `${call.expression.getText()}(...)`;
         return `${why}, which belongs to the page. Write View(() => ${written})` + (m.returns.k === "void" && !m.isAsync && !m.signature
@@ -169,8 +172,8 @@ export class Helpers {
                 if (n.to.begins) continue; // (new Enemy() says so itself as the page runs it)
                 if (n.to.kind !== "helper" || !this.family(n.to).some(m => this.side(m) === "match")) continue;
                 const m = this.family(n.to).find(m => this.side(m) === "match")!;
-                problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? "use" : "call"} ${n.to.name}: it ${this.changes(m)}, which only the match can. ` +
-                    "Call it in a @simulate, @on or @command method."));
+                problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? `use ${n.to.name}` : does(n.to)}: it ${this.changes(m)}, which only the match can. ` +
+                    `${n.value ? "Call it" : doIt(n.to)} in a @simulate, @on or @command method.`));
             }
         };
         for (const [node] of this.classes.localCommands) say(this.read(node).named, `${(node as ts.MethodDeclaration).name.getText()}, which runs on the page,`);
@@ -239,7 +242,7 @@ export class Helpers {
                     for (const n of this.reached(this.body(m))) {
                         const through = this.family(n.to).find(x => of.has(x) && wants(x));
                         if (!through) continue;
-                        of.set(m, { ...of.get(through)!, said: `calls ${through.name}, which ${of.get(through)!.said.replace(/^calls .*?, which /, "")}` });
+                        of.set(m, { ...of.get(through)!, said: `${doesSo(through)}, which ${of.get(through)!.said.replace(/^(calls|reads|sets) .*?, which /, "")}` });
                         grew = true;
                         break;
                     }

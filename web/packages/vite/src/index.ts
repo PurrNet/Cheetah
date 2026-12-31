@@ -508,6 +508,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
      */
     function bound(code: string, id: string, classes: readonly Binding[]): { code: string; map: ReturnType<MagicString["generateMap"]> } {
         const s = new MagicString(code);
+        for (const { start, end, text } of classes.flatMap(c => c.renamed ?? [])) s.overwrite(start, end, text);
         for (const { start, end } of classes.flatMap(c => c.blank)) if (end > start) s.remove(start, end);
         for (const c of classes) {
             const byMethod = new Map<number, Binding["shown"][number][]>();
@@ -594,6 +595,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 `commands: { ${commands.join(", ")} }, views: ${JSON.stringify(c.views)}, staticViews: ${JSON.stringify(c.staticViews)}, ` +
                 `heard: ${JSON.stringify(c.heard)}, shown: ${JSON.stringify(shown)}` +
                 `${c.waits.length ? `, waits: ${JSON.stringify(c.waits)}` : ""}` +
+                `${c.hidden ? `, hidden: ${JSON.stringify(c.hidden)}` : ""}` +
                 `${c.workers.length ? `, workerHost: __purrWorkerHost(__purrGame.game), workers: ${JSON.stringify(c.workers)}` : ""} });`);
         }
         s.append(lines.join("\n") + "\n");

@@ -3,8 +3,10 @@
  * `[a, b] = [b, a];` as the lines that swap them, and `list.forEach(v => { ... })` as a loop. They're written before
  * anything else looks at the code, in memory alone, so what is asked of a loop or a variable is asked in one place. The page
  * keeps the file as it is, every line stays where it was, and what is said of the code is said of the developer's own (Written).
+ * A class's getters, setters and `#` names are read as methods and fields so too (accessors.ts), in what the page does as well.
  */
 import ts from "@typescript/typescript6";
+import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { writesIn } from "./effects.js";
 
 /** The file's own text from `from`, or what is written in its place there. */
@@ -42,12 +44,22 @@ export function goesNoFurther(node: ts.ForOfStatement): boolean {
     return node.getSourceFile().text.slice(node.expression.pos, node.expression.getStart()).includes(NO_FURTHER);
 }
 
+/** A `#` name in the developer's file, what it's read as, and where the class whose it is ends. */
+export interface Renamed {
+    readonly start: number;
+    readonly end: number;
+    readonly text: string;
+    readonly of: number;
+}
+
 /** A file as the lowering reads it, and where each place in it is in the developer's. */
 export class Written {
     readonly text: string;
     private readonly starts: number[] = [];
 
-    constructor(readonly file: ts.SourceFile, private readonly pieces: readonly Piece[], private readonly names: ReadonlyMap<string, string>) {
+    /** `members`: the names a setter or a `#` one is read as, each with the developer's. */
+    constructor(readonly file: ts.SourceFile, private readonly pieces: readonly Piece[], private readonly names: ReadonlyMap<string, string>,
+                private readonly members: ReadonlyMap<string, string>, readonly renamed: readonly Renamed[]) {
         let at = 0;
         for (const piece of pieces) {
             this.starts.push(at);
@@ -70,24 +82,41 @@ export class Written {
 
     /** `said` with what the developer wrote for each name that is only here, and for what is read by one: `x` for `given1.x`. */
     named(said: string): string {
-        if (!said.includes("given")) return said;
-        for (const [as, own] of [...this.names].sort((a, b) => b[0].length - a[0].length)) said = said.replaceAll(as, own);
-        return said;
+        if (said.includes("given")) for (const [as, own] of [...this.names].sort((a, b) => b[0].length - a[0].length)) said = said.replaceAll(as, own);
+        return this.members.size ? unmarked(said).replace(/[A-Za-z_$][\w$]*/g, word => this.members.get(word) ?? word) : unmarked(said);
     }
 }
 
+/** What the lowering reads in place of the developer's files, and what it can't read so. */
+export interface Rewritten {
+    readonly files: Map<string, Written>;
+    readonly said: readonly Said[];
+}
+
 /** What `from` and the files of `sources` they import are read as, by their names: only those that are read otherwise. */
-export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], sources: readonly ts.SourceFile[]): Map<string, Written> {
-    const checker = program.getTypeChecker(), found = new Map<string, Written>(), all = new Set(sources), asked = new Set(from);
-    for (const file of asked) { // (Which grows as it goes)
-        for (const s of file.statements) {
+export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], sources: readonly ts.SourceFile[]): Rewritten {
+    const checker = program.getTypeChecker(), files = new Map<string, Written>(), all = new Set(sources), asked = new Set(from), members = new Accessors(checker, sources);
+    for (let before = 0; before < asked.size;) { // (Which grows as it goes)
+        before = asked.size;
+        for (const file of asked) for (const s of file.statements) {
             const of = (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) && s.moduleSpecifier ? checker.getSymbolAtLocation(s.moduleSpecifier)?.valueDeclaration : undefined;
             if (of && ts.isSourceFile(of) && all.has(of)) asked.add(of);
         }
-        const written = new Rewriter(checker, file).written();
-        if (written) found.set(file.fileName, written);
+        // (A class under one of those is one of its kinds, in whatever file it is)
+        for (const file of sources) {
+            if (!asked.has(file) && members.above(file).some(of => asked.has(of))) asked.add(file);
+        }
     }
-    return found;
+    for (const file of asked) {
+        const written = new Rewriter(checker, file, members).written();
+        if (written) files.set(file.fileName, written);
+    }
+    // (The page's other files: only what they read and set of the match's)
+    for (const file of sources) {
+        const written = !asked.has(file) && [...members.all].some(name => file.text.includes(name)) ? new Rewriter(checker, file, members, true).written() : null;
+        if (written) files.set(file.fileName, written);
+    }
+    return { files, said: members.said };
 }
 
 class Rewriter {
@@ -102,19 +131,33 @@ class Rewriter {
     private readonly turns = new Set<ts.Node>();
     private count = 0;
 
-    constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile) {}
+    constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false) {}
 
     written(): Written | null {
-        return this.changes(this.file) ? new Written(this.file, this.of(this.file), this.names) : null;
+        const hashed: Renamed[] = [], names = new Map<string, string>(), look = (n: ts.Node): void => {
+            if (ts.isClassLike(n)) this.members.check(n);
+            const as = ts.isPrivateIdentifier(n) ? this.members.hash(n) : null;
+            if (as) {
+                const isAsked = ts.isBinaryExpression(n.parent) && n.parent.left === n; // (#hp in unit)
+                hashed.push({ start: n.getStart(this.file), end: n.end, text: isAsked ? JSON.stringify(as.name) : as.name, of: as.of.end });
+                names.set(as.name, (n as ts.PrivateIdentifier).text);
+            }
+            ts.forEachChild(n, look);
+        };
+        if (!this.pages) look(this.file);
+        if (!this.changes(this.file)) return null;
+        const pieces = this.of(this.file);
+        for (const [as, own] of this.members.settersSaid()) names.set(as, names.get(own) ?? own);
+        return new Written(this.file, pieces, this.names, names, hashed);
     }
 
     // ---------------------------------------------------------------------------------------------------- what is read otherwise
 
-    /** Whether anything in `node` is: only in what a class does, and nothing of the page's. */
+    /** Whether anything in `node` is: only in what a class does, and of the page's its getters, setters and `#` names alone. */
     private changes(node: ts.Node): boolean {
         let known = this.known.get(node);
         if (known === undefined) {
-            known = !ts.isTypeNode(node) && !this.isPages(node) && (this.isOther(node) || !!ts.forEachChild(node, n => this.changes(n)));
+            known = !ts.isTypeNode(node) && (this.isOther(node) || !!ts.forEachChild(node, n => this.changes(n)));
             this.known.set(node, known);
         }
         return known;
@@ -126,11 +169,18 @@ class Rewriter {
     }
 
     private isOther(node: ts.Node): boolean {
+        if (this.isMember(node)) return true;
+        if (this.pages) return false;
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
             : ts.isForOfStatement(node) ? this.canLoop(node)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
-        return is && !!ts.findAncestor(node, ts.isClassLike);
+        return is && this.isMatchs(node);
+    }
+
+    /** Whether `node` is in what a class does, but for what is the page's. */
+    private isMatchs(node: ts.Node): boolean {
+        return !ts.findAncestor(node, n => this.isPages(n)) && !!ts.findAncestor(node, ts.isClassLike);
     }
 
     // ---------------------------------------------------------------------------------------------------- text
@@ -141,6 +191,11 @@ class Rewriter {
 
     private put(text: string, at: ts.Node): Piece[] {
         return text ? [{ text, from: at.getStart(this.file), own: false }] : [];
+    }
+
+    /** ...and what ends where `at` does. */
+    private close(text: string, at: ts.Node): Piece[] {
+        return [{ text, from: at.end - 1, own: false }];
     }
 
     /** The line ends between two places, which what is written for them has too. */
@@ -156,15 +211,24 @@ class Rewriter {
     }
 
     private bare(node: ts.Node): Piece[] {
-        const start = node.getStart(this.file);
         if (ts.isIdentifier(node)) return this.identifier(node);
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
+        return this.changed(node) ?? this.within(node);
+    }
+
+    private changed(node: ts.Node): Piece[] | null {
         if (this.changes(node) && this.isOther(node)) {
+            if (this.isMember(node)) return this.ofMember(node);
             if (ts.isVariableDeclaration(node)) return this.declared(node);
             if (ts.isForOfStatement(node)) return this.loop(node);
             if (ts.isParameter(node)) return this.parameter(node);
             if (ts.isExpressionStatement(node)) return this.eachOf(node) ? this.each(node, this.eachOf(node)!) : this.sets(node);
         }
+        return null;
+    }
+
+    /** `node` with each thing in it as that is read. */
+    private within(node: ts.Node, start = node.getStart(this.file)): Piece[] {
         const all: Piece[] = [];
         let at = start;
         ts.forEachChild(node, child => {
@@ -250,7 +314,9 @@ class Rewriter {
         const type = this.typeOf(pattern), list = ts.isArrayBindingPattern(pattern);
         return pattern.elements.flatMap((e, i) => {
             if (ts.isOmittedExpression(e)) return [];
-            const as = [...from, ...this.put(list ? `[${i}]` : `.${nameOf(e)}`, e)];
+            const got = list ? null : this.members.of(type.getProperty(nameOf(e)), type);
+            if (got) this.gives(got, e);
+            const as = [...from, ...this.put(list ? `[${i}]` : `.${nameOf(e)}${got ? this.members.read(got) : ""}`, e)];
             if (!ts.isIdentifier(e.name)) return this.parts(e.name, as);
             return [{ name: e.name, as: e.initializer && (list || this.mayBe(type, nameOf(e), ts.TypeFlags.Undefined)) ? this.or(as, e.initializer) : as }];
         });
@@ -273,7 +339,7 @@ class Rewriter {
     private declared(d: ts.VariableDeclaration): Piece[] {
         const pattern = d.name as ts.BindingPattern, from = d.initializer!, open = this.ends(pattern.getStart(this.file), from.getStart(this.file)), whole = this.wholeOf(pattern);
         if (whole) return [...open, ...this.list(pattern.elements.map((e, i) => ({ name: (e as ts.BindingElement).name as ts.Identifier, as: this.bare(whole[i]!) }))), ...this.ends(from.getStart(this.file), from.end)];
-        if (!runsIn(pattern) && !d.type && (this.stays(from) || pattern.elements.length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
+        if (!runsIn(pattern) && !d.type && (this.stays(from) && this.isCalm(pattern) || pattern.elements.length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
         const name = this.name(from), rest = this.list(this.parts(pattern, this.put(name, from)));
         return [...open, ...this.put(name + (d.type ? `: ${flat(d.type.getText(this.file))}` : "") + " = ", d), ...this.bare(from), ...this.put(rest.length ? ", " : "", d), ...rest];
     }
@@ -318,7 +384,23 @@ class Rewriter {
         const { body } = p.parent as ts.FunctionLikeDeclaration, pattern = p.name as ts.BindingPattern;
         if (!body || p.dotDotDotToken || !this.canRead(pattern)) return false;
         // (Read where they're used, so once each time: a fallback that runs something, or a name that is set, can't be)
-        return ts.isBlock(body) || !runsIn(pattern) && !namesIn(pattern).some(n => this.isSet(n, body));
+        return ts.isBlock(body) || !runsIn(pattern) && !namesIn(pattern).some(n => this.isSet(n, body)) && (this.isCalm(pattern) && !runsIn(body) || !this.gets(pattern));
+    }
+
+    /** Whether `pattern` names a getter. */
+    private gets(pattern: ts.BindingPattern): boolean {
+        const type = this.typeOf(pattern);
+        return pattern.elements.some(e => !ts.isOmittedExpression(e) && (ts.isObjectBindingPattern(pattern) && !!((type.getProperty(nameOf(e))?.flags ?? 0) & ts.SymbolFlags.GetAccessor) || !ts.isIdentifier(e.name) && this.gets(e.name)));
+    }
+
+    /** ...and none that runs or changes something, so that it's the same whenever it's read. */
+    private isCalm(pattern: ts.BindingPattern): boolean {
+        const type = this.typeOf(pattern);
+        return pattern.elements.every(e => {
+            if (ts.isOmittedExpression(e)) return true;
+            const of = ts.isObjectBindingPattern(pattern) ? this.members.of(type.getProperty(nameOf(e)), type) : null;
+            return (!of || this.members.isCalm(of)) && (ts.isIdentifier(e.name) || this.isCalm(e.name));
+        });
     }
 
     /** `({ x, y }: Cell)` is `(given1: Cell)`, whose names are the first lines of its body, or are read where they're used. */
@@ -463,6 +545,194 @@ class Rewriter {
         return gives && runsIn(gives) ? [...this.put("{ ", node), ...this.of(gives), ...this.put("; continue; }", node)] : [...this.put("continue;", node), ...this.ends(node.getStart(this.file), node.end)];
     }
 
+    // ---------------------------------------------------------------------------------------------------- getters, setters and # names
+
+    /** Whether `node` is one, or reads or sets one. */
+    private isMember(node: ts.Node): boolean {
+        if (this.pages) {
+            const place = setIn(node), read = !place && ts.isPropertyAccessExpression(node) && !isPlaceOf(node) ? node : null;
+            const of = place || read ? this.members.at((place ?? read)!) : null;
+            return !!of?.simulated && (place ? of.set : of.get);
+        }
+        if (ts.isPrivateIdentifier(node)) return !!this.members.hash(node);
+        if (ts.isAccessor(node)) {
+            const kind = ts.isClassLike(node.parent) && !decorated(node) ? this.members.kindOf(node.parent) : null;
+            return kind === "simulated" || kind === "plain" && ts.isSetAccessor(node);
+        }
+        if (ts.isBinaryExpression(node) && ts.isPrivateIdentifier(node.left)) return !!this.members.hash(node.left);
+        if (ts.isExpressionStatement(node)) return this.lineOf(node) !== null;
+        if (ts.isPropertySignature(node)) return this.members.isFaced(node);
+        const set = setIn(node);
+        if (set) return !!this.members.at(set);
+        if (!ts.isPropertyAccessExpression(node)) return false;
+        const of = this.members.at(node);
+        return !!of && (!of.get || !!of.unread || !!this.members.read(of)) && !isPlaceOf(node);
+    }
+
+    /** Whether a getter gives something here, which is said at `at` where it doesn't. */
+    private gives(of: Accessor, at: ts.Node): boolean {
+        const why = of.unread ?? (of.get ? "" : `${of.own} can only be set. Add get ${of.own}().`);
+        if (!why || of.get && !this.isMatchs(at)) return true;
+        this.members.say(at, why);
+        return false;
+    }
+
+    private ofMember(node: ts.Node): Piece[] {
+        const start = node.getStart(this.file);
+        if (ts.isPrivateIdentifier(node)) {
+            const { name } = this.members.hash(node)!;
+            // (Before the name alone: `static #count`)
+            return [...this.put(`${ts.isClassElement(node.parent) ? `private ${marked("#", name)}` : ""}${name[0]}`, node), ...this.close(name.slice(1), node)];
+        }
+        if (ts.isAccessor(node)) return this.method(node);
+        if (ts.isPropertySignature(node)) { // up: boolean; of an interface whose classes have a setter for it
+            const text = this.own(start, node.end), ended = /[;,]$/.test(node.getText(this.file));
+            return [...text, ...this.close(`${ended ? "" : ";"} ${this.members.setter(node.name.getText(this.file))}(v: ${flat(node.type!.getText(this.file))}): void;`, node)];
+        }
+        if (ts.isExpressionStatement(node)) return this.line(node);
+        const place = setIn(node);
+        if (place) return this.setter(node as ts.BinaryExpression, place, this.members.at(place)!);
+        if (ts.isBinaryExpression(node)) { // #hp in unit
+            this.members.say(node, `The match can't ask for ${node.left.getText(this.file)}. Use instanceof.`);
+            return this.put("true", node);
+        }
+        const read = node as ts.PropertyAccessExpression, of = this.members.at(read)!;
+        return this.gives(of, read.name) ? this.reads(read) : this.own(start, node.end);
+    }
+
+    /** `unit.hp()` for `unit.hp`, and what TypeScript knows it to be there where that is less than what the getter gives. */
+    private reads(node: ts.PropertyAccessExpression): Piece[] {
+        const gives = this.checker.getTypeOfSymbol(this.checker.getSymbolAtLocation(node.name)!), is = this.checker.getTypeAtLocation(node);
+        const sure = this.members.at(node)!.simulated && !isAsked(node) && !(is.flags & ts.TypeFlags.Never) && this.checker.getNonNullableType(gives) !== gives && this.checker.getNonNullableType(is) === is;
+        return [...this.within(node), ...this.close(`${this.members.read(this.members.at(node)!)}${sure ? "!" : ""}`, node)];
+    }
+
+    /** `get hp(): i32 { ... }` as a method hp(), and `set hp(v: i32) { ... }` as set_hp(v: i32). */
+    private method(node: ts.AccessorDeclaration): Piece[] {
+        const start = node.getStart(this.file), at = node.name.getStart(this.file), isGet = ts.isGetAccessor(node), name = this.members.nameOf(node.name);
+        const word = this.keyword(node), hidden = ts.isPrivateIdentifier(node.name) ? "private " : word.start === start ? "public " : "";
+        const first = [...this.own(start, word.start), ...hidden ? [{ text: hidden, from: word.start, own: false }] : [], ...this.ends(word.end, at)];
+        const as = isGet ? name : this.members.setter(name), named = [...this.put(`${marked(isGet ? "get" : "set", name)}${isGet && ts.isIdentifier(node.name) ? "" : as}`, node.name),
+            ...isGet && ts.isIdentifier(node.name) ? this.own(at, node.name.end) : []];
+        const body = [...first, ...named];
+        let from = node.name.end;
+        for (const p of node.parameters) {
+            body.push(...this.own(from, p.pos), ...this.of(p));
+            // set hp(v) { ... }: TypeScript has the getter's type for it
+            const get = !p.type && ts.isClassLike(node.parent) ? node.parent.members.find((m): m is ts.GetAccessorDeclaration => ts.isGetAccessor(m) && this.members.nameOf(m.name) === name) : undefined;
+            if (get?.type) body.push(...this.close(`: ${flat(get.type.getText(this.file))}`, p));
+            from = p.end;
+        }
+        if (node.type) {
+            body.push(...this.own(from, node.type.end));
+            from = node.type.end;
+        }
+        if (!node.body) return [...body, ...isGet ? [] : this.nothing(from), ...this.own(isGet ? from : this.after(from), node.end)];
+        // (Its parameter may be taken apart: a method's is, as its first line)
+        const apart = node.parameters.filter(p => this.taken.has(p)), open = node.body.getStart(this.file);
+        return [...body, ...this.own(from, open), ...apart.length ? this.block(node.body, apart.flatMap(p => this.starts(p.name as ts.BindingPattern, this.taken.get(p)!, node.body!))) : this.bare(node.body), ...this.own(node.body.end, node.end)];
+    }
+
+    /** After an abstract setter's `)`: it gives nothing. */
+    private nothing(from: number): Piece[] {
+        const to = this.after(from);
+        return [...this.own(from, to), { text: ": void", from: to - 1, own: false }];
+    }
+
+    private after(from: number): number {
+        return this.file.text.indexOf(")", from) + 1;
+    }
+
+    /** Where an accessor's `get` or `set` is. */
+    private keyword(node: ts.AccessorDeclaration): { start: number; end: number } {
+        const word = node.getChildren(this.file).find(c => c.kind === ts.SyntaxKind.GetKeyword || c.kind === ts.SyntaxKind.SetKeyword)!;
+        return { start: word.getStart(this.file), end: word.end };
+    }
+
+    /** `unit.set_hp(value)` */
+    private calls(place: ts.PropertyAccessExpression, of: Accessor, value: readonly Piece[]): Piece[] {
+        const { expression: on, name } = place;
+        return [...this.bare(on), ...this.own(on.end, name.getStart(this.file)), ...this.put(`${this.members.setter(of.name)}(`, name), ...value, ...this.close(")", place)];
+    }
+
+    /** What a place that is set has before: `unit.hp()`. */
+    private had(place: ts.PropertyAccessExpression, of: Accessor): Piece[] {
+        return this.gives(of, place.name) ? this.reads(place) : this.within(place);
+    }
+
+    private setter(node: ts.BinaryExpression | ts.PrefixUnaryExpression | ts.PostfixUnaryExpression, place: ts.PropertyAccessExpression, of: Accessor): Piece[] {
+        const isPages = !this.isMatchs(node) || !this.ofMatch(node);
+        if (!of.set || of.mixed && !isPages) { // (Where it has a getter alone TypeScript says so)
+            this.members.say(place.name, of.mixed ?? `${of.own} has no setter. Add set ${of.own}(v).`, !of.mixed);
+            return ts.isBinaryExpression(node) ? this.bare(node.right) : this.within(place);
+        }
+        const value = this.valueOf(node, place, of, isPages);
+        if (value && (isPages || this.isUnused(node))) return isPages ? [...this.put("(", node), ...this.calls(place, of, value), ...this.close(" as any)", node)] : this.calls(place, of, value);
+        this.members.say(node, `${place.name.text} has a setter. Set it on a line of its own.`);
+        return ts.isBinaryExpression(node) ? this.bare(node.right) : this.had(place, of);
+    }
+
+    /** Whether the class `node` is in is one the match may have. */
+    private ofMatch(node: ts.Node): boolean {
+        const of = ts.findAncestor(node, ts.isClassLike) as ts.ClassLikeDeclaration | undefined;
+        return !!of && !!this.members.kindOf(of);
+    }
+
+    /** What `unit.hp += 2` or `unit.hp++` sets: null where only a line of its own can say it. */
+    private valueOf(node: ts.BinaryExpression | ts.PrefixUnaryExpression | ts.PostfixUnaryExpression, place: ts.PropertyAccessExpression, of: Accessor, isPages: boolean): Piece[] | null {
+        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) return [...this.ends(place.end, node.right.getStart(this.file)), ...this.bare(node.right)];
+        if (!isPages && (!this.isSteady(place) || isShort(node))) return null;
+        return [...this.had(place, of), ...this.more(node)];
+    }
+
+    /** ` + (2)` of `unit.hp += 2`, and ` + 1` of `unit.hp++`. */
+    private more(node: ts.BinaryExpression | ts.PrefixUnaryExpression | ts.PostfixUnaryExpression): Piece[] {
+        if (!ts.isBinaryExpression(node)) return this.put(node.operator === ts.SyntaxKind.PlusPlusToken ? " + 1" : " - 1", node);
+        const { operatorToken, right } = node, simple = ts.isNumericLiteral(right) || ts.isIdentifier(right) || ts.isPropertyAccessExpression(right) || ts.isCallExpression(right);
+        return [...this.put(` ${operatorToken.getText(this.file).slice(0, -1)} ${simple ? "" : "("}`, operatorToken), ...this.ends(operatorToken.end, right.getStart(this.file)), ...this.bare(right), ...simple ? [] : this.close(")", right)];
+    }
+
+    /** Whether what `place` is on is the same each time it's worked out. */
+    private isSteady(place: ts.PropertyAccessExpression): boolean {
+        return place.expression.kind === ts.SyntaxKind.SuperKeyword || this.stays(place.expression);
+    }
+
+    /** Whether nothing asks for the value of an assignment. */
+    private isUnused(node: ts.Expression): boolean {
+        let at: ts.Node = node;
+        while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+        const up = at.parent;
+        if (ts.isExpressionStatement(up)) return true;
+        if (ts.isForStatement(up)) return up.initializer === at || up.incrementor === at;
+        if (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.CommaToken) return up.left === at || this.isUnused(up);
+        if (!ts.isArrowFunction(up) || up.body !== at) return false;
+        const type = this.checker.getContextualType(up), gives = type?.getCallSignatures()[0]?.getReturnType();
+        return !!gives && !!(gives.flags & ts.TypeFlags.Void);
+    }
+
+    /** `unit.hp ??= 3;` and `next().hp += 1;`, which are more lines than one. */
+    private lineOf(node: ts.ExpressionStatement): { set: ts.BinaryExpression | ts.PrefixUnaryExpression | ts.PostfixUnaryExpression; place: ts.PropertyAccessExpression; of: Accessor } | null {
+        const set = bare(node.expression), place = setIn(set), of = place && this.members.at(place);
+        if (!place || !of?.set || of.mixed || !this.isMatchs(node) || !this.ofMatch(node)) return null;
+        const e = set as ts.BinaryExpression;
+        if (ts.isBinaryExpression(set) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken || this.isSteady(place) && !isShort(set)) return null;
+        return { set: e, place, of };
+    }
+
+    private line(node: ts.ExpressionStatement): Piece[] {
+        const { set, place, of } = this.lineOf(node)!, on = place.expression, dot = this.own(on.end, place.name.getStart(this.file));
+        const steady = this.isSteady(place), name = steady ? "" : this.name(on), its = steady ? this.bare(on) : this.put(name, on);
+        this.gives(of, place.name);
+        const had = [...its, ...dot, ...this.put(`${of.name}${this.members.read(of)}`, place.name)];
+        const calls = (value: readonly Piece[]) => [...its, ...dot, ...this.put(`${this.members.setter(of.name)}(`, place.name), ...value, ...this.close(");", node)];
+        const op = ts.isBinaryExpression(set) ? set.operatorToken.kind : null, right = ts.isBinaryExpression(set) ? [...this.ends(place.end, set.right.getStart(this.file)), ...this.bare(set.right)] : [];
+        const line = op === ts.SyntaxKind.QuestionQuestionEqualsToken ? [...this.put("if (", node), ...had, ...this.put(" == null) ", node), ...calls(right)]
+            : op === ts.SyntaxKind.BarBarEqualsToken ? [...this.put("if (!", node), ...had, ...this.put(") ", node), ...calls(right)]
+            : op === ts.SyntaxKind.AmpersandAmpersandEqualsToken ? [...this.put("if (", node), ...had, ...this.put(") ", node), ...calls(right)]
+            : calls([...had, ...this.more(set)]);
+        return [...this.put("{ ", node), ...steady ? [] : [...this.put(`const ${name} = `, on), ...this.bare(on), ...this.put("; ", on)], ...line, ...this.close(" }", node)];
+    }
+
     // ---------------------------------------------------------------------------------------------------- [a, b] = [b, a]
 
     private canSet(node: ts.ExpressionStatement): boolean {
@@ -482,7 +752,11 @@ class Rewriter {
     private sets(node: ts.ExpressionStatement): Piece[] {
         const { left, right } = bare(node.expression) as ts.BinaryExpression, type = this.typeOf(right);
         const open = [...this.put("{ ", node), ...this.ends(node.getStart(this.file), right.getStart(this.file))], close = [...this.put("}", node), ...this.ends(right.end, node.end)];
-        const set = (to: ts.Expression, as: readonly Piece[]) => [...this.bare(to), ...this.put(" = ", to), ...as, ...this.put("; ", to)];
+        const set = (to: ts.Expression, as: readonly Piece[]) => {
+            const place = bare(to), of = ts.isPropertyAccessExpression(place) ? this.members.at(place) : null;
+            if (of?.mixed) this.members.say(to, of.mixed);
+            return [...of?.set ? this.calls(place as ts.PropertyAccessExpression, of, as) : [...this.bare(to), ...this.put(" = ", to), ...as], ...this.put("; ", to)];
+        };
         if (ts.isArrayLiteralExpression(left) && ts.isArrayLiteralExpression(right)) {
             // (A literal is the same wherever it's written, and takes its place's type there)
             const values = right.elements.map(e => isLiteral(e) ? { as: this.bare(e), first: [] as Piece[] } : (name => ({ as: this.put(name, e), first: [...this.put(`const ${name} = `, e), ...this.bare(e), ...this.put("; ", e)] }))(this.name(e)));
@@ -503,6 +777,34 @@ class Rewriter {
 function bare(e: ts.Expression): ts.Expression {
     while (ts.isParenthesizedExpression(e)) e = e.expression;
     return e;
+}
+
+/** The place an assignment, a `++` or a `--` sets, where that is a member of something. */
+function setIn(node: ts.Node): ts.PropertyAccessExpression | null {
+    const to = ts.isBinaryExpression(node) && isAssignment(node.operatorToken.kind) ? node.left : (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && isStep(node.operator) ? node.operand : null;
+    const place = to && bare(to as ts.Expression);
+    return place && ts.isPropertyAccessExpression(place) ? place : null;
+}
+
+/** Whether `node` is the place that the line around it sets. */
+function isPlaceOf(node: ts.PropertyAccessExpression): boolean {
+    let at: ts.Node = node;
+    while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+    return setIn(at.parent) === node;
+}
+
+/** Whether the line asks if `node` is there: `unit.next?.hp`, `unit.next === null`, `unit.next ?? unit`. */
+function isAsked(node: ts.Expression): boolean {
+    let at: ts.Node = node;
+    while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
+    const up = at.parent;
+    return (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) && !!up.questionDotToken && up.expression === at || ts.isBinaryExpression(up) && (up.left === at && up.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+        || [ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(up.operatorToken.kind));
+}
+
+/** `??=`, `||=` or `&&=`, which may set nothing. */
+function isShort(node: ts.Node): boolean {
+    return ts.isBinaryExpression(node) && [ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.AmpersandAmpersandEqualsToken].includes(node.operatorToken.kind);
 }
 
 function flat(text: string): string {
