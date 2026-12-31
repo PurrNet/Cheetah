@@ -1060,13 +1060,14 @@ It follows slopes and stops at walls. Run fast enough and it goes up walls and a
 Code reads and sets each of them, and `velocity`. `isGrounded`, `groundNormal` and `groundSpeed` say how the last tick left
 it. Its object turns with the ground. To keep it upright, turn on **Freeze Rotation** on its Purr Rigidbody 2D.
 
-A loop crosses itself, so put its two halves on two layers and switch **Layer Mask** at the top, with a trigger there:
+A loop crosses itself, so put its two halves on two layers and switch **Layer Mask** at the top, with a trigger there. Let the halves overlap a little at the top:
 
 ```csharp
 public class LoopTop : SimulatedIdentity
 {
     public LayerMask leaving;
 
+    [On<Events.Touched2D>]
     void OnTriggerEnter2D(Collider2D other)
     {
         if (other.TryGetComponent(out PurrCharacterController2D controller))
