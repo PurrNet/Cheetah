@@ -36,6 +36,7 @@ PURR_TEST(objects_input_is_filled_in_as_values)
     PURR_CHECK(full.Aim.at.x == 31 && full.Aim.at.y == 8); // One object with both ends of the reach
     PURR_CHECK(full.Aim.reach.from.x == 31 && full.Aim.reach.from.y == 8 && full.Aim.reach.to.y == 8 && !full.Aim.keys.jump);
     PURR_CHECK(full.Look.spot.x == 0);
+    PURR_CHECK(!full.Pick.maybe.ok && early.Pick.maybe.ok && early.Pick.maybe.value.x == 3 && early.Pick.maybe.value.y == 5);
 }
 
 PURR_TEST(objects_input_is_sanitized)
@@ -89,6 +90,30 @@ PURR_TEST(objects_input_is_one_for_a_tick)
         PURR_CHECK(alive() == kept[t] || alive() == kept[t] + 1u);
     }
     PURR_CHECK(world.All.turns == 6 && world.All.changes == 77 + 5);
+    purr_world_free(&world);
+}
+
+// One the player may not send
+PURR_TEST(objects_input_may_have_none)
+{
+    purr_world_init(&world, 0.05f);
+    purr_input in = {0};
+    for (int t = 0; t < 4; t++) {
+        const bool some = t == 1 || t == 2, far = t == 2;
+        memset(&in.Pick, 0, sizeof in.Pick);
+        if (some) {
+            in.Pick.maybe.ok = true;
+            in.Pick.maybe.value.x = far ? 60 : 8;
+            in.Pick.maybe.value.y = 1;
+        }
+        purr_world_set_input(&world, purr_player_from_index(0), in);
+        purr_world_tick(&world);
+        const Choice mine = purr_get_Choice(&world, row(0));
+        PURR_CHECK(mine.none == (t < 2 ? 1 : t)); // None at first, one taken away as it's too far, and none again
+        PURR_CHECK(mine.two.ok == (t == 1) && mine.one.ok == (t >= 1));
+        PURR_CHECK(t != 1 || mine.one.value.id == mine.two.value.id);
+        PURR_CHECK(mine.or == (t == 1 ? 811 : 700));
+    }
     purr_world_free(&world);
 }
 
