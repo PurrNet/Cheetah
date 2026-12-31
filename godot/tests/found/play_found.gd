@@ -49,11 +49,10 @@ func _process(_delta: float) -> bool:
 	_check("the damage Maker read of both", _of(maker, "hurt"), 8)
 	_check("whether a path with no scene is null", _of(maker, "none"), true)
 	_check("whether a scene nobody made is loaded", ResourceLoader.has_cached(ITEMS + "shield.tscn"), false)
-	if not _csharp():   # (Simulated.scenes is GDScript's)
-		_check("how many scenes with an item code counts", _of(maker, "listed"), 3)
-		_check("how many with a bow", _of(maker, "bows"), 1)
-		_check("the last by their paths", _of(maker, "last"), "sword")
-		_check("what this machine's code lists", _listed(), ["more/bow", "shield", "sword"])
+	_check("how many scenes with an item code counts", _of(maker, "listed"), 3)
+	_check("how many with a bow", _of(maker, "bows"), 1)
+	_check("the last by their paths", _of(maker, "last"), "sword")
+	_check("what this machine's code lists", _listed(maker), ["more/bow", "shield", "sword"])
 	if not failures.is_empty():
 		return _done()
 	kept = maker.get_children()
@@ -77,8 +76,9 @@ func _of(node: Node, field: String) -> Variant:
 	return node.get(field.to_pascal_case() if _csharp() else field)
 
 
-func _listed() -> Array:
-	return Simulated.scenes(load("res://tests/found/item.gd")).map(func(s: PackedScene) -> String: return s.resource_path.trim_prefix(ITEMS).trim_suffix(".tscn"))
+func _listed(maker: Node) -> Array:
+	var paths: Array = Array(maker.call("Lists")) if _csharp() else Simulated.scenes(load("res://tests/found/item.gd")).map(func(s: PackedScene) -> String: return s.resource_path)
+	return paths.map(func(path: String) -> String: return path.trim_prefix(ITEMS).trim_suffix(".tscn"))
 
 
 # The build is taken in, and the added scene made
@@ -91,8 +91,7 @@ func _after(maker: Node) -> bool:
 		_check("the added one's damage", _of(added[0], "damage"), 7)
 	_check("whether the others stayed the nodes they were", kept.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.get_parent() == maker), true)
 	_check("how many are under Maker", maker.get_child_count(), 3)
-	if not _csharp():
-		_check("what this machine's code lists then", _listed(), ["added", "more/bow", "shield", "sword"])
+	_check("what this machine's code lists then", _listed(maker), ["added", "more/bow", "shield", "sword"])
 	return _done()
 
 

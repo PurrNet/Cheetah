@@ -591,10 +591,17 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	# Those that a path worked out as the game runs may name: each of the project's with a class at its root that code makes one as
 	var found := _found_scenes(manifest.get("finds", []), by_name)
 	_named_scenes = _set_of(found)
-	if manifest.has("finds"):
+	# ...and those of the classes whose scenes code asks for (Match.Scenes)
+	_listed_scenes = {}
+	for cls: String in manifest.get("lists", []):
+		_listed_scenes[cls] = _set_of(_found_scenes([cls], by_name))
+		found.append_array(_listed_scenes[cls].keys().filter(func(path: String) -> bool: return not path in found))
+	found.sort()   # in one order on every machine
+	var finds := manifest.has("finds") or not _listed_scenes.is_empty()
+	if finds:
 		godot_json.finds = true
 	var late := {}   # Those of them that nothing else names, which the runner loads as they're first made
-	if scene_nodes.is_empty() and not _names_scenes(game_text) and not _menu and not manifest.has("finds"):
+	if scene_nodes.is_empty() and not _names_scenes(game_text) and not _menu and not finds:
 		if not _angles_kept(manifest, by_name, in_scenes, []):
 			return godot_json
 		_remove_if_exists(scene_purr_path)
@@ -657,6 +664,8 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 				"parts": parts,
 				"components": _scene_components(sdesc),
 			})
+			if finds:
+				godot_json["scenes"][-1]["of"] = _chain_of(sdesc["class"], by_name)
 			if late.has(path):
 				godot_json["scenes"][-1].merge({"found": true, "scripts": _build()._scripts_in(load(path))})
 		if not progress and not found.is_empty():
@@ -913,6 +922,7 @@ func _check_made(fields: Array, holds: Dictionary, resolved: Array, outside: Cal
 
 
 var _named_scenes := {}   # The paths of the scenes that `GD.Load` of a path worked out as the game runs may give: true
+var _listed_scenes := {}  # A class whose scenes code asks for: the paths of those with one at their root: true
 
 
 # The paths of the project's scenes with one of `classes` at their root, or one that extends it; "": any simulated class
@@ -921,15 +931,18 @@ static func _found_scenes(classes: Array, by_name: Dictionary) -> Array:
 		return []
 	var roots := {}
 	for cls: String in by_name:
-		var of := cls
-		for step in 32:   # the class, then the classes it extends
-			if of in classes or "" in classes:
-				roots["res://" + str(by_name[cls].get("file", "")).replace("\\", "/").trim_prefix("/")] = true
-				break
-			of = str(by_name.get(of, {}).get("base", ""))
-			if of == "":
-				break
+		if "" in classes or _chain_of(cls, by_name).any(func(of: String) -> bool: return of in classes):
+			roots["res://" + str(by_name[cls].get("file", "")).replace("\\", "/").trim_prefix("/")] = true
 	return _build().scenes_rooted(roots)
+
+
+# A class, then the simulated classes it extends
+static func _chain_of(cls: String, by_name: Dictionary) -> Array:
+	var out := []
+	while cls != "" and not cls in out:
+		out.append(cls)
+		cls = str(by_name.get(cls, {}).get("base", ""))
+	return out
 
 
 # A found scene that the match can't have, by what is said of it since `said`, is left out with a warning: nothing may make it
@@ -944,7 +957,7 @@ func _let_off(its: Dictionary, said: int, by_name: Dictionary) -> bool:
 	diagnostics.resize(said)
 	for p: Dictionary in problems:
 		diagnostics.append(p.merged({"file": its.path, "line": 0, "col": 0, "severity": "warning",
-			"message": "`GD.Load` can't give this scene to simulated code until this is mended: " + p.message}, true))
+			"message": "`GD.Load` and `Match.Scenes` can't give this scene to simulated code until this is mended: " + p.message}, true))
 	return true
 
 
@@ -1700,7 +1713,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 
 	# The scenes code makes, a prefab each, and those it only changes to, which one with nothing in it stands for
 	var only_changed := _level_values.filter(func(path: String) -> bool: return not resolved_scenes.any(func(s: Dictionary) -> bool: return s.path == path))
-	if not resolved_scenes.is_empty() or not only_changed.is_empty() or game_text.contains("GodotScenes.Named("):
+	if not resolved_scenes.is_empty() or not only_changed.is_empty() or game_text.contains("GodotScenes.Named(") or not _listed_scenes.is_empty():
 		out.append("namespace GodotScenes")
 		out.append("{")
 		for path: String in only_changed:
@@ -1718,6 +1731,10 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 					out.append("        if (path == %s) return %s;" % [JSON.stringify(its.path), PurrLowerScene.prefab_of(its.path)])
 			out.append("        Debug.Log($\"Purr: GD.Load(\\\"{path}\\\") found no scene that simulated code can make: there's none there, or its root isn't of a class it instantiates one as\");")
 			out.append("        return default;\n    }")
+		for cls: String in _listed_scenes:
+			var its: Array = resolved_scenes.map(func(s: Dictionary) -> String: return s.path).filter(func(path: String) -> bool: return _listed_scenes[cls].has(path))
+			its.sort()
+			out.append("    List<Prefab> Every%s()\n    {\n        return [%s];\n    }" % [cls.replace(".", "_"), ", ".join(its.map(PurrLowerScene.prefab_of))])
 		out.append("}")
 		out.append("")
 	out.append_array(_links.link_handlers())

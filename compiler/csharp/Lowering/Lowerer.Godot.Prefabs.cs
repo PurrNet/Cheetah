@@ -141,6 +141,15 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsGodotHost)
                 return;
             godotLoads = GameTrees("Load").Any();
+            godotListed = GameTrees("Scenes").Any();
+            if (godotListed)
+                foreach (var tree in GameTrees("Scenes"))
+                {
+                    CachedModel m = null;
+                    foreach (var call in tree.All<InvocationExpressionSyntax>())
+                        if (CalledName(call) == "Scenes" && GodotLists(call, m ??= ModelOf(tree), out _) && OnSimulation(call, m) && GodotGoesTo(call, m) is ISymbol kept)
+                            Holds(kept, call, work);
+                }
             foreach (var tree in GameTrees("Instantiate"))
             {
                 CachedModel m = null;
@@ -347,6 +356,36 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         const string GodotFoundName = "GodotScenes.Named(";
+
+        // Every scene with a class at its root: `Match.Scenes<Item>()`. The addon bakes each (`"lists"` of the manifest) and writes
+        // the function that gives them, a list of prefabs of no class its type says
+        bool GodotLists(ExpressionSyntax e, CachedModel m, out ITypeSymbol of)
+        {
+            of = null;
+            if (!godotListed || !(e != null && Strip(e) is InvocationExpressionSyntax call) || CalledName(call) != "Scenes"
+                || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol { TypeArguments: { Length: 1 } asked } method) || !IsPurr(method.ContainingType, "Match"))
+                return false;
+            of = asked[0];
+            return true;
+        }
+
+        // ...and one of them, by its place: `Match.Scenes<Item>()[i]`
+        bool GodotListsOne(ExpressionSyntax e, CachedModel m) => godotListed && e != null && Strip(e) is ElementAccessExpressionSyntax element && GodotLists(element.Expression, m, out _);
+
+        bool godotListed; // Whether code may ask for any
+        readonly SortedSet<string> godotLists = new SortedSet<string>(StringComparer.Ordinal);
+
+        const string GodotListedName = "GodotScenes.Every";
+
+        string GodotListText(InvocationExpressionSyntax call)
+        {
+            if (!GodotLists(call, model, out var of))
+                return null;
+            if (!(of is INamedTypeSymbol type) || !IsIdentity(type))
+                return NotAComponent(call, of, "Match.Scenes");
+            godotLists.Add(Qualified(type));
+            return GodotListedName + Qualified(type).Replace('.', '_') + "()";
+        }
 
         readonly Dictionary<ISymbol, string> godotLoadedBy = new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default);
 
@@ -695,7 +734,7 @@ namespace PurrNet.Cheetah.CSharp
         // A Spawn as the class its scene is instantiated as, where the scene's value doesn't say it. (One by its name does:
         // purrc knows what is at its root.)
         string GodotAs(INamedTypeSymbol type, INamedTypeSymbol root, string scene, string spawn) =>
-            IsIdentity(type) && !Same(root, type) && (!scene.StartsWith("GodotScenes.", StringComparison.Ordinal) || scene.StartsWith(GodotFoundName, StringComparison.Ordinal)) ? "Entity<" + ComponentName(type) + ">(" + spawn + ")" : spawn;
+            IsIdentity(type) && !Same(root, type) && (!scene.StartsWith("GodotScenes.", StringComparison.Ordinal) || scene.StartsWith(GodotFoundName, StringComparison.Ordinal) || scene.StartsWith(GodotListedName, StringComparison.Ordinal)) ? "Entity<" + ComponentName(type) + ">(" + spawn + ")" : spawn;
 
         // Whether a node instantiated as the type is one the match has: a simulated class's, one of Godot's own that a simulated
         // node is, or an interface of theirs
@@ -1321,6 +1360,8 @@ namespace PurrNet.Cheetah.CSharp
             if (levels.Count > 0)
                 json.Append("  \"levels\": [").Append(string.Join(", ", levels.Select(Json))).Append("],\n");
             // The classes that a scene found by its path may have at its root: each that code instantiates one as, "" for any
+            if (godotLists.Count > 0)
+                json.Append("  \"lists\": [").Append(string.Join(", ", godotLists.Select(Json))).Append("],\n");
             if (godotFinds)
                 json.Append("  \"finds\": [").Append(string.Join(", ", new SortedSet<string>(godotInstantiations.Select(made => made.Asked == null ? "" : Qualified(made.Asked)), StringComparer.Ordinal).Select(Json))).Append("],\n");
             json.Append("  \"loadedAs\": [");

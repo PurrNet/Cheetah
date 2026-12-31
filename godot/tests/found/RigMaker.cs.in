@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using PurrNet.Cheetah;
 
@@ -8,6 +9,9 @@ public partial class RigMaker : SimulatedIdentity
     public int Hurt;
     public bool None;
     public bool More;
+    public int Listed;
+    public int Bows;
+    public string Last = "";
 
     [Simulate]
     void Step()
@@ -18,7 +22,15 @@ public partial class RigMaker : SimulatedIdentity
             Make("sword", 1);
             Make("more/bow", 2);
         }
-        if (Ticks == 10) None = Find("nothing") == null;
+        if (Ticks == 10)
+        {
+            None = Find("nothing") == null;
+            Listed = Match.Scenes<RigItem>().Count;
+            foreach (var scene in Match.Scenes<RigBow>())
+                Bows++;
+            var every = Match.Scenes<RigItem>();
+            Last = every[every.Count - 1] == Find("sword") ? "sword" : "another";
+        }
         if (!More && Ticks % 30 == 0)
         {
             var added = Find("added");
@@ -29,6 +41,9 @@ public partial class RigMaker : SimulatedIdentity
             }
         }
     }
+
+    // This machine's code: what play_found.gd asks for
+    public string[] Lists() => Match.Scenes<RigItem>().Select(scene => scene.ResourcePath).ToArray();
 
     PackedScene Find(string id) => GD.Load<PackedScene>($"res://tests/found/items/{id}.tscn");
 

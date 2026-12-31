@@ -338,9 +338,20 @@ void Give(string id)
 ```
 
 The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
-the first time a match makes it. The path is the scene's `res://` path; for any other, `GD.Load` gives null and the log names
-it. An export must have these scenes: with a preset that exports only some, the export fails with an error that names those
-it leaves out.
+the first time a match makes it. `Match.Scenes<Item>()` lists them all, in their paths' order, on every machine the same:
+
+```csharp
+void GiveAny()
+{
+    var scenes = Match.Scenes<Item>();
+    AddChild(scenes[GD.RandRange(0, scenes.Count - 1)].Instantiate<Item>());
+}
+```
+
+Plain C# can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `GD.Load` gives null and the log names it. An export must have these
+scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
 
 Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
 (PGC0003).

@@ -857,7 +857,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(call, "PCS0123", "A call that takes a block must be its own statement. Move it to its own line.");
                 return "default";
             }
-            if (IsGodotHost && GodotSceneMethod(call) is string tree)
+            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call)) is string tree)
                 return tree;
             // A Func's or an Action's value called: `content()`, `pick(a, b)`.
             if (method.MethodKind == MethodKind.DelegateInvoke)
