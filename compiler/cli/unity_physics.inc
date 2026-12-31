@@ -999,6 +999,13 @@ typedef struct physics_material {
     bool missing;                       // Named, and not found in the project
 } physics_material;
 
+// A material's value by the name Unity 6 saves it as, or by the one before that: Unity 2022 writes it, and an asset made
+// there keeps it until it's saved again
+static double physics_material_value(const yaml_document *d, const char *now, const char *before, const double otherwise)
+{
+    return yaml_number(d->body, now, yaml_number(d->body, before, otherwise));
+}
+
 // Unity's default where a collider names none: a friction of 0.6 (static and dynamic), no bounce, both averaged
 static physics_material physics_material_of(const emitter *e, const owned *o)
 {
@@ -1014,10 +1021,10 @@ static physics_material physics_material_of(const emitter *e, const owned *o)
         m.missing = true;
         return m;
     }
-    m.friction = strtod(yaml_text(d->body, "m_DynamicFriction", "0.6"), NULL);
-    m.bounce = strtod(yaml_text(d->body, "m_Bounciness", "0"), NULL);
-    m.friction_combine = (int)strtol(yaml_text(d->body, "m_FrictionCombine", "0"), NULL, 10);
-    m.bounce_combine = (int)strtol(yaml_text(d->body, "m_BounceCombine", "0"), NULL, 10);
+    m.friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
+    m.bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
+    m.friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
+    m.bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
     m.name = yaml_text(d->body, "m_Name", "");
     return m;
 }
