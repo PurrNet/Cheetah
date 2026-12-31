@@ -774,6 +774,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_data.write = _write_field
 	_data.key = _convert_val
 	_data.component = _component_of
+	_data.resource = _resource_of
 	_data.read(data.get("data", {}))
 	for event: String in _shared_heard:
 		if not _system_signals.has(event):
@@ -4283,7 +4284,13 @@ func _send(cmd_name: String, to: Dictionary, values: Array, cls: String, method:
 		if enc is Dictionary and enc.has("_purr_err"):
 			return false
 		encoded_values[i] = enc
-	encoded_values = schema.with_nobody(schema.type_at(schema.type_named(cmd_name)), encoded_values)
+	var type := schema.type_at(schema.type_named(cmd_name))
+	if _resources.any():
+		var sent: Variant = _resources.sent(type.get("fields", []), encoded_values)
+		if sent == null:
+			return false
+		encoded_values = sent
+	encoded_values = schema.with_nobody(type, encoded_values)
 	if not simulation.send_command(cmd_name, to.birth, to.lineage, encoded_values):
 		push_error(simulation.last_error())
 		return false
@@ -4314,6 +4321,8 @@ func _encode_cmd_val(v, cls: String, method: StringName):
 				return item
 			out[j] = item
 		return out
+	if v is Resource:   # (its row's number, as _send has the command's fields for)
+		return v
 	if v is RefCounted and v.get_script() is GDScript:   # an object of a .purr struct, or of a data class
 		var fields := {}
 		for p: Dictionary in v.get_script().get_script_property_list():

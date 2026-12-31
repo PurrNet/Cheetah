@@ -87,7 +87,7 @@
 #   purr_godot_numbers, purr_godot_csharp_numbers: a match saved in one build shows the same scenes and is in the same level in
 #     later ones, which have more scenes before those (numbers/), and one whose scene is gone is named and not shown
 #   purr_godot_found, purr_godot_csharp_found: scenes that code loads by paths worked out as the game runs, which nothing else names (found/)
-#   purr_godot_csharp_resources: the project's Resources that code reads, keeps, finds by their paths and is sent (resources/)
+#   purr_godot_resources, purr_godot_csharp_resources: the project's Resources that code reads, keeps, finds by their paths and is sent (resources/)
 #   purr_godot_pointed, purr_godot_pointed2d, purr_godot_csharp_pointed, purr_godot_csharp_pointed2d: plain nodes that
 #     simulated fields are set to (pointed/) are in the match for their places, go with what they're under and are shown there
 #   purr_godot_under, purr_godot_under2d, purr_godot_csharp_under, purr_godot_csharp_under2d: nodes under plain ones that
@@ -322,7 +322,7 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_physics2d PROPERTIES TIMEOUT 600 LABELS godot)
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers tiles2d found)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers tiles2d found resources)
         add_test(NAME purr_godot_${rig}
             COMMAND ${purr_godot_run} -DMODE=${rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

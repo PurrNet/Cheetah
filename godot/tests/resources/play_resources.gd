@@ -60,8 +60,7 @@ func _process(_delta: float) -> bool:
 			if _of(fighter, "asked") == null and Time.get_ticks_msec() < until:
 				return false
 			_check("the one the command brought", _of(fighter, "asked"), load(DATA + "more/axe.tres"))
-			if _csharp():
-				_check("the one the event brought", _of(fighter, "heard"), load(DATA + "more/axe.tres"))
+			_check("the one the event brought", fighter.get("Heard" if _csharp() else "_heard"), load(DATA + "more/axe.tres"))
 			fighter.call(_name("ask"), "")
 			step = 2
 			until = Time.get_ticks_msec() + 5000
