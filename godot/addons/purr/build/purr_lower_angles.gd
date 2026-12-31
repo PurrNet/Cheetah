@@ -783,6 +783,8 @@ class _Walk:
 	func _param_use(name: String, i: int) -> Dictionary:
 		var uses: Dictionary = angles._of_names(lower).uses
 		var key := "%s()%d" % [name, i]
+		if angles._open.has(key):   # (what's still being worked out counts as read raw, and with it all of its name)
+			return RAW
 		var all: Dictionary = uses.get(key, NONE)
 		if is_same(all, NONE):
 			for of: Array in lower.functions_named(name):
@@ -790,8 +792,7 @@ class _Walk:
 					all = _join(all, angles._used_as(lower, of[0], of[1], i))
 			if is_same(all, NONE):
 				all = RAW
-			if not angles._open.has(key):   # (one still being worked out counts as read raw, until it's known)
-				uses[key] = all
+			uses[key] = all
 		return all if is_same(all, RAW) else _join(NONE, all)   # (its own, as a line keeps it)
 
 	# -- Numbers
