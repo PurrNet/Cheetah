@@ -212,6 +212,27 @@ namespace PurrNet.Cheetah.CSharp
                 codeUnknown[value] = UnknownCode(value, symbol, m);
                 codeGivenUnknown.Add(into);
             }
+            // A constructor's own lines, for what it is given: `Hurt = hurt;`, `: base(hurt)`
+            var constructed = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            void construct(IMethodSymbol constructor)
+            {
+                if (constructor.MethodKind != MethodKind.Constructor || !constructed.Add(constructor.OriginalDefinition) || !(constructor.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ConstructorDeclarationSyntax written))
+                    return;
+                var m = ModelOf(written.SyntaxTree);
+                foreach (var node in written.DescendantNodes())
+                    switch (node)
+                    {
+                        case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.SimpleAssignmentExpression):
+                            if (CodePlace(m.GetSymbolInfo(Strip(a.Left)).Symbol) is ISymbol set && !heard.ContainsKey(set))
+                                flow(set, a.Right, m);
+                            break;
+                        case ArgumentSyntax { Parent: { Parent: ConstructorInitializerSyntax before } } argument when m.GetSymbolInfo(before).Symbol is IMethodSymbol target:
+                            if (CodePlace(ParameterOf(argument, target)) is ISymbol parameter)
+                                flow(parameter, argument.Expression, m);
+                            construct(target);
+                            break;
+                    }
+            }
             foreach (var tree in GameTrees())
             {
                 if (IsShownTree(tree))
@@ -225,6 +246,9 @@ namespace PurrNet.Cheetah.CSharp
                         case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.SimpleAssignmentExpression):
                             if (CodePlace(m.GetSymbolInfo(Strip(a.Left)).Symbol) is ISymbol set && !heard.ContainsKey(set))
                                 flow(set, a.Right, m);
+                            break;
+                        case BaseObjectCreationExpressionSyntax creation when m.GetSymbolInfo(creation).Symbol is IMethodSymbol constructor:
+                            construct(constructor);
                             break;
                         case VariableDeclaratorSyntax v when v.Initializer != null:
                             if (CodePlace(m.GetDeclaredSymbol(v)) is ISymbol local)

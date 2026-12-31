@@ -321,3 +321,22 @@ public class It
     ItPart one = new ItPart(); List<ItPart> all = new List<ItPart>();
     void Run() { all = Enumerable.Range(0, 3).Select(n => new ItPart { N = n }).Select(n => one).ToList(); all[0].N++; Say($"{all[1].N}"); }
 }
+
+### CodeByConstructor
+public abstract class ItTool : object { public string Name; public System.Func<int, int> Hurt; protected ItTool(string name, System.Func<int, int> hurt) { Name = name; Hurt = hurt; } public abstract int Go(int n); }
+public class ItGun : ItTool { public int Ammo = 2; public ItGun(string name, System.Func<int, int> hurt) : base(name, hurt) { } public override int Go(int n) { Ammo--; return Hurt(n) + Ammo; } }
+public class ItBow : ItTool { public System.Action<string> Said; public ItBow(System.Func<int, int> hurt, System.Action<string> said) : base("bow", hurt) { Said = said; } public override int Go(int n) { Said?.Invoke(Name + n); return Hurt(n); } }
+public class ItBuy : object { public readonly System.Action Buy; public int Cost; public ItBuy(int cost, System.Action buy) { Cost = cost; Buy = buy; } }
+public class It
+{
+    List<ItTool> all = new List<ItTool>(); List<ItBuy> shop = new List<ItBuy>(); int bonus = 3, gold = 50, speed = 1; string last = "";
+    void Heard(string s) { last = s; }
+    int Twice(int n) => n * 2 + bonus;
+    void Run()
+    {
+        all.Add(new ItGun("gun", Twice)); all.Add(new ItBow(n => n + 100, Heard)); all.Add(new ItGun("g2", n => n - bonus)); all.Add(new ItBow(n => n, null));
+        for (int i = 0; i < 4; i++) { int g = all[i].Go(i + 5); Say($"{all[i].Name} {g} {last}"); bonus++; }
+        shop.Add(new ItBuy(10, () => speed++)); shop.Add(new ItBuy(25, () => { bonus *= 3; speed--; })); shop.Add(new ItBuy(25, null));
+        foreach (var u in shop) if (gold >= u.Cost) { gold -= u.Cost; u.Buy(); } Say($"{gold} {speed} {bonus}");
+    }
+}
