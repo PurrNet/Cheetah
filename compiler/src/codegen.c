@@ -16719,6 +16719,136 @@ static void gen_correction_state(gen *g)
                 if (d->snapped && far_singleton(g, d)) sb_put(o, "            s->snaps = (uint32_t)new_value.purr_snaps;\n");
                 else if (d->snapped) sb_printf(o, "            s->snaps = (uint32_t)after->%s.purr_snaps;\n", n);
                 sb_put(o, "        }\n    }\n");
+            } else if (far_drawn(g, d) && !sharded(g)) {
+                // Walk match archetypes chunk-by-chunk so all-far chunks and far rows skip in O(1)
+                // without walking all entity slots or doing hash lookups on unchanged far entities.
+                sb_printf(o, "    {\n        purr_attached *a = &l->purr_corrections_%s;\n"
+                             "        if (a->rows.count != 0u || !purr_correction_all_still_%s(c)) {\n", n, n);
+                if (prog->archetypes.count > 0) {
+                    sb_printf(o, "        static const int16_t purr_corr_far_plan[%d] = {", prog->archetypes.count);
+                    for (int ai = 0; ai < prog->archetypes.count; ai++) {
+                        const int pid = !arch_local(g, ai) && arch_stores(g, ai, prog->predict_far->index) ? rows_cache_far_plan(g, ai) : -1;
+                        sb_printf(o, "%s%d", ai ? ", " : "", pid);
+                    }
+                    sb_put(o, "};\n");
+                }
+                sb_printf(o, "        const bool use_prev = c->alpha < 1.0f && (after_previous || before_previous);\n"
+                             "        const bool no_snaps = !after->entities.correction_marks && !before->entities.correction_marks;\n"
+                             "        const bool no_prev_snaps = !use_prev || (after_previous && before_previous && !after_previous->entities.correction_marks && !before_previous->entities.correction_marks);\n"
+                             "        uint16_t purr_corr_buf[2048];\n"
+                             "        for (uint32_t purr_ai = 0u; purr_ai < PURR_MATCH_ARCHETYPES; purr_ai++) {\n"
+                             "            const uint32_t arch = purr_match_arches[purr_ai];\n"
+                             "            const uint16_t comp_col = purr_comp_col_%s[arch];\n"
+                             "            if (comp_col == UINT16_MAX) continue;\n"
+                             "            const purr_table *const ta = purr_arch_table_c(after, arch), *const tb = purr_arch_table_c(before, arch);\n"
+                             "            if (!ta->chunks) continue;\n"
+                             "            const purr_columns *const cols = purr_arches[arch].columns;\n"
+                             "            const uint32_t shift = cols->shift;\n"
+                             "            const uint16_t far_c1 = purr_comp_col_purr_far[arch];\n"
+                             "            const uint32_t far_col = far_c1 != UINT16_MAX ? (uint32_t)(far_c1 - 1u) : UINT32_MAX;\n"
+                             "            const int16_t plan_id = purr_corr_far_plan[arch];\n"
+                             "            uint32_t slot_hint = 0u;\n"
+                             "            for (uint32_t ch = 0u; ch < ta->chunks; ch++) {\n"
+                             "                const uint32_t n = purr_table_rows(ta, shift, ch);\n"
+                             "                const purr_entity *const ent = purr_table_column(ta, cols, ch, 0u);\n"
+                             "                const bool whole = purr_table_whole(ta, ch);\n"
+                             "                const bool same_ent = ch < tb->chunks && n == purr_table_rows(tb, shift, ch) && ent == purr_table_column(tb, cols, ch, 0u);\n"
+                             "                bool prev_same_ent = false;\n"
+                             "                if (same_ent && use_prev && after_previous && before_previous) {\n"
+                             "                    const purr_table *const ta1 = purr_arch_table_c(after_previous, arch), *const tb1 = purr_arch_table_c(before_previous, arch);\n"
+                             "                    prev_same_ent = ch < ta1->chunks && ch < tb1->chunks && n == purr_table_rows(ta1, shift, ch) && n == purr_table_rows(tb1, shift, ch)\n"
+                             "                        && ent == purr_table_column(ta1, cols, ch, 0u) && ent == purr_table_column(tb1, cols, ch, 0u);\n"
+                             "                }\n"
+                             "                const bool fast_same = same_ent && no_snaps && (!use_prev || (prev_same_ent && no_prev_snaps));\n"
+                             "                if (fast_same && purr_correction_still_%s(c, arch, ch)) continue;\n"
+                             "                const uint8_t *const tags_a = far_col != UINT32_MAX ? purr_table_column(ta, cols, ch, far_col) : NULL;\n"
+                             "                const uint16_t *idx = NULL;\n"
+                             "                uint32_t lim = n;\n",
+                          n, n);
+                sb_printf(o, "                if (tags_a && same_ent && no_snaps%s) {\n"
+                             "                    if (plan_id >= 0) {\n"
+                             "                        const purr_rows_chunk *const rc_a = purr_rows_cache_find(after->purr_rows_cache, (uint32_t)plan_id, arch, ta, cols, ch, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
+                             "                        const purr_rows_chunk *const rc_b = purr_rows_cache_find(before->purr_rows_cache, (uint32_t)plan_id, arch, tb, cols, ch, (const purr_rows_filter[]){{far_col, 0u}}, 1u);\n"
+                             "                        if (rc_a && rc_b) {\n"
+                             "                            if (!rc_a->pass && !rc_b->pass) continue;\n"
+                             "                            if (rc_a->pass <= PURR_ROWS_CACHE_CAP && rc_b->pass <= PURR_ROWS_CACHE_CAP && rc_a->pass + rc_b->pass <= 2048u) {\n"
+                             "                                lim = purr_near_union(rc_a->selected, rc_a->pass, rc_b->selected, rc_b->pass, purr_corr_buf);\n"
+                             "                                idx = purr_corr_buf;\n"
+                             "                            }\n"
+                             "                        }\n"
+                             "                    }\n"
+                             "                    if (!idx && n <= 2048u) {\n"
+                             "                        const uint8_t *const tags_b = purr_table_column(tb, cols, ch, far_col);\n"
+                             "                        const uint32_t m = tags_a == tags_b ? purr_bytes_select(tags_a, n, false, purr_corr_buf, 2048u)\n"
+                             "                            : purr_bytes_either_zero(tags_a, tags_b, n, purr_corr_buf, 2048u);\n"
+                             "                        if (!m) continue;\n"
+                             "                        if (m <= 2048u) { lim = m; idx = purr_corr_buf; }\n"
+                             "                    }\n"
+                             "                }\n"
+                             "                for (uint32_t k = 0u; k < lim; k++) {\n"
+                             "                    const uint32_t r = idx ? (uint32_t)idx[k] : k;\n"
+                             "                    if (!whole && purr_row_gone(&ent[r])) continue;\n"
+                             "                    if (fast_same && purr_correction_same_%s(c, arch, ch, r)) continue;\n"
+                             "                    const purr_entity e = ent[r];\n"
+                             "                    const uint32_t row_id = (ch << shift) + r;\n"
+                             "                    const bool new_far = tags_a && tags_a[r] != 0u;\n"
+                             "                    const uint32_t index = purr_entity_slot_hinted(&after->entities, e, slot_hint);\n"
+                             "                    if (index == UINT32_MAX) continue;\n"
+                             "                    slot_hint = index + 1u;\n"
+                             "                    const uint32_t snaps = purr_entity_slot_of(&after->entities, index)->snaps;\n"
+                             "                    const uint32_t at = purr_entity_slot_hinted(&before->entities, e, index);\n"
+                             "                    const purr_entity_slot *const was = purr_entity_slot_of(&before->entities, at);\n"
+                             "                    if (new_far && at != UINT32_MAX && was->snaps == snaps\n"
+                             "                        && purr_has_purr_far_at(before, (purr_location){was->archetype, was->row})\n"
+                             "                        && purr_has_%s_at(before, (purr_location){was->archetype, was->row})) continue;\n",
+                          comp_sparse(g, i) ? " && ta->pages[(size_t)ch * cols->count + comp_col - 1u] == tb->pages[(size_t)ch * cols->count + comp_col - 1u]" : "",
+                          n, n);
+                sb_printf(o, "                    %s old_value = {0}, new_value = {0};\n"
+                             "                    if (!purr_load_%s_at(after, (purr_location){arch, row_id}, &new_value)) continue;\n"
+                             "                    if (at == UINT32_MAX || !purr_load_%s_at(before, (purr_location){was->archetype, was->row}, &old_value)\n"
+                             "                        || was->snaps != snaps) {\n"
+                             "                        const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
+                             "                        if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
+                             "                        continue;\n                    }\n"
+                             "                    %s old_tick = {0}, new_tick = {0};\n"
+                             "                    const %s *old_from = NULL, *new_from = NULL;\n"
+                             "                    if (c->alpha < 1.0f) {\n"
+                             "                        if (before_previous) old_from = purr_prev_in_%s(before_previous, before, e, at, &old_tick);\n"
+                             "                        if (after_previous) new_from = purr_prev_in_%s(after_previous, after, e, index, &new_tick);\n"
+                             "                    }\n"
+                             "                    const bool old_far = purr_has_purr_far_at(before, (purr_location){was->archetype, was->row});\n"
+                             "                    if (old_far && new_far) continue;\n"
+                             "                    if (old_far || new_far) {\n"
+                             "                        const purr_world *q = c->verified, *prev = c->verified_previous;\n"
+                             "                        %s *v = old_far ? &old_value : &new_value;\n"
+                             "                        if (q && (!purr_load_%s(q, e, v) || purr_entity_snaps(&q->entities, e) != snaps)) continue;\n"
+                             "                        if (q && prev && c->verified_alpha < 1.0f) {\n"
+                             "                            %s from;\n"
+                             "                            purr_blend_%s(v, purr_prev_%s(prev, q, e, &from), c->verified_alpha);\n"
+                             "                        }\n"
+                             "                        if (old_far) old_from = NULL; else new_from = NULL;\n"
+                             "                    }\n"
+                             "                    if (!memcmp(&old_value, &new_value, sizeof old_value)\n"
+                             "                        && (old_from && new_from ? !memcmp(&old_tick, &new_tick, sizeof old_tick) : old_from == new_from)) continue;\n"
+                             "                    uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
+                             "                    if (old_from) purr_blend_%s(&old_value, old_from, c->alpha);\n"
+                             "                    if (new_from) purr_blend_%s(&new_value, new_from, c->alpha);\n"
+                             "                    purr_correction_%s value = {0};\n"
+                             "                    if (row != PURR_ATTACHED_NONE) {\n"
+                             "                        const purr_correction_%s *s = purr_attached_get(a, &purr_columns_correction_%s, row);\n"
+                             "                        if (s->snaps == snaps) value = *s;\n"
+                             "                        else { purr_attached_remove(a, &purr_columns_correction_%s, row); row = PURR_ATTACHED_NONE; }\n"
+                             "                    }\n"
+                             "                    purr_correction_accumulate_%s(&value.error, value.gone, &old_value, &new_value);\n"
+                             "                    if (purr_correction_empty_%s(&value.error)) {\n"
+                             "                        if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
+                             "                    } else {\n"
+                             "                        if (row == PURR_ATTACHED_NONE) row = purr_attached_add(a, &purr_columns_correction_%s, e);\n"
+                             "                        value.snaps = snaps;%s value.valid = true;\n"
+                             "                        *(purr_correction_%s *)purr_attached_cell(a, &purr_columns_correction_%s, row) = value;\n"
+                             "                    }\n                }\n            }\n        }\n        }\n    }\n",
+                          n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n,
+                          rows ? " value.slot = index;" : "", n, n);
             } else {
                 // What nothing wrote is in the very same pages in all four worlds: its slot, so it is the same entity in
                 // the same row with the same snaps, and its value's lanes. Even when another entity in the same slot page
