@@ -10,6 +10,7 @@ var runner: PurrRunner
 var kept: Object    # the slot a view might hold on to
 var empty := 0
 var full := 0
+var glided := 0     # the frames that showed the slot worn between two ticks
 var frames := 0
 var claimed := false
 
@@ -36,7 +37,7 @@ func _process(_delta: float) -> bool:
 		return false
 	frames += 1
 	if frames > 600:
-		return _fail("only %d frames had a slot in the hand, and %d none" % [full, empty])
+		return _fail("only %d frames had a slot in the hand, %d none, and %d one between two ticks" % [full, empty, glided])
 	var pack: DataPack = current_scene.get_node("Pack")
 	var t := pack.ticks
 	if pack.slots.size() != (3 if t < 30 else 2) or pack.slots.any(func(s): return not s is DataPack.Slot):
@@ -72,10 +73,19 @@ func _process(_delta: float) -> bool:
 	# A field's numbers glide from one tick to the next, as every float's do
 	if pack.zone.position.x < t - 1 or pack.zone.position.x > t or pack.zone.size != Vector2(3, 4) or pack.cells != Rect2i(1, 2, 3, t):
 		return _fail("tick %d: zone is %s, and cells %s" % [t, pack.zone, pack.cells])
-	# ...and those of a data class two places have, though one of them is a list: `slots[1]` is the script's `slot` too. The
-	# one that is there from tick 30 had no room before
-	if not _between(slot.room, AABB() if t == 30 else AABB(Vector3(t - 1, 1, 2), room.size), room):
-		return _fail("tick %d: a slot's room is %s" % [t, slot.room])
+	# ...and those of a data class that a field holds, from what the field showed the tick before: at tick 30 that's
+	# another one's
+	var high := t if t < 30 else t - 29
+	var was := t - 1 if t <= 30 else t - 30
+	for one: DataPack.Slot in [pack.worn, pack.pouch.best]:
+		if one.item != slot.item or one.at.y < mini(was, high) or one.at.y > maxi(was, high) or not _between(one.room, AABB(Vector3(t - 1, 1, 2), room.size), room):
+			return _fail("tick %d: the slot worn is %s" % [t, inst_to_dict(one)])
+	glided += 1 if absf(pack.worn.at.y - roundf(pack.worn.at.y)) > 0.1 and absf(pack.pouch.best.at.y - roundf(pack.pouch.best.at.y)) > 0.1 else 0
+	# In an array each number is the last tick's, however deep, though it's the same slot. So it is in a field that can be
+	# null
+	for one: DataPack.Slot in [slot, pack.bags[0].best, pack.maybe]:
+		if one.item != slot.item or one.at.y != high or one.room != room:
+			return _fail("tick %d: a slot in an array, or in a field that can be null, is %s" % [t, inst_to_dict(one)])
 	if pack.rooms != [room] or pack.plots != {"home": Rect2(t - 1, 1, 5, 6)}:
 		return _fail("tick %d: rooms is %s, and plots %s" % [t, pack.rooms, pack.plots])
 	if pack._seen != "%s %s" % [room, Vector2(t + 3, 6)]:
@@ -92,7 +102,7 @@ func _process(_delta: float) -> bool:
 	var wrong := _nobody(current_scene.get_node("Nobody"))
 	if wrong != "":
 		return _fail("tick %d: %s" % [t, wrong])
-	if empty < 30 or full < 30 or t < 45 or land._said == "" or not told:
+	if empty < 30 or full < 30 or glided < 10 or t < 45 or land._said == "" or not told:
 		return false
 	if land._said != WORKED:
 		return _fail("the workers' data classes came back as\n  %s\nand not\n  %s" % [land._said, WORKED])
