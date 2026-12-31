@@ -146,6 +146,24 @@ static void check_border(const purr_world *here, const purr_world *source, purr_
             uint32_t left;
             free(api->outbox(&other, &left));
             PURR_CHECK(!left);
+            // The receipt still applies if a later tick has sent another block.
+            purr_world_copy(&other, &home);
+            for (uint32_t j = 0; j < purr_entity_slots_used(&other.entities); j++) {
+                const purr_entity next = purr_entity_in_slot(&other.entities, j);
+                if (!purr_has_Block(&other, next) || purr_has_purr_ghost(&other, next)) continue;
+                Block second = purr_get_Block(&other, next);
+                second.at.x = -3;
+                PURR_REQUIRE(purr_set_Block(&other, next, second));
+                break;
+            }
+            purr_world_tick(&other);
+            PURR_REQUIRE(other.purr_shard_state.sent > home.purr_shard_state.sent);
+            purr_world expected = {0};
+            purr_world_copy(&expected, &other);
+            PURR_REQUIRE(api->receive(&expected, m.data, m.size));
+            PURR_CHECK(purr_game_api.near_carry(&other, &home, &local));
+            PURR_CHECK(purr_world_hash(&other) == purr_world_hash(&expected));
+            purr_world_free(&expected);
         }
         found = true;
         break;

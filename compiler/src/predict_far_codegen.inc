@@ -606,7 +606,12 @@ static void gen_near_carry(gen *g, const client_codec *types)
     if (carries_shard(g)) {
         // A later message might have used a number the server gave another. Never renumber it.
         sb_put(o, "    const purr_shard_state *a = &p->purr_shard_state, *b = &q->purr_shard_state;\n"
-                  "    if (a->moves != b->moves || a->acked != b->acked) {\n"
+                  "    if (a->moves == b->moves && a->acked != b->acked) {\n"
+                  "        purr_heaps *match = purr_world_heaps[PURR_IN_MATCH];\n"
+                  "        purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n");
+        sb_printf(o, "        purr_shard_%s(w, (uint32_t)b->acked);\n", shard_tells_any(prog) ? "trim" : "acknowledged");
+        sb_put(o, "        purr_world_heaps[PURR_IN_MATCH] = match;\n"
+                  "    } else if (a->moves != b->moves) {\n"
                   "        purr_shard_state *s = &w->purr_shard_state;\n"
                   "        if (s->sent != a->sent || s->moves != a->moves || !purr_same_heard(p, w) || !purr_same_outbox(p, w)) return false;\n"
                   "        purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *verified = purr_world_heaps[PURR_IN_VERIFIED];\n"
