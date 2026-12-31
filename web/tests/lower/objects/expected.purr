@@ -1,0 +1,370 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "objects";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Game
+{
+    int n;
+    string text;
+    float f;
+    List<int> list = [3, 1, 2];
+    string kind = "rat";
+    Bag bag;
+    List<Object_x_y> spots;
+    List<Cell> cells;
+    Object_by_text? last;
+    Object_w_h size = Object_w_h { w = 4.0, h = 2.5 };
+    Map<string, Object_at> seen;
+}
+
+event(EarlySpawned) Game_start(with Main)
+{
+    Spawn(Game, Transform);
+}
+
+[Tick]
+system Game_fields(mut Game purrSelf)
+{
+    purrSelf.spots.Add(Object_x_y { x = 0.5, y = 2.0 });
+    purrSelf.last = Object_by_text { by = purrSelf.n, text = "a" };
+    if (purrSelf.last != null)
+    {
+        purrSelf.last!.by += 1;
+    }
+    purrSelf.size.w *= 2.0;
+    purrSelf.seen["a"] = Object_at { at = 1 };
+    purrSelf.bag.slots.Add(Object_id_left { id = purrSelf.n, left = 0.5 });
+}
+
+[Tick]
+system Game_own(mut Game purrSelf)
+{
+    Object_x_y3 tile = Object_x_y3 { x = Math.Floor(purrSelf.f / 2.0), y = 1.0 };
+    Object_x_y middle = Object_x_y { x = purrSelf.f / 2.0, y = 0.5 };
+    purrSelf.n = purrSelf.list[int(tile.x)];
+    purrSelf.f = middle.x + middle.y;
+    mut Object_id_far best = Object_id_far { id = -1, far = 99.5 };
+    foreach (var v in purrSelf.list)
+    {
+        if (v < best.far)
+        {
+            best = Object_id_far { id = v, far = float(v) / 2 };
+        }
+    }
+    purrSelf.n = best.id;
+    List<Object_v_i> all = purrSelf.list.Select<Object_v_i>(v, i) { return (Object_v_i { v = v, i = i }); }.Where(e) { return e.v > 1; };
+    foreach (var e in all)
+    {
+        purrSelf.n += e.v * e.i;
+    }
+    mut Object_at_tags_byId deep = Object_at_tags_byId { at = Object_x { x = 1.0 }, tags = ["a"], byId = default };
+    deep.at.x = 5.0;
+    deep.byId[int(deep.at.x)] = "b";
+    purrSelf.n = int(deep.at.x);
+}
+
+[Tick]
+system Game_given(mut Game purrSelf)
+{
+    Cell one = Cell { x = 1, y = 2 };
+    purrSelf.cells.Add(one);
+    Cell either = purrSelf.n > 0 ? (Cell { x = 1, y = 2 }) : (Cell { x = 3, y = 4 });
+    purrSelf.cells.Add(either);
+    foreach (var c in [Cell { x = 5, y = 6 }])
+    {
+        purrSelf.cells.Add(c);
+    }
+    Object_x_y4 moved = Object_x_y4 { x = 7.0, y = purrSelf.cells[0].y };
+    purrSelf.n = int(moved.x);
+}
+
+[Tick]
+system Game_gives(mut Game purrSelf)
+{
+    Object_min_max given1 = kinds_span(purrSelf.list);
+    float min = given1.min;
+    float max = given1.max;
+    purrSelf.n = int(purrSelf.list[int(min)] + max);
+    Object_first_last ends = Bag_ends(purrSelf.bag);
+    if (ends.first)
+    {
+        purrSelf.n = ends.last;
+    }
+    var at = Game_find(3);
+    if (at != null)
+    {
+        purrSelf.n = int(at!.i);
+    }
+    purrSelf.f = Game_gives_half(3).half;
+}
+
+Object_v_i2? Game_find(int id) given (Game purrSelf)
+{
+    {
+        mut int i = -1;
+        foreach (var v in purrSelf.list)
+        {
+            i += 1;
+            if (v == id)
+            {
+                return Object_v_i2 { v = v, i = i };
+            }
+        }
+    }
+    return null;
+}
+
+[Tick]
+system Game_constants(mut Game purrSelf)
+{
+    Object_count_gap wave = purrConst_WAVES[purrSelf.n];
+    Object_hp_name stat = purrConst_STATS_by(purrSelf.kind);
+    purrSelf.n = int(wave.count + stat.hp);
+    purrSelf.f = purrConst_STATS_by(purrSelf.kind).hp + 20.0;
+    Object_size_at ship = Object_size_at { size = 20.0, at = Object_x_y5 { x = 1.5, y = 2.0 } };
+    Object_kind_left drop = Object_kind_left { kind = "gem", left = 2.0 };
+    purrSelf.f = ship.at.x;
+    purrSelf.text = drop.kind;
+    mut List<Object_left_count_gap> mine = purrConst_WAVES.Select<Object_left_count_gap>(w) { return (Object_left_count_gap { left = w.count, count = w.count, gap = w.gap }); };
+    mine[0].left -= 1.0;
+    purrSelf.f = mine[0].left;
+}
+
+[Tick]
+system Game_spreads(mut Game purrSelf)
+{
+    Object_a_b p = Object_a_b { a = 1.0, b = 2.0 };
+    Object_b_c_a q = Object_b_c_a { a = p.a, b = Game_next(), c = Game_next() };
+    int purrOnce1 = Game_next();
+    Object_v_w purrFrom2 = Game_pair();
+    Object_v_w_id r = Object_v_w_id { id = purrOnce1, v = purrFrom2.v, w = purrFrom2.w };
+    purrSelf.n = int(q.a + q.b + q.c + r.id + r.v);
+}
+
+int Game_next() given (mut Game purrSelf)
+{
+    purrSelf.n += 1;
+    return purrSelf.n;
+}
+
+Object_v_w Game_pair()
+{
+    return Object_v_w { v = Game_next(), w = 0.5 };
+}
+
+[Tick]
+system Game_maybe(mut Game purrSelf)
+{
+    purrSelf.n = Game_opt(Object_x_y2 { y = 5 }) + Game_opt(Object_x_y2 { x = 1, y = 5 });
+}
+
+int Game_opt(Object_x_y2 o)
+{
+    return ((o.x ?? 7)) * 10 + o.y;
+}
+
+Object_v_half Game_gives_half(int v)
+{
+    return (Object_v_half { v = v, half = float(v) / 2 });
+}
+
+Object_min_max kinds_span(List<int> list)
+{
+    mut float min = 99.0;
+    mut float max = -99.0;
+    foreach (var v in list)
+    {
+        min = Math.Min(min, v);
+        max = Math.Max(max, v);
+    }
+    return Object_min_max { min = min, max = max };
+}
+
+Object_first_last Bag_ends(Bag purrMe)
+{
+    return Object_first_last { first = purrMe.slots.count > 0, last = purrMe.slots.count - 1 };
+}
+
+Object_hp_name purrConst_STATS_by(string k0)
+{
+    if (k0 == "rat") return Object_hp_name { hp = 3.0, name = "rat" };
+    if (k0 == "orc") return Object_hp_name { hp = 9.0, name = "orc" };
+    return default;
+}
+
+const List<Object_count_gap> purrConst_WAVES = [Object_count_gap { count = 3.0, gap = 0.5 }, Object_count_gap { count = 8.0, gap = 1.0 }];
+
+struct Bag
+{
+    List<Object_id_left> slots;
+}
+
+struct Object_id_left
+{
+    int id;
+    float left;
+}
+
+struct Object_x_y
+{
+    float x;
+    float y;
+}
+
+struct Cell
+{
+    int x;
+    int y;
+}
+
+struct Object_by_text
+{
+    int by;
+    string text;
+}
+
+struct Object_w_h
+{
+    float w;
+    float h;
+}
+
+struct Object_at
+{
+    int at;
+}
+
+struct Object_v_i2
+{
+    int v;
+    float i;
+}
+
+struct Object_v_w
+{
+    int v;
+    float w;
+}
+
+struct Object_x_y2
+{
+    int? x;
+    int y;
+}
+
+struct Object_v_half
+{
+    int v;
+    float half;
+}
+
+struct Object_at_tags_byId
+{
+    Object_x at;
+    List<string> tags;
+    Map<int, string> byId;
+}
+
+struct Object_x
+{
+    float x;
+}
+
+struct Object_x_y3
+{
+    float x;
+    float y;
+}
+
+struct Object_id_far
+{
+    int id;
+    float far;
+}
+
+struct Object_v_i
+{
+    int v;
+    int i;
+}
+
+struct Object_x_y4
+{
+    float x;
+    int y;
+}
+
+struct Object_min_max
+{
+    float min;
+    float max;
+}
+
+struct Object_first_last
+{
+    bool first;
+    int last;
+}
+
+struct Object_count_gap
+{
+    float count;
+    float gap;
+}
+
+struct Object_hp_name
+{
+    float hp;
+    string name;
+}
+
+struct Object_size_at
+{
+    float size;
+    Object_x_y5 at;
+}
+
+struct Object_x_y5
+{
+    float x;
+    float y;
+}
+
+struct Object_kind_left
+{
+    string kind;
+    float left;
+}
+
+struct Object_left_count_gap
+{
+    float left;
+    float count;
+    float gap;
+}
+
+struct Object_a_b
+{
+    float a;
+    float b;
+}
+
+struct Object_b_c_a
+{
+    int b;
+    int c;
+    float a;
+}
+
+struct Object_v_w_id
+{
+    int v;
+    float w;
+    int id;
+}

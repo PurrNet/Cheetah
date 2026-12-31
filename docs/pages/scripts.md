@@ -674,8 +674,7 @@ import { Events, Match, on, simulate, Simulated, type i32 } from "@purrnet/cheet
 
 const TURN = Math.PI * 2;
 const RULES = { lives: 3, gem: { value: 5, sizes: [1, 1.5, 2] } };
-interface Wave { count: i32; name: string }
-const WAVES: Wave[] = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
+const WAVES = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
 
 export class Waves extends Simulated {
     wave: i32 = 0;
@@ -693,9 +692,9 @@ export class Waves extends Simulated {
 ```
 
 It can be a number, a text or a boolean worked out of other constants, a vector, an enum's member, or an
-object or a list of those. Give a list of objects a type, as `WAVES` has, so that the match can read it by a changing place.
+object or a list of those. The objects of a list have the same fields, so that the match can read it by a changing place.
 
-- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS: Record<Kind, Stat> = { rat: { ... } }`.
+- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS = { rat: { hp: 3 }, orc: { hp: 9 } }`.
 - What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
   line changes: a value that changes belongs in a field or a static field. The page can still change what the match doesn't
   read: `SETTINGS.volume` where the match reads only `SETTINGS.speed`.
