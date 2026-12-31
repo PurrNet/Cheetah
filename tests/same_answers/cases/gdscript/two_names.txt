@@ -1515,3 +1515,95 @@ func go() -> void:
 			var more := queue
 			more.append(1)
 	print("a_loop_that_names_what_it_counts ", total)
+
+### a_name_that_gets_another_array_first
+var on := true
+func go() -> void:
+	var usual: Array[int] = [1, 2]
+	var chosen := usual
+	if on:
+		chosen = []
+		chosen.append(7)
+	print("a_name_that_gets_another_array_first ", chosen)
+	print("a_name_that_gets_another_array_first ", usual)
+
+### a_name_that_an_earlier_block_had
+class Player:
+	var hand: Array[int] = []
+var players: Array[Player] = [Player.new(), Player.new()]
+var deck: Array[int] = [3, 5, 1, 8, 2, 9]
+var kinds: Dictionary[int, int] = {1: 1}
+var on := true
+func go() -> void:
+	for i in players.size():
+		var hand := players[i].hand
+		hand.append(deck.pop_back())
+		hand.append(deck.pop_back())
+	var best := 0
+	for i in players.size():
+		var hand: Array[int] = players[i].hand.duplicate()
+		var sorted := hand
+		sorted.sort()
+		best = best * 100 + hand[0] * 10 + hand[-1]
+	print("a_name_that_an_earlier_block_had ", best, deck, players[0].hand, players[1].hand)
+	if on:
+		var mine := deck
+		mine.append(3)
+		var seen := kinds
+		seen[2] = 2
+	if on:
+		var mine: Array[int] = [5]
+		var again := mine
+		again.append(7)
+		var seen: Dictionary[int, int] = {5: 5}
+		var more := seen
+		more[6] = 6
+		print("a_name_that_an_earlier_block_had ", mine, deck, seen.size(), kinds.size())
+
+### a_loop_that_changes_it_by_self
+class Box:
+	var n := 1
+var cards: Array[int] = [1, 2, 3]
+var kinds: Dictionary[int, int] = {1: 1, 2: 2}
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var step := 1
+var count := 3
+func put_in() -> int:
+	var turns := 0
+	for i in cards.size():
+		self.cards.append(i)
+		turns += 1
+		if turns > 20:
+			break
+	for i in kinds.size():
+		self.kinds[i + 10] = i
+		turns += 1
+		if turns > 20:
+			break
+	for i in boxes.size():
+		var mine := self.boxes
+		mine.append(Box.new())
+		mine[i].n += 4
+		turns += 1
+		if turns > 20:
+			break
+	return turns
+func take_out() -> int:
+	var turns := 0
+	for i in range(self.cards.size()):
+		self.cards.pop_back()
+		turns += 1
+	for i in range(0, 12, step):
+		self.step += 1
+		turns += 1
+	for i in count:
+		self.count -= 1
+		turns += 1
+	return turns
+func go() -> void:
+	print("a_loop_that_changes_it_by_self ", put_in(), cards, kinds.size(), boxes.size(), boxes[0].n, boxes[1].n, boxes[2].n)
+	print("a_loop_that_changes_it_by_self ", take_out(), cards, step, count)
+	cards = [4, 5, 6]
+	for i in cards.size():
+		self.cards = [i]
+	print("a_loop_that_changes_it_by_self ", cards)

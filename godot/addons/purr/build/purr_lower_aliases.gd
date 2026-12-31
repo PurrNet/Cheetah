@@ -45,7 +45,7 @@ static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
 		return false   # a copy, which nobody can tell from it
 	if not PurrLower.by_reference(type):
 		return false
-	if own & EDITED == 0 and not _mentions(after, s.name) or _gone(ctx, sources, after, place, s.name):
+	if own & EDITED == 0 and not _mentions(after, s.name) or not _had_before(ctx, sources) and _gone(ctx, sources, after, place, s.name):
 		return false
 	if s.has("lost"):
 		ctx.err(s, "PGD0124", "`%s` names `%s`, and line %d moves that or puts another there, so the match can't find which one `%s` is after it. Use `%s` before that line, or name it again after." % [
@@ -243,6 +243,14 @@ static func _gone(ctx: PurrLowerCtx, sources: Dictionary, after: Array, from: Di
 		if not given_up:
 			return false
 	return true
+
+
+# Whether one of these is a local by a name that an earlier block had for another place: `var mine := cards` in one, and
+# `var mine: Array[int] = [5]` in the next. `named` doesn't ask `_gone` about it: that sees the lines up to the last with
+# the second name only, so it takes a local that's read after them for one nobody reads, and the second name gets a copy.
+# (Of a local by a name of its own that's still so)
+static func _had_before(ctx: PurrLowerCtx, sources: Dictionary) -> bool:
+	return sources.keys().any(func(name: String) -> bool: return sources[name] == PurrLowerOrder.LOCAL and ctx.aliases.has(name) and ctx.locals.get(name, "Alias") != "Alias")
 
 
 # The lines that run after this one whatever happens, until one leaves: the rest of its block, then of those around it,

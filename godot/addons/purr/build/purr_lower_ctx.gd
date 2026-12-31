@@ -1433,6 +1433,7 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 	var to: String = given[end_at][0]
 	var names := PurrLower._assigned(s.body)
 	var changed: Dictionary = lower._assigned_too(s.body)   # (`take(cards)`, where `take` changes what it is handed, or `var mine := cards`, `mine.append(1)`)
+	changed.merge(lower.order.changed_in(s.body, fname))   # (`self.cards.append(1)`)
 	if not _settled(args[end_at], changed, s.body) and not _kept.has(to):
 		out.append({"text": "%sint %s__end_%d = %s;" % [pad, s.name, s.line, to], "line": s.line})
 		to = "%s__end_%d" % [s.name, s.line]

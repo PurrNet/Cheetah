@@ -16,6 +16,7 @@ var bag: Array[Slot] = []
 var stock: Dictionary[Blade, int] = {}
 var by_id: Dictionary[int, Blade] = {}
 var power := 0
+var marks: Array[int] = [1, 2]
 var kind: Blade.Kind
 var id := "axe"
 var _look: ShownOnly
@@ -45,7 +46,7 @@ func _step(_delta: float) -> void:
 		by_id[power] = best
 	for one in RACK:
 		power += one.damage
-	power += Blade.strongest(shop).damage
+	power += weapon.total(marks)
 	var slot := Slot.new()
 	slot.blade = weapon
 	slot.count += 1
