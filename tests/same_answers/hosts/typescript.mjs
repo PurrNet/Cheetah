@@ -97,6 +97,7 @@ class Vec3 {
     constructor(x = 0, y = 0, z = 0) { this.x = Math.fround(x); this.y = Math.fround(y); this.z = Math.fround(z); } // (an f32 each)
     add(o) { return new Vec3(this.x + o.x, this.y + o.y, this.z + o.z); }
     sub(o) { return new Vec3(this.x - o.x, this.y - o.y, this.z - o.z); }
+    dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
     scale(s) { return new Vec3(this.x * s, this.y * s, this.z * s); }
     equals(o) { return this.x === o.x && this.y === o.y && this.z === o.z; }
 }

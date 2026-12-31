@@ -199,6 +199,7 @@ template <class K, class V> struct TMap
 		for (size_t I = 0; I < Of.size(); I++) if (Of[I].Key == Key) { Of.erase(Of.begin() + I); return 1; }
 		return 0;
 	}
+	V FindAndRemoveChecked(const K& Key) { V Was = (*this)[Key]; Remove(Key); return Was; }
 	void Empty(int32 = 0) { Of.clear(); }
 	void Reserve(int32) {}
 	V& Emplace(const K& Key, const V& Value) { return Add(Key, Value); }
