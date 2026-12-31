@@ -7,10 +7,11 @@ export class Kart extends Simulated {
 
     @simulate drive() {
         const bar = Math.floor(this.speed / 4);
-        this.lap = (this.lap + bar) % 3; // expect: PTS0002 includes: const index: i32 = Math.floor(x)
-        this.speed = this.speed % 3; // expect: PTS0002 includes: Math.trunc(a / b)
+        this.lap = (this.lap + bar) % 3;
+        this.lap = this.speed % 3; // expect: PTS0005 includes: this.speed % 3 may be a fraction, and an i32 is needed.
         this.respawn();
         this.steer(1);
+        this.follow([]);
         let half = this.speed / 2;
         half += 1;
         this.lap = half; // expect: PTS0005
@@ -32,7 +33,12 @@ export class Kart extends Simulated {
     }
 
     steer(amount: number) {
-        amount = amount * 2; // expect: PTS0002
+        amount = amount * 2;
         this.speed = amount;
+    }
+
+    follow(ahead: Kart[]) {
+        ahead = []; // expect: PTS0002 includes: Parameters are read-only in simulated code.
+        this.lap = ahead.length;
     }
 }
