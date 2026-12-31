@@ -35,6 +35,10 @@ data Tiles.Tile Staggered // ...and alone in a row of an odd y nothing
 }
 
 data Tiles.Layout Broad { stepX = float2(2, 0), outline = [float2(0, 0), float2(2, 0), float2(2, 1), float2(0, 1)], lattice = true, anchor = float2(1, 0.5), middle = float3(1, 0.5, 0) }
+data Tiles.Layout Low // Unity 2022.3's, of a map whose Tile Anchor isn't its cells' middle
+{
+    stepX = float2(2, 0), outline = [float2(0, 0), float2(2, 0), float2(2, 1), float2(0, 1)], aside = float2(0, -0.25), lattice = true, anchor = float2(1, 0.25), middle = float3(1, 0.5, 0)
+}
 data Tiles.Layout Floor // Unity's XZY: a cell's y is along the map's z, and its z up
 {
     outline = [float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 1)], lattice = true, middle = float3(0.5, 0, 0.5), depth = 0.5, axes = int3(0, 2, 1)
@@ -244,7 +248,7 @@ Told TestTurned()
     mut Told told = default;
     // A whole cell of 2 by 1 turned a quarter, half a unit over, is about its middle
     mut var map = Tilemap { layout = Tiles.Layout.Broad };
-    SetTile(map, int3(0), Tiles.Tile.Dirt);
+    SetTile(map, int3(0), Tiles.Tile.Usual);
     Expect(told, Near(Reached(map, out float whole), float4(0, 0, 2, 1)) && Math.Abs(whole - 2) < 0.001); // 1
     SetTurn(map, int3(0), QUARTER, float3(0.5, 0, 0));
     Expect(told, Near(Reached(map, out float turned), float4(1, -0.5, 2, 1.5)) && Math.Abs(turned - 2) < 0.001); // 2
@@ -264,6 +268,21 @@ Told TestTurned()
     SetTile(map, int3(1, 2, 3), Tiles.Tile.Stone);
     SetTile(map, int3(5, 0, 0), Tiles.Tile.Dirt);
     Expect(told, Near(Reached(map, out float stone), float4(0.5, 1, 1.5, 2)) && Math.Abs(stone - 1) < 0.001); // 7
+
+    // A whole cell of a tile with no sprite is as it is, however it's turned
+    map = Tilemap { layout = Tiles.Layout.Broad };
+    SetTile(map, int3(0), Tiles.Tile.Unseen);
+    SetTurn(map, int3(0), QUARTER, float3(0.5, 0, 0));
+    Expect(told, Near(Reached(map, out float unseen), float4(0, 0, 2, 1)) && Math.Abs(unseen - 2) < 0.001); // 8
+    // One that's about what its tile is placed by, a quarter from the cell's lower side, as Unity 2022.3 has it: its neighbours are one with it
+    map = Tilemap { layout = Tiles.Layout.Low };
+    SetTile(map, int3(0), Tiles.Tile.Usual);
+    SetTile(map, int3(1, 0, 0), Tiles.Tile.Unseen);
+    Expect(told, Near(Reached(map, out float low), float4(0, -0.25, 4, 0.75)) && Math.Abs(low - 4) < 0.001); // 9
+    SetTile(map, int3(1, 0, 0), default);
+    SetTurn(map, int3(0), QUARTER, float3(0));
+    Expect(told, Near(Reached(map, out float stood), float4(0.5, -0.75, 1.5, 1.25)) && Math.Abs(stood - 2) < 0.001); // 10
+    Expect(told, LocalToCell(map.layout, float3(1, 0.9, 0)) == int3(0) && LocalToCell(map.layout, float3(1, -0.1, 0)) == int3(0, -1, 0)); // 11
     return told;
 }
 
