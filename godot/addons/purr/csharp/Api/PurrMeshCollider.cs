@@ -12,16 +12,25 @@ using UnityEngine;
 namespace PurrNet.Cheetah
 {
 #if GODOT
+    /// <summary>A collider for a mesh made in simulated code, like ground built from the match's seed.</summary>
     [Icon("res://addons/purr/icons/PurrMeshCollider.svg")]
     public partial class PurrMeshCollider : Node3D, IComponent
 #else
+    /// <summary>A collider for a mesh made in simulated code, like ground built from the match's seed.</summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("PurrNet Cheetah/Purr Mesh Collider")]
     public sealed class PurrMeshCollider : MonoBehaviour, IComponent
 #endif
     {
+        /// <summary>Collides as this mesh from now on. Simulated code only.</summary>
         public void Set(Geometry.Mesh mesh) => throw PlainCSharp.Simulated("PurrMeshCollider.Set");
+
+        /// <summary>
+        /// Collides as these triangles from now on: three indices into <c>vertices</c> each. Simulated code only.
+        /// </summary>
         public void Set(List<Vector3> vertices, List<int> indices) => throw PlainCSharp.Simulated("PurrMeshCollider.Set");
+
+        /// <summary>Removes the mesh, so nothing collides with it. Simulated code only.</summary>
         public void Clear() => throw PlainCSharp.Simulated("PurrMeshCollider.Clear");
     }
 }

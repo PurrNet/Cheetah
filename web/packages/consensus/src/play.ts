@@ -7,6 +7,7 @@ import { readResult } from "./result.js";
 
 /** A value as the game's code has it: a vector as `{ x, y }` (or `[x, y]`, to send one), an enum by its member's name, an entity as `"12/3"`. */
 export type Value = null | boolean | number | bigint | string | Value[] | { [field: string]: Value };
+/** Values by the names of their fields. */
 export type Fields = { [field: string]: Value };
 
 /** A field a player can send. */
@@ -21,8 +22,11 @@ export interface Control {
     values?: string[];
     /** What a `list` or an `array` holds. */
     of?: Omit<Control, "name">;
+    /** How many an `array` holds. */
     length?: number;
+    /** The fields of a `struct`. */
     fields?: Control[];
+    /** Whether it may be left out. */
     optional?: boolean;
 }
 
@@ -34,9 +38,11 @@ export interface Controls {
     tickRate: number;
     /** The input's fields, and the keys, buttons and sticks the match's code reads, like `keyboard.space`. Empty for a game played with commands alone. */
     input: Control[];
+    /** The commands a player can send, and what each one takes. */
     commands: { name: string; fields: Control[] }[];
 }
 
+/** How a new match starts. */
 export interface NewPlay {
     /** Who is in the match from its first tick: that many, from player 1 on, or their numbers. 1 when left out. */
     players?: number | number[];
@@ -46,6 +52,7 @@ export interface NewPlay {
     tickRate?: number | null;
 }
 
+/** How a match is played. */
 export interface PlayOptions {
     /** Copies of the match kept to `rewind` from. Each takes the memory the match does. 4 when left out. */
     checkpoints?: number;
@@ -53,7 +60,9 @@ export interface PlayOptions {
 
 /** A played match as `Replay.run`, `PlayableBuild.resume` and the replay viewer take one. */
 export interface PlayedRecording {
+    /** What the recording says of the match. */
     match: ReplayMatch;
+    /** Every player's inputs, tick by tick. */
     inputs: Uint8Array;
 }
 

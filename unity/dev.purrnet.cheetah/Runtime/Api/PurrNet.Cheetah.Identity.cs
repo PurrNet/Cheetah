@@ -12,6 +12,11 @@ using UnityEngine;
 namespace PurrNet.Cheetah
 {
     // (Its members: PurrNet.Cheetah.Identity.Members.cs, which Godot's bases have too)
+    /// <summary>
+    /// The base of a script that runs in the match. Its fields are kept the same on every machine, and its
+    /// <c>[Simulate]</c>, <c>[On&lt;T&gt;]</c> and <c>[Command]</c> methods run in the match. Its <c>[View]</c> methods
+    /// show it on this machine.
+    /// </summary>
     public abstract partial class SimulatedIdentity : MonoBehaviour, IComponent
     {
     }
@@ -20,6 +25,10 @@ namespace PurrNet.Cheetah
     // In plain C#, for T a component struct, this frame's rows as the frame shows them (a float blended as a view sees
     // it), read-only: Count, this[i], Entity(i) and a foreach, none of which makes anything for the GC. It is good
     // until the next frame: one kept longer throws when read.
+    /// <summary>
+    /// What <c>FindAll&lt;T&gt;()</c> gives: every entity that has a <typeparamref name="T"/>. In plain C# it holds
+    /// this frame's values, read-only, so don't keep it for the next frame.
+    /// </summary>
     public readonly struct Found<T> : IEnumerable<T>
     {
         readonly FoundReader<T> reader;
@@ -33,21 +42,25 @@ namespace PurrNet.Cheetah
             this.frame = frame;
         }
 
-        // `indexed foreach`: the loop promises to be indexed.
+        /// <summary>Requires the loop to use an index: a <c>foreach</c> over it is an error where it can't.</summary>
         public Found<T> Indexed() => this;
 
-        // `parallel (var enemy in ...)`: the loop must run on threads, an error where its body can't.
+        /// <summary>
+        /// Runs the <c>foreach</c> on several threads. It's an error if one row's code changes something another row's
+        /// could use. Simulated code only.
+        /// </summary>
         public IEnumerable<T> Parallel() => throw PlainCSharp.Simulated("FindAll<T>().Parallel");
 
-        // How many entities have a T this frame
+        /// <summary>How many entities have a <typeparamref name="T"/> this frame.</summary>
         public int Count => count;
 
-        // The i-th one's T
+        /// <summary>The <typeparamref name="T"/> of row <paramref name="i"/>.</summary>
         public T this[int i] => reader != null ? reader.Row(i, frame) : throw new ArgumentOutOfRangeException(nameof(i));
 
-        // The i-th one's entity
+        /// <summary>The entity of row <paramref name="i"/>.</summary>
         public Entity Entity(int i) => reader != null ? reader.EntityAt(i, frame) : throw new ArgumentOutOfRangeException(nameof(i));
 
+        /// <summary>What <c>Read</c> calls with the rows.</summary>
         public delegate void ReadAction(ReadOnlySpan<T> rows);
 
         /// <summary>Visit this frame's rows once. Finish reading them before returning, including any jobs.</summary>
@@ -66,6 +79,9 @@ namespace PurrNet.Cheetah
             return count;
         }
 
+        /// <summary>
+        /// Writes what <paramref name="select"/> picks from each row to the array, in order. Returns how many it wrote.
+        /// </summary>
         public int CopyTo<U>(U[] destination, Func<T, U> select) => CopyTo(destination.AsSpan(), select);
 
         /// <summary>Project into caller-owned storage in row order. Returns the number of elements written.</summary>
@@ -82,11 +98,12 @@ namespace PurrNet.Cheetah
             if (length < count) throw new ArgumentException($"FindAll<{typeof(T).Name}>().CopyTo needs room for {count} rows. Pass a larger destination.", "destination");
         }
 
+        /// <summary>Loops over the rows. It allocates nothing.</summary>
         public Enumerator GetEnumerator() => new Enumerator(this);
         IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-        // A foreach over a Found: a struct, which makes nothing
+        /// <summary>What a <c>foreach</c> over the rows uses.</summary>
         public struct Enumerator : IEnumerator<T>
         {
             readonly Found<T> found;
@@ -98,10 +115,17 @@ namespace PurrNet.Cheetah
                 at = -1;
             }
 
+            /// <summary>Goes to the next row. False after the last one.</summary>
             public bool MoveNext() => ++at < found.count;
+
+            /// <summary>The current row.</summary>
             public T Current => found[at];
             object IEnumerator.Current => Current;
+
+            /// <summary>Goes back to before the first row.</summary>
             public void Reset() => at = -1;
+
+            /// <summary>Does nothing: there is nothing to free.</summary>
             public void Dispose() { }
         }
     }

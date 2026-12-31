@@ -19,6 +19,7 @@ namespace PurrNet.Cheetah
         /// <summary>How it's turned, to about a hundredth of a degree.</summary>
         public Quaternion Rotation;
 
+        /// <summary>A tracked place and rotation, relative to the play area.</summary>
         public TrackedTransform(Vector3 position, Quaternion rotation)
         {
             Position = position;

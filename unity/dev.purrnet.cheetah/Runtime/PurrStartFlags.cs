@@ -54,17 +54,30 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
+        /// <summary>Whether this is the editor, and not a clone of it.</summary>
         public static bool IsMainEditor => !IsClone;
+
+        /// <summary>Whether this is a server build, or a build started with no window (<c>-batchmode</c>).</summary>
         public static bool IsServerBuild => false;
+
+        /// <summary>Whether this is a build that players play.</summary>
         public static bool IsClientBuild => false;
 #else
         public static bool IsClone => false;
+
+        /// <summary>Whether this is the editor, and not a clone of it.</summary>
         public static bool IsMainEditor => false;
 #if UNITY_SERVER
+        /// <summary>Whether this is a server build, or a build started with no window (<c>-batchmode</c>).</summary>
         public static bool IsServerBuild => true;
+
+        /// <summary>Whether this is a build that players play.</summary>
         public static bool IsClientBuild => false;
 #else
+        /// <summary>Whether this is a server build, or a build started with no window (<c>-batchmode</c>).</summary>
         public static bool IsServerBuild => Application.isBatchMode;
+
+        /// <summary>Whether this is a build that players play.</summary>
         public static bool IsClientBuild => !Application.isBatchMode;
 #endif
 #endif

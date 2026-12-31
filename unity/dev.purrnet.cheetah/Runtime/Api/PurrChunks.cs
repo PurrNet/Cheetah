@@ -12,6 +12,9 @@ using Shown = PurrNet.Cheetah.SimulatedIdentity;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// An endless world, split into chunks that load near players. Each player gets only the chunks near them.
+    /// </summary>
     public static class Chunks
     {
         /// <summary>
@@ -49,11 +52,22 @@ namespace PurrNet.Cheetah
     /// <summary>A loaded chunk.</summary>
     public struct Chunk
     {
+        /// <summary>Which chunk it is: its coordinate, counted in chunks.</summary>
         public Vector3Int At;
+
+        /// <summary>The world it is in. Players see only the chunks of their own dimension.</summary>
         public int Dimension;
+
+        /// <summary>The players near it, as a group: what is spawned in the chunk is sent only to them.</summary>
         public VisibilityGroup Group;
+
+        /// <summary>The players near it this tick.</summary>
         public Audience Audience;
+
+        /// <summary>The last tick a player was near it.</summary>
         public int Seen;
+
+        /// <summary>Whether it is about to unload. It stays if a player comes back in time.</summary>
         public bool Unloading;
 
         /// <summary>The chunk's center in world space.</summary>
