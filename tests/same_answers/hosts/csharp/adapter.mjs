@@ -254,7 +254,7 @@ export function csharp(options, { engine, print, nodes }) {
                 // The match writes -0 as 0 (docs/pages/text.md)
                 heard(run.said.replace(/(?<![\w.])-0(?![\w.])/g, "0"), answers);
                 if (run.status === 0 && !run.over) return answers;
-                if (!at) throw Error(`the plain C# (${plain}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+                if (!at) throw Error(`the plain C# (${plain}) ${run.over ? "went over " + run.over : "ended with " + run.status}:\n${run.said.slice(-3000)}`);
                 answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
                 left = left.filter(c => c.name !== at);
                 continue;
@@ -358,7 +358,7 @@ export function csharp(options, { engine, print, nodes }) {
                 without([[stopped, run.over ? { over: run.over } : { crash: `the game ended with ${run.status}: ${run.said.slice(-300)}` }]]);
                 continue;
             }
-            if (run.status !== 0 || run.over || !said.size) throw Error(`the game (${game}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            if (run.status !== 0 || run.over || !said.size) throw Error(`the game (${game}) ${run.over ? "went over " + run.over : "ended with " + run.status}:\n${run.said.slice(-3000)}`);
             for (const [name, lines] of said) answers.set(name, lines);
             return answers;
         }
