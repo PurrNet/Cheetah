@@ -5652,6 +5652,8 @@ export class Code {
         if (declared && ts.isEnumDeclaration(declared) && ts.isElementAccessExpression(node.parent) && node.parent.expression === node) {
             throw this.refuse("PTS0002", node, `The match has no names of ${node.text}, only its values. Write a switch that gives each one's text, or read ${node.text}[...] in View(() => ...) or @view.`);
         }
+        if (node.text === "Array" && ts.isPropertyAccessExpression(node.parent) && ["from", "of"].includes(node.parent.name.text) && this.declaredWhere(symbol) === "part of JavaScript or the browser")
+            throw this.refuse("PTS0002", node.parent, noArray(node.parent.getText()));
         throw this.refuse("PTS0003", node, `${node.text} belongs to the page. Use it in View(() => ...).`);
     }
 
@@ -6753,6 +6755,7 @@ export class Code {
             throw this.refuse("PTS0003", node, `${callee.getText()} is a plain function, which simulated code can't call. Make it a method or a ` +
                 "static method of a Simulated class. If it only shows something, call it in View(() => ...) or @view.");
         }
+        if (callee.getText() === "Array" && where === "part of JavaScript or the browser") throw this.refuse("PTS0002", node, noArray("Array(...)"));
         throw this.refuse("PTS0003", node, `${callee.getText()} is ${where}. Simulated code can't call it. Move it to View(() => ...) or @view.`);
     }
 
@@ -7615,7 +7618,7 @@ export class Code {
         if (!parts) {
             throw this.refuse("PTS0002", node, made?.kind === "event" ? `An event can't be made with new. Use Match.send(${made.name}, { ... }).`
                 : made ? `An input can't be made with new. Take it as a parameter: move(input: ${made.name}).`
-                : node.expression.getText() === "Array" ? "new Array doesn't work here. Write [] or [1, 2]."
+                : node.expression.getText() === "Array" ? noArray("new Array")
                 : `new ${node.expression.getText()} isn't supported in simulated code. Create it in View(() => ...) or @view.`);
         }
         const args = this.args(node, [0, parts]);
@@ -10358,6 +10361,11 @@ export class Code {
     }
 }
 
+
+/** What to write for a list JavaScript's Array would make: `new Array(4)`, `Array(4).fill(0)`, `Array.from(...)`. */
+function noArray(written: string): string {
+    return `${written} doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).`;
+}
 
 /** Whether `list` has an item at `at`. */
 function inList({ code, count = `${code}.count` }: Pick<Value, "code" | "count">, at: string): string {
