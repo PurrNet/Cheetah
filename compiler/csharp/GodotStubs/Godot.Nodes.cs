@@ -95,6 +95,7 @@ namespace Godot
         public static implicit operator Variant(Vector3I v) => new Variant(v);
         public static implicit operator Variant(Callable v) => new Variant(v);
         public static implicit operator Variant(int[] v) => new Variant(v);
+        public static implicit operator Variant(string[] v) => new Variant(v);
         public static implicit operator Variant(long[] v) => new Variant(v);
         public static implicit operator Variant(float[] v) => new Variant(v);
         public static implicit operator Variant(double[] v) => new Variant(v);

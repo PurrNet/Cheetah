@@ -592,6 +592,9 @@ struct NavMesh
     // surface).
     bool Raycast(float3 from, float3 to, int mask, out float3 hit) { return Walk(from, to, mask, false, out hit, out _); }
 
+    // (The package's own goes on from the walk before it, for what going into an area costs: here each is by itself)
+    bool Walk(float3 from, float3 to, int mask, bool priced, out float3 hit, out float spent, int last, mut int under) { return Walk(from, to, mask, priced, out hit, out spent); }
+
     // ...and with `priced`, what walking it costs in the areas it goes through
     bool Walk(float3 from, float3 to, int mask, bool priced, out float3 hit, out float spent)
     {

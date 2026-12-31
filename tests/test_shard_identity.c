@@ -69,6 +69,8 @@ PURR_TEST(shard_outbox_carries_both_full_identity_words)
 #include "purr/shard_agent.h"
 #include "purr/shard_coordinator.h"
 
+static uint32_t applied_batch; // The last instructions the next reports say their shard applied
+
 static bool report_identity_at(purr_shard_coordinator *c, const uint32_t shard, const uint32_t request,
                                const purr_entity key, const bool advertise, const uint64_t clock,
                                const purr_shard_outgoing *outgoing)
@@ -76,7 +78,7 @@ static bool report_identity_at(purr_shard_coordinator *c, const uint32_t shard, 
     purr_writer w = {.grows = true};
     purr_write_u32(&w, PURR_SHARD_REPORT);
     purr_write_u32(&w, shard);
-    purr_write_u32(&w, 0); // Applied batch
+    purr_write_u32(&w, applied_batch);
     purr_write_u32(&w, 1); // Tick
     purr_write_u32(&w, 0); // Injected
     purr_write_u32(&w, 0); // Busy float bits
@@ -414,7 +416,16 @@ PURR_TEST(shard_absence_horizon_waits_for_missing_reports_recovery_and_birth_clo
         // A late birth announcement still resolves the pending logical reference.
         PURR_REQUIRE(report_identity_at(c, 2, 0, key, true, key.birth + 1u, NULL));
         PURR_CHECK(purr_shard_coordinator_owner(c, key) == 2);
+        if (scenario == 1) {
+            // From before it applied what asks for its messages again from the start: a later one of them alone would
+            // pass over those before it, so it isn't carried
+            PURR_REQUIRE(report_identity_at(c, 0, 2, key, false, 12, NULL));
+            purr_shard_coordinator_step(c, 1.5 / 60.0);
+            PURR_CHECK(matching_instructions(c, 2, PURR_SHARD_BORROW) == 0);
+            applied_batch = 1;
+        }
         PURR_REQUIRE(report_identity_at(c, 0, 2, key, false, 12, NULL));
+        applied_batch = 0;
         purr_shard_coordinator_step(c, 2.0 / 60.0);
         PURR_CHECK(matching_instructions(c, 2, PURR_SHARD_BORROW) == 1);
         purr_shard_coordinator_destroy(c);

@@ -38,7 +38,9 @@
 // (u32, 0 for messages that aren't numbered), then what the kind says.
 typedef enum purr_shard_kind {
     // Orchestrator: u32 shard id, u8 role, u64 public identity clock, then
-    // regions (u32 count, each u32 shard, six doubles and u64 match).
+    // regions (u32 count, each u32 shard, six doubles and u64 match), then,
+    // for a shard that starts after others, u32 count of those that sent
+    // messages before it (each u32 shard and u32 the last one's number).
     PURR_SHARD_CONFIG = 1,
     // Orchestrator: the regions, as in CONFIG.
     PURR_SHARD_MAP = 2,
@@ -54,7 +56,10 @@ typedef enum purr_shard_kind {
     // for whole (STALE).
     PURR_SHARD_GHOSTS = 4,
     // Numbered: an entity moving here, u8 flags (PURR_SHARD_BORROWED), u32 the
-    // shard it's borrowed from, then the entity as border packs it.
+    // shard it's borrowed from, then the entity as border packs it, its tasks,
+    // and in a game that tells shards of events (TOLD) the messages it had
+    // heard: varint count, each a varint shard, the last one taken of it, and
+    // the last one of a TOLD still kept.
     PURR_SHARD_ARRIVE = 5,
     // Numbered: a shard asks for an entity: u32 the shard asking, then the
     // entity (u64 birth, u64 lineage). The one that owns it lends it, and
@@ -63,7 +68,8 @@ typedef enum purr_shard_kind {
     // Numbered: the entity a shard asked for is gone (u64 birth, u64 lineage).
     PURR_SHARD_GONE = 7,
     // Numbered: an event for an entity this shard owns: u64 birth, u64
-    // lineage, u32 the event's number, u32 its sender (a command's), then its value.
+    // lineage, u32 the event's number, u32 its sender (a command's), u64 its
+    // cause, then its value.
     PURR_SHARD_EVENT = 8,
     // Numbered: a scene unloaded: its entities here go too (u64 birth, u64 lineage).
     PURR_SHARD_UNLOAD = 9,
@@ -98,7 +104,26 @@ typedef enum purr_shard_kind {
     // base for (u32 index, u32 generation, its root): its next has it whole.
     // The sender's agent reads it as it's handed; the world does nothing.
     PURR_SHARD_STALE = 18,
+    // Numbered, to every shard: an event was sent to the match (a player
+    // joined): u32 the event's number, u64 its cause, u32 the tick it was sent
+    // in, u8 whether every machine's local handlers hear it, then its value.
+    // The shard it was sent on ran its handlers of no entity, and each shard
+    // runs its [Each] handlers for the entities it owns: each entity once, as
+    // it takes with it, when it moves, what its shard had been told.
+    PURR_SHARD_TOLD = 19,
+    // Numbered, to every shard: each has every TOLD of the sender's through
+    // this number (u32), and nothing on its way can have missed one: they're
+    // let go.
+    PURR_SHARD_SETTLED = 20,
 } purr_shard_kind;
+
+// Which TOLD an event a shard's local handlers hear came with (purr_heard.same):
+// the shard that told it (20 bits), the tick it was sent in (its low 16) and
+// the message's number (its low 28).
+static inline uint64_t purr_shard_told_id(const uint32_t from, const uint32_t tick, const uint32_t number)
+{
+    return (uint64_t)from << 44 | (uint64_t)(tick & 0xFFFFu) << 28 | (number & 0xFFFFFFFu);
+}
 
 // A shard a player's machine follows, and the match its host knows it by.
 typedef struct purr_shard_link {
@@ -171,7 +196,7 @@ typedef struct purr_shard_status {
     uint32_t ghosts;     // Copies of other shards' entities it holds
     uint32_t waiting;    // Handlers and commands waiting for a border
     uint32_t outbox;     // Messages not yet acknowledged
-    uint32_t lent;       // Requests for what it owns, waiting until it can lend it
+    uint32_t lent;       // Requests for what it owns, waiting until it can lend it, and a retiring shard's borrowed singletons
     uint64_t identity_clock; // Public logical birth clock of this endpoint
 } purr_shard_status;
 
@@ -224,6 +249,9 @@ typedef struct purr_shard_game {
     // Each entity the shard owns (no ghost), for the orchestrator to know
     // where everything is when it starts from a checkpoint.
     void (*owned)(const void *world, void (*each)(void *context, purr_entity e), void *context);
+    // Each other shard whose numbered messages it took, and through which
+    // number: what of theirs it has when they send it again.
+    void (*taken)(const void *world, void (*each)(void *context, uint32_t shard, uint32_t number), void *context);
 } purr_shard_game;
 
 

@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+// Plain C#: reads the ogre's objects in each frame, as a HUD does, and says what isn't as the match has it at that tick
+public partial class RigHud : Node
+{
+    public static readonly List<string> Heard = new();
+
+    [Export] public RigOgre Ogre;
+    public string[] Failures = Array.Empty<string>();
+    public bool Done;
+
+    readonly List<Temper> tempers = new();   // Each object the ogre's temper was, in order
+    Loot held, best;
+    int frames;
+
+    public static string Said(Temper temper) => temper switch
+    {
+        RigOgre.Angry angry => $"angry {angry.Level} {angry.Wants.Worth}",
+        RigOgre.Calm => "calm",
+        null => "nothing",
+        _ => "another",
+    };
+
+    void Check(string what, object got, object should)
+    {
+        if (!Equals(got, should) && Failures.Length < 20)
+            Failures = Failures.Append($"{what} is {got}, and should be {should}, at tick {Ogre.Ticks}").ToArray();
+    }
+
+    static string Worth(IEnumerable<Loot> loot) => string.Join(" ", loot.Select(one => one.Worth));
+
+    public override void _Process(double delta)
+    {
+        int at = Ogre.Ticks;
+        if (at == 0 || Done) return;
+        frames++;
+        Check("the temper", Said(Ogre.Temper), at < 20 ? "calm" : at < 40 ? "angry 3 30" : at < 60 ? "angry 4 30" : at < 80 ? "calm" : at < 100 ? "nothing" : "angry 7 70");
+        if (Ogre.Temper is RigOgre.Angry angry)
+        {
+            Check("whose temper it is", angry.At, Ogre);
+            Check("what its base class keeps to itself", angry.Rises, at >= 40 && at < 60 ? 1 : 0);
+        }
+        if (Ogre.Temper != null && (tempers.Count == 0 || !ReferenceEquals(tempers[^1], Ogre.Temper))) tempers.Add(Ogre.Temper);
+
+        Check("what is held", Ogre.Held.Shine, 1 + at);
+        Check("what is held, the same object", ReferenceEquals(held ??= Ogre.Held, Ogre.Held), true);
+        Check("the last turns", string.Join(" ", Ogre.Turns), string.Join(" ", Enumerable.Range(Math.Max(1, at - 2), Math.Min(3, at))));
+        Check("the den's name", Ogre.Den.Name, "cave");
+        int took = at < 10 ? 0 : at < 30 ? 10 : 30;
+        string twice(int more) => took == 0 ? "" : took == 10 ? $"{10 + more}" : $"{10 + more} {30 + more}";
+        Check("the pouch", $"{Ogre.Pouch.Count} {Ogre.Pouch.Loot.Worth}", took == 0 ? "0 0" : took == 10 ? "1 11" : "2 31");
+        Check("the den's best", Ogre.Den.Best.Worth, took == 0 ? 0 : took + 2);
+        Check("the den's best, the same object", ReferenceEquals(best ??= Ogre.Den.Best, Ogre.Den.Best), true);
+        Check("the den", Worth(Ogre.Den.Kept), twice(3));
+        Check("the hoard", Worth(Ogre.Hoard), twice(4));
+        Check("what is worn", Worth(Ogre.Worn), took == 0 ? "0 0" : $"0 {took + 5}");
+        Check("the shelf", Worth(Ogre.Shelf.OrderBy(pair => pair.Key).Select(pair => pair.Value)), twice(6));
+        Check("the line", Worth(Ogre.Line), twice(7));
+        Check("the pile", Worth(Ogre.Pile.Reverse()), twice(8));
+        Check("the map", string.Join(" ", Ogre.Map.Cast<int>()), $"0 0 0 0 0 {took}");
+        if (at < 120) return;
+
+        Check("the objects its temper was", string.Join(", ", tempers.Select(Said)), "calm, angry 4 30, calm, angry 7 70");
+        Check("what was heard", string.Join(", ", Heard),
+            "found 19, calm to angry 3 30, found 39, angry 3 30 to angry 4 30, angry 4 30 to calm, calm to nothing, nothing to angry 7 70");
+        Check("frames seen", frames > 60, true);
+        Done = true;
+    }
+}
