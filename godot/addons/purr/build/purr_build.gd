@@ -389,6 +389,11 @@ static func _baked_inputs(inputs: Dictionary) -> void:
 		for key in ["scenes", "levels"]:
 			for entry in data.get(key, []):
 				_resource(inputs, str(entry.get("path", "")))
+		if data.has("rows"):   # The game's own Resources, and which there are
+			for type: String in data.rows:
+				for path: String in data.rows[type].values():
+					_resource(inputs, path)
+			inputs["the project's Resources"] = "\n".join(PurrBuildResources.files()).sha256_text()
 		if data.get("finds", false):   # A scene that came or went may be one that code loads by its path
 			var paths := []
 			_scene_files("res://", paths, SCENE_KINDS)

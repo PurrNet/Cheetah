@@ -33,6 +33,7 @@ namespace PurrNet.Cheetah
         internal static void LoseTypes()
         {
             types++;
+            LoseResources();
             match = null;
             Families.Clear();
         }

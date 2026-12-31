@@ -64,6 +64,8 @@ func _initialize() -> void:
 	_check("...nor what its filter adds", PurrExport.left_out(scenes, 1, [], "b/*, *.json", ""), ["res://a/sword.tscn"])
 	_check("one that leaves chosen files out lacks those", PurrExport.left_out(scenes, 3, ["res://a/sword.tscn"], "", ""), ["res://a/sword.tscn"])
 	_check("...and what a filter leaves out", PurrExport.left_out(scenes, 0, [], "", "*bow.tscn"), ["res://b/bow.tscn"])
+	_check("what the match's code loads", PurrExport.loaded_in({"scenes": [{"path": "res://a.tscn", "found": true}, {"path": "res://b.tscn"},
+		{"path": "res://c.tscn", "found": true, "unfit": true}], "rows_loaded": ["res://knife.tres"]}), ["res://a.tscn", "res://knife.tres"])
 	print("%d of %d scenes found by their paths as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 

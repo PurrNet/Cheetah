@@ -1,0 +1,8 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// spark.gd in C#
+public partial class RigSpark : SimulatedIdentity
+{
+    [Export] public int Heat = 3;
+}

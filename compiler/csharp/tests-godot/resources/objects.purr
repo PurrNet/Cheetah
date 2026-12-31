@@ -1,0 +1,13 @@
+// What the addon writes of the project's Resources (purr_build_resources.gd)
+data Game.WeaponData Row_weapons__bow_x2d_2 { }
+data Game.WeaponData Row_weapons__plain { }
+data Game.WeaponData Row_weapons__sword { Damage = 9, Next = Game.WeaponData.Row_weapons__plain }
+
+namespace GodotResources
+{
+    Game.WeaponData Game_WeaponData(string path)
+    {
+        if (path == "res://weapons/sword.tres") return Game.WeaponData.Row_weapons__sword;
+        return default;
+    }
+}
