@@ -1,0 +1,96 @@
+// Shots fired by heroes, nests that hatch and creatures that die, near and far; what a shot hits is told by an event, which
+// every machine hears once
+
+component Shot { [Position] float2 at; float2 way; int left; [Native] long tainted; }
+component Mob { [Position] float2 at; float2 way; int health; int age; int life; [Native] long tainted; }
+component Nest { [Position] float2 at; int every; int until; int made; }
+singleton Score { int hatched; int killed; [Native] long tainted; }
+event Hit { int harm; }
+local singleton Heard { int hits; int sure; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    var count = 1 + random.NextInt(8);
+    for (var i = 0; i < count; i++)
+    {
+        var every = 20 + random.NextInt(200);
+        Spawn(Nest { at = i % 2 == 0 ? Anywhere(random, 14) : Anywhere(random, 38), every = every, until = every });
+    }
+}
+
+system Mark(mut Shot shot, query (Mob m, with Far) mobs, query (Mob m) all, Time time)
+{
+    foreach (var row in mobs) if (Within(row.m.at, shot.at, 1)) shot.tainted = time.tick + 1;
+    foreach (var row in all) if (row.m.tainted != 0 && Within(row.m.at, shot.at, 1)) shot.tainted = time.tick + 1;
+}
+
+[After(Mark)]
+system MarkMobs(mut Mob mob, query (Shot s, with Far) shots, query (Shot s) all, Time time)
+{
+    foreach (var row in shots) if (Within(row.s.at, mob.at, 1)) mob.tainted = time.tick + 1;
+    foreach (var row in all) if (row.s.tainted != 0 && Within(row.s.at, mob.at, 1)) mob.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Fire(Controls input, mut Hero hero, Owner owner, query (Hero h) heroes, Time time)
+{
+    if (hero.cooling > 0) { hero.cooling -= 1; return; }
+    if (!input.fire) return;
+    hero.cooling = 12;
+    hero.hits += 1;
+    var way = float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5);
+    mut var mark = hero.tainted;
+    foreach (var row in heroes) if (AtEdge(row.h.at, hero.at)) mark = time.tick + 1; // Another machine may not predict this hero yet
+    Spawn(Shot { tainted = mark, at = hero.at, way = Math.Normalize(way + float2(0.001, 0)) * 0.2, left = 90 }, Owner { player = owner.player });
+}
+
+[After(Fire)]
+system Fly(mut Shot shot, query (Mob mob) mobs)
+{
+    shot.at += shot.way;
+    shot.left -= 1;
+    foreach (var row in mobs)
+    {
+        if (Math.LengthSq(row.mob.at - shot.at) > 1) continue;
+        row.entity.Send(Hit { harm = 1 + shot.left / 40 });
+        this.Destroy();
+        return;
+    }
+    if (shot.left <= 0) this.Destroy();
+}
+
+event(Hit hit) Hurt(mut Mob mob, mut Score score, Time time)
+{
+    mob.health -= hit.harm;
+    if (mob.health > 0) return;
+    if (mob.tainted != 0) score.tainted = time.tick + 1;
+    score.killed += 1;
+    this.Destroy();
+}
+
+system Hatch(mut Nest nest, mut Score score, query (Hero hero) heroes, Time time)
+{
+    nest.until -= 1;
+    if (nest.until > 0) return;
+    nest.until = nest.every;
+    nest.made += 1;
+    score.hatched += 1;
+    // One about as far as what's near goes, from a hero or a shot of theirs, may be far for a machine still or no more, and
+    // so hatch in one alone
+    mut var mark = 0;
+    foreach (var row in heroes) if (AtEdge(nest.at, row.hero.at)) mark = time.tick + 1;
+    if (mark != 0) score.tainted = mark;
+    Spawn(Mob { tainted = mark, at = nest.at, way = float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.1, health = 3, life = 200 + Random.NextInt(300) });
+}
+
+system Roam(mut Mob mob)
+{
+    mob.at += mob.way;
+    mob.age += 1;
+    if (mob.age % 50 == 0) mob.way = float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.1;
+    if (mob.age > mob.life) this.Destroy();
+}
+
+local event(Hit hit) See(mut Heard heard) { heard.hits += hit.harm; }
+local event(verified Hit hit) Sure(mut Heard heard) { heard.sure += hit.harm; }
