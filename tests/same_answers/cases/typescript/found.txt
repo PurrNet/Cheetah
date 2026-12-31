@@ -699,3 +699,15 @@ export class It extends Simulated {
         let last: ItCard | null = null; while (this.deck.length) { const c = this.deck.shift()!; if (last) c.n += last.n; last = c; this.out.push(`${c.n}`); }
     }
 }
+### CountedAtWhatIsFound
+class ItTally { caps: i32 = 0; }
+export class ItBoard extends Simulated { static order: string[] = ["a", "b"]; static tallies: ItTally[] = [new ItTally(), new ItTally()]; static n: i32[] = [0, 0]; }
+export class It extends Simulated {
+    out: string[] = []; next: i32 = 0;
+    turn(): i32 { this.next = (this.next + 1) % 2; return this.next; }
+    static mark(of: string): void { ItBoard.tallies[ItBoard.order.indexOf(of)]!.caps++; ItBoard.n[ItBoard.order.indexOf(of)]!--; }
+    @on(Events.Spawned) run() {
+        It.mark("b"); It.mark("b"); It.mark("a"); ItBoard.tallies[this.turn()]!.caps++; --ItBoard.tallies[this.turn()]!.caps; ItBoard.n[this.turn()]!++;
+        this.out.push(`${ItBoard.tallies[0]!.caps} ${ItBoard.tallies[1]!.caps} ${ItBoard.n[0]!} ${ItBoard.n[1]!} ${this.next}`);
+    }
+}
