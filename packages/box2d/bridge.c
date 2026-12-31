@@ -244,7 +244,9 @@ static inline int32_t flags_left(const int32_t flags, const bool asleep)
 #define SHARED_BODIES 2048
 #endif
 
-#define WORLDS 4
+// A client that predicts only what's near keeps two going, the server's ticks and its own: this is enough for a
+// server and three such clients in one program. With too few, each takes another's and ticks start from an image
+#define WORLDS 8
 
 typedef struct body_controls {
     int64_t id;
