@@ -98,17 +98,72 @@ static void gen_near_same_value(gen *g, const decl *d, const char *a, const char
     }
 }
 
+// After a change of membership compare live rows by key. The placement
+// of rows in memory and the free list belong to each world separately.
+static void gen_same_live(gen *g)
+{
+    sb *o = &g->c;
+    sb_put(o, "static bool purr_same_live(const purr_world *p, const purr_world *q, purr_player_id player, bool commanded)\n"
+              "{\n"
+              "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
+              "    for (uint32_t i = 0; i < purr_entity_slots_used(&p->entities); i++) {\n"
+              "        const purr_entity_slot *s = purr_entity_slot_of(&p->entities, i);\n"
+              "        if (s->state == PURR_ENTITY_AWAY) {\n"
+              "            const purr_entity_slot *away = purr_entity_slot_of(&q->entities, i);\n"
+              "            if (away->state != PURR_ENTITY_AWAY || !purr_entity_equal(away->entity, s->entity)) return false;\n"
+              "        }\n"
+              "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+              "        const uint32_t a = s->archetype;\n"
+              "        if (a >= PURR_ARCHETYPE_COUNT) return false;\n"
+              "        if (purr_has_purr_far_at(p, (purr_location){a, s->row})) continue;\n"
+              "        const uint32_t at = purr_entity_slot_hinted(&q->entities, s->entity, i);\n"
+              "        const purr_entity_slot *t = purr_entity_slot_of(&q->entities, at);\n"
+              "        if (at == UINT32_MAX || t->archetype != a || t->snaps != s->snaps) return false;\n"
+              "        const purr_columns *cols = purr_arches[a].columns;\n"
+              "        const purr_table *x = purr_arch_table_c(p, a), *y = purr_arch_table_c(q, a);\n"
+              "        const uint32_t mask = (1u << cols->shift) - 1u, r = s->row & mask, z = t->row & mask;\n"
+              "        purr_page *const *px = x->pages + (s->row >> cols->shift) * cols->count;\n"
+              "        purr_page *const *py = y->pages + (t->row >> cols->shift) * cols->count;\n"
+              "        for (uint32_t k = 1; k < cols->count; k++) {\n"
+              "            if (r == z && px[k] == py[k]) continue;\n"
+              "            const size_t n = cols->sizes[k];\n"
+              "            const uint8_t *u = purr_page_data(px[k]), *v = purr_page_data(py[k]);\n"
+              "            if (n == 4u ? memcmp(u + r * 4u, v + z * 4u, 4u) : memcmp(u + r * n, v + z * n, n)) return false;\n"
+              "        }\n"
+              "    }\n"
+              "    for (uint32_t i = 0; i < purr_entity_slots_used(&q->entities); i++) {\n"
+              "        const purr_entity_slot *s = purr_entity_slot_of(&q->entities, i);\n"
+              "        if (s->state == PURR_ENTITY_AWAY) {\n"
+              "            const purr_entity_slot *away = purr_entity_slot_of(&p->entities, i);\n"
+              "            if (away->state != PURR_ENTITY_AWAY || !purr_entity_equal(away->entity, s->entity)) return false;\n"
+              "        }\n"
+              "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+              "        const uint32_t at = purr_entity_slot_hinted(&p->entities, s->entity, i);\n"
+              "        if (at != UINT32_MAX) {\n"
+              "            const purr_entity_slot *t = purr_entity_slot_of(&p->entities, at);\n"
+              "            if (!commanded && s->archetype == t->archetype && s->entity.birth + 1u != q->purr_identity_clock) continue;\n"
+              "            if (!purr_has_purr_far_at(p, (purr_location){t->archetype, t->row})) continue;\n"
+              "        }\n"
+              "        if (!purr_beyond(q, s->entity, &box)) return false;\n"
+              "    }\n"
+              "    return true;\n"
+              "}\n"
+              "\n");
+}
+
 // purr_game_near_same(predicted, confirmed): whether the confirmed world is the
 // predicted one of the same tick but for its far rows.
 // Pages both share from the world before
 // are the same without a look; the rest is compared, rows that are far in the
-// predicted world left out. Anything else that differs, an entity made or
-// destroyed, a list, a command, an input of a player in `near`, says they aren't.
+// predicted world left out. Command receipts are transport bookkeeping.
+// What a command did, like what any other code did, counts.
 static void gen_near_same(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     const int far = prog->predict_far->index;
+    const bool stored_far = comp_stored_count(g, far) > 0;
+    if (stored_far) gen_same_live(g);
     // A chunk's rows of one component in the two worlds, compared once for the component: every archetype that
     // stores it calls this, where each had the rows' gathers and its fields' comparisons of its own (a wide
     // component in many archetypes was seconds of the plumbing's compile). `tags` leaves the far rows out, and
@@ -129,7 +184,7 @@ static void gen_near_same(gen *g)
         gen_near_same_value(g, d, "u", "v", "        ");
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
-    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near)\n{\n    (void)near;\n"
+    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
@@ -137,20 +192,20 @@ static void gen_near_same(gen *g)
                   "        if (memcmp(&p->inputs[i], &q->inputs[i], sizeof p->inputs[i]) != 0) return false;\n"
                   "        if (memcmp(&p->previous_inputs[i], &q->previous_inputs[i], sizeof p->previous_inputs[i]) != 0) return false;\n    }\n");
     }
-    sb_put(o, "    if (memcmp(p->purr_lifecycle_occurrences, q->purr_lifecycle_occurrences, sizeof p->purr_lifecycle_occurrences) != 0) return false;\n"
+    sb_put(o, "    if (p->purr_identity_clock != q->purr_identity_clock) return false;\n    if (memcmp(p->purr_lifecycle_occurrences, q->purr_lifecycle_occurrences, sizeof p->purr_lifecycle_occurrences) != 0) return false;\n"
               "    if (memcmp(&p->purr_main_occurrence, &q->purr_main_occurrence, sizeof p->purr_main_occurrence) != 0) return false;\n");
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
-        if (d->is_local) continue;
-        if (prog->owned_prediction) gen_owned_singleton_guard(g, d);
+        if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
+        const bool selected = prog->owned_prediction && d != prog->visibility_state;
+        if (selected) gen_owned_singleton_guard(g, d);
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", type_cname(d));
         snprintf(b, sizeof b, "q->%s", type_cname(d));
         gen_near_same_value(g, d, a, b, "    ");
-        if (prog->owned_prediction) sb_put(o, "    }\n");
+        if (selected) sb_put(o, "    }\n");
     }
-    sb_put(o, "    if (purr_entities_hash(PURR_HASH_START, &p->entities) != purr_entities_hash(PURR_HASH_START, &q->entities)) return false;\n"
-              "    if (purr_queue_hash(PURR_HASH_START, &p->commands) != purr_queue_hash(PURR_HASH_START, &q->commands)) return false;\n");
+    sb_put(o, "    if (purr_queue_hash(PURR_HASH_START, &p->commands) != purr_queue_hash(PURR_HASH_START, &q->commands)) return false;\n");
     for (int i = 0; i < g->tasks.count; i++) {
         if (!task_table_in(g->tasks.items[i].fn, false)) continue;
         const char *id = task_id(g->tasks.items[i].fn);
@@ -159,6 +214,18 @@ static void gen_near_same(gen *g)
     }
     if (world_has_tasks(g, false)) sb_put(o, "    if (memcmp(&p->purr_task_order, &q->purr_task_order, sizeof p->purr_task_order) != 0) return false;\n");
     if (prog->uses_heap) sb_put(o, "    if (purr_heaps_hash(PURR_HASH_START, &p->heap) != purr_heaps_hash(PURR_HASH_START, &q->heap)) return false;\n");
+    if (stored_far) {
+        sb_put(o, "    if (p->entities.unkeyed_next != q->entities.unkeyed_next) return false;\n");
+        if (prog->command_types.count) {
+            sb_put(o, "    // A command can bring an old far row into the prediction set.\n"
+                      "    if (memcmp(&p->purr_command_state, &q->purr_command_state, sizeof p->purr_command_state))\n"
+                      "        return purr_same_live(p, q, player, true);\n");
+        }
+        sb_put(o, "    // Even identical keys can mean a predicted far birth and a confirmed near one.\n"
+                  "    if (q->entities.key_clock + 1u == q->purr_identity_clock) return purr_same_live(p, q, player, false);\n");
+    }
+    sb_printf(o, "    if (purr_entities_hash(PURR_HASH_START, &p->entities) != purr_entities_hash(PURR_HASH_START, &q->entities)) return %s;\n",
+              stored_far ? "purr_same_live(p, q, player, false)" : "false");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         const char *cols = arch_columns(g, a);
@@ -335,6 +402,27 @@ static void gen_far_asks(gen *g)
     sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
 }
 
+// The same test for an individual entity, including one only the confirmed
+// world has. Build the box once for all such lookups.
+static void gen_far_bounds(gen *g)
+{
+    const program *p = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "typedef struct purr_far_bounds { purr_player_id player; double lo[3], hi[3]; bool placed; } purr_far_bounds;\n"
+              "PURR_HELPER purr_far_bounds purr_far_bounds_of(const purr_world *w, purr_player_id player)\n{\n"
+              "    purr_far_bounds box = {.player = player};\n    (void)w;\n");
+    if (!p->owned_prediction) {
+        gen_own_box(g);
+        sb_put(o, "    memcpy(box.lo, lo, sizeof lo);\n    memcpy(box.hi, hi, sizeof hi);\n    box.placed = owned != 0;\n");
+    }
+    sb_put(o, "    return box;\n}\n\n"
+              "PURR_HELPER bool purr_beyond(const purr_world *w, const purr_entity e, const purr_far_bounds *box)\n{\n");
+    if (p->owned_prediction) sb_put(o, "    return !purr_predict_owned(w, e, box->player);\n}\n\n");
+    else sb_put(o, "    double p[3];\n    if (!box->placed || !purr_far_where(w, e, p)) return false;\n"
+                   "    for (uint32_t k = 0; k < 3u; k++) if (!(p[k] >= box->lo[k] && p[k] <= box->hi[k])) return true;\n"
+                   "    return false;\n}\n\n");
+}
+
 // purr_game_predict_far(world, player, near): tags each entity this player's
 // machine doesn't predict as purr_far, and takes the tag from the rest: what
 // they don't own (Prediction.Owned), or what has a position farther than
@@ -351,10 +439,11 @@ static void gen_predict_far(gen *g)
     if (!predicts_near(g)) return;
     const int far = prog->predict_far->index;
     const bool stored = comp_stored_count(g, far) > 0; // Something can be far
-    gen_far_asks(g);
     sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
               "    purr_world *w = world;\n    bool any = false;\n    (void)w;\n    (void)player;\n");
-    if (!prog->owned_prediction && stored) gen_own_box(g);
+    if (!prog->owned_prediction && stored)
+        sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+                  "    const double *lo = box.lo, *hi = box.hi;\n    const bool owned = box.placed;\n");
     const char *pad = "                ";
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
@@ -381,6 +470,30 @@ static void gen_predict_far(gen *g)
     sb_put(o, "    (void)near;\n");
     if (prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n");
     else sb_put(o, "    return any;\n}\n\n");
+    if (stored) {
+        sb_put(o, "static void purr_game_predict_born(void *world, purr_player_id player, purr_player_set *near)\n{\n"
+                  "    purr_world *w = world;\n    (void)near;\n"
+                  "    const uint64_t born = w->purr_identity_clock - 1u;\n"
+                  "    if (!born || w->entities.key_clock != born) return;\n"
+                  "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+                  "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
+                  "        const purr_entity_slot *s = purr_entity_slot_of(&w->entities, i);\n"
+                  "        if (s->state != PURR_ENTITY_ALIVE || s->entity.birth != born) continue;\n"
+                  "        const uint32_t a = s->archetype;\n"
+                  "        if (a >= PURR_ARCHETYPE_COUNT) continue;\n"
+                  "        const uint32_t col = purr_comp_col_purr_far[a];\n"
+                  "        if (col != UINT16_MAX && purr_beyond(w, s->entity, &box)) {\n"
+                  "            *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = 1u;\n"
+                  "            continue;\n        }\n");
+        if (prog->input && prog->owner && prog->owner->index >= 0) {
+            const char *name = type_cname(prog->owner);
+            sb_printf(o, "        if (near && purr_has_%s(w, s->entity)) {\n"
+                         "            const int32_t who = purr_player_index(purr_get_%s(w, s->entity).%s);\n"
+                         "            if (who >= 0) purr_players_add(near, (uint32_t)who);\n        }\n",
+                      name, name, field_cname(&prog->owner->fields.items[0]));
+        }
+        sb_put(o, "    }\n}\n\n");
+    }
     gen_near_same(g);
 }
 
@@ -409,6 +522,23 @@ static void gen_far_singletons(gen *g)
     }
 }
 
+// Shown and Hidden keep their own picture of the frame, including query rows.
+static bool far_available(const program *p, const decl *d)
+{
+    if (!hears_visibility(p) || d->is_local) return false;
+    for (int i = 0; i < p->handlers.count; i++) {
+        const decl *h = p->handlers.items[i];
+        if (!h->listens || h->listens_verified || (h->event != p->shown && h->event != p->hidden)) continue;
+        for (int k = 0; k < h->params.count; k++) {
+            const param *v = &h->params.items[k];
+            if (v->type.decl == d) return true;
+            if (v->type.kind == TY_QUERY && d->kind == DECL_COMPONENT && mask_has(v->query_need_mask, d->index)) return true;
+        }
+        if (d == p->owner) return true;
+    }
+    return false;
+}
+
 // Views may also look through World, outside their parameters and queries.
 // Give those reads a snapshot with the referenced components as confirmed.
 static bool far_lookup(const program *p, const decl *d)
@@ -418,7 +548,7 @@ static bool far_lookup(const program *p, const decl *d)
         const decl *v = p->views.items[i];
         for (int k = 0; k < v->world_uses.count; k++) if (v->world_uses.items[k].component == d) return true;
     }
-    return d == p->transform && p->hierarchy[0];
+    return far_available(p, d) || (d == p->transform && p->hierarchy[0]);
 }
 
 static bool far_cameras(const program *p)
@@ -430,7 +560,7 @@ static bool far_cameras(const program *p)
 static bool far_reads(const gen *g)
 {
     if (!predicts_near(g)) return false;
-    if (far_cameras(g->prog)) return true;
+    if (comp_stored_count(g, g->prog->predict_far->index) || far_cameras(g->prog)) return true;
     for (int i = 0; i < g->prog->components.count; i++) if (far_lookup(g->prog, g->prog->components.items[i])) return true;
     return false;
 }
@@ -440,9 +570,132 @@ static void gen_far_reads(gen *g)
     if (!far_reads(g)) return;
     const program *p = g->prog;
     sb *o = &g->c;
-    sb_put(o, "PURR_HELPER purr_world *purr_draw_reads(const purr_world *w, const purr_world *q)\n{\n"
-              "    if (!w || !q || w == q) return NULL;\n"
-              "    purr_world *draw = purr_alloc_zeroed(1, sizeof *draw);\n    purr_world_copy(draw, w);\n");
+    const bool members = comp_stored_count(g, p->predict_far->index) != 0;
+    bool lookups = false;
+    for (int i = 0; i < p->components.count; i++) lookups |= far_lookup(p, p->components.items[i]);
+    bool kept_heap = false;
+    for (int i = 0; i < p->components.count; i++) {
+        const decl *d = p->components.items[i];
+        if (far_available(p, d) && decl_has_text(d)) kept_heap = true;
+    }
+    for (int i = 0; i < p->singletons.count; i++) {
+        const decl *d = p->singletons.items[i];
+        if (!far_singleton(g, d) || !far_available(p, d)) continue;
+        lookups = true;
+        kept_heap |= decl_has_text(d);
+    }
+    if (members) {
+        int sparse = 0;
+        for (int i = 0; i < p->components.count; i++) {
+            const decl *d = p->components.items[i];
+            if (d->is_local || d == p->predict_far || !comp_sparse(g, i) || !comp_stored_count(g, i)) continue;
+            if (!sparse) sb_put(o, "static const uint16_t *const purr_far_presence[] = {\n");
+            sparse++;
+            sb_printf(o, "    purr_comp_col_%s,\n", type_cname(d));
+        }
+        if (sparse) sb_put(o, "};\n\n");
+        sb_put(o, "// A frame has the predicted near rows and the confirmed far rows.\n"
+                  "// A key can be in different slots on the two timelines.\n"
+                  "PURR_HELPER bool purr_same_places(const purr_world *p, const purr_world *q)\n"
+                  "{\n"
+                  "    const purr_entities *a = &p->entities, *b = &q->entities;\n"
+                  "    if (a->next_unused != b->next_unused || a->pages != b->pages) return false;\n"
+                  "    for (uint32_t i = 0; i < a->pages; i++) if (a->page[i] != b->page[i]) return false;\n");
+        if (sparse) {
+            sb_printf(o, "    for (uint32_t h = 0; h < PURR_ARCHETYPE_COUNT; h++) {\n"
+                         "        if (purr_comp_col_purr_far[h] == UINT16_MAX) continue;\n"
+                         "        const purr_table *s = purr_arch_table_c(p, h), *t = purr_arch_table_c(q, h);\n"
+                         "        if (s->chunks != t->chunks) return false;\n"
+                         "        for (uint32_t k = 0; k < %du; k++) {\n"
+                         "            const uint32_t col = purr_far_presence[k][h];\n"
+                         "            if (col == UINT16_MAX) continue;\n"
+                         "            for (uint32_t c = 0; c < s->chunks; c++) {\n"
+                         "                const uint32_t i = c * purr_arches[h].columns->count + col - 1u;\n"
+                         "                if (s->pages[i] != t->pages[i]) return false;\n"
+                         "            }\n        }\n    }\n", sparse);
+        }
+        sb_put(o, "    return true;\n"
+                  "}\n"
+                  "\n"
+                  "PURR_HELPER void purr_draw_members(purr_world *draw, const purr_world *q, purr_player_id player)\n"
+                  "{\n"
+                  "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
+                  "    const purr_far_bounds ahead = purr_far_bounds_of(draw, player);\n"
+                  "    purr_entities *all = &draw->entities;\n"
+                  "    for (uint32_t i = 0; i < purr_entity_slots_used(all); i++) {\n"
+                  "        const purr_entity_slot *s = purr_entity_slot_of(all, i);\n"
+                  "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+                  "        const purr_entity e = s->entity;\n"
+                  "        const uint32_t a = s->archetype, row = s->row;\n"
+                  "        if (a >= PURR_ARCHETYPE_COUNT || purr_comp_col_purr_far[a] == UINT16_MAX) continue;\n"
+                  "        if (!purr_has_purr_far_at(draw, (purr_location){a, row})\n"
+                  "            && (e.birth < q->purr_identity_clock || !purr_beyond(draw, e, &ahead))) continue;\n"
+                  "        const uint32_t at = purr_entity_slot_hinted(&q->entities, e, i);\n"
+                  "        const purr_entity_slot *t = purr_entity_slot_of(&q->entities, at);\n"
+                  "        if (at != UINT32_MAX && t->archetype == a) {\n"
+                  "            if (s->snaps != t->snaps) purr_entity_set_snaps(all, e, t->snaps);\n");
+        if (sparse) {
+            sb_printf(o, "            for (uint32_t k = 0; k < %du; k++) {\n"
+                         "                const uint32_t col = purr_far_presence[k][a];\n"
+                         "                if (col == UINT16_MAX) continue;\n"
+                         "                const purr_columns *cols = purr_arches[a].columns;\n"
+                         "                const uint8_t has = *(const uint8_t *)purr_table_get(purr_arch_table_c(q, a), cols, t->row, col - 1u);\n"
+                         "                purr_table *to = purr_arch_table(draw, a);\n"
+                         "                if (has != *(const uint8_t *)purr_table_get(to, cols, row, col - 1u))\n"
+                         "                    *(uint8_t *)purr_table_cell(to, cols, row, col - 1u) = has;\n"
+                         "            }\n", sparse);
+        }
+        sb_put(o, "            continue;\n"
+                  "        }\n"
+                  "        purr_table_remove(purr_arch_table(draw, a), purr_arches[a].columns, row, all, a);\n"
+                  "        purr_entity_erase(all, e);\n"
+                  "    }\n"
+                  "    for (uint32_t i = 0; i < purr_entity_slots_used(&q->entities); i++) {\n"
+                  "        const purr_entity_slot *s = purr_entity_slot_of(&q->entities, i);\n"
+                  "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+                  "        const uint32_t a = s->archetype;\n"
+                  "        if (a >= PURR_ARCHETYPE_COUNT || purr_comp_col_purr_far[a] == UINT16_MAX) continue;\n"
+                  "        const purr_entity e = s->entity;\n"
+                  "        if (purr_entity_slot_hinted(all, e, i) != UINT32_MAX || !purr_beyond(q, e, &box)) continue;\n"
+                  "        purr_entity_erase(all, e);\n"
+                  "        if (!purr_entity_install(all, e)) continue;\n"
+                  "        purr_table *to = purr_arch_table(draw, a);\n"
+                  "        const purr_table *from = purr_arch_table_c(q, a);\n"
+                  "        const purr_columns *cols = purr_arches[a].columns;\n"
+                  "        const uint32_t row = purr_table_add_raw(to, cols);\n"
+                  "        for (uint32_t k = 0; k < cols->count; k++)\n"
+                  "            memcpy(purr_table_cell(to, cols, row, k), purr_table_get(from, cols, s->row, k), cols->sizes[k]);\n"
+                  "        *(uint8_t *)purr_table_cell(to, cols, row, purr_comp_col_purr_far[a] - 1u) = 1u;\n"
+                  "        purr_entity_set_location_direct(all, e, (purr_location){a, row});\n"
+                  "        if (s->snaps) purr_entity_set_snaps(all, e, s->snaps);\n"
+                  "    }\n"
+                  "}\n"
+                  "\n");
+    }
+    sb_put(o, "PURR_HELPER purr_world *purr_draw_reads(const purr_world *w, const purr_world *q, const purr_local *local, bool packet)\n{\n"
+              "    (void)local; (void)packet;\n"
+              "    if (!w || !q || w == q) return NULL;\n");
+    if (members) {
+        sb_put(o, "    const bool changed = !purr_same_places(w, q);\n");
+        sb_printf(o, "    if (!changed%s) return NULL;\n", (lookups || far_cameras(p)) ? " && packet" : "");
+    }
+    sb_put(o, "    purr_world *draw = purr_alloc_zeroed(1, sizeof *draw);\n    purr_world_copy(draw, w);\n");
+    if (members) {
+        sb_printf(o, "    if (changed && local) purr_draw_members(draw, q, local->%s.%s);\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
+        sb_put(o, "    if (packet) return draw;\n    w = draw;\n");
+    }
+    if (kept_heap) sb_put(o, "    purr_heaps *heap = purr_world_heaps[PURR_IN_MATCH];\n    purr_world_heaps[PURR_IN_MATCH] = &draw->heap;\n");
+    for (int i = 0; i < p->singletons.count; i++) {
+        const decl *d = p->singletons.items[i];
+        if (!far_singleton(g, d) || !far_available(p, d)) continue;
+        const char *name = type_cname(d);
+        sb_put(o, "    {\n        const purr_world *p = w;\n        (void)p;\n        if (!(");
+        gen_owned_singleton_users(g, d, true);
+        sb_printf(o, ")) {\n            %s v = q->%s;\n", name, name);
+        gen_confirmed_copy(o, d, "v", "            ");
+        if (decl_has_text(d)) sb_printf(o, "            purr_own_%s(&v, %s);\n", name, decl_where(d));
+        sb_printf(o, "            draw->%s = v;\n        }\n    }\n", name);
+    }
     if (far_cameras(p)) {
         sb_put(o, "    purr_player_set owners = {0};\n    purr_player_set *near = &owners;\n");
         for (int a = 0; p->owner && p->owner->index >= 0 && a < p->archetypes.count; a++) {
@@ -456,7 +709,7 @@ static void gen_far_reads(gen *g)
         sb_put(o, "    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) if (!purr_players_has(near, i)) {\n"
                   "        draw->inputs[i] = q->inputs[i];\n        draw->previous_inputs[i] = q->previous_inputs[i];\n    }\n");
     }
-    if (comp_stored_count(g, p->predict_far->index)) {
+    if (members && lookups) {
         sb_put(o, "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
                   "        const purr_entity e = purr_entity_in_slot(&w->entities, i);\n"
                   "        if (purr_entity_is_null(e) || !purr_has_purr_far(w, e)) continue;\n");
@@ -466,29 +719,36 @@ static void gen_far_reads(gen *g)
             const char *n = type_cname(d);
             sb_printf(o, "        { %s v;\n            if (purr_load_%s(q, e, &v)) {\n", n, n);
             gen_confirmed_copy(o, d, "v", "                ");
+            if (far_available(p, d) && decl_has_text(d)) sb_printf(o, "                purr_own_%s(&v, %s);\n", n, decl_where(d));
             sb_printf(o, "                purr_set_%s(draw, e, v);\n            }\n        }\n", n);
         }
         sb_put(o, "    }\n");
     }
+    if (kept_heap) sb_put(o, "    purr_world_heaps[PURR_IN_MATCH] = heap;\n");
     sb_put(o, "    return draw;\n}\n\n"
               "PURR_HELPER void purr_drop_reads(purr_world *draw)\n{\n    if (draw) { purr_world_free(draw); free(draw); }\n}\n\n");
 }
 
-static void gen_draw_begin(gen *g, bool more)
+static void gen_draw_begin(gen *g, bool more, bool packet)
 {
     if (!far_reads(g)) return;
     sb *o = &g->c;
-    sb_put(o, "    const uint64_t purr_draw_mark = purr_scratch_mark();\n"
-              "    purr_world *draw = purr_draw_reads(w, verified);\n    if (draw) w = draw;\n");
-    if (sharded(g)) sb_put(o, "    purr_view_home.current = w;\n");
+    if (packet) sb_put(o, "    purr_local *local = (purr_local *)(uintptr_t)l;\n    const purr_world *verified = out->far_world;\n");
+    sb_printf(o, "    const uint64_t purr_draw_mark = purr_scratch_mark();\n"
+                 "    purr_world *draw = purr_draw_reads(w, verified, local, %s);\n    if (draw) w = draw;\n", packet ? "true" : "false");
+    if (g->prog->uses_heap) sb_put(o, "    purr_heaps *purr_draw_heaps[PURR_WORLD_HEAPS];\n    purr_text_keep(purr_draw_heaps);\n"
+                                       "    if (draw) purr_world_heaps[PURR_IN_MATCH] = &draw->heap;\n");
+    if (sharded(g)) sb_put(o, "    const purr_world *purr_draw_origin = purr_view_home.current;\n"
+                              "    purr_view_home.current = w;\n"
+                              "    if (draw) purr_shard_use(w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (more && sharded(g)) {
-        sb_put(o, "    purr_world *draw_more[PURR_SESSION_VIEWS] = {0};\n"
+        sb_printf(o, "    purr_world *draw_more[PURR_SESSION_VIEWS] = {0};\n"
                   "    for (uint32_t k = 0; k < purr_view_more_count; k++) {\n"
                   "        purr_view_switch((int32_t)k, local);\n"
                   "        purr_view_worlds *v = &purr_view_more[k];\n"
-                  "        draw_more[k] = purr_draw_reads(v->current, v->verified);\n"
+                  "        draw_more[k] = purr_draw_reads(v->current, v->verified, local, %s);\n"
                   "        if (draw_more[k]) v->current = draw_more[k];\n    }\n"
-                  "    if (purr_view_more_count) purr_view_switch(-1, local);\n");
+                  "    if (purr_view_more_count) purr_view_switch(-1, local);\n", packet ? "true" : "false");
     }
 }
 
@@ -496,5 +756,7 @@ static void gen_draw_end(gen *g, bool more)
 {
     if (!far_reads(g)) return;
     if (more && sharded(g)) sb_put(&g->c, "    for (uint32_t k = 0; k < purr_view_more_count; k++) purr_drop_reads(draw_more[k]);\n");
+    if (sharded(g)) sb_put(&g->c, "    if (draw) purr_shard_use(purr_draw_origin, purr_shard_owns_world, purr_shard_moves_world);\n");
+    if (g->prog->uses_heap) sb_put(&g->c, "    purr_text_put_back(purr_draw_heaps);\n");
     sb_put(&g->c, "    purr_drop_reads(draw);\n    purr_scratch_reset(purr_draw_mark);\n");
 }

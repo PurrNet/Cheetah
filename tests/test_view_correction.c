@@ -823,8 +823,9 @@ static bool far_tagged(void *world, purr_player_id player, purr_player_set *near
     return true;
 }
 
-static bool far_near_same(const void *predicted, const void *confirmed, const purr_player_set *near)
+static bool far_near_same(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player)
 {
+    (void)player;
     (void)near;
     return memcmp(predicted, confirmed, sizeof(correction_world)) == 0;
 }

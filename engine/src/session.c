@@ -10845,6 +10845,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     const uint64_t started = c->desc.now_ns ? c->desc.now_ns() : 0u;
     c->ran_ahead++;
     run_tick(c, world, tick);
+    if (tick >= c->far_from && g->predict_born) g->predict_born(world, purr_player_from_index(c->player), &c->near_players);
     arrivals_take(c, world, tick + 1u, false);
     arrivals_note(c, world, tick + 1u);
     if (rewrite) finish_view_rewrite(c, tick + 1u);
@@ -12036,7 +12037,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             finish_view_rewrite(c, tick + 1u);
             arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
-            if (ok && near_kept && c->game->near_same(c->near_kept, world_at(c, tick + 1u), &c->near_players)) {
+            if (ok && near_kept && c->game->near_same(c->near_kept, world_at(c, tick + 1u), &c->near_players, purr_player_from_index(c->player))) {
                 c->far_from = tick + 1u; // The ticks after it stand, run as they were
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right

@@ -36633,7 +36633,7 @@ static void gen_api(gen *g)
         if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
         sb_put(o, "    purr_text_use(NULL, &local->heap); // The match holds no text or lists\n");
     }
-    gen_draw_begin(g, true);
+    gen_draw_begin(g, true, false);
     if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache); // The frame, for the loops' indexes\n");
     // What the match sent since the last frame, first: its local handlers
     // still find the local fields of an entity that's gone since
@@ -36748,7 +36748,7 @@ static void gen_api(gen *g)
             sb_put(o, "    purr_text_use(NULL, &local->heap);\n");
         }
         if (g->ix_any) sb_put(o, "    purr_index_cache_prepare(&local->purr_index_cache);\n");
-        gen_draw_begin(g, false);
+        gen_draw_begin(g, false, false);
         if (predicts_near(g)) sb_put(o, far_home);
         if (!is_late) sb_put(o, "    switch (pass) {\n");
         for (int n = is_late ? 0 : 1; n <= (is_late ? 0 : passes); n++) {
@@ -39762,6 +39762,8 @@ static void gen_game_api(gen *g)
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
+    if (predicts_near(g) && comp_stored_count(g, prog->predict_far->index))
+        sb_put(o, "    .predict_born = purr_game_predict_born,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
     if (g->opts->dev) sb_put(o, "    .endless = purr_endless_why,\n");
     if (prog->result_marks.count) sb_put(o, "    .match_result = purr_game_match_result,\n");
@@ -41161,6 +41163,10 @@ bool codegen(program *prog, const codegen_options *opts)
     gen_workers(&g);
     gen_correction_math(&g);
     gen_blend_helpers(&g); // After the routines: a type's Interpolate is one
+    if (predicts_near(&g)) {
+        gen_far_asks(&g);
+        if (comp_stored_count(&g, prog->predict_far->index)) gen_far_bounds(&g);
+    }
     gen_far_singletons(&g);
     gen_far_reads(&g);
     gen_correction_state(&g);

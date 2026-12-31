@@ -427,13 +427,13 @@ typedef struct purr_game {
     // in a game whose code asks for any player's.
     bool (*predict_far)(void *world, purr_player_id player, purr_player_set *near);
     // Whether a confirmed world is the predicted one of the same tick but for
-    // what that left out as far: its singletons, entities, rows that aren't
-    // far in `predicted`, commands, tasks, the inputs of the server and of
+    // what that left out as far. Compare live rows by key, the effects of
+    // commands, singletons, tasks, the inputs of the server and of
     // the players in `near` (predict_far's), and heap, leaving out packages'
     // [Native] fields, which are C's own. Then the predicted ticks after it
     // can stand (play). Owned also ignores singleton values unused by its
     // selected code. NULL with predict_far.
-    bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near);
+    bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
     // of the game's own (1 to command_channels - 1), or
@@ -533,6 +533,8 @@ typedef struct purr_game {
     // sets for that code to find goes through it (purr/engine.h, purr_engine_of). NULL for a handwritten table, whose
     // code is in the program itself.
     const struct purr_engine *engine;
+    // Add the entities a predicted tick just made to its prediction set.
+    void (*predict_born)(void *world, purr_player_id player, purr_player_set *near);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.

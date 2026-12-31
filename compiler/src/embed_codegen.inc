@@ -1380,6 +1380,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
                   "                                       .verified = out->far_world, .verified_previous = out->far_previous, .verified_alpha = out->far_alpha};\n"
                   "");
     }
+    gen_draw_begin(g, true, true);
     // How many of each archetype's entities the packet has, in the archetypes' order: what each component's section
     // has of that archetype's rows (gen_embed_component_functions). In a sharded game, of every world drawn. After
     // them, where a game isn't sharded, each archetype's first place among the packet's entities (gen_embed_rows), and
@@ -1494,6 +1495,10 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     }
     // What this machine heard since the last packet the other program took
     if (heard) sb_printf(o, "    purr_packet_heard_write(&purr_embed_heard, out, %s);\n", sharded(g) ? "NULL" : "&w->entities");
+    if (far_reads(g)) {
+        sb_put(o, "    w = world;\n");
+        gen_draw_end(g, true);
+    }
     // The other worlds were for this packet alone, as for a frame
     if (sharded(g)) sb_put(o, "    purr_view_more_count = 0u;\n    purr_view_home = (purr_view_worlds){0};\n    purr_view_drop_grids();\n");
     if (predicts_near(g)) sb_put(o, "    purr_far_verified = purr_far_vprev = NULL;\n");
