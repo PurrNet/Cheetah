@@ -1349,6 +1349,8 @@ static bool match_stores_tasks(const gen *g);
 static bool task_touch_call(const gen *g, const expr *e);
 static void gen_task_touch(gen *g);
 
+static bool far_reads(const gen *g);
+
 // Whether a game's clients predict only what's near their player
 // (settings { predictionRange = 40; }, predict_far_codegen.inc)
 static bool predicts_near(const gen *g)
@@ -13561,6 +13563,7 @@ static void gen_header(gen *g)
                   "    int32_t shard[PURR_SESSION_VIEWS + 1u];\n    uint32_t count;\n} purr_kept_worlds;\n\n");
     }
     sb_put(o, "typedef struct purr_local {\n");
+    if (far_reads(g)) sb_printf(o, "    struct purr_draw_cache *purr_draw[%s];\n", sharded(g) ? "PURR_SESSION_VIEWS + 1u" : "1");
     sb_put(o, "    const purr_io *purr_io; // Host-owned storage provider; excluded from saved state\n");
     sb_put(o, "    struct purr_workers *purr_workers; // Running local calculations; never serialized\n"
               "    const purr_jobs *purr_worker_jobs; // Host-owned pool\n");
@@ -16107,6 +16110,22 @@ static void gen_far_drawn_some(gen *g, const decl *d)
                      "purr_far_valpha, some);\n    }\n", name, name, name);
     }
     sb_put(o, "    return true;\n}\n\n");
+    sb_printf(o, "PURR_HELPER __attribute__((always_inline)) void purr_draw_row_%s(const purr_world *w, const purr_world *prev, float alpha, "
+                 "purr_entity e, purr_location loc, %s *v, const uint64_t *some)\n{\n"
+                 "    if (purr_far_verified && purr_has_purr_far_at(w, loc)) {\n"
+                 "        const purr_location at = purr_draw_location(purr_far_verified, e, loc);\n"
+                 "        if (purr_load_some_%s_at(purr_far_verified, at, v, some)) {\n"
+                 "            w = purr_far_verified; prev = purr_far_vprev; alpha = purr_far_valpha; loc = at;\n"
+                 "        }\n    }\n", name, name, name);
+    if (decl_blends(d)) {
+        sb_printf(o, "    if (prev && alpha < 1.0f) {\n"
+                     "        %s before;\n"
+                     "        const %s *was = prev->entities.correction_marks || w->entities.correction_marks\n"
+                     "            ? purr_prev_some_%s(prev, w, e, &before, some)\n"
+                     "            : purr_load_some_%s_at(prev, purr_draw_location(prev, e, loc), &before, some) ? &before : NULL;\n"
+                     "        purr_blend_some_%s(v, was, alpha, some);\n    }\n", name, name, name, name, name);
+    } else sb_put(o, "    (void)prev; (void)alpha;\n");
+    sb_put(o, "}\n\n");
 }
 
 static void gen_blend_helpers(gen *g)
@@ -16117,6 +16136,13 @@ static void gen_blend_helpers(gen *g)
     if (predicts_near(g)) {
         sb_put(o, "// The confirmed worlds a frame presents, for far entities (purr_far_drawn_*): set as views run and as a view packet is written\n"
                   "static const purr_world *purr_far_verified __attribute__((unused));\nstatic const purr_world *purr_far_vprev __attribute__((unused));\nstatic float purr_far_valpha __attribute__((unused));\n\n");
+    }
+    if (predicts_near(g) && comp_stored_count(g, prog->predict_far->index)) {
+        sb_put(o, "// A kept row is usually still where both the previous and the confirmed world have it.\n"
+                  "PURR_HELPER purr_location purr_draw_location(const purr_world *w, purr_entity e, purr_location hint)\n{\n"
+                  "    const purr_table *t = purr_arch_table_c(w, hint.archetype);\n"
+                  "    if (hint.row < t->count && purr_entity_equal(e, *(const purr_entity *)purr_table_get(t, purr_arches[hint.archetype].columns, hint.row, 0))) return hint;\n"
+                  "    return purr_entity_location(&w->entities, e);\n}\n\n");
     }
     if (prog->grids.count) {
         sb_put(o, "PURR_HELPER purr_grid purr_blend_grid_snapshot(purr_grid value, const purr_grid_shape *shape)\n{\n"
@@ -26230,9 +26256,13 @@ static void gen_row_copies(gen *g, const decl *sys, const int a, const char *pad
             sb_printf(o, "%s%s purr_v%d;\n%spurr_gather_some_%s(&purr_v%d, (const uint8_t *const *)purr_col_%s, purr_i, %s);\n", pad, c, i,
                       pad, c, i, c, some.data);
             const bool far = sys->is_view && !p->verified && far_drawn(g, p->type.decl);
-            if (far) sb_printf(o, "%s%spurr_far_drawn_some_%s(purr_w, purr_ent[purr_i], &purr_v%d, %s)%s\n", pad, param_blends(p) ? "if (!" : "(void)", c, i,
-                               some.data, param_blends(p) ? ")" : ";");
-            if (param_blends(p)) {
+            if (far) {
+                sb_printf(o, "%spurr_draw_row_%s(purr_w, %s, purr_ent[purr_i], (purr_location){", pad, c,
+                          param_blends(p) ? "purr_prev, purr_alpha" : "NULL, 1.0f");
+                if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
+                else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
+                sb_printf(o, " + purr_i}, &purr_v%d, %s);\n", i, some.data);
+            } else if (param_blends(p)) {
                 sb_printf(o, "%sif (purr_blend) { %s purr_p%d; purr_blend_some_%s(&purr_v%d, purr_prev_some_%s(purr_prev, purr_w, "
                              "purr_ent[purr_i], &purr_p%d, %s), purr_alpha, %s); }\n", pad, c, i, c, i, c, i, some.data, some.data);
             }
@@ -30330,6 +30360,12 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     g->lanes_in = staged && !read_only;
     sb_printf(o, "%sfor (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) {\n", pad);
     sb_printf(o, "%sif (purr_row_gone(&purr_ent[purr_i])) continue; // A hole (purr_table_remove)\n", inner.data);
+    if (sys->is_view && !arch_local(g, a) && draw_rows_only(g)) {
+        sb_printf(o, "%sif (purr_draw_skip(purr_w, purr_ent[purr_i], (purr_location){", inner.data);
+        if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
+        else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
+        sb_put(o, " + purr_i})) continue;\n");
+    }
     gen_row_columns(g, sys, a, inner.data);
     gen_row_filter(g, sys, a, inner.data, "continue");
     if (g->view_rows && !arch_local(g, a)) {
@@ -37814,6 +37850,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (!local && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_free(w->purr_rows_cache);\n    w->purr_rows_cache = NULL;\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_free(w->purr_index_cache);\n    w->purr_index_cache = NULL;\n");
     if (!local && g->prog->keeps_previous) sb_put(o, "    purr_previous_release(w, true);\n");
+    if (local && far_reads(g)) sb_put(o, "    for (size_t i = 0; i < sizeof w->purr_draw / sizeof *w->purr_draw; i++) purr_drop_reads(w->purr_draw[i]);\n");
     if (local) sb_put(o, "    purr_workers_free(w->purr_workers);\n    w->purr_workers = NULL;\n");
     resident_field residents[RESIDENTS_MOST];
     const int resident_count = local ? 0 : resident_fields(prog, residents, RESIDENTS_MOST);
@@ -37897,6 +37934,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (!local && prog->keeps_previous) sb_put(o, "    header->purr_previous = NULL;\n");
     if (!local && scattered_count(prog)) sb_put(o, "    header->purr_run_keys = NULL;\n");
     if (!local && world_has_live_keys(g)) sb_put(o, "    header->purr_live_keys = NULL;\n");
+    if (local && far_reads(g)) sb_put(o, "    memset(header->purr_draw, 0, sizeof header->purr_draw);\n");
     if (local) sb_put(o, "    header->purr_io = NULL;\n    header->purr_workers = NULL;\n    header->purr_worker_jobs = NULL;\n");
     if (local && prog->command_types.count) sb_put(o, "    header->purr_outgoing = NULL;\n    header->purr_outgoing_count = header->purr_outgoing_room = 0;\n");
     // What the match sent is a frame's: none of it is the local state's to keep
@@ -38005,6 +38043,7 @@ static void gen_world_bytes(gen *g, const bool local)
     sb_put(o, "    if (size < sizeof *w) return false;\n");
     if (local) sb_put(o, "    const purr_io *io = w->purr_io;\n");
     sb_put(o, "    memcpy(w, data, sizeof *w);\n");
+    if (local && far_reads(g)) sb_put(o, "    memset(w->purr_draw, 0, sizeof w->purr_draw);\n");
     if (!local && rows_cache_count(g)) sb_put(o, "    w->purr_rows_cache = NULL; // Never trust a pointer from a raw header, including rejected input\n");
     if (!local && prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = false;\n    memset(w->purr_owned_selected, 0, sizeof w->purr_owned_selected);\n");
     if (g->ix_any) sb_put(o, "    w->purr_index_cache = NULL; // ...nor this one\n");

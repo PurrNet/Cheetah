@@ -165,6 +165,31 @@ static int drawn_count(void)
     return 0;
 }
 
+PURR_TEST(draw_cache)
+{
+    start();
+    purr_local_set_session(&local, PURR_SESSION_CONNECTED, purr_player_from_index(0), 0, false, false, "");
+    const purr_entity other = purr_entity_in_slot(&q.entities, 1);
+    change(&q, 3, other);
+    purr_world_tick(&q);
+    PURR_REQUIRE(drawn_count() == 3 && local.Drawn.count == 3);
+    const void *cache = local.purr_draw[0];
+    PURR_REQUIRE(cache);
+    const uint32_t size = purr_local_pack(&local, NULL, 0);
+    uint8_t *bytes = malloc(size);
+    PURR_REQUIRE(bytes && purr_local_pack(&local, bytes, size) == size);
+    PURR_CHECK(!((const purr_local *)(const void *)bytes)->purr_draw[0]);
+    free(bytes);
+    // Same worlds, same keys, different contents and prediction membership.
+    const purr_entity e = purr_entity_in_slot(&q.entities, 3);
+    purr_set_Body(&q, e, (Body){.position = {2, 0}});
+    purr_set_Owner(&q, e, (Owner){.player = purr_player_from_index(0)});
+    PURR_CHECK(drawn_count() == 2 && local.Drawn.count == 2);
+    PURR_CHECK(local.purr_draw[0] == cache);
+    finish();
+    PURR_CHECK(!local.purr_draw[0]);
+}
+
 PURR_TEST(draw_far_commands)
 {
     for (int action = 1; action <= 5; action++) {
