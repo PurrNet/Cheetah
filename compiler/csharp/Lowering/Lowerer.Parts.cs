@@ -249,20 +249,25 @@ namespace PurrNet.Cheetah.CSharp
             IsNumberOrText(type) || type.IsUnmanagedType && type is INamedTypeSymbol named
                 && (IsUnity(named) && UnityTypes.ContainsKey(named.Name) || IsGodot(named) && GodotValueTypes.ContainsKey(named.Name) || named.DeclaringSyntaxReferences.Length > 0);
 
+        // Whether a local is written as the entity of the object it holds: `var mate = friend;`, `var at = friend.transform;`
+        bool IsEntityByName(ExpressionSyntax name) =>
+            HeldOf(name, code) is Held { Kind: Hold.Reference, Variable: null, Previous: false, OfOwn: false } held && held.Entity == name
+            || IsEntityObject(model.GetTypeInfo(name).Type) && IsEntityValue(name, model) && code?.TransformAliases.Contains(model.GetSymbolInfo(name).Symbol) != true;
+
         // What is written of such a call: the names it declares, which the code around it has too, with no value:
-        // `Got(Next(out int left)); left = 3;`. And the plain values it names are read, as for C#, or purrc would say that
-        // `was` is never used: `int was = hp; hp = value; Changed(was);`
+        // `Got(Next(out int left)); left = 3;`. And the plain values and the objects it names are read, as for C#, or purrc
+        // would say that `was` is never used: `int was = hp; hp = value; Changed(was);`
         void WithoutCall(ExpressionStatementSyntax call, int depth)
         {
             SayLeftOut(call.Expression);
             var function = ((SemanticModel)model).GetEnclosingSymbol(call.SpanStart);
             var named = call.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol { IsConst: false, IsRef: false } local
-                && IsPlain(local.Type) && Same(local.ContainingSymbol, function)).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
+                && (IsPlain(local.Type) || IsEntityByName(name)) && Same(local.ContainingSymbol, function)).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
             if (named.Count > 0)
             {
                 var set = ((SemanticModel)model).AnalyzeDataFlow(call.Expression).DefinitelyAssignedOnEntry;
                 foreach (var name in named.Where(name => set.Contains(model.GetSymbolInfo(name).Symbol)))
-                    Beside(depth, "_ = " + Expression(name) + ";");
+                    Beside(depth, "_ = " + (IsEntityByName(name) ? EntityText(name) : Expression(name)) + ";");
             }
             foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
                 if (model.GetDeclaredSymbol(made) is ILocalSymbol own && ScopeOf(own).Under<IdentifierNameSyntax>().Any(name => !call.Span.Contains(name.Span) && name.Identifier.ValueText == own.Name && Same(model.GetSymbolInfo(name).Symbol, own)))

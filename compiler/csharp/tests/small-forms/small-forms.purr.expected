@@ -717,6 +717,10 @@ void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
     own.Loud += by;
     transform.localPosition += float3(0, by, 0);
     own.last = int(transform.localPosition.y);
+    var mate = own.friend;
+    _ = mate;
+    var spot = own.friend;
+    _ = spot;
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.

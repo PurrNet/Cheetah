@@ -224,5 +224,9 @@ public partial class Pack : SimulatedIdentity
         at.localPosition += new Vector3(0, by, 0);
         Moved(at);
         last = (int)transform.localPosition.y;
+        var mate = friend;
+        Met(mate);
+        var spot = friend.transform;
+        Moved(spot);
     }
 }
