@@ -13,7 +13,7 @@
 // `List<Unit>`, `List<int>`, `Map<int, Unit>` for itself, stays plain if every expression of it in the game is one of these:
 //
 //   1. It's made there: `Unit { ... }`, `[a, b]`, `[k: v]`, null, `default`, a new grid. Nothing else has it yet, and
-//      whatever has it then is an expression of its own. What a function gives isn't made there.
+//      whatever has it then is an expression of its own. What a function gives isn't made there, but for a list by 5.
 //   2. It's a step of a path that starts at a component or a singleton, which goes on to something in it or gives it another
 //      object: `c.units[i].hp += 1`, `c.best.mods[0]`, `c.best = Unit { ... };`. Or it's the list or the map a path leads
 //      to, and one of these is called on it: Add, Insert, Remove, RemoveAt, Clear, Resize, Contains, IndexOf, Has, Get,
@@ -23,8 +23,17 @@
 //      a call of the game's, a look at something just spawned, an `await`, `c.units.Remove(x)` or `i++` in the middle, an
 //      `out` into something the game has, puts each type the statement's paths go through in the store.
 //   4. It's a list or a map in `x = x.Copy();`: a plain value has no other name to part from, and the checker leaves the line out.
+//   5. It's a list, a map or a set that a local has, `List<int> near = [];`, and it's given another one made there, `near = [];`,
+//      or it's a step to something in it, `near[i].hp += 1`, or one of the calls of 2 is made on it, or Sort: one that changes it
+//      as a line of its own or an `if`'s condition. Or a foreach goes over it, whose block doesn't change it, or it's what the
+//      function returns. So no other place ever has it: not another local, a field, a list, a parameter, a lambda. Nothing that
+//      runs in the middle of a line can change it, so 3 isn't asked of it. A name of it in a lambda, in a Sort's comparison, in
+//      an Edit, in an async function, as an `out`, or of a place in it that's handed on to be changed doesn't count, nor does
+//      one in a block that stands in the middle of a line and changes it.
+//      And what a function of the game gives is made there then: each `return` in it is an expression too, of one made there
+//      or of a local's own, or it puts the type in the store.
 //
-// All else puts the type in the store: a local, a parameter, what a function gives, a foreach over it, a comparison with
+// All else puts the type in the store: another local, a parameter, what a function gives, a foreach over it, a comparison with
 // null, `.Copy()`, a path from a constant, a data row, an event, an input or a local, and whatever this doesn't know. So does
 // `.Copy()` with the objects in what it copies, and a copy of a plain value or a component with those in that. A function or
 // a method that can't change the component it's given has a copy too. That one doesn't count if the call is all that runs in
@@ -47,7 +56,10 @@
 // A wrong "plain" is a wrong answer in a match, that nobody is told of. A wrong "in the store" only costs time. So nothing
 // here follows an object: there's no order of lines, no name that is one for a while, and nothing that is found of one line
 // is used for another. Don't add to the list for a test's sake, or to keep a type inline that a game shares in one line. In
-// 31 games and 45 real projects, letting any one more kind of mention be took no game out of the store.
+// 31 games and 45 real projects, letting any one more kind of mention be took no game out of the store. 5 is here for time:
+// lists that a function fills and goes over are most of those a game makes, and making one in the store took three times as
+// long. It follows none either: it's asked of a local's every mention, wherever that is. objects_own_random.mjs has each way
+// to give one a second name.
 //
 // Whose `=` it is
 //

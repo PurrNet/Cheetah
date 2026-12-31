@@ -2686,6 +2686,26 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_random_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # ...and programs with lists that only a local has, which stay plain, and with each way one can be given a second name
+    set(own_objects "${CMAKE_CURRENT_BINARY_DIR}/own_objects/game.purr")
+    add_custom_command(OUTPUT "${own_objects}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_own_random.mjs" "${own_objects}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS objects_own_random.mjs VERBATIM)
+    add_custom_target(purrc_own_objects_game DEPENDS "${own_objects}")
+    foreach(build IN ITEMS objects_own_random objects_own_random_stored)
+        set(stored)
+        if(build MATCHES "stored")
+            set(stored OBJECTS_STORED)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${own_objects}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_random_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_own_objects_game)
+        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
+    endforeach()
+    add_test(NAME purrc_objects_own_plain # Those that give no list a second name have all of them plain
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_own_random.mjs" --plain "$<TARGET_FILE:purrc>" "${own_objects}"
+            "${CMAKE_CURRENT_BINARY_DIR}/own_objects/plain")
     # Random programs of a match that hides things, with calls that make hidden objects wherever an expression can stand:
     # nothing a player is told differs by how many were made
     set(hidden_objects "${CMAKE_CURRENT_BINARY_DIR}/hidden_objects/game.purr")

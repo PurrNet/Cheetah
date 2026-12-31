@@ -18,6 +18,8 @@ typedef struct finder {
     stored_types *found;
     address_set fine;  // The expressions that are on the list
     address_set alone; // The calls that are all that runs in their statement
+    address_set shut;  // The names of a local list that are in a block which may change it, or keep it
+    bool waits;        // This code is async: it goes on while other code runs
 } finder;
 
 static size_t slot_of(const address_set *in, const void *one)
@@ -99,7 +101,31 @@ static bool is_made(const expr *e)
     return e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_NULL || e->kind == E_DEFAULT || (e->kind == E_CALL && e->call == CALL_NEW_GRID);
 }
 
-static bool is_fine(const finder *f, const expr *e) { return is_made(e) || is_in(&f->fine, e); }
+static bool is_list(const type t) { return t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET; }
+
+// ...or by a function: each `return` of one is gone through itself, and gives a list of its own or puts the type in the store
+static bool is_given(const finder *f, const expr *e)
+{
+    const decl *const by = e->kind == E_CALL || e->kind == E_METHOD ? e->method : NULL;
+    return by && by->body && !by->is_async && !by->gives_ref && !e->copied && is_list(e->type) && of_objects(f, by);
+}
+
+static bool is_fine(const finder *f, const expr *e) { return is_made(e) || is_given(f, e) || is_in(&f->fine, e); }
+
+// 5. A list that a local has: `near`, declared with a value or given one later. (A foreach's, an `out`'s and one after `is` are
+// names of what something else has)
+static bool is_own(const finder *f, const expr *e)
+{
+    const stmt *const local = e && e->kind == E_NAME && e->bind == BIND_LOCAL && !e->copied && is_list(e->type) ? e->local : NULL;
+    return local && local->kind == S_VAR && (local->value || local->delayed) && !local->ref && !local->names_same && !local->lent && !local->out_decl && !f->waits && !is_in(&f->shut, e);
+}
+
+// What a path starts at: `near` of `near[i].x`
+static const expr *root_of(const expr *e)
+{
+    while (e && (e->kind == E_MEMBER || e->kind == E_INDEX || e->kind == E_DEFAULTED)) e = e->kind == E_DEFAULTED ? e->lhs : e->object;
+    return e;
+}
 
 // 2. A path that starts at a component: `c.bag[i].item`, and in its own code `bag[i].item`. (In a class's own that's a step
 // from an object something calls, which is in the store)
@@ -117,6 +143,51 @@ static bool is_named(const expr *e)
     const char *const *all = e->call == CALL_LIST ? of_lists : e->call == CALL_MAP ? of_maps : NULL;
     for (; all && *all; all++) if (str_eq_c(e->name, *all)) return true;
     return false;
+}
+
+// ...of those, the ones that change nothing. A Sort is one more that a local's own list can have
+static bool only_looks(const expr *e)
+{
+    return is_named(e) && (str_eq_c(e->name, "Contains") || str_eq_c(e->name, "IndexOf") || str_eq_c(e->name, "Has") || str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet"));
+}
+static bool is_sort(const expr *e) { return e->call == CALL_LIST && e->block && str_eq_c(e->name, "Sort"); }
+
+// Whether a call hands `e->args[i]` on to be changed
+static bool changes_arg(const expr *e, const int i)
+{
+    return e->args.items[i]->is_out || (e->method && i < e->method->params.count && e->method->params.items[i].mode == PARAM_MUT);
+}
+
+typedef struct changing {
+    const stmt *local;
+    bool found;
+} changing;
+
+static bool starts_at(const expr *path, const stmt *local)
+{
+    const expr *const root = root_of(path);
+    return root && root->kind == E_NAME && root->bind == BIND_LOCAL && root->local == local;
+}
+
+static void change_in_expr(const expr *e, void *with)
+{
+    changing *const c = with;
+    if (e->object && starts_at(e->object, c->local)) c->found |= e->method ? e->method->is_mut_method : e->kind != E_MEMBER && e->kind != E_INDEX && !only_looks(e);
+    for (int i = 0; i < e->args.count; i++) if (changes_arg(e, i) && starts_at(e->args.items[i], c->local)) c->found = true;
+}
+
+static void change_in_stmt(const stmt *s, void *with)
+{
+    changing *const c = with;
+    if (starts_at(s->target, c->local) || ((s->ref || (s->kind == S_FOREACH && s->is_mut)) && starts_at(s->value, c->local))) c->found = true;
+}
+
+// Whether anything in `body` changes the list `local` has, or an item of it, or gives it another
+static bool changes_in(const stmt *body, const stmt *local)
+{
+    changing c = {.local = local};
+    each_in_stmt(body, &(each_in){change_in_expr, change_in_stmt, &c});
+    return c.found;
 }
 
 // 3. Whether `e` itself, and not what is in it, runs some of the game's code or changes something. All does but what is known
@@ -147,7 +218,7 @@ static bool runs(const expr *e, const void *whole)
 
 static void run_over(const expr *e, void *with)
 {
-    if (!is_made(e) && !is_component(e->type)) store(with, e->type, M_CALL, e->at);
+    if (!is_made(e) && !is_component(e->type) && !is_given(with, e) && !is_own(with, e)) store(with, e->type, M_CALL, e->at); // (No other code can change a local's own)
 }
 
 typedef struct running {
@@ -228,9 +299,38 @@ static void see_compared(finder *f, const expr *e)
     }
 }
 
+typedef struct block_names {
+    finder *f;
+    const stmt *block;  // NULL where it may keep what it names, or run later: a lambda, a Sort's comparison, an Edit
+    address_set inside; // What it declares
+} block_names;
+
+static void declared_in(const stmt *s, void *with) { put_in(&((block_names *)with)->inside, s); }
+static void no_expr(const expr *e, void *with) { (void)e, (void)with; }
+static void shut_name(const expr *e, void *with)
+{
+    block_names *const b = with;
+    if (e->kind == E_NAME && e->bind == BIND_LOCAL && is_list(e->type) && !is_in(&b->inside, e->local) && (!b->block || changes_in(b->block, e->local))) put_in(&b->f->shut, e);
+}
+
+// The names in the block of `e` of lists that locals around it have
+static void see_block(finder *f, const expr *e)
+{
+    if (!e->block && !e->lambda_body && !e->compare[0] && !e->compare[1]) return;
+    block_names b = {.f = f, .block = e->kind == E_BLOCK ? e->block : NULL, .inside = {.room = 16, .at = arena_alloc(16 * sizeof(void *))}};
+    const stmt *const parts[] = {e->block, e->compare[0], e->compare[1]};
+    for (int i = 0; i < 3; i++) each_in_stmt(parts[i], &(each_in){no_expr, declared_in, &b});
+    for (int i = 0; i < 3; i++) each_in_stmt(parts[i], &(each_in){shut_name, no_stmt, &b});
+    each_in_expr(e->lambda_body, &(each_in){shut_name, no_stmt, &b});
+}
+
 static void see_expr(const expr *e, void *with)
 {
     finder *const f = with;
+    see_block(f, e);
+    for (int i = 0; i < e->args.count; i++) if (changes_arg(e, i) && is_own(f, root_of(e->args.items[i]))) put_in(&f->shut, root_of(e->args.items[i]));
+    if (e->method && e->method->is_mut_method && is_own(f, root_of(e->object))) put_in(&f->shut, root_of(e->object));
+    if (is_own(f, e->object) && (e->kind == E_MEMBER || e->kind == E_INDEX || only_looks(e))) say_fine(f, e->object);
     if (f->prog->sharing->out) put_in(&f->found->seen, mark_of(e));
     if (!is_fine(f, e) && !names_no_value(e)) {
         store(f, e->type, M_USED, e->at);
@@ -251,6 +351,12 @@ static void see_stmt(const stmt *s, void *with)
     const expr *const what[] = {s->cond, s->value, s->target, s->by, s->offset, s->property_set == s->value ? NULL : s->property_set};
     at_once(f, what, sizeof what / sizeof *what, s->operator_decl);
     if (s->kind == S_ASSIGN && is_path(s->target)) say_fine(f, s->target); // Another object is put there
+    if (s->ref && is_own(f, root_of(s->value))) put_in(&f->shut, root_of(s->value)); // (A name of a place in it)
+    const expr *const whole = s->kind == S_EXPR || s->kind == S_VAR ? s->value : s->kind == S_IF ? s->cond : NULL;
+    if (s->kind == S_ASSIGN && is_own(f, s->target)) say_fine(f, s->target);
+    if (s->kind == S_RETURN && is_own(f, s->value)) say_fine(f, s->value);
+    if (s->kind == S_FOREACH && is_own(f, s->value) && !s->is_mut && !changes_in(s->then_stmt, s->value->local)) say_fine(f, s->value);
+    if (whole && (is_named(whole) || is_sort(whole)) && is_own(f, whole->object)) say_fine(f, whole->object);
 }
 
 static void see(finder *f, const expr *value, const stmt *body)
@@ -262,7 +368,9 @@ static void see(finder *f, const expr *value, const stmt *body)
 
 static void see_code(finder *f, const decl *d, const stmt *body)
 {
+    f->waits = d->is_async;
     if (of_objects(f, d)) see(f, NULL, body);
+    f->waits = false;
 }
 
 static void see_attributes(finder *f, const attribute *all, const int count)

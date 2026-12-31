@@ -152,6 +152,42 @@ system Rowed_Run(mut Quiet c, query (Rowed rowed) all)
     foreach (var row in all) c.n += row.rowed.one.n;
 }
 
+// ...or it's a list, a map or a set that only one local ever has: made there, or by a function that made it for that
+enum OnNear { A, B }
+List<OnNear> Near(int n)
+{
+    mut List<OnNear> near = [];
+    if (n > 3) return [OnNear.B];
+    for (int i = 0; i < n; i++) near.Add(i > 1 ? OnNear.A : OnNear.B);
+    return near;
+}
+Map<int, OnNear> Near_Map() { return [1: OnNear.A]; }
+[Tick]
+system Near_Run(mut Quiet c)
+{
+    mut List<OnNear> near = Near(c.n);
+    mut List<OnNear> later;
+    if (c.n > 2) later = Near(1);
+    else later = [];
+    near[0] = Near(Next_Quiet(c))[0];
+    if (!near.Contains(OnNear.B)) near.Insert(Next_Quiet(c), OnNear.B);
+    near.Sort(a, b) { return int(a) < int(b); }
+    foreach (var one in near) if (one == OnNear.A) later.Add(one);
+    foreach (var one in Near(2)) c.n += int(one);
+    c.n += purr_value { mut List<OnNear> inside = [OnNear.A]; inside.Add(near[0]); return inside.count * near.count; };
+    later = Near(later.count);
+    later.RemoveAt(0);
+    c.n += later.count + near.IndexOf(OnNear.A);
+    mut Map<int, OnNear> by = Near_Map();
+    if (by.TryGet(1, out var there) && by.Has(3)) by[2] = there;
+    by.Remove(1);
+    foreach (var one in by) c.n += one.key;
+    mut Set<OnNear> set = [OnNear.A];
+    set.Add(OnNear.B);
+    c.n += set.count + by.count;
+}
+int Next_Quiet(mut Quiet c) { c.n += 1; return c.n; }
+
 // ---- Not on it: an expression that has one
 
 struct Local { int n; }
@@ -341,6 +377,46 @@ system Held_Run(mut Held held, mut World world)
     held.n = Pocket.Count(held, 1) + Pocket.Change(held, world, this); // (In a package's own code nothing shares)
     var copy = held; // List<long>: used
     held.n = copy.kept.count;
+}
+
+// ...a list of a local that something else may have too, or that changes in the middle of a line
+enum Near1 { A } enum Near2 { A } enum Near3 { A } enum Near4 { A } enum Near5 { A } enum Near6 { A } enum Near7 { A }
+enum Near8 { A } enum Near9 { A } enum Near10 { A } enum Near11 { A } enum Near12 { A } enum Near13 { A } enum Near14 { A }
+component Nearer { List<Near3> kept; List<List<Near4>> rows; List<Near5> had; int n; }
+List<Near5> Nearer_Had(Nearer c) { return c.had; } // List<Near5>: used
+List<Near6> Nearer_Same(List<Near6> one) { return one; } // List<Near6>: used
+void Nearer_New(out List<Near7> one) { one = []; } // List<Near7>: used, call
+async List<Near8> Nearer_Later() { mut List<Near8> one = []; await Wait.Ticks(1); return one; } // List<Near8>: used
+[Tick]
+system Nearer_Run(mut Nearer c, mut World world)
+{
+    mut List<Near1> one = [];
+    mut var two = one; // List<Near1>: used
+    two.Add(Near1.A);
+    mut List<Near2> a = [];
+    mut List<Near2> b = [];
+    a = c.n > 1 ? a : b; // List<Near2>: used
+    mut List<Near3> kept = [];
+    c.kept = kept; // List<Near3>: used
+    mut List<Near4> row = [];
+    c.rows.Add(row); // List<Near4>: used
+    mut var had = Nearer_Had(c);
+    had.Add(Near5.A);
+    mut List<Near9> sorted = [Near9.A];
+    sorted.Sort(x, y) { return sorted.count > int(x) + int(y); } // List<Near9>: used
+    mut List<Near10> looped = [Near10.A];
+    foreach (var each in looped) { looped.Add(each); break; } // List<Near10>: used
+    mut List<Near11> middle = [Near11.A];
+    c.n = middle.count + purr_value { middle.Clear(); return middle.count; }; // List<Near11>: used
+    mut List<Near12> copied = [];
+    copied = copied.Copy();
+    c.n += copied.Copy().count; // List<Near12>: used
+    mut List<Near13> removed = [];
+    c.n = removed.Remove(Near13.A) ? removed.count : 2; // List<Near13>: used
+    mut List<Near14> held = [];
+    world.Edit<Quiet>(this, it) { it.n = held.count; } // List<Near14>: used
+    Nearer_New(out var made);
+    c.n += a.count + made.count + Nearer_Same([]).count;
 }
 
 // ---- Not on it: a component that is copied for code which can change that one while it has the copy

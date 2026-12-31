@@ -1,5 +1,5 @@
-// Every program of objects_random.mjs says what the language it's from does: played on, played again from a copy, and by
-// another machine that takes the match over
+// Every program of objects_random.mjs, or of objects_own_random.mjs, says what the language it's from does: played on, played
+// again from a copy, and by another machine that takes the match over
 #include <stdio.h>
 
 #include "game.h"
