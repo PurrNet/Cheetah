@@ -102,6 +102,11 @@ test_project() {
     if [[ "$project" == Identities ]]; then limit=5400; fi
     node unity/tests/run.mjs --editor "/opt/editors/$editor/Editor/Unity" --purr "$PWD/build/purr/bin/purr" \
         --purrnet "$PWD/build/PurrNet/Assets/PurrNet" --project "unity/$project" --work "$PWD/build/unity-work" --limit "$limit" ${part:+--part "$part"}
+    if [ -f "build/unity-work/$editor/$project/Assets/.purr/native-debug/editor-engine.check" ]; then
+        echo "unity tests: the engine came compiled with purr"
+    else
+        echo "unity tests: the engine was compiled here, as this image's clang isn't the one of purr's job"
+    fi
 }
 
 test_player() {
