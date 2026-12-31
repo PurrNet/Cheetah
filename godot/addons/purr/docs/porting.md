@@ -115,7 +115,8 @@ the name the scene saved it under, so rename it yourself and set it again in the
 1. **Decide what the match is.** Players, enemies, shots, doors, pickups, the score and the round's clock are the match's.
    The HUD, menus, cameras, sounds and particles are this machine's, and their scripts stay plain.
 2. **Begin with one script**, the player's. Port it, press Play, then take the next. A project where only some scripts are
-   simulated plays, and what isn't simulated yet runs on each machine alone.
+   simulated plays, and what isn't simulated yet runs on each machine alone. Physics bodies are the match's from the
+   start, so a script that isn't ported yet can't move its body. The build warns of those it finds.
 3. **Port together what changes one another.** A coin that adds to a player's score, and the player, are both the match's.
 4. **Take out the networking you had.** The match sends itself.
 
@@ -136,6 +137,7 @@ the name the scene saved it under, so rename it yourself and set it again in the
 | A `Timer` node | A field counted down in a tick, or the `await` above |
 | A tween or an `AnimationPlayer` that shows | In a `Simulated.view(func(): ...)` |
 | A tween that moves a platform or a door | Move it in a tick: `position = position.move_toward(target, speed * delta)` |
+| `rotation.x += turn` on something that rolls over, `rotation_degrees.y` that counts rounds | The same. The match keeps the angles you set as Godot does, on each node whose code reads them back, which adds 28 bytes to it (8 in 2D). `rotate_object_local(Vector3.RIGHT, turn)` needs none |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | `agent.velocity_computed.connect(_go)` | `#@on(agent.velocity_computed)` above `_go`. The same for its other signals |

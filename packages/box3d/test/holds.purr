@@ -1,0 +1,222 @@
+using Box3D;
+
+// What a joint says it holds (holds_test.c). Each rig is a box of a kilogram that one joint keeps from falling, held
+// aside of its anchor: by what the joint locks, or by a limit, a spring, a motor or a drive of it. At rest the joint gives
+// the box its weight, and the torque its weight would turn it with about the anchor, whatever kind of joint it is and
+// however its frame and its other body are turned. Every rig is there four times: the second as the box's own joint
+// (Measured.own), whose motor, spring and drive aren't counted, and the last two with a box that can't turn, once from two
+// seconds on and once from the start, which needs its weight held and no torque.
+scene Main { }
+
+enum Kind
+{
+    HingeLower, HingeUpper, HingeAslant, HingeMotor, HingeSpring, HingeDrive, HingeBoth, HingePast,
+    SliderLower, SliderUpper, SliderAslant, SliderMotor, SliderSpring, SliderDrive, SliderBoth,
+    BallCone, BallLowerTwist, BallUpperTwist, BallAslant, BallMotor, BallSpring, BallDrive, BallBoth,
+    WheelSpring, WheelLower, WheelUpper, WheelMotor, WheelSteered, WheelSteeredFar,
+    MotorSprings, MotorSpeeds, Rope, RopeLimit, RopeSpring, Weld
+}
+
+singleton Rigs
+{
+    List<Entity> boxes;    // By kind, and then each kind's own joint's
+    List<Entity> joints;
+    List<Entity> levels;   // Two joints of one box, for three boxes: a ParallelJoint, and the ball it hangs from
+    List<Entity> breaking; // Joints with a breakTorque or a breakForce, some passed and some not (holds_test.c)
+    List<Entity> wheels;   // Two wheels a motor spins up: one that's steered and one that isn't
+    List<Entity> stiff;    // The boxes that can't turn after two seconds
+    List<Entity> poles;    // The joints of 40 thin poles for each of POLES
+}
+
+const quaternion LEVEL = quaternion(0, 0, 0, 1);
+const quaternion UP = quaternion(0, 0, 0.70710678, 0.70710678); // Its x is up
+const quaternion DOWN = quaternion(0, 0, -0.70710678, 0.70710678); // Its x is down
+const quaternion ACROSS = quaternion(0, 0.70710678, 0, 0.70710678); // Its z is along the world's x
+const quaternion UPRIGHT = quaternion(-0.70710678, 0, 0, 0.70710678); // Its z is up
+const quaternion ASLANT = quaternion(0.18257419, 0.36514837, 0.54772256, 0.73029674);
+const quaternion TURNED = quaternion(0.1, -0.3, 0.5, 0.80622577); // How each joint's other body is turned
+
+// A box whose center is `arm` from its joint's anchor, and its joint to a body of its own, with its frame turned `frame`.
+// It's damped, to come to rest. `turn` is how far the box is turned already, arm and all, about the joint's z
+Joint Held(mut Rigs rigs, quaternion frame, float3 arm, quaternion turn = LEVEL)
+{
+    return Hung(rigs, frame, arm, 3, turn);
+}
+
+Joint Hung(mut Rigs rigs, quaternion frame, float3 arm, float damping, quaternion turn = LEVEL)
+{
+    var at = float3(rigs.boxes.count * 10, 20, 0);
+    var off = float3(0.3, 0.2, 0.1);
+    var holder = Spawn(Body { type = BodyType.Static, position = at - Math.Rotate(TURNED, off), rotation = TURNED });
+    var box = Spawn(Body { position = at + Math.Rotate(turn, arm), rotation = turn, mass = 1, linearDamping = damping, angularDamping = damping }, Box);
+    rigs.boxes.Add(box);
+    return Joint { a = holder, b = box, anchorA = off, anchorB = -arm, rotationA = Math.Mul(Math.Inverse(TURNED), frame), rotationB = frame };
+}
+
+// One of each kind, in Kind's order
+void All(mut Rigs rigs)
+{
+    var aside = float3(1, 0, 0);
+    var corner = float3(0.6, 0, 0.8);
+    var limited = RevoluteJoint { enableLimit = true, lowerAngle = 0, upperAngle = 1 };
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, aside), limited));
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, -aside), RevoluteJoint { enableLimit = true, lowerAngle = -1, upperAngle = 0 }));
+    rigs.joints.Add(Spawn(Held(rigs, ASLANT, aside), RevoluteJoint { enableLimit = true }));
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableMotor = true, maxMotorTorque = 100 }));
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableSpring = true, hertz = 3, dampingRatio = 1 }));
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint, JointDrive { stiffness = 500, damping = 50 }));
+    // A motor of 10 newton meters turns it into its limit
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableLimit = true, lowerAngle = 0, upperAngle = 1,
+        enableMotor = true, motorSpeed = -5, maxMotorTorque = 10 }));
+    // Upright, and 200 degrees round
+    rigs.joints.Add(Spawn(Held(rigs, UPRIGHT, aside, quaternion(0, 0.98480775, 0, -0.17364818)), RevoluteJoint));
+
+    var out = float3(0.5, 0, 0.3);
+    rigs.joints.Add(Spawn(Held(rigs, UP, out), PrismaticJoint { enableLimit = true, lowerTranslation = 0, upperTranslation = 1 }));
+    rigs.joints.Add(Spawn(Held(rigs, DOWN, out), PrismaticJoint { enableLimit = true, lowerTranslation = -1, upperTranslation = 0 }));
+    rigs.joints.Add(Spawn(Held(rigs, ASLANT, out), PrismaticJoint { enableLimit = true }));
+    rigs.joints.Add(Spawn(Held(rigs, UP, out), PrismaticJoint { enableMotor = true, maxMotorForce = 100 }));
+    rigs.joints.Add(Spawn(Held(rigs, UP, out), PrismaticJoint { enableSpring = true, hertz = 3, dampingRatio = 1 }));
+    rigs.joints.Add(Spawn(Held(rigs, UP, out), PrismaticJoint, JointDrive { stiffness = 500, damping = 50 }));
+    // A motor of 10 newtons pulls it down onto its limit
+    rigs.joints.Add(Spawn(Held(rigs, UP, out), PrismaticJoint { enableLimit = true, lowerTranslation = 0, upperTranslation = 1,
+        enableMotor = true, motorSpeed = -5, maxMotorForce = 10 }));
+
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, aside), SphericalJoint { enableConeLimit = true, coneAngle = 0.2 }));
+    var twisting = SphericalJoint { enableTwistLimit = true, lowerTwistAngle = -0.2, upperTwistAngle = 0.2, enableConeLimit = true, coneAngle = 0.5 };
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, float3(0, 0, -1)), twisting));
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, float3(0, 0, 1)), twisting));
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, corner), SphericalJoint { enableTwistLimit = true, lowerTwistAngle = -0.2, upperTwistAngle = 0.2,
+        enableConeLimit = true, coneAngle = 0.4 }));
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, corner), SphericalJoint { enableMotor = true, maxMotorTorque = 100 }));
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, corner), SphericalJoint { enableSpring = true, hertz = 3, dampingRatio = 1 }));
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, corner), SphericalJoint,
+        JointDrive { stiffness = 500, damping = 50, twistStiffness = 500, twistDamping = 50 }));
+    // A motor of 10 newton meters twists it into its limit
+    mut var both = twisting;
+    both.enableMotor = true;
+    both.motorVelocity = float3(-5, 0, 0);
+    both.maxMotorTorque = 10;
+    rigs.joints.Add(Spawn(Held(rigs, ACROSS, float3(0, 0, -1)), both));
+
+    var along = float3(0, 0, 0.5);
+    rigs.joints.Add(Spawn(Held(rigs, UP, along), WheelJoint { suspensionHertz = 2 }));
+    rigs.joints.Add(Spawn(Held(rigs, UP, along), WheelJoint { enableSuspensionSpring = false, enableSuspensionLimit = true, lowerSuspensionLimit = -0.25,
+        upperSuspensionLimit = 0.5 }));
+    rigs.joints.Add(Spawn(Held(rigs, DOWN, along), WheelJoint { enableSuspensionSpring = false, enableSuspensionLimit = true, lowerSuspensionLimit = -0.5,
+        upperSuspensionLimit = 0.25 }));
+    rigs.joints.Add(Spawn(Held(rigs, UP, float3(0.5, 0, 0.3)), WheelJoint { suspensionHertz = 2, enableSpinMotor = true, maxSpinTorque = 100 }));
+    var steered = WheelJoint { suspensionHertz = 5, enableSpinMotor = true, maxSpinTorque = 100, enableSteering = true, steeringHertz = 5,
+        steeringDampingRatio = 1, maxSteeringTorque = 100 };
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, float3(0.5, 0, 0.3)), steered));
+    mut var far = steered;
+    far.maxSteeringTorque = 0;
+    far.enableSteeringLimit = true;
+    far.lowerSteeringLimit = -0.1;
+    far.upperSteeringLimit = 0.1;
+    rigs.joints.Add(Spawn(Held(rigs, LEVEL, float3(0.5, 0, 0.3)), far));
+
+    rigs.joints.Add(Spawn(Held(rigs, ASLANT, aside), MotorJoint { linearHertz = 5, linearDampingRatio = 1, maxSpringForce = 100, angularHertz = 5,
+        angularDampingRatio = 1, maxSpringTorque = 100 }));
+    rigs.joints.Add(Spawn(Held(rigs, ASLANT, aside), MotorJoint { maxVelocityForce = 100, maxVelocityTorque = 100 }));
+
+    // Hung a meter under its holder, by its own center
+    for (int i = 0; i < 3; i++)
+    {
+        mut var hung = Held(rigs, LEVEL, float3(0, -1, 0));
+        hung.anchorB = float3(0);
+        if (i == 0) rigs.joints.Add(Spawn(hung, DistanceJoint));
+        if (i == 1) rigs.joints.Add(Spawn(hung, DistanceJoint { length = 0.5, enableSpring = true, enableLimit = true, minLength = 0.2, maxLength = 1 }));
+        if (i == 2) rigs.joints.Add(Spawn(hung, DistanceJoint { enableSpring = true, hertz = 3, dampingRatio = 1 }));
+    }
+    rigs.joints.Add(Spawn(Held(rigs, ASLANT, out), WeldJoint));
+}
+
+[Before(PhysicsStages.Step)]
+system StiffenLate(Time time, Rigs rigs)
+{
+    if (time.tick != 100) return;
+    foreach (var box in rigs.stiff) Stiffen(box);
+}
+
+void Stiffen(Entity box)
+{
+    box.Add(BodySettings { lockRotationX = true, lockRotationY = true, lockRotationZ = true });
+}
+
+const int POLES = 5; // A hinge, a weld, a slider at its limit, the springs of a motor joint and a ball's
+
+// Poles of a kilogram, 2 meters by 8 millimeters, each held at one end and turned a little further than the last. Its joint
+// has the 9.81 newton meters of its weight at most, and breaks past 15
+void Poles(mut Rigs rigs)
+{
+    for (int i = 0; i < POLES * 40; i++)
+    {
+        int n = i % 40;
+        var at = float3(n * 3, 40, i / 40 * 5);
+        var turn = Math.Mul(quaternion.AxisAngle(float3(0, 1, 0), 0.157 * n), quaternion.AxisAngle(float3(1, 0, 0), 0.02 * n - 0.4));
+        var holder = Spawn(Body { type = BodyType.Static, position = at });
+        var pole = Spawn(Body { position = at + Math.Rotate(turn, float3(0, 0, 1)), rotation = turn, mass = 1 }, Box { size = float3(0.008, 0.008, 2) });
+        var joint = Spawn(Joint { a = holder, b = pole, anchorB = float3(0, 0, -1), rotationA = turn }, Measured { breakTorque = 15 });
+        rigs.poles.Add(joint);
+        if (i / 40 == 0) joint.Add(RevoluteJoint);
+        if (i / 40 == 1) joint.Add(WeldJoint);
+        if (i / 40 == 2) joint.Add(PrismaticJoint { enableLimit = true });
+        if (i / 40 == 3) joint.Add(MotorJoint { linearHertz = 5, linearDampingRatio = 1, maxSpringForce = 100, angularHertz = 5, angularDampingRatio = 1,
+            maxSpringTorque = 100 });
+        if (i / 40 == 4) joint.Add(SphericalJoint { enableSpring = true, hertz = 5, dampingRatio = 1 });
+    }
+}
+
+event(EarlySpawned) Setup(with Main, mut Rigs rigs, mut Physics physics)
+{
+    physics.gravity = float3(0, -9.81, 0);
+    physics.sleeping = false;
+    All(rigs);
+    int kinds = rigs.joints.count;
+    for (int i = 0; i < 3; i++) All(rigs);
+    for (int i = 0; i < rigs.joints.count; i++)
+    {
+        int set = i / kinds;
+        rigs.joints[i].Add(Measured { own = set == 1 });
+        if (set == 2) rigs.stiff.Add(rigs.boxes[i]);
+        if (set == 3) Stiffen(rigs.boxes[i]);
+    }
+
+    // Its z stays across, which its weight would turn it from: the ball has the weight, and the other joint the torque. The
+    // second is 200 degrees round, and the third can't turn after two seconds
+    for (int i = 0; i < 3; i++)
+    {
+        var hangs = Held(rigs, ACROSS, float3(1, 0, 0), i == 1 ? quaternion(0.98480775, 0, 0, -0.17364818) : LEVEL);
+        rigs.levels.Add(Spawn(hangs, ParallelJoint { hertz = 5 }));
+        rigs.levels.Add(Spawn(hangs, SphericalJoint));
+        if (i == 2) rigs.stiff.Add(hangs.b);
+    }
+
+    // As in Unity, a hinge's motor and spring never break it, at whatever torque, and its limit does past the weight's 9.81
+    // newton meters; a slider's drive never does, and its limit does past 9.81 newtons
+    var aside = float3(1, 0, 0);
+    rigs.breaking.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableMotor = true, maxMotorTorque = 100 }, Measured { breakTorque = 5, own = true }));
+    rigs.breaking.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableSpring = true, hertz = 3, dampingRatio = 1 }, Measured { breakTorque = 5, own = true }));
+    rigs.breaking.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableLimit = true, lowerAngle = 0, upperAngle = 1 }, Measured { breakTorque = 12, own = true }));
+    rigs.breaking.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableLimit = true, lowerAngle = 0, upperAngle = 1 }, Measured { breakTorque = 8, own = true }));
+    rigs.breaking.Add(Spawn(Held(rigs, UP, float3(0)), PrismaticJoint, JointDrive { stiffness = 500, damping = 50 }, Measured { breakForce = 5, own = true }));
+    rigs.breaking.Add(Spawn(Held(rigs, UP, float3(0)), PrismaticJoint { enableLimit = true, lowerTranslation = 0, upperTranslation = 1 }, Measured { breakForce = 5, own = true }));
+    // One that isn't the box's own counts them
+    rigs.breaking.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableMotor = true, maxMotorTorque = 100 }, Measured { breakTorque = 12 }));
+    rigs.breaking.Add(Spawn(Held(rigs, LEVEL, aside), RevoluteJoint { enableMotor = true, maxMotorTorque = 100 }, Measured { breakTorque = 8 }));
+    // Nor does one that a motor turns round and round, whose weight is 9.81 newton meters across it all the way
+    rigs.breaking.Add(Spawn(Hung(rigs, UPRIGHT, aside, 0), RevoluteJoint { enableMotor = true, motorSpeed = 3, maxMotorTorque = 100 },
+        Measured { breakTorque = 12, own = true }));
+
+    // 2 newton meters spin a box of a kilogram, a meter each way, up by 12 radians a second each second, steered or not
+    for (int i = 0; i < 2; i++)
+    {
+        var joint = Hung(rigs, LEVEL, float3(0), 0);
+        rigs.wheels.Add(joint.b);
+        Spawn(joint, WheelJoint { suspensionHertz = 5, enableSpinMotor = true, maxSpinTorque = 2, spinSpeed = 1000, enableSteering = i == 1,
+            steeringHertz = 5, maxSteeringTorque = 100 });
+    }
+
+    Poles(rigs);
+}

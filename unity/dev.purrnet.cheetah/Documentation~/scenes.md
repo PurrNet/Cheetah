@@ -223,7 +223,14 @@ public class Hand : SimulatedIdentity
   place is worked out from the world's as the tick ends, which would undo a local position or rotation written after
   it.
 
+- **An object that isn't simulated counts as a parent too, as in your engine**: what is under it has its local place on it.
+  The match has it where your scene does. Code outside the simulation that moves it changes nothing in the match, only what is
+  seen of the objects on it.
+
 - Writing `localPosition` or `localRotation` after `SetParent(parent)` is an error (PCS0589) at the `SetParent`.
 - **Put back under the parent it had in the scene or the prefab**, the object is back where it was in Unity's
   hierarchy, under the same plain GameObjects and among the same siblings. So is one the match lets go of.
+- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.**
+- `transform.parent` names a plain GameObject too. A script outside the simulation that turns it off or destroys it changes
+  nothing in the match either.
 - **Destroying a parent destroys what is under it.** Call `SetParent(null)` first for what should stay.

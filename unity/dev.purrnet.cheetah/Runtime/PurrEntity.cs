@@ -51,6 +51,7 @@ namespace PurrNet.Cheetah.Unity
         internal bool KeptAcross;
         // What it was made for: its entity's UnityEngine.Source (-1: none), and the prefab it's an instance of (null: a scene's)
         internal int SourceAsset = -1, SourceNode = -1;
+        [NonSerialized] internal PurrUnityMap SourceMap; // ...the map whose numbers those are (PurrRunner.SourceIn)
         [NonSerialized] internal string Path; // An Authored object's, in its prefab or scene (PurrRunner.Repair.cs)
         [NonSerialized] internal UnityEngine.SceneManagement.Scene FromScene; // ...and the scene a scene's object is of, wherever it is now
         internal GameObject MadeFrom;
@@ -76,6 +77,14 @@ namespace PurrNet.Cheetah.Unity
         // packet has the same asks Unity nothing of the object, and one with another Transform writes it without
         // reading what is there (PurrRunner.Place). False until the runner has placed it so, and once it is let go.
         internal bool Placed, PlacedRow;
+        // A plain GameObject, with nothing of the match on it, that is an entity for what the game's code asks of it
+        // (PurrRunner.Plain.cs): whether the match has it where its file does, so that where it is stays Unity's side's to
+        // say; whether the match ever had it elsewhere, which the runner then writes as any; and whether the runner hid it
+        [NonSerialized] internal bool Plain, PlainStill, PlainMoved, PlainHidden;
+        // The plain GameObject it is in that the runner leaves alone, as the runner asks it (PurrRunner.PlainStand), and its
+        // place in that one's list; null under any other
+        [NonSerialized] internal PurrRunner.PlainStand Stand;
+        [NonSerialized] internal int StandAt;
         // Its Transform is the package's to set each frame, not its entity's: a bone of a PurrAnimator above it
         // (PurrAnimatorsShown), or the mesh of a wheel (PurrWheelsShown). This can change without moving the entity in
         // the packet.
@@ -119,6 +128,10 @@ namespace PurrNet.Cheetah.Unity
         internal PurrMirrored Mirrored, Mirrored2D;
 #if PURR_UNITY_AI
         [NonSerialized] internal PurrObstacleShown Obstacle; // Its NavMeshObstacle, where its entity has one; null until it's looked for (PurrRunner.Obstacles.cs)
+        [NonSerialized] internal PurrLinkShown[] Links; // ...and its NavMesh Links, in the Inspector's order (PurrRunner.Links.cs)
+#endif
+#if PURR_UNITY_TILEMAP
+        [NonSerialized] internal PurrTilesShown Tiles; // ...and its Tilemap (PurrRunner.Tiles.cs)
 #endif
 
         public bool mine => entity.mine;
@@ -254,6 +267,13 @@ namespace PurrNet.Cheetah.Unity
         void OnEnable()
         {
             if (runner != null) runner.ActiveTurned(this);
+            if (Stand != null) Stand.Stirred = true; // (Unity says nothing of a new parent to one that is off)
+        }
+
+        // Something gave it, or an object above it, another parent in Unity
+        void OnTransformParentChanged()
+        {
+            if (Stand != null) Stand.Stirred = true;
         }
 
         void OnDisable()
@@ -295,6 +315,8 @@ namespace PurrNet.Cheetah.Unity
         // it each frame (PurrParts)
         internal IPurrPart Part;
         static readonly List<PurrComponent> found = new List<PurrComponent>();
+
+        internal PurrComponent LiveAt(int i) => live[i];
 
         // Finds the Purr components the GameObject has now: those authored on it, or left by the entity it showed last.
         internal void CollectLive()

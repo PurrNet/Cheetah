@@ -25,9 +25,14 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **[Agents](navigation.md#an-agent) don't walk links** between pieces of ground. They do go around each other and around
-  [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
+
+## Code that never ends
+
+In the editor and in development builds, a loop that goes on for 10 seconds, or a function that keeps calling itself, ends
+the match with an error that says where it is. So does an endless chain of events. Change what the loop waits for and
+play again: nothing has to be restarted. A release build doesn't look for this, so it stays stuck there. Work that really
+takes that long goes over several ticks.
 
 ## In Unreal
 

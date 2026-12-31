@@ -189,6 +189,7 @@ void b3PrepareContacts_Mesh( b3SolverBlock block, b3StepContext* context )
 				// Stiffer for static contacts to avoid bodies getting pushed through the ground
 				constraint->tangentVelocity1 = b3Dot( contact->tangentVelocity, constraint->tangent1 );
 				constraint->tangentVelocity2 = b3Dot( contact->tangentVelocity, constraint->tangent2 );
+				constraint->bounceImpulse = 0.0f;
 
 				b3Vec3 centerA = b3Vec3_zero;
 				b3Vec3 centerB = b3Vec3_zero;
@@ -760,6 +761,45 @@ void b3ApplyRestitution_Mesh( b3SolverBlock block, b3StepContext* context )
 			int pointCount = constraint->pointCount;
 			b3Vec3 normal = constraint->normal;
 
+			// Purr: the friction of a bounce (box3d/CHANGES.md): the two rub on each other as they're pushed apart too, by as
+			// much as the last pass's push allows, before this one's, which so has the last word on how they part. It isn't kept
+			// for the next step's warm start, whose friction it's no part of.
+			float maxImpulse = contactConstraint->friction * constraint->bounceImpulse;
+			if ( maxImpulse > 0.0f )
+			{
+				b3Vec3 tangent1 = constraint->tangent1;
+				b3Vec3 tangent2 = constraint->tangent2;
+				b3Vec3 rA = constraint->centerA;
+				b3Vec3 rB = constraint->centerB;
+
+				b3Vec3 vrA = b3Add( vA, b3Cross( wA, rA ) );
+				b3Vec3 vrB = b3Add( vB, b3Cross( wB, rB ) );
+				b3Vec3 vr = b3Sub( vrB, vrA );
+				b3Vec2 vt = {
+					b3Dot( vr, tangent1 ) - constraint->tangentVelocity1,
+					b3Dot( vr, tangent2 ) - constraint->tangentVelocity2,
+				};
+
+				b3Vec2 tm = b3MulMV2( constraint->tangentMass, vt );
+				b3Vec2 impulse = { -tm.x, -tm.y };
+				float lengthSquared = b3Dot2( impulse, impulse );
+				if ( lengthSquared > maxImpulse * maxImpulse )
+				{
+					float scale = maxImpulse / sqrtf( lengthSquared );
+					impulse.x *= scale;
+					impulse.y *= scale;
+				}
+
+				b3Vec3 P = b3Blend2( impulse.x, tangent1, impulse.y, tangent2 );
+				vA = b3MulSub( vA, mA, P );
+				wA = b3Sub( wA, b3MulMV( iA, b3Cross( rA, P ) ) );
+				vB = b3MulAdd( vB, mB, P );
+				wB = b3Add( wB, b3MulMV( iB, b3Cross( rB, P ) ) );
+			}
+
+			// Purr: how hard its points bounce apart now, which friction goes by in the next pass
+			float bounceImpulse = 0.0f;
+
 			for ( int pointIndex = 0; pointIndex < pointCount; ++pointIndex )
 			{
 				b3ManifoldConstraintPoint* cp = constraint->points + pointIndex;
@@ -800,6 +840,7 @@ void b3ApplyRestitution_Mesh( b3SolverBlock block, b3StepContext* context )
 					// Poisson kinetic restitution guarantees no energy gain.
 					float allowance = restitution * ( compressionImpulse + approachImpulse ) - cp->restitutionImpulse;
 					impulse = b3MinFloat( impulse, approachImpulse + b3MaxFloat( allowance, 0.0f ) );
+					bounceImpulse += b3MaxFloat( impulse, 0.0f );
 				}
 
 				cp->normalImpulse += impulse;
@@ -813,6 +854,7 @@ void b3ApplyRestitution_Mesh( b3SolverBlock block, b3StepContext* context )
 				vB = b3MulAdd( vB, mB, P );
 				wB = b3Add( wB, b3MulMV( iB, b3Cross( rB, P ) ) );
 			}
+			constraint->bounceImpulse = bounceImpulse;
 		}
 
 		if ( stateA->flags & b3_dynamicFlag )

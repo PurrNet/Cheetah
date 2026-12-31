@@ -46,14 +46,14 @@ struct FPurrGraphWriter
 	static const UTimelineTemplate* TimelineOf(const UK2Node_Timeline* Node);
 	static const UEdGraphNode* RunsAgain(const UTimelineTemplate* Its, const UEdGraphPin* From, TSet<const UEdGraphNode*>& Been);
 	static const UTimelineTemplate* TimelineGiven(const UEdGraphPin* Target, const UClass*& Class, const UK2Node_VariableGet*& Get);
-	static void Walk(const UEdGraphPin* Exec, TSet<const UEdGraphNode*>& Runs, TSet<const UEdGraphPin*>& Reads); // (PurrGraphReads.cpp)
+	static void Walk(const UEdGraphPin* Exec, TSet<const UEdGraphNode*>& Runs, TSet<const UEdGraphPin*>& Reads, const UEdGraphPin* Body = nullptr); // (PurrGraphReads.cpp)
 
 	/** A type as C++ has it, empty for one simulated code can't hold. */
 	static FString TypeName(const FEdGraphPinType& Type);
 	/** Enhanced Input's UInputAction, which simulated code reads and the match doesn't hold. */
 	static bool IsAction(const FEdGraphPinType& Type);
-	static bool CanCast(const UClass* Class) { return Purr::IsSimulated(Class) || Purr::IsAsset(Class) || IsFace(Class); }
-	static constexpr const TCHAR* NoCast = TEXT("A simulated graph casts to the classes of simulated Actors, their simulated components and the project's data assets, and to the project's interfaces.");
+	static bool CanCast(const UClass* Class);
+	static constexpr const TCHAR* NoCast = TEXT("A simulated graph casts to the classes of simulated Actors, their simulated components and the project's data assets, to the project's interfaces and to Nav Link Proxy.");
 	static const UEdGraphPin* Past(const UEdGraphPin* Pin); // A wire's other end, past the knots on it and the edges of collapsed graphs and macros
 	static const UEdGraphNode* Real(const UEdGraphNode* Node); // The one drawn, for one of a macro's copy (PurrGraphTunnels.cpp)
 	static void Forget(); // Those copies, once all is written
@@ -71,10 +71,11 @@ struct FPurrGraphWriter
 
 	// Interfaces (PurrGraphInterfaces.cpp)
 	static const UClass* FaceOf(const UFunction* Function); // The interface whose function this is, or whose a Blueprint's own is, null for none
+	static bool DoesChange(const UFunction* Function, FName Name); // What its input is given (PurrGraphReferences.cpp)
 	static bool IsFace(const UClass* Class);                // One made in the editor, or the project's C++
 	static FString NameOfFace(const UClass* Face, const TCHAR* First = TEXT("I"));
-	/** A function as C++ declares it: what it returns, and each it takes. False where it takes what the match can't, which Why then says. */
-	static bool Signature(const UFunction* Of, FString& Gives, TArray<FString>& Takes, FString* Why = nullptr);
+	/** A function as C++ declares it: what it returns, Empty that type's default, and each it takes. False where it takes what the match can't, which Why then says. */
+	static bool Signature(const UFunction* Of, FString& Gives, TArray<FString>& Takes, FString* Why = nullptr, FString* Empty = nullptr);
 
 private:
 	static inline const FName WorldContext = TEXT("__WorldContext"); // The parameter Unreal gives each function of a Blueprint library
@@ -121,6 +122,11 @@ private:
 	const UEdGraphPin* RunEach(const UEdGraphNode* Node); // Maps and sets (PurrGraphContainers.cpp)
 	const UEdGraphPin* RunEntries(const class UK2Node_ForEachElementInEnum* Node); // An enum's
 	static const TCHAR* const EachTime; // Why a loop can't read what it's wired to
+	static bool IsLoop(const UEdGraphNode* Node);
+	static bool GoesThrough(const UEdGraphNode* Node, const UEdGraphPin*& Array, const UEdGraphPin*& Item, const UEdGraphPin*& Index); // An array, one way or the other
+	bool ReadAfter(const UEdGraphPin* Body, TConstArrayView<const UEdGraphPin*> Any) const; // Whether what isn't in this loop's body reads one of these
+	void KeepRound(const UEdGraphPin* Gives, const FString& Name, bool bAfter); // Name: a local of the loop's own, or bAfter, one there after it too
+	FString Looped(const UEdGraphNode* Node, const UEdGraphPin* Gives);      // What a loop gave, once its body is over
 	FString Looped(const UEdGraphPin* Pin);
 	void RunMapOrSet(const UK2Node_CallFunction* Node);
 	void RunArray(const UK2Node_CallFunction* Node);
@@ -142,8 +148,8 @@ private:
 
 	// What's given by reference (PurrGraphReferences.cpp)
 	static bool Changes(const FEdGraphPinType& Is);
-	static bool Changes(const UEdGraphPin* Pin);
-	static bool IsChanged(const UEdGraphPin* Input);
+	static bool Changes(const UEdGraphPin* Pin, bool bDoes = false);
+	static bool IsChanged(const UEdGraphPin* Input, bool bDoes = false);
 	static const UFunction* Declared(const UFunction* Function);
 	static bool ByReference(const UFunction* Function, FName Name);
 	static bool IsCopy(const UEdGraphPin* Pin);
@@ -232,6 +238,7 @@ private:
 	TArray<FString> Held; // The names of locals that hold what nodes gave
 	TMap<FString, FString> Types; // ...and their types, and those of what the event gives
 	TMap<const UEdGraphPin*, FString> Kept;
+	const UEdGraphPin* Root = nullptr;   // Where what's written begins
 	TArray<const UEdGraphNode*> Running; // To tell a graph that goes back to itself
 	TSet<const UEdGraphNode*> Ran;       // Every node this writer has run
 	TMap<const UEdGraphNode*, FString> Breaks; // Of the loops whose Break is wired: the local that says one was broken
@@ -239,6 +246,7 @@ private:
 	int32 Made = 0;
 	bool bTangled = false;
 	const UFunction* Overrides = nullptr; // What the function being written is C++'s or an interface's
+	FString Unreached; // What the function being written returns where a path comes to no Return Node, nothing for one that returns nothing
 	const TCHAR* Me = TEXT("this"); // This Actor, which a function library's function hasn't
 	bool bApart = false; // Writing what a pin of a State Machine node or a Timeline runs: what the graph gave before isn't here
 };

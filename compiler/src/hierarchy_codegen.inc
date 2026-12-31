@@ -63,7 +63,8 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
 {
     const program *prog = g->prog;
     const bool dated = links_dated(prog);
-    const int n = prog->archetypes.count, words = (n + 63) / 64, wide = (MAX_ARCHETYPES + 63) / 64;
+    const int n = g->prog->archetypes.count, words = n ? (n + 63) / 64 : 1, wide = (MAX_ARCHETYPES + 63) / 64;
+    const int n_dim = n ? n : 1;
     sb *o = &g->c;
     // What can be under each archetype, and which archetypes that lift each can be under: a link is held by
     // these (by the child's archetype alone, the same set under every parent)
@@ -78,26 +79,9 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
             if (prog->lifts.items[p]) lifters[(size_t)a * (size_t)words + (size_t)(p / 64)] |= (uint64_t)1 << (p % 64);
         }
     }
-    // For tests and measurements (a build that says PURR_PARENT_STATS; no other has it): the deltas held by what they
-    // changed, those held whole, the links one of the first looked up, and the nanoseconds unpacks spent holding
-    sb_put(o, "#ifdef PURR_PARENT_STATS\nuint64_t purr_parents_stats[4];\n#endif\n"
-              "PURR_HELPER bool purr_parents_fit_from(const purr_world *w, const purr_world *base)\n{\n"
-              "    if (!base) return purr_parents_fit(w, true); // Nothing of it was held before\n"
-              "    static const uint8_t lifts[] = {");
-    for (int a = 0; a < n; a++) sb_printf(o, "%s%d", a ? ", " : "", prog->lifts.items[a] ? 1 : 0);
-    if (pairs) {
-        sb_printf(o, "};\n    static const uint64_t children[][%d] = {", words);
-        for (int p = 0; p < n; p++) {
-            sb_put(o, p ? ", {" : "{");
-            for (int k = 0; k < words; k++) sb_printf(o, "%s0x%llxull", k ? ", " : "", (unsigned long long)children[(size_t)p * (size_t)words + (size_t)k]);
-            sb_put(o, "}");
-        }
-    } else {
-        sb_put(o, "};\n    static const uint8_t under[] = {");
-        for (int a = 0; a < n; a++) sb_printf(o, "%s%d", a ? ", " : "", prog->under.items[a] ? 1 : 0);
-    }
-    sb_printf(o, "};\n    // For each archetype an entity was in, the archetypes a move to which changes what a link of it is held by\n"
-                 "    static const uint64_t apart[][%d] = {", words);
+    // For each archetype an entity was in, the archetypes a move to which changes what a link of it is held by
+    sb_printf(o, "static const uint64_t purr_parents_apart[%d][%d] = {", n_dim, words);
+    if (!n) sb_put(o, "{0ull}");
     for (int a = 0; a < n; a++) {
         sb_put(o, a ? ", {" : "{");
         for (int k = 0; k < words; k++) {
@@ -120,7 +104,13 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
         }
         sb_put(o, "}");
     }
-    sb_printf(o, "};\n    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+    sb_put(o, "};\n");
+    // For tests and measurements (a build that says PURR_PARENT_STATS; no other has it): the deltas held by what they
+    // changed, those held whole, the links one of the first looked up, and the nanoseconds unpacks spent holding
+    sb_printf(o, "#ifdef PURR_PARENT_STATS\nuint64_t purr_parents_stats[4];\n#endif\n"
+                 "PURR_HELPER bool purr_parents_fit_from(const purr_world *w, const purr_world *base)\n{\n"
+                 "    if (!base) return purr_parents_fit(w, true); // Nothing of it was held before\n"
+                 "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                  "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                  "    purr_list_view was, entries; // The base's links and this world's, each read through its own heap\n"
                  "    purr_text_use((purr_heaps *)(uintptr_t)&base->heap, saved_local);\n"
@@ -128,7 +118,7 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
                  "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n"
                  "    purr_list_view_find(&entries, w->purr_hierarchy.nodes.entries, sizeof(purr_map%s_entry));\n"
                  "    purr_placed placed = {0};\n"
-                 "    const bool whole = entries.count && (%s!purr_entities_placed_since(&w->entities, &base->entities, apart[0], %du, %s, entries.count, &placed));\n"
+                 "    const bool whole = entries.count && (%s!purr_entities_placed_since(&w->entities, &base->entities, purr_parents_apart[0], %du, %s, entries.count, &placed));\n"
                  "    bool fits = true;\n"
                  "    purr_entity above = {0}; // The parent asked of last: one parent's children are mostly side by side\n"
                  "    bool above_placed = false;\n"
@@ -159,7 +149,7 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
                  "#ifdef PURR_PARENT_STATS\n        purr_parents_stats[2]++;\n#endif\n"
                  "%s"
                  "        const purr_location parent = purr_entity_location(&w->entities, entry->value.parent);\n"
-                 "        if (parent.archetype >= %du || !lifts[parent.archetype]) continue; // Gone, or nothing is read through it\n"
+                 "        if (parent.archetype >= %du || !purr_parents_lifts[parent.archetype]) continue; // Gone, or nothing is read through it\n"
                  "        const purr_location child = purr_entity_location(&w->entities, entry->key);\n"
                  "        if (child.archetype >= %du || %s) continue;\n"
                  "        purr_debug_log(\"purr: this world is from another build and can't be used: it has an entity under a \"\n"
@@ -182,7 +172,7 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
                       "            purr_debug_log(\"purr: this world is damaged and can't be used: it links to an entity it never made\");\n"
                       "            fits = false;\n            continue;\n        }\n" : "",
               n, n,
-              pairs ? "(children[parent.archetype][child.archetype >> 6] >> (child.archetype & 63u) & 1u)" : "under[child.archetype]");
+              pairs ? "(purr_parents_children[parent.archetype][child.archetype >> 6] >> (child.archetype & 63u) & 1u)" : "purr_parents_under[child.archetype]");
 }
 
 // What is under an entity, for world.ChildCount, Child, FirstChild and NextSibling (check.c), written only for a world
@@ -308,29 +298,32 @@ static void gen_hierarchy(gen *g)
         // The product, root to leaf, of the Transforms an entity and its ancestors hold (after the anchor of its
         // root, where a projection gave it one), and whether there was any. One that holds none contributes
         // nothing, and nothing is multiplied by an identity that stands for none: the first is taken as it is.
+        // The matrix, the turn (purr_turn), or both: what its caller has a place for.
         // (Written twice where code that runs may hold a copy of one it has changed: transform_chain_held takes that copy
         // where it comes to it, and the row of any other)
         CHAIN_FROM,
-        "PURR_HELPER bool @P@transform_chain@HELD@(const @W@ *w, @BOUND@purr_entity e, purr_float4x4 *matrix, purr_quaternion *rotation)",
+        "PURR_HELPER bool @P@transform_chain@HELD@(const @W@ *w, @BOUND@purr_entity e, purr_float4x4 *matrix, purr_turn *turn)",
         "{",
         "    purr_float4x4 result = purr_identity_f4x4();",
-        "    purr_quaternion q = purr_identity_q();",
+        "    purr_turn turned = purr_turn_none();",
         "    bool any = false;",
-        "    *matrix = result;",
-        "    *rotation = q;",
+        "    if (matrix) *matrix = result;",
+        "    if (turn) *turn = turned;",
         "    if (!purr_entity_alive(&w->entities, e)) return false;",
         "    if (purr_entity_is_null(@P@parent_of(w, e))) {",
         "        @ROOT_ANCHOR@",
         "        @T@ t;",
         "        if (@COPY@purr_load_@T@(w, e, &t)) {",
         "            const purr_quaternion local = purr_normalize_q(t.localRotation);",
-        "            const purr_float4x4 localMatrix = purr_trs_f4x4(t.localPosition, local, t.localScale);",
-        "            result = any ? purr_mul_f4x4(result, localMatrix) : localMatrix;",
-        "            q = any ? purr_normalize_q(purr_mul_q(q, local)) : local;",
+        "            if (matrix) {",
+        "                const purr_float4x4 localMatrix = purr_trs_f4x4(t.localPosition, local, t.localScale);",
+        "                result = any ? purr_mul_f4x4(result, localMatrix) : localMatrix;",
+        "            }",
+        "            if (turn) turned = any ? purr_turn_under(turned, purr_turn_of(local, t.localScale)) : purr_turn_of(local, t.localScale);",
         "            any = true;",
         "        }",
-        "        *matrix = result;",
-        "        *rotation = q;",
+        "        if (matrix) *matrix = result;",
+        "        if (turn) *turn = turned;",
         "        return any;",
         "    }",
         "    uint32_t count = 0;",
@@ -352,28 +345,35 @@ static void gen_hierarchy(gen *g)
         "        @T@ t;",
         "        if (!(@COPY_AT@purr_load_@T@(w, chain[i], &t))) continue;",
         "        const purr_quaternion local = purr_normalize_q(t.localRotation);",
-        "        const purr_float4x4 localMatrix = purr_trs_f4x4(t.localPosition, local, t.localScale);",
-        "        result = any ? purr_mul_f4x4(result, localMatrix) : localMatrix;",
-        "        q = any ? purr_normalize_q(purr_mul_q(q, local)) : local;",
+        "        if (matrix) {",
+        "            const purr_float4x4 localMatrix = purr_trs_f4x4(t.localPosition, local, t.localScale);",
+        "            result = any ? purr_mul_f4x4(result, localMatrix) : localMatrix;",
+        "        }",
+        "        if (turn) turned = any ? purr_turn_under(turned, purr_turn_of(local, t.localScale)) : purr_turn_of(local, t.localScale);",
         "        any = true;",
         "    }",
         "    purr_scratch_reset(mark);",
-        "    *matrix = result;",
-        "    *rotation = q;",
+        "    if (matrix) *matrix = result;",
+        "    if (turn) *turn = turned;",
         "    return any;",
         "}",
-        CHAIN_END,
-        "PURR_HELPER purr_float4x4 @P@world_transform(const @W@ *w, purr_entity e, purr_quaternion *rotation)",
+        // Where it puts the entity: the matrix's last column, c3.xyz, of which one under nothing is its localPosition as
+        // it stands. No matrix is made for that, nor its rotation normalized
+        "PURR_HELPER purr_float3 @P@world_point@HELD@(const @W@ *w, @BOUND@purr_entity e)",
         "{",
+        "    @T@ t;",
+        "    if (purr_entity_alive(&w->entities, e) && purr_entity_is_null(@P@hierarchy_get(w, e).parent)@NO_ANCHOR@",
+        "        && (@COPY@purr_load_@T@(w, e, &t))) return t.localPosition;",
         "    purr_float4x4 result;",
-        "    purr_quaternion q;",
-        "    (void)@P@transform_chain(w, e, &result, &q);",
-        "    if (rotation) *rotation = q;",
-        "    return result;",
+        "    (void)@P@transform_chain@HELD@(w, @GIVEN@e, &result, NULL);",
+        "    return purr_column_xyz(result.c3);",
         "}",
+        CHAIN_END,
         "PURR_HELPER purr_float4x4 @P@local_to_world(const @W@ *w, purr_entity e)",
         "{",
-        "    return @P@world_transform(w, e, NULL);",
+        "    purr_float4x4 result;",
+        "    (void)@P@transform_chain(w, e, &result, NULL);",
+        "    return result;",
         "}",
         "PURR_HELPER void @P@hierarchy_unlink(@W@ *w, purr_entity e)",
         "{",
@@ -437,19 +437,23 @@ static void gen_hierarchy(gen *g)
         "        if (!purr_load_@T@(w, child, &changed)) {",
         "            fprintf(stderr, \"purr: SetParent rejected: preserving world placement requires a Transform on the child\\n\"); return;",
         "        }",
-        "        purr_quaternion oldRotation, parentRotation;",
-        "        const purr_float4x4 old = @P@world_transform(w, child, &oldRotation);",
-        "        const purr_float4x4 parentWorld = @P@world_transform(w, parent, &parentRotation);",
+        "        purr_float4x4 old, parentWorld;",
+        "        purr_turn oldTurn, parentTurn;",
+        "        (void)@P@transform_chain(w, child, &old, &oldTurn);",
+        "        (void)@P@transform_chain(w, parent, &parentWorld, &parentTurn);",
         "        const purr_float4x4 inverseParent = purr_inverse_f4x4(parentWorld);",
         "        changed.localPosition = purr_transform_f4x4(inverseParent, purr_f3(old.c3.x, old.c3.y, old.c3.z));",
-        "        changed.localRotation = purr_normalize_q(purr_mul_q(purr_inverse_q(parentRotation), oldRotation));",
+        "        changed.localRotation = purr_flipped_q(parentTurn.flips, purr_normalize_q(purr_mul_q(purr_inverse_q(parentTurn.rotation), oldTurn.rotation)));",
         "        const purr_float4x4 basis = purr_mul_f4x4(parentWorld,",
         "            purr_trs_f4x4(purr_f3(0, 0, 0), changed.localRotation, purr_f3(1, 1, 1)));",
-        "        const purr_float4x4 scale = purr_mul_f4x4(purr_inverse_f4x4(basis), old);",
-        "        if (!@P@matrix_finite(inverseParent) || !@P@matrix_finite(scale)) {",
+        "        if (!@P@matrix_finite(inverseParent) || !@P@matrix_finite(basis)) {",
         "            fprintf(stderr, \"purr: SetParent rejected: the new parent has a singular or nonfinite world transform\\n\"); return;",
         "        }",
-        "        changed.localScale = purr_f3(scale.c0.x, scale.c1.y, scale.c2.z);",
+        "        // As long along each of its axes as it was, as Unity keeps lossyScale: what it's under may skew it another way",
+        "        const purr_float4x4 axes = purr_trs_f4x4(purr_f3(0, 0, 0), oldTurn.rotation, purr_f3(1, 1, 1));",
+        "        changed.localScale = purr_f3(purr_dot_f3(purr_column_xyz(axes.c0), purr_column_xyz(old.c0)) / purr_dot_f3(purr_column_xyz(axes.c0), purr_column_xyz(basis.c0)),",
+        "                                     purr_dot_f3(purr_column_xyz(axes.c1), purr_column_xyz(old.c1)) / purr_dot_f3(purr_column_xyz(axes.c1), purr_column_xyz(basis.c1)),",
+        "                                     purr_dot_f3(purr_column_xyz(axes.c2), purr_column_xyz(old.c2)) / purr_dot_f3(purr_column_xyz(axes.c2), purr_column_xyz(basis.c2)));",
         "        if (!@P@matrix_finite(purr_trs_f4x4(changed.localPosition, changed.localRotation, changed.localScale))) {",
         "            fprintf(stderr, \"purr: SetParent rejected: the resulting local transform is nonfinite\\n\"); return;",
         "        }",
@@ -495,7 +499,19 @@ static void gen_hierarchy(gen *g)
     // The first three parts of a column of a matrix the walk up gives, taken from one walk (codegen.c, column_of_walk)
     if (g->prog->hierarchy[0] || g->prog->hierarchy[1]) {
         sb_put(&g->c, "PURR_HELPER purr_float3 purr_column_xyz(const purr_float4 column)\n{\n"
-                      "    return (purr_float3){column.x, column.y, column.z};\n}\n");
+                      "    return (purr_float3){column.x, column.y, column.z};\n}\n"
+                      "// A turn as what's around scales of these signs has it, and those signs with one more scale's\n"
+                      "PURR_HELPER purr_quaternion purr_flipped_q(const purr_float3 flips, purr_quaternion q)\n{\n"
+                      "    q.value.x *= flips.y * flips.z;\n    q.value.y *= flips.x * flips.z;\n    q.value.z *= flips.x * flips.y;\n    return q;\n}\n"
+                      "PURR_HELPER purr_float3 purr_flipped_by(const purr_float3 flips, const purr_float3 scale)\n{\n"
+                      "    return purr_f3(scale.x < 0.0f ? -flips.x : flips.x, scale.y < 0.0f ? -flips.y : flips.y, scale.z < 0.0f ? -flips.z : flips.z);\n}\n"
+                      "PURR_HELPER purr_turn purr_turn_none(void)\n{\n    return (purr_turn){purr_identity_q(), purr_f3(1, 1, 1)};\n}\n"
+                      "// The turn a Transform makes by itself, and the one of `under` beneath one with the turn `above`\n"
+                      "PURR_HELPER purr_turn purr_turn_of(const purr_quaternion rotation, const purr_float3 scale)\n{\n"
+                      "    return (purr_turn){rotation, purr_flipped_by(purr_f3(1, 1, 1), scale)};\n}\n"
+                      "PURR_HELPER purr_turn purr_turn_under(const purr_turn above, const purr_turn under)\n{\n"
+                      "    return (purr_turn){purr_normalize_q(purr_mul_q(above.rotation, purr_flipped_q(above.flips, under.rotation))),\n"
+                      "                       purr_flipped_by(above.flips, under.flips)};\n}\n");
     }
     for (int side = 0; side < 2; side++) {
         const decl *state = g->prog->hierarchy[side];
@@ -504,35 +520,36 @@ static void gen_hierarchy(gen *g)
         sb map = {0};
         sb_printf(&map, "%d", state->fields.items[0].type.decl->index);
         const bool anchors = side == 0 && g->prog->visibility_state;
-        sb remove_anchor = {0}, clear_anchor = {0}, same_parent = {0};
+        sb remove_anchor = {0}, clear_anchor = {0}, same_parent = {0}, no_anchor = {0};
         if (!anchors) sb_printf(&same_parent, "if (purr_entity_equal(%sparent_of(w, child), parent)) return;", world_prefix(side != 0));
         if (anchors) {
             const int index = g->prog->visibility_state->fields.items[3].type.decl->index;
             sb_printf(&remove_anchor, "(void)purr_map%d_remove(&w->purr_visibility_state.anchors, at, PURR_IN_MATCH);", index);
             sb_printf(&clear_anchor, "(void)purr_map%d_remove(&w->purr_visibility_state.anchors, child, PURR_IN_MATCH);", index);
+            sb_printf(&no_anchor, " && !purr_map%d_has(w->purr_visibility_state.anchors, e)", index);
             sb_printf(&same_parent, "if (purr_entity_equal(purr_parent_of(w, child), parent) && !purr_map%d_has(w->purr_visibility_state.anchors, child)) return;", index);
-            sb_printf(&g->c, "PURR_HELPER bool purr_hierarchy_anchor(const purr_world *w, purr_entity e, purr_float4x4 *matrix, purr_quaternion *rotation)\n{\n"
+            sb_printf(&g->c, "PURR_HELPER bool purr_hierarchy_anchor(const purr_world *w, purr_entity e, purr_float4x4 *matrix, purr_turn *turn)\n{\n"
                        "    if (!purr_map%d_has(w->purr_visibility_state.anchors, e)) return false;\n"
                        "    const purr_visibility_anchor anchor = purr_map%d_get(w->purr_visibility_state.anchors, e);\n"
-                       "    *matrix = anchor.matrix;\n    *rotation = anchor.rotation;\n    return true;\n}\n\n",
+                       "    if (matrix) *matrix = anchor.matrix;\n    if (turn) *turn = (purr_turn){anchor.rotation, purr_column_xyz(anchor.flips)};\n    return true;\n}\n\n",
                       g->prog->visibility_state->fields.items[3].type.decl->index,
                       g->prog->visibility_state->fields.items[3].type.decl->index);
         }
         const char *const keys[] = {"@P@", "@W@", "@S@", "@M@", "@T@", "@WHERE@",
                                    "@ROOT_ANCHOR@", "@CHAIN_ANCHOR@",
-                                   "@REMOVE_ANCHOR@", "@CLEAR_ANCHOR@", "@SAME_PARENT@",
-                                   "@HELD@", "@BOUND@", "@COPY_AT@", "@COPY@"};
+                                   "@REMOVE_ANCHOR@", "@CLEAR_ANCHOR@", "@SAME_PARENT@", "@NO_ANCHOR@",
+                                   "@HELD@", "@BOUND@", "@COPY_AT@", "@COPY@", "@GIVEN@"};
         const bool held = transform->world_held && transform->above_read;
         sb copy = {0}, copy_at = {0};
         sb_printf(&copy, "purr_bound_load_%s(bindings, w, e, &t) || ", type_cname(transform));
         sb_printf(&copy_at, "purr_bound_load_%s(bindings, w, chain[i], &t) || ", type_cname(transform));
         const char *values[] = {world_prefix(side != 0), world_type(side != 0), type_cname(state), map.data,
                                      type_cname(transform), world_where(side != 0),
-            anchors ? "any = purr_hierarchy_anchor(w, e, &result, &q);" : "",
-            anchors ? "any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &q);" : "",
+            anchors ? "any = purr_hierarchy_anchor(w, e, &result, &turned);" : "",
+            anchors ? "any = purr_hierarchy_anchor(w, chain[count - 1u], &result, &turned);" : "",
             anchors ? remove_anchor.data : "", anchors ? clear_anchor.data : "",
-            same_parent.data, "", "", "", ""};
-        const size_t held_values = sizeof values / sizeof values[0] - 4u;
+            same_parent.data, anchors ? no_anchor.data : "", "", "", "", "", ""};
+        const size_t held_values = sizeof values / sizeof values[0] - 5u;
         gen_hierarchy_scenes(g, side != 0);
         size_t chain_from = 0;
         for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++) {
@@ -544,6 +561,7 @@ static void gen_hierarchy(gen *g)
                 values[held_values + 1u] = again ? "const purr_component_binding *bindings, " : "";
                 values[held_values + 2u] = again ? copy_at.data : "";
                 values[held_values + 3u] = again ? copy.data : "";
+                values[held_values + 4u] = again ? "bindings, " : "";
                 if (again) i = chain_from;
                 continue;
             }
@@ -560,15 +578,32 @@ static void gen_hierarchy(gen *g)
         // parent. False where nothing above it holds a Transform, with the identity. Then a point in its parent's
         // space is the point in the world, bit for bit (parent_point): Transform.position is its localPosition.
         const char *prefix = world_prefix(side != 0);
+        // The scale of an entity's Transform by itself, which is all world.ParentFlips goes by: a system that writes the
+        // rest of those rows can run beside one that asks it (decl.row_scales)
+        const int scale = side == 0 && g->prog->turns_asked[0] && comp_stored_count(g, transform->index) > 0 ? scale_lane(g->prog) : -1;
+        if (scale >= 0) {
+            sb_printf(&g->c, "PURR_HELPER bool purr_load_scale(const purr_world *w, purr_entity e, purr_float3 *scale)\n{\n"
+                             "    const purr_location loc = purr_entity_location(&w->entities, e);\n"
+                             "    if (loc.archetype >= PURR_ARCHETYPE_COUNT) return false;\n"
+                             "    const uint16_t purr_col = purr_comp_col_%s[loc.archetype];\n"
+                             "    if (purr_col == UINT16_MAX) return false;\n"
+                             "    const purr_arch_desc *const purr_ad = &purr_arches[loc.archetype];\n"
+                             "    const purr_table *const purr_t = (const purr_table *)(const void *)((const uint8_t *)w + purr_ad->table_offset);\n"
+                             "    const size_t purr_off = (size_t)(loc.row & ((1u << purr_ad->shift) - 1u)) * 4u;\n"
+                             "    purr_page *const *const purr_pages = &purr_t->pages[(loc.row >> purr_ad->shift) * purr_ad->col_count + purr_col + %du];\n"
+                             "    memcpy(&scale->x, (const uint8_t *)purr_page_data(purr_pages[0]) + purr_off, 4);\n"
+                             "    memcpy(&scale->y, (const uint8_t *)purr_page_data(purr_pages[1]) + purr_off, 4);\n"
+                             "    memcpy(&scale->z, (const uint8_t *)purr_page_data(purr_pages[2]) + purr_off, 4);\n"
+                             "    return true;\n}\n\n", type_cname(transform), scale);
+        }
         for (int again = 0; again <= held; again++) {
             const char *of = again ? "_held" : "", *bound = again ? "const purr_component_binding *bindings, " : "", *given = again ? "bindings, " : "";
             const char *w = world_type(side != 0);
             sb_printf(&g->c, "PURR_HELPER bool %sparent_chain%s(const %s *w, %spurr_entity e, purr_float4x4 *matrix)\n{\n"
-                             "    purr_quaternion rotation;\n"
                              "    const purr_entity parent = %sparent_of(w, e);\n"
-                             "    if (!purr_entity_is_null(parent)) return %stransform_chain%s(w, %sparent, matrix, &rotation);\n"
+                             "    if (!purr_entity_is_null(parent)) return %stransform_chain%s(w, %sparent, matrix, NULL);\n"
                              "    *matrix = purr_identity_f4x4();\n", prefix, of, w, bound, prefix, prefix, of, given);
-            if (anchors) sb_put(&g->c, "    if (purr_entity_alive(&w->entities, e)) return purr_hierarchy_anchor(w, e, matrix, &rotation);\n");
+            if (anchors) sb_put(&g->c, "    if (purr_entity_alive(&w->entities, e)) return purr_hierarchy_anchor(w, e, matrix, NULL);\n");
             sb_printf(&g->c, "    return false;\n}\n\n"
                              "PURR_HELPER purr_float4x4 %sparent_to_world%s(const %s *w, %spurr_entity e)\n{\n"
                              "    purr_float4x4 result;\n    (void)%sparent_chain%s(w, %se, &result);\n    return result;\n}\n\n"
@@ -577,8 +612,36 @@ static void gen_hierarchy(gen *g)
                              "    return %sparent_chain%s(w, %se, &above) ? purr_transform_f4x4(above, point) : point;\n}\n\n",
                       prefix, of, w, bound, prefix, of, given, prefix, of, w, bound, prefix, of, given);
             if (again) sb_printf(&g->c, "PURR_HELPER purr_float4x4 %slocal_to_world_held(const %s *w, const purr_component_binding *bindings, purr_entity e)\n{\n"
-                                        "    purr_float4x4 result;\n    purr_quaternion rotation;\n"
-                                        "    (void)%stransform_chain_held(w, bindings, e, &result, &rotation);\n    return result;\n}\n\n", prefix, w, prefix);
+                                        "    purr_float4x4 result;\n"
+                                        "    (void)%stransform_chain_held(w, bindings, e, &result, NULL);\n    return result;\n}\n\n", prefix, w, prefix);
+            // The turn of what is above an entity (world.ParentTurn): its parent's chain without the matrices. And the
+            // axes the scales in it flip alone (world.ParentFlips), whose order says nothing: no chain to keep
+            if (!g->prog->turns_asked[side]) continue;
+            sb_printf(&g->c, "PURR_HELPER purr_quaternion %sparent_turn%s(const %s *w, %spurr_entity e)\n{\n"
+                             "    purr_turn turn = purr_turn_none();\n"
+                             "    const purr_entity parent = %sparent_of(w, e);\n"
+                             "    if (!purr_entity_is_null(parent)) (void)%stransform_chain%s(w, %sparent, NULL, &turn);\n", prefix, of, w, bound, prefix, prefix, of, given);
+            if (anchors) sb_put(&g->c, "    else if (purr_entity_alive(&w->entities, e)) (void)purr_hierarchy_anchor(w, e, NULL, &turn);\n");
+            // (from_flips: with `at`, its parent, known)
+            sb_printf(&g->c, "    return turn.rotation;\n}\n\n"
+                             "PURR_HELPER purr_float3 %sfrom_flips%s(const %s *w, %spurr_entity e, purr_entity at)\n{\n"
+                             "    purr_float3 flips = purr_f3(1, 1, 1);\n"
+                             "    for (uint32_t left = purr_entity_slots_used(&w->entities); !purr_entity_is_null(at); left--) {\n"
+                             "        if (!left || !purr_entity_alive(&w->entities, at)) return purr_f3(1, 1, 1); // (transform_chain says so)\n",
+                      prefix, of, w, bound);
+            if (again) sb_printf(&g->c, "        %s held;\n", type_cname(transform));
+            if (scale >= 0) sb_put(&g->c, "        purr_float3 scale;\n        ");
+            else sb_printf(&g->c, "        %s t;\n        ", type_cname(transform));
+            if (again) sb_printf(&g->c, "if (purr_bound_load_%s(bindings, w, at, &held)) flips = purr_flipped_by(flips, held.localScale);\n        else ", type_cname(transform));
+            if (scale >= 0) sb_put(&g->c, "if (purr_load_scale(w, at, &scale)) flips = purr_flipped_by(flips, scale);\n");
+            else sb_printf(&g->c, "if (purr_load_%s(w, at, &t)) flips = purr_flipped_by(flips, t.localScale);\n", type_cname(transform));
+            sb_printf(&g->c, "%s        at = %sparent_of(w, at);\n    }\n", anchors ? "        e = at;\n" : "", prefix);
+            if (!anchors) sb_put(&g->c, "    (void)e; // (What's at the top may be under one that's hidden, in a game that hides any)\n");
+            if (anchors) sb_put(&g->c, "    purr_turn hidden;\n"
+                                       "    if (purr_entity_alive(&w->entities, e) && purr_hierarchy_anchor(w, e, NULL, &hidden)) flips = purr_flipped_by(flips, hidden.flips);\n");
+            sb_printf(&g->c, "    return flips;\n}\n\n"
+                             "PURR_HELPER purr_float3 %sparent_flips%s(const %s *w, %spurr_entity e)\n{\n"
+                             "    return %sfrom_flips%s(w, %se, %sparent_of(w, e));\n}\n\n", prefix, of, w, bound, prefix, of, given, prefix);
         }
         // The three above for the entity a system's row runs for, walked up once for the row (check.c,
         // settle_position_walks): the first ask makes purr_parent_chain's walk and the row keeps what it found.
@@ -596,6 +659,20 @@ static void gen_hierarchy(gen *g)
         // purr_row_flat and purr_row_inverse: whether that matrix has no inverse, and its inverse, as the setter
         // of position asks them of purr_determinant_f4x4 and purr_inverse_f4x4, made once for the row, and once
         // for the rows under one parent where the run keeps: the same functions of the same matrix.
+        bool alone = false;
+        for (int i = 0; side == 0 && i < g->prog->systems.count; i++) alone |= g->prog->systems.items[i]->row_scales;
+        // ...and of a row that asks for nothing but world.ParentFlips(this): no matrix, no turn, and no lane but the scales'
+        if (alone) {
+            sb_printf(&g->c, "PURR_HELPER purr_float3 purr_row_scales(purr_above_row *row, const purr_world *w, purr_entity e)\n{\n"
+                             "    if (row->known) return row->turn.flips;\n"
+                             "    purr_above_run *const run = row->run;\n"
+                             "    const purr_entity parent = run ? purr_map%s_cget(&run->nodes, w->purr_hierarchy.nodes, e).parent : purr_hierarchy_get(w, e).parent;\n"
+                             "    if (run && run->keeps && !purr_entity_is_null(parent)) {\n"
+                             "        if (!purr_entity_equal(run->parent, parent)) run->turn.flips = purr_from_flips(w, e, parent);\n"
+                             "        run->parent = parent;\n        row->turn.flips = run->turn.flips;\n"
+                             "    } else row->turn.flips = purr_from_flips(w, e, parent);\n"
+                             "    row->known = true;\n    return row->turn.flips;\n}\n\n", map.data);
+        }
         if (side == 0 && row_walks(g->prog)) {
             sb_printf(&g->c, "PURR_HELPER bool purr_row_chain(purr_above_row *row, const purr_world *w, purr_entity e)\n{\n"
                              "    if (row->known) return row->any;\n"
@@ -604,21 +681,24 @@ static void gen_hierarchy(gen *g)
                              "        fputs(\"purr: a system's row ran for an entity that isn't alive (PURR_PARENT_CHECKS): report this as a purrc bug\\n\", stderr);\n"
                              "        abort();\n    }\n"
                              "#endif\n"
-                             "    purr_quaternion rotation;\n"
                              "    purr_above_run *const run = row->run;\n"
                              "    const purr_entity parent = run ? purr_map%s_cget(&run->nodes, w->purr_hierarchy.nodes, e).parent : purr_hierarchy_get(w, e).parent;\n"
                              "    row->shared = row->inverted = false;\n"
                              "    if (purr_entity_is_null(parent)) {\n"
-                             "        row->matrix = purr_identity_f4x4();\n        row->any = %s;\n"
+                             "        row->matrix = purr_identity_f4x4();\n        row->turn = purr_turn_none();\n        row->any = %s;\n"
                              "    } else if (run && run->keeps) {\n"
                              "        if (!purr_entity_equal(run->parent, parent)) {\n"
-                             "            run->any = purr_transform_chain(w, parent, &run->matrix, &rotation);\n"
+                             "            run->any = purr_transform_chain(w, parent, &run->matrix, row->turns ? &run->turn : NULL);\n"
                              "            run->parent = parent;\n            run->inverted = false;\n        }\n"
                              "        row->any = run->any;\n        row->shared = true;\n"
-                             "    } else row->any = purr_transform_chain(w, parent, &row->matrix, &rotation);\n"
+                             "    } else row->any = purr_transform_chain(w, parent, &row->matrix, row->turns ? &row->turn : NULL);\n"
                              "    row->known = true;\n    return row->any;\n}\n\n"
                              "PURR_HELPER purr_float4x4 purr_row_above(purr_above_row *row, const purr_world *w, purr_entity e)\n{\n"
                              "    (void)purr_row_chain(row, w, e);\n    return row->shared ? row->run->matrix : row->matrix;\n}\n\n"
+                             "PURR_HELPER purr_quaternion purr_row_turn(purr_above_row *row, const purr_world *w, purr_entity e)\n{\n"
+                             "    (void)purr_row_chain(row, w, e);\n    return row->shared ? row->run->turn.rotation : row->turn.rotation;\n}\n\n"
+                             "PURR_HELPER purr_float3 purr_row_flips(purr_above_row *row, const purr_world *w, purr_entity e)\n{\n"
+                             "    (void)purr_row_chain(row, w, e);\n    return row->shared ? row->run->turn.flips : row->turn.flips;\n}\n\n"
                              "PURR_HELPER purr_float3 purr_row_point(purr_above_row *row, const purr_world *w, purr_entity e, purr_float3 point)\n{\n"
                              "    if (!purr_row_chain(row, w, e)) return point;\n"
                              "    return purr_transform_f4x4(row->shared ? row->run->matrix : row->matrix, point);\n}\n\n"
@@ -638,7 +718,7 @@ static void gen_hierarchy(gen *g)
                              "    return row->flat;\n}\n\n"
                              "PURR_HELPER purr_float4x4 purr_row_inverse(purr_above_row *row, const purr_world *w, purr_entity e)\n{\n"
                              "    (void)purr_row_flat(row, w, e);\n    return row->shared ? row->run->inverse : row->inverse;\n}\n\n",
-                      map.data, anchors ? "purr_hierarchy_anchor(w, e, &row->matrix, &rotation)" : "false");
+                      map.data, anchors ? "purr_hierarchy_anchor(w, e, &row->matrix, &row->turn)" : "false");
         }
         // A system's Transform.position is compiled as its entities' localPosition where this build's code can put
         // none of them under a Transform (settle_position_roots in check.c). A world taken from bytes may be another
@@ -660,11 +740,14 @@ static void gen_hierarchy(gen *g)
         // archetype is then a bit of it: what the check read before, and a shift.
         const bool dated = links_dated(g->prog);
         if (side == 0 && g->prog->above_settled) {
-            const int n = g->prog->archetypes.count, words = (n + 63) / 64, wide = (MAX_ARCHETYPES + 63) / 64;
-            sb_put(&g->c, "PURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n    static const uint8_t lifts[] = {");
+            const int n = g->prog->archetypes.count, words = n ? (n + 63) / 64 : 1, wide = (MAX_ARCHETYPES + 63) / 64;
+            const int n_dim = n ? n : 1;
+            sb_printf(&g->c, "static const uint8_t purr_parents_lifts[%d] = {", n_dim);
+            if (!n) sb_put(&g->c, "0");
             for (int a = 0; a < n; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->lifts.items[a] ? 1 : 0);
-            sb_printf(&g->c, "};\n    // For each archetype a parent can be in, the archetypes its children can: a bit each\n"
-                             "    static const uint64_t children[][%d] = {", words);
+            sb_printf(&g->c, "};\n// For each archetype a parent can be in, the archetypes its children can: a bit each\n"
+                             "static const uint64_t purr_parents_children[%d][%d] = {", n_dim, words);
+            if (!n) sb_put(&g->c, "{0ull}");
             for (int p = 0; p < n; p++) {
                 sb_put(&g->c, p ? ", {" : "{");
                 for (int k = 0; k < words; k++) {
@@ -676,7 +759,8 @@ static void gen_hierarchy(gen *g)
                 }
                 sb_put(&g->c, "}");
             }
-            sb_printf(&g->c, "};\n    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+            sb_printf(&g->c, "};\nPURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n"
+                             "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                              "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                              "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n"
                              "    bool fits = true;\n"
@@ -692,7 +776,7 @@ static void gen_hierarchy(gen *g)
                              "        if (!purr_entity_equal(entry->value.parent, above)) {\n"
                              "            above = entry->value.parent;\n"
                              "            const purr_location parent = purr_entity_location(&w->entities, above);\n"
-                             "            under = parent.archetype < %du && lifts[parent.archetype] ? children[parent.archetype] : NULL; // Gone: nothing is read through it\n"
+                             "            under = parent.archetype < %du && purr_parents_lifts[parent.archetype] ? purr_parents_children[parent.archetype] : NULL; // Gone: nothing is read through it\n"
                              "        }\n"
                              "        if (!under) continue; // The child is looked up only under a parent that would move it\n"
                              "        // Its slot is tried beside the last child's before it is found by its key: entities made one after\n"
@@ -718,11 +802,15 @@ static void gen_hierarchy(gen *g)
                       n, n);
             gen_parents_fit_from(g, map.data, true);
         } else if (side == 0 && g->prog->roots_settled) {
-            sb_put(&g->c, "PURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n    static const uint8_t under[] = {");
-            for (int a = 0; a < g->prog->archetypes.count; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->under.items[a] ? 1 : 0);
-            sb_put(&g->c, "};\n    static const uint8_t lifts[] = {");
-            for (int a = 0; a < g->prog->archetypes.count; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->lifts.items[a] ? 1 : 0);
-            sb_printf(&g->c, "};\n    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+            const int n = g->prog->archetypes.count, n_dim = n ? n : 1;
+            sb_printf(&g->c, "static const uint8_t purr_parents_under[%d] = {", n_dim);
+            if (!n) sb_put(&g->c, "0");
+            for (int a = 0; a < n; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->under.items[a] ? 1 : 0);
+            sb_printf(&g->c, "};\nstatic const uint8_t purr_parents_lifts[%d] = {", n_dim);
+            if (!n) sb_put(&g->c, "0");
+            for (int a = 0; a < n; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->lifts.items[a] ? 1 : 0);
+            sb_printf(&g->c, "};\nPURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n"
+                             "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                              "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                              "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n"
                              "    bool fits = true;\n"
@@ -738,7 +826,7 @@ static void gen_hierarchy(gen *g)
                              "        if (!purr_entity_equal(entry->value.parent, above)) {\n"
                              "            above = entry->value.parent;\n"
                              "            const purr_location parent = purr_entity_location(&w->entities, above);\n"
-                             "            above_lifts = parent.archetype < %du && lifts[parent.archetype]; // Gone: nothing is read through it\n"
+                             "            above_lifts = parent.archetype < %du && purr_parents_lifts[parent.archetype]; // Gone: nothing is read through it\n"
                              "        }\n"
                              "        if (!above_lifts) continue; // The child is looked up only under a parent that would move it\n"
                              "        // Its slot is tried beside the last child's before it is found by its key: entities made one after\n"
@@ -751,7 +839,7 @@ static void gen_hierarchy(gen *g)
                              "            slot = purr_entity_slot_of(&w->entities, at);\n"
                              "        }\n"
                              "        beside = at + 1u;\n"
-                             "        if (slot->archetype >= %du || under[slot->archetype]) continue;\n"
+                             "        if (slot->archetype >= %du || purr_parents_under[slot->archetype]) continue;\n"
                              "        if (taken) purr_debug_log(\"purr: this world is from another build and can't be used: it has an entity under a \"\n"
                              "                                  \"parent this build never puts it under\");\n"
                              "        fits = false;\n        break;\n    }\n"
@@ -761,7 +849,7 @@ static void gen_hierarchy(gen *g)
                               "            // (No code leaves a link to an entity born after the last one its world made: links_dated)\n"
                               "            if (taken) purr_debug_log(\"purr: this world is damaged and can't be used: it links to an entity it never made\");\n"
                               "            fits = false;\n            break;\n        }\n" : "",
-                      g->prog->archetypes.count, g->prog->archetypes.count);
+                      n, n);
             gen_parents_fit_from(g, map.data, false);
         }
     }

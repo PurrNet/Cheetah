@@ -62,3 +62,64 @@ func _step(_delta: float) -> void:
 	friends.pop_front().position.x = 3.0
 	(friends.pop_front() as Ball).position += Vector3.UP
 	power = friends[which()].pushes.back()
+	power = friends.pop_front().pushes.pop_back()
+	calls = grown(friends.pop_front().pushes)
+	power = friends.pop_front().global_transform * next_push()
+	power += friends.pop_front().transform * power
+	power += friends.pop_front().transform.basis * power
+	power *= framed()
+	turned()
+	slid()
+
+
+func grown(more: Array[Vector3]) -> int:
+	more.append(power)
+	return more.size()
+
+
+# An object's field may be named as a node's place is. Its object is worked out once too
+class Frame:
+	var basis := 2.0
+	var transform := 3
+
+
+var frames: Array[Frame] = []
+
+
+func next_frame() -> Frame:
+	calls += 1
+	return frames[0]
+
+
+func framed() -> float:
+	return next_frame().basis * 2.0 + frames.pop_front().transform * 2
+
+
+# The right side of a node's `basis` is worked out once too, and what's no node's keeps its own `*`
+func turned() -> void:
+	power = friends.pop_front().basis * pushes.pop_back()
+	power = next_friend().transform * friends.pop_front().pushes.pop_back()
+
+
+func next_friend() -> Ball:
+	calls += 1
+	return friend
+
+
+# One axis of a place, and the place in a `transform`: all of it is read before what's put in it, which may move the body
+func slid() -> void:
+	global_position.y = shoved().x
+	position.z += shoved().y
+	transform.origin += shoved()
+	transform.origin = shoved()
+	friend.global_position.x = friend.shoved().z
+	linear_velocity.y = shoved().x
+	angular_velocity.x -= shoved().x
+	global_position.y = 2.0
+	transform.origin += Vector3.UP
+
+
+func shoved() -> Vector3:
+	position += Vector3.RIGHT
+	linear_velocity += Vector3.RIGHT
+	return power

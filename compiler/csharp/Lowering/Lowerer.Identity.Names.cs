@@ -221,12 +221,13 @@ namespace PurrNet.Cheetah.CSharp
         // An identity's: its code finds by name under its own object (Identity.cs, beside `children`)
         string FindsKey(INamedTypeSymbol identity) => findsOwn.Contains(identity) ? "      \"finds\": true,\n" : "";
 
-        // The assembly's: each name and its component's, each path, and whether its code finds under any object
+        // The assembly's: whether its code asks what is above an object, where a scene's own entity is none
+        // (Identity.Hierarchy), each name and its component's, each path, and whether its code finds under any object
         string NameFacts()
         {
+            var json = new StringBuilder(AsksSceneTop ? ",\n  \"sceneTop\": true" : "");
             if (foundNames.Count == 0)
-                return "";
-            var json = new StringBuilder();
+                return json.ToString();
             json.Append(",\n  \"names\": [");
             json.Append(string.Join(",", foundNames.Select(n => "\n    { \"name\": " + Json(n) + ", \"id\": " + Json(TagIdentifier(n)) + " }")));
             json.Append("\n  ],\n  \"paths\": [");
@@ -241,8 +242,10 @@ namespace PurrNet.Cheetah.CSharp
         // ---- The order of an entity among its siblings ----
 
         // `t.GetSiblingIndex()`: the entity's place among the children of the one above it, as `GetChild` counts them
-        string SiblingIndex(InvocationExpressionSyntax call, ExpressionSyntax receiver) =>
-            Use("UnitySiblingIndex",
+        string SiblingIndex(InvocationExpressionSyntax call, ExpressionSyntax receiver)
+        {
+            NoteAsked(siblingsAsked, receiver);
+            return Use("UnitySiblingIndex",
                 "// Unity's transform.GetSiblingIndex(): the entity's place among the children of the entity above it, the first\n" +
                 "// given its parent first (a scene's top objects among the scene's); 0 where nothing is above it.\n" +
                 "int UnitySiblingIndex(World world, Entity entity)\n" +
@@ -252,6 +255,7 @@ namespace PurrNet.Cheetah.CSharp
                 "        index++;\n" +
                 "    return index;\n" +
                 "}\n") + "(" + TheWorld(call) + ", " + AboveOf(call, receiver) + ")";
+        }
 
         // The call of such a statement; null for any other (an embedded one is written as a block of its own:
         // Lowerer.Statements.cs, Embedded)

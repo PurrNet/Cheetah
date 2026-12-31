@@ -10,6 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { run as program } from "../../tools/test_program.mjs";
+import { saidWrong } from "./said_wrong.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
     runs: { type: "string", default: "3" }, "keep-going": { type: "boolean" } } });
@@ -106,9 +107,8 @@ const env = { PURR: resolve(values.purr), PURR_TOOLCHAINS: join(work, "toolchain
 /** Runs Godot in the project, and says how it ended if that isn't well. */
 async function run(what, seconds, args, wants = "") {
     const { out, why, seconds: took } = await program(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env });
-    const bad = out.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line)
-        && !line.includes("Unable to start the timer because it's not inside the scene tree") // a Godot .NET's own (menu_scene.mjs)
-        && !/editor_settings-[\d.]+\.tres/.test(line)); // every editor's one file of settings, as another editor writes it
+    // Let be: every editor's one file of settings, as another editor writes it
+    const bad = saidWrong(out, (line) => /editor_settings-[\d.]+\.tres/.test(line));
     const wrong = why ?? (bad ? `${what} said: ${bad}` : !out.includes(wants) ? `${what} didn't say ${wants}` : "");
     if (wrong) fail(`${wrong}\n${out.slice(-3000)}`);
     else console.log(`ok: ${what} (${took.toFixed(1)} s)`);

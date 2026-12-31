@@ -1,0 +1,10 @@
+prefab Rope
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Navigation.Link { info = Navigation.LinkInfo { start = float3(0, 0, -2.5), end = float3(0, 0, 2.5), everyAgent = false, mask = 1, area = 0, reach = -1, rise = -1, single = true, sized = false, follows = false } };
+}
+prefab Keep
+{
+    offered Transform { localPosition = float3(10, 0, -3) };
+    Keeper { ladderPrefab = Rope };
+}

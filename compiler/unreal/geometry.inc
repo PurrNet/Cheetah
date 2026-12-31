@@ -174,6 +174,46 @@ static const struct {
         "}"},
     {"UnrealHeads(",
         "bool UnrealHeads(mut Navigation.Walker way, float3 feet, float height, float near) { return Navigation.Heads(way, feet.xzy / 100, height / 100, near / 100); }"},
+    // links.inc's
+    {"UnrealHeadsOver(",
+        "bool UnrealHeadsOver(mut Navigation.Walker way, float3 feet, float height, float near, bool stands) { return Navigation.Heads(way, feet.xzy / 100, height / 100, near / 100, stands); }"},
+    {"UnrealSetsOffOver(", // One that stands leaves the link it was on, and one that's in the air over it goes to its end first
+        "void UnrealSetsOffOver(mut Navigation.Walker way, bool anew, bool stands)\n"
+        "{\n"
+        "    if (!anew) return;\n"
+        "    if (stands) way.over = default;\n"
+        "    if (!Navigation.OnLink(way)) way.route = default;\n"
+        "}"},
+    {"UnrealWayStands(", // On a link that's on no ground
+        "float3 UnrealWayStands(Navigation.Walker way) { return (Navigation.OnLink(way) ? way.position : way.at).xzy * 100; }"},
+    {"UnrealWayPointsOver(", // ...and on over each link of its path
+        "List<float3> UnrealWayPointsOver(Navigation.Walker way, bool goes)\n"
+        "{\n"
+        "    mut List<float3> points = UnrealWayPoints(way, goes);\n"
+        "    if (!goes) return points;\n"
+        "    foreach (var leg in way.route.ahead)\n"
+        "        foreach (var corner in leg.corners) points.Add(Navigation.OutOf(leg, corner).xzy * 100);\n"
+        "    return points;\n"
+        "}"},
+    {"UnrealHasAgent(", "bool UnrealHasAgent(int agents, int which) { return which >= 0 && which < 31 && (agents & (1 << which)) != 0; }"},
+    {"UnrealAddAgent(", "void UnrealAddAgent(mut int agents, int which) { if (which >= 0 && which < 31) agents |= 1 << which; }"},
+    {"UnrealSuggestArc(", // As UGameplayStatics::SuggestProjectileVelocity_CustomArc: none where no throw at that angle gets there
+        "bool UnrealSuggestArc(mut float3 velocity, float3 from, float3 to, float gravity, float instead, float arc)\n"
+        "{\n"
+        "    velocity = float3(0);\n"
+        "    float3 way = to - from;\n"
+        "    float far = Math.Length(way);\n"
+        "    if (far <= 0.0001) return false;\n"
+        "    float falls = Math.Abs(instead) <= 0.0001 ? gravity : instead;\n"
+        "    float3 aim = Math.Normalize(Math.Lerp(float3(0, 0, 1), way / far, arc));\n"
+        "    float angle = Math.Atan2(aim.z, Math.Length(aim.xy));\n"
+        "    float across = Math.Length(way.xy);\n"
+        "    float slow = Math.Cos(angle);\n"
+        "    float square = falls * across * across * 0.5 / ((way.z - across * Math.Tan(angle)) * slow * slow);\n"
+        "    if (!(square >= 0)) return false;\n"
+        "    velocity = aim * Math.Sqrt(square);\n"
+        "    return true;\n"
+        "}"},
     {"UnrealWayPoints(",
         "List<float3> UnrealWayPoints(Navigation.Walker way, bool goes)\n"
         "{\n"
@@ -282,20 +322,16 @@ static const struct {
     {"UnrealSocketPlace(",
         "float3 UnrealSocketPlace(float4x4 world, Animator.Animated a, int bone) { return Math.Mul(world, float4(UnrealSocket(a, bone).position, 1)).xyz; }"},
     {"UnrealSocketTurn(",
-        "quaternion UnrealSocketTurn(float4x4 world, Animator.Animated a, int bone) { return Math.Mul(UnrealRotationOf(world), UnrealSocket(a, bone).rotation); }"},
+        "quaternion UnrealSocketTurn(quaternion turn, float3 signs, Animator.Animated a, int bone) { return UnrealTurned(turn, signs, UnrealSocket(a, bone).rotation); }"},
     {"UnrealSocketAt(",
-        "FTransform UnrealSocketAt(float4x4 world, Animator.Animated a, int bone)\n"
+        "FTransform UnrealSocketAt(float4x4 world, quaternion turn, float3 signs, Animator.Animated a, int bone)\n"
         "{\n"
         "    var at = UnrealSocket(a, bone);\n"
-        "    return FTransform { Translation = Math.Mul(world, float4(at.position, 1)).xyz, Rotation = Math.Mul(UnrealRotationOf(world), at.rotation),\n"
-        "        Scale3D = float3(Math.Length(world.c0.xyz), Math.Length(world.c1.xyz), Math.Length(world.c2.xyz)) * at.scale };\n"
+        "    return FTransform { Translation = Math.Mul(world, float4(at.position, 1)).xyz, Rotation = UnrealTurned(turn, signs, at.rotation),\n"
+        "        Scale3D = signs * float3(Math.Length(world.c0.xyz), Math.Length(world.c1.xyz), Math.Length(world.c2.xyz)) * at.scale };\n"
         "}"},
     {"UnrealRootTurn(",
-        "quaternion UnrealRootTurn(float4x4 world, Animator.Animated a)\n"
-        "{\n"
-        "    quaternion q = UnrealRotationOf(world);\n"
-        "    return Math.Mul(Math.Mul(q, a.rootRotation), Math.Inverse(q));\n"
-        "}"},
+        "quaternion UnrealRootTurn(quaternion turn, Animator.Animated a) { return Math.Mul(Math.Mul(turn, a.rootRotation), Math.Inverse(turn)); }"},
     {"UnrealClearMesh(",
         "void UnrealClearMesh(World world, Entity entity)\n"
         "{\n"
@@ -307,7 +343,7 @@ static const struct {
 static void own_need(lowering *l, const char *purr)
 {
     if (!l->animator && strstr(purr, "Animator.")) l->animator = l->grew = true;
-    l->uses_rotation |= strstr(purr, "UnrealRotationOf(") != NULL;
+    l->uses_rotation |= strstr(purr, "UnrealTurned") != NULL;
     for (size_t i = 0; i < sizeof own_code / sizeof *own_code; i++)
         if (!(l->own & 1ull << i) && strstr(purr, own_code[i].name)) {
             l->own |= 1ull << i;
@@ -417,7 +453,8 @@ static value own_call(lowering *l, const expr *call, const method *m, const valu
     }
     if (on && !m->constant && !can_change(l, call->a->a, *on)) return lost(l);
     if (on && !m->constant) sets_avoids(l, call->a->a, *on, ""); // Movement->GroupsToAvoid.SetGroup(1)
-    if (!m->owner->shared) own_need(l, m->purr);
+    const char *const purr = way_over(l, m);
+    if (!m->owner->shared) own_need(l, purr);
     if (m->returns->kind == K_STRUCT) use(l, m->returns->of);
     words given = {0};
     VEC(returned) back = {0};
@@ -469,13 +506,13 @@ static value own_call(lowering *l, const expr *call, const method *m, const valu
     value v = made("", m->returns);
     if (!apart) {
         if (on && !m->constant) write_to(l, *on);
-        v.s = formed(m->purr, on ? wrap(*on) : "", &given);
+        v.s = formed(purr, on ? wrap(*on) : "", &given);
         if (!back.count) return v;
     }
     const bool kept = gives && l->line != call;
     const char *name = kept ? text("purrAt%d", ++l->made) : NULL;
     if (apart) { // Changed where it is, in an Edit of its entity or through a copy of its item
-        char *const whole = formed(m->purr, !within ? "$" : on ? wrap(*on) : "", &given), *const at = strchr(whole, '$');
+        char *const whole = formed(purr, !within ? "$" : on ? wrap(*on) : "", &given), *const at = strchr(whole, '$');
         *at = '\0';
         if (kept) put(l, call->at, "mut %s %s = %s;", type_name(l, m->returns, call->at), name, default_of(l, m->returns, call->at));
         put_change(l, call->at, within ? there : *on, kept ? text("%s = %s", name, whole) : whole, at + 1);

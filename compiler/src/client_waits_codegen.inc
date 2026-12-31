@@ -44,7 +44,7 @@ static bool wait_only_entities(const type t)
 // The async function a place waits for, whose frame is in the task's own; NULL where it waits for something else
 static const task_info *wait_point_calls(gen *g, const wait_point *p)
 {
-    const expr *call = p->await ? p->await->lhs : NULL;
+    const expr *call = p->await && !p->a_tick ? p->await->lhs : NULL;
     if (!call || call->call != CALL_FUNCTION || !call->method || !call->method->is_async || call->method->is_worker) return NULL;
     if (call->type.kind == TY_STRUCT && call->type.decl && call->type.decl->task_handle) return NULL;
     return task_of(g, call->method);
@@ -62,7 +62,7 @@ static bool wait_point_told(gen *g, const task_info *ti, const int k, kept_slots
     if (!p->await) return false;
     if (child) {
         if (!wait_frame_told(g, child)) return false;
-    } else {
+    } else if (!p->a_tick) {
         const expr *call = p->await->lhs;
         if (!p->waits_for && (call->call != CALL_WAIT || call->storage_await || call->storage_flush || call->web_fetch)) return false;
         const value_from until = wait_value_amount(g->wait_values, p->await);
@@ -202,7 +202,6 @@ static void gen_wait_frame(gen *g, const task_info *ti)
     sb *o = &g->c;
     const decl *fn = ti->fn;
     const char *frame = type_cname(ti->frame);
-    const uint32_t counts = causal_room(fn);
     sb_printf(o, "// " STR_FMT "'s waits\n", STR_ARG(fn->qualified));
     for (int step = 0; step < 3; step++) {
         const bool put = step == 1;
@@ -211,13 +210,11 @@ static void gen_wait_frame(gen *g, const task_info *ti)
                          "    (void)w;\n    (void)owner;\n    (void)recipient;\n", frame, frame);
         } else if (put) {
             sb_printf(o, "PURR_HELPER void purr_wait_put_%s(purr_writer *out, const %s *f, const int32_t now)\n{\n"
-                         "    (void)now;\n    purr_write_varint(out, (uint32_t)f->purr_state);\n    purr_client_waits_put_counts(out, &f->purr_cause_count0, %uu);\n",
-                      frame, frame, counts);
+                         "    (void)now;\n    purr_write_varint(out, (uint32_t)f->purr_state);\n", frame, frame);
             if (fn->rolls) sb_printf(o, "    purr_client_put%d(out, &f->purr_dice, 0);\n", client_codec_id(&g->value_codec, (type){TY_STRUCT, g->prog->random}));
         } else {
             sb_printf(o, "PURR_HELPER bool purr_wait_get_%s(purr_reader *in, %s *f, const int32_t now, uint64_t *budget, int32_t *wake)\n{\n"
-                         "    (void)now;\n    (void)budget;\n    (void)wake;\n    f->purr_state = (int32_t)purr_read_varint(in);\n"
-                         "    if (!purr_client_waits_get_counts(in, &f->purr_cause_count0, %uu)) return false;\n", frame, frame, counts);
+                         "    (void)now;\n    (void)budget;\n    (void)wake;\n    f->purr_state = (int32_t)purr_read_varint(in);\n", frame, frame);
             if (fn->rolls) sb_printf(o, "    if (!purr_client_get%d(in, &f->purr_dice, PURR_IN_MATCH, 0, budget)) return false;\n",
                                      client_codec_id(&g->value_codec, (type){TY_STRUCT, g->prog->random}));
         }

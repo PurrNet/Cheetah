@@ -15,6 +15,18 @@ public partial class SessionCalls : Node
     public string Said() => said;
     public string Told() => string.Join("; ", told);
 
+    // What Region says while the runner's status has this one
+    string Shown(string region)
+    {
+        var runner = GetNode("/root/Purr");
+        var status = runner.Get("status").AsGodotDictionary().Duplicate();
+        status["region"] = region;
+        runner.Set("status", status);
+        var shown = Session.Region;
+        runner.Set("_status_dirty", true); // Its own again
+        return shown;
+    }
+
     static string Players() => string.Join(",", Session.Players.Select(p => p.Id));
 
     void Connected() => told.Add("connected " + Players());
@@ -59,7 +71,8 @@ public partial class SessionCalls : Node
             var opened = await Session.OpenAsync(Port);
             Is("a match opened", $"{opened.Ok} {opened.Message}{opened.Room}", $"True 127.0.0.1:{Port}");
             Is("...whose room is told", Told(), $"room 127.0.0.1:{Port}");
-            Is("...and read", Session.Room, opened.Room);
+            Is("...and read", Session.Room + Session.Region, opened.Room);
+            Is("...with a Consensus room's region", Shown("france"), "france");
 
             told.Clear();
             var failed = await Session.JoinAsync("127.0.0.1:0");

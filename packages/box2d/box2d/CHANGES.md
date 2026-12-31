@@ -11,6 +11,26 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### The spin that a hard hit gives (2026-12-30)
+
+Upstream cuts a spin past its cap (`B2_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
+each substep. In the one after a hit the spin has the hit's friction twice there: it's warm started, and only the relax,
+which comes next, takes it back. Cut in between, the spin lost more than it had got: a ball of 22 cm that came
+down at 13 m/s and 28 m/s forward, at 60 steps a second, spun backward at 40 radians a second.
+
+- **`b2CapSpin`** (`solver.c`) cuts a spin as each substep begins, before anything is warm started, and once more as the
+  step ends.
+- **`b2IntegratePositionsTask`** turns the body no further than the cap, and leaves its spin to the relax. One that isn't
+  a number still stops the body.
+- **A body with a joint** has its spin cut where upstream cuts it, and only there. The relax fits its joints to the spin it
+  finds: one that's cut only later leaves the bodies too fast for each other, and ropes gained energy until they came
+  apart. Cut in the other places too, a wheel that its motor turns past the cap was pushed twice as hard, as the motor
+  makes up for each cut, and cars turned over. So a ball on a joint still spins backward from a hit that hard.
+
+What it must keep: a body that doesn't reach the cap in any substep gives the same bits as before, so the pinned hashes
+of the other tests change only where something with no joint spins that fast in them. `purr_box2d_spin` tests the balls,
+the motors and the ropes.
+
 ### Joints torn apart by code (2026-12-30)
 
 A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
@@ -26,6 +46,27 @@ grew until they weren't numbers, which ended the program.
 
 What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
 `purr_box2d_stretched` tests it.
+
+### The friction of a bounce (2026-12-31)
+
+What pushes two bodies apart in a bounce is an impulse like the one that stops them, and the engines let friction go by
+both. Upstream's friction went by the one that stops them alone: `b2ApplyRestitution` had none. So a ball kept more of its
+speed along the floor and turned less than in Unity and Godot: one that came at 28 m/s kept 23 of them, and 20 in the
+engines.
+
+- **`b2ApplyRestitution_Overflow`** and **`b2ApplyRestitution_Wide`** (`contact_solver.c`, `contact_solver_wide.inl`)
+  then rub the two on each other at each point, by as much as friction times what the bounce pushed them apart with there
+  allows. The wide one does it in **`b2ApplyBounceFriction`**.
+- The rubbing goes by what the pass of restitution before pushed them apart with (`bounceImpulse`), and comes before the push of
+  its own pass. So a push has the last word, which holds a box that lands flat level: with the rubbing last, a crate that
+  landed on a belt tipped over. With `restitutionIterations` at 1 a bounce has no friction, and the package has 2.
+- It isn't kept in the contact's friction, which the next step warm starts with.
+- In the wide solver, a contact that didn't bounce keeps its bits, whichever it's solved beside.
+- It goes against what slides, so it doesn't turn a body with a joint further backward ("The spin that a hard hit gives").
+  Of 3000 random hits of a wheel on an axle, 195 came off backward with it and 723 without.
+
+What it must keep: contacts with no restitution, no friction or an approach under the restitution threshold give the same
+bits as before. `purr_box2d_bounces` tests it.
 
 ### Bullets against bullets
 
@@ -82,6 +123,11 @@ leave those bytes as they were.
   which is what a restore makes of it. Upstream writes the capacity the tree
   has, so a world that was restored wrote other bytes from then on than one
   that never was.
+- **`contact.c`, `b2CreateContact`: a new contact is zeroed.** Upstream leaves
+  its cached poses and its rolling resistance as the memory was until it's
+  first updated, which one between two bodies that are asleep or static isn't,
+  as a shape put on a sleeping body makes one: a world's image had that memory
+  in it, and the same tick played twice came out as two images.
 - **`snapshot.c`: a sensor's visitors are written field by field, with zeros
   after** (`b2SerVisitors`). A `b2Visitor` is a shape's index and its
   generation, 6 bytes of 8, and the other two are whatever was in memory where
@@ -451,6 +497,24 @@ compares the two after every step.
   so one whose mask is empty, that nothing meets, is still found (Godot's `Area` with no Collision Mask, Unity's
   collider whose layer meets none). `QueryFilter`'s own test, of a tick past, is the same (`box2d.purr`).
 
+### A body a step can't move
+
+All of it 2026-12-30, marked `Purr:`. No number a game writes may end the program, or leave a body nowhere. The
+package refuses those that aren't numbers before Box2D has them (`numbers.inc`); these are for what a step makes of
+numbers that are.
+
+- **`solver.c`, `body.h`, `physics_world.h`, `joint.c`: a body whose speed isn't a number stays where it was.**
+  `b2FinalizeBodiesTask` asserted it, and in a build without assertions the body had no place from then on. Now it's
+  left where the step found it, at rest, and the impulses its contacts and joints would start the next step with are
+  cleared (`b2ClearUnstableBodies`, `b2ClearJointImpulses`). `b2World_GetUnstableBody` says how many there were in the
+  last step and which was the first, for the package to say. The look is one comparison a body that's awake.
+  `b2_isUnstable` is set and cleared within the step, so it's in no image.
+- **`prismatic_joint.c`, `weld_joint.c`: the assertions on the speeds a solve leaves are gone**, as what isn't a
+  number there is caught by the above.
+- **`body.c`: a body too light or too heavy for one over its mass, or its center, to be a number weighs nothing**, as
+  one whose shapes' densities are 0 (`b2UpdateBodyMassData`): under 1e-30 kg or over 1e30. An inertia whose inverse
+  isn't a number is none.
+
 ## What the package asks of it
 
 Nothing here is changed for these, but the package rests on them, and a new
@@ -593,3 +657,21 @@ polygon. Upstream (3fb7f9d too) uses `b2ShapeDistance` only, and for a box the d
 a box is on a diagonal. Rounding puts the point about 2e-8 from the diagonal, and `b2SolveSimplex3` can then round the
 side of the diagonal to 0. The simplex keeps two vertices, so the result is the distance to the diagonal and not 0. The
 physics step and the snapshots do not change. The test is `purr_box2d_box_centre`.
+
+## Damping as a step starts (2026-12-30)
+
+Box2D damps in each substep, `v = dv + v / (1 + h * c)`. Godot does it once a step and first, `v = v * (1 - dt * c) + dt * a`
+(measured in 4.7.2), and a Godot game's Linear Damp is a number for that: with one of 6, a body that falls ends 2.5% faster
+in Box2D.
+
+- **`b2World_DampFirst( worldId )`** (`box2d.h`, `physics_world.c`) says it of a world's next step, and of no other: none of
+  the world's state, and no image has it. Box3D's `b3World_DampOnce` is the same.
+- **`b2IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for the whole step in the first substep. Kinematic
+  bodies aren't damped, as Godot's aren't.
+- `b2StepContext.dampFirst` and `subStep` carry it to the solver's tasks.
+- **`b2Body_DampFirst( bodyId, timeStep )`** (`box2d.h`, `body.c`) damps one body ahead of that step, which passes it by, so
+  that an impulse given after it is whole, as a force of the step is. The body's state says so (`b2_dampedFirst`, one of
+  `b2_bodyTransientFlags`) until the step is over.
+
+A step that isn't told gives the same results (every pinned test passed untouched). `purr_godot_damping` holds it to what
+Godot did.

@@ -36,7 +36,7 @@ event(PlayerJoined e) PlayerSpawner_Joined(mut PlayerSpawner playerSpawner, Worl
         at = playerSpawner.spawnPoints[playerSpawner.next % playerSpawner.spawnPoints.count];
         playerSpawner.next++;
     }
-    var spawned = Spawn(playerSpawner.playerPrefab, Transform { localPosition = world.LocalToWorld(at).c3.xyz, localRotation = Math.Mul(UnityRotationOf(world.ParentToWorld(at)), world.Get<Transform>(at).localRotation) }, Owner { player = e.player });
+    var spawned = Spawn(playerSpawner.playerPrefab, Transform { localPosition = world.LocalToWorld(at).c3.xyz, localRotation = UnityTurn(world.ParentTurn(at), world.ParentFlips(at), world.Get<Transform>(at).localRotation) }, Owner { player = e.player });
     playerSpawner.players[e.player] = spawned;
 }
 
@@ -48,10 +48,15 @@ event(PlayerLeft e) PlayerSpawner_Left(mut PlayerSpawner playerSpawner, World wo
     if (world.Exists(spawned)) Maybe(spawned).Destroy();
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
+{
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
 }

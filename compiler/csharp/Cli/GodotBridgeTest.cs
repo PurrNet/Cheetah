@@ -30,8 +30,79 @@ static class GodotBridgeTest
     }
 #pragma warning restore CS0649
 
+#pragma warning disable CS0649
+    // Classes of the game's own, which the match keeps as structs. None of their code runs as one is made: the constructor of a
+    // Thing would say so
+    sealed class Thing
+    {
+        public static int Made;
+        public int Id;
+        public int Marks { get; }
+        public List<int> Notes;
+        public Thing(int id) { Id = id; Made++; }
+    }
+
+    abstract class Mood
+    {
+        public int Since = 1;
+        int hidden;
+        public int Hidden => hidden;
+    }
+
+    sealed class Calm : Mood { }
+
+    sealed class Angry : Mood
+    {
+        public int Level { get; private set; } = 3;
+        public Thing With;
+        public Action Done;
+    }
+
+    struct Pouch { public int Count; public Thing Thing; }
+
+#pragma warning restore CS0649
+
+    // The runner's side of it: the classes of each family, as the game's schema names them
+    sealed class Runner : GodotNode
+    {
+        public int Asked;
+
+        public override godotstubs::Godot.Variant Call(godotstubs::Godot.StringName method, params godotstubs::Godot.Variant[] args)
+        {
+            if (method.ToString() != "_csharp_families") return default;
+            Asked++;
+            return new GodotCollections.Array
+            {
+                new GodotCollections.Dictionary { ["tag"] = "kind", ["classes"] = new[] { "Another.One" } },
+                new GodotCollections.Dictionary { ["tag"] = "kind1", ["classes"] = new[] { "GodotBridgeTest.Calm", "GodotBridgeTest.Angry" } },
+            };
+        }
+    }
+
     sealed class TestActor : GApi.SimulatedIdentity, GApi.IShownOnce
     {
+        public Thing Held = new Thing(1);
+        public List<Thing> Things = new List<Thing>();
+        public Dictionary<string, Thing> Named = new Dictionary<string, Thing>();
+        public Queue<int> Waiting = new Queue<int>();
+        public Queue<Thing> Line = new Queue<Thing>();
+        public Stack<Thing> Pile = new Stack<Thing>();
+        public int[,] Map = new int[1, 1];
+        public Thing[,,] Cube = null;
+        public Pouch Pouch = default;
+        public Mood Feels = new Angry();
+        public Action Done;
+        public int HeldChanges;
+        public Thing HeldWas, HeldNow;
+
+        [GApi.OnChanged(nameof(Held)), GApi.Local]
+        void HeldChanged(Thing was, Thing now)
+        {
+            HeldChanges++;
+            HeldWas = was;
+            HeldNow = now;
+        }
+
         public int ViewCalls;
         public int PredictedHits;
         public int VerifiedHits;
@@ -144,6 +215,105 @@ static class GodotBridgeTest
             Blow = values.Whole(1);
             Plays++;
             return true;
+        }
+    }
+
+    // What the match keeps in the game's own classes, and in .NET's queues, stacks and grids: made here once with none of
+    // the game's code run, and filled where it is from then on
+    static void ObjectProblems(GApi.PurrGlobals batch, Action<bool, string> check)
+    {
+        static GodotCollections.Dictionary thing(int id) => new GodotCollections.Dictionary { ["Id"] = id, ["Marks"] = id + 1, ["Notes"] = new[] { id, id } };
+        static GodotCollections.Array things(params int[] ids)
+        {
+            var made = new GodotCollections.Array();
+            foreach (int id in ids) made.Add(thing(id));
+            return made;
+        }
+
+        static string ids(IEnumerable<Thing> of) => string.Join(",", System.Linq.Enumerable.Select(of, one => one.Id));
+
+        var tree = new godotstubs::Godot.SceneTree();
+        var runner = new Runner { Name = "Purr" };
+        tree.Root.AddChild(runner);
+        var previous = godotstubs::Godot.Engine.StandInMainLoop;
+        godotstubs::Godot.Engine.StandInMainLoop = tree;
+        try
+        {
+            GApi.PurrGlobals.LoseTypes();
+            var holder = new TestActor();
+            batch.RegisterSlot(5, holder, 105, 7, null, null);
+            void shown(string field, godotstubs::Godot.Variant value) => batch.ApplyFields(new GodotCollections.Array { 5, "TestActor", field, value });
+            int made = Thing.Made, errors = godotstubs::Godot.GD.PushedErrors.Count;
+
+            var own = holder.Held;
+            shown("Held", thing(5));
+            var held = holder.Held;
+            check(!ReferenceEquals(own, held) && own.Id == 1, "an object of the game's own must be left as it is");
+            check(held.Id == 5 && held.Marks == 6 && string.Join(",", held.Notes) == "5,5", "an object must have the match's values, a property that can only be read among them");
+            shown("Held", thing(6));
+            check(ReferenceEquals(held, holder.Held) && held.Id == 6, "an object must be filled where it is");
+
+            shown("Things", things(1, 2));
+            var (first, second) = (holder.Things[0], holder.Things[1]);
+            shown("Things", things(3, 4, 5));
+            check(ids(holder.Things) == "3,4,5" && ReferenceEquals(first, holder.Things[0]) && ReferenceEquals(second, holder.Things[1]), "a list's objects must be filled where they are");
+            shown("Named", new GodotCollections.Dictionary { ["7"] = thing(7) });
+            var named = holder.Named["7"];
+            shown("Named", new GodotCollections.Dictionary { ["6"] = thing(6), ["7"] = thing(8) });
+            check(holder.Named.Count == 2 && holder.Named["6"].Id == 6 && ReferenceEquals(named, holder.Named["7"]) && named.Id == 8, "a dictionary's objects must be filled under their keys");
+            shown("Pouch", new GodotCollections.Dictionary { ["Count"] = 2, ["Thing"] = thing(9) });
+            var inside = holder.Pouch.Thing;
+            shown("Pouch", new GodotCollections.Dictionary { ["Count"] = 3, ["Thing"] = thing(10) });
+            check(holder.Pouch.Count == 3 && ReferenceEquals(inside, holder.Pouch.Thing) && inside.Id == 10, "a struct's object must be filled where it is");
+
+            var waiting = holder.Waiting;
+            shown("Waiting", new GodotCollections.Dictionary { ["items"] = new[] { 1, 2, 3 }, ["head"] = 1 });
+            check(ReferenceEquals(waiting, holder.Waiting) && string.Join(",", waiting) == "2,3", $"a queue must have what isn't taken yet: {string.Join(",", waiting)}");
+            shown("Line", new GodotCollections.Dictionary { ["items"] = things(1, 2, 3), ["head"] = 1 });
+            var next = holder.Line.Peek();
+            shown("Line", new GodotCollections.Dictionary { ["items"] = things(4, 5), ["head"] = 0 });
+            check(ids(holder.Line) == "4,5" && next.Id == 4, $"a queue's objects: {ids(holder.Line)}");
+            shown("Pile", new GodotCollections.Dictionary { ["items"] = things(1, 2) });
+            var bottom = System.Linq.Enumerable.Last(holder.Pile);
+            shown("Pile", new GodotCollections.Dictionary { ["items"] = things(3, 4, 5) });
+            check(ids(holder.Pile) == "5,4,3" && bottom.Id == 3, $"a stack must have its last on top: {ids(holder.Pile)}");
+
+            shown("Map", new GodotCollections.Dictionary { ["items"] = new[] { 1, 2, 3, 4, 5, 6 }, ["length0"] = 2, ["length1"] = 3 });
+            var map = holder.Map;
+            check(map.GetLength(0) == 2 && map.GetLength(1) == 3 && map[0, 2] == 3 && map[1, 0] == 4, "a grid must have the match's rows");
+            shown("Map", new GodotCollections.Dictionary { ["items"] = new[] { 6, 5, 4, 3, 2, 1 }, ["length0"] = 2, ["length1"] = 3 });
+            check(ReferenceEquals(map, holder.Map) && map[1, 2] == 1, "a grid as large as it was must be filled where it is");
+            shown("Map", new GodotCollections.Dictionary { ["items"] = new[] { 9 }, ["length0"] = 1, ["length1"] = 1 });
+            check(holder.Map.Length == 1 && holder.Map[0, 0] == 9 && map[1, 2] == 1, "one of another size must be another grid");
+            shown("Cube", new GodotCollections.Dictionary { ["items"] = things(1, 2, 3, 4), ["length0"] = 2, ["length1"] = 1, ["length2"] = 2 });
+            check(holder.Cube.GetLength(2) == 2 && holder.Cube[1, 0, 0].Id == 3 && holder.Cube[1, 0, 1].Id == 4, "a grid of three sides must have the match's rows");
+
+            // One of a family, by the number the match keeps with it
+            shown("Feels", new GodotCollections.Dictionary { ["kind1"] = 2, ["Since"] = 9, ["hidden"] = 4, ["Level"] = 7, ["With"] = thing(3), ["Done"] = new GodotCollections.Dictionary() });
+            var angry = holder.Feels as Angry;
+            check(angry != null && angry.Since == 9 && angry.Hidden == 4 && angry.Level == 7 && angry.With.Id == 3 && angry.Done == null,
+                "one of a family must be of the class the match says, with what its base class keeps to itself");
+            shown("Feels", new GodotCollections.Dictionary { ["kind1"] = 2, ["Since"] = 10, ["hidden"] = 5, ["Level"] = 8, ["With"] = thing(4) });
+            check(ReferenceEquals(angry, holder.Feels) && angry.Level == 8 && angry.With.Id == 4, "...and be filled where it is while the class is the same");
+            shown("Feels", new GodotCollections.Dictionary { ["kind1"] = 1, ["Since"] = 11, ["hidden"] = 6, ["Level"] = 0 });
+            check(holder.Feels is Calm { Since: 11, Hidden: 6 } && angry.Level == 8, "...and another object of another class");
+            shown("Feels", new GodotCollections.Dictionary { ["kind1"] = 0, ["Since"] = 0 });
+            check(holder.Feels == null, "...and null where the match has none");
+            int asked = runner.Asked;
+            shown("Feels", new GodotCollections.Dictionary { ["kind1"] = 1, ["Since"] = 1 });
+            check(holder.Feels is Calm && runner.Asked == asked && asked <= 2, $"the runner must be asked for the families once a class: {asked}");
+
+            // Which method a field holds only the match knows: plain code's own stays
+            Action done = () => { };
+            holder.Done = done;
+            shown("Done", new GodotCollections.Dictionary { ["which"] = 1 });
+            check(holder.Done == done, "a field that holds a method must keep plain code's own");
+            check(Thing.Made == made && godotstubs::Godot.GD.PushedErrors.Count == errors, "nothing of the game's code may run, and nothing be said");
+        }
+        finally
+        {
+            godotstubs::Godot.Engine.StandInMainLoop = previous;
+            GApi.PurrGlobals.LoseTypes();
         }
     }
 
@@ -337,6 +507,12 @@ static class GodotBridgeTest
         marks[1] = 9;
         batch.ApplyFields(lists);
         Check(string.Join(",", high.Marks) == "4,5,6" && marks[1] == 9, "a list this machine changed must be put right, in one of its own");
+        ObjectProblems(batch, Check);
+        var holder = new TestActor();
+        var thing = new GodotCollections.Dictionary { ["Id"] = 5 };
+        holder._PurrSetEntity(105, 7, true, 1, false);
+        holder._PurrDispatchEvent("Changed<TestActor.Held>", new GodotCollections.Dictionary { ["old"] = thing, ["value"] = thing }, predicted: true, verified: false);
+        Check(holder.HeldChanges == 1 && holder.HeldWas?.Id == 5 && holder.HeldNow?.Id == 5, $"a changed class's handler must be called once, with what it was and is: {holder.HeldChanges}");
         var deck = new godotstubs::Godot.CollisionShape3D();
         var hull = new godotstubs::Godot.CollisionPolygon2D();
         batch.RegisterSlot(3, deck, 103, 7, null, null);

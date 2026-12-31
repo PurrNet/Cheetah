@@ -147,7 +147,7 @@ namespace Game
             if (wave == default || !world.Exists(picker.Muzzle)) continue;
             Entity unitParent = world.Parent(this);
             float3 unitPosition = GodotPlaceUnder(world, unitParent, world.LocalToWorld(picker.Muzzle).c3.xyz);
-            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(picker.Muzzle)), world.Get<Transform>(picker.Muzzle).localRotation))));
+            quaternion unitRotation = GodotTurnUnder(world, unitParent, quaternion.Euler(Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(picker.Muzzle), world.Get<Transform>(picker.Muzzle)))));
             Entity<Unit> unit = Spawn(wave, Unit { Hp = 4 }, ifPresent: Transform { localPosition = unitPosition, localRotation = unitRotation }, ifPresent: Box3D.Body { position = unitPosition, rotation = unitRotation });
             Godot.PutBeside(world, unit, this);
         }
@@ -345,7 +345,7 @@ namespace Game
         }
     }
 
-    event(Spawned) Spawner_Under(mut Spawner spawner, mut World world)
+    event(Spawned) Spawner_Under(mut Spawner spawner, Time time, mut World world)
     {
         Entity<Unit> unit = Spawn(spawner.UnitScene);
         world.Edit<Unit>(world.Get<Unit>(unit).Gun, Gun)
@@ -361,7 +361,7 @@ namespace Game
         }
         if (world.Parent(unit) == this) spawner.Seen++;
         Entity<Ball> ball = Spawn(spawner.BallScene);
-        GodotPushOther3D(world, ball, float3(0, 1, 0));
+        GodotPushImpulseOther3D(world, ball, float3(0, 1, 0), time.dt);
     }
 
     event(Spawned) Spawner_KeptFirst(mut Spawner spawner, mut World world)
@@ -534,10 +534,10 @@ float3 GodotPlaceUnder(World world, Entity above, float3 at)
     return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
 
-// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
-void GodotPushOther3D(mut World world, Entity other, float3 push)
+// Godot's ApplyCentralImpulse of another entity's body
+void GodotPushImpulseOther3D(mut World world, Entity other, float3 push, float dt)
 {
-    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push * Godot.Kept(body.linearDamping, dt); }
 }
 
 // C#'s `??` of two PackedScenes
@@ -549,11 +549,12 @@ Prefab<Game.Unit> GodotScenePicked_Game_Unit(Prefab<Game.Unit> scene) { return s
 // A turn in the world as a node put under another has it
 quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
 {
-    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(UnityRotationOf(world.LocalToWorld(above))), turn) : turn;
+    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), turn) : turn;
 }
 
 // .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
-// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// was taken is cleared, and its place dropped once those are half of the list (and 16 at least): each element is
+// moved once at most.
 // An empty queue gives the type's zero where .NET throws.
 [InPlace]
 struct Queue<T>
@@ -570,9 +571,10 @@ struct Queue<T>
     }
     mut T Dequeue()
     {
-        mut T item = default;
-        if (head >= items.count) return item;
-        item = items[head];
+        T none = default;
+        if (head >= items.count) return none;
+        T item = items[head];
+        items[head] = none;
         head += 1;
         if (head == items.count)
         {
@@ -601,14 +603,6 @@ struct Tuple2<T1, T2>
     T2 Item2;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
-}
-
 [Shown]
 event PurrShown_Game
 {
@@ -617,4 +611,4 @@ event PurrShown_Game
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

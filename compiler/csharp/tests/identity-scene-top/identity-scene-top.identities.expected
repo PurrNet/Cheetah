@@ -1,0 +1,63 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Crate", "class": "Crate", "file": "Crate.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "n", "key": "n", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "alone", "key": "alone", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "held", "key": "held", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "together", "key": "together", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "siblings", "key": "siblings", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "over", "key": "over", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "beside", "key": "beside", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "carrier", "key": "carrier", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "height", "key": "height", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "home", "key": "home", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "above": true,
+      "methods": [{ "purr": "Crate_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Drifter", "class": "Drifter", "file": "Drifter.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "localPlace": true,
+      "above": true,
+      "methods": [{ "purr": "Drifter_OnTick", "method": "OnTick", "kind": "simulate", "line": 9 }],
+      "commands": [] },
+    { "name": "Hand", "class": "Hand", "file": "Hand.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "a", "key": "a", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "b", "key": "b", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "c", "key": "c", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "filed", "key": "filed", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "loose", "key": "loose", "kind": "prefab", "serialized": true, "spawned": { "file": "Hand.cs", "line": 16 }, "shape": 5 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "tops", "key": "tops", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "line", "key": "line", "kind": "state", "serialized": true, "shape": 6, "default": "Queue<Entity<Crate>> { }" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Hand_OnTick", "method": "OnTick", "kind": "simulate", "line": 13 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "entity", "type": "Entity", "of": "Crate" },
+    { "form": "bool", "type": "bool" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "literal", "type": "Queue<Entity<Crate>>", "cs": "System.Collections.Generic.Queue<Crate>" }
+  ],
+  "enums": [],
+  "active": true,
+  "settles": true,
+  "childrenOfAny": true,
+  "sceneTop": true,
+  "movesTransforms": true,
+  "setsParents": true }

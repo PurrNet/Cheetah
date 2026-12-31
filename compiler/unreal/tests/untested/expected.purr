@@ -105,8 +105,8 @@ system ASeeker_Elements(mut ASeeker self, World purrWorld)
 [Tick]
 system ASeeker_Places(mut ASeeker self, World purrWorld)
 {
-    self.Read = purrWorld.LocalToWorld(self.Target).c3.xyz.x + UnrealDegrees(UnrealRotationOf(purrWorld.LocalToWorld(self.Plain))).y;
-    self.Read += Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Spare)), float3(1, 0, 0)).x;
+    self.Read = purrWorld.LocalToWorld(self.Target).c3.xyz.x + UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(self.Plain), purrWorld.ParentFlips(self.Plain), purrWorld.Get<Transform>(self.Plain).localRotation)).y;
+    self.Read += Math.Rotate(UnrealTurned(purrWorld.ParentTurn(self.Spare), purrWorld.ParentFlips(self.Spare), purrWorld.Get<Transform>(self.Spare).localRotation), float3(1, 0, 0)).x;
 }
 
 [Tick]
@@ -369,7 +369,7 @@ system ASeeker_TestedPlaces(mut ASeeker self, Transform purrPlace, mut World pur
     {
         return;
     }
-    float3 purrTo1 = purrWorld.LocalToWorld(self.Plain).c3.xyz + Math.Rotate(UnrealRotationOf(purrWorld.LocalToWorld(self.Target)), float3(1, 0, 0));
+    float3 purrTo1 = purrWorld.LocalToWorld(self.Plain).c3.xyz + Math.Rotate(UnrealTurned(purrWorld.ParentTurn(self.Target), purrWorld.ParentFlips(self.Target), purrWorld.Get<Transform>(self.Target).localRotation), float3(1, 0, 0));
     purrWorld.Edit<Transform>(self.Target, purrOther) { purrOther.position = purrTo1; }
     self.Read = Math.Distance(purrWorld.LocalToWorld(self.Target).c3.xyz, purrPlace.position);
     purrWorld.Edit<Box3D.Body>(self.Target, purrOther) { purrOther.impulse = purrOther.impulse + (float3(0, 0, 100)); }
@@ -452,6 +452,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.touchesPerBody = true;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -470,10 +472,10 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World wor
 
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
-[FixedStep, Before(Box3D.PhysicsStages.Step)]
+[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]
 system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
 {
-    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));
     if (at.position != body.position)
     {
         target.position = at.position;
@@ -487,18 +489,22 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, Worl
 }
 
 // The step's last system: every method after the step finds its Actor there
-[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
 system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
 {
-    if (world.Parent(this) != default) // Its body goes where it's carried, but for one that began to simulate in this tick
-    {
-        if (body.type != Box3D.BodyType.Dynamic) return;
-        at.position = body.position;
-        at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);
-        return;
-    }
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
     if (body.position != at.localPosition) at.localPosition = body.position;
     if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    at.position = body.position;
+    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
 }
 
 // A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
@@ -509,23 +515,27 @@ component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identit
 float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
 
 // A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):
-// on that sensor what kind of object it is, and on the shape which come into it
-component UnrealTwin { long kind; }
-component UnrealSees { long kinds; }
-
-// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own
-bool UnrealSaysTwice(World world, Entity part, Entity otherPart)
-{
-    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;
-}
+// on that sensor
+component UnrealTwin { }
 
 event(Box3D.Touched heard) UnrealTouched(World world, with ASimulatedActor)
 {
-    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;
     this.Send(FTouched { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 // The scale of what it's attached to, all the way up, as Unreal counts it
 float3 UnrealScaleAbove(World world, Entity e)
 {
@@ -546,7 +556,7 @@ float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, 
 // The turn an Actor has in the level, its own to the bit where it's attached to nothing
 quaternion UnrealTurnOf(World world, Entity e, Transform at)
 {
-    return world.Parent(e) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(e)), at.localRotation));
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));
 }
 
 // One that's spawned on another has its body there from the start, and isn't brought there over a step

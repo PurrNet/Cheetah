@@ -85,15 +85,19 @@ namespace PurrNet.Cheetah
         readonly IntPtr bytes;
         readonly int[] at;
         readonly Func<int, string> texts;
+        readonly int[] shapes;
 
         public ShownValues(IntPtr bytes, int[] at) : this(bytes, at, null) { }
 
         /// <summary><paramref name="texts"/> reads a text by the place the event has for it in the frame's packet.</summary>
-        public ShownValues(IntPtr bytes, int[] at, Func<int, string> texts)
+        public ShownValues(IntPtr bytes, int[] at, Func<int, string> texts) : this(bytes, at, texts, null) { }
+
+        internal ShownValues(IntPtr bytes, int[] at, Func<int, string> texts, int[] shapes)
         {
             this.bytes = bytes;
             this.at = at;
             this.texts = texts;
+            this.shapes = shapes;
         }
 
         [StructLayout(LayoutKind.Explicit)]
@@ -149,6 +153,13 @@ namespace PurrNet.Cheetah
         {
             var host = IdentityHost.Current;
             return host == null ? default : host.ReadValue<T>(bytes, at[value]);
+        }
+
+        /// <summary>Makes an object of a class of the game's from its values, or null for none.</summary>
+        public T Held<T>(int value) where T : class
+        {
+            var host = IdentityHost.Current;
+            return host == null || shapes == null ? null : host.ReadHeld<T>(bytes, at[value], shapes[value]);
         }
 
         /// <summary>Reads a ScriptableObject asset reference, or null for none.</summary>
@@ -259,6 +270,14 @@ namespace PurrNet.Cheetah
         {
             int offset = at[value];
             return new Entity((ulong)Marshal.ReadInt64(bytes, offset), (ulong)Marshal.ReadInt64(bytes, offset + 8));
+        }
+
+        /// <summary>Reads the component that shows a simulated object, such as its Tilemap, or null for none.</summary>
+        public T Component<T>(int value) where T : global::UnityEngine.Component
+        {
+            var e = Entity(value);
+            var view = e == default ? null : IdentityHost.Current?.ViewObject(e, out _);
+            return !ReferenceEquals(view, null) && view.TryGetComponent<T>(out var found) ? found : null;
         }
 
         /// <summary>Reads a player, or <c>default</c> for none.</summary>

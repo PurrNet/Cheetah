@@ -37,6 +37,18 @@ public partial class Scoreboard : SimulatedIdentity
 }
 ```
 
+## Reading a collection from a HUD
+
+A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries, sets, queues, stacks and
+grids (`T[,]`, `T[,,]`) as they are now, with what is in them: numbers, text, simulated objects, your structs, and
+[objects of your own classes](state-machines.md#showing-the-state).
+
+- **Read the field each time you show it.** One you keep in a variable may be an older one, as the field can get
+  another when the match changes it.
+- **Changing one in plain C# is refused** (`PCS0506`): send a [command](commands.md).
+- **Which method a field holds isn't shown**, as an `Action` in a struct or a class of yours: the build warns
+  (`PCS0601`). Keep an enum beside it, and read that.
+
 ## What you can call
 
 `List<T>`, `Dictionary<K, V>`, `HashSet<T>`, `Queue<T>` and `Stack<T>`, and arrays. [LINQ](linq.md) has LINQ on

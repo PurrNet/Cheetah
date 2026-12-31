@@ -54,7 +54,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             // A property's `get` that is a function has the property's name, as a method would
             var named = symbol is IMethodSymbol get && get.MethodKind == MethodKind.PropertyGet && get.AssociatedSymbol != null && BesideItsClass(symbol) ? get.AssociatedSymbol : symbol;
-            return BesideItsClass(symbol) ? ClassInNames(symbol.ContainingType) + "_" + named.Name : symbol.Name;
+            // ...and one that takes what another of its name does there has its parameters' types in its name too (Lowerer.Overloads.cs)
+            string mark = symbol is IMethodSymbol method ? OverloadMark(method) : "";
+            return (BesideItsClass(symbol) ? ClassInNames(symbol.ContainingType) + "_" + named.Name : symbol.Name) + mark;
         }
 
         static bool BesideItsClass(ISymbol symbol)
@@ -201,7 +203,9 @@ namespace PurrNet.Cheetah.CSharp
         // What one is, and what to write where the simulation's code would reach it: it is the game's, never
         // "Unity's own". (A ScriptableObject of the game's is none: the simulation reads it, Lowerer.ScriptableObjects.cs.)
         static string GamesObjectAdvice(INamedTypeSymbol type) =>
-            NoNodeOf(type) is string engines
+            PurrComponentName(type) is string component
+                ? $"`{type.Name}` is the component `{component}` as Unity's scenes and plain C# have it, so simulated code can't use it. Use the match's own through its object: `public GameObject target;` and `target.GetComponent<PurrNet.Cheetah.Game.{component}>()`."
+            : NoNodeOf(type) is string engines
                 ? $"`{type.Name}` is {An(engines)}, so simulated code can't use it. Put the values it needs in fields of the node, such as `[Export] public int Damage;`, or use `{type.Name}` from plain C#."
                 : $"`{type.Name}` isn't a SimulatedIdentity, so simulated code can't use it. Derive `{type.Name}` from SimulatedIdentity, or use it from plain C#.";
 
@@ -317,7 +321,7 @@ namespace PurrNet.Cheetah.CSharp
         // where it is partial).
         void NotItsFilesScript(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
         {
-            var declarations = symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().Where(d => !IsShownTree(d.SyntaxTree)).ToList();
+            var declarations = symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().Where(d => !IsWrittenTree(d.SyntaxTree)).ToList();
             if (declarations.Count == 0 || declarations.Any(d => string.IsNullOrEmpty(d.SyntaxTree.FilePath) || ScriptClass(d.SyntaxTree) == d))
                 return;
             string file = System.IO.Path.GetFileName(syntax.SyntaxTree.FilePath);
@@ -483,6 +487,8 @@ namespace PurrNet.Cheetah.CSharp
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
+                return "unity";
+            if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
             return IsLocalMember(member) ? "local" : "state";
         }
@@ -856,9 +862,12 @@ namespace PurrNet.Cheetah.CSharp
                 bool hasChar2D = types.Any(t => t != null && IsGodotCharacter2D(t));
                 if (has3D) text += ", Box3D.Body";
                 if (has2D) text += ", Box2D.Body";
+                if (types.Select(GodotRigidClass).FirstOrDefault(GodotAsksRigid) is string rigid) text += ", " + GodotRigid(rigid);
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
+                if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)
+                    text += GodotPutFlat(turned) ? ", Godot.KeptAngle" : ", Godot.KeptAngles";
                 // Direct spawns have no PackedScene to attach the default Godot layer and mask.
                 if (godotHasLayers && (has2D || has3D))
                 {
@@ -940,6 +949,7 @@ namespace PurrNet.Cheetah.CSharp
             // Most files name none of what these ask about
             var (calledWords, none) = (WordNumbers(run.Concat(writers)), new HashSet<string>());
             BindNames(PlainStaticNames());
+            var shared = new List<PlainBody>(); // What simulated code runs and plain C# may call too
             var names = GameTrees().ToDictionary(tree => tree, tree => MayBeState(tree, state));
             BindNames(names);
             // (and the code that may write what is spelled as state)
@@ -955,6 +965,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var declared = m.GetDeclaredSymbol(body);
                     var method = declared as IMethodSymbol ?? (declared as IPropertySymbol)?.GetMethod;
+                    if (IsGodotHost && !porting && method != null && lowered.Contains(method) && !Entries.Any(k => Has(method, k)))
+                        shared.Add(new PlainBody { Body = body, Model = m, Method = method });
                     // What Purr runs is said of where it's lowered, or where it's refused, and what purr wrote is its own
                     if (method == null || NodeOf(method.ContainingType) != null || lowered.Contains(method) || asked.Contains(method) || method.ContainingType == null || Entries.Any(k => Has(method, k)) && !MovedToPlain(method) || RefusedOverridable(method)
                         || interfaceRefused.Contains(method) || madeCalls.Contains(method) || HeardRefused(method) || HeardRaisedPlain(method))
@@ -975,8 +987,12 @@ namespace PurrNet.Cheetah.CSharp
                         PlainChecked(body, m, method, name, checks);
                 }
             }
-            if (!porting)
-                PlainSides(); // (Identity.Helpers)
+            if (porting)
+                return;
+            PlainSides(); // (Identity.Helpers)
+            UnshownHeard(); // (Identity.Unshown)
+            if (IsGodotHost)
+                GodotUnshown(shared);
         }
 
         // What plain C# can't do, in one method of it
@@ -986,6 +1002,7 @@ namespace PurrNet.Cheetah.CSharp
             if (method.IsStatic || !IsIdentity(method.ContainingType) || !IsAuthoringMessage(method.Name))
             {
                 PlainWrites(body, m, method, name, state, named);
+                PlainHeldWrites(body, m, method, name, state, named); // (Identity.Plain.Held)
                 PlainDestroys(body, m, method, name);
                 PlainKeeps(body, m, method, name); // (Identity.Woken)
                 PlainStatics(body, m, method, name, statically);
@@ -1032,17 +1049,17 @@ namespace PurrNet.Cheetah.CSharp
         static bool NeedsSimulation(Facts f) => NeedsEntity(f) || ChangesState(f);
 
         // A helper can need its match entity just to read where it is in the world.
-        static bool NeedsEntity(Facts f) => f.Entity || f.Placed && f.Transform == Access.Read;
+        static bool NeedsEntity(Facts f) => f.Entity || f.Looks || f.Placed && f.Transform == Access.Read;
 
         static bool ChangesState(Facts f) =>
             f.Self != null && f.Self.Use == Access.Write || f.Components.Any(b => b.Use == Access.Write) || f.Aliases.Values.Any(b => b.Use == Access.Write)
-            || f.Transform == Access.Write || f.World == Access.Write || f.Alters
+            || f.Transform == Access.Write || f.World == Access.Write
             || GodotWrites(f);
 
         // ...of what Godot's own nodes have in the match: its body, its character, its layers, its car
         static bool GodotWrites(Facts f) =>
             f.GodotBody3D == Access.Write || f.GodotBody2D == Access.Write || f.GodotChar3D == Access.Write || f.GodotChar2D == Access.Write
-            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write;
+            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write || f.GodotAngles == Access.Write;
 
         // (`names`: those of the file that are spelled as state is)
         void PlainWrites(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> state, SimpleNameSyntax[] names)
@@ -1061,6 +1078,8 @@ namespace PurrNet.Cheetah.CSharp
                 targets = targets.Concat(ChangedByCalls(body, m, namesState));
             foreach (var target in targets)
             {
+                if (GodotShows(target, m)) // (Godot.Tiles)
+                    continue;
                 // A class's view subscribing to an event whose listeners the match keeps (Identity.Events): what it
                 // adds is Unity's listener alone, on this machine. Plain C# elsewhere keeps what it had, a listener
                 // each machine calls as it plays the raise
@@ -1080,51 +1099,63 @@ namespace PurrNet.Cheetah.CSharp
                         Report(named, "PCS0945", InspectorsWords(inspectors, its)); // (Lowerer.Godot.Components.cs)
                         break;
                     }
-                    if (named != null && state.Contains(named.Identifier.ValueText) && m.GetSymbolInfo(e).Symbol is ISymbol symbol
-                        && (symbol is IFieldSymbol || symbol is IPropertySymbol set && (IsAutoProperty(set) || IsOwnProperty(set))) && !symbol.IsStatic && IsIdentity(symbol.ContainingType)
-                        && (FieldKind(symbol) == "state" || FieldKind(symbol) == "prefab"))
+                    if (named != null && state.Contains(named.Identifier.ValueText) && m.GetSymbolInfo(e).Symbol is ISymbol symbol && IsMatchField(symbol))
                     {
-                        if (GodotReadies(target)) // (Lowerer.Godot.Shapes.cs)
-                            break;
-                        bool message = IsHostMessage(method);
-                        string local = $" If `{symbol.Name}` is only for display, mark it [Local].";
-                        if (MovedToPlain(method))
-                        {
-                            Report(target, "PCS0506", $"`{symbol.Name}` is simulation state, and {ViewKind(method)} can't change it. Change it in a [Simulate], [On<T>] or [Command] method.{local}");
-                            break;
-                        }
-                        // A [ViewCall] is called from the code that may: the change goes there (Identity.ViewCall)
-                        if (IsCalledView(method))
-                        {
-                            Report(target, "PCS0506", $"`{symbol.Name}` is simulation state, and a [ViewCall] method can't change it. Change it in simulated code, before the call of `{name}`.{local}");
-                            break;
-                        }
-                        bool own = !method.IsStatic && IsIdentity(method.ContainingType) && method.MethodKind == MethodKind.Ordinary;
-                        string ask = $"Change it in a [Command] and call that here: `[Command] void Set{Capitalize(symbol.Name)}(..., [Sender] PlayerID sender = default)`";
-                        // ...but one the Inspector may yet wire to a UnityEvent the simulation raises is a hint, so it
-                        // compiles and can be wired (Identity.Events.Inspector)
-                        if (!message && own && InspectorMayWire(method))
-                        {
-                            InspectorPending(method, symbol.Name);
-                            break;
-                        }
-                        // A message a PlayerInput sends with an action's value (`void OnMove(InputValue value)`)
-                        if (method.Parameters.Any(p => IsInputAction(p.Type)))
-                        {
-                            if (!HandlesAction(method))
-                                Report(target, "PCS0506", $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`. {ActionHandlerAdvice(method)}{local}");
-                            break;
-                        }
-                        Report(target, "PCS0506", message
-                            ? $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`. {InsteadOfMessage(name, symbol.Name, method) ?? ask}.{local}"
-                            : !own
-                            ? $"`{symbol.Name}` is simulation state, and nothing the simulation runs reaches this code. {ask}.{local}"
-                            : $"`{symbol.Name}` is simulation state, and nothing the simulation runs calls `{name}`. Call it from a [Simulate] method, or make it a command: `[Command] void {name}(..., [Sender] PlayerID sender = default)`.{InspectorCaution(method)}{local}");
+                        if (!GodotReadies(target)) // (Lowerer.Godot.Shapes.cs)
+                            PlainWritten(target, symbol, method, name);
                         break;
                     }
                     e = e is MemberAccessExpressionSyntax access ? HeldBy(access, m, method) : e is ElementAccessExpressionSyntax element ? Strip(element.Expression) : null;
                 }
             }
+        }
+
+        // Whether a member is a field of a simulated class that the match keeps
+        bool IsMatchField(ISymbol symbol) =>
+            (symbol is IFieldSymbol || symbol is IPropertySymbol set && (IsAutoProperty(set) || IsOwnProperty(set))) && !symbol.IsStatic && IsIdentity(symbol.ContainingType)
+            && (FieldKind(symbol) == "state" || FieldKind(symbol) == "prefab");
+
+        // PCS0506 of one write of the match's field in plain C#. `by`: the local that holds an object of the field's
+        void PlainWritten(ExpressionSyntax target, ISymbol symbol, IMethodSymbol method, string name, string by = null)
+        {
+            bool message = IsHostMessage(method);
+            if (by == symbol.Name)
+                by = null;
+            string its = by == null ? $"`{symbol.Name}`" : $"`{by}` comes from `{symbol.Name}`, which";
+            string where = by == null ? "" : $", which `{by}` comes from";
+            string local = $" If `{symbol.Name}` is only for display, mark it [Local].";
+            if (MovedToPlain(method))
+            {
+                Report(target, "PCS0506", $"{its} is simulation state, and {ViewKind(method)} can't change it. Change it in a [Simulate], [On<T>] or [Command] method.{local}");
+                return;
+            }
+            // A [ViewCall] is called from the code that may: the change goes there (Identity.ViewCall)
+            if (IsCalledView(method))
+            {
+                Report(target, "PCS0506", $"{its} is simulation state, and a [ViewCall] method can't change it. Change it in simulated code, before the call of `{name}`.{local}");
+                return;
+            }
+            bool own = !method.IsStatic && IsIdentity(method.ContainingType) && method.MethodKind == MethodKind.Ordinary;
+            string ask = $"Change it in a [Command] and call that here: `[Command] void Set{Capitalize(symbol.Name)}(..., [Sender] PlayerID sender = default)`";
+            // ...but one the Inspector may yet wire to a UnityEvent the simulation raises is a hint, so it
+            // compiles and can be wired (Identity.Events.Inspector)
+            if (!message && own && InspectorMayWire(method))
+            {
+                InspectorPending(method, symbol.Name);
+                return;
+            }
+            // A message a PlayerInput sends with an action's value (`void OnMove(InputValue value)`)
+            if (method.Parameters.Any(p => IsInputAction(p.Type)))
+            {
+                if (!HandlesAction(method))
+                    Report(target, "PCS0506", $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`{where}. {ActionHandlerAdvice(method)}{local}");
+                return;
+            }
+            Report(target, "PCS0506", message
+                ? $"`{name}` runs only on this machine, so it can't change `{symbol.Name}`{where}. {InsteadOfMessage(name, symbol.Name, method) ?? ask}.{local}"
+                : !own
+                ? $"{its} is simulation state, and nothing the simulation runs reaches this code. {ask}.{local}"
+                : $"{its} is simulation state, and nothing the simulation runs calls `{name}`. Call it from a [Simulate] method, or make it a command: `[Command] void {name}(..., [Sender] PlayerID sender = default)`.{InspectorCaution(method)}{local}");
         }
 
         // What each call of `body` changes of what it's called on: `items` of `items.Add(x)` and of `items?.Add(x)`
@@ -1134,7 +1165,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var on = call.Expression is MemberAccessExpressionSyntax access ? access.Expression
                     : call.Expression is MemberBindingExpressionSyntax ? call.FirstAncestorOrSelf<ConditionalAccessExpressionSyntax>()?.Expression : null;
-                if (on != null && asked(on) && m.GetSymbolInfo(call).Symbol is IMethodSymbol called && Changes(called, on, m))
+                if (on != null && asked(on) && m.GetSymbolInfo(call).Symbol is IMethodSymbol called && (Changes(called, on, m) || ChangesLayer(called)))
                     yield return on;
             }
         }
@@ -1381,6 +1412,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(MovedKeys(symbol)); // Code moves its objects by their Transforms, or sizes them (Unity.Physics.Moved)
                 json.Append(ChildrenKey(symbol)); // Its code asks what is under its object (Identity.Children)
                 json.Append(FindsKey(symbol)); // ...and finds under it by name (Identity.Names)
+                json.Append(PlainKeys(symbol)); // ...and what the plain GameObjects above it answer (Identity.Plain)
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
                 json.Append(InterfacesKey(symbol));
                 json.Append(KeepsKey(symbol, path)); // ...and whether it keeps its own object across scene loads (Identity.Statics)
@@ -1468,6 +1500,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(",\n  \"tags\": [").Append(TagFacts()).Append("\n  ]");
             // ...its layers, by name, and whether it reads an object's layer or the matrix (Unity.Physics.Layers)
             json.Append(LayerFacts());
+            json.Append(NavMeshNamesFacts()); // ...and whether it asks a NavMesh area's or an agent type's number (Unity.Links)
             json.Append(Physics2DStaticsFacts()); // Whether it ignores pairs of 2D colliders (Unity.Physics2D.Ignored)
             json.Append(Bodies2DFacts()); // ...and asks whether another object has a PurrRigidbody2D (Unity.Physics.OwnBody)
             json.Append(Weigh2DFacts()); // ...and names another object's body's mass or inertia (Unity.Physics2D.Weight)
@@ -1475,6 +1508,7 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(ColliderPartFacts()); // ...and tells an object's colliders apart by their mark
             json.Append(ActiveFacts()); // Whether it turns objects off (Identity.Active)
             json.Append(ChildrenFacts()); // Whether it asks what is under an object not its own (Identity.Children)
+            json.Append(PlainFacts()); // ...or what the plain GameObjects above any object answer (Identity.Plain)
             json.Append(NameFacts()); // The names and paths it finds objects by (Identity.Names)
             json.Append(JointFacts()); // Whether it measures joints or connects them elsewhere (Unity.Physics.Joints.Code)
             json.Append(ScaleFacts()); // ...and sets a Transform's scale, which a spawned body's shapes take (Unity.Physics.Scales)
@@ -1636,7 +1670,7 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             if (IsMarked(p.Type))
                 return false;
-            return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID"));
+            return !(p.Type is INamedTypeSymbol t && IsPurrApi(t) && t.IsValueType && !IsPurr(t, "PlayerID") && !IsPurr(t, "TrackedTransform"));
         }
 
         // A value's shape, as components.json has it: its form, its Purr type, and what it is made of. `cs` is the C#
@@ -1651,6 +1685,9 @@ namespace PurrNet.Cheetah.CSharp
             // ...and a ContactFilter2D: its parts by their names (Unity.Physics2D.Filters)
             if (ContactFilterShape(type, shapes) is int filter)
                 return filter;
+            // ...and a BoundsInt (Unity.Tilemaps)
+            if (BlockShape(type, shapes) is int block)
+                return block;
             // ...and a PhysicsMaterial2D: the asset it names, which the bake reads (Unity.Physics2D.Materials)
             if (Material2DShape(type, shapes) is int material)
                 return material;
@@ -1728,6 +1765,13 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Form = prefab != null ? "prefab" : "entity";
                 shape.Type = prefab == null ? "Entity" : prefabClass.TryGetValue(prefab, out var asked) ? "Prefab<" + Qualified(asked) + ">" : "Prefab";
                 shape.Of = prefab != null && prefabClass.TryGetValue(prefab, out var root) ? Qualified(root) : null;
+            }
+            else if (type is INamedTypeSymbol tile && IsTileAsset(tile))
+            {
+                // A tile asset: which row of the package's tiles (Unity.Tilemaps)
+                shape.Form = "data";
+                shape.Type = "Tiles.Tile";
+                shape.Cs = MetadataName(tile);
             }
             else if (type is INamedTypeSymbol asset && IsAssetClass(asset))
             {

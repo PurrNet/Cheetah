@@ -1,0 +1,30 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// hero2d.gd in C#: walks into a wall of tiles and takes out each it meets
+public partial class RigHero2D : SimulatedCharacterBody2D
+{
+    public int Taken, OnFloor;
+
+    [Simulate]
+    void Step()
+    {
+        Velocity = new Vector2(80f, Velocity.Y + 980f * Match.DeltaTime);
+        MoveAndSlide();
+        if (IsOnFloor())
+            OnFloor++;
+        for (int i = 0; i < GetSlideCollisionCount(); i++)
+        {
+            var hit = GetSlideCollision(i);
+            if (hit.GetCollider() is TileMapLayer layer && hit.GetNormal().X < -0.5f)
+            {
+                var cell = layer.LocalToMap(layer.ToLocal(hit.GetPosition() - hit.GetNormal() * 4f));
+                if (layer.GetCellSourceId(cell) != -1)
+                {
+                    layer.EraseCell(cell);
+                    Taken++;
+                }
+            }
+        }
+    }
+}

@@ -539,14 +539,20 @@ static char *layout_cs(const game *g, const ctype *t)
     }
 }
 
+static bool is_player(const ctype *t)
+{
+    return t->kind == CK_PRIM && strcmp(prims[t->prim].purr, "PlayerID") == 0;
+}
+
 // The C# of a value as Unity code has it: text as a string, an entity as the GameObject showing it (a key's as its
-// handle, as GameObjects come and go), a struct as its C# struct, containers as C#'s. NULL for none. malloc'd.
+// handle, as GameObjects come and go), a player as PurrNet has it, a struct as its C# struct, containers as C#'s. NULL
+// for none. malloc'd.
 static char *live_cs(const game *g, const ctype *t, const bool key)
 {
     char *elem = NULL, *value = NULL, *result = NULL;
     out o = {0};
     switch (t->kind) {
-    case CK_PRIM: return copy(prims[t->prim].cs);
+    case CK_PRIM: return copy(is_player(t) ? "global::PurrNet.PlayerID" : prims[t->prim].cs);
     case CK_STRING: return copy("string");
     case CK_ENTITY:
         if (!key) return copy("global::UnityEngine.GameObject");
@@ -598,6 +604,11 @@ static void put_conv(out *o, const game *g, const ctype *t, const char *expr, co
     snprintf(p, sizeof p, "p%d", depth);
     snprintf(r, sizeof r, "r%d", depth);
     switch (t->kind) {
+    case CK_PRIM:
+        // Its place in the match, as laid out
+        if (is_player(t)) putf(o, "global::PurrNet.Cheetah.Unity.PurrConvert.Player(%s, %s)", expr, runner);
+        else puts_(o, expr);
+        return;
     case CK_STRING:
         if (into) putf(o, "%s.Read(%s, %s)", expr, packet, into);
         else putf(o, "%s.Read(%s)", expr, packet);
@@ -698,17 +709,18 @@ static void put_pack(out *o, const game *g, const ctype *t, const char *expr)
         if (g->types[t->ref].live) putf(o, "%s.Pack(writer)", expr);
         else puts_(o, expr);
         return;
-    case CK_LIST: putf(o, "writer.List(%s)", expr); return;
-    default: puts_(o, expr); return;
+    case CK_LIST: putf(o, is_player(t->elem) ? "writer.Players(%s)" : "writer.List(%s)", expr); return;
+    default: putf(o, is_player(t) ? "global::PurrNet.Cheetah.Unity.PurrConvert.Place(%s)" : "%s", expr); return;
     }
 }
 
 // Whether Unity's serialization keeps a field of `t`, so a component's is authored in the inspector and baked: not a
-// map or a grid, which the converter can't write as Purr (a map's literal is [] alone), nor a container of containers.
+// map or a grid, which the converter can't write as Purr (a map's literal is [] alone), nor a container of containers. Nor
+// a player: none has joined yet.
 static bool authorable(const game *g, const ctype *t)
 {
     switch (t->kind) {
-    case CK_PRIM: return strcmp(prims[t->prim].form, "literal") != 0;
+    case CK_PRIM: return strcmp(prims[t->prim].form, "literal") != 0 && !is_player(t);
     case CK_STRING:
     case CK_ENTITY:
     case CK_ENUM: return true;
@@ -717,7 +729,7 @@ static bool authorable(const game *g, const ctype *t)
     case CK_ARRAY:
         return t->elem->kind != CK_LIST && t->elem->kind != CK_SET && t->elem->kind != CK_MAP && t->elem->kind != CK_GRID
             && t->elem->kind != CK_ARRAY && authorable(g, t->elem);
-    case CK_SET: return t->elem->kind == CK_PRIM || t->elem->kind == CK_STRING || t->elem->kind == CK_ENUM;
+    case CK_SET: return (t->elem->kind == CK_PRIM && !is_player(t->elem)) || t->elem->kind == CK_STRING || t->elem->kind == CK_ENUM;
     default: return false;
     }
 }
@@ -745,6 +757,10 @@ static bool put_local_elem(out *o, const game *g, const ctype *t, const char *e,
 // PurrLocalWriter: a statement. False for one Unity can't author (left as the value has it).
 static bool put_local_field(out *o, const game *g, const ctype *t, const char *src, const char *at, const char *indent)
 {
+    if (is_player(t)) { // (A script sets one)
+        putf(o, "%s*(uint*)%s = global::PurrNet.Cheetah.Unity.PurrConvert.Place(%s);\n", indent, at, src);
+        return true;
+    }
     if (!authorable(g, t)) return false;
     char *layout = t->kind == CK_ARRAY ? NULL : layout_cs(g, t);
     out value = {0};
@@ -947,7 +963,10 @@ static bool put_default(out *o, game *g, const ctype *t, const uint8_t *d, const
     else if (strcmp(p, "float") == 0) put_float(o, float_at(d, at));
     else if (strcmp(p, "int") == 0 || strcmp(p, "char") == 0) putf(o, "%d", (int)int_at(d, at));
     else if (strcmp(p, "byte") == 0) putf(o, "%u", (unsigned)d[at]);
-    else if (strcmp(p, "PlayerID") == 0) putf(o, "%uu", (unsigned)(uint32_t)int_at(d, at));
+    else if (strcmp(p, "PlayerID") == 0) {
+        if (!int_at(d, at)) return false; // Nobody, as C# has one nothing sets
+        putf(o, "global::PurrNet.Cheetah.Unity.PurrConvert.Player(%uu, null)", (unsigned)(uint32_t)int_at(d, at));
+    }
     else if (strcmp(p, "long") == 0) {
         int64_t v;
         memcpy(&v, d + at, sizeof v);
@@ -1396,6 +1415,178 @@ static void write_struct(out *o, game *g, const type *t)
     puts_(o, "    }\n");
 }
 
+// Whether Unity calls a script's method of the name itself (compiler/csharp/Lowering/Lowerer.Identity.cs has them too)
+static bool unity_message(const char *name)
+{
+    static const char *const messages[] = {
+        "Awake", "Start", "Update", "FixedUpdate", "LateUpdate", "Reset", "OnEnable", "OnDisable", "OnDestroy", "OnGUI", "OnValidate",
+        "OnCollisionEnter", "OnCollisionStay", "OnCollisionExit", "OnCollisionEnter2D", "OnCollisionStay2D", "OnCollisionExit2D",
+        "OnTriggerEnter", "OnTriggerStay", "OnTriggerExit", "OnTriggerEnter2D", "OnTriggerStay2D", "OnTriggerExit2D",
+        "OnMouseDown", "OnMouseUp", "OnMouseUpAsButton", "OnMouseEnter", "OnMouseExit", "OnMouseOver", "OnMouseDrag",
+        "OnBecameVisible", "OnBecameInvisible", "OnApplicationQuit", "OnApplicationPause", "OnApplicationFocus",
+        "OnDrawGizmos", "OnDrawGizmosSelected", "OnAnimatorMove", "OnAnimatorIK", "OnRenderObject", "OnPreRender", "OnPostRender",
+        "OnPreCull", "OnWillRenderObject", "OnRenderImage", "OnParticleCollision", "OnParticleTrigger", "OnParticleSystemStopped",
+        "OnTransformChildrenChanged", "OnTransformParentChanged", "OnBeforeTransformParentChanged", "OnControllerColliderHit",
+        "OnJointBreak", "OnJointBreak2D", "OnAudioFilterRead", "OnCanvasGroupChanged", "OnCanvasHierarchyChanged",
+        "OnRectTransformDimensionsChange", "OnDidApplyAnimationProperties", "OnLevelWasLoaded", "Main",
+    };
+    for (size_t i = 0; i < sizeof messages / sizeof messages[0]; i++) {
+        if (strcmp(messages[i], name) == 0) return true;
+    }
+    return false;
+}
+
+// Whether a component's or a namespace's class of `t` has something of the name already, which its commands keep clear of
+static bool class_has(const game *g, const type *t, const char *name)
+{
+    static const char *const own[] = {"Value", "PurrName", "ReadLive", "WriteAssets", "PurrSend", "transform", "gameObject"};
+    if (strcmp(t->cs, name) == 0) return true;
+    for (size_t i = 0; i < sizeof own / sizeof own[0]; i++) {
+        if (strcmp(own[i], name) == 0) return true;
+    }
+    for (int i = 0; i < t->field_count; i++) {
+        if (strcmp(t->ids[i], name) == 0) return true;
+    }
+    for (int i = 0; t->local_ids && t->local >= 0 && i < g->types[t->local].field_count; i++) {
+        if (strcmp(t->local_ids[i], name) == 0) return true;
+    }
+    return false;
+}
+
+// The C# of a command's value: as Unity code has any other (live_cs), and one it may be left out of (int?)
+static char *command_cs(const game *g, const ctype *t)
+{
+    if (t->kind != CK_LIST && t->kind != CK_ARRAY && t->kind != CK_OPTIONAL) return live_cs(g, t, false);
+    char *elem = command_cs(g, t->elem);
+    if (!elem) return NULL;
+    const bool class = t->elem->kind == CK_STRING || t->elem->kind == CK_ENTITY || t->elem->kind == CK_LIST || t->elem->kind == CK_ARRAY;
+    out o = {0};
+    if (t->kind == CK_LIST) putf(&o, "global::System.Collections.Generic.List<%s>", elem);
+    else putf(&o, "%s%s", elem, t->kind == CK_ARRAY ? "[]" : class ? "" : "?");
+    free(elem);
+    return o.s;
+}
+
+static void put_note(out *o, const char *indent, const char *says)
+{
+    putf(o, "%s// ", indent);
+    puts_(o, says);
+    puts_(o, "\n");
+}
+
+// A command as C# that isn't in the match calls it, `said` what the outline has of it (print_unity_helpers): a method of a
+// component whose entity it's sent to (`target.Heal(20)`), or of its namespace's class for one no entity is sent. `on` is
+// the class it goes in, NULL for a namespace's of its own
+static void put_command_call(out *o, game *g, const type *on, const char *class, const json *said)
+{
+    const char *name = str(said, "name"), *called = str(said, "called"), *says = json_str(json_get(said, "says"));
+    const bool sent = json_get(said, "on") != NULL; // To an entity
+    char *id = unity_cs_identifier(called, strlen(called));
+    if (says && sent) { // (Another of the component's has the name)
+        put_note(o, "        ", says);
+        free(id);
+        return;
+    }
+    if (strcmp(class, id) == 0 || (on && class_has(g, on, id))) {
+        out why = {0};
+        putf(&why, "%s: C# can't have it on '%s', which has a '%s' of its own. Rename one of them.", name, class, called);
+        put_note(o, "        ", why.s);
+        free(why.s);
+        free(id);
+        return;
+    }
+    if (says) {
+        puts_(o, "        [global::System.Obsolete(\"");
+        put_escaped(o, says);
+        putf(o, "\", true)] public static object %s(params object[] given) => default;\n", id);
+        free(id);
+        return;
+    }
+    const type *t = NULL;
+    for (int i = 0; i < g->type_count && !t; i++) {
+        if (strcmp(g->types[i].kind, "command") == 0 && strcmp(g->types[i].bare, name) == 0) t = &g->types[i];
+    }
+    if (!t) { // (A build that has no commands: the types of a game that doesn't compile)
+        free(id);
+        return;
+    }
+    const int needs = json_int(json_get(said, "needs"), t->field_count);
+    out takes = {0}, names = {0}, values = {0};
+    puts_(&takes, "");
+    puts_(&names, "");
+    puts_(&values, "");
+    for (int i = 0; i < t->field_count; i++) {
+        const field *f = &t->fields[i];
+        const ctype *ct = field_ctype(g, f);
+        char *cs = command_cs(g, ct), *param = unity_cs_identifier(f->name, strlen(f->name));
+        if (!cs) cs = copy("object"); // (None a command can hold: PurrRunner.SendCommand says what it takes)
+        out initial = {0};
+        puts_(&initial, "");
+        const bool left_out = i >= needs, has = left_out && ct->kind != CK_LIST && put_initial(&initial, g, t, f, ct);
+        // One that C# takes as a parameter's default; any other's is null there, and told from that
+        const char *form = ct->kind == CK_PRIM ? prims[ct->prim].form : "";
+        const bool constant = ct->kind == CK_STRING || ct->kind == CK_ENUM || (strcmp(form, "number") == 0 && !is_player(ct)) || strcmp(form, "bool") == 0 || strcmp(form, "char") == 0;
+        const bool held = ct->kind == CK_ARRAY; // A class, which null is one of already
+        putf(&takes, "%s%s%s %s", i ? ", " : "", cs, has && !constant && !held ? "?" : "", param);
+        if (left_out) putf(&takes, " = %s", !has ? "default" : constant ? initial.s : "null");
+        putf(&names, "%s%s", i ? ", " : "", param);
+        putf(&values, "%s%s", i ? ", " : " ", param);
+        if (has && !constant) putf(&values, " ?? %s", initial.s);
+        free(initial.s);
+        free(cs);
+        free(param);
+    }
+    out send = {0};
+    putf(&send, sent ? "base.PurrSend(\"%s\", new object[] {" : "global::PurrNet.Cheetah.Commands.Submit(\"%s\", null, new object[] {", name);
+    putf(&send, "%s });\n", values.s);
+    if (sent && unity_message(id)) {
+        // Unity would call a method of the name itself: called the same, it's a property that gives one
+        putf(o, "        public delegate void %s_Command(%s);\n", id, takes.s);
+        put_type_summary(o, g, "        ", "command", name, "command");
+        putf(o, "        public %s_Command %s => (%s) => %s", id, id, names.s, send.s);
+    } else {
+        put_type_summary(o, g, "        ", "command", name, "command");
+        putf(o, "        public %svoid %s(%s) => %s", sent ? "" : "static ", id, takes.s, send.s);
+    }
+    free(send.s);
+    free(values.s);
+    free(names.s);
+    free(takes.s);
+    free(id);
+}
+
+// The commands that no entity is sent, as statics of their namespace's class: PurrNet.Cheetah.Authoring.Duel.Duel.Restart()
+static void put_space_commands(out *o, game *g)
+{
+    const json *commands = json_get(g->outline, "csharpCommands");
+    for (int i = 0; commands && commands->kind == JSON_ARRAY && i < commands->count; i++) {
+        const char *space = json_str(json_get(commands->items[i], "space"));
+        bool put = space == NULL;
+        for (int k = 0; k < i && !put; k++) {
+            const char *had = json_str(json_get(commands->items[k], "space"));
+            put = had && strcmp(had, space) == 0;
+        }
+        if (put) continue;
+        char *ns = unity_cs_namespace(space, strlen(space));
+        const char *dot = strrchr(space, '.'), *last = !*space ? "Functions" : dot ? dot + 1 : space;
+        char *class = unity_cs_identifier(last, strlen(last));
+        const type *on = NULL; // One of the namespace that's called as its class, which takes them
+        for (int k = 0; k < g->type_count && !on; k++) {
+            const type *t = &g->types[k];
+            if ((t->base || t->live) && !t->scene && strcmp(t->cs, class) == 0 && strcmp(t->ns ? t->ns : "", ns ? ns : "") == 0) on = t;
+        }
+        open_namespace(o, ns);
+        putf(o, "    public %spartial %s %s\n    {\n", on ? "" : "static ", on && !on->base ? "struct" : "class", class);
+        for (int k = i; k < commands->count; k++) {
+            const char *its = json_str(json_get(commands->items[k], "space"));
+            if (its && strcmp(its, space) == 0) put_command_call(o, g, on, class, commands->items[k]);
+        }
+        puts_(o, "    }\n}\n");
+        free(class);
+        free(ns);
+    }
+}
+
 // A class's C# (a PurrComponent, PurrSingleton, PurrEvent or PurrCommand, with its Value as the game's C lays it out),
 // inside its namespace; a component's entry of components.json into `map`.
 static void write_class(out *o, game *g, const type *t, out *map)
@@ -1449,7 +1640,7 @@ static void write_class(out *o, game *g, const type *t, out *map)
         putf(o, "    // Purr's command %s: PurrRunner.Send sends it, as local code's Send does (PurrCommand)\n", t->bare);
         put_type_summary(o, g, "    ", "command", t->bare, NULL);
     } else if (event) {
-        putf(o, "    // Purr's event %s, as this machine's local handlers hear it: PurrRunner.On, OnVerified (PurrEvent)\n", t->bare);
+        putf(o, "    // Purr's event %s, as this machine's local handlers hear it: PurrEvents.Subscribe, a component's Subscribe (PurrEvent)\n", t->bare);
         put_type_summary(o, g, "    ", "event", t->bare, NULL);
     } else {
         putf(o, "    // Purr's singleton %s, as Purr's views see it this frame: PurrRunner.Get (PurrSingleton)\n", t->bare);
@@ -1464,7 +1655,8 @@ static void write_class(out *o, game *g, const type *t, out *map)
         const ctype *ct = field_ctype(g, f);
         if (ct->kind == CK_ENTITY && authorable(g, ct)) part_id = t->ids[i];
     }
-    putf(o, "    public sealed partial class %s : global::PurrNet.Cheetah.Unity.%s%s\n    {\n", t->cs, t->base, part_id ? ", global::PurrNet.Cheetah.Unity.IPurrPart" : "");
+    putf(o, "    public sealed partial class %s : global::PurrNet.Cheetah.Unity.%s%s\n    {\n", t->cs, t->base,
+         part_id ? ", global::PurrNet.Cheetah.Unity.IPurrPart" : event ? ", global::PurrNet.Cheetah.IEvent" : "");
     if (component) {
         char guid[33];
         unity_code_guid(t->bare, guid);
@@ -1582,6 +1774,11 @@ static void write_class(out *o, game *g, const type *t, out *map)
     }
     if (!command && !event) put_local_fields(o, &locals, &assets, g, t, component);
     if (component) puts_(map, "]}");
+    const json *commands = component ? json_get(g->outline, "csharpCommands") : NULL;
+    for (int i = 0; commands && commands->kind == JSON_ARRAY && i < commands->count; i++) {
+        const char *on = json_str(json_get(commands->items[i], "on"));
+        if (on && strcmp(on, t->bare) == 0) put_command_call(o, g, t, t->cs, commands->items[i]);
+    }
     puts_(o, "\n        public override string PurrName => \"");
     put_escaped(o, t->bare);
     puts_(o, "\";\n\n");
@@ -1753,11 +1950,12 @@ static char *data_enum(const game *g, const enumeration *e)
     return o.s;
 }
 
-// ...and a type's: its data struct, or Purr's own; NULL for one the game's C# declares
+// ...and a type's: its data struct, or Purr's own; NULL for one the game's C# declares, and for the player's camera that
+// every input carries (add_player_camera): the host writes it over whatever a script set, and PurrNet.Cheetah.Api has none
 static char *data_struct(const type *s)
 {
     if (s->data) return data_full(s);
-    if (!s->builtin) return NULL;
+    if (!s->builtin || strcmp(s->bare, "PurrCameraSent") == 0) return NULL;
     out o = {0};
     if (strcmp(s->kind, "event") == 0) putf(&o, "global::PurrNet.Cheetah.Events.%s", s->bare);
     else putf(&o, "global::%s.%s", csharp_api_space(s->bare, strlen(s->bare)), s->bare);
@@ -2131,7 +2329,8 @@ static bool put_data_write(out *o, const game *g, const ctype *t, const char *sr
         else putf(o, "%s*(ulong*)%s = %s.Object(%s);%s", indent, at, w, src, end);
         return true;
     case CK_OPTIONAL: {
-        // Its value and a 1 where it has one; zeros where it hasn't (no text, empty containers)
+        // Its value and a 1 where it has one; zeros where it hasn't (no text, empty containers). In braces of its own:
+        // what an `if` declares (`is int s0`) is C#'s for the lines after it too, where the next T? field's is
         char *cs = data_cs(g, t->elem);
         char s[16];
         snprintf(s, sizeof s, "s%d", depth);
@@ -2139,7 +2338,7 @@ static bool put_data_write(out *o, const game *g, const ctype *t, const char *sr
         puts_(&inner, "");
         const bool ok = cs && t->size > t->elem->size && put_data_write(&inner, g, t->elem, s, at, w, " ", depth + 1, -1);
         if (ok) {
-            putf(o, "%sif (%s is %s %s) {%s %s[%u] = 1; } else { for (var z%d = 0; z%d < %u; z%d++) %s[z%d] = 0; }%s", indent, src, cs, s,
+            putf(o, "%s{ if (%s is %s %s) {%s %s[%u] = 1; } else { for (var z%d = 0; z%d < %u; z%d++) %s[z%d] = 0; } }%s", indent, src, cs, s,
                  inner.s, at, t->elem->size, depth, depth, t->size, depth, at, depth, end);
         }
         free(cs);
@@ -2582,6 +2781,7 @@ static char *write_types(game *g, const json *schema)
         else write_value(&o, g, t, "    ", false);
         puts_(&o, "}\n");
     }
+    put_space_commands(&o, g);
     return o.s;
 }
 
@@ -2994,7 +3194,9 @@ static const json *named_in(const json *list, const char *name, const char *kind
 static bool covers(const json *was, const json *outline_was, const json *now, const json *outline)
 {
     if (!was || !outline_was || !now || !outline || strcmp(str(was, "game"), str(now, "game")) != 0) return false;
-    if (!same_json(json_get(outline, "csharpHelpers"), json_get(outline_was, "csharpHelpers"))) return false; // Functions C# calls
+    // Functions and commands C# calls
+    if (!same_json(json_get(outline, "csharpHelpers"), json_get(outline_was, "csharpHelpers"))) return false;
+    if (!same_json(json_get(outline, "csharpCommands"), json_get(outline_was, "csharpCommands"))) return false;
     const json *types = json_get(now, "types"), *types_had = json_get(was, "types");
     const json *classes = json_get(now, "identities"), *classes_had = json_get(was, "identities");
     for (int i = 0; types && types->kind == JSON_ARRAY && i < types->count; i++) {

@@ -16,11 +16,54 @@ singleton Fixture
     float3 at;
     int nearest;
     List<int> ends; // action 12: each search's start and goal triangles...
-    List<int> routes; // ...and its route's length
+    List<int> routes; // ...and its route's length; action 16: how many corners each walk has
     List<float3> points; // ...and where it starts and aims, on the surface
     List<float> spent; // action 16: what each walk costs, and what going straight there does
     int first; // action 12 runs searches first to first + many - 1 (all 1,000 with 0 and 0)
     int many;
+}
+
+// Squares side by side, and straight walks over them: action 18
+singleton Squares
+{
+    int across;
+    int along;
+    float cell;
+    float2 low;
+    List<int> kinds; // -1 where there's none, 1 where a metre costs `price`
+    float price;
+    List<float3> from;
+    List<float3> to;
+    List<float> spent;
+    List<bool> stops;
+}
+
+system Walks(mut Fixture f, mut Squares q)
+{
+    if (f.action != 18) return;
+    f.action = 0;
+    mut Geometry.Mesh floor = default;
+    mut List<int> areas = [];
+    for (var i = 0; i < q.kinds.count; i++)
+    {
+        if (q.kinds[i] < 0) continue;
+        float2 at = q.low + float2(float(i % q.across) + 0.5, float(i / q.across) + 0.5) * q.cell;
+        floor.AddGrid(float3(at.x, 0, at.y), float2(q.cell), int2(1, 1), []);
+        while (areas.count < floor.indices.count / 3) areas.Add(q.kinds[i]);
+    }
+    f.mesh = NavMesh { vertices = floor.vertices, indices = floor.indices, areas = areas, costs = [1, q.price] };
+    f.built = f.mesh.Build();
+    for (var i = 0; i < q.from.count; i++)
+    {
+        // (A way's corners are the ground's own, to the bit)
+        foreach (var v in f.mesh.vertices)
+        {
+            if (Math.DistanceSq(v, q.from[i]) < 1e-7) q.from[i] = v;
+            if (Math.DistanceSq(v, q.to[i]) < 1e-7) q.to[i] = v;
+        }
+        q.stops.Add(f.mesh.Walk(q.from[i], q.to[i], -1, true, out _, out var spent));
+        q.spent.Add(spent);
+    }
 }
 
 // The cell (x, z) is walkable where `shape` says, with the area it gives (-1: not there)
@@ -32,6 +75,7 @@ int CellArea(int shape, int x, int z)
     if (shape == 4) return x < 3 && z < 3 ? 0 : (x >= 7 && z >= 7 ? 0 : -1); // two islands
     if (shape == 6) return x < 5 ? 0 : 1; // halves of two areas
     if (shape == 7) return (x * 7 + z * 13 + x * z * 5) % 11 < 4 ? 1 : ((x / 4 + z / 3) % 3 == 0 ? 2 : 0); // a patchwork of three
+    if (shape == 8) return z < 2 ? (x < 6 ? 0 : -1) : z < 4 && x < 6 ? (x / 2 == 1 ? 1 : 0) : -1; // a gate between two rooms, and a way past it
     if (shape == 5) return (x % 10 >= 4 && x % 10 <= 5 && z % 10 >= 3 && z % 10 <= 6) ? -1 : 0; // pillars
     return -1;
 }
@@ -186,23 +230,33 @@ system Run(mut Fixture f)
         f.built = f.mesh.Build();
         f.all.Clear();
         f.spent.Clear();
+        f.routes.Clear();
         for (var i = 0; i < 200; i++)
         {
             float3 from = float3(float((i * 37) % 30) + 0.5, 0, float((i * 61 + 7) % 30) + 0.25);
             float3 to = float3(float((i * 53 + 17) % 30) + 0.75, 0, float((i * 29 + 41) % 30) + 0.5);
             f.status = f.mesh.FindPath(from, to, -1, f.corners);
             mut float walked = 0;
+            mut int over = -1;
+            f.routes.Add(f.corners.count);
             for (var c = 0; c < f.corners.count; c++)
             {
                 f.all.Add(f.corners[c]);
                 if (c == 0) continue;
-                f.hit = f.mesh.Walk(f.corners[c - 1], f.corners[c], -1, true, out _, out var leg) || f.hit;
+                f.hit = f.mesh.Walk(f.corners[c - 1], f.corners[c], -1, true, out _, out var leg, -1, over) || f.hit;
                 walked += leg;
             }
             f.mesh.Walk(from, to, -1, true, out _, out var straight);
             f.spent.Add(walked);
             f.spent.Add(straight);
         }
+    }
+    if (action == 19) // past a gate that costs 20 to go into, round two corners of it
+    {
+        Make(f.mesh, 8);
+        f.mesh.entering = [0, 20];
+        f.built = f.mesh.Build();
+        f.status = f.mesh.FindPath(float3(1, 0, 3), float3(5, 0, 3), -1, f.corners);
     }
     if (action == 13)
     {

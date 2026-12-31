@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Character3D
 {
@@ -44,7 +44,7 @@ event(Box3D.Touched t) Spikes__entered(mut Spikes spikes, mut World world)
     }
     world.Edit<Boss>(boss, edited) { edited.rage += 1; }
     spikes.last = Enemy_as(world, t.other);
-    if (world.Exists((Enemy_as(world, spikes.watched))) && world.Exists(Godot.AsCharacterBody3D(world, spikes.watched)))
+    if (world.Exists((Enemy_as(world, spikes.watched))) && world.Exists(CharacterBody3D_as(world, spikes.watched)))
     {
         spikes.seen += 2;
     }
@@ -154,6 +154,8 @@ Entity Rules_foe_of(Entity node) given (World world)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -174,6 +176,11 @@ Entity Boss_as(World world, Entity e)
 Entity Enemy_as(World world, Entity e)
 {
     return world.Has<Enemy>(e) ? e : default;
+}
+
+Entity CharacterBody3D_as(World world, Entity e)
+{
+    return world.Has<Godot.CharacterBody>(e) ? e : default;
 }
 
 Entity Character3D_as(World world, Entity e)
@@ -200,10 +207,6 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.position = v; }
-    }
-    Entity AsCharacterBody3D(World world, Entity e)
-    {
-        return world.Has<Godot.CharacterBody>(e) ? e : default;
     }
     Entity PopBack_Entity(mut List<Entity> list)
     {

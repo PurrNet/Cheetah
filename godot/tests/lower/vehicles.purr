@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Car
 {
@@ -30,9 +30,9 @@ event(Spawned) Car__set_up(Car car, mut Box3D.Body body, Vehicles.Vehicle vehicl
 }
 
 [Tick]
-system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle, Devices devices, mut World world)
+system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle, Time time, GodotInput playerInput, mut World world)
 {
-    float turn = (Godot.Actions.ui_left.Strength(devices) - Godot.Actions.ui_right.Strength(devices));
+    float turn = playerInput.action0;
     Vehicles.SetSteering(vehicle, Math.MoveTowards(vehicle.steering, turn * 0.4, 0.05));
     Vehicles.SetEngineForce(vehicle, car.power);
     Vehicles.SetBrake(vehicle, 0.0);
@@ -53,7 +53,7 @@ system Car__drive(mut Car car, mut Box3D.Body body, mut Vehicles.Vehicle vehicle
     {
         Car_stop(car.front_left);
     }
-    body.impulse += float3(0, 1, 0) * body.mass;
+    body.impulse += (float3(0, 1, 0) * body.mass) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Each]
@@ -63,10 +63,31 @@ event(PlayerLeft e) Car__let_go(Car car, mut Vehicles.Vehicle vehicle, mut World
     { var given0 = Vehicles.CarOf(world, car.front_left, this, vehicle); world.Edit<Vehicles.VehicleWheel>(car.front_left, edited) { Vehicles.SetEngineForce(edited, given0, 5.0); } }
 }
 
+[Each]
+event(PlayerJoined e) Car__braced(Car car, Vehicles.Vehicle vehicle, mut World world)
+{
+    mut Entity node__64_6 = car.rear[Godot.At(Car_other_one(), car.rear.count)];
+    { var given0 = Vehicles.CarOf(world, node__64_6, this, vehicle); world.Edit<Vehicles.VehicleWheel>(node__64_6, edited) { Vehicles.SetBrake(edited, given0, Car_harder()); } }
+    mut Entity node__65_6 = car.rear[Godot.At(Car_other_one(), car.rear.count)];
+    { var given0 = Vehicles.CarOf(world, node__65_6, this, vehicle); var given1 = Vehicles.EngineForceOf(world, node__65_6, this, vehicle) + (Car_harder()); world.Edit<Vehicles.VehicleWheel>(node__65_6, edited) { Vehicles.SetEngineForce(edited, given0, given1); } }
+}
+
 void Car_stop(Entity wheel) given (mut Vehicles.Vehicle vehicle, mut World world, Entity me)
 {
     { var given0 = Vehicles.CarOf(world, wheel, me, vehicle); world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetBrake(edited, given0, 20.0); } }
     Vehicles.SetBrake(vehicle, 1.0);
+}
+
+int Car_other_one() given (mut Car car)
+{
+    car.turns += 1.0;
+    return int(car.turns) % 2;
+}
+
+float Car_harder() given (mut Car car)
+{
+    car.told += 1.0;
+    return car.told;
 }
 
 component Marshal
@@ -120,6 +141,8 @@ system Traffic__count(mut Box3D.Body car, with Vehicles.Vehicle)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -152,24 +175,28 @@ namespace Godot
         if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
         return default;
     }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
 }
 
-// The project's InputMap action "ui_right", as Godot's Input reads it
-namespace Godot.Actions.ui_right
+// The player's input, made for what the code reads of the Input Map's actions.
+input GodotInput
 {
-    bool Held(Devices devices) { return devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed || Godot.AxisHeld(devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.rightArrow.down || devices.gamepad.dpad.right.down; }
-    bool Up(Devices devices) { return devices.keyboard.rightArrow.up || devices.gamepad.dpad.right.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Godot.Axis(devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.rightArrow.pressed || devices.gamepad.dpad.right.pressed ? 1.0 : 0.0, Math.Clamp(devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    [Reads("Input.get_axis(\"ui_right\", \"ui_left\")")] [Clamp(-1.0, 1.0)] float action0;
+
+    Sample(GodotActions actions)
+    {
+        action0 = actions.action0;
+    }
 }
 
-// The project's InputMap action "ui_left", as Godot's Input reads it
-namespace Godot.Actions.ui_left
+// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the
+// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks
+// for the next one.
+local singleton GodotActions
 {
-    bool Held(Devices devices) { return devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed || Godot.AxisHeld(-devices.gamepad.leftStick.x, 0.5); }
-    bool Down(Devices devices) { return devices.keyboard.leftArrow.down || devices.gamepad.dpad.left.down; }
-    bool Up(Devices devices) { return devices.keyboard.leftArrow.up || devices.gamepad.dpad.left.up; }
-    float Strength(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Godot.Axis(-devices.gamepad.leftStick.x, 0.5)); }
-    float Raw(Devices devices) { return Math.Max(devices.keyboard.leftArrow.pressed || devices.gamepad.dpad.left.pressed ? 1.0 : 0.0, Math.Clamp(-devices.gamepad.leftStick.x, 0.0, 1.0)); }
+    // Input.get_axis("ui_right", "ui_left") (car.gd line 30)
+    float action0;
 }

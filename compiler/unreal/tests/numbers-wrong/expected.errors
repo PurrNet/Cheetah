@@ -38,3 +38,15 @@ Numbers.cpp:27:8: error: PUE0004: simulated code can't hold uint32
    27 | 		Hp = static_cast<uint32>(Hp) + 1;
       | 		     ^
       = note: write int32, int64 or uint8
+Numbers.cpp:28:8: error: PUE0004: simulated code can't hold uint32
+   28 | 		Hp = (uint32)Hp % 7;
+      | 		     ^
+      = note: write int32, int64 or uint8
+Numbers.cpp:29:8: error: PUE0004: simulated code can't hold int16
+   29 | 		Hp = (int16)(Hp * 1000);
+      | 		     ^
+      = note: write int32, int64 or uint8
+Numbers.cpp:30:8: error: PUE0004: simulated code can't hold int8
+   30 | 		Hp = (int8)200;
+      | 		     ^
+      = note: write int32, int64 or uint8

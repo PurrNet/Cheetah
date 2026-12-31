@@ -39,6 +39,12 @@
 // Custom or [Shown] match event journaled per permitted recipient by a
 // state-hiding server so verified/local handlers never drop across multi-tick repairs.
 #define PURR_HEARD_JOURNALED 32u
+// In a sharded game, sent to the match for every machine to hear: on another
+// shard, which told this one, `same` being which of its messages did
+// (purr_shard_told_id), or on this one, which tells the others. So a machine
+// that follows several shards hears it once (purr/shard_client.h).
+#define PURR_HEARD_TOLD 64u
+#define PURR_HEARD_TELLS 128u
 
 // Not an event, in `event`: rows a tick recorded for its events' handlers,
 // like the entities a handler's query goes through (`query (Body body, with
@@ -58,12 +64,12 @@ typedef struct purr_heard {
     uint32_t size;      // Its bytes in the log, what follows it included: a multiple of 8
     uint32_t tick;      // The tick that sent it
     uint16_t event;     // Which event, by the game's numbering
-    uint8_t wants;      // The handlers the game has for it: PURR_HEARD_PREDICTED, PURR_HEARD_VERIFIED
+    uint8_t wants;      // The handlers the game has for it: PURR_HEARD_PREDICTED, PURR_HEARD_VERIFIED, and the marks above
     uint8_t as;         // In what a frame takes: which of them it's for. 0, straight from a tick, is both
     uint32_t purr_pad;  // 0: a log's bytes are compared
     purr_entity target; // The entity it was sent to, or null: the world
     uint64_t handlers;  // A bit for each local handler of the event that runs for that entity
-    uint64_t same;      // A hash of its fields: with its tick, its event and its entity, what makes it the same event
+    uint64_t same;      // A hash of its fields: with its tick, its event and its entity, what makes it the same event (but PURR_HEARD_TOLD)
 } purr_heard;
 
 typedef struct purr_event_log {

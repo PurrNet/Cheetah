@@ -11,7 +11,7 @@ the one every player uses.
 |---|---|
 | Tick rate | Ticks per second, from 1 to 1000. The match's delta time is one tick. A change takes effect in the next match |
 | Max players | The most players in a match. Network traffic grows with the square of it. Players need builds with the same value to play together |
-| Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own |
+| Timeout | How many seconds a player can go silent before they're dropped, and how long players wait for a silent host, from 2 to 3600 ([When a player's game freezes](network.md#when-a-players-game-freezes)). It can change without a new build for the others: each machine goes by its own, and a Consensus room by that of whoever opened it |
 | Late joiners | How a player who joins a [Consensus](consensus.md#late-joiners) match under way gets its state: checked by their own machine, or a player's copy. Each machine goes by its own |
 | Max rewind | How many seconds back physics queries can look, for lag compensation ([Physics](physics.md)). `0` keeps no collider history |
 | Host migration | When the host leaves, another player's machine takes the match over ([Where a match is played](network.md#when-the-host-leaves)). It can only restore what that player could see, so leave it off in a game that hides state from players ([Visibility](visibility.md)) |
@@ -159,6 +159,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Debug > Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
 | **Debug > Console Key** | The key that opens the [dev console](dev.md#open-it-with-another-key), in Play and debug exports | Backquote |
 | **Debug > Resume Match** | The next Play goes on from where you stopped the last one ([go on where you stopped](testing.md#go-on-where-you-stopped)). The editor's Play only | off |
+| **Privacy > Send Telemetry** | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | on |
 
 The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, and a tick's `delta` is one tick. The
 `Purr` runner's `tick_rate`, in its Inspector, runs the game at another rate (0 keeps the game's). The game's title is
@@ -186,6 +187,7 @@ The tick rate is Godot's own, **Physics > Common > Physics Ticks per Second**, a
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)) | off |
 | **Authenticator** | Who may join: your `UMatchAuthenticator` class | anyone can join |
 | **Desync Check** | Runs each tick again to find what doesn't agree ([the desync check](testing.md#find-what-doesnt-agree-the-desync-check)) | off |
+| **Send Telemetry** | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | on |
 
 **Correction Smoothing**, **Unreal Collision**, **Separate Thread** and **Desync Check** are each machine's own: players can differ in them.
 :::
@@ -216,6 +218,7 @@ export default defineConfig({
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
+| `telemetry` | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | `true` |
 | `title` | The game's name | the name in `package.json` |
 :::
 

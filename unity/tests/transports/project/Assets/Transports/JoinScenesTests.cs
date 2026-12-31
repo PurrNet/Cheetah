@@ -1,7 +1,7 @@
 // A match joined is shown in the scenes already open, as one started again is: the plain objects of a scene both
 // matches have stay as they are, what refers to them does too, and its simulated GameObjects show the match joined.
 // Two editors, as TwoEditorsTests.cs has them (`--only scenes`): the host's match is in the Arena, then has the Bells
-// beside it, then the Bells alone.
+// beside it, then the Bells alone, then the Loft, which the one that joined loads again.
 
 #if UNITY_EDITOR
 using System;
@@ -22,6 +22,7 @@ namespace MatchTransportTests
     public abstract class ScenesFixture : MatchFixture
     {
         protected const string Bells = "Assets/Scenes/Bells.unity"; // In no build's list, which an editor needs none of
+        protected const string Loft = "Assets/Scenes/Loft.unity";
 
         protected static Bell ShownBell()
         {
@@ -68,7 +69,11 @@ namespace MatchTransportTests
             Assert.IsTrue(runner.SendCommand("UnityEngine.OpenScene", default(PurrEntityId), new object[] { bells, true }));
             yield return Until(() => ShownBell() != null && Open().Count == 1 && Open()[0] == Bells, 30, "the Bells alone");
             role.Write("moved");
-            yield return Until(() => role.Peer("done") != null, Role.Patience, "the other editor to join there");
+            yield return Until(() => role.Peer("joined") != null, Role.Patience, "the other editor to join there");
+            var loft = Array.FindIndex(runner.map.assets, one => one.scene && one.path == Loft);
+            Assert.GreaterOrEqual(loft, 0, "the build has the Loft");
+            Assert.IsTrue(runner.SendCommand("UnityEngine.OpenScene", default(PurrEntityId), new object[] { loft, true }));
+            yield return Until(() => role.Peer("done") != null, Role.Patience, "the other editor to load it again");
         }
     }
 
@@ -95,6 +100,15 @@ namespace MatchTransportTests
             var was = runner.status.match;
             Assert.IsTrue(runner.Request(PurrRequest.Join, room), "as the game's Session.Join(room)");
             yield return Until(() => runner.status.match != was && runner.state == PurrSessionState.Connected && runner.status.server == 0 && runner.status.player != 0, 60, what);
+        }
+
+        static AtticKeeper Keeper()
+        {
+            foreach (var one in SceneObjects.All<AtticKeeper>())
+            {
+                if (Shown(one.gameObject)) return one;
+            }
+            return null;
         }
 
         void KeptOpen(string when)
@@ -215,6 +229,25 @@ namespace MatchTransportTests
             for (var i = 0; i < 10; i++) yield return null;
             CollectionAssert.AreEqual(new[] { Bells }, loaded, "the Bells once");
             CollectionAssert.AreEqual(new[] { Bells }, Open());
+
+            // The host goes to the Loft with this machine in the match, which then asks for the Loft again and has it
+            // before the server says so: the old one is whole until the server has the tick that loads the next, and its
+            // objects are gone before the next one's wake (Assets/Game/Sign.cs)
+            role.Write("joined");
+            yield return Until(() => Keeper() != null && Open().Count == 1, 60, "the Loft alone");
+            CollectionAssert.AreEqual(new[] { Loft }, Open());
+            loaded.Clear();
+            Sign.Heard.Clear();
+            var was = Keeper();
+            Assert.AreEqual(0, runner.status.server, "another machine's match");
+            was.Go("Loft");
+            yield return Until(() => Keeper() != null && Keeper() != was && Open().Count == 1, 30, "the Loft again");
+            for (var i = 0; i < 30; i++) yield return null;
+            CollectionAssert.AreEqual(new[] { "destroyed", "awake", "start" }, Sign.Heard);
+            CollectionAssert.AreEqual(new[] { Loft }, loaded, "the Loft was loaded again, once");
+            Assert.AreEqual(1, SceneObjects.All<Sign>(inactive: true).Length);
+            Assert.AreEqual(Loft, SceneManager.GetActiveScene().path);
+            Assert.AreEqual(SceneManager.GetActiveScene(), Sign.Instance.lamp.scene, "what it made as it woke is in its level");
             role.Write("done");
         }
     }

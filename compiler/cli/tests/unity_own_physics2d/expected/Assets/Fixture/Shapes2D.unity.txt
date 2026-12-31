@@ -1,6 +1,9 @@
 // From Assets/Fixture/Shapes2D.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 3, "ad89a7a7c168f0f43a3c8e250a222a7a", "Assets/Fixture/Shapes2D.unity", "", "", "1244763990", "Ell", "1132729691", "Pair", "1923850083", "Frame", "1532964647", "Wheel", "2119106139", "Block", "2089399015", "Spinner",
+    "1949019849", "Ground", "363205215", "Rounded", "70311595", "Stick", "2041458819", "Bouncer", "1006326512", "Slider", "1167758249", "Both",
+    "1723034127", "Oddity", "1115685630", "OneWay", "1115685640", "Grouped", "1115685650", "Wind")]
 prefab Shapes2D
 {
     UnityEngine.Source { asset = 3, node = 0 };
@@ -14,6 +17,7 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Ell };
             Box2D.Polygon { points = [float2(0, 0), float2(1, 1), float2(1, 3), float2(0, 3)], friction = 0.4 };
         }
     }
@@ -27,6 +31,7 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Pair };
             Box2D.Polygon { points = [float2(2, 1), float2(2, 0), float2(3, 0), float2(3, 1)], friction = 0.4 };
         }
     }
@@ -40,18 +45,21 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Frame };
             Box2D.Polygon { points = [float2(4, 0), float2(3, 1), float2(1, 1), float2(0, 0)], friction = 0.4 };
         }
         entity PolygonCollider2D_1_3 // Frame's first PolygonCollider2D, its third piece
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Frame };
             Box2D.Polygon { points = [float2(3, 3), float2(4, 4), float2(0, 4), float2(1, 3)], friction = 0.4 };
         }
         entity PolygonCollider2D_1_4 // Frame's first PolygonCollider2D, its fourth piece
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Frame };
             Box2D.Polygon { points = [float2(0, 0), float2(1, 1), float2(1, 3), float2(0, 4)], friction = 0.4 };
         }
     }
@@ -65,6 +73,7 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Wheel };
             Box2D.Polygon { points = [float2(0.866025567, -0.499999762), float2(-1, 0), float2(-0.866025269, -0.500000179), float2(-0.499999911, -0.866025448), float2(0, -1), float2(0.499999911, -0.866025448)], friction = 0.4 };
         }
     }
@@ -78,6 +87,7 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Block };
             Box2D.Polygon { points = [float2(-0.75, -0.5), float2(0, 0), float2(0, 1.5), float2(-0.75000006, 1.5)], density = 0.761904753, friction = 0.4 };
         }
     }
@@ -91,6 +101,7 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Spinner };
             Box2D.Polygon { points = [float2(0.866025567, -0.499999762), float2(-1, 0), float2(-0.866025269, -0.500000179), float2(-0.499999911, -0.866025448), float2(0, -1), float2(0.499999911, -0.866025448)], density = 2, friction = 0.4 };
         }
     }
@@ -104,12 +115,14 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Ground };
             Box2D.Segment { a = float2(0, -1), b = float2(5, 0), friction = 0.4 };
         }
         entity EdgeCollider2D_1_3 // Ground's first EdgeCollider2D, its third piece
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Ground };
             Box2D.Segment { a = float2(5, 0), b = float2(8, 2), friction = 0.4 };
         }
     }
@@ -123,6 +136,7 @@ prefab Shapes2D
         {
             offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
             Box2D.Part;
+            Box2D.PieceOf { collider = Rounded };
             Box2D.Capsule { a = float2(2, 0), b = float2(2, 2), radius = 0.2, friction = 0.4 };
         }
     }

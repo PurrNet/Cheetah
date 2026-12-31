@@ -9,9 +9,13 @@ which is at 100
 7: at 1100.0 0.0 0.0 facing 10, -50.0 0.0 0.0 on it, 1.00 large
 8: at 1100.0 0.0 0.0 facing 10, -50.0 0.0 0.0 on it, 3.00 large
 9: at -50.0 0.0 0.0 facing -170, -50.0 0.0 0.0 on it, 1.50 large
+9: its body is there: yes
 10: at 1000.0 0.0 0.0 facing -180, 0.0 0.0 0.0 on it, 1.50 large
+10: its body is there: yes
 11: at 1000.0 0.0 0.0 facing -180, 0.0 0.0 0.0 on it, 1.50 large
+11: its body is there: yes
 12: at 1000.0 0.0 0.0 facing 0, 1000.0 0.0 0.0 on it, 1.50 large
+12: its body is there: yes
 12: at 500.0 0.0 0.0 facing 0, 500.0 0.0 0.0 on it, 1.00 large
 14: at 1010.0 0.0 -0.2 facing 0, 1010.0 0.0 -0.2 on it, 1.50 large
 16: at 1030.0 0.0 -1.3 facing 0, 1030.0 0.0 -1.3 on it, 1.50 large
@@ -30,5 +34,8 @@ the yard: 1 2, 30, 2
 25: its body is there: yes
 26: its body is there: nothing is
 dropped on the loose one: yes, high up: no
-hops to 16, its top to 26
-its top is at 17
+28: at 506.2 0.0 -2.0 facing -1, 0.0 0.0 0.0 on it, 1.50 large
+28: at 506.2 0.0 -2.0 facing -1, 506.2 0.0 -2.0 on it, 1.00 large
+hops to 18, its top to 28
+its top is at 26
+tagged: yes

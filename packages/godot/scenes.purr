@@ -4,7 +4,10 @@
 #if PACKAGE_NAMED_ScenePart
 #define SCENE_PARTS
 #endif
-#if PACKAGE_NAMED_PutUnder || PACKAGE_NAMED_PutBeside
+#if PACKAGE_NAMED_PutBeside || PACKAGE_NAMED_PutBesideOwner
+#define PUT_BESIDE
+#endif
+#if PACKAGE_NAMED_PutUnder || PUT_BESIDE || PACKAGE_NAMED_PutOwned
 #define PUT_UNDER
 #endif
 #if PACKAGE_NAMED_ProcessMode || PACKAGE_NAMED_ProcessOff || PACKAGE_NAMED_SetProcessMode
@@ -41,7 +44,7 @@ void PartStands2D(float4x4 over, out float2 at, out float turn, out float2 grown
 
 // Which node under a spawned scene's root an entity stands for (-1: none shown). `holder`: what it goes with, where that
 // isn't its parent
-component ScenePart { Entity root; int node; Entity holder; }
+component ScenePart { Entity root; [Number("GodotScene", 65536)] int node = -1; Entity holder; }
 [Sparse] component SceneHolds { } // One under a scene's root that others go with, wherever code puts it
 
 // A body's text says where it is from the scene's root. Until the queue that spawns it has run, it goes where the root is
@@ -235,6 +238,117 @@ event(PartPut) JointPut2D(mut Box2D.Joint joint, mut PartJoint its, ScenePart pa
 #endif
 #endif
 
+#if PACKAGE_NAMED_GoesWith
+// A body of a scene, or a joint, and the node it's under there: it stands in the world, under nothing, and is freed with that node and
+// kept with it when the scene changes. The node has TakesAlong
+[Sparse] component GoesWith { Entity node; }
+[Sparse] component TakesAlong { }
+
+event(Destroyed) LeavesWith(with TakesAlong, query (GoesWith its) under)
+{
+    foreach (var each in under)
+    {
+        if (each.its.node == this) each.entity.Destroy();
+    }
+}
+#endif
+
+#if PACKAGE_NAMED_KeepMade || PACKAGE_NAMED_KeepParts || PACKAGE_NAMED_KeepBesideOwner
+event PartsKept { Entity root; }
+
+// Keeps a node code has just made when the scene changes (`get_tree().root.add_child`)
+void KeepMade(Entity node)
+{
+    Scene.Keep(node);
+    KeepParts(node);
+}
+
+// ...and what goes with one that is kept and is under nothing in the match: the bodies under it, and their further shapes
+void KeepParts(Entity node)
+{
+#if SCENE_PARTS || PACKAGE_NAMED_GoesWith || PACKAGE_BOX3D || PACKAGE_BOX2D
+    Send(PartsKept { root = node });
+#endif
+}
+
+#if SCENE_PARTS
+event(PartsKept kept) KeepsParts(query (ScenePart part) parts, World world)
+{
+    if (Scene.Of(kept.root) != default) return; // It is under another node, which it stays with
+    foreach (var each in parts)
+    {
+        if (each.part.root == kept.root && world.Parent(each.entity) == default) Scene.Keep(each.entity);
+    }
+}
+#endif
+
+#if PACKAGE_NAMED_GoesWith
+// One may be under another: each that is kept has the next looked at. The one kept is at the top from now on
+event(PartsKept kept) KeepsUnder(query (GoesWith its) under, World world)
+{
+    if (Scene.Of(kept.root) != default) return;
+    if (world.Has<GoesWith>(kept.root)) kept.root.Remove(GoesWith);
+    mut bool more = false;
+    foreach (var each in under)
+    {
+        if (Scene.Of(each.entity) == default || !world.Exists(each.its.node) || Scene.Of(each.its.node) != default) continue;
+        Scene.Keep(each.entity);
+        more = true;
+    }
+    if (more) Send(PartsKept { root = kept.root });
+}
+#endif
+
+#if PACKAGE_BOX3D || PACKAGE_BOX2D
+#if SCENE_PARTS
+[After(KeepsParts)]
+#endif
+#if PACKAGE_NAMED_GoesWith
+[After(KeepsUnder)]
+#endif
+event(PartsKept) KeepsShapes()
+{
+#if PACKAGE_BOX3D
+    Box3D.KeepShapes();
+#endif
+#if PACKAGE_BOX2D
+    Box2D.KeepShapes();
+#endif
+}
+#endif
+#endif
+
+#if PACKAGE_NAMED_OwnerOf || PACKAGE_NAMED_AboveOwner || PACKAGE_NAMED_PutOwned || PACKAGE_NAMED_PutBesideOwner || PACKAGE_NAMED_KeepBesideOwner
+// A node's `owner`: the root of the scene it was placed in, where the match has that. `parts`: that is itself for the components
+// under it. `placed`: its owner is the root of a scene the match changes to, which goes with that scene; `partsPlaced`: it's
+// that root itself
+[Sparse] component SceneOwner { Entity root; bool parts; bool placed; bool partsPlaced; }
+
+Entity OwnerOf(World world, Entity node, bool parts = false)
+{
+    if (!world.TryGet<SceneOwner>(node, out var its)) return default;
+    return parts && its.parts ? node : its.root;
+}
+#endif
+
+#if PACKAGE_NAMED_AboveOwner
+// What that is under itself, and so is what's beside it
+Entity AboveOwner(World world, Entity node, bool parts = false)
+{
+    var its = OwnerOf(world, node, parts);
+    return its != default ? world.Parent(its) : default;
+}
+#endif
+
+#if PACKAGE_NAMED_KeepBesideOwner
+// Keeps a node code has just made beside the `owner` of another (`owner.add_sibling`) when the scene changes, where that is the
+// scene's own root: what's beside it is under the tree's root, in no scene
+void KeepBesideOwner(World world, Entity node, Entity of, bool parts = false)
+{
+    if (world.TryGet<SceneOwner>(of, out var its) && (parts && its.parts ? its.partsPlaced : its.placed)) KeepMade(node);
+}
+#endif
+
 #if PUT_UNDER
 
 #if PACKAGE_NAMED_BodyRoot
@@ -298,19 +412,47 @@ void PutUnder(mut World world, Entity node, Entity above)
 #endif
 }
 
-#if PACKAGE_NAMED_PutBeside
+#if PACKAGE_NAMED_PutOwned
+// ...under the `owner` of another. One the match has nothing of is the top of the scene, as is a body
+void PutOwned(mut World world, Entity node, Entity of, bool parts = false)
+{
+    var above = OwnerOf(world, of, parts);
+    if (above == default) return;
+#if PACKAGE_BOX3D
+    if (world.Has<Box3D.Body>(above)) return;
+#endif
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(above)) return;
+#endif
+    PutUnder(world, node, above);
+}
+#endif
+
+#if PUT_BESIDE
 // ...beside another (`add_sibling`): one at the top of the scene has none above it to be under, and there may be a node above
 // both that the match has nothing of
 void PutBeside(mut World world, Entity node, Entity beside)
 {
     Expected(beside);
     var above = world.Parent(beside);
+#if PACKAGE_PLAINPARENTS
+    PlainParents.GodotBeside(world, node, beside);
+#endif
     if (above != default) PutUnder(world, node, above);
 #if PROCESS_ASKED
     if (!world.TryGet<ProcessBetween>(beside, out var between)) return;
     node.Add(between);
     node.Send(ProcessChanged { of = node });
 #endif
+}
+#endif
+
+#if PACKAGE_NAMED_PutBesideOwner
+// ...beside the `owner` of another. Beside one the match has nothing of is the top of the scene
+void PutBesideOwner(mut World world, Entity node, Entity of, bool parts = false)
+{
+    var beside = OwnerOf(world, of, parts);
+    if (beside != default) PutBeside(world, node, beside);
 }
 #endif
 #endif

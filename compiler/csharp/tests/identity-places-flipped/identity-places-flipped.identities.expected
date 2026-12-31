@@ -1,0 +1,85 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Doer", "class": "Doer", "file": "Doer.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "arm", "key": "arm", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "way", "key": "way", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Doer_Do", "method": "Do", "kind": "simulate", "line": 12 }],
+      "commands": [] },
+    { "name": "Gun", "class": "Gun", "file": "Gun.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "angles", "key": "angles", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "along", "key": "along", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "direction", "key": "direction", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "madeAngles", "key": "madeAngles", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "madeDirection", "key": "madeDirection", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Gun_Aim", "method": "Aim", "kind": "simulate", "line": 15 }, { "purr": "Gun_Shoot", "method": "Shoot", "kind": "simulate", "line": 23 }],
+      "commands": [] },
+    { "name": "Holder", "class": "Holder", "file": "Holder.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "under", "key": "under", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "joined", "key": "joined", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Holder_Join", "method": "Join", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Probe", "class": "Probe", "file": "Probe.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "forward", "key": "forward", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "right", "key": "right", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "up", "key": "up", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "scale", "key": "scale", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "point", "key": "point", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "unpoint", "key": "unpoint", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "direction", "key": "direction", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "undirection", "key": "undirection", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "vector", "key": "vector", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "unvector", "key": "unvector", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Probe_Look", "method": "Look", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Shot", "class": "Shot", "file": "Shot.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "angles", "key": "angles", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Shot_Look", "method": "Look", "kind": "simulate", "line": 10 }],
+      "commands": [] },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "gun", "key": "gun", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "angles", "key": "angles", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "along", "key": "along", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "direction", "key": "direction", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "facing", "key": "facing", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_Watch", "method": "Watch", "kind": "simulate", "line": 12 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Holder" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "bool", "type": "bool" },
+    { "form": "quaternion", "type": "quaternion", "cs": "UnityEngine.Quaternion" },
+    { "form": "entity", "type": "Entity", "of": "Gun" }
+  ],
+  "enums": [],
+  "movesTransforms": true,
+  "setsParents": true,
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 19, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 22 }], "commands": [] }
+  ] }

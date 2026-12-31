@@ -19,7 +19,7 @@ void b2t_forget(void);
 void b2t_keep(bool on);
 
 // The ticks ignore_snapshot_replay hashes, from the 4th
-#define IGNORE_HASH UINT64_C(0x25641f86e2a8e26d)
+#define IGNORE_HASH UINT64_C(0xaba263047e55f241)
 
 static void start(purr_world *w)
 {

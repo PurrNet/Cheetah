@@ -9,6 +9,7 @@ import {
     on,
     Physics2D,
     simulate,
+    view,
     Simulated,
     Stages,
     Vec2,
@@ -254,6 +255,33 @@ export const Hatch = defineEntity({
     rim: new Physics2D.BoxCollider({ size: new Vec2(2, 0.5), offset: new Vec2(6, 0) }),
 });
 
+/** What PitState's view was handed last, for the page to read: a static field would be the match's, which no view sets. */
+export const shown = { pit: "" };
+
+/** A floor dug from under one marble at tick 60, and built under another before it lands. */
+export class PitState extends Simulated {
+    ticks: i32 = 0;
+
+    @simulate dig(ground: Physics2D.TilemapCollider) {
+        this.ticks += 1;
+        if (this.ticks === 60) {   // two tiles, as a marble is as wide as one
+            ground.setSolid(1, 0, false);
+            ground.setSolid(2, 0, false);
+        }
+        if (this.ticks === 2) ground.setSolid(18, 0, !ground.isSolid(18, 0));
+    }
+
+    @view static draw(ground: Physics2D.TilemapCollider) {
+        shown.pit = [0, 1, 18, 19].map(col => ground.isSolid(col, 0) ? 1 : 0).join("") + ground.enabled;
+    }
+}
+
+export const Pit = defineEntity({
+    state: PitState,
+    body: new Physics2D.Body({ type: "static" }),
+    ground: new Physics2D.TilemapCollider({ columns: 20, rows: 1, tileSize: new Vec2(1, 0.5), solid: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0] }),
+});
+
 export const Ledge = defineEntity({
     state: LedgeState,
     body: new Physics2D.Body({ type: "static" }),
@@ -339,6 +367,10 @@ export class Physics2DWorld extends Simulated {
         Marble.spawn({ position: new Vec2(-8, 6.75), state: { lane: 2 } });
         Marble.spawn({ position: new Vec2(-3, 6.75), state: { lane: 3 } });
         Hatch.spawn({ position: new Vec2(-40, 6) });
+        Pit.spawn({ position: new Vec2(-90, 6) });
+        Marble.spawn({ position: new Vec2(-88, 7), state: { lane: 10 } });
+        Marble.spawn({ position: new Vec2(-71.5, 8), state: { lane: 11 } });
+        Marble.spawn({ position: new Vec2(-80.5, 7), state: { lane: 12 } });
         Marble.spawn({ position: new Vec2(-42, 6.75), state: { lane: 4 } });
         Marble.spawn({ position: new Vec2(-38, 6.75), state: { lane: 5 } });
         Marble.spawn({ position: new Vec2(-34, 6.75), state: { lane: 6 } });

@@ -86,6 +86,25 @@ static inline uint32_t purr_table_rows(const purr_table *t, const uint32_t shift
     return left < (1u << shift) ? left : 1u << shift;
 }
 
+// Whether any of a chunk's rows is marked, of a table's `rows` with a bit each in `marks` (which rows a system's guard
+// lets through: a chunk with none is left as it is).
+static inline bool purr_rows_marked(const uint64_t *marks, const uint32_t rows, const uint32_t shift, const uint32_t chunk)
+{
+    const uint32_t from = chunk << shift;
+    if (from >= rows) return false;
+    const uint32_t to = rows - from < (1u << shift) ? rows : from + (1u << shift);
+    for (uint32_t row = from; row < to;) { // A word at a time where the chunk has all of it
+        if ((row & 63u) == 0u && (to - row >= 64u || to == rows)) {
+            if (marks[row >> 6]) return true;
+            row += to - row < 64u ? to - row : 64u;
+        } else {
+            if (marks[row >> 6] >> (row & 63u) & 1u) return true;
+            row++;
+        }
+    }
+    return false;
+}
+
 // A chunk's rows of a column, to read.
 static inline const void *purr_table_column(const purr_table *t, const purr_columns *c, const uint32_t chunk,
                                             const uint32_t column)

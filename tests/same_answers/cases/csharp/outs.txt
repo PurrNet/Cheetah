@@ -1,0 +1,36 @@
+What a class's method hands out where the object is a list's element.
+
+### OutOfElement
+public class Unit
+{
+    public int hp = 20;
+    public void Hurt(int amount, out int dealt) { dealt = amount; hp -= dealt; }
+    public bool Try(int amount, out int left) { left = hp - amount; return left > 0; }
+}
+public class It
+{
+    List<Unit> units = new List<Unit> { new Unit(), new Unit() }; Unit one = new Unit(); int total;
+    void Run()
+    {
+        units[0].Hurt(3, out int dealt); total += dealt;
+        var target = units[1]; target.Hurt(4, out var more); total += more;
+        one.Hurt(5, out int last); total += last;
+        int before; units[0].Hurt(6, out before); total += before;
+        if (units[1].Try(3, out int left)) Say($"{left}");
+        Say($"{total} {units[0].hp} {units[1].hp} {one.hp}");
+    }
+}
+
+### OutTested
+public class Purse { public int gold = 9; public bool Pay(int price, out int left) { left = gold - price; if (left < 0) return false; gold = left; return true; } }
+public class It
+{
+    List<Purse> purses = new List<Purse> { new Purse(), new Purse() }; int[] places = { 1, 0 };
+    void Run()
+    {
+        if (purses[1].Pay(4, out int left)) Say($"paid {left}");
+        if (!purses[1].Pay(6, out var missing)) Say($"short {missing}");
+        for (int i = 0; i < 2; i++) { purses[places[i]].Pay(1, out int rest); purses[i].Pay(2, out _); Say($"{rest}"); }
+        Say($"{purses[0].gold} {purses[1].gold}");
+    }
+}

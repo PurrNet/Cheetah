@@ -153,7 +153,7 @@ system Prober_Places(Box3D.Body body, mut Prober prober, Box3D.Physics physics, 
     if (!world.Has<Marker>(prober.Other)) return;
     mut float ball_radius = prober.Reach;
     mut float3 query_pos = world.LocalToWorld(prober.Other).c3.xyz;
-    mut quaternion query_rot = Math.Mul(UnityRotationOf(world.ParentToWorld(prober.Other)), world.Get<Transform>(prober.Other).localRotation);
+    mut quaternion query_rot = Godot.GlobalTurn(world.ParentToWorld(prober.Other), world.Get<Transform>(prober.Other));
     mut long query_mask = 0xFFFFFFFFL;
     mut bool query_areas = false;
     query_mask = query_mask | (long(4) & 0xFFFFFFFFL);
@@ -165,7 +165,7 @@ system Prober_Places(Box3D.Body body, mut Prober prober, Box3D.Physics physics, 
     prober.Count = hits.count;
     ball_radius += 1.0;
     query_pos = (world.LocalToWorld(prober.Other).c3.xyz + float3(0, 1, 0));
-    query_rot = Math.Mul(UnityRotationOf(world.ParentToWorld(prober.Other)), world.Get<Transform>(prober.Other).localRotation);
+    query_rot = Godot.GlobalTurn(world.ParentToWorld(prober.Other), world.Get<Transform>(prober.Other));
     physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var purrOverlap, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
     prober.Count += purrOverlap.count;
     mut float3 at_origin = body.position;
@@ -178,7 +178,7 @@ system Prober_Places(Box3D.Body body, mut Prober prober, Box3D.Physics physics, 
     physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var purrOverlap2, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
     prober.Count += purrOverlap2.count;
     query_pos = at_origin;
-    query_rot = Math.Mul(UnityRotationOf(world.ParentToWorld(prober.Other)), world.Get<Transform>(prober.Other).localRotation);
+    query_rot = Godot.GlobalTurn(world.ParentToWorld(prober.Other), world.Get<Transform>(prober.Other));
     prober.At = at_origin + body.position + world.LocalToWorld(prober.Other).c3.xyz;
     physics.Overlap(Box3D.Sphere { radius = ball_radius }, query_pos, query_rot, out var purrOverlap3, query_areas, Box3D.QueryFilter { category = -1, mask = query_mask });
     prober.Count += purrOverlap3.count;
@@ -242,14 +242,6 @@ system Target_Masks(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, m
     target.Kept = int(layers.layer);
     layers.layer = long(target.Kept) & 0xFFFFFFFFL;
     Godot.SetFilter(filter, layers.layer, layers.mask, false);
-}
-
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }
 
 // A query's mask may leave layer 1 out, so every body has its layer

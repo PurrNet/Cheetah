@@ -1,0 +1,203 @@
+// Events sent to the match in a sharded world (tests/e2e/shards_events_test.c, on the engine's orchestrator): a
+// player joining or leaving, which the root sends, and a game's own, which any region's code sends. Each entity's
+// [Each] handler hears each once wherever the entity is, also while it crosses a border; a handler of no entity
+// hears it once, where it was sent. Local handlers hear what the root sends on every machine, and what a region's code
+// sends on those that follow it: once each, whichever shards they follow.
+
+settings
+{
+    shards = true;
+    reach = 2;
+    maxPlayers = 4;
+}
+
+input Controls { float2 move; }
+
+scene Main { }
+
+// Walks back and forth over the border at x = 0, some twice a second
+component Walker
+{
+    [Position] float2 position;
+    float speed;
+}
+
+component Post
+{
+    int number;
+    int joins; // Players who joined
+    int left;  // ...who left
+    int rings; // Rings heard, each `by` added up
+    int notes; // ...and their notes' letters
+    int waited; // ...and those its task went on after
+    int gusts;
+}
+
+// What a post does with a ring across the border: its bank is on the far side
+component Payer { Entity bank; }
+component Bank { int paid; int gusts; }
+
+// A region's own code telling the match: `most` rings, one every `every` ticks once the players are in
+component Bell { int every; int rung; int most; }
+
+// `blows` times: 40 at once at first, which is more than a shard takes in a tick, then 25, which a server that runs
+// several ticks at once takes over some of them, and one at a time after
+component Storm { int blows; }
+
+component Body { PlayerID player; int post; }
+
+singleton Tally
+{
+    int joined;
+    int left;
+    int rung;
+}
+
+// The root's own rings: how many it sent, and is to send
+singleton Tower
+{
+    int sent;
+    int most;
+}
+
+event Gust { }
+event Ring { int by; string note; int serial; }
+
+event(EarlySpawned) Setup(with Main, mut Tower tower)
+{
+    tower.most = 20;
+    var left = Spawn(Walker { position = float2(-20, 0) }, Bank);
+    var right = Spawn(Walker { position = float2(20, 0) }, Bank);
+    for (int i = 0; i < 12; i++)
+    {
+        var post = Spawn(Walker { position = float2(i - 5.5, i % 3), speed = i < 2 ? 0 : 3 + i * 4 }, Post { number = i });
+        if (i % 3 == 0) post.Add(Payer { bank = i % 2 == 0 ? left : right });
+    }
+    Spawn(Walker { position = float2(-14, 0) }, Storm { blows = 224 });
+    Spawn(Walker { position = float2(14, 0) }, Storm { blows = 224 });
+    Spawn(Walker { position = float2(-15, 1) }, Bell { every = 7, most = 40 });
+    Spawn(Walker { position = float2(15, 1) }, Bell { every = 11, most = 30 });
+    Spawn(Walker { position = float2(2, 2), speed = 25 }, Bell { every = 13, most = 25 });
+}
+
+system Walk(mut Walker walker, Time time)
+{
+    if (walker.speed == 0) return;
+    walker.position.x += walker.speed * time.dt;
+    if (walker.position.x > 6) walker.speed = -Math.Abs(walker.speed);
+    if (walker.position.x < -6) walker.speed = Math.Abs(walker.speed);
+}
+
+system Toll(mut Bell bell, Time time)
+{
+    if (time.tick < 150 || bell.rung >= bell.most || time.tick % bell.every != 0) return;
+    bell.rung += 1;
+    Send(Ring { by = 1, note = $"bell {bell.every}", serial = bell.rung });
+}
+
+system Blow(mut Storm storm, Time time)
+{
+    if (time.tick < 200 || storm.blows == 0) return;
+    storm.blows -= 1;
+    int gusts = storm.blows >= 216 ? 40 : storm.blows >= 192 ? 25 : 1;
+    for (int i = 0; i < gusts; i++) Send(Gust { });
+}
+
+system TollRoot(mut Tower tower, Time time)
+{
+    if (time.tick < 150 || tower.sent >= tower.most || time.tick % 5 != 0) return;
+    tower.sent += 1;
+    Send(Ring { by = 1, note = "root", serial = tower.sent });
+}
+
+// Of no entity: once for the event
+event(PlayerJoined joined) CountJoined(mut Tally tally) { tally.joined += 1; }
+event(PlayerLeft) CountLeft(mut Tally tally) { tally.left += 1; }
+event(Ring ring) CountRung(mut Tally tally) { tally.rung += ring.by; }
+
+// Each post, on whichever shard has it
+[Each] event(PlayerJoined joined) Joined(mut Post post, Walker walker)
+{
+    post.joins += 1;
+    if (post.number < 2)
+    {
+        Spawn(Walker { position = walker.position, speed = 4 + post.number }, Body { player = joined.player, post = post.number },
+              Owner { player = joined.player });
+    }
+}
+
+[Each] event(PlayerLeft) Left(mut Post post) { post.left += 1; }
+
+[Each] event(PlayerLeft left) Goes(Body body)
+{
+    if (body.player == left.player) this.Destroy();
+}
+
+[Each] event(Ring ring) Rung(mut Post post)
+{
+    post.rings += ring.by;
+    post.notes += ring.note.length;
+}
+
+[Each] event(Gust) Blown(mut Post post) { post.gusts += 1; }
+
+// Also as it's lent across the border
+[Each] event(Gust) Counted(mut Bank bank) { bank.gusts += 1; }
+
+[Each] async event(Ring ring) RungLater(mut Post post)
+{
+    await Wait.Ticks(3);
+    post.waited += ring.by;
+}
+
+// Waits on the border, with its post and its ring
+[Each] event(Ring ring) Pays(Payer payer, mut World world)
+{
+    world.Edit<Bank>(payer.bank, bank) { bank.paid += ring.by; }
+}
+
+local singleton Ears
+{
+    int joined;
+    int left;
+    int rings; // The root's
+    int sure;  // ...as the server confirmed them
+    int near;  // Those of the regions it follows
+    int again; // Heard twice
+    long bell7; // A bit for each ring of a bell
+    long bell11;
+    long bell13;
+    long root;
+    int changed;
+    int rung; // Tally.rung as its last change said
+}
+
+local event(PlayerJoined) HearJoined(mut Ears ears) { ears.joined += 1; }
+local event(PlayerLeft) HearLeft(mut Ears ears) { ears.left += 1; }
+local event(Ring ring) HearRing(mut Ears ears)
+{
+    if (ring.note == "root") ears.rings += ring.by;
+}
+
+void Once(mut long heard, int serial, mut int again)
+{
+    long bit = 1L << serial;
+    if ((heard & bit) != 0) again += 1;
+    heard |= bit;
+}
+
+local event(verified Ring ring) SureRing(mut Ears ears)
+{
+    if (ring.note == "root") { ears.sure += ring.by; Once(ears.root, ring.serial, ears.again); }
+    else ears.near += ring.by;
+    if (ring.note == "bell 7") Once(ears.bell7, ring.serial, ears.again);
+    if (ring.note == "bell 11") Once(ears.bell11, ring.serial, ears.again);
+    if (ring.note == "bell 13") Once(ears.bell13, ring.serial, ears.again);
+}
+local event(Changed<Tally.rung> rung) HearRung(mut Ears ears)
+{
+    ears.changed += 1;
+    ears.rung = rung.value;
+}
+
+view DrawBodies(with Body) { }

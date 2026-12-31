@@ -153,7 +153,7 @@ static void adds_mark(adds_walk *w, expr *e)
         if (!e->world_previous) asks_for(w, e, ADDED_NAMED, e->type_decl, entity);
         break;
     case CALL_TRANSFORM: { // (What is above and under an entity is in no component. What is above can be any's)
-        static const char *const where[] = {"LocalToWorld", "ParentToWorld", "ParentPoint"};
+        static const char *const where[] = {"LocalToWorld", "ParentToWorld", "ParentTurn", "ParentFlips", "ParentPoint"};
         for (size_t i = 0; i < sizeof where / sizeof where[0] && !e->row_walk; i++) {
             if (str_eq_c(e->name, where[i])) asks_for(w, e, ADDED_NAMED, e->type_decl, NULL);
         }

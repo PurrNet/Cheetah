@@ -112,6 +112,14 @@ static var room: String:
 		return str(runner.status.get("room", "")) if runner else ""
 
 
+## Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After a join
+## it can take a moment to be known.
+static var region: String:
+	get:
+		var runner: Variant = _runner()
+		return str(runner.status.get("region", "")) if runner else ""
+
+
 ## How far this machine is on its way into the match, from 0 to 1, for a loading bar: 1 once it's in, and 0 outside a match.
 ## It never goes back during a join.
 ##   bar.value = Session.join_progress
@@ -122,23 +130,23 @@ static var join_progress: float:
 
 
 ## Starts a match of this machine's own, leaving any current one. `open` lets others join it.
-static func start() -> bool:
-	return _ask(PurrRunner.Request.START)
+static func start(scene := "") -> bool:
+	return _ask(PurrRunner.Request.START, "", 0, scene)
 
 
 ## Lets others join this match, and starts one first if this machine is in none. With `port > 0`, also listens on that
 ## UDP port. `code` is a room code of your own instead of a random one: 6 letters and digits, without I, O, 0 and 1.
 ## If another room has it, the room doesn't open and `disconnected` says so.
 ##   Session.open(0, "K7QF2M")
-static func open(port: int = 0, code: String = "") -> bool:
-	return _ask(PurrRunner.Request.OPEN, code, port)
+static func open(port: int = 0, code: String = "", scene := "") -> bool:
+	return _ask(PurrRunner.Request.OPEN, code, port, scene)
 
 
 ## Lets others join this match, like `open`, and returns once they can, with the code in `result.room`.
 ##   var result := await Session.open_async()
 ##   code_label.text = result.room if result.ok else result.message
-static func open_async(port: int = 0, code: String = "") -> _Result:
-	return await _ask_async(PurrRunner.Request.OPEN, code, port)
+static func open_async(port: int = 0, code: String = "", scene := "") -> _Result:
+	return await _ask_async(PurrRunner.Request.OPEN, code, port, scene)
 
 
 ## Stops new players from joining. Players already in the match stay.
@@ -147,26 +155,26 @@ static func close() -> bool:
 
 
 ## Joins the room with `code` (the host's `Session.room`), leaving any current match.
-static func join(code: String) -> bool:
-	return _ask(PurrRunner.Request.JOIN, code)
+static func join(code: String, scene := "") -> bool:
+	return _ask(PurrRunner.Request.JOIN, code, 0, scene)
 
 
 ## Joins the room with `code`, like `join`, and tells you how it went. A join that fails returns a result with `ok` false
 ## and why in `message`. `disconnected` is emitted for it too.
 ##   var result := await Session.join_async(code)
 ##   if not result.ok: label.text = result.message
-static func join_async(code: String) -> _Result:
-	return await _ask_async(PurrRunner.Request.JOIN, code)
+static func join_async(code: String, scene := "") -> _Result:
+	return await _ask_async(PurrRunner.Request.JOIN, code, 0, scene)
 
 
 ## Connects directly to a match at `address` and `port`. Add "/0" to the address to create one on a dedicated server.
-static func connect_to(address: String, port: int = 7777) -> bool:
-	return _ask(PurrRunner.Request.CONNECT, address, port)
+static func connect_to(address: String, port: int = 7777, scene := "") -> bool:
+	return _ask(PurrRunner.Request.CONNECT, address, port, scene)
 
 
 ## Connects directly to a match, like `connect_to`, and tells you how it went, like `join_async`.
-static func connect_to_async(address: String, port: int = 7777) -> _Result:
-	return await _ask_async(PurrRunner.Request.CONNECT, address, port)
+static func connect_to_async(address: String, port: int = 7777, scene := "") -> _Result:
+	return await _ask_async(PurrRunner.Request.CONNECT, address, port, scene)
 
 
 ## Leaves this match. This machine is then in none, until `start`, `open` or a join.
@@ -318,14 +326,14 @@ static func _signal(called: StringName) -> Signal:
 	return Signal(runner, called)
 
 
-static func _ask_async(kind: int, text := "", number := 0) -> _Result:
+static func _ask_async(kind: int, text := "", number := 0, scene := "") -> _Result:
 	var result := _Result.new()
 	var runner: Variant = _runner()
 	if runner == null:
 		result.message = "Session can't reach a match, as " + _Only.no_runner()
 		push_error("Purr: " + result.message)
 		return result
-	runner.ask(kind, text, number, result._tell)
+	runner.ask(kind, text, number, result._tell, scene)
 	if not result._over:
 		await result._told
 	if result.ok and result.room == "" and kind == PurrRunner.Request.JOIN:
@@ -333,9 +341,9 @@ static func _ask_async(kind: int, text := "", number := 0) -> _Result:
 	return result
 
 
-static func _ask(kind: int, text := "", number := 0) -> bool:
+static func _ask(kind: int, text := "", number := 0, scene := "") -> bool:
 	var runner: Variant = _runner()
 	if runner == null:
 		push_error("Purr: Session can't reach a match, as " + _Only.no_runner())
 		return false
-	return runner.request(kind, text, number)
+	return runner.request(kind, text, number, scene)

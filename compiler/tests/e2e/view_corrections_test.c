@@ -58,7 +58,7 @@ static void scalar64(purr_world *w, double value)
 
 static void correct_on(purr_local *l, float alpha)
 {
-    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, alpha, false, false};
+    const purr_view_correction c = {&before, &previous, &after, &after_previous, 0, alpha, false, false, NULL, 0};
     purr_local_correct(l, &c);
 }
 
@@ -143,7 +143,7 @@ PURR_TEST(corrections_a_body_nothing_wrote_is_corrected_for_the_tick_it_is_blend
     scalar(&after, 8);
     purr_world_copy(&before, &after);
     scalar(&after_previous, 4);
-    const purr_view_correction c = {&before, NULL, &after, &after_previous, 0, 0.5f, false, false};
+    const purr_view_correction c = {&before, NULL, &after, &after_previous, 0, 0.5f, false, false, NULL, 0};
     purr_local_correct(&local, &c);
     frame_on(&local, &after, &after_previous, &after, 0.5f);
     PURR_CHECK(local.Observed.first.pose.scalar == 8);

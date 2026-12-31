@@ -261,8 +261,14 @@ void *purr_realloc(void *p, const size_t old_size, const size_t size)
 #else
 #define SHARED_BYTES (256ull << 20)
 #endif
-static PURR_THREAD_LOCAL purr_page *spare[SPARE_SIZES][SPARES];
-static PURR_THREAD_LOCAL uint32_t spares[SPARE_SIZES];
+// Combined into one thread-local struct so take/give pay one TLS lookup instead of two;
+// lifetime and reclamation (surplus spilled to `shared`, drained by purr_pages_free on unload) are unchanged.
+typedef struct page_spares {
+    purr_page *pages[SPARE_SIZES][SPARES];
+    uint32_t count[SPARE_SIZES];
+} page_spares;
+
+static PURR_THREAD_LOCAL page_spares local_spares;
 static purr_page *shared[SPARE_SIZES];         // Linked through `was`
 static uint32_t shared_spares[SPARE_SIZES];    // Changed with the lock held, and read without it to see there are none
 static uint64_t shared_bytes;                  // ...with the lock held
@@ -300,12 +306,19 @@ static uint32_t spare_size(const uint32_t size)
 #endif
 }
 
-// What a thread keeps of pages of `size` bytes before its surplus goes to the shared ones.
-static uint32_t spares_most(const uint32_t size)
-{
-    const uint32_t most = SPARE_BYTES / size;
-    return most < SPARES ? (most > SPARES_MOVED ? most : SPARES_MOVED) : SPARES;
-}
+// What a thread keeps of pages of each spare size before its surplus goes to the shared ones.
+// (The cast is for clang before 22, as in Xcode 26.6: it warns even of the side of a `?:` that isn't taken, which doesn't fit in 16 bits for small pages.)
+#define SPARE_LIMIT(sz) (uint16_t)((SPARE_BYTES / (sz)) < SPARES ? ((SPARE_BYTES / (sz)) > SPARES_MOVED ? (SPARE_BYTES / (sz)) : SPARES_MOVED) : SPARES)
+static const uint16_t spare_limits[SPARE_SIZES] = {
+    SPARE_LIMIT(4u),     SPARE_LIMIT(8u),     SPARE_LIMIT(16u),    SPARE_LIMIT(32u),
+    SPARE_LIMIT(64u),    SPARE_LIMIT(128u),   SPARE_LIMIT(256u),   SPARE_LIMIT(512u),
+    SPARE_LIMIT(1024u),  SPARE_LIMIT(2048u),  SPARE_LIMIT(4096u),  SPARE_LIMIT(8192u),
+    SPARE_LIMIT(16384u), SPARE_LIMIT(32768u),
+    SPARE_LIMIT(12u),    SPARE_LIMIT(24u),    SPARE_LIMIT(48u),    SPARE_LIMIT(96u),
+    SPARE_LIMIT(192u),   SPARE_LIMIT(384u),   SPARE_LIMIT(768u),   SPARE_LIMIT(1536u),
+    SPARE_LIMIT(3072u),  SPARE_LIMIT(6144u),  SPARE_LIMIT(12288u), SPARE_LIMIT(24576u),
+};
+#undef SPARE_LIMIT
 
 #ifdef PURR_PAGE_STATS
 uint64_t purr_page_stats[4];
@@ -319,57 +332,98 @@ static void stat_page(const uint32_t which, const uint32_t size)
 #define stat_page(which, size) ((void)0)
 #endif
 
-purr_page *purr_page_take(const uint32_t size)
+static purr_page *page_take_shared(page_spares *ls, const uint32_t k, const uint32_t size)
+{
+    lock_shared();
+    uint32_t left = shared_spares[k];
+    purr_page *next = shared[k];
+    while (ls->count[k] < SPARES_MOVED && left) {
+        ls->pages[k][ls->count[k]++] = next;
+        next = (purr_page *)(uintptr_t)next->was;
+        left--;
+        shared_bytes -= sizeof(purr_page) + size;
+    }
+    shared[k] = next;
+    __atomic_store_n(&shared_spares[k], left, __ATOMIC_RELAXED);
+    unlock_shared();
+    purr_memory_sync(); // Another thread may have got them from the system since this one last heard of its memory
+    return ls->count[k] ? ls->pages[k][--ls->count[k]] : purr_alloc(sizeof(purr_page) + size);
+}
+
+static inline purr_page *page_take_in(page_spares *ls, const uint32_t size)
 {
     stat_page(0u, size);
     const uint32_t k = spare_size(size);
     if (k == SPARE_SIZES) return purr_alloc(sizeof(purr_page) + size);
-    if (!spares[k] && __atomic_load_n(&shared_spares[k], __ATOMIC_RELAXED)) {
-        lock_shared();
-        uint32_t left = shared_spares[k];
-        purr_page *next = shared[k];
-        while (spares[k] < SPARES_MOVED && left) {
-            spare[k][spares[k]++] = next;
-            next = (purr_page *)(uintptr_t)next->was;
-            left--;
-            shared_bytes -= sizeof(purr_page) + size;
-        }
-        shared[k] = next;
-        __atomic_store_n(&shared_spares[k], left, __ATOMIC_RELAXED);
-        unlock_shared();
-        purr_memory_sync(); // Another thread may have got them from the system since this one last heard of its memory
-    }
-    return spares[k] ? spare[k][--spares[k]] : purr_alloc(sizeof(purr_page) + size);
+    if (__builtin_expect(ls->count[k] != 0u, 1)) return ls->pages[k][--ls->count[k]];
+    if (__atomic_load_n(&shared_spares[k], __ATOMIC_RELAXED)) return page_take_shared(ls, k, size);
+    return purr_alloc(sizeof(purr_page) + size);
 }
 
-void purr_page_give(purr_page *p)
+purr_page *purr_page_take(const uint32_t size)
+{
+    return page_take_in(&local_spares, size);
+}
+
+static void page_give_overflow(page_spares *ls, const uint32_t k, const uint32_t size, const uint32_t most)
+{
+    const uint64_t bytes = sizeof(purr_page) + size;
+    lock_shared();
+    while (ls->count[k] > most - SPARES_MOVED && shared_bytes + bytes <= SHARED_BYTES) {
+        purr_page *const moved = ls->pages[k][--ls->count[k]];
+        moved->was = (uint64_t)(uintptr_t)shared[k];
+        shared[k] = moved;
+        shared_bytes += bytes;
+        __atomic_store_n(&shared_spares[k], shared_spares[k] + 1u, __ATOMIC_RELAXED);
+    }
+    unlock_shared();
+    while (ls->count[k] > most - SPARES_MOVED) free(ls->pages[k][--ls->count[k]]);
+}
+
+static inline void page_give_in(page_spares *ls, purr_page *p)
 {
     const uint32_t k = spare_size(p->size);
     if (k == SPARE_SIZES) {
         free(p);
         return;
     }
-    const uint32_t most = spares_most(p->size);
-    if (spares[k] >= most) { // Too many for one thread: some go to the others, or back to the system
-        const uint64_t bytes = sizeof(purr_page) + p->size;
-        lock_shared();
-        while (spares[k] > most - SPARES_MOVED && shared_bytes + bytes <= SHARED_BYTES) {
-            purr_page *const moved = spare[k][--spares[k]];
-            moved->was = (uint64_t)(uintptr_t)shared[k];
-            shared[k] = moved;
-            shared_bytes += bytes;
-            __atomic_store_n(&shared_spares[k], shared_spares[k] + 1u, __ATOMIC_RELAXED);
+    const uint32_t most = spare_limits[k];
+    if (__builtin_expect(ls->count[k] >= most, 0)) page_give_overflow(ls, k, p->size, most);
+    ls->pages[k][ls->count[k]++] = p;
+}
+
+void purr_page_give(purr_page *p)
+{
+    page_give_in(&local_spares, p);
+}
+
+// Sole-owner release proof as in purr_page_release: `pages` belongs to the caller's world
+// being overwritten or freed on one thread, so seeing refs == 1 with acquire guarantees no
+// other thread holds or can take a reference to `p`.
+void purr_page_release_many(purr_page *const *pages, const uint32_t count)
+{
+    page_spares *ls = NULL;
+    for (uint32_t i = 0; i < count; i++) {
+        purr_page *const p = pages[i];
+        if (!p) continue;
+        if (__atomic_load_n(&p->refs, __ATOMIC_ACQUIRE) == 1u) {
+            __atomic_store_n(&p->refs, 0u, __ATOMIC_RELAXED);
+            if (!ls) ls = &local_spares;
+            page_give_in(ls, p);
+            continue;
         }
-        unlock_shared();
-        while (spares[k] > most - SPARES_MOVED) free(spare[k][--spares[k]]);
+        if (__builtin_expect(__atomic_sub_fetch(&p->refs, 1u, __ATOMIC_ACQ_REL) == 0u, 0)) {
+            if (!ls) ls = &local_spares;
+            page_give_in(ls, p);
+        }
     }
-    spare[k][spares[k]++] = p;
 }
 
 void purr_pages_free(void)
 {
+    page_spares *const ls = &local_spares;
     for (uint32_t k = 0; k < SPARE_SIZES; k++) {
-        while (spares[k]) free(spare[k][--spares[k]]);
+        while (ls->count[k]) free(ls->pages[k][--ls->count[k]]);
         lock_shared();
         purr_page *next = shared[k];
         while (next) {
@@ -426,41 +480,60 @@ static purr_page copied_header(const purr_page *p, const uint32_t refs, const ui
 
 purr_page *purr_page_copy(const purr_page *p, const uint32_t refs, const uint32_t keep)
 {
-    purr_page *copy = purr_page_take(p->size);
+    purr_page *copy = page_take_in(&local_spares, p->size);
     stat_page(2u, p->size);
     const uint32_t kept = keep < p->size ? keep : p->size;
-    *copy = copied_header(p, refs, kept, p->size - kept);
-    memcpy(purr_page_data(copy), purr_page_data(p), kept);
-    memset((uint8_t *)purr_page_data(copy) + kept, 0, p->size - kept);
+    const uint32_t tail = p->size - kept;
+    *copy = copied_header(p, refs, kept, tail);
+    if (kept) memcpy(purr_page_data(copy), purr_page_data(p), kept);
+    if (tail) memset((uint8_t *)purr_page_data(copy) + kept, 0, tail);
     return copy;
 }
 
 purr_page *purr_page_own_copy(purr_page *p, const uint32_t mine, const uint32_t keep)
 {
-    purr_page *copy = purr_page_copy(p, mine, keep);
-    purr_page_release(p, mine); // (Its last reference where another holder let go of it meanwhile)
+    page_spares *const ls = &local_spares;
+    purr_page *copy = page_take_in(ls, p->size);
+    stat_page(2u, p->size);
+    const uint32_t kept = keep < p->size ? keep : p->size;
+    const uint32_t tail = p->size - kept;
+    *copy = copied_header(p, mine, kept, tail);
+    if (kept) memcpy(purr_page_data(copy), purr_page_data(p), kept);
+    if (tail) memset((uint8_t *)purr_page_data(copy) + kept, 0, tail);
+    if (__atomic_load_n(&p->refs, __ATOMIC_ACQUIRE) == mine) {
+        __atomic_store_n(&p->refs, 0u, __ATOMIC_RELAXED);
+        page_give_in(ls, p);
+    } else if (__builtin_expect(__atomic_sub_fetch(&p->refs, mine, __ATOMIC_ACQ_REL) == 0u, 0)) {
+        page_give_in(ls, p);
+    }
     return copy;
 }
 
 purr_page *purr_page_own_copy_around(purr_page *p, const uint32_t mine, const uint32_t keep, const uint32_t from, const uint32_t bytes)
 {
-    purr_page *copy = purr_page_take(p->size);
+    page_spares *const ls = &local_spares;
+    purr_page *copy = page_take_in(ls, p->size);
     stat_page(2u, p->size);
     const uint32_t kept = keep < p->size ? keep : p->size;
     const uint32_t start = from < p->size ? from : p->size; // The part left alone: start to end
     const uint32_t end = bytes < p->size - start ? start + bytes : p->size;
     *copy = copied_header(p, mine, start, end - start);
-    copy->written |= kept < p->size ? purr_page_lines(p->size, kept, p->size - kept) : 0u;
+    if (kept < p->size) copy->written |= purr_page_lines(p->size, kept, p->size - kept);
     uint8_t *to = purr_page_data(copy);
     const uint8_t *as_it_was = purr_page_data(p);
     // What's kept is copied and the rest is zeros, as in any copy, on each side of that part
     const uint32_t before = start < kept ? start : kept;
-    memcpy(to, as_it_was, before);
-    memset(to + before, 0, start - before);
+    if (before) memcpy(to, as_it_was, before);
+    if (start > before) memset(to + before, 0, start - before);
     const uint32_t after = end < kept ? kept : end;
-    memcpy(to + end, as_it_was + end, after - end);
-    memset(to + after, 0, p->size - after);
-    purr_page_release(p, mine); // (Its last reference where another holder let go of it meanwhile)
+    if (after > end) memcpy(to + end, as_it_was + end, after - end);
+    if (p->size > after) memset(to + after, 0, p->size - after);
+    if (__atomic_load_n(&p->refs, __ATOMIC_ACQUIRE) == mine) {
+        __atomic_store_n(&p->refs, 0u, __ATOMIC_RELAXED);
+        page_give_in(ls, p);
+    } else if (__builtin_expect(__atomic_sub_fetch(&p->refs, mine, __ATOMIC_ACQ_REL) == 0u, 0)) {
+        page_give_in(ls, p);
+    }
     return copy;
 }
 

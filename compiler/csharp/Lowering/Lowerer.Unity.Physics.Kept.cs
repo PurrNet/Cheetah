@@ -32,7 +32,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsKeptAlone(ITypeSymbol type) => IsWheel(type) || IsCar(type) || IsPurrAnimator(type) || IsCharacterController(type) || IsAgent(type);
 
         // What a message calls one
-        static string KeptNoun(ITypeSymbol type) => IsWheel(type) ? "wheel" : IsCar(type) ? "car" : IsPurrAnimator(type) ? "animator" : IsCharacterController(type) ? "character" : IsNavMeshObstacle(type) ? "obstacle" : IsAgent(type) ? "agent" : "body";
+        static string KeptNoun(ITypeSymbol type) => IsWheel(type) ? "wheel" : IsCar(type) ? "car" : IsPurrAnimator(type) ? "animator" : IsCharacterController(type) ? "character" : IsNavMeshObstacle(type) ? "obstacle" : IsLink(type) ? "link" : IsTilemap(type) ? "tilemap" : IsTiles(type) ? "grid" : IsAgent(type) ? "agent" : "body";
 
         // ...and the bodies among them, each asked for whether it moves (OtherBody): a wheel is there or it isn't, as an
         // identity is (Unity.Physics.Wheels)
@@ -339,7 +339,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...and the facts of one: the World it is changed or read through
         void BodyReached(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)
         {
-            if (!IsKeptBody(method.ContainingType) || BoundOf(ReceiverOf(call), f) != null || !(HeldOf(ReceiverOf(call), f) is Held held))
+            if (!IsKeptBody(method.ContainingType) && !IsGridLayout(method.ContainingType) || BoundOf(ReceiverOf(call), f) != null || !(HeldOf(ReceiverOf(call), f) is Held held))
                 return;
             // (one looked up is read wherever it's named: LookupsRead)
             if (held.Kind == Hold.Lookup && ChangesBody(method))

@@ -302,7 +302,8 @@ system Words_Tick(mut Words words)
     words.tail = Words_Hash(text.Substring(text.length - 4));
     words.head = Words_Hash(text.Substring(0, text.length - two));
     words.ends2 = Words_Hash(text.Substring(two, text.length - 1 - two)) + Words_Hash(text.Substring(0));
-    words.part = ListRange(words.costs, 1, words.costs.count - 1 - 1).count * 100 + ListRange(words.costs, 1, words.costs.count - 1 - 1)[0];
+    List<int> some = ListRange(words.costs, 1, words.costs.count - 1 - 1);
+    words.part = some.count * 100 + some[0];
     words.whole = ListRange(words.costs, 0, words.costs.count).count * 10 + ListRange(words.costs, two, words.costs.count - two).count + ListRange(words.costs, 0, two)[1];
 }
 
@@ -532,7 +533,8 @@ List<T> ListRange<T>(List<T> list, int index, int count)
 }
 
 // .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
-// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.
+// was taken is cleared, and its place dropped once those are half of the list (and 16 at least): each element is
+// moved once at most.
 // An empty queue gives the type's zero where .NET throws.
 [InPlace]
 struct Queue<T>
@@ -549,9 +551,10 @@ struct Queue<T>
     }
     mut T Dequeue()
     {
-        mut T item = default;
-        if (head >= items.count) return item;
-        item = items[head];
+        T none = default;
+        if (head >= items.count) return none;
+        T item = items[head];
+        items[head] = none;
         head += 1;
         if (head == items.count)
         {

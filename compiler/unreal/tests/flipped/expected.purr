@@ -1,0 +1,147 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "flipped"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component ALorry
+{
+}
+
+component ACrane
+{
+    Entity Lorry;
+    int Step = 0;
+}
+
+component AWatcher
+{
+    Entity Crane;
+}
+
+void ACrane_Say() given (ACrane self, Entity purrMe, Transform purrPlace, World purrWorld)
+{
+    float3 Way = Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), float3(1, 0, 0));
+    Debug.Log($"{self.Step}: facing {double(UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation)).y):F0}, {double(UnrealDegrees(purrPlace.localRotation).y):F0} on it, its way {double(Way.x):F2} {double(Way.y):F2}, scaled {double((purrPlace.localScale * UnrealScaleAbove(purrWorld, purrMe)).x):F0}");
+}
+
+[Tick]
+system ACrane_Work(mut ACrane self, mut Transform purrPlace, World purrWorld)
+{
+    Entity purrMe = this;
+    self.Step++;
+    if (self.Step == 1)
+    {
+        if (purrWorld.Has<ALorry>(self.Lorry))
+        {
+            purrPlace.localPosition = float3(0, 0, 0);
+            purrPlace.localRotation = quaternion.identity;
+            purrPlace.localScale = float3(1, 1, 1);
+            Entity<ACrane>(purrMe).SetParent(Entity<ALorry>(self.Lorry), false);
+            purrMe.Snap();
+        }
+        purrPlace.localRotation = UnrealRotator(float3(0, 20, 0));
+    }
+    if (self.Step == 2)
+    {
+        purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), UnrealRotator(float3(0, 50, 0)));
+    }
+    if (self.Step == 3)
+    {
+        purrPlace.localRotation = Math.Normalize(UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), Math.Mul(UnrealRotator(float3(0, 10, 0)), UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation))));
+    }
+    if (self.Step == 4)
+    {
+        purrPlace.localRotation = Math.Normalize(Math.Mul(purrPlace.localRotation, UnrealRotator(float3(0, 10, 0))));
+    }
+    if (self.Step == 5)
+    {
+        Entity<ACrane>(purrMe).SetParent(default);
+    }
+    if (self.Step == 6)
+    {
+        if (self.Lorry != default)
+        {
+            Entity<ACrane>(purrMe).SetParent(Entity<ALorry>(self.Lorry));
+        }
+    }
+}
+
+[Tick]
+system ACrane_Tell(ACrane self)
+{
+    if (self.Step <= 6)
+    {
+        ACrane_Say();
+    }
+}
+
+[Tick]
+system AWatcher_Watch(AWatcher self, World purrWorld)
+{
+    if (purrWorld.Get<ACrane>(self.Crane).Step > 6)
+    {
+        return;
+    }
+    Debug.Log($"{purrWorld.Get<ACrane>(self.Crane).Step}: seen facing {double(UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(self.Crane), purrWorld.ParentFlips(self.Crane), purrWorld.Get<Transform>(self.Crane).localRotation)).y):F0}, scaled {double((purrWorld.Get<Transform>(self.Crane).localScale * UnrealScaleAbove(purrWorld, self.Crane)).x):F0}");
+}
+
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));
+}
+
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}

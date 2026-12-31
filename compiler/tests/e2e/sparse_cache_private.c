@@ -1,5 +1,6 @@
 // This target compiles generated game.c only through this include, keeping
 // implementation checks private without a testing API in generated headers.
+#include "game.h" // (With the columns' names, which game.c leaves out)
 #include "game.c"
 #include "purr_test.h"
 

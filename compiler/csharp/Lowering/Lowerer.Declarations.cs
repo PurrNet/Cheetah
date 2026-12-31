@@ -130,9 +130,11 @@ namespace PurrNet.Cheetah.CSharp
                 header.Append("local ");
             header.Append(kind).Append(' ').Append(symbol.Name).Append(TypeParameters(symbol.TypeParameters, syntax));
             // C# asks for Equals and GetHashCode beside an `==` operator; Purr's `==` is the operator alone.
-            var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && !IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
+            var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && (!IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) || IsOwnToString(method) && !IsUnasked(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
                 || m is OperatorDeclarationSyntax op && !IsOwnForm(op) || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
-            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && !ScreenFieldsIn(symbol, kind))
+            // (its own `ToString` is written once text asks for it, here if that comes later: Lowerer.Text.Own.cs)
+            var unasked = parts.SelectMany(part => part.Members).OfType<MethodDeclarationSyntax>().Any(IsUnasked) ? OwnToString(symbol) : null;
+            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && unasked == null && !ScreenFieldsIn(symbol, kind))
             {
                 Line(0, header + " { }");
                 return;
@@ -171,6 +173,8 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             model = written;
+            if (unasked != null)
+                textRooms[unasked] = (output, output.Length);
             Line(0, "}");
         }
 
@@ -199,6 +203,7 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(PassedAttributes(member, kind));
             if (!Has(member, ResultMark) && IsMatchResult(member)) // (`[field: MatchResult]`)
                 text.Append('[').Append(ResultMark).Append("] ");
+            text.Append(SceneMark(type));
             if (IsLocalMember(member))
                 text.Append("local ");
             var length = Attribute(member, "Length");
@@ -358,8 +363,16 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             string mut = WritesOwnFields(syntax, owner) ? "mut " : "";
+            if (mut.Length > 0 && IsOwnToString(syntax))
+                Report(syntax.Identifier, "PCS0157", $"`ToString` changes `{owner.Name}`, which it can't in simulated code. Change it in a method of its own, and let `ToString` read it.");
             Line(1, PassedAttributes(symbol) + (IsDev(symbol) && !IsDev(owner) ? "dev " : "") + mut + Signature(symbol, syntax));
             Body(syntax, 1);
+            SampledCopy(symbol, () =>
+            {
+                Begin(syntax, "method");
+                Line(1, mut + Signature(symbol, syntax));
+                Body(syntax, 1);
+            });
         }
 
         // `void Sample()` that reads the devices by the engine's own words (`Input.IsActionPressed("fire")`) and takes no
@@ -379,6 +392,10 @@ namespace PurrNet.Cheetah.CSharp
         void Property(PropertyDeclarationSyntax syntax)
         {
             var symbol = model.GetDeclaredSymbol(syntax);
+            AccessorDeclarationSyntax hidden = null;
+            string setter = "Set" + symbol.Name;
+            while (symbol.ContainingType.GetMembers(setter).Length > 0)
+                setter += "Given";
             Line(1, TypeName(symbol.Type, syntax) + " " + Word(symbol.Name));
             Line(1, "{");
             if (syntax.ExpressionBody != null)
@@ -393,10 +410,31 @@ namespace PurrNet.Cheetah.CSharp
                 if (accessor.IsKind(SyntaxKind.GetAccessorDeclaration) && symbol.ContainingType.TypeKind == TypeKind.Struct && WritesOwnFields(accessor, symbol.ContainingType))
                     Report(accessor, "PCS0157", $"Reading `{symbol.Name}` changes `{symbol.ContainingType.Name}`, which a `get` can't in simulated code. Make it a method: `public {symbol.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} Take{symbol.Name}()`.");
                 Line(2, accessor.Keyword.Text);
-                Body(accessor, 2);
+                if (hidden == null && accessor.IsKind(SyntaxKind.SetAccessorDeclaration) && HidesField(accessor))
+                {
+                    hidden = accessor;
+                    Line(2, "{");
+                    Line(3, setter + "(value);");
+                    Line(2, "}");
+                }
+                else
+                    Body(accessor, 2);
             }
             Line(1, "}");
+            if (hidden == null)
+                return;
+            output.Append('\n');
+            // `this.value` in a `set`, whose own `value` hides the field: the code is a method that names what it is given apart
+            Begin(hidden, "method");
+            var handed = model.GetDeclaredSymbol(hidden).Parameters.Last();
+            renamed[handed] = ChainName("given", hidden);
+            Line(1, "mut void " + setter + "(" + TypeName(symbol.Type, syntax) + " " + renamed[handed] + ")");
+            Body(hidden, 1);
         }
+
+        // Whether a `set` reaches a field named `value`, which only `this.` does.
+        bool HidesField(AccessorDeclarationSyntax accessor) =>
+            accessor.Under<MemberAccessExpressionSyntax>().Any(m => m.Name.Identifier.ValueText == "value" && Strip(m.Expression) is ThisExpressionSyntax);
 
         bool WritesOwnFields(SyntaxNode syntax, INamedTypeSymbol owner)
         {

@@ -1,5 +1,5 @@
 // Bodies out of the world while their entity has Off (off.purr): out of Box2D's world and moved by nothing, found by no
-// query, what touched them parted, their components saying no speed (a speed written while out gone at the step);
+// query, what touched them parted, their components saying no speed (a speed written while out gone by the next step);
 // back where their component says, awake and still, touching again, as Unity's 2D physics has it; one sent a Target
 // while out stays where it is, and the target is spent; and a match set back
 // to a snapshot of a tick with a body out, or whose C world is made again from the match's image before every tick, or
@@ -25,7 +25,7 @@ void b2t_share_from(int32_t bodies);
 int32_t b2t_shared_steps(void);
 
 // The ticks off_snapshot_replay hashes, from the 4th
-#define OFF_HASH UINT64_C(0x144b361c82702506)
+#define OFF_HASH UINT64_C(0x28ba033ea4476916)
 
 static void start(purr_world *w)
 {
@@ -65,7 +65,7 @@ static void say(const char *what, const Box2D_Body b)
 }
 
 // A ball going 3 m/s with no gravity: out from tick 11 to 20, where it was and saying no speed; put at (0, 5) and sent
-// 2 m/s up at tick 15 while out, there and saying no speed after the step; back at 21 from there, awake and still
+// 2 m/s up at tick 15 while out, there and saying no speed from the tick after; back at 21 from there, awake and still
 PURR_TEST(box2d_off_out_and_back_still)
 {
     purr_world w = {0};
@@ -82,6 +82,7 @@ PURR_TEST(box2d_off_out_and_back_still)
     tick_to(&w, 15);
     say("the ball put and sped while out", body(&w, w.Offs.ball));
     PURR_CHECK(!in(&w, w.Offs.ball) && body(&w, w.Offs.ball).position.x == 0 && body(&w, w.Offs.ball).position.y == 5);
+    tick_to(&w, 16);
     PURR_CHECK(still(body(&w, w.Offs.ball)));
     tick_to(&w, 20);
     PURR_CHECK(!in(&w, w.Offs.ball) && body(&w, w.Offs.ball).position.x == 0 && body(&w, w.Offs.ball).position.y == 5);
@@ -92,6 +93,26 @@ PURR_TEST(box2d_off_out_and_back_still)
     PURR_CHECK(back.position.x == 0 && back.position.y == 5);
     tick_to(&w, 25);
     PURR_CHECK(still(body(&w, w.Offs.ball)) && body(&w, w.Offs.ball).position.x == 0 && body(&w, w.Offs.ball).position.y == 5);
+    purr_world_free(&w);
+}
+
+// Off from tick 51, and at tick 55 on again and sent 4 m/s along x, spinning 2: it goes so from the step it's back for,
+// from where it was, also where it was sent the same at tick 54, while it was off
+PURR_TEST(box2d_off_sent_as_it_comes_back)
+{
+    purr_world w = {0};
+    start(&w);
+    tick_to(&w, 53);
+    PURR_CHECK(!in(&w, w.Offs.shot) && still(body(&w, w.Offs.shot)));
+    tick_to(&w, 55);
+    PURR_CHECK(!in(&w, w.Offs.shot) && !in(&w, w.Offs.again) && body(&w, w.Offs.shot).position.x == 0);
+    tick_to(&w, 56);
+    for (int i = 0; i < 2; i++) {
+        const Box2D_Body b = body(&w, i ? w.Offs.again : w.Offs.shot);
+        say(i ? "the one sent before too" : "the one sent as it's on", b);
+        PURR_CHECK(b.velocity.x == 4 && b.velocity.y == 0 && b.spin == 2 && b.position.x > 0.06f && b.position.x < 0.07f);
+    }
+    PURR_CHECK(in(&w, w.Offs.shot) && in(&w, w.Offs.again));
     purr_world_free(&w);
 }
 

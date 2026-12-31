@@ -96,11 +96,14 @@ typedef struct circle {
 // Two shapes that started touching or stopped: each one's body, and the shape
 // itself. A shape that's gone is 0, and so is its body when that's gone too.
 // `sensor`: one of them is a sensor, and the other came into it or left it.
+// `whole_a` and `whole_b` are the colliders of several shapes the two are pieces of, or no entity (pairs.inc).
 typedef struct touch {
     int64_t a;
     int64_t b;
     int64_t shape_a;
     int64_t shape_b;
+    purr_entity whole_a;
+    purr_entity whole_b;
     bool began;
     bool sensor;
 } touch;
@@ -138,7 +141,9 @@ typedef struct physics {
     float bounce_speed;
     float hit_speed;
     bool sleeping;
-    uint8_t unused0[3];
+    bool per_body; // Physics.touchesPerBody
+    bool damp_first;
+    uint8_t unused0[1];
     int32_t bodies;
     int32_t shapes;
     uint8_t unused1[4];
@@ -170,17 +175,18 @@ typedef struct physics {
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is
     purr_map copied_parts; // ...and the parts whose shapes are on one
+    purr_map pieces;       // Each collider of several shapes, by its entity
 } physics;
 
 _Static_assert(sizeof(body) == 104 && offsetof(body, sleep_speed) == 60 && offsetof(body, fixed_rotation) == 88 && offsetof(body, step_sleep_time) == 96 && sizeof(box) == 32
-                   && sizeof(circle) == 28 && sizeof(touch) == 40 && sizeof(blow) == 56 && sizeof(met) == 40
-                   && sizeof(physics) == 440 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
+                   && sizeof(circle) == 28 && sizeof(touch) == 72 && sizeof(blow) == 56 && sizeof(met) == 40
+                   && sizeof(physics) == 472 && offsetof(physics, moved) == 60 && offsetof(physics, shard_moves) == 336,
                "box2d.purr's types changed: these are theirs");
 
 _Static_assert(offsetof(physics, gravity) == 0 && offsetof(physics, substeps) == 8
                    && offsetof(physics, contact_stiffness) == 12 && offsetof(physics, contact_damping) == 16
                    && offsetof(physics, contact_speed) == 20 && offsetof(physics, bounce_speed) == 24
-                   && offsetof(physics, hit_speed) == 28 && offsetof(physics, sleeping) == 32
+                   && offsetof(physics, hit_speed) == 28 && offsetof(physics, sleeping) == 32 && offsetof(physics, damp_first) == 34
                    && offsetof(physics, bodies) == 36 && offsetof(physics, shapes) == 40
                    && offsetof(physics, stamp) == 48 && offsetof(physics, size) == 56
                    && offsetof(physics, moved) == 60 && offsetof(physics, dropped) == 64
@@ -336,6 +342,7 @@ static bool handles_have(const handles *h, const int64_t item)
 typedef struct shed_shape {
     int64_t shape;
     int64_t body;
+    int64_t chain; // The chain it's a segment of, or 0
 } shed_shape;
 
 static shed_shape *sheds;
@@ -358,8 +365,13 @@ static remade_shape *remades;
 static int32_t remade_count;
 static int32_t remade_room;
 
-// The step's touches as they're said where a shape was made again this tick:
-// Box2D's, but those that go on through it. A count of -1 says they're Box2D's
+// The shapes of colliders that are several that went in the running tick, each with its collider (pairs.inc), and
+// whether these and `sheds` are in the order of their handles
+static int32_t piece_count;
+static bool sheds_sorted;
+
+// The step's touches as they're said where that isn't each as Box2D has it (pairs.inc): a shape was made again this
+// tick, or a collider is several shapes. A count of -1 says they're Box2D's
 static touch *said;
 static int32_t said_count = -1;
 static int32_t said_room;
@@ -424,9 +436,32 @@ static new_body *made;
 static int32_t made_count;
 static int32_t made_room;
 static int32_t made_taken;
-// The first body Enter came to this tick, made or not: the first its entity's system ran for (b2t_own)
-static purr_entity entered_first;
+static void *grown(void *array, const int32_t count, int32_t *room, const size_t size)
+{
+    if (count < *room) return array;
+    const int32_t more = *room ? *room * 2 : 64;
+    array = purr_realloc(array, (size_t)*room * size, (size_t)more * size);
+    *room = more;
+    return array;
+}
+
+// Whether the running tick has a body at all, and the chunks of entities with one that Enter was asked about, for
+// whether the first that was made is the first of them all (b2t_own)
 static bool entered;
+typedef struct entered_chunk {
+    const purr_entity *entities;
+    uint32_t count;
+} entered_chunk;
+static entered_chunk *entered_chunks;
+static int32_t entered_count, entered_room;
+// ...and whether, in this tick, Enter changed what kind a body C's world has is, and ConfigureBodies a body's settings,
+// where another entity's Body may name the same body (no_copies)
+static bool kinds_moved, controls_moved;
+static bool no_copies(void); // changed.inc
+static void body_table_seen(const purr_rows *rows); // parts.inc
+static void parts_start(void);
+static void pieces_start(void); // pieces.inc
+static bool owns_body(const physics *p, purr_entity entity, int64_t body);
 
 // The bodies code put to sleep this tick (sync_body), in the order Enter came
 // to them. The step puts each to sleep right before it steps (put_to_sleep),
@@ -668,6 +703,9 @@ static bool one_way_hit(b2ShapeId a, b2ShapeId b, b2Pos point, b2Vec2 normal, vo
     return one_way_meets(a, normal, &friction, &restitution) && one_way_meets(b, b2Neg(normal), &friction, &restitution);
 }
 
+static bool faults_stop; // numbers.inc
+static int fault(const char *condition, const char *file, int line);
+
 static void make(world *w, const int workers)
 {
 #ifdef __wasm__
@@ -679,6 +717,7 @@ static void make(world *w, const int workers)
     def.workerCount = workers;
     def.enqueueTask = enqueue;
     def.finishTask = finish;
+    if (!faults_stop) b2SetAssertFcn(fault);
     w->id = b2CreateWorld(&def);
     if (always) b2World_SetSnapshotAwakeShare(w->id, 1);
     w->made = true;
@@ -757,6 +796,7 @@ static void know(world *w, const int32_t index, const uint8_t kind)
 static void touch_wrong(purr_rows *rows, const physics *p);
 
 #include "kept.inc"
+static b2MassData shapes_weight(b2BodyId id, bool *solid); // weights.inc
 static void starts_open(void); // starts.inc
 static void start_of(int64_t body);
 static void keep_starts(const world *w);
@@ -789,13 +829,16 @@ bool b2t_open(const int64_t stamp)
         abort();
     }
     made_count = made_taken = 0;
-    entered = false;
+    entered = kinds_moved = controls_moved = false;
+    entered_count = 0;
     lull_count = 0;
     nudge_count = 0;
     waiter_count = 0;
     shed_count = 0;
     remade_count = 0;
     said_count = -1;
+    piece_count = 0;
+    sheds_sorted = false;
     const int workers = workers_now();
     for (int i = 0; i < WORLDS; i++) {
         world *w = &worlds[i];
@@ -858,15 +901,40 @@ void b2t_restore(const uint8_t *image, const int32_t size, const int64_t stamp)
     active = restore(image, size, stamp);
 }
 
-void b2t_gone(const int64_t *bodies, const int32_t count)
+static void shed_add(int64_t shape, int64_t body, int64_t chain);
+static int64_t chain_handle(b2ShapeId shape);
+
+// The shapes of a body that goes, for what the step says of them (pairs.inc): all where `whole`, or a chain's alone
+static void shed_body(const b2BodyId id, const bool whole)
+{
+    const b2World *in = b2GetWorld(id.world0);
+    for (int k = in->bodies.data[id.index1 - 1].headShapeId; k != B2_NULL_INDEX; k = in->shapes.data[k].nextShapeId) {
+        const b2ShapeId shape = {k + 1, id.world0, in->shapes.data[k].generation};
+        const int64_t chain = chain_handle(shape);
+        if (whole || chain) shed_add(shape_handle(shape), body_handle(id), chain);
+    }
+}
+
+void b2t_gone(const int64_t *bodies, const int32_t count, const bool whole)
 {
     for (int32_t i = 0; i < count; i++) {
         const b2BodyId id = body_of(active, bodies[i]);
         if (!b2Body_IsValid(id)) continue;
+        shed_body(id, whole);
         b2DestroyBody(id);
         know(active, id.index1, 0);
         note('g', &bodies[i], sizeof bodies[i]);
     }
+}
+
+static void shed_add(const int64_t shape, const int64_t body, const int64_t chain)
+{
+    if (shed_count == shed_room) {
+        const int32_t room = shed_room ? shed_room * 2 : 16;
+        sheds = purr_realloc(sheds, (size_t)shed_room * sizeof *sheds, (size_t)room * sizeof *sheds);
+        shed_room = room;
+    }
+    sheds[shed_count++] = (shed_shape){shape, body, chain};
 }
 
 // The shapes of parts whose entities were destroyed come off their bodies,
@@ -876,12 +944,7 @@ void b2t_shed(const int64_t *shapes, const int32_t count)
     for (int32_t i = 0; i < count; i++) {
         const b2ShapeId id = shape_of(active, shapes[i]);
         if (!b2Shape_IsValid(id)) continue;
-        if (shed_count == shed_room) {
-            const int32_t room = shed_room ? shed_room * 2 : 16;
-            sheds = purr_realloc(sheds, (size_t)shed_room * sizeof *sheds, (size_t)room * sizeof *sheds);
-            shed_room = room;
-        }
-        sheds[shed_count++] = (shed_shape){shapes[i], body_handle(b2Shape_GetBody(id))};
+        shed_add(shapes[i], body_handle(b2Shape_GetBody(id)), chain_handle(id));
         b2DestroyShape(id, true);
         note('h', &shapes[i], sizeof shapes[i]);
     }
@@ -891,6 +954,7 @@ void b2t_shed(const int64_t *shapes, const int32_t count)
 // lose nothing, as their state is their own.
 void b2t_forget(void)
 {
+    b2SetLengthUnitsPerMeter(1.0f);
     for (int i = 0; i < WORLDS; i++) {
         unmake(&worlds[i]);
         free(worlds[i].before);
@@ -903,7 +967,8 @@ void b2t_forget(void)
     active = NULL;
     asked = NULL;
     made_count = made_taken = 0;
-    entered = false;
+    entered = kinds_moved = controls_moved = false;
+    entered_count = 0;
     lull_count = 0;
     nudge_count = 0;
     waiter_count = 0;
@@ -911,6 +976,8 @@ void b2t_forget(void)
     shed_count = 0;
     remade_count = 0;
     said_count = -1;
+    piece_count = 0;
+    sheds_sorted = false;
     memset(kept_runs, 0, sizeof kept_runs); // And what was kept of runs with nothing to do (kept.inc)
     memset(kept_places, 0, sizeof kept_places);
     memset(kept_spans, 0, sizeof kept_spans);
@@ -1064,11 +1131,15 @@ static void push_later(const body *b)
     nudges[nudge_count++] = (nudge){b->id, b->impulse, b->turn};
 }
 
+static float gravity_of(float v); // numbers.inc
+static float damping_of(float v);
+
 // A body's component into Box2D: made, if it's new, or else what code wrote
 // into it since the last step. Whether it was made.
 static bool sync_body(body *b)
 {
     world *w = active;
+    if (b->step_sleep_time < 0) b->step_sleep_time = 0; // Its first step: it isn't new again where the match is loaded
     const body was = *b;
     uint8_t did = 0; // What was done, a bit each
     b2BodyId id;
@@ -1079,10 +1150,10 @@ static bool sync_body(body *b)
         def.rotation = rot_of(b->angle);
         def.linearVelocity = (b2Vec2){b->velocity.x, b->velocity.y};
         def.angularVelocity = b->spin;
-        def.linearDamping = b->linear_damping;
-        def.angularDamping = b->angular_damping;
-        def.gravityScale = b->gravity_scale;
-        def.sleepThreshold = b->sleep_speed >= 0 ? b->sleep_speed : 0; // And 0 for what's no number
+        def.linearDamping = damping_of(b->linear_damping);
+        def.angularDamping = damping_of(b->angular_damping);
+        def.gravityScale = gravity_of(b->gravity_scale);
+        def.sleepThreshold = damping_of(b->sleep_speed); // And 0 for what's no number
         def.motionLocks.angularZ = b->fixed_rotation;
         def.motionLocks.linearX = b->lock_x;
         def.motionLocks.linearY = b->lock_y;
@@ -1233,6 +1304,8 @@ static body_fields fields_of(const purr_rows *rows)
     };
 }
 
+#include "numbers.inc"
+
 // Whether a body's component says it's another kind than Box2D has it as:
 // code wrote its `type`. There's no field for what it was: Box2D is asked. It's
 // asked once for each body, and its answer kept (world.kinds) until the body
@@ -1266,48 +1339,77 @@ static bool retyped(world *w, const int32_t id, const int32_t id_high, const int
 // comparisons, and nothing else. It runs on one thread, its rows in order
 // (it takes Physics to write), as what's done to the world is noted in order.
 //
-// A run none of whose bodies has anything written is kept (kept.inc), and
-// left alone from then on. Whether a body has something written is its fields
-// compared with each other and, for its `type`, with the kind C's world
-// remembers of it (retyped). So the run is kept by what its bodies' fields
-// hold and by the number the world's kinds are at (world.kinds_at), which is
-// another whenever a kind that was known changes, and only when every body of
-// the run had a kind that was known: then every comparison made here comes out
-// as it did, for the same bytes and the same number. A world's scenery, and a
-// world at rest, cost the asking.
-void b2t_enter(purr_rows *rows, physics *p)
+// It's asked by chunk which bodies have anything written (purr/rows.h, By
+// chunk). A chunk with none is kept (kept.inc), and left alone from then on.
+// Whether a body has something written is its fields compared with each other
+// and, for its `type`, with the kind C's world remembers of it (retyped). So
+// the chunk is kept by what its bodies' fields hold and by the number the
+// world's kinds are at (world.kinds_at), which is another whenever a kind that
+// was known changes, and only when every body of the chunk had a kind that was
+// known: then every comparison made here comes out as it did, for the same
+// bytes and the same number. A world's scenery, and a world at rest, cost the
+// asking.
+static bool enter_has(world *w, const body_fields *f, const uint32_t i)
 {
-    touch_wrong(rows, p); // What Begin put right without writing a row, of this run's (changed.inc)
+    const bool moved = f->x[i] != f->step_x[i] || f->y[i] != f->step_y[i] || f->angle[i] != f->step_angle[i];
+    const bool pushed = f->vx[i] != f->step_vx[i] || f->vy[i] != f->step_vy[i] || f->spin[i] != f->step_spin[i];
+    const bool nudged = f->impulse_x[i] != 0 || f->impulse_y[i] != 0 || f->turn[i] != 0;
+    const bool is_new = f->id[i] == 0 && f->id_high[i] == 0;
+    const bool lulled = flags_asleep(f->flags[i]) != flags_step_asleep(f->flags[i]); // Put to sleep, or woken
+    return is_new || moved || pushed || nudged || lulled || retyped(w, f->id[i], f->id_high[i], f->type[i]);
+}
+
+static void enter_asked(purr_rows *rows, const physics *p)
+{
     world *w = active;
     const uint32_t count = purr_rows_count(rows);
-    if (!entered && count) {
+    if (!kinds_moved && rows_live(rows)) { // Once, where it's asked again
         entered = true;
-        entered_first = purr_rows_entities(rows)[0];
+        entered_chunks = grown(entered_chunks, entered_count, &entered_room, sizeof *entered_chunks);
+        entered_chunks[entered_count++] = (entered_chunk){purr_rows_entities(rows), count};
     }
     uint64_t key = 0;
     uint64_t content = PURR_HASH_START;
     uint64_t version = PURR_HASH_START;
-    if (keeping && count && purr_rows_same(rows, 0, 0, sizeof(body), &content, &version)) key = world_run_key(rows, 'E', content, w->kinds_at);
+    if (keeping && !kinds_moved && purr_rows_same(rows, 0, 0, sizeof(body), &content, &version)) key = world_run_key(rows, 'E', content, w->kinds_at);
     if (kept_has(key)) return;
     bool nothing = true;
     const purr_entity *entities = purr_rows_entities(rows);
+    const body_fields f = fields_of(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        if (enter_has(w, &f, i) || (kinds_moved && !owns_body(p, entities[i], (int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32)))) {
+            purr_rows_due(rows, i);
+            nothing = false;
+        } else if ((uint32_t)f.id[i] >= w->kinds_room || w->kinds[(uint32_t)f.id[i]] == 0) {
+            nothing = false; // One whose body C's world hasn't: nothing here says when it would
+        }
+    }
+    if (nothing) kept_add(key);
+}
+
+void b2t_enter(purr_rows *rows, physics *p)
+{
+    if (purr_rows_asked(rows)) {
+        touch_wrong(rows, p); // What Begin put right without writing a row, of this chunk's (changed.inc)
+        enter_asked(rows, p);
+        return;
+    }
+    world *w = active;
+    const uint32_t count = purr_rows_count(rows);
+    const purr_entity *entities = purr_rows_entities(rows);
     body_fields f = fields_of(rows);
     for (uint32_t i = 0; i < count; i++) {
-        const bool moved = f.x[i] != f.step_x[i] || f.y[i] != f.step_y[i] || f.angle[i] != f.step_angle[i];
-        const bool pushed = f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i];
-        const bool nudged = f.impulse_x[i] != 0 || f.impulse_y[i] != 0 || f.turn[i] != 0;
-        const bool is_new = f.id[i] == 0 && f.id_high[i] == 0;
-        const bool lulled = flags_asleep(f.flags[i]) != flags_step_asleep(f.flags[i]); // Put to sleep, or woken
-        if (!is_new && !moved && !pushed && !nudged && !lulled && !retyped(w, f.id[i], f.id_high[i], f.type[i])) {
-            // One whose body C's world hasn't: nothing here says when it would
-            if ((uint32_t)f.id[i] >= w->kinds_room || w->kinds[(uint32_t)f.id[i]] == 0) nothing = false;
-            continue;
-        }
-        nothing = false;
+        if (!enter_has(w, &f, i)) continue;
         body b;
         purr_rows_get(rows, 0, i, &b);
+        if (!numbers_good(&b)) {
+            tick_entities = rows->entities;
+            mend_numbers(&b, &entities[i]);
+        }
         const purr_float2 impulse = b.impulse;
         const float turn = b.turn;
+        const uint64_t kinds_at = w->kinds_at;
         if (sync_body(&b)) {
             if (made_count == made_room) {
                 const int32_t room = made_room ? made_room * 2 : 64;
@@ -1320,8 +1422,14 @@ void b2t_enter(purr_rows *rows, physics *p)
         start_of(b.id);
         purr_rows_set(rows, 0, i, &b); // Its id, and the impulses it was given, which are gone
         f = fields_of(rows);
+        // A body is another kind, and another entity's Body may name it, which was found as the kind it had: once one
+        // is, every body that isn't its entity's own is looked at in its turn, and where one of those changes a kind, the
+        // others are asked about again
+        if (w->kinds_at != kinds_at && !no_copies() && (!kinds_moved || !owns_body(p, entities[i], b.id))) {
+            kinds_moved = true;
+            purr_rows_ask_again(rows);
+        }
     }
-    if (nothing) kept_add(key);
 }
 
 // Whose each body Enter made is (Physics.owners, a Map<long, Entity> as generated code lays one out), and how
@@ -1347,12 +1455,31 @@ static uint32_t owner_hash(const void *key) { return purr_map_hash_bytes(key, si
 static bool owner_equal(const void *a, const void *b) { return memcmp(a, b, sizeof(int64_t)) == 0; }
 static const purr_map_kind owner_kind = {sizeof(owner_entry), offsetof(owner_entry, body), owner_hash, owner_hash, owner_equal};
 
+static bool owns_body(const physics *p, const purr_entity entity, const int64_t body)
+{
+    const int32_t at = purr_map_find(p->owners, &owner_kind, &body);
+    const owner_entry *e = at >= 0 ? purr_map_entry(p->owners, at, &owner_kind) : NULL;
+    return e && purr_entity_equal(e->entity, entity);
+}
+
+// Whether any entity with a Body comes before `first` in the entities' order
+static bool entered_before(const purr_entity first)
+{
+    for (int32_t k = 0; k < entered_count; k++) {
+        const entered_chunk *c = &entered_chunks[k];
+        for (uint32_t i = 0; i < c->count; i++) {
+            if (!purr_row_gone(&c->entities[i]) && purr_entity_compare(c->entities[i], first) < 0) return true;
+        }
+    }
+    return false;
+}
+
 void b2t_own(purr_rows *rows, physics *p)
 {
     tick_entities = rows->entities;
     if (!entered) return;
     purr_heap *heap = purr_heap_of(PURR_IN_MATCH);
-    if (!made_count || !purr_entity_equal(made[0].entity, entered_first)) purr_heap_flush(heap);
+    if (!made_count || entered_before(made[0].entity)) purr_heap_flush(heap);
     for (; made_taken < made_count; made_taken++) {
         const new_body *n = &made[made_taken];
         p->bodies = purr_add_i(p->bodies, 1);
@@ -1464,18 +1591,25 @@ static void note_left(const world *w)
     }
 }
 
+// A body given its impulses. `damps` is the step's length where its bodies are damped before they're pushed
+// (Physics.dampFirst), and 0 where the step damps the impulse with the rest of what a body has.
+static void push(const world *w, const int64_t on, const purr_float2 impulse, const float turn, const float damps)
+{
+    const bool pushed = impulse.x != 0 || impulse.y != 0;
+    if (!pushed && turn == 0) return;
+    const b2BodyId id = body_of(w, on);
+    if (!b2Body_IsValid(id)) return;
+    if (damps > 0) b2Body_DampFirst(id, damps);
+    if (pushed) b2Body_ApplyLinearImpulseToCenter(id, (b2Vec2){impulse.x, impulse.y}, true);
+    if (turn != 0) b2Body_ApplyAngularImpulse(id, turn, true);
+}
+
 // The impulses code gave the bodies that were there (nudges), given now that
 // the tick has done what it does to what they weigh. Noted with them
 // (sync_body), so nothing is noted here.
-static void push_old(const world *w)
+static void push_old(const world *w, const float damps)
 {
-    for (int32_t i = 0; i < nudge_count; i++) {
-        const nudge *n = &nudges[i];
-        const b2BodyId id = body_of(w, n->body);
-        if (!b2Body_IsValid(id)) continue;
-        if (n->impulse.x != 0 || n->impulse.y != 0) b2Body_ApplyLinearImpulseToCenter(id, (b2Vec2){n->impulse.x, n->impulse.y}, true);
-        if (n->turn != 0) b2Body_ApplyAngularImpulse(id, n->turn, true);
-    }
+    for (int32_t i = 0; i < nudge_count; i++) push(w, nudges[i].body, nudges[i].impulse, nudges[i].turn, damps);
     nudge_count = 0;
 }
 
@@ -1483,17 +1617,9 @@ static void push_old(const world *w)
 // their shapes are on them and they weigh something, as those of a body that's
 // there are (push_old), after them. In the order the bodies were made, and
 // noted with them (sync_body), so nothing is noted here.
-static void push_new(const world *w)
+static void push_new(const world *w, const float damps)
 {
-    for (int32_t i = 0; i < made_count; i++) {
-        const new_body *n = &made[i];
-        const bool pushed = n->impulse.x != 0 || n->impulse.y != 0;
-        if (!pushed && n->turn == 0) continue;
-        const b2BodyId id = body_of(w, n->body);
-        if (!b2Body_IsValid(id)) continue;
-        if (pushed) b2Body_ApplyLinearImpulseToCenter(id, (b2Vec2){n->impulse.x, n->impulse.y}, true);
-        if (n->turn != 0) b2Body_ApplyAngularImpulse(id, n->turn, true);
-    }
+    for (int32_t i = 0; i < made_count; i++) push(w, made[i].body, made[i].impulse, made[i].turn, damps);
 }
 
 // The bodies code put to sleep this tick go to sleep, now that everything else
@@ -1602,15 +1728,23 @@ void b2t_length_units(const float units)
     b2SetLengthUnitsPerMeter(units);
 }
 
-int64_t b2t_step(const float dt, const int32_t substeps, const purr_float2 gravity, const float stiffness, const float damping,
-                 const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping)
+float b2t_length_units_now(void)
+{
+    return b2GetLengthUnitsPerMeter();
+}
+
+int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
+                 const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first)
 {
     world *w = active;
+    lost_count = 0;
     const int32_t aimed = aims_taken();
     tune(w, stiffness, damping, push_speed, bounce_speed, hit_speed, sleeping);
     // Gravity that isn't what the world's last step had: the world's own is in its image, so it's the
     // last step's wherever the world came from
     const b2Vec2 pulled = b2World_GetGravity(w->id);
+    const purr_float2 gravity = gravity_good(asked_gravity, pulled);
+    const int32_t substeps = substeps_good(asked_substeps);
     const bool turned = pulled.x != gravity.x || pulled.y != gravity.y;
     // Nothing awake, nothing done to the world since its last step, and what pulls on it as it was: a
     // step would leave it as it is. The stamp stays, which says so.
@@ -1627,8 +1761,9 @@ int64_t b2t_step(const float dt, const int32_t substeps, const purr_float2 gravi
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
-    push_old(w);
-    push_new(w);
+    if (damp_first) note('D', &damp_first, sizeof damp_first);
+    push_old(w, damp_first ? dt : 0);
+    push_new(w, damp_first ? dt : 0);
     b2World_SetGravity(w->id, (b2Vec2){gravity.x, gravity.y});
     if (turned) {
         // Everything is awake to feel it: a body at rest would stay where the old gravity left it. Box2D
@@ -1654,11 +1789,13 @@ int64_t b2t_step(const float dt, const int32_t substeps, const purr_float2 gravi
     shared = w->workers > 1 && b2World_GetAwakeBodyCount(w->id) >= share_from;
     shared_steps += shared;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
+    if (damp_first) b2World_DampFirst(w->id);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)
     shared = false;
     if (measuring) step_ns += purr_time_now_ns() - began;
+    find_lost(w);
     note_left(w);
     land_targets(w, aimed);
 
@@ -1906,6 +2043,7 @@ static body_places places_of(purr_rows *rows)
 void b2t_leave(purr_rows *rows, const physics *p)
 {
     if (!p->moved) return; // Nothing stepped: every body is where its component says
+    if (lost_count > 0) say_lost(rows);
     const uint32_t count = purr_rows_count(rows);
     // A run whose every body is where its component says it was left, with no speed, is kept by what its bodies'
     // fields hold (kept.inc): a body of such a run that the step says nothing of has nothing to be asked or
@@ -1928,6 +2066,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
         low = UINT32_MAX;
         high = 0;
         for (uint32_t i = 0; i < count; i++) {
+            if (!purr_rows_has(rows, i)) continue;
             const uint32_t index = (uint32_t)f.id[i];
             if (index < low) low = index;
             if (index > high) high = index;
@@ -1942,7 +2081,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
     bool writing = false;
     for (uint32_t i = 0; i < count; i++) {
         const int64_t id = (int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32);
-        if (id == 0) continue;
+        if (id == 0 || !purr_rows_has(rows, i)) continue;
         const uint32_t index = (uint32_t)f.id[i];
         const left *l = index < left_room && lefts[index].step == stepped && lefts[index].id == id ? &lefts[index] : NULL;
         if (!l && rest) continue;
@@ -1953,6 +2092,7 @@ void b2t_leave(purr_rows *rows, const physics *p)
         const int32_t flags = looked ? f.flags[i] : 0;
         bool asleep = l ? !l->awake : flags_step_asleep(flags);
         bool placed = true; // Its place and speeds are to be written
+        bool sent = false;  // Its speeds are code's, while its entity is off
         float x = 0;
         float y = 0;
         float angle = 0;
@@ -1976,16 +2116,19 @@ void b2t_leave(purr_rows *rows, const physics *p)
                                && f.step_spin[i] == 0;
             const bool there = f.x[i] == f.step_x[i] && f.y[i] == f.step_y[i] && f.angle[i] == f.step_angle[i];
             // A paused body that's out keeps the speeds its component has, which Box2D has none of (off.inc): it's
-            // at rest where it's where it was left at the speeds it was left at
+            // at rest where it's where it was left at the speeds it was left at. One whose entity is off keeps those
+            // written this tick, for the next, which it may be on again in
             bool kept = false;
             if (!(still && there) && b2Body_IsValid(asked) && !b2Body_IsEnabled(asked)) {
                 if (!more) more = purr_rows_ints(rows, 0, MORE_FLAGS);
                 kept = flags_paused(more[i]);
+                sent = !kept && (f.vx[i] != f.step_vx[i] || f.vy[i] != f.step_vy[i] || f.spin[i] != f.step_spin[i]);
             }
             const bool same = kept && there && f.vx[i] == f.step_vx[i] && f.vy[i] == f.step_vy[i] && f.spin[i] == f.step_spin[i];
             placed = !(still && there) && !same && b2Body_IsValid(asked);
             if (!(still && there) && !same) all_rest = false;
             if (placed) {
+                kept |= sent;
                 const b2Pos at = b2Body_GetPosition(asked);
                 const b2Vec2 velocity = b2Body_GetLinearVelocity(asked);
                 x = (float)at.x;
@@ -2031,173 +2174,14 @@ void b2t_leave(purr_rows *rows, const physics *p)
         to.x[i] = to.step_x[i] = x;
         to.y[i] = to.step_y[i] = y;
         to.angle[i] = to.step_angle[i] = angle;
-        to.vx[i] = to.step_vx[i] = vx;
-        to.vy[i] = to.step_vy[i] = vy;
-        to.spin[i] = to.step_spin[i] = spin;
+        to.vx[i] = vx;
+        to.vy[i] = vy;
+        to.spin[i] = spin;
+        to.step_vx[i] = sent ? 0 : vx; // Not what the step left it at: DropPushes tells it by that
+        to.step_vy[i] = sent ? 0 : vy;
+        to.step_spin[i] = sent ? 0 : spin;
     }
     if (all_rest && !rest) kept_add(key);
-}
-
-// What the tick's step says started touching and stopped, as Box2D has it:
-// the contacts between solid shapes that began and ended, and then the same
-// of its sensors, each with a shape that came into it or left it. They're the
-// step's own, read in the tick that stepped, and a world that's made from its
-// image has the same ones to say after its next step: what each sensor has in
-// it is in the image.
-static touch box2d_touch(int32_t at);
-
-// A shape made again this tick: the one made in its place; else itself
-static int64_t made_of(const int64_t shape)
-{
-    for (int32_t i = 0; i < remade_count; i++) {
-        if (remades[i].old == shape) return remades[i].made;
-    }
-    return shape;
-}
-
-// The step's touch `index` as Box2D's events name it: its two shapes, gone or not, and whether it began
-typedef struct event_pair {
-    int64_t a;
-    int64_t b;
-    bool began;
-} event_pair;
-
-static event_pair event_shapes(int32_t at)
-{
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    const b2SensorEvents sensors = b2World_GetSensorEvents(active->id);
-    if (at < contacts.beginCount)
-        return (event_pair){shape_handle(contacts.beginEvents[at].shapeIdA), shape_handle(contacts.beginEvents[at].shapeIdB), true};
-    at -= contacts.beginCount;
-    if (at < contacts.endCount)
-        return (event_pair){shape_handle(contacts.endEvents[at].shapeIdA), shape_handle(contacts.endEvents[at].shapeIdB), false};
-    at -= contacts.endCount;
-    if (at < sensors.beginCount)
-        return (event_pair){shape_handle(sensors.beginEvents[at].sensorShapeId), shape_handle(sensors.beginEvents[at].visitorShapeId), true};
-    at -= sensors.beginCount;
-    return (event_pair){shape_handle(sensors.endEvents[at].sensorShapeId), shape_handle(sensors.endEvents[at].visitorShapeId), false};
-}
-
-// Where a shape was made again this tick, the step's touches but those that go on through it: a parting of the old
-// shape and a coming of the new one with the same other shape (made again or not), the first such coming for each
-// parting. The rest in Box2D's order
-static void touches_said(const int32_t all)
-{
-    said_count = 0;
-    if (all > said_room) {
-        said = purr_realloc(said, (size_t)said_room * sizeof *said, (size_t)all * sizeof *said);
-        said_room = all;
-    }
-    bool *gone = purr_alloc((size_t)all * sizeof *gone);
-    memset(gone, 0, (size_t)all * sizeof *gone);
-    event_pair *each = purr_alloc((size_t)all * sizeof *each);
-    for (int32_t i = 0; i < all; i++) each[i] = event_shapes(i);
-    for (int32_t i = 0; i < all; i++) {
-        if (each[i].began) continue;
-        const int64_t a = made_of(each[i].a), b = made_of(each[i].b);
-        if (a == each[i].a && b == each[i].b) continue; // Neither was made again
-        for (int32_t j = 0; j < all; j++) {
-            if (!each[j].began || gone[j]) continue;
-            if ((each[j].a == a && each[j].b == b) || (each[j].a == b && each[j].b == a)) {
-                gone[i] = gone[j] = true;
-                break;
-            }
-        }
-    }
-    for (int32_t i = 0; i < all; i++) {
-        if (!gone[i]) said[said_count++] = box2d_touch(i);
-    }
-    free(each);
-    free(gone);
-}
-
-int32_t b2t_touches(const int64_t stamp)
-{
-    (void)stamp;
-    said_count = -1;
-    if (step_held) return 0; // None: the step was held (held.inc)
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    const b2SensorEvents sensors = b2World_GetSensorEvents(active->id);
-    const int32_t all = contacts.beginCount + contacts.endCount + sensors.beginCount + sensors.endCount;
-    if (remade_count == 0 || all == 0) return all;
-    touches_said(all);
-    return said_count;
-}
-
-// A shape, and whose body it's on. One that's gone is 0, and its body with
-// it, when its entity was destroyed: what it touched parts from no entity. A
-// part's shape that was taken off its body this tick (b2t_shed) is gone too,
-// but its body is the one it was on, which is there to hear of the parting.
-static void whose(const b2ShapeId shape, int64_t *body, int64_t *id)
-{
-    *body = 0;
-    *id = 0;
-    if (b2Shape_IsValid(shape)) {
-        *id = shape_handle(shape);
-        *body = body_handle(b2Shape_GetBody(shape));
-        return;
-    }
-    const int64_t was = shape_handle(shape);
-    for (int32_t i = 0; i < shed_count; i++) {
-        if (sheds[i].shape != was) continue;
-        if (b2Body_IsValid(body_of(active, sheds[i].body))) *body = sheds[i].body;
-        return;
-    }
-}
-
-static touch touching(const b2ShapeId a, const b2ShapeId b, const bool began, const bool sensor)
-{
-    touch out = {0};
-    whose(a, &out.a, &out.shape_a);
-    whose(b, &out.b, &out.shape_b);
-    out.began = began;
-    out.sensor = sensor;
-    return out;
-}
-
-touch b2t_touch(const int32_t index)
-{
-    if (said_count >= 0) return index >= 0 && index < said_count ? said[index] : (touch){0};
-    return box2d_touch(index);
-}
-
-// The step's touch `index` as Box2D says it
-static touch box2d_touch(const int32_t index)
-{
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    const b2SensorEvents sensors = b2World_GetSensorEvents(active->id);
-    int32_t at = index;
-    if (at < contacts.beginCount) return touching(contacts.beginEvents[at].shapeIdA, contacts.beginEvents[at].shapeIdB, true, false);
-    at -= contacts.beginCount;
-    if (at < contacts.endCount) return touching(contacts.endEvents[at].shapeIdA, contacts.endEvents[at].shapeIdB, false, false);
-    at -= contacts.endCount;
-    if (at < sensors.beginCount) return touching(sensors.beginEvents[at].sensorShapeId, sensors.beginEvents[at].visitorShapeId, true, true);
-    at -= sensors.beginCount;
-    if (at < sensors.endCount) return touching(sensors.endEvents[at].sensorShapeId, sensors.endEvents[at].visitorShapeId, false, true);
-    return (touch){0};
-}
-
-// The shapes the tick's step says met faster than the world's hit speed, the
-// step's own as the touches are: how many, and each. Box2D finds them from
-// the contacts of the shapes that ask for it, which every shape does.
-int32_t b2t_hits(void)
-{
-    if (step_held) return 0;
-    return b2World_GetContactEvents(active->id).hitCount;
-}
-
-blow b2t_hit(const int32_t index)
-{
-    const b2ContactEvents contacts = b2World_GetContactEvents(active->id);
-    blow out = {0};
-    if (index < 0 || index >= contacts.hitCount) return out;
-    const b2ContactHitEvent *event = &contacts.hitEvents[index];
-    whose(event->shapeIdA, &out.a, &out.shape_a);
-    whose(event->shapeIdB, &out.b, &out.shape_b);
-    out.point = (purr_float2){(float)event->point.x, (float)event->point.y};
-    out.normal = (purr_float2){event->normal.x, event->normal.y};
-    out.speed = event->approachSpeed;
-    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -2219,7 +2203,8 @@ blow b2t_hit(const int32_t index)
 // Box2D's bodies, each once.
 
 // C's world at a match's stamp, for the queries that follow: whether there is
-// one. What the last query was told to pass over is forgotten.
+// one. What the last query was told to pass over is forgotten. A meter is what it was in the match's last step
+// (`units`): a program that joined the match has stepped nothing yet, and Box2D's tolerances go by it.
 static world *world_at(const int64_t stamp)
 {
     for (int i = 0; i < WORLDS; i++) {
@@ -2231,12 +2216,12 @@ static world *world_at(const int64_t stamp)
     return NULL;
 }
 
-void b2t_query_filter(int64_t category, int64_t mask, bool one_way);
+void b2t_query_filter(int64_t category, int64_t mask, bool one_way, bool pieces);
 
-bool b2t_seek(const int64_t stamp)
+bool b2t_seek(const int64_t stamp, const float units)
 {
     purr_ticks_settle(); // A view's question, while a tick beside the frame steps a world: once it has
-    b2t_query_filter(1, -1, false);
+    b2t_query_filter(1, -1, false, false);
     static PURR_THREAD_LOCAL bool counted;
     if (!counted) {
         counted = true;
@@ -2245,6 +2230,7 @@ bool b2t_seek(const int64_t stamp)
     hidden_bodies.count = 0;
     hidden_shapes.count = 0;
     find_begin();
+    b2t_length_units(units);
     asked = world_at(stamp);
     find_end();
     return asked != NULL;
@@ -2301,15 +2287,17 @@ static int by_shapes(const void *a, const void *b)
 // Where Box2D centers a body's weight, in its own frame, in the world asked
 // (b2t_seek), as the last step left it (box2d.purr, Physics.LocalCenterOf):
 // what its shapes' densities and areas make it, and a kinematic or static
-// body's place. The place where there's no such body, or its entity was
-// destroyed since the step (b2t_hide).
-purr_float2 b2t_body_center(const int64_t body)
+// body's place. `freed`: code has it as one forces move, so its shapes' where
+// Box2D doesn't have it so yet. The place where there's no such body, or its
+// entity was destroyed since the step (b2t_hide).
+purr_float2 b2t_body_center(const int64_t body, const bool freed)
 {
     const purr_float2 place = {0, 0};
     if (!asked || body == 0 || hidden(body, 0)) return place;
     const b2BodyId id = body_of(asked, body);
     if (!b2Body_IsValid(id)) return place;
-    const b2Vec2 center = b2Body_GetLocalCenter(id);
+    bool solid;
+    const b2Vec2 center = freed && b2Body_GetType(id) != b2_dynamicBody ? shapes_weight(id, &solid).center : b2Body_GetLocalCenter(id);
     return b2IsValidVec2(center) ? (purr_float2){center.x, center.y} : place;
 }
 
@@ -2469,10 +2457,29 @@ static int by_touch(const void *a, const void *b)
     return x->shape < y->shape ? -1 : x->shape > y->shape;
 }
 
+// What was found, by the other shape's handle: each other shape once, and each chain by the first of its segments
+static void touches_give(purr_list_out *out)
+{
+    if (touches.count == 0) return;
+    qsort(touches.items, (size_t)touches.count, sizeof *touches.items, by_touch);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < touches.count; i++) {
+        const touched *one = &touches.items[i];
+        const int64_t chain = chain_handle(shape_of(asked, one->other_shape));
+        bool told = kept > 0 && touches.items[kept - 1].other_shape == one->other_shape;
+        for (int32_t k = 0; chain && k < kept && !told; k++) told = chain_handle(shape_of(asked, touches.items[k].other_shape)) == chain;
+        if (!told) touches.items[kept++] = *one;
+    }
+    touched *room = purr_list_out_room(out, (uint32_t)kept);
+    if (!room) purr_out_of_memory();
+    memcpy(room, touches.items, (size_t)kept * sizeof *room);
+    purr_list_out_count(out, (uint32_t)kept);
+}
+
 // What touches the shapes given (a collider's), or a body's every shape where `body` names one, in the world asked
 // (b2t_seek), as the last step left it: each other shape one of them has a contact with points with, has in it (a
 // sensor), or is in (another's sensor), once, by the other shape's handle (with the first of the asked shapes that
-// touches it). Box2D keeps a body's own shapes apart, and the package's sensors never have another sensor in them. A
+// touches it), and a chain once. Box2D keeps a body's own shapes apart, and the package's sensors never have another sensor in them. A
 // body or a shape whose entity was destroyed since the step (b2t_hide) touches nothing and is touched by nothing.
 // Asking changes nothing of the world.
 void b2t_touches_of(purr_list_out *out, const int64_t body, const int64_t *given, const int32_t count)
@@ -2498,15 +2505,7 @@ void b2t_touches_of(purr_list_out *out, const int64_t body, const int64_t *given
             if (b2Shape_IsValid(shape)) touches_of(shape);
         }
     }
-    if (touches.count == 0) return;
-    qsort(touches.items, (size_t)touches.count, sizeof *touches.items, by_touch);
-    int32_t kept = 1;
-    for (int32_t i = 1; i < touches.count; i++)
-        if (touches.items[i].other_shape != touches.items[kept - 1].other_shape) touches.items[kept++] = touches.items[i];
-    touched *room = purr_list_out_room(out, (uint32_t)kept);
-    if (!room) purr_out_of_memory();
-    memcpy(room, touches.items, (size_t)kept * sizeof *room);
-    purr_list_out_count(out, (uint32_t)kept);
+    touches_give(out);
 }
 
 // ---------------------------------------------------------------------------
@@ -2738,15 +2737,7 @@ void b2t_overlaps_of(purr_list_out *out, const int64_t body, const int64_t *give
         reach.radius += skin;
         b2World_OverlapShape(asked->id, b2ToPos(b2Vec2_zero), &reach, every, overlap_add, &asking);
     }
-    if (touches.count == 0) return;
-    qsort(touches.items, (size_t)touches.count, sizeof *touches.items, by_touch);
-    int32_t kept = 1;
-    for (int32_t i = 1; i < touches.count; i++)
-        if (touches.items[i].other_shape != touches.items[kept - 1].other_shape) touches.items[kept++] = touches.items[i];
-    touched *room = purr_list_out_room(out, (uint32_t)kept);
-    if (!room) purr_out_of_memory();
-    memcpy(room, touches.items, (size_t)kept * sizeof *room);
-    purr_list_out_count(out, (uint32_t)kept);
+    touches_give(out);
 }
 
 // How far two colliders are, as Unity's ColliderDistance2D has it
@@ -2922,6 +2913,7 @@ separation b2t_apart_from(const int64_t body, const purr_float2 at, const float 
 // Query scratch is thread-local, like the selected read-only world.
 static PURR_THREAD_LOCAL b2QueryFilter query_filter;
 static PURR_THREAD_LOCAL bool query_one_way; // QueryFilter.oneWay
+static PURR_THREAD_LOCAL bool query_pieces; // ...and its pieces: each segment of a chain is given
 
 // Whether what's asked goes through a shape it meets with that normal, out of the shape: a one-way one, from where it
 // lets bodies through. One it starts in has no normal, and is gone through too.
@@ -2929,6 +2921,21 @@ static bool passes(const b2ShapeId shape, const b2Vec2 normal)
 {
     float friction = 0.0f, restitution = 0.0f;
     return query_one_way && !one_way_meets(shape, normal, &friction, &restitution);
+}
+
+// Whether a shape that's cast met an edge of a chain end-on where it's the face of the edge beside it that it met: the
+// two share the corner, and are as near. It's that edge's hit, which is of the whole of where they touch
+static bool beside_met(const b2ShapeId shape, const b2Vec2 normal)
+{
+    if (b2Shape_GetType(shape) != b2_chainSegmentShape) return false;
+    const b2ChainSegment edge = b2Shape_GetChainSegment(shape);
+    const b2Vec2 n = b2InvRotateVector(b2Body_GetRotation(b2Shape_GetBody(shape)), normal);
+    const b2Vec2 along = b2Normalize(b2Sub(edge.segment.point2, edge.segment.point1));
+    const float end = b2Dot(n, along);
+    if (b2AbsFloat(end) <= 0.02f) return false;
+    const b2Vec2 other = b2Normalize(end < 0.0f ? b2Sub(edge.segment.point1, edge.ghost1) : b2Sub(edge.ghost2, edge.segment.point2));
+    if (b2AbsFloat(b2Cross(along, other)) <= 0.02f) return false; // Straight on, or the chain ends there
+    return end < 0.0f ? b2Dot(n, other) <= 0.02f : b2Dot(n, other) >= -0.02f;
 }
 
 // Where a body is, or the body of the first of the shapes, as the last step left
@@ -3006,6 +3013,10 @@ static worldly worldly_cast(const b2ShapeProxy *shape, const b2Vec2 at, const fl
     if (shape->count == 1) {
         w.kind = 0;
         w.circle = (b2Circle){shape->points[0], shape->radius};
+    } else if (shape->count == 2 && b2DistanceSquared(shape->points[0], shape->points[1]) <= 0.005f * 0.005f) {
+        // One whose ends are in one place is a circle, as such a collider is (b2t_sync_capsule)
+        w.kind = 0;
+        w.circle = (b2Circle){b2Lerp(shape->points[0], shape->points[1], 0.5f), shape->radius > 0.0f ? shape->radius : skin};
     } else if (shape->count == 2) {
         w.kind = 1;
         w.capsule = (b2Capsule){shape->points[0], shape->points[1], shape->radius > 0.0f ? shape->radius : skin};
@@ -3017,6 +3028,8 @@ static worldly worldly_cast(const b2ShapeProxy *shape, const b2Vec2 at, const fl
     }
     return w;
 }
+
+#include "rests.inc"
 
 // What the shapes of a cast or a collider's ray met, each with which of the
 // cast shapes met it, so two alike sort the same on every machine.
@@ -3033,6 +3046,7 @@ typedef struct shape_hits {
     bool cast; // A shape's cast, not a ray: `shape` moved along `way`
     int32_t caster;
     float skin; // A polygon's and a segment's, where a cast's point is told (meeting_of): `shape` has it
+    resting *rests; // A cast that passes by what its shape only rests on; else none
     worldly shape;
     b2Vec2 way;
     shape_hit *items;
@@ -3056,7 +3070,9 @@ static float collect_shape_hit(const b2ShapeId shape, const b2Pos point, const b
     if (!hits->include_sensors && b2Shape_IsSensor(shape)) return -1.0f;
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
-    if ((hits->own_body != 0 && body == hits->own_body) || owned(hits->own, id) || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    if ((hits->own_body != 0 && body == hits->own_body) || owned(hits->own, id) || hidden(body, id) || passes(shape, normal) || beside_met(shape, normal)) return -1.0f;
+    b2Vec2 out = normal;
+    if (hits->rests && rests_on_shape(hits->rests, shape, fraction, &out)) return -1.0f;
     const int32_t most = (int32_t)(UINT32_C(0x40000000) / sizeof *hits->items);
     if (hits->count == most) purr_out_of_memory();
     if (hits->count == hits->room) {
@@ -3074,7 +3090,7 @@ static float collect_shape_hit(const b2ShapeId shape, const b2Pos point, const b
         moved.pose.p = b2MulAdd(moved.pose.p, fraction, hits->way);
         each->hit.point = meeting_of(&moved, shape, each->hit.point, hits->skin);
     }
-    each->hit.normal = (purr_float2){normal.x, normal.y};
+    each->hit.normal = (purr_float2){out.x, out.y};
     each->hit.fraction = fraction;
     each->hit.any = true;
     each->caster = hits->caster;
@@ -3092,10 +3108,38 @@ static int shape_hit_order(const void *a, const void *b)
     return (x->caster > y->caster) - (x->caster < y->caster);
 }
 
+static int64_t chain_handle(b2ShapeId shape); // pairs.inc
+
+// The chain a shape met is a segment of, or 0: a query that gives all it met gives a chain once, at the nearest of its
+// segments, as any other collider, unless it asks for its pieces
+static int64_t chain_met(const int64_t shape)
+{
+    if (query_pieces) return 0;
+    const b2ShapeId id = shape_of(asked, shape);
+    return b2Shape_IsValid(id) ? chain_handle(id) : 0;
+}
+
+static bool same_met(const int64_t a, const int64_t b)
+{
+    const int64_t chain = a == b ? 0 : chain_met(a);
+    return a == b || (chain != 0 && chain == chain_met(b));
+}
+
 static void give_shape_hits(purr_list_out *out)
 {
     shape_hits *hits = &shape_found;
     if (hits->count > 1) qsort(hits->items, (size_t)hits->count, sizeof *hits->items, shape_hit_order);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < hits->count; i++) {
+        const shape_hit each = hits->items[i];
+        const int64_t caster = shape_handle(hits->own->items[each.caster]);
+        bool again = false;
+        if (chain_met(each.hit.shape) != 0 || chain_met(caster) != 0)
+            for (int32_t j = 0; j < kept && !again; j++)
+                again = same_met(each.hit.shape, hits->items[j].hit.shape) && same_met(caster, shape_handle(hits->own->items[hits->items[j].caster]));
+        if (!again) hits->items[kept++] = each;
+    }
+    hits->count = kept;
     if (hits->count) {
         met *room = purr_list_out_room(out, (uint32_t)hits->count);
         if (!room) purr_out_of_memory();
@@ -3107,7 +3151,8 @@ static void give_shape_hits(purr_list_out *out)
 // Every shape the shapes meet moved along `way` from where they are, as the
 // last step left them (Unity's Collider2D.Cast and Rigidbody2D.Cast): each
 // cast shape's first touch of each, by Box2D's cast, nearest first, the
-// fraction of `way`. The cast shapes are passed over, and so is every other
+// fraction of `way`. With a skin, what they only rest on is passed by
+// (rests.inc). The cast shapes are passed over, and so is every other
 // shape of their bodies unless `siblings`; sensors are met where
 // `include_sensors`. Each is cast from its body's place, as the queries are. Each hit's point is where the two meet,
 // polygons and segments grown by `skin` there (meeting_of).
@@ -3136,9 +3181,25 @@ void b2t_cast_shapes(purr_list_out *out, const int64_t body, const int64_t *give
         const b2Vec2 from = w.pose.p;
         b2ShapeProxy proxy = proxy_of(&w);
         for (int k = 0; k < proxy.count; k++) proxy.points[k] = b2Sub(proxy.points[k], from);
+        resting rests;
+        hits->rests = NULL;
+        if (skin > 0.0f) {
+            rests = (resting){.shape = proxy, .from = from, .way = hits->way, .kind = RESTS_BODY, .body = owner};
+            hits->rests = &rests;
+        }
         b2World_CastShape(asked->id, b2ToPos(from), &proxy, (b2Vec2){way.x, way.y}, query_filter, collect_shape_hit, hits);
     }
     give_shape_hits(out);
+}
+
+// Which of the cast shapes met each of what the last cast on this thread gave (b2t_cast_shapes, b2t_sweep), in its order
+void b2t_casters(purr_list_out *out)
+{
+    const shape_hits *hits = &shape_found;
+    int64_t *room = hits->count > 0 ? purr_list_out_room(out, (uint32_t)hits->count) : NULL;
+    if (hits->count > 0 && !room) purr_out_of_memory();
+    for (int32_t i = 0; i < hits->count; i++) room[i] = shape_handle(hits->own->items[hits->items[i].caster]);
+    purr_list_out_count(out, (uint32_t)hits->count);
 }
 
 // Every shape a ray from one place to another meets (Unity's
@@ -3159,20 +3220,23 @@ void b2t_ray_past(purr_list_out *out, const int64_t body, const int64_t *given, 
     hits->include_sensors = include_sensors;
     hits->caster = 0;
     hits->cast = false;
+    hits->rests = NULL;
     b2World_CastRay(asked->id, b2ToPos((b2Vec2){from.x, from.y}), along, query_filter, collect_shape_hit, hits);
     give_shape_hits(out);
 }
 
-void b2t_query_filter(int64_t category, int64_t mask, bool one_way)
+void b2t_query_filter(int64_t category, int64_t mask, bool one_way, bool pieces)
 {
     query_filter = (b2QueryFilter){(uint64_t)category, (uint64_t)mask};
     query_one_way = one_way;
+    query_pieces = pieces;
 }
 
 // What a ray or a shape is looking for: the nearest thing in its way.
 typedef struct search {
     int64_t ignore; // A body it doesn't meet: its own, usually
     bool include_sensors; // Whether sensors are met too (Unity's 2D queries meet triggers)
+    resting *rests; // A cast that passes by what its shape only rests on; else none
     met best;
     b2ShapeId best_shape; // ...the shape it is
 } search;
@@ -3214,9 +3278,11 @@ static float nearer(const b2ShapeId shape, const b2Pos point, const b2Vec2 norma
     if (!s->include_sensors && b2Shape_IsSensor(shape)) return -1.0f;
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
-    if (body == s->ignore || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    if (body == s->ignore || hidden(body, id) || passes(shape, normal) || beside_met(shape, normal)) return -1.0f;
+    b2Vec2 out = normal;
+    if (s->rests && rests_on_shape(s->rests, shape, fraction, &out)) return -1.0f;
     if (!s->best.any || fraction < s->best.fraction || (fraction == s->best.fraction && slot(id) < slot(s->best.shape))) {
-        s->best = (met){body, id, {(float)point.x, (float)point.y}, {normal.x, normal.y}, fraction, true};
+        s->best = (met){body, id, {(float)point.x, (float)point.y}, {out.x, out.y}, fraction, true};
         s->best_shape = shape;
     }
     return just_past(s->best.fraction);
@@ -3340,13 +3406,18 @@ met b2t_ray(const purr_float2 from, const purr_float2 to, const int64_t ignore, 
 // A shape moved from one place to another: where it first touches something.
 // The shape's points are around `from`, as a body's shapes are around its
 // place. One that touches something where it starts meets it there, as a ray
-// does.
+// does; with a skin, what it only rests on is passed by (rests.inc).
 static met cast(const b2ShapeProxy *shape, const purr_float2 from, const purr_float2 to, const int64_t ignore,
                 const bool include_sensors, const float skin)
 {
     search s = {.ignore = ignore, .include_sensors = include_sensors};
     const b2Vec2 along = {to.x - from.x, to.y - from.y};
     if (!real2((purr_float2){along.x, along.y}) || !real(skin)) return s.best;
+    resting rests;
+    if (skin > 0.0f) {
+        rests = (resting){.shape = *shape, .from = {from.x, from.y}, .way = along, .kind = RESTS_GIVEN};
+        s.rests = &rests;
+    }
     b2World_CastShape(asked->id, b2ToPos((b2Vec2){from.x, from.y}), shape, along, query_filter,
                       nearer, &s);
     // Its point the middle of where the two meet, polygons and segments grown by `skin`, as Unity's 2D has it
@@ -3393,13 +3464,15 @@ met b2t_cast_circle(const circle *shape, const purr_float2 from, const float ang
 }
 
 // All-hit queries keep a small result on the stack and grow only for actual
-// hits. The native query reports the first hit of each collider.
+// hits. The native query reports the first hit of each collider, a chain's by
+// the nearest of its segments.
 typedef struct cast_hits {
     int64_t ignore;
     bool include_sensors;
     const b2ShapeProxy *cast; // The shape cast, around `from`, `way` along; none for a ray
     b2Vec2 from, way;
     float skin; // ...a polygon's and a segment's where its point is told (meeting_of)
+    resting *rests; // One that passes by what it only rests on; else none
     met *items;
     int32_t count, room;
     met few[32];
@@ -3412,7 +3485,9 @@ static float collect_cast_hit(const b2ShapeId shape, const b2Pos point, const b2
     if (!hits->include_sensors && b2Shape_IsSensor(shape)) return -1.0f;
     const int64_t id = shape_handle(shape);
     const int64_t body = body_handle(b2Shape_GetBody(shape));
-    if (body == hits->ignore || hidden(body, id) || passes(shape, normal)) return -1.0f;
+    if (body == hits->ignore || hidden(body, id) || passes(shape, normal) || beside_met(shape, normal)) return -1.0f;
+    b2Vec2 out = normal;
+    if (hits->rests && rests_on_shape(hits->rests, shape, fraction, &out)) return -1.0f;
     const int32_t most = (int32_t)(UINT32_C(0x40000000) / sizeof *hits->items);
     if (hits->count == most) purr_out_of_memory();
     if (hits->count == hits->room) {
@@ -3432,7 +3507,7 @@ static float collect_cast_hit(const b2ShapeId shape, const b2Pos point, const b2
         const worldly moved = worldly_cast(hits->cast, b2MulAdd(hits->from, fraction, hits->way), hits->skin);
         hit->point = meeting_of(&moved, shape, hit->point, hits->skin);
     }
-    hit->normal = (purr_float2){normal.x, normal.y};
+    hit->normal = (purr_float2){out.x, out.y};
     hit->fraction = fraction;
     hit->any = true;
     return 1.0f; // Keep the entire sweep: a nearer hit never clips the rest.
@@ -3449,6 +3524,15 @@ static int cast_hit_order(const void *a, const void *b)
 static void give_cast_hits(cast_hits *hits, purr_list_out *out)
 {
     if (hits->count > 1) qsort(hits->items, (size_t)hits->count, sizeof *hits->items, cast_hit_order);
+    int32_t kept = 0;
+    for (int32_t i = 0; i < hits->count; i++) {
+        const met each = hits->items[i];
+        const int64_t chain = chain_met(each.shape);
+        bool again = false;
+        for (int32_t j = 0; chain != 0 && j < kept && !again; j++) again = chain_met(hits->items[j].shape) == chain;
+        if (!again) hits->items[kept++] = each;
+    }
+    hits->count = kept;
     if (hits->count) {
         void *room = purr_list_out_room(out, (uint32_t)hits->count);
         if (!room) purr_out_of_memory();
@@ -3467,6 +3551,7 @@ void b2t_ray_all(purr_list_out *out, const purr_float2 from, const purr_float2 t
     hits.ignore = ignore;
     hits.include_sensors = include_sensors;
     hits.cast = NULL;
+    hits.rests = NULL;
     hits.count = 0;
     hits.room = 32;
     hits.items = hits.few;
@@ -3487,6 +3572,12 @@ static void cast_all(purr_list_out *out, const b2ShapeProxy *shape, const purr_f
     hits.from = (b2Vec2){from.x, from.y};
     hits.way = along;
     hits.skin = skin;
+    resting rests;
+    hits.rests = NULL;
+    if (skin > 0.0f) {
+        rests = (resting){.shape = *shape, .from = hits.from, .way = along, .kind = RESTS_GIVEN};
+        hits.rests = &rests;
+    }
     hits.count = 0;
     hits.room = 32;
     hits.items = hits.few;
@@ -3652,8 +3743,8 @@ typedef struct collider {
     purr_float2 points[8];
     int32_t count;
     float radius;
-    bool sensor;
-    uint8_t padding[3];
+    bool sensor, several;
+    uint8_t padding[2];
     int32_t kind;
     int64_t category, mask;
     int32_t group;
@@ -3748,18 +3839,27 @@ void b2t_read_colliders(const int64_t handle, purr_list_out *out)
 void b2t_capture_history(purr_rows *rows, physics *p)
 {
     if (!(p->history_limit > 0)) return;
-    // Whether a body keeps its past is its `rewind` alone: a run with none that does is kept by what that
-    // field's array holds (kept.inc), so the bodies that keep none cost the asking
-    const uint64_t key = content_key(rows, 'H', 0, offsetof(body, rewind), sizeof(int32_t));
-    if (kept_has(key)) return;
-    bool none_kept = true;
+    // Whether a body keeps its past is its `rewind` alone: a chunk with none that does is kept by what that
+    // field's array holds (kept.inc), so the bodies that keep none cost the asking. The ones that do are handed over in
+    // their order (purr/rows.h, By chunk), which the records are in
+    if (purr_rows_asked(rows)) {
+        const uint64_t key = content_key(rows, 'H', 0, offsetof(body, rewind), sizeof(int32_t));
+        if (kept_has(key)) return;
+        const int32_t *rewinds = purr_rows_ints(rows, 0, offsetof(body, rewind)); // The low byte of each
+        bool none_kept = true;
+        for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
+            if (!(rewinds[i] & 0xff) || !purr_rows_has(rows, i)) continue;
+            none_kept = false;
+            purr_rows_due(rows, i);
+        }
+        if (none_kept) kept_add(key);
+        return;
+    }
     const world *w = world_at(p->stamp);
     const purr_entity *entities = purr_rows_entities(rows);
     for (uint32_t i = 0; i < purr_rows_count(rows); i++) {
         body b;
         purr_rows_get(rows, 0, i, &b);
-        if (!b.rewind) continue;
-        none_kept = false;
         collider *records;
         const int count = scene_read(w, b.id, &records);
         for (int k = 0; k < count; k++) {
@@ -3771,7 +3871,6 @@ void b2t_capture_history(purr_rows *rows, physics *p)
         }
         free(records);
     }
-    if (none_kept) kept_add(key);
 }
 
 // Geometry was captured by the physics step; identity/Snap metadata is final
@@ -3871,7 +3970,8 @@ static worldly worldly_scene(const collider *c, const float skin)
 }
 
 // A shape cast past a past world's collider. Its point, where `meeting` (a shape's, not a ray's), is the middle of
-// where the two meet, polygons and segments grown by `skin`, as a cast of the world's own (meeting_of)
+// where the two meet, polygons and segments grown by `skin`, as a cast of the world's own (meeting_of), which passes by
+// what it only rests on too
 static met scene_cast(const collider *c, b2ShapeProxy query, const purr_float2 from, const purr_float2 to, const float skin,
                       const bool meeting)
 {
@@ -3892,12 +3992,38 @@ static met scene_cast(const collider *c, b2ShapeProxy query, const purr_float2 f
         result.point = scene_float(b2Add(scene_vec(c->position), hit.point));
         result.normal = scene_float(hit.normal); result.fraction = hit.fraction; result.any = true;
     }
+    if (meeting && skin > 0.0f) {
+        resting rests = {.shape = query, .from = scene_vec(from), .way = translation, .kind = RESTS_PAST, .found = true};
+        const worldly other = worldly_scene(c, 0.0f);
+        b2Vec2 out = scene_vec(result.normal);
+        if (rests_on(&rests, &other, result.fraction, &out)) return (met){0};
+        result.normal = scene_float(out);
+    }
     if (meeting) {
         const worldly moved = worldly_cast(&query, b2MulAdd(scene_vec(from), result.fraction, translation), skin);
         const worldly other = worldly_scene(c, skin);
         result.point = meeting_between(&moved, &other, result.point);
     }
     return result;
+}
+
+// Before a cast with a skin, what its shape rests on where it starts, among the colliders that are near its way: a past
+// world keeps no touches, so what it's flush with (rests.inc)
+static void scene_rest(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                       const b2ShapeProxy *query, const purr_float2 from, const int64_t ignore)
+{
+    offs.count = 0;
+    if (!real2(from)) return;
+    const worldly mine = worldly_cast(query, scene_vec(from), 0.0f);
+    for (int32_t i = 0; i < near_count; i++) {
+        if (near_way[i] < 0 || near_way[i] >= count) continue;
+        const collider *c = &colliders[near_way[i]];
+        if (c->sensor || c->body == ignore || !scene_real(c)) continue;
+        const worldly theirs = worldly_scene(c, 0.0f);
+        b2Vec2 out;
+        float distance;
+        if (way_out(&mine, &theirs, &out, &distance) && distance <= B2_LINEAR_SLOP) hold_off(out, distance, RESTS_APART);
+    }
 }
 
 bool b2t_scene_touch(const collider *a, const collider *b)
@@ -3944,6 +4070,12 @@ met b2t_scene_ray(const collider *c, const purr_float2 from, const purr_float2 t
     result.normal = scene_float(b2RotateVector(rot_of(c->angle), hit.normal)); result.fraction = hit.fraction; result.any = true;
     return result;
 }
+void b2t_scene_rest_box(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const box *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (box_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
+}
 met b2t_scene_cast_box(const collider *c, const box *shape, const purr_float2 from, const float angle, const purr_float2 to, const float skin)
 {
     b2ShapeProxy query; if (!box_proxy(shape, angle, &query)) return (met){0};
@@ -3953,6 +4085,12 @@ bool b2t_scene_overlap_box(const collider *c, const box *shape, const purr_float
 {
     b2ShapeProxy query; if (!box_proxy(shape, angle, &query)) return false;
     return scene_overlap(c, query, from);
+}
+void b2t_scene_rest_circle(const collider *colliders, const int32_t count, const int32_t *near_way, const int32_t near_count,
+                        const circle *shape, const purr_float2 from, const float angle, const int64_t ignore)
+{
+    b2ShapeProxy proxy;
+    if (circle_proxy(shape, angle, &proxy)) scene_rest(colliders, count, near_way, near_count, &proxy, from, ignore);
 }
 met b2t_scene_cast_circle(const collider *c, const circle *shape, const purr_float2 from, const float angle, const purr_float2 to, const float skin)
 {
@@ -4022,6 +4160,12 @@ scene_bounds b2t_circle_bounds(const circle *shape, const float rotation, const 
 int64_t b2t_copy(const int64_t id, const body *b)
 {
     world *w = active;
+    body mended;
+    if (!numbers_good(b)) { // What its own shard's Enter refuses, and says, in the same tick
+        mended = *b;
+        mend_numbers(&mended, NULL);
+        b = &mended;
+    }
     const b2BodyType type = type_of(b->type); // A dynamic one as heavy as the body (b3t_copy says why)
     if (id == 0) {
         b2BodyDef def = b2DefaultBodyDef();
@@ -4033,9 +4177,9 @@ int64_t b2t_copy(const int64_t id, const body *b)
             def.angularVelocity = b->spin;
         }
         if (type == b2_dynamicBody) {
-            def.gravityScale = b->gravity_scale;
-            def.linearDamping = b->linear_damping;
-            def.angularDamping = b->angular_damping;
+            def.gravityScale = gravity_of(b->gravity_scale);
+            def.linearDamping = damping_of(b->linear_damping);
+            def.angularDamping = damping_of(b->angular_damping);
             def.motionLocks.angularZ = b->fixed_rotation;
             def.motionLocks.linearX = b->lock_x;
             def.motionLocks.linearY = b->lock_y;
@@ -4101,10 +4245,30 @@ span b2t_span(const int64_t id)
     return out;
 }
 
+int32_t b2t_copy_shapes(const int64_t id)
+{
+    const b2BodyId at = body_of(active, id);
+    return b2Body_IsValid(at) ? b2Body_GetShapeCount(at) : 0;
+}
+
+void b2t_copied(const int64_t id, const int32_t had, purr_list_out *out)
+{
+    purr_list_out_count(out, 0);
+    const int32_t count = b2t_copy_shapes(id), made = count - had;
+    if (made <= 0) return;
+    b2ShapeId *shapes = purr_alloc((size_t)count * sizeof *shapes);
+    b2Body_GetShapes(body_of(active, id), shapes, count); // The newest first
+    int64_t *ids = purr_list_out_room(out, (uint32_t)made);
+    for (int32_t i = 0; i < made; i++) ids[i] = shape_handle(shapes[made - 1 - i]);
+    purr_list_out_count(out, (uint32_t)made);
+    free(shapes);
+}
+
 void b2t_drop_copy(const int64_t id)
 {
     const b2BodyId at = body_of(active, id);
     if (!b2Body_IsValid(at)) return;
+    shed_body(at, true);
     b2DestroyBody(at);
     know(active, at.index1, 0);
     note('d', &id, sizeof id);
@@ -4134,7 +4298,10 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
         }
     }
 }
+#include "pairs.inc"
 #include "changed.inc"
+#include "parts.inc"
+#include "pieces.inc"
 #include "others.inc"
 #include "off.inc"
 #include "ignored.inc"
@@ -4149,18 +4316,17 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
 //
 // A paused body is taken out of the world here (b2Body_Disable), and kept out
 // every tick it's paused, whatever else of it is as it was (off.inc, kept_out):
-// TurnOn brings back what nothing kept out, so a run of bodies with one paused
-// is looked at every tick, and is never kept. A body that's no longer paused
+// TurnOn brings back what nothing kept out, so a paused body is due every
+// tick, and a chunk with one is never kept. A body that's no longer paused
 // is brought back by TurnOn, with its speeds, as one whose entity is on again.
 //
-// A run whose every body was found as the world's copy of its settings has it
+// A chunk whose every body was found as the world's copy of its settings has it
 // is kept (kept.inc), by what the fields read here hold and by the number the
 // copies are at (world.controls_at), which is another whenever a body's copy
 // is put down again: the same bytes against the same copies pass again, each
 // of them.
 void b2t_configure_bodies(purr_rows *rows, physics *p)
 {
-    (void)p;
     const uint32_t count = purr_rows_count(rows);
     uint64_t key = 0;
     uint64_t content = PURR_HASH_START;
@@ -4168,7 +4334,9 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
     if (keeping && count && purr_rows_same(rows, 0, offsetof(body, id), sizeof(int64_t), &content, &version)
         && purr_rows_same(rows, 0, offsetof(body, gravity_scale), 4 * sizeof(float), &content, &version)
         && purr_rows_same(rows, 0, FLAGS, 2 * sizeof(int32_t), &content, &version)) key = world_run_key(rows, 'U', content, active->controls_at);
-    if (kept_has(key)) return;
+    const bool asked = purr_rows_asked(rows);
+    if (asked && !controls_moved && kept_has(key)) return;
+    const purr_entity *entities = purr_rows_entities(rows);
     bool passed = true;
     const float *gravity = purr_rows_floats(rows, 0, offsetof(body, gravity_scale));
     const float *linear = purr_rows_floats(rows, 0, offsetof(body, linear_damping));
@@ -4179,23 +4347,29 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
     for (uint32_t i = 0; i < count; i++) {
         body_controls desired = {0};
         desired.id = (int64_t)((uint64_t)(uint32_t)f.id[i] | (uint64_t)(uint32_t)f.id_high[i] << 32);
-        desired.gravity_scale = geometry_float(gravity[i]) ? gravity[i] : 1;
-        desired.linear_damping = geometry_float(linear[i]) && linear[i] >= 0 ? linear[i] : 0;
-        desired.angular_damping = geometry_float(angular[i]) && angular[i] >= 0 ? angular[i] : 0;
-        desired.sleep_speed = geometry_float(sleep[i]) && sleep[i] >= 0 ? sleep[i] : 0;
+        desired.gravity_scale = gravity_of(gravity[i]);
+        desired.linear_damping = damping_of(linear[i]);
+        desired.angular_damping = damping_of(angular[i]);
+        desired.sleep_speed = damping_of(sleep[i]);
         desired.fixed_rotation = (f.flags[i] & 0xff) != 0;
         desired.bullet = ((uint32_t)f.flags[i] >> 8 & 0xff) != 0;
         desired.lock_x = ((uint32_t)more[i] >> 8 & 0xff) != 0;
         desired.lock_y = ((uint32_t)more[i] >> 16 & 0xff) != 0;
         desired.paused = flags_paused(more[i]);
         const uint32_t at = (uint32_t)desired.id;
-        if (desired.paused) {
+        if (asked) {
+            if (!purr_rows_has(rows, i)) continue;
+            const bool as_set = at < active->controls_room && memcmp(&active->controls[at], &desired, sizeof desired) == 0;
+            if (as_set && !desired.paused && !(controls_moved && !owns_body(p, entities[i], desired.id))) continue;
             passed = false;
+            if (as_set || b2Body_IsValid(body_of(active, desired.id))) purr_rows_due(rows, i);
+            continue;
+        }
+        if (desired.paused) {
             const b2BodyId out = body_of(active, desired.id);
             if (b2Body_IsValid(out)) kept_out(out);
         }
         if (at < active->controls_room && memcmp(&active->controls[at], &desired, sizeof desired) == 0) continue;
-        passed = false;
         const b2BodyId id = body_of(active, desired.id);
         if (!b2Body_IsValid(id)) continue;
         if (at >= active->controls_room) {
@@ -4241,8 +4415,14 @@ void b2t_configure_bodies(purr_rows *rows, physics *p)
         const bool again = active->controls[at].id == desired.id;
         active->controls[at] = desired;
         if (again) active->controls_at = moment();
+        // ...in this tick too: once a body's copy is put down again, every body that isn't its entity's own is looked
+        // at in its turn, and where one of those puts one down, the others are asked about again
+        if (again && !no_copies() && (!controls_moved || !owns_body(p, entities[i], desired.id))) {
+            controls_moved = true;
+            purr_rows_ask_again(rows);
+        }
     }
-    if (passed) kept_add(key);
+    if (asked && passed && !controls_moved) kept_add(key);
 }
 
 // More shapes on a copy of another shard's body (CopyBodies, CopyParts in a

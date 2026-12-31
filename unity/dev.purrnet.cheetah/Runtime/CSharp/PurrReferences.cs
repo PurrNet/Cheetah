@@ -16,7 +16,16 @@ namespace PurrNet.Cheetah.Unity
     internal static class PurrReferences
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Hook() => PurrCodecs.Reference = Codec;
+        static void Hook()
+        {
+            PurrCodecs.Reference = Codec;
+            PurrCodecs.Row = Row;
+        }
+
+        // What reads a field of the C# type `type` that the match keeps as the number of the asset the build baked, null
+        // for no ScriptableObject
+        internal static object Row(Type type, int size) =>
+            typeof(ScriptableObject).IsAssignableFrom(type) ? Activator.CreateInstance(typeof(PurrRowCodec<>).MakeGenericType(type), size) : null;
 
         // What reads a field of the C# type `type` that the match keeps as an entity, null for no type that names one
         internal static object Codec(Type type)
@@ -77,6 +86,16 @@ namespace PurrNet.Cheetah.Unity
         static readonly bool body = typeof(T) == typeof(PurrNavMeshAgent)
 #if PURR_UNITY_AI
             || typeof(T) == typeof(UnityEngine.AI.NavMeshObstacle)
+#pragma warning disable 618 // Unity's older link, which scenes still have
+            || typeof(T) == typeof(UnityEngine.AI.OffMeshLink)
+#pragma warning restore 618
+#endif
+#if PURR_AI_NAVIGATION
+            || typeof(T) == typeof(global::Unity.AI.Navigation.NavMeshLink)
+#endif
+#if PURR_UNITY_TILEMAP
+            || typeof(T) == typeof(UnityEngine.Tilemaps.Tilemap)
+            || typeof(T) == typeof(Grid)
 #endif
 #if PURR_UNITY_ANIMATION
             || typeof(T) == typeof(PurrAnimator)
@@ -109,6 +128,28 @@ namespace PurrNet.Cheetah.Unity
         }
 
         protected override void Name(IntPtr at, T named) => IdentityWeave.NameBody(at, 0, named);
+    }
+
+    // A ScriptableObject's asset, by the number of its row in the build, 1, 2 or 4 bytes wide
+    internal sealed unsafe class PurrRowCodec<T> : PurrCodec<T> where T : ScriptableObject
+    {
+        [Preserve]
+        public PurrRowCodec(int size)
+        {
+            Size = size;
+        }
+
+        internal override T Read(byte* at, PurrPacket packet, PurrRunner runner, T had) => at != null ? IdentityWeave.Row<T>((IntPtr)at, Size << 24) : null;
+
+        internal override void Write(in T value, byte* at, PurrLocalWriter writer, int offset)
+        {
+            var row = IdentityWeave.RowOf(value);
+            if (Size == 1) *at = (byte)row;
+            else if (Size == 2) *(ushort*)at = (ushort)row;
+            else *(int*)at = (int)row;
+        }
+
+        internal override bool Same(in T a, in T b) => ReferenceEquals(a, b);
     }
 
     internal sealed unsafe class PurrGameObjectCodec : PurrReferenceCodec<GameObject>

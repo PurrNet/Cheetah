@@ -63,7 +63,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (IsGodotHost && literal.Ancestors().OfType<ArgumentSyntax>().FirstOrDefault()?.Parent?.Parent is ExpressionSyntax call && IsGodot(model.GetSymbolInfo(call).Symbol?.ContainingType))
                 return text;
-            TypeRefused(info.Type, literal, value <= int.MaxValue ? $"Write it as an `int`: `{text}`."
+            // (a `1UL` is a long's however small: `1 << 40` is an int's 256)
+            TypeRefused(info.Type, literal, value <= int.MaxValue && info.Type.SpecialType != SpecialType.System_UInt64 ? $"Write it as an `int`: `{text}`."
                 : value <= long.MaxValue ? $"Write it as a `long`: `{text}L`." : "Use a `long`, which goes up to 9223372036854775807.");
             return "0";
         }
@@ -115,6 +116,20 @@ namespace PurrNet.Cheetah.CSharp
             if (IsUnity(type) && UnityTypes.TryGetValue(type.Name, out var unity) || IsGodot(type) && type.Name != "Quaternion" && GodotValueTypes.TryGetValue(type.Name, out unity))
                 name = unity;
             return name != null && NumbersOf.TryGetValue(name, out int count) ? name + "(" + string.Join(", ", Enumerable.Repeat("0", count)) + ")" : null;
+        }
+
+        // The `default` that a constructor is handed, with its type: `at.x` and `"Costs " + price` say none
+        string TypedDefault(ITypeSymbol type, SyntaxNode at) =>
+            type.SpecialType == SpecialType.System_String ? "\"\"" : !(type is INamedTypeSymbol { IsGenericType: false } named) ? "default"
+            : MadeOfNothing(named, at) ?? ZeroOf(named, at) ?? (StartsInConstructor(named) ? TypeName(named, at) + " { }" : IsGodot(named) && named.Name == "Quaternion" ? "quaternion(0, 0, 0, 0)" : "default");
+
+        // Whether a name is part of a longer expression, and not all that a field is set to or a method is handed
+        static bool StandsInMore(ExpressionSyntax name)
+        {
+            var around = name.Parent;
+            while (around is ParenthesizedExpressionSyntax)
+                around = around.Parent;
+            return around is ExpressionSyntax && !(around is AssignmentExpressionSyntax) && !(around is InitializerExpressionSyntax);
         }
 
         // `phase++`, `phase += 2` of an enum, and any sum a char is given: Purr's only takes an int's, so it is the int it is

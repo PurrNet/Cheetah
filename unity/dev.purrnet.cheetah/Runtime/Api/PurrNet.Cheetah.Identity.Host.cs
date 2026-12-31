@@ -145,8 +145,11 @@ namespace PurrNet.Cheetah
         // hearing's bytes in the frame's packet.
         internal abstract int EventOf<T>(out uint size);
         internal abstract HeardReader<T> HeardOf<T>();
-        internal abstract int ChangedEventOf(string eventName, out uint size, out int[] at);
+        // `shapes`: the schema's shape of each value, for ReadHeld
+        internal abstract int ChangedEventOf(string eventName, out uint size, out int[] at, out int[] shapes);
         internal abstract T ReadValue<T>(IntPtr bytes, int offset) where T : struct;
+        // An object of a class of the game's, made of what a heard event has of it. Null for none
+        internal virtual T ReadHeld<T>(IntPtr bytes, int offset, int shape) where T : class => null;
 
         // The schema's type named `name` (a component's, a command's), -1 for none; its size in bytes and what it is
         // ("component", "command"...)
@@ -166,9 +169,10 @@ namespace PurrNet.Cheetah
         // doesn't change makes no string
         internal abstract string Text(int handle, string had);
 
-        // What reads the collection of the schema's shape `shape` at `offset` as C#'s `type`, for ReadCollection: -1 for none
+        // What reads the value of the schema's shape `shape` at `offset` as C#'s `type`, for ReadKept: -1 for none
         internal virtual int BindCollection(Type type, int shape, int offset) => -1;
-        internal virtual T ReadCollection<T>(IntPtr row, int slot, T had) => had;
+        // `had`: what the field has. `kept`: what the last read stored there, whose objects this one may write over
+        internal virtual T ReadKept<T>(IntPtr row, int slot, T had, T kept) => had;
 
         // The frame's list of the packet's handle `handle`, its elements `size` bytes each: where they are, and how
         // many. Zero and none for an empty one.
@@ -1082,12 +1086,12 @@ namespace PurrNet.Cheetah
         public const int AsRow = 5;       // A row of a data type, of the schema's own width: the ScriptableObject asset the build baked it from
         public const int AsPlayer = 6;    // A player's place in the match: the PlayerID PurrNet has for it
         public const int AsFields = 7;    // A struct of the game's own, a list's element: its values follow, each `list[].field`
-        internal const int AsCollection = 8;
+        internal const int AsCollection = 8; // Read whole, by what holds it: a collection, an array, an object of a class of the game's
         public const int AsLetter = 9;    // A character, a whole code point of the match's: C#'s of two bytes
         internal static bool HoldsEntries(int kind) => (kind & AsList) != 0 || (kind & Value) == AsText || (kind & Value) == AsCollection;
         internal static readonly List<Type> Collections = new List<Type>();
 
-        /// <summary>Registers a woven field's closed collection type when its assembly loads.</summary>
+        /// <summary>Registers the type of a woven field that is read whole, when its assembly loads.</summary>
         public static int CollectionType<T>()
         {
             var index = Collections.IndexOf(typeof(T));
@@ -1096,11 +1100,14 @@ namespace PurrNet.Cheetah
             return Collections.Count - 1;
         }
 
-        /// <summary>Fills an existing collection from this frame's packet.</summary>
-        public static T Collection<T>(IntPtr row, int slot, T had)
+        /// <summary>
+        /// Reads a field whole from this frame's packet. The objects <paramref name="kept"/> has from the last frame are
+        /// filled again. One the game's own code put in the field is never written: another field may have it too.
+        /// </summary>
+        public static T Kept<T>(IntPtr row, int slot, T had, ref T kept)
         {
             var host = IdentityHost.Current;
-            return host == null ? had : host.ReadCollection(row, slot, had);
+            return host == null ? had : kept = host.ReadKept(row, slot, had, kept);
         }
         public const int Value = 15;      // ...those, in a kind
         public const int AsList = 16;     // With one of them: a List<T> of such values
@@ -1226,6 +1233,24 @@ namespace PurrNet.Cheetah
             var host = IdentityHost.Current;
             return host == null ? had : host.BodyOn<T>(new Entity(birth, lineage));
         }
+
+#if PURR_UNITY_AI
+#pragma warning disable 618 // Unity's older OffMeshLink, which scenes still have
+        /// <summary>
+        /// Whether an agent is on a NavMesh Link: one of the match's, where the link is. It's what <c>link.occupied</c> reads in
+        /// plain C#, as Unity's own says it of Unity's agents alone.
+        /// </summary>
+        public static bool Occupied(global::UnityEngine.Component link)
+        {
+            var host = IdentityHost.Current;
+            if (host != null && host.LinkOccupied(link, out var occupied)) return occupied;
+#if PURR_AI_NAVIGATION_2
+            if (link is global::Unity.AI.Navigation.NavMeshLink its) return its.occupied;
+#endif
+            return ((global::UnityEngine.AI.OffMeshLink)link).occupied;
+        }
+#pragma warning restore 618
+#endif
 
         /// <summary>Finds the ScriptableObject asset a field refers to, or null for none.</summary>
         public static T Row<T>(IntPtr row, int at) where T : global::UnityEngine.ScriptableObject

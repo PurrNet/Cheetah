@@ -5,7 +5,7 @@
 import ts from "@typescript/typescript6";
 import type { Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
-import { inside, onlyAsked, type Helpers } from "./helpers.js";
+import { CHANGES, inside, onlyAsked, type Helpers } from "./helpers.js";
 import { rootOf, usedAfter, type Holder } from "./names.js";
 import { bare, isKept, returnsOf } from "./sharing.js";
 
@@ -21,6 +21,10 @@ export interface Had {
     readonly name: ts.Symbol;
     readonly use: ts.Identifier;
     readonly copied: boolean;
+}
+
+function some(n: ts.Node, is: (n: ts.Node) => boolean): boolean {
+    return is(n) || !!ts.forEachChild(n, c => some(c, is));
 }
 
 /** What gives a list of its own, with the same objects. */
@@ -72,6 +76,106 @@ export class Havings {
         if (!inside(at, root) || at.pos < v.made.end || runsAfter(at, root, [v.made])) return false;
         const e = v.made.initializer && bare(v.made.initializer);
         return !!e && ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["pop", "shift"].includes(e.expression.name.text) || this.helpers.naming.takenBefore(v.made, at);
+    }
+
+    /**
+     * Where a variable that may have the object which `by` takes out of `kept` and hands on is used once that was changed where it
+     * went: `const top = this.bag[0]!; const gone = this.bag.shift()!; gone.count = 0;`. The match's copy in `top` is from before.
+     * `to`: the variable it went to.
+     */
+    changedSince(by: ts.CallExpression, kept: ts.Symbol): Had & { readonly to: ts.Symbol | null } | null {
+        const held = this.checker.getNonNullableType(this.checker.getTypeAtLocation(by));
+        if (!this.classes.isKept(held)) return null;
+        const places = this.helpers.naming.holders({ of: (by.expression as ts.PropertyAccessExpression).expression, each: false }), types = this.partsOf(held);
+        let up: ts.Node = by;
+        while (ts.isParenthesizedExpression(up.parent) || ts.isNonNullExpression(up.parent)) up = up.parent;
+        const made = ts.isVariableDeclaration(up.parent) && ts.isIdentifier(up.parent.name) ? up.parent : null, to = made && this.checker.getSymbolAtLocation(made.name)!;
+        // One that only its variable has is changed by that, and by nothing else
+        const only = made && this.uses(to!, rootOf(made)).every(u => ts.isPropertyAccessExpression(u.parent) && !this.classes.isKept(this.checker.getTypeAtLocation(u.parent)));
+        const changes = (n: ts.Node): boolean => only ? !!this.helpers.changedAt(n, to!)?.length : this.changesA(n, types);
+        const waits = (root: ts.Node): ts.Node[] => { // Other code runs meanwhile
+            const found: ts.Node[] = [];
+            if (kept.flags & ts.SymbolFlags.Property) some(root, n => ts.isAwaitExpression(n) && !found.push(n));
+            return found.length && this.sources.some(s => some(s, n => this.changesA(n, types))) ? found : [];
+        };
+        for (const place of new Set([kept, ...places.map(p => p.kept)])) for (const v of this.haveHad(place)) {
+            if (v.name === to || this.sees(v, places, true) || this.isNew(v)) continue;
+            const root = rootOf(v.made), uses = this.uses(v.name, root), waited = waits(root);
+            const changed = this.helpers.doing(root, n => changes(n) && !this.helpers.changedAt(n, v.name), []);
+            for (const out of [...this.helpers.doing(root, n => n === by, []), ...waited]) {
+                if (out.pos < v.made.end || this.gives(out, v.name) || this.goneBefore(v, out)) continue;
+                // (A method that takes it out may change it too)
+                const then = [...changed.filter(n => n === out || runsAfter(out, root, [n])), ...waited.filter(n => n === out || !only && runsAfter(out, root, [n]))];
+                const use = then.map(n => usedAfter(n, root, uses)).find(u => u);
+                if (use) return { name: v.name, use: use as ts.Identifier, copied: v.copied, to: made && inside(use, rootOf(made)) ? to : null };
+            }
+        }
+        return null;
+    }
+
+    /** What an object of `held` is or has in it that a variable could name: itself, its lists, the structs in those. */
+    private partsOf(held: ts.Type): ReadonlySet<unknown> {
+        const found = new Set<unknown>();
+        const add = (type: ts.Type): void => {
+            type = this.checker.getNonNullableType(type);
+            const key = this.keyOf(type);
+            if (!key || found.has(key)) return;
+            found.add(key);
+            if (typeof key === "string") this.checker.getTypeArguments(type as ts.TypeReference).forEach(add);
+            else type.getProperties().forEach(p => add(this.checker.getTypeOfSymbol(p)));
+        };
+        add(held);
+        return found;
+    }
+
+    private keyOf(type: ts.Type): unknown {
+        return this.classes.structOfType(type) ?? (this.classes.isKept(type) ? this.checker.typeToString(type) : null);
+    }
+
+    /** Whether `n` changes something that is one of `types` or in one: `card.count -= 1`, `card.tags.push(1)`. */
+    private changesA(n: ts.Node, types: ReadonlySet<unknown>): boolean {
+        const place = this.classes.changed(n, name => CHANGES.has(name));
+        if (!place) return false;
+        for (let at: ts.Expression | undefined = place; at;) {
+            at = bare(at);
+            if (at.kind === ts.SyntaxKind.ThisKeyword && ts.findAncestor(at, ts.isFunctionLike)?.kind === ts.SyntaxKind.Constructor) return false; // A new one's
+            // (`this.best = card` has another there, and changes neither)
+            if ((at !== bare(place) || ts.isCallExpression(n)) && types.has(this.keyOf(this.checker.getNonNullableType(this.checker.getTypeAtLocation(at))))) return true;
+            if (ts.isPropertyAccessExpression(at) && this.classes.isReference(at.expression)) return false;
+            if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) at = at.expression;
+            else if (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression)) at = at.expression.expression;
+            else at = this.classes.named(at)?.of;
+        }
+        return false;
+    }
+
+    /** Whether what `v` has was in no place any more when it got it: `const slot = this.bag.pop()!;`, a parameter that only gets such. */
+    private isNew(v: Having): boolean {
+        const seen = new Set<ts.Node>();
+        const isNew = (e: ts.Expression | undefined): boolean => {
+            const at = e && bare(e);
+            if (!at) return false;
+            if (!this.classes.isKept(this.checker.getTypeAtLocation(at)) || at.kind === ts.SyntaxKind.NullKeyword) return true; // null, a number it's made with
+            if (ts.isNewExpression(at)) return (at.arguments ?? []).every(isNew);
+            if (ts.isBinaryExpression(at)) return [at.left, at.right].every(isNew);
+            if (ts.isConditionalExpression(at)) return [at.whenTrue, at.whenFalse].every(isNew);
+            if (ts.isArrayLiteralExpression(at)) return at.elements.every(x => isNew(ts.isSpreadElement(x) ? x.expression : x));
+            if (ts.isObjectLiteralExpression(at)) return at.properties.every(p => ts.isPropertyAssignment(p) && isNew(p.initializer) || ts.isShorthandPropertyAssignment(p) && isNew(p.name));
+            if (ts.isCallExpression(at)) return ts.isPropertyAccessExpression(at.expression) && ["pop", "shift"].includes(at.expression.name.text);
+            const made = ts.isIdentifier(at) ? this.symbolOf(at)?.valueDeclaration : undefined;
+            return !!made && of(made);
+        };
+        const of = (made: ts.Node): boolean => {
+            if (seen.has(made)) return true;
+            seen.add(made);
+            if (ts.isVariableDeclaration(made) && !ts.isForOfStatement(made.parent.parent)) { // let last: Slot | null = null; ... last = slot;
+                const name = this.checker.getSymbolAtLocation(made.name)!;
+                return (!made.initializer || isNew(made.initializer)) && !some(rootOf(made), n => !this.putIn(n, name).every(isNew));
+            }
+            const calls = ts.isParameter(made) ? this.calls.get(made.parent) ?? [] : [], at = ts.isParameter(made) ? made.parent.parameters.indexOf(made) : -1;
+            return calls.length > 0 && calls.every(c => isNew(c.arguments?.[at]));
+        };
+        return of(v.made);
     }
 
     /** Where `root` uses the variable `name`, but to ask whether it has one. */
@@ -187,13 +291,16 @@ export class Havings {
             const loop = whole.parent.parent, given = ts.isForOfStatement(loop) ? loop.expression : whole.initializer;
             if (given) this.of(given, from, !ts.isForOfStatement(loop) && copied);
         }
-        // `slot = other;`, `mine.push(other);`, `pair.a = other;`
-        const visit = (n: ts.Node): void => {
-            const into = ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken ? n.left : ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) ? n.expression.expression : null;
-            if (into && this.isIn(into, name)) (ts.isBinaryExpression(n) ? [n.right] : (n as ts.CallExpression).arguments).forEach(x => this.of(x, from, copied));
-            ts.forEachChild(n, visit);
-        };
-        visit(rootOf(made));
+        some(rootOf(made), n => {
+            this.putIn(n, name).forEach(x => this.of(x, from, copied));
+            return false;
+        });
+    }
+
+    /** What `n` puts in the variable `name`: `slot = other;`, `mine.push(other);`, `pair.a = other;`. */
+    private putIn(n: ts.Node, name: ts.Symbol): readonly ts.Expression[] {
+        const into = ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken ? n.left : ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) ? n.expression.expression : null;
+        return !into || !this.isIn(into, name) ? [] : ts.isBinaryExpression(n) ? [n.right] : (n as ts.CallExpression).arguments;
     }
 
     private isIn(place: ts.Expression, name: ts.Symbol): boolean {

@@ -500,6 +500,12 @@ typedef struct param {
     bool task_fields;    // A view's or handler's that starts a task with it, which uses its local fields: both write the entity's row
     bool match_write;    // A helper's: it changes the match's fields of it, itself or through another helper
     loc match_write_at;  // ...where it first does
+    // A match singleton a local event's handler takes: the event comes in a match and out of one, so there's no value of
+    // the match's to read, and its local fields are all the handler has of it (check_param_side)
+    bool fields_alone;
+    VEC(struct expr *) named; // A match singleton's: each place the code names it (expr.fields_only)
+    bool match_use;      // ...and whether one uses more of it than its local fields, itself or through a function (spread_match_use)
+    loc match_use_at;    // ...where it first does
     VEC(struct param) query; // PARAM_QUERY's read-only bindings and component filters
     comp_mask query_need_mask;
     comp_mask query_without_mask;
@@ -619,6 +625,8 @@ enum {
     ABOVE_POSITION = 1, // position of its own Transform
     ABOVE_MATRIX = 2,   // world.ParentToWorld(this)
     ABOVE_LINK = 4,     // world.Parent(this)
+    ABOVE_TURN = 8,     // world.ParentTurn(this)
+    ABOVE_FLIPS = 16,   // world.ParentFlips(this)
 };
 
 // Whose a code's calls through its World can be, of one component: what it reads of it, or what it writes
@@ -896,6 +904,17 @@ typedef struct decl {
     // called for each run of rows the system's filters admit, with their components as arrays (purr/rows.h) and
     // the singletons it takes; to the schedule it's the system its signature says
     bool extern_system;
+    bool by_chunk; // ...with [ByChunk]: its C is asked what each chunk has for it first (purr/rows.h, By chunk)
+    // [Rests], which a package's or a front end's own system says of itself: a chunk whose rows it left as they were is
+    // left alone until something they go by is written (rest_codegen.inc)
+    bool rests;
+    loc rests_at;
+    // ...and whether its rows go by nothing but their own components (purity.c, infer_rests), and what is above them,
+    // as ABOVE_ bits. What else they go by, where they do
+    bool rests_still;
+    unsigned rests_above;
+    const char *rests_why;
+    loc rests_why_at;
     const char *c_name; // Records: the C struct name. Extern functions and systems: the C function, from [NativeName] or the name.
     const char *gen_name; // Its name in generated C (Combat_Health for Combat.Health), which codegen gives every declaration once, before it writes any
     // Overloads, as in C#: functions that share a name, a type's methods that
@@ -1072,6 +1091,7 @@ typedef struct decl {
     bool is_interpolate;      // `Angle Interpolate(Angle from, Angle to, float t)`: how views blend its type, no value of its own
     bool uses_this;           // A component's method that reads `this`, itself or through its other methods: it's given the entity
     struct param *owner_world; // Contextual `world` inside an attached component method.
+    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool uses_owner_world; // Reads the receiver's world, directly or through implicit method calls.
     bool borrows_owner_world; // A caller needs world access through component bindings.
     loc this_at;              // ...where it first does
@@ -1155,7 +1175,11 @@ typedef struct decl {
     // A system whose asks of what is above the entity it runs for, in its own text, are one walk up a row
     // (check.c, settle_position_walks): position of its own Transform, read and set, and world.ParentToWorld(this).
     // And of Transform's rowPosition accessors, `row_above`: they are handed the row's walk (purr_above_row).
-    bool row_walk, row_above;
+    // `row_turns`: the walk keeps the turn of what is above too (world.ParentTurn(this), world.ParentFlips(this)).
+    // `row_scales`: all it asks is world.ParentFlips(this), and its code leaves localScale as it is. Its walk loads the
+    // scales alone (purr_row_scales), so the schedule holds it against what writes those and no more, its own rows
+    // among them (parallel.c), whichever entities are above which.
+    bool row_walk, row_above, row_turns, row_scales;
     // ...but not where its code puts an entity that has a row under one it has just spawned (made.h): what is above the
     // row's own can then change as it runs
     bool made_over_own;
@@ -1219,7 +1243,8 @@ typedef struct decl {
     uint16_t heap_id;
     bool c_written;
     bool code_makes;     // A component code gives a value of its own (`Den { ... }`, `default`): one that reads it may read no entity's
-    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs)
+    bool heap_runs;      // ...and a system changes it in runs, each run's blocks in a heap of its own (system_heap_runs;
+                         // set by analyze_parallelism)
     // A per-entity system that changes singletons only in statements nothing of its rows reads back: its rows
     // go to threads, and those statements run from a log in the rows' order (codegen.c, gather_codegen.inc;
     // set by analyze_parallelism)
@@ -1332,6 +1357,7 @@ typedef struct decl {
     VEC(loc) await_at;          // ...and where it first awaits each
     VEC(struct decl *) callees; // Functions it calls, once each
     VEC(loc) callee_at;         // ...and where it first calls each
+    bool comes_back;            // It can come back to itself through what it calls, in a development build (endless.h)
     uint64_t device_uses[DEVICE_WORDS]; // Device values it reads through parameters, a bit per device leaf
     loc position_at;     // ...where it first reads a position on the screen that way (the mouse's, a touch's)
     const char *position_what; // ...whose: "the mouse's position"
@@ -1459,7 +1485,8 @@ typedef struct decl {
     unsigned preparation_reads; // Match/local scene metadata, propagated through helpers.
     bool reads_cameras;         // PurrPlayerCamera.Of, its own or a helper's: it's handed the match's world
     VEC(struct decl *) sent_events; // Preparation restrictions include synchronous event handlers.
-    bool task_cpu; // Reachable synchronous helper of async code: cooperative task stop checks.
+    bool waits_each;    // [Coroutine]: each await in it takes a tick at least, also of what is done at once (gen_wait_a_tick)
+    bool ended_by_name; // An async function or handler some Task.CancelAll names
 } decl;
 
 struct property {
@@ -1586,7 +1613,7 @@ typedef enum ctor_form {
     CTOR_MAT_FROM_ROT_T, // float4x4(float3x3 rotation, float3 translation)
     CTOR_PLAYER,         // PlayerID(index)
     CTOR_COLOR,          // Color(v.xy, b): 3 or 4 components from scalars and vectors; alpha 1 for 3
-    CTOR_RECT,           // Rect(x, y, width, height)
+    CTOR_RECT,           // Rect(corner, w, h): 4 components from scalars and vectors
     CTOR_ENUM,           // Card(number), Combat.Stance(number): the enum's value with that number; type_decl is the enum
     CTOR_CHAR,           // char(number): the character with that code point, or '\0' for a number none has
     CTOR_ENTITY_OF,      // Entity<Enemy>(e): the same handle, said to be an Enemy's; nothing is checked or made
@@ -1827,6 +1854,7 @@ struct expr {
     bool enum_shorthand;   // .Title: object is an implicit enum type, supplied by the expected type
     bool typed_text;       // keyboard.text: what was typed, which C keeps as code points
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
+    bool fields_only;      // The `stats` of stats.shown, a local field of a singleton, and of a call that hands it to a function
     bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
     // A call of a command, `PickCard(0)` or `fighter.PickCard(0)`: a CALL_SEND whose one argument is the payload
@@ -2176,6 +2204,11 @@ struct stmt {
     int fold_set;
     const struct stmt *fold_loop;
 
+    // A foreach over rows that each write grids at a cell of their own (check.c, settle_grid_scatter_loops): what of it
+    // its code goes by, or NULL. And an assignment to such a cell in one: which of the loop's it is, from 1
+    struct grid_scatter *scatter;
+    int scatter_op;
+
     // S_ASSIGN
     expr *property_set; // Checked setter call; target is the getter for compound assignments.
     tok_kind op; // T_ASSIGN, a compound one like T_PLUS_ASSIGN, or T_PLUS_PLUS and T_MINUS_MINUS (value 1)
@@ -2196,6 +2229,14 @@ typedef struct input_work {
     comp_mask with; // With no `code`: those made with these components, and hidden as they are
     bool changed;   // ...or those that have them, which it changes (decl.changes)
 } input_work;
+
+typedef struct grid_scatter {
+    int prefix_stmts;     // The variables its body begins with that where the row's cell is may go by
+    const expr *key[2];   // Where that is, along x and y: the same in every grid it writes
+    int shift[2];         // Cells of one 1 << shift square are one share's
+    int grid_count;
+    const expr *grids[8]; // The grids it writes
+} grid_scatter;
 
 // A use of a reference nothing on its path tested (untested.h), the first of each reference in its code: for an editor
 typedef struct untested_use {
@@ -2285,9 +2326,17 @@ typedef struct entity_give {
     const struct decl *code;
 } entity_give;
 
-// A call, in the own text of code that runs for an entity, of what is above that entity: world.ParentToWorld(this)
-// or world.Parent(this) (check.c, above_call). Where nothing can put the code's entities under a Transform the
-// first is the identity, and is compiled as one (settle_position_roots).
+// The World calls that read the Transforms above an entity, and not its own: their matrix, ParentToWorld, their
+// rotation, ParentTurn, and which axes their scales flip, ParentFlips (check.c, check_world_call)
+static inline bool reads_above_alone(const str name)
+{
+    return str_eq_c(name, "ParentToWorld") || str_eq_c(name, "ParentTurn") || str_eq_c(name, "ParentFlips");
+}
+
+// A call, in the own text of code that runs for an entity, of what is above that entity: world.ParentToWorld(this),
+// world.ParentTurn(this) or world.ParentFlips(this) (check.c, above_call). Where nothing can put the code's entities
+// under a Transform the first two are the identity and the third 1 for each axis, and they are compiled as those
+// (settle_position_roots).
 typedef struct above_ask {
     struct decl *from;
     struct expr *call;
@@ -2505,6 +2554,7 @@ typedef struct program {
     decl *hierarchy_node;
     bool exists_asked[2]; // world.Exists is called, of the match's entities or the local world's
     bool under_asked[2];    // world.NextUnder is called (children_asked is then true too)
+    bool turns_asked[2];    // world.ParentTurn or world.ParentFlips is called: their helpers are written
     bool children_asked[2]; // world.ChildCount, Child, FirstChild or NextSibling is called: their helpers are written
     decl *visibility, *visibility_group, *audience;
     bool patches_visibility; // Deferred edits to individual policies on pending entities.
@@ -2719,6 +2769,8 @@ typedef struct data_bytes {
 data_bytes system_param_bytes(const program *prog, const decl *sys, int param);
 // Of `component`, through the loops over its queries (never written): all of it where its World reaches it too
 data_bytes system_query_bytes(const program *prog, const decl *sys, const decl *component);
+// Whether the code of a system can change localScale of the Transform it takes, or that can't be said
+bool system_writes_scales(const program *prog, const decl *sys);
 // Where field `f` of `d` is in its layout; false where that can't be said
 bool field_bytes(const decl *d, const struct field *f, int *off, int *size);
 // Before the first of those for a program: what they worked out for the last one is gone
@@ -2830,6 +2882,7 @@ void print_parallel_loops(const program *prog, sb *out);
 // parallel loops: each of them, "at once from N steps" or "in order:" and why. And for one loop, the same as an
 // editor shows it above the loop.
 bool runs_once_a_tick(const decl *d);
+bool rows_stay_put(const program *prog, const decl *code);
 bool rows_function(const decl *d);
 void each_row_loop(const program *prog, void (*visit)(const decl *sys, const stmt *loop, void *context), void *context);
 const char *row_loop_why(const program *prog, const decl *sys, const stmt *loop, loc *at, uint64_t *step);
@@ -2845,6 +2898,9 @@ struct shared_api;
 struct shared_text;
 // `api`: the declarations as a language of the host's has them, whose names of them are said too (shared_api.h), or
 // NULL. `texts`: the `text_count` files the host's languages are told them by.
+// What a Unity project's C# calls of the .purr files, as members of the outline's JSON (print_outline's `helpers`): the
+// C# of their functions, and the commands with what each is a method of
+void print_unity_helpers(const program *prog, sb *out);
 void print_outline(const program *prog, sb *out, bool bindings, const char *helpers, struct shared_api *api, const struct shared_text *texts,
                    int text_count);
 // What the game's code does with the local fields of the match's components and singletons, as JSON (outline.c):
@@ -2854,6 +2910,8 @@ void print_local_uses(const program *prog, sb *out);
 // A declaration's doc, as the outline has it: the `//` lines above `at` (or, `trailing`, a comment after it on its line).
 // NULL for none.
 const char *outline_doc(const source *src, loc at, bool trailing);
+// A field's or an enum member's own, which isn't `d`'s where all of it is on one line
+const char *outline_member_doc(const decl *d, loc at);
 
 // Parses one file into `prog`. Without `recover`, stops at the first syntax
 // error and returns false. With it, reports every syntax error it finds and
@@ -2899,3 +2957,28 @@ int switch_choice(const expr *e); // A constant switch's selected arm, or -1 for
 // A field's key in JSON: what its [Json("key")] says, as written between the quotes, or its name.
 str json_field_key(const field *f);
 const attribute *input_reads(const field *f); // [Reads("...")], NULL for none
+
+// What the numbers of a front end's assets, scenes and objects stand for (numberings.c)
+typedef struct numbered_thing {
+    int number, declared;   // `declared`: how many were before it
+    const decl *scene;      // Its own, or NULL
+    str key, name;
+    const attribute *parts; // The [Numbered] whose values from the fourth on are its parts' keys and names, or NULL
+} numbered_thing;
+
+typedef struct numbering {
+    str name;
+    int of;       // Of parts: which of the list numbers their things. Of things: -1
+    int64_t step; // ...and what a thing's number counts for in a part's, 0 for nothing. Of things: -1
+    bool kept;    // Of things: a number is a thing's for good
+    VEC(numbered_thing) things;
+} numbering;
+
+typedef VEC(numbering) numbering_list;
+
+void check_numbered_attribute(const attribute *a);
+void check_number_attribute(const decl *d, const field *f, const attribute *a);
+numbering_list numberings_of(const program *prog, decl *const *types, int count); // Those the types' fields name
+int field_numbering(const numbering_list *all, const field *f); // Which its [Number] names, or -1
+// `h` and what every number stands for that could be another thing's in another build
+uint64_t numberings_hash(const numbering_list *all, uint64_t h);

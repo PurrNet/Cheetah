@@ -1,0 +1,4 @@
+// expect: 'Shed' says [Rests], but a chunk of its entities could never be left alone: it
+scene Main { }
+component Body { float x; }
+[Rests] system Shed(Body body) { Spawn(Body { x = body.x }); }

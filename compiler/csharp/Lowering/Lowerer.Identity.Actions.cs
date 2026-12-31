@@ -9,7 +9,8 @@
 // `InputManager.Instance.GameControls.Jump`): plain C# run on the player's machine, on the object of theirs where it
 // begins at a field of the class. A read is a root of its own: what is worked out of it is the simulation's.
 //
-// Callbacks (`jump.performed += OnJump`) are read as such reads: Lowerer.ReadAs.Actions.cs.
+// Callbacks (`jump.performed += OnJump`) are read as such reads: Lowerer.ReadAs.Actions.cs. Godot's actions
+// (`Input.IsActionPressed("fire")`) are fields of the input too, which its runner asks Godot for: Lowerer.Godot.InputMap.cs.
 
 using System;
 using System.Collections.Generic;
@@ -48,11 +49,13 @@ namespace PurrNet.Cheetah.CSharp
         public string Reads;      // Its [Reads]: Written, told apart from the others'
         public string ReadsMoved; // ...and that of its movement, where it Moves
         public string Limit;      // The constant its value is held to (Identity.ActionLimits), null for none
+        public string Godot;      // What Godot's runner asks for it each frame, as godot.json has it (Godot.InputMap); null for Unity's
+        public bool Sent = true;  // The input has it: not what only an input's own `Sample` reads
 
         public bool Happens => Kind is ActionKind.Started or ActionKind.Performed or ActionKind.Canceled or ActionKind.Completed;
         // A mouse's movement is added up between ticks, apart from the value a stick has: a field of its own, in one tick
         // and never again, where the stick's is held
-        public bool Moves => Kind is ActionKind.Value or ActionKind.Told && Purr is "float" or "float2";
+        public bool Moves => Godot == null && (Kind is ActionKind.Value or ActionKind.Told && Purr is "float" or "float2");
     }
 
     // What the generator writes Unity's side from
@@ -68,6 +71,7 @@ namespace PurrNet.Cheetah.CSharp
     public sealed partial class Lowerer
     {
         internal const string ActionSingleton = "UnityActions";
+        string ActionSingletonName => IsGodotHost ? GodotActionSingleton : ActionSingleton;
 
         sealed class ActionRead
         {
@@ -75,6 +79,7 @@ namespace PurrNet.Cheetah.CSharp
             public string Edge = "";          // `.down` of WasPressedThisFrame
             public ITypeSymbol Type;          // ReadValue's
             public ExpressionSyntax Action;   // What names the action
+            public GodotActionAsk Godot;      // ...or what one of Godot's `Input`'s calls asks (Godot.InputMap)
         }
 
         // Where an action is found: null Text, with Why, where Unity's side can't
@@ -101,8 +106,12 @@ namespace PurrNet.Cheetah.CSharp
 
         // Whether the game's code names anything an action is read by, and the package has what samples one (an older
         // Input System's project hasn't): a game that doesn't is asked nothing more
-        bool ActionsAny() => actionsAny ??= !IsGodotHost && compilation.GetTypeByMetadataName("PurrNet.Cheetah.ActionSource") != null
-            && GameTrees(ActionWords).Any(tree => tree.GetRoot().DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && ActionWords.Contains(t.ValueText)));
+        bool ActionsAny()
+        {
+            var words = IsGodotHost ? GodotActionWords : ActionWords;
+            return actionsAny ??= (IsGodotHost || compilation.GetTypeByMetadataName("PurrNet.Cheetah.ActionSource") != null)
+                && GameTrees(words).Any(tree => tree.GetRoot().DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && words.Contains(t.ValueText)));
+        }
 
         readonly Dictionary<ExpressionSyntax, ActionRead> actionReads = new Dictionary<ExpressionSyntax, ActionRead>();
 
@@ -113,7 +122,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (actionReads.TryGetValue(e, out var known))
                 return known;
-            return actionReads[e] = ActionReadNew(e, m);
+            return actionReads[e] = IsGodotHost ? GodotActionRead(e, m) : ActionReadNew(e, m);
         }
 
         static ActionRead ActionReadNew(ExpressionSyntax e, CachedModel m)
@@ -159,6 +168,8 @@ namespace PurrNet.Cheetah.CSharp
         // Why a read can't be sent, for its refusal; null for one that can
         string ActionRefused(ActionRead read, CachedModel m)
         {
+            if (read.Godot != null)
+                return read.Godot.Refused.Count > 0 ? read.Godot.Refused[0].Why : null;
             if (read.Type != null && ActionPurr(read.Type) == null)
                 return $"Simulated code can read an action as a `float`, `int`, `Vector2` or `Vector3`, not as `{Describe(read.Type)}`."
                     + (read.Type.SpecialType == SpecialType.System_Boolean ? " For a button, use `IsPressed()`." : "");
@@ -407,6 +418,7 @@ namespace PurrNet.Cheetah.CSharp
         // ---- The fields ----
 
         readonly List<ActionField> actionFields = new List<ActionField>();
+        IEnumerable<ActionField> SentActions => actionFields.Where(f => f.Sent);
         readonly List<ActionFound> actionSources = new List<ActionFound>();
         readonly Dictionary<string, ActionFound> actionBySource = new Dictionary<string, ActionFound>(StringComparer.Ordinal);
         bool? gameEnables;
@@ -418,9 +430,11 @@ namespace PurrNet.Cheetah.CSharp
             && !(call.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is TypeDeclarationSyntax around && IsInputAction(ModelOf(tree).GetDeclaredSymbol(around) as ITypeSymbol))
             && ModelOf(tree).GetTypeInfo(on.Expression).Type is ITypeSymbol type && (IsInputAction(type) || type.ContainingType != null && IsInputAction(type.ContainingType))));
 
-        string PlaceSaid(SyntaxNode at)
+        string PlaceSaid(SyntaxNode at) => PlaceSaid(at.GetLocation());
+
+        string PlaceSaid(Location at)
         {
-            var span = (sentMessages?.Back(at.GetLocation()) ?? at.GetLocation()).GetLineSpan();
+            var span = (sentMessages?.Back(at) ?? at).GetLineSpan();
             return System.IO.Path.GetFileName(span.Path) + " line " + (span.StartLinePosition.Line + 1).ToString(CultureInfo.InvariantCulture);
         }
 
@@ -468,6 +482,8 @@ namespace PurrNet.Cheetah.CSharp
         // What a read is of the input, `\u0001` where the input's name goes
         string ActionReadAt(ActionRead read, CachedModel m, ExpressionSyntax at)
         {
+            if (read.Godot != null)
+                return GodotActionSent(read.Godot, at);
             var of = ActionFoundFor(read, m);
             string purr = read.Type == null ? "bool" : ActionPurr(read.Type);
             var field = actionFields.FirstOrDefault(f => f.Of == of && f.Kind == read.Kind && f.Purr == purr);
@@ -508,10 +524,14 @@ namespace PurrNet.Cheetah.CSharp
         void ActionSingletonText()
         {
             var text = new StringBuilder();
-            text.Append("// The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:\n")
-                .Append("// what the generator writes, ActionSampling) and sent as the player's input. A [Gather] field keeps what happens between\n")
-                .Append("// two ticks for the next one.\n")
-                .Append("local singleton ").Append(ActionSingleton).Append("\n{\n");
+            text.Append(IsGodotHost
+                    ? "// The Input Map's actions the simulation's code reads, as Godot's Input has them on the player's machine each frame (the\n"
+                    + "// runner asks it, godot.json's `actions`) and sent as the player's input. A [Gather] field keeps a press between two ticks\n"
+                    + "// for the next one.\n"
+                    : "// The Input System's actions the simulation's code reads, evaluated on the player's machine each frame (Unity's side:\n"
+                    + "// what the generator writes, ActionSampling) and sent as the player's input. A [Gather] field keeps what happens between\n"
+                    + "// two ticks for the next one.\n")
+                .Append("local singleton ").Append(ActionSingletonName).Append("\n{\n");
             foreach (var field in actionFields)
             {
                 text.Append("    // ").Append(field.Written).Append(" (").Append(field.Where).Append(")\n    ");
@@ -525,7 +545,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (field.Moves)
                     text.Append("    [Gather] ").Append(field.Purr).Append(' ').Append(field.Name).Append("Moved;\n");
             }
-            helpers[ActionSingleton] = text.Append("}\n").ToString();
+            helpers[ActionSingletonName] = text.Append("}\n").ToString();
         }
 
         // Its fields in the input. What happens and what moves is in one tick, whatever comes late, and a guess never repeats
@@ -559,8 +579,10 @@ namespace PurrNet.Cheetah.CSharp
         // words are the screen's.
         string ActionReadRefused(ExpressionSyntax e, string what)
         {
-            if (code.Method.Name == "Sample" && code.Method.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Struct })
+            if (!IsGodotHost && code.Method.Name == "Sample" && code.Method.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Struct })
                 return InputActionWords($"`{what}` reads", true);
+            if (code.Method.Name is "Sanitize" or "Extrapolate" && Implements(code.Method.ContainingType, "IInput"))
+                return $"`{what}` can't be read in `{code.Method.Name}`. Read it in " + (IsGodotHost ? "`Sample`, or in a [Simulate] method." : "a [Simulate] method.");
             if (NoDevices(code) is string why)
                 return $"`{what}` can't be read here, because `{code.Method.Name}` " + (code.Entry && Has(code.Method, "Command")
                     ? $"is a [Command]. Read it where you call it: `if ({what}) {code.Method.Name}();`" : why);

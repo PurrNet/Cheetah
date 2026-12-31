@@ -208,7 +208,7 @@ void b3PrepareMotorJoint( b3JointSim* base, b3StepContext* context )
 	base->invIB = bodySimB->invInertiaWorld;
 
 	b3Matrix3 invInertiaSum = b3AddMM( base->invIA, base->invIB );
-	base->fixedRotation = b3Det( invInertiaSum ) < 1000.0f * FLT_MIN;
+	base->fixedRotation = b3CantTurn( invInertiaSum );
 
 	b3MotorJoint* joint = &base->motorJoint;
 	joint->indexA = bodyA->setIndex == b3_awakeSet ? localIndexA : B3_NULL_INDEX;
@@ -226,13 +226,19 @@ void b3PrepareMotorJoint( b3JointSim* base, b3StepContext* context )
 	joint->linearSpring = b3MakeSoft( joint->linearHertz, joint->linearDampingRatio, context->h );
 	joint->angularSpring = b3MakeSoft( joint->angularHertz, joint->angularDampingRatio, context->h );
 
-	joint->angularMass = b3InvertMatrix( invInertiaSum );
+	joint->angularMass = b3InvertSymmetric( invInertiaSum );
 
 	if ( context->enableWarmStarting == false )
 	{
 		joint->linearVelocityImpulse = b3Vec3_zero;
 		joint->angularVelocityImpulse = b3Vec3_zero;
 		joint->linearSpringImpulse = b3Vec3_zero;
+		joint->angularSpringImpulse = b3Vec3_zero;
+	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->angularVelocityImpulse = b3Vec3_zero;
 		joint->angularSpringImpulse = b3Vec3_zero;
 	}
 }

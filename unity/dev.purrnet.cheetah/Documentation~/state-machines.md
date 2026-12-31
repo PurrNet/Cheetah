@@ -97,7 +97,7 @@ public partial class Wolf : SimulatedIdentity
     public bool seesPrey;
     public float speed;
     public AudioSource howl;
-    WolfState state;
+    public WolfState state;
 
     [On<Events.EarlySpawned>] void Begin() => ChangeState(new WanderState());
 
@@ -129,3 +129,24 @@ The state is a field, so what only this machine shows reads it as any other ([vi
 as the state changes, hear the field change on this machine: the handler is told the state it was in and the one it's
 in now, once for each change, though the tick is replayed
 ([reacting when a field changes](views.md#reacting-when-a-field-changes)).
+
+With [a class for each state](#a-class-for-each-state), a HUD asks which class the state is, and reads its fields:
+
+```csharp
+public class WolfHud : MonoBehaviour
+{
+    public Wolf wolf;
+    public UnityEngine.UI.Text label;
+
+    void Update() => label.text = wolf.state is HuntState hunt ? $"Hunting for {hunt.time:0.0} s" : "Wandering";
+}
+```
+
+What the HUD gets is this machine's copy of the match's object:
+
+- **An object you keep follows the match while the state is of that class**, as its fields are filled where they are.
+  When the state becomes another class, the field has another object, and the one you kept stays as it was.
+- **Its constructor isn't run for the copy**, nor are its fields' starting values: every field is the match's.
+- **Changing it in plain C# is refused** (`PCS0506`): send a [command](commands.md).
+- **An `[OnChanged(...), Local]` handler hears a change of any of its fields**, and is told two objects: as it was, and
+  as it is. For a change of state alone, compare their classes, or keep an enum beside the state and hear that.

@@ -161,7 +161,7 @@ typedef struct room_link {
     uint32_t queued, samples;
     uint8_t sample;
     uint32_t hellos, inputs, commands, reports, changes, closes, farewells;
-    uint64_t active, rejoined;
+    uint64_t active, rejoined, before; // The last note of who's in the match, and who was in the one before it
     uint32_t first_report, first_input, old_commands;
     uint32_t limit, pulls, cursor;
     uint32_t next, target; // The relay's side of them: the only cursor it answers, and the ticks it said there are
@@ -197,6 +197,7 @@ static void room_send(void *self, purr_address to, const void *data, uint32_t si
     }
     if (kind == 2) {
         PURR_CHECK(size == 17);
+        link->before = link->active;
         link->active = purr_read_u64(&r);
         link->rejoined = purr_read_u64(&r);
         PURR_CHECK(!(link->rejoined & ~link->active));
@@ -1541,6 +1542,9 @@ typedef struct thin_line {
     uint32_t boundary, asked, taken, total, late;
     uint64_t hash; // Of the last tick reported
     double done, backlog; // When the last of the copy came, and the most seconds of it an input had to wait for
+    bool loose;    // Inputs go beside the rest, and the adapter says what of that it hasn't sent (PURR_CONSENSUS_WAITING)...
+    uint32_t said; // ...the last it said
+    double queued; // The most there was, in bytes
 } thin_line;
 
 enum { THIN_WORLD = 1700 * 1024 };
@@ -1565,6 +1569,11 @@ static void thin_send(void *self, purr_address to, const void *data, uint32_t si
     purr_reader r = {data, size, 0, false};
     const uint8_t kind = purr_read_u8(&r);
     const double waits = line->free_at > line->now ? line->free_at - line->now : 0.0;
+    if (line->loose && kind == 0x10) { // It waits for nothing the adapter still has
+        line->came[purr_read_u32(&r)] = line->now + 0.02;
+        return;
+    }
+    if (waits * line->rate > line->queued) line->queued = waits * line->rate;
     line->free_at = line->now + waits + (size + 40.0) / line->rate;
     line->random = line->random * 1664525u + 1013904223u;
     double came = line->free_at + 0.02 + line->jitter * ((line->random >> 8) % 1000u) / 1000.0;
@@ -1592,6 +1601,15 @@ static void thin_send(void *self, purr_address to, const void *data, uint32_t si
 static uint32_t thin_receive(void *self, purr_address *from, void *data, uint32_t capacity)
 {
     thin_line *line = self;
+    const uint32_t waiting = line->free_at > line->now ? (uint32_t)((line->free_at - line->now) * line->rate) : 0u;
+    if (line->loose && waiting != line->said) {
+        const uint8_t word[5] = {PURR_CONSENSUS_WAITING, (uint8_t)waiting, (uint8_t)(waiting >> 8), (uint8_t)(waiting >> 16),
+                                 (uint8_t)(waiting >> 24)};
+        line->said = waiting;
+        *from = purr_loopback_address(1);
+        memcpy(data, word, sizeof word);
+        return sizeof word;
+    }
     const uint32_t size = line->size;
     if (!size || size > capacity) return 0;
     *from = purr_loopback_address(1);
@@ -1678,6 +1696,24 @@ PURR_TEST(consensus_session_a_copy_of_the_world_leaves_a_slow_line_to_the_inputs
         PURR_CHECK(line.total == THIN_WORLD && line.taken == line.total);
         PURR_CHECK(line.late <= lines[i].late && took < lines[i].seconds); // It was 895, 448 and 176 of them
         PURR_CHECK(line.backlog < 0.15);
+    }
+}
+
+// Where inputs go beside the rest and wait for none of it, they say nothing of a copy that goes too fast: what the
+// adapter hasn't sent yet does. A page's connection closes over a megabyte of it.
+PURR_TEST(consensus_session_a_copy_of_the_world_leaves_no_faster_than_the_line_takes_it)
+{
+    static const struct { const char *name; double rate, seconds; } lines[] = {
+        {"1 Mbit/s", 125e3, 24}, {"5 Mbit/s", 625e3, 5}, {"100 Mbit/s", 12.5e6, 2.6}};
+    for (uint32_t i = 0; i < sizeof lines / sizeof *lines; i++) {
+        static thin_line line;
+        line = (thin_line){.rate = lines[i].rate, .loose = true, .random = 7};
+        thin_copy(&line);
+        const double took = line.done - (0.27 + (line.asked + 1) / 60.0);
+        printf("    %s: %u of %u KB in %.1f s, %u inputs too late, %.0f KB waiting at most\n", lines[i].name, line.taken / 1024u,
+               line.total / 1024u, took, line.late, line.queued / 1024.0);
+        PURR_CHECK(line.total == THIN_WORLD && line.taken == line.total && !line.late);
+        PURR_CHECK(took < lines[i].seconds && line.queued < 64.0 * 1024.0);
     }
 }
 
@@ -3378,6 +3414,12 @@ PURR_TEST(consensus_session_plays_a_full_wide_room_whose_ticks_come_in_parts)
     PURR_CHECK(purr_session_send_command(link.s, world.said, WIDE_INPUT));
     wide_queue(&link, row, size);
     PURR_CHECK(link.count > 13);
+    // Another player's packet, beside the stream, between two of them
+    memmove(link.parts + 4, link.parts + 3, sizeof link.parts[0] * (link.count - 3u));
+    memmove(link.sizes + 4, link.sizes + 3, sizeof link.sizes[0] * (link.count - 3u));
+    memcpy(link.parts[3], (const uint8_t[]){0x94, 2, 7, 0, 0, 0, 1}, 7);
+    link.sizes[3] = 7;
+    link.count++;
     purr_session_update(link.s, 0.25);
     PURR_CHECK(!link.closes && link.reports == 1 && link.active == UINT64_MAX && link.hash == wide_hash(&world));
     PURR_CHECK(link.inputs && link.commands == 1);
@@ -4037,6 +4079,106 @@ static void hand_let_go(void *input, const void *held)
     *(uint8_t *)input = held && *(const uint8_t *)held == 10 ? 10 : 0; // 10 stands for an [Absolute] one
 }
 
+static void room_replaced(void *world, purr_player_id player)
+{
+    room_world *w = world;
+    PURR_CHECK(!(w->active & 1u << purr_player_index(player)));
+    w->score += 1000;
+}
+
+static purr_game room_game_of_newcomers(void)
+{
+    purr_game game = room_game;
+    game.uses_finish = false;
+    game.ended = NULL;
+    game.player_replaced = room_replaced;
+    return game;
+}
+
+// The second player leaves, and somebody else takes their seat: a tick later, then in the same one. That one leaves and
+// comes back. Their commands are numbered on, whoever they are of
+static const uint8_t newcomer_rows[] = {
+    0, 2, 0, 0, 0, 1, 0, 1, 1, 1, 2, 1, 1, 1, 1, 5,
+    1, 1, 1, 1, 0, 1, 1, 0,
+    2, 1, 2, 1, 0, 1, 1, 1, 3, 1, 1, 2, 1, 4,
+    3, 2, 1, 1, 2, 1, 0, 1, 1, 1, 0, 1, 1, 3, 1, 2,
+    4, 2, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0,
+    5, 0, 0, 1, 1, 1, 1, 0,
+};
+
+PURR_TEST(consensus_somebody_new_in_a_seat_is_no_rejoin)
+{
+    const purr_game game = room_game_of_newcomers();
+    uint8_t digest[32];
+    purr_consensus_record record = room_archive(newcomer_rows, sizeof newcomer_rows, 6, digest);
+    record.players = 2;
+    static const uint32_t scores[6] = {10, 11, 1022, 2025, 2028, 2031};
+    static const uint64_t rejoined[6] = {[4] = 2};
+    uint64_t hashes[6], hash;
+    uint32_t applied = 0;
+    room_world world = {0};
+    PURR_REQUIRE(purr_consensus_verify(&game, &record, &world, hashes, &applied) && applied == 6);
+    purr_consensus_playback play;
+    PURR_REQUIRE(purr_consensus_playback_open(&play, &game, &record, &world));
+    for (uint32_t t = 0; t < 6; t++) {
+        PURR_CHECK(hashes[t] == room_hash(&(room_world){.seed = 87, .tick = t + 1, .active = t == 1 ? 1 : 3, .score = scores[t]}));
+        PURR_REQUIRE(purr_consensus_playback_next(&play, &hash) == 1);
+        PURR_CHECK(hash == hashes[t] && play.active == (t == 1 ? 1 : 3) && play.rejoined == rejoined[t]);
+    }
+    purr_consensus_playback_close(&play);
+
+    // Followed by a hand, the same match; and with a hand for the second player, they never went
+    for (int taken = 0; taken <= 1; taken++) {
+        world = (room_world){0};
+        purr_consensus_hand *hand = purr_consensus_hand_open(&game, &record, &world, hand_let_go);
+        PURR_REQUIRE(hand);
+        hand_kept kept = {0};
+        hand_runs(hand, &kept, 1);
+        if (taken) PURR_REQUIRE(purr_consensus_hand_take(hand, 1));
+        hand_runs(hand, &kept, 5);
+        if (taken) PURR_CHECK(world.active == 3 && world.score < 1000);
+        else PURR_CHECK(!memcmp(kept.hashes, hashes, sizeof hashes));
+        purr_consensus_hand_close(hand);
+        hand_checks(&game, &kept, &record, &world);
+    }
+
+    // Nobody new is in a seat its player is still in, and there's no fourth kind
+    uint8_t bad[sizeof newcomer_rows];
+    for (int kind = 0; kind <= 1; kind++) {
+        memcpy(bad, newcomer_rows, sizeof bad);
+        if (kind) bad[26] = 3;
+        else bad[18] = 2;
+        record = room_archive(bad, sizeof bad, 6, digest);
+        record.players = 2;
+        world = (room_world){0};
+        PURR_CHECK(!purr_consensus_verify(&game, &record, &world, hashes, &applied));
+    }
+}
+
+PURR_TEST(consensus_session_hears_who_left_before_who_has_their_seat)
+{
+    const purr_game game = room_game_of_newcomers();
+    room_link link;
+    room_open(&link, &game);
+    link.sample = 1;
+    room_welcome(&link, 1, 0);
+    static const struct { uint8_t size, row[16]; uint32_t changes; uint64_t before, active, rejoined; uint32_t score; } ticks[] = {
+        {13, {0x82, 0, 2, 0, 0, 0, 1, 0, 1, 1, 1, 2, 0}, 1, 0, 3, 0, 5},
+        {9, {0x82, 1, 1, 1, 1, 0, 1, 1, 0}, 2, 3, 1, 0, 6},
+        {11, {0x82, 2, 1, 2, 1, 0, 1, 1, 1, 0, 0}, 3, 1, 3, 0, 1007},
+        {13, {0x82, 3, 2, 1, 1, 2, 1, 0, 1, 1, 1, 0, 0}, 5, 1, 3, 0, 2008}, // One note for each, or the second is no change
+        {13, {0x82, 4, 2, 1, 1, 0, 1, 0, 1, 1, 1, 0, 0}, 6, 3, 3, 2, 2009},
+    };
+    for (uint32_t t = 0; t < sizeof ticks / sizeof *ticks; t++) {
+        room_deliver(&link, 0.25 + t / 60.0, ticks[t].row, ticks[t].size);
+        PURR_CHECK(!link.closes && link.reports == t + 1 && link.changes == ticks[t].changes);
+        PURR_CHECK(link.before == ticks[t].before && link.active == ticks[t].active && link.rejoined == ticks[t].rejoined);
+        PURR_CHECK(link.hash == room_hash(&(room_world){.seed = 87, .tick = t + 1, .active = (uint32_t)ticks[t].active,
+                                                       .score = ticks[t].score}));
+    }
+    purr_session_destroy(link.s);
+}
+
 PURR_TEST(consensus_hand_followed_to_the_end_is_the_match_it_follows)
 {
     uint8_t digest[32];
@@ -4374,7 +4516,7 @@ PURR_TEST(consensus_what_moved_is_in_one_tick)
 }
 
 // What the room had too late is in the next input this machine sends it, once
-static uint8_t reel_sent[256]; // By its tick
+static uint8_t reel_sent[640]; // By its tick
 
 static void reel_send(void *self, purr_address to, const void *data, uint32_t size)
 {
@@ -4435,6 +4577,317 @@ PURR_TEST(consensus_session_owes_what_the_room_had_too_late)
     // Every tick's turn, those it had too late among them, but for what went to ticks still to come
     PURR_CHECK(turned == 60 * 3 && expected.held[0] == 60);
     purr_session_destroy(link.s);
+}
+
+// ...and so is a press that none of its ticks had. The game's input has four buttons, its high bits (purr_game.pressed)
+static void reel_pressed(const void *input, uint64_t *down)
+{
+    down[0] |= *(const uint8_t *)input >> 4;
+}
+
+static void reel_press(void *input, const uint64_t *turned)
+{
+    *(uint8_t *)input ^= (uint8_t)(turned[0] << 4);
+}
+
+enum { PRESS_TICKS = 420 };
+static uint8_t press_made[640];        // What the player holds down in each tick
+static bool press_late[PRESS_TICKS];   // Whose input comes too late
+static uint8_t press_had[PRESS_TICKS]; // What the match has
+
+static void press_sample(void *user, uint32_t tick, void *input)
+{
+    (void)user;
+    *(uint8_t *)input = (uint8_t)((tick < sizeof press_made ? press_made[tick] : 0u) << 4);
+}
+
+// Plays it in a room: what this machine sent is in reel_sent
+static void press_play(const uint32_t ticks)
+{
+    purr_game game = reel_game;
+    game.presses = 4;
+    game.pressed = reel_pressed;
+    game.press = reel_press;
+    memset(reel_sent, 0, sizeof reel_sent);
+    room_link link = {.limit = 600};
+    link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = press_sample, .user = &link});
+    const purr_transport network = {.self = &link, .send = reel_send, .receive = room_receive, .close = room_close};
+    purr_session_join_consensus(link.s, network, purr_loopback_address(1), NULL, 0);
+    purr_session_update(link.s, 0);
+    room_welcome(&link, 1, 0);
+    reel_world expected = {.seed = 87, .active = 3};
+    for (uint32_t tick = 0; tick < ticks; tick++) {
+        PURR_REQUIRE(link.inputs > tick && !link.closes);
+        const uint8_t mine = reel_sent[tick];
+        uint8_t row[24];
+        purr_writer w = {row, sizeof row, 0, false, false};
+        purr_write_u8(&w, 0x82);
+        purr_write_varint(&w, tick);
+        purr_write_u8(&w, tick ? 0 : 2);
+        if (!tick) purr_write_bytes(&w, (const uint8_t[]){0, 0, 0, 1}, 4);
+        purr_write_u8(&w, press_late[tick] ? 1 : 0);
+        if (!press_late[tick]) purr_write_bytes(&w, (const uint8_t[]){1, mine}, 2);
+        purr_write_bytes(&w, (const uint8_t[]){1, 0}, 2);
+        purr_write_u8(&w, 0);
+        room_deliver(&link, 0.25 + tick / 60.0, row, w.size);
+        reel_input(&expected, purr_player_from_index(1), &(uint8_t){0});
+        if (!press_late[tick]) reel_input(&expected, purr_player_from_index(0), &mine);
+        reel_tick(&expected, NULL);
+        press_had[tick] = (uint8_t)(expected.inputs[0] >> 4);
+        PURR_REQUIRE(link.reports == tick + 1u);
+        PURR_CHECK(link.hash == reel_hash(&expected));
+    }
+    purr_session_destroy(link.s);
+}
+
+static void press_clear(void)
+{
+    memset(press_made, 0, sizeof press_made);
+    memset(press_late, 0, sizeof press_late);
+}
+
+static void press_from(const uint32_t from, const uint32_t to, const uint8_t buttons)
+{
+    for (uint32_t t = from; t < to; t++) press_made[t] |= buttons;
+}
+
+static void press_lose(const uint32_t from, const uint32_t to)
+{
+    for (uint32_t t = from; t < to; t++) press_late[t] = true;
+}
+
+// The ticks from `from` on that sent a button the player didn't hold, up to `most` of them: how many
+static uint32_t press_added(const uint32_t from, uint32_t *at, const uint32_t most)
+{
+    uint32_t n = 0;
+    for (uint32_t t = from; t < PRESS_TICKS; t++) {
+        if ((reel_sent[t] >> 4 & ~press_made[t]) == 0) continue;
+        if (n < most) at[n] = t;
+        n++;
+    }
+    return n;
+}
+
+static bool press_sent_as_made(void)
+{
+    for (uint32_t t = 0; t < PRESS_TICKS; t++) if (reel_sent[t] >> 4 != press_made[t]) return false;
+    return true;
+}
+
+PURR_TEST(consensus_press_no_tick_had_is_made_again_once)
+{
+    uint32_t at[4] = {0};
+    press_clear(); // Three ticks long, and all three too late: once more, for one tick
+    press_from(100, 103, 1);
+    press_lose(98, 104);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_added(0, at, 4) == 1 && at[0] > 103 && at[0] < 125);
+    PURR_CHECK(press_had[at[0]] == 1 && !press_had[at[0] - 1u] && !press_had[at[0] + 1u]);
+
+    press_clear(); // That one too late as well, and the one after it: again until one is in time
+    press_from(100, 103, 1);
+    press_lose(98, 104);
+    press_lose(at[0], at[0] + 1u);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_added(0, at + 1, 3) == 2 && at[1] == at[0] && at[2] > at[1] + 1u && at[2] < at[1] + 25u);
+    PURR_CHECK(!press_had[at[1]] && press_had[at[2]] == 1 && !press_had[at[2] + 1u]);
+
+    press_clear(); // Two buttons at once, one let go after the other: both, and no third that was never held
+    press_from(100, 102, 2);
+    press_from(101, 104, 4);
+    press_lose(95, 106);
+    press_play(PRESS_TICKS);
+    uint32_t seen[4] = {0};
+    for (uint32_t t = 0; t < PRESS_TICKS; t++) for (uint32_t b = 0; b < 4; b++) seen[b] += press_had[t] >> b & 1u;
+    PURR_CHECK(!seen[0] && seen[1] == 1 && seen[2] == 1 && !seen[3]);
+}
+
+PURR_TEST(consensus_press_a_tick_had_is_not_made_again)
+{
+    press_clear(); // Nothing late: what's sent is what was made
+    for (uint32_t t = 20; t < 400; t += 9) press_from(t, t + 1u + t % 4u, (uint8_t)(1u << t % 3u));
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_sent_as_made());
+
+    press_clear();
+    press_from(100, 103, 1); // Its last tick was in time
+    press_lose(98, 102);
+    press_from(150, 153, 1); // ...its first
+    press_lose(151, 156);
+    press_from(200, 260, 1); // Held on through a stall
+    press_lose(210, 235);
+    press_from(300, 310, 1); // Let go too late: the match has it down for longer, as always
+    press_lose(308, 316);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(press_sent_as_made());
+    PURR_CHECK(press_had[102] == 1 && !press_had[101] && press_had[155] == 1 && press_had[315] == 1 && !press_had[316]);
+
+    press_clear(); // So long ago that it answers nothing any more
+    press_from(100, 103, 1);
+    press_lose(95, 200);
+    press_play(PRESS_TICKS);
+    PURR_CHECK(!press_had[200] && press_added(200, NULL, 0) == 0);
+}
+
+PURR_TEST(consensus_press_made_again_stays_apart_from_others)
+{
+    press_clear(); // Two of one button in a stall: two, with it up between
+    press_from(100, 102, 1);
+    press_from(104, 106, 1);
+    press_lose(98, 107);
+    press_play(PRESS_TICKS);
+    uint32_t at[4];
+    PURR_REQUIRE(press_added(0, at, 4) == 2);
+    PURR_CHECK(at[1] >= at[0] + 2u && press_had[at[0]] && !press_had[at[0] + 1u] && press_had[at[1]]);
+
+    // The player's own press right after the one made again starts a tick later, and one of a single tick is in the match too
+    for (uint32_t length = 1; length <= 3; length++) {
+        press_from(at[1] + 1u, at[1] + 1u + length, 1);
+        press_play(PRESS_TICKS);
+        uint32_t presses = 0;
+        for (uint32_t t = 1; t < PRESS_TICKS; t++) presses += press_had[t] && !press_had[t - 1u];
+        PURR_CHECK(presses == 3);
+        for (uint32_t t = at[1] + 1u; t < PRESS_TICKS; t++) press_made[t] = 0;
+    }
+
+    press_clear(); // One already held again waits until it's let go
+    press_from(100, 102, 1);
+    press_from(105, 140, 1);
+    press_lose(98, 104);
+    press_play(PRESS_TICKS);
+    PURR_REQUIRE(press_added(0, at, 4) == 1);
+    PURR_CHECK(at[0] == 141);
+}
+
+// Whatever is pressed and whatever comes too late: every press is in exactly one run of ticks the match had, and the match
+// never counts more of them than were made
+PURR_TEST(consensus_every_press_is_in_the_match_once)
+{
+    uint32_t dice = 1, made = 0, again = 0;
+#define PRESS_ROLL(n) (dice = dice * 1664525u + 1013904223u, (dice >> 8) % (n))
+    for (uint32_t round = 0; round < 60; round++) {
+        press_clear();
+        for (uint32_t b = 0; b < 3; b++) { // Mashed, tapped, held
+            for (uint32_t t = 20 + PRESS_ROLL(9); t < PRESS_TICKS - 110;) {
+                const uint32_t length = 1 + PRESS_ROLL(b == 2 ? 20 : 4);
+                press_from(t, t + length, (uint8_t)(1u << b));
+                t += length + (b ? 12 + PRESS_ROLL(30) : 3 + PRESS_ROLL(4));
+            }
+        }
+        for (uint32_t t = 25; t < PRESS_TICKS - 100; t += 14 + PRESS_ROLL(30)) press_lose(t, t + 1 + PRESS_ROLL(12));
+        press_play(PRESS_TICKS);
+        for (uint32_t b = 0; b < 3; b++) {
+            uint32_t presses = 0, had = 0, edges = 0;
+            for (uint32_t t = 1, in = 0; t < PRESS_TICKS; t++) {
+                presses += (press_made[t] >> b & 1u) && !(press_made[t - 1u] >> b & 1u);
+                edges += (press_had[t] >> b & 1u) && !(press_had[t - 1u] >> b & 1u);
+                if (!(reel_sent[t] >> (4 + b) & 1u)) in = 0;
+                else if (!in && !press_late[t]) in = 1, had++; // The first of its ticks that was in time
+            }
+            PURR_CHECK(had == presses);
+            PURR_CHECK(edges <= presses);
+            made += presses;
+        }
+        again += press_added(0, NULL, 0);
+    }
+#undef PRESS_ROLL
+    printf("    %u presses, %u of them made again\n", made, again);
+    PURR_CHECK(again > 200);
+}
+
+enum { OUT_LATE = 48, OUT_FROM = 60, OUT_TO = 140, OUT_TICKS = 260 };
+
+static void out_sample(void *user, uint32_t tick, void *input)
+{
+    press_sample(user, tick, input);
+    *(uint8_t *)input |= 1;
+}
+
+// As reel_send, where a machine that stood still goes on from later ticks than it left off at
+static void out_send(void *self, purr_address to, const void *data, uint32_t size)
+{
+    room_link *link = self;
+    const uint8_t *m = data;
+    if (*m == 0x10) {
+        const uint32_t tick = m[1] | (uint32_t)m[2] << 8;
+        PURR_REQUIRE(size == 6 && tick >= link->inputs);
+        link->inputs = tick;
+    }
+    reel_send(self, to, data, size);
+}
+
+// The relay heard nothing of this player for the game's timeout: they leave the match, whose ticks go on coming, and their
+// first word brings them back. What they did meanwhile and right before isn't in the match, and isn't added once they're
+// back. `stood`: the machine stood still from OUT_LATE on and gets it all at once
+static void room_out_and_back(const bool stood)
+{
+    purr_game game = reel_game;
+    game.presses = 4;
+    game.pressed = reel_pressed;
+    game.press = reel_press;
+    press_clear();
+    press_from(OUT_LATE + 4, OUT_LATE + 6, 1); // Late, then left
+    press_from(OUT_FROM + 30, OUT_FROM + 33, 2);
+    press_from(OUT_TO + 60, OUT_TO + 63, 4);
+    memset(reel_sent, 0, sizeof reel_sent);
+    room_link link = {.limit = 600};
+    link.s = purr_session_create(&(purr_session_desc){.game = &game, .sample = out_sample, .user = &link});
+    const purr_transport network = {.self = &link, .send = out_send, .receive = room_receive, .close = room_close};
+    purr_session_join_consensus(link.s, network, purr_loopback_address(1), NULL, 0);
+    purr_session_update(link.s, 0);
+    room_welcome(&link, 1, 0);
+    reel_world expected = {.seed = 87, .active = 3};
+    static room_record rows[OUT_TICKS];
+    uint32_t queued = 0;
+    for (uint32_t tick = 0; tick < OUT_TICKS; tick++) {
+        const bool out = tick >= OUT_FROM && tick < OUT_TO, late = tick >= OUT_LATE && tick < OUT_FROM;
+        PURR_REQUIRE(!link.closes && (out || late || link.inputs > tick));
+        const uint8_t mine = out || late ? 0 : reel_sent[tick];
+        room_record *row = &rows[queued++];
+        purr_writer w = {row->bytes, sizeof row->bytes, 0, false, false};
+        purr_write_u8(&w, 0x82);
+        purr_write_varint(&w, tick);
+        purr_write_u8(&w, tick == 0 ? 2 : tick == OUT_FROM || tick == OUT_TO ? 1 : 0);
+        if (tick == 0) purr_write_bytes(&w, (const uint8_t[]){0, 0, 0, 1}, 4);
+        if (tick == OUT_FROM || tick == OUT_TO) purr_write_bytes(&w, (const uint8_t[]){tick == OUT_FROM, 0}, 2);
+        purr_write_u8(&w, late ? 1 : 0);
+        if (!out && !late) purr_write_bytes(&w, (const uint8_t[]){1, mine}, 2);
+        purr_write_bytes(&w, (const uint8_t[]){1, 0x22}, 2);
+        purr_write_u8(&w, 0);
+        PURR_REQUIRE(!w.overflow);
+        row->size = w.size;
+        if (tick == OUT_FROM) reel_left(&expected, purr_player_from_index(0));
+        if (tick == OUT_TO) reel_joined(&expected, purr_player_from_index(0));
+        reel_input(&expected, purr_player_from_index(1), &(uint8_t){0x22});
+        if (!out && !late) reel_input(&expected, purr_player_from_index(0), &mine);
+        reel_tick(&expected, NULL);
+        if (stood && tick >= OUT_LATE && tick < OUT_TO - 1) continue; // It comes to with all of them, and speaks
+        link.batch = rows;
+        link.queued = queued;
+        queued = 0;
+        purr_session_update(link.s, 0.25 + tick / 60.0);
+        for (int i = 0; i < 200 && link.reports < tick + 1u; i++) purr_session_update(link.s, 0.25 + tick / 60.0 + i * 1e-5);
+        PURR_REQUIRE(!link.queued && link.reports == tick + 1u);
+        PURR_CHECK(link.hash == reel_hash(&expected));
+        const purr_view_worlds view = purr_session_view(link.s);
+        PURR_REQUIRE(view.current);
+        const reel_world *now = view.current;
+        // Nothing of theirs is guessed at in a match they aren't in
+        if (tick >= OUT_FROM && tick < OUT_TO) PURR_CHECK(now->active == 2 && now->turned[0] == expected.turned[0]);
+        if (tick > OUT_TO) PURR_CHECK(now->active == 3 && now->turned[0] >= expected.turned[0]);
+    }
+    // Each tick is turned once from the return on, and only the press made then is there
+    for (uint32_t t = OUT_TO; t < OUT_TICKS; t++) PURR_CHECK(reel_sent[t] == (press_made[t] << 4 | 1));
+    PURR_CHECK(expected.turned[0] == 1u * (OUT_LATE + OUT_TICKS - OUT_TO) && expected.held[0] == 4 * 3);
+    const purr_client_status status = purr_session_status_of(link.s).client;
+    PURR_CHECK(status.state == PURR_SESSION_CONNECTED && status.player.id == 1);
+    purr_session_destroy(link.s);
+}
+
+PURR_TEST(consensus_session_plays_on_after_the_match_had_its_player_leave)
+{
+    room_out_and_back(false);
+    room_out_and_back(true);
 }
 
 static void wide_let_go(void *input, const void *held)

@@ -32,6 +32,22 @@ namespace PurrNet.Cheetah.CSharp
             method.ContainingType.GetMembers(method.Name).OfType<IMethodSymbol>().FirstOrDefault(other => other.Parameters.Length == method.Parameters.Length
                 && other.Parameters.Zip(method.Parameters, (a, b) => NodeOf(b.Type) is string node ? Qualified(a.Type) == node && a.Type.IsValueType : Same(a.Type, b.Type)).All(same => same));
 
+        // The command of a .purr file that a method of its component's node sends, `Duel.Heal`; null for every other method
+        static string CommandOf(IMethodSymbol method) =>
+            method.IsStatic || NodeOf(method.ContainingType) == null ? null
+                : method.GetAttributes().FirstOrDefault(a => a.AttributeClass?.Name == "PurrCommandAttribute" && a.ConstructorArguments.Length == 1)?.ConstructorArguments[0].Value as string;
+
+        // `Target.Heal(20)` in the match, which queues it for the entity, as a command of the game's own C# is: `target.Duel.Heal(20)`
+        string PurrCommandCall(InvocationExpressionSyntax call, IMethodSymbol method, ExpressionSyntax receiver)
+        {
+            string sent = CommandOf(method.OriginalDefinition);
+            if (sent == null)
+                return null;
+            if (code == null)
+                return RefuseAt(call, "PCS0521", $"`{method.Name}` is a command of `{method.ContainingType.Name}`, sent for an entity. Call it from a method that runs for one.");
+            return (SelfEntity(receiver, code) ? code.Own : EntityText(receiver)) + "." + sent + "(" + string.Join(", ", call.ArgumentList.Arguments.Select(Argument)) + ")";
+        }
+
         static bool ChangesNode(IParameterSymbol parameter) =>
             parameter.ContainingSymbol is IMethodSymbol method && OfStructs(method)?.Parameters[parameter.Ordinal].RefKind == RefKind.Ref;
 

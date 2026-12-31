@@ -942,6 +942,8 @@ func _var(s: Dictionary) -> void:
 	# Another name for the place: what works out which one is done here, once
 	var b := _bind(s.name, "alias", t, slot)
 	b.node = _steady(r.n, s, [0])
+	if b.node.k == "name" and b.node.id == "self__":
+		b.node["named"] = true   # (`var me := self`: its fields are read as any other object's)
 	b.none = r.none
 	b.path = r.path
 	b.via = r.via
@@ -1232,6 +1234,13 @@ static func _call_of(obj: Dictionary, name: String, at: Dictionary, args := []) 
 	return {"k": "call", "callee": {"k": "attr", "obj": obj, "name": name, "line": at.line, "col": at.col}, "args": args, "line": at.line, "col": at.col}
 
 
+# Whether a place is written `self.at.x`, not `at.x`: Godot reads all of `at` first then (PurrLowerCtx._one_part)
+static func _of_self(e: Dictionary) -> bool:
+	while e.k in ["attr", "index", "paren"]:
+		e = e.e if e.k == "paren" else e.obj
+	return e.k == "name" and e.id == "self"
+
+
 func _assign(s: Dictionary) -> void:
 	var since := _trail.size()
 	var v := _rw(s.value)
@@ -1254,7 +1263,7 @@ func _assign(s: Dictionary) -> void:
 		_twice.stepping = ""
 		if PurrLower.by_reference(t.t):
 			_moved(t.path, s.line)   # (`slot.tags = []`: what named the old one)
-		_out.append(s.merged({"target": t.n, "value": v.n}, true))
+		_out.append(s.merged({"target": t.n, "value": v.n}.merged({"of_self": true} if _of_self(s.target) else {}), true))
 		return
 	var element: bool = t.path.ends_with("]")
 	if (v.cat == "null" or v.none) and types.has(t.t) and not element:
@@ -1623,7 +1632,7 @@ func _reads(b: Dictionary, of: Dictionary) -> void:
 # Whether two expressions are written the same
 static func _alike(a: Variant, b: Variant) -> bool:
 	if a is Dictionary and b is Dictionary:
-		return a.size() == b.size() and a.keys().all(func(key): return key in ["line", "col"] or b.has(key) and _alike(a[key], b[key]))
+		return a.size() - int(a.has("named")) == b.size() - int(b.has("named")) and a.keys().all(func(key): return key in ["line", "col", "named"] or b.has(key) and _alike(a[key], b[key]))
 	if a is Array and b is Array:
 		return a.size() == b.size() and range(a.size()).all(func(i): return _alike(a[i], b[i]))
 	return typeof(a) == typeof(b) and a == b
@@ -1956,7 +1965,10 @@ func _attr(e: Dictionary) -> Dictionary:
 		return r
 	if _scripts.has(o.t):
 		return _field(e.merged({"obj": o.n}, true), o.t, e.name)
-	return _r(e.merged({"obj": o.n}, true), "", "", o.path, o.via)
+	var part := _r(e.merged({"obj": o.n}, true), "", o.cat if o.cat in ["shared", "picked"] else "", o.path, o.via)   # (`low.at.x`, whose `low` may be a copy)
+	if o.has("said"):
+		part["said"] = o.said
+	return part
 
 
 func _index(e: Dictionary) -> Dictionary:
@@ -2171,7 +2183,7 @@ func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Ar
 					_twice.turn = 0
 				else:
 					_effect(kind, here)
-	var r := _r(e.merged({"callee": callee, "args": nodes}, true), f.get("of", f.ret), "fresh")
+	var r := _r(e.merged({"callee": callee, "args": nodes}.merged({} if on.is_empty() else {"on": true}), true), f.get("of", f.ret), "fresh")
 	if not _changes(r.t):
 		r.cat = "copy" if not _held(r.t).is_empty() else ""
 	r.none = types.has(r.t) and _facts.has("null:" + key)

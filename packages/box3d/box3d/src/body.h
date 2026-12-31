@@ -64,6 +64,14 @@ enum b3BodyFlags
 	// data still hasn't been set.
 	b3_dirtyMass = 0x00008000,
 
+	// Purr: this step left the body with a velocity or a motion that isn't a number (see ../CHANGES.md). Only on
+	// b3BodySim, and only until b3ClearUnstableBodies has seen it, so no image has it.
+	b3_isUnstable = 0x00010000,
+
+	// Purr: damped for this step already, before what pushed it was added (b3Body_DampFirst). Only on b3BodyState, and
+	// only until the step is over, so no image has it.
+	b3_dampedFirst = 0x00020000,
+
 	// All lock flags
 	b3_allLocks = b3_lockLinearX | b3_lockLinearY | b3_lockLinearZ | b3_lockAngularX | b3_lockAngularY | b3_lockAngularZ,
 
@@ -71,7 +79,7 @@ enum b3BodyFlags
 	b3_fixedRotation = b3_lockAngularX | b3_lockAngularY | b3_lockAngularZ,
 
 	// These flags are transient per time step. These may be different across b3Body, b3BodySim, and b3BodyState.
-	b3_bodyTransientFlags = b3_isSpeedCapped | b3_hadTimeOfImpact,
+	b3_bodyTransientFlags = b3_isSpeedCapped | b3_hadTimeOfImpact | b3_dampedFirst,
 };
 
 // Body organizational details that are not used in the solver.

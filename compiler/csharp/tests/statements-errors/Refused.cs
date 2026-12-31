@@ -19,6 +19,10 @@ public struct Point
         a = x;
         b = y;
     }
+
+    // Its own hash is C#'s alone
+    public override int GetHashCode() => x * 31 + y;
+    public int Key() => GetHashCode(); // expect: PCS0200
 }
 
 public struct Box : IComponent
@@ -96,8 +100,7 @@ public static class Game
         }
         box.total = box.total switch { > 0 => 1, < 0 => -1 }; // expect: PCS0148
         box.total = Next(ref a) switch { > 3 => 1, _ => 0 }; // expect: PCS0148
-        if (box.at is { x: var x } && x > 0) box.total++; // expect: PCS0149
-        if (Next(ref a) is > 0 and < 5) box.total++; // expect: PCS0149
+        if (box.items is { Count: > 2 } many && many.Count < 9) box.total++; // expect: PCS0149
     }
 
     [Simulate]
@@ -142,6 +145,7 @@ public static class Game
         box.total ^= new Point { x = 1 }.GetHashCode(); // expect: PCS0200
         box.total ^= unchecked((int)(Unity.Mathematics.math.hash(box.at) + 1u)); // expect: PCS0200
         box.total ^= (int)Unity.Mathematics.math.hash(new Unity.Mathematics.bool2(true, false)); // expect: PCS0200
+        if (((ulong)box.total & 1UL << 40) != 0) box.total++; // expect: PCS0300
     }
 
     // Assignments whose value is taken in the middle of a line, and a chain whose place depends on another of its own

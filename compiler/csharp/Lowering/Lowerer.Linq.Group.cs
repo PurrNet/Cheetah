@@ -396,7 +396,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A `foreach` over the groups, and `AddRange` of what they give ----
 
-        bool GroupForeach(ForEachStatementSyntax fe, LinqChain chain, int depth)
+        bool GroupForeach(CommonForEachStatementSyntax fe, LinqChain chain, int depth, string each, Action<int> first)
         {
             if (!chain.Steps.Any(step => StepName(step, model) == "GroupBy"))
                 return false;
@@ -404,12 +404,12 @@ namespace PurrNet.Cheetah.CSharp
             try
             {
                 LinqChain tail = null;
-                var lines = GroupWrite(chain, fe.Expression, false, rest => { tail = rest; return new List<string>(); }, fe);
+                var lines = GroupWrite(chain, fe.Expression, false, rest => { tail = rest; return new List<string>(); }, fe as ForEachStatementSyntax);
                 if (lines == null)
                     return true;
                 foreach (var line in lines)
                     Line(depth, line);
-                ChainForeach(fe, tail, depth);
+                ChainForeach(fe, tail, depth, each, first);
             }
             finally
             {
@@ -437,7 +437,9 @@ namespace PurrNet.Cheetah.CSharp
                         sorted.Add("foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                         return sorted;
                     }
+                    grows = on;
                     var element = ChainOpen(tail, written, null, other);
+                    grows = null;
                     if (element == null)
                         return null;
                     var loop = opened;

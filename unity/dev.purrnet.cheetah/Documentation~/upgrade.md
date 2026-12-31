@@ -67,8 +67,31 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
+
+**A kinematic body moved with `MovePosition` or `MoveRotation`** now says how fast it goes (`linearVelocity`,
+`angularVelocity`), as in Unity. Set `isKinematic = false` and it flies on at that speed, where it stopped before. To let it
+go at rest, set both to zero there too.
+
+**Root motion of an object under a scaled one** now goes as far as in Unity. A body's left out the scale of what is above it.
+
+**A 2D collider of several shapes** (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a
+tilemap's, a composite) now sends one Enter and one Exit, and one Stay a step, as in Unity, where each of its shapes sent its
+own before. Code that worked around that, such as a count of the shapes touched, can go.
+
+**A 2D cast** (`Collider2D.Cast`, `Rigidbody2D.Cast`, `BoxCast`, `CircleCast`, `CapsuleCast` and their All forms) from where a
+body rests now goes along the floor and meets the wall ahead, as in Unity, where a box met the floor at a `distance` of 0
+before. Where a cast starts in a collider, its `normal` is now the way out of it, as in Unity. Code that skipped the floor's
+hit can go.
+
+**A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
+object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
+out first with `SetParent(null)`.
+
+**A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
 
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a
 type, a number you choose:

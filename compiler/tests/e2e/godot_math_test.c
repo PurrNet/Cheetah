@@ -29,6 +29,27 @@ static bool is3(const char *what, const purr_float3 got, const float x, const fl
     return one && two && three;
 }
 
+static bool is4(const char *what, const float x, const float y, const float z, const float w4, const float wx, const float wy, const float wz, const float ww)
+{
+    const bool one = is(what, x, wx), two = is(what, y, wy), three = is(what, z, wz), four = is(what, w4, ww);
+    return one && two && three && four;
+}
+
+static bool tint(const char *what, const purr_color got, const float r, const float g, const float b, const float a)
+{
+    return is4(what, got.r, got.g, got.b, got.a, r, g, b, a);
+}
+
+static bool turn(const char *what, const purr_quaternion got, const float x, const float y, const float z, const float w4)
+{
+    return is4(what, got.value.x, got.value.y, got.value.z, got.value.w, x, y, z, w4);
+}
+
+static bool rect(const char *what, const purr_rect got, const float x, const float y, const float width, const float height)
+{
+    return is4(what, got.x, got.y, got.width, got.height, x, y, width, height);
+}
+
 PURR_TEST(godot_csharp_math_is_godots)
 {
     purr_world_init(&w, 1.0f / 60.0f);
@@ -68,6 +89,7 @@ PURR_TEST(godot_csharp_math_is_godots)
     PURR_CHECK(is2("Reflect", s.mirrored, -3.0f, 4.0f));
     PURR_CHECK(is2("Project", s.projected, 3.0f, 0.0f));
     PURR_CHECK(is2("Round", s.rounded, 2.0f, 2.0f));
+    PURR_CHECK(is2("(3, 4) % (2.5, 1.5) % 0.75", s.left, 0.5f, 0.25f));
     PURR_CHECK(is2("Orthogonal", s.across, 4.0f, -3.0f));
     PURR_CHECK(is("AngleTo", s.angleTo, -0.6435011f));
     PURR_CHECK(is("AngleToPoint", s.angleToPoint, 0.7853982f));
@@ -78,6 +100,28 @@ PURR_TEST(godot_csharp_math_is_godots)
     PURR_CHECK(is3("Rotated", s.turned3, 1.988546f, 3.0f, -6.003806f));
     PURR_CHECK(is("AngleTo", s.angleTo3, 1.1278853f));
     PURR_CHECK(is("SignedAngleTo", s.signed3, -1.2810446f));
+    // Colors by name, by text and by number, as GodotSharp 4.7.2 has them
+    PURR_CHECK(tint("Colors.Orange", s.orange, 1, 0.64705884f, 0, 1));
+    PURR_CHECK(tint("Colors.Gray", s.gray, 0.74509805f, 0.74509805f, 0.74509805f, 1));
+    PURR_CHECK(tint("Colors.Transparent", s.clear, 1, 1, 1, 0));
+    PURR_CHECK(tint("Color(\"ff8800\")", s.hex, 1, 0.53333336f, 0, 1));
+    PURR_CHECK(tint("Color(\"#f808\")", s.brief, 1, 0.53333336f, 0, 0.53333336f));
+    PURR_CHECK(tint("Color(\"light blue\")", s.spelled, 0.6784314f, 0.84705883f, 0.9019608f, 1));
+    PURR_CHECK(tint("Color(\"#ff880080\", 0.25)", s.faded, 1, 0.53333336f, 0, 0.25f));
+    PURR_CHECK(tint("Color(Colors.Red, 0.5)", s.dimmed, 1, 0, 0, 0.5f));
+    PURR_CHECK(tint("Color(0xff880080)", s.whole, 1, 0.53333336f, 0, 0.5019608f));
+    PURR_CHECK(tint("Color(ulong)", s.wide, 0.0009918364f, 0.4083772f, 0.5725643f, 0.18750286f));
+    PURR_CHECK(tint("Color.FromHtml", s.html, 1, 0.53333336f, 0, 1));
+    PURR_CHECK(rect("Rect2(v, 30, 2.5)", s.ahead, 3, 4, 30, 2.5f));
+    PURR_CHECK(rect("Rect2(1, 2, v)", s.behind, 1, 2, 3, 4));
+    PURR_CHECK(rect("Rect2(v, side)", s.both, 3, 4, 0, 1));
+    // The turn from one direction to another: about Godot's own axis where the two are opposite
+    PURR_CHECK(turn("Quaternion(w, to)", s.arc, 0.26433295f, 0.2545428f, -0.21538238f, 0.90495664f));
+    PURR_CHECK(turn("Quaternion(Up, Down)", s.arcBack, 0, 0, -1, 0));
+    PURR_CHECK(turn("Quaternion(Right, Left)", s.arcSide, 0, 0, 1, 0));
+    PURR_CHECK(turn("Quaternion(Up * 2, Up * 5)", s.arcSame, 0, 0, 0, 1));
+    PURR_CHECK(turn("Quaternion(Zero, Up)", s.arcFar, 0, 0, 0, 1));
+    PURR_CHECK(s.order == (1 | 2 | 4) && s.orderFlat == (1 | 2 | 4));
     // A vector's hash is Math.Hash's, where GodotSharp's is another each time the game starts; 0 and -0 are one
     PURR_CHECK(s.hashCell == purr_hash_i3((purr_int3){1, 2, 3}));
     PURR_CHECK(s.hashAt == purr_hash_f3((purr_float3){2, 4, 6}));

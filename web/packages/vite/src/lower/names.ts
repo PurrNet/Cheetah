@@ -9,6 +9,7 @@ import ts from "@typescript/typescript6";
 import type { Classes, NamedPlace } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { onlyAsked, type Helpers } from "./helpers.js";
+import { classOfField } from "./making.js";
 import { apart, bare, counted, whereOf, written } from "./sharing.js";
 
 /** Where an object is, from the field or the variable `kept`: each step a field's name, or "[]" for an element. */
@@ -467,7 +468,7 @@ export class Names {
             // const rest: Slot[] = []; rest.push(this.bag[0]!); this.bag = rest;
             const has = (name: ts.Symbol | undefined): boolean => {
                 const made = name?.valueDeclaration;
-                if (!made || seen.has(name) || !ts.isVariableDeclaration(made) && !ts.isPropertyDeclaration(made)) return false;
+                if (!made || seen.has(name) || !ts.isVariableDeclaration(made) && !classOfField(made)) return false;
                 seen.add(name);
                 let root: ts.Node = n;
                 while (!ts.isFunctionLike(root)) root = root.parent;

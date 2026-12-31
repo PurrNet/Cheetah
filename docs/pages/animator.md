@@ -15,7 +15,8 @@ back and replayed with the match, it follows the match's time scale, and the bon
 :::unity
 1. Select the model (`.fbx` or `.dae`) in the Project window. Under **Rig**, choose **Generic** or **Humanoid**,
    set **Avatar Definition** to **Create From This Model**, then **Apply**. Expand the model and look for its Avatar.
-2. On the model instance, replace Unity's `Animator` with `PurrAnimator` (right-click > **Make Simulated**).
+2. On the model instance, replace Unity's `Animator` with `PurrAnimator` (right-click > **Make Simulated**). On a
+   prefab, its variants and the ones placed in your scenes keep what they changed.
    The simulated script that drives it can be on the same GameObject, or on the player above it (below). Assign the
    model's Avatar and your controller.
 3. For a fighter you spawn from a prefab field, use **Unpack Completely** on the instance before saving it as a

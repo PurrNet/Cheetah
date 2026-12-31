@@ -1,0 +1,136 @@
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// digger2d.gd in C#: changes the rig's layers a round at a time, and then says what's in them and what's solid of them
+public partial class RigDigger2D : SimulatedIdentity2D
+{
+    [Signal] public delegate void DugEventHandler(Vector2I cell, int hardness, string what);
+
+    const int Each = 20;
+    const float Stride = 13f;
+
+    [Export] public TileMapLayer[] Layers;
+    [Export] public TileMapLayer Shaft;
+    [Export] public PackedScene Chest;
+    public int Ticks, Turn, Answers, Depth;
+    public List<int> Solids = new();
+    public List<Vector2I> Cells = new();
+    public List<Vector3I> Kinds = new();
+    public List<Rect2I> Bounds = new();
+
+    // As play_tiles.gd reads them
+    public Godot.Collections.Array<int> Solid => new(Solids);
+    public Godot.Collections.Array<Vector2I> Used => new(Cells);
+    public Godot.Collections.Array<Vector3I> Tiles => new(Kinds);
+    public Godot.Collections.Array<Rect2I> Rects => new(Bounds);
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks % 30 == 0)
+        {
+            Turn++;
+            for (int i = 0; i < Layers.Length; i++)
+                Change(Layers[i], i);
+        }
+        if (Ticks % 30 == 10)
+            Ask();
+        if (Ticks % 60 == 45 && Depth < 4)
+            Dig();
+        if (Ticks == 100)
+        {
+            var one = Chest.Instantiate<RigChest2D>();
+            one.Position = new Vector2(-6000, 0);
+            GetParent().AddChild(one);
+        }
+    }
+
+    void Dig()
+    {
+        var cell = new Vector2I(0, Depth);
+        TileData data = Shaft.GetCellTileData(cell);
+        if (data != null)
+        {
+            int hardness = (int)data.GetCustomData("hardness") + 1;
+            string named = data.GetCustomData("named").AsString();
+            View(() => EmitSignal(SignalName.Dug, cell, hardness, named));
+        }
+        Shaft.EraseCell(cell);
+        Depth++;
+    }
+
+    void Change(TileMapLayer layer, int which)
+    {
+        if (Turn == 6)
+        {
+            layer.Clear();
+            return;
+        }
+        if (Turn == 5)   // A great many at once, over several chunks
+        {
+            for (int y = -20; y < 24; y++)
+                for (int x = -20; x < 24; x++)
+                    layer.SetCell(new Vector2I(x, y), 3, new Vector2I(Mathf.PosMod(x * 3 + y, 7), 0));
+            return;
+        }
+        if (Turn == 8)
+            layer.CollisionEnabled = false;
+        else if (Turn == 9)
+        {
+            layer.CollisionEnabled = true;
+            layer.Enabled = which % 2 == 0;
+        }
+        else if (Turn == 10)
+            layer.Enabled = true;
+        for (int i = 0; i < 14; i++)
+        {
+            var cell = new Vector2I((i * 7 + Turn * 3) % 9 - 1, (i * 5 + Turn) % 8 - 1);
+            int kind = (i + Turn) % 8;
+            if (kind == 7)
+                layer.EraseCell(cell);
+            else if (kind == 6 && which is 0 or 4 or 5)   // Turned over, which only a square cell's tile can be
+                layer.SetCell(cell, 3, new Vector2I(1, 0), i % 2 == 0 ? (int)TileSetAtlasSource.TransformFlipH : (int)(TileSetAtlasSource.TransformFlipV | TileSetAtlasSource.TransformTranspose));
+            else if (kind == 5)
+                layer.SetCell(layer.GetNeighborCell(cell, which == 1 ? TileSet.CellNeighbor.BottomRightCorner : TileSet.CellNeighbor.BottomSide), 3, new Vector2I(1, 0), 1);
+            else if (kind == 4)
+            {
+                var around = layer.GetSurroundingCells(cell);
+                layer.SetCell(around[i % around.Count], layer.GetCellSourceId(cell), layer.GetCellAtlasCoords(cell), layer.GetCellAlternativeTile(cell));
+            }
+            else
+                layer.SetCell(layer.LocalToMap(layer.MapToLocal(cell)), 3, new Vector2I(kind * 2 % 7, 0));
+        }
+    }
+
+    void Ask()
+    {
+        Solids.Clear();
+        Cells.Clear();
+        Kinds.Clear();
+        Bounds.Clear();
+        var space = GetWorld2D().DirectSpaceState;
+        foreach (var layer in Layers)
+        {
+            Bounds.Add(layer.GetUsedRect());
+            for (int y = 0; y < Each; y++)
+                for (int x = 0; x < Each; x++)
+                {
+                    var query = new PhysicsShapeQueryParameters2D();
+                    query.Shape = new CircleShape2D { Radius = 3f };   // Wider than what's left between two tiles that share only a part of a side
+                    query.CollisionMask = 3;
+                    query.Transform = new Transform2D(0f, layer.ToGlobal(new Vector2(x * Stride - 40f, y * Stride - 40f)));
+                    var hits = space.IntersectShape(query, 1);
+                    Solids.Add(hits.Count > 0 ? 1 : 0);
+                }
+            foreach (Vector2I cell in layer.GetUsedCells())
+                if (cell.X > -4 && cell.X < 12 && cell.Y > -4 && cell.Y < 12)
+                {
+                    Cells.Add(cell);
+                    Kinds.Add(new Vector3I(layer.GetCellSourceId(cell), layer.GetCellAtlasCoords(cell).X, layer.GetCellAlternativeTile(cell)));
+                }
+        }
+        Answers++;
+    }
+}

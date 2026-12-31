@@ -131,6 +131,22 @@ for (const [what, build, sum] of [['a rule', bumps, 22], ['the data', wider, 202
     });
 }
 
+// The other build has every field somewhere else, and the change names them
+test("a developer's change of a value stays through a change of the data, and goes in after it", async (lay, player, until, go) => {
+    const a = player('opener', mode, ['as:editor', 'open', 'in', 'players:2', 'editable', 'tally:held=1000', 'held:1000', 'reloaded',
+        'held:1000', 'editable', 'tally:marks=9', 'level:7', 'shows:marks=9', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['as:editor', 'join:' + code, 'in', 'players:2', 'held:1000', 'reloaded', 'held:1000', 'shows:marks=9',
+        'tally:level=7', 'level:7', until, 'leave']);
+    await Promise.all([a, b].map(p => p.line(/^did held:1000/)));
+    a.save(wider);
+    b.save(wider);
+    await Promise.all([a.line(/^did shows/), b.line(/^did level/)]);
+    await go();
+    await Promise.all([a.done(), b.done()]);
+    for (const p of [a, b]) check(!p.says(over) && !p.says(/^changed 0|shows another/), 'the match started over, or a change was refused');
+});
+
 for (const tools of purrlay ? [] : [true, false]) test('alone in a room a change goes in at once, and coming back asks for the room as '
     + (tools ? 'it runs' : 'it was opened, where the relay is one from before'), async (lay, player, until, go) => {
     const a = player('opener', mode, ['open', 'in', 'ticks:60', 'reloaded', 'bump', 'bumps:10', 'wait:400', 'stay']);
@@ -140,10 +156,15 @@ for (const tools of purrlay ? [] : [true, false]) test('alone in a room a change
     a.child.kill();
     const b = player('second', mode, ['open', 'in', 'players:2', 'players:1', 'reloaded', 'bump', 'bumps:10', until, 'leave']);
     const [, room] = await b.line(/^room (\w{6})/);
-    const c = player('third', mode, ['join:' + room, 'in', 'players:2', 'reloaded', 'leave', 'join:' + room, 'gone']);
+    // It comes back once the room runs the change: until the one who opened it does, the room is of another build
+    const runs = until + '-runs', there = runs.slice('until:'.length);
+    rmSync(there, { force: true });
+    const c = player('third', mode, ['join:' + room, 'in', 'players:2', 'reloaded', runs, 'leave', 'join:' + room, 'gone']);
     await c.line(/^did players:2/);
     b.save(bumps);
     c.save(bumps);
+    await b.line(/^purr: reloaded/);
+    writeFileSync(there, '');
     // Not refused as another build. This relay gives everyone the ticks from
     // the first, which the new code didn't run. PurrLay gives a world of after the change within five seconds
     const [, why] = await c.line(/^gone \d+, server \d: (.*)/);

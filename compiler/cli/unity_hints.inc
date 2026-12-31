@@ -63,8 +63,8 @@ typedef struct hint_kind {
 } hint_kind;
 
 // The kinds the bake reads that aren't Unity's physics, and what it does with each. And after them, editorial: kinds
-// the bake has no code for that a developer would expect to move or stop things in the match, so their falling to
-// "Unity's" is a decision: the tests hold that the bake reads none of them
+// the bake makes nothing of that a developer would expect to move or stop things in the match, so their falling to
+// "Unity's" is a decision: the tests hold that they're none of the bake's kinds
 // (unity_kinds_editorial_are_none_of_the_bakes). NavMeshAgent's "Make Simulated (PurrNavMeshAgent)" is what
 // the lowering says of one in simulated code too (NavigationWords, compiler/csharp/Lowering/Lowerer.cs): change the two together.
 static const hint_kind hints_named[] = {
@@ -75,6 +75,10 @@ static const hint_kind hints_named[] = {
     {"PlatformEffector2D", "simulated", "a one-way platform made of the colliders with Used By Effector", NULL, NULL, false, false},
     {"PurrNavMeshAgent", "simulated", "walks the match's NavMeshes to where simulated code sends it", NULL, NULL, false, false},
     {"NavMeshObstacle", "simulated", "in the way of the match's agents, where simulated code walks a NavMesh", NULL, NULL, false, false},
+    {"NavMeshLink", "simulated", "a way over for the match's agents, where simulated code walks a NavMesh", NULL, NULL, false, false},
+    {"OffMeshLink", "simulated", "a way over for the match's agents, where simulated code walks a NavMesh", NULL, NULL, false, false},
+    {"Tilemap", "simulated", "its tiles are the match's, and simulated code can change them", NULL, NULL, false, false},
+    {"Grid", "simulated", "simulated code can ask where its cells are", NULL, NULL, false, false},
 };
 static const hint_kind hints_editorial[] = {
     {"NavMeshAgent", "left", NULL,
@@ -348,7 +352,7 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
 {
     int notes = 0;
     for (int i = 0; i < hints_note_count; i++) notes += hints_notes[i].n == n && strcmp(hints_notes[i].guid, e->file->guid) == 0;
-    const bool entity = reached && (root || emitted_entity(n));
+    const bool entity = reached && (root || (emitted_entity(n) && !plain_unnamed(n)));
     if (!entity && !notes && !hints_has_kinds(n)) return;
     bool off = false;
     for (const node *up = n; up; up = up->parent) off |= !up->active;
@@ -372,9 +376,12 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
     if (physics2d_entity(n)) hints_list_item(&hints_out, &count, "body2d");
     if (purr_extra_owned(n, &agent_component)) hints_list_item(&hints_out, &count, "agent");
     if (obstacle_entity(n)) hints_list_item(&hints_out, &count, "obstacle");
+    if (link_entity(n)) hints_list_item(&hints_out, &count, "link");
+    if (tilemap_entity(n)) hints_list_item(&hints_out, &count, "tilemap");
     if (children_entity(n)) hints_list_item(&hints_out, &count, "children");
     if (named_entity(n)) hints_list_item(&hints_out, &count, "named");
     if (n->referenced) hints_list_item(&hints_out, &count, "referenced");
+    if (n->plain_named) hints_list_item(&hints_out, &count, "above");
     if (!reached) hints_list_item(&hints_out, &count, "off");
     else if (off) hints_list_item(&hints_out, &count, "keptOff");
     if (physics_unity_only(n) && hints_physics(n)) hints_list_item(&hints_out, &count, "unityOnly");

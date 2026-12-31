@@ -1181,25 +1181,13 @@ float AAbacus_Flat(float Number)
 float UnrealSquare(float x) { return x * x; }
 int UnrealSquareOfInt(int x) { return x * x; }
 float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
-double UnrealFmodOfDouble(double x, double y)
-{
-    double by = Math.Abs(y);
-    if (!(by > 0.00000001d) || !(Math.Abs(x) <= 1.7e308d)) return 0.0d;
-    mut double left = Math.Abs(x);
-    mut double part = by;
-    while (part <= left * 0.5d) part *= 2.0d;
-    for (; part >= by; part *= 0.5d)
-    {
-        if (left >= part) left -= part;
-    }
-    return x < 0.0d ? -left : left;
-}
+double UnrealFmodOfDouble(double x, double y) { return Math.Abs(y) <= 0.00000001d ? 0.0d : x % y; }
 float2 UnrealSafeNormal2D(float2 way, float least) { return Math.LengthSq(way) > least ? Math.Normalize(way) : float2(0); }
 float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }
 double UnrealAcosOfDouble(double x) { return Math.Acos(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
 double UnrealAsinOfDouble(double x) { return Math.Asin(x < -1.0d ? -1.0d : x < 1.0d ? x : 1.0d); }
-float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : float(double(x) - double(y) * Math.Trunc(double(x) / double(y))); }
+float UnrealFmod(float x, float y) { return Math.Abs(y) <= 0.00000001 ? 0.0 : x % y; }
 float UnrealGridSnap(float x, float grid) { return grid == 0.0 ? x : Math.Floor((x + grid * 0.5) / grid) * grid; }
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 float UnrealClampAxis(float a)

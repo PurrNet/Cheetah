@@ -32,8 +32,10 @@ var heard := Heard.new()
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var list: Array = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
+	await process_frame   # (until then nothing is in the tree, so nothing has a global place)
+	set_meta(&"_purr_looked", true)   # (this project has no plugin on purpose, which the first simulated node in the tree would say)
 	OS.add_logger(heard)
-	var out := _run(list) if args[0] == "run" else _lower(list)
+	var out: Dictionary = await _run(list) if args[0] == "run" else _lower(list)
 	OS.remove_logger(heard)
 	var f := FileAccess.open(args[2], FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))
@@ -41,7 +43,12 @@ func _initialize() -> void:
 	quit()
 
 
-# A program as a simulated script. Each has a tick of its own to answer in, so no two write at once
+# How many ticks a program answers in: its own, and two more for one that waits
+func _turns(program: Dictionary) -> int:
+	return 3 if program.source.contains("await ") else 1
+
+
+# A program as a simulated script. Each has ticks of its own to answer in, so no two write at once
 func _script(program: Dictionary, turn: int) -> String:
 	var source: String = program.source
 	if not source.contains("func go("):
@@ -53,11 +60,14 @@ func _run(list: Array) -> Dictionary:
 	var out := {}
 	for program: Dictionary in list:
 		var script := GDScript.new()
-		script.source_code = _script(program, 1).replace("class_name %s\n" % program.name, "\n")
+		script.source_code = _script(program, 1)
 		heard.take()
 		if script.reload() == OK:
-			var node: Object = script.new()
+			var node: Node = script.new()
+			root.add_child(node)
 			node.call("go")
+			for turn in _turns(program) - 1:
+				await physics_frame
 			node.free()
 		var said := heard.take()
 		out[program.name] = {"error": "; ".join(said[1])} if not said[1].is_empty() else said[0]
@@ -67,8 +77,9 @@ func _run(list: Array) -> Dictionary:
 func _lower(list: Array) -> Dictionary:
 	var out := {"said": {}, "purr": "", "map": "", "order": []}
 	var scripts := []
+	var turn := 1
 	for program: Dictionary in list:
-		var one := {"path": "res://%s.gd" % program.name, "text": _script(program, scripts.size() + 1)}
+		var one := {"path": "res://%s.gd" % program.name, "text": _script(program, turn)}
 		var lower := PurrLower.new()
 		heard.take()
 		lower.lower([one], [], {}, "Same")
@@ -79,12 +90,16 @@ func _lower(list: Array) -> Dictionary:
 			out.said[program.name] = {"refused": lower.errors.map(func(e: Dictionary) -> Dictionary: return {"code": e.code, "message": "%d:%d %s" % [e.line, e.col, e.message]})}
 		else:
 			scripts.append(one)
+			turn += _turns(program)
 			out.order.append(program.name)
 	var game := PurrLower.new()
 	game.lower(scripts, [], {}, "Same")
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong
-	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name))
+	# Each has what a node has: a place, and its angles where the build keeps them
+	var nodes: Array = out.order.map(func(name: String) -> String:
+		return "    Spawn(%s { }, Transform { }%s);\n" % [name, ", Godot.KeptAngles { }" if game.angles.kept.has(name) else ""])
+	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(nodes)
 	out.map = PurrLineMap.text(game.lines, game.host_names())
 	return out

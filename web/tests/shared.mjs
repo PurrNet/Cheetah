@@ -128,8 +128,25 @@ struct Thing { int hp; bool Alive() { return hp > 0; } }
             return true;
         });
     }
-    writeFileSync(fighter, fighterText);
     unlinkSync(join(root, "rules/Bare.purr"));
+    // A component is the .purr files' own to work on: a static method that asks for one is told what to write there
+    writeFileSync(file, original + "component Player { int health = 5; }\nevent Hit { int damage; }\n");
+    for (const [method, expected] of [
+        ["@simulate static regen(player: Combat.Player) { player.health += 1; }", "Write this in the .purr file: system Regen(mut Combat.Player player) { ... }"],
+        ["@on(Combat.Hit) static hurt(hit: Combat.Hit, player: Combat.Player) { }", "Write this in the .purr file: event(Combat.Hit e) Hurt(mut Combat.Player player) { ... }"],
+        ["@view static show(player: Combat.Player) { }", "which the page reads with sim.entities(Combat.Player)."],
+    ]) {
+        writeFileSync(fighter, fighterText.replace("Simulated, simulate", "Simulated, simulate, view").replace("@simulate tick() {", method + "\n@simulate tick() {"));
+        await assert.rejects(server, error => {
+            assert.ok(error.message.includes(expected), method + "\n" + error.message);
+            assert.equal(error.message.match(/PT[SC]\d+/g)?.join(), "PTS0004", method + "\n" + error.message);
+            return true;
+        });
+    }
+    // The server of a game that's all .purr
+    writeFileSync(fighter, "export {};");
+    await server();
+    writeFileSync(fighter, fighterText);
     // All that a library may hold: a namespace in its own, a parameter left out, lists, Maps and Sets, a player, and the
     // values a page has as plain objects
     writeFileSync(file, original + `
@@ -169,6 +186,11 @@ export class Fighter extends Simulated {
         assert.ok(wide.includes(line), line + " in\n" + wide);
     marked("this.mark = Combat.place(this.mark, { x: 1 } as { x: i32; y: i32 });");
     await assert.rejects(server, /Add y: \{ x: \.\.\., y: \.\.\. \}/);
+    // Purr works its values out in the type's order, so two that run code can't be in another
+    marked("this.mark.tint = Combat.mixed({ b: Math.random(), r: Math.random(), g: 1, a: 1 });");
+    await assert.rejects(server, /const it = Math\.random\(\);/);
+    marked("this.mark.tint = Combat.mixed({ r: Math.random(), g: 1, b: Math.random(), a: 1 });");
+    await server();
     writeFileSync(fighter, plainFighter);
     writeFileSync(file, original);
     writeFileSync(plain, "declare global { const Combat: number; } export {}");

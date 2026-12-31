@@ -923,6 +923,7 @@ static bool name_parts(const flow *f, naming *n, const expr *e, const int depth)
                 break;
             }
             if (on && !name_expr(f, n, on, depth + 1)) return false;
+            if (on && strcmp(found, ".") == 0) return true; // Named "." alone, it gives what it's handed or nothing
             n->gave = true;
             if (engines(e->method)) { // (`.attachedRigidbody`: a property of what is before it)
                 found += found[0] == '.';
@@ -1643,7 +1644,7 @@ static int world_call(flow *f, state *st, expr *e, int *entity)
         join(f, st, &inside);
         return number(f);
     }
-    if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld"))) {
+    if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "LocalToWorld") || reads_above_alone(e->name))) {
         use_of(f, st, of, of, id, e->type_decl, e, NULL, e->at);
     }
     // What is above it or under it (not the next of one a loop has: that is there)

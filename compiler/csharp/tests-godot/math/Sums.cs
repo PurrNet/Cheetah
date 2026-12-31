@@ -10,11 +10,15 @@ public struct Sums : ISingleton
     public float round, roundDown, lerpAngle, lerpAngleFar, inverseLerp, remap, wrap, wrapBack, difference, toward, posMod, snapped, pingPong;
     public int roundToInt, wrapInt, posModInt;
     public bool near, apart, zero;
-    public Vector2 direction, limited, slid, mirrored, projected, rounded, across;
+    public Vector2 direction, limited, slid, mirrored, projected, rounded, across, left;
     public Vector3 direction3, limited3, slid3, snapped3, turned3;
     public float angleTo, angleToPoint, angleTo3, signed3, farSquared, turn;
     public Vector3 euler;
     public float gateRoll;
+    public Color orange, gray, clear, hex, brief, spelled, faded, dimmed, whole, wide, html;
+    public Rect2 ahead, behind, both;
+    public Quaternion arc, arcBack, arcSide, arcSame, arcFar;
+    public int order, orderFlat;
     public int hashCell, hashAt, hashZero, hashNegative, hashGd, hashTurn, hashTint, hashNumber;
     // GD.RandRange(int, int) at int's ends: how many of 64 rolls gave each end (both ends included)
     public int top, belowTop, bottom, aboveBottom, swappedLow, swappedHigh, swappedOut, wholeNegative, wholePositive;
@@ -55,6 +59,7 @@ public static class Logic
         s.mirrored = v.Reflect(side);
         s.projected = v.Project(new Vector2(2, 0));
         s.rounded = (v / 2.0f).Round();
+        s.left = v % new Vector2(half, 1.5f) % 0.75f;
         s.across = v.Orthogonal();
         s.angleTo = side.AngleTo(v);
         s.angleToPoint = side.AngleToPoint(v);
@@ -72,6 +77,38 @@ public static class Logic
         s.turned3 = w.Rotated(Vector3.Up, half);
         s.angleTo3 = w.AngleTo(Vector3.Up);
         s.signed3 = w.SignedAngleTo(Vector3.Right, Vector3.Down);
+
+        s.orange = Colors.Orange;
+        s.gray = Colors.Gray;
+        s.clear = Colors.Transparent;
+        s.hex = new Color("ff8800");
+        s.brief = new Color("#f808");
+        s.spelled = new Color("light blue");
+        s.faded = new Color("#ff880080", 0.25f);
+        s.dimmed = new Color(Colors.Red, half - 2.0f);
+        s.whole = new Color(0xff880080);
+        s.wide = new Color(18410822155055104);
+        s.html = Color.FromHtml("ff8800");
+
+        s.ahead = new Rect2(v, 30.0f, half);
+        s.behind = new Rect2(1.0f, 2.0f, v);
+        s.both = new Rect2(v, side);
+
+        s.arc = new Quaternion(w, new Vector3(3, -1, half));
+        s.arcBack = new Quaternion(Vector3.Up, Vector3.Down);
+        s.arcSide = new Quaternion(Vector3.Right, Vector3.Left);
+        s.arcSame = new Quaternion(Vector3.Up * 2.0f, Vector3.Up * 5.0f);
+        s.arcFar = new Quaternion(Vector3.Zero, Vector3.Up);
+
+        // By x, then by y, then by z
+        if (w < w + Vector3.Back) s.order |= 1;
+        if (w > new Vector3(1, 9, 9)) s.order |= 2;
+        if (w <= new Vector3(2, 3, 6)) s.order |= 4;
+        if (w < new Vector3(2, 2, 9)) s.order |= 8;
+        if (new Vector2I(1, 5) < new Vector2I(2, 0)) s.orderFlat |= 1;
+        if (new Vector2I(1, 5) >= new Vector2I(1, 5)) s.orderFlat |= 2;
+        if (new Vector3I(1, 5, 2) > new Vector3I(1, 5, 1)) s.orderFlat |= 4;
+        if (v < side) s.orderFlat |= 8;
 
         s.hashCell = new Vector3I(1, 2, 3).GetHashCode();
         s.hashAt = (w + Vector3.Up).GetHashCode();

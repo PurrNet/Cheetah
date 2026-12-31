@@ -88,6 +88,7 @@ if (browser) run("...and drawn by PixiJS 3D's renderers, with a 2D HUD over them
     '--routes', join(web, 'tests', 'routes.mjs'), '--seconds', '60',
 ]);
 run('the oldest version of each renderer (tests/oldest.mjs)', process.execPath, [join(web, 'tests', 'oldest.mjs')]);
+run('what the packages count, and where they send nothing (tests/telemetry.mjs)', process.execPath, [join(web, 'tests', 'telemetry.mjs')]);
 run('taps shorter than a frame (tests/input.mjs)', process.execPath, [join(web, 'tests', 'input.mjs')]);
 run('a page that never says its camera (tests/camera_missing.mjs)', process.execPath, [join(web, 'tests', 'camera_missing.mjs')]);
 run("purr-relay's copy of the relay (tests/relay_copy.mjs)", process.execPath, [join(web, 'tests', 'relay_copy.mjs')]);
@@ -103,6 +104,7 @@ run('struct & match value reads on the page (tests/struct_read_bench.mjs)', proc
 if (browser) run('a browser ends with the test that opened it (tests/live_page.test.mjs)', process.execPath, ['--test', join(web, 'tests', 'live_page.test.mjs')],
     { after: [], env: { PURR_BROWSER: browser } });
 if (browser) run('Shared Play between Vite servers', process.execPath, [join(web, 'tests', 'shared_play.mjs'), resolve(purr), browser]);
+if (browser) run("fields of a page's type, made as they're shown (tests/page_fields.mjs)", process.execPath, [join(web, 'tests', 'page_fields.mjs'), resolve(purr), browser]);
 if (browser) run('Consensus rooms of a page (tests/consensus.mjs)', process.execPath, [join(web, 'tests', 'consensus.mjs'), resolve(purr), browser]);
 run('dedicated server build & run (tests/dedicated_server.mjs)', process.execPath, [
     join(web, 'tests', 'dedicated_server.mjs'), '--purr', resolve(purr),
@@ -123,6 +125,9 @@ run('simulated TypeScript, lowered and built (tests/lower.mjs)', process.execPat
 ]);
 run('shared Purr library (tests/shared.mjs)', process.execPath, [
     join(web, 'tests', 'shared.mjs'), '--purr', resolve(purr),
+]);
+if (browser) run("a page of a game's .purr files (tests/purr_page.mjs)", process.execPath, [
+    join(web, 'tests', 'purr_page.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);
 run("npm create purr's project, built with @purrnet/vite (tests/app.mjs)", process.execPath, [
     join(web, 'tests', 'app.mjs'), '--purr', resolve(purr), '--browser', browser,

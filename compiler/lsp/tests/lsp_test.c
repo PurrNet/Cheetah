@@ -2829,6 +2829,7 @@ PURR_TEST(lsp_sessions)
     PURR_CHECK(offers(fields, "open"));
     PURR_CHECK(offers(fields, "room"));
     PURR_CHECK(offers(fields, "invite"));
+    PURR_CHECK(offers(fields, "region"));
 
     open_document("local scene Main { }\nview Menu()\n{\n    Session.Le$ave();\n}\n");
     PURR_CHECK(has(request("textDocument/hover"), "Leaves the match"));
@@ -12291,8 +12292,8 @@ PURR_TEST(lsp_graphs)
     PURR_CHECK(!offers(request_at(uri, "purr/graphMembers", 0, 0, "\"type\":\"Score s) { } void F(\""), "points"));
     // Which operators take a value of a type: a vector by a number, a component only set, an int stepped, no type null
 #define GRAPH_OPERATORS(of) request_at(uri, "purr/graphOperators", 0, 0, of)
-    PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"float3\",\"other\":\"float\""), "\"assign\":[\"+=\",\"-=\",\"*=\",\"/=\"]"));
-    PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"float3\",\"other\":\"float\""), "\"binary\":[\"+\",\"-\",\"*\",\"/\"]"));
+    PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"float3\",\"other\":\"float\""), "\"assign\":[\"+=\",\"-=\",\"*=\",\"/=\",\"%=\"]"));
+    PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"float3\",\"other\":\"float\""), "\"binary\":[\"+\",\"-\",\"*\",\"/\",\"%\"]"));
     PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"Score\",\"other\":\"float\""), "\"assign\":[],\"step\":[],\"binary\":[]"));
     PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"Score\""), "\"assign\":[\"=\"],\"step\":[]"));
     PURR_CHECK(has(GRAPH_OPERATORS("\"type\":\"int\""), "\"step\":[\"++\",\"--\"]"));

@@ -23,6 +23,12 @@ namespace PurrNet.Cheetah.Unity
             PurrRunner.PlayEnds = false;
             PurrRunner.SessionPlayers.Clear(); // An editor that keeps its domain keeps statics
             PlainCSharp.Players = PurrRunner.SessionPlayers;
+            PurrTold<Session>.Tell = (runner, session) =>
+            {
+                session.room = runner.room;
+                session.region = runner.roomRegion;
+                return session;
+            };
             global::UnityEngine.Application.quitting -= Forget; // Also as Play stops in the editor
             global::UnityEngine.Application.quitting += Forget;
         }
@@ -113,12 +119,8 @@ namespace PurrNet.Cheetah.Unity
 
         static void Submit(string command, Entity? entity, object[] values)
         {
-            var runner = PurrRunner.current;
-            if (runner == null || !runner.running)
-            {
-                global::UnityEngine.Debug.LogWarning($"Purr: `{command}` was called with no match running, so it wasn't sent.");
-                return;
-            }
+            var runner = PurrRunner.Sends(command);
+            if (runner == null) return;
             // Called on an entity that's none (`view.AsEntity().Toss()` where the view shows none, or shows one of this
             // machine's local entities, which no command goes to): refused rather than sent to the match with no entity.
             // PurrCommands.Toss(...) with no entity is the match's.

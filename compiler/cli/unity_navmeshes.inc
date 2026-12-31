@@ -4,12 +4,13 @@
 // asks, nothing here is of the match, and no scene is in it for a NavMesh alone. So it is with the agents that walk them: the
 // package's PurrNavMeshAgent on an object is a Navigation.Agent of its entity where the code uses one ("navigation_agents").
 // And with what's in their way: where the match walks a NavMesh, or its code turns an obstacle ("navigation_obstacles"),
-// Unity's NavMeshObstacle on an object, scenery too, is a Navigation.Obstacle of its entity.
+// Unity's NavMeshObstacle on an object, scenery too, is a Navigation.Obstacle of its entity. And so are the links from one
+// NavMesh to another (unity_links.inc).
 //
 // Two passes, as a MeshCollider's mesh (unity_meshes.inc): the bake lists each NavMeshData it meets in the meshes' wanted
 // list (`<guid> <fileID> navmesh`), the editor exports what's missing or stale beside the meshes (<guid>_<fileID>.navmesh)
 // and builds again, and the bake puts each a surface names, once, into a source of the game's (UNITY_NAVMESHES_PATH). An
-// export is the triangles alone, in the NavMesh's own space, with the agent type it was baked for and how large that was: what
+// export is the triangles and the links Unity made between them, in the NavMesh's own space, with the agent type it was baked for and how large that was: what
 // its areas cost, how high the agent type steps and what it's called are the project's settings
 // (ProjectSettings/NavMeshAreas.asset), read here.
 // The rows are the baker's, of every engine's (compiler/src/bake_navmeshes.h).
@@ -49,7 +50,9 @@ typedef struct navmesh_export {
     double position[3], rotation[4]; // Where it was baked, which is where a scene's own NavMesh is
     char *text; // What `is` was read from
     const bake_navmesh *is;
-    graph_json *sizes[2]; // ...and how large who walks it is in that, which a match without obstacles has no use of
+    graph_json *sizes[2]; // ...and how large who walks it is in that, which a match without obstacles or links has no use of
+    bool links; // Unity made links in it
+    int64_t agent; // The agent type it was baked for, by its ID
 } navmesh_export;
 
 // A prefab's surface that isn't baked: said at the end, unless something that has the prefab baked it there
@@ -80,11 +83,13 @@ static struct {
     navmesh_agent *agents; // The project's agent types, the first the one a NavMeshAgent has unless it's changed
     int agent_count, agent_capacity;
     double costs[NAVMESH_AREAS];
+    char *areas[NAVMESH_AREAS]; // ...and its areas' names
     int cost_count;
     navmesh_unbaked *unbaked;
     int unbaked_count, unbaked_capacity;
     bool ground; // The code gives objects ground it makes (Navigation.SetGround), which any agent walks
-    bool obstacles; // The match has an obstacle
+    bool obstacles, links; // The match has an obstacle, a link
+    bool names; // The code asks an area's or an agent type's number
     navmesh_walker *walkers;
     int walker_count, walker_capacity;
     char (*placed)[33]; // The prefabs with a surface that something that has them baked, or that was said of there
@@ -99,7 +104,7 @@ static void navmeshes_reset(void)
 {
     for (int i = 0; i < navmeshes.ask_count; i++) free(navmeshes.asks[i].agent), free(navmeshes.asks[i].said), free(navmeshes.asks[i].file);
     navmeshes.ask_count = 0;
-    navmeshes_asked = agents_asked = obstacles_asked = obstacles_turned = navmeshes.ground = false;
+    navmeshes_asked = agents_asked = obstacles_asked = obstacles_turned = links_asked = links_turned = navmeshes.ground = navmeshes.names = false;
 }
 
 static void navmeshes_facts_read(const json *facts)
@@ -115,15 +120,21 @@ static void navmeshes_facts_read(const json *facts)
         navmeshes_asked = true;
     }
     const json *agents = json_get(facts, "navigation_agents"), *ground = json_get(facts, "navigation_ground");
-    const json *turned = json_get(facts, "navigation_obstacles");
+    const json *turned = json_get(facts, "navigation_obstacles"), *linked = json_get(facts, "navigation_links");
     if (agents && agents->kind == JSON_TRUE) navmeshes_asked = agents_asked = true;
     if (turned && turned->kind == JSON_TRUE) obstacles_turned = true;
+    if (linked && linked->kind == JSON_TRUE) links_turned = true;
+    const json *names = json_get(facts, "navigation_names");
+    if (names && names->kind == JSON_TRUE) navmeshes.names = true;
     if (navmeshes_asked || obstacles_turned) obstacles_asked = true;
+    if (navmeshes_asked || links_turned) links_asked = true;
     if (ground && ground->kind == JSON_ARRAY && ground->count) navmeshes.ground = true; // Whose code does, which its scenes and prefabs may all have
 }
 
 // ---------------------------------------------------------------------------
 // The project's settings and the exports
+
+static void links_begin(void); // (unity_links.inc)
 
 static void navmeshes_begin(project *p)
 {
@@ -137,9 +148,11 @@ static void navmeshes_begin(project *p)
     for (int i = 0; i < navmeshes.walker_count; i++) free(navmeshes.walkers[i].type), free(navmeshes.walkers[i].said), free(navmeshes.walkers[i].local);
     navmeshes.walker_count = 0;
     navmeshes.placed_count = 0;
+    for (int i = 0; i < navmeshes.cost_count; i++) free(navmeshes.areas[i]);
     navmeshes.cost_count = 0;
     navmeshes.settings_read = false;
-    navmeshes.obstacles = false;
+    navmeshes.obstacles = navmeshes.links = false;
+    links_begin();
     navmeshes.baker = (baker){.path = "", .host = DIAG_HOST_UNITY};
 }
 
@@ -159,7 +172,9 @@ static void navmeshes_settings(void)
             const yaml_node *areas = yaml_get(f.documents[d].body, "areas"), *all = yaml_get(f.documents[d].body, "m_Settings");
             const yaml_node *names = yaml_get(f.documents[d].body, "m_SettingNames");
             for (int i = 0; areas && areas->kind == YAML_SEQ && i < areas->count && i < NAVMESH_AREAS; i++) {
+                if (i < navmeshes.cost_count) free(navmeshes.areas[i]);
                 navmeshes.costs[i] = yaml_number(areas->items[i], "cost", 1);
+                navmeshes.areas[i] = dup(yaml_text(areas->items[i], "name", ""));
                 navmeshes.cost_count = i + 1;
             }
             for (int i = 0; all && all->kind == YAML_SEQ && i < all->count; i++) {
@@ -226,10 +241,13 @@ static void navmesh_take_in(navmesh_export *x, const char *path, const char *bod
     }
     puts_(&t, "],\n");
     puts_(&t, rest);
+    x->agent = (int64_t)agent->number;
     x->text = t.s;
     const graph_json *is = anim_json(path, x->text);
     x->is = is ? bake_navmesh_read(&navmeshes.baker, is) : NULL;
     for (int i = 0; i < 2; i++) x->sizes[i] = is ? (graph_json *)graph_json_get(is, sizes[i]) : NULL;
+    const graph_json *links = is ? graph_json_get(is, "links") : NULL;
+    x->links = links && links->kind == GJ_ARRAY && links->count > 0;
 }
 
 static navmesh_export *navmesh_export_of(const char *guid, const int64_t id)
@@ -360,6 +378,8 @@ static void navmesh_put(text *t, const navmesh_export *x, const double position[
 }
 
 static trs placement_under(const node *entity_parent, node *n);
+static void links_ground(const emitter *e, const node *n, const navmesh_export *x); // A NavMesh of the file's, for its links (unity_links.inc)
+static bool links_write(emitter *e, node *n, int depth);
 
 // The surfaces on `n` and on what is under it that's no entity, each where it is under `entity`
 static void navmesh_collect(emitter *e, const node *entity, node *n, text *all)
@@ -403,10 +423,12 @@ static void navmesh_collect(emitter *e, const node *entity, node *n, text *all)
         x->written = true;
         const trs at = n == entity ? (trs){{0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1}} : placement_under(entity, n);
         navmesh_put(all, x, at.pos, at.rot);
+        links_ground(e, n, x);
     }
     for (int i = 0; i < n->child_count; i++) {
         node *c = n->children[i];
-        if (in_match(c) && c->active && !emitted_entity(c)) navmesh_collect(e, entity, c, all);
+        // (one the match only has the place of holds none itself: unity_plain.inc)
+        if (in_match(c) && c->active && (!emitted_entity(c) || plain_unnamed(c))) navmesh_collect(e, entity, c, all);
     }
 }
 
@@ -425,6 +447,7 @@ static void navmesh_scene(emitter *e, text *all)
         if (x->state != MESH_READ) return;
         x->written = true;
         navmesh_put(all, x, x->position, x->rotation);
+        links_ground(e, NULL, x);
         return;
     }
 }
@@ -450,6 +473,7 @@ static const struct {
     {"m_AvoidancePriority", "priority", 50, AGENT_NUMBER}, // (Unity's own saves it as `avoidancePriority`)
     {"m_UpdatePosition", "updatePosition", 1, AGENT_FLAG},
     {"m_UpdateRotation", "updateRotation", 1, AGENT_FLAG},
+    {"m_AutoTraverseOffMeshLink", "crossesLinks", 1, AGENT_FLAG},
     {"m_Enabled", "enabled", 1, AGENT_FLAG},
 };
 
@@ -478,6 +502,14 @@ static bool agent_fought(const node *n, const owned *o, const char **by, const c
         return true;
     }
     return false;
+}
+
+// Areas by their bits. (Area 31 alone is a number past an int's as it's written)
+static void navmesh_put_mask(text *t, const int areas)
+{
+    char said[16];
+    snprintf(said, sizeof said, "%d", areas);
+    puts_(t, integer_said(said));
 }
 
 // An object's PurrNavMeshAgent as the package's Agent: what isn't what that starts as. Its agent type by its name, as the
@@ -532,9 +564,8 @@ static bool agent_write(emitter *e, const node *n, const int depth)
             put_json(&values, type);
         }
         if (areas != -1) {
-            char said[16];
-            snprintf(said, sizeof said, "%d", areas);
-            putf(&values, "%smask = %s", type[0] ? ", " : "", integer_said(said));
+            puts_(&values, type[0] ? ", mask = " : "mask = ");
+            navmesh_put_mask(&values, areas);
         }
         if (!repaths) putf(&values, "%srepaths = false", type[0] || areas != -1 ? ", " : "");
         puts_(&values, " }");
@@ -571,7 +602,7 @@ static const owned *obstacle_owned(const node *n)
 }
 
 // The object whose Rigidbody of Unity's own moves `n`, on each machine by itself: NULL for none, and for one the match places
-static const node *obstacle_adrift(const node *n)
+static const node *navigation_adrift(const node *n)
 {
     if (!physics_components[0].name) return NULL;
     for (const node *at = n; at; at = at->parent) {
@@ -582,7 +613,7 @@ static const node *obstacle_adrift(const node *n)
     return NULL;
 }
 
-static bool obstacle_entity(const node *n) { return obstacle_owned(n) && !obstacle_adrift(n); }
+static bool obstacle_entity(const node *n) { return obstacle_owned(n) && !navigation_adrift(n); }
 
 // Whether the object's agent and its obstacle are both on, and that carves: the agent would stand in a hole of its own. (One that
 // has no hole is in everyone's way but its own agent's)
@@ -645,31 +676,35 @@ static bool obstacle_write(emitter *e, const node *n, const int depth)
     return true;
 }
 
-// Each obstacle that Unity's own physics moves, which isn't in the match, but on what UnityOnlyPhysics keeps Unity's
+static const owned *link_first(const node *n); // The object's first link: NULL for none (unity_links.inc)
+
+// Each obstacle and link that Unity's own physics moves, which isn't in the match, but on what UnityOnlyPhysics keeps Unity's
 static void obstacles_said(const emitter *e, const node *n)
 {
-    if (!obstacles_asked || !n->active || (physics_components[0].name && physics_owned(n, PHYSICS_UNITY_ONLY))) return;
-    const owned *o = obstacle_owned(n);
-    const node *by = o ? obstacle_adrift(n) : NULL;
-    if (by && !entity_besides(n) && physics_said_here(e, o)) {
+    if ((!obstacles_asked && !links_asked) || !n->active || (physics_components[0].name && physics_owned(n, PHYSICS_UNITY_ONLY))) return;
+    const owned *const both[] = {obstacle_owned(n), link_first(n)};
+    const node *by = both[0] || both[1] ? navigation_adrift(n) : NULL;
+    for (int i = 0; by && !entity_besides(n) && i < 2; i++) {
+        if (!both[i] || !physics_said_here(e, both[i])) continue;
         const char *unitys = physics_unitys_type(by);
         char why[480];
-        snprintf(why, sizeof why, "which each machine moves by itself, so simulated agents walk through it. Convert it to a Purr%s (right-click the "
-                                  "object > PurrNet Cheetah > Make Bodies Simulated), or add UnityOnlyPhysics to keep Unity's physics", unitys);
+        snprintf(why, sizeof why, "which each machine moves by itself, so simulated agents %s. Convert it to a Purr%s (right-click the "
+                                  "object > PurrNet Cheetah > Make Bodies Simulated), or add UnityOnlyPhysics to keep Unity's physics",
+                 i ? "don't cross it" : "walk through it", unitys);
         char what[96];
-        snprintf(what, sizeof what, "a NavMeshObstacle on a %s of Unity's own", unitys);
+        snprintf(what, sizeof what, "a%s %s on a %s of Unity's own", both[i]->component->name[0] == 'O' ? "n" : "", both[i]->component->name, unitys);
         physics_warn(e, n, what, why);
     }
     for (int i = 0; i < n->child_count; i++) obstacles_said(e, n->children[i]);
 }
 
 // The entity's surfaces: its object's, those of what is under it that's no entity, and for a scene's own entity
-// (`whole`) the scene's. And its agent and its obstacle
+// (`whole`) the scene's. And its agent, its obstacle and its links
 static void navmesh_write(emitter *e, node *n, const int depth, const bool whole)
 {
-    const bool walks = agent_write(e, n, depth), blocks = obstacle_write(e, n, depth);
+    const bool walks = agent_write(e, n, depth), blocks = obstacle_write(e, n, depth), links = links_write(e, n, depth);
     if (!navmeshes_asked) {
-        if (blocks) active_body(e, n, depth, "Navigation");
+        if (blocks || links) active_body(e, n, depth, "Navigation");
         return;
     }
     text all = {0};
@@ -679,7 +714,7 @@ static void navmesh_write(emitter *e, node *n, const int depth, const bool whole
         indent(&e->out, depth);
         putf(&e->out, "Navigation.Surfaces { all = [%s] };\n", all.s);
     }
-    if (all.n || walks || blocks) active_body(e, n, depth, "Navigation");
+    if (all.n || walks || blocks || links) active_body(e, n, depth, "Navigation");
     free(all.s);
 }
 
@@ -700,6 +735,8 @@ static void navmeshes_unbaked(void)
 
 // The NavMeshes the written surfaces name, each once: NULL for none. And each the bake met, for the editor to export
 // (`wanted`, the meshes' list), and each of the code's calls no NavMesh of the match is for, said at its line.
+static void links_lost(void); // The links that join no NavMesh (unity_links.inc)
+
 static char *navmeshes_take(char **wanted)
 {
     if (!navmeshes_asked) return NULL;
@@ -709,12 +746,14 @@ static char *navmeshes_take(char **wanted)
     bool missing = false;
     baker *b = &navmeshes.baker;
     VEC(str) agents = {0};
+    bool sized = navmeshes.obstacles || obstacles_turned || navmeshes.links || links_turned;
+    for (int i = 0; i < navmeshes.count; i++) sized |= navmeshes.items[i].written && navmeshes.items[i].links;
     for (int i = 0; i < navmeshes.count; i++) {
         const navmesh_export *x = &navmeshes.items[i];
         putf(&t, "%s %lld navmesh\n", x->guid, (long long)x->id);
         missing = missing || x->state != MESH_READ;
         if (!x->written) continue;
-        for (int k = 0; k < 2 && !navmeshes.obstacles && !obstacles_turned; k++) {
+        for (int k = 0; k < 2 && !sized; k++) {
             if (x->sizes[k]) x->sizes[k]->number = 0; // (0 is none)
         }
         anim_listen();
@@ -723,6 +762,7 @@ static char *navmeshes_take(char **wanted)
         vec_push(agents, x->is->agent);
         if (x->is->first) vec_push(agents, str_from(""));
     }
+    if (!missing && !navmeshes.ground) links_lost();
     free(*wanted);
     *wanted = t.s;
     // While one is still to be exported, which agent type it's for isn't known. Ground the code makes is any's
@@ -747,4 +787,43 @@ static char *navmeshes_take(char **wanted)
     puts_(&out, "// The NavMeshes of the project's scenes and prefabs, as the editor exported them\n");
     puts_(&out, b->out.data);
     return out.s;
+}
+
+// What the code asks of the project's Navigation window by a number or a name (`link.agentTypeID`, `NavMesh.GetAreaFromName`), after
+// `before` (malloc'd, or NULL; taken). An agent type is its name in the match, the first's being none; one the project hasn't is
+// its number, which no ground is for
+static char *navmesh_names_declarations(project *p, char *before)
+{
+    static const char *const builtin[] = {"Walkable", "Not Walkable", "Jump"}; // (a project that never opened the window has no more)
+    if (!navmeshes.names) return before;
+    navmeshes.p = p;
+    navmeshes_settings();
+    text t = {0};
+    puts_(&t, before ? before : "");
+    if (before) puts_(&t, "\n");
+    free(before);
+    puts_(&t, "// The project's agent types and areas, by their numbers and their names in the Navigation window\n"
+              "namespace UnityEngine.NavMeshNames\n{\n    string AgentType(int id)\n    {\n");
+    for (int i = 0; i < navmeshes.agent_count; i++) {
+        putf(&t, "        if (id == %lld) return ", (long long)navmeshes.agents[i].id);
+        put_json(&t, i ? navmeshes.agents[i].name : "");
+        puts_(&t, ";\n");
+    }
+    puts_(&t, "        return $\"{id}\";\n    }\n\n    int AgentTypeID(string name)\n    {\n");
+    for (int i = 0; i < navmeshes.agent_count; i++) {
+        puts_(&t, "        if (name == ");
+        put_json(&t, navmeshes.agents[i].name);
+        putf(&t, "%s) return %lld;\n", i ? "" : " || name == \"\"", (long long)navmeshes.agents[i].id);
+    }
+    puts_(&t, "        return -1;\n    }\n\n    int Area(string name)\n    {\n");
+    const int areas = navmeshes.cost_count ? navmeshes.cost_count : 3;
+    for (int i = 0; i < areas; i++) {
+        const char *name = navmeshes.cost_count ? navmeshes.areas[i] : builtin[i];
+        if (!name[0]) continue;
+        puts_(&t, "        if (name == ");
+        put_json(&t, name);
+        putf(&t, ") return %d;\n", i);
+    }
+    puts_(&t, "        return -1;\n    }\n}\n");
+    return t.s;
 }

@@ -1,0 +1,638 @@
+// world.Get<T>(row.entity) inside a direct query foreach reads the loop's own row directly from its lanes or from a
+// just-closed Edit<T> (including a 16-row staged block), loading only the lanes an `in` callee reads, while keeping
+// active outer Edit bindings, structural commands, nested loops and other-entity lookups exact.
+
+struct Arm { float3 at; float reach; }
+
+component Wide
+{
+    int id;
+    float3 place;
+    float3 speed;
+    int kept;
+    float4 turn;
+    int[6] marks;
+    int seen;
+    Arm arm;
+    int last;
+}
+
+component Plain
+{
+    int id;
+    float3 place;
+    float3 speed;
+    int kept;
+    float4 turn;
+    int[6] marks;
+    int seen;
+    Arm arm;
+    int last;
+}
+
+component Marker { int tag; }
+component Extra { int v; }
+
+singleton Sums
+{
+    Entity target;
+    int showFlag;
+    int wideAfterBlock;
+    int plainAfterBlock;
+    int wideUncondAfter;
+    int plainUncondAfter;
+    int widePartial;
+    int plainPartial;
+    int wideBeforeAfter;
+    int plainBeforeAfter;
+    int wideNarrow;
+    int plainNarrow;
+    int wideMany;
+    int plainMany;
+    int wideMutate;
+    int plainMutate;
+    int wideOther;
+    int plainOther;
+    int wideNested;
+    int plainNested;
+    int wideCond;
+    int plainCond;
+    int wideOuterEdit;
+    int plainOuterEdit;
+    int wideRounds;
+    int plainRounds;
+    int wideAnd;
+    int plainAnd;
+    int wideListEdit;
+    int plainListEdit;
+    int wideIndexed;
+    int plainIndexed;
+    List<int> some;
+}
+
+scene Main { }
+
+Entity Make(int i)
+{
+    var place = float3(i, i * 2, -i);
+    var speed = float3(1, 0.5, i % 5);
+    var e = Spawn(
+        Wide { id = i, kept = i * 3, place = place, speed = speed, seen = i % 7, last = i },
+        Plain { id = i, kept = i * 3, place = place, speed = speed, seen = i % 7, last = i });
+    if (i % 3 == 0) e.Add(Marker { tag = i });
+    return e;
+}
+
+event(EarlySpawned) Setup(with Main, mut Sums sums)
+{
+    sums.showFlag = 1;
+    sums.some = [3, 0, 2];
+    for (int i = 0; i < 64; i++)
+    {
+        var e = Make(i);
+        if (i == 4) sums.target = e;
+    }
+}
+
+int ShowFullWide(Wide w)
+{
+    return w.id + w.kept + w.seen + w.last + int(w.place.x) + int(w.speed.z) + int(w.turn.w) + w.marks[3] + int(w.arm.reach);
+}
+
+int ShowFullPlain(Plain w)
+{
+    return w.id + w.kept + w.seen + w.last + int(w.place.x) + int(w.speed.z) + int(w.turn.w) + w.marks[3] + int(w.arm.reach);
+}
+
+int ShowNarrowWide(Wide w)
+{
+    return w.id * 7 + w.last;
+}
+
+int ShowNarrowPlain(Plain w)
+{
+    return w.id * 7 + w.last;
+}
+
+// 1. Get after full Edit<Wide> in 16-row blocks: hands staged block row directly, no per-row flush and no world_get
+system AfterBlockWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.seen = w.seen + 1;
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * 5 + w.id;
+        }
+        if (sums.showFlag > 0) acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideAfterBlock = acc;
+}
+
+[After(AfterBlockWide)]
+system AfterBlockPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        world.Edit<Plain>(e, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.seen = w.seen + 1;
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * 5 + w.id;
+        }
+        if (sums.showFlag > 0) acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainAfterBlock = acc;
+}
+
+// 1b. Unconditional Get after full Edit<Wide> (no `if`): stays row-by-row, reuses purr_qedit with no lookup or load
+[After(AfterBlockPlain)]
+system UncondAfterEditWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.seen = w.seen + 1;
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * 5 + w.id;
+        }
+        acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideUncondAfter = acc;
+}
+
+[After(UncondAfterEditWide)]
+system UncondAfterEditPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        world.Edit<Plain>(e, w)
+        {
+            w.place = w.place + w.speed * 0.25;
+            w.speed = float3(w.speed.y, w.speed.z, w.speed.x);
+            w.turn = float4(w.speed, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.seen + 1, w.id + 2, w.kept + 3];
+            w.seen = w.seen + 1;
+            w.arm = Arm { at = w.place, reach = w.seen };
+            w.last = w.seen * 5 + w.id;
+        }
+        acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainUncondAfter = acc;
+}
+
+// 2. Get after partial Edit: only known lanes come from purr_qedit, missing lanes load from purr_qh
+[After(UncondAfterEditPlain)]
+system PartialEditWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.seen = w.seen + 2;
+            w.last = w.seen * 3;
+        }
+        acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.widePartial = acc;
+}
+
+[After(PartialEditWide)]
+system PartialEditPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        world.Edit<Plain>(e, w)
+        {
+            w.seen = w.seen + 2;
+            w.last = w.seen * 3;
+        }
+        acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainPartial = acc;
+}
+
+// 3. Get before Edit, then Edit, then Get after Edit
+[After(PartialEditPlain)]
+system BeforeAfterWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var before = world.Get<Wide>(row.entity);
+        world.Edit<Wide>(row.entity, w) { w.kept = w.kept + 4; }
+        var after = world.Get<Wide>(row.entity);
+        acc = acc * 31 + before.kept + after.kept * 3 + after.last;
+    }
+    sums.wideBeforeAfter = acc;
+}
+
+[After(BeforeAfterWide)]
+system BeforeAfterPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        var before = world.Get<Plain>(e);
+        world.Edit<Plain>(e, w) { w.kept = w.kept + 4; }
+        var after = world.Get<Plain>(e);
+        acc = acc * 31 + before.kept + after.kept * 3 + after.last;
+    }
+    sums.plainBeforeAfter = acc;
+}
+
+// 4. Narrow callee (`in` reading only id and last): loads only those lanes
+[After(BeforeAfterPlain)]
+system NarrowGetWide(query (with Wide, with Marker) all, World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        acc = acc * 31 + ShowNarrowWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideNarrow = acc;
+}
+
+[After(NarrowGetWide)]
+system NarrowGetPlain(query (with Plain, with Marker) all, World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        acc = acc * 31 + ShowNarrowPlain(world.Get<Plain>(e));
+    }
+    sums.plainNarrow = acc;
+}
+
+// 4b. The same over every kind of object: it would be written out once a kind, so it stays one loop that looks them up
+[After(NarrowGetPlain)]
+system ManyKindsWide(query (with Wide) all, World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        acc = acc * 31 + ShowNarrowWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideMany = acc;
+}
+
+[After(ManyKindsWide)]
+system ManyKindsPlain(query (with Plain) all, World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        acc = acc * 31 + ShowNarrowPlain(world.Get<Plain>(e));
+    }
+    sums.plainMany = acc;
+}
+
+// 5. Get in a round that destroys, removes T, adds another component, or spawns into the same table
+[After(ManyKindsPlain)]
+system StructuralWide(query (with Wide, with Marker) all, World world, Time time, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var id = world.Get<Wide>(row.entity).id;
+        if (time.tick == 2 && id == 6) row.entity.Destroy();
+        if (time.tick == 2 && id == 12) row.entity.Remove(Wide);
+        if (time.tick == 2 && id == 18) row.entity.Add(Extra { v = id });
+        if (time.tick == 2 && id == 24) Spawn(Wide { id = 900, kept = 1, last = 2 }, Plain { id = 900, kept = 1, last = 2 }, Marker { tag = id });
+        acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideMutate = acc;
+}
+
+[After(StructuralWide)]
+system StructuralPlain(query (with Plain, with Marker) all, World world, Time time, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        var id = world.Get<Plain>(e).id;
+        if (time.tick == 2 && id == 12) e.Remove(Plain);
+        acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainMutate = acc;
+}
+
+// 6. Get of another entity than the row's (after block Edit, must flush so previous row is seen)
+[After(StructuralPlain)]
+system OtherEntityWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    mut Entity prev = default;
+    mut var hasPrev = false;
+    foreach (var row in all)
+    {
+        world.Edit<Wide>(row.entity, w)
+        {
+            w.place = w.place + float3(1, 0, 0);
+            w.speed = w.speed + float3(0, 1, 0);
+            w.turn = float4(w.place, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.last, w.seen + 1, w.id + 1];
+            w.arm = Arm { at = w.place, reach = w.last };
+            w.last = w.last + 1;
+        }
+        if (hasPrev) acc = acc * 31 + ShowFullWide(world.Get<Wide>(prev));
+        prev = row.entity;
+        hasPrev = true;
+    }
+    sums.wideOther = acc;
+}
+
+[After(OtherEntityWide)]
+system OtherEntityPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    mut Entity prev = default;
+    mut var hasPrev = false;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        world.Edit<Plain>(e, w)
+        {
+            w.place = w.place + float3(1, 0, 0);
+            w.speed = w.speed + float3(0, 1, 0);
+            w.turn = float4(w.place, w.seen);
+            w.marks = [w.seen, w.id, w.kept, w.last, w.seen + 1, w.id + 1];
+            w.arm = Arm { at = w.place, reach = w.last };
+            w.last = w.last + 1;
+        }
+        if (hasPrev) acc = acc * 31 + ShowFullPlain(world.Get<Plain>(prev));
+        prev = e;
+        hasPrev = true;
+    }
+    sums.plainOther = acc;
+}
+
+// 7. Two nested loops over the same component, plus inner write invalidating outer known row
+[After(OtherEntityPlain)]
+system NestedWide(query (with Wide, with Marker) some, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var a in some)
+    {
+        world.Edit<Wide>(a.entity, w) { w.seen = w.seen + 1; }
+        foreach (var b in some)
+        {
+            var ga = world.Get<Wide>(a.entity);
+            var gb = world.Get<Wide>(b.entity);
+            acc = acc * 31 + ga.seen + gb.last;
+            if (gb.id == ga.id) world.Edit<Wide>(b.entity, wb) { wb.last = wb.last + 3; }
+        }
+        acc = acc * 31 + world.Get<Wide>(a.entity).last;
+    }
+    sums.wideNested = acc;
+}
+
+[After(NestedWide)]
+system NestedPlain(query (with Plain, with Marker) some, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var a in some)
+    {
+        var ea = a.entity;
+        world.Edit<Plain>(ea, w) { w.seen = w.seen + 1; }
+        foreach (var b in some)
+        {
+            var eb = b.entity;
+            var ga = world.Get<Plain>(ea);
+            var gb = world.Get<Plain>(eb);
+            acc = acc * 31 + ga.seen + gb.last;
+            if (gb.id == ga.id) world.Edit<Plain>(eb, wb) { wb.last = wb.last + 3; }
+        }
+        acc = acc * 31 + world.Get<Plain>(ea).last;
+    }
+    sums.plainNested = acc;
+}
+
+// 8. Get inside an `if`, and Edit inside an `if` followed by Get after the `if`
+[After(NestedPlain)]
+system CondWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        if (world.Get<Wide>(row.entity).id % 2 == 0)
+        {
+            world.Edit<Wide>(row.entity, w) { w.last = w.last + 7; }
+            acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+        }
+        acc = acc * 31 + world.Get<Wide>(row.entity).last;
+    }
+    sums.wideCond = acc;
+}
+
+[After(CondWide)]
+system CondPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        if (world.Get<Plain>(e).id % 2 == 0)
+        {
+            world.Edit<Plain>(e, w) { w.last = w.last + 7; }
+            acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+        }
+        acc = acc * 31 + world.Get<Plain>(e).last;
+    }
+    sums.plainCond = acc;
+}
+
+// 9. Query loop inside an outer Edit<Wide> of one of the entities: active binding in purr_bindings must win
+[After(CondPlain)]
+system OuterEditWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    world.Edit<Wide>(sums.target, outer)
+    {
+        outer.kept = outer.kept + 1000;
+        foreach (var row in all)
+        {
+            acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+            world.Edit<Wide>(row.entity, inner) { inner.last = inner.last + 2; }
+            acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+        }
+    }
+    sums.wideOuterEdit = acc;
+}
+
+[After(OuterEditWide)]
+system OuterEditPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    world.Edit<Plain>(sums.target, outer)
+    {
+        outer.kept = outer.kept + 1000;
+        foreach (var row in all)
+        {
+            var e = row.entity;
+            acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+            world.Edit<Plain>(e, inner) { inner.last = inner.last + 2; }
+            acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+        }
+    }
+    sums.plainOuterEdit = acc;
+}
+
+// 10. The only Edit is in a list's loop, and changes the rows before a Get reads them: the lanes can have moved since the loop started
+[After(OuterEditPlain)]
+system ListEditWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        foreach (var x in sums.some)
+        {
+            acc = acc + x;
+            world.Edit<Wide>(row.entity, w) { w.seen = w.seen + x; w.last = w.last + 1; }
+        }
+        acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideListEdit = acc;
+}
+
+[After(ListEditWide)]
+system ListEditPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        foreach (var x in sums.some)
+        {
+            acc = acc + x;
+            world.Edit<Plain>(e, w) { w.seen = w.seen + x; w.last = w.last + 1; }
+        }
+        acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainListEdit = acc;
+}
+
+// 11. An Edit in a loop that some rows go through no round of, then a Get
+[After(ListEditPlain)]
+system RoundsWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var id = world.Get<Wide>(row.entity).id;
+        for (int i = 0; i < id % 3; i++)
+        {
+            acc = acc + i;
+            world.Edit<Wide>(row.entity, w) { w.kept = w.kept + 1; w.seen = i; }
+        }
+        acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideRounds = acc;
+}
+
+[After(RoundsWide)]
+system RoundsPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        var id = world.Get<Plain>(e).id;
+        for (int i = 0; i < id % 3; i++)
+        {
+            acc = acc + i;
+            world.Edit<Plain>(e, w) { w.kept = w.kept + 1; w.seen = i; }
+        }
+        acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainRounds = acc;
+}
+
+// 12. An Edit on the right of an &&, which isn't always worked out, then a Get
+[After(RoundsPlain)]
+system AndEditWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var id = world.Get<Wide>(row.entity).id;
+        var any = id % 4 == 1 && sums.some.Any(x) { world.Edit<Wide>(row.entity, w) { w.last = w.last + x; } return x == 0; };
+        if (any) acc = acc + 1;
+        acc = acc * 31 + ShowFullWide(world.Get<Wide>(row.entity));
+    }
+    sums.wideAnd = acc;
+}
+
+[After(AndEditWide)]
+system AndEditPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        var id = world.Get<Plain>(e).id;
+        var any = id % 4 == 1 && sums.some.Any(x) { world.Edit<Plain>(e, w) { w.last = w.last + x; } return x == 0; };
+        if (any) acc = acc + 1;
+        acc = acc * 31 + ShowFullPlain(world.Get<Plain>(e));
+    }
+    sums.plainAnd = acc;
+}
+
+// 13. A Get before the Edit in a loop over a list by its places, whose code is written more than once
+[After(AndEditPlain)]
+system IndexedWide(query (with Wide) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        for (int i = 0; i < sums.some.count; i++)
+        {
+            acc = acc * 31 + world.Get<Wide>(row.entity).kept + sums.some[i];
+            world.Edit<Wide>(row.entity, w) { w.kept = w.kept + sums.some[i]; }
+        }
+    }
+    sums.wideIndexed = acc;
+}
+
+[After(IndexedWide)]
+system IndexedPlain(query (with Plain) all, mut World world, mut Sums sums)
+{
+    mut var acc = 0;
+    foreach (var row in all)
+    {
+        var e = row.entity;
+        for (int i = 0; i < sums.some.count; i++)
+        {
+            acc = acc * 31 + world.Get<Plain>(e).kept + sums.some[i];
+            world.Edit<Plain>(e, w) { w.kept = w.kept + sums.some[i]; }
+        }
+    }
+    sums.plainIndexed = acc;
+}

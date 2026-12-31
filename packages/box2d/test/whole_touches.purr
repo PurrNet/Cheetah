@@ -1,0 +1,157 @@
+using Box2D;
+
+// What a collider that is several shapes says of its touches (whole_touches_test.c): one for each other collider, from the
+// first of its pieces to touch it to the last (PieceOf; a Chain's segments). Each lane is a few of them side by side, and
+// everything the game changes it changes at ticks of its own, so a match played again from a snapshot does the same.
+scene Main { }
+
+singleton Lanes
+{
+    List<IgnoredPair> ignored;
+    List<IgnoredPair> applied;
+    Entity slab;   // Three boxes end to end, 0 to 12 along x, its top at y 0
+    Entity slider; // A ball that crosses it, and leaves its end
+    Entity chain;  // Seven segments, 0 to 12 along x at y -20
+    Entity roller; // ...and what crosses that
+    Entity gate;   // A sensor of three, 0 to 12 along x at y -40, in no one's way
+    Entity passer; // ...and what flies through it
+    Entity broken; // A slab, which loses its second piece at 60, and is gone at 90
+    Entity second;
+    Entity rider;  // Rests on its first and its second
+    Entity perched; // ...and on its second alone
+    Entity shut;   // A slab whose three are off from tick 60, and on again from 90
+    Entity waiter;
+    Entity passed; // A slab whose pair with what rests on it is ignored at 60, and no more at 62
+    Entity sinker;
+    Entity turned; // A slab that is a sensor from 60, while two of its pieces are touched
+    Entity stayer;
+    Entity ended;  // A slab under a rider that is destroyed at 60
+    Entity victim;
+    Entity table;  // A body of two colliders, no pieces: each is one
+    Entity plate;  // Falls onto the two
+    Entity mat;    // A slab, which `lander` falls onto two pieces of
+    Entity lander;
+    int tick;
+}
+
+// What an entity heard of others, and what it was told last
+component Heard
+{
+    int touched;
+    int parted;
+    int entered;
+    int left;
+    int hits;
+    int touching; // Now: solid ones and sensors
+    float fastest;
+    Entity other;
+    Entity part;
+    Entity otherPart;
+    Entity from; // What it parted from last
+    bool twice; // Told of a touch it had, or a parting of one it hadn't
+    int seen; // How many colliders Physics.Touches gives, the most
+}
+
+// Each piece ends over the start of the next, a centimeter above it, so that what crosses is on both there and nothing stops it
+Entity Slab(float2 at, bool sensor)
+{
+    var first = Spawn(Body { type = BodyType.Static, position = at }, Box { size = float2(4.5, 1), offset = float2(2.25, -0.5), sensor = sensor }, Heard);
+    foreach (int i in [1, 2])
+        Spawn(Part { of = first }, PieceOf { collider = first }, Box { size = float2(4.5, 1), offset = float2(2.25 + 4 * i, -0.5 - 0.012 * i), sensor = sensor }, Follows { of = first });
+    return first;
+}
+
+// The pieces of a slab after its first, which go with it
+component Follows
+{
+    Entity of;
+}
+
+event(EarlySpawned) Setup(with Main, mut Lanes lanes)
+{
+    lanes.slab = Slab(float2(0, 0), false);
+    lanes.slider = Spawn(Body { position = float2(0.5, 0.5), velocity = float2(6, 0) }, Circle { radius = 0.5, friction = 0 }, Heard);
+    lanes.chain = Spawn(Body { type = BodyType.Static, position = float2(0, -20) }, Heard,
+                        Chain { points = [float2(14, 0), float2(12, 0), float2(10, 0), float2(8, 0), float2(6, 0), float2(4, 0), float2(2, 0), float2(0, 0), float2(-2, 0), float2(-4, 0)] });
+    lanes.roller = Spawn(Body { position = float2(0.5, -19.48), velocity = float2(6, 0) }, Circle { radius = 0.5, friction = 0 }, Heard);
+    lanes.gate = Slab(float2(0, -40), true);
+    lanes.passer = Spawn(Body { position = float2(-2, -40.5), velocity = float2(8, 0), gravityScale = 0 }, Circle { radius = 0.3 }, Heard);
+    lanes.broken = Slab(float2(20, 0), false);
+    lanes.rider = Spawn(Body { position = float2(24, 0.5), sleepSpeed = 0 }, Box { size = float2(3, 1) }, Heard);
+    lanes.perched = Spawn(Body { position = float2(26.8, 0.488), sleepSpeed = 0 }, Box, Heard);
+    lanes.shut = Slab(float2(40, 0), false);
+    lanes.waiter = Spawn(Body { position = float2(44, 0.5), sleepSpeed = 0 }, Box { size = float2(3, 1) }, Heard);
+    lanes.passed = Slab(float2(60, 0), false);
+    lanes.sinker = Spawn(Body { position = float2(64, 0.5), sleepSpeed = 0 }, Box { size = float2(3, 1) }, Heard);
+    lanes.turned = Slab(float2(80, 0), false);
+    lanes.stayer = Spawn(Body { position = float2(84, 0.5), sleepSpeed = 0, gravityScale = 0.01 }, Box { size = float2(3, 1) }, Heard);
+    lanes.ended = Slab(float2(100, 0), false);
+    lanes.victim = Spawn(Body { position = float2(104, 0.5), sleepSpeed = 0 }, Box { size = float2(3, 1) }, Heard);
+    lanes.table = Spawn(Body { type = BodyType.Static, position = float2(120, 0) }, Box { size = float2(4, 1), offset = float2(2, -0.5) }, Heard);
+    Spawn(Part { of = lanes.table }, Box { size = float2(4, 1), offset = float2(6, -0.5) });
+    lanes.plate = Spawn(Body { position = float2(124, 4) }, Box { size = float2(3, 1) }, Heard);
+    lanes.mat = Slab(float2(140, 0), false);
+    lanes.lander = Spawn(Body { position = float2(144, 4) }, Box { size = float2(3, 1) }, Heard);
+}
+
+[Before(PhysicsStages.Step)]
+system Script(mut Lanes lanes, mut World world, query (Follows follows) pieces)
+{
+    lanes.tick += 1;
+    if (lanes.tick == 1) foreach (var row in pieces) if (row.follows.of == lanes.broken && lanes.second == default) lanes.second = row.entity;
+    if (lanes.tick == 60)
+    {
+        lanes.second.Destroy();
+        lanes.shut.Add(Off);
+        lanes.ignored.Add(IgnoredPair { a = lanes.sinker, b = lanes.passed });
+        world.Edit<Box>(lanes.turned, box) { box.sensor = true; }
+        foreach (var row in pieces) if (row.follows.of == lanes.turned) world.Edit<Box>(row.entity, box) { box.sensor = true; }
+        lanes.victim.Destroy();
+    }
+    if (lanes.tick == 62) lanes.ignored.Clear();
+    if (lanes.tick == 90)
+    {
+        lanes.shut.Remove(Off);
+        foreach (var row in pieces) if (row.follows.of == lanes.broken) row.entity.Destroy();
+        lanes.broken.Destroy();
+    }
+}
+
+[Stage(PhysicsStages.Step, 19)]
+system Ignore(mut Lanes lanes, mut Physics physics, World world)
+{
+    IgnorePairs(physics, world, lanes.ignored, lanes.applied);
+}
+
+event(Touched t) Hear(mut Heard heard)
+{
+    if (t.sensor) heard.entered += 1;
+    else heard.touched += 1;
+    heard.touching += 1;
+    heard.other = t.other;
+    heard.part = t.part;
+    heard.otherPart = t.otherPart;
+}
+
+event(Parted t) Lose(mut Heard heard)
+{
+    if (t.sensor) heard.left += 1;
+    else heard.parted += 1;
+    heard.touching -= 1;
+    heard.twice = heard.twice || heard.touching < 0;
+    heard.from = t.otherPart;
+}
+
+event(Hit h) Struck(mut Heard heard)
+{
+    heard.hits += 1;
+    heard.fastest = Math.Max(heard.fastest, h.speed);
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Heard heard, Body body, Physics physics)
+{
+    if (body.type != BodyType.Dynamic) return;
+    physics.Touches(body, out var touches);
+    heard.seen = Math.Max(heard.seen, touches.count);
+}

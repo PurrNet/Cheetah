@@ -1,0 +1,6 @@
+// What Unity's bake declares for a scene (compiler/cli/unity_assets.c, unity_declarations): its objects are made as
+// the scene loads. Here the one object is the Start of compiler/csharp/tests/identity-made-inherited/objects.tprefab.
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Start);
+}

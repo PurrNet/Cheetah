@@ -140,3 +140,16 @@ system Count(mut Picked picked)
     if (defined(SIDE) && !defined(NEVER_DEFINED)) picked.inCode = define(SIDE, 1) * 2 + define(UNSET_SIDE, 0);
     picked.shadowed = Shadowed { x = 4 }.Get();
 }
+
+// What a game says for a package only where that is here: named with it, and not without (PACKAGE_NAMED_<word>)
+#if PACKAGE_EXTRA // (a comment)
+const int SAID_WITH = Extra.ASKED_WITH;
+#endif
+#if PACKAGE_ABSENT
+#if FAST
+const int NOT_THIS = 0;
+#endif
+const int SAID_AWAY = 1;
+#else
+const int SAID_ELSE = 1;
+#endif

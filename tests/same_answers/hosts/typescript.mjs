@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
@@ -59,6 +60,7 @@ function whole(node) {
     return node.k === "binary" && node.op === "/" && node.type === "int" ? { k: "whole", of: made, type: "int" } : made;
 }
 
+const LOOPS = { over: ["all", "few", "by", "tags"], sized: "live", mapSized: "live", given: "another", ordered: true, emptyMaps: true };
 const types = { int: "i32", float: "f32", bool: "boolean", text: "string", ints: "i32[]" };
 const members = `    out: string[] = [];
 ${FIELDS.map(f => `    ${f.name}: ${types[f.type]} = ${JSON.stringify(f.value)};`).join("\n")}
@@ -91,6 +93,8 @@ function source(body) {
 // What the module's import gives a program run as plain JavaScript
 const PAGE = `const on = () => () => {}, simulate = () => {}, Events = {}, Match = { nextTick: () => new Promise(setImmediate) };
 class Vec3 {
+    static get zero() { return new Vec3(); }
+    static get one() { return new Vec3(1, 1, 1); }
     constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
     add(o) { return new Vec3(this.x + o.x, this.y + o.y, this.z + o.z); }
     sub(o) { return new Vec3(this.x - o.x, this.y - o.y, this.z - o.z); }
@@ -99,7 +103,9 @@ class Vec3 {
 }
 class Vec2 {}
 class Quat {}
-class Simulated {}
+class Simulated {
+    static spawn(values) { return Object.assign(new this(), values); }
+}
 `;
 
 // `purr run`, and all it says. One that doesn't end is stopped with the game it started, which would go on without it
@@ -227,5 +233,6 @@ export default async function typescript(options) {
     }
 
     return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
-        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 }] };
+        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }] };
 }

@@ -8,12 +8,14 @@ tick, the guest rolls back to the server's result. Keep steering in input. For a
 can run on a later tick, such as buying an item, send a [command](commands.md) and check the price
 and balance when the server runs it.
 
-**A short tap can disappear from the match.** A long guest frame can delay sampling even after
-you submit the press. Network delay can also hold up the sample. If the server has already run
-every tick of a kick with the button up, the guest may show a kick the server never confirms.
-Late samples cannot change those ticks. A tap that [adds up](#adding-up-between-ticks) is in a later
-tick instead of being lost. A predicted effect can play more than once during rollback. Count kicks from
-match state or [verified events](events.md).
+**A press that reaches the match too late still counts, a moment later.** A long frame or a slow
+connection can hold up a short tap until the match has run all its ticks with the button up. The
+button is then pressed again for one tick, in one of that player's next inputs, so the match has the
+tap once. It goes with the rest of that input: the player's aim by then, not the one they had. A
+press from more than a second ago is dropped. This holds for each bool of an input and each key or
+button simulated code reads. One marked absolute says what is, so it isn't pressed again, and one that
+[adds up](#adding-up-between-ticks) is in a later tick anyway. The player who pressed it may see their
+kick start, stop and start again. Count kicks from match state or [verified events](events.md).
 
 **A held button can also stay down on the server.** If the release arrives late, the server can keep
 using the last sample it received. The 0.15 second timeout and the rules for absolute and unpredicted
@@ -145,11 +147,14 @@ func _aim(_delta: float) -> void:
 | `Input.is_key_pressed(KEY_W)`, `Input.is_physical_key_pressed(KEY_W)` | that key held; `KEY_SHIFT`, `KEY_CTRL` and `KEY_ALT` are either side's |
 | `Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)` | that mouse button held: `LEFT`, `RIGHT`, `MIDDLE`, `XBUTTON1` or `XBUTTON2` |
 
+Godot answers for the actions on each player's own machine, whatever they're bound to there, and the match gets the
+answers. So a settings menu that rebinds with `InputMap.action_erase_events` and `InputMap.action_add_event`, and an
+on-screen button that calls `Input.action_press`, work while the match runs, for that player alone.
+
 An action is named with a string written there, `Input.is_action_pressed("jump")`, and one the Input Map doesn't have
-is refused (`PGD0027`), with where to add it. So is one bound only to what the match can't read (the mouse wheel), and
-`is_action_just_pressed` or `is_action_just_released` of one bound only to a stick or trigger, which has no tick it goes
-down in. A key or a mouse button is Godot's constant written there (`PGD0024`). Another `Input` method is refused
-(`PGD0025`): read an action, an axis, a vector or a key instead.
+is refused (`PGD0027`), with where to add it, unless a script of yours adds actions (`InputMap.add_action`). A key or a
+mouse button is Godot's constant written there (`PGD0024`). Another `Input` method is refused (`PGD0025`): read an
+action, an axis, a vector or a key instead.
 
 ## The camera and the pointer
 

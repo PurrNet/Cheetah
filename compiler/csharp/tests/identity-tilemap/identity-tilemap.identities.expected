@@ -1,0 +1,91 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Digger", "class": "Digger", "file": "Digger.cs", "line": 9, "transform": true,
+      "fields": [
+        { "name": "map", "key": "map", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "extra", "key": "extra", "kind": "unity", "serialized": true },
+        { "name": "grid", "key": "grid", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "rubble", "key": "rubble", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "wall", "key": "wall", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "gold", "key": "gold", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "floors", "key": "floors", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "shownOnly", "key": "shownOnly", "kind": "unity", "serialized": true },
+        { "name": "room", "key": "room", "kind": "state", "serialized": true, "shape": 7, "default": "Tiles.Block { position = int3(0, 0, 0), size = int3(4, 3, 1) }", "starts": "Tiles.Block { position = int3(0, 0, 0), size = int3(4, 3, 1) }" },
+        { "name": "asks", "key": "asks", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "power", "key": "power", "kind": "state", "serialized": true, "shape": 8, "default": "3" },
+        { "name": "dug", "key": "dug", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "last", "key": "last", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "middle", "key": "middle", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "corner", "key": "corner", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "minerPrefab", "key": "minerPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Digger.cs", "line": 50 }, "shape": 10 },
+        { "name": "carried", "key": "carried", "kind": "state", "serialized": false, "shape": 2 }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Digger_Tick", "method": "Tick", "kind": "simulate", "line": 32 }],
+      "commands": [],
+      "shown": [
+        { "timing": "once", "view": "predicted", "method": "Dig", "line": 82, "lines": 1, "event": "PurrShown_Game_int", "id": 1445021418, "plays": "Purr__Once0", "values": [{ "name": "dug", "type": "int" }], "reads": ["map"] },
+        { "timing": "once", "view": "predicted", "method": "Dig", "line": 83, "lines": 1, "event": "PurrShown_Game_int3", "id": 1811866134, "plays": "Purr__Once1", "values": [{ "name": "cell", "type": "int3" }], "reads": [] },
+        { "timing": "once", "view": "predicted", "method": "Dig", "line": 84, "lines": 1, "event": "PurrShown_Game_Tiles_Tile", "id": 1717299526, "plays": "Purr__Once2", "values": [{ "name": "tile", "type": "Tiles.Tile" }], "reads": [] }
+      ] },
+    { "name": "Miner", "class": "Miner", "file": "Miner.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "tile", "key": "tile", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "digger", "key": "digger", "kind": "state", "serialized": true, "shape": 11 },
+        { "name": "ore", "key": "ore", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "ores", "key": "ores", "kind": "state", "serialized": true, "shape": 12 },
+        { "name": "count", "key": "count", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "found", "key": "found", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "kind", "key": "kind", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 8 },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "ground", "key": "ground", "kind": "unity", "serialized": false, "own": true }
+      ],
+      "requires": ["Tiles.Tilemap"],
+      "methods": [{ "purr": "Miner_Finds", "method": "Finds", "kind": "on", "line": 26 }, { "purr": "Miner_Tick", "method": "Tick", "kind": "simulate", "line": 36 }],
+      "commands": [],
+      "views": [{ "method": "Draw", "kind": "view", "takes": [], "line": 95 }] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity", "of": "Tilemap" },
+    { "form": "entity", "type": "Entity", "of": "Grid" },
+    { "form": "data", "type": "Tiles.Tile", "cs": "UnityEngine.Tilemaps.TileBase" },
+    { "form": "data", "type": "Tiles.Tile", "cs": "UnityEngine.Tilemaps.Tile" },
+    { "form": "data", "type": "Tiles.Tile", "cs": "OreTile" },
+    { "form": "list", "type": "List<Tiles.Tile>", "element": 2 },
+    { "form": "int3", "type": "int3", "cs": "UnityEngine.Vector3Int" },
+    { "form": "struct", "type": "Tiles.Block", "fields": [{ "name": "position", "key": "m_Position", "shape": 6 }, { "name": "size", "key": "m_Size", "shape": 6 }] },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "entity", "type": "Entity", "of": "Digger" },
+    { "form": "list", "type": "List<Tiles.Tile>", "element": 4 }
+  ],
+  "enums": [],
+  "movesTransforms": true,
+  "data": [
+    { "name": "OreTile", "class": "OreTile", "tile": true, "file": "OreTile.cs", "line": 7,
+      "fields": [
+        { "name": "hardness", "key": "hardness", "shape": 8 },
+        { "name": "leaves", "key": "leaves", "shape": 2 },
+        { "name": "worth", "key": "worth", "shape": 8 }
+      ] }
+  ],
+  "changes": [
+    { "class": "Digger", "method": "Areas", "file": "Digger.cs", "line": 88 },
+    { "class": "Digger", "method": "Dig", "file": "Digger.cs", "line": 53 },
+    { "class": "Digger", "method": "Fills", "file": "Digger.cs", "line": 107 },
+    { "class": "Digger", "method": "Looks", "file": "Digger.cs", "line": 124 },
+    { "class": "Digger", "method": "Places", "file": "Digger.cs", "line": 139 },
+    { "class": "Miner", "method": "Fills", "file": "Miner.cs", "line": 63 },
+    { "class": "Miner", "method": "Rect2", "file": "Miner.cs", "line": 86 }
+  ],
+  "tilemaps": true,
+  "classes": [
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 13, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 16 }], "commands": [] },
+    { "name": "Weather", "class": "Weather", "file": "Miner.cs", "line": 103, "methods": [{ "purr": "Weather_Rains", "method": "Rains", "kind": "simulate", "line": 106 }], "commands": [] }
+  ] }

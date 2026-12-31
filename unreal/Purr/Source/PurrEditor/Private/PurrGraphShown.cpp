@@ -45,6 +45,7 @@
 #include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "NavRelevantComponent.h"
+#include "Navigation/NavLinkProxy.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "PurrAnimator.h"
 #include "PurrBody.h"
@@ -66,7 +67,7 @@ namespace
 	bool IsEngines(const UClass* Class) // One of the match's that has no variables of the project's
 	{
 		return Class->IsChildOf(UPurrBodyComponent::StaticClass()) || Class->IsChildOf(UPurrWheelComponent::StaticClass()) || Class->IsChildOf(UPurrAnimatorComponent::StaticClass())
-			|| Class->IsChildOf(UPhysicsConstraintComponent::StaticClass()) || Class->IsChildOf(UNavRelevantComponent::StaticClass());
+			|| Class->IsChildOf(UPhysicsConstraintComponent::StaticClass()) || Class->IsChildOf(UNavRelevantComponent::StaticClass()) || Class->IsChildOf(ANavLinkProxy::StaticClass());
 	}
 
 	// Whether this machine's code is in it, and no simulated code: not the engine's own, and not a tool of the editor's
@@ -478,7 +479,18 @@ void FPurrShownGraphs::Look(const UEdGraphNode* Node)
 	const UK2Node_CallFunction* Call = Cast<UK2Node_CallFunction>(Node);
 	const UFunction* Function = Call ? Call->GetTargetFunction() : nullptr;
 	const UClass* Of = Function ? Function->GetOwnerClass()->GetAuthoritativeClass() : nullptr;
-	if (!Of || !Of->ClassGeneratedBy) // A Blueprint's own function is looked into
+	if (Of && Of->ClassGeneratedBy) // A Blueprint's own function is looked into, where what it's handed has no name of the match's
+	{
+		for (const UEdGraphPin* Pin : Node->Pins)
+		{
+			const UK2Node_VariableGet* Get = Pin->Direction == EGPD_Input && Pin->LinkedTo.Num() ? Given(Pin) : nullptr;
+			if (Get && FPurrGraphWriter::DoesChange(Function, Pin->PinName))
+			{
+				Sets(Node, Get);
+			}
+		}
+	}
+	else
 	{
 		// Whose pins don't say that they change it: a map's and a set's, and before Unreal 5.7 an array's
 		const bool bCollection = Of == UBlueprintMapLibrary::StaticClass() || Of == UBlueprintSetLibrary::StaticClass() || Of == UKismetArrayLibrary::StaticClass();

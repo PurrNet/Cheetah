@@ -317,7 +317,7 @@ namespace PurrNet.Cheetah.CSharp
             switch (s)
             {
                 case ExpressionStatementSyntax e when KeptLine(e.Expression) is string kept: // (Identity.Statics)
-                    return kept;
+                    return KeptParts(e.Expression) is string parts ? "{ " + kept + " " + parts + " }" : kept;
                 case ExpressionStatementSyntax e when IsCollectionStatement(e.Expression) || IsCapacitySet(e.Expression) || Strip(e.Expression) is InvocationExpressionSyntax whole && IsWholeArrayCall(model.GetSymbolInfo(whole).Symbol as IMethodSymbol):
                     return null;
                 case ReturnStatementSyntax r when IsLoopReturn(r):
@@ -339,8 +339,7 @@ namespace PurrNet.Cheetah.CSharp
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`
                 case YieldStatementSyntax y when Yielded(y) is List<string> lines:
-                    return lines.Count == 1 && !lines[0].StartsWith("while", StringComparison.Ordinal)
-                        && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
+                    return lines.Count == 1 && (y.IsKind(SyntaxKind.YieldBreakStatement) || StoppedCheck() == null) ? lines[0] : null;
             }
             return null;
         }
@@ -365,8 +364,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 Line(depth, head);
                 Line(depth, "{");
+                LetAnglesGo(body, depth + 1, false);
                 if (GodotPhysicsQueryStatement(new[] { body }, 0, depth + 1) == 0)
                     Statement(body, depth + 1);
+                LetAnglesGo(body, depth + 1, true);
                 Line(depth, "}");
                 return;
             }
@@ -393,17 +394,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "}");
         }
 
-        // A name for the list a foreach makes and reads, that nothing its code can name has: the loop's variable's,
-        // with `Items`, and a number where that's taken.
-        string LoopLocal(ForEachStatementSyntax fe)
-        {
-            string wanted = fe.Identifier.ValueText + "Items", name = wanted;
-            var member = fe.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            for (int n = 2; member.DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText == name)
-                || model.LookupSymbols(fe.SpanStart, name: name).Length > 0; n++)
-                name = wanted + n;
-            return name;
-        }
+        // A name for the list a foreach makes and reads: the loop's variable's, with `Items`
+        string LoopLocal(ForEachStatementSyntax fe) => FreshName(fe, fe.Identifier.ValueText + "Items");
 
         void Switch(SwitchStatementSyntax sw, int depth)
         {
@@ -486,6 +478,8 @@ namespace PurrNet.Cheetah.CSharp
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
+            if (BuilderCut(e) is string cut)
+                return cut;
             if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m)
             {
                 // A failable call as a statement: `try F();` or `F()!;`.
@@ -497,7 +491,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsCollection(m.ContainingType, "Dictionary") && m.Name == "Add" && call.ArgumentList.Arguments.Count == 2 && Hinted(call, m))
                     return Expression(access.Expression) + "[" + Expression(call.ArgumentList.Arguments[0].Expression) + "] = " + Expression(call.ArgumentList.Arguments[1].Expression) + ";";
             }
-            return Expression(e) + ";";
+            string said = Expression(e);
+            return e is ConditionalAccessExpressionSyntax && said.EndsWith("}", StringComparison.Ordinal) ? said : said + ";"; // (`b?.transform.SetParent(p);`, two lines of its own: ChainedCall)
         }
 
         string Return(ExpressionSyntax value)
@@ -561,8 +556,9 @@ namespace PurrNet.Cheetah.CSharp
             // list otherwise (Lowerer.Arrays.cs)
             if (ArrayLocal(d, v, local, allowMut) is string array)
                 return array;
+            // A local nothing reads: only what its value does, which an empty list or map does nothing of
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
-                return Strip(v.Initializer.Value) is DefaultExpressionSyntax ? null : "_ = " + Expression(v.Initializer.Value);
+                return Strip(v.Initializer.Value) is DefaultExpressionSyntax || Expression(v.Initializer.Value) is not string unread || unread == "[]" ? null : "_ = " + unread;
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
@@ -647,7 +643,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             IdentifierNameSyntax id => model.GetSymbolInfo(id).Symbol is ILocalSymbol || model.GetSymbolInfo(id).Symbol is IParameterSymbol || model.GetSymbolInfo(id).Symbol is IFieldSymbol,
             MemberAccessExpressionSyntax m => model.GetSymbolInfo(m).Symbol is IFieldSymbol || model.GetSymbolInfo(m).Symbol is IPropertySymbol,
-            ElementAccessExpressionSyntax _ => true,
+            ElementAccessExpressionSyntax el => !(el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression) is RangeExpressionSyntax), // (`all[1..3]` is a new array)
             ParenthesizedExpressionSyntax p => IsPlace(p.Expression),
             _ => false,
         };
@@ -661,8 +657,10 @@ namespace PurrNet.Cheetah.CSharp
         static string CollectionKind(ITypeSymbol type) =>
             type is IArrayTypeSymbol ? "array" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
 
+        // (Godot's own `Array<T>`, which its nodes give, is a List in the match; of scenes it stays refused, with what to write)
         static bool IsCollection(ITypeSymbol type, string name) =>
-            type is INamedTypeSymbol n && n.Name == name && NamespaceEquals(n.ContainingNamespace, "System.Collections.Generic");
+            type is INamedTypeSymbol n && (n.Name == name && NamespaceEquals(n.ContainingNamespace, "System.Collections.Generic")
+                || name == "List" && n.Name == "Array" && n.TypeArguments.Length == 1 && IsGodotCollections(n) && !IsGodotPackedScene(n.TypeArguments[0]));
 
         // ---- Calls that take a block ----
 

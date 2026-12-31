@@ -38,6 +38,8 @@ namespace PurrNet.Cheetah.Editor
         static PurrMatchEdits()
         {
             PurrRunner.Stopped += gone => { if (gone == runner) Leave(); };
+            // On a thread of its own the match nearly always runs a step as the editor updates, and says nothing then
+            PurrRunner.StepEnded = of => { if (of == runner && tool != null) Carry(); };
             AssemblyReloadEvents.beforeAssemblyReload += () => End(true);
             EditorApplication.quitting += () => End(false);
             EditorApplication.playModeStateChanged += change =>
@@ -66,6 +68,12 @@ namespace PurrNet.Cheetah.Editor
                 runner = plays;
                 match++;
             }
+            Carry();
+        }
+
+        // What the match says, to the tool
+        static void Carry()
+        {
             while (runner.EditsNext() is string line)
             {
                 Follow(line);
@@ -231,6 +239,8 @@ namespace PurrNet.Cheetah.Editor
             readonly BlockingCollection<string> lines = new BlockingCollection<string>();
             readonly PurrOutput heard = new PurrOutput();
             readonly Thread thread;
+            int code;      // What the tool ended with
+            string failed; // ...or why it couldn't be started, written to or read from
             internal readonly ConcurrentQueue<string> said = new ConcurrentQueue<string>();
 
             internal Tool(ProcessStartInfo info)
@@ -249,6 +259,8 @@ namespace PurrNet.Cheetah.Editor
             {
                 why = "";
                 if (thread.IsAlive) return false;
+                if (failed != null) heard.Error(failed);
+                else heard.Ended("it", code);
                 why = string.Join("\n", heard.messages.Where(m => m.Error).Select(m => m.text)).TrimEnd('.');
                 return true;
             }
@@ -284,11 +296,11 @@ namespace PurrNet.Cheetah.Editor
                     }
                     input.Close();
                     process.WaitForExit();
-                    heard.Ended("it", process.ExitCode);
+                    code = process.ExitCode;
                 }
                 catch (Exception e) when (e is IOException || e is InvalidOperationException || e is System.ComponentModel.Win32Exception)
                 {
-                    heard.Error(e.Message);
+                    failed = e.Message;
                 }
             }
         }

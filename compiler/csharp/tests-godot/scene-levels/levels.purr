@@ -1,0 +1,34 @@
+// What the bake writes of the scenes simulated code changes to (PurrLower.levels_code, written by purr_build_csharp.gd): the prefab
+// of one that is only that has nothing in it
+[SceneNumber(1)] scene GodotLevel1 { }
+
+namespace GodotScenes
+{
+    prefab Scene_level_2 { }
+    prefab Scene_home { }
+    prefab Scene_queued { }
+    prefab Scene_bonus { }
+    prefab Scene_arena { }
+}
+
+namespace Godot.Levels
+{
+    void Named(string path) { SceneLoads.To(0); }
+
+    int OfScene(Prefab scene)
+    {
+        if (scene == GodotScenes.Scene_level_2) return 1;
+        return -1;
+    }
+
+    void Packed(Prefab scene)
+    {
+        var level = OfScene(scene);
+        if (level < 0)
+        {
+            Debug.Log("no scene");
+            return;
+        }
+        SceneLoads.To(level);
+    }
+}

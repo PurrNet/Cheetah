@@ -11,14 +11,14 @@ namespace PurrNet.Cheetah.Authoring
     [global::UnityEngine.Icon(global::PurrNet.Cheetah.Unity.PurrIcon.Component)]
     public sealed partial class Owner : global::PurrNet.Cheetah.Unity.PurrComponent
     {
-        public uint player = 0u;
+        [global::System.NonSerialized] public global::PurrNet.PlayerID player;
 
         public override string PurrName => "Owner";
 
         protected override unsafe void ReadLive(byte* values, byte* locals, global::PurrNet.Cheetah.Unity.PurrPacket packet, global::PurrNet.Cheetah.Unity.PurrRunner runner)
         {
             var v = *(Value*)values;
-            this.player = v.player;
+            this.player = global::PurrNet.Cheetah.Unity.PurrConvert.Player(v.player, runner);
         }
 
         // Purr's component Owner, as the game's C lays it out

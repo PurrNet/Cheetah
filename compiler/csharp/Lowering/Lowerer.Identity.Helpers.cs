@@ -432,19 +432,13 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- What is said ----
 
-        static string PlaceOf(SyntaxNode node)
-        {
-            var span = node.GetLocation().GetLineSpan();
-            return $"{System.IO.Path.GetFileName(span.Path)} line {span.StartLinePosition.Line + 1}";
-        }
-
         // What an engine's helper uses, and where: "`Flash` uses Unity's objects (`anim.Play()`, G.cs line 9)"
         string EngineCause(Helper helper)
         {
             var by = helper;
             while (by.Engine == null)
                 by = by.EngineBy;
-            string at = PlaceOf(by.Engine);
+            string at = PlaceSaid(by.Engine);
             if (IsOwnerRead(by.Engine, by.Model))
                 return $"`{helper.Method.Name}` reads `{by.Engine}`, which differs between machines ({at})";
             ownAsk++;
@@ -464,11 +458,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // What a helper of the simulation's does, and where: "changes simulation state (`ammo -= 1`, G.cs line 12)"
-        static string ChangesCause(Helper helper)
+        string ChangesCause(Helper helper)
         {
             while (helper.Changes == null)
                 helper = helper.ChangesBy;
-            return (helper.Writes ? "changes simulation state" : "does what only simulated code can") + $" (`{Brief(helper.Changes)}`, {PlaceOf(helper.Changes)})";
+            return (helper.Writes ? "changes simulation state" : "does what only simulated code can") + $" (`{Brief(helper.Changes)}`, {PlaceSaid(helper.Changes)})";
         }
 
         // Whether a method's calls can become Views by its mark (Identity.ViewCall)
@@ -488,6 +482,9 @@ namespace PurrNet.Cheetah.CSharp
                 var run = at.Parent is ArgumentSyntax && at.FirstAncestorOrSelf<InvocationExpressionSyntax>(call => call != at) is InvocationExpressionSyntax starts ? starts : at;
                 return $"{cause}, so simulated code can't wait for it. Start it with `View(() => {Brief(run)});`, and wait a fixed time in simulated code.";
             }
+            // This machine's own code sends nothing to the match, so no [ViewCall] either (PCS0546)
+            if (inStatic && code != null && code.Local && !code.Match)
+                return $"{cause}, so simulated code can't call it. Keep what it needs in a [Local] static field, and call `{name}` in a [View] method or a plain script that reads it.";
             if (inStatic)
                 return $"{cause}, so simulated code can't call it. " + (mark != null ? Capitalize(mark) + "." : "Call it from a [View] or [On<T>, Local] method.");
             string wrapped = node is ExpressionStatementSyntax statement ? $"View(() => {Brief(statement.Expression)});"
@@ -655,7 +652,7 @@ namespace PurrNet.Cheetah.CSharp
             string what = said.Message.Contains("needs the match entity") ? "needs the match entity"
                 : said.Message.Contains("simulated listeners") ? "raises an event with simulated listeners"
                 : said.Id == "PCS0532" ? said.Message.Contains("would only keep") ? "keeps a simulated object across scene loads" : "destroys a simulated object" : "changes simulation state";
-            return $"{what} (`{Brief(node)}`, {PlaceOf(node)})";
+            return $"{what} (`{Brief(node)}`, {PlaceSaid(node)})";
         }
 
         // Once every method of plain C#'s was looked at: a helper that changes the match is said where the engine's code

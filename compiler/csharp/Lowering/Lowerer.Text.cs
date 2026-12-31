@@ -64,11 +64,20 @@ namespace PurrNet.Cheetah.CSharp
             {
                 Only = pieces.Count == 0 && format == null && isText ? code : null;
                 Values++;
-                bool holdsQuote = code.IndexOf('"') >= 0;
-                quoted |= holdsQuote;
-                Unheld |= holdsQuote && format != null;
+                // (`kind switch { ... }` has braces of its own, and `a ? b : c` a ':' that would start a format)
+                bool apart = Apart(code);
+                quoted |= apart;
+                Unheld |= apart && format != null;
+                if (!apart)
+                    code = Picked(code);
                 pieces.Add(new[] { code, format });
             }
+
+            /// <summary>Whether an interpolation's braces can't hold the code of a value.</summary>
+            public static bool Apart(string code) => code.IndexOf('"') >= 0 || code.IndexOf('{') >= 0;
+
+            /// <summary>...and one they can as they take it: `a ? b : c` in parentheses.</summary>
+            public static string Picked(string code) => code.IndexOf('?') >= 0 ? "(" + code + ")" : code;
 
             public bool Empty => pieces.Count == 0;
 
@@ -102,12 +111,15 @@ namespace PurrNet.Cheetah.CSharp
                 parts.Literal(constant.Value.ToString());
                 return;
             }
-            parts.Value(Expression(value), format, model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_String);
+            if (MayBeNone(value))
+                parts.Value(TextPart(value, "", format), null, true);
+            else
+                parts.Value(Expression(value), format, model.GetTypeInfo(value).Type?.SpecialType == SpecialType.System_String);
         }
 
-        // A C# format as the simulation's text has it, for a value of `type`; null where it has none (said at `at`):
-        // Lowerer.Text.Formats.cs
-        string TextFormat(string format, ITypeSymbol type, SyntaxNode at) => NumberFormat(format, type, at);
+        // A C# format as the simulation's text has it, for a value of `type` or one that may be none; null where it has none
+        // (said at `at`): Lowerer.Text.Formats.cs
+        string TextFormat(string format, ITypeSymbol type, SyntaxNode at) => NumberFormat(format, IsNullable(type) ? ((INamedTypeSymbol)type).TypeArguments[0] : type, at);
 
         // `string.Format("{0} of {1:F1}", a, b)`, `sb.AppendFormat(...)`: the format's text with each value in its
         // place. False where it is refused.
@@ -253,6 +265,24 @@ namespace PurrNet.Cheetah.CSharp
             if (cleared && parts.Empty)
                 return name + " = \"\";";
             return name + (cleared ? " = " : " += ") + parts + ";";
+        }
+
+        // `sb.Length -= 2;`, `sb.Length = 0;`, `sb.Length--;`: the text cut to that many characters. Null for any other statement.
+        string BuilderCut(ExpressionSyntax e)
+        {
+            var (left, right, op) = Strip(e) switch
+            {
+                AssignmentExpressionSyntax a => (a.Left, a.Right, a.OperatorToken.ValueText.TrimEnd('=')),
+                PostfixUnaryExpressionSyntax p => (p.Operand, null, p.OperatorToken.ValueText.Substring(0, 1)),
+                PrefixUnaryExpressionSyntax p when p.IsKind(SyntaxKind.PreDecrementExpression) || p.IsKind(SyntaxKind.PreIncrementExpression) => (p.Operand, null, p.OperatorToken.ValueText.Substring(0, 1)),
+                _ => (null, null, ""),
+            };
+            if (left == null || !(Strip(left) is MemberAccessExpressionSyntax length) || length.Name.Identifier.ValueText != "Length" || !IsBuilder(model.GetTypeInfo(length.Expression).Type))
+                return null;
+            string text = Expression(length.Expression), to = right == null ? "1" : Expression(right);
+            if (op.Length > 0)
+                to = text + ".length " + op + " " + (right == null || right is LiteralExpressionSyntax ? to : "(" + to + ")");
+            return to == "0" ? text + " = \"\";" : text + " = " + text + ".Substring(0, " + to + ");";
         }
 
         // A StringBuilder's call where a value is read.

@@ -200,6 +200,16 @@ bool purr_consensus_hand_command(purr_consensus_hand *hand, uint32_t seat, const
     return true;
 }
 
+// Nothing more of the recording is followed: whoever wasn't taken lets go of everything and stays
+static bool hand_follow_ends(purr_consensus_hand *hand)
+{
+    hand->over = true;
+    for (uint32_t p = 0; p < hand->follows.client->consensus->players; p++) {
+        if (!(hand->taken & consensus_bit(p)) && !hand_loose(hand, p)) return false;
+    }
+    return true;
+}
+
 // The recording's next tick into its reader: false for one that can't be read
 static bool hand_follow(purr_consensus_hand *hand)
 {
@@ -207,18 +217,13 @@ static bool hand_follow(purr_consensus_hand *hand)
     purr_client *c = hand->follows.client;
     consensus_client *room = c->consensus;
     purr_reader *r = &hand->follows.rows;
-    if (room->replayed == room->limit || (room->agreed && room->replayed == room->agreed_tick)) {
-        hand->over = true;
-        for (uint32_t p = 0; p < room->players; p++) {
-            if (!(hand->taken & consensus_bit(p)) && !hand_loose(hand, p)) return false;
-        }
-        return true;
-    }
+    if (room->replayed == room->limit || (room->agreed && room->replayed == room->agreed_tick)) return hand_follow_ends(hand);
     pending_frame frame;
     const uint32_t start = r->at;
     if (!consensus_decode(c, r, true, 0, NULL, &frame) || r->at - start > hand->follows.limit) {
         return hand_says(hand, "The recording can't be read: it's no match of this build.");
     }
+    if (frame.edits_size) return hand_follow_ends(hand); // As in purr_consensus_playback_next
     room->replayed++;
     return room->replayed != room->limit || r->at == r->size
         || hand_says(hand, "The recording goes on past its last tick, so it's no match of this build.");
@@ -252,10 +257,11 @@ static uint32_t hand_put_events(const purr_consensus_hand *hand, purr_writer *w,
         const uint8_t *event = hand->follows.rows.data + from->row.events_at + 2u * i;
         const uint64_t bit = consensus_bit(event[1]);
         // A taken one comes where the recording has them come, and only leaves when told
-        if ((hand->taken & bit) && (event[0] || (hand->gone & bit))) continue;
-        if ((joined & bit) || ((*active & bit) != 0) != (event[0] == 1)) continue;
-        if (!event[0] && !joined) *first = event[1];
-        if (!event[0]) joined |= bit;
+        const bool joins = event[0] != CONSENSUS_LEAVES;
+        if ((hand->taken & bit) && (!joins || (hand->gone & bit))) continue;
+        if ((joined & bit) || ((*active & bit) != 0) == joins) continue;
+        if (joins && !joined) *first = event[1];
+        if (joins) joined |= bit;
         *active ^= bit;
         *changed |= bit;
         purr_write_u8(w, event[0]);
@@ -273,7 +279,7 @@ static uint32_t hand_put_events(const purr_consensus_hand *hand, purr_writer *w,
         if (joins) joined |= bit;
         *active ^= bit;
         *changed |= bit;
-        purr_write_u8(w, joins ? 0 : 1);
+        purr_write_u8(w, joins ? CONSENSUS_JOINS : CONSENSUS_LEAVES);
         purr_write_u8(w, (uint8_t)p);
         events++;
     }
@@ -408,7 +414,7 @@ int purr_consensus_hand_tick(purr_consensus_hand *hand, uint64_t *hash)
     if (!room->seeded) {
         pending_frame opened;
         if (consensus_decode(c, &hand->play.rows, true, 0, NULL, &opened)) {
-            consensus_keep(room, &opened);
+            consensus_keep(&room->first, &opened);
             consensus_seed(c);
         }
     }

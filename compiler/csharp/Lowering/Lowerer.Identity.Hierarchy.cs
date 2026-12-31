@@ -3,6 +3,12 @@
 // (`world.Parent(entity)`) and the entity changes (`entity.SetParent(parent, worldPositionStays)`, at the end of the
 // tick); it keeps no list of an entity's children, so what goes down the hierarchy is refused, with what to write.
 //
+// The objects at the top of a Unity scene are under the scene's own entity, which is no object: their parent is null, and
+// each is its own root, as in Unity. The build marks that entity (UnityEngine.SceneTop) where the facts say the code asks
+// (`"sceneTop": true`), and the objects that are in a plain GameObject the match has nothing of (UnityEngine.Grouped): in
+// Unity that is above them, so what is above those is some object, and none their own root. A folder's C#, which has no
+// scenes, asks nothing.
+//
 // A Transform that is another entity's (`target.transform`, `transform.parent`, `transform.root`) names that entity:
 // its members go through the World as a reference's do (Identity.Places), and as a value it is the entity.
 
@@ -30,17 +36,63 @@ namespace PurrNet.Cheetah.CSharp
 
         string UnityRootOf() => Use("UnityRootOf", said: ".transform.root", code:
             "// Unity's transform.root: the entity at the top of what `from` is under; itself where it has no parent.\n" +
+            (inProject ? "// A scene's own entity is no object: what is at the top of the scene is its own root, and what is in a plain\n" +
+                "// GameObject there isn't.\n" : "") +
             "Entity UnityRootOf(World world, Entity from)\n" +
             "{\n" +
             "    mut var at = from;\n" +
             "    mut var above = world.Parent(at);\n" +
-            "    while (above != default)\n" +
+            "    while (above != default" + (inProject ? " && (!world.Has<" + SceneTopComponent + ">(above) || world.Has<" + GroupedComponent + ">(at))" : "") + ")\n" +
             "    {\n" +
             "        at = above;\n" +
             "        above = world.Parent(at);\n" +
             "    }\n" +
             "    return at;\n" +
             "}\n");
+
+        const string SceneTopComponent = "UnityEngine.SceneTop", GroupedComponent = "UnityEngine.Grouped";
+
+        // Whether the code asks what is above an object where a scene's own entity can be (NameFacts)
+        bool AsksSceneTop => inProject && (helpers.ContainsKey("UnityRootOf") || helpers.ContainsKey("UnityParentOf"));
+
+        // `transform.parent` as an object, in a Unity project. (It is handed what is above, which is asked of the entity where
+        // the code is: purrc knows the link up from a method's own entity by `world.Parent(this)` there, and says it as C#
+        // does. So what the helper gives is said as what it is handed is: ".")
+        string UnityParentOf() => Use("UnityParentOf", said: ".", code:
+            "// Unity's transform.parent: `above`, what `of` is under; none where that is its scene's own entity, which is no\n" +
+            "// object, but for one in a plain GameObject there, which has something above it.\n" +
+            "Entity UnityParentOf(World world, Entity above, Entity of)\n" +
+            "{\n" +
+            "    return world.Has<" + SceneTopComponent + ">(above) && !world.Has<" + GroupedComponent + ">(of) ? default : above;\n" +
+            "}\n");
+
+        // ...of an object that code takes from somewhere, so that it is taken once
+        string UnityParentOfOne()
+        {
+            UnityParentOf();
+            return Use("UnityParentOfOne", said: ".transform.parent", code:
+                "// Unity's transform.parent of an entity worked out once\n" +
+                "Entity UnityParentOfOne(World world, Entity of)\n" +
+                "{\n" +
+                "    return UnityParentOf(world, world.Parent(of), of);\n" +
+                "}\n");
+        }
+
+        // What a parent is asked for that a scene's own entity answers as none does: its place, its parent, a component of it
+        static readonly HashSet<string> SameOfNone = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "position", "localPosition", "localRotation", "localScale", "localEulerAngles", "rotation", "eulerAngles", "right", "up", "forward",
+            "lossyScale", "localToWorldMatrix", "worldToLocalMatrix", "TransformPoint", "InverseTransformPoint", "TransformDirection",
+            "InverseTransformDirection", "TransformVector", "InverseTransformVector", "parent", "GetComponent",
+        };
+
+        static bool AskedThrough(ExpressionSyntax above)
+        {
+            SyntaxNode at = above;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return at.Parent is MemberAccessExpressionSyntax of && of.Expression == at && SameOfNone.Contains(of.Name.Identifier.ValueText);
+        }
 
         string UnityIsChildOf() => Use("UnityIsChildOf",
             "// Unity's transform.IsChildOf(parent): whether `parent` is the entity or is above it, at any depth.\n" +
@@ -60,10 +112,16 @@ namespace PurrNet.Cheetah.CSharp
         string AboveEntity(ExpressionSyntax e, IPropertySymbol up)
         {
             var of = ReceiverOf(e);
+            NoteAsked(linksAsked, of);
             string below = of == null || code != null && IsSelfTransform(of, code) ? OwnEntity(e) : ObjectEntity(of) ?? KeptAsValue(e, of);
             if (code != null && (of == null || IsSelfTransform(of, code)))
                 AsksAbove(e, up.Name);
-            return up.Name == "parent" ? TheWorld(e) + ".Parent(" + below + ")" : UnityRootOf() + "(" + TheWorld(e) + ", " + below + ")";
+            if (up.Name == "root")
+                return UnityRootOf() + "(" + TheWorld(e) + ", " + below + ")";
+            string above = TheWorld(e) + ".Parent(" + below + ")";
+            if (inProject && !AskedThrough(e) && of != null && !Calm(of)) // (`waiting.Dequeue().transform.parent`: named once)
+                return UnityParentOfOne() + "(" + TheWorld(e) + ", " + below + ")";
+            return inProject && !AskedThrough(e) ? UnityParentOf() + "(" + TheWorld(e) + ", " + above + ", " + below + ")" : above;
         }
 
         // What is above the code's own entity is asked of the World, which a method that changes its own `transform`
@@ -219,7 +277,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (e.Parent is MemberAccessExpressionSyntax member && member.Name == e) // `hit.collider` is asked as a whole
                 return false;
-            return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && (joint || !GivenNow(e, f, 0));
+            return TestedThere(e, f.Model) && !IsPrefabValue(e, f.Model) && GodotTreeOf(e, f.Model, out _) == GodotTree.None && (joint || !GivenNow(e, f, 0));
         }
 
         // ...by where it stands alone: beside a `==` with null, before a `?.`, where a bool goes
@@ -337,6 +395,7 @@ namespace PurrNet.Cheetah.CSharp
                 return UnityIsChildOf() + "(" + TheWorld(call) + ", " + entity + ", " + parent + ")";
             }
             LocalPlaceLost(call, receiver, arguments[0].Expression, arguments.Count > 1 ? arguments[1].Expression : null);
+            NoteKeptPlace(receiver, arguments.Count > 1 ? arguments[1].Expression : null);
             NoteFreed(receiver, arguments[0].Expression);
             return ChildOf(call, receiver) + ".SetParent(" + OrNone(arguments[0].Expression, parent) + (arguments.Count > 1 ? ", " + Expression(arguments[1].Expression) : "") + ")";
         }

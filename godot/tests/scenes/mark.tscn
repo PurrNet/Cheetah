@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/scenes/scene_mark.gd" id="mark"]
+
+[sub_resource type="BoxShape3D" id="box"]
+
+[node name="Mark" type="RigidBody3D"]
+gravity_scale = 0.0
+script = ExtResource("mark")
+
+[node name="Box" type="CollisionShape3D" parent="."]
+shape = SubResource("box")
+
+[node name="Base" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3, 0)
+
+[node name="Box" type="CollisionShape3D" parent="Base"]
+shape = SubResource("box")

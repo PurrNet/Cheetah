@@ -105,15 +105,23 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (callee == null || callee.Entry || !callee.Hidden)
                 return;
+            if (localCode && code != null && !Has(code.Method, "View"))
+                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match."), f => f.World != Access.None);
             if (code == null)
             {
+                int before = diagnostics.Count;
                 Report(at, "PCS0521", $"`{callee.Said}` needs the tick's clock or its entity's components, which this code doesn't have. Call it from a method instead.");
+                if (diagnostics.Count > before)
+                    CantSayBelow(callee, diagnostics[before], f => f.Hidden);
                 return;
             }
+            int said = diagnostics.Count;
             if (callee.Devices && callee.DevicesParameter == null)
                 DevicesPassed(callee, at);
-            if (callee.Screen && callee.InputParameter == null)
+            if (ScreenHanded(callee))
                 ScreenPassed(callee, at);
+            if (diagnostics.Skip(said).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic refused)
+                CantSayBelow(callee, refused, f => f.Devices || f.Screen);
             LentAtOnce(callee, at);
         }
 
@@ -140,8 +148,8 @@ namespace PurrNet.Cheetah.CSharp
                 list.Add(code.ViewTimeName);
             if (callee.Devices && callee.DevicesParameter == null)
                 list.Add(code.DevicesName ?? "default");
-            if (callee.Screen && callee.InputParameter == null)
-                list.Add(code.ScreenName ?? "default");
+            if (ScreenHanded(callee))
+                list.Add((SampledNow(code) ? SampledName : code.ScreenName) ?? "default");
             if (callee.World != Access.None && callee.WorldParameter == null)
                 list.Add(code.WorldName);
             if (callee.Entity || callee.Above)

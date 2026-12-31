@@ -1,8 +1,9 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://crate.tscn", "res://crate.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Crate
 {
@@ -114,6 +115,27 @@ event(Box3D.Touched t) Keeper__met(with Keeper, mut World world)
     }
 }
 
+[Each]
+event(PlayerJoined e) Keeper__let_in(Keeper keeper, mut World world)
+{
+    mut Entity node__55_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
+    world.Edit<Godot.NavigationObstacle>(node__55_7, edited) { edited.shape.radius = Keeper_wider(); }
+    mut Entity node__56_7 = keeper.walls[Godot.At(Keeper_next(), keeper.walls.count)];
+    world.Edit<Godot.NavigationObstacle>(node__56_7, edited) { edited.shape.velocity.y += Keeper_wider(); }
+}
+
+int Keeper_next() given (mut Keeper keeper)
+{
+    keeper.seen += 1;
+    return keeper.seen % 2;
+}
+
+float Keeper_wider() given (mut Keeper keeper)
+{
+    keeper.seen += 1;
+    return keeper.seen * 0.5;
+}
+
 [Tick]
 system Wardens__shut(Door door, mut World world)
 {
@@ -137,6 +159,8 @@ system Wardens__lay(Crate crate)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
@@ -208,5 +232,9 @@ namespace Godot
             return;
         }
         world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
 }

@@ -43,7 +43,7 @@ namespace PurrNet.Cheetah.CSharp
         // An enum whose bit operators are written as they are: one the game's C# declares, which is declared `flags`
         // by being used so, and one the game's own Purr declares, of which purrc says what it has to (in the words
         // of the file that declares it)
-        static bool TakesBits(INamedTypeSymbol type) => IsGameEnum(type) || IsGenerated(type) || IsRigidbodyConstraints2D(type) || IsRigidbodyConstraints(type) || IsCollisionFlags(type);
+        static bool TakesBits(INamedTypeSymbol type) => IsGameEnum(type) || IsGenerated(type) || IsRigidbodyConstraints2D(type) || IsRigidbodyConstraints(type) || IsCollisionFlags(type) || IsTileNumber(type);
 
         Dictionary<INamedTypeSymbol, SyntaxNode> Joined()
         {
@@ -228,6 +228,8 @@ namespace PurrNet.Cheetah.CSharp
                 string member = flags.Name + "." + (MembersOf(flags).FirstOrDefault(f => NumberOf(f.ConstantValue) != 0)?.Name ?? "Member");
                 return RefuseAt(call, "PCS0151", $"`HasFlag` on a `{flags.Name}` needs a `{flags.Name}` value: `value.HasFlag({member})`.");
             }
+            if (IsTileNumber(flags)) // (a number: Unity.Tilemaps)
+                return "((" + Expression(has.Expression) + " & " + OperandText(Expression(asked)) + ") == " + OperandText(Expression(asked)) + ")";
             return Expression(has.Expression) + ".Has(" + Expression(asked) + ")";
         }
 

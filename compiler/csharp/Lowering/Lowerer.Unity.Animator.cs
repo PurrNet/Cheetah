@@ -373,29 +373,33 @@ namespace PurrNet.Cheetah.CSharp
                 case "parameterCount": return a + ".controller.parameters.count";
                 case "isInitialized": return "true";
                 case "isHuman": return AnimatorIsHuman() + "(" + a + ".controller)";
-                case "deltaPosition": return AnimatorMoved() + "(" + AnimatorWorld(m, ReceiverOf(m)) + ", " + a + ".rootPosition)";
-                case "deltaRotation": return AnimatorTurned() + "(" + AnimatorWorld(m, ReceiverOf(m)) + ", " + a + ".rootRotation)";
+                case "deltaPosition": // In the world, by the package's own rule, which moves the object there too
+                    return AnimatorPlaced(m, ReceiverOf(m), place => "Animator.RootMoves(" + TheWorld(m) + ", " + EntityAt(place, m) + ", " + a + ", " + PlaceOwn(place, m) + ")");
+                case "deltaRotation": return a + ".rootRotation"; // Unity's is in the object's own axes, unlike deltaPosition
             }
             return AnimatorRefusal(m, name, "has no simulated version.");
         }
 
-        // The matrix in the world of the entity an animator is on: the code's own, or another's read through the World
-        string AnimatorWorld(ExpressionSyntax at, ExpressionSyntax receiver)
+        // The matrix in the world of the entity an animator is on, as `transform.localToWorldMatrix` reads it (Identity.Places)
+        string AnimatorWorld(ExpressionSyntax at, ExpressionSyntax receiver) => AnimatorPlaced(at, receiver, place => PlaceMatrix(place, at));
+
+        // That entity's rotation there, and the axes it flips for what is under it, its bones: two arguments
+        string AnimatorTurn(ExpressionSyntax at, ExpressionSyntax receiver) => AnimatorPlaced(at, receiver, place =>
+            PlaceRotation(place, at) + ", " + UnityFlips() + "(" + PlaceFlips(place, at) + ", " + PlaceOwn(place, at) + ".localScale)");
+
+        // What is read of where that entity is: the code's own, or another's through the World
+        string AnimatorPlaced(ExpressionSyntax at, ExpressionSyntax receiver, Func<Spot, string> read)
         {
             if (BoundOf(receiver, code) != null)
-                return OwnWorld(at);
+            {
+                var own = new Spot { Held = code.TransformName };
+                return InWorld(own, at, "localToWorldMatrix", () => read(own));
+            }
             if (!(HeldOf(receiver, code) is Held held))
                 return "default";
             if (held.Previous)
                 return RefuseAt(at, "PCS0515", $"`{receiver}` is the animator from the start of the tick, which has no place in the world. Drop `.Previous()` for the current value.");
-            return TheWorld(at) + ".LocalToWorld(" + EntityOf(held, receiver) + ")";
-        }
-
-        // The code's own entity's matrix in the world, as `transform.localToWorldMatrix` reads it (Identity.Places)
-        string OwnWorld(ExpressionSyntax at)
-        {
-            var place = new Spot { Held = code.TransformName };
-            return InWorld(place, at, "localToWorldMatrix", () => PlaceMatrix(place, at));
+            return read(new Spot { Other = held, Entity = EntityOf(held, receiver) });
         }
 
         // A PurrAnimator's method, a static StringToHash (PurrAnimator's or Unity's Animator's), and an info's. Null for
@@ -610,7 +614,7 @@ namespace PurrNet.Cheetah.CSharp
             if (name == "SetIKPosition" || name == "SetIKHintPosition")
                 value = AnimatorIKPlace() + "(" + AnimatorWorld(call, ReceiverOf(call)) + ", " + value + ")";
             else if (name == "SetIKRotation")
-                value = AnimatorIKTurn() + "(" + AnimatorWorld(call, ReceiverOf(call)) + ", " + value + ")";
+                value = AnimatorIKTurn() + "(" + AnimatorTurn(call, ReceiverOf(call)) + ", " + value + ")";
             return "Animator." + name + "(" + a + ", " + time + ", " + bone + ", " + value + ")";
         }
 
@@ -669,7 +673,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "position":
                     return AnimatorBonePosition() + "(" + AnimatorWorld(m, ReceiverOf(call)) + ", " + a + ", " + index + ")";
                 case "rotation":
-                    return AnimatorBoneRotation() + "(" + AnimatorWorld(m, ReceiverOf(call)) + ", " + a + ", " + index + ")";
+                    return AnimatorBoneRotation() + "(" + AnimatorTurn(m, ReceiverOf(call)) + ", " + a + ", " + index + ")";
                 case "localPosition":
                     return AnimatorBoneLocal() + "(" + a + ", " + index + ").position";
                 case "localRotation":
@@ -804,7 +808,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!IsPurrAnimator(symbol.ContainingType))
                 return false;
-            if (symbol.Name == "deltaPosition" || symbol.Name == "deltaRotation")
+            if (symbol.Name == "deltaPosition")
                 Placed(f, receiver);
             // (a reference's is a reference's: Identity.References)
             if (!(BoundOf(receiver, f) is Bound bound) || !IsPurrAnimator(bound.Type))
@@ -1092,31 +1096,13 @@ namespace PurrNet.Cheetah.CSharp
         string AnimatorBoneRotation()
         {
             AnimatorBoneModel();
-            UnityRotationOf();
+            UnityTurn();
             return Use("AnimatorBoneRotation",
-                "// Unity's GetBoneTransform(bone).rotation: the bone's rotation in the object, turned by the object's in the world.\n" +
-                "quaternion AnimatorBoneRotation(float4x4 world, Animator.Animated a, int bone)\n" +
+                "// Unity's GetBoneTransform(bone).rotation: the bone's rotation in the object, turned by the object's in the world,\n" +
+                "// and the other way about where the object flips it.\n" +
+                "quaternion AnimatorBoneRotation(quaternion turn, float3 flips, Animator.Animated a, int bone)\n" +
                 "{\n" +
-                "    return Math.Mul(UnityRotationOf(world), AnimatorBoneModel(a, bone).rotation);\n" +
-                "}\n");
-        }
-
-        string AnimatorMoved() => Use("AnimatorMoved",
-            "// Unity's Animator.deltaPosition: this tick's root motion, in the object's space, as the world sees it.\n" +
-            "float3 AnimatorMoved(float4x4 world, float3 moved)\n" +
-            "{\n" +
-            "    return Math.Mul(world, float4(moved, 0)).xyz;\n" +
-            "}\n");
-
-        string AnimatorTurned()
-        {
-            UnityRotationOf();
-            return Use("AnimatorTurned",
-                "// Unity's Animator.deltaRotation: this tick's root motion's turn, in the object's space, as the world sees it.\n" +
-                "quaternion AnimatorTurned(float4x4 world, quaternion turned)\n" +
-                "{\n" +
-                "    var r = UnityRotationOf(world);\n" +
-                "    return Math.Mul(Math.Mul(r, turned), Math.Inverse(r));\n" +
+                "    return UnityTurn(turn, flips, AnimatorBoneModel(a, bone).rotation);\n" +
                 "}\n");
         }
 
@@ -1130,13 +1116,13 @@ namespace PurrNet.Cheetah.CSharp
 
         string AnimatorIKTurn()
         {
-            UnityRotationOf();
+            UnityTurnUnder();
             return Use("AnimatorIKTurn",
                 "// An IK goal's rotation in the world, as Unity's SetIKRotation takes it, in the animated object's space, as the\n" +
                 "// animator's: where GetBoneTransform(bone).rotation, the object's turn on the bone's, is that rotation.\n" +
-                "quaternion AnimatorIKTurn(float4x4 world, quaternion rotation)\n" +
+                "quaternion AnimatorIKTurn(quaternion turn, float3 flips, quaternion rotation)\n" +
                 "{\n" +
-                "    return Math.Mul(Math.Inverse(UnityRotationOf(world)), rotation);\n" +
+                "    return UnityTurnUnder(turn, flips, rotation);\n" +
                 "}\n");
         }
 

@@ -22,11 +22,10 @@ export abstract class Shape { size: i32 = 0; } // expect: PTS0001
 export class Of<T> { value: T | null = null; } // expect: PTS0001, PTS0001
 export class Empty { go(): void {} } // expect: PTS0001
 export class Odd {
-    #hidden: i32 = 0; // expect: PTS0001
-    later!: i32; // expect: PTS0001
+    #hidden: i32 = 0; // (Kept as _hidden, and size's setter as a method)
     unset: i32; // expect: PTS0001, PTS0010
     then = (): void => {}; // expect: PTS0001
-    set size(to: i32) { this.#hidden = to; } // expect: PTS0002
+    set size(to: i32) { this.#hidden = to; }
 }
 /** The page's own, which a field without @local names. */
 export class Hud {

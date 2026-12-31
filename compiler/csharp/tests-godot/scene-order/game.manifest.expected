@@ -62,7 +62,6 @@
   "enums": [],
   "changes": [
     { "class": "Game.Order", "method": "Add", "file": "Order.cs", "line": 273 },
-    { "class": "Game.Order", "method": "Drop", "file": "Order.cs", "line": 279 },
     { "class": "Game.Order", "method": "Flag", "file": "Order.cs", "line": 20 },
     { "class": "Game.Order", "method": "Make", "file": "Order.cs", "line": 281 },
     { "class": "Game.Order", "method": "Near", "file": "Order.cs", "line": 21 },
@@ -74,5 +73,7 @@
   "classes": [
     { "name": "Game.Setup", "class": "Game.Setup", "file": "Setup.cs", "line": 7, "methods": [{ "purr": "Game.Setup_Begin", "method": "Begin", "kind": "on", "line": 10 }], "commands": [] }
   ] }
-
+,
+  "places": ["Game.Order", "Game.Unit"],
+  "beside": ["Game.Unit"]
 }

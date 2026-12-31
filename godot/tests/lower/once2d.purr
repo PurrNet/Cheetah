@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; yDown = true; meter = 100; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Coin
 {
@@ -12,24 +12,24 @@ component Coin
 }
 
 [Tick]
-system Coin__step(mut Coin coin, mut Box2D.Body body, Time time, mut World world)
+system Coin__step(mut Coin coin, mut Box2D.Body body, Time time, mut World world, Box2D.Physics physics)
 {
     mut float2 push__18_23 = Godot.PopFront_float2(coin.pushes);
-    body.impulse += (push__18_23); body.turn += (float2(0, 1)).x * (push__18_23).y - (float2(0, 1)).y * (push__18_23).x;
+    Godot.ImpulseAt(physics, body, push__18_23, float2(0, 1), time.dt);
     float2 before__19_14 = Coin_next_push();
     mut float2 at__19_27 = Coin_next_push();
-    body.impulse += ((before__19_14) * time.dt); body.turn += (at__19_27).x * ((before__19_14) * time.dt).y - (at__19_27).y * ((before__19_14) * time.dt).x;
+    Godot.PushAt(physics, body, (before__19_14) * time.dt, at__19_27);
     mut float2 at__20_23 = Coin_next_push();
-    body.impulse += (coin.power); body.turn += (at__20_23).x * (coin.power).y - (at__20_23).y * (coin.power).x;
-    body.impulse += (coin.power); body.turn += (float2(0, 1)).x * (coin.power).y - (float2(0, 1)).y * (coin.power).x;
+    Godot.ImpulseAt(physics, body, coin.power, at__20_23, time.dt);
+    Godot.ImpulseAt(physics, body, coin.power, float2(0, 1), time.dt);
     float2 before__22_22 = coin.power * 2.0;
     mut float2 at__22_29 = Coin_next_push();
-    body.impulse += (before__22_22); body.turn += (at__22_29).x * (before__22_22).y - (at__22_29).y * (before__22_22).x;
+    Godot.ImpulseAt(physics, body, before__22_22, at__22_29, time.dt);
     float2 before__23_20 = coin.pushes[0];
     mut float2 at__23_32 = Godot.PopFront_float2(coin.pushes);
-    body.impulse += ((before__23_20) * time.dt); body.turn += (at__23_32).x * ((before__23_20) * time.dt).y - (at__23_32).y * ((before__23_20) * time.dt).x;
+    Godot.PushAt(physics, body, (before__23_20) * time.dt, at__23_32);
     mut float2 push__24_23 = Coin_next_push();
-    world.Edit<Box2D.Body>(coin.friend, edited) { var push = push__24_23; var at = float2(0, 1); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
+    world.Edit<Box2D.Body>(coin.friend, edited) { Godot.ImpulseAt(physics, edited, push__24_23, float2(0, 1), time.dt); }
     mut float2 given__25_17 = Godot.PickRandom_float2(coin.pushes);
     body.angle = Math.Atan2((given__25_17 - body.position).y, (given__25_17 - body.position).x);
 }
@@ -71,6 +71,9 @@ system Wanderer__step(mut Wanderer wanderer, mut Transform transform, World worl
     mut float2 given__33_10 = Wanderer_next_spot();
     transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((given__33_10 - transform.position.xy).y, (given__33_10 - transform.position.xy).x));
     transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((wanderer.spots[0] - transform.position.xy).y, (wanderer.spots[0] - transform.position.xy).x));
+    mut float2 given__35_19 = Wanderer_next_spot();
+    transform.position += float3(given__35_19.x, given__35_19.y, 0.0);
+    transform.position += float3(float2(3, 0).x, float2(3, 0).y, 0.0);
 }
 
 float2 Wanderer_next_spot() given (mut Wanderer wanderer)
@@ -96,6 +99,8 @@ system Godot_Pixels()
 event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
 {
     physics.gravity = float2(0.0, 980.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;

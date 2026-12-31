@@ -30,8 +30,8 @@ Nothing is written beside the sources.
 - `Game`: the fixture, `Weaver.Game`. Simulated classes with fields of every kind plain C# is shown (numbers,
   vectors, an entity, an enum, text, a property, a reference to another entity by its class, lists of each of
   those but text, structs of the game's own inside one another, a list of them, the API's `Builtins.Random` and
-  `Navigation.NavMesh`) and of the kinds it is not (a list of text, a struct holding a dictionary), `[Local]` fields the lowered code reads, writes, both and neither
-  (one behind a property, one a list), plain code that reads some, writes some and asks for classes, an `Entity`
+  `Navigation.NavMesh`) and of the kinds it is not (a list and a struct holding a class of `System`'s), `[Local]`
+  fields the lowered code reads, writes, both and neither (one behind a property, one a list), plain code that reads some, writes some and asks for classes, an `Entity`
   asked for a class and for a struct component, commands with and without values, static commands, a class under
   another name than its component's. Two classes with shown lines (`Shown.cs`: `Lamp`, a line shown once and a
   line kept true from a field; `Bell`, two lines shown once that read nothing from the object), each with the
@@ -62,6 +62,12 @@ Nothing is written beside the sources.
   one that waits for each entity, and async methods that return before they wait. Its facts are beside it, by hand
   (`facts-workers`). `Tests/Worked.cs` reads the IL and runs them against the test's host, which takes work as a
   game would and gives its results back when the test says.
+- `Reach`: `Weaver.Reach`, methods the match calls without naming their class (through an interface, an abstract
+  method, a type parameter, a state class), and some that plain C# calls the same way (`Tests/Reached.cs`).
+- `Objects`: `Weaver.Objects`, a class whose fields hold objects of the game's own classes (a state of a family, an
+  item, those a struct, a list, an array, a queue, a stack, a grid and a map have) and a handler handed two of them
+  (`Tests/Objects.cs`; its facts in their own folder, `facts-objects`). Which method a field holds is what plain C#
+  isn't shown.
 - `Kin`: `Weaver.Kin`, classes under classes and an interface of simulated classes, woven apart from the game (its
   facts in their own folder, `facts-kin`): a `Harvester` under a `Unit`, an `Aura` under an abstract `Weapon`, a
   `Crate` and the `Unit` implementing `IDamageable`, `[Local]` fields on both levels and one of the interface's type,

@@ -36,8 +36,34 @@ public class AgentEditorTests
         agent.avoidancePriority = 20;
         agent.areaMask = 1 | 1 << 3;
         agent.autoRepath = false;
+        agent.autoTraverseOffMeshLink = false;
         agent.enabled = false;
         return agent;
+    }
+
+    // Added to an object, it has the size Unity's has there
+    [TestCase(PrimitiveType.Capsule)]
+    [TestCase(PrimitiveType.Cube)]
+    [TestCase(PrimitiveType.Quad)]
+    public void OneAddedFitsItsObject(PrimitiveType type)
+    {
+        GameObject one = GameObject.CreatePrimitive(type), other = GameObject.CreatePrimitive(type);
+        one.transform.localScale = other.transform.localScale = new Vector3(1, 2, 1);
+        var unitys = one.AddComponent<NavMeshAgent>();
+        var made = other.AddComponent<PurrNavMeshAgent>();
+        Assert.AreEqual(unitys.baseOffset, made.baseOffset, 0.001f);
+        Assert.AreEqual(unitys.height, made.height, 0.001f);
+        Assert.AreEqual(unitys.radius, made.radius, 0.001f);
+        Object.DestroyImmediate(one);
+        Object.DestroyImmediate(other);
+    }
+
+    [Test]
+    public void OneAddedToAnObjectThatIsntDrawnHasUnitysDefaults()
+    {
+        var made = new GameObject().AddComponent<PurrNavMeshAgent>();
+        Assert.AreEqual((0f, 2f, 0.5f), (made.baseOffset, made.height, made.radius));
+        Object.DestroyImmediate(made.gameObject);
     }
 
     static void Same(PurrNavMeshAgent made)
@@ -55,6 +81,7 @@ public class AgentEditorTests
         Assert.AreEqual(20, made.avoidancePriority);
         Assert.AreEqual(1 | 1 << 3, made.areaMask);
         Assert.IsFalse(made.autoRepath);
+        Assert.IsFalse(made.autoTraverseOffMeshLink);
         Assert.IsFalse(made.enabled);
     }
 
@@ -91,21 +118,51 @@ public class AgentEditorTests
         }
     }
 
-    // A box the package's has none of. Unticked, it asked for something the match's agents don't do
+    // A variant of the prefab and one placed in a scene have what they changed (PurrOverrides; the Physics project's
+    // MakeSimulatedPrefabTests has the rest)
     [Test]
-    public void WhatTheMatchsAgentsDontDoIsSaid()
+    public void AVariantsAgentKeepsItsOwn()
     {
-        var agent = Unitys("Enemy");
-        agent.autoTraverseOffMeshLink = false;
-        var on = agent.gameObject;
+        const string folder = "Assets/MakeSimulatedAgents";
+        static void Set(GameObject o, float speed, int priority, bool on)
+        {
+            var agent = new SerializedObject(o.GetComponent<NavMeshAgent>());
+            agent.FindProperty("m_Speed").floatValue = speed;
+            agent.FindProperty("avoidancePriority").intValue = priority;
+            agent.FindProperty("m_Enabled").boolValue = on;
+            agent.ApplyModifiedPropertiesWithoutUndo();
+        }
+        static void Is(GameObject o, float speed, int priority, bool on)
+        {
+            var agent = new SerializedObject(o.GetComponent<PurrNavMeshAgent>());
+            Assert.AreEqual((speed, priority, on), (agent.FindProperty("m_Speed").floatValue, agent.FindProperty("m_AvoidancePriority").intValue, agent.FindProperty("m_Enabled").boolValue), o.name);
+            Assert.IsFalse(o.TryGetComponent<NavMeshAgent>(out _), $"{o.name}'s NavMeshAgent is gone");
+        }
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        AssetDatabase.CreateFolder("Assets", "MakeSimulatedAgents");
         try
         {
-            LogAssert.Expect(LogType.Warning, new Regex("Enemy's Auto Traverse Off Mesh Link was off"));
-            Same((PurrNavMeshAgent)PurrAgentMenu.MakeSimulated(agent, false));
+            var made = new GameObject("Enemy", typeof(NavMeshAgent));
+            Set(made, 3, 40, false);
+            var enemy = PrefabUtility.SaveAsPrefabAsset(made, folder + "/Enemy.prefab");
+            Object.DestroyImmediate(made);
+            var boss = (GameObject)PrefabUtility.InstantiatePrefab(enemy);
+            Set(boss, 6, 20, true);
+            PrefabUtility.SaveAsPrefabAsset(boss, folder + "/Boss.prefab");
+            Object.DestroyImmediate(boss);
+            var placed = (GameObject)PrefabUtility.InstantiatePrefab(enemy);
+            Set(placed, 9, 10, true);
+
+            PurrAgentMenu.MakeSimulated(enemy.GetComponent<NavMeshAgent>(), true);
+            AssetDatabase.SaveAssets();
+            Is(enemy, 3, 40, false);
+            Is(AssetDatabase.LoadAssetAtPath<GameObject>(folder + "/Boss.prefab"), 6, 20, true);
+            Is(placed, 9, 10, true);
         }
         finally
         {
-            Object.DestroyImmediate(on);
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            AssetDatabase.DeleteAsset(folder);
         }
     }
 
@@ -153,6 +210,7 @@ public class AgentEditorTests
                 s.FindProperty("m_AvoidancePriority").intValue = 7;
                 s.FindProperty("m_WalkableMask").intValue = ~(1 << 3);
                 s.FindProperty("m_AutoRepath").boolValue = false;
+                s.FindProperty("m_AutoTraverseOffMeshLink").boolValue = false;
             });
             yield return Frames(2);
             Assert.AreEqual(9, agent.speed, "the match's speed");
@@ -162,6 +220,7 @@ public class AgentEditorTests
             Assert.AreEqual(7, agent.avoidancePriority);
             Assert.AreEqual(~(1 << 3), agent.areaMask);
             Assert.IsFalse(agent.autoRepath);
+            Assert.IsFalse(agent.autoTraverseOffMeshLink);
 
             // What the object was left with is the match's again as it's looked at
             var stale = new SerializedObject(agent);

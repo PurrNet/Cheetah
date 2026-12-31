@@ -1,0 +1,299 @@
+using Box2D;
+using Tiles;
+
+// What Unity's own code gets of a Tilemap, each as Unity 6 was measured to have it: what of a cell stays as another tile is
+// put over its own, a tile that looks at those around it, a box filled up to what's in its way, the bounds, a cell that's
+// turned, and a Grid whose cells aren't on the map's x and y (tiles_test.c)
+
+data Tiles.Tile Free { drawn = true, collider = TileCollider.Shape, shape = Tiles.Shape.Slope } // Locks nothing
+data Tiles.Tile Loose { drawn = true, color = Color(0, 1, 0, 1), collider = TileCollider.Cell }
+data Tiles.Tile Usual { drawn = true, color = Color(0, 0, 1, 1), collider = TileCollider.Cell, flags = 1 }
+data Tiles.Tile Fixed { drawn = true, color = Color(0, 0, 1, 1), collider = TileCollider.Cell, flags = 2 }
+data Tiles.Tile Unseen { collider = TileCollider.Cell }
+data Tiles.Tile Ruled // With one over it a half, else with one on its left turned over
+{
+    drawn = true, collider = TileCollider.Cell, flags = 3,
+    looks = [Look { collider = TileCollider.Cell }, Look { collider = TileCollider.Shape, shape = Tiles.Shape.Half },
+             Look { collider = TileCollider.Shape, shape = Tiles.Shape.Slope, turn = float4(-1, 0, 0, 1) }, Look { }],
+    around = [0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2,
+             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+             0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2,
+             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+}
+data Tiles.Tile Staggered // ...and alone in a row of an odd y nothing
+{
+    looks = [Look { collider = TileCollider.Cell }, Look { collider = TileCollider.Shape, shape = Tiles.Shape.Half },
+             Look { collider = TileCollider.Shape, shape = Tiles.Shape.Slope, turn = float4(-1, 0, 0, 1) }, Look { }],
+    around = [0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2,
+             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+             0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2,
+             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+             3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2,
+             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+             3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2,
+             1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+}
+
+data Tiles.Layout Broad { stepX = float2(2, 0), outline = [float2(0, 0), float2(2, 0), float2(2, 1), float2(0, 1)], lattice = true, anchor = float2(1, 0.5), middle = float3(1, 0.5, 0) }
+data Tiles.Layout Low // Unity 2022.3's, of a map whose Tile Anchor isn't its cells' middle
+{
+    stepX = float2(2, 0), outline = [float2(0, 0), float2(2, 0), float2(2, 1), float2(0, 1)], aside = float2(0, -0.25), lattice = true, anchor = float2(1, 0.25), middle = float3(1, 0.5, 0)
+}
+data Tiles.Layout Floor // Unity's XZY: a cell's y is along the map's z, and its z up
+{
+    outline = [float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 1)], lattice = true, middle = float3(0.5, 0, 0.5), depth = 0.5, axes = int3(0, 2, 1)
+}
+
+const float4 QUARTER = float4(0, 1, -1, 0);
+const Color RED = Color(1, 0, 0, 1);
+
+struct Told
+{
+    int count;
+    int wrong; // Which of them were, the first of them
+}
+
+void Expect(mut Told told, bool so)
+{
+    told.count++;
+    if (!so && told.wrong == 0) told.wrong = told.count;
+}
+
+bool Shows(Tilemap map, int3 cell, Color color, float4 turn)
+{
+    var kind = SeenAt(map, cell);
+    return ColorOf(kind) == color && TurnOf(kind) == turn;
+}
+
+// A cell of `Free` that code painted and turned
+Tilemap Painted(Tile tile)
+{
+    mut var map = Tilemap { layout = Tiles.Layout.Square };
+    SetTile(map, int3(0), tile);
+    SetColor(map, int3(0), RED);
+    SetTurn(map, int3(0), QUARTER, float3(0));
+    return map;
+}
+
+Told TestOver()
+{
+    mut Told told = default;
+    float4 flat = float4(1, 0, 0, 1);
+    mut var map = Painted(Tiles.Tile.Free);
+    SetTile(map, int3(0), Tiles.Tile.Loose);
+    Expect(told, Shows(map, int3(0), RED, QUARTER)); // 1
+    SetTile(map, int3(0), Tiles.Tile.Usual);
+    Expect(told, Shows(map, int3(0), Color(0, 0, 1, 1), QUARTER)); // 2
+    SetTile(map, int3(0), Tiles.Tile.Loose);
+    Expect(told, Shows(map, int3(0), Color(0, 0, 1, 1), QUARTER)); // 3: as it was, painted by code or not
+    SetTile(map, int3(0), Tiles.Tile.Fixed);
+    Expect(told, Shows(map, int3(0), Color(0, 0, 1, 1), flat) && KindAt(map, int3(0)).own == 0); // 4: which is as its tile says
+    map = Painted(Tiles.Tile.Free);
+    SetTile(map, int3(0), default);
+    SetTile(map, int3(0), Tiles.Tile.Loose);
+    Expect(told, Shows(map, int3(0), Color(0, 1, 0, 1), flat)); // 5
+    map = Painted(Tiles.Tile.Unseen);
+    SetTile(map, int3(0), Tiles.Tile.Loose);
+    Expect(told, Shows(map, int3(0), Color(0, 1, 0, 1), flat)); // 6
+    foreach (int way in [0, 1, 2, 3, 4])
+    {
+        map = Painted(Tiles.Tile.Free);
+        if (way == 0) SetTiles(map, [int3(0)], [Tiles.Tile.Usual]);
+        if (way == 1) SetBlock(map, Block { size = int3(1, 1, 1) }, [Tiles.Tile.Usual]);
+        if (way == 2) Swap(map, Tiles.Tile.Free, Tiles.Tile.Usual);
+        if (way == 3) Flood(map, int3(0), Tiles.Tile.Usual);
+        if (way == 4) FillBox(map, int3(0), Tiles.Tile.Usual, int2(0, 0), int2(0, 0));
+        Expect(told, Shows(map, int3(0), Color(0, 0, 1, 1), QUARTER)); // 7 to 11
+    }
+    // Refreshed, it's its tile's again but for what that leaves to the cell
+    map = Painted(Tiles.Tile.Free);
+    SetCollider(map, int3(0), TileCollider.None);
+    Refresh(map, int3(0));
+    Expect(told, Shows(map, int3(0), RED, QUARTER) && ColliderAt(map, int3(0)) == int(TileCollider.Shape)); // 12
+    map = Painted(Tiles.Tile.Usual);
+    Refresh(map);
+    Expect(told, Shows(map, int3(0), Color(0, 0, 1, 1), QUARTER)); // 13
+    map = Painted(Tiles.Tile.Unseen);
+    Refresh(map);
+    Expect(told, Shows(map, int3(0), Color(1, 1, 1, 1), flat)); // 14
+    // A cell set at once with what's its own: what its tile locks is the tile's, unless that's not asked
+    float4x4 over = float4x4(float4(-1, 0, 0, 0), float4(0, 1, 0, 0), float4(0, 0, 1, 0), float4(0, 0, 0, 1));
+    foreach (bool unlocked in [false, true])
+    {
+        map = Painted(Tiles.Tile.Free);
+        SetTile(map, TileChange { tile = Tiles.Tile.Usual, color = Color(1, 1, 0, 1), matrix = over }, unlocked);
+        Expect(told, Shows(map, int3(0), unlocked ? Color(1, 1, 0, 1) : Color(0, 0, 1, 1), float4(-1, 0, 0, 1))); // 15 and 16
+        map = Painted(Tiles.Tile.Free);
+        SetTile(map, TileChange { tile = Tiles.Tile.Fixed, color = Color(1, 1, 0, 1), matrix = over }, unlocked);
+        Expect(told, Shows(map, int3(0), Color(1, 1, 0, 1), unlocked ? float4(-1, 0, 0, 1) : flat)); // 17 and 18
+    }
+    SetTile(map, TileChange { tile = default, color = RED, matrix = over }, false);
+    Expect(told, !HasTile(map, int3(0))); // 19
+    // Paint and Lay are held off by the cell's own flags, which code may change
+    map = Tilemap { layout = Tiles.Layout.Square };
+    SetTile(map, int3(0), Tiles.Tile.Usual);
+    Expect(told, !Paint(map, int3(0), RED) && Lay(map, int3(0), over)); // 20
+    RemoveFlags(map, int3(0), LOCK_COLOR);
+    Expect(told, Paint(map, int3(0), RED) && Shows(map, int3(0), RED, float4(-1, 0, 0, 1)) && FlagsAt(map, int3(0)) == 0); // 21
+    AddFlags(map, int3(0), LOCK_TURN);
+    Expect(told, !Lay(map, int3(0), float4x4.identity) && MatrixAt(map, int3(0)).c0.x == -1); // 22
+    return told;
+}
+
+Told TestAround()
+{
+    mut Told told = default;
+    mut var map = Tilemap { layout = Tiles.Layout.Square };
+    Tile ruled = Tiles.Tile.Ruled;
+    Fill(map, int3(14, 0, 0), int3(17, 0, 0), ruled); // Over two chunks
+    Expect(told, LookAt(map, int3(14, 0, 0), ruled) == 1 && LookAt(map, int3(15, 0, 0), ruled) == 3 && LookAt(map, int3(16, 0, 0), ruled) == 3);
+    Expect(told, ColliderAt(map, int3(14, 0, 0)) == int(TileCollider.Cell) && ColliderAt(map, int3(16, 0, 0)) == int(TileCollider.Shape) && MatrixAt(map, int3(16, 0, 0)).c0.x == -1);
+    SetTile(map, int3(16, 1, 0), ruled);
+    Expect(told, LookAt(map, int3(16, 0, 0), ruled) == 2 && ShapeOf(SeenAt(map, int3(16, 0, 0))) == Tiles.Shape.Half && LookAt(map, int3(16, 1, 0), ruled) == 1);
+    SetTile(map, int3(15, 0, 0), Tiles.Tile.Usual); // Another tile is none of the same
+    Expect(told, LookAt(map, int3(14, 0, 0), ruled) == 1 && LookAt(map, int3(17, 0, 0), ruled) == 3);
+    // What's a cell's own is its own whatever is around it
+    SetCollider(map, int3(17, 0, 0), TileCollider.None);
+    Expect(told, ColliderAt(map, int3(17, 0, 0)) == 0 && MatrixAt(map, int3(17, 0, 0)).c0.x == -1);
+    // A tile put over one that's turned by those around it is turned as that was
+    SetTile(map, int3(17, 0, 0), Tiles.Tile.Usual);
+    Expect(told, TurnOf(KindAt(map, int3(17, 0, 0))) == float4(-1, 0, 0, 1));
+    Tile staggered = Tiles.Tile.Staggered;
+    SetTile(map, int3(0, 0, 0), staggered);
+    SetTile(map, int3(3, 1, 0), staggered);
+    SetTile(map, int3(4, 1, 0), staggered);
+    SetTile(map, int3(5, -1, 0), staggered);
+    Expect(told, LookAt(map, int3(0, 0, 0), staggered) == 1 && LookAt(map, int3(3, 1, 0), staggered) == 4 && LookAt(map, int3(4, 1, 0), staggered) == 3 && LookAt(map, int3(5, -1, 0), staggered) == 4);
+    return told;
+}
+
+Told TestBlocks()
+{
+    mut Told told = default;
+    Tile a = Tiles.Tile.Dirt;
+    Tile b = Tiles.Tile.Stone;
+    // A box is filled from its cell as far as that's alike, in the map's bounds
+    mut var map = Tilemap { layout = Tiles.Layout.Square };
+    SetTile(map, int3(-4, -4, 0), b);
+    SetTile(map, int3(4, 4, 0), b);
+    Expect(told, BoundsOf(map).position == int3(-4, -4, 0) && BoundsOf(map).size == int3(9, 9, 1)); // 1
+    for (int y = -4; y <= 4; y++) SetTile(map, int3(0, y, 0), b);
+    FillBox(map, int3(-2, 0, 0), a, int2(-3, -3), int2(3, 3));
+    Expect(told, CountOf(map, a) == 21 && TileAt(map, int3(-3, -3, 0)) == a && TileAt(map, int3(-1, 3, 0)) == a && !HasTile(map, int3(1, 0, 0)) && !HasTile(map, int3(-4, 0, 0))); // 2
+    FillBox(map, int3(-3, -3, 0), a, int2(0, 0), int2(2, 2)); // Its cell isn't in it
+    Expect(told, CountOf(map, a) == 21); // 3
+    Expect(told, TilesOf(map).count == 2); // 4
+    // The first cell far out has the bounds from 0 to it, as Unity's
+    map = Tilemap { layout = Tiles.Layout.Square };
+    SetTile(map, int3(-3, -2, 0), a);
+    Expect(told, map.least == int3(-3, -2, 0) && map.most == int3(0, 0, 1)); // 5
+    CompressBounds(map);
+    Expect(told, map.least == int3(-3, -2, 0) && map.most == int3(-2, -1, 1)); // 6
+    SetOrigin(map, int3(0, 0, 0));
+    SetSize(map, int3(4, 4, 1));
+    KeepInBounds(map);
+    Expect(told, !HasTile(map, int3(-3, -2, 0)) && map.most == int3(4, 4, 1)); // 7
+    // A block of tiles goes along x, then y, and one of too few puts none
+    Block two = Block { position = int3(1, 1, 0), size = int3(2, 2, 1) };
+    SetBlock(map, two, [a, b, default, a]);
+    Expect(told, TileAt(map, int3(1, 1, 0)) == a && TileAt(map, int3(2, 1, 0)) == b && !HasTile(map, int3(1, 2, 0)) && TileAt(map, int3(2, 2, 0)) == a); // 8
+    SetBlock(map, two, [b, b]);
+    Expect(told, TileAt(map, int3(1, 1, 0)) == a); // 9
+    List<Tile> had = GetBlock(map, two);
+    Expect(told, had.count == 4 && had[1] == b && had[2] == default && had[3] == a); // 10
+    Expect(told, CellsIn(two).count == 4 && CellsIn(two)[1] == int3(2, 1, 0) && Holds(two, int3(2, 2, 0)) && !Holds(two, int3(3, 2, 0)) && !Holds(two, int3(2, 2, 1))); // 11
+    Block held = HeldIn(Block { position = int3(1, 2, 0), size = int3(3, 4, 1) }, Block { position = int3(2, 0, 0), size = int3(5, 3, 1) });
+    Expect(told, held.position == int3(2, 2, 0) && held.size == int3(3, 1, 1)); // 12
+    Expect(told, BlockFrom(two, int3(0, 0, 0)).size == int3(3, 3, 1) && BlockUpTo(two, int3(5, 5, 1)).size == int3(4, 4, 1) && Middle(two) == float3(2, 2, 0.5)); // 13
+    Clear(map);
+    Expect(told, map.least == int3(0) && map.most == int3(0, 0, 1) && TilesOf(map).count == 0); // 14
+    // Classes
+    Expect(told, !Is(a, "Game.Ore") && As(a, "Game.Ore") == default && If(a, "Game.Ore") == null && Any(default) == null); // 15
+    return told;
+}
+
+// How far a map's pieces go, and how much there is of them
+float4 Reached(Tilemap map, out float area)
+{
+    Grid grid = GridOf(map.layout);
+    var from = TileSource { };
+    var how = Joining { from = from, join = TileJoin.Apart, sized = float2(1, 1), inset = InsetOf(grid, from, 0.04) };
+    mut float2 least = float2(99, 99);
+    mut float2 most = float2(-99, -99);
+    area = 0;
+    foreach (int3 at in ChunksOf(map))
+    {
+        var group = Join(map, grid, how, at);
+        mut int start = 0;
+        foreach (var piece in group.all)
+        {
+            mut List<float2> points = [];
+            for (int i = start; i < piece.end; i++)
+            {
+                points.Add(group.points[i]);
+                least = Math.Min(least, group.points[i]);
+                most = Math.Max(most, group.points[i]);
+            }
+            area += AreaOf(points);
+            start = piece.end;
+        }
+    }
+    return float4(least, most);
+}
+
+bool Near(float4 a, float4 b) { return Math.LengthSq(a.xy - b.xy) + Math.LengthSq(a.zw - b.zw) < 0.00001; }
+
+Told TestTurned()
+{
+    mut Told told = default;
+    // A whole cell of 2 by 1 turned a quarter, half a unit over, is about its middle
+    mut var map = Tilemap { layout = Tiles.Layout.Broad };
+    SetTile(map, int3(0), Tiles.Tile.Usual);
+    Expect(told, Near(Reached(map, out float whole), float4(0, 0, 2, 1)) && Math.Abs(whole - 2) < 0.001); // 1
+    SetTurn(map, int3(0), QUARTER, float3(0.5, 0, 0));
+    Expect(told, Near(Reached(map, out float turned), float4(1, -0.5, 2, 1.5)) && Math.Abs(turned - 2) < 0.001); // 2
+    // Turned over it's the cell it was, whose neighbours it's one with
+    SetTurn(map, int3(0), float4(-1, 0, 0, 1), float3(0));
+    Expect(told, Near(Reached(map, out float over), float4(0, 0, 2, 1)) && Math.Abs(over - 2) < 0.001); // 3
+    // A tile's own shape is about its place, turned over too
+    map = Tilemap { layout = Tiles.Layout.Broad };
+    SetTile(map, int3(1, 0, 0), Tiles.Tile.Slab);
+    SetTurn(map, int3(1, 0, 0), float4(1, 0, 0, -1), float3(0));
+    Expect(told, Near(Reached(map, out float slab), float4(2.5, 0.5, 3.5, 1)) && Math.Abs(slab - 0.5) < 0.001); // 4
+
+    // Cells that lie along x and z: a tile's shape stands on x and y where its cell's place is, and a whole cell is nothing there
+    map = Tilemap { layout = Tiles.Layout.Floor };
+    Expect(told, CellToLocal(map.layout, int3(1, 2, 3)) == float3(1, 1.5, 2) && LocalToCell(map.layout, float3(1.5, 1.6, 2.5)) == int3(1, 2, 3)); // 5
+    Expect(told, CellMiddle(map.layout, int3(1, 2, 3)) == float3(1.5, 1.5, 2.5)); // 6
+    SetTile(map, int3(1, 2, 3), Tiles.Tile.Stone);
+    SetTile(map, int3(5, 0, 0), Tiles.Tile.Dirt);
+    Expect(told, Near(Reached(map, out float stone), float4(0.5, 1, 1.5, 2)) && Math.Abs(stone - 1) < 0.001); // 7
+
+    // A whole cell of a tile with no sprite is as it is, however it's turned
+    map = Tilemap { layout = Tiles.Layout.Broad };
+    SetTile(map, int3(0), Tiles.Tile.Unseen);
+    SetTurn(map, int3(0), QUARTER, float3(0.5, 0, 0));
+    Expect(told, Near(Reached(map, out float unseen), float4(0, 0, 2, 1)) && Math.Abs(unseen - 2) < 0.001); // 8
+    // One that's about what its tile is placed by, a quarter from the cell's lower side, as Unity 2022.3 has it: its neighbours are one with it
+    map = Tilemap { layout = Tiles.Layout.Low };
+    SetTile(map, int3(0), Tiles.Tile.Usual);
+    SetTile(map, int3(1, 0, 0), Tiles.Tile.Unseen);
+    Expect(told, Near(Reached(map, out float low), float4(0, -0.25, 4, 0.75)) && Math.Abs(low - 4) < 0.001); // 9
+    SetTile(map, int3(1, 0, 0), default);
+    SetTurn(map, int3(0), QUARTER, float3(0));
+    Expect(told, Near(Reached(map, out float stood), float4(0.5, -0.75, 1.5, 1.25)) && Math.Abs(stood - 2) < 0.001); // 10
+    Expect(told, LocalToCell(map.layout, float3(1, 0.9, 0)) == int3(0) && LocalToCell(map.layout, float3(1, -0.1, 0)) == int3(0, -1, 0)); // 11
+    return told;
+}
+
+singleton Rules { Told over; Told around; Told blocks; Told turned; bool done; }
+
+system TestRules(mut Rules rules, Lab lab)
+{
+    if (rules.done || lab.trial != Trials.None) return;
+    rules.done = true;
+    rules.over = TestOver();
+    rules.around = TestAround();
+    rules.blocks = TestBlocks();
+    rules.turned = TestTurned();
+}

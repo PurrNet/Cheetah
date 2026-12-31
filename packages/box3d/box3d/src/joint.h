@@ -390,10 +390,20 @@ void b3SolveJoints_Overflow( b3StepContext* context, bool useBias );
 
 void b3GetJointReaction( b3World* world, b3JointSim* sim, float invTimeStep, float* force, float* torque );
 
+// Purr: a joint's impulses are 0 again, as a new joint's are (b3ClearUnstableBodies in solver.c)
+void b3ClearJointImpulses( b3JointSim* sim );
+
 // Purr: a measured joint's force and torque, after a substep's relax solve, added to its slot (b3World_MeasureJoints)
 void b3MeasureJoint( b3World* world, b3JointSim* sim, const b3JointMeasures* measures );
 
 void b3DrawJoint( b3DebugDraw* draw, b3World* world, b3Joint* joint );
+
+// Purr: whether neither of a joint's bodies can turn: what turns them, added up, is 0. Its determinant may round to that for a
+// thin pole too, or to less, in some steps, in which the joint let go of it
+static inline bool b3CantTurn( b3Matrix3 invInertiaSum )
+{
+	return invInertiaSum.cx.x + invInertiaSum.cy.y + invInertiaSum.cz.z <= 0.0f;
+}
 
 b3Vec3 b3GetDistanceJointForce( b3World* world, b3JointSim* base );
 b3Vec3 b3GetMotorJointForce( b3World* world, b3JointSim* base );

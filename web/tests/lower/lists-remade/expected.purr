@@ -1,0 +1,86 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "lists-remade";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Game
+{
+    int n;
+}
+
+event(EarlySpawned) Game_start(with Main)
+{
+    Spawn(Game, Transform);
+}
+
+List<Move> Game_add(List<Move> list, int from)
+{
+    mut List<Move> more = list;
+    more.Add(Move { from = from, to = 0 });
+    return more;
+}
+
+Board Game_step(Board b, int by)
+{
+    return Board { cells = purrJoined<int>(b.cells, [by]), turn = b.turn + 1 };
+}
+
+List<Move> Game_moves()
+{
+    mut List<Move> out = [];
+    out = Game_add(out, 0);
+    out = Game_add(out, 1);
+    out = Game_add(out, 2);
+    out = Game_add(out, 3);
+    out = Game_add(out, 4);
+    out = Game_add(out, 5);
+    out = purrJoined<Move>(out, [Move { from = 6, to = 0 }]);
+    out = purrJoined<Move>(out, [Move { from = 7, to = 0 }]);
+    out = out.Where(m) { return m.from != 2; };
+    out = out.Where(m) { return m.from != 3; };
+    return out;
+}
+
+Board Game_board()
+{
+    mut Board b = Board { cells = [], turn = 0 };
+    b = Game_step(b, 1);
+    b = Game_step(b, 2);
+    b = Game_step(b, 3);
+    b = Game_step(b, 4);
+    b = Game_step(b, 5);
+    b = Game_step(b, 6);
+    return b;
+}
+
+[Tick]
+system Game_play(mut Game purrSelf)
+{
+    Board b = Game_board();
+    purrSelf.n = Game_moves().count * 100 + b.cells.count * 10 + b.turn;
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
+}
+
+struct Move
+{
+    int from;
+    int to;
+}
+
+struct Board
+{
+    List<int> cells;
+    int turn;
+}

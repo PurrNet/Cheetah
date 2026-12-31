@@ -330,7 +330,7 @@ namespace PurrNet.Cheetah.CSharp
         // (`.Length`, no list)
         string KeptAloneSearch(FoundQuery query, string name, string entity, bool first, bool counted)
         {
-            string rows = "query (with " + QueryComponent(query) + ") rows", unitys = IsWheel(query.Type) ? "WheelCollider" : IsCar(query.Type) ? "PurrCar" : IsPurrAnimator(query.Type) ? "Animator" : IsNavMeshObstacle(query.Type) ? query.Type.Name : IsAgent(query.Type) ? query.Type.Name.Substring("Purr".Length) : "CharacterController", noun = KeptNoun(query.Type);
+            string rows = "query (with " + QueryComponent(query) + ") rows", unitys = IsWheel(query.Type) ? "WheelCollider" : IsCar(query.Type) ? "PurrCar" : IsPurrAnimator(query.Type) ? "Animator" : IsUnitysOwn(query.Type) || IsTiles(query.Type) ? query.Type.Name : IsAgent(query.Type) ? query.Type.Name.Substring("Purr".Length) : "CharacterController", noun = KeptNoun(query.Type);
             string one = (noun is "animator" or "agent" or "obstacle" ? "an " : "a ") + noun;
             helpers[name] = counted
                 ? $"// Unity's FindObjectsOfType<{unitys}>().Length: how many entities have {one}\n" +
@@ -398,7 +398,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string UnityWheelPose()
         {
-            UnityRotationOf();
+            UnityTurn();
             return Use("UnityWheelPose",
                 "// Unity's WheelCollider.GetWorldPose: where the wheel is and how it's turned, for where its body is now; its\n" +
                 "// object's place, where nothing holds it\n" +
@@ -410,21 +410,21 @@ namespace PurrNet.Cheetah.CSharp
                 "        Box3D.WheelPose(wheel, body.position, body.rotation, out pos, out quat);\n" +
                 "        return;\n" +
                 "    }\n" +
-                "    float4x4 placed = world.LocalToWorld(entity);\n" +
-                "    pos = placed.c3.xyz;\n" +
-                "    quat = UnityRotationOf(placed);\n" +
+                "    pos = world.LocalToWorld(entity).c3.xyz;\n" +
+                "    quat = UnityTurn(world.ParentTurn(entity), world.ParentFlips(entity), world.TryGet<Transform>(entity, out var own) ? own.localRotation : quaternion.identity);\n" +
                 "}\n");
         }
 
         string UnityWheelScale()
         {
+            UnityTurn();
             UnityLossyScale();
             return Use("UnityWheelScale",
                 "// How large a wheel's object is in the world along its suspension, which Unity sizes its radius and its travel by\n" +
                 "float UnityWheelScale(World world, Entity wheel)\n" +
                 "{\n" +
                 "    if (!world.TryGet<Transform>(wheel, out var at)) return 1;\n" +
-                "    return Math.Abs(UnityLossyScale(world.ParentToWorld(wheel), at.localRotation, at.localScale).y);\n" +
+                "    return Math.Abs(UnityLossyScale(world.ParentToWorld(wheel), UnityTurn(world.ParentTurn(wheel), world.ParentFlips(wheel), at.localRotation), at.localRotation, at.localScale).y);\n" +
                 "}\n");
         }
 
@@ -437,6 +437,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string UnityWheelFrame()
         {
+            UnityTurn();
             UnityLossyScale();
             return Use("UnityWheelFrame",
                 "// What takes a point of a wheel's object into its body's frame, where the Wheel has its center: up from the object to\n" +
@@ -452,7 +453,7 @@ namespace PurrNet.Cheetah.CSharp
                 "        at = world.Parent(at);\n" +
                 "    }\n" +
                 "    if (!world.TryGet<Transform>(body, out var placed)) return frame;\n" +
-                "    float3 scale = UnityLossyScale(world.ParentToWorld(body), placed.localRotation, placed.localScale);\n" +
+                "    float3 scale = UnityLossyScale(world.ParentToWorld(body), UnityTurn(world.ParentTurn(body), world.ParentFlips(body), placed.localRotation), placed.localRotation, placed.localScale);\n" +
                 "    return Math.Mul(float4x4.TRS(float3(0, 0, 0), quaternion.identity, scale), frame);\n" +
                 "}\n");
         }

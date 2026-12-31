@@ -83,8 +83,11 @@ static bool editor_key(const build *b, const char *name, const file_list *output
 #ifdef PURR_EMBEDDED_CLANG
         key_text(&h, "clang " PURR_LLVM_VERSION);
 #else
+        // The compiler's own date and size, not when it was put here (sys_file_stamp has that too): Validate makes the
+        // libraries in one container and uses them in others, each with the same package of clang newly installed
         key_text(&h, b->compiler);
-        key_number(&h, sys_file_stamp(b->compiler));
+        key_number(&h, sys_file_written(b->compiler));
+        key_number(&h, (uint64_t)sys_file_size(b->compiler));
 #endif
 #ifdef __APPLE__
         key_text(&h, "macos " __VERSION__);

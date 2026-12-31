@@ -134,6 +134,7 @@ namespace PurrNet.Cheetah.Unity
                 var up = (int)at.parent;
                 at = packet.Entity(up);
                 if (!SourceOf(up, out var its, out var over) || its != asset || over == 0 || !path.StartsWith(a.nodes[over] + "/", StringComparison.Ordinal)) continue;
+                if (ShownByNone(map, asset, over)) continue;
                 var part = ViewOf(up);
                 if (part == null) return null; // It comes with that one
                 var there = PurrUnityMap.Find(part.transform, path.Substring(a.nodes[over].Length + 1));
@@ -180,7 +181,7 @@ namespace PurrNet.Cheetah.Unity
         // went with its scene, as the match was never told: said, as nothing in Unity says why it is gone
         void SayKeptAlone(PurrEntity view)
         {
-            if (map?.Of(view.SourceAsset) is not { scene: true } a) return;
+            if (SourceIn(view) is not { scene: true } a) return;
             var top = view.transform.root;
             var by = top == view.transform ? "it" : $"\"{top.name}\", which it is under,";
             Debug.LogWarning($"Purr: \"{view.Path}\" went with {a.path}, though plain C# kept {by} across scene loads: the match doesn't hear of that. " +

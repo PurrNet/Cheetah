@@ -138,7 +138,7 @@ namespace PurrNet.Cheetah.CSharp
                             list.Add(over.OriginalDefinition);
                         }
                     }
-                    bool data = syntax.Parent is StructDeclarationSyntax;
+                    bool data = syntax.Parent is StructDeclarationSyntax && !IsOwnToString(syntax); // (reached where its text is asked for)
                     if (syntax.AttributeLists.Count > 0 || data)
                         entryCandidates.Add((tree, syntax, data));
                 }
@@ -174,6 +174,13 @@ namespace PurrNet.Cheetah.CSharp
             // ...and what the Inspector wires to a simulated script's UnityEvent, which its raise calls (Events.Inspector)
             foreach (var wired in WiredMethods())
                 reach(wired);
+            // ...and what makes text of a value in no method, a property's `get` or a constructor (Lowerer.Text.Own.cs)
+            if (AnySaysItself)
+                foreach (var tree in GameTrees())
+                    foreach (var member in CodeOf(tree).Where(member => !(member is MethodDeclarationSyntax)))
+                        if (OnSimulation(member, ModelOf(tree)))
+                            foreach (var says in SaidIn(member, ModelOf(tree)))
+                                reach(says);
             while (todo.Count > 0)
             {
                 var syntax = todo.Pop();
@@ -186,6 +193,8 @@ namespace PurrNet.Cheetah.CSharp
                     && IsViewCall(view, m, out _));
                 foreach (var node in syntax.DescendantNodes(simulated))
                 {
+                    if (node is ExpressionSyntax said && SaidBy(said, m) is IMethodSymbol says)
+                        reach(says);
                     if (node is SimpleNameSyntax name)
                     {
                         if (!declaredMethodNames.Contains(name.Identifier.ValueText))
@@ -366,7 +375,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         case ForEachStatementSyntax loop when loop.SyntaxTree == e.SyntaxTree:
                             return IsEntityValue(loop.Expression, m);
-                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree:
+                        case VariableDeclaratorSyntax made when made.Initializer != null && !IsNull(made.Initializer.Value) && made.SyntaxTree == e.SyntaxTree && made.Span.End <= e.SpanStart:
                             return IsSimulated(made.Initializer.Value, m) || IsEntityValue(made.Initializer.Value, m)
                                 || IsMadeCollection(made.Initializer.Value) && !AskedOfUnity(local); // (Identity.Collections)
                     }

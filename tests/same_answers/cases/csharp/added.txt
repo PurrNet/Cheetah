@@ -1,0 +1,111 @@
+`list.AddRange(query)`, `set.UnionWith(query)` and `set.ExceptWith(query)`: what the query reads of the list it's added
+to. C# asks a query for one item at a time, so its lambdas see what is in the list by then; one that ends in `.ToList()`,
+and what comes before a sort or a `Reverse`, is worked out before the first item goes in, and so is a count a step is given.
+
+### AddedMade
+public class It
+{
+    public List<int> l = new List<int>();
+    public List<int> a = new List<int> { 1, 1, 2, 3, 3 };
+    public HashSet<int> s = new HashSet<int> { 1, 2, 3, 5 };
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    bool Has(int x) => l.Contains(x);
+    void Run()
+    {
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !Has(x)).ToArray()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange((from x in a where !l.Contains(x) select x).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Select(x => x + l.Count).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Concat(a).Where(x => !l.Contains(x)).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.SelectMany(x => new[] { x, l.Count }).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.GroupBy(x => x).Select(g => g.Key + l.Count).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.OrderBy(x => -x).Where(x => !l.Contains(x)).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Except(l).ToList()); Say($"{Of(l)}");
+        s.UnionWith(a.Select(x => x + s.Count + 5).ToList()); Say($"{s.Count} {(s.Contains(10) ? 1 : 0)}");
+        s = new HashSet<int> { 1, 2, 3, 5 }; s.ExceptWith(a.Where(x => s.Contains(x) && s.Count > 3).ToList()); Say($"{s.Count}");
+    }
+}
+
+### AddedInTurn
+public class It
+{
+    public List<int> l = new List<int>();
+    public List<int> a = new List<int> { 1, 1, 2, 3, 3 };
+    public HashSet<int> s = new HashSet<int> { 1, 2, 3, 5 };
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    bool Has(int x) => l.Contains(x);
+    void Run()
+    {
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Concat(a).Where(x => !Has(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.GroupBy(x => x).Select(g => g.Key + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.OrderBy(x => -x).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.OrderBy(x => -x).ThenBy(x => l.Count).Select(x => x * 10 + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.GroupBy(x => x).Select(g => g.Key).OrderBy(x => -x).Where(x => !Has(x)).Select(x => x + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).OrderBy(x => -x)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.AsEnumerable().Reverse().Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        s.ExceptWith(a.Where(x => s.Contains(x) && s.Count > 3)); Say($"{s.Count}");
+    }
+}
+
+### AddedBothWays
+public class It
+{
+    public List<int> l = new List<int>();
+    public List<int> a = new List<int> { 1, 1, 2, 3, 3 }, b = new List<int> { 3, 4, 4, 1 };
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    bool Has(int x) => l.Contains(x);
+    void Run()
+    {
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => l.Count < 3)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => !Has(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).OrderBy(x => l.Count - x).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Concat(b).Where(x => !l.Contains(x)).OrderBy(x => l.Count - x).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.OrderBy(x => -x).Concat(b).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).Reverse().Where(x => !l.Contains(x)).OrderBy(x => l.Count * x).Where(x => l.Count < 3)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !l.Contains(x)).SelectMany(x => b, (x, y) => x * 10 + y).OrderBy(x => -x).Where(x => l.Count < 4)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Concat(b.Where(y => !l.Contains(y)).ToList()).Where(x => !l.Contains(x))); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Union(b.Where(y => y > l.Count).ToList()).Where(x => l.Count < 4)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(l.Concat(l.ToList()).Where(x => l.Count > 7).Take(3)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(l.ToList().Select(x => x + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(a.Zip(l.ToList(), (x, y) => x * y + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2, 5 }; l.AddRange(a.SelectMany(x => b, (x, y) => x * y + l.Count).Where(x => l.Count < 9)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.GroupBy(x => x + l.Count).Select(g => g.Key + l.Count).GroupBy(x => x).OrderBy(g => -g.Key).Select(g => g.Key + l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Where(x => !Has(x)).GroupBy(x => x).OrderBy(g => l.Count - g.Key).Select(g => g.Key * 10 + l.Count)); Say($"{Of(l)}");
+    }
+}
+
+### AddedCounted
+public class It
+{
+    public List<int> l = new List<int>();
+    public List<int> a = new List<int> { 1, 1, 2, 3, 3 };
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    int Grow(int n) { l.Add(n); return n; }
+    void Run()
+    {
+        l = new List<int> { 2 }; l.AddRange(a.Take(l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Take(l.Count).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Skip(l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.Append(l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(a.OrderBy(x => -x).Take(l.Count + 1)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(Enumerable.Range(0, l.Count)); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(Enumerable.Range(1, l.Count).Select(i => i * 2).ToList()); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(new[] { l.Count, l.Count, 7 }); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(new[] { 1, Grow(3) }); Say($"{Of(l)}");
+        l = new List<int> { 2 }; l.AddRange(new[] { Grow(3), 4 }); Say($"{Of(l)}");
+    }
+}
+
+### OneNameTwice
+public class It
+{
+    public List<int> a = new List<int> { 1, 2, 3 };
+    void Run()
+    {
+        foreach (var x in a.Select(x => x * 2)) Say($"{x}");
+        foreach (var x in a.Where(x => x > 1).Select(x => x * 2).Select(x => x + 1)) Say($"{x}");
+        foreach (int i in Enumerable.Range(0, 3).Select(i => i * i)) Say($"{i}");
+    }
+}

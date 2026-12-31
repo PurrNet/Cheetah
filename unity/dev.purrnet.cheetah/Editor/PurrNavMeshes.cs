@@ -17,15 +17,16 @@ namespace PurrNet.Cheetah.Editor
     // what it was exported from.
     //
     // An export is what was baked and no setting of the project's: the agent type it was baked for and how large that was,
-    // where, and its triangles in its own space, each with its area. What the areas cost, how high the agent type steps and
-    // what it's called are read from the project's settings by the build, so changing them needs no export.
+    // where, its triangles in its own space, each with its area, and the links the bake generated between them (Generate Links
+    // of its surface, and of its objects). What the areas cost, how high the agent type steps and what it's called are read from
+    // the project's settings by the build, so changing them needs no export.
     //
     // Unity gives a NavMesh's triangles only of all the editor has loaded at once, so the NavMesh is loaded beside those of
     // the open scenes for a moment, and what they have is left out. They stay as they are, and so does a match being played.
     // An obstacle of an open scene would carve this one too: the match cuts its own holes, so none carves in that moment.
     static class PurrNavMeshes
     {
-        const uint Version = 2;
+        const uint Version = 3;
 
         // A triangle by its corners' numbers and its area. Unity gives them in an order that depends on what else is loaded,
         // so it isn't kept: they are written sorted, each from its least corner on, and the export is the same anywhere
@@ -145,7 +146,30 @@ namespace PurrNet.Cheetah.Editor
                 if (i > 0) o.Append(i % 8 == 0 ? ",\n" : ",");
                 o.Append(Num(all[i].x)).Append(',').Append(Num(all[i].y)).Append(',').Append(Num(all[i].z));
             }
-            return o.Append("],\n\"indices\": [").Append(indices).Append("],\n\"areas\": [").Append(areas).Append("] }\n").ToString();
+            Links(baked, o.Append("],\n\"indices\": [").Append(indices).Append("],\n\"areas\": [").Append(areas).Append(']'));
+            return o.Append(" }\n").ToString();
+        }
+
+        // Its generated links, by the names of the package's own (Navigation.BakedLink): each goes one way, down or across, and
+        // one agent at a time takes it. Its Radius is how far to the side its ends join ground, and an agent's step how far up or down
+        static void Links(SerializedObject baked, StringBuilder o)
+        {
+            var links = baked.FindProperty("m_OffMeshLinks");
+            if (links == null || links.arraySize == 0) return;
+            o.Append(",\n\"links\": [");
+            for (var i = 0; i < links.arraySize; i++)
+            {
+                var link = links.GetArrayElementAtIndex(i);
+                SerializedProperty Of(string name) => link.FindPropertyRelative(name) ?? throw new InvalidOperationException($"this version of Unity doesn't say its links' {name}");
+                Vector3 start = Of("m_Start").vector3Value, end = Of("m_End").vector3Value;
+                var area = Of("m_Area").intValue;
+                o.Append(i > 0 ? ",\n" : "\n").Append("{ \"start\": [").Append(Num(start.x)).Append(',').Append(Num(start.y)).Append(',').Append(Num(start.z))
+                    .Append("], \"end\": [").Append(Num(end.x)).Append(',').Append(Num(end.y)).Append(',').Append(Num(end.z))
+                    .Append("], \"bothWays\": ").Append(Of("m_LinkDirection").intValue == 0 ? "false" : "true")
+                    .Append(", \"area\": ").Append(area).Append(", \"mask\": ").Append(unchecked((int)(1u << area)))
+                    .Append(", \"reach\": ").Append(Num(Of("m_Radius").floatValue)).Append(", \"rise\": -1, \"single\": true, \"kind\": ").Append(Of("m_LinkType").intValue).Append(" }");
+            }
+            o.Append(']');
         }
 
         static string Num(float f) => (f + 0f).ToString("R", CultureInfo.InvariantCulture); // (no -0)
