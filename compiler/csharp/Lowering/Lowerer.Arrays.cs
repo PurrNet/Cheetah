@@ -161,8 +161,12 @@ namespace PurrNet.Cheetah.CSharp
                 length = FreshName(e, "length");
                 Line(depth + 1, "var " + length + " = " + Expression(size) + ";");
             }
-            Line(depth + 1, place + ".Clear();");
-            Line(depth + 1, place + ".Resize(" + length + ");");
+            // (Another array, and what else has the one from before keeps that)
+            string made = SayCopies ? FreshName(e, "made") : place;
+            Line(depth + 1, SayCopies ? "mut " + TypeName(model.GetTypeInfo(a.Left).Type, a.Left) + " " + made + " = [];" : place + ".Clear();");
+            Line(depth + 1, made + ".Resize(" + length + ");");
+            if (SayCopies)
+                Line(depth + 1, place + " = " + made + ";");
             Line(depth, "}");
             return true;
         }

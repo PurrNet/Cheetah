@@ -904,6 +904,12 @@ namespace PurrNet.Cheetah.CSharp
                     else if (!copiedParameters.Any(known => Same(known, handed)))
                         copiedParameters.Add(handed);
                 }
+                // ...and what a list in it is given: the struct is a copy, whose list is the caller's
+                else if (SayCopies && root is IParameterSymbol { RefKind: RefKind.None, Type: { IsValueType: true } } holds && !Same(holds, entityParameter) && Strip(access.Expression) is MemberAccessExpressionSyntax)
+                {
+                    if (!copiedParameters.Any(known => Same(known, holds)))
+                        copiedParameters.Add(holds);
+                }
                 else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
                     && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
                     Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
