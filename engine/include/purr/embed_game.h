@@ -359,6 +359,10 @@ void purr_packet_eased(purr_packet *p, const purr_attached *corrections, const p
 bool purr_packet_rows_run(purr_packet_rows *r, uint32_t *k, uint32_t *place);
 // Rows were written that no part says (this machine's own entities'): the section is another
 static inline void purr_packet_section_written(purr_packet *p) { p->section_same = false; }
+// Gathers `count` contiguous hole-free rows starting at `from` across `lane_count` 4-byte lanes
+// into `rows` (filled with `place .. place + count - 1`) and `values`, four rows and four lanes at a time.
+void purr_packet_gather_rows4(const uint8_t *const *restrict lanes, uint32_t from, uint32_t count,
+                              uint32_t lane_count, uint32_t place, uint32_t *restrict rows, uint8_t *restrict values);
 // The component's section is written: gives it its stamp
 void purr_packet_section_said(purr_packet *p);
 
@@ -655,6 +659,7 @@ typedef struct purr_embed_game {
     const purr_embed_field *accumulates;
     // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
     void (*players)(const void *world, purr_player_set *out);
+    bool development; // A development build (purrc --dev), not one that players get
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each
@@ -666,7 +671,9 @@ typedef struct purr_embed_game {
 // `text`, `list`, `map` (a set's too), `grid` or `entity`, and `ref` and `element` what a list's items are and take. Into `out`, as much as `capacity` holds with a NUL; returns its whole length,
 // so a call with no room says how much to make. `hash` is the game's, which its view packets say; `types_hash` is of its types alone
 // ("typesHash"), which code written from the schema is held to: a game whose entities have other components together
-// (an object given a collider in a scene) has another `hash` and the same types.
+// (an object given a collider in a scene) has another `hash` and the same types. "numbers" says which numbers it gives its
+// assets, scenes and their objects (purr_layout.numberings), for a file beside the game that goes by them: two builds
+// that say the same number them alike. None for a game that numbers nothing.
 #define PURR_SCHEMA_ABI 2u
 
 // The shape of what the worker at `worker` of `embed->workers` takes and returns, with every type and enum it reaches:

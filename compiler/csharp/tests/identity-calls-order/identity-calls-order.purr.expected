@@ -62,7 +62,7 @@ system Gate_Asked(mut Gate gate, mut World world)
 system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
 {
     var whose = Gate_Pick(1);
-    gate.way = Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(whose)), world.Get<Transform>(whose).localRotation));
+    gate.way = Math.Forward(UnityTurn(world.ParentTurn(whose), world.ParentFlips(whose), world.Get<Transform>(whose).localRotation));
     transform.localPosition = gate.way;
     int given = Gate_Bump(1);
     float3 given2 = Gate_Place(2);
@@ -74,7 +74,7 @@ system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
     var given4 = Gate_Pick(3);
     world.Edit<Transform>(whose2, otherTransform)
     {
-        otherTransform.position += Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(given4)), world.Get<Transform>(given4).localRotation), given3);
+        otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(given4), world.ParentFlips(given4), world.Get<Transform>(given4).localRotation), world.ParentFlips(given4), given3);
     }
     var whose3 = Gate_Pick(1);
     float3 given5 = Gate_Place(2);
@@ -84,7 +84,7 @@ system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
         var position = given5;
         var rotation = given6;
         otherTransform.position = position;
-        otherTransform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(whose3))), rotation);
+        otherTransform.localRotation = UnityTurnUnder(world.ParentTurn(whose3), world.ParentFlips(whose3), rotation);
     }
 }
 
@@ -330,7 +330,7 @@ bool Done<T>(T value) { return true; }
 // `forward` of what code works out once.
 float3 OnceForward(World world, Entity<Gate> a)
 {
-    return Math.Forward(Math.Mul(UnityRotationOf(world.ParentToWorld(a)), world.Get<Transform>(a).localRotation));
+    return Math.Forward(UnityTurn(world.ParentTurn(a), world.ParentFlips(a), world.Get<Transform>(a).localRotation));
 }
 
 // `GetValueOrDefault` of what code works out once.
@@ -351,6 +351,18 @@ Color UnityColorLerpUnclamped(Color a, Color b, float t)
     return a + (b - a) * t;
 }
 
+// Unity's transform.TransformDirection: turned as the entity is in the world (`turn`), and flipped as its parents are.
+float3 UnityDirection(quaternion turn, float3 flips, float3 direction)
+{
+    return Math.Rotate(turn, flips * direction);
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
 // A value, named: what is asked of it and read of it is of the one it was worked out as.
 bool UnityKept<T>(T value, out T kept)
 {
@@ -366,12 +378,17 @@ float UnityMathfClamp(float value, float min, float max)
     return value;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
+}
+
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
+{
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
 }
 
 // Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.

@@ -52,7 +52,7 @@ func _jump(_delta: float) -> void:
 | In Godot | In the match |
 |---|---|
 | A script that extends `SimulatedRigidBody2D`, `SimulatedAnimatableBody2D`, `SimulatedCharacterBody2D`, `SimulatedArea2D` | A dynamic body, a kinematic one, a character (A character, below), a trigger |
-| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D` with no script; a frozen `RigidBody2D` | Dynamic, kinematic, static; static or kinematic by its **Freeze Mode**. One that moves is shown by its node |
+| `RigidBody2D`, `AnimatableBody2D`, `StaticBody2D`, `CharacterBody2D` with no script or a plain one; a frozen `RigidBody2D` | Dynamic, kinematic, static, a character nothing moves; static or kinematic by its **Freeze Mode**: moved by its place, a kinematic one goes there over the step and pushes what is in its way. One that moves is shown by its node |
 | `RectangleShape2D`, `CircleShape2D`, `CapsuleShape2D` | A box, a circle, a capsule |
 | `ConvexPolygonShape2D`, `CollisionPolygon2D` in Solids mode | A polygon: a concave outline cut into convex pieces, each over 8 points a fan of polygons |
 | `ConcavePolygonShape2D`, `SegmentShape2D`, `CollisionPolygon2D` in Segments mode | A segment each, the last back to the first for a polygon's outline |
@@ -63,14 +63,15 @@ func _jump(_delta: float) -> void:
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
 | A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
-| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is |
+| A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Where the TileSet has several, it's still one body, and each tile's shapes have the layer and mask of theirs. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is. Simulated code can change the tiles ([Tilemaps](tilemaps.md)) |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
 A rigid body's own code reads and sets `linear_velocity`, `angular_velocity`, `rotation` and its place, pushes it by
 `apply_central_impulse`, `apply_impulse(j, at)`, `apply_central_force`, `apply_force(f, at)`, `apply_torque` and
 `apply_torque_impulse` (a force lasts the tick's step, as Godot's), and sets its layers as in 3D. In C# they are
-`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way.
+`LinearVelocity`, `ApplyCentralImpulse` and the others. Another node's rigid body is pushed the same way. `at` counts from
+the body's origin along the world's axes, and the push turns the body about its center of mass, as in Godot.
 Drive an animatable body by its position and rotation. Its motion during the physics step can push rigid bodies
 and carry them by friction. A crate can slip as the platform accelerates or reverses. Let friction move the crate
 instead of adding the platform's displacement to it each tick. The platform has no rigid body velocity or impulse members.
@@ -87,7 +88,8 @@ and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and l
 each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
 A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
 Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
-its own script's tick.
+its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either: make that script
+simulated.
 
 ## One-way platforms
 
@@ -176,9 +178,10 @@ func _entered(body: Node2D) -> void:
 		queue_free()
 ```
 
-A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)` and
-`#@on(body_exited)`, as in 3D. An `Area2D` with no script is in the match only where a simulated field is set to it; a simulated one's
-**Monitoring** and **Monitorable** are off in Godot, which the match does the work of.
+A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
+and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
+script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
+are off in Godot, which the match does the work of.
 
 ## A character
 
@@ -248,8 +251,9 @@ Set **Project Settings > Cheetah > Max Rewind**, and tick **Rewind** in the Insp
 
 - **100 pixels are a meter** to the match's physics, whose slop (half a pixel), speeds at rest and greatest speed are
   a meter's. A Godot 2D game's bodies are tens of pixels, which suits it.
-- **A character keeps a pixel** from what it stands on and walks into, where Godot's keeps its **Safe Margin** (0.08);
-  a character that starts in something, or touching it, first goes the shortest way out, half of it a tick (in the Floating motion mode, back the way it came).
+- **A character with a box shape keeps a pixel** from what it stands on and walks into, and a round one touches it, where
+  Godot's keep their **Safe Margin** (0.08); a character that starts in something first goes the shortest way out, half
+  of it a tick.
   Movement meets the character's own collision mask, as code changes it too.
 - **Moving a lift by writing its position** places it at the next position each tick. Rigid cargo can slip
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a
@@ -257,11 +261,12 @@ Set **Project Settings > Cheetah > Max Rewind**, and tick **Rewind** in the Insp
   the lift's path between position writes. Test the load separately from a character riding the lift.
 - **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
   lesser), bounce as the greater (Godot's adds them, up to 1).
-- **Damping** slows a body by `v / (1 + c dt)` where Godot's slows it by `v (1 - c dt)`, and the physics takes four
-  steps a tick.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 pixels less far, whatever its Linear Damp.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.
 - **A `TileMapLayer`'s tiles are one surface only where a tile's one polygon is its whole square**, in a square TileSet;
-  slopes and isometric and hexagonal sets' tiles are each their own. Whole-square one-way tiles are merged along a row.
+  slopes and isometric and hexagonal sets' tiles are each their own. In a game whose simulated code
+  uses a layer, all that touch are one ([Tilemaps](tilemaps.md)). Whole-square one-way tiles are merged along a row.
 - **A 2D node's `hidden` signal** is sent as the entity goes, as the 3D bases' is; Godot also sends it as the node is
   hidden.
 - **The runner freezes each `RigidBody2D` it shows** and sets each node's place from its body.

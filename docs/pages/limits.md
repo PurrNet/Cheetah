@@ -54,9 +54,14 @@ refused before Play, at its line, with what to write. This page is for what you 
 - **Physics isn't your engine's own.** The match steps Box3D, which gives every machine the same result. Weights, friction
   and stacking feel close to your engine's and aren't equal to them: tune by playing. [Physics](physics.md) has the
   differences.
-- **[Agents](navigation.md#an-agent) don't walk links** between pieces of ground. They do go around each other and around
-  [obstacles](navigation.md#doors-and-crates).
 - **The match can slow down and pause, and can't run faster** than real time.
+
+## Code that never ends
+
+In the editor and in development builds, a loop that goes on for 10 seconds, or a function that keeps calling itself, ends
+the match with an error that says where it is. So does an endless chain of events. Change what the loop waits for and
+play again: nothing has to be restarted. A release build doesn't look for this, so it stays stuck there. Work that really
+takes that long goes over several ticks.
 
 :::unity
 ## In Unity
@@ -65,8 +70,8 @@ refused before Play, at its line, with what to write. This page is for what you 
   the package's components, such as `PurrNavMeshAgent`, `PurrRigidbody` and its joints.
 - A `NavMeshObstacle` on a `Rigidbody` of Unity's own isn't in the match. Use a `PurrRigidbody` there.
 - A terrain's trees have no colliders in the match. Put colliders on objects of their own.
-- Tiles changed by code while the game runs don't change a tilemap's colliders in the match. Make each tile that can
-  break or appear a prefab with a simulated class and a collider, and destroy or spawn it.
+- A tile's **Default Game Object** isn't in the match. Spawn a prefab for a tile that needs an object
+  ([Tilemaps](tilemaps.md#not-in-the-match)).
 - A prefab loaded from an asset bundle or Addressables isn't in the match. Keep simulated prefabs in `Assets`.
 - [Turning objects off](active.md#not-yet) has the cases `SetActive` doesn't cover yet.
 :::
@@ -78,8 +83,9 @@ refused before Play, at its line, with what to write. This page is for what you 
   `PackedScene` and free it when done ([Scenes](scene-loads.md)).
 - `WorldBoundaryShape3D` and `SeparationRayShape3D` are refused. A wide flat box does a floor's work.
 - A concave or height map shape is for a `StaticBody3D`, not for a body that moves.
-- Agents do go around a [`NavigationObstacle3D`](navigation.md#doors-and-crates), and it can cut a hole in the ground. The rest of
-  a `NavigationRegion3D` is as it was baked in the editor. For a level made in code,
+- Agents do go around a [`NavigationObstacle3D`](navigation.md#doors-and-crates), and it can cut a hole in the ground. They go
+  over a [`NavigationLink3D`](navigation.md#jumps-and-ladders). The rest of a `NavigationRegion3D` is as it was baked in the
+  editor. For a level made in code,
   [your code gives the ground](navigation.md#ground-your-code-gives).
 :::
 

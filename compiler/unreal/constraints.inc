@@ -100,7 +100,7 @@ static bool sets_constraint(lowering *l, const loc at, const value v)
 {
     if (v.of && holds_placed(v.type)) {
         SAY(l, at, "PUE0006: a UPROPERTY of a %s is the one its class or Details gives it, and simulated code can't make it another", placed_kind(v.type));
-        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_modifier(v.type) ? "UNavModifierComponent" : holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
+        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_modifier(v.type) ? "UNavModifierComponent" : holds_smart(v.type) ? "UNavLinkCustomComponent" : holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
         return true;
     }
     if (!v.of || !holds_constraint(v.type)) return false;
@@ -258,6 +258,7 @@ static void needs_apart(lowering *l, const decl *d)
 {
     if (d->wheel) l->physics = l->uses_wheel = true;
     else if (d->modifier) use_modifiers(l);
+    else if (d->smart) use_smart(l);
     else use_constraints(l); // apart_own says no to the rest
 }
 
@@ -296,6 +297,7 @@ static void put_constraints(lowering *l)
         "    bool Slerps;",
         "    bool Collides = true;",
         "    bool Holds;   // It has been given the two it holds",
+        "    bool Tied;    // ...by code, from where they are",
         "    bool Broken;  // BreakConstraint",
         "    bool Changed; // ...since its joint was made",
         "    byte Kind;    // What its joint is",
@@ -337,7 +339,8 @@ static void put_constraints(lowering *l)
         "",
         "quaternion UnrealConstraintTurn(World world, Entity e, UnrealStands self)",
         "{",
-        "    return Math.Mul(UnrealStandsAt(world, world.Parent(e), self).turn, world.Get<UPhysicsConstraintComponent>(e).Turn);",
+        "    var on = UnrealStandsAt(world, world.Parent(e), self);",
+        "    return UnrealTurned(on.turn, UnrealFlips(on.scale), world.Get<UPhysicsConstraintComponent>(e).Turn);",
         "}",
         "",
         "void UnrealPutConstraint(mut World world, Entity e, UnrealStands self, float3 at)",
@@ -350,20 +353,23 @@ static void put_constraints(lowering *l)
         "void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaternion turn)",
         "{",
         "    var on = UnrealStandsAt(world, world.Parent(e), self);",
-        "    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }",
+        "    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(UnrealTurnedUnder(on.turn, UnrealFlips(on.scale), turn)); }",
         "}",
         "",
-        "// It holds these two from where they are now, its joint made anew as the tick's code ends. None: the one it had",
+        "// It holds these two from where they are now, its joint made anew as the tick's code ends. None is the one it had, and",
+        "// one that was destroyed is the world",
         "void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Entity second)",
         "{",
         "    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;",
-        "    Entity b = first == default ? was.First : first;",
-        "    Entity a = second == default ? was.Second : second;",
+        "    mut Entity b = first != default ? first : was.First;",
+        "    mut Entity a = second != default ? second : was.Second;",
+        "    if (!world.Exists(b)) b = default;",
+        "    if (!world.Exists(a)) a = default;",
         "    float3 at = UnrealConstraintAt(world, e, self);",
         "    quaternion turn = UnrealConstraintTurn(world, e, self);",
         "    var onFirst = UnrealStandsAt(world, b, self);",
         "    var onSecond = UnrealStandsAt(world, a, self);",
-        "    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();",
+        "    if (was.Joint != default) was.Joint.Destroy(); // One made in this very tick too",
         "    world.Edit<UPhysicsConstraintComponent>(e, its)",
         "    {",
         "        its.First = b;",
@@ -374,6 +380,7 @@ static void put_constraints(lowering *l)
         "        its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));",
         "        its.Joint = default;",
         "        its.Holds = true;",
+        "        its.Tied = true;",
         "        its.Broken = false;",
         "        its.Changed = true;",
         "    }",
@@ -383,14 +390,14 @@ static void put_constraints(lowering *l)
         "{",
         "    Expected(e);",
         "    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var was)) return;",
-        "    if (world.Has<Box3D.Joint>(was.Joint)) was.Joint.Destroy();",
+        "    if (was.Joint != default) was.Joint.Destroy();",
         "    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Joint = default; its.Holds = false; its.Broken = true; }",
         "}",
         "",
         "bool UnrealIsBroken(World world, Entity e)",
         "{",
         "    Expected(e);",
-        "    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Has<Box3D.Joint>(its.Joint)));",
+        "    return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Exists(its.Joint)));",
         "}",
         "",
         "// How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings",
@@ -621,6 +628,8 @@ static void put_constraints(lowering *l)
         "    if (its.First == its.Second) wrong = 5;",
         "    mut byte said = wrong;",
         "    if (wrong == 0 && (kind == 3 || kind == 4)) said = byte(UnrealIdle(its));",
+        "    bool gone = (its.First != default && !world.Exists(its.First)) || (its.Second != default && !world.Exists(its.Second));",
+        "    if (gone) said = 0; // An Actor destroyed is no mistake",
         "    if (said != 0 && said != its.Wrong) UnrealSayWrong(world, this, said);",
         "    its.Wrong = said;",
         "    if (its.Joint != default && (wrong != 0 || kind != its.Kind))",
@@ -640,6 +649,7 @@ static void put_constraints(lowering *l)
         "        else if (kind == 3) its.Joint = Spawn(joint, breaks, UnrealHinge(its, axis, frame), UnrealDrive(its, kind, axis, frame));",
         "        else if (kind == 4) its.Joint = Spawn(joint, breaks, UnrealBall(its, frame), UnrealDrive(its, kind, axis, frame));",
         "        else its.Joint = Spawn(joint, breaks, Box3D.FilterJoint { });",
+        "        Scene.Keep(its.Joint); // It's no level's, and goes with its constraint (UnrealLetGo): one kept (Match::Keep) holds on when a level opens",
         "        return;",
         "    }",
         "    Entity on = its.Joint;",
@@ -665,10 +675,11 @@ static void put_constraints(lowering *l)
         "// Its joint goes with it, one made in the very tick that destroys its Actor too",
         "event(Destroyed) UnrealLetGo(UPhysicsConstraintComponent its) { if (its.Joint != default) its.Joint.Destroy(); }",
         "",
-        "// One that its class has hold its own Actor",
+        "// One that its class has hold its own Actor. Code that spawned it may have tied it by now, and what it was tied to may",
+        "// be spawned after it, and stand nowhere yet",
         "event(EarlySpawned) UnrealHoldMade(UPhysicsConstraintComponent its, mut World world)",
         "{",
-        "    if (its.Holds) UnrealHold(world, this, UnrealStands { }, default, default);",
+        "    if (its.Holds && !its.Tied) UnrealHold(world, this, UnrealStands { }, default, default);",
         "}",
         "",
     };

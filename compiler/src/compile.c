@@ -493,7 +493,7 @@ static bool game_names(const str word, const void *context)
         if (in->package) continue;
         size_t len = in->text ? strlen(in->text) : 0;
         const char *text = in->text ? in->text : read_file(in->path, &len);
-        if (text && lex_text_names(text, len, word)) return true;
+        if (text && lex_game_text_names(text, len, word)) return true;
     }
     return false;
 }
@@ -511,6 +511,9 @@ void compile_symbols(const compile_input *inputs, const int count, const codegen
     game = (game_files){inputs, count};
     lex_define_named(game_names, &game);
 }
+
+static bool compile_program(const compile_input *inputs, int count, const codegen_options *opts, sb *schedule, sb helpers, bool components_only,
+                            const call_picks *picks);
 
 static bool compile_inputs_impl(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule)
 {
@@ -536,9 +539,18 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
             helpers = (sb){0};
         }
     }
-    diag_reset();
+    return compile_program(inputs, count, opts, schedule, helpers, components_only, NULL);
+}
+
+// The program itself. `picks`: which functions its calls mean, where a first go at it had to find that out (given_all_picked)
+static bool compile_program(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule, sb helpers,
+                            const bool components_only, const call_picks *picks)
+{
+    if (picks) diag_reset_again();
+    else diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
+    prog->picks = picks;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
     unsigned stored = 0; // A file loads or lists from the server's store, whose answers' events are Purr's own code too
@@ -665,7 +677,11 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     prog->calls_as_written = opts->no_call_merging;
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
-    if (!check(prog)) return false;
+    if (!check(prog)) {
+        if (!prog->finds_picks) return false;
+        diag_phase("finding what calls mean");
+        return compile_program(inputs, count, opts, schedule, helpers, components_only, &prog->found);
+    }
     for (int i = 0; i < prog->packed_constants.count; i++) vec_push(prog->assets, prog->packed_constants.items[i]);
     // What build code makes (build_code.h): found, or made by running it and then found as the game compiles again
     if (!schedule && !opts->declarations_only && !opts->build_program && prog->build_roots.count) {
@@ -691,8 +707,8 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
     codegen_options named = *opts;
     if (!named.name) named.name = path_stem(inputs[0].path);
     if (schedule && opts->csharp_data) {
-        csharp_data_print(prog, schedule, opts->unity_helpers ? CSHARP_UNITY_HELPERS :
-                          opts->bindings ? CSHARP_GODOT : CSHARP_STANDALONE, NULL);
+        if (opts->unity_helpers) print_unity_helpers(prog, schedule);
+        else csharp_data_print(prog, schedule, opts->bindings ? CSHARP_GODOT : CSHARP_STANDALONE, NULL);
         return diag_error_count() == 0;
     }
     if (schedule && opts->unreal_api) {
@@ -723,7 +739,7 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
         // Even a first component-only recovery needs C#-valid types. Keep no signatures
         // from the reduced program, which lacks the game's own functions.
         sb ignored = {0};
-        csharp_data_print(prog, components_only ? &ignored : &helpers, CSHARP_UNITY_HELPERS, NULL);
+        print_unity_helpers(prog, components_only ? &ignored : &helpers);
         if (diag_error_count()) return false;
     }
     if (opts->baked_hulls && !opts->declarations_only && !opts->build_program) baked_shapes_check(prog, opts->baked_hulls);

@@ -28,6 +28,7 @@
     <ProjectReference Include="../Statics/Statics.csproj" />
     <ProjectReference Include="../StaticsOther/StaticsOther.csproj" />
     <ProjectReference Include="../Kin/Kin.csproj" />
+    <ProjectReference Include="../Reach/Reach.csproj" />
     <ProjectReference Include="../Views/Views.csproj" />
     <ProjectReference Include="../Workers/Workers.csproj" />
     <ProjectReference Include="../Dev/Dev.csproj" />

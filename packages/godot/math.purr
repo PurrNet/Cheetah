@@ -366,6 +366,34 @@ quaternion TurnUnder(float4x4 above, float angle)
     return Turn(Math.Atan2((above.c0.x * y - above.c0.y * x) * way, (above.c1.y * x - above.c1.x * y) * way));
 }
 
+// A 3D node's rotation in the world, `at` being its place there, as Godot's `global_rotation` has it: x where its x axis
+// points and y as near its own as goes with that, and of one that's flipped, or under one that is, every axis the other way
+quaternion TurnOf(float4x4 at)
+{
+    float3 z = Math.Cross(at.c0.xyz, at.c1.xyz);
+    float way = Math.Dot(z, at.c2.xyz) < 0.0 ? -1.0 : 1.0;
+    return quaternion.LookRotation(z, Math.Cross(z, at.c0.xyz) * way);
+}
+
+// ...from its parents' place there and its own Transform
+quaternion GlobalTurn(float4x4 above, Transform own)
+{
+    return TurnOf(Math.Mul(above, float4x4.TRS(own.localPosition, own.localRotation, own.localScale)));
+}
+
+// ...and the turn under those parents of one whose rotation in the world is to be `turn`
+quaternion TurnUnder(float4x4 above, quaternion turn)
+{
+    float3 a = Math.Cross(above.c1.xyz, above.c2.xyz);
+    float3 b = Math.Cross(above.c2.xyz, above.c0.xyz);
+    float3 c = Math.Cross(above.c0.xyz, above.c1.xyz);
+    float3 right = turn * float3(1.0, 0.0, 0.0);
+    float3 up = turn * float3(0.0, 1.0, 0.0);
+    float3 x = float3(Math.Dot(a, right), Math.Dot(b, right), Math.Dot(c, right));
+    float3 z = Math.Cross(x, float3(Math.Dot(a, up), Math.Dot(b, up), Math.Dot(c, up)));
+    return quaternion.LookRotation(z, Math.Cross(z, x));
+}
+
 quaternion Turn(float angle) // A 2D node's turn about z
 {
     return quaternion.AxisAngle(float3(0.0, 0.0, 1.0), angle);
@@ -398,6 +426,56 @@ quaternion LookingAt(float3 target, float3 up) // Basis.looking_at: -Z points al
 quaternion LookingAt(float3 target, float3 up, bool modelFront) // ...and +Z, with its `use_model_front`
 {
     return quaternion.LookRotation(modelFront ? target : -target, up);
+}
+
+// `Quaternion(from, to)`: the shortest turn that takes one direction to another. Of two that are opposite any will do, and
+// Godot's is about an axis across x, or across y where `from` is mostly along x
+quaternion Arc(float3 from, float3 to)
+{
+    var a = Math.Normalize(from);
+    var b = Math.Normalize(to);
+    float along = Math.Dot(a, b);
+    if (Math.Abs(along) > 0.99999975)
+    {
+        if (along >= 0.0) return quaternion.identity;
+        bool byX = Math.Abs(a.x) <= Math.Abs(a.y) && Math.Abs(a.x) <= Math.Abs(a.z);
+        var across = Math.Normalize(Math.Cross(a, byX ? float3(1, 0, 0) : float3(0, 1, 0)));
+        return quaternion(across.x, across.y, across.z, 0.0);
+    }
+    var around = Math.Cross(a, b);
+    float twice = Math.Sqrt((1.0 + along) * 2.0);
+    return Math.Normalize(quaternion(around.x / twice, around.y / twice, around.z / twice, twice * 0.5));
+}
+
+// `a < b` of two vectors in C#: by x, then by y where those are the same, and so on. Under 0 where `a` comes first
+int Order(float a, float b)
+{
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+int Order(float2 a, float2 b)
+{
+    return a.x == b.x ? Order(a.y, b.y) : Order(a.x, b.x);
+}
+
+int Order(float3 a, float3 b)
+{
+    return a.x == b.x ? Order(a.yz, b.yz) : Order(a.x, b.x);
+}
+
+int Order(float4 a, float4 b)
+{
+    return a.x == b.x ? Order(a.yzw, b.yzw) : Order(a.x, b.x);
+}
+
+int Order(int2 a, int2 b)
+{
+    return a.x != b.x ? (a.x < b.x ? -1 : 1) : a.y < b.y ? -1 : a.y > b.y ? 1 : 0;
+}
+
+int Order(int3 a, int3 b)
+{
+    return a.x == b.x ? Order(a.yz, b.yz) : a.x < b.x ? -1 : 1;
 }
 
 // What `hash(value)` in GDScript, and GetHashCode() and GD.Hash in C#, are in the match: a number from 0 to 2147483647,

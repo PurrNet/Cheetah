@@ -144,11 +144,11 @@ system Mover_Move(mut Transform transform, Mover mover, Time time)
 }
 
 [Tick]
-system Mover_Turn(mut Transform transform, Mover mover, Time time)
+system Mover_Turn(mut Transform transform, Mover mover, Time time, World world)
 {
     transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(0, mover.turn * time.dt, 0) * 0.017453292));
     transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler((float3(0, mover.turn, 0) * time.dt) * 0.017453292));
-    transform.localRotation = Math.Mul(transform.localRotation, quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), (mover.turn * time.dt) * 0.017453292));
+    transform.localRotation = Math.Mul(transform.localRotation, UnityTurnAbout(world.ParentFlips(this), quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), (mover.turn * time.dt) * 0.017453292)));
     transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler((float3(0, 1, 0) * mover.turn) * 0.017453292));
 }
 
@@ -285,6 +285,14 @@ float Rules_Step(float speed) given (Time time)
 void Rules_Singe(mut Health health, int heat)
 {
     health.hp -= heat / 2;
+}
+
+// The turn of Unity's transform.Rotate(axis, angle) about an axis of the entity's own: the other way where its
+// parents mirror it.
+quaternion UnityTurnAbout(float3 flips, quaternion turn)
+{
+    var way = flips.x * flips.y * flips.z;
+    return quaternion(turn.value.x * way, turn.value.y * way, turn.value.z * way, turn.value.w);
 }
 
 // Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.

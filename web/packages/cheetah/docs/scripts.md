@@ -35,9 +35,40 @@ export class Enemy extends Simulated {
 
 ## Which class to extend
 
-Extend `Simulated`. Each class is an entity of the match, made by the match (`Enemy.spawn({ ... })`, see
-[Spawning](spawning.md)): `new Enemy()` is refused. A body or a collider is a part you give it (see
-[Physics](physics.md)).
+Extend `Simulated`. Each class is an entity of the match, and the match's code makes one: `new Enemy(3)`, or
+`Enemy.spawn({ ... })`, which says where it is too (see [Spawning](spawning.md)). The page can't make one. A body or a
+collider is a part you give it (see [Physics](physics.md)).
+
+### Constructors
+
+A class can have a constructor, and a field can start at what you work out. The match runs them as JavaScript does: the
+class above first, then the fields in the order you wrote them, then the constructor's own lines.
+
+```ts
+import { Events, on, Simulated, type f32, type i32 } from "@purrnet/cheetah";
+
+export class Tank extends Simulated {
+    hp: i32 = 10;
+    most: i32 = this.hp * 2;                       // 20
+
+    constructor(public speed: f32, armor: i32 = 0) {
+        super();
+        this.hp += armor;
+    }
+}
+
+export class Garage extends Simulated {
+    last: Tank | null = null;
+
+    @on(Events.Started) static open() { new Garage(); }
+    @on(Events.Spawned) begin() {
+        this.last = new Tank(2.5, 5);              // hp 15, at once
+    }
+}
+```
+
+Every machine's match runs the constructor, and again after a rollback, so it makes nothing of the page's, such as a mesh or
+a sound: [The match's and this machine's](#the-matchs-and-this-machines) shows where those are made.
 
 ### Steering in Three.js
 
@@ -66,6 +97,60 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
   floating-point field is read blended between the last tick and this one, as a moving object is shown gliding, so a
   timer going from 0.1 back to 60 reads the values between for a frame. What must show exactly goes in an integer
   field (whole seconds left), which isn't blended.
+
+- **A field of one of the page's types** (a `THREE.Mesh`, a `Phaser.GameObjects.Sprite`, an `HTMLElement`, an
+  `AudioBuffer`) is this machine's, with no `@local`: the match never holds it. So is a list, a `Map` or a `Set` of them,
+  and one of a class of yours that extends one. Simulated code that uses it is refused (`PTS0002`), as is one in an event, an
+  input or a type of your own that the match holds (`PTS0001`).
+- **A renderer's vectors, quaternions and colors** are refused in a field with no `@local`. The match's are `Vec2`, `Vec3`
+  and `Quat`.
+- **What such a field holds is made by the page.** What belongs to the model is made with it, in `sim.models`, which has your
+  scene at hand and takes the model away with its object. For anything else, `Events.Shown` comes as this machine starts
+  showing the object, also for one that was there before it joined. What you make there, take away in both `Events.Hidden` (a
+  rollback took the object back) and `Events.Destroyed`.
+
+```ts
+import { Events, local, on, simulate, Simulated, view, type i32 } from "@purrnet/cheetah";
+import type { Object3D } from "three";
+
+export class Ship extends Simulated {
+    hp: i32 = 3;                                         // the match's
+    flag: Object3D | null = null;                        // this machine's, by its type
+    engine: HTMLAudioElement | null = null;              // and this one
+
+    @on(Events.Shown) @local shown() {                   // made, or there as this machine joined
+        this.engine = new Audio("engine.ogg");
+        this.engine.loop = true;
+        void this.engine.play();
+    }
+    @on(Events.Hidden) @local hidden() { this.stop(); }  // a rollback took it back
+    @on(Events.Destroyed) @local destroyed() { this.stop(); }
+    private stop() { this.engine?.pause(); }
+
+    @view show() {
+        if (this.flag) this.flag.visible = this.hp > 1;
+    }
+}
+```
+
+The page, which makes the model and gives the ship its flag:
+
+```ts
+import * as THREE from "three";
+import { Simulation } from "@purrnet/three";
+import { game } from "./game/game.js";
+import { Ship } from "./ship.js";
+
+const scene = new THREE.Scene();
+const sim = await Simulation.load(game, { scene, start: true });
+const hull = new THREE.BoxGeometry(1, 1, 3), cloth = new THREE.PlaneGeometry(1, 0.5), paint = new THREE.MeshStandardMaterial();
+
+sim.models(Ship, ship => {                               // once for each ship, as this machine first shows it
+    ship.flag = new THREE.Mesh(cloth, paint);
+    ship.flag.position.y = 1;
+    return new THREE.Mesh(hull, paint).add(ship.flag);
+});
+```
 
 ## Every tick
 
@@ -195,8 +280,8 @@ does as it goes belongs in the method that hears it destroyed ([When it is made,
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
-through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. For a remainder, give the local an
-integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets you use `gate % 2`.
+through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. `%` works on both, with JavaScript's sign: `-5 % 3` is
+`-2`, and `5.5 % 2` is `1.5`.
 
 Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 
@@ -207,8 +292,9 @@ Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 | `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
 | `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
 
-`this.target?.hp` is `undefined` where there is no target, which the match can't keep or show. Compare it where you
-read it (`if (this.target?.hp === 0)` is false where there is none), or say what it is then: `this.target?.hp ?? 0`.
+A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: Vec3 | null = null`,
+`hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:
+`this.target?.hp ?? 0`. A list's items and a `Map`'s values always have one.
 
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
 [Random numbers](random.md).

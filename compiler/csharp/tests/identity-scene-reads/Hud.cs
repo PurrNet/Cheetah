@@ -4,6 +4,7 @@
 // which a method that reads them is handed, and each method that calls one, as the clock is.
 
 using System.Collections;
+using System.Collections.Generic;
 using PurrNet;
 using PurrNet.Cheetah;
 using UnityEngine;
@@ -24,6 +25,7 @@ public class Hud : SimulatedIdentity
     public bool inArena, shopOpen, sameAsFirst;
     public float since;
     public UnityEngine.SceneManagement.Scene entered;   // a scene kept in a field, the match's and rolled back with it (PurrNet.Cheetah has a Scene too)
+    public List<UnityEngine.SceneManagement.Scene> visited = new List<UnityEngine.SceneManagement.Scene>();   // ...and those it has been in
 
     [Simulate]
     void OnTick()
@@ -37,6 +39,7 @@ public class Hud : SimulatedIdentity
         sameAsFirst = first == SceneManager.GetActiveScene() && first.IsValid();
         since = Match.timeSinceLevelLoad;
         if (!entered.IsValid()) entered = SceneManager.GetActiveScene();
+        if (!visited.Contains(entered)) visited.Add(entered);
         Count();
     }
 

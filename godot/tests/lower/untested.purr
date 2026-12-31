@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Health
 {
@@ -113,9 +113,9 @@ system Seeker__moves(Seeker seeker, mut World world)
 }
 
 [Tick]
-system Seeker__bodies(Seeker seeker, mut World world)
+system Seeker__bodies(Seeker seeker, Time time, mut World world)
 {
-    Godot.Impulse(world, seeker.target, float3(0, 1, 0));
+    Godot.Impulse(world, seeker.target, float3(0, 1, 0), time.dt);
     world.Edit<Box3D.Body>(seeker.spare, edited) { edited.velocity = float3(0, 0, 0); }
 }
 
@@ -156,13 +156,13 @@ system Seeker__counts(mut Seeker seeker, World world)
 system Seeker__hides(Seeker seeker, mut World world)
 {
     Godot.VisSetGroup(world, seeker.plain, Visibility.CreateGroup(Audience.None));
-    Godot.VisSetComp_Health_Aud(world, seeker.target, Audience.None);
+    VisSetComp_Health_Aud(world, seeker.target, Audience.None);
 }
 
 [Tick]
 system Seeker__shows(Seeker seeker, mut World world)
 {
-    Godot.VisResetComp_Health(world, seeker.target);
+    VisResetComp_Health(world, seeker.target);
 }
 
 [Tick]
@@ -302,7 +302,7 @@ system Seeker__helped(mut Seeker seeker, World world)
 }
 
 [Tick]
-system Seeker__tested_places(mut Seeker seeker, mut World world)
+system Seeker__tested_places(mut Seeker seeker, Time time, mut World world)
 {
     if (!world.Exists(seeker.target) || !world.Exists(seeker.plain))
     {
@@ -311,7 +311,7 @@ system Seeker__tested_places(mut Seeker seeker, mut World world)
     Godot.SetPositionOf(world, seeker.target, Godot.PositionOf(world, seeker.plain) + Godot.GlobalBasisOf(world, seeker.target, float3(1.0, 0.0, 0.0)));
     seeker.turn = Godot.RotationOf(world, seeker.plain);
     seeker.at = Godot.WithinOf(world, seeker.plain, Godot.PositionOf(world, seeker.target));
-    Godot.Impulse(world, seeker.target, float3(0, 1, 0));
+    Godot.Impulse(world, seeker.target, float3(0, 1, 0), time.dt);
 }
 
 [Tick]
@@ -324,8 +324,8 @@ system Seeker__tested_changes(mut Seeker seeker, mut World world)
     seeker.read = world.ChildCount(seeker.plain);
     this.SetParent(seeker.plain);
     Godot.VisSetGroup(world, seeker.plain, Visibility.CreateGroup(Audience.None));
-    Godot.VisSetComp_Health_Aud(world, seeker.target, Audience.None);
-    Godot.VisResetComp_Health(world, seeker.target);
+    VisSetComp_Health_Aud(world, seeker.target, Audience.None);
+    VisResetComp_Health(world, seeker.target);
     seeker.target.Destroy();
 }
 
@@ -361,6 +361,8 @@ bool Seeker_has_target() given (Seeker seeker, World world)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // What this machine's code hears of Purr's own events (the runner's signals)
@@ -371,6 +373,34 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+void VisSetComp_Health_Aud(mut World world, Entity e, Audience val)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Set<Health>(val); }
+    }
+    else
+    {
+        mut Visibility v = default;
+        v.Set<Health>(val);
+        e.PatchVisibility<Health>(v);
+    }
+}
+
+void VisResetComp_Health(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Reset<Health>(); }
+    }
+    else
+    {
+        e.PatchVisibility<Health>(Visibility);
+    }
+}
 
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
@@ -415,8 +445,7 @@ namespace Godot
         Expected(e);
         if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
         if (!world.Has<Transform>(e)) return quaternion.identity;
-        var at = world.LocalToWorld(e);
-        return quaternion.LookRotation(at.c2.xyz, at.c1.xyz);
+        return Godot.TurnOf(world.LocalToWorld(e));
     }
     float3 PositionOf(World world, Entity e)
     {
@@ -457,10 +486,10 @@ namespace Godot
         }
         world.Edit<Transform>(e, t) { t.localRotation = v; }
     }
-    void Impulse(mut World world, Entity e, float3 impulse)
+    void Impulse(mut World world, Entity e, float3 impulse, float dt)
     {
         Expected(e);
-        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse; }
+        if (world.Has<Box3D.Body>(e)) world.Edit<Box3D.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }
     }
     void VisSetGroup(mut World world, Entity e, VisibilityGroup g)
     {
@@ -472,32 +501,6 @@ namespace Godot
         else
         {
             e.PatchVisibility(Visibility { group = g });
-        }
-    }
-    void VisSetComp_Health_Aud(mut World world, Entity e, Audience val)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<Health>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<Health>(val);
-            e.PatchVisibility<Health>(v);
-        }
-    }
-    void VisResetComp_Health(mut World world, Entity e)
-    {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Reset<Health>(); }
-        }
-        else
-        {
-            e.PatchVisibility<Health>(Visibility);
         }
     }
 }

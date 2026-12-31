@@ -495,14 +495,61 @@ void lex_define_named(lex_game_names *names, const void *context)
     named_context = context;
 }
 
-bool lex_text_names(const char *text, const size_t len, const str word)
+// Where a word is by itself in `len` bytes from `from` on, of the text that starts at `text`
+static const char *text_name(const char *from, const size_t len, const str word, const char *text)
 {
     const size_t n = (size_t)word.len;
-    const char *const end = text + len;
-    for (const char *at = text; n && (size_t)(end - at) >= n; at++) {
+    const char *const end = from + len;
+    for (const char *at = from; n && (size_t)(end - at) >= n; at++) {
         at = memchr(at, word.ptr[0], (size_t)(end - at) - n + 1);
-        if (!at) return false;
-        if (memcmp(at, word.ptr, n) == 0 && (at == text || !is_ident_char(at[-1])) && (at + n == end || !is_ident_char(at[n]))) return true;
+        if (!at) return NULL;
+        if (memcmp(at, word.ptr, n) == 0 && (at == text || !is_ident_char(at[-1])) && (at + n == end || !is_ident_char(at[n]))) return at;
+    }
+    return NULL;
+}
+
+bool lex_text_names(const char *text, const size_t len, const str word) { return text_name(text, len, word, text) != NULL; }
+
+// Whether what's at `at` in a text is under an `#if PACKAGE_<NAME>` of a package the build hasn't
+static bool package_left_out(const char *text, const char *at)
+{
+    int depth = 0, out = 0; // How many #ifs it's in, and which of them leaves it out
+    for (const char *line = text; line < at;) {
+        const char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        const char *next = memchr(line, '\n', (size_t)(at - line));
+        if (*p == '#') {
+            for (p++; *p == ' ' || *p == '\t'; p++) {}
+            const char *word = p;
+            while (p < at && is_ident_char(*p)) p++;
+            const str is = {word, (int)(p - word)};
+            if (str_eq_c(is, "if")) {
+                depth++;
+                while (*p == ' ' || *p == '\t') p++;
+                const char *name = p;
+                while (p < at && is_ident_char(*p)) p++;
+                const str symbol = {name, (int)(p - name)};
+                while (*p == ' ' || *p == '\t' || *p == '\r') p++;
+                const bool alone = *p == '\n' || (*p == '/' && p[1] == '/');
+                if (!out && alone && str_starts_with_c(symbol, "PACKAGE_") && !str_starts_with_c(symbol, "PACKAGE_NAMED_") && !build_defines(symbol)) out = depth;
+            } else if (str_eq_c(is, "endif")) {
+                if (out == depth) out = 0;
+                depth--;
+            } else if ((str_eq_c(is, "else") || str_eq_c(is, "elif")) && out == depth) {
+                out = 0;
+            }
+        }
+        if (!next) break;
+        line = next + 1;
+    }
+    return out != 0;
+}
+
+bool lex_game_text_names(const char *text, const size_t len, const str word)
+{
+    const char *const end = text + len;
+    for (const char *at = text; (at = text_name(at, (size_t)(end - at), word, text)) != NULL; at += word.len) {
+        if (!package_left_out(text, at)) return true;
     }
     return false;
 }

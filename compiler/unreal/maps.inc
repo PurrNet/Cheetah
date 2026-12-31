@@ -216,6 +216,11 @@ static value map_call(lowering *l, const expr *call, const value v, const str n,
     const int args = call->args.count;
     const loc at = call->at;
     const bool adds = IS("Add") || IS("Emplace");
+    if (set && v.s[0] == '[') { // TSet<int32>({ 1, 1 }).Num(): in the Purr [1, 1] is a list till a Set holds it
+        value held = {.s = text("purrAt%d", ++l->made), .type = v.type, .simple = true};
+        put(l, at, "%s %s = %s;", type_name(l, v.type, at), held.s, v.s);
+        return map_call(l, call, held, n, sets);
+    }
     if (IS("Num") && takes(l, call, 0, 0)) return (value){.s = text("%s.count", wrap(v)), .type = &t_int, .simple = v.simple};
     if (IS("IsEmpty") && takes(l, call, 0, 0)) return (value){.s = text("%s.count == 0", wrap(v)), .type = &t_bool, .compound = true};
     value gives;

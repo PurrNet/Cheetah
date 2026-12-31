@@ -26,7 +26,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 
 // projects: the public keys there are. unlinked: whether an editor with no project gets rooms, apart from theirs (a room's
 // name in `rooms` then begins with `unlinked:`). registered: the builds the project has, or null for any. regions: every region,
-// `without` the ones with no Consensus, `says` a balancer that lists which, `slow` the ones whose ping never answers, `away` the milliseconds the others' take. taken: how many rooms to say are there
+// `without` the ones with no Consensus, `says` a balancer that lists which, `slow` the ones whose ping never answers, `away` the milliseconds the others' take,
+// `hosts` the hosts of those whose relay isn't on this machine, `unlisted` how many times to list none at first. taken: how many rooms to say are there
 // already. batches: whether a frame's messages may come as one. sized: whether it takes more than 8 players, inputs over
 // 64 bytes and another rate than 60, as a relay from before 2026-12-21 doesn't. piece: the most of a message sent whole;
 // a longer one goes in parts. warmup: how long, in milliseconds, before the first
@@ -42,6 +43,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // matches: the ones a studio's server made, by their IDs of 32 hex digits, each `{ players, build, over }`. A pass to one is
 // its room's name m_<ID>, the player's seat in two digits and a proof of 22 characters, which here is any.
 // udp: whether a ticket names the relay's UDP port as well, with createRelayUdp's options (relay_udp.mjs), or null.
+// loose: whether it takes messages beside the stream of whoever comes by either (0x95), as a relay from before 2026-12-31
+// doesn't: `loosely` then counts the inputs that came so, `again` the ones of them it had, and `inOrder` those on the stream.
 // webrtc: what a page's offer is answered with, a function of the offer and the relay's address, or null for no WebRTC.
 // grant: what a ticket says instead of what it would.
 // older: the relay takes whoever comes with no ticket and has matches of two players and 600 ticks, as one on this machine
@@ -49,8 +52,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // lates: how each player said it joins. refuses: the reason a late player hears instead of the ticks.
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
-    const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
-        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
+    const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, hosts: {}, unlisted: 0, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
+        redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, loosely: 0, again: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
     const tickets = new Map();
 
     const relay = createServer((request, response) => response.writeHead(404).end());
@@ -58,7 +61,7 @@ export async function createConsensus(options = {}) {
     await listen(relay);
     const port = relay.address().port;
     const direct = lay.udp && await createRelayUdp(link => {
-        const conn = { open: true, over: 'udp', send: link.send, close: () => {
+        const conn = { open: true, over: 'udp', send: link.send, sendLoose: link.sendLoose, key: link.openLoose, close: () => {
             link.close();
             end();
         } };
@@ -67,7 +70,7 @@ export async function createConsensus(options = {}) {
             conn.open = false;
             left(conn);
         };
-        return { message: bytes => conn.open && message(conn, bytes), leaving: () => conn.answer?.(), ended: end };
+        return { message: bytes => conn.open && message(conn, bytes), loose: bytes => conn.open && loosely(conn, bytes), leaving: () => conn.answer?.(), ended: end };
     }, lay.udp);
 
     const balancer = createServer((request, response) => {
@@ -83,7 +86,8 @@ export async function createConsensus(options = {}) {
         const ping = /^\/at\/([^/]+)\/ping$/.exec(path);
         if (ping) return lay.slow.includes(ping[1]) ? undefined : setTimeout(answer, lay.away[ping[1]] ?? 0, 200, { ok: true });
         if (path === '/servers') {
-            return answer(200, { servers: lay.regions.map(region => ({ region, instanceId: 'at-' + region, host: '127.0.0.1',
+            if (lay.unlisted-- > 0) return answer(200, { servers: [] });
+            return answer(200, { servers: lay.regions.map(region => ({ region, instanceId: 'at-' + region, host: lay.hosts[region] ?? '127.0.0.1',
                 apiEndpoint: lay.url + '/at/' + region, webSocketsPort: port, udpPort: 0, draining: false, ...(lay.says ? { consensus: !lay.without.includes(region) } : {}) })) });
         }
         if (request.method === 'POST' && lay.webrtc && /^\/relay\/[0-9a-f]{32}\/webrtc\/offer$/.test(path)) {
@@ -297,6 +301,8 @@ export async function createConsensus(options = {}) {
         else conn.answer();
         if (conn.tools) sayTools(room);
         if (conn.hears) conn.send(Buffer.from([0x94]));
+        conn.loose = lay.loose && hello.loose === 1 && Boolean(conn.sendLoose);
+        if (conn.loose) conn.send(Buffer.concat([Buffer.from([0x95]), conn.key?.() ?? Buffer.alloc(0)]));
         if (!room.tick) conn.live = 'next';
         if (room.timer) return;
         const began = performance.now() + lay.warmup; // As the relay's: the opener's first commands are in tick 0
@@ -315,7 +321,14 @@ export async function createConsensus(options = {}) {
         for (const c of have) c.send(mask);
     }
 
-    function message(conn, m) {
+    // One beside the stream: inputs, with some said before, and what players tell each other. Nothing else may be lost
+    function loosely(conn, m) {
+        if (conn.loose && [0x10, 0x17, 0x1d, 0x1e, 0x20].includes(m[0])) return message(conn, m, true);
+        lay.unknown = `${m[0]}, loose`;
+        conn.close();
+    }
+
+    function message(conn, m, loose = false) {
         if (!conn.room) {
             let hello;
             try { hello = JSON.parse(m.toString('utf8')); } catch { return conn.close(); }
@@ -324,6 +337,11 @@ export async function createConsensus(options = {}) {
         const room = conn.room;
         const number = m.length >= 5 ? m.readUInt32LE(1) : 0;
         const take = (tick, input, guessed) => {
+            if (!loose) lay.inOrder++;
+            else {
+                lay.loosely++;
+                if (tick < room.tick || conn.inputs.has(tick)) lay.again++;
+            }
             if (tick < room.tick || conn.inputs.get(tick)?.equals(input)) return;
             conn.inputs.set(tick, input);
             hear(conn, tick, input, guessed);
@@ -378,7 +396,7 @@ export async function createConsensus(options = {}) {
             for (const to of conn.live === true ? room.seats : []) {
                 if (!to?.open || to === conn || to.live !== true || !to.hears?.includes(type) || !(m.readBigUInt64LE(1) >> BigInt(to.slot) & 1n)) continue;
                 lay.passed++;
-                to.send(heard);
+                to.loose ? to.sendLoose(heard) : to.send(heard);
             }
         } else if (m[0] === 0x1c) { // One from before says nothing of either
             if (m.length !== 33) return conn.close();
@@ -441,6 +459,8 @@ export async function createConsensus(options = {}) {
         socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
         socket.setNoDelay(true);
         const conn = { open: true, over: request.url.endsWith('?webrtc') ? 'webrtc' : 'websocket', send: bytes => conn.open && socket.write(frame(2, bytes)), close: () => end() };
+        // The gateway of a test's page (consensus_page.mjs) says what goes beside the stream as text, a letter a byte
+        if (conn.over === 'webrtc') conn.sendLoose = bytes => conn.open && socket.write(frame(1, Buffer.from(bytes.toString('latin1'))));
         let buffer = Buffer.alloc(0);
         const end = () => {
             if (!conn.open) return;
@@ -465,6 +485,7 @@ export async function createConsensus(options = {}) {
                 buffer = buffer.subarray(at + 4 + size);
                 if (opcode === 9) socket.write(frame(10, payload));
                 else if (opcode === 2) message(conn, payload);
+                else if (opcode === 1 && conn.over === 'webrtc') loosely(conn, Buffer.from(payload.toString(), 'latin1'));
                 else if (opcode !== 10) {
                     conn.answer?.();
                     return end();

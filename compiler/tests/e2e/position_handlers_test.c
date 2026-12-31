@@ -16,7 +16,7 @@
 
 // The world's hash once TICKS ticks have run, on every platform; and in the build whose handlers all ask
 // (purrc_e2e_position_handlers_bare), which is the field and the lookup giving the same world
-#define HASH UINT64_C(0x3f35f55e11cd7a39)
+#define HASH UINT64_C(0xa32f1c6f7d9225aa)
 
 static void second_first(void *self, void (*work)(void *context, uint32_t thread), void *context)
 {

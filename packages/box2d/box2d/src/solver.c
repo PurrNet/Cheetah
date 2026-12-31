@@ -50,6 +50,11 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 	b2Vec2 gravity = context->world->gravity;
 	float h = context->h;
 
+	// Purr: damped as the step starts (b2World_DampFirst)
+	bool dampFirst = context->dampFirst;
+	bool dampNow = context->subStep == 0;
+	float dt = context->dt;
+
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
 		b2BodySim* sim = sims + i;
@@ -68,6 +73,16 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 		// v2 = v1 * 1 / (1 + c * dt)
 		float linearDamping = 1.0f / ( 1.0f + h * sim->linearDamping );
 		float angularDamping = 1.0f / ( 1.0f + h * sim->angularDamping );
+
+		// Purr: for the whole step in its first substep, so it ends at v * (1 - c * dt) + dt * a. A kinematic body goes as
+		// fast as it's told.
+		if ( dampFirst )
+		{
+			// One b2Body_DampFirst damped has its impulses since
+			bool damped = dampNow && sim->invMass > 0.0f && ( state->flags & b2_dampedFirst ) == 0;
+			linearDamping = damped ? b2MaxFloat( 0.0f, 1.0f - dt * sim->linearDamping ) : 1.0f;
+			angularDamping = damped ? b2MaxFloat( 0.0f, 1.0f - dt * sim->angularDamping ) : 1.0f;
+		}
 
 		// Gravity scale will be zero for kinematic bodies
 		float gravityScale = sim->invMass > 0.0f ? sim->gravityScale : 0.0f;
@@ -690,6 +705,79 @@ static void b2SolveContinuous( b2World* world, int bodySimIndex, b2TaskContext* 
 	b2TracyCZoneEnd( ccd );
 }
 
+// Purr: whether the solver left the body numbers to move by. A number less itself is 0, and infinity or what isn't a
+// number less itself isn't, so all of them are one comparison.
+static inline bool b2IsStateFinite( const b2BodyState* state )
+{
+	b2Vec2 v = state->linearVelocity;
+	b2Vec2 dp = state->deltaPosition;
+	b2Rot dq = state->deltaRotation;
+	float w = state->angularVelocity;
+	float zero = ( v.x - v.x ) + ( v.y - v.y ) + ( w - w ) + ( dp.x - dp.x ) + ( dp.y - dp.y ) + ( dq.c - dq.c ) + ( dq.s - dq.s );
+	return zero == 0.0f;
+}
+
+// Purr: what holds or touches a body that came out of the step without numbers has impulses of the same kind, and the
+// next step would start from them. They're 0 again here, on one thread, before anything reads them (see ../CHANGES.md).
+static void b2ClearUnstableBodies( b2World* world )
+{
+	int unstableCount = 0;
+	for ( int i = 0; i < world->workerCount; ++i )
+	{
+		unstableCount += world->taskContexts.data[i].unstableCount;
+	}
+
+	b2TaskContext* total = world->taskContexts.data;
+	total->unstableCount = unstableCount;
+	if ( unstableCount == 0 )
+	{
+		return;
+	}
+
+	total->unstableBodyId = B2_NULL_INDEX;
+	b2SolverSet* awakeSet = b2Array_Get( world->solverSets, b2_awakeSet );
+	for ( int i = 0; i < awakeSet->bodySims.count; ++i )
+	{
+		b2BodySim* sim = awakeSet->bodySims.data + i;
+		if ( ( sim->flags & b2_isUnstable ) == 0 )
+		{
+			continue;
+		}
+		sim->flags &= ~b2_isUnstable;
+
+		if ( total->unstableBodyId == B2_NULL_INDEX )
+		{
+			total->unstableBodyId = sim->bodyId;
+		}
+
+		b2Body* body = b2Array_Get( world->bodies, sim->bodyId );
+		int contactKey = body->headContactKey;
+		while ( contactKey != B2_NULL_INDEX )
+		{
+			b2Contact* contact = b2Array_Get( world->contacts, contactKey >> 1 );
+			b2Manifold* manifold = &b2GetContactSim( world, contact )->manifold;
+			manifold->rollingImpulse = 0.0f;
+			for ( int j = 0; j < 2; ++j )
+			{
+				b2ManifoldPoint* mp = manifold->points + j;
+				mp->normalImpulse = 0.0f;
+				mp->tangentImpulse = 0.0f;
+				mp->totalNormalImpulse = 0.0f;
+				mp->normalVelocity = 0.0f;
+			}
+			contactKey = contact->edges[contactKey & 1].nextKey;
+		}
+
+		int jointKey = body->headJointKey;
+		while ( jointKey != B2_NULL_INDEX )
+		{
+			b2Joint* joint = b2Array_Get( world->joints, jointKey >> 1 );
+			b2ClearJointImpulses( b2GetJointSim( world, joint ) );
+			jointKey = joint->edges[jointKey & 1].nextKey;
+		}
+	}
+}
+
 // Implements b2ParallelForCallback
 static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex, void* context )
 {
@@ -723,17 +811,20 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 		b2BodyState* state = states + simIndex;
 		b2BodySim* sim = sims + simIndex;
 
-		b2Vec2 v = state->linearVelocity;
-		float w = state->angularVelocity;
-
-		if ( b2IsValidVec2( v ) == false || b2IsValidFloat( w ) == false )
+		// Purr: a body with no numbers to move by stays where the step found it, at rest. Upstream stops here on an
+		// assertion, which closes the game, and without assertions the body is nowhere from then on.
+		if ( b2IsStateFinite( state ) == false )
 		{
-			b2Body* debugBody = bodies + sim->bodyId;
-			b2Log( "unstable: %s\n", debugBody->name );
+			state->linearVelocity = b2Vec2_zero;
+			state->angularVelocity = 0.0f;
+			state->deltaPosition = b2Vec2_zero;
+			state->deltaRotation = b2Rot_identity;
+			sim->flags |= b2_isUnstable;
+			taskContext->unstableCount += 1;
 		}
 
-		B2_ASSERT( b2IsValidVec2( v ) );
-		B2_ASSERT( b2IsValidFloat( w ) );
+		b2Vec2 v = state->linearVelocity;
+		float w = state->angularVelocity;
 
 		sim->center = b2OffsetPos( sim->center, state->deltaPosition );
 		sim->transform.q = b2NormalizeRot( b2MulRot( state->deltaRotation, sim->transform.q ) );
@@ -1241,6 +1332,9 @@ static void b2SolverTask( void* taskContext )
 		int subStepCount = context->subStepCount;
 		for ( int subStepIndex = 0; subStepIndex < subStepCount; ++subStepIndex )
 		{
+			// Purr: no stage runs here, so no worker reads it meanwhile
+			context->subStep = subStepIndex;
+
 			// stage index restarted each iteration
 			// syncBits still increases monotonically because the upper bits increase each iteration
 			int iterationStageIndex = stageIndex;
@@ -1937,6 +2031,7 @@ void b2Solve( b2World* world, b2StepContext* stepContext )
 
 		// Finalize bodies. Must happen after the constraint solver and after island splitting.
 		b2ParallelFor( world, &b2FinalizeBodiesTask, awakeBodyCount, 64, stepContext );
+		b2ClearUnstableBodies( world );
 
 		b2StackFree( &world->stack, graphBlocks );
 		b2StackFree( &world->stack, jointBlocks );

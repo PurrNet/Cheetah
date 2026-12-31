@@ -17,7 +17,7 @@
 enum { TICKS = 100 };
 
 // The hash of the 100 ticks, one after another: native and web pin the same
-#define MATERIALS2D_HASH 0x0548822c7e650d88ull
+#define MATERIALS2D_HASH 0xddc9b5d5e2f1bf40ull
 
 static purr_world world;
 

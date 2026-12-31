@@ -13,13 +13,13 @@ event(EarlySpawned) Rig(with Main)
         Box3D.Box { size = float3(100, 100, 100), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0 }, UnrealAsks { kinds = 0 });
     Entity rider = Haunts("rider", float3(2700, 0, 400), 0);
     Spawn(ASimulatedActor, AGate { Turns = rider }, Transform { localPosition = float3(2700, 0, 300) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
-        Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealSees { kinds = 0 }, UnrealShapes, PurrParts);
+        Box3D.Box { size = float3(100, 100, 100), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts);
 }
 
 Entity Haunts(string named, float3 at, int haunt)
 {
     return Spawn(ASimulatedActor, AGhost { Named = named, Haunt = haunt }, Transform { localPosition = at }, Box3D.Body, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 },
-        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF }, UnrealSees { kinds = 0 }, UnrealShapes, PurrParts);
+        Box3D.CollisionFilter { category = 32, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts);
 }
 
 component PurrParts { }
@@ -28,6 +28,6 @@ event(EarlySpawned) PurrAddParts(Box3D.CollisionFilter filter, mut World world, 
 {
     long kind = filter.category;
     Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(100, 100, 100), density = 0, sensor = true }, Box3D.CollisionFilter { category = kind | (kind << 32), mask = 0 },
-        UnrealTwin { kind = kind });
+        UnrealTwin);
     world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); }
 }

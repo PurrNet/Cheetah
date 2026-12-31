@@ -20,6 +20,7 @@ public partial class Keeper : SimulatedCharacterBody3D
         agent.TimeHorizonObstacles = 0.5f;
         KeepOut.Velocity = Velocity; // expect: PCS0938
         KeepOut.Velocity *= 0.5f;
+        KeepOut.Radius++;
         KeepOut.Radius = Mathf.MoveToward(KeepOut.Radius, 2f, Match.DeltaTime);
         if (KeepOut.GetAvoidanceLayerValue(3)) KeepOut.SetAvoidanceLayerValue(3, false);
         KeepOut.AvoidanceLayers |= 1u << 4;

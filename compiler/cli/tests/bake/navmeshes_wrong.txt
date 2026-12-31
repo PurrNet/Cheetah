@@ -7,4 +7,13 @@ the area 1 costs 0 a metre, which is no cost to compare the others with. Give it
 colour
 a region's 'triangles' are how many it has, of the 1 in 'indices'
 'regions' have 0 of the 1 triangles
+a link's 'start' is a place in the mesh's space, of three numbers
+both ends of a link are in one place. Leave it out, or move one to where it goes
+a link's 'width' is 0 or more
+a link's 'reach' is 0 or more, or -1 for the radius of those who walk the mesh
+a link's 'rise' is 0 or more, or -1 for as high as they step up
+a link's 'area' is 0 to 31, or -1 for a cost of its own
+a link's 'mask' is the bits of those who may take it, or -1 for all
+a link's 'kind' is a whole number, 0 or more
+a link has no 'both'
 two NavMeshes are named 'Twice'

@@ -5,7 +5,8 @@
         "PurrNet.Cheetah.Runtime",
         "PurrNet.Cheetah.Api",
         "Unity.Mathematics",
-        "PurrNet.Runtime"
+        "PurrNet.Runtime",
+        "Unity.AI.Navigation"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -29,6 +30,21 @@
             "name": "com.unity.modules.ai",
             "expression": "1.0.0",
             "define": "PURR_UNITY_AI"
+        },
+        {
+            "name": "com.unity.ai.navigation",
+            "expression": "1.0.0",
+            "define": "PURR_AI_NAVIGATION"
+        },
+        {
+            "name": "com.unity.ai.navigation",
+            "expression": "2.0.0",
+            "define": "PURR_AI_NAVIGATION_2"
+        },
+        {
+            "name": "com.unity.modules.tilemap",
+            "expression": "1.0.0",
+            "define": "PURR_UNITY_TILEMAP"
         },
         {
             "name": "com.unity.modules.animation",

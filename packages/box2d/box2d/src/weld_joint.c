@@ -442,10 +442,7 @@ void b2SolveWeldJoint( b2JointSim* base, b2StepContext* context, bool useBias )
 	}
 #endif
 
-	B2_ASSERT( b2IsValidVec2( vA ) );
-	B2_ASSERT( b2IsValidFloat( wA ) );
-	B2_ASSERT( b2IsValidVec2( vB ) );
-	B2_ASSERT( b2IsValidFloat( wB ) );
+	// Purr: what isn't a number here is caught once the step has run, by body (b2ClearUnstableBodies)
 
 	if ( stateA->flags & b2_dynamicFlag )
 	{

@@ -118,6 +118,10 @@ PURR_WEB_IMPORT(socket_open) uint32_t purr_web_socket_open(const char *url); // 
 PURR_WEB_IMPORT(socket_direct) uint32_t purr_web_socket_direct(const char *offer);
 PURR_WEB_IMPORT(socket_state) int32_t purr_web_socket_state(uint32_t number); // 0 connecting, 1 open, 2 closed
 PURR_WEB_IMPORT(socket_send) void purr_web_socket_send(uint32_t number, const void *data, uint32_t size);
+// Over WebRTC, messages beside those, in no order, each once or never: false for a socket without that way
+PURR_WEB_IMPORT(socket_loose) bool purr_web_socket_loose(uint32_t number);
+PURR_WEB_IMPORT(socket_send_loose) bool purr_web_socket_send_loose(uint32_t number, const void *data, uint32_t size);
+PURR_WEB_IMPORT(socket_waiting) uint32_t purr_web_socket_waiting(uint32_t number); // Bytes sent that haven't left yet
 PURR_WEB_IMPORT(socket_receive) uint32_t purr_web_socket_receive(uint32_t number, void *out, uint32_t capacity);
 // Closes it behind what was sent: true once it's closed, or at once with `now`, and the number is no socket's
 PURR_WEB_IMPORT(socket_finish) bool purr_web_socket_finish(uint32_t number, bool now);

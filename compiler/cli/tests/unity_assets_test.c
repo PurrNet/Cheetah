@@ -71,7 +71,7 @@ static const char *text_of(const unity_sources *s, const char *path)
 }
 
 // Whether `path`'s text is `expected`, saying how it isn't.
-static bool reads(const unity_sources *s, const char *path, const char *expected)
+static bool reads_whole(const unity_sources *s, const char *path, const char *expected)
 {
     const char *got = text_of(s, path);
     if (got && strcmp(got, expected) == 0) return true;
@@ -79,7 +79,37 @@ static bool reads(const unity_sources *s, const char *path, const char *expected
     return false;
 }
 
+// Whether an asset's text is `expected`, but for the line before its prefab that says what its numbers stand for, which it
+// must have: `[Numbered(...)]` (unity_numbers_have_keys says what is in it)
+static bool reads(const unity_sources *s, const char *path, const char *expected)
+{
+    if (strncmp(path, "Assets/", 7) != 0) return reads_whole(s, path, expected); // What the bake declares of its own
+    const char *got = text_of(s, path), *at = got ? strstr(got, "\n[Numbered(\"UnityEngine.Source\", ") : NULL;
+    const char *end = at ? strstr(at, ")]\nprefab ") : NULL;
+    if (end && strncmp(got, expected, (size_t)(at + 1 - got)) == 0 && strcmp(end + 3, expected + (at + 1 - got)) == 0) return true;
+    printf("    %s is:\n%s\n    not:\n%s\n", path, got ? got : "(missing)", expected);
+    return false;
+}
+
 #define IDENTITY "localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1)"
+
+// What an asset's number stands for, and its objects', by what stays theirs as others come and go: a GUID, and the file IDs
+// in the asset. A match saved in one build finds each by them in the next (purrc's numberings.c)
+PURR_TEST(unity_numbers_have_keys)
+{
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_FIXTURE, NULL, 0, &s));
+    PURR_CHECK(strstr(text_of(&s, UNITY_SOURCE_PATH), "        [Number(\"UnityEngine.Source\")] int asset = -1; // -1: none, as of one that's gone\n"
+                                                      "        [Number(\"UnityEngine.Source\", 0)] int node = -1; // Which of its objects\n") != NULL);
+    PURR_CHECK(strstr(text_of(&s, "Assets/Fixture/Thing.prefab"),
+        "[Numbered(\"UnityEngine.Source\", 2, \"ed8dfde44aa04c649914a9b528c7e94d\", \"Assets/Fixture/Thing.prefab\", "
+        "\"9092295398739466983\", \"\", \"7807620799303381840\", \"Arm\", \"8958312922222202774\", \"Visual/Tip\")]\nprefab Thing\n") != NULL);
+    // A scene's own entity, the first, is no object's. One of a prefab in it has the ID Unity gives it there
+    PURR_CHECK(strstr(text_of(&s, "Assets/Fixture/Level.unity"),
+        "[Numbered(\"UnityEngine.Source\", 1, \"7c0ecc96d1770dd498548e0f4150889b\", \"Assets/Fixture/Level.unity\", \"\", \"\", "
+        "\"2540470618315421622\", \"Holder\", \"3794904147494127048\", \"Holder/Variant\", ") != NULL);
+    unity_sources_free(&s);
+}
 
 PURR_TEST(unity_prefabs_and_scenes_as_purr_prefabs)
 {
@@ -104,7 +134,7 @@ PURR_TEST(unity_prefabs_and_scenes_as_purr_prefabs)
                                 "        if (sender != default && !(scenes.started && sender == scenes.starter)) return;\n"
                                 "        scenes.Unload(asset + 1);\n    }\n") != NULL);
     // A Unity scene is a Purr scene, whose entities are its prefab's, spawned into it as it loads
-    PURR_CHECK(strstr(declared, "namespace UnityEngine.Scenes.Fixture\n{\n    [SceneNumber(2)] scene Level { } // Level.unity\n}\n") != NULL);
+    PURR_CHECK(strstr(declared, "namespace UnityEngine.Scenes.Fixture\n{\n    [SceneNumber(2, \"7c0ecc96d1770dd498548e0f4150889b\", \"Assets/Fixture/Level.unity\")] scene Level { } // Level.unity\n}\n") != NULL);
     PURR_CHECK(strstr(declared, "    event(EarlySpawned) FillFixture_Level(with UnityEngine.Scenes.Fixture.Level)\n    {\n        Spawn(UnityEngine.SceneContents.Fixture.Level);\n    }\n") != NULL);
     // The Tip goes under Thing through Visual, which is no entity: Visual's placement (up 1, twice the size) is the
     // Tip's. The inactive Off isn't there.
@@ -269,7 +299,7 @@ PURR_TEST(unity_scene_loads_declared)
     PURR_CHECK(strstr(declared, "        if (index == 0) return 2;\n") != NULL);
     PURR_CHECK(strstr(declared, "        if (index == 1) return 5;\n") != NULL);
     PURR_CHECK(strstr(declared, "        if (name == \"Over\" || name == \"Assets/Fixture/Over.unity\" || name == \"Fixture/Over\") return 5;\n") != NULL);
-    PURR_CHECK(strstr(declared, "namespace UnityEngine.Scenes.Fixture\n{\n    [SceneNumber(5)] scene Over { } // Over.unity\n}\n") != NULL);
+    PURR_CHECK(strstr(declared, "namespace UnityEngine.Scenes.Fixture\n{\n    [SceneNumber(5, \"5ce0ce0ce0ce0ce0ce0ce0ce0ce0ce01\", \"Assets/Fixture/Over.unity\")] scene Over { } // Over.unity\n}\n") != NULL);
     // Its entity alone, whose Source the runner loads the Unity scene by
     const char *over = text_of(&s, "Assets/Fixture/Over.unity");
     PURR_CHECK(over && strstr(over, "prefab Over\n{\n    UnityEngine.Source { asset = 4, node = 0 };\n}\n"));
@@ -351,7 +381,7 @@ PURR_TEST(unity_unsaved_scene_read_from_the_editor_copy)
     PURR_CHECK(unity_assets_stamp(assets) != saved);
     PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
     const char *contents = text_of(&s, UNITY_UNTITLED_SCENE);
-    PURR_CHECK(contents && strstr(contents, "namespace UnityEngine.SceneContents;\n\nprefab Untitled\n{\n")
+    PURR_CHECK(contents && strstr(contents, "\nprefab Untitled\n{\n")
                && strstr(contents, "    entity M_1_k // M#1/k\n"));
     PURR_CHECK(s.map && strstr(s.map, "\"path\": \"\", \"scene\": true"));
     const char *declared = text_of(&s, UNITY_SOURCE_PATH);
@@ -620,7 +650,7 @@ PURR_TEST(unity_scene_recreated_at_build_path)
     unity_sources s;
     PURR_REQUIRE(unity_assets_read(assets, NULL, 0, &s));
     const char *declared = text_of(&s, UNITY_SOURCE_PATH);
-    PURR_CHECK(declared && strstr(declared, "        scenes.Beside(2);\n") && strstr(declared, "[SceneNumber(2)] scene Level { }"));
+    PURR_CHECK(declared && strstr(declared, "        scenes.Beside(2);\n") && strstr(declared, "[SceneNumber(2, \"5ce0ce0ce0ce0ce0ce0ce0ce0ce0ce01\", \"Assets/Fixture/Level.unity\")] scene Level { }"));
     unity_sources_free(&s);
     sys_remove_tree(root);
 }
@@ -638,7 +668,7 @@ static bool reads_as_expected(const unity_sources *s, const char *path)
     const char *got = text_of(s, path);
     if (got && getenv("PURR_UNITY_EXPECTED_UPDATE")) return sys_write_text(file, got);
     char *expected = sys_read_file(file, NULL);
-    const bool same = reads(s, path, expected ? expected : "(no file of what is expected)");
+    const bool same = reads_whole(s, path, expected ? expected : "(no file of what is expected)");
     free(expected);
     return same;
 }
@@ -649,6 +679,15 @@ static bool has(const char *text, const char *part)
     if (text && strstr(text, part)) return true;
     printf("    no '%s' in:\n%s\n", part, text ? text : "(missing)");
     return false;
+}
+
+// Whether an asset's text declares the prefab of that name, in that namespace
+static bool declares(const char *text, const char *space, const char *prefab)
+{
+    char head[200], name[200];
+    snprintf(head, sizeof head, "namespace %s;\n\n[Numbered(\"UnityEngine.Source\", ", space);
+    snprintf(name, sizeof name, ")]\nprefab %s\n{\n", prefab);
+    return has(text, head) && has(text, name);
 }
 
 // The game's simulated classes, from C# to what the bake writes (tests/unity_identities/project). The classes are the
@@ -717,7 +756,7 @@ PURR_TEST(unity_simulated_classes_as_components)
     PURR_CHECK(has(guard, "    Game.Enemy { speed = 4, kind = Game.Kind.First };\n    PurrGame.Health.Type { hp = 8 };\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Enemy.prefab"), "    Game.Enemy { speed = 2.5, kind = Game.Kind.First };\n    Health { hp = 30 };\n"));
     const char *namesake = text_of(&s, "Assets/Game/Enemy.prefab");
-    PURR_CHECK(has(namesake, "namespace UnityEngine.Prefabs.Game;\n\nprefab Enemy\n{\n"));
+    PURR_CHECK(declares(namesake, "UnityEngine.Prefabs.Game", "Enemy"));
     PURR_CHECK(has(namesake, "    Game.Enemy { speed = 6, kind = Game.Kind.None };\n    Health { hp = 3 };\n"));
     const char *declared = text_of(&s, UNITY_SOURCE_PATH);
     static const char shared[] =
@@ -765,7 +804,7 @@ PURR_TEST(unity_simulated_classes_as_an_older_editor_saved_them)
     unity_sources s;
     PURR_REQUIRE(unity_assets_read(IDENTITIES "/Assets", NULL, 0, &s));
     PURR_CHECK(reads_as_expected(&s, "Assets/Older/Unit.prefab"));
-    PURR_CHECK(has(text_of(&s, "Assets/Older/Unit.prefab"), "namespace UnityEngine.Prefabs.Older;\n\nprefab Unit\n{\n"));
+    PURR_CHECK(declares(text_of(&s, "Assets/Older/Unit.prefab"), "UnityEngine.Prefabs.Older", "Unit"));
     char *older = entity_text(text_of(&s, "Assets/Older/Unit.prefab")), *newer = entity_text(text_of(&s, "Assets/Unit.prefab"));
     PURR_CHECK(older && newer && says(older, newer));
     free(older);
@@ -786,7 +825,7 @@ PURR_TEST(unity_simulated_classes_through_a_prefab_in_a_scene)
     PURR_REQUIRE(unity_assets_read(IDENTITIES "/Assets", NULL, 0, &s));
     PURR_CHECK(reads_as_expected(&s, "Assets/Level.unity"));
     const char *level = text_of(&s, "Assets/Level.unity");
-    PURR_CHECK(has(level, "namespace UnityEngine.SceneContents;\n\nprefab Level\n{\n"));
+    PURR_CHECK(declares(level, "UnityEngine.SceneContents", "Level"));
     PURR_CHECK(has(level, "        Game.Spawner { target = Grunt, home = Base };\n"));
     PURR_CHECK(has(level,
         "    entity Grunt // Grunt\n    {\n"
@@ -2386,7 +2425,7 @@ PURR_TEST(unity_objects_fields_are_set_to_are_entities)
     PURR_CHECK(says(said, ""));
     PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
     yard = text_of(&s, "Assets/Yard.unity");
-    PURR_CHECK(has(yard, "points = [Hook], ") && yard && !strstr(yard, "Shed") && !strstr(yard, "InactiveSelf"));
+    PURR_CHECK(has(yard, "points = [Hook], ") && yard && !strstr(yard, "entity Shed") && !strstr(yard, "InactiveSelf"));
     const char *hook = yard ? strstr(yard, "    entity Hook // Hook\n") : NULL;
     PURR_CHECK(has(hook, "        UnityEngine.Inactive;\n        UnityEngine.Dormant;\n"));
     unity_sources_free(&s);
@@ -2517,6 +2556,79 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
 #undef YARD
 }
 
+// An object saved off is in the match, off, where the code's searches find it as Unity's do, in a game that turns nothing
+// off: what is under an object whose children are asked (Muzzle, the Tip on it, and Arm), what `transform.Find`'s path names
+// (Muzzle and its Tip) and every Unit where a search for them takes the ones that are off (`"findsOff"`: Arm, Spare, and
+// Rust, which is off by its Shed's flag alone). What is under one that nothing finds stays out with it (Cell, under Spare),
+// and so does what `GameObject.Find` names, which finds nothing that is off.
+PURR_TEST(unity_inactive_objects_the_code_finds_are_in_the_match_off)
+{
+#define FOUND_FACTS(own, more) \
+        "{ \"version\": 1, \"assembly\": \"Game\",\n" \
+        "  \"identities\": [\n" \
+        "    { \"name\": \"Unit\", \"class\": \"Unit\", \"file\": \"Assets/Scripts/Unit.cs\", \"line\": 4, \"transform\": false,\n" \
+        "      \"fields\": [{ \"name\": \"health\", \"key\": \"health\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0 }],\n" \
+        own "      \"requires\": [], \"methods\": [], \"commands\": [] }\n" \
+        "  ],\n" \
+        "  \"shapes\": [" AN_INT "],\n" \
+        "  \"enums\": [], \"leavesOff\": true" more " }\n"
+#define A_SAVED_UNIT(id, name, active, children, father) \
+        AN_OBJECT(id, name, "", active, children, father) \
+        "--- !u!114 &" #id "02\nMonoBehaviour:\n  m_GameObject: {fileID: " #id "00}\n  m_Enabled: 1\n" \
+        "  m_Script: {fileID: 11500000, guid: 7e57000000000000000000000000cafe, type: 3}\n  health: 3\n"
+    static const struct {
+        const char *facts, *in[3], *out[6];
+    } asked[] = {
+        {FOUND_FACTS("", ""), {0}, {"Muzzle", "Tip", "Arm", "Spare", "Cell", "Rust"}},
+        {FOUND_FACTS("      \"children\": true,\n", ""), {"Muzzle", "Tip", "Arm"}, {"Spare", "Cell", "Rust"}},
+        {FOUND_FACTS("      \"finds\": true,\n", ", \"names\": [{ \"name\": \"Muzzle\", \"id\": \"Muzzle\" }, { \"name\": \"Tip\", \"id\": \"Tip\" }],\n"
+             "  \"paths\": [{ \"path\": [\"Muzzle\", \"Tip\"] }, { \"path\": [\"Spare\"], \"scene\": true }]"),
+         {"Muzzle", "Tip"}, {"Arm", "Spare", "Cell", "Rust"}},
+        {FOUND_FACTS("", ", \"findsOff\": true"), {"Arm", "Spare", "Rust"}, {"Muzzle", "Tip", "Cell"}},
+    };
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+    sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
+    sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Unit.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000f00d\n");
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_SAVED_UNIT(1, "Spawner", "1", "\n  - {fileID: 201}\n  - {fileID: 401}", "0")
+        AN_OBJECT(2, "Muzzle", "", "0", "\n  - {fileID: 301}", "101") AN_OBJECT(3, "Tip", "", "1", " []", "201")
+        A_SAVED_UNIT(4, "Arm", "0", " []", "101")
+        A_SAVED_UNIT(5, "Spare", "0", "\n  - {fileID: 601}", "0") AN_OBJECT(6, "Cell", "", "1", " []", "501")
+        AN_OBJECT(7, "Shed", "", "0", "\n  - {fileID: 801}", "0") A_SAVED_UNIT(8, "Rust", "1", " []", "701")
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 101}\n  - {fileID: 501}\n  - {fileID: 701}\n");
+    for (size_t i = 0; i < sizeof asked / sizeof asked[0]; i++) {
+        sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX, asked[i].facts);
+        unity_sources s;
+        PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+        const char *yard = text_of(&s, "Assets/Yard.unity"), *declared = text_of(&s, UNITY_SOURCE_PATH);
+        PURR_REQUIRE(yard && declared);
+        char entity[64];
+        for (int k = 0; k < 3 && asked[i].in[k]; k++) {
+            snprintf(entity, sizeof entity, "entity %s // %s\n", asked[i].in[k], asked[i].in[k]);
+            const char *found = strstr(yard, entity);
+            PURR_REQUIRE(found);
+            // Off by its own flag, but for the two whose own is on: each has the marks before the next entity's
+            const char *next = strstr(found + 1, "entity "), *off = strstr(found, "UnityEngine.Inactive;"), *own = strstr(found, "UnityEngine.InactiveSelf;");
+            const bool on = strcmp(asked[i].in[k], "Tip") == 0 || strcmp(asked[i].in[k], "Rust") == 0;
+            PURR_CHECK(off && (!next || off < next) && has(off, "UnityEngine.Dormant;\n"));
+            PURR_CHECK(on == (!own || (next && own > next)));
+        }
+        for (int k = 0; k < 6 && asked[i].out[k]; k++) {
+            snprintf(entity, sizeof entity, "// %s\n", asked[i].out[k]);
+            PURR_CHECK(!strstr(yard, entity));
+        }
+        PURR_CHECK(has(yard, "entity Spawner // Spawner\n") && has(declared, "    [Sparse] component Dormant { }\n"));
+        PURR_CHECK((i > 0) == (strstr(declared, "component InactiveSelf") != NULL));
+        unity_sources_free(&s);
+    }
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef FOUND_FACTS
+#undef A_SAVED_UNIT
+}
+
 // The objects the game's simulated C# finds by name (unity_names.inc): Unit finds under its own object
 // (`transform.Find("Muzzle")`, `transform.Find("Body/Turret")`), and other code finds from the scene
 // (`GameObject.Find("DropOff")`, `GameObject.Find("/Base/Pad")`). The objects on those paths are entities, an empty one
@@ -2524,7 +2636,9 @@ PURR_TEST(unity_inactive_objects_fields_are_set_to_are_in_the_match_off)
 // another top object; Lone's Muzzle, under no finder). A prefab's own top object is named as `Instantiate` names what
 // it makes, "Gun(Clone)". The scene's own entity, which is no object, has SceneTop while a path is rooted, and the
 // prefab's top object, an object, never. Without the class's `finds` nothing is found under it; with `findsOfAny` it is
-// found under any entity; with no rooted path, no SceneTop; with no name found, none of it is in the bake.
+// found under any entity; with no rooted path, no SceneTop; with no name found, none of it is in the bake. Where code asks
+// what is above an object (`"sceneTop": true`), the scene's own entity has SceneTop with no name found, and an object in a
+// plain GameObject of the scene has Grouped: one at its top hasn't, nor has one under an entity, nor any of a prefab.
 static int times(const char *in, const char *what)
 {
     int count = 0;
@@ -2554,8 +2668,9 @@ PURR_TEST(unity_names_found_in_code)
         "// The names the game's C# finds Unity's objects by: an entity has a name's component where its object has the name\n"
         "namespace UnityEngine.Names\n{\n    component Base { }\n    component Body { }\n    component DropOff { }\n"
         "    component Gun_0028Clone_0029 { }\n    component Muzzle { }\n    component Pad { }\n    component Turret { }\n}\n"
-        "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene\n"
-        "namespace UnityEngine\n{\n    component SceneTop { }\n}\n";
+        "\n// A scene's own entity, which is no object: the objects under it are at the top of the scene, but for those in a\n"
+        "// GameObject the match has nothing of (Grouped)\n"
+        "namespace UnityEngine\n{\n    component SceneTop { }\n    [Sparse] component Grouped { }\n}\n";
     sys_remove_tree(PURR_UNITY_SCRATCH);
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
     sys_mkdirs(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER);
@@ -2659,6 +2774,28 @@ PURR_TEST(unity_names_found_in_code)
     yard = text_of(&s, "Assets/Yard.unity");
     PURR_CHECK(yard && !strstr(yard, "Names") && !strstr(yard, "DropOff") && !strstr(yard, "Base") && !strstr(yard, "Muzzle"));
     PURR_CHECK(yard && !strstr(yard, "SceneTop"));
+    unity_sources_free(&s);
+    // ...and none, but code that asks an object's parent or root
+    sys_write_text(PURR_UNITY_SCRATCH "/" UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
+                   NAMES_FACTS("", ",\n  \"sceneTop\": true"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        A_UNIT(6, "Tower", "", "\n  - {fileID: 701}", "0")
+        A_PLAIN(7, "Floor", "", "\n  - {fileID: 801}", "601")
+        A_UNIT(8, "Lamp", "", " []", "701")
+        A_PLAIN(9, "Props", "", "\n  - {fileID: 1001}", "0")
+        A_PLAIN(10, "Shelf", "", "\n  - {fileID: 1101}", "901")
+        A_UNIT(11, "Vase", "", " []", "1001")
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 601}\n  - {fileID: 901}\n");
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    all = text_of(&s, UNITY_SOURCE_PATH);
+    PURR_CHECK(times(all, "component SceneTop { }") == 1 && times(all, "component Grouped { }") == 1 && !strstr(all, "Names\n{\n    component"));
+    gun = text_of(&s, "Assets/Gun.prefab");
+    PURR_CHECK(gun && !strstr(gun, "SceneTop") && !strstr(gun, "Grouped"));
+    yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(has(yard, "prefab Yard\n{\n    UnityEngine.Source { asset = 1, node = 0 };\n    UnityEngine.SceneTop;\n"));
+    PURR_CHECK(has(yard, "    entity Vase // Vase\n    {\n        UnityEngine.Source { asset = 1, node = 3 };\n        UnityEngine.Grouped;\n"));
+    PURR_CHECK(times(yard, "SceneTop") == 1 && times(yard, "Grouped") == 1);
     unity_sources_free(&s);
     sys_remove_tree(PURR_UNITY_SCRATCH);
 #undef PATHS
@@ -3537,7 +3674,7 @@ PURR_TEST(unity_simulated_class_prefab_field_is_the_prefabs_name)
         "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " GUID_WOLF ", type: 3}\n");
     unity_sources s;
     PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
-    PURR_CHECK(has(text_of(&s, "Assets/Enemies/Wolf.prefab"), "namespace UnityEngine.Prefabs.Enemies;\n\nprefab Wolf\n{\n"));
+    PURR_CHECK(declares(text_of(&s, "Assets/Enemies/Wolf.prefab"), "UnityEngine.Prefabs.Enemies", "Wolf"));
     PURR_CHECK(text_of(&s, "Assets/Spark.prefab") == NULL);
     PURR_CHECK(has(text_of(&s, "Assets/Nest.prefab"),
         "    Spawner { enemyPrefab = UnityEngine.Prefabs.Enemies.Wolf, anyPrefab = UnityEngine.Prefabs.Pack, "

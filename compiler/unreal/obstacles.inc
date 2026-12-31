@@ -317,15 +317,16 @@ static bool obstacle_call(lowering *l, const expr *call, const method *m, value 
         if (sets && l->said && (!l->asks.data || !strstr(l->asks.data, line))) sb_put(&l->asks, line);
         return false;
     }
-    if (!ground || (!l->obstacles && call->args.count != 3)) return false;
+    const bool costs = l->obstacles || l->links;
+    if (!ground || (!costs && call->args.count != 3)) return false;
     if (!takes(l, call, 2, 3)) {
         NOTE(l, "SetGround(ASimulatedActor* Actor, FMatchNavMesh Ground, float Radius (or none))");
         return *out = lost(l), true;
     }
     const char *const on = arg(l, call, 0, m->params.items[0].type), *const mesh = arg(l, call, 1, m->params.items[1].type);
     const char *const radius = call->args.count > 2 ? arg(l, call, 2, &t_float) : "50";
-    l->sets_ground |= l->obstacles;
-    *out = made(l->obstacles ? text("UnrealSetGround(%s, %s, %s)", on, mesh, radius) : text("Navigation.SetGround(%s, %s, true, (%s) * 0.01)", on, mesh, radius), &t_void);
+    l->sets_ground |= costs;
+    *out = made(costs ? text("UnrealSetGround(%s, %s, %s)", on, mesh, radius) : text("Navigation.SetGround(%s, %s, true, (%s) * 0.01)", on, mesh, radius), &t_void);
     return true;
 }
 
@@ -409,7 +410,7 @@ static void put_cuts(lowering *l)
         "$            scale = UnrealBy(float3(Math.Min(by.x, Math.Min(by.y, by.z))), whole);",
         "$        }",
         "$        place.localPosition = spot.at + Math.Rotate(spot.turn, spot.scale * cut.At);",
-        "$        place.localRotation = Math.Normalize(Math.Mul(spot.turn, cut.Turn));",
+        "$        place.localRotation = Math.Normalize(UnrealTurned(spot.turn, UnrealFlips(spot.scale), cut.Turn));",
         "$        place.localScale = scale;",
         "$    }",
         "%    if (world.TryGet<UnrealSized>(cut.Of, out var how) && how.kind != 0 && grows)",
@@ -573,12 +574,15 @@ static void put_obstacles(lowering *l)
         put(l, (loc){0}, "int UnrealNavMask(int area) { return area > 0 ? 1 << (area - 1) : 0; } // An area's bit of an AreaMask, by its class");
         put(l, (loc){0}, "");
     }
-    if (!l->obstacles) return;
-    if (l->cuts && !l->physics && !l->places && l->collider->used) {
-        put(l, (loc){0}, "component UPrimitiveComponent { long Which; int Enabled; } // A pointer to a collision component, of which what it cuts by alone is asked");
-        put(l, (loc){0}, "");
+    if (l->obstacles) {
+        if (l->cuts && !l->physics && !l->places && l->collider->used) {
+            put(l, (loc){0}, "component UPrimitiveComponent { long Which; int Enabled; } // A pointer to a collision component, of which what it cuts by alone is asked");
+            put(l, (loc){0}, "");
+        }
+        if (l->said) sb_printf(&l->held, "obstacles\n%s%s%s", l->cuts ? "cuts\n" : "", l->modifier->used ? "modifiers\n" : "", cuts_turn(l) || cuts_follow(l) ? "cutsof\n" : "");
+        if (l->sets_obstacle) PUT_LINES(l, sets);
     }
-    if (l->said) sb_printf(&l->held, "obstacles\n%s%s%s%s", l->cuts ? "cuts\n" : "", l->modifier->used ? "modifiers\n" : "", cuts_turn(l) || cuts_follow(l) ? "cutsof\n" : "", l->sets_ground ? "navcosts\n" : "");
-    if (l->sets_obstacle) PUT_LINES(l, sets);
-    if (l->sets_ground) PUT_LINES(l, ground);
+    if (!l->sets_ground) return;
+    if (l->said) sb_put(&l->held, "navcosts\n");
+    PUT_LINES(l, ground);
 }

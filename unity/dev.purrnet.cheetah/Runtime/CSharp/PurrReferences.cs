@@ -77,6 +77,16 @@ namespace PurrNet.Cheetah.Unity
         static readonly bool body = typeof(T) == typeof(PurrNavMeshAgent)
 #if PURR_UNITY_AI
             || typeof(T) == typeof(UnityEngine.AI.NavMeshObstacle)
+#pragma warning disable 618 // Unity's older link, which scenes still have
+            || typeof(T) == typeof(UnityEngine.AI.OffMeshLink)
+#pragma warning restore 618
+#endif
+#if PURR_AI_NAVIGATION
+            || typeof(T) == typeof(global::Unity.AI.Navigation.NavMeshLink)
+#endif
+#if PURR_UNITY_TILEMAP
+            || typeof(T) == typeof(UnityEngine.Tilemaps.Tilemap)
+            || typeof(T) == typeof(Grid)
 #endif
 #if PURR_UNITY_ANIMATION
             || typeof(T) == typeof(PurrAnimator)

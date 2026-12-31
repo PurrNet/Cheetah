@@ -1,0 +1,25 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+[SceneNumber(1)] scene GodotLevel1 { }
+
+namespace Godot.Levels
+{
+    void Named(string path)
+    {
+        if (path == "res://arena.tscn") SceneLoads.To(1);
+        else SceneLoads.To(0);
+    }
+
+    string SceneName(SceneLoads.Scenes scenes)
+    {
+        return scenes.current == 1 ? "Arena" : "Main";
+    }
+
+    void Join(Entity node, SceneLoads.Scenes scenes)
+    {
+        if (!scenes.loaded.Has(scenes.current)) return;
+        Scene.Move(node, scenes.loaded[scenes.current]);
+        node.SetParent(default);
+    }
+
+    event(EarlySpawned) Begun(with Main, mut SceneLoads.Scenes scenes) { if (!scenes.loaded.Has(0)) scenes.loaded[0] = this; }
+}

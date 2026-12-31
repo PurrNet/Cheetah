@@ -1,0 +1,236 @@
+An object or a list in a place that may have none (`slot?: Slot`): it is changed where it's kept, by whatever names it, and one in two places is refused.
+
+### MaybeShareWhole: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItS | null = null; b: ItS = { n: 1 };
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = this.b; this.a.n = 5; this.say(this.b.n); }
+}
+
+### MaybeShareNamedSure
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = { n: 1 }; const x = this.a; x.n = 3; this.say(this.a.n); }
+}
+
+### MaybeShareNamedAsked
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = { n: 1 }; const x = this.a; if (x) x.n = 3; this.say(this.a!.n); }
+}
+
+### MaybeShareNamedLet
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItS | null = { n: 1 };
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { let y = this.a; if (y) y.n += 4; this.say(this.a!.n); }
+}
+
+### MaybeShareHanded: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    f(s?: ItS) { if (s) s.n = 4; }
+    @on(Events.Spawned) run() { this.a = { n: 1 }; this.f(this.a); this.say(this.a.n); }
+}
+
+### MaybeShareReturned: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    g(): ItS | undefined { return this.a; }
+    @on(Events.Spawned) run() { this.a = { n: 1 }; const g = this.g(); if (g) g.n = 6; this.say(this.a.n); }
+}
+
+### MaybeSharePushed: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS; l: ItS[] = [];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = { n: 1 }; this.l.push(this.a); this.a.n = 7; this.say(this.l[0]!.n); }
+}
+
+### MaybeShareBoth: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS; b?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = { n: 1 }; this.b = this.a; this.b.n = 7; this.say(this.a.n); }
+}
+
+### MaybeShareListNamed
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; p?: i32[];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.p = [1]; const q = this.p; q.push(2); this.say(this.p.length); }
+}
+
+### MaybeShareListAsked
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; p: i32[] | null = [1];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const q = this.p; q?.push(2); this.say(this.p!.length); }
+}
+
+### MaybeShareListBoth: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; p?: i32[]; q?: i32[];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.p = [1]; this.q = this.p; this.q.push(2); this.say(this.p.length); }
+}
+
+### MaybeShareListMade: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; p?: i32[];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const l = [1, 2] as i32[]; this.p = l; l.push(3); this.say(this.p.length); }
+}
+
+### MaybeShareMade: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const s: ItS | undefined = { n: 2 }; this.a = s; this.a.n = 9; this.say(s.n); }
+}
+
+### MaybeShareBestChanged: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; l: ItS[] = [{ n: 1 }, { n: 5 }];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { let best: ItS | null = null; for (const s of this.l) if (!best || s.n > best.n) best = s; if (best) best.n = 8; this.say(this.l[1]!.n); }
+}
+
+### MaybeShareBestRead
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; l: ItS[] = [{ n: 1 }, { n: 5 }];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { let best: ItS | undefined; for (const s of this.l) { if (best === undefined || s.n > best.n) best = s; } this.say(best!.n + this.l[1]!.n); }
+}
+
+### MaybeShareOfList: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; l: ItS[] = [{ n: 1 }]; a?: ItS;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = this.l[0]; this.l[0]!.n = 6; this.say(this.a!.n); }
+}
+
+### MaybeShareWithin
+type ItS = { n: i32 }; type ItH = { in?: ItS };
+export class It extends Simulated {
+    out: string[] = []; a?: ItH;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.a = { in: { n: 1 } }; const i = this.a.in; if (i) i.n = 4; this.say(this.a.in!.n); }
+}
+
+### MaybeShareKept: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItS = { n: 1 };
+    say(n: i32) { this.out.push(`${n}`); }
+    b?: ItS; keep(s: ItS) { this.b = s; }
+    @on(Events.Spawned) run() { this.keep(this.a); this.a.n = 3; this.say(this.b!.n); }
+}
+
+### MaybeSharePicked: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS; b: ItS = { n: 1 };
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const c = this.b.n > 0 ? this.b : null; if (c) c.n = 5; this.say(this.b.n); }
+}
+
+### MaybeShareEither: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a?: ItS; b: ItS = { n: 1 };
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const c = this.a ?? this.b; c.n = 5; this.say(this.b.n); }
+}
+
+### MaybeSharePutBack: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; l: ItS[] = [{ n: 1 }];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const last = this.l.pop(); if (last) { last.n = 4; this.l.push(last); last.n = 6; } this.say(this.l[0]!.n); }
+}
+
+### MaybeShareElement
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; l: ItS[] = [{ n: 1 }];
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const s = this.l[0]; if (s) s.n = 4; this.say(this.l[0]!.n); }
+}
+
+### MaybeShareMapNamed
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; m?: Map<string, i32>;
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { this.m = new Map(); const m = this.m; m.set('a', 1); this.say(this.m.size); }
+}
+
+### MaybeShareCopied
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItS | null = { n: 1 };
+    say(n: i32) { this.out.push(`${n}`); }
+    @on(Events.Spawned) run() { const o = { ...this.a! }; o.n = 5; this.a!.n += 1; this.say(this.a!.n * 10 + o.n); }
+}
+
+### MaybeShareElementRead
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItS = { n: 1 }; l: i32[] = [4]; b?: i32;
+    clear() { this.b = undefined; }
+    @on(Events.Spawned) run() { const o = { ...this.a }; o.n = 5; this.out.push(`${this.a.n} ${o.n}`);
+        for (let i = 0; i < 2; i++) { const n = this.l[i]; if (n === undefined) this.out.push("none"); else this.out.push(`${n}`); const m = this.l[i]; this.out.push(`${m ?? 7}`); }
+        this.b = 3; this.clear(); const b = this.b; this.out.push(`${b ?? 1}`); let c = this.l[1]; c ??= 8; this.out.push(`${c}`); }
+}
+
+### MaybeShareCopyShared: refused PTS0002
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; a: ItS = { n: 1 }; b?: ItS;
+    @on(Events.Spawned) run() { const o = { ...this.a }; this.b = o; o.n = 5; this.out.push(`${this.b.n}`); }
+}
+
+### MaybeShareCopyWithin: refused PTS0002
+type ItS = { n: i32; of: i32[] };
+export class It extends Simulated {
+    out: string[] = []; a: ItS = { n: 1, of: [1] }; b?: ItS;
+    @on(Events.Spawned) run() { const o = { ...this.a }; o.of.push(3); this.out.push(`${this.a.of.length}`); }
+}
+
+### MaybeShareMixed
+type ItS = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; l: ItS[] = [{ n: 1 }, { n: 2 }]; a?: ItS; b?: ItS;
+    first(): ItS | undefined { return this.l[0]; }
+    copy(): ItS | undefined { return this.a && { ...this.a }; }
+    @on(Events.Spawned) run() {
+        const f = this.l.find(s => s.n === 2); if (f) f.n = 7;
+        this.a = this.l[1] ? { ...this.l[1] } : undefined;
+        this.out.push(`${this.a?.n} ${this.l[1]!.n}`);
+        for (const s of this.l) { if (s.n > 3) { this.b = { ...s }; } }
+        this.b!.n += 1;
+        this.out.push(`${this.b?.n} ${this.l[1]!.n}`);
+    }
+}

@@ -18,6 +18,9 @@ namespace PurrNet.Cheetah
         public static void DispatchGlobalEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
             => PurrGodotBridge.DispatchGlobalEvent(eventName, fields, predicted, verified);
 
+        public static void DispatchMatchEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
+            => PurrGodotBridge.DispatchMatchEvent(eventName, fields, predicted, verified);
+
         public static void SyncStatics(Godot.Collections.Dictionary singletons) => PurrGodotBridge.SyncStatics(singletons);
 
         // A runner owns its node references. Reflection and delegate caches alone are shared.
@@ -118,12 +121,16 @@ namespace PurrNet.Cheetah
 
         internal static float T() => UnscaledTime();
 
-        internal static string SessionRoom()
+        internal static string SessionRoom() => StatusText("room");
+
+        internal static string SessionRegion() => StatusText("region");
+
+        static string StatusText(string name)
         {
             var runner = Runner();
             if (runner == null) return "";
             var status = runner.Get("status").AsGodotDictionary();
-            return status != null && status.TryGetValue("room", out var v) ? v.AsString() : "";
+            return status != null && status.TryGetValue(name, out var v) ? v.AsString() : "";
         }
 
         // Why there's no runner, and what to do: GDScript's Simulated says it for both languages (the plugin off, or no
@@ -310,6 +317,11 @@ namespace PurrNet.Cheetah
             }
             long birth = entity.HasValue ? unchecked((long)entity.Value.birth) : 0L;
             long lineage = entity.HasValue ? unchecked((long)entity.Value.lineage) : 0L;
+            if (entity.HasValue && birth == 0 && lineage == 0)
+            {
+                GD.PushError($"Purr: can't send `{command}`, as the node it's called on isn't in the match yet, or has left it.");
+                return;
+            }
             runner.Call("command_raw", command, birth, lineage, arr);
         }
 
@@ -823,10 +835,10 @@ namespace PurrNet.Cheetah
         // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
         static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
 
-        // ...and an obstacle or a region of the ground what the match has of it, by the runner
+        // ...and an obstacle, a region or a link of the ground or a layer of tiles what the match has of it, by the runner
         static readonly NodeDispatchInfo Ground = new NodeDispatchInfo
         {
-            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
+            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["collision_enabled"] = ShowGround("collision_enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["info"] = ShowGround("info"), ["process_mode"] = TurnNode }
         };
 
         const string Obstacle = "Godot.NavigationObstacle"; // The component
@@ -877,7 +889,7 @@ namespace PurrNet.Cheetah
             info.Props.TryGetValue(name, out var prop);
             Type type = field?.FieldType ?? prop?.PropertyType;
             if (type == null && name == "process_mode") return TurnNode;
-            if (type == null || typeof(Resource).IsAssignableFrom(type)) return Ignore;
+            if (type == null || typeof(Resource).IsAssignableFrom(type) || Unmade(type)) return Ignore;
             if (RuntimeFeature.IsDynamicCodeSupported && field?.IsInitOnly != true)
             {
                 // Keep scalar writes unboxed. The shared conversion handles collections and references.
@@ -913,6 +925,28 @@ namespace PurrNet.Cheetah
                 else prop.SetValue(node, converted);
             };
         }
+
+        // What there is no way to make of the match's value yet: one of a family of classes (a state, whose class the match's
+        // value names by a number), a queue, a stack, a grid, and a collection of them. Such a field keeps what it was made
+        // with, as Unity's does, and the build says so where plain code reads it (PCS0601:
+        // compiler/csharp/Lowering/Lowerer.Identity.Unshown.cs).
+        static bool Unmade(Type type)
+        {
+            if (type.IsArray) return type.GetArrayRank() > 1 || Unmade(type.GetElementType());
+            if (type.IsValueType || type == typeof(string) || type.Assembly == typeof(GodotObject).Assembly || typeof(GodotObject).IsAssignableFrom(type)) return false;
+            var generic = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
+            if (generic == typeof(List<>) || generic == typeof(HashSet<>) || generic == typeof(Dictionary<,>)) return Array.Exists(type.GetGenericArguments(), Unmade);
+            if (!UnmadeClasses.TryGetValue(type, out bool unmade))
+                UnmadeClasses[type] = unmade = type.Assembly == typeof(object).Assembly || typeof(System.Collections.IEnumerable).IsAssignableFrom(type) || IsOfFamily(type);
+            return unmade;
+        }
+
+        static readonly Dictionary<Type, bool> UnmadeClasses = new Dictionary<Type, bool>();
+
+        // Whether a class of the game's shares a base class or an interface of the game's with others, or could
+        static bool IsOfFamily(Type type) =>
+            type.IsAbstract || type.BaseType != typeof(object) || Array.Exists(type.GetInterfaces(), i => i.Assembly == type.Assembly)
+            || Array.Exists(type.Assembly.GetTypes(), other => other.BaseType == type);
 
         static void SetField(NodeDispatchInfo info, Node node, string name, Variant value, Presentation presentation)
         {
@@ -1034,7 +1068,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D ? Ground : Plain;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D or NavigationLink3D or TileMapLayer ? Ground : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry
@@ -1457,8 +1491,8 @@ namespace PurrNet.Cheetah
             int dot = eventName.LastIndexOf('.');
             string shortName = dot >= 0 ? eventName.Substring(dot + 1) : eventName;
             var made = new MadeEvent(fields);
-            InvokeLocal(node, info, shortName, ref made, predicted, verified);
-            var subscribed = SubscribedTo(node, shortName, predicted, verified);
+            InvokeLocal(node, info, shortName, eventName, ref made, predicted, verified);
+            var subscribed = SubscribedTo(node, eventName, predicted, verified);
             if (subscribed == null) return;
             foreach (var (group, handler) in subscribed) InvokeHandler(handler, group, ref made);
         }
@@ -1492,7 +1526,7 @@ namespace PurrNet.Cheetah
             }
         }
 
-        static void InvokeLocal(Node node, NodeDispatchInfo info, string shortName, ref MadeEvent made, bool predicted, bool verified)
+        static void InvokeLocal(Node node, NodeDispatchInfo info, string shortName, string full, ref MadeEvent made, bool predicted, bool verified)
         {
             if (info.LocalHandlers.TryGetValue(shortName, out var list))
             {
@@ -1501,6 +1535,7 @@ namespace PurrNet.Cheetah
                     var (method, eventType, wantVerified, takesEvent) = list[i];
                     if (wantVerified && !verified) continue;
                     if (!wantVerified && !predicted) continue;
+                    if (!IsEvent(eventType, full)) continue;
                     method.Call(node, takesEvent ? made.As(eventType) : null, null);
                 }
             }
@@ -1523,14 +1558,14 @@ namespace PurrNet.Cheetah
             {
                 foreach (var node in tree.GetNodesInGroup(group))
                     if (GodotObject.IsInstanceValid(node) && node is ISimulatedNode sim && sim.Alive)
-                        InvokeLocal(node, InfoFor(node.GetType()), shortName, ref made, predicted, verified);
+                        InvokeLocal(node, InfoFor(node.GetType()), shortName, eventName, ref made, predicted, verified);
             }
-            InvokeGlobalSubscriptions(shortName, ref made, predicted, verified);
+            InvokeGlobalSubscriptions(eventName, ref made, predicted, verified);
         }
 
-        static void InvokeGlobalSubscriptions(string shortName, ref MadeEvent made, bool predicted, bool verified)
+        static void InvokeGlobalSubscriptions(string full, ref MadeEvent made, bool predicted, bool verified)
         {
-            var matches = Hearing(MatchSubs, shortName, predicted, verified);
+            var matches = Hearing(MatchSubs, full, predicted, verified);
             if (matches == null) return;
             foreach (var (group, handler) in matches) InvokeHandler(handler, group, ref made);
         }
@@ -1677,7 +1712,10 @@ namespace PurrNet.Cheetah
 
         static object HydrateStruct(Type structType, Godot.Collections.Dictionary fields, Presentation presentation = null)
         {
-            var inst = Activator.CreateInstance(structType);
+            // (a class whose constructor takes something is made without it: every field is set from the match)
+            var inst = structType.IsValueType || structType.GetConstructor(Type.EmptyTypes) != null
+                ? Activator.CreateInstance(structType)
+                : System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(structType);
             if (fields == null) return inst;
             var sinfo = StructInfoFor(structType);
             for (int i = 0; i < sinfo.Fields.Length; i++)
@@ -1875,6 +1913,7 @@ namespace PurrNet.Cheetah
                 return default(LocalEntity);
             }
             if (target.IsEnum) return Enum.ToObject(target, v.AsInt32());
+            if (Unmade(target)) return null;
             if (v.VariantType >= Variant.Type.PackedByteArray && v.VariantType < Variant.Type.Max) return FromPacked((Array)v.Obj, target, presentation);
             if (target.IsArray && v.Obj is Godot.Collections.Array srcArr)
             {
@@ -1929,7 +1968,10 @@ namespace PurrNet.Cheetah
                     return HydrateStruct(target, srcStruct, presentation);
                 return Activator.CreateInstance(target);
             }
-            return v.Obj;
+            // A plain class of the game's, which comes field by field as a struct does
+            if (v.Obj is Godot.Collections.Dictionary srcObject && !target.IsInstanceOfType(v.Obj))
+                return HydrateStruct(target, srcObject, presentation);
+            return target.IsInstanceOfType(v.Obj) ? v.Obj : null;
         }
 
         // A field's or a worker's list of numbers, vectors or colors, which comes whole: the array itself, or a List of it.

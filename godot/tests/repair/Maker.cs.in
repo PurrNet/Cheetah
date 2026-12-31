@@ -5,6 +5,7 @@ using PurrNet.Cheetah;
 public partial class RepairMaker : SimulatedIdentity
 {
     [Export] public PackedScene CrateScene;
+    [Export] public PackedScene ScoutScene;
     public int Ticks;
 
     [Simulate]
@@ -14,6 +15,7 @@ public partial class RepairMaker : SimulatedIdentity
         var crate = CrateScene.Instantiate<RepairTower>();
         crate.Position = new Vector3(-10, 0, 0);
         AddSibling(crate);
+        AddSibling(ScoutScene.Instantiate<RepairOgre>());
     }
 
     // Takes the crates' lids off, and the crates away

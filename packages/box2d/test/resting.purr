@@ -1,0 +1,113 @@
+// A match for the package's test of casts from where a body rests (resting_test.c): a floor made of boxes side by side with
+// a wall on it, a box, a ball and a capsule at rest there, a box on another, and a low step. Each is asked for what it
+// meets six ways, with Unity's skin of 0.01 as the C# lowering asks, and by a body's own sweep as Godot's test_move is.
+// And what only looks like resting: a kinematic body put down just over a floor, and a box that code gives, flush on one.
+
+using Box2D;
+
+settings { maxRewind = 0.25; }
+
+scene Main { }
+
+component Asks { int who; } // 0 the box, 1 the ball, 2 the capsule, 3 the box on another, 4 the one before a step, 6 the kinematic one
+component Row { int who; int asked; int way; int order; float d; float2 n; }
+singleton Clock { int ticks; ViewTime time; long box; }
+singleton Rewound { local int right; local float far; local int down; local float floor; local float2 up; local bool all; }
+
+void Floor(float y)
+{
+    for (int i = -4; i < 8; i++)
+        Spawn(Body { type = BodyType.Static, position = float2(i * 2 + 1, y - 0.5), rewind = y == 0 }, Box { size = float2(2, 1) });
+    Spawn(Body { type = BodyType.Static, position = float2(6.5, y + 1.5), rewind = y == 0 }, Box { size = float2(1, 3) });
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 7; i++) Floor(i * 20.0);
+    Spawn(Body { position = float2(1, 0.5) }, Box { size = float2(1, 1) }, Asks { who = 0 });
+    Spawn(Body { position = float2(1, 20.5) }, Circle { radius = 0.5 }, Asks { who = 1 });
+    Spawn(Body { position = float2(1, 41), fixedRotation = true }, Capsule { a = float2(0, -0.5), b = float2(0, 0.5), radius = 0.5 }, Asks { who = 2 });
+    Spawn(Body { position = float2(1, 60.5) }, Box { size = float2(4, 1) });
+    Spawn(Body { position = float2(0, 61.5) }, Box { size = float2(1, 1) }, Asks { who = 3 });
+    Spawn(Body { position = float2(1, 80.5) }, Box { size = float2(1, 1) }, Asks { who = 4 });
+    Spawn(Body { type = BodyType.Static, position = float2(4, 80) }, Box { size = float2(1, 0.1) }); // 0.05 over the floor
+    Spawn(Body { type = BodyType.Kinematic, position = float2(1, 120.502) }, Box { size = float2(1, 1) }, Asks { who = 6 });
+    Spawn(Body { type = BodyType.Static, position = float2(-3, 100.5) }, Box { size = float2(1, 1) }); // For what passes over it
+}
+
+[After(PhysicsStages.Step)]
+system Count(mut Clock clock) { clock.ticks += 1; }
+
+void Tell(int who, int asked, int way, float reach, List<RayHit> met)
+{
+    mut int n = 0;
+    foreach (var each in met)
+    {
+        Spawn(Row { who = who, asked = asked, way = way, order = n, d = each.fraction * reach, n = each.normal });
+        n += 1;
+    }
+}
+
+[After(PhysicsStages.Step)]
+system Ask(Body body, Asks asks, mut Clock clock, Physics physics)
+{
+    if (clock.ticks != 100) return;
+    if (asks.who == 0) clock.box = body.id;
+    List<float2> ways = [float2(5, 0), float2(-5, 0), float2(0, 5), float2(0, -5), float2(5, 0.25), float2(5, -0.25)];
+    mut int w = 0;
+    foreach (var way in ways)
+    {
+        // Its collider (Collider2D.Cast), its body (Rigidbody2D.Cast), a shape as its own from where it is, all and the first
+        physics.CastAll(this, way, out var collider, skin: 0.01);
+        Tell(asks.who, 0, w, 5, collider);
+        physics.CastAll(body, way, out var whole, skin: 0.01);
+        Tell(asks.who, 1, w, 5, whole);
+        mut List<RayHit> first = [];
+        if (asks.who == 1)
+        {
+            physics.CastAll(Circle { radius = 0.5 }, body.position, 0, body.position + way, out var all, body, skin: 0.01);
+            Tell(asks.who, 2, w, 5, all);
+            if (physics.Cast(Circle { radius = 0.5 }, body.position, 0, body.position + way, out var one, body, skin: 0.01)) first.Add(one);
+        }
+        else if (asks.who == 2)
+        {
+            var shape = Capsule { a = float2(0, -0.5), b = float2(0, 0.5), radius = 0.5 };
+            physics.CastAll(shape, body.position, 0, body.position + way, out var all, body, skin: 0.01);
+            Tell(asks.who, 2, w, 5, all);
+            if (physics.Cast(shape, body.position, 0, body.position + way, out var one, body, skin: 0.01)) first.Add(one);
+        }
+        else
+        {
+            physics.CastAll(Box { size = float2(1, 1) }, body.position, 0, body.position + way, out var all, body, skin: 0.01);
+            Tell(asks.who, 2, w, 5, all);
+            if (physics.Cast(Box { size = float2(1, 1) }, body.position, 0, body.position + way, out var one, body, skin: 0.01)) first.Add(one);
+        }
+        Tell(asks.who, 3, w, 5, first);
+        physics.CastAll(body, body.position, body.angle, way, out var swept, includeStart: false);
+        Tell(asks.who, 4, w, 5, swept);
+        // A box 0.3 deep in the floor
+        if (asks.who == 0)
+        {
+            physics.CastAll(Box { size = float2(1, 1) }, float2(1, 100.2), 0, float2(1, 100.2) + way, out var deep, skin: 0.01);
+            Tell(5, 2, w, 5, deep);
+            physics.CastAll(Box { size = float2(1, 1) }, float2(1, 100.5), 0, float2(1, 100.5) + way, out var flush, skin: 0.01);
+            Tell(7, 2, w, 5, flush);
+            physics.CastAll(Box { size = float2(0.6, 0.4) }, float2(-6, 101.2), 0, float2(-6, 101.2) + way, out var over, skin: 0.01);
+            Tell(8, 2, w, 5, over);
+        }
+        w += 1;
+    }
+}
+
+// The same of a world gone by
+view Look(Clock clock, Physics physics, mut Rewound rewound)
+{
+    rewound.all = physics.Rewind(clock.time, out var query);
+    var body = Body { id = clock.box };
+    query.CastAll(Box { size = float2(1, 1) }, float2(1, 0.5), 0, float2(6, 0.5), out var right, body, skin: 0.01);
+    rewound.right = right.count;
+    if (right.count > 0) rewound.far = right[0].fraction * 5;
+    query.CastAll(Box { size = float2(1, 1) }, float2(1, 0.5), 0, float2(1, -4.5), out var down, body, skin: 0.01);
+    rewound.down = down.count;
+    if (down.count > 0) { rewound.floor = down[0].fraction * 5; rewound.up = down[0].normal; }
+}

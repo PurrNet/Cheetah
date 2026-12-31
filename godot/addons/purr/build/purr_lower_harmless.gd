@@ -71,6 +71,11 @@ const LIST := {
 	"VehicleWheel3D": "get_contact_body get_contact_normal get_contact_point get_rpm get_skidinfo is_in_contact",
 	"NavigationObstacle3D": "get_avoidance_layer_value get_radius get_rid",
 	"NavigationRegion3D": "get_navigation_layer_value get_rid is_enabled",
+	"NavigationLink3D": "get_end_position get_enter_cost get_global_end_position get_global_start_position get_navigation_layer_value get_navigation_layers get_start_position get_travel_cost "
+			+ "is_bidirectional is_enabled",
+	"TileMapLayer": "get_cell_alternative_tile get_cell_atlas_coords get_cell_source_id get_cell_tile_data get_neighbor_cell get_surrounding_cells get_used_cells get_used_cells_by_id "
+			+ "get_used_rect is_cell_flipped_h is_cell_flipped_v is_cell_transposed is_collision_enabled is_enabled local_to_map map_to_local",
+	"TileData": "get_collision_polygons_count get_custom_data get_custom_data_by_layer_id get_probability get_terrain get_terrain_set has_custom_data",
 	"Viewport": "get_camera_2d get_camera_3d get_mouse_position get_visible_rect",
 	"Camera2D": "get_screen_center_position get_target_position",
 	"Camera3D": "is_position_behind is_position_in_frustum project_local_ray_normal project_position project_ray_normal project_ray_origin unproject_position",
@@ -79,7 +84,7 @@ const LIST := {
 	"PhysicsRayQueryParameters2D": "create",
 	"PhysicsRayQueryParameters3D": "create",
 	"PackedScene": "can_instantiate instantiate",
-	"SceneTree": "create_timer get_first_node_in_group get_frame get_node_count_in_group get_nodes_in_group has_group",
+	"SceneTree": "create_timer get_current_scene get_first_node_in_group get_frame get_node_count_in_group get_nodes_in_group get_root has_group",
 	"ResourceLoader": "exists load",
 	"Input": "get_action_raw_strength get_action_strength get_axis get_joy_axis get_vector is_action_just_pressed is_action_just_released is_action_pressed is_anything_pressed "
 			+ "is_joy_button_pressed is_key_pressed is_mouse_button_pressed is_physical_key_pressed",
@@ -168,7 +173,7 @@ static func _named(ctx: PurrLowerCtx, e: Dictionary) -> String:
 # What a value is
 static func _type(ctx: PurrLowerCtx, e: Dictionary) -> String:
 	var type: String = ctx.locals.get(e.id, "") if e.k == "name" else ""
-	if not type in ["Ray", "Collision", "Space"]:   # (whose names say whether there is one)
+	if not type in ["Ray", "Collision", "Space", "Waypoint", "Crossing"]:   # (whose names say whether there is one, or what it has)
 		type = ctx._quietly(e)[1].trim_suffix("?")
 	if type == "":
 		type = {"viewport": "Viewport", "camera_3d": "Camera3D", "camera_2d": "Camera2D"}.get(ctx._screenish(e).get("object", ""), "")
@@ -179,7 +184,7 @@ static func _type(ctx: PurrLowerCtx, e: Dictionary) -> String:
 			return sort
 	if type.begins_with("Query:"):
 		return "Array"
-	return {"Ray": "Dictionary", "Collision": "KinematicCollision3D", "Space": "PhysicsDirectSpaceState3D", "StringName": "String", "Geometry.Mesh": "Geometry.MeshData", "PurrAnimatorStateInfo": "PurrAnimator.StateInfo", "PurrAnimatorTransitionInfo": "PurrAnimator.TransitionInfo"}.get(type, type)
+	return {"Ray": "Dictionary", "Waypoint": "Dictionary", "Crossing": "Dictionary", "Collision": "KinematicCollision3D", "Space": "PhysicsDirectSpaceState3D", "StringName": "String", "Geometry.Mesh": "Geometry.MeshData", "PurrAnimatorStateInfo": "PurrAnimator.StateInfo", "PurrAnimatorTransitionInfo": "PurrAnimator.TransitionInfo"}.get(type, type)
 
 
 # What a value is that the match has no type for, as Godot says it: `get_viewport().get_camera_3d()` is a Camera3D

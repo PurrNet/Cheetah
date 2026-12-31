@@ -42,6 +42,17 @@ Session.leave()
 - **Exporting on a build machine**: set `PURR_CONSENSUS_PUBLISHER_TOKEN` to the token on your project's Relay page.
 - **Another build**: everyone in a room runs the same one. Export again after you change the simulation.
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```gdscript
+label.text = Session.region                  # "france"
+```
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater
@@ -131,3 +142,14 @@ you leave the room, and the console says so.
 
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.
+
+## Change a value while you play
+
+Select a simulated node in the Scene dock's **Remote** tree while the game runs, and change a field of its script in the
+Inspector. It changes for everyone in the room: each machine makes the change after the same tick, a moment later.
+
+It works while everyone in the room plays in the editor. Once somebody joins with an exported game, the match's fields are
+read only until they leave, and the Inspector says why. They're also read only while you pause the match on your machine.
+
+An exported release game can't join a room where values were changed, and says why. purrnet.dev can't
+[check](check-match.md) such a match.

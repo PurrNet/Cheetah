@@ -1,6 +1,7 @@
 // From Assets/Fixture/Chain.prefab, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.Prefabs.Fixture;
 
+[Numbered("UnityEngine.Source", 0, "6c1d0e5f2a3b4c7d8e9f0a1b2c3d4e5f", "Assets/Fixture/Chain.prefab", "5100000000000000001", "", "5100000000000000011", "Top", "5100000000000000021", "Link")]
 prefab Chain
 {
     UnityEngine.Source { asset = 0, node = 0 };

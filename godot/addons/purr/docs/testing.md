@@ -203,7 +203,8 @@ func _check(ok: bool, what: String) -> void:
   `kind == PurrRunner.Log.GAME`. Two events can print identical text, so keep both signal calls.
 - **Press keys** with an `InputEventKey` that has `physical_keycode`, `keycode` and `pressed` set, given to
   `Input.parse_input_event(event)`. It reaches the match and Godot's `Input` alike, so an action bound in the Input Map
-  reads it too, as the input of this machine's player. Release what you press.
+  reads it too, as the input of this machine's player. `Input.action_press("jump")` holds an action with no key. Release
+  what you press.
   With buffered input, `Input.is_physical_key_pressed(key)` can still return the old state in the
   frame that calls `Input.parse_input_event(event)`. Wait until you observe the press before
   scheduling its release, and give the test a timeout if the key never changes.
@@ -362,8 +363,7 @@ godot --headless --path . --script res://tests/host.gd
 - A float read from a node can still be blending when a collision count changes. For an exact impact
   check, record the result in simulation as an integer in the units the test needs, such as rounded
   pixels per second. Assert that value after the collision. See [views](views.md) for interpolation.
-- Use physical key events for tests. An `InputEventAction` alone may leave the simulated input unchanged.
-  Give the guest its own log with `--log-file` when launching it from the host.
+- Give the guest its own log with `--log-file` when launching it from the host.
 - On two computers, leave `bind_address` as it is and join the host's address on the network:
   `Session.join("192.168.1.20:47123")`.
 - **Over PurrNet's relay** instead, the host's `Session.open()` gives `Session.room` a moment later, and the joiner
@@ -403,6 +403,7 @@ when predicting other players' moves. Investigate a rise in `resyncs` in a full-
 | `state`, `player` | 0 offline, 1 connecting, 2 playing. Player numbers start at 1, with 0 for no player. |
 | `join_progress` | How far this machine is on its way into the match, 0 to 1: 1 once it's in. |
 | `server`, `open`, `room` | Whether this machine hosts, whether others can join it, and the room code or address (empty if unavailable). Solo play counts as hosting. |
+| `region` | Where the match's Consensus room is, like `france`. Empty in any other match. |
 | `match` | Which match this machine is in, or was in last: another number once one is started, joined or taken over. |
 | `verified_tick`, `predicted_tick` | Ticks confirmed by the server and ticks simulated here including prediction. Subtract the first from the second to get the current lead. |
 | `delay_ticks`, `ping_ms` | Delay applied to local input in ticks and round-trip time to the server in milliseconds. |
@@ -725,3 +726,14 @@ you just added can be read by plain scripts after the next Play.
 Save the main scene, and a simulated node or a body you added to it joins the running match, and one you took out leaves
 it. One that is tied to others, by a joint, a field or a simulated parent, comes at the next Play. So does a new position
 or Inspector value of a node that was already there.
+
+## Change a value while playing
+
+While the game runs, open **Remote** in the Scene dock and select a simulated node. The Inspector shows its values in the
+match. Change a field of its script there, and the match goes on with the new value.
+
+The field's `#@on_changed` functions run too.
+
+- It works in a match your machine runs, and in a [Consensus room](consensus.md#change-a-value-while-you-play) while
+  everyone in it plays in the editor. Otherwise the match's fields are read only, and the Inspector says why.
+- The match takes no change of Godot's own properties, such as `position` or a body's `mass`.

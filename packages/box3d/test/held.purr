@@ -1,0 +1,53 @@
+using Box3D;
+
+// Where the weight of a body is that no force moves (held_test.c). Each has a box of a meter and 20 kg, a meter to one side
+scene Main { }
+
+enum Kind
+{
+    Always,  // Kinematic all along
+    Stopped, // Dynamic until tick 3, and again from tick 8
+    Told,    // The same, its center where code put it
+    Heavy    // Kinematic all along, of 5 kg by its `mass`
+}
+
+component Held { Kind kind; }
+
+singleton Weights
+{
+    List<Entity> bodies;
+    int tick;
+}
+
+// As each reads it, with and without what a kinematic one's shapes say
+component Reads { float3 center; float3 world; float3 shapes; float mass; float shapesMass; }
+
+event(EarlySpawned) Setup(with Main, mut Weights w)
+{
+    for (var i = 0; i < 4; i++)
+    {
+        var kind = Kind(i);
+        bool still = kind == Kind.Always || kind == Kind.Heavy;
+        w.bodies.Add(Spawn(Body { type = still ? BodyType.Kinematic : BodyType.Dynamic, position = float3(0, 0, float(i) * 10), gravityScale = 0,
+                mass = kind == Kind.Heavy ? 5.0 : 0.0, automaticCenterOfMass = kind != Kind.Told, centerOfMass = float3(kind == Kind.Told ? 0.25 : 0.0, 0, 0) },
+            Box { density = 20, offset = float3(1, 0, 0) }, Held { kind = kind }, Reads));
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Count(mut Weights w) { w.tick += 1; }
+
+[Before(PhysicsStages.Step)]
+system Hold(Weights w, Physics physics, mut Body body, Held held, mut Reads reads)
+{
+    if (held.kind == Kind.Stopped || held.kind == Kind.Told)
+    {
+        if (w.tick == 3) body.type = BodyType.Kinematic;
+        if (w.tick == 8) body.type = BodyType.Dynamic;
+    }
+    reads.center = physics.LocalCenterOf(body);
+    reads.world = physics.CenterOf(body);
+    reads.shapes = physics.LocalCenterOf(body, true);
+    reads.mass = physics.MassOf(body);
+    reads.shapesMass = physics.MassOf(body, true);
+}

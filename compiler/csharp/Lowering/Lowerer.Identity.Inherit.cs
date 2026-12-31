@@ -227,7 +227,7 @@ namespace PurrNet.Cheetah.CSharp
             bool changed = false;
             foreach (var target in targets)
                 if (facts.TryGetValue(target, out var body))
-                    changed |= PassesForMember(f, body) | Altered(f, body);
+                    changed |= PassesForMember(f, body);
             if (site.Through == null)
             {
                 // Open call on this entity (`ApplyEffect(player)`): what its bodies reach is purrc's to hand on; what they
@@ -352,8 +352,13 @@ namespace PurrNet.Cheetah.CSharp
             code?.Self != null && !Same(owner, code.Self.Type) && code.Find(owner) is Bound bound && bound.Name != null ? bound.Name : code?.Self?.Name;
 
         // A component the code holds of its own entity, or that entity's of the class above it a member is of.
-        Bound OnOwner(Facts f, Bound bound, INamedTypeSymbol owner, SyntaxNode at) =>
-            bound != null && Inherits && IsAbove(owner, bound.Type) ? f.Bind(owner, true, at, f.Method) : bound;
+        Bound OnOwner(Facts f, Bound bound, INamedTypeSymbol owner, SyntaxNode at)
+        {
+            if (bound == null || !Inherits || !IsAbove(owner, bound.Type))
+                return bound;
+            bound.OfAbove |= HandedComponent(f, bound); // (its entity may be another than the code's own)
+            return f.Bind(owner, true, at, f.Method);
+        }
 
         // `body.hp = 5;` where `body` is a component of the code's own entity and `hp` a field of a class above it.
         bool OwnerWritten(Facts f, MemberAccessExpressionSyntax access, ISymbol symbol)
@@ -361,7 +366,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!Inherits || !(symbol is IFieldSymbol || symbol is IPropertySymbol) || symbol.IsStatic || !(BoundOf(access.Expression, f) is Bound bound)
                 || !IsAbove(symbol.ContainingType, bound.Type))
                 return false;
-            f.Bind(symbol.ContainingType, true, access, f.Method).Use = Access.Write;
+            OnOwner(f, bound, symbol.ContainingType, access).Use = Access.Write;
             return true;
         }
 
@@ -1091,6 +1096,7 @@ namespace PurrNet.Cheetah.CSharp
             Declare(method, syntax, syntax.Identifier);
             identityNames.Add(viewedName);
             Line(0, $"// `{method.ContainingType.Name}.{method.Name}` as a function, for `base.{method.Name}(...)` in an override");
+            CoroutineMark(syntax, method);
             Line(0, (IsWaiting(method) ? "async " : "") + "void " + viewedName + "(" + Parameters(method.Parameters, syntax) + ")" + Given(given));
             bool heard = f.Heard;
             f.Heard = true; // Its entity is `self`: there's no `this` in a function
@@ -1550,13 +1556,13 @@ namespace PurrNet.Cheetah.CSharp
                 default:
                     return false;
             }
-            return tested != null && IsIdentity(tested) && HeldOf(e, f) is Held held && held.Kind != Hold.Own && held.Kind != Hold.Lookup;
+            return tested != null && (IsIdentity(tested) || IsLink(tested)) && HeldOf(e, f) is Held held && held.Kind != Hold.Own && held.Kind != Hold.Lookup;
         }
 
         string ClassTest(SyntaxNode at, ExpressionSyntax e, INamedTypeSymbol tested, ILocalSymbol named, bool negated)
         {
-            if (tested == null || !IsIdentity(tested) || !(model.GetTypeInfo(e).Type is INamedTypeSymbol over) || !IsIdentity(over) || !(HeldOf(e, code) is Held held))
-                return null;
+            if (tested == null || !(model.GetTypeInfo(e).Type is INamedTypeSymbol over) || !(IsIdentity(tested) && IsIdentity(over) || IsLink(tested) && Same(tested, over)) || !(HeldOf(e, code) is Held held))
+                return null; // (what an agent's link is of, `data.owner is NavMeshLink`, is tested as a class: Unity.Links)
             if (held.Kind == Hold.Own || held.Kind == Hold.Lookup)
                 return OwnClassTest(at, tested);
             string entity = EntityOf(held, e);

@@ -97,7 +97,7 @@ PURR_TEST(identity_colliders_kept_run_a_kept_collider_made_a_trigger_and_turned_
     PURR_CHECK(t.on && !t.trigger && !box.sensor);
     PURR_CHECK(fabsf(y + 0.8f) < 0.02f);
     const uint64_t hash = purr_world_hash(&world);
-    if (hash != 0x73A7597B318A16C6ull) printf("    the world's hash at tick %d is 0x%016llXull\n", tick, (unsigned long long)hash);
-    PURR_CHECK(hash == 0x73A7597B318A16C6ull);
+    if (hash != 0x13a18690a5a610d9ull) printf("    the world's hash at tick %d is 0x%016llXull\n", tick, (unsigned long long)hash);
+    PURR_CHECK(hash == 0x13a18690a5a610d9ull);
     purr_world_free(&world);
 }

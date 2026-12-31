@@ -1,8 +1,9 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://lot.tscn", "res://lot.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Lot
 {
@@ -21,8 +22,8 @@ event(Spawned) Market__open(with Market, mut World world)
     lot__grouped = true;
     var lot__ent = Entity<Lot>(GodotScenes.SpawnLot(0, lot__position, lot__rotation, lot, false, default));
     if (lot__grouped) lot__ent.PatchVisibility(Visibility { group = lot__group });
-    Godot.VisSetComp_Weight_Aud(world, lot__ent, Audience.None);
-    Godot.VisResetComp_Weight(world, lot__ent);
+    VisSetComp_Weight_Aud(world, lot__ent, Audience.None);
+    VisResetComp_Weight(world, lot__ent);
     Godot.PutUnder(world, lot__ent, this);
 }
 
@@ -74,33 +75,30 @@ namespace GodotScenes
 [Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
 
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
+void VisSetComp_Weight_Aud(mut World world, Entity e, Audience val)
 {
-    void VisSetComp_Weight_Aud(mut World world, Entity e, Audience val)
+    Expected(e);
+    if (world.Has<Visibility>(e))
     {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Set<Weight>(val); }
-        }
-        else
-        {
-            mut Visibility v = default;
-            v.Set<Weight>(val);
-            e.PatchVisibility<Weight>(v);
-        }
+        world.Edit<Visibility>(e, v) { v.Set<Weight>(val); }
     }
-    void VisResetComp_Weight(mut World world, Entity e)
+    else
     {
-        Expected(e);
-        if (world.Has<Visibility>(e))
-        {
-            world.Edit<Visibility>(e, v) { v.Reset<Weight>(); }
-        }
-        else
-        {
-            e.PatchVisibility<Weight>(Visibility);
-        }
+        mut Visibility v = default;
+        v.Set<Weight>(val);
+        e.PatchVisibility<Weight>(v);
+    }
+}
+
+void VisResetComp_Weight(mut World world, Entity e)
+{
+    Expected(e);
+    if (world.Has<Visibility>(e))
+    {
+        world.Edit<Visibility>(e, v) { v.Reset<Weight>(); }
+    }
+    else
+    {
+        e.PatchVisibility<Weight>(Visibility);
     }
 }

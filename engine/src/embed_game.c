@@ -1261,6 +1261,31 @@ uint64_t purr_embed_worker_shape(const purr_layout *layout, const purr_embed_gam
     return hash ? hash : 1u;
 }
 
+// Which numbers the build gives which assets, scenes and objects (purr_layout.numberings), by their keys: two builds that say
+// the same number them alike. (Not what is numbered by its own key, which no other thing moves.) 0 for a game with none
+static uint64_t numbers_hash(const purr_layout *layout)
+{
+    shape_reach s = {.hash = PURR_HASH_START};
+    bool any = false;
+    for (uint32_t i = 0; i < purr_layout_numberings(layout); i++) {
+        const purr_layout_numbering *n = &layout->numberings[i];
+        if (n->kept || !n->count) continue;
+        any = true;
+        shape_text(&s, n->name);
+        shape_number(&s, n->count);
+        for (uint32_t k = 0; k < n->count; k++) {
+            shape_number(&s, (uint32_t)n->items[k].number);
+            for (const char *line = n->items[k].keys; line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+                const uint32_t length = (uint32_t)strcspn(line, "\t\n"); // Its key: what it's called may change
+                shape_number(&s, length);
+                s.hash = purr_hash_more(s.hash, line, length);
+            }
+        }
+    }
+    const uint64_t hash = purr_hash_end(s.hash);
+    return !any ? 0u : hash ? hash : 1u;
+}
+
 uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embed, const uint64_t hash,
                           const uint64_t types_hash, const char *game, const uint32_t tick_rate, const purr_dev_command *dev, char *out,
                           const uint32_t capacity)
@@ -1270,7 +1295,10 @@ uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embe
     putf(&j, "{\"abi\":%u,\"hash\":\"%016llX\",\"typesHash\":\"%016llX\",\"game\":", (unsigned)PURR_SCHEMA_ABI,
          (unsigned long long)hash, (unsigned long long)types_hash);
     put_string(&j, game);
-    putf(&j, ",\"tickRate\":%u,\"types\":[", (unsigned)tick_rate);
+    putf(&j, ",\"tickRate\":%u,", (unsigned)tick_rate);
+    const uint64_t numbers = numbers_hash(layout);
+    if (numbers) putf(&j, "\"numbers\":\"%016llX\",", (unsigned long long)numbers);
+    put(&j, "\"types\":[", 9);
     uint32_t field = 0;
     for (uint32_t i = 0; i < layout->type_count; i++) {
         uint32_t at = 0;
@@ -1366,4 +1394,68 @@ uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embe
     }
     free(j.bytes);
     return size;
+}
+
+typedef uint32_t packet_lanes4 __attribute__((vector_size(16)));
+
+static inline packet_lanes4 packet_load4(const uint8_t *p)
+{
+    packet_lanes4 v;
+    memcpy(&v, p, sizeof v);
+    return v;
+}
+
+void purr_packet_gather_rows4(const uint8_t *const *restrict lanes, const uint32_t from, const uint32_t count,
+                              const uint32_t lane_count, const uint32_t place, uint32_t *restrict rows,
+                              uint8_t *restrict values)
+{
+    for (uint32_t i = 0; i < count; i++) rows[i] = place + i;
+    const size_t stride = (size_t)lane_count * 4u;
+    const size_t base = (size_t)from * 4u;
+    // Tile 16 rows at a time (one 64-byte cache line per lane) so `values` stays in L1 across lane passes.
+    for (uint32_t i0 = 0; i0 < count; i0 += 16u) {
+        const uint32_t tile = count - i0 < 16u ? count - i0 : 16u;
+        uint8_t *const tile_dst = values + (size_t)i0 * stride;
+        const size_t tile_base = base + (size_t)i0 * 4u;
+        uint32_t k = 0;
+        for (; k + 4u <= lane_count; k += 4u) {
+            const uint8_t *const s0 = lanes[k] + tile_base;
+            const uint8_t *const s1 = lanes[k + 1u] + tile_base;
+            const uint8_t *const s2 = lanes[k + 2u] + tile_base;
+            const uint8_t *const s3 = lanes[k + 3u] + tile_base;
+            uint8_t *dst = tile_dst + (size_t)k * 4u;
+            uint32_t i = 0;
+            for (; i + 4u <= tile; i += 4u, dst += stride * 4u) {
+                const size_t off = (size_t)i * 4u;
+                const packet_lanes4 a = packet_load4(s0 + off);
+                const packet_lanes4 b = packet_load4(s1 + off);
+                const packet_lanes4 c = packet_load4(s2 + off);
+                const packet_lanes4 d = packet_load4(s3 + off);
+                const packet_lanes4 ab = __builtin_shufflevector(a, b, 0, 4, 1, 5);
+                const packet_lanes4 cd = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+                const packet_lanes4 ab2 = __builtin_shufflevector(a, b, 2, 6, 3, 7);
+                const packet_lanes4 cd2 = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+                const packet_lanes4 r0 = __builtin_shufflevector(ab, cd, 0, 1, 4, 5);
+                const packet_lanes4 r1 = __builtin_shufflevector(ab, cd, 2, 3, 6, 7);
+                const packet_lanes4 r2 = __builtin_shufflevector(ab2, cd2, 0, 1, 4, 5);
+                const packet_lanes4 r3 = __builtin_shufflevector(ab2, cd2, 2, 3, 6, 7);
+                memcpy(dst, &r0, 16u);
+                memcpy(dst + stride, &r1, 16u);
+                memcpy(dst + stride * 2u, &r2, 16u);
+                memcpy(dst + stride * 3u, &r3, 16u);
+            }
+            for (; i < tile; i++, dst += stride) {
+                const size_t off = (size_t)i * 4u;
+                memcpy(dst, s0 + off, 4u);
+                memcpy(dst + 4u, s1 + off, 4u);
+                memcpy(dst + 8u, s2 + off, 4u);
+                memcpy(dst + 12u, s3 + off, 4u);
+            }
+        }
+        for (; k < lane_count; k++) {
+            const uint8_t *const s = lanes[k] + tile_base;
+            uint8_t *dst = tile_dst + (size_t)k * 4u;
+            for (uint32_t i = 0; i < tile; i++, dst += stride) memcpy(dst, s + (size_t)i * 4u, 4u);
+        }
+    }
 }

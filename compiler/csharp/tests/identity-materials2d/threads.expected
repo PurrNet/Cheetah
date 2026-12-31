@@ -8,14 +8,20 @@ Box2D.AttachFilteredBoxes (per entity, in C)
 Box2D.AttachFilteredCapsules (per entity, in C)
 Box2D.AttachFilteredChain (per entity, in C)
 Box2D.AttachFilteredCircles (per entity, in C)
+Box2D.AttachFilteredPartBoxes (per entity, in C)
+Box2D.AttachFilteredPartCapsules (per entity, in C)
+Box2D.AttachFilteredPartChain (per entity, in C)
+Box2D.AttachFilteredPartCircles (per entity, in C)
+Box2D.AttachFilteredPartPolygons (per entity, in C)
+Box2D.AttachFilteredPartSegments (per entity, in C)
 Box2D.AttachFilteredPolygons (per entity, in C)
 Box2D.AttachFilteredSegments (per entity, in C)
-Box2D.AttachPartBoxes (per entity): on one thread: it changes the singleton Box2D.Physics
-Box2D.AttachPartCapsules (per entity): on one thread: it changes the singleton Box2D.Physics
-Box2D.AttachPartChain (per entity): on one thread: it changes the singleton Box2D.Physics
-Box2D.AttachPartCircles (per entity): on one thread: it changes the singleton Box2D.Physics
-Box2D.AttachPartPolygons (per entity): on one thread: it changes the singleton Box2D.Physics
-Box2D.AttachPartSegments (per entity): on one thread: it changes the singleton Box2D.Physics
+Box2D.AttachPartBoxes (per entity, in C)
+Box2D.AttachPartCapsules (per entity, in C)
+Box2D.AttachPartChain (per entity, in C)
+Box2D.AttachPartCircles (per entity, in C)
+Box2D.AttachPartPolygons (per entity, in C)
+Box2D.AttachPartSegments (per entity, in C)
 Box2D.AttachPolygons (per entity, in C)
 Box2D.AttachSegments (per entity, in C)
 Box2D.Begin (once)
@@ -23,12 +29,13 @@ Box2D.BeginHistory (once)
 Box2D.BreakJoints (per entity): across threads
 Box2D.CaptureHistory (per entity, in C)
 Box2D.CheckBodies (per entity, in C)
+Box2D.CheckParts (per entity, in C)
 Box2D.CheckTopology (once, in C)
 Box2D.ConfigureBodies (per entity, in C)
 Box2D.CopyBodies (once)
 Box2D.CopyParts (once)
 Box2D.DropCopies (once)
-Box2D.DropParts (per entity): across threads
+Box2D.DropParts (once)
 Box2D.DropPushes (per entity): across threads
 Box2D.EndHistory (once)
 Box2D.Enter (per entity, in C)
@@ -42,6 +49,7 @@ Box2D.Own (once, in C)
 Box2D.PutPartsBack (per entity): on one thread: it edits Box2D.Box through its World, on entities with Box2D.PartOff, and Box2D.Polygon holds text, lists or grids
 Box2D.ReadJoints (per entity): across threads
 Box2D.RecordFixtures (once)
+Box2D.RecordParts (per entity, in C)
 Box2D.RemoveJoints (once)
 Box2D.Report (once)
 Box2D.SealHistory (once, in C)
@@ -49,6 +57,7 @@ Box2D.Simulate (once)
 Box2D.SpendTargets (per entity): across threads
 Box2D.SynchronizeJoints (per entity): on one thread: it changes the singleton Box2D.Physics
 Box2D.TakePartsOff (per entity): on one thread: it edits Box2D.Box through its World, on entities with Box2D.Part and Box2D.Off, and Box2D.Polygon holds text, lists or grids
+Box2D.Tell (once, in C)
 Box2D.TurnOff (per entity): on one thread: it changes the singleton Box2D.Physics
 Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics

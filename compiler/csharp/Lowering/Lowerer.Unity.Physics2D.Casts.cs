@@ -120,14 +120,12 @@ namespace PurrNet.Cheetah.CSharp
                 "// What the package's cast of a collider's or a body's own shapes met as Unity's RaycastHit2D: the centroid is\n" +
                 "// the body's place moved along to where it met, and the fraction the share of the distance asked, or where that\n" +
                 "// was none (Mathf.Infinity) the distance itself, as Unity's. A cast that starts in a collider meets it there, its\n" +
-                "// normal against the way.\n" +
+                "// normal the way out of it.\n" +
                 "UnityRaycastHit2D UnityShapeHit2D(Box2D.RayHit met, float2 from, float2 along, float reach, float distance)\n" +
                 "{\n" +
                 "    float gone = met.fraction * reach;\n" +
-                "    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,\n" +
-                "                                      fraction = distance < " + LargestFloat + " ? gone / distance : gone };\n" +
-                "    if (met.fraction == 0) hit.normal = -along;\n" +
-                "    return hit;\n" +
+                "    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,\n" +
+                "                               fraction = distance < " + LargestFloat + " ? gone / distance : gone };\n" +
                 "}\n");
         }
 

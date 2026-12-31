@@ -139,6 +139,20 @@ foreach(editor IN LISTS PURR_UNITY_EDITORS)
                 --project "${CMAKE_CURRENT_SOURCE_DIR}/../Navigation"
                 --purr "${PURR_TEST_INSTALLATION}/bin/purr" --purrnet "${PURR_UNITY_PURRNET}" --work "${CMAKE_CURRENT_BINARY_DIR}/navigation" --limit 900)
     list(APPEND names purr_unity_navigation_${version})
+    # Unity's Tilemaps (unity/Tilemaps), whose tiles simulated code changes, held against what Unity's own do of the same
+    # changes (purr_unity_tilemaps_<version>)
+    add_test(NAME purr_unity_tilemaps_${version}
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/run.mjs" --editor "${editor}"
+                --project "${CMAKE_CURRENT_SOURCE_DIR}/../Tilemaps"
+                --purr "${PURR_TEST_INSTALLATION}/bin/purr" --purrnet "${PURR_UNITY_PURRNET}" --work "${CMAKE_CURRENT_BINARY_DIR}/tilemaps" --limit 900)
+    list(APPEND names purr_unity_tilemaps_${version})
+    # A match written in .purr alone (unity/Duel): its components on the scene's objects, its events heard by plain C#
+    # and its commands called from it (purr_unity_duel_<version>)
+    add_test(NAME purr_unity_duel_${version}
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/run.mjs" --editor "${editor}"
+                --project "${CMAKE_CURRENT_SOURCE_DIR}/../Duel"
+                --purr "${PURR_TEST_INSTALLATION}/bin/purr" --purrnet "${PURR_UNITY_PURRNET}" --work "${CMAKE_CURRENT_BINARY_DIR}/duel" --limit 900)
+    list(APPEND names purr_unity_duel_${version})
     # The porter's project (unity/Porter): a MonoBehaviour on a prefab and in a scene made simulated by the package's
     # Make Simulated function, then compiled, built and played, its Inspector values the match's
     # (purr_unity_port_<version>)

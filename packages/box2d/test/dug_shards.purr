@@ -1,0 +1,69 @@
+// Colliders of many pieces across a shard's border (dug_shards_test.c): two walls the left has are copies on the right, one
+// a body's own Pieces and one a part's. A crate runs into each there and stays against it while another piece of the wall
+// is made again, which it hears nothing of, and hears it left once the piece it's against is gone.
+
+using Box2D;
+
+settings
+{
+    shards = true;
+    reach = 4;
+}
+
+scene Main { }
+
+component Thing
+{
+    int id;
+    int touched;
+    int parted;
+    Entity part; // The collider it touched last, and the one it parted from
+    Entity left;
+}
+
+event(Touched touched) Enter(mut Thing thing)
+{
+    thing.touched += 1;
+    thing.part = touched.otherPart;
+}
+
+event(Parted parted) Leave(mut Thing thing)
+{
+    thing.parted += 1;
+    thing.left = parted.otherPart;
+}
+
+PieceGroup Tile(float2 at, float2 size)
+{
+    mut var group = PieceGroup { };
+    group.AddPolygon([at, at + float2(size.x, 0), at + size, at + float2(0, size.y)]);
+    return group;
+}
+
+event(EarlySpawned) Make(with Main, mut Physics physics)
+{
+    physics.gravity = float2(0, 0);
+    mut var wall = Pieces { };
+    SetPieces(wall, 0, Tile(float2(-0.5, -4), float2(1, 4)));
+    SetPieces(wall, 1, Tile(float2(-0.5, 0), float2(1, 4)));
+    Spawn(Thing { id = 0 }, Body { type = BodyType.Static, position = float2(-1.5, 0) }, wall);
+    Spawn(Thing { id = 1 }, Body { position = float2(4, 0), velocity = float2(-3, 0) }, Box); // Against both pieces
+    var post = Spawn(Body { type = BodyType.Static, position = float2(-1.5, 20) });
+    Spawn(Thing { id = 2 }, Part { of = post }, wall);
+    Spawn(Thing { id = 3 }, Body { position = float2(4, 18), velocity = float2(-3, 0) }, Box); // ...and against the lower alone
+}
+
+// The crates go on being pushed against the walls
+[Before(PhysicsStages.Step)]
+system Push(mut Body body)
+{
+    if (body.type == BodyType.Dynamic) body.velocity = float2(-3, 0);
+}
+
+[Before(PhysicsStages.Step)]
+system Dig(mut Pieces pieces, Time time)
+{
+    if (time.tick == 120) SetPieces(pieces, 1, Tile(float2(-0.5, 0), float2(1, 3)));
+    if (time.tick == 180) SetPieces(pieces, 0, PieceGroup { });
+    if (time.tick == 210) SetPieces(pieces, 1, PieceGroup { });
+}

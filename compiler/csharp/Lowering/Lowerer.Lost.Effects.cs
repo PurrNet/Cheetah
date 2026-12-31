@@ -129,6 +129,12 @@ namespace PurrNet.Cheetah.CSharp
                 e = Strip(e);
                 if (IsEffect(e) && !tried.Contains(e))
                     Came(e);
+                if (GodotLater(e) is InvocationExpressionSyntax adds) // (`Callable.From(() => AddChild(node)).CallDeferred();`)
+                {
+                    Came(ReceiverOf(e));
+                    e = adds;
+                    continue;
+                }
                 e = e is AwaitExpressionSyntax awaited ? awaited.Expression
                     : e is ConditionalAccessExpressionSyntax access ? access.WhenNotNull
                     : e is AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier: { ValueText: "_" } } } dropped ? dropped.Right : null;

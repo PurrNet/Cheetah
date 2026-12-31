@@ -1,0 +1,305 @@
+settings
+{
+    title = "PlacesFlipped";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Doer
+{
+    Entity<Holder> arm;
+    int way;
+    int ticks;
+}
+
+[Tick]
+system Doer_Do(mut Transform transform, mut Doer doer, World world)
+{
+    if (!world.Has<Holder>(doer.arm)) return;
+    doer.ticks += 1;
+    if (doer.ticks == 1 && doer.way != 19) this.SetParent(doer.arm, false);
+    if (doer.ticks != 3) return;
+    var v = float3(1, 2, 3);
+    var turn = quaternion.Euler(float3(40, -25, 65) * 0.017453292);
+    switch (doer.way)
+    {
+        case 1:
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), turn);
+            break;
+        case 2:
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.Euler(float3(40, -25, 65) * 0.017453292));
+            break;
+        case 3:
+            transform.position = v;
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), turn);
+            break;
+        case 4:
+            transform.localRotation = Math.Mul(transform.localRotation, UnityFlipped(world.ParentFlips(this), turn));
+            break;
+        case 5:
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.LookRotation(v, float3(0, 1, 0)));
+            break;
+        case 6:
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.FromToRotation(float3(1, 0, 0), v));
+            break;
+        case 7:
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.FromToRotation(float3(0, 1, 0), v));
+            break;
+        case 8:
+            transform.localRotation = UnityTurnUnder(world.ParentTurn(this), world.ParentFlips(this), quaternion.LookRotation(v - transform.position, float3(0, 1, 0)));
+            break;
+        case 9:
+            transform.position += UnityDirection(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), world.ParentFlips(this), v);
+            break;
+        case 10:
+            transform.position += UnityDirection(UnityTurn(world.ParentTurn(doer.arm), world.ParentFlips(doer.arm), world.Get<Transform>(doer.arm).localRotation), world.ParentFlips(doer.arm), v);
+            break;
+        case 11:
+            transform.position += v;
+            break;
+        case 12:
+            transform.localRotation = Math.Mul(transform.localRotation, quaternion.Euler(float3(40, -25, 65) * 0.017453292));
+            break;
+        case 13:
+            transform.localRotation = UnityTurned(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation, quaternion.Euler(float3(40, -25, 65) * 0.017453292));
+            break;
+        case 14:
+            transform.localRotation = Math.Mul(transform.localRotation, UnityTurnAbout(world.ParentFlips(this), quaternion.AxisAngle(Math.Normalize(v), 50 * 0.017453292)));
+            break;
+        case 15:
+            transform.localRotation = UnityTurned(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation, quaternion.AxisAngle(Math.Normalize(v), 50 * 0.017453292));
+            break;
+        case 16:
+            var turn2 = quaternion.AxisAngle(Math.Normalize(v), 50 * 0.017453292);
+            transform.position = float3(-1, 0, 2) + Math.Rotate(turn2, transform.position - float3(-1, 0, 2));
+            transform.localRotation = UnityTurned(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation, turn2);
+            break;
+        case 17:
+            transform.position += Math.Forward(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation)) * 2;
+            break;
+        case 18:
+            this.SetParent(default);
+            break;
+        case 19:
+            this.SetParent(doer.arm);
+            break;
+    }
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var rig = Spawn(Holder, Transform { localPosition = float3(3, -1, 2), localRotation = quaternion.Euler(float3(20, 50, -30) * 0.017453292), localScale = float3(1.5, -0.75, 2) });
+    var arm = Spawn(Holder { under = rig }, Transform { localPosition = float3(1, 2, -1), localRotation = quaternion.Euler(float3(-35, 15, 70) * 0.017453292), localScale = float3(-0.5, 1.25, 2) });
+    for (int way = 0; way < Doer_Ways; way++) Spawn(Doer { way = way, arm = arm }, Probe, Transform { localPosition = float3(1, -2, 0.5), localRotation = quaternion.Euler(float3(10, 20, 30) * 0.017453292), localScale = float3(1, 1.5, -0.5) });
+    var character = Spawn(Holder, Transform { localScale = float3(-1, 1, 1) });
+    var gun = Spawn(Gun, Holder { under = character }, Transform { localPosition = float3(1, 0, 0), localRotation = quaternion.Euler(float3(0, 0, 20) * 0.017453292), localScale = float3(1, 1, 1) });
+    Spawn(Watcher { gun = gun });
+}
+
+component Gun
+{
+    float3 angles;
+    float3 along;
+    float3 direction;
+    float3 madeAngles;
+    float3 madeDirection;
+    int ticks;
+}
+
+[Tick]
+system Gun_Aim(Transform transform, mut Gun gun, World world)
+{
+    gun.angles = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    gun.along = Math.Right(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    gun.direction = UnityDirection(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), world.ParentFlips(this), float3(1, 0, 0));
+}
+
+[Tick]
+system Gun_Shoot(mut Gun gun, World world)
+{
+    gun.ticks += 1;
+    if (gun.ticks != 3) return;
+    var shot = Spawn(Shot, Transform { localRotation = quaternion.Euler(float3(0, 0, 10) * 0.017453292), localScale = float3(1, 1, 1) });
+    shot.SetParent(this, false);
+    gun.madeAngles = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(shot), world.ParentFlips(shot), world.Get<Transform>(shot).localRotation));
+    gun.madeDirection = UnityDirection(UnityTurn(world.ParentTurn(shot), world.ParentFlips(shot), world.Get<Transform>(shot).localRotation), world.ParentFlips(shot), float3(1, 0, 0));
+}
+
+component Holder
+{
+    Entity<Holder> under;
+    bool joined;
+}
+
+[Tick]
+system Holder_Join(mut Holder holder, World world)
+{
+    if (holder.joined || !world.Has<Holder>(holder.under)) return;
+    holder.joined = true;
+    this.SetParent(holder.under, false);
+}
+
+component Probe
+{
+    float3 place;
+    float3 forward;
+    float3 right;
+    float3 up;
+    float3 scale;
+    float3 point;
+    float3 unpoint;
+    float3 direction;
+    float3 undirection;
+    float3 vector;
+    float3 unvector;
+    quaternion facing;
+}
+
+[Tick]
+system Probe_Look(Transform transform, mut Probe probe, World world)
+{
+    var v = float3(1, 2, 3);
+    probe.place = transform.position;
+    probe.facing = UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation);
+    probe.forward = Math.Forward(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    probe.right = Math.Right(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    probe.up = Math.Up(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    probe.scale = UnityLossyScale(world.ParentToWorld(this), UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), transform.localRotation, transform.localScale);
+    probe.point = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), v);
+    probe.unpoint = Math.Transform(Math.Inverse(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale))), v);
+    probe.direction = UnityDirection(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), world.ParentFlips(this), v);
+    probe.undirection = UnityDirectionUnder(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), world.ParentFlips(this), v);
+    probe.vector = Math.Rotate(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), v);
+    probe.unvector = Math.Rotate(Math.Inverse(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale))), v);
+}
+
+component Shot
+{
+    float3 angles;
+}
+
+[Tick]
+system Shot_Look(Transform transform, mut Shot shot, World world)
+{
+    shot.angles = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+}
+
+component Watcher
+{
+    Entity<Gun> gun;
+    float3 angles;
+    float3 along;
+    float3 direction;
+    quaternion facing;
+}
+
+[Tick]
+system Watcher_Watch(mut Watcher watcher, World world)
+{
+    if (!world.Has<Gun>(watcher.gun)) return;
+    watcher.angles = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(watcher.gun), world.ParentFlips(watcher.gun), world.Get<Transform>(watcher.gun).localRotation));
+    watcher.facing = UnityTurn(world.ParentTurn(watcher.gun), world.ParentFlips(watcher.gun), world.Get<Transform>(watcher.gun).localRotation);
+    watcher.along = Math.Right(UnityTurn(world.ParentTurn(watcher.gun), world.ParentFlips(watcher.gun), world.Get<Transform>(watcher.gun).localRotation));
+    watcher.direction = UnityDirection(UnityTurn(world.ParentTurn(watcher.gun), world.ParentFlips(watcher.gun), world.Get<Transform>(watcher.gun).localRotation), world.ParentFlips(watcher.gun), float3(1, 0, 0));
+}
+
+const int Doer_Ways = 20;
+
+// Unity's transform.TransformDirection: turned as the entity is in the world (`turn`), and flipped as its parents are.
+float3 UnityDirection(quaternion turn, float3 flips, float3 direction)
+{
+    return Math.Rotate(turn, flips * direction);
+}
+
+// Unity's transform.InverseTransformDirection: the direction that UnityDirection makes this one of.
+float3 UnityDirectionUnder(quaternion turn, float3 flips, float3 direction)
+{
+    return flips * Math.Rotate(Math.Inverse(turn), direction);
+}
+
+// Unity's own step on each angle it gives: one a little under 0 is a turn more, one over 360 a turn less.
+float UnityEulerPositive(float angle)
+{
+    if (angle < -0.005729578) return angle + 360.0;
+    if (angle > 359.99426) return angle - 360.0;
+    return angle;
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+// Unity's transform.lossyScale: an entity's matrix in the world with its rotation there (`turn`) taken out, of which
+// Unity keeps the three numbers along the axes. `above` is what is above the entity (world.ParentToWorld).
+float3 UnityLossyScale(float4x4 above, quaternion turn, quaternion rotation, float3 scale)
+{
+    var matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), rotation, scale));
+    var turned = float3x3(turn);
+    return float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz));
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Quaternion.eulerAngles: the angles in degrees about x, y and z that Quaternion.Euler makes the
+// rotation from, each from 0 up to 360. Unity's own is native code, and this is its steps as its results
+// show them: the rotation made a unit one (each part divided by the length, which is where its results say
+// a pole begins; Math.Normalize multiplies), Unity.Mathematics' EulerZXY away from the poles, and within about
+// a tenth of a degree of looking straight up or down no z, with y holding the whole turn about the up axis.
+// Four zeros are no turn.
+float3 UnityQuaternionEulerAngles(quaternion rotation)
+{
+    var raw = rotation.value;
+    var squared = raw.x * raw.x + raw.y * raw.y + raw.z * raw.z + raw.w * raw.w;
+    if (!(squared > 0)) return float3(0, 0, 0);
+    var q = raw / Math.Sqrt(squared);
+    var y1 = q.y * q.z * 2.0 - q.x * q.w * 2.0;
+    mut float3 angles = float3(-Math.Asin(UnityMathfClamp(y1, -1, 1)), 2.0 * Math.Atan2(q.y, q.w), 0);
+    if (y1 * y1 < 0.99999595)
+    {
+        var x1 = q.x * q.y * 2.0 + q.z * q.w * 2.0;
+        var x2 = q.y * q.y + q.w * q.w - q.x * q.x - q.z * q.z;
+        var z1 = q.z * q.x * 2.0 + q.y * q.w * 2.0;
+        var z2 = q.z * q.z + q.w * q.w - q.x * q.x - q.y * q.y;
+        angles = float3(-Math.Asin(y1), Math.Atan2(z1, z2), Math.Atan2(x1, x2));
+    }
+    angles = angles * 57.29578;
+    return float3(UnityEulerPositive(angles.x), UnityEulerPositive(angles.y), UnityEulerPositive(angles.z));
+}
+
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
+{
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
+}
+
+// The turn of Unity's transform.Rotate(axis, angle) about an axis of the entity's own: the other way where its
+// parents mirror it.
+quaternion UnityTurnAbout(float3 flips, quaternion turn)
+{
+    var way = flips.x * flips.y * flips.z;
+    return quaternion(turn.value.x * way, turn.value.y * way, turn.value.z * way, turn.value.w);
+}
+
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
+{
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
+}
+
+// What Unity keeps after turning an entity about the world's axes: `rotation`, its localRotation, with `turn`
+// before it as what is above the entity (`parents`, world.ParentTurn, and `flips`, world.ParentFlips) sees the turn.
+quaternion UnityTurned(quaternion parents, float3 flips, quaternion rotation, quaternion turn)
+{
+    return Math.Mul(UnityFlipped(flips, Math.Mul(Math.Inverse(parents), Math.Mul(turn, parents))), rotation);
+}

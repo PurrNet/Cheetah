@@ -25,16 +25,16 @@ system Pusher_Aim(mut Pusher pusher)
 }
 
 [Tick]
-system Pusher_Shove(mut Box3D.Body body, with Pusher)
+system Pusher_Shove(mut Box3D.Body body, Time time, with Pusher)
 {
-    body.impulse += float3(1, 0, 0);
+    body.impulse += (float3(1, 0, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [After(Pusher_Aim)]
 [Tick]
-system Pusher_Push(mut Box3D.Body body, Pusher pusher)
+system Pusher_Push(mut Box3D.Body body, Pusher pusher, Time time)
 {
-    if (pusher.Ready) body.impulse += float3(0, 1, 0);
+    if (pusher.Ready) body.impulse += (float3(0, 1, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Tick]
@@ -46,9 +46,9 @@ system Pusher_Look(Box3D.Body body, mut Pusher pusher)
 
 [After(Pusher_Look)]
 [Tick]
-system Pusher_Kick(mut Box3D.Body body, with Pusher)
+system Pusher_Kick(mut Box3D.Body body, Time time, with Pusher)
 {
-    body.impulse += float3(0, 0, -1);
+    body.impulse += (float3(0, 0, -1)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Before(Pusher_Steady)]
@@ -60,9 +60,9 @@ system Pusher_Watch(Box3D.Body body, mut Pusher pusher)
 }
 
 [Tick]
-system Pusher_Steady(mut Box3D.Body body, with Pusher)
+system Pusher_Steady(mut Box3D.Body body, Time time, with Pusher)
 {
-    body.impulse += float3(0, -1, 0);
+    body.impulse += (float3(0, -1, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Tick]

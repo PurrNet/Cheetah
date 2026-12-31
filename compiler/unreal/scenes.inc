@@ -18,18 +18,18 @@ static bool is_scene(const type *t)
     return t->kind == K_OBJECT && t->of && t->of->scene;
 }
 
-// A component's that the match has where its code names it: one of these, a collision component or a Nav Modifier
+// A component's that the match has where its code names it: one of these, a collision component, a Nav Modifier or a smart link
 static bool holds_placed(const type *t)
 {
     if (t->kind == K_MAP && holds_placed(t->key)) return true;
     if (t->kind == K_LIST || t->kind == K_MAP || t->kind == K_SET) return holds_placed(t->item);
-    return is_scene(t) || is_collider(t) || is_modifier(t);
+    return is_scene(t) || is_collider(t) || is_modifier(t) || is_smart(t);
 }
 
 // What it's called in what's said of it
 static const char *placed_kind(const type *t)
 {
-    return holds_modifier(t) ? "Nav Modifier" : holds_collider(t) ? "collision component" : "component";
+    return holds_modifier(t) ? "Nav Modifier" : holds_smart(t) ? "smart link" : holds_collider(t) ? "collision component" : "component";
 }
 
 static void use_scenes(lowering *l)
@@ -41,7 +41,7 @@ static void use_scenes(lowering *l)
 // A UPROPERTY the match's code names
 static void asks_scene(lowering *l, const field *f)
 {
-    if (!holds_placed(f->type) || holds_collider(f->type) || holds_modifier(f->type)) return;
+    if (!holds_placed(f->type) || holds_collider(f->type) || holds_modifier(f->type) || holds_smart(f->type)) return;
     use_scenes(l);
     l->grew |= !f->asked;
     ((field *)(uintptr_t)f)->asked = true;
@@ -248,9 +248,11 @@ static void put_stands(lowering *l)
         "UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)",
         "{",
         "    if (e != default && e == self.who) return self;",
-        "    if (!world.Has<Transform>(e)) return UnrealStands { };",
+        "    if (!world.TryGet<Transform>(e, out var its)) return UnrealStands { };",
         "    float4x4 on = world.LocalToWorld(e);",
-        "    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };",
+        "    float3 signs = world.ParentFlips(e);",
+        "    float3 size = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz));",
+        "    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealTurned(world.ParentTurn(e), signs, its.localRotation), scale = signs * UnrealFlips(its.localScale) * size };",
         "}",
         "",
     };
@@ -278,7 +280,7 @@ static void put_scenes(lowering *l)
         "    while (world.TryGet<USceneComponent>(up, out var above))",
         "    {",
         "        on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);",
-        "        on.turn = Math.Mul(above.Turn, on.turn);",
+        "        on.turn = UnrealTurned(above.Turn, UnrealFlips(above.Scale), on.turn);",
         "        on.scale = above.Scale * on.scale;",
         "        up = above.On;",
         "    }",
@@ -291,7 +293,7 @@ static void put_scenes(lowering *l)
         "    _ = world.Get<USceneComponent>(Expected(e, \"A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.\"));",
         "    var by = UnrealStandsAt(world, world.Parent(e), self);",
         "    var on = UnrealOnActor(world, e);",
-        "    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };",
+        "    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(UnrealTurned(by.turn, UnrealFlips(by.scale), on.turn)), scale = by.scale * on.scale };",
         "}",
         "",
         "Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }",
@@ -353,7 +355,11 @@ static void put_scenes(lowering *l)
         "    UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));",
         "}",
         "",
-        "void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }",
+        "void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn)",
+        "{",
+        "    var above = UnrealAbove(world, e, self);",
+        "    UnrealPutTurn(world, e, UnrealTurnedUnder(above.turn, UnrealFlips(above.scale), turn));",
+        "}",
         "void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }",
         "void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }",
         "void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }",
@@ -382,10 +388,11 @@ static void put_scenes(lowering *l)
         "{",
         "    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;",
         "@    float3 whole = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : float3(1, 1, 1);",
-        "!|    float3 whole = world.TryGet<Transform>(actor, out var stands) ? stands.localScale : float3(1, 1, 1);",
+        "!|    float3 whole = world.TryGet<Transform>(actor, out var its) ? its.localScale : float3(1, 1, 1);",
         "!&    float3 whole = UnrealScaleIn(world, actor);",
-        "    float3 at = whole * on.at + Math.Rotate(on.turn, whole * on.scale * piece.at);",
-        "    quaternion turn = Math.Normalize(Math.Mul(on.turn, piece.turn));",
+        "    quaternion stands = UnrealMirrored(UnrealFlips(whole), on.turn);",
+        "    float3 at = whole * on.at + Math.Rotate(stands, whole * on.scale * piece.at);",
+        "    quaternion turn = Math.Normalize(UnrealTurned(stands, UnrealFlips(whole * on.scale), piece.turn));",
         "@    float3 was = piece.scale;",
         "@    float3 now = Box3D.Scalable(on.scale);",
         "    if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)",

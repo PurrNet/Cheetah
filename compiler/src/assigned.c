@@ -168,6 +168,13 @@ static void assign_place(const flow *f, const expr *e, uint8_t *st)
     else if (field_slot(f, e) >= 0) st[field_slot(f, e)] = 3;
 }
 
+// ...where a call that was gone through already made it
+static void assign_quietly(const flow *f, const expr *e, uint8_t *st)
+{
+    if (var_of(f, e) >= 0) assign_var(f, var_of(f, e), st);
+    else assign_place(f, e, st);
+}
+
 static void find_stmt(flow *f, const stmt *s);
 
 // The locals `out` arguments declare in an expression, and in the blocks
@@ -214,6 +221,14 @@ static void find_stmt(flow *f, const stmt *s)
 
 static void flow_stmt(flow *f, const stmt *s, uint8_t *st);
 static void flow_expr(flow *f, const expr *e, uint8_t *st);
+
+// The locals the `out`s of a call at an entity declare: they have a value after the block it became, run or not
+static void assign_given_outs(const flow *f, const stmt *block, uint8_t *st)
+{
+    for (int i = 0; i < block->given_outs.count; i++)
+        for (int v = f->params; v < f->vars.count; v++)
+            if (f->vars.items[v] == block->given_outs.items[i]) assign_var(f, v, st);
+}
 
 // A name read, or one field of a struct (`part`, of `name.part`): it has to
 // be assigned on every path here.
@@ -263,19 +278,21 @@ static void flow_read(flow *f, const expr *e, const field *part, uint8_t *st)
 }
 
 // A block written after a call, which the call runs when it does, as often as
-// it does: what it assigns isn't assigned after the call.
-static void flow_block(flow *f, const stmt *block, const uint8_t *st, const bool comparing)
+// it does, or an Edit's at most `once`: what it assigns isn't assigned after
+// the call.
+static void flow_block(flow *f, const stmt *block, uint8_t *st, const bool comparing, const bool once)
 {
     if (!block) return;
     uint8_t *inside = state_copy(f, st);
     f->comparing += comparing;
     flow_stmt(f, block, inside);
-    if (f->readonly_locals && !f->revisiting) {
+    if (f->readonly_locals && !f->revisiting && !once) {
         f->revisiting = true;
         flow_stmt(f, block, inside); // A callback may run more than once
         f->revisiting = false;
     }
     f->comparing -= comparing;
+    for (int i = 0; once && !inside[f->slots] && i < f->slots; i++) st[i] |= inside[i] & 2; // It may be
 }
 
 // A call: the value a method is called on, then its arguments as written.
@@ -291,7 +308,7 @@ static void flow_call(flow *f, const expr *e, uint8_t *st)
         flow_expr(f, arg, st);
     }
     const bool sort = e->call == CALL_LIST && str_eq_c(e->name, "Sort");
-    flow_block(f, e->block, st, sort);
+    flow_block(f, e->block, st, sort, e->call == CALL_WORLD && str_eq_c(e->name, "Edit"));
     for (int i = 0; i < count; i++) {
         if (args[i]->is_out) assign_place(f, args[i], st);
     }
@@ -346,6 +363,8 @@ static void flow_cond(flow *f, const expr *e, const uint8_t *st, uint8_t *when_t
     flow_expr(f, e, after);
     state_set(f, when_true, after);
     state_set(f, when_false, after);
+    // `F(out x) at Maybe(entity)` is false where it isn't run
+    for (int i = 0; e->kind == E_BLOCK && i < e->block->given_sets.count; i++) assign_quietly(f, e->block->given_sets.items[i], when_true);
 }
 
 static void flow_expr(flow *f, const expr *e, uint8_t *st)
@@ -474,8 +493,13 @@ static void flow_stmt(flow *f, const stmt *s, uint8_t *st)
     switch (s->kind) {
     case S_BLOCK:
         for (int i = 0; i < s->stmts.count; i++) flow_stmt(f, s->stmts.items[i], st);
+        assign_given_outs(f, s, st);
         break;
     case S_IF: {
+        if (s->given_unmade) { // The call before it made them, or it does
+            for (int i = 0; i < s->then_stmt->stmts.count; i++) assign_quietly(f, s->then_stmt->stmts.items[i]->target, st);
+            break;
+        }
         uint8_t *when_true = state_new(f, 0);
         uint8_t *when_false = state_new(f, 0);
         flow_cond(f, s->cond, st, when_true, when_false);

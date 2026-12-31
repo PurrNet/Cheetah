@@ -1,0 +1,51 @@
+// Frozen RigidBody2Ds that code moves for five ticks (frozen_test.c): one that turns too, and one with a ball in its way
+scene Main { }
+
+component Held { bool pushes; }
+component Ball { }
+
+singleton Moved
+{
+    Entity held;
+    Entity pusher;
+    Entity ball;
+    int tick;
+}
+
+event(EarlySpawned) Setup(with Main, mut Moved moved)
+{
+    moved.held = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic }, Box2D.Box { size = float2(64, 32), offset = float2(32, 0) }, Box2D.Target, Godot.Frozen2D, Held);
+    moved.pusher = Spawn(Box2D.Body { type = Box2D.BodyType.Kinematic, position = float2(0, 500) }, Box2D.Box { size = float2(32, 32) }, Box2D.Target, Godot.Frozen2D, Held { pushes = true });
+    moved.ball = Spawn(Box2D.Body { position = float2(34, 500), gravityScale = 0 }, Box2D.Circle { radius = 16 }, Ball);
+}
+
+[Tick]
+system Count(mut Moved moved) { moved.tick += 1; }
+
+// As `position.x += 3` and `rotation += 0.05` are lowered
+[Tick, After(Count)]
+system Move(Moved moved, mut Box2D.Body body, Held held)
+{
+    if (moved.tick < 5 || moved.tick >= 10) return;
+    body.position.x += 3;
+    if (!held.pushes) body.angle += 0.05;
+}
+
+// What the build adds of a body that's moved by its place
+[FixedStep, Stage(Box2D.PhysicsStages.Step, 0)]
+system Animate(mut Box2D.Body body, mut Box2D.Target target)
+{
+    if (body.id == 0) return;
+    if (body.position != body.stepPosition)
+    {
+        target.moves = true;
+        target.position = body.position;
+        body.position = body.stepPosition;
+    }
+    if (body.angle != body.stepAngle)
+    {
+        target.turns = true;
+        target.angle = body.angle;
+        body.angle = body.stepAngle;
+    }
+}

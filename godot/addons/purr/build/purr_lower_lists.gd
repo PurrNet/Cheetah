@@ -14,15 +14,28 @@ const RANGE_TAKES := "`range` takes an end, a start and an end, or a start, an e
 # The types `==` compares by value, whose lists never have one of another
 const VALUES: Array[String] = ["bool", "int", "float", "String", "Vector2", "Vector2i", "Vector3", "Vector3i", "Color", "Quaternion"]
 
-# {T} the element's Purr type, {N} its name in a function's; {less} whether `a` is below `b`
+# {T} the element's Purr type, {N} its name in a function's, {none} what there is of it where there's none; {less} whether
+# `a` is below `b`
 const WRITTEN := {
 	"AppendAll": """    void AppendAll_{N}(mut List<{T}> list, List<{T}> more)
     {
         foreach (var one in more) list.Add(one);
     }""",
+	"Resize": """    void Resize_{N}(mut List<{T}> list, int count)
+    {
+        while (list.count < count) list.Add({none});
+        list.Resize(count);
+    }""",
+	"PopBack": """    {T} PopBack_{N}(mut List<{T}> list)
+    {
+        if (list.count == 0) return {none};
+        {T} last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }""",
 	"PopFront": """    {T} PopFront_{N}(mut List<{T}> list)
     {
-        if (list.count == 0) return default;
+        if (list.count == 0) return {none};
         {T} first = list[0];
         list.RemoveAt(0);
         return first;
@@ -30,7 +43,7 @@ const WRITTEN := {
 	"PopAt": """    {T} PopAt_{N}(mut List<{T}> list, int at)
     {
         int from = at < 0 ? at + list.count : at;
-        if (from < 0 || from >= list.count) return default;
+        if (from < 0 || from >= list.count) return {none};
         {T} taken = list[from];
         list.RemoveAt(from);
         return taken;
@@ -113,7 +126,7 @@ const WRITTEN := {
     }""",
 	"PickRandom": """    {T} PickRandom_{N}(List<{T}> list)
     {
-        if (list.count == 0) return default;
+        if (list.count == 0) return {none};
         return list[Random.NextInt(0, list.count)];
     }""",
 	"Shuffle": """    void Shuffle_{N}(mut List<{T}> list)
@@ -152,11 +165,14 @@ const WRITTEN_MAPS := {
 }
 
 
-# The Purr of `name` for the element type `purr`, written once (a checkout's line ends aren't the text's)
+# The Purr of `name` for the element type `purr`, written once (a checkout's line ends aren't the text's). "PackedScene":
+# a scene's number, where -1 is none
 static func _need(ctx: PurrLowerCtx, name: String, purr: String) -> String:
-	var fn := "%s_%s" % [name, PurrLowerCtx._mangle_type(purr)]
+	var scenes: bool = purr == "PackedScene"
+	var of := "scene" if scenes else PurrLowerCtx._mangle_type(purr)
+	var fn := "%s_%s" % [name, of]
 	var text: bool = purr == "string"
-	ctx.lower._extra_helpers[fn] = WRITTEN[name].replace("\r", "").format({"T": purr, "N": PurrLowerCtx._mangle_type(purr),
+	ctx.lower._extra_helpers[fn] = WRITTEN[name].replace("\r", "").format({"T": "int" if scenes else purr, "N": of, "none": "-1" if scenes else "default",
 		"less": "a.CompareTo(b) < 0" if text else "a < b", "more": "a.CompareTo(b) > 0" if text else "a > b"})
 	return "Godot." + fn
 
@@ -172,6 +188,7 @@ static func _need_map(ctx: PurrLowerCtx, name: String, key: String, value: Strin
 static func method(ctx: PurrLowerCtx, e: Dictionary, list: String, type: String, name: String, texts: PackedStringArray, value: Callable) -> Array:
 	var elem: String = PurrLower.parse_generic(type)[1]
 	var purr := ctx.lower.purr_of_ctx(elem)
+	var own := elem if elem == "PackedScene" else purr   # (for the ones that may give none)
 	var n := texts.size()
 	const TAKES := {"append_array": [1, 1], "assign": [1, 1], "pop_front": [0, 0], "pop_at": [1, 1], "fill": [1, 1], "count": [1, 1],
 		"find": [2, 2], "rfind": [1, 2], "slice": [1, 3], "max": [0, 0], "min": [0, 0], "bsearch": [1, 2], "pick_random": [0, 0],
@@ -186,12 +203,12 @@ static func method(ctx: PurrLowerCtx, e: Dictionary, list: String, type: String,
 	match name:
 		"append_array":
 			return ["%s(%s, %s)" % [_need(ctx, "AppendAll", purr), list, texts[0]], "void"]
-		"assign":
-			return ["%s = %s" % [list, texts[0]], "void"]
+		"assign":   # (in brackets, a `filter`'s block doesn't end the line)
+			return ["%s = %s" % [list, "(%s)" % texts[0] if texts[0].ends_with("}") else texts[0]], "void"]
 		"pop_front":
-			return ["%s(%s)" % [_need(ctx, "PopFront", purr), list], elem]
+			return ["%s(%s)" % [_need(ctx, "PopFront", own), list], elem]
 		"pop_at":
-			return ["%s(%s, %s)" % [_need(ctx, "PopAt", purr), list, texts[0]], elem]
+			return ["%s(%s, %s)" % [_need(ctx, "PopAt", own), list, texts[0]], elem]
 		"fill":
 			return ["%s(%s, %s)" % [_need(ctx, "Fill", purr), list, value.call(0)], "void"]
 		"count":
@@ -209,7 +226,7 @@ static func method(ctx: PurrLowerCtx, e: Dictionary, list: String, type: String,
 		"bsearch":
 			return ["%s(%s, %s, %s)" % [_need(ctx, "Search", purr), list, value.call(0), texts[1] if n > 1 else "true"], "int"]
 		"pick_random":
-			return ["%s(%s)" % [_need(ctx, "PickRandom", purr), list], elem]
+			return ["%s(%s)" % [_need(ctx, "PickRandom", own), list], elem]
 	return ["%s(%s)" % [_need(ctx, "Shuffle", purr), list], "void"]
 
 
@@ -223,9 +240,10 @@ static func map_method(ctx: PurrLowerCtx, e: Dictionary, map: String, type: Stri
 		return []
 	if texts.size() < TAKES[name][0] or texts.size() > TAKES[name][1]:
 		return ctx._bad_arity(e, "Dictionary." + name, TAKES[name][0 if texts.size() < TAKES[name][0] else 1])
-	if name in ["merge", "merged", "assign"] and args[0][1] not in [type, "EmptyDictionary"]:
-		if args[0][1] != "":   # (what has none was told already)
-			ctx.err(e, "PGD0022", "`%s()` takes another `%s`, and this is a `%s`. Put it in a typed local first: `var more: %s = { ... }`." % [name, type, args[0][1], type])
+	var given: String = args[0][1]
+	if name in ["merge", "merged", "assign"] and not given in [type, "EmptyDictionary"] and not (_is_written(e.args[0]) and ctx.lower.purr_of_ctx(given) == ctx.lower.purr_of_ctx(type)):
+		if given != "":   # (what has none was told already)
+			ctx.err(e, "PGD0022", "`%s()` takes another `%s`, and this is a `%s`. Put it in a typed local first: `var more: %s = { ... }`." % [name, type, given, type])
 		return ["", ""]
 	var over := texts[1] if texts.size() > 1 else "false"
 	match name:
@@ -335,11 +353,16 @@ static func _applied(ctx: PurrLowerCtx, fn: Dictionary, name: String, given: Arr
 		had[names[i]] = [ctx.locals.get(names[i]), ctx.renamed.get(names[i])]
 		ctx.locals[names[i]] = given[i][1]
 		ctx.renamed[names[i]] = given[i][0]
-	var r := ctx.expr(value)
-	if name in ["filter", "any", "all", "find_custom", "sort_custom"]:
-		r = ctx._truth(r, true)
+	var r := ctx._yes(value, true) if name in ["filter", "any", "all", "find_custom", "sort_custom"] else ctx.expr(value)
 	ctx._unbind(had)
 	return r
+
+
+# Whether `e` is a dictionary written right there, which is of the type it's wanted as, or an `if else` with one
+static func _is_written(e: Dictionary) -> bool:
+	e = written(e)
+	return e.k == "dictionary" or e.k == "ternary" and (_is_written(e.a) or _is_written(e.b))
+
 
 ## An expression without the brackets around it
 static func written(e: Dictionary) -> Dictionary:
@@ -383,7 +406,7 @@ static func _plain(type: String) -> String:
 
 
 static func _a(type: String) -> String:
-	return "an int" if _plain(type) == "int" else ("an " if type.begins_with("A") else "a ") + type
+	return "an int" if _plain(type) == "int" else ("an " if type.left(1) in ["A", "E", "O"] else "a ") + type
 
 
 # `speed`, `-2.5`, or "This" for what's longer than a name or a number

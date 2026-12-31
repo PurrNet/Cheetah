@@ -110,6 +110,7 @@ namespace PurrNet.Cheetah
         sealed class EventTable
         {
             public string Name;     // The struct's, or `Unit.health` for the change of a field of Unit's
+            public string Full;     // The event's in the match: Name, or `Duel.Hit` for one of a namespace's
             public bool Changed;
             public readonly Dictionary<string, EventField> Fields = new Dictionary<string, EventField>(StringComparer.Ordinal);
             readonly Dictionary<NodeDispatchInfo, Hearer[]> hearers = new Dictionary<NodeDispatchInfo, Hearer[]>();
@@ -127,7 +128,7 @@ namespace PurrNet.Cheetah
                     {
                         if (info.LocalChangedHandlers.TryGetValue(Name, out var changed)) found = changed.FindAll(h => h.ParamCount <= 2).ConvertAll(h => new Hearer(this, h)).ToArray();
                     }
-                    else if (info.LocalHandlers.TryGetValue(Name, out var list)) found = list.ConvertAll(h => new Hearer(this, h)).ToArray();
+                    else if (info.LocalHandlers.TryGetValue(Name, out var list)) found = list.FindAll(h => IsEvent(h.EventType, Full)).ConvertAll(h => new Hearer(this, h)).ToArray();
                     hearers[info] = found;
                 }
                 lastInfo = info;
@@ -302,6 +303,22 @@ namespace PurrNet.Cheetah
             public Action<Delegate, object> Give;   // ...an event that is made already (MadeEvent)
         }
 
+        // A .purr file's event has a struct in a namespace of its own, by its whole name in the match: `Duel.Hit` is
+        // PurrNet.Cheetah.Game.Duel.Hit. C#'s own go by their struct's name alone
+        const string SharedSpace = "PurrNet.Cheetah.Game.";
+        static readonly Dictionary<(Type, string), bool> Same = new Dictionary<(Type, string), bool>();
+
+        static bool IsShared(Type type) => (type.Namespace + ".").StartsWith(SharedSpace, StringComparison.Ordinal);
+
+        // Whether the match's event `full` is `type`
+        static bool IsEvent(Type type, string full)
+        {
+            if (Same.TryGetValue((type, full), out bool same)) return same;
+            same = IsShared(type) ? string.Equals(type.FullName.Substring(SharedSpace.Length), full, StringComparison.Ordinal)
+                : string.Equals(type.Name, full.Substring(full.LastIndexOf('.') + 1), StringComparison.Ordinal) && type.Assembly.GetType(SharedSpace + full) == null;
+            return Same[(type, full)] = same;
+        }
+
         static readonly ConditionalWeakTable<Node, List<Subscribed>> EntitySubs = new ConditionalWeakTable<Node, List<Subscribed>>();
         static bool anySubscribed;
 
@@ -314,12 +331,19 @@ namespace PurrNet.Cheetah
 
         static void GiveSubscribed<T>(Delegate handler, object made) => ((Action<T>)handler)((T)made);
 
-        // ...and on the match itself, for the events sent to no node
+        // ...and on the match itself, for each event sent in it, to a node or to none
         static readonly List<Subscribed> MatchSubs = new List<Subscribed>();
 
         internal static void SubscribeGlobal<T>(Delegate handler, bool verified) where T : struct, IEvent
         {
             if (handler != null) Subscribe<T>(MatchSubs, handler, verified);
+        }
+
+        // One that the runner has as a Dictionary, sent to a node: the match's hear it too (Presentation.Hear, of a packed one)
+        internal static void DispatchMatchEvent(string eventName, Godot.Collections.Dictionary fields, bool predicted, bool verified)
+        {
+            var made = new MadeEvent(fields);
+            InvokeGlobalSubscriptions(eventName, ref made, predicted, verified);
         }
 
         internal static void UnsubscribeGlobal<T>(Delegate handler, bool verified) where T : struct, IEvent =>
@@ -337,7 +361,7 @@ namespace PurrNet.Cheetah
             var group = of.Find(s => s.EventType == typeof(T) && s.Verified == verified);
             if (group == null) of.Add(group = new Subscribed { EventType = typeof(T), Verified = verified, Raise = RaiseSubscribed<T>, Give = GiveSubscribed<T> });
             group.Handlers.Add(handler);
-            Runner()?.Call("want_event", typeof(T).FullName ?? typeof(T).Name);
+            Runner()?.Call("want_event", IsShared(typeof(T)) ? typeof(T).FullName.Substring(SharedSpace.Length) : typeof(T).FullName ?? typeof(T).Name, ReferenceEquals(of, MatchSubs));
         }
 
         internal static void UnsubscribeEntity<T>(Node node, Delegate handler, bool verified) where T : struct, IEvent
@@ -346,16 +370,16 @@ namespace PurrNet.Cheetah
                 of.Find(s => s.EventType == typeof(T) && s.Verified == verified)?.Handlers.Remove(handler);
         }
 
-        static List<(Subscribed Group, Delegate Handler)> SubscribedTo(Node node, string shortName, bool predicted, bool verified) =>
-            anySubscribed && EntitySubs.TryGetValue(node, out var of) ? Hearing(of, shortName, predicted, verified) : null;
+        static List<(Subscribed Group, Delegate Handler)> SubscribedTo(Node node, string full, bool predicted, bool verified) =>
+            anySubscribed && EntitySubs.TryGetValue(node, out var of) ? Hearing(of, full, predicted, verified) : null;
 
         // Those that hear the event, copied: a handler can subscribe and unsubscribe
-        static List<(Subscribed Group, Delegate Handler)> Hearing(List<Subscribed> of, string shortName, bool predicted, bool verified)
+        static List<(Subscribed Group, Delegate Handler)> Hearing(List<Subscribed> of, string full, bool predicted, bool verified)
         {
             List<(Subscribed, Delegate)> matches = null;
             foreach (var group in of)
             {
-                if (!(group.Verified ? verified : predicted) || !string.Equals(group.EventType.Name, shortName, StringComparison.Ordinal)) continue;
+                if (!(group.Verified ? verified : predicted) || !full.EndsWith(group.EventType.Name, StringComparison.Ordinal) || !IsEvent(group.EventType, full)) continue;
                 foreach (var handler in group.Handlers) (matches ??= new List<(Subscribed, Delegate)>()).Add((group, handler));
             }
             return matches;
@@ -389,13 +413,16 @@ namespace PurrNet.Cheetah
                         heard.At = i + 5;
                         bool known = events.TryGetValue(heard.Words[i], out var table);
                         i += 5 + heard.Words[i + 3];
-                        if (known && slot < 0) RaiseEverywhere(table, heard, flags);
-                        if (!known || (uint)slot >= (uint)Slots.Length) continue;
-                        var entry = Slots[slot];
-                        if (entry.NodeInfo != null) Raise(entry.Node, entry.NodeInfo, table, heard, flags);
-                        if (entry.Comps == null) continue;
-                        foreach (var comp in entry.Comps)
-                            if (comp is ISimulatedNode) Raise(comp, InfoFor(comp.GetType()), table, heard, flags);
+                        if (!known) continue;
+                        if (slot < 0) RaiseEverywhere(table, heard, flags);
+                        else if (slot < Slots.Length)
+                        {
+                            var entry = Slots[slot];
+                            if (entry.NodeInfo != null) Raise(entry.Node, entry.NodeInfo, table, heard, flags);
+                            foreach (var comp in entry.Comps ?? Array.Empty<Node>())
+                                if (comp is ISimulatedNode) Raise(comp, InfoFor(comp.GetType()), table, heard, flags);
+                        }
+                        if (MatchSubs.Count > 0 && !table.Changed) RaiseMatch(table, heard, flags);
                     }
                 }
                 finally
@@ -414,6 +441,7 @@ namespace PurrNet.Cheetah
                 int dot = full.LastIndexOf('.');
                 if (table.Changed && dot > 0) dot = full.LastIndexOf('.', dot - 1);
                 table.Name = full.Substring(dot + 1);
+                table.Full = full;
                 int fields = heard.Words[i + 1], values = 0;
                 events[-1 - heard.Words[i]] = table;
                 i += 3;
@@ -426,19 +454,23 @@ namespace PurrNet.Cheetah
                 return i;
             }
 
-            // An event sent to no node: each node of a class that hears it, in the tree's order, then who subscribed
+            // An event sent to no node: each node of a class that hears it, in the tree's order
             static void RaiseEverywhere(EventTable table, HeardEvent heard, int flags)
             {
                 if (ListenerGroups.TryGetValue(table.Name, out var group) && Engine.GetMainLoop() is SceneTree tree)
                     foreach (var node in tree.GetNodesInGroup(group))
                         if (GodotObject.IsInstanceValid(node) && node is ISimulatedNode shown && shown.Alive)
                             Raise(node, InfoFor(node.GetType()), table, heard, flags, false);
-                var subscribed = Hearing(MatchSubs, table.Name, (flags & HeardPredicted) != 0, (flags & HeardVerified) != 0);
+            }
+
+            static void RaiseMatch(EventTable table, HeardEvent heard, int flags)
+            {
+                var subscribed = Hearing(MatchSubs, table.Full, (flags & HeardPredicted) != 0, (flags & HeardVerified) != 0);
                 if (subscribed == null) return;
                 foreach (var (of, handler) in subscribed)
                 {
                     try { of.Raise(handler, table, heard); }
-                    catch (Exception ex) { Failed(table, "Match.Subscribe", ex); }
+                    catch (Exception ex) { Failed(table, "PurrEvents.Subscribe", ex); }
                 }
             }
 
@@ -454,7 +486,7 @@ namespace PurrNet.Cheetah
                 {
                     foreach (var hearer in table.HearersOf(info))
                         if (hearer.Verified ? verified : predicted) hearer.Call(node, heard);
-                    var subscribed = own ? SubscribedTo(node, table.Name, predicted, verified) : null;
+                    var subscribed = own ? SubscribedTo(node, table.Full, predicted, verified) : null;
                     if (subscribed == null) return;
                     foreach (var (group, handler) in subscribed) group.Raise(handler, table, heard);
                 }

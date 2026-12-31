@@ -50,6 +50,7 @@ namespace PurrNet.Cheetah.CSharp
             UnityEngine.Vector2Int: *
             UnityEngine.Vector3Int: *
             UnityEngine.Quaternion: *
+            UnityEngine.Matrix4x4: *
             UnityEngine.Color: *
             Godot.Mathf: *
             Godot.Vector2: *
@@ -63,6 +64,16 @@ namespace PurrNet.Cheetah.CSharp
             Godot.Transform3D: *
             Godot.Color: *
             Godot.Rect2: *
+            Godot.Rect2I: *
+            Godot.Variant: *
+            Godot.Node2D: ToLocal ToGlobal
+            Godot.Node3D: ToLocal
+            Godot.TileMapLayer: *
+            Godot.TileData: *
+            UnityEngine.BoundsInt: *
+            UnityEngine.GridLayout: CellToLocal CellToLocalInterpolated LocalToCell CellToWorld WorldToCell LocalToWorld WorldToLocal GetLayoutCellCenter
+            UnityEngine.Grid: GetCellCenterLocal GetCellCenterWorld
+            UnityEngine.Tilemaps.Tilemap: GetCellCenterLocal GetCellCenterWorld GetTile HasTile GetTilesBlock ContainsTile GetUsedTilesCount GetColor GetTransformMatrix GetTileFlags GetColliderType
             PurrNet.Cheetah.Identities: GetComponent HasComponent Previous
             PurrNet.Cheetah.SimulatedIdentity: GetComponent HasComponent
             UnityEngine.Component: GetComponent()
@@ -103,7 +114,6 @@ namespace PurrNet.Cheetah.CSharp
             UnityEngine.Object: GetInstanceID FindObjectOfType FindObjectsOfType FindFirstObjectByType FindAnyObjectByType FindObjectsByType
             UnityEngine.Transform: GetSiblingIndex Find GetChild GetEnumerator
             UnityEngine.Resources: Load
-            UnityEngine.Matrix4x4: GetColumn
             UnityEngine.Ray: GetPoint
             UnityEngine.RaycastHit2D: CompareTo
             UnityEngine.Camera: ScreenToWorldPoint ScreenPointToRay
@@ -127,9 +137,8 @@ namespace PurrNet.Cheetah.CSharp
             UnityEngine.Rigidbody2D: GetPoint GetPointVelocity GetRelativePoint GetRelativePointVelocity GetRelativeVector GetVector
             UnityEngine.SceneManagement.Scene: GetRootGameObjects
             UnityEngine.SceneManagement.SceneManager: GetActiveScene GetSceneAt GetSceneByName GetSceneByPath GetSceneByBuildIndex
-            UnityEngine.Tilemaps.Tilemap: GetTile
             Godot.GodotObject: Get
-            Godot.Node: GetParent GetChildCount GetChild GetNode GetNodeOrNull GetTree GetViewport GetProcessDeltaTime GetPhysicsProcessDeltaTime GetMultiplayerAuthority
+            Godot.Node: GetOwner GetOwnerOrNull GetParent GetChildCount GetChild GetNode GetNodeOrNull GetTree GetViewport GetProcessDeltaTime GetPhysicsProcessDeltaTime GetMultiplayerAuthority
             Godot.Node2D: GetWorld2D
             Godot.Node3D: GetWorld3D
             Godot.CanvasItem: GetGlobalMousePosition GetViewportRect
@@ -157,6 +166,7 @@ namespace PurrNet.Cheetah.CSharp
             Godot.RayCast3D: GetCollisionPoint GetCollisionNormal GetCollider GetColliderShape
             Godot.NavigationObstacle3D: GetAvoidanceLayerValue GetNavigationMap GetRid
             Godot.NavigationRegion3D: GetNavigationLayerValue GetNavigationMap GetRid
+            Godot.NavigationLink3D: GetGlobalStartPosition GetGlobalEndPosition GetNavigationLayerValue GetNavigationMap GetRid
             Godot.VehicleWheel3D: GetContactBody GetContactPoint GetContactNormal GetRpm GetSkidinfo
             Godot.XRController3D: GetFloat GetVector2
             PurrNet.Cheetah.Identities: TryGetComponent(out)
@@ -209,7 +219,7 @@ namespace PurrNet.Cheetah.CSharp
             // (one that fills what it's given does something, but for those that give what they found so)
             if (method.Parameters.Any(p => p.RefKind == RefKind.Out))
                 return members.Contains(method.Name + "(out)");
-            if (method.Parameters.Skip(method.IsExtensionMethod ? 1 : 0).Any(p => p.RefKind == RefKind.Ref || (p.Type is IArrayTypeSymbol || IsCollection(p.Type, "List")) && !NamespaceEquals(type.ContainingNamespace, "System") && !NamespaceEquals(type.ContainingNamespace, "System.Linq")))
+            if (method.Parameters.Skip(method.IsExtensionMethod ? 1 : 0).Any(p => p.RefKind == RefKind.Ref || (p.Type is IArrayTypeSymbol || IsCollection(p.Type, "List")) && !NamespaceEquals(type.ContainingNamespace, "Godot") && !NamespaceEquals(type.ContainingNamespace, "System") && !NamespaceEquals(type.ContainingNamespace, "System.Linq")))
                 return false;
             return members.Contains(method.Name) || method.Parameters.Length == 0 && members.Contains(method.Name + "()") || members.Contains("*") && !method.ReturnsVoid;
         }

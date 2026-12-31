@@ -341,6 +341,7 @@ const world_use *world_reads_own_writes(const decl *sys)
 {
     for (int i = 0; i < sys->world_uses.count; i++) {
         const world_use *u = &sys->world_uses.items[i];
+        if (sys->row_scales && u->above_by) continue; // The scales above its entities, which none of its rows writes
         // All it reads of others' is what position of its own entities reads, the Transforms above them, or what
         // world.ParentToWorld(this) does, which is the same walk (world_use.above_by), and none of its entities
         // can be above another (world_use.above; check.c, settle_position_above): no row it reads through its
@@ -900,6 +901,27 @@ static void analyze(program *prog, decl *const *items, const int n)
     }
 }
 
+// The owners a system changes in runs (decl.heap_runs): what code makes in their memory goes in the heap of the run
+// it is on. Asked only here, once everything a system's rows are independent by is settled: where position of its
+// own entities reaches (settle_position_roots in check.c), whose its references are (settle_reaches), and what it
+// gathers. An owner left out would have one heap that every thread of such a system changes at once.
+static void settle_heap_runs(program *prog)
+{
+    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items};
+    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count};
+    for (int l = 0; l < 3; l++) {
+        for (int i = 0; i < counts[l]; i++) lists[l][i]->heap_runs = false;
+    }
+    for (int i = 0; i < prog->systems.count; i++) {
+        const decl *sys = prog->systems.items[i];
+        if (!system_heap_runs(sys)) continue;
+        // (NULL, the match's own heap: the visibility groups its rows log, system_logs_groups; it has no runs)
+        for (int k = 0; k < sys->heap_owners.count; k++) {
+            if (sys->heap_owners.items[k]) sys->heap_owners.items[k]->heap_runs = true;
+        }
+    }
+}
+
 static void settle_task_reaches(program *prog); // task_schedule.inc
 
 void analyze_parallelism(program *prog)
@@ -912,6 +934,12 @@ void analyze_parallelism(program *prog)
     // What each system's code touches of what it takes, and which systems gather into their singletons
     // (codegen.c: schedule_bytes_codegen.inc, gather_codegen.inc), worked out anew for this program
     schedule_bytes_reset();
+    for (int i = 0; i < prog->systems.count; i++) {
+        decl *sys = prog->systems.items[i];
+        if (!sys->row_scales) continue;
+        sys->row_scales = !system_writes_scales(prog, sys);
+        sys->row_keeps |= sys->row_scales; // (No row of the run writes what the next one's walk reads)
+    }
     // (...and which functions those that put off World writes reach them through, decl.puts_off: none that an
     // earlier pass over this program found, for another kind of build)
     for (int i = 0; i < prog->decls.count; i++) {
@@ -923,6 +951,7 @@ void analyze_parallelism(program *prog)
         decl *sys = prog->systems.items[i];
         system_gather_check(prog, sys);
     }
+    settle_heap_runs(prog);
     analyze(prog, prog->systems.items, prog->systems.count);
     // A frame's views the same way, among themselves: what each waits for of
     // those before it, were they run at once (the measured schedule's chain)
@@ -1033,13 +1062,14 @@ static void put_archetypes(sb *out, const decl *const *kinds, const char *articl
 }
 
 // How a system's code asks what is above its own entities (world_use.above_by), as the code says it: `position`,
-// `world.ParentToWorld(this)`, or both. Whether that is one thing or two, for the verb.
+// `world.ParentToWorld(this)` (where it asks for no matrix, `world.ParentTurn(this)` or `world.ParentFlips(this)`), or both.
+// Whether that is one thing or two, for the verb.
 static bool put_above_means(sb *out, const unsigned by, const char *quote)
 {
-    const bool matrix = (by & ABOVE_MATRIX) != 0, position = (by & ABOVE_POSITION) != 0 || !matrix;
+    const bool matrix = (by & (ABOVE_MATRIX | ABOVE_TURN | ABOVE_FLIPS)) != 0, position = (by & ABOVE_POSITION) != 0 || !matrix;
     if (position) sb_printf(out, "%sposition%s", quote, quote);
     if (position && matrix) sb_put(out, " and ");
-    if (matrix) sb_printf(out, "%sworld.ParentToWorld(this)%s", quote, quote);
+    if (matrix) sb_printf(out, "%sworld.%s(this)%s", quote, by & ABOVE_MATRIX ? "ParentToWorld" : by & ABOVE_TURN ? "ParentTurn" : "ParentFlips", quote);
     return position && matrix;
 }
 
@@ -1384,6 +1414,7 @@ bool system_one_thread(const decl *sys, const char *quote, const decl *from, sb 
     for (int i = 0; i < sys->world_uses.count && !own; i++) {
         const world_use *u = &sys->world_uses.items[i];
         if (u->above && !u->above_own) continue; // (No row of its own is among what it reads: world_reads_own_writes)
+        if (sys->row_scales && u->above_by) continue;
         if (world_use_apart(u)) continue;         // (...nor among what its references say)
         for (int k = 0; k < sys->params.count; k++) {
             const param *q = &sys->params.items[k];

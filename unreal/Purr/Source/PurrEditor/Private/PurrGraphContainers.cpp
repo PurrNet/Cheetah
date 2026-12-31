@@ -57,12 +57,10 @@ const UEdGraphPin* FPurrGraphWriter::RunEach(const UEdGraphNode* Node)
 		return nullptr;
 	}
 	const FString One = FString::Printf(TEXT("Item%d"), ++Made), Key = FString::Printf(TEXT("Key%d"), Made), Is = Looped(Over);
-	Kept.Add(Map ? Map->GetValuePin() : Set->GetValuePin(), One);
-	Methods[Current].Own.Add(One);
+	KeepRound(Map ? Map->GetValuePin() : Set->GetValuePin(), One, false); // After the last there's none, in Unreal either
 	if (Map)
 	{
-		Kept.Add(Map->GetKeyPin(), Key);
-		Methods[Current].Own.Add(Key);
+		KeepRound(Map->GetKeyPin(), Key, false);
 	}
 	Put(Node, TEXT("for (const auto& ") + (Map ? TEXT("[") + Key + TEXT(", ") + One + TEXT("]") : One) + TEXT(" : ") + Is + TEXT(")"));
 	if (Break && Break->LinkedTo.Num())
@@ -108,7 +106,10 @@ const UEdGraphPin* FPurrGraphWriter::RunEntries(const UK2Node_ForEachElementInEn
 		Item = All.Last();
 		for (int32 i = All.Num() - 1; i-- > 0;) Item = FString::Printf(TEXT("%s == %d ? %s : %s"), *Count, i, *All[i], *Item);
 	}
-	FString First = FString::Printf(TEXT("const %s %s = %s;"), *Type, *One, *Item);
+	const UEdGraphPin* Body = Node->FindPin(UK2Node_ForEachElementInEnum::InsideLoopPinName);
+	const bool bAfter = ReadAfter(Body, { Is });
+	KeepRound(Is, One, bAfter);
+	FString First = FString::Printf(TEXT("%s%s = %s;"), bAfter ? TEXT("") : *FString::Printf(TEXT("const %s "), *Type), *One, *Item);
 	if (bAsks && Hidden.Num())
 	{
 		const int32 Ahead = Lines.Num();
@@ -118,10 +119,13 @@ const UEdGraphPin* FPurrGraphWriter::RunEntries(const UK2Node_ForEachElementInEn
 			Fail(Node, EachTime);
 		}
 	}
-	Kept.Add(Is, One);
-	Methods[Current].Own.Append({ One, Count });
+	Methods[Current].Own.Add(Count);
 	Put(Node, FString::Printf(TEXT("for (int32 %s = 0; %s < %d; %s++)"), *Count, *Count, All.Num(), *Count));
-	RunBody(Node, Node->FindPin(UK2Node_ForEachElementInEnum::InsideLoopPinName), First);
+	RunBody(Node, Body, First);
+	if (bAfter && bSkips && Enum->NumEnums() > 1) // The last one it came to, though it skipped it
+	{
+		Put(Node, One + TEXT(" = ") + FPurrGraphWriter::Entry(Type, Enum->GetNameStringByIndex(Enum->NumEnums() - 2)) + TEXT(";"));
+	}
 	return Follow(Node->FindPin(S::PN_Then));
 }
 

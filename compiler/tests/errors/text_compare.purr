@@ -1,4 +1,5 @@
-// expect: text joins with '+' and compares with '==' and '!='
+// expect: operator '<' can't be used with string and int
+// expect: text joins with '+', and compares with other text
 scene Main { }
 component Tally { int n; }
-system S(mut Tally t) { if ("a" < "b") t.n = 1; }
+system S(mut Tally t) { if ("a" < 3) t.n = 1; }

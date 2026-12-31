@@ -74,10 +74,10 @@ static void gen_native_body(gen *g, const decl *d)
     // Use the ordinary nested-call convention so helpers stay inlineable in split builds.
     declare_list_caches(g, o);
     g->lv_flat_count = g->lv_keys.count;
-    g->lv_equal_rep = -1; // Eligible for equal-length loop versioning.
+    g->lv_native_equal = true; // Eligible for equal-length loop versioning.
     for (int i = 0; i < d->body->stmts.count; i++) gen_stmt(g, d->body->stmts.items[i]);
     g->lv_keys.count = g->lv_names.count = g->lv_writes.count = g->lv_flat_count = 0;
-    g->lv_equal_rep = 0;
+    g->lv_native_equal = false;
     close_list_caches(g);
     g->routine = NULL;
     g->indent = 0;

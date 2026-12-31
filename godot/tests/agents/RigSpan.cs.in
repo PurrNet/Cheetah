@@ -1,0 +1,18 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// span.gd in C#: a scene that code makes, whose three ways over a gap are open in turn: its own, one under a node that's turned,
+// and one on a body that moves
+public partial class RigSpan : SimulatedIdentity
+{
+    [Export] public NavigationLink3D Plank;
+    public RigWalker Walker;
+
+    [Simulate]
+    void Turns()
+    {
+        GetNode<NavigationLink3D>("Way").Enabled = Walker.Leg == 0 || Walker.Leg == 3;
+        GetNode<NavigationLink3D>("Arm/Over").Enabled = Walker.Leg == 1;
+        Plank.Enabled = Walker.Leg == 2;
+    }
+}

@@ -1,0 +1,11 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// Test-only: blaze.gd in C#
+public partial class RepairBlaze : RepairBurning
+{
+    public int Heat;
+
+    [Simulate]
+    void Warm() => Heat += 2;
+}

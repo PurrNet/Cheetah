@@ -21,7 +21,8 @@ namespace PurrNet.Cheetah.CSharp
 
         const string QueueCode =
             "// .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What\n" +
-            "// was taken is dropped once it is half of the list (and 16 at least): each element is moved once at most.\n" +
+            "// was taken is cleared, and its place dropped once those are half of the list (and 16 at least): each element is\n" +
+            "// moved once at most.\n" +
             "// An empty queue gives the type's zero where .NET throws.\n" +
             "[InPlace]\n" +
             "struct Queue<T>\n" +
@@ -38,9 +39,10 @@ namespace PurrNet.Cheetah.CSharp
             "    }\n" +
             "    mut T Dequeue()\n" +
             "    {\n" +
-            "        mut T item = default;\n" +
-            "        if (head >= items.count) return item;\n" +
-            "        item = items[head];\n" +
+            "        T none = default;\n" +
+            "        if (head >= items.count) return none;\n" +
+            "        T item = items[head];\n" +
+            "        items[head] = none;\n" +
             "        head += 1;\n" +
             "        if (head == items.count)\n" +
             "        {\n" +
@@ -249,7 +251,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "AddRange" when args.Count == 1:
                 case "UnionWith" when args.Count == 1:
                 case "ExceptWith" when args.Count == 1:
-                    Each(call, on, method.Name == "ExceptWith" ? "Remove" : "Add", args[0].Expression, depth);
+                    Each(call, receiver, on, method.Name == "ExceptWith" ? "Remove" : "Add", args[0].Expression, depth);
                     return true;
                 case "TryAdd" when args.Count == 2:
                 {
@@ -270,15 +272,30 @@ namespace PurrNet.Cheetah.CSharp
                 || type.SpecialType == SpecialType.System_Char);
 
         // Every element of `other` added to (or removed from) `on`.
-        void Each(InvocationExpressionSyntax call, string on, string verb, ExpressionSyntax other, int depth)
+        void Each(InvocationExpressionSyntax call, ExpressionSyntax receiver, string on, string verb, ExpressionSyntax other, int depth)
         {
             other = Strip(other);
             var type = model.GetTypeInfo(other).Type;
+            var grown = model.GetTypeInfo(receiver).Type;
+            bool Reads(SyntaxNode e) => MayRead(e, (read, m) => Same(m.GetTypeInfo(read).Type, grown), model);
+            bool Asks(SyntaxNode step) => EachTime(step).Any(Reads);
+            // What reads the list a chain is added to reads it as C# does: with what is in it by then, and as it was where
+            // the chain is worked out first, by its `.ToList()`, or by its sort for the steps up to that
+            bool first = false;
+            if (ChainOf(other, model) is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
+            {
+                int held = read.Steps.FindLastIndex(step => StepName(step, model) is var name && (IsOrder(name) || IsThen(name) || name is "Reverse" or "GroupBy"));
+                bool late = read.Steps.Skip(held + 1).Any(Asks), early = read.Steps.Take(held + 1).Any(Asks);
+                first = read.End != null || early && !late;
+                // ...so one that is read on both sides of its sort is a list up to there, and a loop over that
+                if (!first && AddRest(read, held, early, on, verb, other, depth))
+                    return;
+            }
             // (A chain of more than one loop, and one that groups: Lowerer.Linq.Many.cs)
-            if (SpreadEach(on, verb, other, depth))
+            if (!first && SpreadEach(on, verb, other, depth))
                 return;
             // A chain's rows go in as its loop finds them, with no list between
-            if (ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
+            if (!first && ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
                 && !chain.Steps.Any(step => IsOrder(StepName(step, model)) || StepName(step, model) == "Concat"))
             {
                 var steps = new LinqChain { Source = chain.Source };
@@ -286,24 +303,17 @@ namespace PurrNet.Cheetah.CSharp
                 // A chain that reads the list it is added to is made first: the loop would meet what it added
                 if (RangeOf(chain.Source) != null || Expression(chain.Source) != on)
                 {
-                    var lines = new List<string>();
-                    var element = ChainOpen(steps, lines, null, other);
-                    if (element == null)
-                        return;
-                    foreach (var line in lines)
-                        Line(depth, line);
-                    Line(depth + 1, on + "." + verb + "(" + element.Value + ");");
-                    Line(depth, "}");
+                    AddEach(steps, on, verb, other, depth);
                     return;
                 }
             }
             string source;
             // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
             // gone through (`ChainLines` says what the list costs, on the line)
-            if (ChainOf(other, model) is LinqChain first && ChainLooped(first) && (first.Steps.Count > 0 || RangeOf(first.Source) != null))
+            if (ChainOf(other, model) is LinqChain whole && ChainLooped(whole) && (whole.Steps.Count > 0 || RangeOf(whole.Source) != null))
             {
                 string list = ChainName(verb == "Add" ? "added" : "removed", call), each = ChainName("item", call);
-                var lines = ChainLinesFirst(first, list, other, list: first.End == null);
+                var lines = ChainLinesFirst(whole, list, other, list: whole.End == null);
                 if (lines == null)
                     return;
                 foreach (var line in lines)
@@ -311,10 +321,10 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "foreach (var " + each + " in " + list + ") " + on + "." + verb + "(" + each + ");");
                 return;
             }
-            if (other is ImplicitArrayCreationExpressionSyntax || other is ArrayCreationExpressionSyntax made && made.Initializer != null)
+            // What is listed is added, one by one, where none after the first reads what those before it are added to
+            if (((other as ImplicitArrayCreationExpressionSyntax)?.Initializer ?? (other as ArrayCreationExpressionSyntax)?.Initializer) is InitializerExpressionSyntax elements
+                && !elements.Expressions.Skip(1).Any(Reads))
             {
-                // What is listed is added, one by one
-                var elements = (other as ImplicitArrayCreationExpressionSyntax)?.Initializer ?? ((ArrayCreationExpressionSyntax)other).Initializer;
                 foreach (var element in elements.Expressions)
                     Line(depth, on + "." + verb + "(" + Expression(element) + ");");
                 return;
@@ -355,6 +365,31 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             Line(depth, "foreach (var " + item + " in " + source + ") " + on + "." + verb + "(" + item + ");");
+        }
+
+        // What a chain's step works out for each item: its lambdas (the rest it's given is worked out once), or a query's clause.
+        IEnumerable<SyntaxNode> EachTime(SyntaxNode step) => step is InvocationExpressionSyntax call
+            ? call.ArgumentList.Arguments.Select(a => a.Expression).Where(e => model.GetTypeInfo(e).ConvertedType?.TypeKind == TypeKind.Delegate)
+            : step == null ? Enumerable.Empty<SyntaxNode>() : new[] { step };
+
+        // Whether working `e` out may read what `list` knows, in the game's own code it calls too.
+        bool MayRead(SyntaxNode e, Func<ExpressionSyntax, CachedModel, bool> list, CachedModel m, HashSet<ISymbol> seen = null)
+        {
+            seen ??= new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            foreach (var node in e.DescendantNodesAndSelf().OfType<ExpressionSyntax>())
+            {
+                if (list(node, m))
+                    return true;
+                var called = m.GetSymbolInfo(node).Symbol;
+                if (called is IMethodSymbol { MethodKind: MethodKind.DelegateInvoke })
+                    return true;
+                if (!(called is IMethodSymbol || called is IPropertySymbol) || !seen.Add(called = ((called as IMethodSymbol)?.ReducedFrom ?? called).OriginalDefinition))
+                    continue;
+                if (called.DeclaringSyntaxReferences.Length > 0 && (called.IsAbstract || called.IsVirtual || called.IsOverride)
+                    || called.DeclaringSyntaxReferences.Any(part => MayRead(part.GetSyntax(), list, ModelOf(part.SyntaxTree), seen)))
+                    return true;
+            }
+            return false;
         }
 
         // ---- A loop whose body gives the place another list ----
@@ -425,35 +460,42 @@ namespace PurrNet.Cheetah.CSharp
 
         bool CollectionForeach(ForEachStatementSyntax fe, int depth)
         {
+            var variable = model.GetDeclaredSymbol(fe);
+            if (variable == null || !(CollectionLoop(fe, out string each) is string head))
+                return false;
+            if (each == null)
+                return true;
+            renamed[variable] = each;
+            Embedded(head, fe.Statement, depth);
+            return true;
+        }
+
+        // The `for` or `foreach` that goes over a queue, a stack or a dictionary's keys or values, and what names its
+        // element there: null where it is refused. Null for a loop over anything else.
+        string CollectionLoop(CommonForEachStatementSyntax fe, out string each)
+        {
+            each = null;
             var source = Strip(fe.Expression);
             var type = model.GetTypeInfo(source).Type;
-            var variable = model.GetDeclaredSymbol(fe);
-            if (variable == null)
-                return false;
             if (IsQueue(type) || IsStack(type))
             {
                 if (!IsPlace(source) || !Calm(source))
-                {
-                    RefuseAt(source, "PCS0551", $"Store this {type.Name} in a local before looping over it.");
-                    return true;
-                }
+                    return RefuseAt(source, "PCS0551", $"Store this {type.Name} in a local before looping over it.");
                 string on = Expression(source), i = ChainName("i", fe);
-                renamed[variable] = on + ".items[" + i + "]";
+                each = on + ".items[" + i + "]";
                 // A queue from its first element, a stack from its top, as .NET goes through them
-                Embedded(IsQueue(type)
+                return IsQueue(type)
                     ? "for (int " + i + " = " + on + ".head; " + i + " < " + on + ".items.count; " + i + "++)"
-                    : "for (int " + i + " = " + on + ".items.count - 1; " + i + " >= 0; " + i + "--)", fe.Statement, depth);
-                return true;
+                    : "for (int " + i + " = " + on + ".items.count - 1; " + i + " >= 0; " + i + "--)";
             }
             if (source is MemberAccessExpressionSyntax part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
                 && (view.Name == "Keys" || view.Name == "Values"))
             {
                 string entry = ChainName("entry", fe);
-                renamed[variable] = entry + (view.Name == "Keys" ? ".key" : ".value");
-                Embedded("foreach (var " + entry + " in " + Expression(part.Expression) + ")", fe.Statement, depth);
-                return true;
+                each = entry + (view.Name == "Keys" ? ".key" : ".value");
+                return "foreach (var " + entry + " in " + Expression(part.Expression) + ")";
             }
-            return false;
+            return null;
         }
     }
 }

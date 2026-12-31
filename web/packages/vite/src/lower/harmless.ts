@@ -7,7 +7,7 @@
 
 import ts from "@typescript/typescript6";
 import { OWN_FILE } from "./classes.js";
-import { isEffect } from "./effects.js";
+import { isEffect } from "./lost.js";
 
 const LIST = "at concat entries every filter find findIndex findLast findLastIndex flat includes indexOf join keys lastIndexOf map reduce reduceRight slice some toReversed toSorted toSpliced toString values with";
 

@@ -64,6 +64,10 @@ B2_API b2ContactEvents b2World_GetContactEvents( b2WorldId worldId );
 /// Get the joint events for the current time step. The event data is transient. Do not store a reference to this data.
 B2_API b2JointEvents b2World_GetJointEvents( b2WorldId worldId );
 
+/// Purr: how many bodies the last step left with a velocity or a motion that isn't a number, and the first of them. Each
+/// stays where that step found it, at rest, and what holds or touches it starts from no impulse (see CHANGES.md).
+B2_API int b2World_GetUnstableBody( b2WorldId worldId, b2BodyId* first );
+
 /// Overlap test for all shapes that *potentially* overlap the provided AABB.
 /// The AABB is relative to the origin, which keeps the test precise far from the world origin
 /// in large world mode. Near the origin pass b2Pos_zero and a world AABB.
@@ -212,6 +216,15 @@ B2_API void b2World_EnableSSE2Fallback( b2WorldId worldId, bool flag );
 
 /// Get the number of awake bodies.
 B2_API int b2World_GetAwakeBodyCount( b2WorldId worldId );
+
+/// Purr: the next step, and no other, damps the world's dynamic bodies once, as Godot does, and not in each substep: the
+/// velocity a body has as the step starts times 1 - damping * timeStep, 0 at the least, and what the step's forces and
+/// gravity add to it whole. Kinematic bodies aren't damped then. None of the world's state: no image has it.
+B2_API void b2World_DampFirst( b2WorldId worldId );
+
+/// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
+/// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
+B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
 /// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping

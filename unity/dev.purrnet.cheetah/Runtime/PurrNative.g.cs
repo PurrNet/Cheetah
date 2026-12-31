@@ -51,6 +51,9 @@ namespace PurrNet.Cheetah.Unity
         Local = 11,
         ClearLocals = 12,
         LocalOk = 13,
+        // The keys that open the host's console, by name with a space between: a shortcut can't be on one, as it would
+        // never run. Names that aren't F1 to F12 change nothing, and "" is none. The host says it again of each program
+        Keys = 14,
     }
 
     // purr_embed_work_state (purr/embed.h)
@@ -245,6 +248,9 @@ namespace PurrNet.Cheetah.Unity
         // use Project > Tools > Cheetah: Build"), said after "there's no build of the game in <library_dir> yet; "; NULL
         // for purr's own command (purr unity)
         public IntPtr buildHint;
+        // The other program is the editor its game is made in, and this is its Play mode: the match in a Consensus room is
+        // changed from here too (purr_embed_match_field). Never for a build of the game
+        public byte editor;
     }
 
     // purr_embed_touch, byte for byte
@@ -294,7 +300,7 @@ namespace PurrNet.Cheetah.Unity
     {
         internal const int RoomBytes = 64;
         internal const int TextBytes = 256;
-        public const int Size = 416;
+        public const int Size = 480;
 
         public uint state; // PurrSessionState
         public uint reason; // PurrDisconnect: why its last match ended, while it is in none (and `message`)
@@ -319,6 +325,7 @@ namespace PurrNet.Cheetah.Unity
         public byte consensus;
         public fixed byte pad[1];
         public fixed byte room[RoomBytes]; // The code others join the match by, as Session.room says; "" for none
+        public fixed byte region[64]; // Where the Consensus room it's in is, like "france", as Session.region says; "" for none
         // What was said with `reason`: a kick's or a ban's message, the words of a network that failed
         // (purr_embed_network_failed), "" for none. Both are the game's Disconnected's, for code no handler of the
         // game's reaches, from that event until this machine is in a match again. In a match, why it couldn't be opened to

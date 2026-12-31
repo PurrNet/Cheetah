@@ -15,8 +15,7 @@ PCS0115 because it is in a loop, or that case comes back here or declares a loca
 PCS0117 `kept` is declared in another case. Declare it before the switch.
 PCS0148 This switch doesn't cover every value. Add `_ => ...` as the last arm.
 PCS0148 Store `Next(ref a)` in a local before this switch: `var value = Next(ref a);`
-PCS0149 `x` can't be declared inside this pattern. Test first, then declare it: `var x = ...;`
-PCS0149 Store `Next(ref a)` in a local before testing it: `var value = Next(ref a);`
+PCS0149 `many` can't be declared inside this pattern. Test first, then declare it: `var many = ...;`
 
 # Tuples and deconstruction
 PCS0133 Automatic deconstruction of `Point` isn't supported in simulated code. Call it: `new Point().Deconstruct(out var px, out var py);`
@@ -31,7 +30,7 @@ PCS0112 The local function `Counted` can't use `yield`. Make it a method of the 
 PCS0583 `Twice` is a local function, which `twice` can't hold in simulated code. Make `Twice` a method of the class.
 PCS0112 The local function `Hp` can't use the class member `hp`. Make it a method of the class and pass in what it needs.
 PCS0112 The local function `Peek` can't use the entity `other`. Make it a method of the class and pass in what it needs.
-PCS0112 The local function `Take` can't use the entity `its`. Make it a method of the class and pass in what it needs.
+PCS0112 The local function `Take` can't call `Drop`, which needs the current entity or the match time. Make it a method of the class and pass in what it needs.
 
 # Several locals in one statement, one of them the entity's Transform
 PCS0101 Declare `t` on its own line: `var t = transform;`
@@ -49,6 +48,7 @@ PCS0200 `double.GetHashCode` has no simulated version. Use `PurrNet.Cheetah.Math
 PCS0200 Simulated code can't call `Point.GetHashCode`. Put its sum in a method with another name, like `int Hash()`, and call that.
 PCS0200 `math.hash` gives a `uint`, which simulated code can't keep. Cast it where it's made: `(int)Unity.Mathematics.math.hash(box.at)`.
 PCS0200 `math.hash` of a `bool2` has no simulated version. Use `PurrNet.Cheetah.Math.Hash`, or hash its parts.
+PCS0300 `ulong` isn't supported in simulated code. Write it as a `long`: `1L`.
 
 # Assignments used as values
 PCS0200 `at = box.total` can't be used as a value in the middle of a line in simulated code. Write `at = box.total;` on its own line first, then use `at`.

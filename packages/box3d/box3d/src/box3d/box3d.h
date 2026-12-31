@@ -71,6 +71,10 @@ B3_API b3ContactEvents b3World_GetContactEvents( b3WorldId worldId );
 /// Get the joint events for the current time step. The event data is transient. Do not store a reference to this data.
 B3_API b3JointEvents b3World_GetJointEvents( b3WorldId worldId );
 
+/// Purr: how many bodies the last step left with a velocity or a motion that isn't a number, and the first of them. Each
+/// stays where that step found it, at rest, and what holds or touches it starts from no impulse (see CHANGES.md).
+B3_API int b3World_GetUnstableBody( b3WorldId worldId, b3BodyId* first );
+
 /// Overlap test for all shapes that *potentially* overlap the provided AABB
 B3_API b3TreeStats b3World_OverlapAABB( b3WorldId worldId, b3AABB aabb, b3QueryFilter filter, b3OverlapResultFcn* fcn,
 										void* context );
@@ -240,6 +244,17 @@ B3_API bool b3World_IsHolding( b3WorldId worldId );
 /// none of the world's state, kept outside its struct and its arena, and no image has it. Null measures none. The
 /// arrays are the caller's, and must hold until the step returns.
 B3_API void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* measures );
+
+/// Purr: the next step, and no other, damps the world's dynamic bodies once, as PhysX does, and not in each substep: the
+/// velocity a body has, and what the step's forces and gravity add to it, times 1 - damping * timeStep, 0 at the least.
+/// With `first`, what a body has as the step starts alone, and what the step adds to it whole, as Godot does.
+/// Kinematic bodies aren't damped then. None of the world's state, as b3World_MeasureJoints isn't.
+B3_API void b3World_DampOnce( b3WorldId worldId, bool first );
+
+/// Purr: damps a dynamic body now, for the step that follows, which has to be one damped `first` (b3World_DampOnce) and
+/// leaves this one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes
+/// the body.
+B3_API void b3Body_DampFirst( b3BodyId bodyId, float timeStep );
 
 /// Get the current world performance profile
 B3_API b3Profile b3World_GetProfile( b3WorldId worldId );

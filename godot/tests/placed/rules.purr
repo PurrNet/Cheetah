@@ -6,4 +6,6 @@ system Bleed(mut Duel.Player p)
     p.rounds.Add(Duel.Stats { armor = p.health });
 }
 
+system Strike(Duel.Player p) { this.Send(Duel.Hit { damage = p.health, by = p.target, worn = p.stats }); }
+
 system Turn(Spin s, mut Transform t) { t.localPosition.y += s.speed; }

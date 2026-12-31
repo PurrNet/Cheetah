@@ -351,6 +351,17 @@ PURR_TEST(console_editor)
     char saved[4096];
     strcpy(saved, purr_embed_console(e, "", PURR_CONSOLE_DUMP));
     PURR_CHECK(!strcmp(saved, "F6 GiveAmmo 5*6\nF7 SetLabel \"hello there\""));
+    // A key that opens the console takes no shortcut, and one it had says it doesn't run and is kept
+    purr_embed_console(e, "Tilde F6 F10", PURR_CONSOLE_KEYS);
+    PURR_CHECK(!strcmp(purr_embed_console(e, "bind F10 hash", 6), "!F10 opens the console. Choose another key."));
+    PURR_CHECK(*purr_embed_console(e, "bind F6 hash", 6) == '!');
+    PURR_CHECK(!strcmp(purr_embed_console(e, "bind F1", 2), "bind F1 "));
+    PURR_CHECK(!strcmp(purr_embed_console(e, "bind F1 ", 2), "bind F11 "));
+    PURR_CHECK(strstr(purr_embed_console(e, "binds", 0), "F6 GiveAmmo 5*6  (doesn't run: F6 opens the console)\nF7 SetLabel"));
+    PURR_CHECK(!*purr_embed_console(e, "F6", PURR_CONSOLE_SHORTCUT) && *purr_embed_console(e, "F7", PURR_CONSOLE_SHORTCUT));
+    PURR_CHECK(!strcmp(purr_embed_console(e, "", PURR_CONSOLE_DUMP), saved));
+    purr_embed_console(e, "", PURR_CONSOLE_KEYS);
+    PURR_CHECK(!strcmp(purr_embed_console(e, "binds", 0), saved));
     PURR_CHECK(!*purr_embed_console(e, "Camera.SetFov float value", PURR_CONSOLE_LOCAL));
     PURR_CHECK(*purr_embed_console(e, "Camera.SetFov", PURR_CONSOLE_LOCAL));
     PURR_CHECK(*purr_embed_console(e, "Camera.Invalid object scene", PURR_CONSOLE_LOCAL));
@@ -488,6 +499,77 @@ PURR_TEST(embed_view_command_builder_real_game)
     PURR_CHECK(purr_view_cmd_begin(&b, s, bump_t->id));
     PURR_CHECK(!purr_view_cmd_set_f32(&b, "by", 1.0f)); // int field rejects float
     PURR_CHECK(!purr_view_cmd_finish(&b, &payload, &payload_size));
+
+    purr_view_cmd_free(&b);
+    purr_view_schema_free(s);
+    purr_embed_destroy(e);
+}
+
+// A field of the match written by a purr_view_writer, for purr_embed_match_field and purr_embed_local_field: its bytes
+// alone, with what a text and a list hold after them
+PURR_TEST(embed_view_field_changes)
+{
+    purr_embed *e = start_game();
+    PURR_REQUIRE(e != NULL);
+    step_frames(e, 5);
+    uint32_t size = 0;
+    const char *json = purr_embed_schema(e, &size);
+    purr_view_schema *s = purr_view_schema_parse(json, size, NULL, 0);
+    PURR_REQUIRE(s != NULL);
+    const purr_view_type *tally = purr_view_schema_find_type(s, "Tally"), *rename = purr_view_schema_find_command(s, "Rename");
+    PURR_REQUIRE(tally && rename && tally->local_type >= 0);
+    const purr_view_type *local = purr_view_schema_type(s, (uint32_t)tally->local_type);
+    uint32_t bumps = 0, name = 0, scores = 0, shown = 0;
+    PURR_REQUIRE(purr_view_type_find_field(tally, "bumps", &bumps) && purr_view_type_find_field(tally, "name", &name) &&
+                 purr_view_type_find_field(tally, "scores", &scores) && purr_view_type_find_field(local, "shown", &shown));
+
+    purr_view_command_builder b = {0};
+    purr_view_writer w;
+    const uint8_t *value = NULL;
+    PURR_CHECK(!purr_view_cmd_begin(&b, s, tally->id) && !purr_view_cmd_begin_change(&b, s, rename->id));
+    PURR_CHECK(!purr_view_cmd_finish_field(&b, 0u, &value, &size) && !value && !size);
+
+    PURR_REQUIRE(purr_view_cmd_begin_change(&b, s, tally->id));
+    purr_view_write_begin(&w, &b, "`Tally`", NULL, NULL);
+    PURR_CHECK(purr_view_write_field(&w, bumps) && purr_view_write_int(&w, 4321));
+    PURR_CHECK(!purr_view_cmd_finish_field(&b, tally->field_count, &value, &size));
+    PURR_REQUIRE(purr_view_cmd_finish_field(&b, bumps, &value, &size));
+    PURR_CHECK(size == sizeof(int32_t));
+    PURR_CHECK(purr_embed_match_field(e, tally->id, tally->fields[bumps].offset, 0, 0, value, size));
+
+    PURR_REQUIRE(purr_view_cmd_begin_change(&b, s, tally->id));
+    purr_view_write_begin(&w, &b, "`Tally`", NULL, NULL);
+    PURR_CHECK(purr_view_write_field(&w, name) && purr_view_write_text(&w, "typed", 5u));
+    PURR_REQUIRE(purr_view_cmd_finish_field(&b, name, &value, &size));
+    PURR_CHECK(size > tally->fields[name].size + 5u);
+    PURR_CHECK(purr_embed_match_field(e, tally->id, tally->fields[name].offset, 0, 0, value, size));
+
+    PURR_REQUIRE(purr_view_cmd_begin_change(&b, s, tally->id));
+    purr_view_write_begin(&w, &b, "`Tally`", NULL, NULL);
+    PURR_CHECK(purr_view_write_field(&w, scores) && purr_view_write_items(&w, 2u) && purr_view_write_int(&w, -7) && purr_view_write_int(&w, 70000));
+    PURR_REQUIRE(purr_view_cmd_finish_field(&b, scores, &value, &size));
+    PURR_CHECK(purr_embed_match_field(e, tally->id, tally->fields[scores].offset, 0, 0, value, size));
+
+    PURR_REQUIRE(purr_view_cmd_begin_change(&b, s, local->id));
+    purr_view_write_begin(&w, &b, "`Tally`", NULL, NULL);
+    PURR_CHECK(purr_view_write_field(&w, shown) && purr_view_write_int(&w, 12));
+    PURR_REQUIRE(purr_view_cmd_finish_field(&b, shown, &value, &size));
+    PURR_CHECK(purr_embed_local_field(e, local->id, local->fields[shown].offset, 0, 0, value, size));
+
+    step_frames(e, 3);
+    const uint8_t *raw = purr_embed_view(e, &size);
+    purr_view_packet pkt;
+    purr_view_section section;
+    PURR_REQUIRE(purr_view_packet_open(&pkt, raw, size, NULL, 0) && purr_view_packet_singleton(&pkt, tally->id, &section));
+    const uint8_t *now = purr_view_section_singleton_value(&section, &size);
+    PURR_REQUIRE(now != NULL);
+    int32_t got = 0;
+    PURR_CHECK(purr_view_read_i32(now, size, tally->fields[bumps].offset, &got) && got == 4321);
+    purr_view_str text = {0};
+    PURR_CHECK(purr_view_read_field_string(&pkt, now, size, &tally->fields[name], &text) && text.size == 5u && memcmp(text.data, "typed", 5u) == 0);
+    purr_view_list list = {0};
+    const int32_t wanted[2] = {-7, 70000};
+    PURR_CHECK(purr_view_read_field_list(&pkt, now, size, &tally->fields[scores], &list) && list.count == 2u && memcmp(list.data, wanted, sizeof wanted) == 0);
 
     purr_view_cmd_free(&b);
     purr_view_schema_free(s);

@@ -75,9 +75,9 @@ system Gate_Aim(Box3D.Body body, mut Gate gate, Box3D.Physics physics)
 }
 
 [Tick]
-system Gate_Push(mut Box3D.Body body, mut Gate gate)
+system Gate_Push(mut Box3D.Body body, mut Gate gate, Time time)
 {
-    body.impulse += float3(0, 1, 0) * Gate_Bump(1);
+    body.impulse += (float3(0, 1, 0) * Gate_Bump(1)) * Godot.Kept(body.linearDamping, time.dt);
     body.velocity = float3(Gate_Bump(2), Gate_Bump(3), 0);
     body.position = float3(Gate_Bump(4), Gate_Bump(5), Gate_Bump(6));
 }
@@ -89,7 +89,7 @@ system Gate_Turn(mut Gate gate, mut World world)
     float3 given = float3(0, 1, 0) * Gate_Bump(2);
     gate.Way = Math.Normalize(given - whose);
     if (gate.Age > 1 && OnceDirectionTo(world.Get<Box3D.Body>(Gate_Pick(1)).position, float3(0, 1, 0) * Gate_Bump(2)).y > 0) gate.Age = 1;
-    if (gate.Age > 1 && OnceRect2(float2(0, -1) * Gate_Bump(1), float2(1, 1) * Gate_Bump(2)).size.x > 0) gate.Age = 2;
+    if (gate.Age > 1 && Rect(float2(0, -1) * Gate_Bump(1), float2(1, 1) * Gate_Bump(2)).size.x > 0) gate.Age = 2;
     var whose2 = Gate_Pick(1);
     world.Edit<Box3D.Body>(whose2, purrEd) { purrEd.rotation = quaternion.Euler(float3(0, 1, 0) * Gate_Bump(2)); }
     gate.Facing = Godot.LookingAt(float3(0, 1, 0) * Gate_Bump(1), float3(1, 0, 0) * Gate_Bump(2), Gate_Bump(3) > 2);
@@ -132,14 +132,8 @@ float3 OnceDirectionTo(float3 a, float3 b)
     return Math.Normalize(b - a);
 }
 
-// `Rect2` of what code works out once.
-Rect OnceRect2(float2 a, float2 b)
-{
-    return Rect(a.x, a.y, b.x, b.y);
-}
-
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }
 
 // A query's mask may leave layer 1 out, so every body has its layer
 // @layers masks

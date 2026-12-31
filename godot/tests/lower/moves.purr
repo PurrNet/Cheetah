@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Dancer
 {
@@ -23,8 +23,8 @@ system Dancer__step(Dancer dancer, mut Transform transform, Time time, World wor
     transform.localRotation = Math.Normalize(transform.localRotation * quaternion.AxisAngle(float3(1, 0, 0), delta));
     if (dancer.turns > 3)
     {
-        transform.localRotation = Godot.TurnBack(world, this) * quaternion.LookRotation(transform.position - float3(1, 2, 3), float3(0.0, 1.0, 0.0));
-        transform.localRotation = Godot.TurnBack(world, this) * quaternion.LookRotation(transform.position - (transform.position + float3(0, 0, -1)), float3(0, 1, 0));
+        transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.LookRotation(transform.position - float3(1, 2, 3), float3(0.0, 1.0, 0.0)));
+        transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.LookRotation(transform.position - (transform.position + float3(0, 0, -1)), float3(0, 1, 0)));
     }
 }
 
@@ -41,13 +41,3 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
-
-// What the scripts call of Godot's nodes, on another entity
-namespace Godot
-{
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
-}

@@ -266,7 +266,7 @@
     function programHost({ exports, natives, frame, failure, stop, kept = new Map() }) {
         // Bytes of purr/embed.h's structs
         // <embed_api sizes>
-        const SIZE = { input: 748, status: 416, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
+        const SIZE = { input: 748, status: 480, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
         // </embed_api>
         const MOST = 64 << 20; // purr_page_buffer's limit
         const HIGH = 4294967296; // A work's number is 64 bits, and crosses in halves
@@ -829,13 +829,13 @@
     function addSocket(ws) {
         ws.binaryType = 'arraybuffer';
         const s = { ws, inbox: [], at: 0 };
-        ws.onmessage = event => { if (event.data instanceof ArrayBuffer) s.inbox.push(new Uint8Array(event.data)); };
+        ws.onmessage = ws.ondatagram = event => { if (event.data instanceof ArrayBuffer) s.inbox.push(new Uint8Array(event.data)); };
         sockets.set(++nextSocket, s);
         return nextSocket;
     }
     // PurrLay's relay over WebRTC, as much of a WebSocket as is used here. Its gateway wants the four channels PurrNet's
-    // transport has, named by their kinds of delivery. Two are used: a Consensus room's messages are all on the reliable,
-    // ordered one, and so is what another room says to its relay, whose datagrams are on the last, which is like UDP.
+    // transport has, named by their kinds of delivery. Two are used: the reliable, ordered one has a Consensus room's
+    // messages and what another room says to its relay, and the last, which is like UDP, the datagrams of either.
     //
     // The gateway keeps 16 datagrams of a page's for its relay, and throws the oldest away for more. A host's frame, one
     // for every player, or a world's parts, are often more: so DATAGRAMS_AT_ONCE go at once, and the rest DATAGRAMS_APART
@@ -877,6 +877,7 @@
             ondatagram: null,
             onclose: null,
             get bufferedAmount() { return datagrams.bufferedAmount + held; },
+            get waiting() { return main.bufferedAmount; },
             sendDatagram(bytes) {
                 if (link.readyState !== 1 || datagrams.readyState !== 'open') return;
                 const now = performance.now();
@@ -2741,6 +2742,14 @@
             const s = sockets.get(number);
             if (s && s.ws.readyState === 1) s.ws.send(u8().slice(data, data + size));
         },
+        socket_loose(number) { return Boolean(sockets.get(number)?.ws.sendDatagram); },
+        socket_send_loose(number, data, size) {
+            const s = sockets.get(number);
+            if (!s?.ws.sendDatagram || s.ws.readyState !== 1) return false;
+            s.ws.sendDatagram(u8().slice(data, data + size));
+            return true;
+        },
+        socket_waiting(number) { return sockets.get(number)?.ws.waiting ?? 0; },
         socket_receive(number, out, capacity) {
             const s = sockets.get(number);
             while (s && s.at < s.inbox.length) {

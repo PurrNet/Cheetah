@@ -24,6 +24,12 @@ func _tick(_delta: float) -> void:
 	for one: Duel.Player in Simulated.find_all(DuelPlayer):
 		all.append(one)
 	struck.emit(foe, foe.stats)
+	foe.hit.emit(left, self, foe.stats)
+	Duel.round_over.emit(4, [left])
+
+#@on(Duel.round_over)
+func _on_over(number: int, scores: Array[int]) -> void:
+	left = number + scores[0]
 """
 const TANK := """class_name PlacedTank
 extends DuelPlayer
@@ -41,7 +47,20 @@ extends SimulatedSystem
 #@on_changed(health) @local
 static func _hurt(old: int, now: int, p: Duel.Player) -> void:
 	print(old, now, p)
+
+#@on(Duel.Player.hit)
+static func _hit(damage: int, by: Node, worn: Duel.Stats, p: Duel.Player) -> void:
+	p.struck += damage if by != null and worn.armor > 0.0 else 0
 """
+# What simulated code can't do with a .purr file's events and commands: a line, or a function's mark, and what it's told
+const WRONG := {
+	"foe.mend(3)": "PGD0071 `mend` is a command, which a player's machine sends the match: `Simulated.send_command(target.mend, [...])`",
+	"foe.hit.emit(3)": "PGD0073 `Duel.hit` has 3 parameters (damage: int, by: Node, worn: Duel.Stats)",
+	"Duel.hit.emit()": "PGD0073 `Duel.hit` has 3 parameters",
+	"Duel.rounds.emit()": "PGD",
+	"pass\n\n#@on(hit)\nfunc _hit(damage: int, by: Node, worn: Duel.Stats) -> void:\n\tleft = damage": "PGD0097 `hit` is a signal of Duel.Player, which PlacedWrong isn't. Hear each of the match with `#@on(Duel.hit)`, or a component's own in a static function of a script that extends SimulatedSystem: `#@on(Duel.Player.hit)`.",
+	"pass\n\n#@on(Duel.hit)\nfunc _hit(damage: int) -> void:\n\tleft = damage": "PGD0053 `_hit` must take 3 parameters to match its signal: damage: int, by: Node, worn: Duel.Stats.",
+}
 
 var exe := ""
 var source := FileAccess.get_file_as_string("res://Duel.purr")
@@ -103,6 +122,7 @@ func _lower(root: Node, scripts: Array, build := PurrBuild.new()) -> PurrLower:
 	lower.shared_types = shared.types
 	lower.shared_helpers = shared.helpers
 	lower.shared_components = shared.components
+	lower.shared_events = shared.events
 	lower.shared_without = shared.without
 	lower.lower(scripts, scene, {}, "Test")
 	root.free()
@@ -245,13 +265,17 @@ func _simulated() -> void:
 	var lower := _lower(root, [fighter, tank, calls])
 	_has("simulated code that uses one", lower, [
 		"placedFighter.living = Duel.Alive(world.Get<Duel.Player>(placedFighter.foe)) && world.Has<Duel.Player>(placedFighter.foe);",
-		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Godot.CountDuel_Player(everyDuel_Player)",
+		"Godot.Shared_Duel_Harden(world, placedFighter.foe, 1.5);", "Count_Duel_Player(everyDuel_Player)",
 		"world.Edit<Duel.Player>(given_p, edited_p) { Duel.Harden(edited_p, given_by); }",
 		"world.Edit<Duel.Player>(given_p, edited_p) { result = Duel.Heal(edited_p, given_by, given_side); }",
 		"world.Edit<Duel.Player>(placedFighter.foe, edited) { edited.health -= 1; }", "edited.stats.armor += 1.0;", "query (with Duel.Player) everyDuel_Player",
 		"system PlacedTank__tick(mut PlacedTank placedTank, mut Duel.Player duel_Player)", "duel_Player.stats.armor += 0.5;",
 		"Duel.Player { health = 100, team = Duel.Team(1), stats = Duel.Stats { armor = 7.0", "PlacedTank { fuel = 33 }",
-		"local event(Changed<Duel.Player.health> heard) PurrEmbed_Changed_Duel_Player_health_PlacedCalls(with Duel.Player)"])
+		"local event(Changed<Duel.Player.health> heard) PurrEmbed_Changed_Duel_Player_health_PlacedCalls(with Duel.Player)",
+		"placedFighter.foe.Send(Duel.Hit { damage = placedFighter.left, by = this, worn = world.Get<Duel.Player>(placedFighter.foe).stats });",
+		"\n    Send(Duel.RoundOver { number = 4, scores = [placedFighter.left] });", "[Each]\nevent(Duel.RoundOver e) PlacedFighter__on_over(mut PlacedFighter placedFighter)",
+		"event(Duel.Hit e) PlacedCalls__hit("])
+	_check("the match has the .purr events already", not lower.text.contains("event Hit") and not lower.text.contains("event Duel"), lower.text)
 	# What the runner gives this machine's code for an entity: the component, not the node it's under
 	var shown := lower.data.shown(lower.nobody)
 	_check("a field, a list and a signal's value hold the component", shown.held.get(fighter.path) == {"foe": "Entity:Duel.Player", "all": "Array[Entity:Duel.Player]"}
@@ -263,6 +287,9 @@ func _simulated() -> void:
 
 
 func _refused() -> void:
+	for line: String in WRONG:
+		var its := _lower(Node3D.new(), [{"path": "res://placed_wrong.gd", "text": "class_name PlacedWrong\nextends SimulatedIdentity\n\n@export var foe: Duel.Player\nvar left := 0\n\n#@simulate\nfunc _tick(_delta: float) -> void:\n\t" + line + "\n"}])
+		_check("`%s` is refused" % line, its.errors.size() == 1 and ("%s %s" % [its.errors[0].code, its.errors[0].message]).begins_with(WRONG[line]), its.errors)
 	var root := Node3D.new()
 	root.name = "Main"
 	var menu := Node.new()

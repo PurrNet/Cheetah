@@ -87,7 +87,7 @@ namespace PurrNet.Cheetah.CSharp
             if (type.IsGenericType && implemented != null && implemented.Simulated.Count > 0)
                 return $"`{Describe(type)}` is a generic interface, which simulated code can't use. Declare one for each type, like `interface {type.Name}Of{Capitalize(type.TypeArguments.FirstOrDefault()?.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) ?? "")}`.";
             if (implemented == null || implemented.Plain.Count == 0 && implemented.Simulated.Count == 0)
-                return $"No class implements `{type.Name}`, so simulated code can't use it. Implement it on a SimulatedIdentity class.";
+                return $"No class implements `{type.Name}`, so simulated code can't use it. Add it to a class: `public {(IsGodotHost ? "partial " : "")}class Crate : SimulatedIdentity, {type.Name}`.";
             // A ScriptableObject's class is the build's data (Lowerer.ScriptableObjects): its assets are read through a
             // field of that class, as rows of it alone, and never through an interface
             var assets = implemented.Plain.Where(IsAssetClass).ToList();
@@ -101,6 +101,26 @@ namespace PurrNet.Cheetah.CSharp
             }
             return $"`{type.Name}` can't be used in simulated code, because {Listed(implemented.Plain)} also implement{(implemented.Plain.Count == 1 ? "s" : "")} it and {(implemented.Plain.Count == 1 ? "isn't a SimulatedIdentity" : "aren't SimulatedIdentity classes")}. "
                 + (plain.Count > 0 ? $"Derive {Listed(plain)} from SimulatedIdentity, or give" : "Give") + $" {Listed(implemented.Simulated)} an interface of {(implemented.Simulated.Count == 1 ? "its" : "their")} own." + held;
+        }
+
+        // The same of a component asked for by such an interface, `GetComponent<IDamageable>()`, and of the local that holds what
+        // was found: null for every other expression.
+        string AskedInterfaceAdvice(ExpressionSyntax e, CachedModel m)
+        {
+            SyntaxNode asks = Strip(e);
+            if (asks is IdentifierNameSyntax && m.GetSymbolInfo(asks).Symbol is ILocalSymbol { Type: { TypeKind: TypeKind.Interface } } local)
+                asks = local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() switch
+                {
+                    VariableDeclaratorSyntax { Initializer: { Value: var value } } => Strip(value),
+                    ForEachStatementSyntax loop => Strip(loop.Expression),
+                    SingleVariableDesignationSyntax { Parent: DeclarationExpressionSyntax found } => found,
+                    _ => null,
+                };
+            if (asks is DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: { Parent: var takes } } })
+                asks = takes;
+            return asks is InvocationExpressionSyntax && m.GetSymbolInfo(asks).Symbol is IMethodSymbol { TypeArguments: { Length: 1 } types } method
+                && types[0].TypeKind == TypeKind.Interface && (method.Name == "TryGetComponent" || method.Name.StartsWith("GetComponent", StringComparison.Ordinal))
+                ? InterfaceAdvice(types[0] as INamedTypeSymbol) : null;
         }
 
         static string Listed(IEnumerable<INamedTypeSymbol> types)

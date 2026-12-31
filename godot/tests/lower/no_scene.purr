@@ -1,0 +1,169 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component NoScene
+{
+    [Number("GodotScene")] int big = -1;
+    [Number("GodotScene")] int held = -1;
+    bool on = false;
+    int seen = 0;
+    [Number("GodotScene")] List<int> scenes;
+    Map<int, int> by;
+    string word = "default";
+}
+
+[Tick]
+system NoScene__step(mut NoScene noScene)
+{
+    int one = (noScene.on ? noScene.big : -1);
+    int two = -1;
+    if (noScene.held == -1 && one == -1 && two == -1)
+    {
+        noScene.held = NoScene_picked();
+    }
+    else if ((noScene.held >= 0) && !(one >= 0))
+    {
+        noScene.held = -1;
+    }
+    if (noScene.held == ((!noScene.on ? noScene.big : -1)))
+    {
+        noScene.seen += 1;
+    }
+    if (noScene.on && (noScene.big >= 0))
+    {
+        noScene.seen += 1;
+    }
+    NoScene_keep((noScene.on ? -1 : noScene.held));
+    NoScene_keep(-1);
+}
+
+[Tick]
+system NoScene__lists(mut NoScene noScene)
+{
+    noScene.scenes = [-1, noScene.big];
+    noScene.scenes.Add(-1);
+    Godot.Resize_scene(noScene.scenes, 5);
+    List<int> more__47_2 = [-1];
+    foreach (var part__47_2 in more__47_2) noScene.scenes.Add(part__47_2);
+    noScene.seen += Godot.CountOf_int(noScene.scenes, -1) + noScene.scenes.IndexOf(-1);
+    if ([-1].Contains(noScene.held) || noScene.scenes.Contains(-1))
+    {
+        noScene.seen += 1;
+    }
+    noScene.held = Godot.PopBack_scene(noScene.scenes);
+    if (Godot.PopFront_scene(noScene.scenes) == -1 && Godot.PopAt_scene(noScene.scenes, 0) == noScene.big)
+    {
+        noScene.seen += 1;
+    }
+    mut Map<int, int> entries__54_7 = [];
+    entries__54_7[1] = -1;
+    entries__54_7[2] = noScene.big;
+    noScene.by = entries__54_7;
+    if ((noScene.by.Get(1) ?? -1) == -1 && (noScene.by.Get(9) ?? -1) == -1 && !((noScene.by.Get(9) ?? -1) >= 0))
+    {
+        noScene.seen += 1;
+    }
+    if (noScene.held == -1)
+    {
+        noScene.seen += 1;
+    }
+    else
+    {
+        noScene.seen += 2;
+    }
+}
+
+[Tick]
+system NoScene__sides(mut NoScene noScene)
+{
+    noScene.scenes = NoScene_two(noScene.word == "[default]");
+    Godot.AppendAll_int(noScene.scenes, (noScene.on ? [] : [-1]));
+    noScene.scenes = (noScene.word == "default" ? [-1, -1] : [noScene.big]);
+    noScene.seen += Godot.CountOf_int(NoScene_two(noScene.on), -1) + NoScene_none_or_one(noScene.on).count;
+    foreach (var scene in (noScene.on ? noScene.scenes : [-1]))
+    {
+        NoScene_keep(scene);
+    }
+}
+
+int NoScene_picked() given (NoScene noScene)
+{
+    return (noScene.on ? noScene.big : -1);
+}
+
+void NoScene_keep(int scene) given (mut NoScene noScene)
+{
+    if (scene >= 0)
+    {
+        noScene.seen += 1;
+    }
+}
+
+List<int> NoScene_two(bool empty) given (NoScene noScene)
+{
+    return (empty ? [-1, -1] : [noScene.big, -1]);
+}
+
+List<int> NoScene_none_or_one(bool one)
+{
+    return (one ? [-1] : []);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    void Resize_scene(mut List<int> list, int count)
+    {
+        while (list.count < count) list.Add(-1);
+        list.Resize(count);
+    }
+    int CountOf_int(List<int> list, int what)
+    {
+        mut int n = 0;
+        foreach (var one in list) if (one == what) n += 1;
+        return n;
+    }
+    int PopBack_scene(mut List<int> list)
+    {
+        if (list.count == 0) return -1;
+        int last = list[list.count - 1];
+        list.RemoveAt(list.count - 1);
+        return last;
+    }
+    int PopFront_scene(mut List<int> list)
+    {
+        if (list.count == 0) return -1;
+        int first = list[0];
+        list.RemoveAt(0);
+        return first;
+    }
+    int PopAt_scene(mut List<int> list, int at)
+    {
+        int from = at < 0 ? at + list.count : at;
+        if (from < 0 || from >= list.count) return -1;
+        int taken = list[from];
+        list.RemoveAt(from);
+        return taken;
+    }
+    void AppendAll_int(mut List<int> list, List<int> more)
+    {
+        foreach (var one in more) list.Add(one);
+    }
+}

@@ -22,7 +22,7 @@ func _walk(_delta: float) -> void:
 	agent.simplify_path = true
 
 
-#@on(agent.link_reached)
+#@on(agent.arrived)
 func _linked(_details: Dictionary) -> void:
 	seen += 1.0
 
@@ -40,8 +40,8 @@ func _new_agent() -> void:
 #@on(agent.waypoint_reached)
 func _met(details: Dictionary) -> void:
 	seen = details.position.x
-	if details.owner == null:
-		seen = details["type"]
+	if details.normal == null:
+		seen = details["rid"]
 	details.position = Vector3.ZERO
 	print(details)
 

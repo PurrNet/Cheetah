@@ -25,7 +25,8 @@ namespace PurrNet.Cheetah
 #if GODOT
         /// <summary>
         /// The path from <paramref name="from"/> to <paramref name="to"/> over the navigation meshes baked in the match's
-        /// scenes, as its corners: both ends are in it, each at the nearest walkable point. Every machine finds the same path.
+        /// scenes and the <see cref="NavigationLink3D"/>s between them, as its corners: both ends are in it, each at the nearest
+        /// walkable point. Every machine finds the same path.
         /// <see cref="PathStatus.Partial"/> leads as near as can be walked.
         /// </summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
@@ -63,9 +64,10 @@ namespace PurrNet.Cheetah
         /// How wide those who walk it are, from their middle. What's cut in the ground leaves that much room around it, as a baked
         /// NavMesh does around its walls.
         /// </param>
-        public static void SetGround(Shown on, NavMesh mesh, float radius = 0.5f) => throw PlainCSharp.Simulated("Navigation.SetGround");
+        /// <param name="step">How high they step up. A link joins ground that's as far above or below its ends as that.</param>
+        public static void SetGround(Shown on, NavMesh mesh, float radius = 0.5f, float step = 0.4f) => throw PlainCSharp.Simulated("Navigation.SetGround");
         /// <summary>...an entity.</summary>
-        public static void SetGround(Entity on, NavMesh mesh, float radius = 0.5f) => throw PlainCSharp.Simulated("Navigation.SetGround");
+        public static void SetGround(Entity on, NavMesh mesh, float radius = 0.5f, float step = 0.4f) => throw PlainCSharp.Simulated("Navigation.SetGround");
 
 #if !GODOT
         /// <summary>
@@ -120,6 +122,95 @@ namespace PurrNet.Cheetah
             /// <summary>How long it stands still, in seconds, before it carves again.</summary>
             public float carvingTimeToStationary { get => waits ? time : 0.5f; set { time = value; waits = true; } }
         }
+
+        /// <summary>
+        /// Gives an object links that the match's agents go over, all of them at once: <c>Navigation.SetLinks(this, links)</c>, with a
+        /// list of <see cref="Link"/>. They take the place of those it was given before, and an empty list takes them away. A NavMesh
+        /// Link on the object stays as it is.
+        /// </summary>
+        public static void SetLinks(Shown on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
+        /// <summary>...an entity.</summary>
+        public static void SetLinks(Entity on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
+
+        /// <summary>
+        /// A way from one point of the ground to another that agents go over, with the members and the defaults of Unity's
+        /// NavMeshLink. Given to an object with <see cref="SetLinks(SimulatedIdentity, List{Link})"/>.
+        /// </summary>
+        public struct Link
+        {
+            // Each is kept as how it differs from what one starts as: a struct that's all zeros is one just made
+            bool off, shut, oneWay, starts, ends, costs;
+            Vector3 start, end;
+            float cost;
+            string agent;
+
+            /// <summary>Whether it's there.</summary>
+            public bool enabled { get => !off; set => off = !value; }
+            /// <summary>Whether agents may go into it. One that's on it already goes on.</summary>
+            public bool activated { get => !shut; set => shut = !value; }
+            /// <summary>Where it starts, in the object's own space.</summary>
+            public Vector3 startPoint { get => starts ? start : new Vector3(0, 0, -2.5f); set { start = value; starts = true; } }
+            /// <summary>Where it ends, in the object's own space.</summary>
+            public Vector3 endPoint { get => ends ? end : new Vector3(0, 0, 2.5f); set { end = value; ends = true; } }
+            /// <summary>The object it starts at, instead of <see cref="startPoint"/>.</summary>
+            public Transform startTransform { get; set; }
+            /// <summary>The object it ends at, instead of <see cref="endPoint"/>.</summary>
+            public Transform endTransform { get; set; }
+            /// <summary>How wide it is, across the way it goes. 0 is a point.</summary>
+            public float width { get; set; }
+            /// <summary>What a meter of it costs, instead of what its <see cref="area"/> does. Below 0, it's the area's.</summary>
+            public float costModifier { get => costs ? cost : -1; set { cost = value; costs = true; } }
+            /// <summary>Whether it goes both ways. Off, only from its start to its end.</summary>
+            public bool bidirectional { get => !oneWay; set => oneWay = !value; }
+            /// <summary>Whether it moves along with its object. Off, it stays where it was given.</summary>
+            public bool autoUpdate { get; set; }
+            /// <summary>Its area, by the number the Navigation window has it under. Who doesn't walk that area doesn't take the link.</summary>
+            public int area { get; set; }
+            /// <summary>Whose it is, by the agent type's name in the Navigation window. Empty is the window's first, Humanoid.</summary>
+            public string agentType { get => agent ?? ""; set => agent = value; }
+
+            [System.Obsolete("Use agentType, the agent type's name in the Navigation window.", true), System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+            public int agentTypeID { get => throw PlainCSharp.Simulated("Navigation.Link.agentTypeID"); set => throw PlainCSharp.Simulated("Navigation.Link.agentTypeID"); }
+        }
+
+        /// <summary>
+        /// A link that an agent is on, or comes to next (<see cref="PurrNavMeshAgent.currentOffMeshLinkData"/>), with the members of
+        /// Unity's OffMeshLinkData, for the match's agents.
+        /// </summary>
+        public struct OffMeshLinkData
+        {
+            /// <summary>Whether there is one. Nothing else of it means anything where there isn't.</summary>
+            public bool valid { get; internal set; }
+            /// <summary>Whether agents may go into it.</summary>
+            public bool activated => valid && IdentityHost.Current != null && IdentityHost.Current.LinkOpen(this);
+            /// <summary>A NavMesh Link, or one the bake made: a drop or a jump.</summary>
+            public UnityEngine.AI.OffMeshLinkType linkType { get; internal set; }
+            /// <summary>The end of it that the agent goes in at.</summary>
+            public Vector3 startPos { get; internal set; }
+            /// <summary>The end of it that the agent comes out at.</summary>
+            public Vector3 endPos { get; internal set; }
+
+            // Which one it is, as the match says it (packages/navigation/link.purr: LinkCrossing)
+            internal Entity link;
+            internal int index, surface;
+
+#if PURR_AI_NAVIGATION
+            /// <summary>The NavMesh Link it is. None for one that the bake made, or that code did.</summary>
+            public global::Unity.AI.Navigation.NavMeshLink owner { get; internal set; }
+#elif PURR_UNITY_AI
+#pragma warning disable 618 // Unity's older component, which is the only one a project without its AI Navigation package has
+            /// <summary>The Off Mesh Link it is. None for one that the bake made, or that code did.</summary>
+            public UnityEngine.AI.OffMeshLink owner { get; internal set; }
+#pragma warning restore 618
+#endif
+#if PURR_UNITY_AI
+            [System.Obsolete("Use `owner`. In simulated code, that's the link whichever of Unity's two components it is.", true), System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+            public Object offMeshLink => throw PlainCSharp.Simulated("Navigation.OffMeshLinkData.offMeshLink");
+
+            [System.Obsolete("Unity's OffMeshLinkData is for its own NavMeshAgent. A PurrNavMeshAgent gives you a `Navigation.OffMeshLinkData`, which has the same members: write that, or `var`.", true)]
+            public static implicit operator UnityEngine.AI.OffMeshLinkData(OffMeshLinkData ours) => throw PlainCSharp.Simulated("Navigation.OffMeshLinkData.op_Implicit");
+#endif
+        }
 #endif
 
 #if GODOT
@@ -164,6 +255,41 @@ namespace PurrNet.Cheetah
             public bool AvoidanceEnabled { get => avoided ?? true; set => avoided = value; }
             /// <summary>The avoidance layers it's on: agents whose <c>AvoidanceMask</c> has one of them avoid it.</summary>
             public uint AvoidanceLayers { get => layers ?? 1; set => layers = value; }
+        }
+
+        /// <summary>
+        /// Gives a node ways from one place on the ground to another, such as jumps, ladders and teleporters:
+        /// <c>Navigation.SetLinks(this, new List&lt;Navigation.Link&gt; { new Navigation.Link { EndPosition = new Vector3(0, 0, -4) } })</c>. Paths and
+        /// agents go over them as over a <see cref="NavigationLink3D"/> in the scene. They're in place of those it was given before,
+        /// move with the node and go with it. An empty list takes them away.
+        /// </summary>
+        public static void SetLinks(Shown on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
+        /// <summary>...an entity.</summary>
+        public static void SetLinks(Entity on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
+
+        /// <summary>One of those <see cref="SetLinks(Shown, List{Link})"/> gives a node: a <see cref="NavigationLink3D"/>'s settings, by their names and with its defaults.</summary>
+        public struct Link
+        {
+            /// <summary>Where it begins, from the node's own place, which it turns with. It joins the nearest ground within the project's Default Link Connection Radius.</summary>
+            public Vector3 StartPosition;
+            /// <summary>...and where it leads.</summary>
+            public Vector3 EndPosition;
+            /// <summary>What going into it costs a path, in meters of walking.</summary>
+            public float EnterCost;
+
+            // (null is the default, so one that nothing was set of has them too)
+            bool? there, both;
+            uint? layers;
+            float? cost;
+
+            /// <summary>Whether paths may lead over it.</summary>
+            public bool Enabled { get => there ?? true; set => there = value; }
+            /// <summary>Whether it's gone over from its end to its start too.</summary>
+            public bool Bidirectional { get => both ?? true; set => both = value; }
+            /// <summary>Who may go over it: agents that have one of these navigation layers.</summary>
+            public uint NavigationLayers { get => layers ?? 1; set => layers = value; }
+            /// <summary>What each meter of it costs, against 1 for one of plain ground.</summary>
+            public float TravelCost { get => cost ?? 1f; set => cost = value; }
         }
 #endif
 
@@ -223,5 +349,8 @@ namespace UnityEngine.AI
 {
     // Unity's own is in its AI module: code that names Navigation.Obstacle's shape is the same in a project without it
     public enum NavMeshObstacleShape { Capsule = 0, Box = 1 }
+
+    // ...or what kind of link an agent is on
+    public enum OffMeshLinkType { LinkTypeManual = 0, LinkTypeDropDown = 1, LinkTypeJumpAcross = 2 }
 }
 #endif

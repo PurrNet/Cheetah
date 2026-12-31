@@ -896,6 +896,20 @@ static void b2Collide( b2StepContext* context )
 	b2TracyCZoneEnd( collide );
 }
 
+// Purr: whether each world's next step damps its bodies first (b2World_DampFirst)
+static bool b2_dampingFirst[B2_MAX_WORLDS];
+
+void b2World_DampFirst( b2WorldId worldId )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	B2_ASSERT( world->locked == false );
+	if ( world->locked )
+	{
+		return;
+	}
+	b2_dampingFirst[world->worldId] = true;
+}
+
 void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 {
 	B2_CHECK_INPUT( b2IsValidFloat( timeStep ) );
@@ -919,6 +933,12 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	b2Array_Clear( world->contactBeginEvents );
 	b2Array_Clear( world->contactHitEvents );
 	b2Array_Clear( world->jointEvents );
+
+	// Purr: this step's alone (b2World_GetUnstableBody)
+	for ( int i = 0; i < world->workerCount; ++i )
+	{
+		world->taskContexts.data[i].unstableCount = 0;
+	}
 
 	world->profile = (b2Profile){ 0 };
 
@@ -987,6 +1007,9 @@ void b2World_Step( b2WorldId worldId, float timeStep, int subStepCount )
 	context.restitutionThreshold = world->restitutionThreshold;
 	context.maxLinearVelocity = world->maxLinearSpeed;
 	context.enableWarmStarting = world->enableWarmStarting;
+	// Purr: this step's alone
+	context.dampFirst = b2_dampingFirst[world->worldId];
+	b2_dampingFirst[world->worldId] = false;
 
 	// Narrow phase : update contacts
 	{
@@ -1568,6 +1591,15 @@ b2JointEvents b2World_GetJointEvents( b2WorldId worldId )
 	int count = world->jointEvents.count;
 	b2JointEvents events = { world->jointEvents.data, count };
 	return events;
+}
+
+// Purr: see ../CHANGES.md
+int b2World_GetUnstableBody( b2WorldId worldId, b2BodyId* first )
+{
+	b2World* world = b2GetWorldFromId( worldId );
+	const b2TaskContext* total = world->taskContexts.data;
+	*first = total->unstableCount > 0 ? b2MakeBodyId( world, total->unstableBodyId ) : b2_nullBodyId;
+	return total->unstableCount;
 }
 
 bool b2World_IsValid( b2WorldId id )

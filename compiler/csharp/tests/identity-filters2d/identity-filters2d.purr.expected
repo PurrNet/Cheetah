@@ -224,6 +224,9 @@ Entity UnityCollider2DOn(World world, Entity entity)
     {
         return entity;
     }
+#if PACKAGE_TILES
+    if (world.Has<Box2D.Pieces>(entity)) return entity;
+#endif
     return default;
 }
 
@@ -562,14 +565,12 @@ struct UnityRaycastHit2D
 // What the package's cast of a collider's or a body's own shapes met as Unity's RaycastHit2D: the centroid is
 // the body's place moved along to where it met, and the fraction the share of the distance asked, or where that
 // was none (Mathf.Infinity) the distance itself, as Unity's. A cast that starts in a collider meets it there, its
-// normal against the way.
+// normal the way out of it.
 UnityRaycastHit2D UnityShapeHit2D(Box2D.RayHit met, float2 from, float2 along, float reach, float distance)
 {
     float gone = met.fraction * reach;
-    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,
-                                      fraction = distance < 3.4028235E+38 ? gone / distance : gone };
-    if (met.fraction == 0) hit.normal = -along;
-    return hit;
+    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,
+                               fraction = distance < 3.4028235E+38 ? gone / distance : gone };
 }
 
 // Unity's IsTouching with a ContactFilter2D, of a collider: whether it touches a collider the filter keeps (that one,

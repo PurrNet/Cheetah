@@ -1,5 +1,6 @@
 // purr_unreal_shared_rooms: edits in a Consensus room of two Unreal editors, each on its own copy
-// of the test's project as run.mjs built it: what either saves goes into the match on both, joined with what the other did.
+// of the test's project as run.mjs built it: what either saves goes into the match on both, joined with what the other did,
+// and so does a value either changes in Details.
 //   node unreal/tests/shared_rooms.mjs --unreal <engine folder> --purr <purr> --work <run.mjs's folder>
 
 import assert from "node:assert/strict";
@@ -73,6 +74,15 @@ try {
     f = await until("the match goes on", (f) => f.two.ticks > ticks + 60);
     assert(f.one.state === 2 && f.two.state === 2 && !lay.apart, JSON.stringify([f, lay.apart]));
     step("an edit is undone alone, and of one line both changed the last save counts");
+
+    await until("both can change its values", (f) => !f.one.fixed && !f.two.fixed);
+    for (const [editor, ticks] of [[one, 1000000], [two, 2000000]]) {
+        await tell(editor, { do: "ticks", ticks });
+        f = await until(`both have ${ticks}`, (f) => f.one.ticks >= ticks && f.two.ticks >= ticks);
+    }
+    await until("the match goes on", (n) => n.two.ticks > f.two.ticks + 60);
+    assert(!lay.apart, JSON.stringify([f, lay.apart]));
+    step("a value changed in one's Details is changed in both");
     for (const editor of [one, two]) {
         writeFileSync(join(editor.at, "do.json"), JSON.stringify({ do: "quit" }));
         await editor.ends;

@@ -58,12 +58,30 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
-        // An active plain-C# subscription channel resolved against the running game's schema
+        // An event's active plain-C# subscription channels, resolved against the running game's schema: null for none, and
+        // more than one where some subscribe to its struct and some to its class (PurrEvent)
         struct Subscribed
         {
-            internal IdentityEventChannel Channel;
+            internal IdentityEventChannel[] Channels;
             internal uint Size;
+
+            internal bool HasGlobal(bool verified)
+            {
+                for (var i = 0; Channels != null && i < Channels.Length; i++)
+                    if (Channels[i].HasGlobal(verified)) return true;
+                return false;
+            }
+
+            internal bool HasEntity(bool verified)
+            {
+                for (var i = 0; Channels != null && i < Channels.Length; i++)
+                    if (Channels[i].HasEntity(verified)) return true;
+                return false;
+            }
         }
+
+        // Of the event a channel reads (IdentityEventChannel.Read): what isn't in its bytes
+        internal static PurrEventInfo HeardAs;
 
         const byte FlagWorld = 1;
         const byte FlagEntityStay = 2;
@@ -219,8 +237,15 @@ namespace PurrNet.Cheetah.Unity
                 if (!channel.HasAny) continue;
                 var type = channel.Find(host, out var size);
                 if (type < 0 || type >= total) continue;
-                if (subscribedByType[type].Channel != null) continue;
-                subscribedByType[type] = new Subscribed { Channel = channel, Size = size };
+                var had = subscribedByType[type].Channels;
+                if (had != null)
+                {
+                    Array.Resize(ref had, had.Length + 1);
+                    had[had.Length - 1] = channel;
+                    subscribedByType[type].Channels = had;
+                    continue;
+                }
+                subscribedByType[type] = new Subscribed { Channels = new[] { channel }, Size = size };
                 if (subscribedCount == subscribedTypes.Length)
                     Array.Resize(ref subscribedTypes, subscribedTypes.Length == 0 ? 8 : subscribedTypes.Length * 2);
                 subscribedTypes[subscribedCount++] = type;
@@ -324,8 +349,8 @@ namespace PurrNet.Cheetah.Unity
                 var hearings = record.Type < (uint)byType.Length ? byType[record.Type] : null;
                 var wantsHearing = hearings != null && Hears(hearings, record.Verified);
                 var sub = record.Type < (uint)subscribedByType.Length ? subscribedByType[record.Type] : default;
-                var wantsGlobal = sub.Channel != null && !record.Again && sub.Channel.HasGlobal(record.Verified);
-                var wantsEntity = sub.Channel != null && sub.Channel.HasEntity(record.Verified);
+                var wantsGlobal = !record.Again && sub.HasGlobal(record.Verified);
+                var wantsEntity = sub.HasEntity(record.Verified);
                 if (!wantsHearing && !wantsGlobal && !wantsEntity) continue;
                 if (wantsGlobal) dispatchFlags[i] |= FlagGlobal;
                 if ((record.TargetBirth | record.TargetLineage) == 0)
@@ -350,7 +375,7 @@ namespace PurrNet.Cheetah.Unity
                 {
                     if (wantsHearing) Hear(runner, hearings, record, view);
                     if (runner != running) return;
-                    if (wantsEntity) HearSubscribedEntity(runner, sub, record, view);
+                    if (wantsEntity) HearSubscribed(runner, sub, record, view, true, false);
                     if (runner != running) return;
                 }
             }
@@ -407,27 +432,7 @@ namespace PurrNet.Cheetah.Unity
                 if (runner != running) return;
                 if (IdentityEvents.Version != subscribedVersion) SyncSubscriptions(runner);
                 if (record.Type >= (uint)subscribedByType.Length) continue;
-                var sub = subscribedByType[record.Type];
-                if (sub.Channel == null) continue;
-                var doEntity = (flags & FlagEntityStay) != 0 && !ReferenceEquals(view, null) && sub.Channel.HasEntity(record.Verified);
-                var doGlobal = (flags & FlagGlobal) != 0 && sub.Channel.HasGlobal(record.Verified);
-                if (!doEntity && !doGlobal) continue;
-                var beside = doEntity && view != null ? view.Identities as SimulatedIdentity[] : null;
-                var runEntity = beside != null;
-                if (!runEntity && !doGlobal) continue;
-                var host = IdentityHost.Current;
-                var bytes = runner.HeardPacket.HeardValue(record, sub.Size);
-                if (bytes == null || host == null) continue;
-                sub.Channel.Read((IntPtr)bytes, sub.Size);
-                try
-                {
-                    if (runEntity) sub.Channel.DispatchEntity(beside, record.Verified);
-                    if (doGlobal && runner == running) sub.Channel.DispatchGlobal(record.Verified);
-                }
-                finally
-                {
-                    sub.Channel.Forget();
-                }
+                HearSubscribed(runner, subscribedByType[record.Type], record, view, (flags & FlagEntityStay) != 0, (flags & FlagGlobal) != 0);
             }
             // The plain views pass by pass; between two, the native pass the next ones come after, which reads what
             // these wrote of [Local] fields and writes what the next ones read (PurrRunner.ViewPass)
@@ -489,22 +494,31 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
-        static void HearSubscribedEntity(PurrRunner runner, in Subscribed sub, in PurrHeard record, PurrEntity view)
+        // An event to what plain C# subscribed: on the objects of the entity `view` shows (`toEntity`), its simulated classes
+        // and its Purr components, and to every one of the match (`toAll`)
+        static void HearSubscribed(PurrRunner runner, Subscribed sub, PurrHeard record, PurrEntity view, bool toEntity, bool toAll)
         {
-            if (sub.Channel == null || !sub.Channel.HasEntity(record.Verified)) return;
-            var beside = view.Identities as SimulatedIdentity[];
-            if (beside == null || view == null) return;
-            var host = IdentityHost.Current;
-            var bytes = runner.HeardPacket.HeardValue(record, sub.Size);
-            if (bytes == null || host == null) return;
-            sub.Channel.Read((IntPtr)bytes, sub.Size);
-            try
+            toEntity = toEntity && view != null; // (Destroyed by a script)
+            for (var c = 0; sub.Channels != null && c < sub.Channels.Length && runner == running; c++)
             {
-                sub.Channel.DispatchEntity(beside, record.Verified);
-            }
-            finally
-            {
-                sub.Channel.Forget();
+                var channel = sub.Channels[c];
+                var one = toEntity && channel.HasEntity(record.Verified);
+                var all = toAll && channel.HasGlobal(record.Verified);
+                if (!one && !all) continue;
+                var bytes = runner.HeardPacket.HeardValue(record, sub.Size);
+                if (bytes == null || IdentityHost.Current == null) return;
+                HeardAs = PurrRunner.Told(record, view);
+                channel.Read((IntPtr)bytes, sub.Size);
+                try
+                {
+                    if (one && view.Identities is SimulatedIdentity[] beside) channel.DispatchEntity(beside, record.Verified);
+                    for (var i = 0; one && i < view.LiveCount && runner == running; i++) channel.DispatchTo(view.LiveAt(i), record.Verified);
+                    if (all && runner == running) channel.DispatchGlobal(record.Verified);
+                }
+                finally
+                {
+                    channel.Forget();
+                }
             }
         }
 

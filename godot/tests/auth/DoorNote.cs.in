@@ -1,0 +1,18 @@
+// Why this machine's last join was refused, kept by a simulated class that hears it, in a [Local] static field that
+// plain C# reads with no match there (DoorHelper.Kept)
+using PurrNet.Cheetah;
+
+public partial class DoorNote : SimulatedIdentity
+{
+    [Local] public static string Why = "";
+    [Local] public static DisconnectReason Reason;
+
+    [On<Events.Disconnected>, Local]
+    static void Gone(Events.Disconnected gone)
+    {
+        Reason = gone.Reason;
+        Keep(gone.Message);
+    }
+
+    static void Keep(string message) => Why = message;
+}

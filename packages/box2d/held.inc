@@ -30,8 +30,8 @@ static int64_t held_step(world *w, const float dt)
     hold_asked = false;
     if (w->stamp != 0 && w->chain == (uint64_t)w->stamp) return w->stamp; // Nothing done to it: as it was
     note('h', &dt, sizeof dt); // Another state than a step from the same world would have made
-    push_old(w);
-    push_new(w);
+    push_old(w, 0); // The next step damps them
+    push_new(w, 0);
     slept = put_to_sleep(w);
     // No body is one this step left: Leave finds none said, and asks only what went to sleep
     if (++stepped == 0) {

@@ -1,0 +1,57 @@
+// a % b of floats: what is left of a once b is taken from it as many whole times as it fits, with a's sign, exactly.
+// And a ?: whose sides may be nothing themselves.
+
+scene Main { }
+
+singleton Sums
+{
+    float angle = 725.25;
+    float start = 7.0 % 2.5; // 2
+    int ticks;
+    float left;
+    float back;       // -90 % 360
+    float wrapped;    // (-90 % 360 + 360) % 360
+    float2 both;
+    float mixed;      // 7 % 2.5
+    float none;       // 1 % 0
+    int whole;        // -7 % 3
+    float order;      // Next() % Next()
+    int calls;
+}
+
+singleton Best
+{
+    int? first;
+    int? second = 4;
+    int picked;
+    int other;
+    int either;
+    bool nothing;
+}
+
+float Next(mut Sums s)
+{
+    s.calls += 1;
+    return s.calls == 1 ? 7.5 : 2.0;
+}
+
+system Go(mut Sums s, mut Best b)
+{
+    s.ticks += 1;
+    s.angle %= 360.0;
+    s.left = s.angle % 2.0;
+    s.back = -90.0 % 360.0;
+    s.wrapped = (s.back + 360.0) % 360.0;
+    s.both = float2(5.5, -5.5) % 2.0;
+    s.mixed = 7 % 2.5;
+    s.none = s.left % (s.left - s.left);
+    s.whole = -7 % 3;
+    if (s.calls == 0) s.order = Next(s) % Next(s);
+
+    b.picked = (s.ticks > 0 ? b.second : b.first) ?? 9;
+    b.other = (s.ticks > 5 ? b.second : b.first) ?? 9;
+    var either = s.ticks > 5 ? b.first : s.ticks;
+    b.either = either ?? 0;
+    var nothing = s.ticks > 0 ? b.first : s.ticks;
+    b.nothing = nothing == null;
+}

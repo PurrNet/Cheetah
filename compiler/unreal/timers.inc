@@ -2,6 +2,8 @@
 // An Actor's are in the component of the first of its classes (UnrealTimers), each with the tick
 // it's due in, so one that waits is only looked at. Each class with a method a timer calls has a system after the tick's
 // others, `<Class>_purrTimers`, that calls what's due: a method of the class's with no body of its own (put_timers_body).
+// A class has its parents' too, for its own versions of what theirs call, so each has a name by how many parents it has
+// (timers_name).
 // Included by lower.c, above match_call.
 //
 // An FTimerHandle says which Actor its timer is on. Most only ever name one of the Actor's that has them, which is found in
@@ -26,6 +28,13 @@ static decl *timers_of(const decl *d)
 {
     while (d->parent && d->parent->parent) d = d->parent;
     return (decl *)(uintptr_t)d;
+}
+
+static str timers_name(const decl *d)
+{
+    int classes = 1;
+    for (; d->parent && d->parent->parent; d = d->parent) classes++;
+    return str_from(classes == 1 ? "purrTimers" : text("purrTimers%d", classes));
 }
 
 static const field *handle_in(lowering *l, const field *f)
@@ -94,7 +103,7 @@ static int timed(lowering *l, method *m)
     if (!d->timed.count) {
         static const tok none = {.kind = T_EOF};
         method *calls = NEW(method);
-        *calls = (method){.name = str_from("purrTimers"), .at = m->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = m->at, .from = &none,
+        *calls = (method){.name = timers_name(d), .at = m->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = m->at, .from = &none,
             .parsed = true, .reached = true, .times = ++l->timer_classes};
         vec_push(d->methods, calls);
     }

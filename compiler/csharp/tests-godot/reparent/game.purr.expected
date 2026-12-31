@@ -54,16 +54,16 @@ system Rider_Climb(mut Transform transform, mut Rider rider, Time time, mut Worl
     }
     rider.Seen = transform.position;
     rider.SeenLocal = transform.localPosition;
-    rider.Facing = Math.Rotate(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation), float3(0, 0, 1));
-    rider.Angles = Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
-    rider.SeatYaw = Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(rider.Ride)), world.Get<Transform>(rider.Ride).localRotation)).y;
+    rider.Facing = Math.Rotate(Godot.GlobalTurn(world.ParentToWorld(this), transform), float3(0, 0, 1));
+    rider.Angles = Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform));
+    rider.SeatYaw = Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(rider.Ride), world.Get<Transform>(rider.Ride))).y;
     rider.SeatAt = world.LocalToWorld(rider.Ride).c3.xyz;
     transform.position = float3(1, 2, 3);
     transform.position += float3(0, 1, 0) * time.delta;
     transform.localPosition += float3(0, 0, -1) * time.delta;
     transform.localRotation = quaternion.Euler(float3(0, 1, 0));
     transform.localRotation = quaternion.Euler(Godot.Euler(transform.localRotation) + (float3(0, time.delta, 0)));
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(float3(0, 0, 0)));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(float3(0, 0, 0)));
     transform.localScale = float3(1, 1, 1);
 }
 
@@ -104,12 +104,4 @@ system Seat_Count(mut Seat seat, mut World world)
         world.Edit<Transform>(seat.Last, purrEd) { purrEd.localPosition += float3(0, 0, 1); }
         if (world.Parent(seat.Last) == this) seat.Riders += world.ChildCount(seat.Last);
     }
-}
-
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }

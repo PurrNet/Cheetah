@@ -410,10 +410,13 @@ namespace PurrNet.Cheetah.Editor
             "PurrSliderJoint2D", "PurrWheelJoint2D", "PurrFrictionJoint2D",
         };
 
-        // (by their names, as a project may have no AI module)
-        const string Agent = "PurrNavMeshAgent", Obstacle = "NavMeshObstacle";
+        // (by their names, as a project may have no AI or Tilemap module)
+        const string Agent = "PurrNavMeshAgent", Obstacle = "NavMeshObstacle", Link = "NavMeshLink", OldLink = "OffMeshLink", Tilemap = "Tilemap", Grid = "Grid";
 
         static bool IsAgent(Component c) => c.GetType() is var type && type.Name == Agent && type.Namespace == "PurrNet.Cheetah";
+
+        // (Unity's own link, which is a script of its AI Navigation package)
+        static bool IsLink(Component c) => c.GetType() is var type && type.Name == Link && type.Namespace == "Unity.AI.Navigation";
 
         // Keep the common marks available during a package download, even with an empty Library. Only the
         // participation flags are needed here. ObjectHintTests compares them with the compiler's --kinds answer.
@@ -423,7 +426,7 @@ namespace PurrNet.Cheetah.Editor
         static Dictionary<string, Kind> Startup()
         {
             var result = new Dictionary<string, Kind>(StringComparer.Ordinal);
-            foreach (var name in new[] { "Transform", "RectTransform", nameof(PurrEntity), Agent, Obstacle })
+            foreach (var name in new[] { "Transform", "RectTransform", nameof(PurrEntity), Agent, Obstacle, Link, OldLink, Tilemap, Grid })
                 result[name] = new Kind { type = name, word = "simulated", read = true };
             foreach (var name in new[] { "Rigidbody", "Rigidbody2D", nameof(UnityOnlyPhysics) })
                 result[name] = new Kind { type = name, word = "unity", read = true, keeps = true };
@@ -686,6 +689,8 @@ namespace PurrNet.Cheetah.Editor
                     case "body2d": said.Add(BodyReason(r.body2d, r.body2dAbove, "PurrRigidbody2D")); break;
                     case "agent": said.Add("its PurrNavMeshAgent"); break;
                     case "obstacle": said.Add("its NavMeshObstacle"); break;
+                    case "link": said.Add("its link from one NavMesh to another"); break;
+                    case "tilemap": said.Add("its Tilemap or Grid"); break;
                     case "children": said.Add("the game's code looks at its children"); break;
                     case "named": said.Add("the game's code finds it by name"); break;
                     case "referenced": said.Add("a simulated field is set to it"); break;
@@ -792,7 +797,7 @@ namespace PurrNet.Cheetah.Editor
                     hint.rows.Add(new PurrHintRow { source = c, component = name, word = PurrHintWord.Simulated, detail = generated.PurrName });
                     continue;
                 }
-                if (c is MonoBehaviour && !(c is PurrEntity) && !(c is UnityOnlyPhysics) && !IsAgent(c) && TwinKind(c) == null)
+                if (c is MonoBehaviour && !(c is PurrEntity) && !(c is UnityOnlyPhysics) && !IsAgent(c) && !IsLink(c) && TwinKind(c) == null)
                 {
                     var identity = IdentityOf(type);
                     var script = identity == 0
@@ -808,7 +813,9 @@ namespace PurrNet.Cheetah.Editor
                 var mine = notes.Where(n => n.component == name).ToList();
                 if (fromPrefab != null) mine.AddRange(fromPrefab.Where(n => n.component == name && !mine.Any(m => m.what == n.what)));
                 foreach (var n in mine) said.Add(n);
-                if (name == Obstacle && known && !why.Contains("obstacle")) kind = new Kind { type = name, word = "unity" }; // No code of the match walks a NavMesh, or the build said why it is not in it
+                // (No code of the match uses a tilemap)
+                if ((name == Tilemap || name == Grid) && known && !why.Contains("tilemap")) kind = new Kind { type = name, word = "unity" };
+                if (known && (name == Obstacle && !why.Contains("obstacle") || (name == Link || name == OldLink) && !why.Contains("link"))) kind = new Kind { type = name, word = "unity" }; // No code of the match walks a NavMesh, or the build said why it is not in it
                 PurrHintRow row = null;
                 if (typeof(Transform).IsAssignableFrom(type))
                 {

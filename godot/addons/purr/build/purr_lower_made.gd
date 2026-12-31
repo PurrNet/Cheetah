@@ -19,6 +19,138 @@ const PLACES := ["position", "global_position", "rotation", "global_rotation", "
 	"rotate", "rotate_x", "rotate_y", "rotate_z", "rotate_object_local", "look_at", "look_at_from_position"]
 
 
+## Before the game is lowered: a line that waits for the frame to add a node (`add_child.call_deferred(b)`,
+## `call_deferred("add_child", b)`, `Callable(self, "add_child").call_deferred(b)`, `(func(): add_child(b)).call_deferred()`)
+## adds it, as the match does so when the tick ends, and a local that names one of the tree's own nodes
+## (`var world := get_tree().current_scene`) is that where the lines after it use it
+static func prepare(scripts: Array) -> void:
+	for c: Dictionary in scripts:
+		for holder: Dictionary in [c] + c.classes:
+			for f: Dictionary in holder.funcs:
+				if f.read:
+					var taken: Dictionary = PurrLowerData._set_again(f.body)
+					for p: Dictionary in f.params:
+						taken[p.name] = p.type
+					f.body = _plain(f.body, taken)
+
+
+# `taken`: the names that aren't one thing all through the function, its parameters among them, each with its type
+static func _plain(stmts: Array, taken: Dictionary) -> Array:
+	var out := []
+	for i in stmts.size():
+		var s: Dictionary = stmts[i]
+		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (tree_of(s.value) == "owner" and (taken.has("owner") or _told(s.value, taken)))):
+			var rest := stmts.slice(i + 1)
+			if not _in_view(rest, s.name):
+				return out + _plain(_put_for(rest, s.name, s.value), taken)
+		match s.k:
+			"expr":
+				if s.e.k == "call":
+					s.e = _at_once(s.e)
+			"if":
+				for b: Array in s.branches:
+					b[1] = _plain(b[1], taken)
+				if s.else_body != null:
+					s.else_body = _plain(s.else_body, taken)
+			"while", "for", "for_place":
+				s.body = _plain(s.body, taken)
+			"match":
+				for b: Dictionary in s.branches:
+					b.body = _plain(b.get("body", []), taken)
+		out.append(s)
+	return out
+
+
+# Whether an `owner` is one of the things a signal tells, and no node's: `details.owner`, the link that an agent got to
+static func _told(e: Dictionary, taken: Dictionary) -> bool:
+	return str(taken.get(owned_by(e).get("id", ""), "-")) in ["", "Dictionary"]
+
+
+# The call that a deferred one makes, where that adds a node
+static func _at_once(e: Dictionary) -> Dictionary:
+	var c: Dictionary = e.callee
+	if not (c.k == "name" and c.id == "call_deferred" or c.k == "attr" and c.name == "call_deferred"):
+		return e
+	var to: Dictionary = c.get("obj", {})   # (`holder.add_child` of `holder.add_child.call_deferred(b)`)
+	var given: Array = e.args
+	if not given.is_empty() and given[0].k == "str" and given[0].text in ADDS:
+		var at := {"line": c.line, "col": c.col}
+		to = {"k": "name", "id": given[0].text}.merged(at) if to.is_empty() else {"k": "attr", "obj": to, "name": given[0].text}.merged(at)
+		given = given.slice(1)
+	elif to.get("k", "") == "call" and to.callee.k == "attr" and to.callee.name == "bind":   # `add_child.bind(b).call_deferred()`
+		given = given + to.args
+		to = to.callee.obj
+	if to.get("k", "") == "call" and to.callee.k == "name" and to.callee.id == "Callable" and to.args.size() == 2 and to.args[1].k == "str":
+		to = {"k": "attr", "obj": to.args[0], "name": to.args[1].text, "line": to.line, "col": to.col}   # `Callable(self, "add_child")`
+	if to.get("k", "") == "paren" and given.is_empty() and uncast(to).k == "lambda":   # `(func(): add_child(b)).call_deferred()`
+		var fn := uncast(to)
+		var body: Array = fn.get("body", [])
+		var does: Dictionary = fn.get("does", body[0].e if body.size() == 1 and body[0].k == "expr" else {})
+		if does.get("k", "") == "call":
+			to = does.callee
+			given = does.args
+	if given.is_empty() or not (to.get("k", "") == "name" and to.id in ADDS or to.get("k", "") == "attr" and to.name in ADDS):
+		return e
+	return e.merged({"callee": to, "args": given, "wrote": text(e)}, true)
+
+
+# Whether a view, whose lines are kept as the script has them, uses `name`
+static func _in_view(node: Variant, name: String) -> bool:
+	if node is Array:
+		return node.any(func(part: Variant) -> bool: return _in_view(part, name))
+	if not node is Dictionary:
+		return false
+	return node.get("toks") is Array and node.toks.any(func(t: Dictionary) -> bool: return t.get("text", "") == name) \
+		or node.values().any(func(part: Variant) -> bool: return (part is Array or part is Dictionary) and _in_view(part, name))
+
+
+# `value` in place of each use of `name`
+static func _put_for(node: Variant, name: String, value: Dictionary) -> Variant:
+	if node is Array:
+		return node.map(func(part: Variant) -> Variant: return _put_for(part, name, value))
+	if not node is Dictionary:
+		return node
+	if _is(node, name):
+		return value.merged({"line": node.line, "col": node.col}, true)
+	var out := {}
+	for key in node:
+		out[key] = _put_for(node[key], name, value) if node[key] is Array or node[key] is Dictionary else node[key]
+	return out
+
+
+## Which of the tree's own nodes an expression is, "" for none: "root", "current_scene", or "owner" of a node (owned_by)
+static func tree_of(e: Dictionary) -> String:
+	e = uncast(e)
+	var called: bool = e.k == "call" and e.args.is_empty()
+	var c: Dictionary = e.callee if called else e
+	var name: String = c.name if c.k == "attr" else c.id if c.k == "name" else ""
+	if called:   # Godot's getters, which are the same
+		name = {"get_root": "root", "get_current_scene": "current_scene", "get_owner": "owner"}.get(name, "")
+	return name if name == "owner" or name in ["root", "current_scene"] and c.k == "attr" and is_get_tree(c.obj) else ""
+
+
+## Whose `owner` an expression that is one is, {} for this node's
+static func owned_by(e: Dictionary) -> Dictionary:
+	e = uncast(e)
+	var of: Dictionary = (e.callee if e.k == "call" else e).get("obj", {})
+	return {} if of.get("k", "") == "name" and of.id == "self" else of
+
+
+## `get_tree()` (or `self.get_tree()`)
+static func is_get_tree(e: Dictionary) -> bool:
+	if e.get("k", "") != "call" or not e.args.is_empty():
+		return false
+	var c: Dictionary = e.callee
+	return c.k == "name" and c.id == "get_tree" or c.k == "attr" and c.name == "get_tree" and c.obj.k == "name" and c.obj.id == "self"
+
+
+## An expression without its casts and parentheses
+static func uncast(e: Dictionary) -> Dictionary:
+	while e.k == "paren" or e.k == "binary" and e.op == "as":
+		e = e.e if e.k == "paren" else e.l
+	return e
+
+
 ## The call in a line that adds `name` to the scene, {} for any other line
 static func adds(s: Dictionary, name: String) -> Dictionary:
 	if s.k != "expr" or s.e.k != "call" or s.e.args.is_empty() or s.e.args[0].k != "name" or s.e.args[0].id != name:
@@ -112,35 +244,10 @@ static func once(ctx: RefCounted, sp: Dictionary, rest: Array, name: String) -> 
 		ctx.err(said.mixed, "PGD0061", "`%s` may be in the scene here or not: a line above adds it at times, and `%s` adds it at others. Set it up above the first line that adds it, or below the last." % [name, text(said.maybe[0])])
 
 
-## Says how to add `name` where a line asks this machine's tree to, false for any other line: `add_child.call_deferred(b)`,
-## `call_deferred("add_child", b)`, `get_tree().root.add_child(b)`, `get_tree().current_scene.add_child(b)`
-static func elsewhere(ctx: RefCounted, e: Dictionary, name: String) -> bool:
-	var words := _elsewhere(ctx, e, name)
-	if words != "":
-		ctx.err(e, "PGD0061", words)
-		_there(ctx, name)
-	return words != ""
-
-
-static func _elsewhere(ctx: RefCounted, e: Dictionary, name: String) -> String:
-	var c: Dictionary = e.callee
-	var by_name: bool = not e.args.is_empty() and e.args[0].k == "str" and e.args[0].text in ADDS
-	var given: Array = e.args.slice(1) if by_name else e.args
-	if given.is_empty() or not _is(given[0], name):
-		return ""
-	var late: bool = (c.id if c.k == "name" else c.name) == "call_deferred"
-	var adds_to: Dictionary = c if not late or by_name else c.get("obj", {})   # (`holder.add_child` of `holder.add_child.call_deferred(b)`)
-	var how: String = e.args[0].text if by_name else adds_to.id if adds_to.get("k", "") == "name" else adds_to.name if adds_to.get("k", "") == "attr" else ""
-	var to: Dictionary = adds_to.get("obj", {})
-	if not how in ADDS or by_name and not late:
-		return ""
-	if to.get("k", "") == "attr" and to.name in ["root", "current_scene"] and ctx.is_get_tree(to.obj) or to.get("k", "") == "name" and to.id == "owner" and not ctx.locals.has("owner"):
-		return "`%s` is this machine's node, which simulated code doesn't hold. Use `add_sibling(%s)` to add `%s` beside this node, or `add_child(%s)` to add it under this one." % [text(to), name, name, name]
-	return "`%s` waits for this machine's frame. Write `%s%s(%s)`: the match adds the node as the tick ends." % [text(e), text(to) + "." if not to.is_empty() else "", how, name] if late else ""
-
-
 ## An expression as the script has it, what is long left out: `holder.add_child(b)`
 static func text(e: Dictionary) -> String:
+	if e.has("wrote"):
+		return e.wrote
 	match e.k:
 		"name":
 			return e.id
@@ -152,6 +259,8 @@ static func text(e: Dictionary) -> String:
 			return "%s(%s)" % [text(e.callee), ", ".join(e.args.map(text))]
 		"str":
 			return "\"%s\"" % e.text
+		"lambda":
+			return "func():" + (e.raw if e.raw != "" else " ...")
 	return "..."
 
 
@@ -393,6 +502,7 @@ static func before(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> v
 		for one: Dictionary in sp.spawns:
 			if not sp.made and is_same(one.early, s):
 				sp.parent = ""   # (add puts it there)
+				sp.goes = ""
 				spawn(ctx, name, one, s.line, pad, out)
 
 
@@ -404,11 +514,15 @@ static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad
 	ctx._done_only(e.args.slice(1), e.line)
 	var to: Array = ctx._added_under(e, how, sp.cls)
 	var above: String = to[0]
+	sp.goes = to[2]
 	var began := out.size()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": e.line})
-	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or not sp.made):
-		says.call("%s = %s;" % ["_" if above == "" else "var %s__above" % name, to[1]])
+	var said: String = to[1].replace("%", "%%")   # (as `goes` has it, a format)
+	var keeps: bool = said != "" and to[2].contains(said)
+	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or keeps or not sp.made):
+		says.call("%s = %s;" % ["_" if above == "" and not keeps else "var %s__above" % name, to[1]])
 		above = above.replace(to[1], name + "__above")
+		sp.goes = to[2].replace(said, name + "__above")
 	if sp.maybe.any(func(one: Dictionary) -> bool: return is_same(one, e)):
 		says.call("if (%s == default)" % sp.ent)
 		says.call("{")
@@ -422,20 +536,29 @@ static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad
 	elif not sp.made:
 		sp.parent = above
 		ctx.because(ctx.IN_ITS_SPAWN)
-	elif above != "":
-		says.call(_put_under(ctx, sp.ent, above))
-	elif out.size() == began:   # (it stands in the world, where its Spawn put it)
-		ctx.because(ctx.IN_ITS_SPAWN)
+	else:
+		_goes(ctx, sp, above, says)
+		if out.size() == began:   # (it stands in the world, where its Spawn put it)
+			ctx.because(ctx.IN_ITS_SPAWN)
 	sp.done = true
 	sp.added = true
 
 
-# The line that puts a node just made under another, as Godot has it in its tree: a body is where that has it
-static func _put_under(ctx: RefCounted, node: String, above: String) -> String:
-	ctx.needs.world = 2
-	if above.begins_with("world.Parent("):   # (PurrLowerCtx._added_under: `add_sibling`)
-		return "Godot.PutBeside(world, %s, %s);" % [node, above.trim_prefix("world.Parent(").trim_suffix(")")]
-	return "Godot.PutUnder(world, %s, %s);" % [node, above]
+# The lines that put a node just made under another, as Godot has it in its tree (a body is where that has it), or in the scene
+# the line names: `above` and `sp.goes` are PurrLowerCtx._added_under's
+static func _goes(ctx: RefCounted, sp: Dictionary, above: String, says: Callable) -> void:
+	if above != "":
+		ctx.needs.world = 2
+	if above.begins_with("world.Parent("):   # (`add_sibling`)
+		says.call("Godot.PutBeside(world, %s, %s);" % [sp.ent, above.trim_prefix("world.Parent(").trim_suffix(")")])
+	elif above.begins_with("Godot.AboveOwner("):   # (`owner.add_sibling`)
+		says.call("Godot.PutBesideOwner(world, %s, %s);" % [sp.ent, above.trim_prefix("Godot.AboveOwner(world, ").trim_suffix(")")])
+	elif above.begins_with("Godot.OwnerOf("):
+		says.call("Godot.PutOwned(world, %s, %s);" % [sp.ent, above.trim_prefix("Godot.OwnerOf(world, ").trim_suffix(")")])
+	elif above != "":
+		says.call("Godot.PutUnder(world, %s, %s);" % [sp.ent, above])
+	if sp.goes != "":
+		says.call(sp.goes % sp.ent)
 
 
 ## Whether these lines may change what `node` (an expression) comes to
@@ -496,12 +619,11 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 		says.call("%s = Entity<%s>(%s);" % [sp.ent, sp.cls, given])
 	elif one.kept:
 		says.call("%s %s = Entity<%s>(%s);" % ["mut Entity<%s>" % sp.cls if ctx.assigned.has(name) else "var", sp.ent, sp.cls, given])
-	elif sp.needs_ent or parent != "":
+	elif sp.needs_ent or parent != "" or sp.goes != "":
 		says.call("var %s = %s;" % [sp.ent, given])
 	else:
 		says.call(given + ";")
-	if parent != "":   # under the node it was added to, its place local to that node's, as Godot's
-		says.call(_put_under(ctx, sp.ent, parent))
+	_goes(ctx, sp, parent, says)   # under the node it was added to, its place local to that node's, as Godot's
 	if sp.get("mode", "") != "":
 		says.call("if (%s >= 0) { %s.Add(Godot.ProcessMode { process_mode = %s }); %s.Send(Godot.ProcessChanged { of = %s }); }" % [sp.mode, sp.ent, sp.mode, sp.ent, sp.ent])
 	if sp.get("group_var", "") != "":

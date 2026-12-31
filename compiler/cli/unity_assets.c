@@ -23,12 +23,17 @@ DISK_READS_ONLY
 
 #define UNITY_GAME_OBJECT 1
 #define UNITY_TRANSFORM 4
+#define UNITY_ANIMATOR 95
+#define UNITY_ANIMATION 111
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
+#define UNITY_OFF_MESH_LINK 191
 #define UNITY_NAVMESH_AGENT 195
 #define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_NAVMESH_OBSTACLE 208
+#define UNITY_GRID 156049354
+#define UNITY_TILEMAP 1839735485
 #define UNITY_SCENE_ROOTS 1660057539
 #define UNITY_PREFAB_ITSELF 100100000 // The ID a reference names a whole prefab asset by (an instance's m_SourcePrefab)
 #define DEPTH_MOST 32 // Prefabs inside prefabs, at most
@@ -126,6 +131,7 @@ typedef struct asset {
     int simulation; // Whether it holds an object of the simulation's, which an effect's mustn't (unity_effects.inc): as
                     // `relevant`, less Unity's physics
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
+    struct animated_file *animated; // What its clips move, or what its controller plays, once asked for (unity_animated.inc)
 } asset;
 
 // The game's components as Unity has them (UNITY_COMPONENTS_FILE, which purr unity writes with their C#: unity_code.h): each one's script GUID, and how each field of it is serialized, which its YAML is read by. A
@@ -210,6 +216,7 @@ typedef struct map_component {
     int collision_count;
     map_field *hides; // ...and its fields whose objects this machine's own code turns off (the facts' `hides`): unity_hides.inc
     int hide_count;
+    bool tile; // A data type whose assets are tiles, of a class under TileBase (the facts' `tile`): unity_tilemaps.inc
 } map_component;
 
 // What of the physics' touch events a simulated class's methods hear (map_component.touches): Box3D's Touched or
@@ -332,9 +339,11 @@ typedef struct project {
     int parts_3d, parts_2d;     // The second colliders of a kind baked, each a part of its own (physics_part_begin)
     bool parts_hear_3d, parts_hear_2d; // A part whose object has a script that hears touches baked (physics_hears): the
                                        // package's "partsSource" is in its glue (parts_glue)
+    bool bodies_carried_3d, bodies_carried_2d; // A body under an object that may go with no line that writes its place (body_carried)
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too
+    const asset *tiled_said;             // The last file a box with Auto Tiling was said of whose size code may use
     bool bone_bodies_3d, bone_bodies_2d; // A body on an animated bone, or under one (body_at_bone): its "boneSource"
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
@@ -364,8 +373,8 @@ typedef struct map_row {
 // The types the build's own declarations have in UnityEngine, which hide the game's of their name from an asset's text
 // (written_name). Sorted. The tests hold every declaration to being here (unity_own_name)
 static const char *const unity_own[] = {
-    "Disabling", "Dormant", "Effect", "Enabling", "Inactive", "InactiveSelf", "Layer", "Physics2DStatics", "PhysicsStep2D",
-    "PhysicsStep3D", "SceneContainer", "SceneRequest", "SceneTop", "Settle", "Source", "Tag", "Unawoken", "Unstarted",
+    "Disabling", "Dormant", "Effect", "Enabling", "Grouped", "Inactive", "InactiveSelf", "Layer", "Physics2DStatics",
+    "PhysicsStep2D", "PhysicsStep3D", "SceneContainer", "SceneRequest", "SceneTop", "Settle", "Source", "Tag", "Unawoken", "Unstarted",
 };
 
 static int compare_own(const void *name, const void *own)
@@ -812,6 +821,8 @@ static void read_data(project *p, const json *data, const int base)
         m->line = json_int(json_get(j, "line"), 0);
         m->class_name = json_dup(j, "class");
         if (!m->class_name) m->class_name = dup(name);
+        const json *tile = json_get(j, "tile");
+        m->tile = tile && tile->kind == JSON_TRUE;
         m->fields = read_fields(json_get(j, "fields"), &m->field_count);
         for (int k = 0; k < m->field_count; k++) m->fields[k].shape += base;
     }
@@ -820,6 +831,7 @@ static void read_data(project *p, const json *data, const int base)
 // The game's code turns objects off, and an object saved off is kept, off (unity_active.inc)
 static bool active_kept;
 static bool active_left; // ...or an assembly that turns nothing off leaves out of its code what is off all the same
+static bool off_found; // An assembly's code searches for objects with a component, the ones that are off too (unity_active.inc)
 static bool held_ever; // Whether an asset has an object that is off where nothing turns objects off (unity_referenced.inc)
 static bool either_kept; // Whether an assembly has a field the Inspector decides, whose mark is declared (unity_effects.inc)
 static int active_sent; // ...and of the events its turns send, Enabling (1) and Disabling (2), and Unstarted (4)
@@ -856,10 +868,14 @@ static void wired_reset(void);
 static void animators_facts_read(const json *facts); // The names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
 static void animators_reset(void);
 // ...and its calls that ask a baked NavMesh and its use of agents, without which none is of the match (unity_navmeshes.inc),
-// and nor are the obstacles in the way, but where the code turns those (`obstacles_turned`)
-static bool navmeshes_asked, agents_asked, obstacles_asked, obstacles_turned;
+// and nor are the obstacles in the way and the links between NavMeshes, but where the code turns those (`obstacles_turned`, `links_turned`)
+static bool navmeshes_asked, agents_asked, obstacles_asked, obstacles_turned, links_asked, links_turned;
 static void navmeshes_facts_read(const json *facts);
 static void navmeshes_reset(void);
+// ...and whether it uses Tilemaps, without which none is of the match (unity_tilemaps.inc)
+static bool tilemaps_asked;
+static void tilemaps_facts_read(const json *facts);
+static void tilemaps_reset(void);
 
 static void read_identities(void *user, const char *path)
 {
@@ -996,6 +1012,7 @@ static void read_identities(void *user, const char *path)
         wired_read(facts); // ...and its methods that no other event of the Inspector's may call (unity_wired.inc)
         animators_facts_read(facts); // ...and the names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
         navmeshes_facts_read(facts); // ...and what it asks a baked NavMesh (unity_navmeshes.inc)
+        tilemaps_facts_read(facts); // ...and whether it uses Tilemaps (unity_tilemaps.inc)
         read_data(p, json_get(facts, "data"), base);
         keys_read(p, facts);
         axes_read(p, facts);
@@ -1290,7 +1307,7 @@ static void read_components(project *p)
     text folder = {0};
     put(&folder, p->assets, p->project_length);
     puts_(&folder, UNITY_CSHARP_FOLDER);
-    active_left = held_ever = false;
+    active_left = off_found = held_ever = false;
     memset(&every_collider, 0, sizeof every_collider);
     active_kept = false; // ...until an assembly's facts say its code turns objects off (unity_active.inc)
     children_any = false; // ...or asks what is under any entity's object (unity_children.inc)
@@ -1304,6 +1321,7 @@ static void read_components(project *p)
     wired_reset(); // ...and the methods a click can't call (unity_wired.inc)
     animators_reset(); // ...and uses PurrAnimators' names, or has clips' events (unity_animators.inc)
     navmeshes_reset(); // ...and asks a baked NavMesh (unity_navmeshes.inc)
+    tilemaps_reset(); // ...and uses Tilemaps (unity_tilemaps.inc)
     disk_find(folder.s, UNITY_IDENTITIES_SUFFIX, read_identities, p);
     free(folder.s);
     if (p->tag_count) qsort(p->tags, (size_t)p->tag_count, sizeof *p->tags, compare_tags);
@@ -1729,11 +1747,12 @@ enum {
     SCAN_ANIMATOR = 1u << 4,
     SCAN_MESH_COLLIDER = 1u << 5,
     SCAN_CHUNK_VIEWER = 1u << 6,
-    SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one or a NavMeshObstacle (unity_navmeshes.inc)
+    SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one, a NavMeshObstacle or a link (unity_navmeshes.inc)
+    SCAN_TILEMAP = 1u << 8, // ...and where it uses Tilemaps, one of them or a Grid (unity_tilemaps.inc)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
-                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH)
+                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH | SCAN_TILEMAP)
 
 static bool physics_2d(const char *type);
 static const scan_guid_table *builtin_scan_guids(void);
@@ -1829,8 +1848,14 @@ static uint32_t scan_unity_text(const char *body, const size_t size, const scan_
             flags |= SCAN_NAVMESH;
             if (stop_any || (flags & want_mask) == want_mask) return flags;
         }
-        if ((want_mask & SCAN_NAVMESH) && obstacles_asked && len == 16 && memcmp(line, "NavMeshObstacle:", 16) == 0) {
+        if ((want_mask & SCAN_NAVMESH) && ((obstacles_asked && len == 16 && memcmp(line, "NavMeshObstacle:", 16) == 0)
+                                           || (links_asked && len == 12 && memcmp(line, "OffMeshLink:", 12) == 0))) {
             flags |= SCAN_NAVMESH;
+            if (stop_any || (flags & want_mask) == want_mask) return flags;
+        }
+
+        if ((want_mask & SCAN_TILEMAP) && tilemaps_asked && ((len == 8 && memcmp(line, "Tilemap:", 8) == 0) || (len == 5 && memcmp(line, "Grid:", 5) == 0))) {
+            flags |= SCAN_TILEMAP;
             if (stop_any || (flags & want_mask) == want_mask) return flags;
         }
 
@@ -2054,7 +2079,8 @@ static bool relevant(project *p, asset *a)
 typedef struct ident {
     char guid[33];
     int64_t file_id;
-    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`)
+    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`), 4 its
+              // Animator or Animation of Unity's, which a reference to it doesn't find (unity_animated.inc)
     const map_component *component;
 } ident;
 
@@ -2117,6 +2143,7 @@ struct node {
     int same_name_before; // Unity's #k in a path, among all GameObjects, even those with no entity
     bool purr; // Has PurrEntity; an object with a simulated class is an entity without one (emitted_entity)
     bool referenced; // A simulated field, or a listener the simulation calls, is set to it (unity_referenced.inc)
+    bool found; // Off, or under one that is, and the code's searches find it all the same (unity_referenced.inc)
     bool rect; // Its Transform is a RectTransform, which its canvas's layout places
     bool placed; // ...one of those that are set to it asks its place (unity_referenced.inc, referenced_unplaced)
     const node *posed_by; // The object of the PurrAnimator it's a bone of, or NULL (unity_posed.inc)
@@ -3066,6 +3093,13 @@ static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkV
 static const map_component car_component = {.name = (char *)"PurrCar"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
+static bool link_component(const map_component *c); // ...its NavMeshLink or OffMeshLink (unity_links.inc)
+static bool link_refers(const map_component *c, const char *path); // ...and whether that of it names an object
+static const map_component tilemap_component = {.name = (char *)"Tilemap"}, grid_component = {.name = (char *)"Grid"};
+// Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
+static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
+static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
+static void animated_modified(const id_table *ids, const char *guid, int64_t target, const yaml_node *m, const char *file);
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3079,7 +3113,10 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
     const char *value = yaml_text(m, "value", "");
     int what = -1;
     node *n = id_table_find_any(inner_ids, guid, target, 0, &what);
-    if (!n) return;
+    if (!n) {
+        animated_modified(inner_ids, guid, target, m, x->file->guid);
+        return;
+    }
     const double number = strtod(value, NULL);
     if (what == 0) {
         if (strcmp(path, "m_Name") == 0) {
@@ -3126,8 +3163,8 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
         if (physics_component(id->component)) { // Unity's own, by its property path
             const int at = owned_slot(n, id->component);
             // A joint's Connected Body, the object of the Rigidbody it names, which may be an object of this file; and a
-            // wheel's Wheel Mesh
-            if (strcmp(path, "m_ConnectedBody") == 0 || strcmp(path, "m_ConnectedRigidBody") == 0 || strcmp(path, "m_WheelMesh") == 0)
+            // wheel's Wheel Mesh, and a link's ends
+            if (strcmp(path, "m_ConnectedBody") == 0 || strcmp(path, "m_ConnectedRigidBody") == 0 || strcmp(path, "m_WheelMesh") == 0 || link_refers(id->component, path))
                 component_reference(x, n, at, path, yaml_get(m, "objectReference"));
             else physics_modified(&n->owned[at], path, value, yaml_get(m, "objectReference"), x->file->guid);
             return;
@@ -3196,7 +3233,7 @@ static void scan_guid_insert(scan_guid_table *t, const char *guid, const uint32_
 static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], const int script_count)
 {
     free(t->slots);
-    const int total = 7 + PURR_TWINS + script_count;
+    const int total = 8 + PURR_TWINS + script_count;
     int cap = 64;
     while (cap < total * 2) cap *= 2;
     t->slots = calloc((size_t)cap, sizeof *t->slots);
@@ -3208,6 +3245,7 @@ static void build_scan_guids(scan_guid_table *t, const char (*scripts)[33], cons
     scan_guid_insert(t, PURR_CHUNK_VIEWER_GUID, SCAN_CHUNK_VIEWER);
     scan_guid_insert(t, PURR_CAR_GUID, SCAN_PHYSICS_3D);
     if (navmeshes_asked) scan_guid_insert(t, NAVMESH_SURFACE_GUID, SCAN_NAVMESH);
+    if (links_asked) scan_guid_insert(t, NAVMESH_LINK_GUID, SCAN_NAVMESH);
     scan_guid_insert(t, PURR_NAVMESH_AGENT_GUID, SCAN_NAVMESH);
     for (int i = 0; i < PURR_TWINS; i++) {
         scan_guid_insert(t, purr_twins[i].guid, physics_2d(purr_twins[i].as) ? SCAN_PHYSICS_2D : SCAN_PHYSICS_3D);
@@ -3284,6 +3322,7 @@ static const node *physics_unitys_body(const node *n);
 static const char *physics_unitys_type(const node *n);
 static bool obstacle_entity(const node *n); // Whether its NavMeshObstacle is the match's (unity_navmeshes.inc)
 static bool obstacle_blocks(const node *n); // ...and keeps its own agent out
+static bool link_entity(const node *n); // Whether it has a link of the match's (unity_links.inc)
 static bool physics2d_has_body(const node *n);
 
 // The package component a class needs that Unity's own component on the object is (unity_physics.inc): a
@@ -3330,6 +3369,9 @@ static const char *physics2d_platform_unturned(const node *n);
 // ...and its PurrNavMeshAgent (Lowerer.Unity.Agents.cs), which the bake makes the Navigation package's Agent of (navmesh_write)
 #define AGENT_NEED "Navigation.Agent"
 #define OBSTACLE_NEED "Navigation.Obstacle" // ...and Unity's NavMeshObstacle, its Obstacle (obstacle_write)
+#define LINK_NEED "Navigation.Link" // ...and Unity's NavMeshLink, its Link (links_write)
+#define TILEMAP_NEED "Tiles.Tilemap" // ...and its Tilemap and its Grid, the Tiles package's (tilemap_write)
+#define TILE_GRID_NEED "Tiles.CellGrid"
 // ...and its Rigidbody2D (MovePosition, MoveRotation, MovePositionAndRotation: Lowerer.Unity.Physics2D.Move.cs): the
 // object's Box2D.Target, which the 2D bake writes after its body's (physics2d_write)
 #define PHYSICS2D_TARGET_NEED "Box2D.Target"
@@ -3426,6 +3468,9 @@ static bool lacks(const node *n, const map_component *c, const int need)
     if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) return !purr_extra_owned(n, &car_component);
     if (strcmp(c->requires[need], AGENT_NEED) == 0) return !purr_extra_owned(n, &agent_component) && !has_component(n, AGENT_NEED);
     if (strcmp(c->requires[need], OBSTACLE_NEED) == 0) return !purr_extra_owned(n, &obstacle_component) && !has_component(n, OBSTACLE_NEED);
+    if (strcmp(c->requires[need], LINK_NEED) == 0) return !has_component(n, "NavMeshLink") && !has_component(n, "OffMeshLink") && !has_component(n, LINK_NEED);
+    if (strcmp(c->requires[need], TILEMAP_NEED) == 0) return !purr_extra_owned(n, &tilemap_component) && !has_component(n, TILEMAP_NEED);
+    if (strcmp(c->requires[need], TILE_GRID_NEED) == 0) return !purr_extra_owned(n, &grid_component) && !has_component(n, TILE_GRID_NEED);
     return strcmp(c->requires[need], "Transform") != 0 && !has_component(n, c->requires[need]);
 }
 
@@ -3477,7 +3522,10 @@ static void physics_car_read(owned *o, const yaml_node *body, const char *file);
 static void animator_read(struct expansion *x); // The package's PurrAnimator (unity_animators.inc)
 static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
 static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
-static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...and Unity's NavMeshObstacle
+static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...Unity's NavMeshObstacle
+static bool link_read(struct expansion *x, const yaml_document *d, int at); // ...and its links (unity_links.inc)
+static const map_component *tilemap_component_of(int64_t class_id); // ...and its Tilemap and Grid (unity_tilemaps.inc)
+static void animated_read(struct expansion *x, const yaml_document *d); // ...its Animator and Animation (unity_animated.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3498,7 +3546,18 @@ static void purr_extras_read(struct expansion *x)
             add_id_indexed(x, n, x->file->guid, d->file_id, 3, &obstacle_component);
             continue;
         }
-        if (d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
+        if (!d->stripped && (d->class_id == UNITY_ANIMATOR || d->class_id == UNITY_ANIMATION)) animated_read(x, d);
+        const map_component *tiles = d->stripped ? NULL : tilemap_component_of(d->class_id);
+        if (tiles) {
+            char unused[33];
+            node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
+            if (!n) continue;
+            const int slot = owned_slot(n, tiles);
+            n->owned[slot].removed = false;
+            add_id_indexed(x, n, x->file->guid, d->file_id, 3, tiles);
+            continue;
+        }
+        if (link_read(x, d, i) || d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
         char guid[33];
         yaml_reference(yaml_get(d->body, "m_Script"), guid);
         const map_component *comp = NULL;
@@ -3631,6 +3690,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
                 const int64_t id = yaml_reference(removed->items[k], g);
                 node *owner = NULL;
                 const ident *component = id_table_find_id(&inner_ids, g, id, 3, 0, &owner);
+                if (!component) component = id_table_find_id(&inner_ids, g, id, 4, 0, &owner);
                 if (component && component->component) {
                     owner->owned[owned_slot(owner, component->component)].removed = true;
                     // ...with the classes above it that its script was the object's for
@@ -3826,7 +3886,7 @@ static void keep_root(asset *a, node **roots, const int count)
     for (int i = 0; i < collider_count; i++) a->root_has[a->root_has_count++] = dup(colliders[i]);
     a->root_ids = grab(sizeof *a->root_ids * (size_t)(n->id_count + 1));
     for (int i = 0; i < n->id_count; i++) {
-        if (strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
+        if (n->ids[i].what != 4 && strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
     }
 }
 
@@ -3963,6 +4023,8 @@ typedef struct emitter {
     bool row; // A data type's row is being written, `root` its asset (write_rows)
     const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
     text carried; // The numbers of a scene's nodes that can outlive it (carried)
+    text numbered; // Each node's key and name, as [Numbered] has a thing's parts (node_numbered)
+    size_t line;   // ...and where its last line began
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4420,6 +4482,8 @@ static void read_rows(project *p)
 // is an error that says the field and what Unity has in it: an object of the prefab or scene itself, which is no
 // asset; an asset outside the project's Assets folder, whose rows the build doesn't read; an asset of another class
 // (the field's type changed since the file was saved); an asset the build has no row of.
+static bool tile_put(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const reference *r, text *t); // (unity_tilemaps.inc)
+static char *tile_row_of(const char *guid, int64_t id);
 static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const char *v, text *t)
 {
     const long k = v[0] == '@' ? strtol(v + 1, NULL, 10) : -1;
@@ -4428,6 +4492,7 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
         puts_(t, "default");
         return true;
     }
+    if (strcmp(s->type, "Tiles.Tile") == 0) return tile_put(e, n, o, s, path, r, t);
     const map_row *row = r->guid[0] ? row_at(e->p, r->guid, r->file_id) : NULL;
     if (row && strcmp(e->p->data[row->type].name, s->type) == 0) {
         char *type = written_name(e, s->type);
@@ -4464,6 +4529,7 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
 
 static bool put_form(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, text *t);
 static bool put_collider(const emitter *e, const node *n, const map_component *part, text *t);
+static bool put_link(const emitter *e, const node *n, const map_component *part, text *t); // ...and one of its links (unity_links.inc)
 static bool put_material2d(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const char *v,
                            text *t);
 static char *asset_folders(const char *path);
@@ -4830,8 +4896,9 @@ static bool put_form(emitter *e, const node *n, const owned *o, const map_shape 
             field_said(e, o, path, &who);
             free(object);
         }
-        // One of an object's colliders is its own entity's, or a part's under it (unity_physics.inc, put_collider)
-        if (!(r && r->object && s->of && collider_named(s->of) && put_collider(e, r->target, r->part, t))) put_reference(e, n, r, k, who.s, t);
+        // One of an object's colliders is its own entity's, or a part's under it (unity_physics.inc, put_collider), and so is a link of its
+        if (!(r && r->object && s->of && ((collider_named(s->of) && put_collider(e, r->target, r->part, t)) || put_link(e, r->target, r->part, t))))
+            put_reference(e, n, r, k, who.s, t);
         free(who.s);
         return true;
     }
@@ -4903,7 +4970,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}, {0}, 0};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -4930,6 +4997,7 @@ static char *write_rows(project *p)
             }
             free(value.s);
         }
+        if (c->tile) putf(&values, "%stileItIs = Tiles.Tile.%s", values.n ? ", " : "", tile_row_of(row->guid, row->file_id)); // The tile this asset is
         if (o->unread) {
             const map_shape *s = unread_shape(p, shape_of(p, o->unread->shape), 0);
             const char *use = "a supported type";
@@ -5451,6 +5519,19 @@ static void check_identities(emitter *e, const node *n)
                 e->p->failed = true;
                 continue;
             }
+            if (strcmp(c->requires[need], LINK_NEED) == 0) {
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a NavMeshLink on the same object. Add a NavMeshLink to it%s",
+                             object, c->name, prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
+            if (strcmp(c->requires[need], TILEMAP_NEED) == 0 || strcmp(c->requires[need], TILE_GRID_NEED) == 0) {
+                const char *is = strcmp(c->requires[need], TILEMAP_NEED) == 0 ? "Tilemap" : "Grid";
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a %s on the same object. Add a %s to it%s", object, c->name, is, is,
+                             prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
             // The controller's capsule and filter are written with it: a class that needs them needs it, said once
             if ((strcmp(c->requires[need], PHYSICS_CAPSULE_NEED) == 0 || strcmp(c->requires[need], PHYSICS_FILTER_NEED) == 0) && needs_controller(c)) continue;
             if (strcmp(c->requires[need], PHYSICS_BODY_NEED) == 0 || body2d || controller || wheel) {
@@ -5519,6 +5600,7 @@ static void hints_note(const emitter *e, const node *n, const char *what, const 
 #include "unity_joints.inc"
 #include "unity_moved.inc"
 #include "unity_physics2d.inc"
+#include "unity_tilemaps.inc"
 #include "unity_joints2d.inc"
 #include "unity_match.inc"
 
@@ -5532,16 +5614,16 @@ static void indent(text *t, const int depth)
 // An object that is an entity by itself: by what it has, a PurrEntity, a body, or a simulated class of the game's, which
 // is the entity's component and needs no PurrEntity beside it (one an instance took away no longer makes it one); or by
 // a simulated field being set to it (unity_referenced.inc).
-static bool entity_besides(const node *n) // ...by more than a NavMeshObstacle
+static bool entity_besides(const node *n) // ...by more than a NavMeshObstacle or a link
 {
     bool entity = n->purr || n->referenced || physics_entity(n) || physics2d_entity(n) || animator_owned(n)
                   || purr_extra_owned(n, &mesh_collider_component) || purr_extra_owned(n, &chunk_viewer_component)
-                  || purr_extra_owned(n, &agent_component);
+                  || purr_extra_owned(n, &agent_component) || tilemap_entity(n);
     for (int i = 0; !entity && i < n->owned_count; i++) entity = !n->owned[i].removed && n->owned[i].component->identity;
     return entity;
 }
 
-static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_entity(n); }
+static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_entity(n) || link_entity(n); }
 
 #include "unity_children.inc"
 #include "unity_names.inc"
@@ -5549,7 +5631,9 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_animated.inc"
 #include "unity_navmeshes.inc"
+#include "unity_links.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
@@ -5675,6 +5759,29 @@ static bool carried(const emitter *e, const node *n)
     return false;
 }
 
+// What stays an object's own as others come and go before it, for a match saved in one build and loaded in another: its file
+// ID in the asset, or where it is in it. A scene's own entity, which no object shows, has none and is always the first
+static void node_numbered(emitter *e, const node *n, const char *path, const bool object)
+{
+    text *t = &e->numbered;
+    const bool wraps = t->n - e->line > 120;
+    puts_(t, wraps ? ",\n    " : ", ");
+    if (wraps) e->line = t->n;
+    const ident *own = NULL;
+    for (int i = 0; object && i < n->id_count && !own; i++) {
+        if (n->ids[i].what == 0 && strcmp(n->ids[i].guid, e->file->guid) == 0) own = &n->ids[i];
+    }
+    if (own) putf(t, "\"%lld\", ", (long long)own->file_id);
+    else if (object) {
+        text key = {0};
+        putf(&key, "/%s", path);
+        put_string(t, key.s);
+        puts_(t, ", ");
+        free(key.s);
+    } else puts_(t, "\"\", ");
+    put_string(t, object ? path : "");
+}
+
 static void write_entity(emitter *e, node *n, const trs placement, const int depth, const bool transform)
 {
     // Which GameObject shows it
@@ -5683,6 +5790,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     if (transform) game_object_path(e, n, &path); // Not a scene's own entity, which none does
     if (e->node_count) puts_(&e->nodes, ", ");
     put_json(&e->nodes, path.s);
+    node_numbered(e, n, path.s, transform);
     free(path.s);
     if (carried(e, n)) putf(&e->carried, "%s%d", e->carried.n ? ", " : "", e->node_count);
     indent(&e->out, depth);
@@ -5754,7 +5862,8 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
-    navmesh_write(e, n, depth, !transform); // ...the NavMeshes baked for it, its PurrNavMeshAgent and its NavMeshObstacle (unity_navmeshes.inc)
+    navmesh_write(e, n, depth, !transform); // ...the NavMeshes baked for it, its PurrNavMeshAgent, its NavMeshObstacle and its links (unity_navmeshes.inc)
+    tilemap_write(e, n, depth); // ...its Tilemap and its Grid, where the code uses those (unity_tilemaps.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
@@ -5875,6 +5984,15 @@ static void warn_tagged(const project *p, const asset *a, node **roots, const in
     free((void *)firsts);
 }
 
+// What an asset's number in UnityEngine.Source stands for, and its nodes' (`nodes`: `, "key", "name"` of each): a match saved
+// in a build that had fewer assets, or more, finds each by them (purrc's numberings.c)
+static void put_numbered(text *t, const int number, const asset *a, const char *nodes)
+{
+    putf(t, "[Numbered(\"UnityEngine.Source\", %d, \"%s\", ", number, a->guid);
+    put_string(t, a->local);
+    putf(t, "%s)]\n", nodes);
+}
+
 static char *write_prefab(project *p, const asset *a, node **roots, const int count, const bool scene, const int number,
                           text *map)
 {
@@ -5885,6 +6003,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     warn_tagged(p, a, roots, count);
     emitter e = {p, a, NULL, {0}, number, {0}, 0, NULL, NULL, scene, false};
     puts_(&e.nodes, "");
+    puts_(&e.numbered, "");
     char *name = asset_name(a->local);
     char *folders = asset_folders(a->local);
     e.folders = folders;
@@ -5892,6 +6011,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     // A prefab's is UnityEngine.Prefabs.Folders.Name; a scene's, UnityEngine.SceneContents.Folders.Name, what its
     // scene type, UnityEngine.Scenes.Folders.Name, loads (unity_declarations)
     putf(&e.out, "namespace UnityEngine.%s%s%s;\n\n", scene ? "SceneContents" : "Prefabs", folders[0] ? "." : "", folders);
+    const size_t declared = e.out.n;
     putf(&e.out, "prefab %s\n{\n", name);
     if (scene || count != 1) {
         // A scene's roots go under an entity of its own: the scene's
@@ -5907,8 +6027,10 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(top);
         write_entity(&e, top, trs_of(top), 1, false);
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
-        obstacles_said(&e, top); // ...its NavMeshObstacles that aren't the match's (unity_navmeshes.inc)
+        obstacles_said(&e, top); // ...its NavMeshObstacles and links that aren't the match's (unity_navmeshes.inc)
+        tilemaps_said(&e, top); // ...and its Tilemaps the match hasn't got as they are (unity_tilemaps.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
+        animated_said(&e, top); // ...or on what an Animator of Unity's moves (unity_animated.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
         wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
         top->child_count = 0; // The roots are the caller's
@@ -5920,11 +6042,20 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         write_entity(&e, roots[0], trs_of(roots[0]), 1, true);
         physics_said(&e, roots[0]);
         obstacles_said(&e, roots[0]);
+        tilemaps_said(&e, roots[0]);
         hides_said(&e, roots[0]);
+        animated_said(&e, roots[0]);
         hints_asset(&e, false);
         wired_said(&e);
     }
     puts_(&e.out, "}\n");
+    // Before `prefab`: what its number and its nodes' stand for (numbered)
+    text whole = {0};
+    put(&whole, e.out.s, declared);
+    put_numbered(&whole, number, a, e.numbered.s);
+    puts_(&whole, e.out.s + declared);
+    free(e.out.s);
+    free(e.numbered.s);
     held_any = false;
     held_root = NULL;
     free(name);
@@ -5939,7 +6070,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     puts_(map, "}");
     free(e.nodes.s);
     free(e.carried.s);
-    return e.out.s;
+    return whole.s;
 }
 
 // ---------------------------------------------------------------------------
@@ -6227,7 +6358,8 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     text t = {0};
     puts_(&t, "// What Purr's package for Unity needs of the match: which of Unity's GameObjects shows an entity, and which of\n"
               "// Unity's scenes the match has\n"
-              "namespace UnityEngine\n{\n    component Source\n    {\n        int asset;\n        int node;\n    }\n");
+              "namespace UnityEngine\n{\n    component Source\n    {\n        [Number(\"UnityEngine.Source\")] int asset = -1; // -1: none, as of one that's gone\n"
+              "        [Number(\"UnityEngine.Source\", 0)] int node = -1; // Which of its objects\n    }\n");
     // Declared whatever the scenes hold: Unity compiles C# written of the game's types (unity_code.c), and would compile
     // it again as a scene's first simulated object came or its last went. A Transform is a component of the game's
     // only where something names it, as the alias at the end does
@@ -6280,8 +6412,10 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     // The scenes, as Purr's: what game code loads (Scene.Load(UnityEngine.Scenes.Level)) and filters by (with scene ...)
     if (count) puts_(&t, "\n// The project's Unity scenes, as Purr's, each in its folders' namespace\n");
     for (int i = 0; i < count; i++) {
-        putf(&t, "namespace UnityEngine.Scenes%s%s\n{\n    [SceneNumber(%d)] scene %s { } // %s.unity\n}\n", scenes[i].ns[0] ? "." : "",
-             scenes[i].ns, scene_number(&scenes[i]), scenes[i].scene, scenes[i].base);
+        putf(&t, "namespace UnityEngine.Scenes%s%s\n{\n    [SceneNumber(%d, \"%s\", ", scenes[i].ns[0] ? "." : "",
+             scenes[i].ns, scene_number(&scenes[i]), scenes[i].guid);
+        put_string(&t, scenes[i].path);
+        putf(&t, ")] scene %s { } // %s.unity\n}\n", scenes[i].scene, scenes[i].base);
     }
     // The game's types a prefab's or a scene's text can't name plainly (written_name), each by a name of its own: in a
     // namespace that declares nothing else, its target is the game's
@@ -6424,6 +6558,9 @@ unsigned long long unity_meshes_stamp(const char *assets)
     disk_find(folder, ".terrain", stamp_file, &h);  // ...and the terrains' (unity_meshes.inc, terrain_shape)
     disk_find(folder, ".shapes2d", stamp_file, &h); // ...and a scene's tilemaps' and composites' (unity_physics2d.inc)
     disk_find(folder, ".navmesh", stamp_file, &h);  // ...and the NavMeshes' (unity_navmeshes.inc)
+    disk_find(folder, ".tiles", stamp_file, &h);    // ...and the Tilemaps', their tiles' and what a composite merges besides (unity_tilemaps.inc)
+    disk_find(folder, ".tile", stamp_file, &h);
+    disk_find(folder, ".rest2d", stamp_file, &h);
     free(folder);
     // ...and the controllers and clips the editor exported for PurrAnimators (unity_animators.inc)
     folder = path_join(project, ANIMATOR_EXPORTS);
@@ -6522,6 +6659,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
     navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
+    tilemaps_begin(&p); // ...and the Tilemaps (unity_tilemaps.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
     read_components(&p); // Before walking Assets so we know whether ScriptableObject .asset metas are needed
     static const char *const walk_exts[1] = {".meta"};
@@ -6627,8 +6765,9 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         u->build = b;
         text prefab = {0};
         putf(&prefab, "// From %s, as Purr's package for Unity writes it: a scene with no simulated objects, which code loads\n"
-                      "namespace UnityEngine.SceneContents%s%s;\n\nprefab %s\n{\n    UnityEngine.Source { asset = %d, node = 0 };\n}\n",
-             a->local, u->ns[0] ? "." : "", u->ns, u->base, number);
+                      "namespace UnityEngine.SceneContents%s%s;\n\n", a->local, u->ns[0] ? "." : "", u->ns);
+        put_numbered(&prefab, number, a, ", \"\", \"\"");
+        putf(&prefab, "prefab %s\n{\n    UnityEngine.Source { asset = %d, node = 0 };\n}\n", u->base, number);
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(a->local), prefab.s, NULL};
         if (number) puts_(&map, ",");
@@ -6643,7 +6782,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     // The rows of each data type, in order: what Unity's side finds the asset a value names by (a value is its row's
     // place from 1, 0 none)
     char *rows = write_rows(&p);
-    if (p.data_count) puts_(&map, ", \"data\": [");
+    if (p.data_count || tilemaps_asked) puts_(&map, ", \"data\": [");
     for (int i = 0; i < p.data_count; i++) {
         puts_(&map, i ? ",\n    {\"type\": " : "\n    {\"type\": ");
         put_json(&map, p.data[i].name);
@@ -6661,12 +6800,13 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         }
         puts_(&map, "]}");
     }
-    if (p.data_count) puts_(&map, "\n]");
+    char *mesh_assets = NULL;
+    out->meshes = meshes_take(&mesh_assets); // The meshes its MeshColliders name (unity_meshes.inc)
+    char *tile_rows = tilemaps_take(&out->meshes, &map, !p.data_count); // ...and the tiles its Tilemaps have (unity_tilemaps.inc)
+    if (p.data_count || tilemaps_asked) puts_(&map, "\n]");
     puts_(&map, "}\n");
     out->map = map.s;
     out->objects = hints_take(); // What the editor's hint says of each object (unity_hints.inc)
-    char *mesh_assets = NULL;
-    out->meshes = meshes_take(&mesh_assets); // ...and the meshes its MeshColliders name (unity_meshes.inc)
     char *animator_assets = animators_take(&out->meshes); // ...and the controllers its PurrAnimators play (unity_animators.inc)
     char *navmesh_rows = navmeshes_take(&out->meshes); // ...and the NavMeshes its code asks (unity_navmeshes.inc)
     models_take(&p, &out->meshes); // ...and the models whose instances it adds to (unity_models.inc)
@@ -6676,6 +6816,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     char *tags = tag_declarations(&p);
     tags = keys_declarations(&p, tags); // ...and the keys of KeyCode fields the code reads as keys (unity_keys.inc)
     tags = layer_declarations(&p, tags); // ...and the layers it names or reads (unity_physics.inc)
+    tags = navmesh_names_declarations(&p, tags); // ...and the numbers of the Navigation window's areas and agent types it asks (unity_navmeshes.inc)
     tags = physics2d_statics(&p, tags); // ...and Physics2D's statics, where it ignores pairs or changes the matrix (unity_physics2d.inc)
     tags = axes_declarations(&p, tags); // ...and the Input Manager's names the code reads (unity_input.inc)
     tags = action_limits_declarations(&p, tags); // ...and how far the Input System's actions it reads go (unity_actions.inc)
@@ -6724,6 +6865,11 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     if (navmesh_rows) {
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(UNITY_NAVMESHES_PATH), navmesh_rows, NULL};
+    }
+    // ...and the tiles of its Tilemaps, where the code uses those
+    if (tile_rows) {
+        grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
+        out->items[out->count++] = (unity_source){dup(UNITY_TILES_PATH), tile_rows, NULL};
     }
     // The game's data, its ScriptableObject assets' rows
     if (rows) {
@@ -6794,6 +6940,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
             free(a->root_has);
             free(a->root_ids);
             free_kept_source(a);
+            animated_free(a);
         }
         free(g->items);
     }

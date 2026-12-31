@@ -53,10 +53,21 @@ export function runsAfter(n: ts.Node, root: ts.Node, uses: readonly ts.Node[]): 
 }
 
 /** Whether nothing after `s` runs once `s` has: every way through it ends in a jump. */
-function leaves(s: ts.Statement): boolean {
+export function leaves(s: ts.Statement): boolean {
     if (ts.isReturnStatement(s) || ts.isThrowStatement(s) || ts.isBreakOrContinueStatement(s)) return true;
     if (ts.isBlock(s)) return s.statements.some(leaves);
+    if (ts.isSwitchStatement(s)) { // A break in it goes on right after it
+        const { clauses } = s.caseBlock, jumps: ts.Node[] = [];
+        for (const clause of clauses) clause.statements.forEach(part => jumpsIn(part, jumps));
+        return clauses.some(ts.isDefaultClause) && !jumps.length && clauses.every((clause, i) => clause.statements.some(leaves) || i < clauses.length - 1);
+    }
     return ts.isIfStatement(s) && !!s.elseStatement && leaves(s.thenStatement) && leaves(s.elseStatement);
+}
+
+/** The `break`s in `s` that are of the switch it is in. */
+function jumpsIn(s: ts.Node, into: ts.Node[]): void {
+    if (ts.isBreakStatement(s)) into.push(s);
+    else if (!ts.isIterationStatement(s, false) && !ts.isFunctionLike(s) && !ts.isSwitchStatement(s)) ts.forEachChild(s, c => jumpsIn(c, into));
 }
 
 /** The jumps in `s`. One whose loop is in it goes nowhere past it. */

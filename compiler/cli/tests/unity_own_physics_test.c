@@ -1942,7 +1942,7 @@ PURR_TEST(unity_own_physics_source_named)
     PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
     PURR_CHECK(lacks(said, "error"));
     const char *all = text_of(&s, UNITY_SOURCE_PATH);
-    PURR_CHECK(all && has(all, "namespace UnityEngine\n{\n    component Source\n    {\n        int asset;\n        int node;\n    }\n"));
+    PURR_CHECK(all && has(all, "namespace UnityEngine\n{\n    component Source\n    {\n"));
     unity_sources_free(&s);
     // ...and without the fact
     put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,
@@ -2546,6 +2546,7 @@ PURR_TEST(unity_own_physics_box3d_without_a_line)
 
     char *root = scratch("packages");
     put(root, "installed/box3d/" PACKAGES_FILE, "package Box3D\n");
+    put(root, "installed/box2d/" PACKAGES_FILE, "package Box2D\n");
     put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
     put(root, "Assets/Game.purr", "scene Main { }\n");
     char *installed = path_join(root, "installed");
@@ -2561,6 +2562,11 @@ PURR_TEST(unity_own_physics_box3d_without_a_line)
     put(root, UNITY_CSHARP_FOLDER "Game.purr", "system Push(mut Box3D.Body body) { }\n");
     PURR_CHECK(packages_resolve(assets, &g, NULL, report, NULL));
     PURR_CHECK(g.count == 1 && strcmp(g.items[0].name, "Box3D") == 0);
+    packages_free(&g);
+    // ...and that of one whose code alone is about 2D colliders (Physics2D.IgnoreLayerCollision), before any scene has one
+    put(root, UNITY_CSHARP_FOLDER "Game.purr", "void Meet(mut UnityEngine.Physics2DStatics statics) { }\n");
+    PURR_CHECK(packages_resolve(assets, &g, NULL, report, NULL));
+    PURR_CHECK(g.count == 1 && strcmp(g.items[0].name, "Box2D") == 0);
     packages_free(&g);
     // ...or a scene's Rigidbody asks for it, whose Purr isn't made yet
     remove(lowered);

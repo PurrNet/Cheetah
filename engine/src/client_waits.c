@@ -645,26 +645,3 @@ void purr_client_waits_note_over(const purr_client_wait_game *g, const purr_clie
         if (w->over && g->kinds[w->kind].handle) purr_client_handles_add(handles, purr_task_handle_of(w->born, w->path));
     }
 }
-
-void purr_client_waits_put_counts(purr_writer *out, const int64_t *counts, const uint32_t count)
-{
-    for (uint32_t from = 0; from < count; from += 8u) {
-        uint8_t some = 0;
-        for (uint32_t i = from; i < count && i < from + 8u; i++) some |= (uint8_t)((counts[i] != 0) << (i - from));
-        purr_write_u8(out, some);
-        for (uint32_t i = from; i < count && i < from + 8u; i++) if (counts[i]) purr_write_varint64(out, (uint64_t)counts[i]);
-    }
-}
-
-bool purr_client_waits_get_counts(purr_reader *in, int64_t *counts, const uint32_t count)
-{
-    for (uint32_t from = 0; from < count; from += 8u) {
-        const uint8_t some = purr_read_u8(in);
-        if (count - from < 8u && some >> (count - from)) return false;
-        for (uint32_t i = from; i < count && i < from + 8u; i++) {
-            counts[i] = some >> (i - from) & 1u ? (int64_t)purr_read_varint64(in) : 0;
-            if ((some >> (i - from) & 1u) && !counts[i]) return false;
-        }
-    }
-    return !in->failed;
-}

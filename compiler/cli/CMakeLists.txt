@@ -58,7 +58,7 @@ add_executable(purr_cli_tests tests/libraries_test.c tests/packages_test.c
     tests/unzip_test.c tests/sys_test.c tests/unity_assets_test.c tests/unity_code_test.c tests/unity_own_physics_test.c
     tests/unity_own_physics2d_test.c tests/unity_hints_test.c tests/unity_meshes_test.c tests/unity_part_hears_test.c tests/unity_hides_test.c
     tests/unity_animators_test.c tests/unity_models_test.c tests/unity_scene_scale_test.c tests/unity_kept_test.c tests/folder_look_test.c
-    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c
+    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c tests/unity_tilemaps_test.c tests/unity_animated_test.c
     libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c" "${PROJECT_SOURCE_DIR}/tests/test_main.c"
     "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c") # A zip's CRC (unzip.c)
@@ -81,6 +81,7 @@ target_compile_definitions(purr_cli_tests PRIVATE "PURR_UNITY_FIXTURE=\"${CMAKE_
     "PURR_E2E_TESTS=\"${PROJECT_SOURCE_DIR}/compiler/tests/e2e\""
     "PURR_UNITY_MOVED_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_moved_test\""
     "PURR_UNITY_HIDES_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_hides_test\""
+    "PURR_UNITY_ANIMATED_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/unity_animated_test\""
     "PURR_BOX3D_PACKAGE=\"${PROJECT_SOURCE_DIR}/packages/box3d\""
     "PURR_BOX2D_PACKAGE=\"${PROJECT_SOURCE_DIR}/packages/box2d\""
     "PURR_UNITY_RULES_PACKAGE=\"${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_rules\""
@@ -337,6 +338,39 @@ if(PURR_DOTNET)
                 "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_layer_steps_test"
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_layer_steps_test.cmake")
     set_tests_properties(purr_cli_unity_layer_steps PROPERTIES RESOURCE_LOCK purr_csharp_build TIMEOUT 600)
+endif()
+
+# The C# purr unity writes of a game's types compiles, with no Unity and no installation of purr
+# (tests/unity_data_test.cmake): of a game with each kind of field beside another, and of the navigation package's with links,
+# whose lists and values that may not be there are many
+if(PURR_DOTNET AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
+    set(navigation "${PROJECT_SOURCE_DIR}/packages/navigation")
+    purr_add_game(purr_cli_unity_data_shapes EMBED SOURCES tests/unity_data/shapes.purr NAME game HOST tests/unity_data/schema.c)
+    purr_add_game(purr_cli_unity_data_links EMBED SOURCES "${navigation}/test/link.purr" "${navigation}/test/levels.purrbake"
+        "${navigation}/test/ledge.purrbake" NAME game
+        PACKAGES Navigation "${navigation}/navigation.purr" "${navigation}/walker.purr" "${navigation}/avoidance.purr"
+        "${navigation}/agent.purr" "${navigation}/follower.purr" "${navigation}/cut.purr" "${navigation}/obstacle.purr"
+        "${navigation}/link.purr" Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr"
+        HOST tests/unity_data/schema.c)
+    add_executable(purr_cli_unity_data_write tests/unity_data/write.c libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c
+        unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c"
+        "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c")
+    target_include_directories(purr_cli_unity_data_write PRIVATE . ../lsp "${PROJECT_SOURCE_DIR}/platform/src/rtc")
+    target_link_libraries(purr_cli_unity_data_write PRIVATE purr purrc_core purr_cli_hull)
+    if(NOT WIN32)
+        target_link_libraries(purr_cli_unity_data_write PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    endif()
+    foreach(game shapes links)
+        add_test(NAME purr_cli_unity_data_${game}
+            COMMAND "${CMAKE_COMMAND}" "-DGAME=$<TARGET_FILE:purr_cli_unity_data_${game}>"
+                    "-DSOURCES=${CMAKE_CURRENT_BINARY_DIR}/purr/purr_cli_unity_data_${game}.sources" "-DPURRC=$<TARGET_FILE:purrc>"
+                    "-DWRITE=$<TARGET_FILE:purr_cli_unity_data_write>" "-DDOTNET=${PURR_DOTNET}"
+                    "-DPURR_CS=${PROJECT_BINARY_DIR}/compiler/tests/csharp/purr-cs.dll" "-DSOURCE=${PROJECT_SOURCE_DIR}"
+                    "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/unity_data_${game}"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/unity_data_test.cmake")
+        set_tests_properties(purr_cli_unity_data_${game} PROPERTIES FIXTURES_REQUIRED purr_csharp TIMEOUT 600 LABELS "cli;unity")
+    endforeach()
 endif()
 
 # purr port against a project as Unity's compile leaves it (Library/Bee or Library/MSBuild), with no Unity: the porter

@@ -1,0 +1,234 @@
+// Calls where only another function of the name needs something of its caller: code that can't be given anything (a method,
+// a worker, an input's Sanitize, a lambda, a view) calls the one that needs nothing, whichever is written first. A call at
+// an entity, and a system, go by what the one they mean needs, and by nothing that only another does
+
+settings { title = "given overloads"; }
+scene Main { }
+component Unit { int hp; float scale; float Doubled() { return Off(scale) * 2; } float half { get { return Off(scale, 2); } } }
+component Aura { int a; }
+component Shop { int stock; Entity<Unit> unit; Entity<Aura> aura; Entity one; Entity other; Entity none; }
+component Keeper { int id; int Own(float a) { return Cost(a); } int Cost(float a) { return id * 100; } } // Its Cost comes before the functions
+singleton Bank { int gold; }
+singleton Said { List<int> all; }
+input Pad { int a; Sample(Devices devices) { a = Cut(7); } Sanitize() { a = Cut(a); } }
+
+void Say(int what) given (mut Said said) { said.all.Add(what); }
+void Say(float what) given (mut Said said) { said.all.Add(int(what * 100)); }
+
+float Off(float2 a) given (World world, Bank bank) { return a.x + bank.gold; }
+float Off(float a) { return a; }
+float Off(int2 a, int by) given (Bank bank) { return bank.gold; }
+float Off(float a, int by) { return a / by; }
+
+int Cut(int a) { return a > 5 ? 5 : a; }
+int Cut(float a) given (Bank bank) { return bank.gold; }
+
+// The others, one way and the other: Up(int) needs the World by what it calls, Up(bool) nothing
+int Up(bool a) { return a ? 1 : 0; }
+int Up(int a) { return a > 0 ? int(Off(float2(a, 0))) : Up(a > 0); }
+
+// Its World changes things, and the one of the system that calls the other only reads
+int Heal(int a) { return a * 3; }
+int Heal(Entity<Unit> unit) given (mut World world) { world.Edit<Unit>(unit, held) { held.hp += 1; } return 1; }
+
+T Same<T>(T a) { return a; }
+int Same(Entity<Unit> unit) given (World world) { return world.Get<Unit>(unit).hp; }
+
+int Of(bool a) { return a ? 1 : 0; }
+int Of(float a) given (Aura aura) { return aura.a + int(a); }
+int Of(int a) given (Unit unit) { return unit.hp + a; }
+
+void Hit(float2 a) given (mut Aura aura) { aura.a -= int(a.x); }
+void Hit(int a) given (mut Unit unit) { unit.hp -= a; }
+
+bool Takes(float a, out int got) given (mut Unit unit) { unit.hp -= 1000; got = 1; return false; }
+bool Takes(int a, out int got) given (mut Unit unit) { unit.hp -= a; got = 2; return true; }
+bool Takes(bool a, out int got) given (mut Aura aura) { aura.a = 0; got = 3; return a; }
+
+void Tell(int a) given (Unit unit) { Say(unit.hp + a); }
+void Tell(float2 a) given (Aura aura) { Say(aura.a); }
+void Tell(bool a) given (mut Aura aura) { aura.a = 0; }
+
+void Skip(int a) { Say(a); }
+void Skip(float2 a) given (mut Aura aura) { aura.a = 0; }
+Entity Next(Shop shop) { Say(9); return shop.one; }
+
+int Cost(float a) given (Aura aura) { return aura.a + int(a); }
+int Cost(int a) { return a; }
+
+int Count(float2 a) given (mut Bank bank) { bank.gold += 1; return 0; }
+int Count(int a) { return a; }
+
+struct Two
+{
+    float x;
+    float Sum() { return Off(x) + Off(x, 4); }
+    int Kept() { return Same(3) + Up(true); }
+    int At(Entity one) { return Of(false) at one + Of(true) at one; }
+    Two operator +(Two a, Two b) { return Two { x = Off(a.x) + b.x }; }
+}
+
+local worker int Far(int a) { return a + Cut(a); }
+virtual float Much(float a) { return Off(a) + 1; }
+
+event(EarlySpawned) Start(with Main, mut Bank bank, mut Shops shops)
+{
+    bank.gold = 40;
+    var unit = Spawn(Unit { hp = 10, scale = 1.5 });
+    var aura = Spawn(Aura { a = 70 });
+    shops.one = unit;
+    Spawn(Shop { stock = 3, unit = unit, aura = aura, one = unit, other = aura });
+    Spawn(Keeper { id = 1 }, Aura { a = 5 });
+    Spawn(Keeper { id = 2 });
+}
+
+// It asks for no Aura and no Unit, and runs for an entity that has neither
+[Tick] system Turns(Shop shop, World world, Time time)
+{
+    if (time.tick != 1) return;
+    mut Two two;
+    two.x = 2;
+    Say(two.Sum()); // 250
+    Say((two + two).x); // 400
+    Say(two.Kept()); // 4
+    Say(Up(2)); // 42
+    Say(Up(-2)); // 0
+    Say(Same(shop.unit)); // 10
+    Say(Of(true)); // 1
+    Say(Of(5) at shop.unit); // 15: an Entity<Unit> that has no Aura
+    Say(Of(5.0) at shop.aura); // 75
+    Say(Much(2)); // 300
+    Say(Heal(world.Get<Unit>(shop.unit).hp)); // 30
+}
+
+[Tick] system Own(Unit unit, Time time)
+{
+    if (time.tick != 2) return;
+    Say(unit.Doubled()); // 300
+    Say(unit.half); // 75
+    Say(Of(1)); // 11
+}
+
+singleton Heard { int pad; }
+[Tick] system Hear(with Unit, Pad pad, mut Heard heard) { heard.pad = pad.a; }
+
+// It runs for no entity
+[Tick] system Nobody(Time time)
+{
+    if (time.tick == 3) Say(Of(true)); // 1
+}
+
+// `one` has a Unit and no Aura, and `other` an Aura and no Unit
+[Tick] system Others(Shop shop, mut World world, Time time)
+{
+    if (time.tick != 4) return;
+    Hit(3) at shop.one;
+    Say(world.Get<Unit>(shop.one).hp); // 7
+    Hit(float2(5, 0)) at shop.other;
+    Say(world.Get<Aura>(shop.other).a); // 65
+    if (Takes(2, out var got) at shop.one) Say(got); // 2
+    Say(Look(1) at shop.one); // 6: 5 is left, and one more
+    Tell(1) at Maybe(shop.one); // 6
+    Tell(float2(0, 0)) at Maybe(shop.other); // 65
+    Tell(1) at Maybe(shop.none);
+    Hit(1) at Maybe(shop.none);
+    Skip(1) at Maybe(shop.none);
+    Hit(world.Get<Aura>(shop.one).a + 1) at shop.one;
+    Say(world.Get<Unit>(shop.one).hp); // 4
+    Say(Look(1) at Previous(shop.one)); // 11: 10 as the tick began
+    Skip(8) at Next(shop); // 9, 8
+    Skip(7) at Maybe(shop.one); // 7
+}
+int Look(float2 a) given (mut Aura aura) { aura.a = 0; return 0; }
+int Look(int a) given (Unit unit) { return unit.hp + a; }
+
+// The first runs for both keepers, and the second for the one that has the Aura its call needs
+[Tick] system Costs(Keeper keeper, Time time) { if (time.tick == 5) Say(Cost(keeper.id * 10)); }
+[Tick] system Dear(Keeper keeper, Time time) { if (time.tick == 6) Say(Cost(keeper.id * 10.0)); }
+
+// One of the two only reads what the other changes. `Mend(int)` says so by what it changes through the World
+int Peek(float2 a) given (mut Unit unit) { unit.hp += 100; return 0; }
+int Peek(int a) given (Unit unit) { return unit.hp + a; }
+void Mend(float2 a) { }
+void Mend(int a) given (mut World world, Entity me) { world.Edit<Unit>(me, held) { held.hp += a; } }
+int Whose(float2 a) given (Entity<Aura> me, World world) { return world.Get<Aura>(me).a; }
+int Whose(int a) given (Entity<Unit> me, World world) { return world.Get<Unit>(me).hp + a; }
+async void Later(float2 a) given (mut Unit unit) { await Wait.Ticks(1); unit.hp = 0; }
+void Later(int a) given (Unit unit) { Say(unit.hp + a); }
+// Its own World only reads, which is enough for the one it means
+int Kept(World world, Entity<Unit> unit) { return Whose(1) at unit; }
+int Reads(World world, Entity<Unit> unit) { return Seek(2) at unit; }
+int Seek(float2 a) given (mut World world, Entity me) { world.Edit<Unit>(me, held) { held.hp = 0; } return 0; }
+int Seek(int a) given (World world, Entity me) { return world.Get<Unit>(me).hp + a; }
+// What it's handed may be the one that a call then changes
+int Both(in Unit from, mut Unit to) { Fill(to, float2(1, 1)); return from.hp; }
+int Still(in Unit from, mut Unit to) { Fill(to, 1); return from.hp; }
+void Fill(Unit to, int a) { }
+void Fill(mut Unit to, float2 a) { to.hp = 50; }
+// It says whose what it's handed is, and a copy is nobody's
+int Take(in Unit from, int a) given (mut World world, Entity me) { world.Edit<Unit>(me, held) { held.hp += a; } return from.hp; }
+int Take(in Unit from, float2 a) { return from.hp; }
+// The first is of an entity with an Aura, and the other of any
+void Bump(float2 a) given (Entity<Aura> me, World world) { Say(world.Get<Aura>(me).a); }
+void Bump(int a) given (mut World world, Entity me) { world.Edit<Unit>(me, held) { held.hp += a; } }
+
+[Tick] system Reading(Shop shop, mut World world, Time time)
+{
+    if (time.tick != 7) return;
+    Say(Peek(1) at shop.one); // 5
+    Say(Peek(1) at Previous(shop.one)); // 5
+    Say(Whose(1) at shop.one); // 5
+    Say(Whose(float2(0, 0)) at shop.other); // 65
+    Later(1) at shop.one; // 5
+    Say(Kept(world, shop.unit) + Reads(world, shop.unit)); // 11: 5 and 6
+    world.Edit<Unit>(shop.unit, held) { Say(Still(world.Get<Unit>(shop.one), held)); } // 4
+    mut Two two;
+    two.x = 1;
+    Say(two.At(shop.none)); // 1
+}
+
+[Tick] system Mending(Unit unit, Time time)
+{
+    if (time.tick != 8) return;
+    Mend(3);
+    Say(unit.hp); // 7
+    Say(Peek(0)); // 7
+}
+
+[Tick] system Filling(Shop shop, mut World world, Time time)
+{
+    if (time.tick == 9) world.Edit<Unit>(shop.unit, held) { Say(Both(world.Get<Unit>(shop.one), held)); } // 50
+}
+
+[Tick] system Taking(Unit unit, World world, Shops shops, Time time)
+{
+    if (time.tick != 10) return;
+    Say(Take(world.GetPrevious<Unit>(shops.one), 5)); // 50
+    Say(Take(unit, 5)); // 60
+    Bump(1) at Maybe(shops.one);
+    Say(unit.hp); // 61
+}
+singleton Shops { Entity one; }
+
+// Two that share a name, each with an `out`, at an entity
+[Tick] system Making(Shop shop, Time time)
+{
+    if (time.tick != 11) return;
+    bool one = Takes(2, out var got) at shop.one;
+    bool other = Takes(true, out var had) at shop.other;
+    Say(got * 10 + had); // 23
+    Say((one && other ? 1 : 0) + (Peek(0) at shop.one)); // 60: 61, less 2, and 1
+}
+[Tick] system Keeping(Keeper keeper, Time time) { if (time.tick == 12) Say(keeper.Own(keeper.id)); } // 200 100
+
+
+local singleton Seen { float lambda; float kept; int count; int peek; int at; }
+float Run(Func<float, float> f) { return f(3); }
+view Show(Shop shop, mut Seen seen)
+{
+    seen.lambda = Run((float a) => Off(a) + 1);
+    seen.kept = Run(Off);
+    seen.count = Count(3);
+    seen.at = Peek(2) at shop.unit;
+}
+view Own(Unit unit, mut Seen seen) { seen.peek = Peek(1); }

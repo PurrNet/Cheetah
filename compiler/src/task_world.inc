@@ -14,8 +14,8 @@
 //     (task_start_join, in check_world_passing's rounds).
 //
 // A wait is sure where it can't go on in the same step: 'await Wait.Ticks(n)' of a constant n of 1 or more,
-// 'await Wait.Seconds(s)' of a constant s above 0, and an await of an async function every path of which waits so
-// (decl.surely_waits, the least such set). Everything else may not wait (a task handle that is done already, a
+// 'await Wait.Seconds(s)' of a constant s above 0, an await of an async function every path of which waits so
+// (decl.surely_waits, the least such set), and every await in a [Coroutine]. Everything else may not wait (a task handle that is done already, a
 // count worked out as the game runs), and what follows it is counted with the start. An expression the walk doesn't
 // reach is the start's too, so a form it doesn't know costs threads and never a wrong result.
 
@@ -230,7 +230,7 @@ static bool task_flow_value(task_flow *f, expr *e)
         return waits;
     }
     task_flow_expr(f, e);
-    if (e->kind != E_AWAIT || !task_sure_wait(e)) return false;
+    if (e->kind != E_AWAIT || !(f->fn->waits_each || task_sure_wait(e))) return false;
     // (A wait of its own that the generated C never skips: codegen.c, gen_await)
     if (e->lhs->call == CALL_WAIT) e->task_waits = true;
     return true;

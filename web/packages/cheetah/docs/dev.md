@@ -12,6 +12,20 @@ Press the **backquote** key (the one with **~** on a US keyboard) while playing 
 | **Ctrl+L** | Clear the output and keep the history. |
 | **Esc** | Return to the game. |
 
+## Open it with another key
+
+Name it as the page loads the game, as [`KeyboardEvent.code`](https://developer.mozilla.org/docs/Web/API/KeyboardEvent/code)
+does. With `null`, no key opens the console.
+
+```ts
+const sim = await Simulation.load(game, { consoleKey: "F10" });
+```
+
+A function key, **Insert**, **Page Up** or **Page Down** also closes the console, like backquote. Any other key only opens
+it, since you may need that key while you type. Close it with **Esc** then.
+
+The key that opens the console can't have a [shortcut](#save-a-shortcut).
+
 ## Look around
 
 | Type | What you get |

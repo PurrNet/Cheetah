@@ -7,7 +7,7 @@
 void b2t_check(bool enabled, bool whenever);
 void b2t_forget(void);
 
-_Static_assert(sizeof(Box2D_Joint) == 104 && offsetof(Box2D_Joint, id) == 72 && sizeof(Box2D_Physics) == 440 &&
+_Static_assert(sizeof(Box2D_Joint) == 104 && offsetof(Box2D_Joint, id) == 72 && sizeof(Box2D_Physics) == 472 &&
     sizeof(Box2D_Collider) == 168 && sizeof(Box2D_Hull) == 88 && sizeof(Box2D_FixtureState) == 32,
     "native package records match generated layouts");
 
@@ -121,7 +121,7 @@ PURR_TEST(box2d_complete_snapshot_pack_restore_replay)
         b2t_forget(); purr_world_tick(&restored); PURR_CHECK(purr_world_hash(&restored) == hash);
     }
     printf("  complete sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0xea267db372881dce));
+    PURR_CHECK(sequence == UINT64_C(0xa3270a16b7ef9b0a));
     tick(&saved, 90); PURR_CHECK(purr_world_hash(&saved) == purr_world_hash(&w));
     purr_world_free(&restored); purr_world_free(&saved); purr_world_free(&w);
 }

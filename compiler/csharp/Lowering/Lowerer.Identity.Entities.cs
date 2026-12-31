@@ -70,6 +70,8 @@ namespace PurrNet.Cheetah.CSharp
         // or, where that would have it before something the line does first, a function's, called where the call stands.
         string AddedNew(InvocationExpressionSyntax call, ExpressionSyntax receiver, INamedTypeSymbol type)
         {
+            if (LinkAdded(call, receiver, type) is string link) // (Unity.Links)
+                return link;
             string name = ComponentName(type), with = name + AddedAbove(type);
             bool placed = code != null && GivesTransform(code, call, type), once = receiver == null || SelfEntity(receiver, code) || Calm(receiver);
             if (IsStatementCall(call) && (once || !placed))
@@ -94,7 +96,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The entity AddComponent and RemoveComponent are for: the code's own, or the one their receiver names.
         string On(ExpressionSyntax receiver) =>
-            receiver == null || SelfEntity(receiver, code) ? OwnEntity(receiver) : EntityText(receiver);
+            receiver == null || SelfEntity(receiver, code) ? OwnEntity(receiver) : ObjectText(receiver);
 
         // Whose owner `receiver.GiveOwnership(player)` sets: the entity's, whichever of its classes names it, so that
         // `made.GetComponent<SimulatedIdentity>()`, for a prefab whose class the game doesn't know, is `made`
@@ -220,7 +222,7 @@ namespace PurrNet.Cheetah.CSharp
             var beyond = BeyondOf(callee);
             // The devices this code is handed are its own entity's owner's (Identity.Input)
             if (callee.Devices && callee.DevicesParameter == null || callee.Screen && callee.InputParameter == null)
-                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{owner}`, or pass `{name}` the values.");
+                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices || callee.ReadsActions ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{owner}`, or pass `{name}` the values.");
             if (callee.ViewTime && callee.ViewTimeParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` uses the owning player's view time, which is only available here for this object, not `{receiver}`. Call it in a [Simulate] method of `{owner}`, or pass `ViewTime`.");
             bool changes = callee.Self != null && callee.Self.Use == Access.Write;
@@ -359,7 +361,14 @@ namespace PurrNet.Cheetah.CSharp
 
         // The entity of such a component where the code names it (EntityOf): the one it is handed beside it.
         string HandedEntityOf(Bound handed, SyntaxNode at) =>
-            handed.EntityName ?? RefuseAt(at, "PCS0527", $"`{NameSaid(code.Method)}` uses the object of `{handed.Parameter.Name}`, but only gets its `{handed.Type.Name}` component. Add `if ({handed.Parameter.Name} == null) return;` first to get the whole object.");
+            handed.EntityName ?? RefuseAt(at, "PCS0527", $"`{NameSaid(code.Method)}` uses the object of `{handed.Parameter.Name}`, but only gets its `{handed.Type.Name}` component. {ForWhole(handed, null)}");
+
+        // What to write to have the object itself. A function is handed it as soon as it needs it (Identity.Whole), but
+        // for a `ref` parameter, which is the component's place, and one the study didn't reach
+        static string ForWhole(Bound handed, string function) =>
+            handed.Parameter.RefKind != RefKind.None
+                ? $"Take it without `{(handed.Parameter.RefKind == RefKind.In ? "in" : "ref")}` (`{handed.Type.Name} {handed.Parameter.Name}`) to get the whole object."
+                : $"Add `if ({handed.Parameter.Name} == null) return;` {(function == null ? "first" : $"to `{function}`")} to get the whole object.";
 
         // A method called on such a component that reaches more of its object than its fields and its entity: its
         // Transform, its other components, its place in the world, its owner's devices. None is handed beside the
@@ -376,9 +385,9 @@ namespace PurrNet.Cheetah.CSharp
                 : callee.Placed ? "place in the world"
                 : null;
             if (what != null)
-                return RefuseAt(call, "PCS0522", $"`{name}` needs the object's {what}, and `{function}` only gets the `{type}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
+                return RefuseAt(call, "PCS0522", $"`{name}` needs the object's {what}, and `{function}` only gets the `{type}` component. {ForWhole(handed, function)}");
             if (callee.Devices && callee.DevicesParameter == null || callee.Screen && callee.InputParameter == null)
-                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{type}`, or pass `{name}` the values.");
+                return RefuseAt(call, "PCS0510", $"`{name}` {(callee.Devices || callee.ReadsActions ? "reads player input" : "uses the player's camera and screen")}, which is only available here for this object's owner, not `{receiver}`'s. Read it in a [Simulate] method of `{type}`, or pass `{name}` the values.");
             if (callee.ViewTime && callee.ViewTimeParameter == null)
                 return RefuseAt(call, "PCS0510", $"`{name}` uses the owning player's view time, which is only available here for this object, not `{receiver}`. Call it in a [Simulate] method of `{type}`, or pass `ViewTime`.");
             if (callee.Entity && handed.EntityName == null)
@@ -395,7 +404,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             ReachEach(original, handed.Type);
             string function = NameSaid(code.Method);
-            return RefuseAt(call, "PCS0522", $"`{NameSaid(original)}` depends on the object's class, and `{function}` only gets the `{handed.Type.Name}` component. Add `if ({receiver} == null) return;` to `{function}` to get the whole object.");
+            return RefuseAt(call, "PCS0522", $"`{NameSaid(original)}` depends on the object's class, and `{function}` only gets the `{handed.Type.Name}` component. {ForWhole(handed, function)}");
         }
 
         // ---- What a method reaches of another entity beside its own fields ----
@@ -581,6 +590,8 @@ namespace PurrNet.Cheetah.CSharp
                     return there.Read;
                 if (there.There != null)
                     tests.Add(there.There);
+                if (at == last && childrenTurn && !localCode && IsParentSet(method)) // It turns what it moves (Identity.Active.Children)
+                    asked = "{ " + asked + "; " + SettleLine(AboveOf(call, ReceiverOf(call))) + " }";
                 if (at == last)
                     return tests.Count == 0 ? asked : "if (" + string.Join(" && ", tests) + ") " + asked;
             }
@@ -845,13 +856,14 @@ namespace PurrNet.Cheetah.CSharp
                     if (kind != "state" && kind != "local" && kind != "prefab")
                         continue;
                     string value = MadeValue(set);
-                    // Made from a prefab: set over what the prefab's component has
+                    // Made from a prefab: set over what the prefab's component has, which for an inherited field is the
+                    // one of the class above that declares it
                     if (prefab)
                     {
-                        Set(spawn, set.Component, set.Field, value);
+                        Set(spawn, set.As == null ? set.Symbol.ContainingType : set.Component, set.Field, value);
                         continue;
                     }
-                    var creation = arguments.Select(a => Strip(a.Expression)).FirstOrDefault(a => Same(model.GetTypeInfo(a).Type, set.Component));
+                    var creation = MadeAs(spawn, set.Component);
                     if (creation == null)
                     {
                         RefuseAt(set.At, "PCS0524", $"`{set.Field}` can't be set, because this Spawn makes no `{set.Component.Name}`. Add `new {set.Component.Name}()` to the Spawn.");
@@ -950,6 +962,11 @@ namespace PurrNet.Cheetah.CSharp
                 model = saved;
             }
         }
+
+        // The `new Ogre { ... }` of a Spawn's that `component` finds: one of it, or of a class under it
+        BaseObjectCreationExpressionSyntax MadeAs(InvocationExpressionSyntax spawn, INamedTypeSymbol component) =>
+            spawn.ArgumentList.Arguments.Select(a => Strip(a.Expression)).OfType<BaseObjectCreationExpressionSyntax>()
+                .FirstOrDefault(c => model.GetTypeInfo(c).Type is INamedTypeSymbol type && (Same(type, component) || IsUnder(type, component)));
 
         void Set(InvocationExpressionSyntax spawn, INamedTypeSymbol component, string field, string value)
         {
@@ -1078,7 +1095,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (component == null)
                         return false;
                     // The value this takes the place of was worked out too: one that calls code stays where it is
-                    var before = made.ArgumentList.Arguments.Select(a => Strip(a.Expression)).OfType<BaseObjectCreationExpressionSyntax>().FirstOrDefault(c => Same(model.GetTypeInfo(c).Type, component));
+                    var before = MadeAs(made, component);
                     if (before?.Initializer != null && before.Initializer.Expressions.OfType<AssignmentExpressionSyntax>()
                             .Any(first => first.Left is IdentifierNameSyntax name && name.Identifier.ValueText == field.Name && (CallsCode(first.Right) || Writes(first.Right).Any())))
                         return false;
@@ -1305,7 +1322,7 @@ namespace PurrNet.Cheetah.CSharp
                 var later = new SetLater { At = at };
                 if (own && (target is IFieldSymbol || target is IPropertySymbol auto && IsAutoProperty(auto)) && !target.IsStatic && IsIdentity(target.ContainingType))
                 {
-                    later.Component = target.ContainingType;
+                    later.Component = component;
                     later.Symbol = target;
                     later.Field = target.Name;
                 }
@@ -1391,7 +1408,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (call == null || component == null || !IsIdentity(component))
                     return false;
                 // A value the Spawn's own braces work out with the game's code stays theirs, and this line sets it after
-                var before = call.ArgumentList.Arguments.Select(a => Strip(a.Expression)).OfType<BaseObjectCreationExpressionSyntax>().FirstOrDefault(c => Same(model.GetTypeInfo(c).Type, component));
+                var before = MadeAs(call, component);
                 if (before?.Initializer != null && before.Initializer.Expressions.OfType<AssignmentExpressionSyntax>()
                         .Any(first => first.Left is IdentifierNameSyntax name && name.Identifier.ValueText == field.Name && (CallsCode(first.Right) || Writes(first.Right).Any())))
                     return false;

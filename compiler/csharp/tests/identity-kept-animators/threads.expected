@@ -1,4 +1,5 @@
 Animator.Advance (per entity): across threads
+Animator.MoveByRootMotion (per entity): across threads
 Hero_Drive (per entity): on one thread: it edits Animator.Animated through its World, on any entity, and Animator.Animated holds text, lists or grids
 Hero_Find (per entity): across threads
 Hero_Others (per entity): on one thread: it edits Animator.Animated through its World, on any entity, and Animator.Animated holds text, lists or grids

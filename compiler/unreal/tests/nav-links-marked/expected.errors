@@ -1,0 +1,4 @@
+Knot.h:13:2: error: PUE0003: UKnotComponent is a smart link, which has no code of its own in the match: ON is for a method of its Actor's
+   13 | 	ON(SmartLinkReached) void Reached(const FSmartLinkReached& Link);
+      | 	^
+      = note: the Actor that comes to it hears of it, in a method of that Actor's class: ON(SmartLinkReached) void Jump(const FSmartLinkReached& Link)

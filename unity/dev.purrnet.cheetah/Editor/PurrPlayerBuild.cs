@@ -369,7 +369,7 @@ namespace PurrNet.Cheetah.Editor
             var text = File.Exists(map) ? File.ReadAllText(map) : "";
             var copied = PurrUnityMap.Parse(text.Length > 0 ? text : "{}").assets.Where(Carries).Select(a => AssetDatabase.GetAssetDependencyHash(a.path).ToString());
             return Hash128.Compute(string.Join("\n", (int)settings.Hosting, PurrProjectKey.ResolveForBuild(settings.projectKey) ?? "", settings.region ?? "", PurrRunner.TestRoom, settings.telemetry,
-                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator,
+                PurrTelemetryEditor.Version, PurrTelemetryEditor.Project, PurrMatchSettings.PlayersAuthenticator, (int)settings.consoleKey,
                 text, string.Concat(copied))).ToString();
         }
 
@@ -389,6 +389,13 @@ namespace PurrNet.Cheetah.Editor
         // project for (PurrBuilt). Play in the editor comes here too, with no report, and reads the project itself.
         public void OnProcessScene(Scene scene, BuildReport report)
         {
+            // Each scene of a player says as it's about to wake, for a level that takes another's place (PurrRunner.Levels.cs)
+            if (HasGame && !EditorApplication.isPlayingOrWillChangePlaymode)
+            {
+                var wakes = new GameObject("PurrNet Cheetah (level)") { hideFlags = HideFlags.HideInHierarchy };
+                SceneManager.MoveGameObjectToScene(wakes, scene);
+                wakes.AddComponent<PurrLevelWakes>();
+            }
             if (report == null || !BuildPipeline.isBuildingPlayer) return;
             var build = going;
             if (build == null)
@@ -420,6 +427,7 @@ namespace PurrNet.Cheetah.Editor
             {
                 built.consolePanel = PurrBuilt.ConsolePanel;
                 built.consoleStyle = PurrBuilt.ConsoleStyle;
+                built.consoleKey = PurrProjectSettings.instance.consoleKey;
             }
             built.projectKey = PurrProjectKey.ResolveForBuild(PurrProjectSettings.instance.projectKey) ?? "";
             built.hostingMode = PurrProjectSettings.instance.Hosting;

@@ -94,6 +94,8 @@ function source(body) {
 // What the module's import gives a program run as plain JavaScript
 const PAGE = `const on = () => () => {}, simulate = () => {}, Events = {}, Match = { nextTick: () => new Promise(setImmediate) };
 class Vec3 {
+    static get zero() { return new Vec3(); }
+    static get one() { return new Vec3(1, 1, 1); }
     constructor(x = 0, y = 0, z = 0) { this.x = Math.fround(x); this.y = Math.fround(y); this.z = Math.fround(z); } // (an f32 each)
     add(o) { return new Vec3(this.x + o.x, this.y + o.y, this.z + o.z); }
     sub(o) { return new Vec3(this.x - o.x, this.y - o.y, this.z - o.z); }
@@ -103,7 +105,9 @@ class Vec3 {
 }
 class Vec2 {}
 class Quat {}
-class Simulated {}
+class Simulated {
+    static spawn(values) { return Object.assign(new this(), values); }
+}
 `;
 
 export default async function typescript(options) {

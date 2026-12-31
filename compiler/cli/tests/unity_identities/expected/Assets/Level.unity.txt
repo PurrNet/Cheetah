@@ -1,6 +1,9 @@
 // From Assets/Level.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents;
 
+[Numbered("UnityEngine.Source", 2, "a0000000000000000000000000000003", "Assets/Level.unity", "", "", "1142700305", "Spawner", "1875033671", "Base", "766788653002773409", "Grunt", "766788653772094011", "Enemy", "4174364083400833187", "Enemy/Decoy",
+    "8739761760910779968", "Placed", "2295443248418310562", "Placed/Child", "998378508760878380", "Placed/Child/GrandChild", "2824233992793261090", "Placed/Other",
+    "3663921061248420097", "Placed/Plain/Deep")]
 prefab Level
 {
     UnityEngine.Source { asset = 2, node = 0 };

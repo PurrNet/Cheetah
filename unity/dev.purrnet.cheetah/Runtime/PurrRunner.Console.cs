@@ -28,6 +28,9 @@ namespace PurrNet.Cheetah.Unity
         static string BindingsKey => "Cheetah.Console.v1." + Application.identifier + "." + Application.productName;
         bool consoleOpen;
         int closedFrame = -1;
+        KeyCode consoleKey; // What the program was last told opens the console
+        int consoleKeyAt = -1; // Its place in PurrInputReader.Keys, -1 for none
+        bool consoleOpening; // The press that opened the console isn't let go yet: what it types isn't for the field
         CursorLockMode previousLock;
         bool previousCursor;
 
@@ -52,9 +55,27 @@ namespace PurrNet.Cheetah.Unity
             return mode == 6 ? result : result.Substring(1);
         }
 
+        // From Project Settings, or as the development build was made with
+        static KeyCode ConsoleKeySet => FindConsoleKey != null ? FindConsoleKey() : PurrBuilt.ConsoleKey;
+
+        // A key the console types or edits with only opens it, and Esc closes it then
+        static bool ClosesConsole(KeyCode key) =>
+            key is KeyCode.BackQuote or KeyCode.Insert or KeyCode.PageUp or KeyCode.PageDown or >= KeyCode.F1 and <= KeyCode.F12;
+
+        void TakeConsoleKey()
+        {
+            consoleKey = ConsoleKeySet;
+            consoleKeyAt = System.Array.IndexOf(PurrInputReader.KeyCodes, consoleKey);
+            if (consoleKeyAt < 0 && consoleKey != KeyCode.None)
+                Debug.LogError($"Cheetah's console can't open with {consoleKey}, which isn't one of the keyboard's keys it reads. Pick another Console key in Project Settings > PurrNet Cheetah > Debugging.", this);
+            consoleOpening = false;
+            ConsoleLine(consoleKey.ToString(), 14); // It takes no shortcut
+        }
+
         void LoadShortcuts()
         {
             localCommands = null;
+            TakeConsoleKey();
             string saved = PlayerPrefs.GetString(BindingsKey, "");
             if (saved.Length != 0) ConsoleLine(saved, 10);
             IndexShortcuts(saved);
@@ -111,17 +132,16 @@ namespace PurrNet.Cheetah.Unity
 
         bool ConsoleCapturesInput()
         {
-#if PURR_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
-            bool toggle = UnityEngine.InputSystem.Keyboard.current?.backquoteKey.wasPressedThisFrame == true;
-#elif ENABLE_LEGACY_INPUT_MANAGER
-            bool toggle = Input.GetKeyDown(KeyCode.BackQuote);
-#else
-            bool toggle = false;
-#endif
-            if (toggle && closedFrame != Time.frameCount)
+            if (consoleKey != ConsoleKeySet) TakeConsoleKey(); // Changed during Play
+            if (consoleOpening) consoleOpening = PurrInputReader.IsHeld(consoleKeyAt);
+            if (consoleKeyAt >= 0 && PurrInputReader.WentDown(consoleKeyAt) && closedFrame != Time.frameCount)
             {
-                if (consoleOpen) CloseConsole();
-                else OpenConsole();
+                if (!consoleOpen)
+                {
+                    OpenConsole();
+                    consoleOpening = true;
+                }
+                else if (ClosesConsole(consoleKey)) CloseConsole();
             }
             return consoleOpen || closedFrame == Time.frameCount;
         }
@@ -343,9 +363,14 @@ namespace PurrNet.Cheetah.Unity
 
         void ConsoleKey(KeyDownEvent key)
         {
+            if (consoleOpening)
+            {
+                key.StopImmediatePropagation();
+                return;
+            }
             switch (key.keyCode)
             {
-                case KeyCode.BackQuote: break;
+                case KeyCode.BackQuote when consoleKey == KeyCode.BackQuote: break;
                 case KeyCode.Escape: CloseConsole(); break;
                 case KeyCode.L when key.ctrlKey:
                     consoleScroll.Clear();
@@ -373,7 +398,7 @@ namespace PurrNet.Cheetah.Unity
                     ConsoleSubmit();
                     break;
                 default:
-                    if (key.character != 96 && key.character != '~') return;
+                    if (consoleKey != KeyCode.BackQuote || (key.character != 96 && key.character != '~')) return;
                     break;
             }
             key.StopImmediatePropagation();

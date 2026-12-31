@@ -37,6 +37,54 @@ namespace PurrNet.Cheetah.CSharp
         // Whether turns go down to what is under the object (`ChildrenTurns`)
         bool childrenTurn;
 
+        // The members that change what an object is under. An object put under one that is off goes off, and one taken out
+        // from under it comes on, so a line of these turns objects as a SetActive does, whatever else the game turns: in a
+        // Unity project, where a scene or a prefab can hold an object saved off, and in a folder's C# that turns one
+        // itself, where nothing else is ever off. A new parent turns it either way, and none (`SetParent(null)`,
+        // `DetachChildren`) on. What is made under a parent goes off where that is off; it alone turns no object there was,
+        // so a game that only does that is one that turns none.
+        static readonly string[] MovingWords = { "SetParent", "parent", "DetachChildren", "Instantiate" };
+
+        void ParentTurns(HashSet<ISymbol> reached)
+        {
+            if (IsGodotHost || !switchable && !inProject)
+                return;
+            bool madeUnder = false;
+            foreach (var tree in GameTrees(MovingWords))
+            {
+                var m = ModelOf(tree);
+                foreach (var name in MovingWords.SelectMany(word => m.Named(word)))
+                {
+                    if (switchable && turnsOn && turnsOff)
+                        return;
+                    ExpressionSyntax at = name.Parent is MemberAccessExpressionSyntax of && of.Name == name || name.Parent is MemberBindingExpressionSyntax ? (ExpressionSyntax)name.Parent : name;
+                    ExpressionSyntax given = null;
+                    if (name.Identifier.ValueText == "parent")
+                    {
+                        if (!(at.Parent is AssignmentExpressionSyntax set) || set.Left != at)
+                            continue;
+                        given = set.Right;
+                    }
+                    else if (!(at.Parent is InvocationExpressionSyntax call) || call.Expression != at)
+                        continue;
+                    else if (name.Identifier.ValueText == "SetParent")
+                        given = call.ArgumentList.Arguments.FirstOrDefault()?.Expression;
+                    if (UnreachedMethod(name, m, reached) || !(m.GetSymbolInfo(at.Parent is InvocationExpressionSyntax asked ? asked : (ExpressionSyntax)at).Symbol is ISymbol member) || !IsUnity(member.ContainingType))
+                        continue;
+                    if (name.Identifier.ValueText == "Instantiate")
+                    {
+                        madeUnder |= member is IMethodSymbol making && making.Parameters.Any(p => p.Name == "parent");
+                        continue;
+                    }
+                    if (member.ContainingType.Name != "Transform" || !IsEntityValue(ReceiverOf(at), m))
+                        continue;
+                    switchable = turnsOn = true;
+                    turnsOff |= given != null && !NamesNone(given);
+                }
+            }
+            turnsOff |= switchable && madeUnder;
+        }
+
         // Unity's members that ask or change what is above or under an object, or make one under another: where none is
         // in the simulated code, a folder's C# has nothing under anything else
         static readonly string[] HierarchyWords = { "parent", "root", "SetParent", "IsChildOf", "childCount", "GetChild", "DetachChildren", "InChildren", "InParent", "Find", "Sibling", "foreach", "Instantiate" };
@@ -83,21 +131,32 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The line after a turn, or after a change of parent, of `entity` (a name: worked out once before)
-        static string SettleLine(string entity) => entity + ".Send(" + SettleEvent + " { of = " + entity + " });";
+        string SettleLine(string entity)
+        {
+            settleSent = true;
+            return entity + ".Send(" + SettleEvent + " { of = " + entity + " });";
+        }
+
+        // Whether any code sends it: code that only asks (`activeSelf`) sends none, and a handler of an event nothing
+        // sends is a warning
+        bool settleSent;
+
+        bool Settles => childrenTurn && settleSent;
 
         // ---- A change of parent ----
 
+        static bool IsParentSet(IMethodSymbol method) => method.Name == "SetParent" && IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform";
+
         // `x.SetParent(p);`, `x.SetParent(p, stays);` and `x.parent = p;` of an entity, where turns go down: written as
         // they were, then the entity is sent Settle, which the queue gives it after its new parent. `transform` is the
-        // Transform it is of, null for the code's own.
+        // Transform it is of, null for the code's own. (`x?.SetParent(p);` is written with its test: ChainedCall.)
         bool ParentMoved(ExpressionSyntax e, out ExpressionSyntax transform)
         {
             transform = null;
             if (!childrenTurn || code == null || localCode)
                 return false;
             e = Strip(e);
-            if (e is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && method.Name == "SetParent"
-                && IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform")
+            if (e is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsParentSet(method))
             {
                 transform = ReceiverOf(call);
                 return transform == null || IsEntityValue(transform, model);
@@ -165,9 +224,11 @@ namespace PurrNet.Cheetah.CSharp
         // that is, and hold themselves back as one made off at once does (Identity.Active.Pool): a turn on sends it again.
         bool ChildrenHoldStarts => childrenTurn && turnsOff;
 
-        bool StartHeld(SyntaxNode syntax) =>
-            ChildrenHoldStarts && HoldsStarts && (turning == Turning.None || turning == Turning.StartOn) && code?.Identity != null && code.Method != null && Has(code.Method, "On")
-            && MessageOf(code.Method) == "Start" && syntax is MethodDeclarationSyntax declared && Same(model.GetDeclaredSymbol(declared), code.Method);
+        bool StartHeld(SyntaxNode syntax) => ChildrenHoldStarts && HoldsStarts && WritesStart(syntax);
+
+        // Whether the code being written is a class's own Start, or its copy for a turn
+        bool WritesStart() => (turning == Turning.None || turning == Turning.StartOn) && code?.Identity != null && code.Method != null && Has(code.Method, "On") && MessageOf(code.Method) == "Start";
+        bool WritesStart(SyntaxNode syntax) => WritesStart() && syntax is MethodDeclarationSyntax declared && Same(model.GetDeclaredSymbol(declared), code.Method);
 
         void StartHeldPrelude(SyntaxNode syntax, int depth)
         {
@@ -182,9 +243,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...with the World, where the method has none of its own
-        bool StartHeldWorld(string kind) =>
-            kind == "event" && ChildrenHoldStarts && HoldsStarts && (turning == Turning.None || turning == Turning.StartOn) && code?.Identity != null && code.Method != null
-            && Has(code.Method, "On") && MessageOf(code.Method) == "Start" && code.World == Access.None;
+        bool StartHeldWorld(string kind) => kind == "event" && ChildrenHoldStarts && HoldsStarts && WritesStart() && code.World == Access.None;
 
         // ---- What is declared ----
 
@@ -285,14 +344,14 @@ namespace PurrNet.Cheetah.CSharp
             return t.ToString();
         }
 
-        string ChildrenDeclarations() => childrenTurn ? SettleDeclarations(EnablingHeard, DisablingHeard, HoldsStarts, OffComponents()) : "";
+        string ChildrenDeclarations() => Settles ? SettleDeclarations(EnablingHeard, DisablingHeard, HoldsStarts, OffComponents()) : "";
 
         // The facts' keys: the build declares the event and writes its handler, with the packages' components an object
         // that is off has (the union of every assembly's)
         string SettleFacts()
         {
             // (the build writes the packages' Off parts from the packages the game has, as the lowering's turns add them)
-            return childrenTurn ? ",\n  \"settles\": true" : "";
+            return Settles ? ",\n  \"settles\": true" : "";
         }
     }
 }

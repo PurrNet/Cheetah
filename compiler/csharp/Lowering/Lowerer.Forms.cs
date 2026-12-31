@@ -467,21 +467,25 @@ namespace PurrNet.Cheetah.CSharp
         string TextLiteral(LiteralExpressionSyntax literal)
         {
             string written = literal.Token.Text;
-            if (written.StartsWith("\"", StringComparison.Ordinal) && PurrEscapes(written))
+            if (written.StartsWith("\"", StringComparison.Ordinal) && !IsRawText(written) && PurrEscapes(written))
                 return written;
             string value = (string)literal.Token.Value ?? "";
             return Escaped(value) is string text ? "\"" + text + "\"" : ControlRefused(literal, value);
         }
 
-        // A run of an interpolated string's text, `$"..."` or `$@"..."` (over lines too), the same way.
-        string InterpolatedText(InterpolatedStringTextSyntax t, bool verbatim)
+        // `"""Say "hi" twice"""`, over lines too: C# 11's text with nothing escaped in it, as Godot's C# writes it
+        static bool IsRawText(string written) => written.TrimStart('$').StartsWith("\"\"\"", StringComparison.Ordinal);
+
+        // A run of an interpolated string's text, `$"..."`, `$@"..."` (over lines too) or `$"""..."""`, the same way.
+        // A brace in raw text is one (`$$"""{ {{score}} }"""`), where the others write it twice, as Purr does.
+        string InterpolatedText(InterpolatedStringTextSyntax t, bool verbatim, bool raw)
         {
             string written = t.TextToken.Text;
-            if (!verbatim && PurrEscapes(written))
+            if (!verbatim && !raw && PurrEscapes(written))
                 return written;
             string value = t.TextToken.ValueText;
             if (Escaped(value) is string text)
-                return text;
+                return raw ? text.Replace("{", "{{").Replace("}", "}}") : text;
             ControlRefused(t, value);
             return "";
         }

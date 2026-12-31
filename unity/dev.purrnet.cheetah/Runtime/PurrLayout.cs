@@ -58,10 +58,11 @@ namespace PurrNet.Cheetah.Unity
                 var inner = purr.kind == "struct" ? schema.Type(purr.@ref) : null;
                 var nested = inner != null && field.FieldType.IsValueType && !field.FieldType.IsPrimitive && !field.FieldType.IsEnum &&
                              field.FieldType.Namespace != "UnityEngine" && !IsNullable(field.FieldType);
+                nested &= !PurrCodecs.Own.ContainsKey(field.FieldType);
                 // Text, lists and what holds them are handles in the schema's bytes and references in C#: read and
                 // written by what they hold, never copied into one. A player the same: the match's place of it in
                 // the schema's bytes, PurrNet's PlayerID in C# (PurrPlayerCodec); and a character (PurrCharCodec)
-                if ((!UnsafeUtility.IsUnmanaged(field.FieldType) || field.FieldType == typeof(PlayerID) || field.FieldType == typeof(char)) && !nested)
+                if ((!UnsafeUtility.IsUnmanaged(field.FieldType) || field.FieldType == typeof(PlayerID) || field.FieldType == typeof(char) || PurrCodecs.Own.ContainsKey(field.FieldType)) && !nested)
                 {
                     var made = held != null ? PurrHeld.Make(field.FieldType, schema, purr.shape) : null;
                     if (made == null)
@@ -291,8 +292,13 @@ namespace PurrNet.Cheetah.Unity
         // assembly has the API's types). Null with none, and for a type that names no entity
         internal static Func<Type, object> Reference;
 
+        // Structs of the API that C# keeps otherwise than the match does, each with what reads it by its members
+        // (PurrNavigationValues). Null from one where the running game has it laid out otherwise
+        internal static readonly Dictionary<Type, Func<PurrSchema, PurrSchemaType, object>> Own = new Dictionary<Type, Func<PurrSchema, PurrSchemaType, object>>();
+
         static object Made(Type cs, PurrSchema schema, PurrSchemaShape shape)
         {
+            if (Own.TryGetValue(cs, out var own)) return shape.kind == "struct" ? own(schema, schema.Type(shape.@ref)) : null;
             var generic = cs.IsGenericType ? cs.GetGenericTypeDefinition() : null;
             switch (shape.kind)
             {
@@ -997,9 +1003,21 @@ namespace PurrNet.Cheetah.Unity
         // Null once `value` is at `at`, `field`'s place; else what's wrong, said after the field's name
         internal static string Pack(byte* at, PurrSchema schema, PurrSchemaField field, object value, PurrLocalWriter writer)
         {
-            var shape = schema.Shape(field.shape);
-            if (shape == null) return $"is a {field.type}, which can't be sent from here";
-            if (value is IConvertible number && !(value is string)) return Number(at, schema, shape, number);
+            return Pack(at, schema, field.type, field.shape, value, writer);
+        }
+
+        // ...of the Purr type `named`, whose shape is the schema's `index`
+        static string Pack(byte* at, PurrSchema schema, string named, int index, object value, PurrLocalWriter writer)
+        {
+            var shape = schema.Shape(index);
+            if (shape == null) return $"is a {named}, which can't be sent from here";
+            if (value != null && shape.kind == "optional" && schema.Type(shape.@ref) is PurrSchemaType stored)
+            {
+                var no = Pack(at + stored.Field("value").offset, schema, named, shape.item, value, writer);
+                if (no == null) at[stored.Field("ok").offset] = 1;
+                return no;
+            }
+            if (value is IConvertible number && !(value is string)) return Number(at, shape, number);
             if (value == null)
             {
                 switch (shape.kind)
@@ -1012,24 +1030,15 @@ namespace PurrNet.Cheetah.Unity
                 }
             }
             var type = value.GetType();
-            var codec = schema.Given(type, field.shape, out var why);
-            if (codec == null) return why ?? $"is a {field.type}, but got {Named(type)}";
+            var codec = schema.Given(type, index, out var why);
+            if (codec == null) return why ?? $"is a {named}, but got {Named(type)}";
             codec.WriteAny(value, at, writer);
             return null;
         }
 
         // A number, a bool, a character or an enum's member
-        static string Number(byte* at, PurrSchema schema, PurrSchemaShape shape, IConvertible value)
+        static string Number(byte* at, PurrSchemaShape shape, IConvertible value)
         {
-            if (shape.kind == "optional")
-            {
-                var stored = schema.Type(shape.@ref);
-                var inside = schema.Shape(shape.item);
-                if (stored == null || inside == null) return $"is a {shape.type}, but got {value}";
-                var no = Number(at + stored.Field("value").offset, schema, inside, value);
-                if (no == null) at[stored.Field("ok").offset] = 1;
-                return no;
-            }
             var few = shape.size < 4;
             try
             {
@@ -1090,7 +1099,7 @@ namespace PurrNet.Cheetah.Unity
                 return cs.IsArray ? Unlike(cs.GetElementType(), schema, shape.item, depth + 1)
                     : cs.IsGenericType ? Unlike(cs.GetGenericArguments()[0], schema, shape.item, depth + 1) : null;
             }
-            if (shape.kind != "struct" || !cs.IsValueType || cs.IsPrimitive || cs.IsEnum) return null;
+            if (shape.kind != "struct" || !cs.IsValueType || cs.IsPrimitive || cs.IsEnum || PurrCodecs.Own.ContainsKey(cs)) return null;
             var laid = schema.Type(shape.@ref);
             var fields = cs.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             foreach (var field in fields)
@@ -1115,6 +1124,13 @@ namespace PurrNet.Cheetah.Unity
     internal sealed class PurrKept<T>
     {
         internal T Value;
+    }
+
+    // What a singleton's struct has that the match doesn't hold, put into the value just read: a Session's room and region
+    // (PurrCSharpRuntime, which knows the type). Null for any other
+    internal static class PurrTold<T>
+    {
+        internal static Func<PurrRunner, T, T> Tell;
     }
 
     // What reads a data struct of dev.purrnet.cheetah.generated's (PurrNet.Cheetah.Game.Ball) from the schema's bytes, as purr writes it

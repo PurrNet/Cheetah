@@ -1,6 +1,7 @@
 import type { Simulated } from "./authoring.js";
 import type { Simulation } from "./simulation.js";
 import { Vec2, Vec3 } from "./math.js";
+import { ConsoleMode } from "./embed.g.js";
 
 interface Argument { name: string; type: string; values?: Record<string, number | string> }
 interface Entry {
@@ -50,7 +51,7 @@ function invoke(sim: Simulation, request: string): string {
         let target: object = entry.owner;
         if (!entry.isStatic) {
             const receivers = entry.page ? Array.from(entry.receivers, ref => ref.deref()).filter(Boolean)
-                : sim.entities(entry.owner as abstract new () => Simulated);
+                : sim.entities(entry.owner as abstract new (...args: never[]) => Simulated);
             if (!receivers.length) return "!No live receiver for " + key + ".";
             if (receivers.length !== 1) return "!Several live receivers for " + key + ". Use a static command or keep one instance.";
             target = receivers[0]!;
@@ -67,7 +68,7 @@ type Run = (line: string, mode: number) => string;
 export function localConsole(sim: Simulation, run: Run): Run {
     let registered = -1;
     return (line, mode) => {
-        if (revision !== registered) {
+        if (revision !== registered || mode === ConsoleMode.Keys) { // What each program is told first (attachConsole)
             run("", 12);
             for (const [key, entry] of entries) {
                 const error = run([key, ...entry.args.flatMap(a => [a.type, a.name])].join(" "), 11);

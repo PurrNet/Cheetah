@@ -525,15 +525,15 @@ static void stmt_row_reads(const stmt *s, const param *q, const field *binding, 
     stmt_row_reads(s->else_stmt, q, binding, r, reached);
 }
 
-// What `code` reads of the rows of its query parameter `q`, of the binding that's the `ordinal`th of a row's:
-// false when it can't be said. The code goes through the query in loops, or hands it to a function of the
-// game's that does (a function borrowing a query: its loops' reads are the caller's rows'), and names it
-// nowhere else. A function is followed four deep.
-static bool query_row_reads(const decl *code, const param *q, int ordinal, byte_writes *r, int depth);
+// What `code` reads of the rows of its query parameter `q`, of the binding that's the component `of` (a function it's
+// handed to can have them in another order): false when it can't be said. The code goes through the query in loops, or
+// hands it to a function of the game's that does (a function borrowing a query: its loops' reads are the caller's
+// rows'), and names it nowhere else. A function is followed four deep.
+static bool query_row_reads(const decl *code, const param *q, const decl *of, byte_writes *r, int depth);
 
 typedef struct query_passes {
     const param *q;
-    int ordinal;
+    const decl *of;
     byte_writes *r;
     int depth;
     int passed; // Times the query is an argument of such a function
@@ -556,7 +556,7 @@ static void expr_query_passes(const expr *e, query_passes *w)
                 && !callee->is_virtual && !callee->is_override && !callee->replaced_by && !callee->is_worker
                 && (e->call == CALL_FUNCTION || e->call == CALL_METHOD) && i < callee->params.count
                 && callee->params.items[i].type.kind == TY_QUERY;
-            if (!plain || (!w->probe && !query_row_reads(callee, &callee->params.items[i], w->ordinal, w->r, w->depth + 1))) {
+            if (!plain || (!w->probe && !query_row_reads(callee, &callee->params.items[i], w->of, w->r, w->depth + 1))) {
                 w->lost = true;
                 return;
             }
@@ -604,15 +604,17 @@ static void stmt_query_passes(const stmt *s, query_passes *w)
     stmt_query_passes(s->else_stmt, w);
 }
 
-static bool query_row_reads(const decl *code, const param *q, const int ordinal, byte_writes *r, const int depth)
+static bool query_row_reads(const decl *code, const param *q, const decl *of, byte_writes *r, const int depth)
 {
     if (depth > 4 || !code->body || q->type.kind != TY_QUERY || !q->type.decl) return false;
     // The row's field for that binding, in this code's own row type: of the component it is everywhere
     const decl *row = q->type.decl;
     const field *binding = NULL;
     for (int i = 0, k = 0; i < q->query.count && !binding; i++) {
-        if (!param_binding(&q->query.items[i])) continue;
-        if (k++ == ordinal && 1 + ordinal < row->fields.count) binding = &row->fields.items[1 + ordinal];
+        const param *p = &q->query.items[i];
+        if (!param_binding(p)) continue;
+        k++; // Its field, after the row's entity
+        if (p->type.decl == of && !p->verified && k < row->fields.count) binding = &row->fields.items[k];
     }
     if (!binding || type_layout(binding->type).size != r->size) return false;
     query_uses u = {q, 0, 0};
@@ -620,7 +622,7 @@ static bool query_row_reads(const decl *code, const param *q, const int ordinal,
     int reached = 0;
     stmt_row_reads(code->body, q, binding, r, &reached);
     if (reached != u.looped || r->all) return false; // A loop in a block it didn't look in, or a row read whole
-    query_passes w = {q, ordinal, r, depth, 0, false, false, NULL, 0};
+    query_passes w = {q, of, r, depth, 0, false, false, NULL, 0};
     if (u.named != u.looped) stmt_query_passes(code->body, &w);
     return !w.lost && !r->all && u.named == u.looped + w.passed && u.named > 0;
 }
@@ -654,7 +656,7 @@ static const stmt *query_one_loop(const decl *code, const param *q, const decl *
             *owner = code;
             return find_query_loop(code->body, q);
         }
-        query_passes w = {q, 0, NULL, depth, 0, false, true, NULL, 0};
+        query_passes w = {q, NULL, NULL, depth, 0, false, true, NULL, 0};
         stmt_query_passes(code->body, &w);
         if (w.lost || w.passed != 1 || !w.callee) return NULL;
         code = w.callee;
@@ -678,9 +680,7 @@ static bool view_query_lanes(const gen *g, const decl *sys, const int qi, const 
     if (size != decl_layout(p->type.decl).size) return false;
     byte_writes r = {size, false, arena_alloc((size_t)size)};
     memset(r.bytes, 0, (size_t)size);
-    int ordinal = 0; // Which of the row's bindings it is
-    for (int i = 0; i < b; i++) ordinal += param_binding(&q->query.items[i]) ? 1 : 0;
-    if (!query_row_reads(sys, q, ordinal, &r, 0)) return false;
+    if (!query_row_reads(sys, q, p->type.decl, &r, 0)) return false;
     return view_lane_mask(p->type.decl, &r, mask);
 }
 
@@ -702,6 +702,25 @@ static bool match_query_lanes(const gen *g, const stmt *s, const param *p, const
     lane_mask mask;
     if (!reads_lane_mask(d, &r, &mask)) return false;
     memcpy(words, mask.w, sizeof mask.w);
+    return true;
+}
+
+// The lanes of component `comp` (<= 64 lanes) that `callee` can read of its read-only parameter `index`:
+// false when it reads all of them, or can't say.
+static bool callee_param_lanes(const gen *g, const decl *callee, const int index, const decl *comp, uint64_t *mask)
+{
+    if (for_debugger(g->opts) || !callee || callee->is_extern || callee->calls_c || !callee->body
+        || callee->is_async || callee->starts_tasks || callee->is_virtual || callee->is_override
+        || callee->replaced_by || callee->borrows_queries || cached_routine(g, callee)
+        || index < 0 || index >= callee->params.count) return false;
+    const param *p = &callee->params.items[index];
+    if (p->mode != PARAM_READ || p->type.kind != TY_COMPONENT || p->type.decl != comp || comp->is_local
+        || type_has_text(p->type) || type_has_list(p->type)) return false;
+    const int lanes = comp_lanes(comp), size = decl_layout(comp).size;
+    if (lanes <= 1 || lanes > 64 || size <= 0 || size > LANE_WRITES_MOST) return false;
+    lane_mask lm;
+    if (!reads_lane_mask(comp, code_reads(callee, index), &lm)) return false;
+    *mask = lm.w[0];
     return true;
 }
 

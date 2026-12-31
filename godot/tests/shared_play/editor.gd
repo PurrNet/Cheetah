@@ -4,8 +4,11 @@
 extends EditorPlugin
 
 const Files := preload("files.gd")
+const RemoteInspector := preload("inspector.gd")
 
 var _files := Files.new("editor")
+var _inspector := RemoteInspector.new()
+var _typed := true
 var _purr: Node   # the Cheetah plugin
 var _playing := false   # In a Play's build, during which a Godot .NET runs frames of the editor: no order is taken in them
 var _stopped := ""   # what the debugger stopped the game at: a script's error, which the game itself doesn't print then
@@ -43,6 +46,10 @@ func _process(_delta: float) -> void:
 			for button: Button in dialog.find_children("*", "Button", true, false):
 				if button.text == order.button:
 					button.pressed.emit()
+		"look":
+			_inspector.look(order.ids)
+		"type":
+			_typed = _inspector.type(order.property, str_to_var(order.value))
 		"quit":
 			EditorInterface.stop_playing_scene()
 			get_tree().quit()
@@ -56,4 +63,6 @@ func _say(dialog: AcceptDialog) -> void:
 		"asks": dialog != null and dialog.visible,
 		"says": _purr._dock._note.text,
 		"stopped": _stopped,
+		"typed": _typed,
+		"inspector": _inspector.says(),
 	})

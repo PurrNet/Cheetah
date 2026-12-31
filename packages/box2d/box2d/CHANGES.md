@@ -82,6 +82,11 @@ leave those bytes as they were.
   which is what a restore makes of it. Upstream writes the capacity the tree
   has, so a world that was restored wrote other bytes from then on than one
   that never was.
+- **`contact.c`, `b2CreateContact`: a new contact is zeroed.** Upstream leaves
+  its cached poses and its rolling resistance as the memory was until it's
+  first updated, which one between two bodies that are asleep or static isn't,
+  as a shape put on a sleeping body makes one: a world's image had that memory
+  in it, and the same tick played twice came out as two images.
 - **`snapshot.c`: a sensor's visitors are written field by field, with zeros
   after** (`b2SerVisitors`). A `b2Visitor` is a shape's index and its
   generation, 6 bytes of 8, and the other two are whatever was in memory where
@@ -451,6 +456,24 @@ compares the two after every step.
   so one whose mask is empty, that nothing meets, is still found (Godot's `Area` with no Collision Mask, Unity's
   collider whose layer meets none). `QueryFilter`'s own test, of a tick past, is the same (`box2d.purr`).
 
+### A body a step can't move
+
+All of it 2026-12-30, marked `Purr:`. No number a game writes may end the program, or leave a body nowhere. The
+package refuses those that aren't numbers before Box2D has them (`numbers.inc`); these are for what a step makes of
+numbers that are.
+
+- **`solver.c`, `body.h`, `physics_world.h`, `joint.c`: a body whose speed isn't a number stays where it was.**
+  `b2FinalizeBodiesTask` asserted it, and in a build without assertions the body had no place from then on. Now it's
+  left where the step found it, at rest, and the impulses its contacts and joints would start the next step with are
+  cleared (`b2ClearUnstableBodies`, `b2ClearJointImpulses`). `b2World_GetUnstableBody` says how many there were in the
+  last step and which was the first, for the package to say. The look is one comparison a body that's awake.
+  `b2_isUnstable` is set and cleared within the step, so it's in no image.
+- **`prismatic_joint.c`, `weld_joint.c`: the assertions on the speeds a solve leaves are gone**, as what isn't a
+  number there is caught by the above.
+- **`body.c`: a body too light or too heavy for one over its mass, or its center, to be a number weighs nothing**, as
+  one whose shapes' densities are 0 (`b2UpdateBodyMassData`): under 1e-30 kg or over 1e30. An inertia whose inverse
+  isn't a number is none.
+
 ## What the package asks of it
 
 Nothing here is changed for these, but the package rests on them, and a new
@@ -593,3 +616,21 @@ polygon. Upstream (3fb7f9d too) uses `b2ShapeDistance` only, and for a box the d
 a box is on a diagonal. Rounding puts the point about 2e-8 from the diagonal, and `b2SolveSimplex3` can then round the
 side of the diagonal to 0. The simplex keeps two vertices, so the result is the distance to the diagonal and not 0. The
 physics step and the snapshots do not change. The test is `purr_box2d_box_centre`.
+
+## Damping as a step starts (2026-12-30)
+
+Box2D damps in each substep, `v = dv + v / (1 + h * c)`. Godot does it once a step and first, `v = v * (1 - dt * c) + dt * a`
+(measured in 4.7.2), and a Godot game's Linear Damp is a number for that: with one of 6, a body that falls ends 2.5% faster
+in Box2D.
+
+- **`b2World_DampFirst( worldId )`** (`box2d.h`, `physics_world.c`) says it of a world's next step, and of no other: none of
+  the world's state, and no image has it. Box3D's `b3World_DampOnce` is the same.
+- **`b2IntegrateVelocitiesTask`** (`solver.c`) then damps what a body had for the whole step in the first substep. Kinematic
+  bodies aren't damped, as Godot's aren't.
+- `b2StepContext.dampFirst` and `subStep` carry it to the solver's tasks.
+- **`b2Body_DampFirst( bodyId, timeStep )`** (`box2d.h`, `body.c`) damps one body ahead of that step, which passes it by, so
+  that an impulse given after it is whole, as a force of the step is. The body's state says so (`b2_dampedFirst`, one of
+  `b2_bodyTransientFlags`) until the step is over.
+
+A step that isn't told gives the same results (every pinned test passed untouched). `purr_godot_damping` holds it to what
+Godot did.

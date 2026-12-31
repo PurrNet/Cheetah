@@ -82,7 +82,7 @@ system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purr
             }
             if (self.Ticks == 7)
             {
-                Debug.Log($"6 weighs {double(purrPhysics.MassOf(purrBody)):F0}");
+                Debug.Log($"6 weighs {double(purrPhysics.MassOf(purrBody, true)):F0}");
             }
             if (self.Ticks == 7)
             {
@@ -90,7 +90,7 @@ system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purr
             }
             if (self.Ticks == 9)
             {
-                Debug.Log($"6 weighs {double(purrPhysics.MassOf(purrBody)):F0} by its shapes");
+                Debug.Log($"6 weighs {double(purrPhysics.MassOf(purrBody, true)):F0} by its shapes");
             }
             break;
         case 7:
@@ -100,7 +100,7 @@ system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purr
             }
             if (self.Ticks == 7)
             {
-                Debug.Log($"7 weighs {double(At.z - purrPhysics.CenterOf(purrBody).z):F0} under its middle");
+                Debug.Log($"7 weighs {double(At.z - purrPhysics.CenterOf(purrBody, true).z):F0} under its middle");
             }
             if (self.Ticks == 7)
             {
@@ -159,6 +159,14 @@ system AShoved_Pushed(mut AShoved self, Transform purrPlace, mut Box3D.Body purr
             if (bNow)
             {
                 purrBody.velocity = float3(0, 0, 60);
+            }
+            if (self.Ticks == 9)
+            {
+                purrWorld.Edit<UnrealCentered>(purrMe, purrOther) { purrOther.by = float3(0, 0, -10); purrOther.set = false; }
+            }
+            if ((self.Ticks == 7) || (self.Ticks == 11))
+            {
+                Debug.Log($"15 weighs {double(purrPhysics.MassOf(purrBody, true)):F0}, {double(purrPhysics.CenterOf(purrBody, true).z - At.z):F0} over where it is");
             }
             UnrealSimulate(purrBody, false);
             break;
@@ -280,7 +288,7 @@ system ATaker_Take(mut ATaker self, Box3D.Physics purrPhysics, mut World purrWor
     {
         There++;
     }
-    Debug.Log($"asked for {self.Asked}, and {There} are there. 17 weighs {double(purrWorld.LocalToWorld(self.All[1]).c3.xyz.z - purrPhysics.CenterOf(purrWorld.Get<Box3D.Body>(self.All[1])).z):F0} under its middle");
+    Debug.Log($"asked for {self.Asked}, and {There} are there. 17 weighs {double(purrWorld.LocalToWorld(self.All[1]).c3.xyz.z - purrPhysics.CenterOf(purrWorld.Get<Box3D.Body>(self.All[1]), true).z):F0} under its middle");
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -289,6 +297,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -307,7 +316,7 @@ event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at) { UnrealP
 
 // One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
 // Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
-[FixedStep, Before(Box3D.PhysicsStages.Step)]
+[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]
 system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
 {
     if (at.localPosition != body.position)
@@ -323,7 +332,7 @@ system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at)
 }
 
 // The step's last system: every method after the step finds its Actor there
-[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
 system UnrealFromBody(Box3D.Body body, mut Transform at)
 {
     if (body.position != at.localPosition) at.localPosition = body.position;
@@ -377,6 +386,8 @@ void UnrealPushAway(mut Box3D.Body body, Box3D.Physics physics, float3 at, float
 // How fast a point of a body goes, its turning included
 float3 UnrealSpeedAt(Box3D.Body body, Box3D.Physics physics, float3 at)
 {
+    // One that doesn't simulate turns about where it is, and its speed is of that
+    if (body.type == Box3D.BodyType.Kinematic && body.stepType == Box3D.BodyType.Kinematic) return body.velocity + Math.Cross(body.angularVelocity, at - body.position);
     return body.velocity + Math.Cross(body.angularVelocity, at - physics.CenterOf(body));
 }
 
@@ -394,8 +405,9 @@ component UnrealCentered
 [Stage(Box3D.PhysicsStages.Step, 18)]
 system UnrealCenter(Box3D.Physics physics, mut Box3D.Body body, mut UnrealCentered center)
 {
-    if (center.set || body.id == 0 || body.type != Box3D.BodyType.Dynamic) return;
-    if (!center.known) center.own = physics.LocalCenterOf(body);
+    if (center.set || body.id == 0 || body.type == Box3D.BodyType.Static) return;
+    if (!center.known && physics.stamp == 0) return; // Where its shapes center it is known once a step was taken
+    if (!center.known) center.own = physics.LocalCenterOf(body, true);
     center.known = true;
     center.set = true;
     body.automaticCenterOfMass = false;

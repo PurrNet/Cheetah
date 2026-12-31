@@ -162,6 +162,35 @@ These rooms connect the same way: over UDP, or WebRTC in a browser, and over sec
   and run the same build on both machines. A restarted app loses its private seat token. A room
   that everyone left has closed. Create it again with `StartHost()`.
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```csharp
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class RegionLabel : MonoBehaviour
+{
+    Text label;
+
+    void Awake() => label = GetComponent<Text>();
+
+    void Update()
+    {
+        var runner = PurrRunner.current;                         // null while no match runs
+        label.text = runner != null ? runner.roomRegion : "";    // "france"
+    }
+}
+```
+
+It's the same with a NetworkManager whose PurrTransport is set to Consensus. A `[View]` method reads it as `Session.region`.
+`PurrRunner.region` is the setting for where new rooms open, not where this one is.
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater
@@ -261,3 +290,8 @@ you leave the room, and the console says so.
 
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.
+
+## Change a value while you play
+
+Change a simulated field in the Inspector during Play, and it changes for everyone in the room. It works while everyone
+in it plays in the editor: see [Values in Play](hints.md#values-in-play).

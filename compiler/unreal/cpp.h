@@ -266,6 +266,7 @@ typedef struct decl {
     str within; // The namespace a D_CONST, or what is `free`, is in, "Combat" or "Combat::Swords", and none
     loc at;
     const tok *body; // After its '{'
+    const tok *named; // A D_CONST's name where another of its type comes before it: B of int32 A = 1, B = 2;
     bool parsed, used, simulated, is_event;
     bool is_input; // A player's input, which plain code sets: a USTRUCT that derives from FMatchInput
     bool taken;    // ...and simulated code takes it
@@ -286,7 +287,8 @@ typedef struct decl {
     bool collider;   // A collision component of Unreal's, or one that derives from one, and one too (colliders.inc)
     bool scene;      // A component of Unreal's that only has a place, or one that derives from one, and one too (scenes.inc)
     bool modifier;   // UNavModifierComponent, or one that derives from it, and one too (obstacles.inc)
-    bool apart;      // Any of the five
+    bool smart;      // UNavLinkCustomComponent, or one that derives from it, and one too (links.inc)
+    bool apart;      // Any of the six
     bool area;       // What a TSubclassOf<UNavArea> is of, a number in the match (obstacles.inc)
     unsigned hides; // What Visibility sets of it (visibility.inc)
     unsigned shown; // ...and of an Actor of it, whole
@@ -300,6 +302,8 @@ typedef struct decl {
     bool shared;      // A header purr wrote of the project's .purr files has it (shared.inc)
     bool global;      // A D_CONST's name with nothing constant in it: a global variable, which the match hasn't
     bool kept;        // ...a function's own static one, which only its line names
+    const struct decl *before; // ...the one its function has before it, whose name its value may say
+    const struct decl *of;     // ...and what its function is of
     bool free;        // No class: the functions the project's code has in a namespace, or in none (functions.inc)
     const tok *empty; // A USTRUCT's constructor of no values has code of its own, here
     bool space;       // ...a namespace of them, or the class that has its functions as nodes: its methods are the functions
@@ -358,6 +362,7 @@ expr *cpp_parse_value(program *prog, const tok *at); // A default
 expr *cpp_parse_default(program *prog, const field *f); // ...of a field or a constant
 decl *cpp_find(const program *prog, str name);
 bool cpp_names_area(const program *prog, str name); // Whether it's a class of a NavMesh's areas: UNavArea_Null, or one of the project's
+bool cpp_names_proxy(const program *prog, str name); // ...or of its Nav Link Proxies
 method *cpp_method(const decl *d, str name);      // The class's own
 const tok *cpp_past(const tok *t);                // Past the ')', ']' or '}' that closes the one at `t`
 bool tok_is(const tok *t, const char *text);

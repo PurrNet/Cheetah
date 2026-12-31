@@ -10,6 +10,8 @@ import { Aim, Ball, Board, Hit, overlay, Seat, seen, Spark, Stride } from "./bal
 import { Thinker, thoughts } from "./thinker.js";
 import { Doze, Flight, type Dream } from "./dreams.js";
 import { Dreamer, dreamt } from "./dreamer.js";
+import { Locker, lockerSeen, type Thing } from "./locker.js";
+import { Blade, Forge, forged } from "./forge.js";
 import { Cat, Dog, Pet, petSeen, Puppy } from "./pets.js";
 
 declare const __TEST_DEV__: boolean;
@@ -72,6 +74,7 @@ const models: Group[] = [];
 let given: unknown = null;
 sim.models(Thinker, () => new Group());
 sim.models(Dreamer, () => new Group());
+sim.models(Locker, () => new Group());
 sim.models(Ball, (ball) => {
     given = ball;
     const model = new Group();
@@ -122,6 +125,46 @@ try {
     dreamer.tell(null);
     await frames("...and null", () => dreamer.told === null);
     refused("...and refuses what is of none", "PWB0013", () => dreamer.tell({ age: 1, depth: 1 } as Dream), "Dream");
+    // What may be missing: undefined where its type says so, and null where it says null
+    const locker = sim.entities(Locker)[0]!;
+    const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+    const shown = (all: unknown[]) => all.map(String).join();
+    check("a field with no value is undefined or null, as its type says", same([locker.best, locker.none, locker.held, locker.other, locker.friend, Locker.opened, Locker.last],
+        [undefined, null, undefined, undefined, null, undefined, null]), shown([locker.best, locker.none, locker.held, locker.other, locker.friend, Locker.opened, Locker.last]));
+    const [key, coin] = locker.things as [Thing, Thing];
+    check("...and so is a struct's", same([key.count, key.from, key.by, coin.count, coin.from!.y], [undefined, null, undefined, 5, 1]), JSON.stringify(locker.things));
+    check("sim.get reads the same", sim.get(locker, Locker, "best") === undefined && sim.get(locker, Locker, "none") === null);
+    locker.put("rope");
+    await frames("a command with values left out", () => lockerSeen.views.length === 1);
+    check("a command's values left out are none, and a default is the match's", locker.said === "undefined true 2" && locker.held!.by === locker && locker.held!.count === undefined,
+        `${locker.said} ${String(locker.held!.count)}`);
+    check("a View copies each as its type says", same(lockerSeen.views[0]!, [undefined, null, undefined, null, undefined, null]), shown(lockerSeen.views[0]!));
+    check("a @viewCall is handed each as its type says", same(lockerSeen.called[0]!, [undefined, null]) && lockerSeen.called[1]![0] === 2 && (lockerSeen.called[1]![1] as Vec3).x === 1,
+        shown(lockerSeen.called.flat()));
+    locker.put("rope", 4, new Vec3(1, 2, 3), 9);
+    await frames("...and with all given", () => lockerSeen.views.length === 2);
+    check("each value given arrives", locker.said === "4 false 9" && locker.best === 4 && locker.held!.from!.z === 3 && same(lockerSeen.changed[0]!, [undefined, 4]),
+        `${locker.said} ${shown(lockerSeen.changed.flat())}`);
+    locker.keep({ name: "map", from: null });
+    await frames("a struct with fields left out", () => Locker.last === "map");
+    check("a struct's fields may be left out", locker.held!.count === undefined && locker.held!.by === undefined && Locker.opened === 1);
+    check("a static set to undefined isn't its starting value", Locker.until === undefined, String(Locker.until));
+    locker.keep();
+    await frames("...and the struct itself", () => Locker.last === null);
+    check("...as may the whole", locker.held === undefined && Locker.opened === 2);
+    let worked: unknown[] | null = null;
+    void Promise.all([Locker.half(), Locker.half(8), Locker.third(null), Locker.third(4), Locker.third(4, 5)]).then(all => { worked = all; }, e => { worked = [e]; });
+    await frames("workers with values left out", () => worked !== null);
+    check("a @worker takes and gives none too", same(worked!, [undefined, 4, null, 12, 20]), shown(worked!));
+    // What a constructor made: the match ran it
+    const forge = sim.entities(Forge)[0]!;
+    forge.make(4);
+    await frames("a command that makes a new one", () => !!forge.blade && forged.views.length > 0);
+    const blade = forge.blade!;
+    check("the page has the object the constructor made", blade instanceof Blade && sim.entities(Blade).length === 1 && blade.edge === 7 && blade.keen === 6 && blade.by === 4 && blade.reach() === 3
+        && blade.swings === 5, `${blade.edge} ${blade.keen} ${blade.by} ${blade.reach()} ${blade.swings}`);
+    check("a View in the constructor runs once on the page", forged.views.join() === "7 4 5", forged.views.join());
+    refused("new Blade(4) on the page", "PWB0015", () => new Blade(4), "make a Blade. Make it in a @simulate");
     function press(code: string, extra: KeyboardEventInit = {}) {
         window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, bubbles: true, ...extra }));
     }
@@ -455,7 +498,7 @@ try {
     await frames("the pat ran", () => puppy.hp === 51);
     check("a command declared in Pet, sent for a Puppy", puppy.hp === 51, String(puppy.hp));
 
-    refused("new Ball()", "PWB0015", () => new Ball(), "Ball is");
+    refused("new Ball()", "PWB0015", () => new Ball(), "make a Ball");
     refused("setting a field of the match's", "PWB0015", () => { ball.speed = 1; }, "Ball's speed");
     refused("setting its position", "PWB0015", () => { ball.position = ball.position; });
     refused("Ball.spawn on the page", "PWB0015", () => Ball.spawn({}), "Ball.spawn");
@@ -499,6 +542,41 @@ try {
     for (let i = 0; i < 3; i++) sim.frame();
     check("the page reads the result once the match is over", outcome() === '{"winner":1,"score":41,"order":[1],"said":"won with 41"}', outcome());
     sim.close();
+    if (__TEST_DEV__) {
+        const panel = () => Array.from(document.body.children).find(el => el.shadowRoot?.querySelector("input")) as HTMLElement | undefined;
+        const field = () => panel()!.shadowRoot!.querySelector("input")!;
+        // Whether the page is left with the key, which an open console's field then types
+        const typed = (code: string, repeat = false) => window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code, repeat, bubbles: true, cancelable: true }));
+        localStorage.setItem(storage, "F10 givePoints 5");
+        const own = await Simulation.load(game, { scene, consoleKey: "F10" });
+        press("Backquote");
+        check("with another console key, backquote opens none", !panel());
+        press("F10");
+        check("...and that key does, over a shortcut saved on it", panel()?.hidden === false);
+        check("...where backquote is typed", typed("Backquote"));
+        field().value = "bind F10 network";
+        press("Enter");
+        check("...and it takes no shortcut", panel()!.shadowRoot!.querySelector("[role=log]")!.textContent.includes("F10 opens the console. Choose another key."));
+        press("F10");
+        check("...and closes it", panel()!.hidden);
+        own.close();
+        localStorage.removeItem(storage);
+        const letter = await Simulation.load(game, { scene, consoleKey: "KeyC" });
+        press("KeyC");
+        check("a letter opens the console", panel()?.hidden === false);
+        check("...without being typed while it's held", !typed("KeyC", true));
+        check("...and is typed from then on", typed("KeyC") && typed("KeyC", true) && !panel()!.hidden);
+        press("Escape");
+        check("...with Esc to close it", panel()!.hidden);
+        letter.close();
+        const none = await Simulation.load(game, { scene, consoleKey: null });
+        press("Backquote");
+        check("no key opens no console", !panel());
+        none.close();
+        // @ts-expect-error A key's name in KeyboardEvent.code is Backquote
+        const refusal = await Simulation.load(game, { scene, consoleKey: "`" }).then(() => "", (e: Error) => e.message);
+        check("a console key that is none is refused", refusal.includes('like "F10" or "Backquote"'), refusal);
+    }
     await end(0, "passed");
 } catch (e) {
     await end(1, `FAILED: ${(e as Error).stack ?? e}`);

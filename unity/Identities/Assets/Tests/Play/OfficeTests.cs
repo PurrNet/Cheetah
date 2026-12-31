@@ -237,6 +237,20 @@ namespace Identities.Tests
             yield return AreThere();
         }
 
+        // Why it ended, kept in a [Local] static field by the class that hears it, and read with no match there
+        [UnityTest]
+        public IEnumerator WhyTheMatchEndedIsReadOnceItIsOver()
+        {
+            yield return Ticks();
+            Assert.AreEqual("", Janitor.gone);
+            Session.Leave();
+            yield return Until(() => Janitor.gone != "", "the reason to reach plain C#");
+            Assert.AreEqual("Left", Janitor.gone);
+            Session.Start();
+            yield return Until(() => Shown<Janitor>().Count > 0 && Only<Janitor>().ticks > 0, "the next match");
+            Assert.AreEqual("Left", Janitor.gone, "until that one ends");
+        }
+
         // Kept by plain C# from outside its class, which the match never hears of: it goes with its scene, and that is said
         [UnityTest]
         public IEnumerator OneThatOnlyPlainCodeKeptGoesWithItsSceneAndIsSaid()

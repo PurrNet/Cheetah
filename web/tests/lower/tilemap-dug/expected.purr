@@ -1,0 +1,299 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "tilemap-dug";
+    rightHanded = true;
+}
+
+scene Main { }
+
+/// Falls onto what is under it.
+component Ball
+{
+    float y;
+}
+
+component Digger
+{
+    int ticks;
+    int left;
+    bool outside;
+}
+
+/// Counts what is in its tiles, which let it through.
+component Pool
+{
+    int entered;
+}
+
+component Raft
+{
+    float angle;
+    int ticks;
+}
+
+component Level { }
+
+component Water { }
+
+component Barge { }
+
+component Post { }
+
+component Marble { }
+
+/// A TilemapCollider the code names: its cells are the Tiles.Tilemap beside it
+component PurrTiles { bool off; int columns; int rows; }
+
+data Tiles.Tile PurrSolid { collider = Tiles.TileCollider.Cell }
+
+[Stage(PhysicsStages.Step, 0)]
+system PurrTilesSwitch(PurrTiles tiles, Pieces pieces, mut World world)
+{
+    if (pieces.off == tiles.off) return;
+    world.Edit<Pieces>(this, its)
+    {
+        its.off = tiles.off;
+    }
+}
+
+bool PurrIsSolid(Tiles.Tilemap map, int column, int row)
+{
+    return Tiles.HasTile(map, int3(column, row, 0));
+}
+
+void PurrSetSolid(mut World world, Entity<PurrTiles> tiles, int column, int row, bool solid)
+{
+    if (!world.TryGet<PurrTiles>(tiles, out var its) || column < 0 || row < 0 || column >= its.columns || row >= its.rows) return;
+    world.Edit<Tiles.Tilemap>(tiles, map)
+    {
+        Tiles.SetTile(map, int3(column, row, 0), solid ? Tiles.Tile.PurrSolid : default);
+    }
+}
+
+/// The tiles of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_tiles { Entity<PurrTiles> of; }
+
+/// The roof of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_roof { Entity<PurrTiles> of; }
+
+/// The water of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_water { Entity<PurrTiles> of; }
+
+/// The planks of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_planks { Entity<PurrTiles> of; }
+
+[Tick]
+system Ball_fall(mut Ball purrSelf, Body body)
+{
+    purrSelf.y = body.position.y;
+}
+
+[Tick]
+system Digger_dig(mut Digger purrSelf, PurrTiles_tiles tiles, PurrTiles_roof roof, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.ticks == 1)
+    {
+        PurrSetSolid(purrWorld, roof.of, 3, 0, true);
+    }
+    if (purrSelf.ticks == 60)
+    {
+        for (float col = 2.0; col < 5.0; col++)
+        {
+            PurrSetSolid(purrWorld, tiles.of, int(Math.Floor(col)), 1, false);
+        }
+    }
+    if (purrSelf.ticks == 62)
+    {
+        PurrSetSolid(purrWorld, tiles.of, 20, 1, !PurrIsSolid(purrWorld.Get<Tiles.Tilemap>(tiles.of), 20, 1));
+    }
+    if (purrSelf.ticks == 64)
+    {
+        PurrSetSolid(purrWorld, tiles.of, -1, 0, true);
+        PurrSetSolid(purrWorld, tiles.of, 40, 0, true);
+        purrSelf.outside = PurrIsSolid(purrWorld.Get<Tiles.Tilemap>(tiles.of), -1, 0) || PurrIsSolid(purrWorld.Get<Tiles.Tilemap>(tiles.of), 40, 0) || PurrIsSolid(purrWorld.Get<Tiles.Tilemap>(tiles.of), 0, 2);
+    }
+    purrSelf.left = 0;
+    for (float row = 0.0; row < 2.0; row++)
+    {
+        for (float col = 0.0; col < 40.0; col++)
+        {
+            if (PurrIsSolid(purrWorld.Get<Tiles.Tilemap>(tiles.of), int(Math.Floor(col)), int(Math.Floor(row))))
+            {
+                purrSelf.left += 1;
+            }
+        }
+    }
+}
+
+event(Touched e) Pool_enter(mut Pool purrSelf)
+{
+    if (e.sensor)
+    {
+        purrSelf.entered += 1;
+    }
+}
+
+[Tick]
+system Pool_drain(Pool purrSelf, PurrTiles_water water, mut World purrWorld)
+{
+    if (purrSelf.entered < 0)
+    {
+        purrWorld.Edit<PurrTiles>(water.of, purrEdit1)
+        {
+            purrEdit1.off = true;
+        }
+    }
+}
+
+/// Its left end taken away, nothing holds it up there.
+[Tick]
+system Raft_drift(mut Raft purrSelf, Body body, PurrTiles_planks planks, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.ticks == 30)
+    {
+        PurrSetSolid(purrWorld, planks.of, 0, 0, false);
+    }
+    purrSelf.angle = body.angle;
+}
+
+[Tick]
+system Raft_others(query (with Level) purrAllLevel, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllLevel)
+    {
+        if (purrWorld.Get<Digger>(Entity<Digger>(purrRow1.entity)).ticks == 100)
+        {
+            purrWorld.Edit<PurrTiles>(purrWorld.Get<PurrTiles_tiles>(purrRow1.entity).of, purrEdit2)
+            {
+                purrEdit2.off = true;
+            }
+        }
+    }
+}
+
+event(EarlySpawned) Raft_start(with Main, mut World purrWorld)
+{
+    Entity<Level> level = purrAttachParts_Level(Spawn(Level, Digger, Body { type = BodyType.Static }, PurrTiles_tiles { of = purrPart_PurrTiles_Level_tiles(PurrTiles { }, out var purrPart1) }, PurrTiles_roof { of = purrPart_PurrTiles_Level_roof(PurrTiles { }, out var purrPart2) }), purrPart1, purrPart2);
+    PurrSetSolid(purrWorld, purrWorld.Get<PurrTiles_tiles>(level).of, 30, 1, false);
+    for (float i = 0.0; i < 4.0; i++)
+    {
+        Spawn(Marble, Ball, Body { position = float2([3.5, 12.5, 20.5, 30.5][int(i)], i == 2.0 ? 14.0 : 3.0), type = BodyType.Dynamic }, Circle { radius = 0.4 });
+    }
+    Spawn(Marble, Ball, Body { position = float2(3.5, 12.0), type = BodyType.Dynamic }, Circle { radius = 0.4 });
+    purrAttachParts_Water(Spawn(Water, Pool, Body { position = float2(100.0, 0.0), type = BodyType.Static }, PurrTiles_water { of = purrPart_PurrTiles_Water_water(PurrTiles { }, out var purrPart3) }), purrPart3);
+    Spawn(Marble, Ball, Body { position = float2(101.0, 4.0), type = BodyType.Dynamic }, Circle { radius = 0.4 });
+    Spawn(Marble, Ball, Body { position = float2(103.5, 4.0), type = BodyType.Dynamic }, Circle { radius = 0.4 });
+    purrAttachParts_Barge(Spawn(Barge, Raft, Body { position = float2(200.0, 1.0), type = BodyType.Dynamic }, PurrTiles_planks { of = purrPart_PurrTiles_Barge_planks(PurrTiles { }, out var purrPart4) }), purrPart4);
+    Spawn(Post, Body { position = float2(198.4, 0.5), type = BodyType.Static }, Box { size = float2(0.4, 1.0) });
+    Spawn(Post, Body { position = float2(201.6, 0.5), type = BodyType.Static }, Box { size = float2(0.4, 1.0) });
+}
+
+Entity<Level> purrAttachParts_Level(Entity<Level> owner, Entity<PurrTiles> tiles, Entity<PurrTiles> roof)
+{
+    tiles.Add(Part { of = owner });
+    roof.Add(Part { of = owner });
+    return owner;
+}
+
+Entity<Water> purrAttachParts_Water(Entity<Water> owner, Entity<PurrTiles> water)
+{
+    water.Add(Part { of = owner });
+    return owner;
+}
+
+Entity<Barge> purrAttachParts_Barge(Entity<Barge> owner, Entity<PurrTiles> planks)
+{
+    planks.Add(Part { of = owner });
+    return owner;
+}
+
+data Tiles.Layout Purr_Barge_planks
+{
+    stepX = float2(1.0, 0.0), stepY = float2(0.0, 0.5), outline = [float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 0.5), float2(0.0, 0.5)],
+    lattice = true, anchor = float2(0.5, 0.25), middle = float3(0.5, 0.25, 0.0), size = float3(1.0, 0.5, 0.0)
+}
+
+data Tiles.Cells Purr_Barge_planks
+{
+    chunks = [int3(0, 0, 0)],
+    kinds = [Tiles.CellKind { tile = Tiles.Tile.PurrSolid }],
+    cells = [1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+}
+
+Entity<PurrTiles> purrPart_PurrTiles_Barge_planks(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, PurrTiles { off = shape.off, columns = 4, rows = 1 },
+        Tiles.Tilemap { layout = Tiles.Layout.Purr_Barge_planks, baked = Tiles.Cells.Purr_Barge_planks, most = int3(4, 1, 1) }, Pieces { off = shape.off },
+        Tiles.TileColliders { all = [Tiles.TileSource { move = float2(-2.0, 0.0) }], join = Tiles.TileJoin.Solid });
+    return part;
+}
+
+data Tiles.Layout Purr_Level_roof
+{
+    stepX = float2(1.0, 0.0), stepY = float2(0.0, 1.0), outline = [float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 1.0), float2(0.0, 1.0)],
+    lattice = true, anchor = float2(0.5, 0.5), middle = float3(0.5, 0.5, 0.0), size = float3(1.0, 1.0, 0.0)
+}
+
+data Tiles.Cells Purr_Level_roof
+{
+    chunks = [],
+    kinds = [Tiles.CellKind { tile = Tiles.Tile.PurrSolid }],
+    cells = []
+}
+
+Entity<PurrTiles> purrPart_PurrTiles_Level_roof(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, PurrTiles { off = shape.off, columns = 40, rows = 1 },
+        Tiles.Tilemap { layout = Tiles.Layout.Purr_Level_roof, baked = Tiles.Cells.Purr_Level_roof, most = int3(40, 1, 1) }, Pieces { off = shape.off },
+        Tiles.TileColliders { all = [Tiles.TileSource { move = float2(0.0, 10.0) }], join = Tiles.TileJoin.Solid });
+    return part;
+}
+
+data Tiles.Layout Purr_Level_tiles
+{
+    stepX = float2(1.0, 0.0), stepY = float2(0.0, 1.0), outline = [float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 1.0), float2(0.0, 1.0)],
+    lattice = true, anchor = float2(0.5, 0.5), middle = float3(0.5, 0.5, 0.0), size = float3(1.0, 1.0, 0.0)
+}
+
+data Tiles.Cells Purr_Level_tiles
+{
+    chunks = [int3(0, 0, 0), int3(1, 0, 0), int3(2, 0, 0)],
+    kinds = [Tiles.CellKind { tile = Tiles.Tile.PurrSolid }],
+    cells = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+}
+
+Entity<PurrTiles> purrPart_PurrTiles_Level_tiles(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, PurrTiles { off = shape.off, columns = 40, rows = 2 },
+        Tiles.Tilemap { layout = Tiles.Layout.Purr_Level_tiles, baked = Tiles.Cells.Purr_Level_tiles, most = int3(40, 2, 1) }, Pieces { friction = 0.3, off = shape.off },
+        Tiles.TileColliders { all = [Tiles.TileSource { move = float2(0.0, 0.0) }], join = Tiles.TileJoin.Solid });
+    return part;
+}
+
+data Tiles.Layout Purr_Water_water
+{
+    stepX = float2(1.0, 0.0), stepY = float2(0.0, 2.0), outline = [float2(0.0, 0.0), float2(1.0, 0.0), float2(1.0, 2.0), float2(0.0, 2.0)],
+    lattice = true, anchor = float2(0.5, 1.0), middle = float3(0.5, 1.0, 0.0), size = float3(1.0, 2.0, 0.0)
+}
+
+data Tiles.Cells Purr_Water_water
+{
+    chunks = [int3(0, 0, 0)],
+    kinds = [Tiles.CellKind { tile = Tiles.Tile.PurrSolid }],
+    cells = [1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+}
+
+Entity<PurrTiles> purrPart_PurrTiles_Water_water(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, PurrTiles { off = shape.off, columns = 4, rows = 1 },
+        Tiles.Tilemap { layout = Tiles.Layout.Purr_Water_water, baked = Tiles.Cells.Purr_Water_water, most = int3(4, 1, 1) }, Pieces { sensor = true, off = shape.off },
+        Tiles.TileColliders { all = [Tiles.TileSource { move = float2(0.0, 0.0) }], join = Tiles.TileJoin.Solid });
+    return part;
+}

@@ -1,0 +1,162 @@
+// What a function needs through the calls it makes is what the ones they mean need, however many functions are between, one
+// that calls itself too: nothing that only another function of the name does. So a system, a handler and a task run for
+// every entity they say, and a call at an entity runs where the entity has nothing of that.
+//
+// A word in a comment on a name says which of its functions it is there: given_twin.cmake makes it part of the name, and
+// that game, where each function has a name of its own, is the same in C
+
+settings { title = "given between"; }
+scene Main { }
+component Unit { int hp; List<int> hits; }
+component Aura { int a; }
+component Link { Entity to; int n; int Sum() { return Greet(n); } }
+singleton Said { List<int> all; }
+singleton Named { Entity bare; Entity unit; Entity none; }
+event Rang { int n; }
+
+void Note(int what) given (mut Said said) { said.all.Add(what); }
+
+int Say/*_string*/(string a) { return 3; }
+int Say/*_int_given_Unit*/(int a) given (mut Unit unit) { unit.hp += a; return a; }
+int Greet(int n) { return Say/*_string*/("x") + n; }
+int Twice(int n) { return Greet(n) * 2; }
+void Cheer(int n) { Note(Twice(n)); }
+int Hurt(int n) { return Say/*_int_given_Unit*/(-n); }
+int Harder(int n) { return Hurt(n * 2); }
+
+int Count/*_int*/(int n) { return n > 0 ? Count/*_int*/(n - 1) + 1 : 0; }
+int Count/*_float2_given_Unit*/(float2 a) given (mut Unit unit) { unit.hp += 1; return 9; }
+int Ping/*_int*/(int n) { return n > 0 ? Pong/*_int*/(n - 1) + 1 : 0; }
+int Ping/*_float2*/(float2 a) { return Pong/*_int*/(1); }
+int Pong/*_int*/(int n) { return n > 0 ? Ping/*_int*/(n - 1) + 1 : 0; }
+int Pong/*_float2_given_Unit*/(float2 a) given (Unit unit) { return unit.hp; }
+
+int Peek/*_int_given_Aura*/(int n) given (Aura aura) { return aura.a; }
+int Peek/*_float2*/(float2 n) { return 0; }
+int Pair(int n) given (Aura aura, Unit unit) { return aura.a + unit.hp; }
+int Half/*_int*/(int n) { return n / 2; }
+int Half/*_float2_given_Link*/(float2 n) given (mut Link link) { link.n += 1; return link.n; }
+int Grow() given (mut Link link) { link.n += 1; return link.n; }
+void Push(Entity whom) given (mut World world) { world.Edit<Aura>(whom, held) { held.a += 100; } }
+
+async void Later(int n) { await Wait.Ticks(1); Note(Twice(n)); }
+
+// `named.bare` has a Link alone, and `named.unit` all but a Link
+event(EarlySpawned) Start(with Main, mut Named named)
+{
+    named.bare = Spawn(Link { n = 1 });
+    named.unit = Spawn(Unit { hp = 10 }, Aura { a = 5 });
+    Spawn(Link { n = 2 }, Unit { hp = 20 });
+}
+
+event(Spawned) Born(Link link) { Note(Greet(link.n)); } // 4 5
+event(Destroyed) Gone(Link link) { Note(Greet(link.n)); } // 4 (Leaving)
+event(Rang rang) Heard() { Note(Greet(rang.n)); } // 10 (Nobody)
+
+[Tick] system Both(Link link, Time time)
+{
+    if (time.tick != 1) return;
+    Note(Twice(link.n)); // 10, and 8 for the one with no Unit
+    Note(link.Sum()); // 5, 4
+    Note(Count/*_int*/(2) + Ping/*_int*/(3)); // 5, 5
+}
+
+[Tick] system Others(Named named, World world, Time time)
+{
+    if (time.tick != 2) return;
+    Note(Twice(1) at named.bare); // 8
+    Note(Count/*_int*/(3) at named.bare); // 3
+    Cheer(1) at named.bare; // 8
+    Cheer(2) at Maybe(named.none);
+    Cheer(3) at Maybe(named.bare); // 12
+    Note(Twice(2) at Previous(named.unit)); // 10
+    Note(Twice(2) at Maybe(named.none)); // 0: it isn't run
+    Note(world.Get<Unit>(named.unit).hp); // 10
+}
+
+[Tick] system Hurting(Named named, mut World world, Time time)
+{
+    if (time.tick != 3) return;
+    Note(Harder(1) at named.unit); // -2
+    Note(world.Get<Unit>(named.unit).hp); // 8
+    Note(Harder(1) at named.bare); // 0
+}
+
+[Tick] system Nobody(Time time)
+{
+    if (time.tick != 4) return;
+    Note(Twice(5)); // 16
+    Send(Rang { n = 7 });
+}
+
+[Tick] system Tasks(Link link, Time time) { if (time.tick == 5) Later(link.n); } // 10 8
+
+// As the tick began, whatever is worked out for the call
+[Tick] system Before(mut Link link, with Unit, Named named, mut World world, Time time)
+{
+    if (time.tick != 7) return;
+    world.Edit<Aura>(named.unit, aura) { aura.a = 100; }
+    Note(Peek/*_int_given_Aura*/(1) at Previous(named.unit)); // 5
+    Note(Peek/*_int_given_Aura*/(Grow()) at Previous(named.unit)); // 5
+    Note(Peek/*_int_given_Aura*/(Half/*_int*/(4)) at Previous(named.unit)); // 5
+    Note(Pair(Grow()) at Previous(named.unit)); // 13
+    Note(Pair(Half/*_int*/(4)) at Previous(named.unit)); // 13
+    Note(Peek/*_int_given_Aura*/(Grow()) at named.unit); // 100
+    Note(Peek/*_int_given_Aura*/(Grow()) at Maybe(named.none)); // 0, and nothing is said
+    Note(Peek/*_int_given_Aura*/(Grow()) at Expected(named.none, "it has no Aura")); // 0, and that is
+    Note(link.n); // 6: nothing grew for the Maybe
+}
+
+// The entity's own, that code called here changes through the World
+[Tick] system Pushing(with Unit, mut World world, Time time)
+{
+    if (time.tick != 8) return;
+    for (int i = 0; i < 2; i++)
+    {
+        Push(this);
+        Note(Peek/*_int_given_Aura*/(1)); // 200, 300
+        Note(world.Get<Aura>(this).a); // 200, 300
+    }
+}
+
+[Tick] system Leaving(Named named, Time time) { if (time.tick == 9) named.bare.Destroy(); }
+
+// By a name, with an `out`, with a default, and one with type parameters
+int Out/*_int_int_int_given_Unit*/(int a, out int got, int more = 5) given (Unit unit) { got = unit.hp + more; return a; }
+int Out/*_float2_int_int_given_Aura*/(float2 a, out int got, int more = 7) given (mut Aura aura) { aura.a += 1; got = aura.a; return more; }
+int By/*_int_int_given_Unit*/(int a, int b = 2) given (Unit unit) { return unit.hp * a + b; }
+int By/*_float2_int_given_Unit*/(float2 a, int b = 3) given (mut Unit unit) { unit.hp += b; return unit.hp; }
+T Any/*T*/<T>(T a, bool b) given (mut Unit unit) { unit.hp += 1; return a; }
+int Any/*_int_int_given_Aura*/(int a, int b) given (Aura aura) { return aura.a * a + b; }
+void Add/*_int_given_World_Entity*/(int n) given (mut World world, Entity me) { world.Edit<Unit>(me, held) { held.hp += n; held.hits.Add(n); } }
+void Add/*_float2*/(float2 n) { }
+int Stale/*_int_given_Unit_Entity_World*/(int a) given (Unit unit, Entity me) { int was = unit.hp; Add/*_int_given_World_Entity*/(a); return was * 1000 + unit.hp * 10 + unit.hits.count; }
+int Stale/*_float2_given_Unit*/(float2 a) given (Unit unit) { Add/*_float2*/(a); return unit.hp; }
+
+[Tick] system Kinds(Named named, mut World world, Time time)
+{
+    if (time.tick != 10) return;
+    Note(Out/*_int_int_int_given_Unit*/(1, out var got) at named.unit); // 1
+    Note(got); // 13
+    Note(Out/*_int_int_int_given_Unit*/(a: 2, more: 9, got: out var second) at named.unit); // 2
+    Note(second); // 17
+    Note(By/*_int_int_given_Unit*/(b: 4, a: 2) at named.unit); // 20
+    Note(By/*_float2_int_given_Unit*/(b: 1, a: float2(1, 1)) at named.unit); // 9
+    Note(Any/*T*/(4, true) at named.unit); // 4
+    Note(Any/*_int_int_given_Aura*/(4, 5) at named.unit); // 1205
+    Note(Stale/*_int_given_Unit_Entity_World*/(3) at named.unit); // 10131
+    Note(Stale/*_float2_given_Unit*/(float2(1, 1)) at named.unit); // 13
+}
+
+[Tick] system Rows(query (Unit unit, with Aura) all, mut World world, Time time)
+{
+    if (time.tick != 11) return;
+    foreach (var row in all)
+    {
+        Note(Stale/*_int_given_Unit_Entity_World*/(1) at row.entity); // 13142
+        Note(row.unit.hp); // 14
+        Note(By/*_float2_int_given_Unit*/(float2(1, 1)) at row.entity); // 17
+        Add/*_float2*/(float2(1, 1)) at row.entity;
+        Note(row.unit.hp + row.unit.hits.count); // 19
+    }
+}

@@ -20,7 +20,7 @@ namespace PurrNet.Cheetah.CSharp
             ["Vector2"] = "float2", ["Vector3"] = "float3", ["Vector4"] = "float4",
             ["Vector2Int"] = "int2", ["Vector3Int"] = "int3",
             ["Quaternion"] = "quaternion", ["Matrix4x4"] = "float4x4",
-            ["Color"] = "Color", ["Rect"] = "Rect",
+            ["Color"] = "Color", ["Rect"] = "Rect", ["BoundsInt"] = "Tiles.Block",
             // Unity's own objects, which a [Local] field holds as Purr's does (`local UnityEngine.Mesh badge;`): a script
             // or the Inspector gives one, and Purr's code hands it to an `extern` function
             ["Mesh"] = "UnityEngine.Mesh", ["Material"] = "UnityEngine.Material", ["AudioClip"] = "UnityEngine.AudioClip",
@@ -112,6 +112,8 @@ namespace PurrNet.Cheetah.CSharp
                 return info;
             string type = symbol.ContainingType.Name, name = symbol.Name;
             string receiver() => bound ?? Expression(((MemberAccessExpressionSyntax)m).Expression);
+            if ((TileValueMember(m, symbol, receiver) ?? MatrixMember(m, symbol, receiver)) is string valued) // (Unity.Tilemaps, Unity.Matrices)
+                return valued;
 
             if (IsMathematics(symbol.ContainingType))
             {
@@ -200,6 +202,8 @@ namespace PurrNet.Cheetah.CSharp
         string UnityCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             string type = method.ContainingType.Name, name = method.Name;
+            if ((BlockCall(call, method) ?? MatrixCall(call, method)) is string valued) // (Unity.Tilemaps, Unity.Matrices)
+                return valued;
             // What has no Purr spelling says so first: nothing of its arguments is the matter
             if (IsUnity(method.ContainingType) && UnityMathRefused.ContainsKey(type + "." + name))
                 return UnityRefused(call, type, name);
@@ -416,7 +420,8 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // ...and one that stands for C# the developer wrote, by which purrc names what it gives (LineMap):
-        // `GetComponent<Collider>()`, `Collider.enabled`, `.transform.root` of what it is handed, a struct's field `RaycastHit.transform`
+        // `GetComponent<Collider>()`, `Collider.enabled`, `.transform.root` of what it is handed, `.` for just that, a struct's
+        // field `RaycastHit.transform`
         readonly SortedDictionary<string, string> saidNames = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
         string Use(string name, string code, string said)

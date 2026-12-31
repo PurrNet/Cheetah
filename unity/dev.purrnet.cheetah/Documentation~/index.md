@@ -53,6 +53,9 @@ they share.
 |---|---|
 | [Making your scripts simulated](porting.md) | **Make Simulated** (or `purr port`): a `MonoBehaviour` changed into a simulated class |
 | [What the simulation takes of an object](hints.md) | The **S** on a simulated component's header and the dot in the Hierarchy |
+
+| Page | What it answers |
+|---|---|
 | [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
 
 ## Simulated code

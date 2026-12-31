@@ -125,7 +125,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (callee.Devices && callee.DevicesParameter == null)
                 DevicesPassed(callee, at);
-            if (callee.Screen && callee.InputParameter == null)
+            if (ScreenHanded(callee))
                 ScreenPassed(callee, at);
             LentAtOnce(callee, at);
         }
@@ -153,8 +153,8 @@ namespace PurrNet.Cheetah.CSharp
                 list.Add(code.ViewTimeName);
             if (callee.Devices && callee.DevicesParameter == null)
                 list.Add(code.DevicesName ?? "default");
-            if (callee.Screen && callee.InputParameter == null)
-                list.Add(code.ScreenName ?? "default");
+            if (ScreenHanded(callee))
+                list.Add((SampledNow(code) ? SampledName : code.ScreenName) ?? "default");
             if (callee.World != Access.None && callee.WorldParameter == null)
                 list.Add(code.WorldName);
             if (callee.Entity || callee.Above)

@@ -3,8 +3,8 @@
 // field its own (`"prefabFields"` of the manifest); a scene code loads by a path it says is that prefab's name (`"loaded"`).
 //
 // `Prefab<Box>` where every `Instantiate<T>()`, cast and `as` of what the names it goes through hold asks for one class,
-// or for classes with one in common, and `Prefab` otherwise. A PackedScene that only `ChangeSceneToPacked` is given is a
-// level's, and none of this is of it (Godot.Scenes).
+// or for classes with one in common, and `Prefab` otherwise. What `ChangeSceneToPacked` is given is one too (Godot.Scenes): the
+// manifest says of each field and path whether it is only that, so the addon bakes no whole scene into the prefab a level's value is.
 //
 // Then what a node code has made is wherever it goes: `AddChild` of one puts it where its parent has it
 // (`Godot.PutUnder`, and `Godot.PutBeside` for `AddSibling`: packages/godot/scenes.purr), whether the method made it itself (Godot.Nodes), a field or a list
@@ -35,8 +35,12 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         readonly List<GodotInstantiation> godotInstantiations = new List<GodotInstantiation>();
+        // ...and each `ChangeSceneToPacked(scene)`, which makes no node
+        readonly List<GodotInstantiation> godotLevelChanges = new List<GodotInstantiation>();
         // The names a map's `TryGetValue(key, out kept)` gives a scene, with the map's
         readonly List<(ISymbol To, ISymbol From)> prefabTaken = new List<(ISymbol, ISymbol)>();
+        // The paths that names are given, where the code says them: `Next = GD.Load<PackedScene>("res://level_2.tscn");`
+        readonly List<(string Path, ISymbol To)> godotNamedTo = new List<(string, ISymbol)>();
         // The paths code instantiates, and whether it may name any
         readonly SortedSet<string> godotLoaded = new SortedSet<string>(StringComparer.Ordinal);
         bool godotLoads;
@@ -157,11 +161,21 @@ namespace PurrNet.Cheetah.CSharp
                         Holds(symbol, call, work);
                 }
             }
+            foreach (var tree in GameTrees("ChangeSceneToPacked"))
+                foreach (var call in tree.All<InvocationExpressionSyntax>())
+                {
+                    if (CalledName(call) != "ChangeSceneToPacked" || call.ArgumentList.Arguments.Count != 1 || !(ModelOf(tree) is CachedModel m) || !IsGodotSceneChange(m.GetSymbolInfo(call).Symbol as IMethodSymbol) || !OnSimulation(call, m))
+                        continue;
+                    var scene = call.ArgumentList.Arguments[0].Expression;
+                    var change = new GodotInstantiation { Call = call, From = Sources(scene, m).Select(Definition).ToList(), Path = GodotLoaded(scene, m) };
+                    godotLevelChanges.Add(change);
+                    foreach (var symbol in change.From)
+                        Holds(symbol, call, work);
+                }
             GodotTestedScenes(work);
         }
 
-        // One the code only tests or compares (`if (Rare != null)`, `Next == Usual`) is a value too, but for a level's: the
-        // build has the scene a level's field is of by the field's name, not as a prefab
+        // One the code only tests or compares (`if (Rare != null)`, `Next == Usual`) is a value too
         void GodotTestedScenes(Queue<ISymbol> work)
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
@@ -181,11 +195,6 @@ namespace PurrNet.Cheetah.CSharp
             GodotTupledScenes(names, work);
             if (names.Count == 0)
                 return;
-            var levels = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            foreach (var tree in GameTrees("ChangeSceneToPacked"))
-                foreach (var call in tree.All<InvocationExpressionSyntax>())
-                    if (call.ArgumentList.Arguments.Count == 1 && ModelOf(tree) is CachedModel m && IsGodotSceneChange(m.GetSymbolInfo(call).Symbol as IMethodSymbol))
-                        levels.UnionWith(Sources(call.ArgumentList.Arguments[0].Expression, m));
             foreach (var tree in GameTrees(names))
             {
                 CachedModel m = null;
@@ -202,7 +211,7 @@ namespace PurrNet.Cheetah.CSharp
                         m ??= ModelOf(tree);
                         if (!IsGodotPackedScene(m.GetTypeInfo(value).Type) || !OnSimulation(value, m))
                             continue;
-                        foreach (var symbol in Sources(value, m).Where(s => !levels.Contains(s)))
+                        foreach (var symbol in Sources(value, m))
                             Holds(symbol, test, work);
                     }
             }
@@ -1083,7 +1092,7 @@ namespace PurrNet.Cheetah.CSharp
         // same, but for a body, which can't be if the match has had it. null for any other
         INamedTypeSymbol GodotAddedMade(ExpressionSyntax line)
         {
-            if (!(GodotAddsCall(line) is InvocationExpressionSyntax call) || !(CalledName(call) is "AddChild" or "AddSibling") || !(GodotAddedNode(call) is ExpressionSyntax node)
+            if (!(GodotAddsCall(line) is InvocationExpressionSyntax call) || !(CalledName(call) is "AddChild" or "AddSibling" or "CallDeferred") || !(GodotAddedNode(call) is ExpressionSyntax node)
                 || IsInstantiatedLocal(node))
                 return null;
             var type = GodotInstantiates(node, model, out var made) ? made : model.GetTypeInfo(node).Type as INamedTypeSymbol;
@@ -1232,17 +1241,42 @@ namespace PurrNet.Cheetah.CSharp
         static bool GodotSpelledCompared(VariableDeclaratorSyntax kept) =>
             BodyAround(kept)?.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == kept.Identifier.ValueText && GodotCompared(WithCasts(name))) == true;
 
+        // The paths of scenes that code changes to as a value (`ChangeSceneToPacked(won ? Next : Level1)`), and which of them it
+        // instantiates too
+        (SortedSet<string> Levels, HashSet<string> Made) GodotLevelPaths()
+        {
+            var levels = new SortedSet<string>(StringComparer.Ordinal);
+            var made = new HashSet<string>(StringComparer.Ordinal);
+            IEnumerable<string> named(ExpressionSyntax value, CachedModel m) => GodotSides(value).Select(one => GodotLoaded(one, m)).Where(path => path != null);
+            foreach (var one in godotLevelChanges)
+                levels.UnionWith(named(one.Call.ArgumentList.Arguments[0].Expression, ModelOf(one.Call.SyntaxTree)));
+            foreach (var one in godotInstantiations)
+                made.UnionWith(named(ReceiverOf(one.Call), ModelOf(one.Call.SyntaxTree)));
+            foreach (var (path, to) in godotNamedTo)
+            {
+                var reached = GodotPassedTo(Definition(to), true);
+                if (godotLevelChanges.Any(one => one.From.Any(reached.Contains)))
+                    levels.Add(path);
+                if (godotInstantiations.Any(one => one.From.Any(reached.Contains)))
+                    made.Add(path);
+            }
+            levels.IntersectWith(godotLoaded);
+            return (levels, made);
+        }
+
         // The manifest's `"prefabFields"` and `"loaded"`: each field that holds scenes the match instantiates, by its class's and its
         // own name, with the class each has at its root (`of`, "" for any), how it holds them, whether code gives it a scene
         // itself, whether it needs one (`needed`: code instantiates what it has, and never asks if it has any), and a line that
         // instantiates it; and every path code names, and each class one is instantiated as. A tuple's element is no field a node
-        // can have one in
+        // can have one in. `level`: code changes the scene to what it has, "only" where it instantiates none of it, and `made` is
+        // the line that does; `"levels"`: the paths it changes to, which `"loaded"` has too where it instantiates them
         string GodotPrefabsFile(Func<string, string> path)
         {
             // The first line that instantiates what one of some names has: the field's own name before any it goes to
-            GodotInstantiation GodotMakes(HashSet<ISymbol> names, bool tried = true) =>
-                names.Select(name => godotInstantiations.FirstOrDefault(made => made.From.Contains(name, SymbolEqualityComparer.Default)
-                    && (tried || !GodotOfRound(ReceiverOf(made.Call), ModelOf(made.Call.SyntaxTree))))).FirstOrDefault(made => made != null);
+            GodotInstantiation GodotFirst(List<GodotInstantiation> of, HashSet<ISymbol> names, bool tried) =>
+                names.Select(name => of.FirstOrDefault(made => made.From.Contains(name, SymbolEqualityComparer.Default)
+                    && (tried || !GodotOfRound(of == godotLevelChanges ? made.Call.ArgumentList.Arguments[0].Expression : ReceiverOf(made.Call), ModelOf(made.Call.SyntaxTree))))).FirstOrDefault(made => made != null);
+            GodotInstantiation GodotMakes(HashSet<ISymbol> names, bool tried = true) => GodotFirst(godotInstantiations, names, tried);
             var json = new StringBuilder("\"prefabFields\": [");
             bool first = true;
             foreach (var field in prefabs.Where(s => (s is IFieldSymbol { ContainingType: { IsTupleType: false } } || s is IPropertySymbol property && IsAutoProperty(property)) && IsGodotPackedScene(PrefabOf(TypeHeld(s))))
@@ -1257,15 +1291,22 @@ namespace PurrNet.Cheetah.CSharp
                     json.Append(", \"set\": true");
                 var always = GodotPassedTo(field, false);
                 var one = GodotMakes(always, false);
-                if (one != null && !GodotMayBeNone(field))
+                var level = GodotFirst(godotLevelChanges, GodotPassedTo(field, true), true);
+                if ((one ?? GodotFirst(godotLevelChanges, always, false)) != null && !GodotMayBeNone(field))
                     json.Append(", \"needed\": true");
                 // (one that is only compared with a scene code instantiates is of that one's class)
-                one ??= GodotMakes(GodotPassedTo(field, true)) ?? GodotMakes(new HashSet<ISymbol>(prefabs.Where(other => Same(GodotSceneTop(other), GodotSceneTop(field))), SymbolEqualityComparer.Default));
-                if (one != null)
-                    json.Append(GodotMadeAt(one.Call, path));
+                one ??= GodotMakes(GodotPassedTo(field, true)) ?? (level != null ? null : GodotMakes(new HashSet<ISymbol>(prefabs.Where(other => Same(GodotSceneTop(other), GodotSceneTop(field))), SymbolEqualityComparer.Default)));
+                if (level != null)
+                    json.Append(one == null ? ", \"level\": \"only\"" : ", \"level\": \"too\"");
+                if ((one ?? level) != null)
+                    json.Append(GodotMadeAt((one ?? level).Call, path));
                 json.Append(" }");
             }
-            json.Append(first ? "],\n" : "\n  ],\n").Append("  \"loaded\": [").Append(string.Join(", ", godotLoaded.Select(Json))).Append("],\n  \"loadedAs\": [");
+            var (levels, instantiated) = GodotLevelPaths();
+            json.Append(first ? "],\n" : "\n  ],\n").Append("  \"loaded\": [").Append(string.Join(", ", godotLoaded.Where(loaded => !levels.Contains(loaded) || instantiated.Contains(loaded)).Select(Json))).Append("],\n");
+            if (levels.Count > 0)
+                json.Append("  \"levels\": [").Append(string.Join(", ", levels.Select(Json))).Append("],\n");
+            json.Append("  \"loadedAs\": [");
             first = true;
             foreach (var loaded in godotInstantiations.Where(made => made.Path != null && made.Asked != null).GroupBy(made => (made.Path, Of: Qualified(made.Asked)))
                 .OrderBy(of => of.Key.Path, StringComparer.Ordinal).ThenBy(of => of.Key.Of, StringComparer.Ordinal))

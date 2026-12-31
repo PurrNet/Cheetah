@@ -1,0 +1,25 @@
+// A Unity project's game, as far as the package goes (as unity.purr is, with the Purr the package's unity.json adds to
+// one), in a sharded world: an arm on a hinge to the world beside the border at x = 0, whose static body is under the arm
+// as purr unity bakes it, swings across it until its limit, a quarter turn from where it began. On the shard it comes to
+// Box2D makes its bodies anew: the hinge is still where the match began (test/unity_shards_test.c).
+using Box2D;
+settings
+{
+    shards = true;
+    reach = 4;
+}
+
+scene Main { }
+
+component Arm { }
+
+component Hinge { }
+
+event(EarlySpawned) Build(with Main)
+{
+    var arm = Spawn(Transform { localPosition = float3(-7, 4, 0) }, Body { gravityScale = 0 }, Box { size = float2(16, 0.2) }, Arm);
+    var world = Spawn(Transform { localPosition = float3(8, 0, 0) }, Body { type = BodyType.Static },
+        RevoluteJoint { enableLimit = true, lowerAngle = -2.5, upperAngle = 2.5, enableMotor = true, motorSpeed = 1, maxMotorTorque = 100000 }, Hinge);
+    world.SetParent(arm, false);
+    world.Add(Joint { a = arm, b = world, anchorA = float2(8, 0) });
+}

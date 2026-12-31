@@ -363,6 +363,9 @@ purr_consensus_state purr_platform_consensus_state(void); // Moves it on: call i
 const char *purr_platform_consensus_why(void);
 void purr_platform_consensus_code(char *out, size_t size); // "" until it's admitted. Of a pass, the match's part alone:
 void purr_platform_consensus_hide(char *room); // ...which this leaves of it, and all of any other room's name
+// Where the room is, as PurrLay names it, like "france": "" until it's admitted, and until it's known, which for a player who
+// joined can be a moment later. A relay with no balancer has none. PURR_REGION_BYTES (purr/network.h) hold any
+void purr_platform_consensus_region(char *out, size_t size);
 // The next change of who is in a room of another program's network: a bit each for the players in the match, and for
 // those who left and may come back. False for none.
 bool purr_platform_consensus_roster(uint64_t *here, uint64_t *returning);

@@ -1,14 +1,15 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://scene_none.tscn", "res://scene_none.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 
 component SceneNone
 {
-    int usual = -1;
-    int next = -1;
+    [Number("GodotScene")] int usual = -1;
+    [Number("GodotScene")] int next = -1;
     int hp = 3;
 }
 
@@ -24,7 +25,7 @@ system SceneNone__given(mut SceneNone sceneNone)
     {
         late = sceneNone.usual;
     }
-    if (!(late != -1) || SceneNone_pick(sceneNone.hp) == -1)
+    if (!(late >= 0) || SceneNone_pick(sceneNone.hp) == -1)
     {
         sceneNone.hp += 1;
     }
@@ -60,7 +61,7 @@ int SceneNone_pick(int n)
 
 void SceneNone_add(int scene) given (mut World world, Entity me)
 {
-    if (scene != -1)
+    if (scene >= 0)
     {
         SceneNone made__new = GodotScenes.SceneNone(scene, out var made__new__position, out var made__new__rotation);
         var made__new__ent = GodotScenes.SpawnSceneNone(scene, made__new__position, made__new__rotation, made__new, false, default);

@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// ferry.gd in C#: goes 1 m along the world's z
+public partial class RigFerry : SimulatedAnimatableBody3D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Sail()
+    {
+        Ticks++;
+        if (Ticks <= 60) GlobalPosition += new Vector3(0, 0, Match.DeltaTime);
+    }
+}

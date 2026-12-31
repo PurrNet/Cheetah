@@ -1,3 +1,16 @@
-PCS0548 To show it only when this line runs, write `View(() => map.SetTile(new Vector3Int(dug, 0, 0), null));`. If the tilemap has a collider, this changes only what players see: the match keeps its colliders as they were built. Make each tile that can change a prefab with a simulated class and a collider, and spawn or destroy it instead.
-PCS0548 Write `View(() => map.ClearAllTiles());`. If the tilemap has a collider, this changes only what players see: the match keeps its colliders as they were built. Make each tile that can change a prefab with a simulated class and a collider, and spawn or destroy it instead.
-PCS0548 write `View(() => map.SetColor(new Vector3Int(dug, 0, 0), Color.red));`.
+# What each says to write instead (compiler/csharp/Cli/Program.cs, CheckErrors)
+
+PCS0548 Simulated code can't use Unity's objects (`map.GetSprite(Vector3Int.zero)`). Write `View(() => { ... });`.
+PCS0541 This line sets the simulated field `wall` and also uses `wall.sprite`, which isn't simulated. Set it on its own line first, then use `View(() => ...)` for the rest.
+PCS0553 `map.SetTile(new Vector3Int(dug, 0, 0), tile)` changes the match's tilemap, which `View(...)` can't do. Put it in simulated code, outside the `View`. For tiles that only show, use a Tilemap of their own.
+PCS0553 `map.size = Vector3Int.one` changes the match's tilemap, which `View(...)` can't do. Put it in simulated code, outside the `View`.
+PCS0542 This sets the simulated field `cell` from `layout.WorldToCell(transform.position)`, which isn't simulated. `layout` is a `GridLayout`, which may be a Grid or a Tilemap. Say which it is: `public Grid grid;` or `public Tilemap map;`.
+PCS0533 `Tilemap.color` has no simulated version. It only changes how the tilemap looks: set it in a `View(() => ...)`.
+PCS0533 `Tilemap.InsertCells` has no simulated version. Read the tiles with `GetTilesBlock` and put them where they go with `SetTilesBlock`.
+PCS0533 `Tilemap.GetTilesRangeCount` has no simulated version. Loop over the cells (`foreach (var cell in map.cellBounds.allPositionsWithin)`) and ask `HasTile` or `GetTile`.
+PCS0533 `Tilemap.layoutGrid` has no simulated version. The Tilemap has the Grid's methods: call `CellToWorld`, `WorldToCell` and the others on it.
+PCS0564 `Tile.color` is an asset field, so it's read-only. Copy it to your own field first: `color = tile.color;`
+PCS0560 `CreateInstance` isn't available in simulated code. Create the asset in the Project window and use it through a field: `public Tile tile;`
+PCS0533 `Tilemap.enabled` has no simulated version. Set `gameObject.SetActive(...)`, or change the tiles.
+PCS0553 `map.ClearAllTiles()` changes the match's tilemap, which a [View] can't do. Put it in a [Simulate], [On<T>] or [Command] method. For tiles that only show, use a Tilemap of their own.
+PCS0565 `BigGem` derives from `Gem`, and simulated code doesn't support asset classes that inherit from each other. Give each kind of tile its own class that derives directly from Tile.

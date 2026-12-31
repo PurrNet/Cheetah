@@ -399,6 +399,22 @@ static bool is_integer_f(const float y, bool *odd)
     return true;
 }
 
+float purr_mod_f(const float a, const float b)
+{
+    const float by = purr_abs_f(b);
+    float left = purr_abs_f(a);
+    if (!(by > 0.0f) || !(left <= 3.4028235e38f)) return __builtin_nanf("");
+    if (left < by) return a;
+    // The most doublings of b that fit are taken first. Nothing here is rounded: a doubling and its halving never are,
+    // and nor is the difference of two floats less than twice apart.
+    float step = by;
+    while (step + step <= left) step += step;
+    for (;; step *= 0.5f) {
+        if (left >= step) left -= step;
+        if (step == by) return purr_copysign_f(left, a);
+    }
+}
+
 // pow with the C99 special cases.
 float purr_pow_f(const float x, const float y)
 {

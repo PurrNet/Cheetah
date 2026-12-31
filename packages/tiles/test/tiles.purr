@@ -1,0 +1,431 @@
+using Box2D;
+using Tiles;
+
+// Tilemaps the match changes (tiles_test.c): the cells against a plain list of them, and their colliders against sums
+scene Main { }
+
+data Tiles.Shape Full
+{
+    points = [float2(-0.5, -0.5), float2(0.5, -0.5), float2(0.5, 0.5), float2(-0.5, 0.5)], rings = [Ring { count = 4 }], pieces = [Ring { count = 4 }]
+}
+// Low on the left and high on the right, drawn a little off its cell's corners as sprites are
+data Tiles.Shape Slope { points = [float2(-0.5, -0.5), float2(0.499, -0.5), float2(0.5, 0.4985)], rings = [Ring { count = 3 }], pieces = [Ring { count = 3 }] }
+data Tiles.Shape Half
+{
+    points = [float2(-0.5, -0.5), float2(0.5, -0.5), float2(0.5, 0), float2(-0.5, 0)], rings = [Ring { count = 4 }], pieces = [Ring { count = 4 }]
+}
+// An L, of two pieces
+data Tiles.Shape Corner
+{
+    points = [float2(-0.5, -0.5), float2(0.5, -0.5), float2(0.5, 0), float2(0, 0), float2(0, 0.5), float2(-0.5, 0.5),
+              float2(-0.5, -0.5), float2(0.5, -0.5), float2(0.5, 0), float2(-0.5, 0),
+              float2(-0.5, 0), float2(0, 0), float2(0, 0.5), float2(-0.5, 0.5)],
+    rings = [Ring { count = 6 }], pieces = [Ring { from = 6, count = 4 }, Ring { from = 10, count = 4 }]
+}
+
+data Tiles.Tile Dirt { collider = TileCollider.Cell }
+data Tiles.Tile Stone { collider = TileCollider.Shape, shape = Tiles.Shape.Full }
+data Tiles.Tile Ramp { collider = TileCollider.Shape, shape = Tiles.Shape.Slope }
+data Tiles.Tile Slab { collider = TileCollider.Shape, shape = Tiles.Shape.Half }
+data Tiles.Tile Bend { collider = TileCollider.Shape, shape = Tiles.Shape.Corner }
+data Tiles.Tile Grass { }
+
+data Tiles.Layout Square
+{
+    outline = [float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 1)], lattice = true, anchor = float2(0.5, 0.5), middle = float3(0.5, 0.5, 0)
+}
+data Tiles.Layout Wide // With a gap between its cells
+{
+    stepX = float2(1.25, 0), outline = [float2(0, 0), float2(1, 0), float2(1, 1), float2(0, 1)], lattice = true, anchor = float2(0.5, 0.5), middle = float3(0.5, 0.5, 0)
+}
+data Tiles.Layout Diamond
+{
+    stepX = float2(0.5, 0.25), stepY = float2(-0.5, 0.25), outline = [float2(0, 0), float2(0.5, 0.25), float2(0, 0.5), float2(-0.5, 0.25)], lattice = true,
+    anchor = float2(0, 0.25), middle = float3(0, 0.25, 0)
+}
+data Tiles.Layout Stacked // The same diamonds in rows, every other one half a cell over
+{
+    stepX = float2(1, 0), stepY = float2(0, 0.25), oddRow = float2(0.5, 0), outline = [float2(0, -0.25), float2(0.5, 0), float2(0, 0.25), float2(-0.5, 0)]
+}
+data Tiles.Layout Hexes
+{
+    stepX = float2(0.8659766, 0), stepY = float2(0, 0.75), oddRow = float2(0.4329883, 0),
+    outline = [float2(0, -0.5), float2(0.4329883, -0.25), float2(0.4329883, 0.25), float2(0, 0.5), float2(-0.4329883, 0.25), float2(-0.4329883, -0.25)]
+}
+data Tiles.Layout FlatHexes
+{
+    stepX = float2(0.75, 0), stepY = float2(0, 0.8659766), oddColumn = float2(0, 0.4329883),
+    outline = [float2(0.25, -0.4329883), float2(0.5, 0), float2(0.25, 0.4329883), float2(-0.25, 0.4329883), float2(-0.5, 0), float2(-0.25, -0.4329883)]
+}
+
+// Two chunks one beside the other, x from -16 to 16, solid under y 4 and with a pit at x 2 and 3
+data Tiles.Cells Ground
+{
+    chunks = [int3(-1, 0, 0), int3(0, 0, 0)], kinds = [CellKind { tile = Tiles.Tile.Dirt }, CellKind { tile = Tiles.Tile.Stone }],
+    cells = [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1, 2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+             1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,0,0,1,1,1,1,1,1,1,1,1,1,1,1, 1,1,0,0,1,1,1,1,1,1,1,1,1,1,1,1, 2,2,0,0,2,2,2,2,2,2,2,2,2,2,2,2,
+             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+}
+
+enum Trials
+{
+    None,
+    Cells, // Random changes to a map, against a list
+    Hashes, // What's in a cell, each thing by its own number
+    Rise, // Something thrown up through rows that are solid from above alone
+    Sums, // ...and what its colliders enclose
+    Slide, // A box over a floor of tiles of every kind, half of it changed
+    Dig, // Crates on the scene's ground, which is dug away under one
+    Moving // A map on a body that moves, one that's Dynamic, a sensor, one that's scaled and two that are one collider
+}
+
+singleton Lab
+{
+    Trials trial;
+    int layout; // Which of the layouts
+    TileJoin join;
+    bool shapes; // Tiles with shapes of their own among them
+    int seed;
+    int step;
+    bool ready;
+    Entity map;
+    Entity other;
+    Entity box;
+    Entity crate;
+    Entity far;
+    List<int> plain; // The cells as they should be: LONG by LONG of them, from -OFF
+    int wrong; // What didn't agree
+    float area; // Of what's in the last map's surfaces, and what it should be
+    float expected;
+    float inside; // ...and of its solids
+    int pieces;
+    int bad; // Edges whose neighbour isn't there
+    int stale; // Groups that aren't as they'd be made afresh
+    int met; // Boxes cast at the last map that met it
+    int beside; // ...where there's no tile
+}
+
+component Heard { int touched; int parted; }
+
+const int LONG = 40;
+const int OFF = 21;
+
+Layout LayoutOf(int which)
+{
+    return which == 0 ? Tiles.Layout.Square : which == 1 ? Tiles.Layout.Wide : which == 2 ? Tiles.Layout.Diamond : which == 3 ? Tiles.Layout.Stacked
+        : which == 4 ? Tiles.Layout.Hexes : Tiles.Layout.FlatHexes;
+}
+
+Tile TileOf(int which)
+{
+    return which == 1 ? Tiles.Tile.Dirt : which == 2 ? Tiles.Tile.Stone : which == 3 ? Tiles.Tile.Ramp : which == 4 ? Tiles.Tile.Slab
+        : which == 5 ? Tiles.Tile.Bend : which == 6 ? Tiles.Tile.Grass : default;
+}
+
+int Roll(mut Lab lab, int most)
+{
+    lab.step++;
+    return Math.Hash(int2(lab.seed, lab.step)) % most;
+}
+
+int3 Somewhere(mut Lab lab) { return int3(Roll(lab, LONG) - OFF, Roll(lab, LONG) - OFF, 0); }
+int PlainAt(int3 cell) { return (cell.y + OFF) * LONG + cell.x + OFF; }
+
+[Before(PhysicsStages.Step)]
+system Try(mut Lab lab, mut World world)
+{
+    if (!lab.ready)
+    {
+        lab.ready = true;
+        lab.plain = [default; LONG * LONG];
+        mut var floor = Tilemap { layout = LayoutOf(lab.layout) };
+        if (lab.trial == Trials.Cells || lab.trial == Trials.Dig) floor = Tilemap { layout = Tiles.Layout.Square, baked = Tiles.Cells.Ground, least = int3(-16, 0, 0), most = int3(16, 4, 1) };
+        if (lab.trial == Trials.Cells)
+            for (int y = 0; y < 4; y++) for (int x = -16; x < 16; x++) lab.plain[PlainAt(int3(x, y, 0))] = y > 0 && (x == 2 || x == 3) ? 0 : y == 3 ? 2 : 1;
+        if (lab.trial == Trials.Slide)
+            for (int x = -30; x < 60; x++) for (int y = -3; y < 0; y++) SetTile(floor, int3(x, y, 0), TileOf((x * 7 + y) % 2 == 0 ? 1 : 2));
+        // Rows two cells apart and one on another, solid from above alone, and what's thrown up through them, over and over
+        if (lab.trial == Trials.Rise) for (int y = 0; y < 4; y++) Fill(floor, int3(-20, y < 3 ? y : 4, 0), int3(19, y < 3 ? y : 4, 0), Tiles.Tile.Dirt);
+        if (lab.trial == Trials.Rise)
+        {
+            lab.box = Spawn(Body { position = float2(-6, -1.5), velocity = float2(1, 0) }, Box { size = float2(0.8, 0.8), friction = 0 }, Heard);
+            lab.map = Spawn(Body { type = BodyType.Static }, floor, Pieces { friction = 0 }, TileColliders { all = [TileSource { }], join = lab.join },
+                            OneWay { arc = 3.1 }, Heard);
+        }
+        else if (lab.trial != Trials.Moving)
+            lab.map = Spawn(Body { type = BodyType.Static }, floor, Pieces { friction = 0 }, TileColliders { all = [TileSource { }], join = lab.join }, Heard);
+        if (lab.trial == Trials.Slide) lab.box = Spawn(Body { position = float2(-28, 0.4), velocity = float2(8, 0) }, Box { size = float2(0.8, 0.8), friction = 0 }, Heard);
+        if (lab.trial == Trials.Dig)
+        {
+            lab.box = Spawn(Body { position = float2(-4.5, 4.5) }, Box, Heard);
+            lab.crate = Spawn(Body { position = float2(8, 4.5) }, Box, Heard);
+        }
+        if (lab.trial == Trials.Moving)
+        {
+            mut var square = Tilemap { layout = Tiles.Layout.Square };
+            Fill(square, int3(-2, 0, 0), int3(1, 0, 0), Tiles.Tile.Dirt);
+            // A lift, and what stands on it
+            lab.map = Spawn(Body { type = BodyType.Kinematic, velocity = float2(0, 1) }, square, Pieces { }, TileColliders { all = [TileSource { }], join = TileJoin.Solid }, Heard);
+            lab.box = Spawn(Body { position = float2(0, 1.5) }, Box, Heard);
+            // Four tiles that fall, onto two maps that are one collider, one of them turned a quarter and half as large
+            lab.crate = Spawn(Body { position = float2(20, 3) }, square, Pieces { }, TileColliders { all = [TileSource { }], join = TileJoin.Solid }, Heard);
+            Entity a = Spawn(square);
+            Entity b = Spawn(square);
+            lab.other = Spawn(Body { type = BodyType.Static, position = float2(20, 0) }, Pieces { friction = 0.5 },
+                              TileColliders { all = [TileSource { map = a }, TileSource { map = b, turn = float4(0, 0.5, -0.5, 0), move = float2(3, 0) }], join = TileJoin.Solid }, Heard);
+            lab.far = b;
+        }
+        return;
+    }
+    if (lab.trial == Trials.Cells) world.Edit<Tilemap>(lab.map, map) { for (int i = 0; i < 12; i++) ChangeCells(lab, map); }
+    if (lab.trial == Trials.Sums) world.Edit<Tilemap>(lab.map, map)
+    {
+        for (int i = 0; i < 6; i++)
+        {
+            int3 cell = Somewhere(lab);
+            int what = Roll(lab, 10);
+            int which = what < 3 ? 0 : what < 8 ? 1 : lab.shapes ? 2 + Roll(lab, 4) : 1;
+            if (what == 9 && !lab.shapes)
+            {
+                int3 to = cell + int3(Roll(lab, 9), Roll(lab, 9), 0);
+                Fill(map, cell, Math.Min(to, int3(LONG - OFF - 1, LONG - OFF - 1, 0)), Tiles.Tile.Dirt);
+            }
+            else SetTile(map, cell, TileOf(which));
+            // Turned over, or a quarter round
+            if (lab.shapes && Roll(lab, 2) == 0) SetTurn(map, cell, Roll(lab, 2) == 0 ? float4(-1, 0, 0, 1) : float4(0, 1, -1, 0), float3(0, 0, 0));
+        }
+    }
+    if (lab.trial == Trials.Slide && lab.step == 0)
+    {
+        lab.step = 1; // In the match now, and not as it started: the same tiles, some of them others that collide as they did
+        world.Edit<Tilemap>(lab.map, map) { for (int x = 0; x < 40; x += 3) SetTile(map, int3(x, -1, 0), Tiles.Tile.Stone); }
+    }
+}
+
+void ChangeCells(mut Lab lab, mut Tilemap map)
+{
+    int what = Roll(lab, 40);
+    int3 cell = Somewhere(lab);
+    int which = Roll(lab, 7);
+    if (what < 30)
+    {
+        bool other = lab.plain[PlainAt(cell)] != which;
+        if (SetTile(map, cell, TileOf(which)) != other) lab.wrong++;
+        lab.plain[PlainAt(cell)] = which;
+    }
+    else if (what < 34)
+    {
+        if (SetColor(map, cell, Color(float(lab.step) * 0.001, 0, 0, 1)) != (lab.plain[PlainAt(cell)] != 0)) lab.wrong++;
+        if (lab.plain[PlainAt(cell)] != 0 && ColorOf(KindAt(map, cell)).r != float(lab.step) * 0.001) lab.wrong++;
+        Tile had = TileAt(map, cell);
+        if (SetTile(map, cell, had) || lab.plain[PlainAt(cell)] != 0 && ColorOf(KindAt(map, cell)).r != float(lab.step) * 0.001) lab.wrong++; // It has it, so it stays as it is
+        SetTile(map, cell, default); // ...until it's put there anew
+        SetTile(map, cell, had);
+        if (ColorOf(KindAt(map, cell)) != Color(1, 1, 1, 1)) lab.wrong++;
+    }
+    else if (what < 36)
+    {
+        int3 to = Math.Min(cell + int3(Roll(lab, 5), Roll(lab, 5), 0), int3(LONG - OFF - 1, LONG - OFF - 1, 0));
+        Fill(map, to, cell, TileOf(which));
+        for (int y = cell.y; y <= to.y; y++) for (int x = cell.x; x <= to.x; x++) lab.plain[PlainAt(int3(x, y, 0))] = which;
+    }
+    else if (what == 36)
+    {
+        int to = 1 + Roll(lab, 6);
+        Swap(map, TileOf(which), TileOf(to));
+        for (int i = 0; i < lab.plain.count && which != 0; i++) if (lab.plain[i] == which) lab.plain[i] = to;
+    }
+    else if (what == 37)
+    {
+        int was = lab.plain[PlainAt(cell)];
+        int3 least = Math.Min(map.least, cell);
+        int3 most = Math.Max(map.most, cell + 1);
+        Flood(map, cell, TileOf(which));
+        if (map.least != least || map.most != most) lab.wrong++;
+        if (was == which) return;
+        // As far as it goes, over and over
+        lab.plain[PlainAt(cell)] = -1;
+        mut bool more = true;
+        while (more)
+        {
+            more = false;
+            for (int y = least.y; y < most.y; y++)
+                for (int x = least.x; x < most.x; x++)
+                {
+                    if (lab.plain[PlainAt(int3(x, y, 0))] != was) continue;
+                    if (x > least.x && lab.plain[PlainAt(int3(x - 1, y, 0))] == -1 || x + 1 < most.x && lab.plain[PlainAt(int3(x + 1, y, 0))] == -1
+                        || y > least.y && lab.plain[PlainAt(int3(x, y - 1, 0))] == -1 || y + 1 < most.y && lab.plain[PlainAt(int3(x, y + 1, 0))] == -1)
+                    {
+                        lab.plain[PlainAt(int3(x, y, 0))] = -1;
+                        more = true;
+                    }
+                }
+        }
+        for (int i = 0; i < lab.plain.count; i++) if (lab.plain[i] == -1) lab.plain[i] = which;
+    }
+    else if (what == 38) CompressBounds(map);
+    else if (which == 0)
+    {
+        Clear(map);
+        for (int i = 0; i < lab.plain.count; i++) lab.plain[i] = 0;
+    }
+}
+
+float AreaOf(List<float2> points)
+{
+    mut float area = 0;
+    for (int i = 0; i < points.count; i++) area += Cross(points[i], points[(i + 1) % points.count]) * 0.5;
+    return area;
+}
+
+// How many of the ways a cell may be have the hash of another one, or 0, which is no hash of any
+int SameHashes()
+{
+    mut Map<long, int> known = [];
+    mut int same = 0;
+    for (int which = 1; which <= 6; which++)
+        for (int own = 0; own < 32; own += 2)
+            for (int i = 0; i < 24; i++)
+            {
+                var turn = i < 12 ? float4(-1, 0, 0, 1) : float4(0, 1, -1, 0);
+                long hash = KindHash(CellKind { tile = TileOf(which), own = own, collider = TileCollider(i % 3), turn = turn, color = Color(1, i / 4, 1, 1), flags = i });
+                mut int it = which * 32 + own;
+                it = it * 3 + ((own & int(Looks.Collider)) != 0 ? i % 3 : 0);
+                it = it * 2 + ((own & int(Looks.Turn)) != 0 ? i / 12 : 0);
+                it = it * 6 + ((own & int(Looks.Color)) != 0 ? i / 4 : 0);
+                it = it * 24 + ((own & int(Looks.Flags)) != 0 ? i : 0);
+                if (hash == 0 || known.TryGet(hash, out int other) && other != it) same++;
+                known[hash] = it;
+            }
+    mut Map<long, int> cells = [];
+    for (int place = 1; place <= CELLS; place++)
+        for (int number = 1; number <= 30; number++)
+        {
+            long hash = Mix(place, number);
+            if (cells.Has(hash)) same++;
+            cells[hash] = number;
+        }
+    return same;
+}
+
+// What the last map is against what it should be
+[After(PhysicsStages.Step)]
+system Check(mut Lab lab, World world, Physics physics)
+{
+    if (lab.trial == Trials.Hashes) lab.wrong = SameHashes();
+    if (!lab.ready || lab.trial != Trials.Cells && lab.trial != Trials.Sums || !world.TryGet<Tilemap>(lab.map, out var map)) return;
+    if (lab.trial == Trials.Cells)
+    {
+        mut int3 least = int3(0);
+        mut int3 most = int3(0);
+        for (int y = -OFF; y < LONG - OFF; y++)
+            for (int x = -OFF; x < LONG - OFF; x++)
+            {
+                int3 cell = int3(x, y, 0);
+                int which = lab.plain[PlainAt(cell)];
+                if (TileAt(map, cell) != TileOf(which) || HasTile(map, cell) != (which != 0)) lab.wrong++;
+                if (which == 0) continue;
+                bool first = least == most;
+                least = first ? cell : Math.Min(least, cell);
+                most = first ? cell + 1 : Math.Max(most, cell + 1);
+            }
+        if (least != most && (Math.Min(map.least, least) != map.least || Math.Max(map.most, most) != map.most)) lab.wrong++;
+        if (map.kinds.count > 400) lab.wrong++; // The colours that were tried are let go of
+        return;
+    }
+    if (!world.TryGet<Pieces>(lab.map, out var pieces) || !world.TryGet<TileColliders>(lab.map, out var tiles)) return;
+
+    // What's in the surfaces is what's in the tiles, wherever they meet
+    mut float expected = 0;
+    Layout layout = map.layout;
+    float cellArea = AreaOf(layout.outline);
+    foreach (int3 at in ChunksOf(map))
+        for (int i = 0; i < CELLS; i++)
+        {
+            Tile tile = TileAt(map, int3(at.x * SIDE + i % SIDE, at.y * SIDE + i / SIDE, at.z));
+            expected += tile == default ? 0 : tile == Tiles.Tile.Ramp || tile == Tiles.Tile.Slab ? 0.5 : tile == Tiles.Tile.Bend ? 0.75 : cellArea;
+        }
+    lab.expected = expected;
+    lab.area = 0;
+    lab.inside = 0;
+    lab.pieces = 0;
+    lab.bad = 0;
+    foreach (var group in pieces.groups)
+    {
+        lab.pieces += group.all.count;
+        mut int from = 0;
+        foreach (var piece in group.all)
+        {
+            if (piece.kind == PieceKind.Edge)
+            {
+                lab.area += Cross(group.points[from + 1], group.points[from + 2]) * 0.5;
+                if (Math.Distance(group.points[from], group.points[from + 1]) < 0.001 || Math.Distance(group.points[from + 2], group.points[from + 3]) < 0.001) lab.bad++;
+            }
+            if (piece.kind == PieceKind.Polygon)
+            {
+                mut List<float2> points = [];
+                for (int i = from; i < piece.end; i++) points.Add(group.points[i]);
+                float area = AreaOf(points);
+                if (area <= 0) lab.bad++;
+                lab.inside += area;
+            }
+            from = piece.end;
+        }
+    }
+
+    // Every group is as it'd be if the map were new
+    Grid grid = GridOf(layout);
+    var how = Joining { from = tiles.all[0], join = tiles.join, sized = float2(1, 1), inset = InsetOf(grid, tiles.all[0], tiles.margin) };
+    foreach (int3 at in ChunksOf(map)) if (HashGroup(Join(map, grid, how, at)) != pieces.groups[1 + NumberOf(map, at)].hash) lab.stale++;
+
+    // Where a cell is, and which cell that place is in
+    for (int i = 0; i < 20; i++)
+    {
+        int3 cell = Somewhere(lab);
+        float2 way = float2(Roll(lab, 1000) - 500, Roll(lab, 1000) - 500) * 0.0002;
+        if (CellOf(layout, MiddleOf(layout, cell) + way) != cell) lab.wrong++;
+    }
+
+    // What a box meets is in a tile's cell, just inside it: what takes out the tile it met asks for it so.
+    // (Straight in from the end of a diamond's side is outside it.) No box is in line with the cells, where it would only graze one
+    if (lab.shapes || lab.layout == 2 || lab.layout == 3) return;
+    for (int i = 0; i < 40; i++)
+    {
+        float2 from = MiddleOf(layout, Somewhere(lab)) + float2(Roll(lab, 100), Roll(lab, 100)) * 0.01 + 0.0037;
+        int side = Roll(lab, 6);
+        float2 way = side == 0 ? float2(6, 0) : side == 1 ? float2(-6, 0) : side == 2 ? float2(0, 6) : side == 3 ? float2(0, -6) : float2(Roll(lab, 100) - 50, Roll(lab, 100) - 50) * 0.1;
+        if (!physics.Cast(Box { size = float2(Roll(lab, 30) + 5, Roll(lab, 30) + 5) * 0.1 }, from, 0, from + way, out var hit) || Math.LengthSq(hit.normal) < 0.5) continue;
+        lab.met++;
+        if (!HasTile(map, CellOf(layout, hit.point - hit.normal * 0.04))) lab.beside++;
+    }
+}
+
+event(Touched touched) Hear(mut Heard heard) { heard.touched++; }
+event(Parted parted) Unhear(mut Heard heard) { heard.parted++; }
+
+// The lift's, the falling one's and the two that are one, once they've been looked at
+[Before(PhysicsStages.Step)]
+system Change(mut Lab lab, mut World world)
+{
+    if (lab.trial == Trials.Dig && lab.step == 1)
+    {
+        world.Edit<Tilemap>(lab.map, map) { Fill(map, int3(-5, 1, 0), int3(-4, 3, 0), default); }
+        lab.step = 2;
+    }
+    if (lab.trial == Trials.Rise && lab.step == 1)
+    {
+        world.Edit<Body>(lab.box, body) { body.velocity.y = lab.area; }
+        lab.step = 2;
+    }
+    if (lab.trial == Trials.Moving && lab.step == 1)
+    {
+        world.Edit<Tilemap>(lab.map, map) { Fill(map, int3(-1, 0, 0), int3(0, 0, 0), default); }
+        lab.far.Destroy();
+        lab.step = 2;
+    }
+}

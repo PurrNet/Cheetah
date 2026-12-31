@@ -1,0 +1,24 @@
+// The Keep of compiler/csharp/tests/identity-link/objects.tprefab, made as the scene loads, and one that tells the test a link of
+// those code gave an object
+component LinkAt
+{
+    Entity of;
+    int index;
+    int count;
+    Navigation.LinkInfo link;
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Keep);
+    Spawn(LinkAt);
+}
+
+[Tick]
+system ReadLink(mut LinkAt at, World world)
+{
+    at.count = 0;
+    if (!world.Has<Navigation.Links>(at.of)) return;
+    at.count = world.Get<Navigation.Links>(at.of).all.count;
+    if (at.index < at.count) at.link = world.Get<Navigation.Links>(at.of).all[at.index];
+}

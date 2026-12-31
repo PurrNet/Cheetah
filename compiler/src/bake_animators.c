@@ -319,7 +319,9 @@ static const field motion_fields[] = {
     {.key = "normalized", .kind = FLAG},
     {.key = "plane", .kind = OWN},
     {.key = "marks", .kind = OWN},
+    {.key = "round", .kind = WHOLE},
     {.key = "led", .kind = FLAG},
+    {.key = "paces", .kind = FLAG},
 };
 
 static const field child_fields[] = {

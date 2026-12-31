@@ -9,7 +9,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- As Unity compiles it in a project with its physics modules (the asmdef's versionDefines): the touch events -->
-    <DefineConstants>$(DefineConstants);PURR_UNITY_PHYSICS;PURR_UNITY_PHYSICS2D;PURR_UNITY_ANIMATION;PURR_UNITY_VEHICLES;PURR_UNITY_AI;PURR_INPUT_ACTIONS</DefineConstants>
+    <DefineConstants>$(DefineConstants);PURR_UNITY_PHYSICS;PURR_UNITY_PHYSICS2D;PURR_UNITY_ANIMATION;PURR_UNITY_VEHICLES;PURR_UNITY_AI;PURR_AI_NAVIGATION;PURR_INPUT_ACTIONS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../unity/dev.purrnet.cheetah/Runtime/Api/**/*.cs" Link="Api/%(RecursiveDir)%(Filename)%(Extension)" />

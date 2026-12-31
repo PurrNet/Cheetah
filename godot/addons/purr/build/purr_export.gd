@@ -89,6 +89,8 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	if PurrServerAuth.in_csharp():
 		# Without it the game would ask nobody who they are, and a preset that picks what it exports doesn't know it
 		add_file(PurrAuthentication.CSHARP, FileAccess.get_file_as_bytes(PurrAuthentication.CSHARP), false)
+	var addon := PurrRunner.Telemetry.ADDON
+	add_file(addon, FileAccess.get_file_as_bytes(addon), false)   # Its version
 	var refused := refusal(features)
 	if refused != "":
 		_fail(refused)

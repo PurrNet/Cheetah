@@ -12,6 +12,8 @@ enum {
     CONSENSUS_FRAME = CONSENSUS_PACKET + 1024,
     CONSENSUS_LEAD = 3, CONSENSUS_REPLAY_BATCH = 128,
     CONSENSUS_TRIP = PURR_CONSENSUS_TRIP, CONSENSUS_ENTERED = PURR_CONSENSUS_ENTERED,
+    CONSENSUS_WAITING = PURR_CONSENSUS_WAITING,
+    CONSENSUS_WAITING_MOST = 16 * 1024, // Of what the adapter hasn't sent yet, for more of the world's copy to follow it
     CONSENSUS_OPENING_HEAD = 8, // Before an opening's commands in a purr_start: its size and whose it is
     CONSENSUS_MORE = 0, CONSENSUS_LIVE = 1, CONSENSUS_READY = 2,
     CONSENSUS_CHECKPOINT_INTERVAL = 300,
@@ -99,8 +101,8 @@ typedef struct consensus_lead {
 
 // A closed tick from before this player came, decoded and not run yet
 typedef struct consensus_waiting {
-    uint8_t *data; // As a pending_frame's, in room for `room` bytes that's used again
-    uint32_t size, room;
+    uint8_t *data; // As a pending_frame's, and its edits after them, in room for `room` bytes that's used again
+    uint32_t size, edits_size, room;
     bool has_report;
 } consensus_waiting;
 
@@ -137,6 +139,7 @@ typedef struct consensus_client {
     uint32_t inline_size; // The longest input or command this room takes
     uint8_t *pieces;      // A long message as it comes, CONSENSUS_PACKET bytes once there is one
     uint32_t piece_bytes;
+    uint32_t waiting; // What the adapter has left to send, where inputs don't wait for it (CONSENSUS_WAITING)
     uint64_t active, seen; // A bit a seat
     uint32_t sent, uploaded;
     uint32_t received[CONSENSUS_PLAYERS], applied[CONSENSUS_PLAYERS];
@@ -223,6 +226,7 @@ typedef struct consensus_client {
     uint32_t offered, offered_as; // In which interval it was last said, from 1, and its number among the commands
     consensus_row row;
     struct consensus_early *early; // The others' inputs before their ticks close: NULL in a room without them
+    struct consensus_edits *edits; // What developers change in an editor
 } consensus_client;
 
 static void consensus_early_run(purr_client *c);
@@ -267,6 +271,11 @@ static uint64_t consensus_mask(const consensus_client *room, purr_reader *r)
 }
 
 static void consensus_send(purr_client *c, uint8_t kind, uint32_t number, const uint8_t *data, uint32_t n);
+
+// A command of the room's opening comes as the game's do, after two bytes no command of a game starts with
+#define CONSENSUS_OPENING 0xffu
+
+#include "consensus_edits.h"
 
 static const char *consensus_game_refusal(const purr_game *g, const uint32_t rate)
 {
@@ -345,9 +354,10 @@ static void consensus_run(purr_client *c, const purr_game *g)
     consensus_early_run(c);
 }
 
-// What the closed ticks said of builds goes: at a checkpoint, and as a joining player starts over
-static void consensus_forget_builds(consensus_client *room)
+// What the closed ticks said of builds and of editors goes: at a checkpoint, and as a joining player starts over
+static void consensus_forget_said(consensus_client *room)
 {
+    consensus_forget_edits(room);
     room->ready = 0;
     room->rebuilt = UINT64_MAX;
     memset(room->rebuilt_from, 0, sizeof room->rebuilt_from);
@@ -379,7 +389,9 @@ static void consensus_init(purr_client *c)
     c->consensus = room;
     room->limit = CONSENSUS_TICKS;
     room->inline_size = CONSENSUS_PLAIN_INLINE;
-    consensus_forget_builds(room);
+    room->edits = purr_alloc_zeroed(1, sizeof *room->edits);
+    room->edits->counted.grows = true;
+    consensus_forget_said(room);
     consensus_run(c, c->desc.game);
     c->desc.lead = CONSENSUS_LEAD;
     purr_sha256_init(&room->record);
@@ -542,10 +554,8 @@ static bool consensus_extend(purr_client *c, purr_reader *r)
     return consensus_prefix_holds(room);
 }
 
-// A command of the room's opening comes as the game's do, after two bytes no command of a game starts with
-#define CONSENSUS_OPENING 0xffu
-// ...and so do two of the session's own, with these for the second byte: the build its player has ready, or zeros for
-// none, and the first tick whose input is of the build that went in
+// Two of the session's own commands come after CONSENSUS_OPENING too, with these for the second byte: the build its player
+// has ready, or zeros for none, and the first tick whose input is of the build that went in
 #define CONSENSUS_READIED 0xfeu
 #define CONSENSUS_REBUILT 0xfdu
 
@@ -727,7 +737,8 @@ static void consensus_missed_run(void *context)
         if (m->until && tick != first && m->by->desc.now_ns() >= m->until) break;
         if (consensus_prepares(m->by)) break; // The updates have that made
         const consensus_waiting *w = &m->ring[tick % (sizeof m->ring / sizeof *m->ring)];
-        const pending_frame frame = {.tick = tick, .size = w->size, .data = w->data, .has_report = w->has_report};
+        const pending_frame frame = {.tick = tick, .size = w->size, .data = w->data, .has_report = w->has_report,
+                                     .edits = w->data + w->size, .edits_size = w->edits_size};
         const int stepped = consensus_step(m->by, &frame, NULL);
         m->differs = !stepped;
         m->failed = stepped != 1;
@@ -816,6 +827,7 @@ static void consensus_miss(purr_client *c)
     if (!m->by) purr_out_of_memory();
     m->by->player = c->player;
     m->by->desc.now_ns = c->desc.now_ns;
+    m->by->desc.edits = c->desc.edits;
     m->pool = c->desc.jobs;
     if (m->pool) {
         m->jobs = *m->pool;
@@ -852,13 +864,16 @@ static uint64_t consensus_replay_ns(const purr_client *c)
 static void consensus_missed_add(consensus_missed *m, const pending_frame *f, const uint32_t bytes)
 {
     consensus_waiting *w = &m->ring[f->tick % (sizeof m->ring / sizeof *m->ring)];
-    if (w->room < f->size) {
+    const uint32_t size = f->size + f->edits_size;
+    if (w->room < size) {
         free(w->data);
-        w->room = f->size + f->size / 2u;
+        w->room = size + size / 2u;
         w->data = purr_alloc(w->room);
     }
     memcpy(w->data, f->data, f->size);
+    if (f->edits_size) memcpy(w->data + f->size, f->edits, f->edits_size);
     w->size = f->size;
+    w->edits_size = f->edits_size;
     w->has_report = f->has_report;
     m->rows++;
     m->bytes += bytes;
@@ -1047,7 +1062,7 @@ static bool consensus_reseed(purr_client *c)
     memset(room->prev_len, 0, sizeof room->prev_len);
     room->active = room->seen = 0;
     room->ended = room->changed = false;
-    consensus_forget_builds(room);
+    consensus_forget_said(room);
     consensus_unseed(room);
     free(room->snapshot.bytes);
     room->snapshot = (consensus_snapshot){0};
@@ -1131,7 +1146,8 @@ static bool consensus_again(purr_client *c, purr_reader *r)
     room->handoff = CONSENSUS_MORE;
     room->opening_size = 0;
     room->pulling = room->ended = room->compact = room->changed = false;
-    consensus_forget_builds(room);
+    consensus_forget_said(room);
+    room->edits->told = 0;
     purr_sha256_init(&room->record);
     return consensus_welcome(c, r);
 }
@@ -1424,8 +1440,9 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     uint32_t written = 0;
     for (uint32_t i = 0; i < events; i++)
         written += r->data[r->at + 2u * i] == 0 && c->game->player_numbered ? 2u : 1u;
+    room->edits->counted.size = 0;
     if (tick % CONSENSUS_CHECKPOINT_INTERVAL == 0) {
-        consensus_forget_builds(room);
+        consensus_forget_said(room);
         room->settled = 0;
     }
     uint64_t joined = 0;
@@ -1449,6 +1466,7 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
         room->told &= ~bit;
         room->rebuilt |= bit;
         room->rebuilt_from[slot] = 0;
+        consensus_edits_seat(room, slot);
         early_drop(c, slot, tick);
         if (kind == 0 && c->game->player_numbered) {
             purr_write_u8(&w, EVENT_NUMBER);
@@ -1574,6 +1592,10 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
             consensus_hear_build(room, p, data, n);
             continue;
         }
+        if (n > 2u && data[0] == CONSENSUS_OPENING && (data[1] == CONSENSUS_EDITOR || data[1] == CONSENSUS_EDIT)) {
+            consensus_hear_edit(c, tick, p, sequence, data, n);
+            continue;
+        }
         if (!(room->rebuilt & consensus_bit(p))) continue; // Its player sends it again
         uint32_t channel = 0;
         if (!c->game->command || !c->game->command_sequence || !c->game->check_command ||
@@ -1594,7 +1616,8 @@ static bool consensus_decode(purr_client *c, purr_reader *r, bool historical, ui
     room->row.early = (flags & 32u) != 0;
     room->row.commands_at = accepted ? at : 0;
     *out = (pending_frame){.tick = tick, .size = w.size, .data = w.data,
-                           .roster = events ? room->active : 0, .rejoined = rejoined};
+                           .roster = events ? room->active : 0, .rejoined = rejoined,
+                           .edits = room->edits->counted.data, .edits_size = room->edits->counted.size};
     consensus_agree(c, tick, historical);
     return true;
 }
@@ -1809,12 +1832,14 @@ static void consensus_pace(purr_client *c, uint32_t tick)
 }
 #endif
 
-// Keeps a decoded tick, whose bytes are the packet buffer's, in `first`
-static void consensus_keep(consensus_client *room, const pending_frame *f)
+// A decoded tick to keep, whose bytes are the packet buffer's: a byte for its one piece comes after them, then its edits
+static void consensus_keep(pending_frame *to, const pending_frame *f)
 {
-    room->first = *f;
-    room->first.data = purr_alloc_zeroed(f->size + 1u, 1);
-    memcpy(room->first.data, f->data, f->size);
+    *to = *f;
+    to->data = purr_alloc_zeroed(f->size + 1u + f->edits_size, 1);
+    memcpy(to->data, f->data, f->size);
+    if (f->edits_size) memcpy(to->data + f->size + 1u, f->edits, f->edits_size);
+    to->edits = to->data + f->size + 1u;
 }
 
 // `told`: it's without the inputs this machine was told of before
@@ -1833,6 +1858,7 @@ static bool consensus_frame(purr_client *c, purr_reader *r, const bool historica
         consensus_missed_build(c);
         return true;
     }
+    if (historical && frame.edits_size && !consensus_takes_edits(c)) return consensus_edited(c);
     if (!historical && room->replay && !c->heard_tick && room->opening_size) {
         const uint32_t before = room->past ? 1u : 0u, n = room->opening[5] ? room->opening[5] - before : 0u;
         if (room->handoff != CONSENSUS_LIVE || room->sizes[c->player] != n ||
@@ -1860,9 +1886,7 @@ static bool consensus_frame(purr_client *c, purr_reader *r, const bool historica
     const uint32_t tick = frame.tick;
     pending_frame *f = &c->frames[tick % c->w.history];
     if (f->data || tick - (room->replay ? room->history : c->verified) >= c->w.history) return false;
-    *f = frame;
-    f->data = purr_alloc_zeroed(frame.size + 1u, 1);
-    memcpy(f->data, frame.data, frame.size);
+    consensus_keep(f, &frame);
     f->data[frame.size] = 1;
     f->pieces = f->had = 1;
     f->read = true;
@@ -1962,7 +1986,7 @@ bool purr_consensus_playback_open(purr_consensus_playback *play, const purr_game
     *play = (purr_consensus_playback){.client = c, .rows = {record->data, record->size, 0, false}, .limit = limit};
     // The first tick has what the match opened with
     pending_frame first;
-    if (consensus_decode(c, &play->rows, true, 0, NULL, &first) && play->rows.at <= limit) consensus_keep(c->consensus, &first);
+    if (consensus_decode(c, &play->rows, true, 0, NULL, &first) && play->rows.at <= limit) consensus_keep(&c->consensus->first, &first);
     else play->rows.failed = true;
     consensus_seed(c);
     return true;
@@ -1986,6 +2010,11 @@ int purr_consensus_playback_next(purr_consensus_playback *play, uint64_t *hash)
             frame = room->first;
             room->first = (pending_frame){0};
         } else if (!consensus_decode(c, r, true, 0, NULL, &frame) || r->at - start > play->limit) break;
+        if (frame.edits_size) { // What follows comes of an edit, which nothing here can put in
+            free(kept);
+            play->changed = true;
+            break;
+        }
         // No worker pool here. Each preparation pass runs synchronously.
         while (!consensus_prepare(c)) {}
         const bool ran = !room->ended;
@@ -2112,8 +2141,9 @@ static bool consensus_offer(purr_client *c, purr_reader *r)
 static void consensus_upload(purr_client *c)
 {
     consensus_snapshot *s = &c->consensus->snapshot;
-    if (s->size && s->offset >= s->credit) {
-        s->sent_at = c->now - 1.0 / CONSENSUS_CHUNKS_AT_FIRST; // It waits for the relay's word, earning no burst meanwhile
+    // It waits for the relay's word, or for the line to take what went before, earning no burst meanwhile
+    if ((s->size && s->offset >= s->credit) || c->consensus->waiting > CONSENSUS_WAITING_MOST) {
+        s->sent_at = c->now - 1.0 / CONSENSUS_CHUNKS_AT_FIRST;
         return;
     }
     uint32_t count = CONSENSUS_CHUNKS_PER_UPDATE;
@@ -2479,9 +2509,15 @@ static void consensus_update(purr_client *c)
         size = t->receive(t->self, &from, data, sizeof data);
         if (!size) break;
         if (!purr_address_equal(from, c->desc.server)) continue;
+        if (size == 5u && data[0] == CONSENSUS_WAITING) { // The adapter's own word
+            purr_reader word = {data, size, 1, false};
+            room->waiting = purr_read_u32(&word);
+            continue;
+        }
         if (from.kind != PURR_ADDRESS_LOOPBACK) c->traffic.received += size;
-        if (size <= sizeof data && (consensus_is_tools(data, size) || consensus_is_packet(data, size)) && !room->piece_bytes) {
-            // Between any two messages of the match, whatever it waits for
+        if (size <= sizeof data && (consensus_is_packet(data, size) || (consensus_is_tools(data, size) && !room->piece_bytes))) {
+            // Between any two messages of the match, whatever it waits for. Packets may go beside them all, on a way of
+            // their own, and so come between the parts of one too.
             if (!(data[0] == 0x94 ? consensus_hear_packet(c, data, size) : consensus_hear_tools(c, data, size))) {
                 consensus_invalid(c);
                 return;
@@ -2583,10 +2619,12 @@ static void consensus_update(purr_client *c)
         room->sent++;
     }
     consensus_say_build(c);
+    consensus_say_edits(c);
     confirm_commands(c);
     for (uint32_t i = 0; i < c->commands.count; i++) {
         pending_command *cmd = &c->commands.items[i];
         if (cmd->uploaded) continue;
+        if (consensus_on_way(c) >= PURR_COMMAND_PENDING) break; // The room takes no more of one player's at once
         consensus_send(c, 0x11, ++room->uploaded, cmd->data, cmd->size);
         cmd->uploaded = true;
     }
@@ -2640,6 +2678,7 @@ static void consensus_rebuilt(purr_client *c, const purr_game *g, const bool ano
     room->agreed = room->offers = room->takes_back = false;
     room->changed = true;
     room->ready = room->told = room->rebuilt = 0;
+    consensus_edits_rebuilt(room);
     if (!consensus_players_of(c, world_at(c, c->verified))) {
         copy_message(c->message, "The game's new code can't read the players of this room. Open a new room.", PURR_MESSAGE_BYTES - 1u);
         go_offline(c, PURR_DISCONNECT_FAILED);

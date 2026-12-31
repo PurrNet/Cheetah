@@ -135,11 +135,21 @@ func _enter_tree() -> void:
 		ProjectSettings.set_setting(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.set_initial_value(PurrRunner.DESYNC_CHECK_SETTING, false)
 	ProjectSettings.add_property_info({"name": PurrRunner.DESYNC_CHECK_SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrRunner.CONSOLE_KEY_SETTING):
+		ProjectSettings.set_setting(PurrRunner.CONSOLE_KEY_SETTING, PurrRunner.CONSOLE_KEY_DEFAULT)
+	ProjectSettings.set_initial_value(PurrRunner.CONSOLE_KEY_SETTING, PurrRunner.CONSOLE_KEY_DEFAULT)
+	ProjectSettings.set_as_basic(PurrRunner.CONSOLE_KEY_SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.CONSOLE_KEY_SETTING, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": _console_keys()})
 	if not ProjectSettings.has_setting(Resume.SETTING):
 		ProjectSettings.set_setting(Resume.SETTING, false)
 	ProjectSettings.set_initial_value(Resume.SETTING, false)
 	ProjectSettings.set_as_basic(Resume.SETTING, true)
 	ProjectSettings.add_property_info({"name": Resume.SETTING, "type": TYPE_BOOL})
+	if not ProjectSettings.has_setting(PurrRunner.Telemetry.SETTING):
+		ProjectSettings.set_setting(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.set_initial_value(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.set_as_basic(PurrRunner.Telemetry.SETTING, true)
+	ProjectSettings.add_property_info({"name": PurrRunner.Telemetry.SETTING, "type": TYPE_BOOL})
 	if not ProjectSettings.has_setting("autoload/" + PurrBuild.AUTOLOAD):
 		add_autoload_singleton(PurrBuild.AUTOLOAD, PurrBuild.RUNNER)   # which saves the settings
 		PurrBuild.allow_signals()
@@ -177,6 +187,7 @@ func _enter_tree() -> void:
 	_edits = preload("res://addons/purr/build/purr_edits.gd").new(_debugger, _dock.show_note)
 	_debugger.edits = _edits
 	add_debugger_plugin(_debugger)   # the debugger's Cheetah tab: where the match's time goes
+	add_inspector_plugin(_debugger.values)
 	var libraries := PurrBuild.new()
 	if not libraries.import_libraries():
 		_present_result(libraries, false, false)
@@ -278,11 +289,26 @@ func _settle() -> bool:
 	_settled = true
 	_run_queued()   # what was saved meanwhile
 	_dock.add_project_link()
+	_say_started()
 	if PurrBuild.named_purr()[0] == "":
 		var own: PurrToolchain = PurrToolchain.the()
 		own.begin()
 		_watching = own.phase == PurrToolchain.Phase.FAILED # At once: the extension isn't there to fetch it
 	return true
+
+
+# Once for each time the editor is opened, the plugin turned off and on again or not
+func _say_started() -> void:
+	const TOLD := "cheetah/telemetry_notice"
+	if Engine.has_meta(&"purr_telemetry_started") or not PurrRunner.Telemetry.on():
+		return
+	Engine.set_meta(&"purr_telemetry_started", true)
+	var settings := EditorInterface.get_editor_settings()
+	if not settings.has_setting(TOLD):
+		settings.set_setting(TOLD, true)
+		print("PurrNet Cheetah sends anonymous usage data, such as its version and how many players a match has. "
+			+ "Turn it off in Project Settings > Cheetah > Privacy. What is sent: https://purrnet.dev/docs/cheetah/telemetry")
+	PurrRunner.Telemetry.started(self)
 
 
 func _exit_tree() -> void:
@@ -305,7 +331,9 @@ func _exit_tree() -> void:
 	_edits.stop()
 	if _debugger:
 		remove_debugger_plugin(_debugger)
+		remove_inspector_plugin(_debugger.values)
 		_debugger.edits = null
+		_debugger.values.debugger = null
 		_debugger = null
 	remove_tool_menu_item("Cheetah: Build")
 	remove_tool_menu_item("Cheetah: Check")
@@ -375,11 +403,10 @@ func _discard_saved_match() -> void:
 # The dedicated server Play runs on this computer (purr_local_server.gd), of the game as it was just built. True where the
 # project has none
 func _build_local_server() -> bool:
-	# (An authenticator is beside it, and no part of the game it's current with)
-	if not _runs_server() or LocalServer.is_current() and not LocalServer.has_check() and PurrAuthentication.named() == "" and not PurrServerAuth.in_csharp():
+	if not _needs_server():
 		return true
 	var program := LocalServer.next()
-	if not _run(true, program):
+	if not _run(true, program, false, "", false):
 		return false
 	LocalServer.made(program)
 	return true
@@ -389,14 +416,20 @@ func _runs_server() -> bool:
 	return not PurrExport.runners(&"godot_network", false) and PurrStarts.runs_server(PurrExport.runners_mode())
 
 
+# Whether it's to be built: the last one is of another game, or has an authenticator beside it, which is no part of the game
+func _needs_server() -> bool:
+	return _runs_server() and (not LocalServer.is_current() or LocalServer.has_check() or PurrAuthentication.named() != "" or PurrServerAuth.in_csharp())
+
+
 const Resume := preload("res://addons/purr/build/purr_resume.gd")
 const LocalServer := preload("res://addons/purr/build/purr_local_server.gd")
 var _server_program := ""   # The one a save builds while the game plays
 
 
-# Project > Tools > Cheetah: Build, pressed: its answer is a line (a Play's build says nothing when it works)
+# Project > Tools > Cheetah: Build, pressed: its answer is a line (a Play's build says nothing when it works). A game that
+# plays goes on with the new build, and waits for its server
 func _build_now() -> void:
-	if _run(true):
+	if _run(true) and (not EditorInterface.is_playing_scene() or _build_local_server()):
 		print("Purr: built the game")
 
 
@@ -535,6 +568,18 @@ func _show_late_join_limit() -> void:
 	ProjectSettings.set_as_internal(PurrBuild.LATE_JOIN_LIMIT, int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0)) != 0)
 
 
+# What Console Key can be: each key the match's devices have, under the name they have for it
+static func _console_keys() -> String:
+	var out := PackedStringArray(["None:0"])
+	var keys: Dictionary = PurrLowerInputs.table().key
+	for key: int in keys:
+		var name: String = keys[key][0]
+		if keys[key].size() == 2:   # One of two, which are one key to Godot
+			name = name.trim_prefix("left")
+		out.append("%s:%d" % [name.capitalize().replace("F ", "F"), key])   # (Godot's capitalize makes "F 10" of f10)
+	return ",".join(out)
+
+
 func _settings_changed() -> void:
 	_show_late_join_limit()
 	var actions := _input_map()
@@ -651,7 +696,7 @@ func _advance(result: Variant) -> void:
 			return
 		SavePhase.BUILD:
 			var ok := _bg_build.finish(result, _bg_plan.lower, _bg_plan.args)
-			if ok and _bg_full and _runs_server():
+			if ok and _bg_full and _needs_server():
 				_server_program = LocalServer.next()
 				_work(SavePhase.SERVER, PurrBuild.invoke_purr.bind(_bg_plan.purr_path, _bg_build.server_args(_server_program)))
 			else:
@@ -680,7 +725,10 @@ func _run_queued() -> void:
 		_run_async(full)
 
 
-func _run(full: bool, server := "", release := false, system := "") -> bool:
+# `said` false: the panel goes on with what it says of the game, unless this fails
+func _run(full: bool, server := "", release := false, system := "", said := true) -> bool:
+	# The build of a save that a playing game waits for is done again after this one, where this isn't the same
+	var cut_short := (_bg_queued_full or _bg_full and _bg_thread != null) and (not full or server != "")
 	_join_bg()
 	_checking = true
 	var build := PurrBuild.new()
@@ -695,7 +743,10 @@ func _run(full: bool, server := "", release := false, system := "") -> bool:
 		return false
 	if ok and full and server == "" and not release:
 		_built(build)
-	_present_result(build, full, ok)
+	if said or not ok:
+		_present_result(build, full, ok)
+	if cut_short:
+		_run_async(EditorInterface.is_playing_scene())
 	return ok
 
 

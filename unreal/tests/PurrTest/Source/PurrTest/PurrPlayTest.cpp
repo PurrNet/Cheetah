@@ -341,6 +341,11 @@ bool FPurrPlayed::Update()
 			IConsoleManager::Get().ProcessUserConsoleInput(TEXT("cheetah.SetLabel \"ready now\" true"), *GLog, World);
 			Test->TestTrue(TEXT("a local command reaches the live hero immediately"), Heroes[0]->LocalFov == 60.f);
 			Test->TestTrue(TEXT("a static local command needs no HUD instance"), ALocalHud::LastLabel == TEXT("ready now"));
+			// As Unreal has its arguments before 5.8
+			ALocalHud::LastLabel.Reset();
+			IConsoleObject* SetLabel = IConsoleManager::Get().FindConsoleObject(TEXT("cheetah.SetLabel"));
+			if (SetLabel && SetLabel->AsCommand()) SetLabel->AsCommand()->Execute({ TEXT("\"all"), TEXT("set"), TEXT("now\""), TEXT("true") }, World, *GLog);
+			Test->TestTrue(TEXT("text between quotes is one argument where Unreal split it"), ALocalHud::LastLabel == TEXT("all set now"));
 		}
 	}
 	return true;

@@ -38,6 +38,21 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsSceneValue(ITypeSymbol type) =>
             type?.Name == "Scene" && NamespaceEquals(type.ContainingNamespace, "UnityEngine.SceneManagement");
 
+        // What a field says whose numbers are scenes': a saved match finds each again in a build that numbers them otherwise
+        // (compiler/src/numberings.c). A list's or a set's are its elements, a map's its keys, or its values where no key is a number
+        static string SceneMark(ITypeSymbol type)
+        {
+            bool scenes = type switch
+            {
+                IArrayTypeSymbol array => IsSceneValue(array.ElementType),
+                INamedTypeSymbol map when IsCollection(map, "Dictionary") => IsSceneValue(map.TypeArguments[0])
+                    || (IsSceneValue(map.TypeArguments[1]) && map.TypeArguments[0].SpecialType is SpecialType.None or SpecialType.System_String && !IsTouchPhase(map.TypeArguments[0])),
+                INamedTypeSymbol list when IsCollection(list, "List") || IsCollection(list, "HashSet") => IsSceneValue(list.TypeArguments[0]),
+                _ => IsSceneValue(type),
+            };
+            return scenes ? "[Number(\"SceneLoads\")] " : "";
+        }
+
         // ---- Reading the match's scenes ----
 
         // The key SceneLoads.Scenes has among a method's statics: SceneManager's type, whatever reads it
@@ -59,8 +74,8 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (symbol is IPropertySymbol { IsStatic: true } clock && IsPurr(clock.ContainingType, "Match") && clock.Name == (IsGodotHost ? "TimeSinceLevelLoad" : "timeSinceLevelLoad"))
                 return true;
-            if (IsGodotHost) // `GetTree().CurrentScene`'s path or name (Godot.Scenes)
-                return IsGodotCurrentScene(symbol);
+            if (IsGodotHost) // `GetTree().CurrentScene`'s path or name (Godot.Scenes), or a node added to it (Godot.Tree)
+                return GodotAsksScene(node is SimpleNameSyntax name ? WithReceiver(name) : node, symbol, m);
             if (IsSceneManager(symbol.ContainingType))
             {
                 switch (symbol.Name)

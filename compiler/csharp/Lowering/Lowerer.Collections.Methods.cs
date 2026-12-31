@@ -1528,9 +1528,14 @@ namespace PurrNet.Cheetah.CSharp
             if (collection == null)
                 return;
             // (A change of an object or a list the collection holds changes that, and C#'s collection is as it was)
-            bool ofElement(SyntaxNode node) => (node is AssignmentExpressionSyntax a ? Chain(a.Left).Skip(1) : node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } ? Chain(on.Expression)
-                    : node is PrefixUnaryExpressionSyntax pre ? Chain(pre.Operand).Skip(1) : node is PostfixUnaryExpressionSyntax post ? Chain(post.Operand).Skip(1) : Enumerable.Empty<ExpressionSyntax>())
-                .Any(part => part is ElementAccessExpressionSyntax && model.GetTypeInfo(part).Type is ITypeSymbol held && (IsDataClass(held) || IsShared(held)));
+            bool ofElement(SyntaxNode node)
+            {
+                var parts = (node is AssignmentExpressionSyntax a ? Chain(a.Left).Skip(1) : node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } ? Chain(on.Expression)
+                    : node is PrefixUnaryExpressionSyntax pre ? Chain(pre.Operand).Skip(1) : node is PostfixUnaryExpressionSyntax post ? Chain(post.Operand).Skip(1) : Enumerable.Empty<ExpressionSyntax>()).ToList();
+                // (...as is a list in a struct it holds: `bags[key].gems.Add(1)`)
+                return parts.Where((part, at) => part is ElementAccessExpressionSyntax && model.GetTypeInfo(part).Type is ITypeSymbol held
+                    && (IsDataClass(held) || IsShared(held) || parts.Take(at).Any(inner => IsShared(model.GetTypeInfo(inner).Type)))).Any();
+            }
             var change = CollectionChanges(loop.Statement, collection).FirstOrDefault(node => !ofElement(node) && LoopEnds(node, loop) == null); // (`list.Remove(item); break;` ends it)
             if (change == null)
                 return;

@@ -14,6 +14,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, r
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { freePort, run, start, until } from "../../tools/test_program.mjs";
+import { saidWrong } from "./said_wrong.mjs";
 
 const { values } = parseArgs({ options: { godot: { type: "string" }, addon: { type: "string" }, work: { type: "string" }, purr: { type: "string" },
     csharp: { type: "boolean" } } });
@@ -261,7 +262,7 @@ try {
     // Godot's editor may fail to change its C# for what a build made, and has faults of its own from then on: it can't let go of
     // what it had (its issue 78513), or (4.7) has a base class of two scripts twice
     const [sound] = csharp ? editor.out.split(/Failed to unload assemblies|ERROR: System\.ArgumentException: An item with the same key/) : [editor.out];
-    const bad = sound.split(/\r?\n/).find((line) => /(ERROR|WARNING): /.test(line) && !line.includes("Unable to start the timer because it's not inside the scene tree"));
+    const bad = saidWrong(sound);
     if (bad) throw new Error(`the editor said: ${bad}`);
     await tell("editor", { do: "quit" });
     console.log(`ok: ${said}`);
