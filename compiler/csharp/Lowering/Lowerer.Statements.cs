@@ -383,10 +383,13 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, head);
                 Line(depth, "{");
                 var alone = new[] { body };
+                var whose = WhoseFirst(body, depth + 1); // (Lowerer.Lost.Order.cs)
                 LetAnglesGo(body, depth + 1, false);
                 if (Together(alone, 0, depth + 1, () => GodotPhysicsQueryStatement(alone, 0, depth + 1)) == 0)
                     Statement(body, depth + 1);
                 LetAnglesGo(body, depth + 1, true);
+                if (whose != null)
+                    chainKept.Remove(whose);
                 Line(depth, "}");
                 return;
             }

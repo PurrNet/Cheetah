@@ -326,12 +326,14 @@ namespace PurrNet.Cheetah.CSharp
             // (a list there is no copy's, and is changed where it is: `Pick().marks.Add(3);`)
             if (IsPlace(from) && model.GetTypeInfo(from).Type is var of && !(IsIdentity(of) || IsEntityObject(of) || IsGodotObject(of)))
                 return null;
-            if (chainKept.ContainsKey(from) || !(from.Parent is MemberAccessExpressionSyntax member)
+            if (chainKept.ContainsKey(from) || !(from.AncestorsAndSelf().Skip(1).SkipWhile(at => at is ParenthesizedExpressionSyntax).FirstOrDefault() is MemberAccessExpressionSyntax member)
                 || !(model.GetSymbolInfo(member).Symbol is ISymbol asked) || asked.DeclaringSyntaxReferences.Length > 0
-                || !(from is InvocationExpressionSyntax whose ? model.GetSymbolInfo(whose).Symbol is IMethodSymbol method && (method.DeclaringSyntaxReferences.Length > 0 || OnlyAsks(whose)) : IsPlace(from))
+                || !(from is InvocationExpressionSyntax whose ? model.GetSymbolInfo(whose).Symbol is IMethodSymbol method && (method.DeclaringSyntaxReferences.Length > 0 || OnlyAsks(whose)) : IsPlace(from) || LetsAnglesGo(e, from))
                 || model.GetTypeInfo(from).Type?.IsReferenceType != true || DoesNothing(from))
                 return null;
-            string name = FormLocal(from, "whose");
+            // (purrc's hints say what a call or a place is by its own line, and one of several by no name: compiler/src/untested.c)
+            string name = FormLocal(from, from is InvocationExpressionSyntax || IsPlace(from) ? "whose" : "purrWhose");
+            From(statement);
             LineOf(depth, from, () => "var " + name + " = " + Expression(from) + ";");
             chainKept[from] = name;
             return from;
