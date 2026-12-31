@@ -52,6 +52,16 @@ func before_frame(sim: Object) -> void:
 
 ## What the frame wrote, sent; then what the match asks of the network now
 func after_frame(sim: Object) -> void:
+	flush(sim)
+	if _ask == HOST and _socket != null and game != "" and (_announced_at < 0 or Time.get_ticks_msec() - _announced_at >= PurrLanFinder.EVERY_MS):
+		_announce()
+	var n: Dictionary = sim.network_of()
+	if n.get("serial", -1) != _serial:
+		_start(sim, n)
+
+
+## What was written since, sent: by the frame, or packets the game sent after it
+func flush(sim: Object) -> void:
 	var out: PackedByteArray = sim.network_out()
 	var i := 0
 	while _socket != null and i + 8 <= out.size():
@@ -64,11 +74,6 @@ func after_frame(sim: Object) -> void:
 		elif _ask == JOIN:
 			_socket.put_packet(data)
 		i += 8 + ((size + 3) & ~3)
-	if _ask == HOST and _socket != null and game != "" and (_announced_at < 0 or Time.get_ticks_msec() - _announced_at >= PurrLanFinder.EVERY_MS):
-		_announce()
-	var n: Dictionary = sim.network_of()
-	if n.get("serial", -1) != _serial:
-		_start(sim, n)
 
 
 func close() -> void:

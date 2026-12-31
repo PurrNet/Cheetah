@@ -526,6 +526,14 @@ target_link_libraries(purr_box2d_one_way_rollback PRIVATE purr_box2d)
 add_test(NAME purr_box2d_one_way_rollback COMMAND purr_box2d_one_way_rollback)
 set_tests_properties(purr_box2d_one_way_rollback PROPERTIES TIMEOUT 120)
 
+# Characters that code runs along the ground: slopes, walls, loops, jumps (CharacterController; box2d/test/characters2d.purr)
+purr_add_game(purr_box2d_characters SOURCES box2d/bridge.c box2d/test/characters2d.purr NAME characters2d PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/characters2d_test.c)
+target_include_directories(purr_box2d_characters PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_characters PRIVATE purr_box2d)
+add_test(NAME purr_box2d_characters COMMAND purr_box2d_characters)
+set_tests_properties(purr_box2d_characters PROPERTIES TIMEOUT 120)
+
 # Bodies out of the world while their entity has Off (Unity's object turned off): out and moved by nothing, found by
 # no query, parted, saying no speed, a Target sent them spent where they are; back where their component says, awake
 # and still, touching again; and a match set back to a snapshot with a body out the same tick by tick
@@ -810,6 +818,12 @@ target_include_directories(purr_box3d_allocators PRIVATE "${PROJECT_SOURCE_DIR}/
 target_include_directories(purr_box3d_allocators SYSTEM PRIVATE box3d/box3d/src)
 target_link_libraries(purr_box3d_allocators PRIVATE purr purr_box3d)
 add_test(NAME purr_box3d_allocators COMMAND purr_box3d_allocators)
+# A world taken to another address, on Box3D alone (box3d/test/rebase_test.c)
+add_executable(purr_box3d_rebase "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/rebase_test.c)
+target_include_directories(purr_box3d_rebase PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_include_directories(purr_box3d_rebase SYSTEM PRIVATE box3d/box3d/src)
+target_link_libraries(purr_box3d_rebase PRIVATE purr purr_box3d)
+add_test(NAME purr_box3d_rebase COMMAND purr_box3d_rebase)
 add_executable(purr_perf_box3d_bullets EXCLUDE_FROM_ALL box3d/test/bullets_perf.c)
 target_include_directories(purr_perf_box3d_bullets SYSTEM PRIVATE box3d/box3d/src)
 target_link_libraries(purr_perf_box3d_bullets PRIVATE purr purr_box3d)

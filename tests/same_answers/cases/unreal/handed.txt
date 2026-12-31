@@ -1,0 +1,272 @@
+A list that a function hands back by a T&: a loop goes through the one that's there, reads what its body writes, and changes it by its own T&
+
+### LoopHandedChanges
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& All() { Turns++; return Mine; }
+TArray<int32>& Which(bool First) { Turns++; if (First) return Mine; return More; }
+TArray<int32>& Third(int32 N) { if (N == 1) { return Mine; } else if (N == 2) { Turns += 10; return More; } else { return Mine; } }
+// run
+for (int32& X : All()) X += 10;
+Say(Turns); Say(Mine[0]); Say(Mine[2]);
+for (int32& X : Which(false)) { X *= 2; Say(X); Say(More[2]); }
+Say(Turns); Say(Mine[1]); Say(More[1]);
+for (auto& X : (Which(Turns == 2))) ++X;
+Say(Turns); Say(Mine[0]); Say(More[0]);
+for (auto& X : Third(Turns - 1)) X--;
+Say(Turns); Say(Mine[0]); Say(More[0]);
+
+### LoopHandedReads
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& All() { Turns++; return Mine; }
+const TArray<int32>& Kept() { Turns++; return Mine; }
+const TArray<int32>& Line() const { return Mine; }
+TArray<int32> Copied() { Turns++; return Mine; }
+void Last(int32 To) { Mine[2] = To; }
+// run
+for (int32 X : All()) { Mine[2] = 50; Say(X); }
+for (const int32& X : Kept()) { Mine[2] = 60; Say(X); }
+for (const int32& X : Kept()) { Last(70); Say(X); }
+for (int32 X : Kept()) { X += 1; Last(X); Say(X); }
+for (int32 X : Line()) { Last(80); Say(X); }
+for (int32 X : Copied()) { Last(90); Say(X); }
+for (const int32& X : Copied()) { Last(X + 1); Say(X); }
+Say(Turns); Say(Mine[2]);
+
+### LoopHandedPick
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() TArray<int32> Rest = {7, 8, 9};
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { Turns++; return Turns; }
+TArray<int32>& Pick(bool First) { return First ? Mine : More; }
+TArray<int32>& Late(int32 N) { Turns++; return N == 1 ? Mine : N == 2 ? More : Rest; }
+const TArray<int32>& Longer(const TArray<int32>& A, const TArray<int32>& B) const { return A.Num() > B.Num() ? A : B; }
+// run
+for (int32& X : Pick(Turn() > 1)) { X += 10; Say(X); }
+for (int32& X : Pick(Turn() > 1)) { X += 20; Say(X); }
+for (int32& X : Late(Turn())) { X += 30; Say(X); }
+for (int32& X : Late(Turn() - 3)) { X += 40; Say(X); }
+for (int32 X : Turn() > 100 ? Mine : Pick(false)) { More[2] = 99; Say(X); }
+for (int32& X : (Turns % 2 == 0 ? Pick(true) : Late(3))) { X += 50; Say(X); }
+Rest.Add(5);
+for (int32 X : Longer(Mine, Rest)) { Rest[3] = 77; Say(X); }
+Say(Turns); Say(Mine[0]); Say(More[0]); Say(Rest[0]);
+
+### LoopHandedOn
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& All() { Turns++; return Mine; }
+TArray<int32>& Again() { return All(); }
+TArray<int32>& Which(bool First) { Turns += 2; if (First) return Again(); Turns += 3; return More; }
+TArray<int32>& Deep(int32 N) { Turns += 100; return Which(N > 2); }
+// run
+for (int32& X : Again()) { X += 1; Say(Mine[2]); }
+for (int32& X : Deep(3)) { X += 1; Say(Mine[2]); }
+for (int32 X : Deep(1)) { More[2] = 44; Say(X); }
+Say(Turns); Say(Mine[0]); Say(More[0]);
+
+### LoopHandedLocals
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& Best(int32 From) { int32 X = 0; for (int32 I = 0; I < 3; I++) { X += Mine[I] - More[I]; } const bool Won = X + From > 0; From = 9; Turns += From; return Won ? Mine : More; }
+// run
+int32 Sum = 5; const bool Won = false; int32 I = 40;
+for (int32& X : Best(Sum)) { X += I; Sum += X; I++; if (Won) Say(-1); }
+for (int32& X : Best(Sum)) { X += I; Sum -= X; I++; }
+for (int32& X : Best(I)) { X += I; Sum -= X; }
+Say(Sum); Say(I); Say(Turns); Say(Mine[0]); Say(More[0]);
+
+### LoopHandedGiven
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 At = 0;
+int32 Next() { At++; return At; }
+TArray<int32>& By(int32 N) { At = 5; if (N == 1) return Mine; return More; }
+TArray<int32>& Sees(const int32& N) { At = 1; if (N == 1) return Mine; return More; }
+TArray<int32>& Counts(int32& N) { N += 3; if (N > 6) return Mine; return More; }
+TArray<int32>& Two(int32 A, int32 B = 2) { if (A < B) return Mine; return More; }
+// run
+At = 1;
+for (int32& X : By(At)) { X += 10; Say(X); }
+At = 7;
+for (int32& X : Sees(At)) { X += 10; Say(X); }
+int32 N = 1;
+for (int32& X : Counts(N)) { X += 10; Say(X); }
+for (int32& X : Counts(N)) { X += 10; Say(X); }
+for (int32& X : Counts(At)) { X += 10; Say(X); }
+Say(N); Say(At); At = 0;
+for (int32& X : Two(Next())) { X += 10; Say(X); }
+for (int32& X : Two(Next(), 1)) { X += 10; Say(X); }
+for (int32& X : Two(3)) { X += 10; Say(X); }
+Say(At); Say(Mine[0]); Say(More[0]);
+
+### LoopHandedLeaves
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& Which(int32 N) { Turns++; if (N > 3) return More; if (N == 3) { Turns++; return Mine; } return More; }
+int32 Find(int32 V) { for (int32& X : Which(V)) { X += 1; if (X == V) return X * 100; if (X > V) break; } return -1; }
+bool Any(int32 V) { for (int32& X : Which(V)) { for (int32& Y : Which(X)) { Y += 1; if (Y > V) return true; } } return false; }
+// run
+Say(Find(3)); Say(Find(7)); Say(Find(5)); Say(Find(50));
+Say(Mine[0]); Say(Mine[2]); Say(More[0]); Say(More[2]);
+for (int32& X : Which(3)) { if (X == 3) continue; X += 5; if (X > 8) break; }
+Say(Mine[0]); Say(Mine[1]); Say(Mine[2]);
+Say(Any(3) ? 1 : 0); Say(Any(90) ? 1 : 0); Say(Turns);
+Say(Mine[0]); Say(Mine[1]); Say(Mine[2]); Say(More[0]); Say(More[1]); Say(More[2]);
+
+### LoopHandedMap
+// class
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() TMap<int32, int32> To;
+UPROPERTY() TSet<int32> Seen;
+UPROPERTY() int32 Turns = 0;
+TMap<int32, int32>& Map() { Turns++; return By; }
+TMap<int32, int32>& Either(bool First) { if (First) return By; return To; }
+const TSet<int32>& Some() { Turns++; return Seen; }
+// run
+By.Add(1, 10); By.Add(2, 20); To.Add(3, 30); Seen.Add(4); Seen.Add(5);
+for (auto& P : Map()) { P.Value += P.Key; Say(P.Value); Say(By[1]); }
+for (auto& [Key, Value] : Map()) { Value += 100; Say(Key); Say(By[2]); }
+for (auto& P : Either(Turns == 0)) { P.Value += 1; Say(To[3]); }
+for (const auto& P : Map()) { By[2] = 7; Say(P.Value); }
+for (auto P : Either(true)) { By[2] = 8; Say(P.Value); }
+for (int32 X : Some()) { Turns += X; Say(X); }
+Say(By[1]); Say(By[2]); Say(To[3]); Say(Turns);
+
+### LoopHandedRows
+// file
+USTRUCT()
+struct FRow { GENERATED_BODY() UPROPERTY() int32 Id = 0; UPROPERTY() TArray<int32> Few; TArray<int32>& Its() { Id += 10; return Few; } const TArray<int32>& Has(bool Really) const { if (Really) return Few; return Few; } };
+// class
+UPROPERTY() TArray<FRow> Rows;
+UPROPERTY() int32 Turns = 0;
+FRow& Row(int32 Id) { for (FRow& R : Rows) { Turns++; if (R.Id == Id) return R; } return Rows[0]; }
+FRow& ById(int32 Id) { for (int32 I = 0; I < Rows.Num(); I++) { if (Rows[I].Id != Id) continue; return Rows[I]; } return Rows[0]; }
+TArray<FRow>& AllRows() { Turns++; return Rows; }
+TArray<int32>& FewOf(int32 Id) { for (int32 I = 0; I < Rows.Num(); I++) { if (Rows[I].Id == Id) return Rows[I].Few; } return Rows[0].Few; }
+// run
+for (int32 I = 0; I < 3; I++) { FRow R; R.Id = I; R.Few.Add(I); R.Few.Add(I + 1); Rows.Add(R); }
+for (int32& X : Row(1).Few) { X += 10; Say(X); Say(Rows[1].Few[0]); }
+for (int32& X : ById(2).Few) { X += 20; Say(X); Say(Rows[2].Few[0]); }
+for (int32& X : FewOf(7)) { X += 30; Say(X); Say(Rows[0].Few[1]); }
+for (int32 X : FewOf(1)) { Rows[1].Few[1] = 77; Say(X); }
+for (int32& X : AllRows()[Turns % 3].Few) { X += 40; Say(X); }
+for (FRow& R : AllRows()) { R.Id += 1; for (int32& X : R.Its()) { X += 1; Say(X); } }
+for (int32 X : Row(12).Has(true)) { Rows[1].Few[1] = 78; Say(X); }
+for (int32& X : AllRows()[2].Its()) { X += 3; Say(X); }
+Say(Turns); for (const FRow& R : Rows) { Say(R.Id); Say(R.Few[0]); Say(R.Few[1]); }
+
+### LoopHandedOther
+// class
+UPROPERTY() AIt* Other = nullptr;
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& All() { Turns++; return Mine; }
+TArray<int32>& Which(bool First) { Bump(); if (First) return Mine; this->Turns++; return More; }
+TArray<int32>& Lets() { AIt* Was = Other; Other = nullptr; Was->Turns++; return Was->More; }
+void Bump() { Turns += 10; }
+AIt* It() { Turns += 100; return this; }
+// run
+Other = this;
+for (int32& X : Other->All()) { X += 1; Say(Mine[2]); }
+for (int32& X : Other->Which(false)) { X += 1; Say(More[2]); }
+for (int32 X : It()->Which(true)) { Mine[2] = 50; Say(X); }
+for (int32& X : It()->Lets()) { X += 2; Say(More[2]); }
+Say(Other ? 1 : 0); Say(Turns); Say(Mine[0]); Say(More[0]);
+
+### LoopHandedStatic
+// file
+struct FBox4 { static TArray<int32>& Of(TArray<int32>& A, TArray<int32>& B, bool First) { A[0]++; if (First) return A; return B; } };
+static TArray<int32>& FirstOf(TArray<int32>& A, TArray<int32>& B) { B[1] = 40; if (A[0] < B[0]) return A; return B; }
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+// run
+for (int32& X : FirstOf(Mine, More)) { X += 10; Say(X); }
+for (int32& X : FirstOf(Mine, More)) { X += 10; Say(X); }
+for (int32& X : FBox4::Of(Mine, More, true)) { X += 10; Say(X); }
+for (int32 X : FBox4::Of(Mine, More, false)) { More[2] = 9; Say(X); }
+TArray<int32> Own = {7, 8};
+for (int32& X : FirstOf(Own, More)) { X += 1; Say(Own[1]); }
+Say(Mine[0]); Say(More[0]); Say(Own[0]);
+
+### LoopHandedSwitch
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& By(int32 N) { switch (N) { case 1: Turns++; return Mine; case 2: break; default: return More; } while (true) { Turns++; if (Turns > 4) return Mine; } }
+// run
+for (int32& X : By(1)) { X += 1; Say(Mine[2]); }
+for (int32& X : By(2)) { X += 1; Say(Mine[2]); }
+for (int32& X : By(3)) { X += 1; Say(More[2]); }
+Say(Turns); Say(Mine[0]); Say(More[0]);
+
+### LoopHandedLambda
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5, 6};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& Which(int32 N) { auto Big = [&](int32 V) { Turns++; return V > N; }; if (Big(3)) return More; return Mine; }
+const TArray<int32>& Least(bool First) const { if (First) return Mine; return More; }
+TArray<int32>& Most() { const int32 Few = Mine.FilterByPredicate([&](const int32& V) { return V > 2; }).Num(); if (Few > 1) { return More; } return Mine; }
+// run
+auto Grow = [&](int32 By) { for (int32& X : Which(By)) { X += By; if (X > 7) return X; } return 0; };
+Say(Grow(1)); Say(Grow(5)); Say(Grow(2)); Say(Turns);
+for (int32& X : Most()) { X += 1; Say(X); }
+for (int32& X : Most()) { X += 1; Say(X); }
+for (int32 X : (Turns > 2 ? Mine : More).FilterByPredicate([](int32 V) { return V > 3; })) { Mine[0] = 90; Say(X); }
+for (int32 X : Which(9).FilterByPredicate([&](int32 V) { return V > Turns; })) { Mine[1] = 91; Say(X); }
+Mine.Sort([&](int32 A, int32 B) { int32 Sum = 0; for (const int32& X : Least(true)) Sum += X; return Sum > 0 ? A < B : A > B; });
+Say(Mine[0]); Say(Mine[1]); Say(Mine[2]); Say(More[0]);
+
+### LoopHandedSame
+// class
+UPROPERTY() TArray<int32> Mine = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5};
+UPROPERTY() int32 Turns = 0;
+TArray<int32>& All() { Turns++; return Mine; }
+TArray<int32>& Which(bool First) { if (First) return All(); return More; }
+int32 SumOf(const TArray<int32>& Of) const { int32 S = 0; for (int32 X : Of) S += X; return S; }
+// run
+for (int32& X : All()) for (int32& Y : Which(X % 2 == 0)) { Y += X; Say(Y); }
+for (int32& X : Which(true)) { for (int32& Y : Which(true)) Y += 1; X -= 1; Say(X); }
+int32 Sum = 0; for (int32 X : Which(true)) Sum += X; Say(Sum); Say(SumOf(All())); Say(Turns);
+for (int32 X : All()) { if (X > 100) Mine.Add(1); Mine[2] = X; Say(X); }
+Say(All().Num()); Say(All()[0]); Say(Which(false).Last()); Say(Turns);
+TArray<int32> Was = All(); for (int32& X : Was) X = 0; Say(Mine[0]);
+for (int32& X : TArray<int32>(All())) X = 0;
+Say(Mine[0]); Say(Turns);
+
+### LoopHandedRowOwn
+// file
+USTRUCT()
+struct FGrid4 { GENERATED_BODY() UPROPERTY() TArray<int32> A = {1, 2}; UPROPERTY() TArray<int32> B = {3, 4}; UPROPERTY() int32 Reads = 0; TArray<int32>& operator[](int32 I) { Reads++; if (I == 0) return A; return B; } TArray<int32>& Side(bool First) { return First ? A : B; } };
+// class
+UPROPERTY() FGrid4 Grid;
+UPROPERTY() TMap<int32, FGrid4> By;
+FGrid4& At(int32 K) { if (!By.Contains(K)) By.Add(K, FGrid4()); return By[K]; }
+// run
+for (int32& X : Grid[0]) { X += 10; Say(X); }
+for (int32& X : Grid[1]) { X += 20; Say(X); }
+for (int32 X : Grid[1]) { Grid.B[1] = 50; Say(X); }
+for (int32& X : Grid.Side(false)) { X += 30; Say(X); }
+for (int32& X : At(3)[1]) { X += 40; Say(X); }
+for (int32& X : At(3).Side(true)) { X += 50; Say(X); }
+for (int32& X : At(5).A) { X += 60; Say(X); }
+Say(Grid.Reads); Say(Grid.A[0]); Say(Grid.B[1]); Say(By.Num()); Say(By[3].A[1]); Say(By[3].B[1]); Say(By[5].A[0]); Say(By[3].Reads);
+FGrid4 Own; for (int32& X : Own[0]) X = 9; for (int32& X : Own.Side(true)) X++; Say(Own.A[0]); Say(Own.Reads);

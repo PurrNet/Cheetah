@@ -8044,6 +8044,8 @@ struct purr_client {
     bool out, out_ahead;
     packet_port *packets; // Its session's: NULL for a client with none
     struct early_inputs *early; // The others' inputs before their ticks run: NULL in a match without them (session_early.h)
+    purr_client *const *peers; // Other shards on this machine, borrowed during the update
+    uint32_t peer_count;
     struct arrivals *arrivals; // What other shards' clients predict comes here: NULL where none does (session_arriving.h)
     // Its session's, for a recorder (purr_session_record): each tick it confirms from the server's frame, as a
     // journal record of it (journal_tick's: the frame and the downloads it names), with the worlds before and after
@@ -9092,6 +9094,7 @@ static void measure(purr_client *c, const uint16_t echo, const uint32_t held_ms)
 
 static void load_snapshot(purr_client *c);
 static bool world_kept(const purr_client *c, uint32_t tick);
+static uint32_t first_kept(const purr_client *c);
 
 // Whether what player `slot` presses can change predicted tick `tick`: not where all of theirs is left out of it as far
 static bool plays_near(const purr_client *c, const uint32_t tick, const uint32_t slot)
@@ -9103,6 +9106,7 @@ static bool plays_near(const purr_client *c, const uint32_t tick, const uint32_t
 static bool anew_runs(const purr_client *c);
 static bool anew_turned(const purr_client *c);
 static void anew_turn(purr_client *c);
+static const void *confirmed_world(const purr_client *c);
 static void anew_drop(purr_client *c);
 static purr_event_log *anew_hearing(purr_client *c, uint32_t tick);
 static purr_event_log *anew_own(purr_client *c, uint32_t tick);
@@ -10003,8 +10007,10 @@ static bool same_predicted_input(const purr_game *g, uint8_t *theirs, const uint
 // machine's too). A tick it sampled no input for was predicted with the one
 // before kept, which is what the server ran it with: that it says the tick had
 // no input of this machine's is as predicted. So was one without another's:
-// theirs stays, unless what came of it early was something else.
-static bool as_predicted(const purr_client *c, const pending_frame *f)
+// theirs stays, unless what came of it early was something else. And so was one
+// with another's that only differs in what no code of the match reads, which
+// the predicted ticks are given here (purr_game.give_unread).
+static bool as_predicted(purr_client *c, const pending_frame *f)
 {
     if (f->edits_size) return false;
     purr_reader r = {f->data, f->size, 0, false};
@@ -10020,13 +10026,15 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
     purr_player_set mine = none;
     purr_players_add(&mine, (uint32_t)c->player);
     if (c->server_input_mine) purr_players_add(&mine, c->players);
+    const purr_game *g = c->game;
     const early_tick *early = early_at(c, f->tick);
-    if (!(early && early->count) && players_beyond(&mask, &mine)) return false;
+    const bool gives = g->give_unread && g->world_input;
+    const bool knows = gives || (early && early->count); // Something of the others' inputs, but that they stay
+    if (!knows && players_beyond(&mask, &mine)) return false;
     uint32_t own_size = 0;
     const uint8_t *own = own_input(c, f->tick, &own_size);
-    if (!own && (players_meet(&mask, &mine) || !(early && early->count))) return !purr_players_any(&mask);
+    if (!own && (players_meet(&mask, &mine) || !knows)) return !purr_players_any(&mask);
     if (own && players_meet(&late, &mine)) return false; // The one it sampled came too late
-    const purr_game *g = c->game;
     // A held input has no bytes in this frame. Without a world reader
     // there is no evidence it matches the prediction and no server hash
     // to catch a bad guess, so run the tick from its verified base.
@@ -10048,9 +10056,13 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
         // Another's: as it came early, or not at all
         const bool others = !purr_players_has(&mine, slot);
         const early_input *in = others ? early_of(c, early, slot) : NULL;
-        const bool used = in && in->used[c->early->run];
-        if (others && (purr_players_has(&mask, slot) ? !used : used && !in->same[c->early->run])) return false;
+        const bool used = in && in->used[c->early->run], guessed = others && !used;
+        if (others && (purr_players_has(&mask, slot) ? guessed && !gives : used && !in->same[c->early->run])) return false;
         if (!purr_players_has(&mask, slot)) {
+            if (guessed && in && gives) { // One that came for a tick that hasn't it left something of it there
+                g->world_input(world_at(c, f->tick), slot, theirs);
+                give_unread(c, f->tick, slot, theirs);
+            }
             if (others || !own) continue;
             // None means the tick had what the world was left with, which our sample
             // may not come to: the server can have rejected an old view timestamp, and
@@ -10064,6 +10076,21 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
                 if (kept) g->world_input(world_at(c, f->tick + 1u), slot, base);
                 if (memcmp(theirs, kept ? base : c->input, g->input_size) != 0) return false;
             }
+            continue;
+        }
+        if (guessed) {
+            const uint32_t size = packed_bits ? 0u : purr_read_varint(&r);
+            const uint8_t *bytes = packed_bits ? NULL : purr_read_bytes(&r, size);
+            g->world_input(world_at(c, f->tick), slot, base);
+            if (packed_bits) g->read_input_delta_bits(&ib, base, theirs);
+            else if (!bytes || !(deltas ? g->read_input_delta(bytes, size, base, theirs) : g->read_input(bytes, size, theirs))) return false;
+            if (ib.overflow) return false;
+            if (g->sanitize_input) g->sanitize_input(theirs);
+            give_unread(c, f->tick, slot, theirs);
+            const void *ran = early_ran_in(c, f->tick, slot);
+            if (!ran) return false;
+            g->world_input(ran, slot, base);
+            if (memcmp(theirs, base, g->input_size) != 0) return false;
             continue;
         }
         const uint8_t *given = others ? early_bytes(c, in) : own;
@@ -10835,7 +10862,7 @@ static bool tag_predicted(const purr_client *c, void *world, uint32_t tick, purr
 {
     const purr_game *g = c->game;
     const purr_player_id me = purr_player_from_index(c->player);
-    if (tick > c->verified && g->predict_ahead) return g->predict_ahead(world, world_at(c, c->verified), me, near);
+    if (tick > c->verified && g->predict_ahead) return g->predict_ahead(world, confirmed_world(c), me, near);
     return g->predict_far(world, me, near);
 }
 
@@ -10879,6 +10906,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
             } else purr_players_union(&c->near_players, &near);
         }
     }
+    if (c->peers) ghosts_before(c, world, tick);
     if (c->early) early_use(c, world, tick);
     bool changed = false;
     if (g->predict_inputs) {
@@ -10915,7 +10943,9 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     // A handover can replace a ghost or bring an entire tree, with old birth keys.
     if (arrivals_take(c, world, tick + 1u, false) && g->predict_far) {
         purr_player_set near = {0};
-        tag_predicted(c, world, tick + 1u, &near);
+        if (tick >= c->far_from && g->shards->tag_arrivals)
+            g->shards->tag_arrivals(world, world_at(c, tick), purr_player_from_index(c->player), &near);
+        else tag_predicted(c, world, tick + 1u, &near);
         purr_players_union(&c->near_players, &near);
     }
     arrivals_note(c, world, tick + 1u);
@@ -11028,7 +11058,7 @@ static void predict_rest(purr_client *c, uint32_t from)
     uint32_t remaining = from;
     // One range of skipped snapshots is kept: a run from after an earlier one leaves that as it is
     const bool try_in_place = c->miss_streak >= 2u && c->ahead > from + 2u
-        && !(c->skipped_from < c->skipped_to && c->skipped_from <= from) && !g->predict_far && !g->client_state;
+        && !(c->skipped_from < c->skipped_to && c->skipped_from <= from) && !g->predict_far && !g->client_state && !c->peers;
     uint32_t keep_from = c->ahead > 0u ? c->ahead - 1u : 0u;
     if (try_in_place && c->desc.correct_views && c->presented) {
         const uint32_t earliest = c->presented_previous && c->presented_tick > 0u
@@ -11116,13 +11146,21 @@ static void keep_guessing(purr_client *c)
     if (from != UINT32_MAX) predict_rest(c, from);
 }
 
-// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed
+// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed.
+// Those that do are given what no code of the match reads of the others' inputs (give_unread)
 static bool keep_near(purr_client *c, const void *predicted, const void *confirmed, const uint32_t tick)
 {
     const purr_game *g = c->game;
     if (!g->near_same(predicted, confirmed, &c->near_players, purr_player_from_index(c->player))) return false;
+    for (uint32_t slot = 0; g->give_unread && g->world_input && slot < c->players; slot++) {
+        if (slot == (uint32_t)c->player || !purr_players_has(&c->near_players, slot)) continue;
+        g->world_input(confirmed, slot, c->scratch);
+        give_unread(c, tick - 1u, slot, c->scratch); // The input of the tick that came out as `confirmed`
+    }
     for (uint32_t t = tick + 1u; g->near_carry && t <= c->ahead; t++) {
-        if (world_kept(c, t) && !g->near_carry(world_at(c, t), predicted, confirmed)) return false;
+        if (!world_kept(c, t)) continue;
+        if (!g->near_carry(world_at(c, t), predicted, confirmed)) return false;
+        if (c->arrivals) arrivals_note(c, world_at(c, t), t);
     }
     return true;
 }
@@ -11454,8 +11492,7 @@ static bool can_keep_near(const purr_client *c, uint32_t tick)
 {
     const double age = (double)(tick - c->far_since), most = FAR_STALE_SECONDS * (double)c->tick_rate;
     return c->game->near_same && tick > c->far_from && tick < c->ahead && !c->stale_pending
-        && world_kept(c, tick)
-        && (age <= most || (age <= 2.0 * most && anew_pays(c)));
+        && world_kept(c, tick) && (age <= most || (age <= 2.0 * most && anew_pays(c)));
 }
 
 static void load_snapshot(purr_client *c)
@@ -12118,8 +12155,8 @@ static void play_through(purr_client *c, const uint32_t minimum)
         // A tick run leaving out what's far: it runs once here, whole, and if what's near comes out as predicted, whatever
         // else went another way, the predicted ticks after it stand, with far entities as of `far_since`, which is no more
         // than FAR_STALE_SECONDS old by then
-        bool kept = false;
         const bool near_kept = !predicted && !stale && !f->edits_size && can_keep_near(c, tick + 1u);
+        bool kept = false;
         if (!predicted && c->ran_now >= c->room.most) {
             out_of_room = true;
             break;
@@ -12152,6 +12189,13 @@ static void play_through(purr_client *c, const uint32_t minimum)
             // does the predicted ones after it (predict_from)
             purr_profile *profile = tick < c->ahead && c->desc.jobs ? c->desc.jobs->profile : NULL;
             const uint64_t rollback_began = purr_profile_now(profile);
+            // Ghost updates are unnumbered. They change rows, not heard/sent counters.
+            // Keep the entire shard state in both hashes: a handover or a stale base must still refuse.
+            const purr_game *game = c->game;
+            const bool whole_shard = (parts & FRAME_SHARD) && !game->predict_far && !game->client_hash && c->peers && c->arrivals
+                && game->shards->predicted_hash && !stale && !c->stale_pending && !f->edits_size
+                && tick + 1u < c->ahead && world_kept(c, tick + 1u);
+            const uint64_t predicted_hash = whole_shard ? game->shards->predicted_hash(world_at(c, tick + 1u)) : 0;
             if (near_kept) {
                 if (!c->near_kept) c->near_kept = purr_alloc_zeroed(1, c->game->world_size);
                 c->game->copy_world(c->near_kept, world_at(c, tick + 1u));
@@ -12166,11 +12210,12 @@ static void play_through(purr_client *c, const uint32_t minimum)
             finish_view_rewrite(c, tick + 1u);
             arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
-            if (ok && near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)) {
-                c->far_from = tick + 1u; // The ticks after it stand, run as they were
+            if (ok && ((whole_shard && predicted_hash == hash)
+                       || (near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)))) {
+                if (near_kept) c->far_from = tick + 1u; // The ticks after it stand, run as they were
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right
-                kept = true;
+                kept = near_kept;
             } else if (tick + 1u < c->ahead) {
                 stale = true;
                 stale_count++;
@@ -14739,6 +14784,10 @@ purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type
         consensus_send_packet(c, type, to, count, data, size);
         return PURR_PACKET_SENT;
     }
+    // The host's own: its server is here, and over the loopback would pass it on an update later. A tick that runs beside
+    // the frame meanwhile has the world alone, nothing of the connections (tick_run)
+    connection *here = s->server && !s->shards && (uint32_t)c->player < s->server->players ? &s->server->connections[c->player] : NULL;
+    if (here && !(here->used && here->local && here->greeted)) here = NULL;
     uint32_t next = 0;
     do {
         // Whom it's for, as many as one datagram names: a match of thousands may need another for the rest
@@ -14754,11 +14803,15 @@ purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type
         uint8_t packet[PURR_NET_MTU];
         purr_writer w = {packet, sizeof packet, 0, false, false};
         authenticated_header(&w, MSG_PACKET, c->cookie, c->nonce);
+        const uint32_t head = w.size;
         purr_write_u32(&w, type);
         purr_write_varint(&w, n);
         purr_write_bytes(&w, names, named.size);
         purr_write_bytes(&w, data, size);
-        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+        if (here) {
+            purr_reader r = {packet, w.size, head, false};
+            on_packet(s->server, here, &r);
+        } else send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
     } while (to && next < count);
     return PURR_PACKET_SENT;
 }

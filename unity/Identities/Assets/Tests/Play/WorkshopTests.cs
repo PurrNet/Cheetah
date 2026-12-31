@@ -131,9 +131,12 @@ namespace Identities.Tests
             builder.Pick(missile);
             yield return Until(() => ledger.next == missile, 30, "the pick of Missile to reach the match and come back");
             Assert.AreEqual(150, ledger.nextCost);
-            yield return Until(() => builder.priced == 210, 30, "the match to read Missile's Total");
+            yield return Until(() => builder.priced == 245, 30, "the match to run Missile's own Total, 150 and its upgrade 60, and its warhead 35");
+            yield return Until(() => builder.rocket == missile, 30, "a field of the class Missile is of to hold it");
+            Assert.AreEqual(35, builder.warhead);
             builder.Pick(basic);
             yield return Until(() => ledger.next == basic, 30, "the pick of Basic");
+            yield return Until(() => builder.rocket == null && builder.warhead == 0, 30, "Basic to be no rocket");
 
             // A [Local] field written with an asset hands the match its row, which the builder's view reads
             ledger.pointing = missile;

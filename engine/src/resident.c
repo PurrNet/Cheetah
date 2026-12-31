@@ -751,8 +751,8 @@ static bool missed(purr_arena *first, const purr_arena *into, const purr_residen
     return false;
 }
 
-// The arena holds nothing, and the system has its memory back. Its address stays its own: pages that were copied out of
-// it have pointers into it
+// The arena holds nothing, and the system has its memory back but for the first page. Its address stays its own: pages that
+// were copied out of it have pointers into it. One that's still used after that stops the program, there and then
 static void let_go(purr_arena *a)
 {
     const uint32_t end = reached(a);
@@ -761,14 +761,28 @@ static void let_go(purr_arena *a)
 #if defined(_WIN32)
     if (VirtualFree(a->base, a->committed, MEM_DECOMMIT)) a->committed = 0;
 #elif !defined(__wasm__)
-    if (mmap(a->base, a->committed, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
+    if (mmap(a->base, a->bytes, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
         a->committed = 0;
     }
+    if (mprotect(a->base, PURR_ARENA_PAGE, PROT_READ | PROT_WRITE)) purr_out_of_memory();
 #endif
     fresh(a);
+#if defined(_WIN32)
+    // (It commits more than the page at a time)
+    if (VirtualFree(a->base + PURR_ARENA_PAGE, a->committed - PURR_ARENA_PAGE, MEM_DECOMMIT)) a->committed = PURR_ARENA_PAGE;
+#endif
     a->touched[0] = 0;
     a->stamp = 0;
     a->idle = true;
+}
+
+// One that was let go of is used again
+static void open_again(purr_arena *a)
+{
+#if !defined(_WIN32) && !defined(__wasm__)
+    if (mprotect(a->base, a->bytes, PROT_READ | PROT_WRITE)) purr_out_of_memory();
+#endif
+    a->idle = false;
 }
 
 // NULL if there's no address for one
@@ -779,7 +793,7 @@ static purr_arena *one_more(purr_arena *first)
         if (a->idle && (!idle || a->used < idle->used)) idle = a;
     }
     if (idle && (!arenas_turn || last->number >= TURNS)) {
-        idle->idle = false;
+        open_again(idle);
         return idle;
     }
     last->next = arena_new(first->kind, first->name, first->bytes);
@@ -823,7 +837,7 @@ void purr_resident_arenas_drop(const uint64_t kind)
 {
     purr_arena *const first = purr_resident_arena(kind);
     for (purr_arena *a = first; a; a = a->next) if (!a->idle) let_go(a);
-    first->idle = false;
+    open_again(first);
 }
 
 uint32_t purr_resident_arenas(const uint64_t kind, size_t *bytes)

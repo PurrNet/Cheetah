@@ -191,7 +191,10 @@ export class Names {
             if (same === path.length && at.length > same) changes = true;
             else if (same === at.length) moves = true; // this.bag = [], this.bag[0] = other
             else if (same === at.length - 1 && at[same] === "()") {
-                // A list's own method, or one of what the object is in, which may do either
+                // A list's own method, or one of what the object is in, which may do either. (Of a class with none under it, what
+                // that method runs is looked at too, and says which: `this.bag.add(2)` moves no list of the bag's)
+                const own = path[same] !== "[]" && this.classes.plainRuns(((n as ts.CallExpression).expression as ts.PropertyAccessExpression).name);
+                if (own && own.cases.length && own.cases.every(c => !c.kinds.length)) continue;
                 if (path[same] !== "[]") changes = moves = true;
                 else if (!STAYS.has(((n as ts.CallExpression).expression as ts.PropertyAccessExpression).name.text)) moves = true;
             } else if (same === at.length - 1 && at[same] === "length" && path[same] === "[]") moves = true;

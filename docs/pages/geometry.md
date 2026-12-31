@@ -248,8 +248,22 @@ In a Blueprint they are nodes under Cheetah > Match > Mesh.
 A mesh is its lists, which you may read and fill yourself as well as with the calls above: each vertex's position;
 the indices, three a triangle, into the positions; and the normals, uvs and tangents (where the table above has
 them), one a vertex or none at all (the calls that work them out fill them). A tangent's `w` is the sign of its
-bitangent. `Valid()` says whether the lists agree: each per-vertex list empty or as long as the positions, every
-index in range, every point finite.
+bitangent.
+
+:::unity godot-csharp
+`Valid()` says whether the lists agree: each per-vertex list empty or as long as the positions, every index in range,
+every point finite.
+:::
+
+:::godot web
+`valid()` says whether the lists agree: each per-vertex list empty or as long as the positions, every index in range,
+every point finite.
+:::
+
+:::unreal
+`IsValid()` says whether the lists agree: each per-vertex list empty or as long as the positions, every index in range,
+every point finite.
+:::
 
 :::unity godot-csharp
 `RecalculateTangents()` works the tangents out from the normals and the uvs, and gives `false` without them.

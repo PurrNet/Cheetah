@@ -353,13 +353,14 @@ typedef struct purr_far_box_ctx {
     const purr_columns *cols;
     uint32_t far_col, col_x, dims;
     double lo[3], hi[3];
+    uint64_t since, clock;
     uint32_t any;
 } purr_far_box_ctx;
 
 static bool predict_far_box_chunk(purr_table *const t, const purr_columns *const cols, const uint32_t c,
                                   const uint32_t far_col, const uint32_t col_x, const uint32_t dims,
-                                  const double lo[3], const double hi[3], const uint32_t own_col, const uint32_t own_sp,
-                                  purr_player_set *const near)
+                                  const double lo[3], const double hi[3], const uint64_t since, const uint64_t clock,
+                                  const uint32_t own_col, const uint32_t own_sp, purr_player_set *const near)
 {
     const uint32_t n = purr_table_rows(t, cols->shift, c);
     const float *const px = purr_table_column(t, cols, c, col_x);
@@ -370,9 +371,11 @@ static bool predict_far_box_chunk(purr_table *const t, const purr_columns *const
     const uint8_t *const sp = own && own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
     const double lo0 = lo[0], hi0 = hi[0], lo1 = lo[1], hi1 = hi[1], lo2 = lo[2], hi2 = hi[2];
     const bool z_far = !pz && !(0.0 >= lo2 && 0.0 <= hi2);
+    const bool keep_born = since && clock > 1u;
     bool any = false;
     uint8_t *tags_rw = NULL;
     if (purr_table_whole(t, c)) {
+        const purr_entity *const ent = keep_born ? purr_table_column(t, cols, c, 0u) : NULL;
         uint8_t want[256];
         for (uint32_t base = 0u; base < n; base += 256u) {
             const uint32_t m = n - base < 256u ? n - base : 256u;
@@ -390,6 +393,14 @@ static bool predict_far_box_chunk(purr_table *const t, const purr_columns *const
                     const uint8_t f = z_far || !(x >= lo0 && x <= hi0 && y >= lo1 && y <= hi1);
                     want[j] = f;
                     acc |= f;
+                }
+            }
+            if (keep_born && acc) {
+                acc = 0u;
+                for (uint32_t j = 0u; j < m; j++) {
+                    if (want[j] && !tags[base + j] && ent[base + j].birth >= since && ent[base + j].birth + 1u < clock)
+                        want[j] = 0u;
+                    acc |= want[j];
                 }
             }
             any |= acc != 0u;
@@ -411,7 +422,8 @@ static bool predict_far_box_chunk(purr_table *const t, const purr_columns *const
     for (uint32_t i = 0u; i < n; i++) {
         if (purr_row_gone(&ent[i])) continue;
         const double x = (double)px[i], y = (double)py[i], z = pz ? (double)pz[i] : 0.0;
-        const bool is_far = !(x >= lo0 && x <= hi0 && y >= lo1 && y <= hi1 && z >= lo2 && z <= hi2);
+        bool is_far = !(x >= lo0 && x <= hi0 && y >= lo1 && y <= hi1 && z >= lo2 && z <= hi2);
+        if (is_far && keep_born && !tags[i] && ent[i].birth >= since && ent[i].birth + 1u < clock) is_far = false;
         any |= is_far;
         if (!is_far && own && (!sp || sp[i])) {
             const int32_t who = purr_player_index(own[i]);
@@ -427,15 +439,15 @@ static bool predict_far_box_chunk(purr_table *const t, const purr_columns *const
 static void predict_far_box_task(void *const ctx_v, const uint32_t c)
 {
     purr_far_box_ctx *const ctx = ctx_v;
-    if (predict_far_box_chunk(ctx->t, ctx->cols, c, ctx->far_col, ctx->col_x, ctx->dims, ctx->lo, ctx->hi, UINT32_MAX,
-                              UINT32_MAX, NULL))
+    if (predict_far_box_chunk(ctx->t, ctx->cols, c, ctx->far_col, ctx->col_x, ctx->dims, ctx->lo, ctx->hi, ctx->since,
+                              ctx->clock, UINT32_MAX, UINT32_MAX, NULL))
         __atomic_store_n(&ctx->any, 1u, __ATOMIC_RELAXED);
 }
 
 bool purr_predict_far_box_f32(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
                               const uint32_t col_x, const uint32_t dims, const uint32_t owned, const double lo[3],
-                              const double hi[3], const uint32_t own_col, const uint32_t own_sp,
-                              purr_player_set *const near)
+                              const double hi[3], const uint64_t since, const uint64_t clock, const uint32_t own_col,
+                              const uint32_t own_sp, purr_player_set *const near)
 {
     if (!t->chunks) return false;
     if (!owned) {
@@ -467,13 +479,14 @@ bool purr_predict_far_box_f32(purr_table *const t, const purr_columns *const col
         return false;
     }
     if ((own_col == UINT32_MAX || !near) && t->chunks >= 2u && t->count >= 4096u) {
-        purr_far_box_ctx ctx = {t, cols, far_col, col_x, dims, {lo[0], lo[1], lo[2]}, {hi[0], hi[1], hi[2]}, 0u};
+        purr_far_box_ctx ctx = {t, cols, far_col, col_x, dims, {lo[0], lo[1], lo[2]}, {hi[0], hi[1], hi[2]}, since,
+                                clock, 0u};
         purr_parallel_for(t->chunks, predict_far_box_task, &ctx, (uint64_t)t->count * 16u);
         return ctx.any != 0u;
     }
     bool any = false;
     for (uint32_t c = 0u; c < t->chunks; c++)
-        any |= predict_far_box_chunk(t, cols, c, far_col, col_x, dims, lo, hi, own_col, own_sp, near);
+        any |= predict_far_box_chunk(t, cols, c, far_col, col_x, dims, lo, hi, since, clock, own_col, own_sp, near);
     return any;
 }
 
@@ -512,6 +525,60 @@ bool purr_predict_same_list(const purr_heaps *const ha, const purr_list a, const
     return true;
 }
 
+bool purr_near_same_list_bytes(const purr_heaps *const ha, const purr_list a, const purr_heaps *const hb,
+                               const purr_list b, const uint32_t size)
+{
+    if (!a.at && !b.at) return true;
+    if (a.at && b.at && !purr_pack_holds(a.at) && !purr_pack_holds(b.at)) {
+        const purr_heap *const heap_a = purr_heaps_read(ha, a.at);
+        const purr_heap *const heap_b = purr_heaps_read(hb, b.at);
+        const uint64_t off_a = purr_handle_offset(a.at), off_b = purr_handle_offset(b.at);
+        const purr_page *const pa = heap_a->page[off_a >> PURR_HEAP_PAGE_SHIFT];
+        const purr_page *const pb = heap_b->page[off_b >> PURR_HEAP_PAGE_SHIFT];
+        const purr_block *const ba =
+            (const purr_block *)(const void *)((const uint8_t *)purr_page_data(pa)
+                                               + (size_t)(off_a - ((uint64_t)pa->first << PURR_HEAP_PAGE_SHIFT)));
+        const purr_block *const bb =
+            (const purr_block *)(const void *)((const uint8_t *)purr_page_data(pb)
+                                               + (size_t)(off_b - ((uint64_t)pb->first << PURR_HEAP_PAGE_SHIFT)));
+        const uint32_t n = ba->a;
+        if (n != bb->a) return false;
+        if (!n) return true;
+        if (ba->b != PURR_LIST_ASSET && bb->b != PURR_LIST_ASSET) {
+            const bool ca = (ba->b & PURR_LIST_CHUNKED) != 0u;
+            const bool cb = (bb->b & PURR_LIST_CHUNKED) != 0u;
+            if (!ca && !cb) {
+                if (pa == pb && off_a == off_b) return true;
+                return memcmp(ba + 1, bb + 1, (size_t)n * size) == 0;
+            }
+            if (ca && cb) {
+                const uint32_t per = PURR_LIST_CHUNK / size;
+                const uint64_t *const da = (const uint64_t *)(const void *)(ba + 1);
+                const uint64_t *const db = (const uint64_t *)(const void *)(bb + 1);
+                for (uint32_t i = 0u, ch = 0u; i < n; i += per, ch++) {
+                    const uint32_t take = n - i < per ? n - i : per;
+                    const uint64_t oa = da[ch], ob = db[ch];
+                    const purr_page *const cpa = heap_a->page[oa >> PURR_HEAP_PAGE_SHIFT];
+                    const purr_page *const cpb = heap_b->page[ob >> PURR_HEAP_PAGE_SHIFT];
+                    if (cpa == cpb && oa == ob) continue;
+                    const uint8_t *const ua = (const uint8_t *)purr_page_data(cpa) + sizeof(purr_block);
+                    const uint8_t *const ub = (const uint8_t *)purr_page_data(cpb) + sizeof(purr_block);
+                    if (memcmp(ua, ub, (size_t)take * size) != 0) return false;
+                }
+                return true;
+            }
+        }
+    }
+    const int32_t n = purr_list_read_count(ha, a);
+    if (n != purr_list_read_count(hb, b)) return false;
+    for (int32_t i = 0; i < n; i++) {
+        const void *const x = purr_list_read(ha, a, i, size);
+        const void *const y = purr_list_read(hb, b, i, size);
+        if (!x || !y || memcmp(x, y, size) != 0) return false;
+    }
+    return true;
+}
+
 uint32_t purr_near_collect(const purr_entity *const ent, const uint8_t *const tags, const uint32_t n, const bool whole,
                            uint16_t *const out, const uint32_t cap)
 {
@@ -519,6 +586,92 @@ uint32_t purr_near_collect(const purr_entity *const ent, const uint8_t *const ta
     uint32_t count = 0u;
     for (uint32_t i = 0u; i < n; i++) {
         if (!purr_row_gone(&ent[i]) && !tags[i]) {
+            if (count < cap) out[count] = (uint16_t)i;
+            count++;
+        }
+    }
+    return count;
+}
+
+bool purr_table_chunk_diff(const purr_table *const s, const purr_table *const t, const purr_columns *const cols,
+                           const uint32_t chunk, const uint32_t skip_col)
+{
+    const size_t base = (size_t)chunk * cols->count;
+    purr_page *const *const sp = s->pages + base;
+    purr_page *const *const tp = t->pages + base;
+    for (uint32_t col = 1u; col < cols->count; col++) {
+        if (col != skip_col && sp[col] != tp[col]) return true;
+    }
+    return false;
+}
+
+uint32_t purr_near_filter_same_ent(const purr_entity *const ent, const purr_entity *const ent2, const uint32_t n2,
+                                   const uint8_t *const tags, const uint16_t *const idx, const uint32_t count,
+                                   const bool whole, uint16_t *const out, const uint32_t cap)
+{
+    uint32_t m = 0u;
+    if (idx) {
+        for (uint32_t k = 0u; k < count; k++) {
+            const uint32_t r = idx[k];
+            if (!whole && purr_row_gone(&ent[r])) continue;
+            if (r < n2 && purr_entity_equal(ent[r], ent2[r])) {
+                if (m < cap) out[m] = (uint16_t)r;
+                m++;
+            }
+        }
+        return m;
+    }
+    for (uint32_t r = 0u; r < count; r++) {
+        if ((!whole && purr_row_gone(&ent[r])) || (tags && tags[r])) continue;
+        if (r < n2 && purr_entity_equal(ent[r], ent2[r])) {
+            if (m < cap) out[m] = (uint16_t)r;
+            m++;
+        }
+    }
+    return m;
+}
+
+uint32_t purr_near_union(const uint16_t *const a, const uint32_t na, const uint16_t *const b, const uint32_t nb,
+                         uint16_t *const out)
+{
+    uint32_t i = 0u, j = 0u, n = 0u;
+    while (i < na && j < nb) {
+        if (a[i] < b[j]) out[n++] = a[i++];
+        else if (b[j] < a[i]) out[n++] = b[j++];
+        else { out[n++] = a[i++]; j++; }
+    }
+    while (i < na) out[n++] = a[i++];
+    while (j < nb) out[n++] = b[j++];
+    return n;
+}
+
+uint32_t purr_bytes_either_zero(const uint8_t *const a, const uint8_t *const b, const uint32_t n, uint16_t *const out,
+                                const uint32_t cap)
+{
+    uint32_t count = 0u, i = 0u;
+#if defined(__SSE2__) || defined(__wasm_simd128__)
+    typedef unsigned char purr_b16 __attribute__((vector_size(16)));
+    typedef signed char purr_s16 __attribute__((vector_size(16)));
+    for (; i + 16u <= n; i += 16u) {
+        purr_b16 va, vb;
+        memcpy(&va, a + i, 16u);
+        memcpy(&vb, b + i, 16u);
+        const purr_s16 m = (purr_s16)((va == (purr_b16){0}) | (vb == (purr_b16){0}));
+#if defined(__SSE2__)
+        uint32_t bits = (uint32_t)__builtin_ia32_pmovmskb128(m);
+#else
+        uint32_t bits = (uint32_t)__builtin_wasm_bitmask_i8x16(m);
+#endif
+        if (!bits) continue;
+        while (bits && count < cap) {
+            out[count++] = (uint16_t)(i + (uint32_t)__builtin_ctz(bits));
+            bits &= bits - 1u;
+        }
+        if (bits) count += (uint32_t)__builtin_popcount(bits);
+    }
+#endif
+    for (; i < n; i++) {
+        if (!a[i] || !b[i]) {
             if (count < cap) out[count] = (uint16_t)i;
             count++;
         }
@@ -649,6 +802,42 @@ bool purr_near_same_presence(const uint8_t *const here, const uint8_t *const the
     for (uint32_t i = 0u; i < count; i++) {
         if ((!whole && purr_row_gone(&ent[i])) || (tags && tags[i])) continue;
         if (here[i] != there[i]) return false;
+    }
+    return true;
+}
+
+bool purr_same_row_plain(const purr_table *const x, const purr_table *const y, const purr_columns *const cols,
+                         const uint32_t far_col, const uint32_t row_x, const uint32_t row_y)
+{
+    const uint32_t shift = cols->shift, mask = (1u << shift) - 1u;
+    const uint32_t r = row_x & mask, z = row_y & mask;
+    purr_page *const *const px = x->pages + (size_t)(row_x >> shift) * cols->count;
+    purr_page *const *const py = y->pages + (size_t)(row_y >> shift) * cols->count;
+    for (uint32_t k = 1u; k < cols->count; k++) {
+        if (k == far_col || (r == z && px[k] == py[k])) continue;
+        const uint32_t n = cols->sizes[k];
+        const uint8_t *const u = purr_page_data(px[k]);
+        const uint8_t *const v = purr_page_data(py[k]);
+        if (n == 4u) {
+            uint32_t a, b;
+            memcpy(&a, u + (size_t)r * 4u, 4u);
+            memcpy(&b, v + (size_t)z * 4u, 4u);
+            if (a != b) return false;
+        } else if (n == 8u) {
+            uint64_t a, b;
+            memcpy(&a, u + (size_t)r * 8u, 8u);
+            memcpy(&b, v + (size_t)z * 8u, 8u);
+            if (a != b) return false;
+        } else if (n == 1u) {
+            if (u[r] != v[z]) return false;
+        } else if (n == 2u) {
+            uint16_t a, b;
+            memcpy(&a, u + (size_t)r * 2u, 2u);
+            memcpy(&b, v + (size_t)z * 2u, 2u);
+            if (a != b) return false;
+        } else {
+            if (memcmp(u + (size_t)r * n, v + (size_t)z * n, n) != 0) return false;
+        }
     }
     return true;
 }

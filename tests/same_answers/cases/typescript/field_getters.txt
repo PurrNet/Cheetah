@@ -1,0 +1,75 @@
+A getter that only gives an object that a field keeps, `get items() { return this.#items; }`: what is done to it is done to the field's.
+
+### GetsList
+export class It extends Simulated {
+    out: string[] = []; #items: i32[] = [3, 1, 2]; n: i32 = 0;
+    get items(): i32[] { return this.#items; }
+    get read(): readonly i32[] { return this.#items; }
+    count(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.items.push(9); this.out.push(`${this.#items.join(",")} ${this.read.length}`);
+        this.items[1] = 7; this.items[0]! += 2; this.items[2]!++; this.out.push(this.items.join(","));
+        for (const i of this.read) this.n += i; this.out.push(`${this.n}`); this.n = 0;
+        this.items[this.count()] = this.items[this.count() - 2]! + 4; this.out.push(`${this.items.join(",")} ${this.n}`);
+        this.items.sort((a, b) => a - b); const { items } = this; this.out.push(`${items.length} ${items[0]}`); this.items.length = 0; this.out.push(`${this.#items.length}`);
+    }
+}
+
+### GetsNamed
+export class It extends Simulated {
+    out: string[] = []; #items: i32[] = [1];
+    get items(): i32[] { return this.#items; }
+    @on(Events.Spawned) run() { const l = this.items; l.push(4); this.out.push(`${this.items.length}`); this.#items.push(5); this.out.push(`${l.length}`); }
+}
+
+### GetsOthers
+class ItItem { constructor(public n: i32) {} grow() { this.n += 1; } }
+class ItBag { #items: i32[] = [1]; private held: ItItem[] = []; get items(): i32[] { return this.#items; } get all(): ItItem[] { return this.held; } get last(): i32 { return this.#items[this.#items.length - 1]!; } add(n: i32) { this.items.push(n); } }
+export class It extends Simulated {
+    out: string[] = []; private _bag = new ItBag(); private byName: Map<string, i32> = new Map<string, i32>(); #seen: Set<i32> = new Set<i32>(); #item: ItItem | null = null; private one = new ItItem(4);
+    get bag(): ItBag { return this._bag; }
+    get names(): Map<string, i32> { return this.byName; }
+    get seen(): Set<i32> { return this.#seen; }
+    get item(): ItItem | null { return this.#item; }
+    get itsOne() { return (this.one); }
+    get inBag(): ItItem[] { return this.bag.all; }
+    @on(Events.Spawned) run() {
+        this.bag.add(5); this.bag.items.push(6); this.out.push(`${this.bag.items.join(",")} ${this.bag.last}`);
+        this.bag.all.push(new ItItem(3)); this.bag.all[0]!.grow(); this.inBag.push(new ItItem(1)); this.out.push(`${this.bag.all[0]!.n} ${this.inBag.length}`);
+        this.names.set("a", 1); this.names.set("b", 2); for (const [k, v] of this.names) this.out.push(`${k}${v}`); this.out.push(`${this.names.get("a") ?? 0} ${this.names.size}`);
+        this.seen.add(3); this.seen.add(3); this.out.push(`${this.seen.has(3)} ${this.seen.size}`);
+        this.out.push(`${this.item === null} ${this.item?.n ?? -1}`); this.#item = new ItItem(2); if (this.item) this.item.grow(); this.item?.grow(); this.out.push(`${this.item!.n}`);
+        this.itsOne.grow(); this.itsOne.n += 3; this.out.push(`${this.itsOne.n} ${this.one.n}`);
+    }
+}
+
+### GetsUnder
+class ItBase { protected list: i32[] = [1]; get items(): i32[] { return this.list; } }
+class ItUnder extends ItBase { b: i32 = 2; twice() { this.items.push(this.b); this.list.push(1); } }
+class ItOver extends ItBase { more: i32[] = [7, 8]; override get items(): i32[] { return this.more; } }
+export class It extends Simulated {
+    out: string[] = []; under = new ItUnder(); over = new ItOver();
+    @on(Events.Spawned) run() { this.under.twice(); this.under.items.push(3); this.over.items.push(4); this.out.push(`${this.under.items.join(",")} ${this.over.items.length}`); }
+}
+
+### GetsOfEither: refused PTS0002
+class ItBase { protected list: i32[] = [1]; get items(): i32[] { return this.list; } }
+class ItOver extends ItBase { more: i32[] = [7, 8]; override get items(): i32[] { return this.more; } }
+export class It extends Simulated {
+    out: string[] = []; all: ItBase[] = [];
+    @on(Events.Spawned) run() { this.all.push(new ItOver()); this.all[0]!.items.push(4); this.out.push(`${this.all[0]!.items.length}`); }
+}
+
+### GetsMade: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; #items: i32[] = [1, 2];
+    get even(): i32[] { return this.#items.filter(x => x % 2 === 0); }
+    @on(Events.Spawned) run() { this.even.push(4); this.out.push(`${this.#items.length}`); }
+}
+
+### GetsWithSetter
+export class It extends Simulated {
+    out: string[] = []; on = true; #a: i32[] = [1, 2];
+    get a(): i32[] { return this.#a; } set a(v: i32[]) { this.#a = v; this.on = false; }
+    @on(Events.Spawned) run() { this.a.push(3); this.out.push(`${this.on}`); this.a = [...this.a, 9]; this.a.push(1); this.out.push(`${this.a.join(",")} ${this.on} ${this.#a.length}`); }
+}

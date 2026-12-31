@@ -253,6 +253,7 @@ public partial class Purse : SimulatedIdentity
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`
   or `Transform` can't be kept in a variable (PCS0510): keep `Quaternion` and `Position`.
 - `PlayerID` (see [Spawning](spawning.md)), and another simulated node, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
 - Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).

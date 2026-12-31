@@ -153,7 +153,7 @@ public:
 	/** How much it slides the way it rolls: above 0 where it turns faster than the ground goes by. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Wheel")
 	float GetForwardSlip() const { return Shown.ForwardSlip; }
-	/** ...and across it. */
+	/** How much it slides across the way it rolls. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Wheel")
 	float GetSidewaysSlip() const { return Shown.SidewaysSlip; }
 	/** How hard it presses on the ground, in newtons. */
@@ -168,7 +168,7 @@ public:
 	/** The way it rolls along the ground. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Wheel")
 	FVector GetGroundForwardVector() const { return FVector(Shown.Forward); }
-	/** ...and across it, to its right. */
+	/** The way to its right along the ground. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Wheel")
 	FVector GetGroundRightVector() const { return FVector(FVector3f::CrossProduct(Shown.Normal, Shown.Forward)); }
 	/** The simulated Actor it stands on. Nothing in the air, and on scenery. */

@@ -54,8 +54,8 @@ PCS0532 `one.QueueFree()` would only destroy this machine's copy of `one`
 PCS0532 `Ends.QueueFree()` would only destroy this machine's copy of `Ends` >> Put the `QueueFree` in a [Command] method and call that here
 PCS0506 `Gone` destroys a simulated object (`QueueFree()`, BadEnds.cs line >> which a [View] can't do
 PCS0038 `component` can't name a namespace >> It is a reserved word there >> `GameComponent`
-PCS0542 `Item.Damage`, which isn't simulated. `ItemData` is a `Resource`, so simulated code can't use it. >> [Export] public int Damage; >> or use `ItemData` from plain C#.
-PCS0910 `ItemData` is a `Resource` >> mark the field [Local]
+PCS0542 `Item.Damage`, which isn't simulated. `ItemData` is a `RefCounted`, so simulated code can't use it. >> [Export] public int Damage; >> or use `ItemData` from plain C#.
+PCS0910 `ItemData` is a `RefCounted` >> mark the field [Local]
 PCS0300 `CollisionLayer` is a `uint` >> `(CollisionLayer & 2) != 0` >> `GetCollisionLayerValue(2)`
 PCS0300 `Other.CollisionMask` is a `uint` >> `Other.GetCollisionMaskValue(2)`
 PCS0200 `Godot.Node3D.LookAt()` isn't supported in simulated code. Write `GlobalRotation = new Quaternion(Basis.LookingAt(target - GlobalPosition)).GetEuler();`.

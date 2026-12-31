@@ -1,7 +1,7 @@
 ---
 title: Read-only data assets
 features: [scene-authoring]
-engines: [unity, unreal]
+engines: [unity, godot, godot-csharp, unreal]
 ---
 
 What a weapon costs, how fast a machine runs, which prefab a spell makes: numbers a designer sets once, in an asset. Simulated
@@ -19,6 +19,35 @@ public class MachineSpec : ScriptableObject
     public MachineSpec next;
 
     public float SpeedAt(int tier) => baseSpeed * tierMultipliers[Mathf.Clamp(tier, 0, tierMultipliers.Length - 1)];
+}
+```
+
+```gdscript godot file=machine_spec.gd
+class_name MachineSpec
+extends Resource
+
+@export var base_speed := 6.0
+@export var max_charge := 12
+@export var label := "Kiln-Mk4"
+@export var tier_multipliers: Array[float] = [1.0, 1.5, 2.25, 3.0]
+@export var next: MachineSpec
+
+
+func speed_at(tier: int) -> float:
+	return base_speed * tier_multipliers[clampi(tier, 0, tier_multipliers.size() - 1)]
+```
+
+```csharp godot-csharp file=MachineSpec.cs
+[GlobalClass]
+public partial class MachineSpec : Resource
+{
+    [Export] public float BaseSpeed = 6f;
+    [Export] public int MaxCharge = 12;
+    [Export] public string Label = "Kiln-Mk4";
+    [Export] public float[] TierMultipliers = { 1f, 1.5f, 2.25f, 3f };
+    [Export] public MachineSpec Next;
+
+    public float SpeedAt(int tier) => BaseSpeed * TierMultipliers[Mathf.Clamp(tier, 0, TierMultipliers.Length - 1)];
 }
 ```
 
@@ -49,6 +78,11 @@ public:
 Make one with **Assets > Create > Game > Machine Spec**, and a simulated class holds it in a field, set in the Inspector:
 :::
 
+:::godot godot-csharp
+Make one in the FileSystem dock with **Create New > Resource**, saved as a `.tres` file, and a simulated class holds it in a
+field, set in the Inspector:
+:::
+
 :::unreal
 Make one in the Content Browser with **Add > Miscellaneous > Data Asset**, and a simulated class holds it in a property, set in
 Details:
@@ -72,6 +106,50 @@ public class Forge : SimulatedIdentity
     void Upgrade()
     {
         if (spec != null && spec.next != null) spec = spec.next;
+    }
+}
+```
+
+```gdscript godot file=forge.gd
+class_name Forge
+extends SimulatedIdentity
+
+@export var spec: MachineSpec
+@export var tier := 0
+var effective_speed := 0.0
+
+
+#@simulate
+func _step(_delta: float) -> void:
+	if spec == null:
+		return
+	effective_speed = spec.speed_at(tier)
+
+
+#@command @with_ownership
+func upgrade() -> void:
+	if spec != null and spec.next != null:
+		spec = spec.next
+```
+
+```csharp godot-csharp file=Forge.cs
+public partial class Forge : SimulatedIdentity
+{
+    [Export] public MachineSpec Spec;
+    [Export] public int Tier;
+    public float EffectiveSpeed;
+
+    [Simulate]
+    void Step()
+    {
+        if (Spec == null) return;
+        EffectiveSpeed = Spec.SpeedAt(Tier);
+    }
+
+    [Command, WithOwnership]
+    void Upgrade()
+    {
+        if (Spec != null && Spec.Next != null) Spec = Spec.Next;
     }
 }
 ```
@@ -114,8 +192,75 @@ public:
 :::unity
 - **Field types**: numbers and `bool`, `string`, Unity's vectors, quaternions and colors, enums, nested `[Serializable]`
   structs, arrays (`float[]`, `int[]`), prefabs, and references to other `ScriptableObject` assets.
+- **A class may extend another of yours**: a `Weapon` field can hold a `Sword`, `weapon.Hit()` runs the sword's own `Hit`, and
+  `weapon is Sword sword`, `weapon as Sword` and `base.Hit()` work as in any C#. A generic class can't be read by simulated code.
 - **Null checks**: you can check whether the asset reference itself is set (`if (spec == null) return;`). An array field of a
   baked asset is never null: read `spec.tierMultipliers.Length` directly instead of checking `spec.tierMultipliers != null`.
+:::
+
+:::godot
+- **Field types**: exported numbers and `bool`, `String`, vectors, quaternions and colors, enums, typed arrays of those
+  (`Array[int]`), a `PackedScene` of a simulated class, and other Resources of yours. A texture or a sound can be there too, for
+  a view to read. A `Dictionary` can be there, and simulated code can't read it.
+- **A class simulated code reads has a `class_name`**. It may extend another of yours: a `Weapon` field can hold a `Sword`,
+  `weapon.hit()` runs the sword's own `hit`, and `weapon is Sword`, `weapon as Sword` and `super()` work as in Godot.
+- **A variable without `@export`** isn't saved in the file, so simulated code can't read it (PGD0208). Nor can it read one that
+  starts with `_`, or has a getter.
+- **A Resource only your views read** has none of these limits: it stays Godot's own. Hold it in a variable that starts with `_`.
+
+## Find one by its path
+`load` gives the Resource saved at a path, and the path can be worked out as the game runs. Keep a short id in the match and
+there is no list to fill in: save a new `.tres` in the folder and code finds it.
+
+```gdscript godot file=locker.gd
+class_name Locker
+extends SimulatedIdentity
+
+var chosen: MachineSpec
+
+
+#@command @with_ownership
+func choose(id: String) -> void:
+	var spec: MachineSpec = load("res://machines/%s.tres" % id)
+	if spec != null:
+		chosen = spec
+```
+
+The type says which class to look for: `var spec: MachineSpec = load(path)`, or `load(path) as MachineSpec`. The path starts with
+`res://`. Where no Resource of that class is saved, `load` gives null and the log names the path. A path written whole is checked
+when the game builds. An export must have the files code can load: it stops and names the ones its preset leaves out.
+:::
+
+:::godot-csharp
+- **Field types**: exported numbers and `bool`, `string`, Godot's vectors, quaternions and colors, enums, arrays (`float[]`,
+  `int[]`), a `PackedScene` of a simulated class, and other Resources of yours. A texture or a sound can be there too, for a
+  view to read. Use an array in place of a `Godot.Collections.Array`.
+- **A class can extend another**: `Bow : Weapon`, and `Weapon` can be abstract. A `Weapon` field holds either, its virtual methods
+  are each one's own, and `is Bow`, `as Bow` and `OfType<Bow>()` ask which it is. A generic class is refused (PCS0565).
+- **A field without `[Export]`** isn't saved in the file, so simulated code can't read it (PCS0566).
+- **A Resource only your views read** has none of these limits: it stays Godot's own.
+
+## Find one by its path
+`GD.Load` gives the Resource saved at a path, and the path can be worked out as the game runs. Keep a short id in the match and
+there is no list to fill in: save a new `.tres` in the folder and code finds it.
+
+```csharp godot-csharp file=Locker.cs
+public partial class Locker : SimulatedIdentity
+{
+    public MachineSpec Chosen;
+
+    [Command, WithOwnership]
+    void Choose(string id)
+    {
+        var spec = GD.Load<MachineSpec>($"res://machines/{id}.tres");
+        if (spec != null) Chosen = spec;
+    }
+}
+```
+
+The path starts with `res://`. Where no Resource of that class is saved, `GD.Load` gives null and the log names the path. A path
+written whole is checked when the game builds. An export must have the files code can load: it stops and names the ones its
+preset leaves out.
 :::
 
 :::unreal

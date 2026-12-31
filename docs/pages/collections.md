@@ -432,19 +432,24 @@ an array, passed to your own functions or changed for another (`PGD0127`).
 
 :::web
 `T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
-`new Set<i32>()`. An untyped `[]`, `new Map()` or `new Set()`, `any[]`, a `readonly` list and a list of lists are
-refused (`PTS0001`). A list read right where it's written needs no type: `if ([1, 2].includes(this.hp))`, `[a, b][i]`.
+`new Set<i32>()`. A list that a method makes needs no type, as what is put in it says it: `const best = [0, 0]`,
+`const free = []; free.push(cell);`. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
+match. An untyped `new Map()` or `new Set()`, `any[]` and a list of lists are refused (`PTS0001`).
+
+An object's type needs no name: `spots: { x: i32; y: i32 }[] = []`, `const best = { id: -1, far: 99 }`, `return { min, max };`.
+A number in one is whole where all that you give it is. Name the type where a field starts as `null` or `[]`, which don't say
+what comes later: `const slot: Slot = { item: null, count: 0 };`.
 
 | Collection | What works |
 |---|---|
-| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
+| `T[]` | `length`, `[i]`, `push`, `pop`, `shift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
 | `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of` |
 | `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `for...of` |
 
 A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
 naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players or simulated objects.
 The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
-`forEach`, `concat` and `slice(a, b)` of a list are refused (`PTS0002`): write a `for...of`.
+`concat` is refused (`PTS0002`): write `[...items, ...more]`.
 
 **A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
@@ -562,7 +567,7 @@ the same element .NET's does among equal ones.
 
 :::web
 `localeCompare` is refused (`PTS0002`): compare with `<` and `>`, or `names.sort()`. A text's `length`, `indexOf`,
-`slice` and `charAt` count characters, where TypeScript counts UTF-16 units: the two differ only past U+FFFF (an
+`slice`, `charAt` and `text[i]` count characters, where TypeScript counts UTF-16 units: the two differ only past U+FFFF (an
 emoji is one character here, two units there).
 :::
 

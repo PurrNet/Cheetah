@@ -1987,16 +1987,15 @@ nobody: give the falling body the floor's layer. A body's own code reads and set
 `set_collision_mask_value(n, on)` with `n` and `on` written there, and `get_collision_layer_value(n)` (in C#
 `CollisionLayer`, `CollisionMask`, `SetCollisionLayerValue` and the others). The change is in the next step. Another
 way of setting them is refused (PGD0090).
+
+An area's `monitoring` (in C# `Monitoring`) turns its hearing off and on: `trap.monitoring = false`, or
+`set_deferred("monitoring", false)`. A body in it leaves it as it goes off, and comes into it as it goes on.
 :::
 
 :::godot-csharp
 In both 2D and 3D, check a single bit with `GetCollisionLayerValue(3)` or `GetCollisionMaskValue(3)`.
 For reliable one-sided contacts after a layer change, make the change in a method on the concrete
-body. Other nodes can call that method. If your queries only need solids, leave `CollideWithAreas`
-at its default. Writing that option in a game with a zero-mask Area or with runtime Area mask
-changes can force an approximate filter for the whole game. A solid may then miss a contact
-requested only by the other solid, or meet an unintended body. If you also need Area queries,
-use fixed nonzero Area masks where possible and test contacts before and after each layer change.
+body. Other nodes can call that method.
 :::
 
 :::godot godot-csharp
@@ -2572,8 +2571,9 @@ A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a fu
 another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
 each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
 two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
-where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
-match only where a simulated field is set to it (nothing else would hear it).
+where its own mask has the body's layer, while its **Monitoring** is on. No area hears another, so **Monitorable** does
+nothing. An `Area3D` with no script is in the match only where a simulated field is set to it (nothing else would hear
+it).
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, neither body
 is dynamic, so the pair produces no solid contact event. Check `is_on_wall()` after
@@ -2646,9 +2646,10 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 `null` before using it. For example, if a projectile calls `QueueFree()` while inside an area,
 the area can still hear `Parted` after the projectile is gone.
 
-An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script is in the match
-only where a simulated field is set to it (nothing else would hear it).
+An `Area3D` meets a body where its own mask has the body's layer, while its
+**Monitoring** is on. No area hears another, so **Monitorable** does nothing. An
+`Area3D` with no script is in the match only where a simulated field is set to it
+(nothing else would hear it).
 :::
 
 :::web
@@ -3193,6 +3194,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   under it and no script of your game's on it, never moves, so the simulation keeps no Transform of it. What a query met
   there has Unity's `hit.transform.position` and `rotation`, but its `lossyScale` reads 1 and its local values
   (`localPosition`, `localRotation`, `localScale`) read zero. Read the world's values of what a query met.
+- **Freeze Rotation locks the world's axes**, where Unity's locks the object's own. For a body that isn't turned they
+  are the same. For a barrel on its side they aren't, so choose the axes by the way it lies in the world.
 - **`FindObjectsByType<PurrRigidbody>(...)` finds the bodies in the order the simulation keeps them**, the same on
   every machine and every run, where Unity's goes by instance IDs.
 - **A CharacterController's `Move` meets the world as the last step left it.** Walkers moved in one tick each meet

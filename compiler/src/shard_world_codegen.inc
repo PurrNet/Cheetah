@@ -639,6 +639,192 @@ static void gen_shard_queries(gen *g)
               "    out->identity_clock = w->purr_identity_clock;\n}\n\n");
 }
 
+// Read a neighbour's own row directly. Never import its ghost tag, prediction tag or native handles.
+static void gen_shard_pull(gen *g)
+{
+    const program *p = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_SHARD_FN void purr_shard_held(const void *world, void (*each)(void *, purr_entity, int32_t), void *context)\n{\n"
+              "    const purr_world *w = world;\n"
+              "    for (uint32_t a = 0; a < PURR_ARCHETYPE_COUNT; a++) {\n"
+              "        const uint32_t col = purr_comp_col_purr_ghost[a];\n"
+              "        if (col == UINT16_MAX) continue;\n"
+              "        const purr_table *t = purr_arch_table_c(w, a);\n"
+              "        const purr_columns *cols = purr_arches[a].columns;\n"
+              "        for (uint32_t c = 0; c < t->chunks; c++) {\n"
+              "            const uint8_t *tags = purr_table_column(t, cols, c, col - 1u);\n"
+              "            const uint32_t n = purr_table_rows(t, cols->shift, c);\n"
+              "            const purr_entity *es = purr_table_column(t, cols, c, 0);\n"
+              "            const int32_t *from = purr_table_column(t, cols, c, col);\n"
+              "            for (const uint8_t *p = tags; (p = memchr(p, 1, (size_t)(tags + n - p))) != NULL; p++) {\n"
+              "                const uint32_t i = (uint32_t)(p - tags);\n"
+              "                if (!purr_row_gone(es + i)) each(context, es[i], from[i]);\n"
+              "            }\n        }\n    }\n}\n\n");
+    sb_put(o, "PURR_SHARD_FN int purr_shard_pull(void *to, const void *here, const void *home, purr_entity e, uint32_t source)\n{\n"
+              "    const purr_world *w = here, *s = home;\n"
+              "    const purr_location x = purr_entity_location(&w->entities, e), y = purr_entity_location(&s->entities, e);\n"
+              "    if (x.archetype >= PURR_ARCHETYPE_COUNT || y.archetype != x.archetype || !purr_has_purr_ghost_at(w, x)\n"
+              "        || (uint32_t)purr_get_purr_ghost(w, e).source != source || purr_has_purr_ghost_at(s, y)) return -1;\n"
+              "    const uint32_t a = x.archetype, ghost = purr_comp_col_purr_ghost[a];\n");
+    if (predicts_near(g) && comp_stored_count(g, p->predict_far->index)) {
+        sb_put(o, "    if (to && (purr_has_purr_far_at(w, x) || purr_has_purr_far_at(s, y))) return -1;\n"
+                  "    const uint32_t far = purr_comp_col_purr_far[a];\n");
+    } else sb_put(o, "    const uint32_t far = UINT16_MAX;\n");
+    sb_put(o, "    const purr_table *left = purr_arch_table_c(w, a), *right = purr_arch_table_c(s, a);\n"
+              "    const purr_columns *cols = purr_arches[a].columns;\n"
+              "    const uint32_t snaps = purr_entity_snaps(&s->entities, e);\n"
+              "    bool changed = snaps != purr_entity_snaps(&w->entities, e);\n"
+              "    if (to && changed) purr_entity_set_snaps(&((purr_world *)to)->entities, e, snaps);\n");
+    // Heap handles are relative to a world. Retag the borrowed values, then own a copy here.
+    for (int c = 0; c < p->components.count; c++) {
+        const decl *d = p->components.items[c];
+        if (d->is_local || !comp_stored_count(g, c) || !decl_has_text(d)) continue;
+        const char *name = type_cname(d);
+        sb_printf(o, "    if (to && purr_comp_col_%s[a] != UINT16_MAX) {\n"
+                     "        %s before, value = {0};\n"
+                     "        const bool had = purr_load_%s_at(w, x, &before), has = purr_load_%s_at(s, y, &value);\n"
+                     "        if (had || has) {\n"
+                     "            const uint64_t mark = purr_scratch_mark();\n"
+                     "            purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *verified = purr_world_heaps[PURR_IN_VERIFIED];\n"
+                     "            purr_text_use(&((purr_world *)to)->heap, purr_world_heaps[PURR_IN_LOCAL]);\n"
+                     "            purr_text_use_verified(&s->heap);\n"
+                     "            if (had) purr_release_%s(&before, PURR_IN_MATCH);\n"
+                     "            if (has) {\n", name, name, name, name, name);
+        for (int i = 0; i < d->fields.count; i++) {
+            if (d->fields.items[i].native) sb_printf(o, "                value.%s = 0;\n", field_cname(&d->fields.items[i]));
+        }
+        gen_confirmed_copy(o, d, "value", "                ");
+        sb_printf(o, "                purr_own_%s(&value, PURR_IN_MATCH);\n            }\n"
+                     "            purr_table_scatter(purr_arch_table(to, a), cols, x.row, purr_comp_col_%s[a], %du, %du, &value);\n"
+                     "            purr_text_use(match, purr_world_heaps[PURR_IN_LOCAL]);\n"
+                     "            purr_text_use_verified(verified);\n"
+                     "            purr_scratch_reset(mark);\n"
+                     "            changed = true;\n        }\n    }\n", name, name, comp_lanes(d), comp_width(d));
+    }
+    sb_put(o, "    for (uint32_t col = 1; col < cols->count; col++) {\n"
+              "        if (col == ghost || col + 1u == ghost || col == far || col + 1u == far) continue;\n");
+    for (int c = 0; c < p->components.count; c++) {
+        const decl *d = p->components.items[c];
+        if (d->is_local || !comp_stored_count(g, c) || !comp_lanes(d)) continue;
+        if (decl_has_text(d)) {
+            sb_printf(o, "        if (col - (uint32_t)purr_comp_col_%s[a] < %du) continue;\n", type_cname(d), comp_lanes(d));
+        } else for (int i = 0; i < d->fields.count; i++) {
+            const field *f = &d->fields.items[i];
+            if (!f->native) continue;
+            const int off = writes_field_offset(d, f), width = comp_width(d);
+            sb_printf(o, "        if (col - (uint32_t)purr_comp_col_%s[a] - %du < %du) continue;\n", type_cname(d), off / width,
+                      (off + type_layout(f->type).size + width - 1) / width - off / width);
+        }
+    }
+    sb_put(o, "        const void *v = purr_table_get(right, cols, y.row, col);\n"
+              "        if (!memcmp(purr_table_get(left, cols, x.row, col), v, cols->sizes[col])) continue;\n"
+              "        if (!to) return 1;\n"
+              "        memcpy(purr_table_cell(purr_arch_table(to, a), cols, x.row, col), v, cols->sizes[col]);\n"
+              "        changed = true;\n    }\n");
+    sb_put(o, "    return changed ? 1 : 0;\n}\n\n");
+    if (!predicts_near(g)) sb_put(o, "PURR_SHARD_FN uint64_t purr_shard_predicted_hash(const void *w) { return purr_world_hash(w); }\n\n");
+}
+
+static bool shard_tags_arrivals(const gen *g)
+{
+    return predicts_near(g) && !g->prog->owned_prediction && comp_stored_count(g, g->prog->predict_far->index);
+}
+
+// The same border as ghosts_for, restricted to the rows this neighbour is predicting.
+static void gen_shard_pull_border(gen *g)
+{
+    const program *p = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_SHARD_FN bool purr_shard_pull_border(void *world, const void *home, uint32_t source, purr_player_id player, purr_player_set *near)\n{\n"
+              "    purr_world *w = world;\n    const purr_world *s = home;\n    (void)near;\n"
+              "    purr_heaps *match = purr_world_heaps[PURR_IN_MATCH];\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
+              "    const purr_list regions = w->purr_shard_state.regions;\n"
+              "    purr_shard_box box;\n    bool region = false, changed = false, ready = false;\n"
+              "    purr_far_bounds range;\n"
+              "    for (int32_t at = 0; at + 7 <= purr_list_count(regions); at += 7) {\n"
+              "        if ((int32_t)*(const double *)purr_list_at(regions, at, 8u) != purr_shard_self(w)) continue;\n"
+              "        for (int32_t k = 0; k < 3; k++) {\n"
+              "            box.lo[k] = *(const double *)purr_list_at(regions, at + 1 + k, 8u) - PURR_SHARD_REACH;\n"
+              "            box.hi[k] = *(const double *)purr_list_at(regions, at + 4 + k, 8u) + PURR_SHARD_REACH;\n        }\n"
+              "        region = true;\n        break;\n    }\n"
+              "    for (uint32_t a = 0; a < PURR_ARCHETYPE_COUNT; a++) {\n"
+              "        const uint32_t far = purr_comp_col_purr_far[a], ghost = purr_comp_col_purr_ghost[a];\n"
+              "        if (far == UINT16_MAX || ghost == UINT16_MAX) continue;\n"
+              "        const purr_table *t = purr_arch_table_c(s, a);\n"
+              "        const purr_columns *cols = purr_arches[a].columns;\n"
+              "        for (uint32_t c = 0; c < t->chunks; c++) {\n"
+              "            const uint8_t *tags = purr_table_column(t, cols, c, far - 1u);\n"
+              "            const uint8_t *copies = purr_table_column(t, cols, c, ghost - 1u);\n"
+              "            const purr_entity *es = purr_table_column(t, cols, c, 0);\n"
+              "            const uint32_t n = purr_table_rows(t, cols->shift, c);\n"
+              "            for (const uint8_t *p = tags; (p = memchr(p, 0, (size_t)(tags + n - p))) != NULL; p++) {\n"
+              "                const uint32_t i = (uint32_t)(p - tags);\n"
+              "                if (copies[i] || purr_row_gone(es + i)) continue;\n"
+              "                const purr_entity e = es[i];\n"
+              "                const bool held = purr_entity_alive(&w->entities, e);\n"
+              "                if (held && (!purr_has_purr_ghost(w, e) || purr_has_purr_far(w, e)\n"
+              "                             || (uint32_t)purr_get_purr_ghost(w, e).source != source)) continue;\n"
+              "                bool placed = false;\n"
+              "                const bool inside = region");
+    if (p->hierarchy[0]) sb_put(o, " && purr_entity_is_null(purr_parent_of(s, e))");
+    sb_put(o, " && purr_shard_near(s, e, &box, &placed);\n"
+              "                if (held) {\n"
+              "                    if (placed && !inside) {\n"
+              "                        purr_shard_remove_tree(w, e, true);\n                        changed = true;\n"
+              "                    } else if (purr_shard_pull(w, w, s, e, source) > 0) changed = true;\n"
+              "                    continue;\n                }\n"
+              "                if (!placed || !inside) continue;\n"
+              "                if (!ready) { range = purr_far_bounds_of(w, player); ready = true; }\n"
+              "                if (purr_beyond(s, e, &range)) continue;\n"
+              "                purr_writer tree = {.grows = true};\n"
+              "                purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n"
+              "                purr_shard_put_tree(&tree, s, e);\n"
+              "                purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
+              "                purr_reader in = {tree.data, tree.size, 0, false};\n"
+              "                changed |= purr_shard_take_tree(w, &in, true, (int32_t)source, NULL);\n"
+              "                free(tree.data);\n");
+    if (p->owner && p->owner->index >= 0 && comp_stored_count(g, p->owner->index)) {
+        const char *name = type_cname(p->owner);
+        sb_printf(o, "                if (near && purr_has_%s(w, e)) {\n"
+                     "                    const int32_t who = purr_player_index(purr_get_%s(w, e).%s);\n"
+                     "                    if (who >= 0) purr_players_add(near, (uint32_t)who);\n                }\n",
+                  name, name, field_cname(&p->owner->fields.items[0]));
+    }
+    sb_put(o, "            }\n        }\n    }\n    purr_world_heaps[PURR_IN_MATCH] = match;\n    return changed;\n}\n\n");
+}
+
+// The other rows keep the range they started from. Their positions here are guesses.
+static void gen_shard_tag_arrivals(gen *g)
+{
+    if (!shard_tags_arrivals(g)) return;
+    gen_shard_pull_border(g);
+    const program *p = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_SHARD_FN void purr_shard_tag_arrivals(void *world, const void *previous, purr_player_id player, purr_player_set *near)\n{\n"
+              "    purr_world *w = world;\n    const purr_world *p = previous;\n    (void)near;\n"
+              "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+              "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
+              "        const purr_entity_slot *s = purr_entity_slot_of(&w->entities, i);\n"
+              "        if (s->state != PURR_ENTITY_ALIVE || s->archetype >= PURR_ARCHETYPE_COUNT) continue;\n"
+              "        if (purr_has_purr_ghost(w, s->entity)) continue;\n"
+              "        if (purr_entity_alive(&p->entities, s->entity) && !purr_has_purr_ghost(p, s->entity)) continue;\n"
+              "        const uint32_t a = s->archetype, col = purr_comp_col_purr_far[a];\n"
+              "        if (col != UINT16_MAX) {\n"
+              "            const bool far = purr_beyond(w, s->entity, &box);\n"
+              "            if (far != purr_has_purr_far_at(w, (purr_location){a, s->row}))\n"
+              "                *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = far;\n"
+              "            if (far) continue;\n        }\n");
+    if (p->owner && p->owner->index >= 0 && comp_stored_count(g, p->owner->index)) {
+        const char *name = type_cname(p->owner);
+        sb_printf(o, "        if (near && purr_has_%s(w, s->entity)) {\n"
+                     "            const int32_t who = purr_player_index(purr_get_%s(w, s->entity).%s);\n"
+                     "            if (who >= 0) purr_players_add(near, (uint32_t)who);\n        }\n",
+                  name, name, field_cname(&p->owner->fields.items[0]));
+    }
+    sb_put(o, "    }\n}\n\n");
+}
+
 // Starting a shard: the root as a match starts, a region with nothing in it,
 // at the world's tick, then told who it is (a CONFIG message)
 static void gen_shard_start(gen *g)
@@ -654,13 +840,20 @@ static void gen_shard_start(gen *g)
                  "    w->Time.tick = (int32_t)tick;\n    w->Time.t = (float)w->Time.tick * w->Time.dt;\n"
                  "    (void)purr_shard_receive(w, config, size);\n}\n\n",
               prog->uses_seed ? "purr_world_start_seeded(w, dt, start, seed)" : "(void)seed;\n    purr_world_start(w, dt, start)");
+    gen_shard_pull(g);
+    if (shard_tags_arrivals(g))
+        sb_put(o, "PURR_SHARD_FN bool purr_shard_pull_border(void *, const void *, uint32_t, purr_player_id, purr_player_set *);\n"
+                  "PURR_SHARD_FN void purr_shard_tag_arrivals(void *, const void *, purr_player_id, purr_player_set *);\n");
     sb_printf(o, "static const purr_shard_game purr_shard_api = {\n"
                  "    .range = PURR_SHARD_REACH,\n    .dims = PURR_SHARD_DIMS,\n    .start = purr_shard_start,\n"
                  "    .receive = purr_shard_receive,\n    .outbox = purr_shard_outbox,\n    .border = purr_shard_border,\n"
                  "    .singletons = purr_shard_singletons_of,\n    .load = purr_shard_load,\n    .sample = purr_shard_sample,\n"
                  "    .presence = purr_shard_presence_of,\n    .status = purr_shard_status_of,\n    .ghosts = purr_shard_ghosts_of,\n"
                  "    .route = purr_shard_route_of,\n    .regions = purr_shard_regions_of,\n    .owned = purr_shard_owned_of,\n    .taken = purr_shard_taken_of,\n"
-                 "    .sent = purr_shard_sent_of,\n};\n\n");
+                 "    .sent = purr_shard_sent_of,\n    .held = purr_shard_held,\n    .pull = purr_shard_pull,\n");
+    if (shard_tags_arrivals(g)) sb_put(o, "    .tag_arrivals = purr_shard_tag_arrivals,\n    .pull_border = purr_shard_pull_border,\n");
+    if (!predicts_near(g)) sb_put(o, "    .predicted_hash = purr_shard_predicted_hash,\n");
+    sb_put(o, "};\n\n");
 }
 
 // A scene unloaded on the shard that owns it: its entities here go too

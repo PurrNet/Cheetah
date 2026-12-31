@@ -18,17 +18,19 @@ MyAnimatableBody3D: 11 members, 108 cases
   AxisLockLinearZ left out: PCS0510: `PhysicsBody3D.AxisLockLinearZ` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-MyArea3D: 10 members, 104 cases
+MyArea3D: 11 members, 108 cases
   CollisionLayer: 6
   CollisionMask: 6
   GlobalPosition: 14
   GlobalRotation: 14
   GlobalRotationDegrees: 14
+  Monitoring: 4
   Position: 14
   ProcessMode: 4
   Quaternion: 4
   Rotation: 14
   RotationDegrees: 14
+  Monitorable left out: PCS0510: `Area3D.Monitorable` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 MyCharacterBody3D: 12 members, 136 cases
@@ -285,16 +287,18 @@ MyAnimatableBody2D: 10 members, 76 cases
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-MyArea2D: 9 members, 72 cases
+MyArea2D: 10 members, 76 cases
   CollisionLayer: 6
   CollisionMask: 6
   GlobalPosition: 6
   GlobalRotation: 11
   GlobalRotationDegrees: 11
+  Monitoring: 4
   Position: 6
   ProcessMode: 4
   Rotation: 11
   RotationDegrees: 11
+  Monitorable left out: PCS0510: `Area2D.Monitorable` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.

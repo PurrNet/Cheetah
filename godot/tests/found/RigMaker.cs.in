@@ -1,0 +1,57 @@
+using System.Linq;
+using Godot;
+using PurrNet.Cheetah;
+
+// maker.gd in C#: makes scenes by paths worked out as the game runs, which nothing else names (play_found.gd)
+public partial class RigMaker : SimulatedIdentity
+{
+    public int Ticks;
+    public int Hurt;
+    public bool None;
+    public bool More;
+    public int Listed;
+    public int Bows;
+    public string Last = "";
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 5)
+        {
+            Make("sword", 1);
+            Make("more/bow", 2);
+        }
+        if (Ticks == 10)
+        {
+            None = Find("nothing") == null;
+            Listed = Match.Scenes<RigItem>().Count;
+            foreach (var scene in Match.Scenes<RigBow>())
+                Bows++;
+            var every = Match.Scenes<RigItem>();
+            Last = every[every.Count - 1] == Find("sword") ? "sword" : "another";
+        }
+        if (!More && Ticks % 30 == 0)
+        {
+            var added = Find("added");
+            if (added != null)
+            {
+                More = true;
+                Make("added", 3);
+            }
+        }
+    }
+
+    // This machine's code: what play_found.gd asks for
+    public string[] Lists() => Match.Scenes<RigItem>().Select(scene => scene.ResourcePath).ToArray();
+
+    PackedScene Find(string id) => GD.Load<PackedScene>($"res://tests/found/items/{id}.tscn");
+
+    void Make(string id, float x)
+    {
+        var item = Find(id).Instantiate<RigItem>();
+        item.Position = new Vector3(x, 0, 0);
+        AddChild(item);
+        Hurt += item.Damage;
+    }
+}

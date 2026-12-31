@@ -3,3 +3,6 @@
 PCS0536 so the caller's changes would be lost. Return its index (an `int`, -1 for none).
 PCS0536 What `First` returns can't be changed on this line. Store it in a local first: `Pot given = First();`
 PCS0536 Line 44 can change what `found` refers to. Finish using `found` before that line, or read `pots` again after it.
+
+# A search of a dictionary's values that may give none: a list of them can be searched so
+PCS0535 A search of `byId.Values` can't give `null` in simulated code. Search a list of them: `var all = byId.Values.ToList();`, then use `all` where this search has `byId.Values`. To change the one it finds, search `byId.Keys` instead, and change `byId[key]`.

@@ -1394,6 +1394,7 @@ typedef struct decl {
     // (`world_asks`: it asks its World about entities and no component of theirs, which is no use of one: Exists,
     // ChildCount, Child, FirstChild and NextSibling. 1 the match's, 2 this machine's)
     unsigned world_asks;
+    bool reads_shard; // Reads the current thread's shard or border delay
     bool world_match;
     bool world_local;
     bool world_sets;
@@ -2532,6 +2533,8 @@ typedef struct program {
     bool library; // Declarations another program uses (purrc --csharp-data): no entry point is asked of it
     bool embedding; // For another program (purrc --embed): an [Embed] local handler is one of add_embed_taps' taps
     bool camera_read; // The game reads a camera through PurrCamera's helpers: its input carries purrCamera, embed or not
+    enum { CAMERA_PLACE = 1, CAMERA_TURN = 2, CAMERA_LENS = 4, CAMERA_WHOLE = 7 } camera_goes_by; // What the match's
+                      // code reads of the cameras inputs carry. A guess wrong in the rest is right (purr_game.give_unread)
     decl *animation, *bone, *skeleton, *pose, *bone_transform, *animations, *bones, *playback;
     decl *blend_shape, *blend_shapes; // Made the first time a program names them, so others keep their C
     decl *humanoid_rig, *humanoid_bone, *humanoid_status, *retarget_map, *retarget_error;

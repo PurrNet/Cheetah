@@ -21,6 +21,7 @@ var _out := Fields._Out.new()
 var _in := Fields._In.new()
 var _csharp := Callable()   # C#'s, which takes what came for it each frame
 var _csharp_types := PackedInt32Array()
+var _afters: Array[Callable] = []
 var _refused := ""          # Why the last thing C# asked wasn't done
 
 
@@ -115,6 +116,7 @@ func send(packet: MatchPacket, to: Variant) -> bool:
 	if _out.wrong != "":
 		kind.refused(&"value", "Session.send_packet: %s %s, so it wasn't sent." % [kind.name, _out.wrong])
 		return false
+	_runner._flush_soon()
 	return _runner.simulation.send_packet(kind.type, everyone, players, _out.stream.data_array)
 
 
@@ -150,6 +152,16 @@ func frame() -> void:
 				_changed = true
 	if _csharp.is_valid() and run() == now:
 		_csharp.call(csharp)
+	var afters := _afters
+	_afters = []
+	for what in afters:
+		if what.is_valid():
+			what.call()
+
+
+## Calls `what` once every packet of this frame was heard, from what hears one
+func after(what: Callable) -> void:
+	_afters.append(what)
 
 
 ## The game that runs, 0 while none does (a page's hasn't loaded yet)
@@ -175,6 +187,7 @@ func csharp_hears(types: PackedInt32Array) -> bool:
 
 
 func csharp_send(type: int, everyone: bool, players: PackedInt32Array, bytes: PackedByteArray) -> bool:
+	_runner._flush_soon()
 	return _runner.simulation.send_packet(type, everyone, players, bytes)
 
 

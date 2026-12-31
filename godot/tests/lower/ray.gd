@@ -44,3 +44,14 @@ func _step(_delta: float) -> void:
 	fall.exclude = [self]
 	var drop := space.cast_motion(fall)
 	ground = drop[0] * 4.0
+	# Queries of the same name in two branches: each is its branch's own
+	if blocked:
+		var here := PhysicsRayQueryParameters3D.create(position, position + Vector3.UP)
+		here.collide_with_areas = true
+		var up := space.intersect_ray(here)
+		blocked = not up.is_empty()
+	elif ground > 1.0:
+		var here := PhysicsRayQueryParameters3D.create(position, position + Vector3.UP)
+		here.hit_from_inside = true
+		var up := space.intersect_ray(here)
+		blocked = not up.is_empty()

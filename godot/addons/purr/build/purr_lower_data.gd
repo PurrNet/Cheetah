@@ -185,9 +185,13 @@ var structs := {"classes": {}, "held": {}}
 
 
 ## Whether a value of `type` is one the runner has an object for, beside the scripts' data classes: a .purr struct, a class
-## in its namespace's file (Combat.purr.gd, `Rules.Stats`), or a SimulatedComponent, which its node's entity stands for
+## in its namespace's file (Combat.purr.gd, `Rules.Stats`), a Resource of the project's, which its row stands for, or a
+## SimulatedComponent, which its node's entity does
 func object_of(type: String) -> bool:
 	if structs.classes.has(type):
+		return true
+	if lower.resources.is_one(type):
+		structs.classes[type] = {"path": lower.resources.types[type].file, "name": "", "resource": lower.resources.data_of(type)}
 		return true
 	if type.begins_with("Entity:"):
 		var c: Dictionary = lower._classes.get(type.trim_prefix("Entity:"), {})
@@ -1600,16 +1604,33 @@ func _number(e: Dictionary, on: Dictionary) -> String:
 		"name":
 			return e.id
 		"attr":
-			return "self." + e.name if e.obj.k == "name" and e.obj.id == "self" else ""
+			var of: Dictionary = e.obj.e if e.obj.k == "data_some" else e.obj
+			if of.k != "name":
+				return ""
+			return "%s.%s" % [of.id, e.name] if of.id == "self" or _is_held(of.id) else ""
 		"unary":
 			return "end-" + e.e.text if e.op == "-" and e.e.k == "num" else ""
 		"call":
+			if e.callee.k == "name" and e.callee.id in ["Vector2i", "Vector3i"]:
+				var parts: Array = e.args.map(func(part): return _number(part, on))
+				return "" if parts.has("") else "%s(%s)" % [e.callee.id, ",".join(parts)]
 			return "end" if e.callee.k == "attr" and e.callee.name == "size" and _alike(e.callee.obj, on) else ""
 		"binary":
 			var l := _number(e.l, on)
 			var r := _number(e.r, on)
 			return "" if l == "" or r == "" or not e.op in ["+", "-", "*"] else l + e.op + r
 	return ""
+
+
+# Whether the name `id` is a data object or a vector, whose fields change only where a line here says so: a node's may anywhere
+func _is_held(id: String) -> bool:
+	var type: String = _look(id).get("type", "")
+	if type == "":
+		for c in _chain(_cls):
+			for f in _scripts[c].fields:
+				if f.name == id:
+					type = f.type
+	return types.has(type) or type.begins_with("Vector")
 
 
 # What the indexes on the way to a place read, by which it's known to be the same one later; `ending`, how many there are

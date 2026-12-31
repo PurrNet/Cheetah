@@ -1,0 +1,18 @@
+// What the bake writes of the game's scenes (godot/addons/purr/build)
+namespace GodotScenes
+{
+    prefab Scene_items__bow   // res://items/bow.tscn, whose root extends Item
+    {
+        Transform; Game.Item { Damage = 2 }; Game.Bow { Arrows = 12 }; GodotScene { scene = 0 };
+    }
+    prefab Scene_items__sword   // res://items/sword.tscn
+    {
+        Transform; Game.Item { Damage = 5 }; GodotScene { scene = 1 };
+    }
+    Prefab Named(string path)
+    {
+        if (path == "res://items/bow.tscn") return Scene_items__bow;
+        if (path == "res://items/sword.tscn") return Scene_items__sword;
+        return default;
+    }
+}

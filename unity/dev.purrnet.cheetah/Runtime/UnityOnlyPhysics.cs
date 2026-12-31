@@ -9,6 +9,10 @@ namespace PurrNet.Cheetah.Unity
     // for what has none: a trigger volume only this machine's scripts hear, a collider the match must not land on.
     //
     // purr finds it by its script's GUID (this file's .meta: PURR_UNITY_ONLY_PHYSICS_GUID in compiler/cli/unity_assets.h).
+    /// <summary>
+    /// Keeps this object's colliders, and those under it, in Unity's own physics, so nothing in the match touches them.
+    /// For a trigger that only this machine's scripts hear, for example.
+    /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("PurrNet Cheetah/Unity Only Physics")]
     public sealed class UnityOnlyPhysics : MonoBehaviour

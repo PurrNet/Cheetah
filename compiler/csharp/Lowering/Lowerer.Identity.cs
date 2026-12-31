@@ -195,7 +195,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsScriptable(INamedTypeSymbol type)
         {
             for (var b = type.BaseType; b != null; b = b.BaseType)
-                if (b.Name == "ScriptableObject" && IsUnity(b))
+                if (b.Name == "ScriptableObject" && IsUnity(b) || b.Name == "Resource" && IsGodot(b))
                     return true;
             return false;
         }
@@ -487,6 +487,9 @@ namespace PurrNet.Cheetah.CSharp
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
+                return "unity";
+            // A Resource only this machine's code reads may be of any class, saved or not (ScriptableObjects)
+            if (HoldsGodotAsset(type) && !dataFields.Contains(member))
                 return "unity";
             if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
@@ -1008,6 +1011,7 @@ namespace PurrNet.Cheetah.CSharp
                 PlainStatics(body, m, method, name, statically);
                 PlainRaises(body, m, method, name);
                 PlainTurns(body, m, method); // (Identity.Active.Plain)
+                PlainMoves(body, m, method); // (Identity.Moved.Plain)
                 GodotHiddenCommands(body, m);
                 if (IsGodotHost) GodotPhysicsReads(body, m, method);
                 if (IsGodotHost) GodotPlainWrites(body, m, method, name);
@@ -1777,7 +1781,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // An asset of a ScriptableObject of the game's: which row of the build's data (Lowerer.ScriptableObjects.cs)
                 shape.Form = "data";
-                shape.Type = Qualified(asset);
+                shape.Type = Qualified(AssetRoot(asset));
                 string cs = MetadataName(asset);
                 shape.Cs = cs == shape.Type ? null : cs;
             }
