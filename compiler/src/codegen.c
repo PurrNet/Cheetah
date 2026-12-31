@@ -31962,7 +31962,7 @@ static void gen_extern_singletons(gen *g, const decl *sys)
 }
 
 static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const char *pad, const int components, const int held,
-                                 const bool shared)
+                                 const bool shared, const int *row_slot, const int unique_rows)
 {
     sb *o = &g->c;
     const char *name = decl_cname(sys);
@@ -31973,9 +31973,14 @@ static void gen_extern_rows_call(gen *g, const decl *sys, const int a, const cha
     } else {
         sb_printf(o, "%spurr_rows_begin(&purr_r, purr_t, %s, purr_c, purr_from, purr_to - purr_from, true, ", pad,
                   shared ? "purr_cols" : arch_columns(g, a));
-        if (shared && components) sb_printf(o, "purr_bindings[purr_span.archetype], %du, ", components);
-        else if (components) sb_printf(o, "purr_rows_%s_%d, %du, ", name, a, components);
-        else sb_put(o, "NULL, 0u, ");
+        if (shared && components) {
+            if (unique_rows == 1) sb_printf(o, "purr_rows_%s[0], %du, ", name, components);
+            else sb_printf(o, "purr_rows_%s[purr_bindings[purr_span.archetype]], %du, ", name, components);
+        } else if (components) {
+            sb_printf(o, "purr_rows_%s[%d], %du, ", name, row_slot[a], components);
+        } else {
+            sb_put(o, "NULL, 0u, ");
+        }
         sb_put(o, held ? "purr_held, " : "NULL, ");
     }
     gen_c_literal(o, diagnostic_name(g, tool_name(sys), "system", sys->index), false);
@@ -32009,10 +32014,10 @@ static void gen_extern_match(gen *g, const decl *sys, const int a, sb *match)
 // Visibility-addressable components have ordinary presence columns. C still
 // receives contiguous runs, with every required component present in each row.
 static void gen_extern_filtered_call(gen *g, const decl *sys, const int a, const char *pad, const int components,
-                                     const int held)
+                                     const int held, const int *row_slot, const int unique_rows)
 {
     if (!rows_filtered(g, sys, a)) {
-        gen_extern_rows_call(g, sys, a, pad, components, held, false);
+        gen_extern_rows_call(g, sys, a, pad, components, held, false, row_slot, unique_rows);
         return;
     }
     sb *o = &g->c;
@@ -32027,7 +32032,7 @@ static void gen_extern_filtered_call(gen *g, const decl *sys, const int a, const
     sb_printf(o, "%s        const uint32_t purr_from = purr_run, purr_to = purr_scan;\n", pad);
     sb inner = {0};
     sb_printf(&inner, "%s        ", pad);
-    gen_extern_rows_call(g, sys, a, inner.data, components, held, false);
+    gen_extern_rows_call(g, sys, a, inner.data, components, held, false, row_slot, unique_rows);
     sb_printf(o, "%s    }\n%s}\n", pad, pad);
 }
 
@@ -32529,7 +32534,8 @@ static void gen_canonical_system_keys(gen *g, const decl *sys)
 // tick to find them: a world nothing came to or left costs a system the asking, however many entities it has. A
 // table's run can go on into its next chunk, and C's rows are one chunk's, so each is handed out a chunk at a time:
 // the same calls with the same rows as reading each entity's place gave.
-static void gen_extern_system_spans(gen *g, const decl *sys, const int components, const int held)
+static void gen_extern_system_spans(gen *g, const decl *sys, const int components, const int held,
+                                    const int *row_slot, const int unique_rows)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
@@ -32555,12 +32561,12 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
     // the same ordered runs and the same per-layout bindings, without hundreds
     // of copies of the loop. Presence and scene filters keep specialized walks.
     if (count >= 16 && !filtered) {
-        if (components) {
-            sb_put(o, "        static const purr_rows_component *const purr_bindings[] = {\n");
-            for (int a = 0; a < prog->archetypes.count; a++) {
-                if (runs_on(g, sys, a)) sb_printf(o, "            [%d] = purr_rows_%s_%d,\n", a, decl_cname(sys), a);
+        if (components && unique_rows > 1) {
+            sb_put(o, "        static const uint16_t purr_bindings[PURR_ARCHETYPE_COUNT] = {");
+            for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
+                if (runs_on(g, sys, a)) sb_printf(o, "%s[%d] = %du", n++ ? ", " : "", a, row_slot[a]);
             }
-            sb_put(o, "        };\n");
+            sb_put(o, "};\n");
         }
         sb_put(o, "        purr_table *purr_t = purr_arch_table(purr_w, purr_span.archetype);\n"
                   "        const purr_columns *purr_cols = purr_arches[purr_span.archetype].columns;\n"
@@ -32571,7 +32577,7 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
                   "            const uint32_t purr_to = purr_left < purr_room - purr_from ? purr_from + purr_left : purr_room;\n"
                   "            purr_row += purr_to - purr_from;\n"
                   "            purr_left -= purr_to - purr_from;\n");
-        gen_extern_rows_call(g, sys, first, "            ", components, held, true);
+        gen_extern_rows_call(g, sys, first, "            ", components, held, true, row_slot, unique_rows);
         sb_put(o, "        }\n    }\n");
         return;
     }
@@ -32587,7 +32593,7 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
                      "                purr_span_row += purr_to - purr_from;\n"
                      "                purr_span_left -= purr_to - purr_from;\n",
                   a, arch_name(g, a), shift, (1u << shift) - 1u, 1u << shift, 1u << shift);
-        gen_extern_filtered_call(g, sys, a, "                ", components, held);
+        gen_extern_filtered_call(g, sys, a, "                ", components, held, row_slot, unique_rows);
         sb_put(o, "            }\n            break;\n        }\n");
     }
     sb_put(o, "        default: break;\n        }\n    }\n");
@@ -32610,7 +32616,7 @@ static void gen_extern_admits(gen *g, const decl *sys, const int a)
 
 // One that's asked by chunk ([ByChunk]; purr/rows.h, By chunk): the archetypes it runs on, and the walk that asks C
 // what it has to do for each of their chunks and hands it those rows in the entities' order.
-static void gen_extern_system_places(gen *g, const decl *sys, const int components)
+static void gen_extern_system_places(gen *g, const decl *sys, const int components, const int *row_slot)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
@@ -32624,7 +32630,7 @@ static void gen_extern_system_places(gen *g, const decl *sys, const int componen
         if (!any) sb_printf(o, "static const purr_rows_place purr_places_%s[] = {\n", name);
         any = true;
         sb_printf(o, "    {%du, (uint32_t)offsetof(purr_world, %s), %s, ", a, arch_name(g, a), arch_columns(g, a));
-        if (components) sb_printf(o, "purr_rows_%s_%d, ", name, a);
+        if (components) sb_printf(o, "purr_rows_%s[%d], ", name, row_slot[a]);
         else sb_put(o, "NULL, ");
         if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
         else sb_put(o, "NULL},\n");
@@ -32664,10 +32670,16 @@ static void gen_extern_system_run(gen *g, const decl *sys)
         components++;
         if (p->mode == PARAM_MUT) held += comp_lanes(p->type.decl);
     }
-    // Where each is in the archetypes it runs on (purr_rows_component)
-    for (int a = 0; components && a < prog->archetypes.count; a++) {
-        if (!runs_on(g, sys, a)) continue;
-        sb_printf(o, "static const purr_rows_component purr_rows_%s_%d[] = {", name, a);
+    // Deduplicate identical (column, size, held) tuples across archetypes into one 2D table
+    int *row_slot = arena_alloc(sizeof(int) * (size_t)(prog->archetypes.count + 1));
+    VEC(const char *) row_tuples = {0};
+    int arch_count = 0;
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        row_slot[a] = 0;
+        if (!sys->per_entity || !runs_on(g, sys, a)) continue;
+        arch_count++;
+        if (!components) continue;
+        sb tuple = {0};
         int at = 0;
         bool first = true;
         for (int i = 0; i < sys->params.count; i++) {
@@ -32675,31 +32687,61 @@ static void gen_extern_system_run(gen *g, const decl *sys)
             if (p->type.kind != TY_COMPONENT || (p->mode != PARAM_READ && p->mode != PARAM_MUT)) continue;
             const decl *d = p->type.decl;
             const bool changes = p->mode == PARAM_MUT;
-            sb_printf(o, "%s{%du, %du, %d}", first ? "" : ", ", arch_column(g, a, d->index), decl_layout(d).size, changes ? at : -1);
+            sb_printf(&tuple, "%s{%du, %du, %d}", first ? "" : ", ", arch_column(g, a, d->index), decl_layout(d).size, changes ? at : -1);
             if (changes) at += comp_lanes(d);
             first = false;
         }
-        sb_printf(o, "}; // %s\n", arch_label(g, a));
-    }
-
-    if (sys->by_chunk) gen_extern_system_places(g, sys, components);
-
-    sb_printf(o, "static uint32_t purr_tasks_%s(const void *purr_world_v, uint64_t *purr_work)\n{\n", name);
-    sb_put(o, "    const purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n    *purr_work = (uint64_t)(");
-    int rows = 0;
-    for (int a = 0; sys->per_entity && a < prog->archetypes.count; a++) {
-        if (runs_on(g, sys, a)) sb_printf(o, "%spurr_w->%s.count", rows++ ? " + " : "", arch_name(g, a));
-    }
-    sb_printf(o, "%s) * %uu; // Its rows, and what C is taken to do for one\n", rows ? "" : sys->per_entity ? "0u" : "1u",
-              (unsigned)EXTERN_ROW_COST);
-    if (split) {
-        sb_put(o, "    const uint32_t purr_chunks = 0u");
-        for (int a = 0; a < prog->archetypes.count; a++) {
-            if (runs_on(g, sys, a)) sb_printf(o, " + purr_w->%s.chunks", arch_name(g, a));
+        int found = -1;
+        for (int k = 0; k < row_tuples.count; k++) {
+            if (strcmp(row_tuples.items[k], tuple.data) == 0) { found = k; break; }
         }
-        sb_put(o, ";\n    return purr_chunks ? purr_chunks : 1u;\n}\n\n");
+        if (found < 0) {
+            found = row_tuples.count;
+            vec_push(row_tuples, tuple.data);
+        }
+        row_slot[a] = found;
+    }
+    if (components && row_tuples.count > 0) {
+        sb_printf(o, "static const purr_rows_component purr_rows_%s[%d][%d] = {\n", name, row_tuples.count, components);
+        for (int k = 0; k < row_tuples.count; k++) sb_printf(o, "    {%s},\n", row_tuples.items[k]);
+        sb_put(o, "};\n");
+    }
+
+    if (sys->by_chunk) gen_extern_system_places(g, sys, components, row_slot);
+
+    if (sys->per_entity && arch_count >= 2) {
+        sb_printf(o, "static const uint16_t purr_extern_arches_%s[%d] = {", name, arch_count);
+        for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
+            if (runs_on(g, sys, a)) sb_printf(o, "%s%du", n++ ? ", " : "", a);
+        }
+        sb_printf(o, "};\nstatic uint32_t purr_tasks_%s(const void *purr_world_v, uint64_t *purr_work)\n{\n"
+                     "    const purr_world *purr_w = purr_world_v;\n    uint32_t purr_rows_total = 0u;\n", name);
+        if (split) sb_put(o, "    uint32_t purr_chunks = 0u;\n");
+        sb_printf(o, "    for (uint32_t purr_ai = 0u; purr_ai < %du; purr_ai++) {\n"
+                     "        const purr_table *const purr_t = purr_arch_table_c(purr_w, purr_extern_arches_%s[purr_ai]);\n"
+                     "        purr_rows_total += purr_t->count;\n", arch_count, name);
+        if (split) sb_put(o, "        purr_chunks += purr_t->chunks;\n");
+        sb_printf(o, "    }\n    *purr_work = (uint64_t)purr_rows_total * %uu; // Its rows, and what C is taken to do for one\n",
+                  (unsigned)EXTERN_ROW_COST);
+        sb_put(o, split ? "    return purr_chunks ? purr_chunks : 1u;\n}\n\n" : "    return 1u;\n}\n\n");
     } else {
-        sb_put(o, "    return 1u;\n}\n\n");
+        sb_printf(o, "static uint32_t purr_tasks_%s(const void *purr_world_v, uint64_t *purr_work)\n{\n", name);
+        sb_put(o, "    const purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n    *purr_work = (uint64_t)(");
+        int rows = 0;
+        for (int a = 0; sys->per_entity && a < prog->archetypes.count; a++) {
+            if (runs_on(g, sys, a)) sb_printf(o, "%spurr_w->%s.count", rows++ ? " + " : "", arch_name(g, a));
+        }
+        sb_printf(o, "%s) * %uu; // Its rows, and what C is taken to do for one\n", rows ? "" : sys->per_entity ? "0u" : "1u",
+                  (unsigned)EXTERN_ROW_COST);
+        if (split) {
+            sb_put(o, "    const uint32_t purr_chunks = 0u");
+            for (int a = 0; a < prog->archetypes.count; a++) {
+                if (runs_on(g, sys, a)) sb_printf(o, " + purr_w->%s.chunks", arch_name(g, a));
+            }
+            sb_put(o, ";\n    return purr_chunks ? purr_chunks : 1u;\n}\n\n");
+        } else {
+            sb_put(o, "    return 1u;\n}\n\n");
+        }
     }
 
     sb_printf(o, "static void purr_task_%s(void *purr_world_v, uint32_t purr_task, uint32_t purr_pieces)\n{\n", name);
@@ -32709,11 +32751,11 @@ static void gen_extern_system_run(gen *g, const decl *sys)
         sb_put(o, "    (void)purr_piece;\n    (void)purr_chunk;\n");
     }
     if (!sys->per_entity) {
-        gen_extern_rows_call(g, sys, -1, "    ", 0, 0, false);
+        gen_extern_rows_call(g, sys, -1, "    ", 0, 0, false, NULL, 0);
     } else if (sys->by_chunk) {
         gen_extern_system_walk(g, sys, components, held);
     } else {
-        gen_extern_system_spans(g, sys, components, held);
+        gen_extern_system_spans(g, sys, components, held, row_slot, row_tuples.count);
     }
     sb_put(o, "}\n\n");
     if (split && system_owns(g, sys)) gen_system_own(g, sys);
