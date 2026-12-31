@@ -120,6 +120,8 @@ var keep_call := "reparent(get_tree().root)"
 var static_bases := false
 ## Godot's 3D gravity, in meters a second squared, its way (Project Settings > Physics > 3D)
 var gravity := Vector3(0.0, -9.8, 0.0)
+## How fast the project lets a 3D body spin, in radians a second, or -1 where it has no limit (PurrBuild.top_spin_3d)
+var top_spin := -1.0
 ## Godot's 2D gravity, in pixels a second squared, its way (Project Settings > Physics > 2D)
 var gravity_2d := Vector2(0.0, 980.0)
 ## Whether the game's physics is 2D (Box2D's): its bodies are Godot's 2D ones. A game is one or the other.
@@ -4871,7 +4873,7 @@ func _scene(scene: Array, level := 0) -> void:
 	for line in PurrLowerScene.walked(self, scene_file):
 		_emit("    " + line, "", 0)
 	if physics and main:
-		for line in PurrLowerScene.world(self, gravity_2d if flat else gravity):
+		for line in PurrLowerScene.world(self, gravity_2d if flat else gravity, top_spin):
 			_emit("    " + line, "", 0)
 	var shown: Array = nodes if main else levels[level].nodes
 	var comps_shown: Array = components if main else levels[level].components

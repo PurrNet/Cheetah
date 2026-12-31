@@ -68,15 +68,16 @@ once, as a top-level `const` (PTS0002), and spawn in simulated code. A car's whe
 | `position`, `rotation`, `velocity`, `angularVelocity` | Where it is and how it moves: read and set in simulated code |
 | `impulse`, `angularImpulse`, `force`, `torque` | A push given in this tick's step |
 | `mass`, `gravityScale`, `linearDamping`, `angularDamping` | How it falls and slows; a `mass` of 0 is what its colliders weigh by their `density` |
+| `maxAngularVelocity` | How fast it may spin, in radians a second ([below](#how-fast-bodies-spin)) |
 | `lockPositionX` ... `lockRotationZ` | Axes it doesn't move or turn along |
 | `bullet` | Swept against every body, other bullets included, so it can't pass through a thin one. Set it on whichever body is fast |
 | `layer`, `mask`, `group` | What it meets (Layers, below) |
 | `asleep`, `sleeping`, `sleepSpeed`, `enabled` | Starts asleep; may sleep at all; below what speed; in the physics at all |
 
 A collider has its `size` (whole width, height and depth, not half), `radius` or `height`, `offset`, `rotation`,
-`density`, `friction`, `bounce` and `trigger`. `Physics3D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed` and
-`sleeping` set the world, read and written in simulated code. A game has `Physics3D` or `Physics2D`, not both
-(PTS0004).
+`density`, `friction`, `bounce` and `trigger`. `Physics3D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`,
+`sleeping` and `maxAngularVelocity` set the world, read and written in simulated code. A game has `Physics3D` or
+`Physics2D`, not both (PTS0004).
 
 A state class's method takes the entity's other parts as parameters (`jump(body: Physics3D.Body)`), and a `static`
 method with parts as parameters runs for every entity that has them all. A second collider of a kind is asked for by the
@@ -93,6 +94,30 @@ export class Lowest extends Simulated {
     }
 }
 ```
+
+#### How fast bodies spin
+
+A body turns up to 45 degrees a tick unless you give it a limit, in radians a second. A body's own goes over the world's:
+
+```ts
+import { defineEntity, Events, on, Physics3D, Simulated } from "@purrnet/cheetah";
+
+export class Wheel extends Simulated {
+    @on(Events.Started) static start() {
+        Physics3D.maxAngularVelocity = 50; // every body with none of its own
+        Top.spawn();
+    }
+}
+
+export const Top = defineEntity({
+    wheel: Wheel,
+    body: new Physics3D.Body({ maxAngularVelocity: 7 }), // this one
+    round: new Physics3D.SphereCollider({ radius: 0.5 }),
+});
+```
+
+`-1`, the default of both, is no limit. With a higher limit than 45 degrees a tick, a body turns that far, up to 90. The
+limit is put on a dynamic body as the tick's physics starts, so a hit can spin it faster until the next tick.
 
 ## Joints
 

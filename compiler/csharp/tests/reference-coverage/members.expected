@@ -228,19 +228,20 @@ PurrNavMeshAgent: 20 members, 271 cases
   updateRotation: 16
   velocity: 8
   hideFlags left out: PCS0510: `Object.hideFlags` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-PurrRigidbody: 17 members, 193 cases
-  angularDamping: 13
-  angularDrag: 13
+PurrRigidbody: 18 members, 218 cases
+  angularDamping: 15
+  angularDrag: 15
   angularVelocity: 12
   automaticCenterOfMass: 12
   centerOfMass: 12
   constraints: 4
-  drag: 13
+  drag: 15
   freezeRotation: 12
   isKinematic: 12
-  linearDamping: 13
+  linearDamping: 15
   linearVelocity: 12
-  mass: 13
+  mass: 15
+  maxAngularVelocity: 15
   position: 12
   rewind: 12
   rotation: 4
@@ -254,7 +255,6 @@ PurrRigidbody: 17 members, 193 cases
   inertiaTensor left out: PCS0533: `PurrRigidbody.inertiaTensor` isn't supported in simulated code. The collider shapes and mass decide it.
   inertiaTensorRotation left out: PCS0533: `PurrRigidbody.inertiaTensorRotation` isn't supported in simulated code. The collider shapes and mass decide it.
   interpolation left out: PCS0533: `PurrRigidbody.interpolation` isn't needed. Simulated objects are always interpolated, so remove this line.
-  maxAngularVelocity left out: PCS0533: `PurrRigidbody.maxAngularVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
   maxDepenetrationVelocity left out: PCS0533: `PurrRigidbody.maxDepenetrationVelocity` isn't supported in simulated physics. Remove this line.
   maxLinearVelocity left out: PCS0533: `PurrRigidbody.maxLinearVelocity` isn't supported in simulated code. Limit the speed in a [Simulate] method: `if (rb.linearVelocity.magnitude > top) rb.linearVelocity = rb.linearVelocity.normalized * top;`.
   sleepThreshold left out: PCS0533: `PurrRigidbody.sleepThreshold` isn't supported in simulated physics. Call `rb.Sleep()` to put the body to sleep.

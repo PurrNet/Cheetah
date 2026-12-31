@@ -30,6 +30,7 @@ void UPurrBodyComponent::InitializeComponent()
 	}
 	Its->SetLinearDamping(LinearDamping);
 	Its->SetAngularDamping(AngularDamping);
+	if (bOverrideMaxAngularVelocity) Its->SetPhysicsMaxAngularVelocityInDegrees(MaxAngularVelocity);
 	Its->SetUseCCD(bUseCCD);
 	Its->SetEnableGravity(GravityScale != 0);
 	if (Mass > 0) Its->SetMassOverrideInKg(NAME_None, Mass);

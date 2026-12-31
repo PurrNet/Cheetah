@@ -26,7 +26,7 @@ import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
 import {
-    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, outlineTilemapCells, PACKAGE, physicsComponentFromOwn, tilemapRows,
+    isWordType, jointCommonFields, jointSpec, insideTilemapCells, mergeTilemapCells, noPhysicsMember, outlineTilemapCells, PACKAGE, physicsComponentFromOwn, tilemapRows,
     physicsComponentSpec, physicsEventFields, PHYSICS_WORLD_SETTINGS, wordPurr, wordsOf,
     type PhysicsDim, type PhysicsFieldSpec,
 } from "./physics.js";
@@ -2736,7 +2736,7 @@ export class Code {
                     const field = spec?.fields[name];
                     if (!field) {
                         throw this.refuse("PTS0002", node.name,
-                            `Physics${local.type.dim}D.${local.type.name} has no field ${name}`);
+                            noPhysicsMember(local.type.dim, local.type.name, "field", name));
                     }
                     if (field.read) throw this.leftByStep(node, local.type.dim, local.type.name);
                     if (field.target === "self") {
@@ -2808,7 +2808,7 @@ export class Code {
                 if (slot.part?.kept) return this.partTarget(node, slot.dim, slot.tsName, `purrWorld.Get<${slot.part.kept}>(${baseVal.code}).of`);
                 const spec = physicsComponentSpec(slot.dim, slot.tsName);
                 const field = spec?.fields[name];
-                if (!field) throw this.refuse("PTS0002", node.name, `Physics${slot.dim}D.${slot.tsName} has no field ${name}`);
+                if (!field) throw this.refuse("PTS0002", node.name, noPhysicsMember(slot.dim, slot.tsName, "field", name));
                 if (field.read) throw this.leftByStep(node, slot.dim, slot.tsName);
                 return {
                     kind: "edit",
@@ -5668,7 +5668,7 @@ export class Code {
                     const field = spec?.fields[name];
                     if (!field) {
                         throw this.refuse("PTS0002", node.name,
-                            `Physics${local.type.dim}D.${local.type.name} has no field ${name}`);
+                            noPhysicsMember(local.type.dim, local.type.name, "field", name));
                     }
                     if (field.target === "self") {
                         this.needs.param(local.componentParam.tsName, 1);
@@ -5777,6 +5777,7 @@ export class Code {
             }
             const spec = physicsComponentSpec(value.type.dim, value.type.name);
             const field = spec?.fields[name];
+            if (!field && value.type.name === "Body") throw this.refuse("PTS0002", node.name, noPhysicsMember(value.type.dim, "Body", "field", name));
             if (!field) break;
             if (field.target === "self") return { code: fieldOf(value.code, field), type: field.type };
             if (value.ownerEntity) {
@@ -7767,7 +7768,7 @@ export class Code {
             }
             for (const [k, expr] of merged) {
                 const f = spec.fields[k];
-                if (!f) throw this.refuse("PTS0002", expr, `Physics${bodySlot.dim}D.Body has no option ${k}`);
+                if (!f) throw this.refuse("PTS0002", expr, noPhysicsMember(bodySlot.dim, "Body", "option", k));
                 const rendered = this.renderPhysicsField(expr, f);
                 if (f.target === "self") bodyFields.push(`${f.purr} = ${rendered}`);
                 else if (f.target === "filter") filterFields.push(`${f.purr} = ${rendered}`);

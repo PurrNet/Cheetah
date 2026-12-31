@@ -7,6 +7,7 @@ import { game } from "./game/game.js";
 import {
     Arm,
     Ball,
+    Coin,
     Crate,
     Ghost,
     Hatch,
@@ -170,6 +171,8 @@ try {
     check("a tile dug drops what stands on it alone, one built holds what lands on it, and the page and a view read both",
         marbles[10]! < 5 && Math.abs(marbles[11]! - 7) < 0.08 && Math.abs(marbles[12]! - 7) < 0.08 && cells === "1001000" && pit.ground.columns === 20
         && pit.ground === pit.ground && shown.pit === "1010true", `y=${marbles.slice(10)}, cells=${cells}, drawn=${shown.pit}`);
+    const coin = sim.entities(Coin)[0]!.state;
+    check("a body spins no faster than the world has them", Math.abs(coin.spin - 20) < 0.01, `spin=${coin.spin}`);
 
     // 8. Three.js Object3D syncing (x, y, 0) and rotation.z from Box2D.Body
     const crateModel = sim.modelOf(crate)!;
