@@ -3640,6 +3640,44 @@ purr_add_game(purrc_e2e_predict_range_control SOURCES e2e/predict_owned.purr NAM
 target_include_directories(purrc_e2e_predict_range_control PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_predict_range_control PRIVATE PURR_TEST_RANGE=1)
 add_test(NAME purrc_e2e_predict_range_control COMMAND purrc_e2e_predict_range_control)
+# Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
+# says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
+foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
+    set(game "${kind}")
+    set(defines)
+    if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
+        set(game crowd)
+        set(defines SHARDS)
+    endif()
+    set(package)
+    set(bridge)
+    if(kind STREQUAL "balls")
+        set(package PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+        set(bridge "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c")
+    endif()
+    foreach(mode IN ITEMS RANGE OWNED)
+        string(TOLOWER "${mode}" mode_name)
+        set(target purrc_kept_ticks_${kind}_${mode_name})
+        purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
+            ${package} HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
+        if(bridge)
+            target_link_libraries(${target} PRIVATE purr_box3d)
+        endif()
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
+        purr_test_parallel_work(${target} 1u)
+        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
+            $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
+        if(PURR_PLATFORM)
+            target_link_libraries(${target} PRIVATE purr_platform)
+            target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
+        endif()
+        add_test(NAME ${target} COMMAND ${target})
+        if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
+            add_test(NAME ${target}_finds COMMAND ${target} --broken)
+        endif()
+    endforeach()
+endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
 purr_e2e_test(predict_method) # Method-only input: no attribute defaults
