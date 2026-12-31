@@ -368,6 +368,20 @@ PURR_TEST(draw_hidden)
 #endif
 
 #ifdef DRAW_shards
+PURR_TEST(draw_shard_guards)
+{
+    purr_local_init(&local);
+    purr_world_init(&q, 1.0f / 60.0f);
+    purr_world_tick(&q);
+    purr_world_copy(&p, &q);
+    purr_game_api.predict_far(&p, purr_player_from_index(0), NULL);
+    PURR_REQUIRE(same());
+    // The shard runtime reads this even when no system takes it as a parameter.
+    q.purr_shard_state.into++;
+    PURR_CHECK(!same());
+    finish();
+}
+
 PURR_TEST(draw_away)
 {
     purr_local_init(&local);

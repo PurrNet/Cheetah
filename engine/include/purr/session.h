@@ -534,6 +534,8 @@ typedef struct purr_game {
     // Returns true when existing tags stay valid for the following tick (Owned
     // returns false when `prev` is NULL or an Owner, parent, or row page changed).
     bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
+    // Retagging a predicted world can also need the confirmed birth clock.
+    bool (*predict_ahead)(void *world, const void *confirmed, purr_player_id player, purr_player_set *near);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.

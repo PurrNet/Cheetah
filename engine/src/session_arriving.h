@@ -48,12 +48,16 @@ static void arrivals_note(purr_client *c, const void *world, const uint32_t tick
 
 // What it's given for `tick`, into the world before it: as ticks predicted start from the confirmed one, with what was
 // for the ticks before, which came without
-static void arrivals_take(purr_client *c, void *world, const uint32_t tick, const bool starts)
+static bool arrivals_take(purr_client *c, void *world, const uint32_t tick, const bool starts)
 {
     const struct arrivals *a = c->arrivals;
+    bool taken = false;
     for (uint32_t i = 0; a && i < a->count && a->items[i].tick <= tick; i++) {
-        if (starts || a->items[i].tick == tick) take_message(c->game, world, a->items[i].data, a->items[i].size);
+        if (!starts && a->items[i].tick != tick) continue;
+        take_message(c->game, world, a->items[i].data, a->items[i].size);
+        taken = true;
     }
+    return taken;
 }
 
 // Whether the world before `tick` was predicted with any: it's never the server's then

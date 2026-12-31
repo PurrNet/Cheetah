@@ -10822,6 +10822,14 @@ static purr_player_set unguessed(const purr_client *c, const uint32_t tick)
     return known;
 }
 
+static bool tag_predicted(const purr_client *c, void *world, uint32_t tick, purr_player_set *near)
+{
+    const purr_game *g = c->game;
+    const purr_player_id me = purr_player_from_index(c->player);
+    if (tick > c->verified && g->predict_ahead) return g->predict_ahead(world, world_at(c, c->verified), me, near);
+    return g->predict_far(world, me, near);
+}
+
 // Runs predicted tick `tick`: the snapshot after it is the one before it, run
 // with this machine's input. With a clock, it measures what the tick cost,
 // for the input delay to go by (adjust_delay).
@@ -10853,7 +10861,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
             purr_player_set near = {0};
             const purr_engine *const engine = purr_engine_of(g);
             const purr_jobs *const loops = engine->loops_enter(c->desc.jobs);
-            const bool tagged = g->predict_far(world, purr_player_from_index(c->player), &near);
+            const bool tagged = tag_predicted(c, world, tick, &near);
             engine->loops_leave(loops);
             if (tagged && c->far_from == UINT32_MAX) {
                 c->far_from = tick;
@@ -10898,7 +10906,12 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
             c->far_carry = tick + 1u;
         }
     }
-    arrivals_take(c, world, tick + 1u, false);
+    // A handover can replace a ghost or bring an entire tree, with old birth keys.
+    if (arrivals_take(c, world, tick + 1u, false) && g->predict_far) {
+        purr_player_set near = {0};
+        tag_predicted(c, world, tick + 1u, &near);
+        purr_players_union(&c->near_players, &near);
+    }
     arrivals_note(c, world, tick + 1u);
     if (rewrite) finish_view_rewrite(c, tick + 1u);
     if (c->desc.now_ns) note_tick_cost(c, (double)(c->desc.now_ns() - started) * 1e-9);
@@ -11396,7 +11409,7 @@ static void adopt_world(purr_client *c, void *world, uint32_t tick);
 static bool can_keep_near(const purr_client *c, uint32_t tick)
 {
     return c->game->near_same && tick > c->far_from && tick < c->ahead && !c->stale_pending
-        && world_kept(c, tick) && !arrivals_in(c, tick)
+        && world_kept(c, tick)
         && (double)(tick - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
 }
 
@@ -11507,7 +11520,7 @@ static void load_snapshot(purr_client *c)
         }
         // A failed attempt to run the first tick already overwrote its
         // prediction. A repair frame skipped it, and later ticks are intact.
-        const bool keep = !g->shards && !c->consensus && can_keep_near(c, tick)
+        const bool keep = !c->consensus && can_keep_near(c, tick)
             && (tick > from + 1u || (has_frame && (frame->data[8] & FRAME_REPAIR)))
             && keep_near(c, world_at(c, tick), world, tick);
         capture_view_correction(c, from + 1u);
@@ -12069,8 +12082,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
         // A tick run leaving out what's far: it runs once here, whole, and if what's near comes out as predicted, whatever
         // else went another way, the predicted ticks after it stand, with far entities as of `far_since`, which is no more
         // than FAR_STALE_SECONDS old by then
-        const bool near_kept = !predicted && !stale && !f->edits_size && !(f->data[8] & FRAME_SHARD)
-            && can_keep_near(c, tick + 1u);
+        const bool near_kept = !predicted && !stale && !f->edits_size && can_keep_near(c, tick + 1u);
         if (!predicted && c->ran_now >= c->room.most) {
             out_of_room = true;
             break;
