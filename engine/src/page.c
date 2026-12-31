@@ -307,7 +307,8 @@ static uint32_t spare_size(const uint32_t size)
 }
 
 // What a thread keeps of pages of each spare size before its surplus goes to the shared ones.
-#define SPARE_LIMIT(sz) ((SPARE_BYTES / (sz)) < SPARES ? ((SPARE_BYTES / (sz)) > SPARES_MOVED ? (SPARE_BYTES / (sz)) : SPARES_MOVED) : SPARES)
+// (The cast: clang 21, Xcode's among them, warns of the side of a `?:` that isn't taken too, and small pages' is over 16 bits.)
+#define SPARE_LIMIT(sz) (uint16_t)((SPARE_BYTES / (sz)) < SPARES ? ((SPARE_BYTES / (sz)) > SPARES_MOVED ? (SPARE_BYTES / (sz)) : SPARES_MOVED) : SPARES)
 static const uint16_t spare_limits[SPARE_SIZES] = {
     SPARE_LIMIT(4u),     SPARE_LIMIT(8u),     SPARE_LIMIT(16u),    SPARE_LIMIT(32u),
     SPARE_LIMIT(64u),    SPARE_LIMIT(128u),   SPARE_LIMIT(256u),   SPARE_LIMIT(512u),
