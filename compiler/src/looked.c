@@ -99,7 +99,8 @@ typedef struct changing {
     bool changes;
 } changing;
 
-// Whether `value` is come to through an object's field that changes, which another name can have changed
+// Whether `value` is come to through an object's field that changes, which another name can have changed. (It goes the way
+// looked_at does in codegen.c, by fields and indexes alone: what that learns to go through, a `!` say, this has to as well)
 static bool through_changed(const expr *value, const change *c)
 {
     for (const expr *e = value; c->object && e && (e->kind == E_MEMBER || e->kind == E_INDEX); e = e->object) {
