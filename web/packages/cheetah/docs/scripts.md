@@ -322,6 +322,10 @@ A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: 
 `hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:
 `this.target?.hp ?? 0`. A list's items and a `Map`'s values always have one.
 
+The match keeps that a reference names nothing, and not whether you said it with `null` or `undefined`. Ask with the word your
+lines set it to: `target: Enemy | null = null` with `=== null`, and `target?: Enemy` or `target!: Enemy` with `=== undefined`.
+Where some lines use one and some the other, ask `== null`, which is both.
+
 Math is the match's own, bit for bit the same on every machine. Random numbers are the match's too: see
 [Random numbers](random.md).
 

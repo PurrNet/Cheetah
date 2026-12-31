@@ -106,6 +106,8 @@ try {
     await frames("a plain class's getter reads a # field of the match's", () => thinker.left.heat === 0.5 && thinker.right.heat === 0.5); // (A page's fractions go there from tick to tick)
     check("a simulated class's getters on the page, and what a View reads of one is as it was at its line", thinker.done && thinker.most === 9 && Thinker.kinds === 3
         && thoughts.left === "9 of 9, 9", JSON.stringify([thinker.done, thinker.most, thoughts]));
+    check("a reference that is undefined until it's set is so for the page", thinker.rival === thinker && thinker.absent === undefined
+        && typeof thinker.rival !== "undefined", JSON.stringify([thinker.rival === thinker, thinker.absent === undefined]));
     const loose = thinker as unknown as Record<string, unknown>; // (By its type it's refused as it's built: PTS0007)
     refused("a getter that changes the match", "PWB0015", () => loose.next, "can't read Thinker's next");
     refused("a setter that does", "PWB0015", () => { loose.most = 3; }, "can't set Thinker's most");

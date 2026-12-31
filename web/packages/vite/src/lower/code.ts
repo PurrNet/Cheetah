@@ -8943,7 +8943,8 @@ export class Code {
                     return equal ? not(there) : there;
                 }
                 if (namesNone(value.type) && value.code !== "default" && !this.ofChain(one)) {
-                    const said = this.declaredNone(one);
+                    // (One that no line leaves empty is so where its object was destroyed, whichever word asks)
+                    const said = this.declaredNone(one) ?? (asked === "undefined" ? this.classes.nones.of(one) ?? "undefined" : null);
                     if (asked === "undefined" || said === "undefined" && !ts.isElementAccessExpression(skipOuter(one))) this.asksRight(node, one, said ?? "null", asked);
                     if (asked === "undefined") {
                         return value.type.k === "struct" ? this.isThere(value, value.type.of, !equal) : value.type.k === "entity" || value.type.k === "defined" ? this.namesOne(one, value, !equal)

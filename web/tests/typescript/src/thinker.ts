@@ -11,9 +11,16 @@ export class Thinker extends Simulated {
     right = new Mind("right", Mood.Cross);
     more: Mind[] = [new Mind("first")];
     named = new Map<string, Mind>();
+    /** Undefined until they're set, which their types don't say: one is, and one never. */
+    rival!: Thinker;
+    absent!: Thinker;
 
     @on(Events.Started) static begin() { Thinker.spawn(); }
-    @on(Events.Spawned) made() { this.named.set("gone", new Mind("kept", Mood.Gone)); this.most = 9; }
+    @on(Events.Spawned) made() {
+        this.named.set("gone", new Mind("kept", Mood.Gone));
+        this.most = 9;
+        if (this.rival === undefined && typeof this.absent === "undefined") this.rival = this;
+    }
 
     get done(): boolean { return this.ticks >= this.#most; }
     /** It changes the match, so the page can't read it. */

@@ -174,6 +174,7 @@ class Rewriter {
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
             : ts.isForOfStatement(node) ? this.canLoop(node)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
+            : ts.isBinaryExpression(node) ? !!typeAsked(node)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
         return is && this.isMatchs(node);
     }
@@ -222,6 +223,7 @@ class Rewriter {
             if (ts.isVariableDeclaration(node)) return this.declared(node);
             if (ts.isForOfStatement(node)) return this.loop(node);
             if (ts.isParameter(node)) return this.parameter(node);
+            if (ts.isBinaryExpression(node)) return this.isUndefined(node, typeAsked(node)!);
             if (ts.isExpressionStatement(node)) return this.eachOf(node) ? this.each(node, this.eachOf(node)!) : this.sets(node);
         }
         return null;
@@ -733,6 +735,13 @@ class Rewriter {
         return [...this.put("{ ", node), ...steady ? [] : [...this.put(`const ${name} = `, on), ...this.bare(on), ...this.put("; ", on)], ...line, ...this.close(" }", node)];
     }
 
+    // ---------------------------------------------------------------------------------------------------- typeof unit === "undefined"
+
+    private isUndefined(node: ts.BinaryExpression, asked: ts.TypeOfExpression): Piece[] {
+        const { operatorToken: op } = node, is = op.kind === ts.SyntaxKind.EqualsEqualsToken || op.kind === ts.SyntaxKind.EqualsEqualsEqualsToken;
+        return [...this.bare(asked.expression), ...this.ends(node.getStart(this.file), node.end), ...this.close(` ${is ? "===" : "!=="} undefined`, node)];
+    }
+
     // ---------------------------------------------------------------------------------------------------- [a, b] = [b, a]
 
     private canSet(node: ts.ExpressionStatement): boolean {
@@ -777,6 +786,13 @@ class Rewriter {
 function bare(e: ts.Expression): ts.Expression {
     while (ts.isParenthesizedExpression(e)) e = e.expression;
     return e;
+}
+
+/** What `typeof unit === "undefined"` asks of, the same as `unit === undefined` for any name there is. */
+function typeAsked(node: ts.BinaryExpression): ts.TypeOfExpression | null {
+    if (![ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(node.operatorToken.kind)) return null;
+    const sides = [bare(node.left), bare(node.right)];
+    return sides.some(e => ts.isStringLiteralLike(e) && e.text === "undefined") ? sides.find(ts.isTypeOfExpression) ?? null : null;
 }
 
 /** The place an assignment, a `++` or a `--` sets, where that is a member of something. */
