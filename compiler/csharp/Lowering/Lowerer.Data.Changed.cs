@@ -1529,37 +1529,9 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     // What is tested or returned is worked out first, and the element is back before anything else runs
                     case IfStatementSyntax i when !(i.Parent is ElseClauseSyntax):
-                    case ReturnStatementSyntax r when !sortComparison && !(Strip(r.Expression) is InvocationExpressionSyntax):
-                    {
-                        Line(depth, "{");
-                        var undo = Take(plan, depth + 1, s, true, back);
-                        var names = dataOpen;
-                        var first = new List<string>();
-                        string value = WithAhead(within, first, () => Expression(within));
-                        foreach (var read in first)
-                            Line(depth + 1, read);
-                        // What an `if` runs is written in the block these are in, so nothing taken out there has their names
-                        var kept = dataNames[s.Ancestors().OfType<MemberDeclarationSyntax>().First()];
-                        string name = Unused(s, s is IfStatementSyntax ? "tested" : "given", names);
-                        var held = names.Where(n => !kept.Contains(n)).ToList();
-                        kept.UnionWith(held);
-                        Line(depth + 1, "var " + name + " = " + value + ";");
-                        foreach (var line in back)
-                            Line(depth + 1, line);
-                        undo();
-                        dataTaken[within] = name;
-                        try
-                        {
-                            Statement(s, depth + 1);
-                        }
-                        finally
-                        {
-                            dataTaken.Remove(within);
-                            kept.ExceptWith(held);
-                        }
-                        Line(depth, "}");
+                    case ReturnStatementSyntax r when !sortComparison && !Fails(r.Expression):
+                        WorkedOut(plan, within, s, s is IfStatementSyntax ? "tested" : "given", depth, inner => Statement(s, inner));
                         return true;
-                    }
                 }
                 RefuseAt(plan.Target, "PCS0536", $"Move the change to `{Brief(plan.Target)}` to its own statement, then use the result here.");
                 return true;
@@ -1569,6 +1541,89 @@ namespace PurrNet.Cheetah.CSharp
                 dataTaking.Remove(s);
                 dataTaking.Remove(within);
             }
+        }
+
+        // `return Fail(error);`, which gives no value
+        bool Fails(ExpressionSyntax given) =>
+            Strip(given) is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "Fail" } method && IsPurrApi(method);
+
+        // The value of an expression that changes an element, in a local of a block that has the element back in its
+        // place before `rest` is written, where the expression is that local.
+        void WorkedOut(DataTake plan, ExpressionSyntax within, SyntaxNode at, string wanted, int depth, Action<int> rest)
+        {
+            var back = new List<string>();
+            Line(depth, "{");
+            var undo = Take(plan, depth + 1, at, true, back);
+            var names = dataOpen;
+            var first = new List<string>();
+            string value = WithAhead(within, first, () => Expression(within));
+            foreach (var read in first)
+                Line(depth + 1, read);
+            // What an `if` runs is written in the block these are in, so nothing taken out there has their names
+            var kept = dataNames[at.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().First()];
+            string name = Unused(at, wanted, names);
+            var held = names.Where(n => !kept.Contains(n)).ToList();
+            kept.UnionWith(held);
+            Line(depth + 1, "var " + name + " = " + value + ";");
+            foreach (var line in back)
+                Line(depth + 1, line);
+            undo();
+            dataTaken[within] = name;
+            try
+            {
+                rest(depth + 1);
+            }
+            finally
+            {
+                dataTaken.Remove(within);
+                kept.ExceptWith(held);
+            }
+            Line(depth, "}");
+        }
+
+        // `int Fire() => guns[at].Fire();`, as `return guns[at].Fire();` is
+        bool DataReturned(ExpressionSyntax given, int depth)
+        {
+            if (!AnyKept() || dataTaking.Contains(given) || Elsewhere(given) || Fails(given) || !(TakePlan(given) is DataTake plan))
+                return false;
+            if (plan.Refused != null)
+            {
+                RefuseAt(plan.At, "PCS0536", plan.Refused);
+                return true;
+            }
+            dataTaking.Add(given);
+            try
+            {
+                WorkedOut(plan, given, given, "given", depth, inner => ExpressionWritten(given, true, inner));
+            }
+            finally
+            {
+                dataTaking.Remove(given);
+            }
+            return true;
+        }
+
+        // `int a = guns[0].Fire(), b = guns[1].Fire();`: what each is given, one after the other. What puts the element
+        // back, for after the local's line, or null where nothing is taken out for this one.
+        Action DataGiven(VariableDeclaratorSyntax v, int depth)
+        {
+            if (!AnyKept() || !(v.Initializer?.Value is ExpressionSyntax given) || dataTaking.Contains(given) || Elsewhere(given) || !(TakePlan(given) is DataTake plan))
+                return null;
+            if (plan.Refused != null)
+            {
+                RefuseAt(plan.At, "PCS0536", plan.Refused);
+                return null;
+            }
+            var back = new List<string>();
+            dataTaking.Add(given);
+            var undo = Take(plan, depth, v, false, back);
+            return () =>
+            {
+                foreach (var line in back)
+                    Line(depth, line);
+                undo();
+                dataTaking.Remove(given);
+            };
         }
 
         // An `else if`'s test is made only where the tests before it failed: nothing is taken out for it.

@@ -1,0 +1,54 @@
+What a call that changes an object of a list gives, returned as it is or by `=>`, or given to one of several locals.
+
+### ChangedAndReturned
+public class ItRoom : object { public int N; public List<int> Done = new(); public string Name = "r"; public bool Up() { N++; Done.Add(N); return N > 1; } public int Add(int n) { N += n; Done.Add(n); return N; } public string Told() { Done.Add(0); return Name + Done.Count; } }
+public class It
+{
+    List<ItRoom> rooms = new() { new(), new() { Name = "s" } }; ItRoom[] own = { new(), new() }; Dictionary<string, ItRoom> named = new() { ["a"] = new() { N = 5 } };
+    int A(int i) { return rooms[i].Add(2); }
+    int B(int i) => rooms[i].Add(3);
+    int C(ItRoom[] all, int i) => all[i].Add(4) * 2;
+    bool D(int i) => i > 0 && rooms[i].Up();
+    bool E(ItRoom[] all, int i, bool up) { var room = all[i]; return up ? room.Up() : room.Add(1) > 90; }
+    string F(int i) => rooms[i].Told();
+    string G() { foreach (var room in rooms) if (room.N > 3) return room.Told(); return ""; }
+    int H(string key) => named[key].Add(1);
+    int J(int i) { var room = rooms[i]; return room.Add(room.N); }
+    void Run()
+    {
+        Say($"{A(0)} {B(0)} {B(1)} {rooms[0].N} {rooms[1].N} {rooms[0].Done.Count}");
+        Say($"{C(own, 1)} {own[0].N} {own[1].N}");
+        Say($"{(D(0) ? 1 : 0)}{(D(1) ? 1 : 0)} {rooms[0].N} {rooms[1].N}");
+        Say($"{(E(own, 0, true) ? 1 : 0)}{(E(own, 0, true) ? 1 : 0)}{(E(own, 0, false) ? 1 : 0)} {own[0].N} {own[0].Done.Count}");
+        Say($"{F(1)} {G()} {H("a")} {H("a")} {named["a"].N} {named.Count} {J(1)} {rooms[1].N}");
+    }
+}
+### ChangedForSeveral
+public class ItRoom : object { public int N; public List<int> Done = new(); public int Add(int n) { N += n; Done.Add(n); return N; } }
+public class It
+{
+    List<ItRoom> rooms = new() { new(), new() };
+    void Run()
+    {
+        int a = rooms[1].Add(2), b = rooms[0].Add(a + 1), c = 4, d = rooms[1].Add(b) + c;
+        Say($"{a} {b} {c} {d} {rooms[0].N} {rooms[1].N} {rooms[1].Done.Count}");
+        foreach (var room in rooms) { int x = room.Add(1), y = room.Add(x); Say($"{x} {y} {room.N}"); }
+    }
+}
+### ChangedReturnedKinds
+public class ItGun : object { public int Shots = 2; public List<int> Fired = new(); public int? Next() { if (Shots == 0) return null; Shots--; Fired.Add(Shots); return Shots; } public (int left, bool last) Both(int n) { Fired.Add(n); return (Fired.Count, n > 2); } public float Heat { get { return Fired.Count * 0.5f; } } }
+public class It
+{
+    List<ItGun> guns = new() { new(), new() };
+    int? A(int i) => guns[i].Next();
+    int? B(int i) { return guns[i].Next(); }
+    (int left, bool last) C(int i) => guns[i].Both(i + 2);
+    float D(int i) => guns[i].Heat + (guns.Count > 1 ? guns[0].Fired.Count : 0);
+    int E(int i) { foreach (var gun in guns) { if (gun.Shots > i) { var got = gun.Next(); return got ?? -1; } } return -2; }
+    int Each(int n) { int sum = 0; guns.ForEach(g => sum += g.Both(n).left); return sum; }
+    void Run()
+    {
+        Say($"{A(0) ?? 9} {B(0) ?? 9} {A(0) ?? 9} {(B(0).HasValue ? 1 : 0)} {guns[0].Shots}");
+        var (left, last) = C(1); Say($"{left} {(last ? 1 : 0)} {(C(0).last ? 1 : 0)} {D(0)} {E(1)} {E(0)} {E(0)} {Each(3)}");
+    }
+}
