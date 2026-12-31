@@ -162,6 +162,11 @@ static bool comp_near_plain(const decl *d)
     return bytes > 0 && bytes == lanes * width;
 }
 
+static bool carries_shard(gen *g)
+{
+    return predicts_near(g) && sharded(g) && comp_stored_count(g, g->prog->predict_far->index);
+}
+
 #include "predict_value_codegen.inc"
 
 // After a change of membership compare live rows by key. The placement
@@ -205,15 +210,16 @@ static void gen_same_live(gen *g, const client_codec *types)
     const bool owner_sparse = owned && comp_sparse(g, owner->index);
     const int owner_lanes = owned ? comp_lanes(owner) : 0;
     const bool cmd_escape = g->prog->command_types.count && !g->prog->owned_prediction && !g->prog->hierarchy[0];
-    // Per-slot Pass 1 and Pass 2 checks, shared by the page-diff loop and the birth-iterator check.
+    // A shard keeps a slot for a ghost that left. Each pass looks for live rows by key,
+    // so a missing near row still fails on its live side.
     sb_put(o, "static bool purr_same_live_p1(const purr_world *p, const purr_world *q, const purr_player_set *near,\n"
               "                              purr_player_id player, bool owner_changed, uint32_t i, const purr_entity_slot *s)\n{\n"
-              "    (void)near; (void)player; (void)owner_changed;\n"
-              "    if (s->state == PURR_ENTITY_AWAY) {\n"
+              "    (void)near; (void)player; (void)owner_changed;\n");
+    if (!sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
               "        const purr_entity_slot *away = purr_entity_slot_of(&q->entities, i);\n"
               "        return away->state == PURR_ENTITY_AWAY && purr_entity_equal(away->entity, s->entity);\n"
-              "    }\n"
-              "    if (s->state != PURR_ENTITY_ALIVE) return true;\n"
+              "    }\n");
+    sb_put(o, "    if (s->state != PURR_ENTITY_ALIVE) return true;\n"
               "    const uint32_t a = s->archetype;\n"
               "    if (a >= PURR_ARCHETYPE_COUNT) return false;\n"
               "    if (purr_has_purr_far_at(p, (purr_location){a, s->row})) {\n");
@@ -240,12 +246,12 @@ static void gen_same_live(gen *g, const client_codec *types)
     }
     sb_put(o, "    return true;\n}\n\n"
               "static bool purr_same_live_p2(const purr_world *p, const purr_world *q, purr_far_bounds *box, bool *box_ready,\n"
-              "                              purr_player_id player, bool commanded, uint32_t i, const purr_entity_slot *s)\n{\n"
-              "    if (s->state == PURR_ENTITY_AWAY) {\n"
+              "                              purr_player_id player, bool commanded, uint32_t i, const purr_entity_slot *s)\n{\n");
+    if (!sharded(g)) sb_put(o, "    if (s->state == PURR_ENTITY_AWAY) {\n"
               "        const purr_entity_slot *away = purr_entity_slot_of(&p->entities, i);\n"
               "        return away->state == PURR_ENTITY_AWAY && purr_entity_equal(away->entity, s->entity);\n"
-              "    }\n"
-              "    if (s->state != PURR_ENTITY_ALIVE) return true;\n"
+              "    }\n");
+    sb_put(o, "    if (s->state != PURR_ENTITY_ALIVE) return true;\n"
               "    const uint32_t at = purr_entity_slot_hinted(&p->entities, s->entity, i);\n"
               "    if (at != UINT32_MAX) {\n"
               "        const purr_entity_slot *t = purr_entity_slot_of(&p->entities, at);\n"
@@ -475,12 +481,12 @@ static void gen_same_live(gen *g, const client_codec *types)
               "{\n    (void)near;\n"
               "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
               "    for (uint32_t i = 0; i < purr_entity_slots_used(&p->entities); i++) {\n"
-              "        const purr_entity_slot *s = purr_entity_slot_of(&p->entities, i);\n"
-              "        if (s->state == PURR_ENTITY_AWAY) {\n"
+              "        const purr_entity_slot *s = purr_entity_slot_of(&p->entities, i);\n");
+    if (!sharded(g)) sb_put(o, "        if (s->state == PURR_ENTITY_AWAY) {\n"
               "            const purr_entity_slot *away = purr_entity_slot_of(&q->entities, i);\n"
               "            if (away->state != PURR_ENTITY_AWAY || !purr_entity_equal(away->entity, s->entity)) return false;\n"
-              "        }\n"
-              "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+              "        }\n");
+    sb_put(o, "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
               "        const uint32_t a = s->archetype;\n"
               "        if (a >= PURR_ARCHETYPE_COUNT) return false;\n"
               "        const uint32_t at = purr_entity_slot_hinted(&q->entities, s->entity, i);\n"
@@ -503,12 +509,12 @@ static void gen_same_live(gen *g, const client_codec *types)
     }
     sb_put(o, "    }\n"
               "    for (uint32_t i = 0; i < purr_entity_slots_used(&q->entities); i++) {\n"
-              "        const purr_entity_slot *s = purr_entity_slot_of(&q->entities, i);\n"
-              "        if (s->state == PURR_ENTITY_AWAY) {\n"
+              "        const purr_entity_slot *s = purr_entity_slot_of(&q->entities, i);\n");
+    if (!sharded(g)) sb_put(o, "        if (s->state == PURR_ENTITY_AWAY) {\n"
               "            const purr_entity_slot *away = purr_entity_slot_of(&p->entities, i);\n"
               "            if (away->state != PURR_ENTITY_AWAY || !purr_entity_equal(away->entity, s->entity)) return false;\n"
-              "        }\n"
-              "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+              "        }\n");
+    sb_put(o, "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
               "        const uint32_t at = purr_entity_slot_hinted(&p->entities, s->entity, i);\n"
               "        if (at != UINT32_MAX) {\n"
               "            const purr_entity_slot *t = purr_entity_slot_of(&p->entities, at);\n"
@@ -530,10 +536,49 @@ static void gen_same_live(gen *g, const client_codec *types)
 // again: a shot fired there would add to a score of a quarter of a second ago.
 static bool carries_singletons(gen *g)
 {
+    if (carries_shard(g)) return true;
     for (int i = 0; predicts_near(g) && i < g->prog->singletons.count; i++) {
         if (prediction_singleton_varies(g, g->prog->singletons.items[i])) return true;
     }
     return false;
+}
+
+// A handover can turn a far ghost into a near row without changing its slot.
+static void gen_near_shard(gen *g, const client_codec *types)
+{
+    const decl *d = g->prog->shard_state;
+    sb *o = &g->c;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (!str_eq_c(f->name, "outbox") && !str_eq_c(f->name, "heard")) continue;
+        const char *name = field_cname(f);
+        sb_printf(o, "static bool purr_same_%s(const purr_world *p, const purr_world *q)\n{\n"
+                     "    return purr_near_value%d(p, q, &p->purr_shard_state.%s, &q->purr_shard_state.%s);\n}\n\n",
+                  name, client_codec_id(types, f->type), name, name);
+    }
+    sb_put(o, "typedef struct { const purr_world *other, *q; purr_far_bounds box; bool near; } purr_moved_rows;\n\n"
+              "static void purr_moved_row(void *context, purr_entity e, int32_t source)\n{\n"
+              "    (void)source;\n    purr_moved_rows *m = context;\n"
+              "    if (!m->near && purr_entity_alive(&m->other->entities, e) && !purr_has_purr_ghost(m->other, e)\n"
+              "        && !purr_beyond(m->q, e, &m->box)) m->near = true;\n}\n\n"
+              "static bool purr_near_shard(const purr_world *p, const purr_world *q, purr_player_id player)\n{\n"
+              "    const purr_shard_state *a = &p->purr_shard_state, *b = &q->purr_shard_state;\n"
+              "    if (a->moves == b->moves) {\n"
+              "        if (a->sent != b->sent || !purr_same_heard(p, q)) return false;\n"
+              "    } else {\n"
+              "        if (a->moves > b->moves) return false;\n"
+              "        purr_moved_rows m = {q, q, purr_far_bounds_of(q, player), false};\n"
+              "        purr_shard_held(p, purr_moved_row, &m);\n"
+              "        m.other = p;\n        purr_shard_held(q, purr_moved_row, &m);\n"
+              "        if (m.near) return false;\n    }\n"
+              "    if (a->acked == b->acked && a->sent == b->sent) return purr_same_outbox(p, q);\n"
+              "    if (a->acked > b->acked || a->sent > b->sent) return false;\n"
+              "    purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *local = purr_world_heaps[PURR_IN_LOCAL];\n"
+              "    uint32_t n, k;\n    uint8_t *x = purr_shard_outbox(p, &n), *y = purr_shard_outbox(q, &k);\n"
+              "    purr_text_use(match, local);\n"
+              "    const bool same = purr_shard_same_outbox((purr_reader){x, n, 0, false}, (purr_reader){y, k, 0, false},\n"
+              "                                              (uint32_t)a->sent, (uint32_t)b->sent, (uint32_t)b->acked);\n"
+              "    free(x);\n    free(y);\n    return same;\n}\n\n");
 }
 
 static void gen_near_carry(gen *g, const client_codec *types)
@@ -558,6 +603,20 @@ static void gen_near_carry(gen *g, const client_codec *types)
     }
     sb_put(o, "static bool purr_game_near_carry(void *later_world, const void *predicted_world, const void *confirmed_world)\n{\n"
               "    purr_world *w = later_world;\n    const purr_world *p = predicted_world, *q = confirmed_world;\n");
+    if (carries_shard(g)) {
+        // A later message might have used a number the server gave another. Never renumber it.
+        sb_put(o, "    const purr_shard_state *a = &p->purr_shard_state, *b = &q->purr_shard_state;\n"
+                  "    if (a->moves != b->moves || a->acked != b->acked) {\n"
+                  "        purr_shard_state *s = &w->purr_shard_state;\n"
+                  "        if (s->sent != a->sent || s->moves != a->moves || !purr_same_heard(p, w) || !purr_same_outbox(p, w)) return false;\n"
+                  "        purr_heaps *match = purr_world_heaps[PURR_IN_MATCH], *verified = purr_world_heaps[PURR_IN_VERIFIED];\n"
+                  "        purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
+                  "        purr_world_heaps[PURR_IN_VERIFIED] = (purr_heaps *)(uintptr_t)&q->heap;\n"
+                  "        purr_list_set(&s->heard, (purr_list){purr_confirmed(b->heard.at)}, sizeof(purr_shard_word), PURR_IN_MATCH);\n"
+                  "        purr_list_set(&s->outbox, (purr_list){purr_confirmed(b->outbox.at)}, 1, PURR_IN_MATCH);\n"
+                  "        purr_world_heaps[PURR_IN_MATCH] = match;\n        purr_world_heaps[PURR_IN_VERIFIED] = verified;\n"
+                  "        s->sent = b->sent;\n        s->acked = b->acked;\n        s->moves = b->moves;\n    }\n");
+    }
     if (heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const verified = purr_world_heaps[PURR_IN_VERIFIED];\n");
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
@@ -627,6 +686,7 @@ static void gen_near_same(gen *g)
     gen_near_values(g, &types);
     gen_near_input_same(g);
     if (stored_far) gen_same_live(g, &types);
+    if (carries_shard(g)) gen_near_shard(g, &types);
     // Emit per-component row comparator for Owner (which also checks far rows given to player
     // and near rows owned outside `near`), and for components that cannot be compared raw
     // lane-by-lane (sparse components, heap-bearing types, [Native] fields, or struct padding).
@@ -683,7 +743,7 @@ static void gen_near_same(gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
-        // Shard routing and handovers are inputs to the runtime itself.
+        if (d == prog->shard_state && stored_far) sb_put(o, "    if (!purr_near_shard(p, q, player)) return false;\n");
         const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state;
         if (selected) gen_prediction_singleton_guard(g, d);
         char a[256], b[256];

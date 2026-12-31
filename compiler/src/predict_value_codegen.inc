@@ -19,6 +19,9 @@ static void gen_near_same_value(gen *g, const client_codec *types, const decl *d
     for (int k = 0; k < d->fields.count; k++) {
         const field *f = &d->fields.items[k];
         if (f->native) continue;
+        // Checked separately against the handovers and receipts in purr_near_shard.
+        if (d == g->prog->shard_state && carries_shard(g) && (str_eq_c(f->name, "moves") || str_eq_c(f->name, "heard") || str_eq_c(f->name, "sent")
+                                         || str_eq_c(f->name, "acked") || str_eq_c(f->name, "outbox"))) continue;
         if (d == g->prog->visibility_state && k == 3 && comp_stored_count(g, g->prog->predict_far->index)) {
             sb_put(&g->c, "    if (!purr_near_anchors(p, p, q) || !purr_near_anchors(p, q, p)) return false;\n");
             continue;

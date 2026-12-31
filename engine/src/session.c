@@ -11454,7 +11454,9 @@ static bool keep_near(purr_client *c, const void *predicted, const void *confirm
         give_unread(c, tick - 1u, slot, c->scratch); // The input of the tick that came out as `confirmed`
     }
     for (uint32_t t = tick + 1u; g->near_carry && t <= c->ahead; t++) {
-        if (world_kept(c, t) && !g->near_carry(world_at(c, t), predicted, confirmed)) return false;
+        if (!world_kept(c, t)) continue;
+        if (!g->near_carry(world_at(c, t), predicted, confirmed)) return false;
+        if (c->arrivals) arrivals_note(c, world_at(c, t), t);
     }
     return true;
 }

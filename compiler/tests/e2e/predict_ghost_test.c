@@ -4,6 +4,8 @@
 #include "purr_test.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 static void transports(void *user, uint32_t shard, purr_transport out[2])
 {
@@ -49,6 +51,113 @@ static void check_worker(const purr_world *here)
     purr_world_free(&b);
     purr_world_free(&a);
 }
+
+#ifndef GHOST_ALL
+static bool stands(const purr_world *predicted, const purr_world *confirmed)
+{
+    purr_world w = {0};
+    purr_world_copy(&w, predicted);
+    const purr_player_id player = purr_player_from_index(0);
+    purr_game_api.predict_far(&w, player, NULL);
+    const bool same = purr_game_api.near_same(&w, confirmed, NULL, player);
+    purr_world_free(&w);
+    return same;
+}
+
+// A ghost leaves the border, comes back, or crosses it. The other shard then hears the receipt.
+static void check_border(const purr_world *here, const purr_world *source, purr_entity e)
+{
+    const purr_shard_game *api = purr_game_api.shards;
+    const uint32_t from = (uint32_t)purr_get_purr_ghost(here, e).source;
+    const uint32_t to = (uint32_t)here->purr_shard_state.shard - 1u;
+    purr_world local = {0}, home = {0}, other = {0};
+    purr_world_copy(&local, here);
+    purr_writer m = {.grows = true};
+    purr_write_u8(&m, PURR_SHARD_GHOSTS);
+    purr_write_u32(&m, from);
+    purr_write_u32(&m, 0);
+    purr_write_u32(&m, 0);
+    purr_write_u32(&m, 1);
+    purr_write_u64(&m, e.birth);
+    purr_write_u64(&m, e.lineage);
+    PURR_REQUIRE(api->receive(&local, m.data, m.size));
+    PURR_CHECK(!purr_has_Block(&local, e));
+#ifdef GHOST_RANGE
+    const bool far = purr_get_Block(here, e).at.y == 8;
+#else
+    const bool far = true; // Neither block belongs to this player.
+#endif
+    PURR_CHECK(stands(here, &local) == far);
+    PURR_CHECK(stands(&local, here) == far);
+    purr_world_copy(&local, here);
+    purr_world_copy(&home, source);
+    Block block = purr_get_Block(&home, e);
+    block.at.x = -3;
+    PURR_REQUIRE(purr_set_Block(&home, e, block));
+    purr_world_tick(&home);
+    purr_world_copy(&other, source);
+    purr_world_tick(&other);
+    PURR_CHECK(stands(&other, &home) == far);
+    uint32_t size;
+    uint8_t *bytes = api->outbox(&home, &size);
+    if (far && purr_game_api.near_carry) {
+        purr_world later = {0};
+        purr_world_copy(&later, &other);
+        PURR_CHECK(purr_game_api.near_carry(&later, &other, &home));
+        uint32_t n;
+        uint8_t *copied = api->outbox(&later, &n);
+        PURR_CHECK(n && n == size && !memcmp(copied, bytes, size));
+        PURR_CHECK(later.purr_shard_state.sent == home.purr_shard_state.sent);
+        // A later handover already used that number.
+        PURR_CHECK(!purr_game_api.near_carry(&later, &other, &home));
+        free(copied);
+        purr_world_free(&later);
+    }
+    purr_reader r = {bytes, size, 0, false};
+    purr_shard_outgoing sent;
+    bool found = false;
+    while (purr_shard_next_outgoing(&r, &sent)) {
+        if (sent.target != to || !purr_entity_equal(sent.entity, e)) continue;
+        PURR_REQUIRE(sent.size && sent.data[0] == PURR_SHARD_ARRIVE);
+        PURR_REQUIRE(api->receive(&local, sent.data, sent.size));
+        PURR_CHECK(!purr_has_purr_ghost(&local, e));
+        PURR_CHECK(stands(here, &local) == far);
+#ifdef GHOST_RANGE
+        if (far) {
+            block.at.y = 0;
+            PURR_REQUIRE(purr_set_Block(&local, e, block));
+            PURR_CHECK(!stands(here, &local));
+        }
+#endif
+        purr_world_copy(&local, &home);
+        m.size = 0;
+        purr_write_u8(&m, PURR_SHARD_ACK);
+        purr_write_u32(&m, to);
+        purr_write_u32(&m, 0);
+        purr_write_u32(&m, sent.number);
+        PURR_REQUIRE(api->receive(&local, m.data, m.size));
+        PURR_CHECK(local.purr_shard_state.acked != home.purr_shard_state.acked);
+        PURR_CHECK(stands(&home, &local));
+        PURR_CHECK(purr_game_api.near_carry != NULL);
+        if (purr_game_api.near_carry) {
+            purr_world_copy(&other, &home);
+            PURR_CHECK(purr_game_api.near_carry(&other, &home, &local));
+            PURR_CHECK(other.purr_shard_state.acked == local.purr_shard_state.acked);
+            uint32_t left;
+            free(api->outbox(&other, &left));
+            PURR_CHECK(!left);
+        }
+        found = true;
+        break;
+    }
+    PURR_CHECK(found);
+    free(bytes);
+    free(m.data);
+    purr_world_free(&other);
+    purr_world_free(&home);
+    purr_world_free(&local);
+}
+#endif
 
 // The same ghost is near here and far there. Neither the source tags nor a change
 // to the shard's bookkeeping may slip through the comparison.
@@ -132,7 +241,12 @@ PURR_TEST(predicted_wall)
         for (uint32_t j = 0; j < purr_entity_slots_used(&w->entities); j++) {
             const purr_entity e = purr_entity_in_slot(&w->entities, j);
             if (purr_has_Walker(w, e)) walker = e;
-            if (!purr_has_Block(w, e) || purr_get_Block(w, e).at.y != 0) continue;
+            if (!purr_has_Block(w, e)) continue;
+#ifndef GHOST_ALL
+            if (i == 120 && (purr_get_Block(w, e).at.y == 8 || purr_get_Block(w, e).at.y == 0))
+                check_border(q, purr_shards_world(server, 2), e);
+#endif
+            if (purr_get_Block(w, e).at.y != 0) continue;
             if (i == 120) check_source(q, purr_shards_world(server, 2), e);
             const int ahead = purr_get_Block(w, e).walked - purr_get_Block(q, e).walked;
             PURR_CHECK(purr_get_Sign(w, e).number == purr_get_Block(w, e).walked);
