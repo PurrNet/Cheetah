@@ -263,7 +263,8 @@ func _after_build_frame() -> void:
 
 func _open_match() -> void:
 	var autoload := get_node_or_null(^"/root/Purr") as PurrRunner
-	if autoload != null and autoload != self and autoload.simulation != null and autoload.simulation.is_running():
+	# (One with no simulation yet opens it in a moment, after a build in this same process)
+	if autoload != null and autoload != self and autoload.error == "" and (autoload.simulation == null or autoload.simulation.is_running()):
 		_fail("Purr: the `Purr` autoload already runs the match. Delete the PurrRunner node from your scene (%s)." % get_path())
 		return
 	_animators.next_game()
@@ -4686,7 +4687,7 @@ func _notification(what: int) -> void:
 			_csharp_globals.call(&"_PurrDrainFinalizers")
 		_packets.free()
 		_restore_authored_nodes()
-		if EngineDebugger.has_profiler(PurrProfile.NAME):
+		if simulation != null and EngineDebugger.has_profiler(PurrProfile.NAME):   # (a second runner, refused, has none of its own)
 			EngineDebugger.unregister_profiler(PurrProfile.NAME)
 			EngineDebugger.unregister_message_capture(PurrProfile.NAME)
 		if _monitors:
