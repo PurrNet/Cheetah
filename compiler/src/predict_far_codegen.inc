@@ -175,16 +175,25 @@ static bool edge_waits(const gen *g)
     return !g->prog->owned_prediction && comp_stored_count(g, g->prog->predict_far->index) > 0;
 }
 
+// How far apart the two worlds may have what waits: the range by this. With 400, a crowd that touches the edge has as many
+// predicted ticks run again as with no rule. With 100 the rule saves four fifths of what it can, and half as much jumps by
+// over half a unit once it is put right as with 40 or no bound (purr_perf_predict_CROWD_RANGE, kept/checker.c).
+#define WAITS_WITHIN 100.0
+
 // purr_row_waits(edge, e): whether what differs of `e` between the predicted world and the confirmed one may stay
 // until the predicted ticks run again for their age (FAR_STALE_SECONDS in session.c). It may in the outermost tenth of the
-// range, in both worlds, and only values: whose it is, its scene and which components it has count at once. So does all of
-// the player's own, and of a player whose input the predicted ticks hadn't heard of.
+// range, in both worlds, no farther from its place in one than a hundredth of the range in the other, and only values: whose
+// it is, its scene and which components it has count at once. So does all of the player's own. (Of a player not in
+// `near` nothing waits: purr_same_live asks that of each row, and so do the rows of Owner where a tick wrote one.)
+// That bounds the difference in this tick, not what is drawn: the predicted ticks after it go on from it, and where one of
+// the two turns or stops a tick before the other, they are up to twice as far apart as it goes in the ticks ahead. Only
+// running them again bounds that, as for all that is predicted: what others will do isn't known either.
 static void gen_row_waits(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     if (!edge_waits(g)) return;
-    sb_put(o, "typedef struct purr_far_edge { const purr_world *p, *q; const purr_player_set *near; purr_player_id player; bool made; purr_far_bounds predicted, confirmed; purr_entity last; } purr_far_edge;\n\n"
+    sb_put(o, "typedef struct purr_far_edge { const purr_world *p, *q; purr_player_id player; bool made; purr_far_bounds predicted, confirmed; purr_entity last; } purr_far_edge;\n\n"
               "PURR_HELPER bool purr_at_edge(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n"
               "    purr_far_bounds inside = *box;\n");
     sb_printf(o, "    for (uint32_t k = 0; k < 3u; k++) {\n        inside.lo[k] += %.17g;\n        inside.hi[k] -= %.17g;\n    }\n"
@@ -194,8 +203,11 @@ static void gen_row_waits(gen *g)
               "    if (purr_entity_equal(edge->last, e)) return true; // Several of its values differ\n"
               "    if (!edge->made) {\n        edge->made = true;\n"
               "        edge->predicted = purr_far_bounds_of(p, edge->player);\n        edge->confirmed = purr_far_bounds_of(q, edge->player);\n    }\n"
-              "    if (!purr_at_edge(p, e, &edge->predicted) || !purr_at_edge(q, e, &edge->confirmed)) return false;\n"
-              "    const purr_location at = purr_entity_location(&p->entities, e), to = purr_entity_location(&q->entities, e);\n"
+              "    if (!purr_at_edge(p, e, &edge->predicted) || !purr_at_edge(q, e, &edge->confirmed)) return false;\n");
+    sb_printf(o, "    double x[3] = {0}, y[3] = {0};\n    purr_far_where(p, e, x);\n    purr_far_where(q, e, y);\n"
+                 "    if (!((x[0] - y[0]) * (x[0] - y[0]) + (x[1] - y[1]) * (x[1] - y[1]) + (x[2] - y[2]) * (x[2] - y[2]) <= %.17g)) return false;\n",
+              prog->predict_range / WAITS_WITHIN * (prog->predict_range / WAITS_WITHIN));
+    sb_put(o, "    const purr_location at = purr_entity_location(&p->entities, e), to = purr_entity_location(&q->entities, e);\n"
               "    if (at.archetype == PURR_ARCHETYPE_NONE || at.archetype != to.archetype) return false;\n");
     if (has_scenes(prog, false)) {
         sb_put(o, "    const purr_columns *const cols = purr_arches[at.archetype].columns;\n"
@@ -212,9 +224,8 @@ static void gen_row_waits(gen *g)
         const char *name = type_cname(owner), *player = field_cname(&owner->fields.items[0]);
         sb_printf(o, "    %s was, is;\n    if (purr_load_%s_at(p, at, &was) && purr_load_%s_at(q, to, &is)) {\n"
                      "        if (!purr_player_equal(was.%s, is.%s) || purr_player_equal(is.%s, edge->player)) return false;\n"
-                     "        const int32_t who = purr_player_index(is.%s);\n"
-                     "        if (edge->near && who >= 0 && !purr_players_has(edge->near, (uint32_t)who)) return false;\n    }\n",
-                  name, name, name, player, player, player, player);
+                     "    }\n",
+                  name, name, name, player, player, player);
     }
     sb_put(o, "    edge->last = e;\n    return true;\n}\n\n");
 }
@@ -564,7 +575,7 @@ static void gen_same_live(gen *g, const client_codec *types)
               "#ifdef PURR_TEST_SAME_LIVE\n"
               "bool purr_test_same_live_fast(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player, bool commanded)\n"
               "{\n");
-    const char *edge_here = waits ? "    purr_far_edge at = {.p = p, .q = q, .near = near, .player = player}, *const edge = &at;\n" : "";
+    const char *edge_here = waits ? "    purr_far_edge at = {.p = p, .q = q, .player = player}, *const edge = &at;\n" : "";
     sb_printf(o, "%s    return purr_same_live(p, q, near, player, commanded%s);\n}\n\n", edge_here, edge);
     sb_put(o, "bool purr_test_same_live_slow(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player, bool commanded)\n"
               "{\n    (void)near;\n");
@@ -841,7 +852,7 @@ static void gen_near_same(gen *g)
     }
     sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
-    if (waits) sb_put(o, "    purr_far_edge edge = {.p = p, .q = q, .near = near, .player = player};\n    (void)edge;\n");
+    if (waits) sb_put(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player};\n    (void)edge;\n");
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                   "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"

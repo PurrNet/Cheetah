@@ -2,7 +2,7 @@
 // read, one a command writes, one made of all there is, and one only heroes write. Tasks and timers too
 
 component Leaf { [Position] float2 at; int blown; int number; [Native] long tainted; }
-component Lamp { [Position] float2 at; bool lit; int until; int times; [Native] long touched; }
+component Lamp { [Position] float2 at; bool lit; int until; int times; [Native] long tainted; [Native] long touched; }
 singleton Wind { float2 way; int until; int turns; }
 singleton Orders { int given; int last; float strength; }
 singleton Census { int leaves; float2 middle; int lit; [Native] long tainted; }
@@ -65,8 +65,10 @@ system Count(mut Census census, query (Leaf leaf) leaves, query (Lamp lamp) lamp
     foreach (var row in lamps) if (row.lamp.lit) census.lit += 1;
 }
 
-system Mark(mut Census census, with Main, query (with Leaf, with Far) leaves, query (with Lamp, with Far) lamps, Time time)
+system Mark(mut Census census, with Main, query (with Leaf, with Far) leaves, query (with Lamp, with Far) lamps, query (Leaf l) blown, query (Lamp l) lit, Time time)
 {
+    foreach (var row in blown) if (row.l.tainted != 0) census.tainted = time.tick + 1;
+    foreach (var row in lit) if (row.l.tainted != 0) census.tainted = time.tick + 1;
     foreach (var row in leaves) census.tainted = time.tick + 1;
     foreach (var row in lamps) census.tainted = time.tick + 1;
 }
@@ -75,7 +77,7 @@ system Mark(mut Census census, with Main, query (with Leaf, with Far) leaves, qu
 system Tally(mut Steps steps, Hero hero, query (Hero h) heroes, Time time)
 {
     steps.all += 1 + hero.number;
-    foreach (var row in heroes) if (AtEdge(row.h.at, hero.at)) steps.tainted = time.tick + 1; // One a machine may not predict yet
+    foreach (var row in heroes) if (row.h.tainted != 0 || AtEdge(row.h.at, hero.at)) steps.tainted = time.tick + 1; // One a machine may not predict yet
 }
 
 async void Shine(mut Lamp lamp, Time time)

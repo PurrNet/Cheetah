@@ -431,10 +431,12 @@ typedef struct purr_game {
     // the players in `near` (predict_far's), and reachable heap values. Skip
     // far rows' private tasks and anchors, and packages'
     // [Native] fields, which are C's own. With predictionRange, values of
-    // what is in the outermost tenth of the range in both may differ: they
+    // what is in the outermost tenth of the range in both may differ, if
+    // it is no farther apart in the two than a hundredth of the range: they
     // are put right as the predicted ticks run again for their age, within
-    // a quarter of a second. Then the predicted ticks after it
-    // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
+    // a quarter of a second (half a one where that takes some frames). The
+    // ticks after it may take it farther off until then. Never anything the
+    // player owns. Then the predicted ticks after it can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Brings the singletons near_same ignored up to date in `later`, a predicted tick after `predicted` that stands. False
     // when `later` used one that changed: it has to run again. Asked of those ticks in order. NULL: none to bring.

@@ -250,11 +250,13 @@ PURR_TEST(same_live_at_the_edge)
         purr_player_set near = {0};
         purr_game_api.predict_far(&p, me, &near);
         const purr_entity e = pick_alive(&p, &rng, true, false, &p);
-        static const int kinds[] = {3, 4, 5, 6, 7, 8};
-        const int kind = kinds[rng_u32(&rng, 6u)];
+        static const int kinds[] = {3, 3, 3, 4, 5, 6, 7, 8};
+        const int kind = kinds[rng_u32(&rng, 8u)];
+        // Where it is but for a little, which may wait, or anywhere
+        const float beside = purr_has_Transform(&p, e) && rng_u32(&rng, 2u) ? purr_get_Transform(&p, e).localPosition.x + 0.1f : 0.0f;
         run_op(&p, (Op){0});
         run_op(&q, (Op){.kind = kind, .target = e, .hp = 1 + (int32_t)rng_u32(&rng, 9u), .owner = (int32_t)rng_u32(&rng, 3u) - 1,
-                        .x = kind == 3 ? 20.75f + 0.5f * (float)rng_u32(&rng, 12u) : 1.0f});
+                        .x = kind != 3 ? 1.0f : beside > 0.0f ? beside : 20.75f + 0.5f * (float)rng_u32(&rng, 12u)});
         for (int cmd = 0; cmd < 2; cmd++) {
             const purr_player_set *nset = (trial & 1u) ? &near : NULL;
             const bool fast = purr_test_same_live_fast(&p, &q, nset, me, cmd != 0);

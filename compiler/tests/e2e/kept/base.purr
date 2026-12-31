@@ -4,8 +4,9 @@
 // `tainted` is for the checker alone. A near row is marked with the tick where, in it or one before it on the same run of
 // predictions, something far was close enough to change it, had that been older or newer; or something marked was. What is
 // far is up to a quarter of a second old in ticks that are kept, so a marked row may differ, and is counted apart; any
-// other may not. `touched` marks a row that code of another's wrote, so a far one needn't be as confirmed. [Native] keeps
-// the marks out of the hash and of near_same, so they change nothing.
+// other may not. The checker marks what waits at the edge of predictionRange itself, and from there it goes on the same way.
+// `touched` marks a row that code of another's wrote, so a far one needn't be as confirmed. [Native] keeps the marks out of
+// near_same. They are in the hash, but only ticks with something far have any, and those aren't confirmed by it.
 
 settings
 {
@@ -41,6 +42,7 @@ component Hero
     int cooling;
     int number;
     [Native] long tainted;
+    [Native] long run; // Which run of predicted ticks a world is of, for the checker (a singleton's would go with the confirmed value)
 }
 
 // How far apart the players start: together, at the edge of what's near, or worlds away
