@@ -1,0 +1,115 @@
+// Coroutines that one line of code starts again and again: what each makes is a thing of its own, though two of them make
+// theirs in the same tick, by the same line (tasks_same_line_test.c). `from` says which of these ways it was. And what one of
+// them has made for others only is nothing that its wait tells a player who is told of that.
+
+settings { maxPlayers = 3; }
+
+struct Item { int of; }
+
+component Open { Task<int> held; List<Item> all; }
+component Made { int from; int of; Item item; }
+component Den { int secrets; int heard; }
+
+event Rung { int wait; int of; }
+event Secret { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    Spawn(Den { }, Visibility { group = second });
+    Spawn(Open { });
+}
+
+void Make(mut Open open, int from, int of)
+{
+    Item item = Item { of = of };
+    open.all.Add(item);
+    Spawn(Made { from = from, of = of, item = item });
+}
+
+async void Later(mut Open open, int wait, int from, int of)
+{
+    await Wait.Ticks(wait);
+    Make(open, from, of);
+}
+
+// An event's, heard in two ticks
+async event(Rung rung) Heard(mut Open open)
+{
+    await Wait.Ticks(rung.wait);
+    Make(open, 3, rung.of);
+}
+
+// Awaited by one line: each makes one as it starts, in the tick the one before it ended in, and one as it goes on
+async void Child(mut Open open, int of)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        Make(open, 4, of * 10 + i);
+        if (i == 0) await Wait.Ticks(1);
+    }
+}
+
+async void Awaits(mut Open open)
+{
+    for (int i = 0; i < 3; i++) await Child(open, i);
+}
+
+// It goes on in the tick it starts in: what it waits for ends then
+async int Quick()
+{
+    await Wait.Ticks(1);
+    return 5;
+}
+
+async void Same(mut Open open)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        Make(open, 5, i);
+        if (i == 0) _ = await open.held;
+    }
+}
+
+event(Secret secret) HeardToo(mut Den den) { den.heard++; }
+
+int Secrets(query (Den den) dens)
+{
+    mut int n = 0;
+    foreach (var row in dens) n += row.den.secrets;
+    return n;
+}
+
+void Tell(query (Den den) dens)
+{
+    foreach (var row in dens) row.entity.Send(Secret { });
+}
+
+// It tells the hidden one something, as often as the test says, and makes something for all once it has waited
+async void Tells(mut Open open, query (Den den) dens)
+{
+    for (int i = 0; i < Secrets(dens); i++) Tell(dens);
+    await Wait.Ticks(3);
+    Make(open, 6, 0);
+}
+
+system Starts(Time time, mut Open open, query (Den den) dens)
+{
+    if (time.tick == 2 || time.tick == 3)
+    {
+        Later(open, 5 - time.tick, 1, time.tick);              // In two ticks, both to make theirs in the fifth
+        this.Send(Rung { wait = 5 - time.tick, of = time.tick });
+    }
+    if (time.tick == 2)
+    {
+        for (int i = 0; i < 2; i++) Later(open, 3, 2, i);      // Two in one tick
+        Awaits(open);
+        Tells(open, dens);
+        open.held = Quick();
+    }
+    if (time.tick == 3) Same(open);
+}
+
+// plain values: 

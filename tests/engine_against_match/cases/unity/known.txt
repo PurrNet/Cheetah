@@ -232,7 +232,6 @@ game/lives/parent_off: differs: a script whose plain parent is turned off and on
 game/lives/destroy_script: differs: Destroy(component) sends no OnDisable and no OnDestroy
 game/lives/made_at_a_place: differs: Awake runs after the line that makes an object, not in it. The page says so
 game/lives/made_under_a_parent: differs: Awake runs after the line that makes an object, not in it. The page says so
-game/lives/made_by_choice: broken: Instantiate in a ?: isn't taken
 game/waits/start: refused: PCS0506
 
 # Games and numbers

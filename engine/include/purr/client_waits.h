@@ -109,7 +109,3 @@ bool purr_client_handles_has(const purr_client_handles *l, int64_t handle);
 void purr_client_handles_free(purr_client_handles *l);
 // ...and those of the waits that are over, which their player may see end
 void purr_client_waits_note_over(const purr_client_wait_game *g, const purr_client_waits *l, purr_client_handles *handles);
-
-// How often each of a task's calls that make something had run, most of them none
-void purr_client_waits_put_counts(purr_writer *out, const int64_t *counts, uint32_t count);
-bool purr_client_waits_get_counts(purr_reader *in, int64_t *counts, uint32_t count);
