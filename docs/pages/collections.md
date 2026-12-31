@@ -449,7 +449,8 @@ what comes later: `const slot: Slot = { item: null, count: 0 };`.
 A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
 naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players or simulated objects.
 The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
-`concat` is refused (`PTS0002`): write `[...items, ...more]`.
+`items.concat(more)` and `Array.from(items)` give a new list, and `for (const kind in STATS)`, `kind in STATS`,
+`Object.keys(STATS)` and `Object.values(STATS)` read a constant object, as `for (const [kind, stat] of Object.entries(STATS))` does.
 
 **A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,

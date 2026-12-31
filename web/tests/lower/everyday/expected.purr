@@ -1,0 +1,110 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "everyday";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Stall
+{
+    List<int> items = [1, 2];
+    List<int> more = [3];
+    string word = "bow";
+    string said;
+    int n;
+    bool open = true;
+}
+
+event(EarlySpawned) Stall_start(with Main)
+{
+    Spawn(Stall, Transform);
+}
+
+event(Spawned) Stall_fill(mut Stall purrSelf)
+{
+    while (true)
+    {
+        purrSelf.n += 1;
+        if (!(purrSelf.n < 3))
+        {
+            break;
+        }
+    }
+    {
+        mut bool given1 = true;
+        while (given1 || (purrSelf.n < 12))
+        {
+            given1 = false;
+            {
+                purrSelf.n += 2;
+                if (purrSelf.n % 5 == 0)
+                {
+                    continue;
+                }
+                purrSelf.said += "a";
+            }
+        }
+    }
+    if ((!((purrSelf.n) == 0)) && (!((purrSelf.word) == "")))
+    {
+        purrSelf.n += ((purrSelf.open) ? 1 : 0);
+    }
+    purrSelf.items = purrJoined<int>(purrJoined<int>(purrSelf.items, purrSelf.more), [4]);
+    mut List<int> all = purrSelf.items;
+    all.Add(purrSelf.n);
+    purrSelf.n = all.count;
+    foreach (var item in ["sword", "bow"])
+    {
+        purrSelf.said += item;
+    }
+    if (["sword", "bow"].Contains(purrSelf.word))
+    {
+        purrSelf.said += purrJoinText(",", ["sword", "bow"]);
+    }
+    foreach (var kind in ["rat", "orc"])
+    {
+        Stat stat = purrConst_STATS_by(kind);
+        purrSelf.said += "" + (kind) + " " + (stat.name) + " " + (stat.hp);
+    }
+    foreach (var given2 in ["rat", "orc"].Select<Stat>(given3) { return purrConst_STATS_by(given3); })
+    {
+        int hp = given2.hp;
+        purrSelf.n += hp;
+    }
+    foreach (var kind in ["rat", "orc"])
+    {
+        purrSelf.said += kind;
+    }
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
+}
+
+Stat purrConst_STATS_by(string k0)
+{
+    if (k0 == "rat") return Stat { hp = 1, name = "Rat" };
+    if (k0 == "orc") return Stat { hp = 3, name = "Orc" };
+    return default;
+}
+
+struct Stat
+{
+    int hp;
+    string name;
+}

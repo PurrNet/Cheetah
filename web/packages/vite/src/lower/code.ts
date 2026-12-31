@@ -24,6 +24,7 @@ import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
 import { does, doIt, isCalmRead, isRead, runsAsRead } from "./accessors.js";
 import { goesNoFurther, lineOf } from "./rewritten.js";
+import { isConcat } from "./forms.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
@@ -4462,6 +4463,7 @@ export class Code {
         for (const e of node.elements) {
             if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
         }
+        if (isConcat(node)) this.readsAfter(node.elements);
         if (node.elements.some(ts.isSpreadElement)) return this.listJoined(node.elements, want);
         const by = this.readBy(node);
         if (by) return this.listRead(node, by, want?.k === "list" ? want.of : undefined);
@@ -4471,6 +4473,17 @@ export class Code {
             throw this.refuse("PTS0001", node, "Give this list a type, like const scores: i32[] = [1, 2]");
         }
         return { code: `[${node.elements.map(e => this.stored(e, type.of)).join(", ")}]`, type };
+    }
+
+    /** Refuses `this.hand.concat(this.draw())` where draw() changes the hand: TypeScript reads it after, and `[...this.hand, this.draw()]` before. */
+    private readsAfter(elements: readonly ts.Expression[]): void {
+        for (const [i, e] of elements.entries()) {
+            const list = ts.isSpreadElement(e) ? skipOuter(e.expression) : null, places = list ? this.placesOf(list) : [];
+            if (!list || ts.isArrayLiteralExpression(list)) continue;
+            const by = elements.slice(i + 1).find(a => places.some(({ kept, least }) => this.ctx.helpers.changesIn(a, kept, least).length));
+            const said = by && (ts.isSpreadElement(by) ? by.expression : by).getText();
+            if (by) throw this.refuse("PTS0002", by, `${said} changes ${list.getText()}, which concat reads after it. Do it on a line before: const first = ${said};`);
+        }
     }
 
     /** `[...items, 3]`: a new list of all of them, in the order they're written, which `[...items]` alone gives the type of. */
@@ -4601,6 +4614,19 @@ export class Code {
         this.customSupport.set(table.name, table.lines);
         const keys = table.keys.map(k => this.coerce(this.expression(k.node, k.type), k.type, k.node));
         return { code: `${table.name}(${keys.join(", ")})`, type: table.type, ...(orNone ? { optional: true } : {}) };
+    }
+
+    /** `Object.keys(STATS)` of a constant object: its names, in the order that JavaScript has them. */
+    private namesOf(node: ts.CallExpression, name: string): Value {
+        const [of] = this.args(node, 1), { outside } = this.classes, at = outside.root(of!) && !outside.isChanged(of!) ? outside.literal(of!) : undefined;
+        const fields = name === "keys" && at && ts.isObjectLiteralExpression(at) && !at.properties.some(ts.isMethodDeclaration) ? outside.fields(at) : undefined;
+        if (!fields) throw this.refuse("PTS0003", node, name === "entries" ? "Object.entries only works in a loop here. Write for (const [key, value] of Object.entries(...))." : `Object.${name} needs a constant object here. Use a Map for one that changes.`);
+        outside.use(of!);
+        this.effects?.wrote(node);
+        const isCount = (k: string): boolean => /^(?:0|[1-9]\d{0,9})$/.test(k) && Number(k) < 2 ** 32 - 1, names = [...fields.keys()];
+        const sorted = [...names.filter(isCount).sort((a, b) => Number(a) - Number(b)), ...names.filter(k => !isCount(k))];
+        if (!sorted.length) this.support.add("purrNoNames"); // (Where a list goes says what an empty one is of, which a loop doesn't)
+        return { code: sorted.length ? `[${sorted.map(k => this.textLiteral(k, node).code).join(", ")}]` : "purrNoNames()", type: { k: "list", of: TEXT } };
     }
 
     /** A place in a list or text: an i32 (a number may be a fraction, which names no place). */
@@ -6522,6 +6548,7 @@ export class Code {
             const name = callee.name.text;
             const object = skipOuter(callee.expression);
             if (ts.isIdentifier(object) && object.text === "Math" && !this.find("Math")) return this.math(name, node, want?.k === "int" ? INT : undefined);
+            if (ts.isIdentifier(object) && object.text === "Object" && !this.find("Object") && ["keys", "values", "entries"].includes(name)) return this.namesOf(node, name);
             const own = ts.isIdentifier(object) ? ownName(this.checker, this.checker.getSymbolAtLocation(object)) : undefined;
             if (this.worker && own && MATCH_OWN.has(own)) throw this.workerCant(node, `use ${own}.${name}(...), which is the match's`, "Pass the values it needs as parameters.");
             if (own === "Workers") throw this.workersCall(node);
@@ -10714,6 +10741,7 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return text.Substring(from, Math.Max(to - from, 0));",
         "}",
     ],
+    purrNoNames: ["List<string> purrNoNames() { return []; }"],
     purrLetter: ['string? purrLetter(string text, int at) { return at >= 0 && at < text.length ? "" + text[at] : null; }'],
     purrLetters: [
         "/// The characters that TypeScript's for (const c of text) goes over.",

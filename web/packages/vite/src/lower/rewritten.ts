@@ -11,6 +11,7 @@
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { writesIn } from "./effects.js";
+import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
 import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { Objects } from "./objects.js";
@@ -183,9 +184,12 @@ class Rewriter {
     /** The type that is written after a name, or before a method's body. */
     private readonly typed = new Map<ts.Node, string>();
     private count = 0;
+    private readonly forms: Forms;
 
     constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false,
-                private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null) {}
+                private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null) {
+        this.forms = new Forms(checker);
+    }
 
     written(): Written | null {
         const hashed: Renamed[] = [], names = new Map<string, string>(), look = (n: ts.Node): void => {
@@ -241,9 +245,11 @@ class Rewriter {
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
             : ts.isVariableStatement(node) ? this.putIn(node).length > 0
             : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
-            : ts.isCallExpression(node) ? !!this.functions?.called(node)
+            : ts.isCallExpression(node) ? !!this.functions?.called(node) || !!this.forms.of(node)
+            : ts.isDoStatement(node) ? true
+            : ts.isForInStatement(node) ? this.forms.isOver(node)
             : ts.isIdentifier(node) || ts.isPropertyAccessExpression(node) ? !!this.functions?.handed(node)
-            : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node)
+            : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node) || !!this.forms.has(node)
             : ts.isVoidExpression(node) ? ts.isCallExpression(bare(node.expression))
             : ts.isReturnStatement(node) ? !!this.leavesWith(node)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
@@ -325,6 +331,10 @@ class Rewriter {
             if (ts.isVariableDeclaration(node)) return this.declared(node);
             if (ts.isForOfStatement(node)) return this.loop(node);
             if (ts.isParameter(node)) return ts.isIdentifier(node.name) ? [...this.own(node.name.getStart(this.file), node.type!.pos), ...this.of(node.type!)] : this.parameter(node);
+            const has = ts.isBinaryExpression(node) ? this.forms.has(node) : null;
+            if (has) return this.formed(node as ts.Expression, has);
+            if (ts.isForInStatement(node)) return [...this.own(node.getStart(this.file), node.initializer.end), ...this.put(" of Object.keys(", node.expression), ...this.ends(node.initializer.end, node.expression.getStart(this.file)),
+                ...this.bare(node.expression), ...this.put(")", node.expression), ...this.own(node.expression.end, node.statement.pos), ...this.of(node.statement)];
             if (ts.isBinaryExpression(node)) return typeAsked(node) ? this.isUndefined(node, typeAsked(node)!) : this.there(node);
             if (ts.isVariableStatement(node)) return this.declaresLess(node);
             // `void this.later();` is the call, and `return void this.later();` and `return this.lose();` the call and a return
@@ -337,6 +347,9 @@ class Rewriter {
                 this.lifts(node);
                 return this.ends(node.getStart(this.file), node.end);
             }
+            const form = ts.isCallExpression(node) ? this.forms.of(node) : null;
+            if (form) return this.formed(node as ts.Expression, form);
+            if (ts.isDoStatement(node)) return this.again(node);
             if (ts.isCallExpression(node) || ts.isNewExpression(node)) return this.callsMade(node, ts.isCallExpression(node) ? this.functions!.called(node) : null);
             if (ts.isExpressionStatement(node)) return this.eachOf(node) ? this.each(node, this.eachOf(node)!) : this.sets(node);
         }
@@ -364,6 +377,44 @@ class Rewriter {
         all.push(...this.own(at, node.end - 1));
         for (let i = 0; i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
         return [...all, ...this.own(node.end - 1, node.end)];
+    }
+
+    /** The call `node` as another form of what it does (forms.ts). */
+    private formed(node: ts.Expression, form: Form): Piece[] {
+        const all: Piece[] = [], name = form.some(part => typeof part === "string" && part.includes(NAME)) ? this.name(node) : "";
+        let at = node.getStart(this.file);
+        for (const part of form) {
+            if (typeof part === "string") all.push(...this.put(part.replaceAll(NAME, name), node));
+            else {
+                all.push(...this.ends(at, part.getStart(this.file)), ...this.bare(part));
+                at = part.end;
+            }
+        }
+        return [...all, ...this.ends(at, node.end)];
+    }
+
+    /**
+     * `do { body } while (c);` as `while (true) { body if (!(c)) break; }`. A `continue` goes to what the loop asks, so with
+     * one in it, it's `{ let first = true; while (first || (c)) { first = false; body } }`.
+     */
+    private again(node: ts.DoStatement): Piece[] {
+        const { statement: body, expression: asks } = node, start = node.getStart(this.file), from = body.getStart(this.file), to = asks.getStart(this.file), open = ts.isBlock(body) && !hides(body, asks);
+        const lines = (): Piece[] => {
+            if (!open) return this.bare(body);
+            const all: Piece[] = [];
+            let at = from + 1;
+            for (const s of (body as ts.Block).statements) {
+                all.push(...this.own(at, s.pos), ...this.of(s));
+                at = s.end;
+            }
+            return [...all, ...this.own(at, body.end - 1)];
+        };
+        if (goesOn(body)) {
+            const first = this.name(asks);
+            return [...this.put(`{ let ${first} = true; while (${first} || (`, node), ...this.bare(asks), ...this.put(`)) { ${first} = false; `, node), ...this.ends(start, from), ...this.bare(body), ...this.put(" } }", node), ...this.ends(body.end, to), ...this.ends(asks.end, node.end)];
+        }
+        const stop = asks.kind === ts.SyntaxKind.TrueKeyword ? [] : asks.kind === ts.SyntaxKind.FalseKeyword ? this.put(" break;", asks) : [...this.put(" if (!(", asks), ...this.bare(asks), ...this.put(")) break;", asks)];
+        return [...this.put("while (true) { ", node), ...this.ends(start, from), ...lines(), ...this.ends(body.end, to), ...stop, ...this.put(" }", node), ...this.ends(asks.end, node.end)];
     }
 
     // ---------------------------------------------------------------------------------------------------- functions made in a method
@@ -674,7 +725,7 @@ class Rewriter {
         if (!pattern || node.awaitModifier || this.makes(node.statement, namesIn(pattern))) return false;
         if (ts.isObjectBindingPattern(pattern)) return this.canRead(pattern);
         const [, second] = pattern.elements, apart = second && ts.isBindingElement(second) && !ts.isIdentifier(second.name) ? second.name : null;
-        return this.isPair(pattern) && (!apart || this.canRead(apart)) && (!!apart && this.kindOf(this.mapOf(node.expression)) === "map" || !!this.entriesOf(node.expression));
+        return this.isPair(pattern) && !!this.forms.entries(node) && (!apart || this.canRead(apart)) || this.isPair(pattern) && (!apart || this.canRead(apart)) && (!!apart && this.kindOf(this.mapOf(node.expression)) === "map" || !!this.entriesOf(node.expression));
     }
 
     /** `[key, value]`, both or one of them. */
@@ -699,7 +750,13 @@ class Rewriter {
     }
 
     private loop(node: ts.ForOfStatement): Piece[] {
-        const pattern = this.turned(node)!, start = node.getStart(this.file), at = pattern.getStart(this.file), list = ts.isArrayBindingPattern(pattern) ? this.entriesOf(node.expression) : null;
+        const pattern = this.turned(node)!, start = node.getStart(this.file), at = pattern.getStart(this.file), object = ts.isArrayBindingPattern(pattern) ? this.forms.entries(node) : null;
+        if (object) { // for (const [kind, stat] of Object.entries(STATS))
+            const [first, second] = pattern.elements.map(e => ts.isBindingElement(e) ? e.name : undefined), key = this.oneOf(first, node.statement, pattern), value = second && this.oneOf(second, node.statement, pattern), of = object.getText(this.file);
+            return [...this.own(start, at), ...key.name, ...this.ends(at, pattern.end), ...this.put(" of Object.keys(", object), ...this.ends(pattern.end, object.getStart(this.file)), ...this.bare(object), ...this.ends(object.end, node.expression.end), ...this.put(")", object),
+                ...this.own(node.expression.end, node.statement.getStart(this.file)), ...this.turn(node.statement, [...value ? [...this.put("const ", second), ...value.name, ...this.put(` = ${of}[`, second), ...key.name, ...this.put(` as keyof typeof ${of}]; `, second)] : [], ...key.first, ...value?.first ?? []])];
+        }
+        const list = ts.isArrayBindingPattern(pattern) ? this.entriesOf(node.expression) : null;
         if (list) { // for (const [i, unit] of this.units.entries())
             const [first, second] = pattern.elements.map(e => ts.isBindingElement(e) ? e.name : undefined);
             const value = this.oneOf(second, node.statement, pattern), count = this.countOf(first as ts.Identifier | undefined, node.statement);

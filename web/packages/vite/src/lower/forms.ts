@@ -1,0 +1,123 @@
+/**
+ * Forms that say what another does, which the match has already: `do { ... } while (left > 0);`, `Boolean(this.hp)`,
+ * `Number(this.isOn)`, `this.bag.concat(more)`, `Array.from(this.bag)`, and what goes over the names of a constant object:
+ * `for (const kind in STATS)`, `kind in STATS`, `Object.values(STATS)`. What each is read as is written here (rewritten.ts).
+ */
+import ts from "@typescript/typescript6";
+import { isAll } from "./literals.js";
+import { isOutside } from "./modules.js";
+
+/** What stands for a name of its own in a form's text. */
+export const NAME = "\u0001";
+
+/** How `[...items, ...more]` begins that was `items.concat(more)`, which reads both once all it's given is worked out. */
+const JOINED = "/*concat*/";
+
+/** Whether `list` was a `concat`. */
+export function isConcat(list: ts.ArrayLiteralExpression): boolean {
+    return list.getSourceFile().text.startsWith(JOINED, list.getStart() + 1);
+}
+
+/** What a call is read as: text, and the arguments between, each by its place in the call. */
+export type Form = readonly (string | ts.Expression)[];
+
+export class Forms {
+    constructor(private readonly checker: ts.TypeChecker) {}
+
+    /** What the call `node` is read as, or null. */
+    of(node: ts.CallExpression): Form | null {
+        const { expression: on, arguments: given } = node, [first] = given;
+        if (node.questionDotToken || given.some(ts.isSpreadElement)) return null;
+        if (ts.isIdentifier(on) && first && given.length === 1 && this.isOwn(on)) {
+            if (on.text === "Boolean") return ["(!!(", first, "))"];
+            if (on.text !== "Number") return null;
+            return this.isAll(first, ts.TypeFlags.BooleanLike) ? ["((", first, ") ? 1 : 0)"] : this.isAll(first, ts.TypeFlags.NumberLike) ? ["(", first, ")"] : null;
+        }
+        if (!ts.isPropertyAccessExpression(on) || on.questionDotToken) return null;
+        const of = this.objectIn(node, "values"), values = of && this.valuesOf(of);
+        if (values) return [values];
+        if (of && this.isConstant(of)) return ["Object.keys(", of, `).map(${NAME} => `, of, `[${NAME} as keyof typeof `, of, "])"];
+        if (on.name.text === "concat" && this.isList(on.expression) && given.every(g => this.isList(g) || this.isNoList(g))) {
+            return [`[${JOINED}...`, on.expression, ...given.flatMap(g => [this.isList(g) ? ", ..." : ", ", g]), "]"];
+        }
+        return on.name.text === "from" && ts.isIdentifier(on.expression) && on.expression.text === "Array" && this.isOwn(on.expression) && given.length === 1 && this.isList(first!) ? ["[...", first!, "]"] : null;
+    }
+
+    /** `kind in STATS` as `Object.keys(STATS).includes(kind)`. */
+    has(node: ts.BinaryExpression): Form | null {
+        const { left, right } = node;
+        return node.operatorToken.kind === ts.SyntaxKind.InKeyword && !ts.isPrivateIdentifier(left) && this.isAll(left, ts.TypeFlags.StringLike) && this.isConstant(right) ? ["Object.keys(", right, ").includes(", left, ")"] : null;
+    }
+
+    /** Whether `for (const kind in STATS)` goes over a constant's names. */
+    isOver(node: ts.ForInStatement): boolean {
+        const { initializer: made } = node;
+        return ts.isVariableDeclarationList(made) && made.declarations.length === 1 && this.isConstant(node.expression);
+    }
+
+    /** STATS of `for (const [kind, stat] of Object.entries(STATS))`. */
+    entries(node: ts.ForOfStatement): ts.Expression | null {
+        const e = node.expression, of = ts.isCallExpression(e) ? this.objectIn(e, "entries") : null;
+        return of && this.isConstant(of) ? of : null;
+    }
+
+    /** What `Object.name(of)` is given. */
+    private objectIn({ expression: on, arguments: given }: ts.CallExpression, name: string): ts.Expression | null {
+        return ts.isPropertyAccessExpression(on) && on.name.text === name && ts.isIdentifier(on.expression) && on.expression.text === "Object" && this.isOwn(on.expression) && given.length === 1 ? given[0]! : null;
+    }
+
+    /** `[Kind.Rat, Kind.Orc]`, of an enum of texts. (One of numbers has its names among its values) */
+    private valuesOf(e: ts.Expression): string | null {
+        const made = ts.isIdentifier(e) ? this.symbolOf(e)?.valueDeclaration : undefined;
+        return made && ts.isEnumDeclaration(made) && made.members.length && made.members.every(m => typeof this.checker.getConstantValue(m) === "string" && ts.isIdentifier(m.name))
+            ? `[${made.members.map(m => `${e.getText()}.${(m.name as ts.Identifier).text}`).join(", ")}]` : null;
+    }
+
+    /** Whether `e` names a constant object outside the classes, or one in it: `STATS`, `CONFIG.stats`. */
+    private isConstant(e: ts.Expression): boolean {
+        if (ts.isPropertyAccessExpression(e) && ts.isIdentifier(e.name)) return !this.isList(e) && this.isConstant(e.expression);
+        const made = ts.isIdentifier(e) ? this.symbolOf(e)?.valueDeclaration : undefined;
+        return !!made && ts.isVariableDeclaration(made) && !!(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const) && !!made.initializer && ts.isVariableStatement(made.parent.parent) && isOutside(made.parent.parent) && !this.isList(e);
+    }
+
+    private symbolOf(name: ts.Identifier): ts.Symbol | undefined {
+        const symbol = this.checker.getSymbolAtLocation(name);
+        return symbol && symbol.flags & ts.SymbolFlags.Alias ? this.checker.getAliasedSymbol(symbol) : symbol;
+    }
+
+    /** Whether `name` is JavaScript's own. */
+    private isOwn(name: ts.Identifier): boolean {
+        return !!this.checker.getSymbolAtLocation(name)?.declarations?.every(d => d.getSourceFile().isDeclarationFile);
+    }
+
+    private isAll(e: ts.Expression, flags: ts.TypeFlags): boolean {
+        return isAll(this.checker.getTypeAtLocation(e), flags);
+    }
+
+    private isList(e: ts.Expression): boolean {
+        return this.checker.isArrayType(this.checker.getTypeAtLocation(e));
+    }
+
+    /** Whether `e` is never a list: `concat` puts in one as it is. */
+    private isNoList(e: ts.Expression): boolean {
+        const type = this.checker.getTypeAtLocation(e);
+        return !(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) && (type.isUnion() ? type.types : [type]).every(t => !this.checker.isArrayType(t) && !this.checker.isTupleType(t) && !(t.flags & ts.TypeFlags.TypeParameter));
+    }
+}
+
+/** Whether `body`, a loop's, has a `continue` of that loop. */
+export function goesOn(body: ts.Node): boolean {
+    if (ts.isContinueStatement(body)) return !body.label;
+    return !ts.isIterationStatement(body, false) && !ts.isFunctionLike(body) && !ts.isClassLike(body) && !!ts.forEachChild(body, goesOn);
+}
+
+/** Whether what is after the lines of `body`, put with them, would read one of their variables for another by the name. */
+export function hides(body: ts.Block, after: ts.Node): boolean {
+    const names = new Set<string>(), named = (name: ts.BindingName): void => ts.isIdentifier(name) ? void names.add(name.text) : name.elements.forEach(e => ts.isOmittedExpression(e) || named(e.name));
+    for (const s of body.statements) {
+        if (ts.isVariableStatement(s)) s.declarationList.declarations.forEach(d => named(d.name));
+        else if ((ts.isFunctionDeclaration(s) || ts.isClassDeclaration(s) || ts.isEnumDeclaration(s)) && s.name) names.add(s.name.text);
+    }
+    const reads = (n: ts.Node): boolean => ts.isIdentifier(n) && names.has(n.text) || !!ts.forEachChild(n, reads);
+    return names.size > 0 && reads(after);
+}

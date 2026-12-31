@@ -1,0 +1,144 @@
+Forms that say what another does: `do { ... } while (...)`, `Boolean(this.hp)`, `Number(this.isOn)`, `this.bag.concat(more)`, `Array.from(this.bag)`.
+
+### DoWhile
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 9];
+    next(): i32 { this.n += 1; return this.n; }
+    first(over: i32): i32 { let at: i32 = 0; do { if (this.l[at] > over) return at; at++; } while (at < this.l.length); return -1; }
+    @on(Events.Spawned) run() {
+        do { this.n++; } while (this.n < 3); this.out.push(`${this.n}`);
+        do this.n++; while (this.next() < 9); this.out.push(`${this.n}`);
+        do { this.n++; } while (this.n < 3); this.out.push(`${this.n}`); this.n = 0;
+        let i = 0; do { const i = 5; this.n += i; } while (i++ < 2); this.out.push(`${this.n} ${i}`);
+        do { const v = this.next(); this.out.push(`${v}`); } while (false);
+        do { const v = this.next(); if (v > 23) break; } while (true); this.out.push(`${this.n}`); this.n = 0;
+        do { do { this.n++; } while (this.n % 3 !== 0); this.out.push(`${this.n}`); } while (this.n < 9); this.n = 2;
+        do { switch (this.n) { case 2: this.n += 5; break; default: this.n++; } } while (this.n < 9); this.out.push(`${this.n} ${this.first(7)} ${this.first(9)}`);
+        do { if (this.l.pop() === undefined) this.n = 19; } while (this.l.length > 0 && this.n < 14); this.out.push(`${this.n} ${this.l.length}`);
+        do ; while (this.next() < 13); do { } while (this.next() < 16); this.out.push(`${this.n}`);
+    }
+}
+
+### DoWhileGoesOn
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 9];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        do { this.n++; if (this.n === 2) continue; if (this.n > 5) break; this.out.push(`${this.n}`); } while (this.next() < 9); this.out.push(`${this.n}`); this.n = 0;
+        do { this.n++; if (this.n === 2) continue; for (const v of this.l) { if (v === 8) continue; this.n += v; } } while (this.n < 2); this.out.push(`${this.n}`); this.n = 0;
+        let i = 0; do { const i = 5; this.n += i; if (this.n > 9) continue; this.n++; } while (i++ < 2); this.out.push(`${this.n} ${i}`); this.n = 0;
+        do { if (this.next() < 3) continue; this.out.push(`${this.n}`); } while (this.next() < 5 || this.next() < 9); this.out.push(`${this.n}`);
+        do { this.n++; if (this.n > 1) continue; } while (false); this.out.push(`${this.n}`);
+        for (const v of this.l) { do { if (v === 8) continue; this.n += v; } while (this.n < 0); if (v === 8) continue; this.out.push(`${v} ${this.n}`); }
+    }
+}
+
+### DoWhileWaits
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    async more(): Promise<boolean> { await Match.nextTick(); this.n += 1; return this.n < 3; }
+    @on(Events.Spawned) run() { this.once(); this.again(); }
+    async once() {
+        do { this.n++; this.out.push(`${this.n}`); await Match.nextTick(); } while (this.n < 2); this.out.push(`${this.n}`);
+    }
+    async again() {
+        do { this.out.push(`m${this.n}`); } while (await this.more());
+    }
+}
+
+### BooleanAndNumberOf
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; on = true; name = "a,b"; l: i32[] = [7];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${Boolean(this.n)} ${Boolean(this.name)} ${Boolean(this.next())} ${Boolean("")} ${Boolean(0.5)} ${Boolean(this.l)} ${Boolean(this.l[9])} ${Boolean(this.l[0])}`);
+        if (Boolean(this.n) || !Boolean(this.name)) this.out.push("a"); else this.out.push("b"); const b = Boolean(this.n - 1); this.out.push(`${b}`);
+        this.n = Number(this.on) + Number(!this.on) * 2 + Number(this.next() > 0); this.out.push(`${this.n} ${Number(this.n)} ${Number(0.5)} ${Number(this.next() === 1)} ${this.n}`);
+    }
+}
+
+### ConcatAndFrom
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 9]; fs: number[] = [0.5, 1.5]; ts: string[] = ["b", "a"];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const a = this.l.concat([1, 2]); this.out.push(`${a.join()} ${this.l.join()} ${a.length}`);
+        const b = this.l.concat(this.l, 3, [this.next(), this.next()], this.next()); this.out.push(b.join());
+        this.l = this.l.concat(this.next()); this.out.push(this.l.join()); const c = this.l.concat(); c.push(1); this.out.push(`${c.length} ${this.l.length}`);
+        const d = this.fs.concat(this.fs, 3); this.out.push(d.join()); const e = this.ts.concat("x", ["y"]); this.out.push(e.join());
+        const f = Array.from(this.l); f.push(5); this.out.push(`${f.join()} ${this.l.length}`); const g = Array.from(this.ts).sort(); this.out.push(`${g.join()} ${this.ts.join()}`);
+        for (const v of this.l.filter(v => v > 7).concat(this.l.slice(0, 1))) this.out.push(`${v}`);
+    }
+}
+
+### ConcatInOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 9]; k: i32[] = [1, 2];
+    next(): i32 { this.n += 1; return this.n; }
+    draw(): i32 { this.n += 1; return this.k.pop() ?? this.n; }
+    swap(): i32 { this.l = [1]; return 2; }
+    row(i: i32): i32[] { this.n += 1; return (i === 0 ? this.l : this.k).slice(); }
+    @on(Events.Spawned) run() {
+        this.l = this.l.concat(this.draw()); this.out.push(`${this.l.join()} ${this.k.join()}`); this.l = this.l.concat(this.draw(), this.k, this.next()); this.out.push(`${this.l.join()} ${this.k.length}`);
+        this.out.push(this.row(0).concat(this.row(1), this.row(0), this.n).join()); this.out.push(this.l.filter(v => v > 7).concat(this.l.pop()!).join());
+        const a = [3, 4], b = a.concat(this.next(), this.draw()); this.out.push(`${b.join()} ${a.join()}`); let i = 0; const c = this.l.concat(i++, i, ++i); this.out.push(c.join());
+        for (const v of this.l.slice(0, 1).concat(this.next(), this.n)) { this.n += v; this.out.push(`${v} ${this.n}`); } if (this.l.concat(this.next()).includes(this.n)) this.out.push(`${this.n}`);
+        this.out.push(this.l.concat(this.swap()).join()); this.out.push(`${Array.from(this.row(0)).join()} ${Boolean(this.next())} ${Number(this.next() > 3)} ${this.n}`);
+    }
+}
+
+### ConcatReadsAfter: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [7, 8, 9];
+    @on(Events.Spawned) run() { this.out.push(this.l.concat(this.l.pop()!).join()); }
+}
+
+### ConcatReadsAfterACall: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [7, 8, 9]; k: i32[] = [1];
+    grow(): i32 { this.k.push(5); return 6; }
+    @on(Events.Spawned) run() { this.out.push(this.l.concat(this.k, this.grow()).join()); }
+}
+
+### NamesOfConstants
+const ItStats = { rat: 1, orc: 3, big: 2 };
+const ItFar: Record<string, number> = { b: 0.5, 2: 1.5, 1: 4, "a-b": 7 };
+const ItMore = { ...ItStats, elf: 9, rat: 5 };
+const ItConfig = { of: { x: 3, y: 4 }, none: {}, l: [1, 2] };
+export class It extends Simulated {
+    out: string[] = []; n = 0; name = "orc";
+    word(): string { this.n += 1; return this.n > 1 ? "rat" : "cat"; }
+    @on(Events.Spawned) run() {
+        for (const k in ItStats) this.out.push(k); for (const k in ItFar) this.out.push(`${k}=${ItFar[k]}`);
+        for (const k in ItStats) { this.n += ItStats[k as keyof typeof ItStats]; if (k === "orc") continue; this.out.push(`${k}${this.n}`); } this.n = 0;
+        for (const k in ItConfig.of) this.out.push(k); for (const k in ItConfig.none) this.out.push(k); for (const k in ItMore) this.out.push(k);
+        this.out.push(`${this.name in ItStats} ${"cat" in ItStats} ${this.word() in ItStats} ${this.word() in ItStats} ${this.n}`); if (!("elf" in ItStats)) this.out.push("no elf");
+        for (const k of Object.keys(ItStats)) this.out.push(k); this.out.push(`${Object.keys(ItFar).join()} ${Object.keys(ItStats).length} ${Object.keys(ItConfig.none).length}`);
+        for (const v of Object.values(ItStats)) this.n += v; this.out.push(`${this.n} ${Object.values(ItFar).join()} ${Object.values(ItStats).reduce((a, b) => a + b, 0) / 4}`);
+        for (const [k, v] of Object.entries(ItStats)) this.out.push(`${k}${v} ${v / 2}`); for (const [k, v] of Object.entries(ItFar)) this.out.push(`${k}${v}`);
+        for (const [, v] of Object.entries(ItStats)) this.n += v; for (const [k] of Object.entries(ItStats)) this.out.push(k); this.out.push(`${this.n}`);
+        for (let [k, v] of Object.entries(ItStats)) { v += 1; k += "!"; if (v === 4) continue; this.out.push(`${k}${v}`); }
+        const all = Object.keys(ItStats).filter(k => k !== "rat").map(k => `${k}?`); all.push("x"); this.out.push(`${all.join()} ${Object.keys(ItStats).indexOf("big")} ${Object.keys(ItStats)[1]}`);
+        const best = Object.keys(ItStats).find(k => ItStats[k as keyof typeof ItStats] > 2); this.out.push(`${best}`); Object.values(ItStats).forEach(v => { this.n -= v; }); this.out.push(`${this.n}`);
+    }
+}
+
+### NamesOfConstantObjects
+type ItStat = { hp: i32; name: string };
+const ItUnits: Record<string, ItStat> = { x: { hp: 3, name: "x" }, y: { hp: 4, name: "y" } };
+enum ItKind { Rat = "rat", Orc = "orc" }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; kind: ItKind = ItKind.Orc;
+    @on(Events.Spawned) run() {
+        for (const [k, s] of Object.entries(ItUnits)) { this.n += s.hp; this.out.push(`${k}${s.hp}${s.name}`); }
+        for (const [k, { hp, name }] of Object.entries(ItUnits)) this.out.push(`${k}${hp / 2}${name}`); for (const s of Object.values(ItUnits)) this.out.push(`${s.hp}${s.name}`);
+        for (const k of Object.values(ItKind)) { this.out.push(`${k} ${this.kind === k}`); this.kind = k; } this.out.push(`${Object.values(ItKind).length} ${Object.values(ItKind).includes(this.kind)} ${this.kind} ${this.n}`);
+    }
+}
+
+### NamesOfAChangedOne: refused PTS0003
+const ItSet: Record<string, number> = { a: 1 };
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { ItSet.b = 2; for (const k in ItSet) this.out.push(k); }
+}
