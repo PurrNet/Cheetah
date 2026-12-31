@@ -633,6 +633,8 @@ namespace PurrNet.Cheetah.CSharp
                         || IsQueue(method.ContainingType) && method.Name == "Dequeue" || IsStack(method.ContainingType) && method.Name == "Pop");
                 case ConditionalExpressionSyntax either:
                     return IsMade(either.WhenTrue) && IsMade(either.WhenFalse);
+                case SwitchExpressionSyntax picked:
+                    return picked.Arms.All(arm => IsMade(arm.Expression));
             }
             return false;
         }
