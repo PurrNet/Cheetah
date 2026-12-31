@@ -40,6 +40,7 @@ var _params := {}  # what each function does with an angle handed to it, by its 
 var _setting := {}  # the game's functions that may set a node's angles, themselves or by what they call (_may_set)
 var _names := {}   # what all functions of a name take and do (_of_names)
 var _open := {}    # how many functions of each name and place _used_as is at, by "spin()0"
+const DEEPEST := 30   # ...and where it goes no further, as GDScript's own stack ends at some 90 of them
 
 
 ## Before a game is lowered, or lowered again
@@ -783,7 +784,7 @@ class _Walk:
 	func _param_use(name: String, i: int) -> Dictionary:
 		var uses: Dictionary = angles._of_names(lower).uses
 		var key := "%s()%d" % [name, i]
-		if angles._open.has(key):   # (what's still being worked out counts as read raw, and with it all of its name)
+		if angles._open.has(key) or angles._open.size() == DEEPEST:   # (what's still being worked out counts as read raw, and with it all of its name)
 			return RAW
 		var all: Dictionary = uses.get(key, NONE)
 		if is_same(all, NONE):

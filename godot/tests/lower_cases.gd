@@ -335,19 +335,22 @@ func make_car() -> void:
 		printerr("FAIL late joiners: the game's settings should say what isn't the default, and the limit with Checked alone: '%s'" % "', '".join(written))
 	else:
 		print("ok   late joiners, the default, a limit and the others")
-	# A big game has hundreds of functions of one name that call another's: gone into one within the other, they'd be past the calls
-	# GDScript can have open (1024), and the game wouldn't build
-	var foes := []
-	for i in 300:
-		foes.append({"path": "res://foe%d.gd" % i, "text": "class_name Foe%d\nextends SimulatedIdentity\n\nvar hp := 9\nvar other: Foe%d\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\thit(3)\n\nfunc hit(by: int) -> int:\n\thp -= by\n\tif other != null and by > 0:\n\t\treturn other.hit(by - 1) + 1\n\treturn hp\n" % [i, (i + 1) % 300]})
-	var many := PurrLower.new()
-	many.lower(foes, [], actions, "Test")
-	cases += 1
-	if not many.errors.is_empty() or many.text.count("_hit(int by) given (mut Foe") != 300:
-		failed += 1
-		printerr("FAIL 300 functions of one name: %d of them written, %s" % [many.text.count("_hit(int by) given (mut Foe"), many.errors.slice(0, 1)])
-	else:
-		print("ok   300 functions of one name that call each other's")
+	# A big game has hundreds of functions that each call another class's, of one name or each of its own: gone into one within the
+	# other, they'd be past the calls GDScript can have open (1024), and the game wouldn't build
+	for named: Array in [["hit", "one name"], ["hit%d", "a name each"]]:
+		var foes := []
+		for i in 300:
+			var own: String = named[0] % i if "%" in named[0] else named[0]
+			var next: String = named[0] % ((i + 1) % 300) if "%" in named[0] else named[0]
+			foes.append({"path": "res://foe%d.gd" % i, "text": "class_name Foe%d\nextends SimulatedIdentity\n\nvar hp := 9\nvar other: Foe%d\n\n#@simulate\nfunc _step(_delta: float) -> void:\n\t%s(3)\n\nfunc %s(by: int) -> int:\n\thp -= by\n\tif other != null and by > 0:\n\t\treturn other.%s(by - 1) + 1\n\treturn hp\n" % [i, (i + 1) % 300, own, own, next]})
+		var many := PurrLower.new()
+		many.lower(foes, [], actions, "Test")
+		cases += 1
+		if not many.errors.is_empty() or many.text.count("(int by) given (mut Foe") != 300:
+			failed += 1
+			printerr("FAIL 300 functions, %s: %d of them written, %s" % [named[1], many.text.count("(int by) given (mut Foe"), many.errors.slice(0, 1)])
+		else:
+			print("ok   300 functions, %s, that call each other's" % named[1])
 	# Max players (Project Settings > Cheetah > Max Players, cheetah/max_players) is the game's setting
 	var mp := PurrLower.new()
 	mp.set("max_players", 8)
