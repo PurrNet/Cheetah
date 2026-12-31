@@ -2257,6 +2257,16 @@ add_test(NAME purrc_repeated_reads_codegen
     COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads/game.c"
         "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads_plain/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_codegen.cmake")
+# Indexed loops that make objects: what each is told apart by goes by its row, never by the rows a loop went past
+purr_e2e_test(objects_indexed NO_TEST)
+target_compile_definitions(purrc_e2e_objects_indexed PRIVATE IXTEST_INDEXED=1 PURR_INDEX_STATS)
+purr_add_game(purrc_e2e_objects_indexed_plain NO_LOOP_INDEXES SOURCES e2e/objects_indexed.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_indexed_test.c")
+target_include_directories(purrc_e2e_objects_indexed_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_objects_indexed_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_objects_indexed>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_objects_indexed_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=objectloops -DLEAST=24 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
 # What a look keeps, a local, a foreach or two looks made one: the world's own lists where nothing changes them before
 # they're read (looked.h), and a copy where something may. The same game with each copied gives the same worlds
 purr_e2e_test(looked_lists NO_TEST)
