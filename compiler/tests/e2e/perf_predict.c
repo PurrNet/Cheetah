@@ -13,7 +13,7 @@
 // `threads`, but for 0: the client's ticks run on the machine's threads, as an engine's do. `check`, but for 0: with no clock,
 // so nothing goes by the machine's speed. Only then are the hashes the same each time, and the times are not to be read.
 //
-// `apart`: the field is this many times as wide (1). Fewer of the same units are within the range: with 2400 of PHYSICS at 1.6,
+// `apart`: the field is this many times as wide (1). Fewer of the same units are within the range: with 2400 of PHYSICS at 2,
 // a tenth of them.
 
 #include <inttypes.h>

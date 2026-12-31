@@ -83,6 +83,64 @@ static void gen_far_rows(gen *g, const int a, const char *pad, const bool places
     if (prog->hierarchy[0]) sb_printf(o, "%s            }\n", pad);
 }
 
+// Whether a value of type `t` has anything a world keeps in a heap, a T?'s too.
+static bool type_uses_heap(const type t)
+{
+    if (t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE && t.kind != TY_STRUCT && t.kind != TY_ARRAY) return type_has_text(t);
+    for (int i = 0; t.decl && i < t.decl->fields.count; i++) {
+        if (type_uses_heap(t.decl->fields.items[i].type)) return true;
+    }
+    return false;
+}
+
+static bool decl_uses_heap(const decl *d)
+{
+    for (int i = 0; i < d->fields.count; i++) {
+        if (type_uses_heap(d->fields.items[i].type)) return true;
+    }
+    return false;
+}
+
+// Whether two worlds' text, lists and grids are the same, but for what [Native] fields hold (gen_near_same): a C
+// library's state has all of its bodies in it, far ones too (Box2D's image), and past ticks' (a rewind's). An owner's
+// heap is its own (decl.heap_id), so one that only such fields use is left out. The match's own, id 0, has tasks' and
+// commands' too.
+static void gen_near_same_heaps(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (!prog->uses_heap) return;
+    bool native[PURR_HEAP_IDS] = {false}, others[PURR_HEAP_IDS] = {false};
+    decl **const lists[] = {prog->components.items, prog->singletons.items, prog->events.items, prog->command_types.items};
+    const int counts[] = {prog->components.count, prog->singletons.count, prog->events.count, prog->command_types.count};
+    for (int l = 0; l < 4; l++) {
+        for (int i = 0; i < counts[l]; i++) {
+            const decl *d = lists[l][i];
+            bool stored = !d->is_local && l > 0; // A component nothing in the match can have holds nothing
+            for (int k = 0; k < prog->archetypes.count && l == 0 && !d->is_local && !stored; k++) stored = !arch_local(g, k) && arch_stores(g, k, i);
+            for (int k = 0; stored && k < d->fields.count; k++) {
+                const field *f = &d->fields.items[k];
+                if (!f->is_local && type_uses_heap(f->type)) (f->native ? native : others)[d->heap_id] = true;
+            }
+        }
+    }
+    others[0] |= prog->input && decl_uses_heap(prog->input);
+    for (int i = 0; i < g->tasks.count; i++) {
+        const task_info *t = &g->tasks.items[i];
+        if (task_table_in(t->fn, false)) others[0] |= decl_uses_heap(t->frame) || type_uses_heap(t->fn->result);
+    }
+    int left_out = 0;
+    for (int id = 0; id < (int)PURR_HEAP_IDS; id++) {
+        if (native[id] && !others[id]) sb_printf(o, "%s%d", left_out++ ? ", " : "    static const uint16_t natives[] = {", id);
+    }
+    if (left_out) {
+        sb_printf(o, "};\n    if (purr_heaps_hash_without(PURR_HASH_START, &p->heap, natives, %du)\n"
+                     "        != purr_heaps_hash_without(PURR_HASH_START, &q->heap, natives, %du)) return false;\n", left_out, left_out);
+    } else {
+        sb_put(o, "    if (purr_heaps_hash(PURR_HASH_START, &p->heap) != purr_heaps_hash(PURR_HASH_START, &q->heap)) return false;\n");
+    }
+}
+
 // Whether one component's value in two worlds is the same but for its
 // [Native] fields, which a package's C keeps (a physics world's handles and
 // stamps): those differ between a world whose step held far bodies and one
@@ -158,7 +216,7 @@ static void gen_near_same(gen *g)
                      "        != purr_table_hash(PURR_HASH_START, &q->purr_tasks_%s, &purr_columns_tasks_%s)) return false;\n", id, id, id, id);
     }
     if (world_has_tasks(g, false)) sb_put(o, "    if (memcmp(&p->purr_task_order, &q->purr_task_order, sizeof p->purr_task_order) != 0) return false;\n");
-    if (prog->uses_heap) sb_put(o, "    if (purr_heaps_hash(PURR_HASH_START, &p->heap) != purr_heaps_hash(PURR_HASH_START, &q->heap)) return false;\n");
+    gen_near_same_heaps(g);
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         const char *cols = arch_columns(g, a);

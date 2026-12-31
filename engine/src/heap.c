@@ -1417,6 +1417,21 @@ uint64_t purr_heaps_hash(uint64_t h, const purr_heaps *hs)
     return h;
 }
 
+uint64_t purr_heaps_hash_without(uint64_t h, const purr_heaps *hs, const uint16_t *ids, const uint32_t count)
+{
+    for (uint32_t number = 0; number < NUMBERS; number = after(hs, NULL, number)) {
+        const purr_heap *heap = numbered(hs, number);
+        const uint16_t id = purr_heap_ids[number / PURR_HEAP_RUNS];
+        bool left_out = blank(heap);
+        for (uint32_t i = 0; i < count && !left_out; i++) left_out = ids[i] == id;
+        if (left_out) continue;
+        const uint32_t name = number_name(number);
+        h = purr_hash_more(h, &name, sizeof name);
+        h = purr_heap_hash(h, heap);
+    }
+    return h;
+}
+
 void purr_heaps_stale(const purr_heaps *hs, purr_stale_pages *s)
 {
     for (uint32_t number = 0; number < NUMBERS; number = after(hs, NULL, number)) {
