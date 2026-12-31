@@ -2159,7 +2159,7 @@ static func place_problems(nodes: Array, scene: String, by_name: Dictionary) -> 
 				lower._place_asked[ident.name] = true
 				lower._place_lines[ident.name] = {"file": str(place.get("file", "")), "line": int(place.get("line", 0)), "col": 0}
 			ident = by_name.get(str(ident.get("base", "")), {})
-		lower._classes[cls] = {"base": "SimulatedIdentity2D" if n.flat else "SimulatedIdentity", "chain": chain, "file": ""}
+		lower.add_class(cls, {"base": "SimulatedIdentity2D" if n.flat else "SimulatedIdentity", "chain": chain, "file": ""})
 		lower._on_a_body(n, scene)
 	for e in lower.errors:
 		e.merge({"severity": "error", "notes": []})

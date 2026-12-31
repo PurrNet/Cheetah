@@ -53,6 +53,8 @@ var _into := {}         # what is being put somewhere goes there: {op, list, to}
 var _twice: PurrLowerTwice   # what is in two places
 var _skip := {}         # a line that is done already: `by[id] = slot`, where `slot` was put there as it was made
 var _ids := 0
+var _chains := {}       # _chain of each class
+var _all := {}          # _of_all's
 
 
 # ---------------------------------------------------------------------------
@@ -395,13 +397,32 @@ func _canon(t: String, cls: String) -> String:
 	return t
 
 
-# A class and those it extends, nearest first
+# A class and those it extends, nearest first. (All scripts are known before the first is asked for)
 func _chain(cls: String) -> Array:
-	var out := []
-	while _scripts.has(cls) and not out.has(cls):
-		out.append(cls)
-		cls = _scripts[cls].extends
-	return out
+	if not _chains.has(cls):
+		var out := []
+		var at := cls
+		while _scripts.has(at) and not out.has(at):
+			out.append(at)
+			at = _scripts[at].extends
+		_chains[cls] = out
+	return _chains[cls]
+
+
+# The functions of each name, [[class, function], ...], and what extends each class, both in the scripts' order: what a call asks
+# of all of them. Made as the first call is looked at, after `_declare` added the last function
+func _of_all() -> Dictionary:
+	if _all.is_empty():
+		_all = {"named": {}, "under": {}, "runs": {}}
+		for c in _scripts:
+			for f in _scripts[c].funcs:
+				_all.named.get_or_add(f.name, []).append([c, f])
+				if f.get("shown", f.name) != f.name:
+					_all.named.get_or_add(f.shown, []).append([c, f])
+			for of in _chain(c):
+				if of != c:
+					_all.under.get_or_add(of, []).append(c)
+	return _all
 
 
 # The data classes a type holds
@@ -1043,7 +1064,7 @@ func _sets(node: Variant, names: Dictionary, seen := {}) -> bool:
 		return false
 	if node.get("k", "") == "assign" and names.has(PurrLowerOrder.own_name(node.target)):
 		return true
-	return _in_calls(node, seen, func(body): return _sets(body, names, seen)) or node.values().any(func(one): return (one is Array or one is Dictionary) and _sets(one, names, seen))
+	return _in_calls(node, seen, func(f): return _sets(f.body, names, seen)) or node.values().any(func(one): return (one is Array or one is Dictionary) and _sets(one, names, seen))
 
 
 # Whether a loop's lines set one of `names`, and it goes on after: `slots = []; break` ends it
@@ -1075,20 +1096,17 @@ func _empties(node: Variant, root: String, but := {}, ends := ["break", "return"
 			if node.callee.k == "attr" and node.callee.name in ["erase", "clear"] and _root(node.callee.obj) == root:
 				return node.callee.name == "clear" or not from.call(node.args)
 			var handed: Array = node.args.map(from)
-			if _in_calls(node, seen, func(body): return _empties(body, root, _params_of(body, handed), [], seen)):
+			if _in_calls(node, seen, func(f): return _empties(f.body, root, _params_of(f, handed), [], seen)):
 				return true
 	return node.values().any(func(one): return (one is Array or one is Dictionary) and _empties(one, root, but, ends, seen))
 
 
-# The parameters of the function of these lines that are `handed` one of those asked for
-func _params_of(body: Array, handed: Array) -> Dictionary:
+# The parameters of a function that are `handed` one of those asked for
+func _params_of(f: Dictionary, handed: Array) -> Dictionary:
 	var out := {}
-	for c in _scripts.values():
-		for f in c.funcs:
-			if is_same(f.body, body):
-				for i in mini(f.params.size(), handed.size()):
-					if handed[i]:
-						out[f.params[i].name] = true
+	for i in mini(f.params.size(), handed.size()):
+		if handed[i]:
+			out[f.params[i].name] = true
 	return out
 
 
@@ -1110,7 +1128,7 @@ func _would(line: Callable) -> bool:
 	return fine
 
 
-# Whether `asked` is so of the body of a function `node` calls, each once: its script's own of the name, or any script's
+# Whether `asked` is so of a function `node` calls, each once: its script's own of the name, or any script's
 func _in_calls(node: Dictionary, seen: Dictionary, asked: Callable) -> bool:
 	if node.get("k", "") != "call" or not node.callee.k in ["name", "attr"]:
 		return false
@@ -1121,14 +1139,11 @@ func _in_calls(node: Dictionary, seen: Dictionary, asked: Callable) -> bool:
 		return false
 	seen[once] = true
 	if own.is_empty():
-		for c in _scripts:
-			for f in _scripts[c].funcs:
-				if fn in [f.name, f.get("shown", "")]:
-					own.append([c, f])
+		own = _of_all().named.get(fn, [])
 	var inside := _cls
 	return own.any(func(one):
 		_cls = one[0]
-		var so: bool = asked.call(one[1].body)
+		var so: bool = asked.call(one[1])
 		_cls = inside
 		return so)
 
@@ -1166,7 +1181,7 @@ func _looks(node: Variant, root: String, inside := false, seen := {}) -> bool:
 				return true
 		"call":
 			if not node.callee.k in ["name", "attr"] or node.callee.get("id", node.callee.get("name", "")) in ["call", "callv", "call_deferred", "emit", "emit_signal"] \
-					or _in_calls(node, seen, func(body): return _looks(body, root, true, seen)):
+					or _in_calls(node, seen, func(f): return _looks(f.body, root, true, seen)):
 				return true
 	return node.values().any(func(one): return (one is Array or one is Dictionary) and _looks(one, root, inside, seen))
 
@@ -2073,18 +2088,21 @@ func _call(e: Dictionary) -> Dictionary:
 
 # Every function a call of `name` on a node of `cls` may run: its class's or the nearest it inherits, then its children's
 func _functions(cls: String, name: String) -> Array:
-	var out := []
-	for c in _chain(cls):
-		for f in _scripts[c].funcs:
-			if f.name == name and out.is_empty():
-				out.append([c, f])
-	if not out.is_empty():
-		for c in _scripts:
-			if c != cls and cls in _chain(c):
+	var runs: Dictionary = _of_all().runs
+	var key := "%s.%s" % [cls, name]
+	if not runs.has(key):
+		var out := []
+		for c in _chain(cls):
+			for f in _scripts[c].funcs:
+				if f.name == name and out.is_empty():
+					out.append([c, f])
+		if not out.is_empty():
+			for c in _all.under.get(cls, []):
 				for f in _scripts[c].funcs:
 					if f.name == name:
 						out.append([c, f])
-	return out
+		runs[key] = out
+	return runs[key]
 
 
 # A call of Godot's or of a node's: what it's handed is plain

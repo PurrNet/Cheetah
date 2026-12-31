@@ -38,6 +38,8 @@ var late := []
 var _loose := {}   # functions named where nothing is called: anything may be handed to them
 var _params := {}  # what each function does with an angle handed to it, by its class, name and place
 var _setting := {}  # the game's functions that may set a node's angles, themselves or by what they call (_may_set)
+var _names := {}   # what all functions of a name take and do (_of_names)
+var _open := {}    # how many functions of each name and place _used_as is at, by "spin()0"
 
 
 ## Before a game is lowered, or lowered again
@@ -47,6 +49,16 @@ func start() -> void:
 	_loose = {}
 	_params = {}
 	_setting = {}
+	_names = {}
+	_open = {}
+
+
+# What is asked for every call of a name, each worked out once: {types (_param_type), nodes (_handed), uses (_param_use)}. It's
+# of the classes there are, so it starts again once PurrLower adds one
+func _of_names(lower: RefCounted) -> Dictionary:
+	if _names.is_empty() or _names.grown != lower._grown or not is_same(_names.of, lower._named):   # (or lowers the game again)
+		_names = {"of": lower._named, "grown": lower._grown, "types": {}, "nodes": {}, "uses": {}}
+	return _names
 
 
 # ---------------------------------------------------------------------------
@@ -486,11 +498,10 @@ class _Walk:
 					return [key] if key != "" else ["@Node"]
 				if e.callee.k == "attr" and name in ["front", "back", "pop_back", "pop_front", "pop_at", "pick_random", "get", "duplicate", "slice", "filter", "values"]:
 					return whose(e.callee.obj, seen)
-				for owner: String in lower._classes:
-					for f: Dictionary in lower._classes[owner].funcs:
-						if f.name == name:
-							var key := type_key(f.ret)
-							return [key if key != "" else "@Node"]
+				var runs: Array = lower.functions_named(name)
+				if not runs.is_empty():
+					var key := type_key(runs[0][1].ret)
+					return [key if key != "" else "@Node"]
 		return ["@Node"]
 
 	func _field(owner: String, name: String) -> Array:
@@ -511,12 +522,15 @@ class _Walk:
 		return lower._classes[key.substr(0, key.rfind("."))].fields[key.substr(key.rfind(".") + 1)]
 
 	func _param_type(key: String) -> String:
-		for owner: String in lower._classes:
-			for f: Dictionary in lower._classes[owner].funcs:
-				var i := int(key.get_slice(")", 1))
-				if f.name == key.get_slice("(", 0) and i < f.params.size() and lower._classes.has(f.params[i].type):
-					return f.params[i].type
-		return ""
+		var types: Dictionary = angles._of_names(lower).types
+		if not types.has(key):
+			var i := int(key.get_slice(")", 1))
+			types[key] = ""
+			for of: Array in lower.functions_named(key.get_slice("(", 0)):
+				if i < of[1].params.size() and lower._classes.has(of[1].params[i].type):
+					types[key] = of[1].params[i].type
+					break
+		return types[key]
 
 	static func _both(a: Array, b: Array) -> Array:
 		return a + b.filter(func(key: String) -> bool: return not a.has(key))
@@ -749,23 +763,36 @@ class _Walk:
 
 	# The nodes a call hands to a function of the game's
 	func _handed(name: String, a: Array) -> void:
-		for i in a.size():
-			for owner: String in lower._classes:
-				for f: Dictionary in lower._classes[owner].funcs:
-					if f.name != name or i >= f.params.size() or type_key(f.params[i].type) == "":
-						continue
-					var its: Dictionary = angles.given.get_or_add("%s()%d" % [name, i], {"from": {}, "type": type_key(f.params[i].type)})
-					for key: String in _narrow(whose(a[i]), f.params[i].type):
-						its.from[key] = true
+		var nodes: Dictionary = angles._of_names(lower).nodes
+		if not nodes.has(name):
+			var types := []   # of each parameter, those a node may be handed as
+			for of: Array in lower.functions_named(name):
+				for i in of[1].params.size():
+					if i == types.size():
+						types.append([])
+					if not of[1].params[i].type in types[i] and type_key(of[1].params[i].type) != "":
+						types[i].append(of[1].params[i].type)
+			nodes[name] = types
+		for i in mini(a.size(), nodes[name].size()):
+			for type: String in nodes[name][i]:
+				var its: Dictionary = angles.given.get_or_add("%s()%d" % [name, i], {"from": {}, "type": type_key(type)})
+				for key: String in _narrow(whose(a[i]), type):
+					its.from[key] = true
 
 	# What the functions of a name do with an angle handed to them
 	func _param_use(name: String, i: int) -> Dictionary:
-		var all := NONE
-		for owner: String in lower._classes:
-			for f: Dictionary in lower._classes[owner].funcs:
-				if f.name == name and i < f.params.size():
-					all = _join(all, angles._used_as(lower, owner, f, i))
-		return all if not is_same(all, NONE) else RAW
+		var uses: Dictionary = angles._of_names(lower).uses
+		var key := "%s()%d" % [name, i]
+		var all: Dictionary = uses.get(key, NONE)
+		if is_same(all, NONE):
+			for of: Array in lower.functions_named(name):
+				if i < of[1].params.size():
+					all = _join(all, angles._used_as(lower, of[0], of[1], i))
+			if is_same(all, NONE):
+				all = RAW
+			if not angles._open.has(key):   # (one still being worked out counts as read raw, until it's known)
+				uses[key] = all
+		return all if is_same(all, RAW) else _join(NONE, all)   # (its own, as a line keeps it)
 
 	# -- Numbers
 
@@ -1058,6 +1085,8 @@ func _used_as(lower: RefCounted, owner: String, f: Dictionary, i: int) -> Dictio
 	_params[key] = _Walk.RAW   # one that calls itself
 	if not f.body is Array:
 		return _Walk.RAW
+	var at := "%s()%d" % [f.name, i]
+	_open[at] = _open.get(at, 0) + 1
 	var walk := _Walk.new()
 	walk.angles = self
 	walk.lower = lower
@@ -1075,6 +1104,9 @@ func _used_as(lower: RefCounted, owner: String, f: Dictionary, i: int) -> Dictio
 			break
 		walk.uses = walk.asked
 	_params[key] = walk.uses.get(f.params[i].name, _Walk.NONE.merged({}))
+	_open[at] -= 1
+	if _open[at] == 0:
+		_open.erase(at)
 	walk.angles = null
 	walk.lower = null
 	return _params[key]

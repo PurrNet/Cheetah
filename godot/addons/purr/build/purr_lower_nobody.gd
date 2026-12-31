@@ -24,6 +24,8 @@ var _shown := []     # [a view, its parameter, the parameter's type, place]
 var _written := []   # the places whose nobody the game's code has, each by its number there (written)
 var _handed := {}    # "<Class>.<function>": the place each parameter of a handler of this machine's comes from
 var _guessed := {}   # "any:<name>": the places it can be, where nothing says whose field `<name>` is (_guess)
+var _fields := {}     # a name: the fields of the match that have it, [[place, the field], ...] (_find_fields)
+var _elsewhere := {}  # ...and what else in the project does (_find_elsewhere)
 var held := {}       # for godot.json: {a script's path: {field: type}}, with the nobody in the type (`Player:-1`)
 var signals := {}    # ...{signal, or a field's change: {the value's place: type}}
 var returns := {}    # ...{worker: type}
@@ -89,16 +91,13 @@ func handed(cls: String, fn: String, tokens: Array) -> Dictionary:
 	return out
 
 
-## Whether a field of the match that holds a player is named in a script's text
-func named_in(lower: PurrLower, source: String) -> bool:
-	if source.contains("owner_id"):
-		return true
+## What a script names that reads a player of the match: a node's owner, and the match's fields that hold one
+func holders(lower: PurrLower) -> Array:
+	var out := ["owner_id"]
 	for of: Dictionary in lower._classes.values():
 		for table: Dictionary in [of.fields, of.statics]:
-			for name: String in table:
-				if str(table[name].type).contains("PlayerID") and source.contains(name):
-					return true
-	return false
+			out.append_array(table.keys().filter(func(name: String) -> bool: return str(table[name].type).contains("PlayerID")))
+	return out
 
 
 ## `var now := node.holder` in this machine's code: `now` holds what the field does. `at` is the name's token
@@ -374,23 +373,40 @@ func _guess(lower: PurrLower, name: String) -> Array:
 		if name == "owner_id":
 			places.append(OWNER)
 			types["PlayerID"] = true
-		for cls: String in lower._classes:
-			for table in ["fields", "statics", "local_fields"]:
-				if lower._classes[cls].get(table, {}).has(name):
-					places.append("%s:%s.%s" % [table.trim_suffix("s"), cls, name])
-					types[lower._classes[cls][table][name].type] = true
-		for type: String in lower.data.types:
-			if lower.data.types[type].fields.has(name):
-				places.append("data:%s.%s" % [type, name])
-				types[lower.data.types[type].fields[name].type] = true
-		var its := RegEx.create_from_string("\\b(?:var|const|func|signal|enum)\\s+%s\\b|[\"']%s[\"']|[{,]\\s*%s\\s*=" % [name, name, name])   # a field, or a dictionary's key
+		if _fields.is_empty():
+			_find_fields(lower)
+		for of: Array in _fields.get(name, []):
+			places.append(of[0])
+			types[of[1].type] = true
 		if types.size() != 1 or not str(types.keys()[0]).contains("PlayerID") \
 				or Array(ClassDB.get_class_list()).any(func(cls: String) -> bool: return ClassDB.class_get_property_getter(cls, name) != &"") \
-				or (lower.plain_scripts + lower.other_scripts).any(func(s: Dictionary) -> bool: return its.search(s.text) != null):
+				or _is_elsewhere(lower, name):
 			places = []
 		_guessed[key] = places
 		_guess_types[key] = types.keys()[0] if not places.is_empty() else ""
 	return [key, _guess_types[key]] if not _guessed[key].is_empty() else ["", ""]
+
+
+# ...both of every name at once, as the first is asked for: all classes are declared by then
+func _find_fields(lower: PurrLower) -> void:
+	for cls: String in lower._classes:
+		for table in ["fields", "statics", "local_fields"]:
+			for name: String in lower._classes[cls].get(table, {}):
+				_fields.get_or_add(name, []).append(["%s:%s.%s" % [table.trim_suffix("s"), cls, name], lower._classes[cls][table][name]])
+	for type: String in lower.data.types:
+		for name: String in lower.data.types[type].fields:
+			_fields.get_or_add(name, []).append(["data:%s.%s" % [type, name], lower.data.types[type].fields[name]])
+
+
+# Whether a script that isn't simulated has a field of this name, or a dictionary with such a key
+func _is_elsewhere(lower: PurrLower, name: String) -> bool:
+	if _elsewhere.is_empty():
+		var its := RegEx.create_from_string("\\b(?:var|const|func|signal|enum)(?=\\s+(\\w+))|[\"'](?=(\\w+)[\"'])|[{,](?=\\s*(\\w+)\\s*=)")
+		_elsewhere[""] = true
+		for s: Dictionary in lower.plain_scripts + lower.other_scripts:
+			for m in its.search_all(s.text):
+				_elsewhere[m.get_string(1) + m.get_string(2) + m.get_string(3)] = true
+	return _elsewhere.has(name)
 
 
 # Where what the name at `at` is a field of starts: `$Player.holder`'s $, `get_node("Player").holder`'s get_node

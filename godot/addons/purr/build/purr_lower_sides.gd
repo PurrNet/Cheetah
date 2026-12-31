@@ -163,22 +163,18 @@ func wireable(lower: RefCounted) -> Dictionary:
 ## What is wrong with a signal connected in the editor to the function `name` of the script `file`, as its message goes on
 ## after "...is connected in the editor to ", or "". `own`: a signal of that same node's
 func wired(lower: RefCounted, file: String, name: String, sig: String, own: bool) -> String:
-	for cls: String in lower._classes:
-		if lower._classes[cls].file != file:
-			continue
-		var run: Array = lower.nearest_run(cls, name)
-		if run.is_empty():
-			return ""
-		var change := changes(lower, "%s.%s" % [run[0], name])
-		if change.is_empty():
-			return ""
-		var said := "`%s`, which %s (%s), and it calls it on this machine only. " % [name, change.does, _at(change, "")]
-		if own and (sig.begins_with("body_") or sig.begins_with("area_")):
-			return said + "Disconnect it there, and write `#@on(%s)` on the line above it." % sig
-		if lower._classes[run[0]].cmd_names.has(name):
-			return said + "Connect a function that sends it: `Simulated.send_command(%s, [...])`." % name
-		return said + "Connect a function that sends a command, and call `%s` in the command." % name
-	return ""
+	var run: Array = lower.nearest_run(lower.class_of(file), name)   # ([] where the script has no class of the match's)
+	if run.is_empty():
+		return ""
+	var change := changes(lower, "%s.%s" % [run[0], name])
+	if change.is_empty():
+		return ""
+	var said := "`%s`, which %s (%s), and it calls it on this machine only. " % [name, change.does, _at(change, "")]
+	if own and (sig.begins_with("body_") or sig.begins_with("area_")):
+		return said + "Disconnect it there, and write `#@on(%s)` on the line above it." % sig
+	if lower._classes[run[0]].cmd_names.has(name):
+		return said + "Connect a function that sends it: `Simulated.send_command(%s, [...])`." % name
+	return said + "Connect a function that sends a command, and call `%s` in the command." % name
 
 
 func _say(lower: RefCounted, e: Dictionary) -> void:
