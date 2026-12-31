@@ -26,8 +26,8 @@
 #   purr_godot_headless: a project set up with no editor (the plugin on in project.godot, no autoload), built by a script,
 #     a test that adds the main scene, a run and the editor, each with no error, warning or leak (headless.mjs)
 #   purr_godot_menu_scene, purr_godot_csharp_menu_scene: a game that opens in a menu, with the scripts of docs/pages/scenes.md:
-#     the menu over the level, a lobby whose command opens the level, and a menu whose plain script opens it, which the
-#     build and the running game say (menu_scene.mjs)
+#     the menu over the level, a lobby whose command opens the level, and a standalone menu that selects a level
+#     after a failed join (menu_scene.mjs)
 #   purr_godot_resume, purr_godot_csharp_resume: Play stopped and pressed again in a real editor goes on with its match, or
 #     starts over and says why (resume.mjs)
 #   purr_godot_inspect, purr_godot_csharp_inspect: values of a played game's nodes changed in a real editor's Inspector: each
