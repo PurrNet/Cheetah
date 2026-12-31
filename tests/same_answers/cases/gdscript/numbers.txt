@@ -164,3 +164,26 @@ func go() -> void:
 	print(d, " ", d % 5)
 	var t := Vector3i(1, 2, 2)
 	print(t.length_squared() / 2, " ", t.distance_squared_to(Vector3i(5, 5, 5)) / 4)
+
+### vector2i_calls
+func go():
+	var v := Vector2i(30, -4)
+	print(v.clamp(Vector2i.ZERO, Vector2i(11, 7)), " ", v.clampi(-2, 9), " ", v.sign(), " ", (v - v).sign())
+	print(v.max(Vector2i(1, 1)), " ", v.min(Vector2i(1, 1)), " ", v.maxi(3), " ", v.mini(-5), " ", v.abs())
+	print(v.snapped(Vector2i(8, 3)), " ", v.snappedi(4), " ", Vector2i(-7, 13).snapped(Vector2i(5, 5)))
+	print(v.max_axis_index(), " ", v.min_axis_index(), " ", v.aspect() < -7.0)
+
+### vector3i_calls
+func go():
+	var v := Vector3i(30, -4, 6)
+	print(v.clamp(Vector3i.ZERO, Vector3i(11, 7, 5)), " ", v.clampi(-2, 9), " ", v.sign())
+	print(v.max(Vector3i(1, 1, 9)), " ", v.min(Vector3i(1, 1, 1)), " ", v.maxi(3), " ", v.mini(-5))
+	print(v.snapped(Vector3i(8, 3, 4)), " ", v.snappedi(4))
+	print(v.max_axis_index(), " ", v.min_axis_index())
+
+### vector_axes
+func go():
+	var v := Vector2(3.5, -9.25)
+	print(v.max_axis_index(), " ", v.min_axis_index(), " ", Vector2(2, 2).max_axis_index(), " ", Vector2(2, 2).min_axis_index())
+	var t := Vector3(3.5, -9.25, 8)
+	print(t.max_axis_index(), " ", t.min_axis_index(), " ", Vector3(1, 1, 1).max_axis_index(), " ", Vector3(1, 1, 1).min_axis_index())
