@@ -84,10 +84,10 @@ void UnrealKeepShapes()
 #endif
 }
 
-component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads
+component UnrealLevel { [Number("SceneLoads")] int which; } // The level a scene of the match is, by its number in SceneLoads
 singleton UnrealOpening
 {
-    int level; // The one its opening says, until it's open
+    [Number("SceneLoads")] int level; // The one its opening says, until it's open
     bool began;
     bool opened;
 }
@@ -97,7 +97,7 @@ event(EarlySpawned) UnrealLevel0(with Main, mut UnrealOpening opening)
     if (opening.level > 0) SceneLoads.To(opening.level); // In this one's place, whose Actors don't come (PurrLevel)
     else this.Add(UnrealLevel { which = 0 });
 }
-[SceneNumber(1)] scene UnrealLevel1 { } // /Engine/Maps/Entry
+[SceneNumber(1, "/Engine/Maps/Entry")] scene UnrealLevel1 { }
 event(EarlySpawned) UnrealLevel1Shown(with UnrealLevel1) { this.Add(UnrealLevel { which = 1 }); }
 string UnrealLevelName(int level)
 {

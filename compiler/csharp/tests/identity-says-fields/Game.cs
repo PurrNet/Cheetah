@@ -125,6 +125,8 @@ public static class Rules
         Spawn(new Runner());
         Spawn(new Teller());
         Spawn(new Dealer());
+        Spawn(new Kiosk());
+        Spawn(new Stall());
         Spawn(new Shop());
     }
 

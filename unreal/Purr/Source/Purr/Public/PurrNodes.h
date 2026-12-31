@@ -373,6 +373,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Navigation", meta = (Keywords = "path AI nav mesh runtime dynamic block hole modifier", DefaultToSelf = "Actor"))
 	static void MatchNavigationRemoveObstacle(ASimulatedActor* Actor) { FMatchNavigation::RemoveObstacle(Actor); }
 
+	/** Gives an Actor links that paths go over from the next tick on, as a Nav Link Proxy's simple ones, in the Actor's own space: a plank just laid, a rope let down. They go where the Actor does and with it. Others take the place of those it was given, and an empty list takes them away. */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Navigation", meta = (Keywords = "path AI nav mesh runtime dynamic link proxy jump ladder", DefaultToSelf = "Actor"))
+	static void MatchNavigationSetLinks(ASimulatedActor* Actor, const TArray<FNavigationLink>& Links) { FMatchNavigation::SetLinks(Actor, Links); }
+
 	/** What the match's AI walks over: the mesh's triangles that face up. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Navigation", meta = (Keywords = "path AI nav mesh"))
 	static FMatchNavMesh MatchNavMeshFromMesh(const FMatchMesh& Mesh) { return FMatchNavMesh::FromMesh(Mesh); }

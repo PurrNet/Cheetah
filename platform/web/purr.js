@@ -266,7 +266,7 @@
     function programHost({ exports, natives, frame, failure, stop, kept = new Map() }) {
         // Bytes of purr/embed.h's structs
         // <embed_api sizes>
-        const SIZE = { input: 748, status: 416, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
+        const SIZE = { input: 748, status: 480, session_event: 336, travel: 336, checkpoint: 788, profile_totals: 48, network: 276 };
         // </embed_api>
         const MOST = 64 << 20; // purr_page_buffer's limit
         const HIGH = 4294967296; // A work's number is 64 bits, and crosses in halves
@@ -1993,7 +1993,7 @@
             if (parseInt(hex, 16) >= codeAt) addresses.push(parseInt(hex, 16) - codeAt);
         }
         const trace = [];
-        for (const place of addresses.length ? placesOf(addresses) : []) {
+        for (const place of addresses.length ? placesOf(addresses).flat() : []) {
             const last = trace[trace.length - 1];
             if (!place || !/\.purr$/i.test(place.file)) continue;
             if (!last || last.file !== place.file || last.line !== place.line || last.column !== place.column) trace.push(place);
@@ -2001,11 +2001,13 @@
         return trace;
     };
 
-    // The DWARF line table's rows for addresses in the program's code: { file, line, column } each, or null
+    // The DWARF line table's rows for addresses in the program's code, each with the calls it's in that the compiler
+    // inlined, innermost first: [{ file, line, column }, ...] each, or null
     function placesOf(addresses) {
         const section = name => WebAssembly.Module.customSections(module, name)[0];
         const table = section('.debug_line');
         const found = addresses.map(() => null);
+        const filesAt = new Map(); // The files each part of the table names, by where it starts
         if (!table) return found;
         const debugStr = section('.debug_str'), lineStr = section('.debug_line_str');
         const bytes = new Uint8Array(table), data = new DataView(table);
@@ -2036,6 +2038,7 @@
         const joined = (dir, name) => !dir || /^([a-z]:)?[\\/]/i.test(name) ? name : `${dir.replace(/[\\/]$/, '')}/${name}`;
 
         while (at < bytes.length) {
+            const start = at;
             let length = u32(), wide = false;
             if (length === 0xffffffff) { length = u64(); wide = true; }
             const offset = () => wide ? u64() : u32();
@@ -2086,6 +2089,7 @@
                     leb();
                 }
             }
+            filesAt.set(start, files);
             at = code;
             let address = 0, file = 1, line = 1, column = 0, last = null;
             const row = () => {
@@ -2121,7 +2125,100 @@
             }
             at = end;
         }
-        return found;
+        let calls = [];
+        try { calls = inlinedAt(addresses, filesAt); } catch { /* Data it can't read: the lines are without those calls */ }
+        return found.map((place, i) => place && [place, ...calls[i] || []]);
+    }
+
+    // The calls an optimized build has the called code in place of, which no stack has: for each address, the places of
+    // those it's in, innermost first (.debug_info, DWARF 4, as purr's compiler writes it)
+    function inlinedAt(addresses, filesAt) {
+        const section = name => WebAssembly.Module.customSections(module, name)[0];
+        const calls = addresses.map(() => []);
+        const info = section('.debug_info'), abbreviations = section('.debug_abbrev'), ranges = section('.debug_ranges');
+        if (!info || !abbreviations) return calls;
+        const reader = (from, at) => {
+            const data = new DataView(from);
+            const its = {
+                at,
+                u8: () => data.getUint8(its.at++),
+                u16: () => data.getUint16((its.at += 2) - 2, true),
+                u32: () => data.getUint32((its.at += 4) - 4, true),
+                leb: () => {
+                    let value = 0, scale = 1, byte;
+                    do {
+                        byte = its.u8();
+                        value += (byte & 0x7f) * scale;
+                        scale *= 128;
+                    } while (byte & 0x80);
+                    return value;
+                },
+            };
+            return its;
+        };
+        // What each code of an entry stands for: its tag, whether others are in it, and its parts with the form of each
+        const known = new Map();
+        const kindsAt = offset => {
+            if (known.has(offset)) return known.get(offset);
+            const kinds = [], from = reader(abbreviations, offset);
+            for (let code = from.leb(); code; code = from.leb()) {
+                const kind = kinds[code] = { tag: from.leb(), holds: from.u8() === 1, parts: [] };
+                for (let part = from.leb(), form = from.leb(); part || form; part = from.leb(), form = from.leb()) kind.parts.push([part, form]);
+            }
+            known.set(offset, kinds);
+            return kinds;
+        };
+        for (let next = 0; next < info.byteLength;) {
+            const from = reader(info, next), length = from.u32();
+            next = from.at + length;
+            if (length === 0xffffffff || from.u16() !== 4) return calls; // Another compiler's
+            const end = next, kinds = kindsAt(from.u32());
+            from.u8(); // An address's size
+            const skip = size => { from.at += size; return 0; };
+            const text = () => { while (from.u8()); return 0; };
+            const forms = {
+                0x01: from.u32, 0x03: () => skip(from.u16()), 0x04: () => skip(from.u32()), 0x05: from.u16, 0x06: from.u32, 0x07: () => skip(8),
+                0x08: text, 0x09: () => skip(from.leb()), 0x0a: () => skip(from.u8()), 0x0b: from.u8, 0x0c: from.u8, 0x0d: from.leb, 0x0e: from.u32,
+                0x0f: from.leb, 0x10: from.u32, 0x11: from.u8, 0x12: from.u16, 0x13: from.u32, 0x14: () => skip(8), 0x15: from.leb, 0x17: from.u32,
+                0x18: () => skip(from.leb()), 0x19: () => 1, 0x20: () => skip(8),
+            };
+            let base = 0, files = null;
+            // Which of the addresses are in an entry's code: from its `low` on for `high` bytes, or in its `ranges`
+            const within = its => {
+                const spans = [];
+                if (its.ranges !== undefined && ranges) {
+                    const list = reader(ranges, its.ranges);
+                    for (let on = base, low = list.u32(), high = list.u32(); low || high; low = list.u32(), high = list.u32()) {
+                        if (low === 0xffffffff) on = high;
+                        else spans.push([on + low, on + high]);
+                    }
+                } else if (its.high !== undefined) spans.push([its.low, its.low + its.high]);
+                return addresses.map((_, i) => i).filter(i => spans.some(([low, high]) => low <= addresses[i] && addresses[i] < high));
+            };
+            for (let depth = 0; from.at < end;) {
+                const kind = kinds[from.leb()];
+                if (!kind) { // The end of what's in an entry
+                    if (--depth <= 0) break;
+                    continue;
+                }
+                const its = {};
+                for (const [part, form] of kind.parts) {
+                    if (!forms[form]) return calls;
+                    const value = forms[form]();
+                    const name = { 0x10: 'lines', 0x11: 'low', 0x12: 'high', 0x55: 'ranges', 0x57: 'column', 0x58: 'file', 0x59: 'line' }[part];
+                    if (name) its[name] = value;
+                }
+                if (kind.tag === 0x11) { // A file compiled
+                    base = its.low || 0;
+                    files = filesAt.get(its.lines);
+                    if (!files || !within(its).length) break;
+                } else if (kind.tag === 0x1d) { // A call inlined: those it's in itself came before it
+                    for (const i of within(its)) calls[i].unshift({ file: files[its.file] || '', line: its.line || 0, column: its.column || 0 });
+                }
+                if (kind.holds) depth++;
+            }
+        }
+        return calls;
     }
     // </purr lines>
 

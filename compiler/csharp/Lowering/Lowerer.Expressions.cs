@@ -166,6 +166,9 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && MakingCall(b.Left, out _) != null
                     && model.GetTypeInfo(b.Left).Type is ITypeSymbol made && Same(made, model.GetTypeInfo(b.Right).Type):
                     return Expression(b.Left);
+                // `GetNode("Ladder") as NavigationLink3D` (Godot.Shapes)
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && IsGodotHost && Strip(b.Left) is InvocationExpressionSyntax sought && GodotSought(sought, model) != null:
+                    return Expression(b.Left);
                 // `Scene.Instantiate() as Box`: the node is said to be one where it's made (Godot.Prefabs, GodotMadeValue)
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.AsExpression) && IsGodotInstantiate(Uncast(b.Left), model):
                     return Expression(b.Left);
@@ -173,8 +176,11 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.IsExpression) && IsPrefabValue(b.Left, model) && IsGodotPackedScene(model.GetTypeInfo(b.Right).Type):
                     return PrefabSide(b.Left, null) + " != default";
                 // Between classes, one under the other (Identity.Inherit)
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (TileAs(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (LinkAs(b) ?? TileAs(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
+                // `n is int` of a value, `best is int` of a `T?` (Lowerer.Forms.Patterns.cs)
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.IsExpression) && TypeAsked(b) is string asked:
+                    return asked;
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression):
                     Report(b, "PCS0130", "`is` and `as` type tests aren't supported on this type in simulated code. Store an enum and compare it instead.");
                     return "false";
@@ -308,7 +314,7 @@ namespace PurrNet.Cheetah.CSharp
                 // `agent.avoidancePriority++;` (Unity.Agents)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && BlockStep(one) is string moved: // (Unity.Tilemaps)
                     return moved;
-                case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && AgentStep(one) is string stepped:
+                case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && (AgentStep(one) ?? GodotAnglesStep(one)) is string stepped:
                     return stepped;
                 case PrefixUnaryExpressionSyntax u when u.IsKind(SyntaxKind.BitwiseNotExpression) && FlagsOf(u.Operand) is INamedTypeSymbol flags && !TakesBits(flags):
                     return FlagsRefused(u, "~", flags);
@@ -558,8 +564,8 @@ namespace PurrNet.Cheetah.CSharp
                 return place;
             if (symbol != null && godotTransformVars.ContainsKey(symbol)) // (its place and its turn are read by GodotTransform)
                 return Refused(id, GodotWholeTransform(model.GetTypeInfo(id).Type));
-            if (handed.Count > 0 && symbol is IParameterSymbol && handed.TryGetValue(symbol, out var argument))
-                return argument;
+            if (handed.Count > 0 && symbol is IParameterSymbol its && handed.TryGetValue(symbol, out var argument))
+                return argument == "default" && StandsInMore(id) ? TypedDefault(its.Type, id) : argument;
             if (AssetName(id, symbol) is string row)
                 return row;
             // A row of FindAll<T>() of a component struct (a loop's, a chain's element) is the row's component
@@ -955,7 +961,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (says)
                     Reach(original);
                 if (IsMember(original))
-                    return Callee(call, method) + "(" + string.Join(", ", (says ? SaidWith(original, call) : MemberArguments(FactsOf(original), call)).Concat(CallArguments(call, method))) + ")";
+                    return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";
                 Gives(Known(original), call);
                 // An extension method is the function it is, and its first parameter what it is called on
                 if (method.ReducedFrom != null && call.Expression is MemberAccessExpressionSyntax on && !IsPurrApi(original))
@@ -1246,6 +1252,8 @@ namespace PurrNet.Cheetah.CSharp
                 return every;
             if (MathHashCast(cast, from, to) is string hashed) // (Lowerer.Hashes.cs)
                 return hashed;
+            if (IsGodotHost && Strip(cast.Expression) is InvocationExpressionSyntax sought && GodotSought(sought, model) != null) // (Godot.Shapes)
+                return Expression(cast.Expression);
             if (GodotCustomAs(cast.Expression, to, cast) is string custom) // (Godot.Tiles)
                 return custom;
             // What the cast holds is written once, whichever way the cast goes: written again for each way tried, a
@@ -1425,7 +1433,7 @@ namespace PurrNet.Cheetah.CSharp
         // (Purr's quaternion has no `==`); everything else is Purr's own `==`.
         string Equality(BinaryExpressionSyntax b)
         {
-            if (SameObjectRefused(b) is string objects) // (Lowerer.Expressions.Own.cs)
+            if ((SameObjectRefused(b) ?? GodotNeverSame(b)) is string objects) // (Lowerer.Expressions.Own.cs, Godot.Shapes)
                 return objects;
             // `tag == "Enemy"`: whether the entity has the tag (Identity.Tags)
             if (TagCompared(b) is string tagged)

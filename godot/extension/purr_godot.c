@@ -790,8 +790,8 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
         return;
     }
     if (process.running) {
-        say(self, "Purr: another PurrSimulation is already running a game. Call close() on it, or use one "
-                  "PurrRunner in the scene.");
+        say(self, "Purr: another PurrSimulation is already running a game. Call close() on it, or delete every PurrRunner "
+                  "but the `Purr` autoload.");
         set_bool(ret, false);
         return;
     }
@@ -826,6 +826,7 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
             .project_key = project_key && project_key[0] ? project_key : NULL,
             .build_hint = "press Play or use Project > Tools > Cheetah: Build (outside the editor, PurrBuild.new().run(true) "
                           "from a script), then check the Cheetah panel",
+            .editor = !process.game, // Played from the editor, with the builds purr makes for it
         };
         self->embed = process.api.create(&desc);
         if (!self->embed) {
@@ -966,6 +967,7 @@ static void m_status(purr_simulation *self, const void *const *args, void *ret)
         put_bool(&d, "open", s.open != 0);
         put_int(&d, "consensus", s.consensus);
         put_text(&d, "room", s.room, sizeof s.room);
+        put_text(&d, "region", s.region, sizeof s.region);
         put_text(&d, "message", s.message, sizeof s.message);
         put_bool(&d, "quit", s.quit != 0);
         put_int(&d, "disconnects", s.disconnects);
@@ -2416,6 +2418,33 @@ static void m_let_go(purr_simulation *self, const void *const *args, void *ret)
 {
     gd.variant_new_nil(ret);
     purr_shown_let_go(self->showing, (uint32_t)variant_int(args[0]));
+}
+
+// Whether what the next view_step shows is of another build than what is shown now
+static void m_rebuilt(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    uint32_t size = 0;
+    uint64_t hash = self->schema_hash;
+    const uint8_t *raw = self->embed && self->showing && self->schema ? process.api.view(self->embed, &size) : NULL;
+    if (raw && size >= PURR_PACKET_HEADER) memcpy(&hash, raw + 8, sizeof hash);
+    set_bool(ret, hash != self->schema_hash);
+}
+
+// Before that view_step: which number a scene or a part of one had, and which it has in that build, one pair after
+// another in the order of those it had. What is shown stays the nodes it is (purr_shown_renumber)
+static void m_renumber(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    const uint32_t types[] = {self->t_godot_scene, self->t_godot_part};
+    for (int i = 0; i < 2; i++) {
+        gd_packed pairs;
+        gd.to_type[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&pairs, (GDExtensionVariantPtr)args[i]);
+        const int64_t count = packed_size(gd.int32s_size, &pairs) / 2;
+        if (count > 0 && types[i] != UINT32_MAX)
+            purr_shown_renumber(self->showing, types[i], (const int32_t (*)[2])(const void *)gd.int32s_at_const(&pairs, 0), (uint32_t)count);
+        gd.destroy[GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY](&pairs);
+    }
 }
 
 // slot, node (its instance id, 0 for none), space (3, 2, or 0 for one that isn't placed), how (NODE_*), parent (UNDER: the
@@ -4768,6 +4797,51 @@ static int set_input(purr_simulation *self, const char *name, GDExtensionConstVa
     return INPUT_REFUSED;
 }
 
+// Why nothing of the match can be changed from here now, "" where it can: what Godot's Inspector says of the values it shows
+// of a played game's nodes (runtime/purr_inspected.gd)
+static void m_match_fixed(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    const char *why = self->embed ? process.api.match_fixed(self->embed) : "the game isn't running.";
+    set_text(ret, why, strlen(why));
+}
+
+// Has a change made there go into the match: of the entity birth/lineage, the field of the type at a place of the schema,
+// one of its local fields' too, to the one value in an Array. Gives "", or why it wasn't changed.
+static void m_change_field(purr_simulation *self, const void *const *args, void *ret)
+{
+    char why[1024] = "the game isn't running.";
+    const purr_view_type *t = self->embed && (self->schema || refresh_schema(self)) ? purr_view_schema_type(self->schema, (uint32_t)variant_int(args[2])) : NULL;
+    char *name = variant_text(args[3]);
+    uint32_t at = 0;
+    const purr_view_field *f = t && name ? purr_view_type_find_field(t, name, &at) : NULL;
+    gd_ref values;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_ARRAY](&values, (GDExtensionVariantPtr)args[4]);
+    if (t && (!f || array_size_of(&values) != 1 || !purr_view_cmd_begin_change(&self->cmd_builder, self->schema, t->id))) {
+        snprintf(why, sizeof why, "the match has no such value.");
+    } else if (t) {
+        char subject[200];
+        purr_view_writer w;
+        const uint8_t *bytes = NULL;
+        uint32_t size = 0;
+        const uint64_t birth = (uint64_t)variant_int(args[0]), lineage = (uint64_t)variant_int(args[1]);
+        snprintf(subject, sizeof subject, "`%s`", t->kind == PURR_VIEW_TYPE_LOCAL && t->owner_type >= 0
+                     ? purr_view_schema_type(self->schema, (uint32_t)t->owner_type)->name : t->name);
+        purr_view_write_begin(&w, &self->cmd_builder, subject, godot_label, NULL);
+        if (!purr_view_write_field(&w, at) || !give(&w, gd.array_at_const(&values, 0))) {
+            snprintf(why, sizeof why, "%s.", w.why);
+        } else if (!purr_view_cmd_finish_field(&self->cmd_builder, at, &bytes, &size)) {
+            snprintf(why, sizeof why, "there is no memory left for it.");
+        } else {
+            const bool done = (t->kind == PURR_VIEW_TYPE_LOCAL ? process.api.local_field : process.api.match_field)(self->embed, t->id, f->offset, birth, lineage, bytes, size);
+            snprintf(why, sizeof why, "%s", done ? "" : process.api.refused(self->embed));
+        }
+    }
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&values);
+    free(name);
+    set_text(ret, why, strlen(why));
+}
+
 static void m_set_input(purr_simulation *self, const void *const *args, void *ret)
 {
     char *name = variant_text(args[0]);
@@ -6049,6 +6123,8 @@ static const method methods[] = {
     {"view_step", m_view_step, T(ARRAY), 0, {0}, {0}},
     {"_show_here", m_show_here, T(BOOL), 1, {T(BOOL)}, {"on"}},
     {"_let_go", m_let_go, T(NIL), 1, {T(INT)}, {"slot"}},
+    {"_rebuilt", m_rebuilt, T(BOOL), 0, {0}, {0}},
+    {"_renumber", m_renumber, T(NIL), 2, {T(PACKED_INT32_ARRAY), T(PACKED_INT32_ARRAY)}, {"scenes", "parts"}},
     {"_bind_node", m_bind_node, T(NIL), 7, {T(INT), T(INT), T(INT), T(INT), T(INT), T(INT), T(VECTOR3)},
      {"slot", "node", "space", "how", "parent", "order", "scale"}},
     {"_bind_script", m_bind_script, T(NIL), 3, {T(INT), T(INT), T(ARRAY)}, {"slot", "node", "components"}},
@@ -6113,6 +6189,8 @@ static const method methods[] = {
     {"input_key", m_input_key, T(BOOL), 3, {T(INT), T(INT), T(BOOL)}, {"physical_keycode", "location", "held"}},
     {"local_singleton", m_local_singleton, T(BOOL), 2, {T(STRING), T(PACKED_FLOAT32_ARRAY)}, {"name", "values"}},
     {"set_input", m_set_input, T(INT), 2, {T(STRING), T(DICTIONARY)}, {"name", "fields"}},
+    {"_match_fixed", m_match_fixed, T(STRING), 0, {0}, {0}},
+    {"_change_field", m_change_field, T(STRING), 5, {T(INT), T(INT), T(INT), T(STRING), T(ARRAY)}, {"birth", "lineage", "type", "field", "value"}},
     {"input_mouse_press", m_input_mouse_press, T(NIL), 1, {T(INT)}, {"button_index"}},
     {"input_pad_press", m_input_pad_press, T(NIL), 1, {T(INT)}, {"button_index"}},
     {"input_mouse", m_input_mouse, T(NIL), 4, {T(FLOAT), T(FLOAT), T(INT), T(BOOL)}, {"x", "y", "button_mask", "locked"}},

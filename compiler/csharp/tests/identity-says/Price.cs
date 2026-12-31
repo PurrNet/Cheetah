@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PurrNet.Cheetah;
 
 public struct Price
@@ -27,6 +28,36 @@ public struct Lanes
 {
     [Length(3)] public int[] at;
     public override string ToString() => string.Join("-", at);
+}
+
+// What it keeps for good, written out
+public struct Grade
+{
+    static readonly int[] Steps = { 10, 50, 90 };
+    static readonly string Unit = " points";
+    public int points;
+
+    public override string ToString()
+    {
+        int at = 0;
+        while (at < Steps.Length && points >= Steps[at])
+            at++;
+        return $"{points}{Unit}, grade {at}";
+    }
+}
+
+// A static class's property makes text of one: the code that reads that has what this asks for
+public struct Kept
+{
+    public int coins;
+    public override string ToString() => $"{Safe.Words[coins]} coins";   // expect: PCS0918
+}
+
+public static class Safe
+{
+    public static readonly Dictionary<int, string> Words = new Dictionary<int, string> { { 3, "three" } };
+    static Kept Held => new Kept { coins = 3 };
+    public static string Said => $"{Held}";
 }
 
 // Only a HUD and a line that shows it make text of one, in words the simulation hasn't

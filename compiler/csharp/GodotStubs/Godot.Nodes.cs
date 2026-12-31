@@ -95,6 +95,7 @@ namespace Godot
         public static implicit operator Variant(Vector3I v) => new Variant(v);
         public static implicit operator Variant(Callable v) => new Variant(v);
         public static implicit operator Variant(int[] v) => new Variant(v);
+        public static implicit operator Variant(string[] v) => new Variant(v);
         public static implicit operator Variant(long[] v) => new Variant(v);
         public static implicit operator Variant(float[] v) => new Variant(v);
         public static implicit operator Variant(double[] v) => new Variant(v);
@@ -549,6 +550,7 @@ namespace Godot
         public Vector3 Rotation { get; set; }
         public Vector3 GlobalRotation { get; set; }
         public Vector3 RotationDegrees { get; set; }
+        public Vector3 GlobalRotationDegrees { get; set; }
         public Quaternion Quaternion { get; set; } = Quaternion.Identity;
         public Basis Basis { get; set; } = Basis.Identity;
         public Basis GlobalBasis { get; set; } = Basis.Identity;
@@ -633,7 +635,31 @@ namespace Godot
         public Rid GetNavigationMap() => default;
         public Rid GetRid() => default;
     }
+    public class NavigationLink3D : Node3D
+    {
+        public bool Enabled { get; set; }
+        public bool Bidirectional { get; set; }
+        public uint NavigationLayers { get; set; }
+        public Vector3 StartPosition { get; set; }
+        public Vector3 EndPosition { get; set; }
+        public float EnterCost { get; set; }
+        public float TravelCost { get; set; }
+        public bool GetNavigationLayerValue(int layerNumber) => default;
+        public void SetNavigationLayerValue(int layerNumber, bool value) { }
+        public Vector3 GetGlobalStartPosition() => default;
+        public void SetGlobalStartPosition(Vector3 position) { }
+        public Vector3 GetGlobalEndPosition() => default;
+        public void SetGlobalEndPosition(Vector3 position) { }
+        public void SetNavigationMap(Rid navigationMap) { }
+        public Rid GetNavigationMap() => default;
+        public Rid GetRid() => default;
+    }
+    public class NavigationPathQueryResult3D : RefCounted
+    {
+        public enum PathSegmentType : long { Region = 0, Link = 1 }
+    }
     public class NavigationObstacle2D : Node2D { }
+    public class NavigationLink2D : Node2D { }
     public class NavigationAgent3D : Node
     {
         public Vector3 TargetPosition { get; set; }
@@ -691,6 +717,7 @@ namespace Godot
         public float Rotation { get; set; }
         public float GlobalRotation { get; set; }
         public float RotationDegrees { get; set; }
+        public float GlobalRotationDegrees { get; set; }
         public Vector2 Scale { get; set; } = Vector2.One;
         public Transform2D Transform { get; set; } = Transform2D.Identity;
         public Transform2D GlobalTransform { get; set; } = Transform2D.Identity;

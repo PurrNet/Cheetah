@@ -122,7 +122,7 @@ export class Simulation extends ModelSimulation<TransformNode> {
      * calls of this or of `models`, the first one shows it. The mesh is disposed as the match closes.
      */
     instances<D extends EntityDefinition>(def: DefinedEntity<D>, mesh: Mesh): Mesh;
-    instances<T extends Simulated>(type: abstract new () => T, mesh: Mesh): Mesh;
+    instances<T extends Simulated>(type: abstract new (...args: never[]) => T, mesh: Mesh): Mesh;
     instances<V>(component: Component<V>, mesh: Mesh): Mesh;
     instances(given: Shows, mesh: Mesh): Mesh {
         this.instanced(given, name => new ThinInstances(name, mesh));

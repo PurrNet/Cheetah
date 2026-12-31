@@ -40,16 +40,31 @@ component Caster
     bool triggerFirst;
     int kept;
     float keptFirst;
+    int deepCasts;
+    float deepDistance = 1;
+    float deepBoxDistance = 1;
+    float2 deepNormal;
+    float2 deepBoxNormal;
     List<UnityRaycastHit2D> keep = [default, default];
 }
 
 [Tick]
-system Caster_Ask(mut Caster caster, Box2D.Body rb, Box2D.Physics physics2D, World world)
+system Caster_Ask(mut Caster caster, mut Box2D.Body rb, Box2D.Physics physics2D, World world)
 {
     caster.ticks += 1;
-    if (caster.ticks != 2) return;
     var box = UnityCollider2DOn(world, this);
     mut List<UnityRaycastHit2D> hits = []; hits.Resize(8);
+    if (caster.ticks == 3) rb.position = float2(5, 1.8);
+    if (caster.ticks == 4)
+    {
+        caster.deepCasts = UnityColliderCast2D(physics2D, box, float2(1, 0), 1, true, hits, true);
+        caster.deepDistance = hits[0].distance;
+        caster.deepNormal = hits[0].normal;
+        var met = UnityBoxCast2D(physics2D, float2(5, -2.1), float2(1, 1), 0, float2(-1, 0), 1, 1);
+        caster.deepBoxDistance = met.distance;
+        caster.deepBoxNormal = met.normal;
+    }
+    if (caster.ticks != 2) return;
     caster.casts = UnityColliderCast2D(physics2D, box, float2(1, 0), 10, true, hits, true);
     caster.castDistance = hits[0].distance;
     caster.castFraction = hits[0].fraction;
@@ -111,6 +126,22 @@ int UnityBodyCast2D(Box2D.Physics physics, Box2D.Body body, float2 direction, fl
         foreach (var each in met) found.Add(UnityShapeHit2D(each, from, along, reach, distance));
     }
     return UnityFillHits2D(found, into, array);
+}
+
+// Unity's Physics2D.BoxCast: the first collider a box turned by `angle` degrees meets going `distance` from `origin`, nearest first in the All.
+UnityRaycastHit2D UnityBoxCast2D(Box2D.Physics physics, float2 origin, float2 size, float angle, float2 direction, float distance, int layers)
+{
+    if (!UnityQueryAlong2D(direction, distance, out var along, out var reach)) return default;
+    if (!physics.Cast(Box2D.Box { size = size }, origin, Math.Radians(angle), origin + along * reach, out var met, Box2D.Body { }, true, UnityQueryFilter2D(layers), 0.01)) return default;
+    return UnityCastHit2D(met, origin, along, reach);
+}
+
+// What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast
+// that starts in a collider meets it there, its normal the way out of it, as Unity's.
+UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
+{
+    float distance = met.fraction * reach;
+    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
 }
 
 // Unity's GetComponent<Collider2D>(): the entity, where it has a shape of the Box2D package's (its colliders'), or none
@@ -229,12 +260,10 @@ struct UnityRaycastHit2D
 // What the package's cast of a collider's or a body's own shapes met as Unity's RaycastHit2D: the centroid is
 // the body's place moved along to where it met, and the fraction the share of the distance asked, or where that
 // was none (Mathf.Infinity) the distance itself, as Unity's. A cast that starts in a collider meets it there, its
-// normal against the way.
+// normal the way out of it.
 UnityRaycastHit2D UnityShapeHit2D(Box2D.RayHit met, float2 from, float2 along, float reach, float distance)
 {
     float gone = met.fraction * reach;
-    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,
-                                      fraction = distance < 3.4028235E+38 ? gone / distance : gone };
-    if (met.fraction == 0) hit.normal = -along;
-    return hit;
+    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = from + along * gone, distance = gone,
+                               fraction = distance < 3.4028235E+38 ? gone / distance : gone };
 }

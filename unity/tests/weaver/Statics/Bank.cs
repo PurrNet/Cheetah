@@ -42,7 +42,7 @@ namespace Kept
         // ...and by nobody's plain code
         public static int Silent;
         // The match's, of a kind plain C# can't be shown
-        public static List<List<int>> Odds = new List<List<int>>();
+        public static List<System.Action> Odds = new List<System.Action>();
         // Plain C#'s own: set by an Awake Unity runs, which the facts mark, and never stored
         public static Bank Instance;
         // No static of the match: the simulation's code doesn't use it, and the facts don't say it

@@ -69,6 +69,15 @@ public class Transforms : CasesGame
         first.SetActive(false);
         Script(Thing("Elsewhere"), "Named").SetActive(false);
         Watch(Script(root, "Searcher"), "inChildren coins all found foundDeep foundNone ofParent tagged childAt firstAt");
+        Scenario("transforms/searches_that_find_off", 0.2f, "Find, childCount, a loop over the children, and the searches that include what is off, with children and another object that are.");
+        root = Thing("It", V(1, 2, 3));
+        first = Script(Thing("Child", V(1, 0), default, root), "Named");
+        first.SetActive(false);
+        first = Thing("Plain", V(0, 1), default, root);
+        first.SetActive(false);
+        Script(Thing("Deep", V(0, 0, 1), default, first), "Named");
+        Script(Thing("Elsewhere"), "Named").SetActive(false);
+        Watch(Script(root, "OffSearcher"), "children looped under on all found deep childAt plainAt");
         foreach (var (kind, _, _, _) in Parents)
         {
             if (kind == "none") continue;

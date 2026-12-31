@@ -9,7 +9,7 @@
 // - a Spinner, a box a meter across of a kilogram at (0, 0, 50), whose code pushes it at points of its own and reads
 //   how fast they go (Spinner.cs);
 // - a Weigher, a box a meter across with a ball a meter across 2 m above it, one body, at (0, 0, -50), whose code
-//   reads where its weight is centered and the nearest point of its bounds (Weigher.cs).
+//   reads where its weight is centered and the nearest point of its bounds, and is then held and turned (Weigher.cs).
 
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Builtins;
@@ -34,6 +34,6 @@ public static class Rules
         Spawn(new Charge(), new Body { type = BodyType.Static, position = new float3(100, 0, 0) }, new Sphere { radius = 0.25f });
         Spawn(new Crate { number = 3 }, new Body { position = new float3(103, 0, 0), gravityScale = 0, mass = 1 }, new Box());
         Spawn(new Spinner(), new Body { position = new float3(0, 0, 50), gravityScale = 0, mass = 1 }, new Box());
-        Spawn(new Weigher(), new Body { position = new float3(0, 0, -50), gravityScale = 0 }, new Box(), new Sphere { offset = new float3(0, 2, 0) });
+        Spawn(new Weigher(), new Body { position = new float3(0, 0, -50), gravityScale = 0 }, new Target(), new Box(), new Sphere { offset = new float3(0, 2, 0) });
     }
 }

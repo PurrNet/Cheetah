@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CodeGen
         const int AsBytes = 0, AsWhole = 1, AsText = 2, AsNone = 3, AsReference = 4, AsRow = 5, AsPlayer = 6, AsFields = 7, AsLetter = 9, AsList = 16, InLocal = 32;
         const int AsCollection = 8;
         const string ListName = "System.Collections.Generic.List`1";
-        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, Tilemap, Grid, PurrCharacterController or CharacterController, ScriptableObject and tile assets, structs and lists of them, and dictionaries and sets of plain values";
+        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid, PurrCharacterController or CharacterController, ScriptableObject and tile assets, your own structs and classes, and arrays, lists, queues, stacks, dictionaries and sets of them";
 
         // A field of a simulated class that is the simulation's: the match's state, or this machine's ([Local])
         sealed class State
@@ -110,6 +110,7 @@ namespace PurrNet.Cheetah.CodeGen
             public int Size;                  // Its bytes, where they are the same everywhere; -1: asked of the runtime (sizeof)
             public MetadataType Whole;        // An enum's own number
             public TypeReference Type;        // The value's type: a list's, each element's
+            public FieldDefinition Kept;      // Of one read whole (AsCollection): the field with what the last frame stored
             public GenericInstanceType List;  // The List<T> it is, where it is one
             // A list of structs of the game's own (Kind AsFields): the values of each element, after it among the
             // class's values, each named `posts[].x` and found by the running game inside the element; and the list a
@@ -464,11 +465,16 @@ namespace PurrNet.Cheetah.CodeGen
         // The values of a field plain C# can be shown (state.Leaves), or none and what it lacks
         void Lay(State state)
         {
-            if (!Lay(state, state.Field.FieldType, new List<Hop> { new Hop(state.Field) }, state.Name, 0)) state.Leaves.Clear();
+            var type = state.Field.FieldType;
+            if (Lay(state, type, new List<Hop> { new Hop(state.Field) }, state.Name, 0)) return;
+            state.Leaves.Clear();
+            // ...or whole, by what holds it: an object of the game's, an array, a queue (IdentityWeaver.Objects.cs)
+            state.Lacks = Unshown(type);
+            if (state.Lacks == null) state.Leaves.Add(new Leaf { Of = state, Path = new[] { new Hop(state.Field) }, Name = state.Name, Type = type, Kind = AsCollection });
         }
 
         // A value is itself (a number, a bool, a vector, an enum, text, a reference to another entity by its class,
-        // an asset of a ScriptableObject of the game's), a collection, or each field of a struct of
+        // an asset of a ScriptableObject of the game's), a list, a map, a set, or each field of a struct of
         // the game's own, however deep. Where one of a struct's isn't shown, none of the field is: a struct half this
         // frame's would be no value of the match's.
         bool Lay(State state, TypeReference type, List<Hop> path, string name, int depth, Leaf within = null)
@@ -481,6 +487,12 @@ namespace PurrNet.Cheetah.CodeGen
             {
                 state.Leaves.Add(leaf);
                 within?.Subs.Add(leaf);
+                return true;
+            }
+            if (within == null && (IsCoded(type) || type is GenericInstanceType many && many.ElementType.FullName == ListName && HoldsCoded(many.GenericArguments[0], depth)))
+            {
+                leaf.Kind = AsCollection;
+                state.Leaves.Add(leaf);
                 return true;
             }
             if (state.Argument != null && type is ArrayType array && array.IsVector)
@@ -504,6 +516,11 @@ namespace PurrNet.Cheetah.CodeGen
                     generic.ElementType.FullName == "System.Collections.Generic.HashSet`1" ||
                     (generic.ElementType.FullName == ListName && generic.GenericArguments[0].MetadataType == MetadataType.String)))
                 {
+                    if (state.Argument == null && Unshown(type) is string lacks)
+                    {
+                        state.Lacks = lacks;
+                        return false;
+                    }
                     leaf.Kind = AsCollection;
                     state.Leaves.Add(leaf);
                     return true;
@@ -570,6 +587,19 @@ namespace PurrNet.Cheetah.CodeGen
             }
             if (!any) state.Lacks = "empty structs (" + type.Name + ")";
             return any;
+        }
+
+        // The API's structs that C# keeps otherwise than the match does: each is read whole, by a codec of its own
+        // (Runtime/CSharp/PurrNavigationValues.cs)
+        static bool IsCoded(TypeReference type) => type.DeclaringType?.FullName == Space + ".Navigation" && (type.Name == "Link" || type.Name == "OffMeshLinkData");
+
+        // ...and a struct of the game's own that has one, however deep
+        bool HoldsCoded(TypeReference type, int depth)
+        {
+            if (IsCoded(type)) return true;
+            if (depth >= 6 || !type.IsValueType || type.IsPrimitive || type.IsGenericInstance) return false;
+            var found = Resolve(type);
+            return found != null && !found.IsEnum && Own(found) && found.Fields.Any(f => !f.IsStatic && HoldsCoded(f.FieldType, depth + 1));
         }
 
         // Whether a struct is laid out by its fields, each found by its name in the game's struct: the game's own, and
@@ -673,7 +703,7 @@ namespace PurrNet.Cheetah.CodeGen
                 : type.Namespace == "UnityEngine" && type.Name == "CharacterController" || IsUnitys(type.FullName));
 
         // ...and those that are Unity's own, which show what the match has of them
-        static bool IsUnitys(string type) => type == ObstacleType || type == TilemapType || type == GridType;
+        static bool IsUnitys(string type) => type == ObstacleType || type == LinkType || type == OldLinkType || type == TilemapType || type == GridType;
 
         // IdentityWeave's that finds the object of type `of` a reference names, and its that writes which entity one is
         MethodReference Referring(TypeReference of) => Generic(IsBody(of) ? "ReferBody" : IsThrough(of) ? "ReferThrough" : "Refer", 3, of);
@@ -1034,7 +1064,14 @@ namespace PurrNet.Cheetah.CodeGen
                 }
                 else if ((code == Code.Call || code == Code.Callvirt) && instruction.Operand is MethodReference called)
                 {
-                    if (called.HasThis && called.Parameters.Count == 0 && called.Name.StartsWith("get_", StringComparison.Ordinal) && IsIdentity(called.DeclaringType))
+                    if (called.Name == "get_occupied" && IsLink(called.DeclaringType) && module.Assembly.Name.Name != ApiAssembly) // (whose own asks Unity's)
+                    {
+                        // `link.occupied`, which Unity says of its own agents: the match's are asked
+                        instruction.OpCode = OpCodes.Call;
+                        instruction.Operand = Api("Occupied", 1);
+                        changed = true;
+                    }
+                    else if (called.HasThis && called.Parameters.Count == 0 && called.Name.StartsWith("get_", StringComparison.Ordinal) && IsIdentity(called.DeclaringType))
                         Reads(method, instruction, called.DeclaringType, "<" + called.Name.Substring(4) + ">k__BackingField");
                     else
                     {
@@ -1119,7 +1156,7 @@ namespace PurrNet.Cheetah.CodeGen
             if (state.WarnedWrite) return false;
             state.WarnedWrite = true;
             var why = state.Bit >= 64 ? "only a class's first 64 [Local] fields do. Remove [Local] fields or split the class"
-                : $"{(state.Leaves.Count == 0 ? state.Lacks : "lists")} can't be passed yet. Use numbers, bools, enums, characters, text, vectors, Entity, simulated class references or structs of them";
+                : $"{(state.Leaves.Count == 0 ? state.Lacks : state.Leaves.FirstOrDefault(l => IsCoded(l.Type)) is Leaf coded ? coded.Type.Name + " values" : "lists")} can't be passed yet. Use numbers, bools, enums, characters, text, vectors, Entity, simulated class references or structs of them";
             Say(Codes.Unsent, false, method, at, $"{field.DeclaringType.Name}.{state.Name} is set here in plain C#, but the value doesn't reach simulated code: {why}");
             return false;
         }
@@ -1272,14 +1309,15 @@ namespace PurrNet.Cheetah.CodeGen
         {
             foreach (var leaf in state.Leaves)
             {
+                if (leaf.Kind == AsCollection) RefersWithin(leaf.Type);
                 if (leaf.Kind != AsReference || IsBody(leaf.Type)) continue;
                 var named = module.ImportReference(leaf.Type);
                 if (askedSeen.Add(named.FullName)) asked.Add(named);
             }
         }
 
-        // ...and those a struct plain code is handed whole refers to (an event an [On<T>, Local] hears, a component read by
-        // its Entity), however deep: each is the object showing the entity (PurrReferences)
+        // ...and those a value plain code is handed whole refers to (an event an [On<T>, Local] hears, a component read by
+        // its Entity, an object of the game's), however deep: each is the object showing the entity (PurrReferences)
         void RefersWithin(TypeReference type, int depth = 0)
         {
             if (type is GenericInstanceType generic)
@@ -1298,12 +1336,28 @@ namespace PurrNet.Cheetah.CodeGen
                 if (askedSeen.Add(named.FullName)) asked.Add(named);
                 return;
             }
-            if (depth > 8 || type.IsPrimitive || type.IsGenericParameter || !type.IsValueType) return;
+            if (depth > 8 || type.IsPrimitive || type.IsGenericParameter) return;
             var found = Resolve(type);
             if (found == null || found.IsEnum || !Own(found)) return;
+            if (!type.IsValueType)
+            {
+                // An object is of any class of its family, each with its own fields
+                if (!IsObject(found)) return;
+                Preserve(found);
+                foreach (var one in Family(found))
+                {
+                    if (!referred.Add(one)) continue;
+                    foreach (var field in one.Fields)
+                        if (!field.IsStatic) RefersWithin(field.FieldType);
+                    if (one.BaseType != null) RefersWithin(one.BaseType);
+                }
+                return;
+            }
             foreach (var field in found.Fields)
                 if (!field.IsStatic) RefersWithin(field.FieldType, depth + 1);
         }
+
+        readonly HashSet<TypeDefinition> referred = new HashSet<TypeDefinition>();
 
         // GetComponent<T>() and TryGetComponent<T>(out T) of a simulated class T, on a component or a GameObject:
         // answered for the entity (IdentityWeave.Get, TryGet), and T is one the runtime follows from here on. An
@@ -1472,8 +1526,7 @@ namespace PurrNet.Cheetah.CodeGen
                             Narrow(il, leaf.Whole);
                             break;
                         case AsCollection:
-                            Current(il, one, leaf);
-                            il.Emit(OpCodes.Call, Generic("Collection", 3, leaf.Type));
+                            Whole(il, one, leaf);
                             break;
                         case AsReference:
                             Current(il, one, leaf);
@@ -2200,9 +2253,9 @@ namespace PurrNet.Cheetah.CodeGen
                 // its PurrRigidbody2D, the same way (Lowerer.Unity.Physics2D.cs), and Box3D's CharacterController
                 // Unity's (Lowerer.Unity.Controller.cs), whose capsule and filter the bake writes with it. Box3D's Wheel
                 // is its PurrWheelCollider (Lowerer.Unity.Physics.Wheels.cs), and its Car the PurrCar
-                // (Lowerer.Unity.Physics.Cars.cs). Navigation's Agent is its PurrNavMeshAgent, and its Obstacle Unity's
-                // NavMeshObstacle (Lowerer.Unity.Agents.cs). And Tiles' Tilemap and CellGrid are Unity's Tilemap and Grid
-                // (Lowerer.Unity.Tilemaps.cs)
+                // (Lowerer.Unity.Physics.Cars.cs). Navigation's Agent is its PurrNavMeshAgent, its Obstacle Unity's
+                // NavMeshObstacle, and its Link Unity's NavMeshLink, or the older OffMeshLink (Lowerer.Unity.Agents.cs).
+                // And Tiles' Tilemap and CellGrid are Unity's Tilemap and Grid (Lowerer.Unity.Tilemaps.cs)
                 string name;
                 if (needed == "Box3D.Body")
                 {
@@ -2219,12 +2272,14 @@ namespace PurrNet.Cheetah.CodeGen
                     name = PurrAgentType;
                 else if (needed == "Navigation.Obstacle")
                     name = ObstacleType;
+                else if (needed == "Navigation.Link")
+                    name = Uses(type, OldLinkType) ? OldLinkType : LinkType;
                 else if (needed == "Tiles.Tilemap")
                     name = TilemapType;
                 else if (needed == "Tiles.CellGrid")
                     name = GridType;
                 else if (needed == "Box3D.CharacterController")
-                    name = UsesPurrController(type) ? "PurrNet.Cheetah.PurrCharacterController" : "UnityEngine.CharacterController";
+                    name = Uses(type, PurrControllerType) ? "PurrNet.Cheetah.PurrCharacterController" : "UnityEngine.CharacterController";
                 else if (!facts.ClassOfComponent.TryGetValue(needed, out name))
                     continue;
                 var found = ClassNamed(name);
@@ -2313,22 +2368,26 @@ namespace PurrNet.Cheetah.CodeGen
         const string PurrBodyType = "PurrNet.Cheetah.PurrRigidbody", PurrBody2DType = "PurrNet.Cheetah.PurrRigidbody2D";
         const string PurrControllerType = "PurrNet.Cheetah.PurrCharacterController", PurrWheelType = "PurrNet.Cheetah.PurrWheelCollider", PurrCarType = "PurrNet.Cheetah.PurrCar";
         const string PurrAgentType = "PurrNet.Cheetah.PurrNavMeshAgent", ObstacleType = "UnityEngine.AI.NavMeshObstacle";
+        const string LinkType = "Unity.AI.Navigation.NavMeshLink", OldLinkType = "UnityEngine.AI.OffMeshLink";
         const string TilemapType = "UnityEngine.Tilemaps.Tilemap", GridType = "UnityEngine.Grid", TileType = "UnityEngine.Tilemaps.TileBase";
 
-        static bool UsesPurrController(TypeDefinition type)
+        static bool IsLink(TypeReference type) => type.FullName == LinkType || type.FullName == OldLinkType;
+
+        // Whether the class's own code names the type `of`
+        static bool Uses(TypeDefinition type, string of)
         {
             foreach (var f in type.Fields)
-                if (f.FieldType.FullName == PurrControllerType) return true;
+                if (f.FieldType.FullName == of) return true;
             foreach (var m in type.Methods)
             {
                 foreach (var p in m.Parameters)
-                    if (p.ParameterType.FullName == PurrControllerType) return true;
+                    if (p.ParameterType.FullName == of) return true;
                 if (!m.HasBody) continue;
                 foreach (var v in m.Body.Variables)
-                    if (v.VariableType.FullName == PurrControllerType) return true;
+                    if (v.VariableType.FullName == of) return true;
                 foreach (var ins in m.Body.Instructions)
-                    if (ins.Operand is MethodReference mr && mr.DeclaringType?.FullName == PurrControllerType
-                        || ins.Operand is GenericInstanceMethod gim && gim.GenericArguments.Any(a => a.FullName == PurrControllerType))
+                    if (ins.Operand is MethodReference mr && mr.DeclaringType?.FullName == of
+                        || ins.Operand is GenericInstanceMethod gim && gim.GenericArguments.Any(a => a.FullName == of))
                         return true;
             }
             return false;

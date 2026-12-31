@@ -34,7 +34,7 @@ event(Spawned) Car_Fit(Vehicles.Vehicle vehicle, Car car, mut World world)
 }
 
 [Tick]
-system Car_Drive(mut Box3D.Body body, mut Vehicles.Vehicle vehicle, mut Car car, mut World world)
+system Car_Drive(mut Box3D.Body body, mut Vehicles.Vehicle vehicle, mut Car car, Time time, mut World world)
 {
     Vehicles.SetEngineForce(vehicle, car.Power);
     Vehicles.SetSteering(vehicle, UnityMathfMoveTowards(vehicle.steering, 0.4, 0.02));
@@ -55,7 +55,7 @@ system Car_Drive(mut Box3D.Body body, mut Vehicles.Vehicle vehicle, mut Car car,
     }
     car.Low = GodotWheelPosition(world, car.FrontLeft).y + GodotWheelGlobalPosition(world, car.FrontLeft).y + Godot.Euler(GodotWheelTurn(world, car.FrontLeft)).x + Godot.Euler(GodotWheelGlobalTurn(world, car.FrontLeft)).x;
     if (Entity<Car>(world.Get<Box3D.Part>(car.FrontLeft).of) == this && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).steers && world.Get<Vehicles.VehicleWheel>(car.FrontLeft).frictionSlip > 1.0) Car_Stop(car.FrontLeft);
-    body.impulse += float3(0, 1, 0);
+    body.impulse += (float3(0, 1, 0)) * Godot.Kept(body.linearDamping, time.dt);
 }
 
 [Each]
@@ -252,4 +252,4 @@ float UnityMathfSign(float value)
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

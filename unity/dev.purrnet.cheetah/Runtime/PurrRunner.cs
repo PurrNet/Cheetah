@@ -282,6 +282,18 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
+        /// <summary>
+        /// Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After
+        /// a join it can take a moment to be known. <see cref="region"/> is the setting for where new rooms open.
+        /// </summary>
+        public string roomRegion
+        {
+            get
+            {
+                fixed (byte* region = statusNow.region) return regionText.Of(region, 64);
+            }
+        }
+
         // The status's text as strings, made again only as the bytes change
         internal struct StatusText
         {
@@ -306,7 +318,7 @@ namespace PurrNet.Cheetah.Unity
             }
         }
 
-        StatusText roomText, messageText;
+        StatusText roomText, regionText, messageText;
 
         // The game asked to quit (Application.Quit). Without a handler, play mode ends in the editor and the
         // player quits (UnityEngine.Application.Quit); with one, the handler decides, and the game runs on until
@@ -1311,6 +1323,9 @@ namespace PurrNet.Cheetah.Unity
                     projectKey = string.IsNullOrEmpty(key) ? IntPtr.Zero : Str(key),
                     startHeld = (byte)(holdsStarts ? 1 : 0), // For the scenes open (OpenWithStartScenes)
                     buildHint = Str(PurrLibrary.BuildHint),
+#if UNITY_EDITOR
+                    editor = 1,
+#endif
                 };
                 return library.Create(&desc);
             }
@@ -1367,6 +1382,7 @@ namespace PurrNet.Cheetah.Unity
             ActiveBound(); // Whether its objects can be off (PurrRunner.Active.cs)
             LayerBound(); // Whether its entities have layers (PurrRunner.Layers.cs)
             ObstacleBound(); // ...obstacles (PurrRunner.Obstacles.cs)
+            LinkBound(); // ...links (PurrRunner.Links.cs)
             TilesBound(); // ...and tilemaps (PurrRunner.Tiles.cs)
             LoadMap();
             // A page's program is still loading as its runner starts (the web): it has no schema until its first
@@ -1605,6 +1621,14 @@ namespace PurrNet.Cheetah.Unity
         int mapTries;
         double mapAgain, mapFailed;
         bool mapWarned;
+        // The match runs a build whose map isn't there yet: it takes a build's library the moment that is written, and purr
+        // writes the map right after. An asset more or less in the project gives the others other numbers, so by the last
+        // build's map each entity would be another prefab's. Until this build's is read (`mapAside`: what was read instead),
+        // what shows an entity goes on showing it, a new one waits for its GameObject (SourceOf), and the scenes stay as
+        // they are (FollowScenes). One that isn't there in five seconds won't come, and what is there is used.
+        PurrUnityMap mapAside;
+        double mapWaits;
+        const double MapWaitsAtMost = 5.0;
 
         void LoadMap()
         {
@@ -1617,9 +1641,15 @@ namespace PurrNet.Cheetah.Unity
             if (!string.IsNullOrEmpty(built)) map = PurrUnityMap.Parse(built);
             else if (PurrUnityMap.Read(PurrLibrary.PlayFolder, out var why) is PurrUnityMap read)
             {
-                map = read;
                 mapTries = 0;
                 mapWarned = false;
+                if (read.Fits(schema)) TakeMap(read);
+                else if (map.assets.Length == 0 || !map.Fits(schema))
+                {
+                    if (mapAside == null) mapWaits = Time.realtimeSinceStartupAsDouble;
+                    mapAside = read;
+                }
+                else mapAside = null; // Of a build the match takes later: it is read again then (LoadSchema)
             }
             else MapUnread(why);
             sourceType = schema?.TypeIndex("UnityEngine.Source") ?? -1;
@@ -1628,6 +1658,40 @@ namespace PurrNet.Cheetah.Unity
             sourceNode = (int?)t?.Field("node")?.offset ?? -1;
             if (sourceAsset < 0 || sourceNode < 0) sourceType = -1;
             movesScenes = schema != null && schema.TypeIndex("UnityEngine.SceneContainer") >= 0;
+        }
+
+        void TakeMap(PurrUnityMap read)
+        {
+            for (var i = scenesTold.Count - 1; i >= 0; i--)
+            {
+                var told = scenesTold[i];
+                var node = 0;
+                read.Renumber(map, ref told.asset, ref node);
+                if (told.asset == PurrUnityMap.Gone) scenesTold.RemoveAt(i);
+                else scenesTold[i] = told;
+            }
+            for (var i = scenesOut.Count - 1; i >= 0; i--)
+            {
+                var (asset, until) = scenesOut[i];
+                var node = 0;
+                read.Renumber(map, ref asset, ref node);
+                if (asset == PurrUnityMap.Gone) scenesOut.RemoveAt(i);
+                else scenesOut[i] = (asset, until);
+            }
+            map = read;
+            mapAside = null;
+        }
+
+        // The prefab or scene `view` was made of, as the map has it now, and its numbers there (PurrUnityMap.Renumber):
+        // null for none, and for one that's gone
+        PurrUnityMap.Asset SourceIn(PurrEntity view)
+        {
+            if (!ReferenceEquals(view.SourceMap, map))
+            {
+                map?.Renumber(view.SourceMap, ref view.SourceAsset, ref view.SourceNode);
+                view.SourceMap = map;
+            }
+            return map?.Of(view.SourceAsset);
         }
 
         // The build's map is there and could not be read whole: another program holds its file, as the one that
@@ -1654,8 +1718,14 @@ namespace PurrNet.Cheetah.Unity
         {
             if (mapTries > 0 && Time.realtimeSinceStartupAsDouble < mapAgain) return;
             mapSeen = MapSerial;
-            if (map.Stale(PurrLibrary.PlayFolder)) LoadMap(); // The prefabs and scenes were built again
+            if ((mapAside ?? map).Stale(PurrLibrary.PlayFolder)) LoadMap(); // The prefabs and scenes were built again
             else mapTries = 0;
+            if (mapAside == null) return;
+            mapSeen = MapSerial - 1; // The match waits for it: looked at each frame
+            if (Time.realtimeSinceStartupAsDouble - mapWaits < MapWaitsAtMost) return;
+            Debug.LogWarning($"Purr: the match runs another build than {System.IO.Path.Combine(PurrLibrary.PlayFolder, "unity.json")} is of, so its entities can show as other prefabs. Stop Play and build the game again.", this);
+            settled = false;
+            TakeMap(mapAside);
         }
 
         // The Unity prefab of `guid`: this runner's own link to it, the player's build's (PurrBuilt), or in the editor,
@@ -1690,8 +1760,28 @@ namespace PurrNet.Cheetah.Unity
             if (r < 0) return false;
             var value = packet.Row((uint)sourceType, r, out _);
             if (value == null) return false;
+            if (mapAside != null) return SourceUntilMapped(row, out asset, out node);
             asset = *(int*)(value + sourceAsset);
             node = *(int*)(value + sourceNode);
+            return true;
+        }
+
+        // ...while its numbers are of a map that isn't there yet (mapAside): by the last map, what its GameObject was made
+        // of, or the scene it is the root of. None for an entity that has neither yet
+        bool SourceUntilMapped(int row, out int asset, out int node)
+        {
+            asset = node = -1;
+            var entity = packet.Entity(row);
+            if ((entity.local ? shownLocal : shown).TryGetValue(entity.Key, out var view) && !ReferenceEquals(view, null) && view.SourceAsset >= 0)
+            {
+                asset = view.SourceAsset;
+                node = view.SourceNode;
+            }
+            else if (sceneRoots.TryGetValue(new SceneRoot(entity), out var scene))
+            {
+                asset = scene;
+                node = 0;
+            }
             return true;
         }
 
@@ -2360,7 +2450,7 @@ namespace PurrNet.Cheetah.Unity
             else
             {
                 Finds++;
-                carried = carry && CarriesRows && Carry(count);
+                carried = carry && CarriesRows && mapAside == null && Carry(count);
             }
             if (!same && !carried)
             {
@@ -2419,6 +2509,7 @@ namespace PurrNet.Cheetah.Unity
             // Each GameObject on its entity's layer, before Awake and Unity's queries see it
             LayerPlaced(count, same && !found);
             ObstaclesPlaced(count, same && !found); // Unity's obstacles as the match has its own (PurrRunner.Obstacles.cs)
+            LinksPlaced(count, same && !found); // ...and its links (PurrRunner.Links.cs)
             TilesPlaced(count, same && !found); // ...its Tilemaps with the match's tiles (PurrRunner.Tiles.cs)
             PhysicsPlaced(); // Unity's colliders where the simulation put them (PurrRunner.Physics.cs)
             Physics2DPlaced(); // ...and its 2D colliders (PurrRunner.Physics2D.cs)
@@ -3184,7 +3275,7 @@ namespace PurrNet.Cheetah.Unity
             var read = PurrValue<T>.Read(schema, bytes, stride, packet, this, had);
             var local = PurrValue<T>.LocalIndex(schema);
             if (local >= 0) read = PurrValue<T>.ReadLocal(packet.Singleton((uint)local, out var localStride, true), localStride, packet, this, read);
-            return read;
+            return PurrTold<T>.Tell == null ? read : PurrTold<T>.Tell(this, read);
         }
 
         readonly Dictionary<Type, object> dataSingletons = new Dictionary<Type, object>(); // Of PurrKept<T>
@@ -3418,11 +3509,12 @@ namespace PurrNet.Cheetah.Unity
         bool Same(PurrEntity view, int row)
         {
             SourceOf(row, out var asset, out var node);
+            SourceIn(view);
             return asset == view.SourceAsset && node == view.SourceNode && (view.Rule < 0 || StillRules(view, row));
         }
 
         bool PersistentSceneView(PurrEntity view) =>
-            view.KeptAcross || view.Authored && view.gameObject.scene.name == "DontDestroyOnLoad" && map?.Of(view.SourceAsset) is { scene: true };
+            view.KeptAcross || view.Authored && view.gameObject.scene.name == "DontDestroyOnLoad" && SourceIn(view) is { scene: true };
 
         // Whether a scene is open and a match may have it again
         bool Stays(UnityEngine.SceneManagement.Scene scene) =>
@@ -3444,7 +3536,7 @@ namespace PurrNet.Cheetah.Unity
             view.Waking = false;
             view.Row = -1;
             view.runner = null;
-            if (noneOutside.Count > 0 && map?.Of(view.SourceAsset) is { scene: true }) noneOutside.Clear(); // It can be another entity's now
+            if (noneOutside.Count > 0 && SourceIn(view) is { scene: true }) noneOutside.Clear(); // It can be another entity's now
             view.Placed = false; // Where it goes from here isn't where the runner put it
             view.PlacedUnder = null;
             view.Posed = false;
@@ -3573,7 +3665,7 @@ namespace PurrNet.Cheetah.Unity
         {
             foreach (var view in madeWhole)
             {
-                if (view == null || !ReferenceEquals(view.runner, this) || map?.Of(view.SourceAsset) is not { scene: false } a) continue;
+                if (view == null || !ReferenceEquals(view.runner, this) || SourceIn(view) is not { scene: false } a) continue;
                 for (var node = 1; node < a.nodes.Length; node++)
                 {
                     var part = FoundIn(view.transform, a.nodes[node]);
@@ -3608,12 +3700,13 @@ namespace PurrNet.Cheetah.Unity
             var view = MakeView(entity, row);
             if (view == null) return null;
             SourceOf(row, out view.SourceAsset, out view.SourceNode);
+            view.SourceMap = map;
             view.PlacedAt = -1;
             view.Placed = false;
             view.PlacedUnder = null;
             view.Posed = false;
             view.ActiveKnown = false; // (PurrRunner.Active.cs)
-            if (view.MadeFrom != null && !view.Authored && view.SourceNode == 0 && map?.Of(view.SourceAsset) is { scene: false, nodes: { Length: > 1 } }) madeWhole.Add(view);
+            if (view.MadeFrom != null && !view.Authored && view.SourceNode == 0 && SourceIn(view) is { scene: false, nodes: { Length: > 1 } }) madeWhole.Add(view);
             return view;
         }
 
@@ -3727,6 +3820,7 @@ namespace PurrNet.Cheetah.Unity
             MirrorHome(view); // Its colliders the game's code switched (PurrRunner.Colliders.cs)
             LayerHome(view); // ...its layer (PurrRunner.Layers.cs)
             ObstacleHome(view); // ...its obstacle (PurrRunner.Obstacles.cs)
+            LinkHome(view); // ...its links (PurrRunner.Links.cs)
             TilesHome(view); // ...and its tiles (PurrRunner.Tiles.cs)
             if (!view.Moved) return;
             view.Moved = false;
@@ -4109,7 +4203,7 @@ namespace PurrNet.Cheetah.Unity
         // the scenes' roots among them. `read`: the frame has a packet.
         void FollowScenes(int count, bool same, bool read)
         {
-            if (sourceType < 0) return;
+            if (sourceType < 0 || mapAside != null) return;
             // The match the frame shows, -1 for none: another than the roots were of says the match ended, whatever
             // frames came between (PurrEmbedStatus.match counts the matches: Leave and Start in one frame end one)
             var match = read && state == PurrSessionState.Connected ? statusNow.match : -1;
@@ -4975,6 +5069,12 @@ namespace PurrNet.Cheetah.Unity
         {
             Ask(type);
             return Row(type, entity);
+        }
+
+        // ...and a singleton's value this frame, null for one the packet hasn't
+        internal byte* SingletonOf(int type)
+        {
+            return Ask(type) && packet.InMatch ? packet.Singleton((uint)type, out _) : null;
         }
 
         // FindAll<T>() in plain C# (PurrFound): type `type`'s rows in the packet in hand, which asking reads from the

@@ -117,8 +117,8 @@ system ACar_Wear(mut ACar self, Transform purrPlace, Box3D.Body purrBody, Box3D.
     }
     if (self.Ticks == 39)
     {
-        Debug.Log($"at rest at {double(At.z):F0}, its weight on the ground {((Math.Abs(ACar_Load() / (purrPhysics.MassOf(purrBody) * 9.8) - 1) < 0.05) ? 1 : 0)}, a wheel damped by {double(purrWorld.Get<Box3D.Wheel>(self.FrontRight).damper):F0}");
-        Debug.Log($"the wheel at {double(UnrealWheelLocation(purrWorld, self.FrontLeft).x):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).y):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).z):F0}, off its rest by {double(Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).compression)):F1}, holding a quarter {((Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).sprungMass * 4 / purrPhysics.MassOf(purrBody) - 1) < 0.05) ? 1 : 0)}");
+        Debug.Log($"at rest at {double(At.z):F0}, its weight on the ground {((Math.Abs(ACar_Load() / (purrPhysics.MassOf(purrBody, true) * 9.8) - 1) < 0.05) ? 1 : 0)}, a wheel damped by {double(purrWorld.Get<Box3D.Wheel>(self.FrontRight).damper):F0}");
+        Debug.Log($"the wheel at {double(UnrealWheelLocation(purrWorld, self.FrontLeft).x):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).y):F0} {double(UnrealWheelLocation(purrWorld, self.FrontLeft).z):F0}, off its rest by {double(Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).compression)):F1}, holding a quarter {((Math.Abs(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).sprungMass * 4 / purrPhysics.MassOf(purrBody, true) - 1) < 0.05) ? 1 : 0)}");
         Debug.Log($"it stands at {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).point.z):F0}, up is {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).normal.z):F0}, ahead {double(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forward.x):F0}, right {double(UnrealWheelAside(purrWorld, self.FrontLeft).y):F0}");
     }
     if (self.Ticks == 89)
@@ -129,7 +129,7 @@ system ACar_Wear(mut ACar self, Transform purrPlace, Box3D.Body purrBody, Box3D.
     }
     if (self.Ticks == 100)
     {
-        Debug.Log($"turned right {((UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)).y > 0.5) ? 1 : 0)}, its wheel by {double(UnrealToward(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forward).y - UnrealDegrees(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation)).y):F0} more");
+        Debug.Log($"turned right {((UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation)).y > 0.5) ? 1 : 0)}, its wheel by {double(UnrealToward(purrWorld.Get<Box3D.Wheel>(self.FrontLeft).forward).y - UnrealDegrees(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation)).y):F0} more");
         Debug.Log($"and slides across {((self.Slip != 0) ? 1 : 0)}");
     }
     if (self.Ticks == 125)
@@ -267,6 +267,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -411,7 +412,19 @@ Box3D.WheelFriction UnrealFrictionOf(FPurrWheelFriction f)
         asymptoteValue = f.AsymptoteValue, stiffness = f.Stiffness };
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
 {

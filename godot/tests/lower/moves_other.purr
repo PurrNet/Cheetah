@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Puppeteer
 {
@@ -43,11 +43,6 @@ event(EarlySpawned) FillMain(with Main)
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
     float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents
     {
         var above = world.ParentToWorld(e);
@@ -118,7 +113,7 @@ namespace Godot
     }
     void SetGlobalRotationOf(mut World world, Entity e, quaternion v)
     {
-        quaternion own = Godot.TurnBack(world, e) * v;
+        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);
         world.Edit<Transform>(e, t) { t.localRotation = own; }
     }
 }

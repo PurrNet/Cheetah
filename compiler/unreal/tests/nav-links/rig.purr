@@ -1,0 +1,72 @@
+// What the editor writes: a high floor over a low one, whose NavMesh has a link down from it, a ladder up there on an Actor of the
+// match's, and gaps between floors, over two of which a Nav Link Proxy with a smart link goes, and over one a plank that code lays
+prefab PurrWheels0
+{
+    ASimulatedActor;
+    entity PurrLink0
+    {
+        Transform;
+        UNavLinkCustomComponent { Which = 1, Link = FNavigationLink { Left = float3(0, -60, 0), Right = float3(0, 60, 300) } };
+        Navigation.Links { zUp = true, all = [Navigation.LinkInfo { start = float3(0, 0, -0.6), end = float3(0, 3, 0.6), smart = true, reach = 0.3, rise = -1, mask = 1, area = 0 }] };
+    }
+}
+
+List<string> UnrealNavAgents() { return [""]; }
+int UnrealNavAgentsHere() { return 1; }
+List<float> UnrealNavCosts() { return [1]; }
+List<float> UnrealNavEntering() { return [0]; }
+
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig }] });
+    Floor(float3(400, 500, 0), float3(800, 1000, 100));
+    Floor(float3(1600, 500, 0), float3(800, 1000, 100));
+    Floor(float3(400, 1400, 300), float3(800, 800, 400));
+    Floor(float3(0, 3300, 0), float3(1600, 600, 100));
+    Floor(float3(1600, 3300, 0), float3(800, 600, 100));
+    Floor(float3(400, 4300, 0), float3(800, 600, 100));
+    Floor(float3(1600, 4300, 0), float3(800, 600, 100));
+    Floor(float3(1000, 4300, 0), float3(420, 100, 20));
+    Floor(float3(-400, 5300, 0), float3(2400, 600, 100));
+    Spawn(PurrWheels0, Transform { localPosition = float3(100, 1000, 0) });
+    Gate(float3(1000, 300, 0), 11, default);
+    Gate(float3(1000, 3300, 0), 12, AGatekeeper { ShutsAt = 20, OpensAt = 80 });
+    Spawn(ASimulatedActor, APlank { LaidAt = 40, GoneAt = 300 }, Transform { localPosition = float3(1000, 4300, 0) });
+
+    // Down over the NavMesh's own
+    Goes(AClimber { Lane = 1, Goal = float3(400, 200, 0) }, float3(400, 1500, 391));
+    // Over a smart link, by a leap
+    Goes(AClimber { Lane = 2, Goal = float3(1800, 300, 0), bLeaps = true }, float3(200, 300, 91));
+    // ...that's shut as it comes, and opened after it stopped there, or before
+    Goes(AClimber { Lane = 3, Goal = float3(1800, 3200, 0), bLeaps = true }, float3(300, 3200, 91));
+    Goes(AClimber { Lane = 4, Goal = float3(1800, 3400, 0), bLeaps = true }, float3(-600, 3400, 91));
+    // Up a ladder, by its own code
+    Goes(AClimber { Lane = 5, Goal = float3(300, 1300, 300), bClimbs = true }, float3(200, 600, 91));
+    // Aboard a ferry, once that's at the shore
+    Entity boat = Spawn(ASimulatedActor, ABarge, Transform { localPosition = float3(1450, 5300, 0) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target, Box3D.Box { size = float3(600, 400, 40) });
+    Goes(AClimber { Lane = 7, Boat = boat }, float3(-1400, 5300, 91));
+    // Over a plank that's laid as it comes
+    Goes(AClimber { Lane = 6, Goal = float3(1800, 4300, 0) }, float3(100, 4300, 91));
+}
+
+// The top of one is at its place
+void Floor(float3 at, float3 size)
+{
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = at - float3(0, 0, size.z / 2) }, Box3D.Box { size = size });
+}
+
+void Gate(float3 at, long which, AGatekeeper keeper)
+{
+    Entity gate = Spawn(ASimulatedActor, PurrPlainActor { Which = which }, Transform { localPosition = at },
+        UNavLinkCustomComponent { Which = which, Link = FNavigationLink { Left = float3(-240, 0, 0), Right = float3(240, 0, 0) } },
+        Navigation.Links { zUp = true, all = [Navigation.LinkInfo { start = float3(-2.4, 0, 0), end = float3(2.4, 0, 0), smart = true, reach = 0.3, rise = -1, mask = 1, area = 0 }] });
+    mut var its = keeper;
+    its.Gate = gate;
+    Spawn(ASimulatedActor, its, Transform);
+}
+
+void Goes(AClimber climber, float3 at)
+{
+    Spawn(ASimulatedActor, climber, UPurrPathFollowing { }, UPurrCharacterMovement, Transform { localPosition = at }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+          Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

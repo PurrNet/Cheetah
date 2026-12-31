@@ -193,7 +193,7 @@ namespace PurrNet.Cheetah.CSharp
             // it, as one that needs its own
             public bool Looks;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
-            public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
+            public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle, GodotAngles;
             // Core packages: Chunks.Streaming
             public Access ChunksStreaming;
             public HashSet<string> Taken = new HashSet<string>(StringComparer.Ordinal);
@@ -256,7 +256,7 @@ namespace PurrNet.Cheetah.CSharp
             public bool Hidden => Transform != Access.None || Self != null && Self.Use != Access.None || Components.Any(b => b.Parameter == null && b.Use != Access.None)
                 || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity || Looks
                 || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null || SampledReads
-                || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
+                || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None || GodotAngles != Access.None
                 || ChunksStreaming != Access.None;
         }
 
@@ -1438,6 +1438,7 @@ namespace PurrNet.Cheetah.CSharp
             if (KeptColliderUse(f, node, symbol))
                 return;
             ColliderObjectFacts(f, symbol, receiver);
+            LinkObjectFacts(f, symbol, receiver);
             if (PhysicsFacts(f, node, symbol))
                 return;
             // A field named in `new Health { hp = 10 }` is the new component's, not this one's
@@ -1579,9 +1580,6 @@ namespace PurrNet.Cheetah.CSharp
         {
             switch (member.Name)
             {
-                // `transform.rotation *= turn` is the entity's own rotation with the turn after it, whatever is above
-                case "rotation" when access.Parent is AssignmentExpressionSyntax turned && turned.Left == access && turned.IsKind(SyntaxKind.MultiplyAssignmentExpression):
-                    return false;
                 case "rotation": case "eulerAngles": case "forward": case "up": case "right": case "lossyScale":
                 case "localToWorldMatrix": case "worldToLocalMatrix":
                 case "TransformPoint": case "InverseTransformPoint": case "TransformVector": case "InverseTransformVector":
@@ -1592,7 +1590,8 @@ namespace PurrNet.Cheetah.CSharp
                 case "Rotate":
                 {
                     // Translate goes along the entity's axes in the world unless it is told the world's own; Rotate
-                    // turns the entity's own rotation unless it is told the world's axes
+                    // turns the entity's own rotation unless it is told the world's axes, but about an axis it goes by
+                    // whether what is above mirrors the entity
                     if (!(member is IMethodSymbol method) || method.Parameters.Length == 0 || !(access.Parent is InvocationExpressionSyntax call)
                         || call.ArgumentList.Arguments.Count != method.Parameters.Length)
                         return false;
@@ -1600,6 +1599,8 @@ namespace PurrNet.Cheetah.CSharp
                     var said = call.ArgumentList.Arguments[call.ArgumentList.Arguments.Count - 1].Expression;
                     if (last.Name == "Transform")
                         return !IsNull(said);
+                    if (member.Name == "Rotate" && method.Parameters.Length >= 2 && method.Parameters[1].Name == "angle")
+                        return true;
                     string space = last.Name == "Space" ? (m.GetSymbolInfo(Strip(said)).Symbol as IFieldSymbol)?.Name : "Self";
                     return space == (member.Name == "Translate" ? "Self" : "World");
                 }
@@ -1863,7 +1864,7 @@ namespace PurrNet.Cheetah.CSharp
                 // An AddComponent that has to give its entity a Transform asks the World whether it has one
                 foreach (var f in facts.Values)
                     foreach (var added in f.Adds)
-                        if (GivesTransform(f, added.Call, added.Type))
+                        if (GivesTransform(f, added.Call, added.Type) || IsLink(added.Type)) // (...and one of a link, whether it has one already)
                             changed |= Raise(ref f.World, Access.Read);
                 foreach (var f in facts.Values.ToList())
                 {
@@ -1961,6 +1962,7 @@ namespace PurrNet.Cheetah.CSharp
                             changed |= Raise(ref f.GodotChar2D, callee.GodotChar2D);
                             changed |= Raise(ref f.GodotLayers, callee.GodotLayers);
                             changed |= Raise(ref f.GodotVehicle, callee.GodotVehicle);
+                            changed |= Raise(ref f.GodotAngles, callee.GodotAngles);
                             changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
                             int beside = f.Beside.Count;
                             f.Beside.UnionWith(callee.Beside);
@@ -2127,6 +2129,7 @@ namespace PurrNet.Cheetah.CSharp
                         "layers" => f.GodotLayers != Access.None,
                         "vehicle" => f.GodotVehicle != Access.None,
                         "filter" => f.GodotLayers == Access.Write,
+                        OwnAngles => f.GodotAngles != Access.None,
                         _ => false
                     }))
                         bound.Name = unique(bound.Name, "own" + Capitalize(bound.Name));

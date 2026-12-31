@@ -5,19 +5,43 @@ settings
     maxPlayers = 1;
 }
 
+component Booth
+{
+    Fee fee;
+    Toll toll;
+
+    string Sign
+    {
+        get
+        {
+            return "no toll";
+        }
+    }
+}
+
 event Dealt
 {
     Note note;
+    Memo memo;
+    Stamp stamp;
+    Place place;
+    Swing swing;
 }
 
 local event(Dealt dealt) Table_Heard()
 {
-    Debug.Log($"{dealt.note}");
+    Debug.Log($"{dealt.note}, {Table_Read(dealt)}, {dealt.stamp}");
 }
 
 component Dealer
 {
     Card card;
+    Suit suit;
+    Pile pile;
+    Trick trick;
+    Season season;
+    Prize prize;
+    Badge badge;
     Chip chip;
     Hand hand;
     Deal deal;
@@ -25,6 +49,17 @@ component Dealer
     Seat seat;
     Sight sight;
     Note note;
+    Place place;
+    Swing swing;
+    Entity<Booth> booth;
+    Entity labelled;
+    Room room;
+    Attic attic;
+    Slip slip;
+    Bow bow;
+    Hook hook;
+    Peg spare = Peg { text = "spare", across = float2(0, 0).x };
+    string costs = "Costs " + Cost { coins = 10 };
     int dealt;
     local float glow;
 
@@ -46,12 +81,22 @@ component Dealer
 }
 
 [Tick]
-system Dealer_Run(mut Dealer dealer, Time time)
+system Dealer_Run(mut Dealer dealer, Time time, World world, OffersStatics offersStatics, RanksStatics ranksStatics)
 {
     dealer.dealt++;
     dealer.shift.seconds += time.delta;
-    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted}");
+    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.suit} {dealer.pile} {dealer.trick} {dealer.season} {dealer.prize} {dealer.badge} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted} {dealer.place.ToString(ranksStatics)}");
+    if (time.tick == 2 && world.Has<Booth>(dealer.booth)) Debug.Log(Dealer_Charged() + (Booth_Sign_any() at dealer.booth));
+    if (time.tick == 2 && ILabelled_has(dealer.labelled, world)) Debug.Log((ILabelled_Label_any() at dealer.labelled));
+    if (time.tick == 2) Debug.Log($"{dealer.room} {dealer.costs}, {Dealer_Best.label} at {Dealer_Best.cost.ToString()}, {offersStatics.All[0].label} at {offersStatics.All[0].cost.ToString()}, {offersStatics.Signs[0]}, {Offers_Sign}, {Offer_New("Cap", Offers_Low).label}, {Dealer_Best.sign}");
+    if (time.tick == 2) Debug.Log($"{dealer.attic} {dealer.slip} {dealer.bow} {dealer.hook.ToString()} {Hook { at = 1 }.ToString()} {dealer.spare.text} {dealer.spare.across}");
     if (time.tick == 3) Send(Dealt { note = dealer.note });
+}
+
+[Each]
+event(Dealt dealt) Dealer_Heard(with Dealer)
+{
+    Debug.Log(Dealer_Swung(dealt));
 }
 
 scene Main { }
@@ -77,6 +122,8 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Runner);
     Spawn(Teller);
     Spawn(Dealer);
+    Spawn(Kiosk, Booth);
+    Spawn(Stall, Shelf);
     Spawn(Shop);
 }
 
@@ -90,6 +137,19 @@ system Rules_Sell(mut Shop shop, Time time)
 event(Struck struck) Rules_Heard()
 {
     Debug.Log($"{struck}, {Rules_Words(struck)}");
+}
+
+component Kiosk
+{
+    Ticket ticket;
+
+    string Label
+    {
+        get
+        {
+            return $"{ticket}";
+        }
+    }
 }
 
 component Runner
@@ -107,6 +167,21 @@ system Runner_Run(mut Runner runner, Pad pad, Time time)
     if (time.tick == 2) Debug.Log($"{runner.clock} {runner.lap.ToString()} {pad}");
     if (time.tick == 3) Send(Struck { damage = 2 });
 }
+
+component Shelf
+{
+    Stub stub;
+
+    string Label
+    {
+        get
+        {
+            return $"{stub}";
+        }
+    }
+}
+
+component Stall { }
 
 component Teller
 {
@@ -135,14 +210,84 @@ system Teller_Run(mut Teller teller, Time time)
     if (time.tick == 3) Debug.Log(TextJoinOf(", ", teller.orders));
 }
 
+struct Fee
+{
+    float seconds;
+}
+
+struct Toll
+{
+    float seconds;
+}
+
 struct Note
 {
     Entity<Dealer> from;
 }
 
+struct Memo
+{
+    Entity<Dealer> from;
+}
+
+struct Stamp
+{
+    float seconds;
+}
+
+struct Place
+{
+    int at;
+
+    string ToString(RanksStatics ranksStatics)
+    {
+        return ranksStatics.Names[at];
+    }
+}
+
+struct Swing
+{
+    int hits;
+}
+
+string Table_Read(Dealt dealt) given (RanksStatics ranksStatics)
+{
+    return $"{dealt.memo} {dealt.place.ToString(ranksStatics)}";
+}
+
 struct Card
 {
     int suit;
+}
+
+struct Suit
+{
+    int at;
+}
+
+struct Pile
+{
+    int cards;
+}
+
+struct Trick
+{
+    int by;
+}
+
+struct Season
+{
+    int at;
+}
+
+struct Prize
+{
+    int place;
+}
+
+struct Badge
+{
+    int worn;
 }
 
 struct Chip
@@ -193,14 +338,99 @@ struct Sight
     int shots;
 }
 
+struct Room
+{
+    int at;
+}
+
+struct Attic
+{
+    int at;
+}
+
+struct Slip
+{
+    int worn;
+}
+
+struct Bow
+{
+    int at;
+}
+
+struct Hook
+{
+    int at;
+
+    string ToString()
+    {
+        return at == 0 ? $"{Hook_Left.text} at {Hook_Left.across}" : $"{Hook_Right.text} at {Hook_Right.across}";
+    }
+}
+
+struct Peg
+{
+    string text;
+    float across;
+}
+
+struct Cost
+{
+    int coins;
+
+    string ToString()
+    {
+        return $"{coins} coins";
+    }
+}
+
 string Table_Since(Shift shift)
 {
     return $"since {shift}";
 }
 
+string Dealer_Charged() given (Dealer dealer, World world)
+{
+    return (Booth_Words_any() at dealer.booth);
+}
+
+string Kiosk_Sign() given (Booth booth)
+{
+    return $"{booth.toll}";
+}
+
+const Offer Dealer_Best = Offer { name = "Crown", cost = Cost { coins = 9 }, label = "Crown" + " for " + Cost { coins = 9 }, sign = ("" + Cost { coins = 9 }) };
+
+const string Offers_Sign = "From " + Offers_Low;
+
+struct Offer
+{
+    string name;
+    string label;
+    string sign;
+    Cost cost;
+}
+
+Offer Offer_New(string name, Cost cost)
+{
+    return Offer { name = name, cost = cost, label = name + " for " + cost.ToString(), sign = cost.ToString() };
+}
+
+const Cost Offers_Low = Cost { coins = 3 };
+
+string Dealer_Swung(Dealt dealt) given (RanksStatics ranksStatics)
+{
+    return $"{dealt.swing} {dealt.place.ToString(ranksStatics)}";
+}
+
 string Rules_Words(Struck struck)
 {
     return $"hit for {struck.damage}";
+}
+
+struct Ticket
+{
+    float seconds;
 }
 
 struct Clock
@@ -232,6 +462,11 @@ struct Record
     {
         return Times_At(best);
     }
+}
+
+struct Stub
+{
+    float seconds;
 }
 
 struct Split
@@ -281,6 +516,20 @@ struct Rank
 
 const int Hand_Most = 5;
 
+const Peg Hook_Left = Peg { text = "left", across = float2(2, 3).x };
+
+const Peg Hook_Right = Peg { text = "right", across = float2(0, 0).x };
+
+string Kiosk_Words() given (Booth booth)
+{
+    return $"{booth.fee}";
+}
+
+string Booth_Words()
+{
+    return "closed";
+}
+
 struct Late
 {
     float seconds;
@@ -289,6 +538,42 @@ struct Late
 string Times_At(Late late)
 {
     return $"at {late}";
+}
+
+// `Booth.Sign` called for an entity: the body that runs for its class
+string Booth_Sign_any() given (Entity<Booth> self) = Kiosk: Kiosk_Sign, Booth_Sign_any_Booth;
+string Booth_Sign_any_Booth() given (Booth booth)
+{
+    return booth.Sign;
+}
+
+// `Booth.Words` called for an entity: the body that runs for its class
+string Booth_Words_any() given (Entity<Booth> self) = Kiosk: Kiosk_Words, Booth_Words;
+
+// `ILabelled.Label` read of an entity: the property of its class
+string ILabelled_Label_any() given (Entity self, World world)
+{
+    if (world.Has<Kiosk>(self)) return world.Get<Kiosk>(Entity<Kiosk>(self)).Label;
+    return world.Get<Shelf>(Entity<Shelf>(self)).Label;
+}
+
+// Whether the entity is an `ILabelled`: whether it has a class that implements it
+bool ILabelled_has(Entity self, World world)
+{
+    return world.Has<Kiosk>(self) || world.Has<Stall>(self);
+}
+
+// The statics of `Offers` that the simulation's code reads or writes: one value each for the match
+singleton OffersStatics
+{
+    List<string> Signs = ["Only " + Offers_Low, "Sold"];
+    List<Offer> All = [Offer { name = "Hat", cost = Cost { coins = 4 }, label = "Hat" + " for " + Cost { coins = 4 }, sign = ("" + Cost { coins = 4 }) }];
+}
+
+// The statics of `Ranks` that the simulation's code reads or writes: one value each for the match
+singleton RanksStatics
+{
+    List<string> Names = ["two", "three"];
 }
 
 // .NET's string.Join, of a list of what is no text: each as text shows it.

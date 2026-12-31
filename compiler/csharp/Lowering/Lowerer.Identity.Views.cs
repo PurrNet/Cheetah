@@ -461,7 +461,7 @@ namespace PurrNet.Cheetah.CSharp
                     ? !(member.Name.Identifier.Text is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyTorqueImpulse"
                         or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "MoveAndSlide" or "SetCollisionLayerValue" or "SetCollisionMaskValue")
                     : !(member.Name.Identifier.Text is "LinearVelocity" or "AngularVelocity" or "Velocity" or "Position"
-                        or "GlobalPosition" or "Rotation" or "GlobalRotation" or "Quaternion" or "CollisionLayer" or "CollisionMask")))
+                        or "GlobalPosition" or "Rotation" or "RotationDegrees" or "GlobalRotation" or "GlobalRotationDegrees" or "Quaternion" or "CollisionLayer" or "CollisionMask")))
                     continue;
                 Report(node, "PCS0553", $"`{Brief(node)}` changes the match's {KeptNoun(p.Type)}, which a view can't do. Move it to a [Simulate] method (`[Simulate] void Tick({p.Type.Name} {p.Name})`), or send a [Command].");
                 return false;
@@ -538,7 +538,7 @@ namespace PurrNet.Cheetah.CSharp
                     "Send" => "sends a match event",
                     "Spawn" => local ? "makes a local entity" : "makes an entity",
                     "AddComponent" or "RemoveComponent" => "changes the entity",
-                    "SetGround" or "SetObstacle" or "RemoveObstacle" when IsPutOnObject(original) => "changes the entity",
+                    "SetGround" or "SetObstacle" or "RemoveObstacle" or "SetLinks" when IsPutOnObject(original) => "changes the entity",
                     "GiveOwnership" or "RemoveOwnership" => "changes the entity's owner",
                     "Add" or "Remove" when original.ContainingType.Name == "EntityOperations" => local ? "changes a local entity" : "changes an entity",
                     "Destroy" when original.Parameters.Length == 1 && original.Parameters[0].Type is INamedTypeSymbol t && IsEntityType(t) => "destroys an entity",
@@ -588,10 +588,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (EnabledOf(set.Left, model) is INamedTypeSymbol script)
                     return $"`{Brief(set)}` turns the simulated `{script.Name}` on or off, which {view} can't do. Put it in {simulation}.";
-                // An agent's or an obstacle's setting, through a field (one handed to the view is OwnUnchanged's)
-                if (Strip(set.Left) is MemberAccessExpressionSyntax its && model.GetSymbolInfo(its).Symbol is ISymbol setting && AgentTypeOf(its, setting, model) is INamedTypeSymbol agent
-                    && (!IsTiles(agent) || TileMaps[agent.Name].Sets.ContainsKey(setting.Name)) // (its color is the view's to set)
-                    && model.GetSymbolInfo(Strip(its.Expression)).Symbol is IFieldSymbol held && IsIdentity(held.ContainingType) && FieldKind(held) == "state")
+                // An agent's, an obstacle's or a link's setting, through a field (one handed to the view is OwnUnchanged's)
+                if (AgentHeld(set.Left) is INamedTypeSymbol agent
+                    && (!IsTiles(agent) || Strip(set.Left) is MemberAccessExpressionSyntax its && TileMaps[agent.Name].Sets.ContainsKey(its.Name.Identifier.ValueText))) // (its color is the view's to set)
                     return $"`{Brief(set)}` changes the match's {KeptNoun(agent)}, which {view} can't do. Put it in {simulation}.";
                 if (Strip(set.Left) is MemberAccessExpressionSyntax place && TransformPlaces.Contains(place.Name.Identifier.ValueText)
                     && model.GetSymbolInfo(place).Symbol is IPropertySymbol placed && IsUnity(placed.ContainingType) && placed.ContainingType.Name == "Transform" && SimulatedObject(place.Expression, model))
@@ -606,6 +605,8 @@ namespace PurrNet.Cheetah.CSharp
             if (IsTilemap(method.ContainingType) && TileMaps["Tilemap"] is AgentWords tiles && tiles.Calls.ContainsKey(method.Name) && !tiles.Asks.Contains(method.Name)
                 && ReceiverOf(call) is ExpressionSyntax map && model.GetSymbolInfo(Strip(map)).Symbol is IFieldSymbol cells && IsIdentity(cells.ContainingType) && FieldKind(cells) == "state")
                 return $"`{Brief(call)}` changes the match's tilemap, which {view} can't do. Put it in {simulation}. For tiles that only show, use a Tilemap of their own.";
+            if (TellsAgent(method) && AgentHeld(call.Expression) is INamedTypeSymbol told)
+                return $"`{Brief(call)}` changes the match's {KeptNoun(told)}, which {view} can't do. Put it in {simulation}.";
             // A load of the match's scenes, which would be this machine's alone (Identity.Scenes)
             if (IsSceneLoad(method))
                 return $"`{Brief(call)}` would change the scenes on this machine only, and {view} can't change the match's. Put it in {simulation}, or call a [Command] whose body loads it.";
@@ -649,6 +650,11 @@ namespace PurrNet.Cheetah.CSharp
                     return $"`{Brief(call)}` spawns a simulated prefab ({what}), which {view} can't do. Put it in {simulation}, or use a prefab with no simulated class.";
             }
             return null;
+
+            // The agent, the obstacle or the link of the match's that a field of a simulated class names, whose member this is
+            INamedTypeSymbol AgentHeld(ExpressionSyntax written) =>
+                Strip(written) is MemberAccessExpressionSyntax its && model.GetSymbolInfo(its).Symbol is ISymbol member && (member is IMethodSymbol ? member.ContainingType : AgentTypeOf(its, member, model)) is INamedTypeSymbol type
+                    && model.GetSymbolInfo(Strip(its.Expression)).Symbol is IFieldSymbol held && IsIdentity(held.ContainingType) && FieldKind(held) == "state" ? type : null;
 
             string Moved(SyntaxNode at) =>
                 $"`{Brief(at)}` moves a simulated object, which {view} can't do. Put it in {simulation}, or move a child that only shows (`public Transform model;`).";

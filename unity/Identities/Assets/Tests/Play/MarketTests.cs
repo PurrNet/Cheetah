@@ -116,6 +116,13 @@ namespace Identities.Tests
             Assert.AreEqual(1.5f, market.heaviest, "float[] weights: 0.5 and 1.5, by `weights.Length` and an index");
             Assert.AreEqual(7, market.letters, "string[] signs: two, \"north\" and an empty one");
             Assert.AreEqual(19, market.offered, "Offer[] offers: the costs 2 and 4, and each row's own sizes, 1, 2 and 10");
+            // ...and plain C# reads those rows as the match has them, each prefab the project's own
+            var stall = UnityEditor.AssetDatabase.LoadAssetAtPath<Stall>("Assets/Prefabs/Stall.prefab");
+            var cart = UnityEditor.AssetDatabase.LoadAssetAtPath<Stall>("Assets/Prefabs/Cart.prefab");
+            CollectionAssert.AreEqual(new[] { 2, 4 }, market.offers.Select(offer => offer.cost));
+            CollectionAssert.AreEqual(new[] { 1, 2, 10 }, market.offers.SelectMany(offer => offer.sizes));
+            CollectionAssert.AreEqual(new[] { stall, cart }, market.offers.Select(offer => offer.prefab), "a prefab in a row");
+            CollectionAssert.AreEqual(new[] { stall, cart }, market.stallPrefabs, "...and in an array");
             Assert.AreEqual(42, market.kept, "`emptied` has none of the two values its declaration gives it, and the private `hidden` has its 42");
             Assert.AreEqual(24, market.stocked, "Stall[] placed: the scene's three, 11 and 6 of their own and the prefab's 7");
             Assert.AreEqual(11, corner.stock);

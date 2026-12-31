@@ -67,6 +67,13 @@ func _bounces() -> void:
 	scenario("absorbent_floor", 3.0, "A ball with a Bounce of 0.8 falls onto a floor whose material is Absorbent, with a Bounce of 0.5.", {"place": {"within": 0.12, "ticks": 3}})
 	ground().physics_material_override = _of(1, 0.5, false, true)
 	watch(_rigid("Ball", ball(0.5), Vector3(0, 2.5, 0), {"physics_material_override": _of(1, 0.8)}), "place")
+	for thrown: Array in [["thrown_at_rough_floor", 0.5, Vector3(16, -3, 0), 0.0, "bounces twice, slowed and turned by each"],
+			["thrown_fast_at_rough_floor", 0.11, Vector3(28, -12, 0), 0.0, "bounces, and turns the way the floor drags it"],
+			["thrown_with_backspin", 0.5, Vector3(3, -4, 0), 20.0, "with a backspin of 20 radians a second bounces back"]]:
+		scenario(thrown[0], 1.2, "A ball thrown at a floor they rub on %s." % thrown[4], {"place": {"within": 0.3, "ticks": 2}, "number": {"within": 3.0, "ticks": 2}})
+		ground().physics_material_override = _of(0.4)
+		watch(script(_rigid("Ball", ball(thrown[1]), Vector3(0, 1.5, 0), {"linear_velocity": thrown[2], "angular_velocity": Vector3(0, 0, thrown[3]),
+			"physics_material_override": _of(0.4, 0.6)}), "crate"), "place onward" if thrown[0] == "thrown_fast_at_rough_floor" else "place turning")
 
 
 func _slides() -> void:

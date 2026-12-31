@@ -15,7 +15,7 @@
 //       internal static void <Purr>Heard0(SimulatedIdentity one, Hit heard) => ((Body)one).ShowHit(heard);
 //
 //     another class on its object is IdentityWeave.Get<T>(one) (the call is skipped where there is none), the
-//     object's PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, Tilemap, Grid or PurrAnimator
+//     object's PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid or PurrAnimator
 //     IdentityWeave.Own<T>(one) (found once and kept; skipped the same), and the entity `one.entity`;
 //   - each is said to IdentityWeave as the assembly loads, after its class (IdentityWeave.View, IdentityWeave.Heard<T>),
 //     and the runtime calls them (Runtime/CSharp/PurrViews.cs).
@@ -280,7 +280,7 @@ namespace PurrNet.Cheetah.CodeGen
                     if (!IsIdentity(type)) return $"`{p.Name}` isn't a simulated class";
                     break;
                 case "own":
-                    if (!OwnComponent(type)) return $"`{p.Name}` isn't a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, Tilemap, Grid or PurrAnimator";
+                    if (!OwnComponent(type)) return $"`{p.Name}` isn't a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid or PurrAnimator";
                     break;
                 case "entity":
                     if (type.FullName != Space + ".Entity") return $"`{p.Name}` isn't an Entity";
@@ -571,7 +571,7 @@ namespace PurrNet.Cheetah.CodeGen
                     if (!IsIdentity(type)) return $"`{method.Parameters[i].Name}` isn't a simulated class";
                     break;
                 case "own":
-                    if (!OwnComponent(type)) return $"`{method.Parameters[i].Name}` isn't a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, Tilemap, Grid or PurrAnimator";
+                    if (!OwnComponent(type)) return $"`{method.Parameters[i].Name}` isn't a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid or PurrAnimator";
                     break;
                 case "entity":
                     if (type.FullName != Space + ".Entity") return $"`{method.Parameters[i].Name}` isn't an Entity";
@@ -598,7 +598,7 @@ namespace PurrNet.Cheetah.CodeGen
         void RefersWithin(MethodDefinition method)
         {
             foreach (var p in method.Parameters)
-                if (Bare(p.ParameterType).IsValueType) RefersWithin(Bare(p.ParameterType));
+                if (Bare(p.ParameterType).IsValueType || IsObject(Resolve(Bare(p.ParameterType)))) RefersWithin(Bare(p.ParameterType));
         }
 
         // The type a parameter holds, without `in`
@@ -797,7 +797,7 @@ namespace PurrNet.Cheetah.CodeGen
                 il.Emit(OpCodes.Call, GenericReader("Row", of));
                 return;
             }
-            il.Emit(OpCodes.Call, GenericReader("Value", of));
+            il.Emit(OpCodes.Call, GenericReader(IsObject(resolved) ? "Held" : "Value", of));
         }
 
         static bool IsScriptableObject(TypeDefinition type)
@@ -808,7 +808,7 @@ namespace PurrNet.Cheetah.CodeGen
         }
 
         // The components with the match's values a view is handed: its body, its 2D body, its wheel, its car, its character, its
-        // agent, its animator, and its obstacle, its Tilemap and its Grid, which are Unity's own
+        // agent, its animator, and its obstacle, its link, its Tilemap and its Grid, which are Unity's own
         static bool OwnComponent(TypeDefinition type) =>
             IsUnitys(type.FullName) || type.Namespace == Space && (type.Name == "PurrRigidbody" || type.Name == "PurrRigidbody2D" || type.Name == "PurrWheelCollider"
                 || type.Name == "PurrCar" || type.Name == "PurrCharacterController" || type.Name == "PurrNavMeshAgent" || type.Name == "PurrAnimator");

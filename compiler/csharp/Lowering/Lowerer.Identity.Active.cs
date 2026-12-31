@@ -588,6 +588,10 @@ namespace PurrNet.Cheetah.CSharp
 
         readonly HashSet<INamedTypeSymbol> turnedOffWritten = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
 
+        // Whether some search does, where the code turns nothing off: the bake then keeps the objects saved off in the match
+        // for it to find (the facts' `"findsOff"`, compiler/cli/unity_referenced.inc)
+        bool findsOff;
+
         // Whether a search finds the objects that are off too: `FindObjectsOfType<T>(true)`,
         // `FindObjectsByType<T>(FindObjectsInactive.Include, ...)`, and the forms that give one. Unity's others,
         // FindAll<T>() and the searches by a tag find the objects that are on. Where nothing is ever off (a folder's
@@ -603,11 +607,17 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 var value = m.GetConstantValue(argument.Expression);
                 if (parameter.Type.SpecialType == SpecialType.System_Boolean && parameter.Name == "includeInactive")
-                    return value.HasValue && value.Value is bool include && include;
+                    return FindsOff(value.HasValue && value.Value is bool include && include);
                 if (parameter.Type.Name == "FindObjectsInactive" && IsUnity(parameter.Type as INamedTypeSymbol))
-                    return value.HasValue && Convert.ToInt64(value.Value) == 1;
+                    return FindsOff(value.HasValue && Convert.ToInt64(value.Value) == 1);
             }
             return false;
+        }
+
+        bool FindsOff(bool finds)
+        {
+            findsOff |= finds;
+            return finds;
         }
 
         // ...as a loop's source has it: the search at the start of a chain, or the loop's own.
@@ -679,7 +689,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The facts file's keys: the build declares the components and keeps an object saved off, off, and declares the
         // events the turns send.
-        string ActiveFacts() => !switchable ? HearsNoTurns ? ",\n  \"leavesOff\": true" : "" : ",\n  \"active\": true" + (EnablingHeard ? ",\n  \"enabling\": true" : "")
+        string ActiveFacts() => !switchable ? HearsNoTurns ? ",\n  \"leavesOff\": true" + (findsOff ? ",\n  \"findsOff\": true" : "") : "" : ",\n  \"active\": true" + (EnablingHeard ? ",\n  \"enabling\": true" : "")
             + (DisablingHeard ? ",\n  \"disabling\": true" : "") + (HoldsStarts ? ",\n  \"unstarted\": true" : "") + SettleFacts();
     }
 }

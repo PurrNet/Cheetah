@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; yDown = true; meter = 100; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Pad
 {
@@ -28,19 +28,19 @@ event(Box2D.Touched t) Pad__entered(with Pad, mut World world)
 }
 
 [Tick]
-system Pad__push(Pad pad, Box2D.Body body, Time time, mut World world)
+system Pad__push(Pad pad, Box2D.Body body, Time time, mut World world, Box2D.Physics physics)
 {
     if (!world.Exists(pad.ball))
     {
         return;
     }
-    world.Edit<Box2D.Body>(pad.ball, edited) { var push = float2(1, 0); var at = float2(0, 8); edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
-    { var given0 = world.Get<Box2D.Body>(pad.ball).velocity; world.Edit<Box2D.Body>(pad.ball, edited) { edited.impulse += given0; } }
+    world.Edit<Box2D.Body>(pad.ball, edited) { Godot.ImpulseAt(physics, edited, float2(1, 0), float2(0, 8), time.dt); }
+    { var given0 = world.Get<Box2D.Body>(pad.ball).velocity; world.Edit<Box2D.Body>(pad.ball, edited) { Godot.ImpulseAt(physics, edited, given0, float2(0, 0), time.dt); } }
     world.Edit<Box2D.Body>(pad.ball, edited) { edited.impulse += (float2(200, 0)) * time.dt; }
     mut float2 at__28_48 = Godot.LocalPositionOf2D(world, pad.ball) - body.position;
-    world.Edit<Box2D.Body>(pad.ball, edited) { var push = (float2(5, 0)) * time.dt; var at = at__28_48; edited.impulse += push; edited.turn += at.x * push.y - at.y * push.x; }
+    world.Edit<Box2D.Body>(pad.ball, edited) { Godot.PushAt(physics, edited, (float2(5, 0)) * time.dt, at__28_48); }
     world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += (3.0) * time.dt; }
-    world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += 2.0; }
+    world.Edit<Box2D.Body>(pad.ball, edited) { edited.turn += (2.0) * Godot.Kept(edited.angularDamping, time.dt); }
 }
 
 // Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
@@ -54,6 +54,8 @@ system Godot_Pixels()
 event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics)
 {
     physics.gravity = float2(0.0, 980.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
     physics.contactSpeed = 300.0;
     physics.bounceSpeed = 100.0;
     physics.hitSpeed = 100.0;

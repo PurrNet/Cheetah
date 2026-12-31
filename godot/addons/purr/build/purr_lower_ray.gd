@@ -38,6 +38,7 @@ static func _vector(ctx: RefCounted, type: String) -> String:
 static func _uses(ctx: RefCounted, how := 1) -> void:
 	ctx.needs.world = maxi(ctx.needs.world, how)
 	ctx.lower.physics = true
+	ctx.lower.rays_asked = true
 
 
 static func _unknown(ctx: RefCounted, e: Dictionary, name: String) -> Array:
@@ -166,7 +167,7 @@ static func may_name(script: Script, node: Node) -> bool:
 
 
 ## What code names by where its node is: what the build has a node of it as, by the types of a field that holds one
-const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "tilemap": ["TileMapLayer"]}
+const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "link": ["NavigationLink3D"], "tilemap": ["TileMapLayer"]}
 
 
 ## Which of those a node of a scene is; "" for any other
@@ -177,17 +178,18 @@ static func kind_of(n: Dictionary) -> String:
 	return ""
 
 
-## Fills each field that names its ray, its obstacle or its region by where the node is (the parser's `rays` and `navs`), and
+## Fills each field that names its ray, its obstacle, its region or its link by where the node is (the parser's `rays` and `navs`), and
 ## leaves out of `nodes`, a scene's, those that no field names. `root`: what they're under, where it isn't one of them
 static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> void:
+	var all := ([root] if not root.is_empty() else []) + nodes
 	var at := {}   # its kind: {its path: its node}
 	for kind: String in KINDS:
 		at[kind] = {}
-	for n: Dictionary in nodes:
+	for n: Dictionary in all:
 		if kind_of(n) != "":
-			at[kind_of(n)][n.path] = n
+			at[kind_of(n)][n.get("path", ".")] = n
 	var named := {}
-	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
+	for n: Dictionary in all:
 		for holder: Dictionary in [n] + n.get("components", []):
 			for c: String in lower._classes.get(holder.get("class", ""), {}).get("chain", []):
 				var fields: Dictionary = lower._classes[c].fields
@@ -197,30 +199,56 @@ static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> v
 		for path: String in lower._linked(n):
 			named[path] = true
 	settle(nodes, named, func(said: Dictionary) -> void: (lower.errors if said.severity == "error" else lower.warnings).append(said), lower.navigation, file)
-	if nodes.any(func(n: Dictionary) -> bool: return n.has("ray")):
-		lower.physics = true
+	if not lower.rays_asked:
+		unasked(all)
+
+
+## Leaves the rays off the nodes of a scene, where the game's code asks none: the package that has them may not be there
+static func unasked(nodes: Array) -> void:
+	for n: Dictionary in nodes:
+		n.erase("ray")
+
+
+## Whether a game's own Purr asks or sets a ray, or whether a node is one: by the names packages/godot/rays.purr goes by
+static func asked_in(text: String) -> bool:
+	return RegEx.create_from_string("\\bGodot\\.(RayCast|RayOf|ColliderOf|EnableRay|UpdateRay)\\b").search(text) != null
 
 
 ## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
-## obstacles that are in nobody's way in this match (PurrBuildNavigation.takes) either: what was under one is under what that
-## was. `say`: takes each thing the build has to say of one, of those that stay. `path`: the scene's
-static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String) -> void:
-	for n: Dictionary in nodes.duplicate():
+## obstacles that are in nobody's way in this match and the links that nobody goes over (PurrBuildNavigation.takes) either: what was
+## under one is under what that was. A region under a node that code may free stays, as its ground goes with that (`loses`), and
+## one with a script or a component of its own does, as a node like any other. `say`: takes each thing the build has to say of one,
+## of those that stay or have something under them that does. `path`: the scene's file. `fixed`: the static bodies that a C# game's
+## build keeps apart from `nodes`
+static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String, fixed := []) -> void:
+	var freed: Dictionary = PurrLowerCarried.freed(nodes, navigation.moves, navigation.classes_on, navigation.links_on) if navigation.asked and not navigation.moves.is_empty() else {}
+	var all := nodes.duplicate()
+	all.reverse()   # (what's under one before that one)
+	for n: Dictionary in all:
 		var kind := kind_of(n)
 		if kind == "":
 			continue
-		if kind in ["obstacle", "region"]:
+		if kind in ["obstacle", "region", "link"]:
 			navigation.met(path, n, named.has(n.path))
 		if not n[kind].has("asked"):
 			continue
 		if named.has(n.path) and n[kind].has("moved"):
 			say.call(n[kind].moved)
-		if named.has(n.path) or kind == "obstacle" and navigation.takes(n):
-			for one: Dictionary in n[kind].get("said", []):
+		if kind == "region" and not named.has(n.path) and freed.has(n.path):
+			n.region["loses"] = true
+		var used: bool = named.has(n.path) or navigation.takes(n)
+		var stays: bool = used or not n.get("pointed", false)
+		if stays or (nodes + fixed).any(func(other: Dictionary) -> bool: return PurrLowerCarried.up(other) == n.path):
+			for one: Dictionary in n[kind].get("said", []) if not n[kind].has("loses") else []:   # (it's said of how one moves)
 				say.call(one)
+		if stays:
+			if not used and kind in ["obstacle", "region", "link"] and not KINDS[kind].any(func(type: String) -> bool: return navigation.named.has(type)):
+				n.erase(kind)   # (nothing asks for it, so the package that has it may not be there)
 			continue
 		nodes.erase(n)
-		for other: Dictionary in nodes:
+		for other: Dictionary in nodes + fixed:
+			if other.get("parent", "") == n.path and other.get("apart", {}).is_empty():
+				other["apart"] = n.get("apart", {})
 			for key: String in ["parent", "above", "carried"]:
 				if other.get(key, "") == n.path:
 					other[key] = n.get("parent", "")
@@ -232,6 +260,9 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 	var kind: String = KINDS.keys().filter(func(one: String) -> bool: return type in KINDS[one])[0]
 	for path: String in field.get("rays", field.get("navs", [])):
 		var to := find(at[kind], holder.get("path", "."), path)
+		if to == "" and field.get("maybe", false):   # `get_node_or_null("Ladder")`: null in this scene, if another has it
+			lower.unmet.get_or_add([cls, name], [field, not_found(at[kind].keys(), holder.get("path", "."), "get_node_or_null(\"%s\")" % path, file, type)])
+			continue
 		if to == "":
 			var was: String = lower._file
 			lower._file = lower._classes[cls].file
@@ -240,6 +271,9 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 			lower._file = was
 			return
 		found.append(to)
+	if found.is_empty():
+		return
+	lower.unmet[[cls, name]] = []
 	if not holder.has("links"):
 		holder["links"] = {}
 	holder.links[name] = found if field.type.begins_with("Array") else found[0]
@@ -250,6 +284,7 @@ static func find(at: Dictionary, from: String, path: String) -> String:
 	var to := ""
 	if not path.begins_with("%"):
 		to = (from + "/" + path).simplify_path().trim_prefix("./")
+		to = "." if to == "" else to
 		return to if at.has(to) else ""
 	for p: String in at:   # The scene's own first, a unique name being unique in the scene it was saved in
 		if at[p][kind_of(at[p])].unique and p.get_file() == path.substr(1):
@@ -261,10 +296,10 @@ static func find(at: Dictionary, from: String, path: String) -> String:
 static func not_found(there: Array, from: String, asked: String, file: String, type := "RayCast") -> String:
 	if type.begins_with("Navigation") or type == PurrLowerTiles.LAYER:
 		return "`%s` names no %s in %s from %s. %s" % [asked, type, file, "its root" if from == "." else from,
-			"Add one there." if there.is_empty() else "The scene has %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]
+			"Add one there." if there.is_empty() else "The scene has %s. Name one by its path from there." % ", ".join(PackedStringArray(there.map(func(p: String) -> String: return "one at its root" if p == "." else p)))]
 	return "`%s` names no RayCast in %s from %s. %s" % [asked, file, "its root" if from == "." else from,
 		"Add a RayCast3D or a RayCast2D there." if there.is_empty()
-		else "The scene's rays are %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]
+		else "The scene's rays are %s. Name one by its path from there." % ", ".join(PackedStringArray(there.map(func(p: String) -> String: return "its root" if p == "." else p)))]
 
 
 ## The component of a ray's entity: `names` each path's variable

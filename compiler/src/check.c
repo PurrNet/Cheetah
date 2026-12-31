@@ -3491,6 +3491,13 @@ static bool untyped_list_side(const expr *side)
     return side->args.count > 0;
 }
 
+// Whether a side of `?:` is `null`, itself or in a `?:` of its own: the whole is a T?, of what the other side gives or of
+// what the place it goes to takes
+static bool null_side(const expr *side)
+{
+    return side->kind == E_NULL || (side->kind == E_CONDITIONAL && (null_side(side->lhs) || null_side(side->rhs)));
+}
+
 // Whether a `switch` expression's arm takes its type from the others, or from where the whole goes
 static bool untyped_switch(const expr *e);
 static bool untyped_arm(const expr *arm)
@@ -3522,6 +3529,10 @@ static type check_expr_want_any(checker *c, expr *e, const type stored, const bo
     if (want.kind == TY_OPTIONAL && (e->kind == E_NULL || e->kind == E_DEFAULT)) {
         e->type = want;
         return want;
+    }
+    // ready ? 2.0 : null where a T? goes: each side is a value, a T?'s own or nothing
+    if (e->kind == E_CONDITIONAL && want.kind == TY_OPTIONAL && (!checked || null_side(e))) {
+        return e->type = check_conditional(c, e, want, checked);
     }
     const type inner = want.kind == TY_OPTIONAL ? wrapped_value(want) : want;
     if (e->enum_shorthand) {
@@ -4228,6 +4239,9 @@ static void ensure_visibility(program *prog)
     f.name = str_from("rotation");
     f.type = (type){TY_QUATERNION, NULL};
     vec_push(anchor->fields, f);
+    f.name = str_from("flips"); // Which axes the scales it stands for flip, 1 or -1 each (its w is 0)
+    f.type = (type){TY_FLOAT4, NULL};
+    vec_push(anchor->fields, f);
     prog->visibility_anchor = anchor;
     vec_push(prog->decls, anchor);
     order_struct(prog, anchor);
@@ -4328,15 +4342,18 @@ static void ensure_shards(program *prog)
     }
     vec_push(prog->structs, word);
     static const char *const long_lists[] = {"heard", "pins", "asked", "gone", "held", "routes", "matches", "touching",
-                                             "spanned", "members"};
-    for (int i = 0; i < 10; i++) {
+                                             "spanned", "members", "early", "late"};
+    // early and late: what came with an entity since the last tick (purr_shard_take_heard), its key, a shard and that
+    // shard's message: something told every shard that it heard already where it was, or that it missed on its way
+    for (int i = 0; i < 12; i++) {
         f.name = str_from(long_lists[i]);
         f.type = list_of(prog, (type){TY_STRUCT, word});
         vec_push(state->fields, f);
     }
     // shared: the root's fields of singletons with [Native] state, as they last came (purr_shard_apply_shared)
-    static const char *const byte_lists[] = {"outbox", "waits", "shared"};
-    for (int i = 0; i < 3; i++) {
+    // told: what was sent to the match and told every shard, kept until nothing on its way can have missed it
+    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told"};
+    for (int i = 0; i < 4; i++) {
         f.name = str_from(byte_lists[i]);
         f.type = list_of(prog, (type){TY_BYTE, NULL});
         vec_push(state->fields, f);
@@ -5793,13 +5810,13 @@ static void check_arg_types(checker *c, expr *e, decl *m)
 }
 
 // Whether an argument takes its type from the parameter it goes to: `default`,
-// `null`, [a, b], a `?:` of two of those lists, a `switch` of only those and
+// `null`, [a, b], a `?:` of two of those lists or with a `null` side, a `switch` of only those and
 // a grid's size. Which function a shared name means is picked without it.
 static bool untyped_arg(const expr *arg)
 {
     if (arg->lambda || arg->callable_reference) return true;
     if (arg->is_out) return out_untyped(arg); // `out var health`, `out _`
-    return arg->enum_shorthand || arg->kind == E_DEFAULT || arg->kind == E_NULL || untyped_list_side(arg) || untyped_switch(arg) || is_new_grid(arg);
+    return arg->enum_shorthand || arg->kind == E_DEFAULT || null_side(arg) || untyped_list_side(arg) || untyped_switch(arg) || is_new_grid(arg);
 }
 
 static bool check_switch_cases(checker *c, expr *e);
@@ -5823,8 +5840,11 @@ static void check_untyped_items(checker *c, expr *arg)
     if (arg->kind == E_CONDITIONAL && untyped_arg(arg)) {
         check_condition(c, arg);
         c->branch_depth++;
-        check_untyped_items(c, arg->lhs);
-        check_untyped_items(c, arg->rhs);
+        for (int i = 0; i < 2; i++) {
+            expr *side = i ? arg->rhs : arg->lhs;
+            if (untyped_arg(side)) check_untyped_items(c, side);
+            else check_expr_any(c, side); // ready ? 2.0 : null
+        }
         c->branch_depth--;
         return;
     }
@@ -5864,7 +5884,7 @@ static bool arg_fits(const expr *arg, const param *p)
     if (arg->kind == E_LIST && arg->entries) return p->mode != PARAM_MUT && inner.kind == TY_MAP;
     if (arg->kind == E_LIST && arg->sized) return p->mode != PARAM_MUT && inner.kind == TY_LIST;
     if (arg->kind == E_LIST) return p->mode != PARAM_MUT && (inner.kind == TY_LIST || inner.kind == TY_SET || inner.kind == TY_MAP || inner.kind == TY_ARRAY);
-    if (arg->kind == E_CONDITIONAL && untyped_list_side(arg)) return arg_fits(arg->lhs, p) && arg_fits(arg->rhs, p); // ready ? [1, 2] : []
+    if (arg->kind == E_CONDITIONAL && (untyped_list_side(arg) || null_side(arg))) return arg_fits(arg->lhs, p) && arg_fits(arg->rhs, p); // ready ? [1, 2] : []
     if (untyped_switch(arg)) {
         for (int i = 0; i < arg->args.count; i++) {
             if (!arg_fits(arg->args.items[i], p)) return false;
@@ -7711,19 +7731,6 @@ static type check_call(checker *c, expr *e)
 
     if (str_eq_c(e->name, "Spawn")) {
         if (refuse_act(c, e->at, "spawn entities", "a system")) return T_ERR;
-        // Expressions evaluate left to right, so codegen runs a statement's spawns
-        // first, in order. On the right of && or ||, or in a side of ?:, that would
-        // spawn even when that part is skipped.
-        if (c->loop_header > 0) {
-            diag_error(e->at, "Spawn can't be in a loop's condition or a for's step");
-            diag_note("spawn in the loop's body instead");
-        } else if (c->branch_depth > 0) {
-            diag_error(e->at, "Spawn can't be inside '?:'");
-            diag_note("use an if/else instead");
-        } else if (c->short_circuit_depth > 0) {
-            diag_error(e->at, "Spawn can't be %s", c->short_circuit_side);
-            diag_note("spawn into a local before the condition");
-        }
         decl *prefab = e->args.count ? prefab_named(c, e->args.items[0]) : NULL;
         if (prefab) return check_prefab_spawn(c, e, prefab, false, false);
         // Spawn(value, ...): the prefab a Prefab or a Prefab<T> names (check_prefab_choice), in a game that has one.
@@ -8565,7 +8572,7 @@ static type check_scene_call(checker *c, expr *e)
                        "{ group = group })'", loads, loads);
             return T_ERR;
         }
-        // Like Spawn, it creates an entity, so it runs first in its statement (see Evaluation order).
+        // It creates an entity, and is written where it runs each time the code comes there
         if (c->loop_header > 0) {
             diag_error(e->at, "%s can't be in a loop's condition or a for's step", loads);
             diag_note("load in the loop's body instead");
@@ -9181,8 +9188,9 @@ static void note_above_taken(const checker *c, decl *transform)
     transform->above_read = true;
 }
 
-// world.LocalToWorld(entity) and world.ParentToWorld(entity) of the match: a use of Transform as note_world_use
-// makes it, whose read is of the Transforms above the entity, and of its own for the first (note_reach_above)
+// world.LocalToWorld(entity), world.ParentToWorld(entity), ParentTurn and ParentFlips of the match: a use of Transform
+// as note_world_use makes it, whose read is of the Transforms above the entity, and of its own for the first
+// (note_reach_above)
 static void note_above_use(const checker *c, decl *transform, const loc at, const expr *entity, const bool self, const unsigned above)
 {
     note_world_use(c, transform, false, false, at, NULL, false, above);
@@ -9197,10 +9205,10 @@ static void note_above_use(const checker *c, decl *transform, const loc at, cons
     }
 }
 
-// world.ParentToWorld(this) and world.Parent(this) in the own text of code that runs for an entity (a system, a
-// handler, a view: not a function, where `this` is a method's): what is above the entity it runs for, as an ABOVE_
-// bit, or 0 for any other call. The first reads the Transforms of the entities above that one, by the walk
-// position of its Transform makes (purr_parent_chain), and the second the link up alone: neither reaches any
+// world.ParentToWorld(this), ParentTurn, ParentFlips and world.Parent(this) in the own text of code that runs for an
+// entity (a system, a handler, a view: not a function, where `this` is a method's): what is above the entity it runs
+// for, as an ABOVE_ bit, or 0 for any other call. All but the last read the Transforms of the entities above that one,
+// by the walk position of its Transform makes (purr_parent_chain), and the last the link up alone: none reaches any
 // other entity's Transform otherwise. So to the rules for position (settle_position_roots, settle_position_above)
 // such a call is position of the code's own entity, read.
 // Not world.LocalToWorld(this), which reads the entity's own Transform through the World too, from its table
@@ -9211,7 +9219,8 @@ static unsigned above_call(const checker *c, const expr *e)
     const decl *code = c->system;
     if (c->method || !code || code->kind != DECL_SYSTEM || !code->per_entity || e->args.count != 1
         || e->args.items[0]->kind != E_THIS) return 0;
-    return str_eq_c(e->name, "ParentToWorld") ? ABOVE_MATRIX : str_eq_c(e->name, "Parent") ? ABOVE_LINK : 0;
+    return str_eq_c(e->name, "ParentToWorld") ? ABOVE_MATRIX : str_eq_c(e->name, "ParentTurn") ? ABOVE_TURN
+         : str_eq_c(e->name, "ParentFlips") ? ABOVE_FLIPS : str_eq_c(e->name, "Parent") ? ABOVE_LINK : 0;
 }
 
 static void check_edit_block(checker *c, expr *e, decl *d);
@@ -9547,7 +9556,13 @@ static type check_world_call(checker *c, expr *e, param *world)
         e->call = CALL_TRANSFORM;
         return (type){TY_FLOAT3, NULL};
     }
-    if (str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "Parent")) {
+    // world.ParentTurn(entity) and world.ParentFlips(entity), which the front ends and the packages write and no page
+    // names: the rotation in the world of what is above the entity, and the signs of the scales there multiplied, 1 or
+    // -1 for each axis. An engine keeps a rotation apart from the scales around it, and turns what's under a mirrored
+    // one the other way. ParentToWorld's matrix doesn't say it: two mirrored axes in it are the same as half a turn,
+    // and an uneven scale around a turned one skews its axes.
+    const bool turn = str_eq_c(e->name, "ParentTurn"), flips = str_eq_c(e->name, "ParentFlips");
+    if (turn || flips || str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "Parent")) {
         if (e->type_arg.len || e->args.count != 1 || !order_named_args(e, "entity", 0)) {
             diag_error(e->at, STR_FMT " takes one entity handle", STR_ARG(e->name));
             return T_ERR;
@@ -9577,7 +9592,8 @@ static type check_world_call(checker *c, expr *e, param *world)
         else if (local) note_world_use(c, transform, false, false, e->at, NULL, true, above);
         else note_above_use(c, transform, e->at, e->args.items[0], str_eq_c(e->name, "LocalToWorld"), above);
         if (!str_eq_c(e->name, "Parent")) note_above_taken(c, transform);
-        if (above == ABOVE_MATRIX && !local) {
+        if (turn || flips) c->prog->turns_asked[local] = true;
+        if ((above & (ABOVE_MATRIX | ABOVE_TURN | ABOVE_FLIPS)) && !local) {
             const above_ask ask = {c->system, e};
             vec_push(c->prog->above_asks, ask);
         }
@@ -9588,10 +9604,10 @@ static type check_world_call(checker *c, expr *e, param *world)
         // The entity's Transform and those above it are read (a Parent reads the links alone). Transform's own
         // accessors read them of the entity whose Transform the code already has
         if (!str_eq_c(e->name, "Parent") && !(c->method && c->method->builtin)) {
-            record_transform(c, e->args.items[0], local, e->at, str_eq_c(e->name, "LocalToWorld") ? "world.LocalToWorld" : "world.ParentToWorld");
+            record_transform(c, e->args.items[0], local, e->at, str_eq_c(e->name, "LocalToWorld") ? "world.LocalToWorld" : turn ? "world.ParentTurn" : flips ? "world.ParentFlips" : "world.ParentToWorld");
         }
         // (An Entity<T>'s parent is whatever entity it is: a plain handle)
-        return str_eq_c(e->name, "Parent") ? (type){handle.kind, NULL} : (type){TY_FLOAT4X4, NULL};
+        return str_eq_c(e->name, "Parent") ? (type){handle.kind, NULL} : (type){turn ? TY_QUATERNION : flips ? TY_FLOAT3 : TY_FLOAT4X4, NULL};
     }
     // What is under an entity (hierarchy_codegen.inc, gen_children): world.ChildCount(e), world.Child(e, index),
     // world.FirstChild(e) and world.NextSibling(e), in the order the children were given their parent (Unity's: the
@@ -12390,23 +12406,23 @@ static type check_member(checker *c, expr *e)
         return T_ERR;
     }
 
-    // session.room: the code of the room the match is in, session.invite: what
+    // session.room: the code of the room the match is in, session.region: where that is, session.invite: what
     // others open to join it (a link on the web, the code elsewhere), and
     // gone.message: a kick's message, for Disconnected. The host keeps them
-    // beside the local state (purr_local's purr_room, purr_invite and
+    // beside the local state (purr_local's purr_room, purr_region, purr_invite and
     // purr_message), so they need no heap.
     const bool session = has_fields(obj) && obj.decl == c->prog->session;
     const bool disconnected = has_fields(obj) && obj.decl == c->prog->disconnected;
-    const bool invite = session && str_eq_c(e->member, "invite");
-    if ((session && (str_eq_c(e->member, "room") || invite)) || (disconnected && str_eq_c(e->member, "message"))) {
+    const bool invite = session && str_eq_c(e->member, "invite"), region = session && str_eq_c(e->member, "region");
+    if ((session && (str_eq_c(e->member, "room") || invite || region)) || (disconnected && str_eq_c(e->member, "message"))) {
         if (session && in_routine(c)) {
-            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world",
-                       invite ? "invite" : "room");
-            diag_note(invite ? "pass the invite in as a string from the view or local handler"
-                             : "pass the room in as a string from the view or local handler");
+            const char *what = invite ? "invite" : region ? "region" : "room";
+            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world", what);
+            diag_note("pass the %s in as a string from the view or local handler", what);
             return T_ERR;
         }
         e->c_constant = invite ? "purr_str_from_cstr(purr_l->purr_invite)"
+                      : region ? "purr_str_from_cstr(purr_l->purr_region)"
                       : session ? "purr_str_from_cstr(purr_l->purr_room)" : "purr_str_from_cstr(purr_l->purr_message)";
         return (type){TY_STRING, NULL};
     }
@@ -12503,6 +12519,7 @@ static type check_member(checker *c, expr *e)
         if (session) {
             suggest_consider_c(&s, "room");
             suggest_consider_c(&s, "invite");
+            suggest_consider_c(&s, "region");
         }
         if (disconnected) suggest_consider_c(&s, "message");
         suggest_note(&s);
@@ -12918,7 +12935,7 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
 
 // `want_list`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
 // and what the sides hold were already (check_untyped_items)
-static type check_conditional(checker *c, expr *e, const type want_list, const bool checked)
+static type check_conditional(checker *c, expr *e, const type wanted, const bool checked)
 {
     const type cond = checked ? e->cond->type : check_condition(c, e);
     const bool a_untyped = untyped_list_side(e->lhs);
@@ -12926,9 +12943,26 @@ static type check_conditional(checker *c, expr *e, const type want_list, const b
     c->branch_depth++;
     type a;
     type b;
-    if (want_list.kind != TY_VOID) { // List<int> steps = ready ? [1, 2] : []
-        a = check_expr_want_checked(c, e->lhs, want_list, checked);
-        b = check_expr_want_checked(c, e->rhs, want_list, checked);
+    if (wanted.kind != TY_VOID) { // List<int> steps = ready ? [1, 2] : [], and int? best = ready ? 5 : null
+        // (`ready ? default : 5` where an int? goes is 0 or 5, as it is anywhere: only beside a T? is `default` nothing)
+        const bool last = e->lhs->kind == E_DEFAULT;
+        expr *const first = last ? e->rhs : e->lhs, *const other = last ? e->lhs : e->rhs;
+        const type of = check_expr_want_checked(c, first, wanted, checked);
+        const bool zero = other->kind == E_DEFAULT && wanted.kind == TY_OPTIONAL && !null_side(first) && first->type.kind != TY_OPTIONAL;
+        const type with = check_expr_want_checked(c, other, zero ? wrapped_value(wanted) : wanted, checked);
+        a = last ? with : of;
+        b = last ? of : with;
+    } else if (null_side(e)) { // var best = ready ? 5 : null
+        expr *const said = !null_side(e->lhs) ? e->lhs : !null_side(e->rhs) ? e->rhs
+                         : e->lhs->kind == E_NULL ? e->rhs : e->lhs;
+        expr *const other = said == e->lhs ? e->rhs : e->lhs;
+        const type of = check_expr_any(c, said); // (null beside null says it has no type)
+        const type whole = of.kind == TY_OPTIONAL ? of : is_wrapped(of) ? check_expr_want(c, said, T_ERR)
+                         : of.kind == TY_ERROR || of.kind == TY_VOID ? of : optional_type(c, of, said->at);
+        const type taken = check_expr_want(c, other, whole.kind == TY_VOID ? T_ERR : whole);
+        a = said == e->lhs ? whole : taken;
+        b = said == e->lhs ? taken : whole;
+        if (whole.kind == TY_ERROR) return T_ERR; // Said
     } else if (a_untyped != b_untyped) { // ready ? [1, 2] : steps
         expr *typed = a_untyped ? e->rhs : e->lhs;
         const type said = check_expr(c, typed);
@@ -12952,6 +12986,8 @@ static type check_conditional(checker *c, expr *e, const type want_list, const b
     const bool a_ok = check_side(e->lhs, a);
     const bool b_ok = check_side(e->rhs, b);
     if (!a_ok || !b_ok || cond.kind != TY_BOOL) return T_ERR;
+    if (wanted.kind == TY_OPTIONAL && (a.kind == TY_OPTIONAL || b.kind == TY_OPTIONAL)
+        && type_assignable(wanted, a) && type_assignable(wanted, b)) return wanted;
     if (type_assignable(a, b)) return a;
     if (type_assignable(b, a)) return b;
     diag_error(e->at, "the two sides of '?:' have different types: %s and %s", type_name(a), type_name(b));
@@ -13837,6 +13873,40 @@ static type check_try(checker *c, expr *e)
     return wrapped_value(t);
 }
 
+// Whether a value of `t` starts as zeros: a list, a map or a set, and a struct whose fields say no other start.
+static bool starts_as_zeros(const type t, const int depth)
+{
+    if (t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET) return true;
+    if (t.kind != TY_STRUCT || !t.decl || t.decl->builtin || depth > 8) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        if (f->default_value) return false;
+        if (f->type.kind == TY_STRUCT && !is_stored_optional(f->type) && !starts_as_zeros(f->type, depth + 1)) return false;
+        if (f->type.kind == TY_ARRAY) return false;
+    }
+    return true;
+}
+
+// `path!` of a field declared T?, where T is a list, a map, a set or a struct: the value where it's kept, so
+// `path!.Add(p)` and `slot!.count = 2` change that one, and `path![i]` copies no list to read one. It's kept as zeros
+// where there's none, which is T's default. Code that changes one tests it first: the change gives a field with none
+// no value.
+static bool defaulted_in_place(expr *e, const type value)
+{
+    expr *const of = e->lhs;
+    if (of->kind != E_MEMBER && !(of->kind == E_NAME && of->bind == BIND_FIELD)) return false;
+    if (!of->field || of->data_field || !is_stored_optional(of->field->type) || !starts_as_zeros(value, 0)) return false;
+    const decl *const kept = of->field->type.decl;
+    of->type = of->field->type;
+    e->kind = E_MEMBER;
+    e->object = of;
+    e->lhs = NULL;
+    e->member = kept->fields.items[0].name;
+    e->field = &kept->fields.items[0];
+    e->prechecked = true;
+    return true;
+}
+
 // value!: its value, or its type's default when it fails or is nothing.
 static type check_defaulted(checker *c, expr *e)
 {
@@ -13854,6 +13924,7 @@ static type check_defaulted(checker *c, expr *e)
     }
     const type value = wrapped_value(t);
     if (value.kind == TY_STRING || value.kind == TY_LIST || value.kind == TY_MAP || value.kind == TY_SET) c->prog->uses_text = true;
+    if (t.kind == TY_OPTIONAL && defaulted_in_place(e, value)) e->type = value;
     return value;
 }
 
@@ -14492,8 +14563,27 @@ static void note_code_writes(const checker *c, const expr *target)
     if (part == target && part->bind == BIND_LOCAL && (type_is_entity(part->type) || is_prefab_value(part->type)) && c->initializing != target) note_given(c, part->local, NULL);
 }
 
+// `slot!.count = 2` and `path!.Add(p)` of a `mut` local declared T?: the value the local keeps, as a field's
+// (defaulted_in_place). Reading `path!` stays T's default where there is none, whatever a change put there.
+static void change_in_local(expr *target)
+{
+    expr *part = target;
+    while (part->kind == E_MEMBER || part->kind == E_INDEX) part = part->object;
+    if (part->kind != E_DEFAULTED) return;
+    expr *const of = part->lhs;
+    if (of->kind != E_NAME || of->bind != BIND_LOCAL || !of->local || of->type.kind != TY_OPTIONAL) return;
+    const type value = wrapped_value(of->type);
+    if (value.kind != TY_LIST && value.kind != TY_MAP && value.kind != TY_SET && (value.kind != TY_STRUCT || value.decl->builtin)) return;
+    part->kind = E_MEMBER;
+    part->object = of;
+    part->lhs = NULL;
+    part->member = of->type.decl->fields.items[0].name;
+    part->field = &of->type.decl->fields.items[0];
+}
+
 static bool check_writable(checker *c, expr *target, const decl *called, const param *arg_of)
 {
+    change_in_local(target);
     for (const expr *part = target; part; part = (part->kind == E_MEMBER || part->kind == E_INDEX) ? part->object : NULL) {
         if (part->property) {
             diag_error(target->at, "a property returns a value, so its members can't be changed");
@@ -14643,9 +14733,9 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     bool in_list = false;
     for (const expr *e = target; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) in_list |= e->kind == E_INDEX && e->object->type.kind != TY_ARRAY; // A fixed array is in its component, not the heap
-    // Handed whole to a callee's mut parameter, or the receiver of a mut method (`agent.Next(...)`, whose body
-    // changes the component's own lists): what it holds in the heap can change there
-    const bool passed_holder = world_place && (arg_of || called) && target == root && decl_holds_text(root->param->type.decl);
+    // All of a component or singleton: assigned (`bag = default`), handed to a callee's mut parameter, or the receiver
+    // of a mut method (`agent.Next(...)`, whose body changes its lists). What it holds in the heap changes with it
+    const bool whole_holder = world_place && target == root && decl_holds_text(root->param->type.decl);
     const bool heap_place = type_in_heap(target->type, 0) || in_list;
     // Passed whole to a Purr function's parameter: what it changes there is
     // its code's (settle_heap_passes)
@@ -14654,10 +14744,10 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
                                    && arg_of < called->params.items + called->params.count
                                ? (int)(arg_of - called->params.items)
                                : -1;
-    if (passed_holder && pass_index >= 0 && c->system && c->system->kind == DECL_SYSTEM && !c->method) {
+    if (whole_holder && pass_index >= 0 && c->system && c->system->kind == DECL_SYSTEM && !c->method) {
         vec_push(c->heap_passes, ((heap_pass){c->system, root->param->type.decl, NULL, (decl *)called, pass_index, target->at}));
     } else {
-        note_text_write(c, world_place && (heap_place || passed_holder), target->at, world_place ? root->param->type.decl : NULL, false);
+        note_text_write(c, world_place && (heap_place || whole_holder), target->at, world_place ? root->param->type.decl : NULL, false);
     }
     // A function's own parameter changed: text, lists or grids in it, or the
     // whole of one holding them (passed on whole, as the callee says)
@@ -19903,6 +19993,10 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_kind_attribute((decl *)d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Number")) { // A front end's own (numberings.c)
+            check_number_attribute(d, f, a);
+            continue;
+        }
         if (str_eq_c(a->name, "Absolute")) {
             check_absolute_attribute(d, f, a);
             continue;
@@ -24724,19 +24818,21 @@ static void root_position(const program *prog, expr *e, const bool set)
 }
 
 // world.ParentToWorld(this), where the code's entity is never under a Transform: the identity, as the constant
-// float4x4.identity is checked (resolve_builtin_member). A plain value from here on, to every pass that asks.
+// float4x4.identity is checked (resolve_builtin_member), world.ParentTurn(this) is no turn, and world.ParentFlips(this)
+// is 1 for each axis. A plain value from here on, to every pass that asks.
 static void above_identity(expr *e)
 {
     if (e->call != CALL_TRANSFORM) return;
     expr *owner = NEW(expr);
     owner->kind = E_NAME;
-    owner->name = str_from("float4x4");
+    const bool turn = str_eq_c(e->name, "ParentTurn"), flips = str_eq_c(e->name, "ParentFlips");
+    owner->name = str_from(turn ? "quaternion" : flips ? "float3" : "float4x4");
     owner->at = e->at;
     e->kind = E_MEMBER;
     e->object = owner;
-    e->member = str_from("identity");
-    e->c_constant = "purr_identity_f4x4()";
-    e->type = (type){TY_FLOAT4X4, NULL};
+    e->member = str_from(flips ? "one" : "identity");
+    e->c_constant = turn ? "purr_identity_q()" : flips ? "purr_f3(1, 1, 1)" : "purr_identity_f4x4()";
+    e->type = (type){turn ? TY_QUATERNION : flips ? TY_FLOAT3 : TY_FLOAT4X4, NULL};
     e->args.count = 0;
     e->call = CALL_NONE;
     e->through = NULL;
@@ -24945,17 +25041,17 @@ static void settle_position_typed(checker *c)
 // nothing that takes the World is pure, and what holds here is not that the calls have
 // no effects but that nothing they read can change while a row runs, which is the schedule's to know.
 // The asks it covers are those in the system's own text: position of its own Transform parameter, read and set
-// (Transform's rowPosition accessors in place of position's), and world.ParentToWorld(this). Written where the
-// row's code is, they go by the row's walk (expr.row_walk; codegen.c, gen.row_above); a function the system hands
-// its Transform to walks for itself, as before. Not a system whose entities are never under a Transform, which
-// has no walk to make (settle_position_roots).
+// (Transform's rowPosition accessors in place of position's), and world.ParentToWorld(this), ParentTurn and ParentFlips.
+// Written where the row's code is, they go by the row's walk (expr.row_walk; codegen.c, gen.row_above); a function the
+// system hands its Transform to walks for itself, as before. Not a system whose entities are never under a Transform,
+// which has no walk to make (settle_position_roots).
 static void settle_position_walks(checker *c)
 {
     program *prog = c->prog;
     const decl *get = row_position_accessor(prog, false), *set = row_position_accessor(prog, true);
     for (int i = 0; i < prog->systems.count; i++) {
         decl *sys = prog->systems.items[i];
-        sys->row_walk = sys->row_keeps = false;
+        sys->row_walk = sys->row_keeps = sys->row_turns = sys->row_scales = false;
         if (sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
             || sys->extern_system || sys->preparation_reads || !sys->body || sys->is_async || sys->starts_tasks
             || sys->position_settled || sys->made_over_own) continue;
@@ -24975,9 +25071,10 @@ static void settle_position_walks(checker *c)
         }
         for (int k = 0; k < prog->above_asks.count; k++) {
             const above_ask *ask = &prog->above_asks.items[k];
-            if (ask->from != sys || ask->call->call != CALL_TRANSFORM || !str_eq_c(ask->call->name, "ParentToWorld")) continue;
+            if (ask->from != sys || ask->call->call != CALL_TRANSFORM) continue;
             ask->call->row_walk = true;
             sys->row_walk = true;
+            sys->row_turns |= !str_eq_c(ask->call->name, "ParentToWorld");
         }
         // From one row to the next (decl.row_keeps). What a row's walk reads, the rows before it in the same run
         // must not have written. The system writes no Transform through its World, and a query's rows are read-only,
@@ -24994,6 +25091,7 @@ static void settle_position_walks(checker *c)
         }
         const world_use *own = own_position_use(prog, sys);
         sys->row_keeps = sys->row_walk && (!writes_own || (own && own->above && !own->above_own));
+        sys->row_scales = sys->row_walk && own && own->above_by == ABOVE_FLIPS; // (Settled in analyze_parallelism)
     }
 }
 
@@ -25101,7 +25199,7 @@ static void settle_position_roots(checker *c)
     }
     // What is above an entity nothing can put under a Transform holds none, so world.ParentToWorld(this) in such
     // code is the identity purr_parent_chain would give it (no Transform above, and no anchor: an entity never
-    // under has none), compiled as the constant: no walk up, no lookup
+    // under has none), compiled as the constant: no walk up, no lookup. And nothing above it turns it or flips an axis
     for (int i = 0; i < prog->above_asks.count; i++) {
         const above_ask *ask = &prog->above_asks.items[i];
         if (ask->from->position_settled) above_identity(ask->call);
@@ -26190,14 +26288,20 @@ static void check_attributes(checker *c)
                 else d->scene_container = true;
                 continue;
             }
-            if (str_eq_c(attr->name, "SceneNumber")) { // Read as SceneLoads is written (scene_loads.inc)
-                const expr *number = attr->values.count == 1 && !attr->args.count ? attr->values.items[0] : NULL;
+            if (str_eq_c(attr->name, "Numbered")) { // A front end's own (numberings.c)
+                check_numbered_attribute(attr);
+                continue;
+            }
+            if (str_eq_c(attr->name, "SceneNumber")) { // Read as SceneLoads is written (scene_loads.inc), and by numberings.c
+                bool fits = !attr->args.count && attr->values.count >= 1 && attr->values.count <= 3;
+                for (int k = 1; fits && k < attr->values.count; k++) fits = attr->values.items[k]->kind == E_STRING;
+                const expr *number = fits ? attr->values.items[0] : NULL;
                 if (d->kind != DECL_COMPONENT || !d->is_scene || d->is_local) diag_error(attr->at, "put [SceneNumber] on a scene of the match");
                 else if (!number || number->kind != E_INT || number->int_value < 1)
                     diag_error(attr->at, "SceneNumber takes the scene's number, from 1: '[SceneNumber(1)]'. 0 is Main");
                 for (int k = 0; number && k < i; k++) {
                     const attribute *other = c->prog->decls.items[k]->is_scene ? attribute_named(c->prog->decls.items[k], "SceneNumber") : NULL;
-                    if (!other || other->values.count != 1 || other->values.items[0]->int_value != number->int_value) continue;
+                    if (!other || other->values.count < 1 || other->values.items[0]->int_value != number->int_value) continue;
                     diag_error(attr->at, "'" STR_FMT "' has the number %lld too", STR_ARG(c->prog->decls.items[k]->name), (long long)number->int_value);
                     diag_note("give each scene a number of its own");
                 }

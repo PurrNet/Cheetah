@@ -84,10 +84,10 @@ event(Spawned) Maker_Bodies(Maker maker)
     Spawn(maker.CrateScene);
 }
 
-event(Spawned) Maker_Pushed(mut Maker maker, mut World world)
+event(Spawned) Maker_Pushed(mut Maker maker, Time time, mut World world)
 {
     Entity<Crate> crate = Spawn(maker.CrateScene, Box3D.Body { position = float3(0, 1, 0), velocity = float3(0, 1, 0) });
-    GodotPushOther3D(world, crate, float3(1, 0, 0));
+    GodotPushImpulseOther3D(world, crate, float3(1, 0, 0), time.dt);
     Godot.SetLayer(world, crate, long(4) & 0xFFFFFFFFL);
     world.Edit<Box3D.Body>(crate, purrEd) { purrEd.velocity += float3(1, 0, 0); }
     float up = world.Get<Box3D.Body>(crate).position.y;
@@ -95,7 +95,7 @@ event(Spawned) Maker_Pushed(mut Maker maker, mut World world)
     {
         otherCrate.Hp = maker.Seen;
     }
-    GodotPushOther3D(world, crate, float3(0, 1, 0) * up);
+    GodotPushImpulseOther3D(world, crate, float3(0, 1, 0) * up, time.dt);
     world.Edit<Box3D.Body>(crate, purrEd) { purrEd.velocity *= 0.5; }
     Godot.SetMask(world, crate, long(2) & 0xFFFFFFFFL);
     maker.Pushes = crate;
@@ -278,24 +278,16 @@ float3 GodotPlaceUnder(World world, Entity above, float3 at)
     return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
 }
 
-// Godot's ApplyCentralImpulse (ApplyCentralForce: a tick's worth) of another entity's body
-void GodotPushOther3D(mut World world, Entity other, float3 push)
+// Godot's ApplyCentralImpulse of another entity's body
+void GodotPushImpulseOther3D(mut World world, Entity other, float3 push, float dt)
 {
-    world.Edit<Box3D.Body>(other, body) { body.impulse += push; }
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push * Godot.Kept(body.linearDamping, dt); }
 }
 
 // A turn in the world as a node put under another has it
 quaternion GodotTurnUnder(World world, Entity above, quaternion turn)
 {
-    return world.Has<Transform>(above) ? Math.Mul(Math.Inverse(UnityRotationOf(world.LocalToWorld(above))), turn) : turn;
-}
-
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), turn) : turn;
 }
 
 [Shown]
@@ -307,4 +299,4 @@ event PurrShown_Game_float3
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

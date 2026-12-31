@@ -143,7 +143,7 @@ PURR_TEST(box2d_views_glide_through_a_correction)
     said.angle += 0.5f;
     put(&b, purr_has_Spinner, said);
     const uint64_t hash = purr_world_hash(&b);
-    const purr_view_correction correction = {&a, &previous, &b, &previous, 0, 1.0f, false, false};
+    const purr_view_correction correction = {&a, &previous, &b, &previous, 0, 1.0f, false, false, NULL, 0};
     purr_local_correct(&local, &correction);
     purr_frame(&b, &previous, 1.0f, NULL, NULL, 1.0f, &local, &views);
     printf("    drawn at %g and turned %g, and said to be at %g and %g: a view sees it at %g and %g", (double)drawn.position.x,
@@ -281,8 +281,8 @@ PURR_TEST(box2d_gravity_that_changes_wakes_the_world)
 
 // The match of sensors after its 330 ticks, on every platform and in every
 // configuration: what a sensor holds of its visitors is in Box2D's image.
-#define SENSORS_HASH UINT64_C(0xbf18e97b10c4b34e)
-#define SENSORS_IMAGES_HASH UINT64_C(0x8884936f0673f853)
+#define SENSORS_HASH UINT64_C(0xddf3782d23f92e94)
+#define SENSORS_IMAGES_HASH UINT64_C(0xed791a425872b5ec)
 
 enum { SENSOR_TICKS = 330, LOOK = 150, SPRING = 250, RELEASE = 280 };
 

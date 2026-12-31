@@ -13,9 +13,10 @@ public class Shop : SimulatedIdentity
     public Quiet quiet;
     public Tag tag;
     public Lanes lanes;
+    public Grade grade;
     public List<Price> sold = new List<Price>();
     public List<Ware> wares = new List<Ware> { new Ware { left = 2 } };
-    public string sign, receipt, best, sure, line, all, shelf, since, lines;
+    public string sign, receipt, best, sure, line, all, shelf, since, lines, marks, safe;
     public Text board;
 
     [Simulate]
@@ -38,6 +39,9 @@ public class Shop : SimulatedIdentity
         since = "opened " + opened;
         lanes.at[1]++;
         lines = $"{lanes}, " + string.Join(" ", lanes.at);
+        grade.points += 20;
+        marks = $"{grade}";
+        safe = Safe.Said;
         Debug.Log(price);
         open.seconds += Match.deltaTime;
         quiet.noise++;

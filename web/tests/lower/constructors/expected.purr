@@ -1,0 +1,257 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "constructors";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Unit
+{
+    int hp = 10;
+    int most;
+    int began;
+    float3 beganAt;
+    int changes;
+    float speed;
+}
+
+component Elite
+{
+    int rank;
+    Entity<Unit> lead;
+}
+
+/// Without a constructor of its own, it takes what the one above does.
+component Scout
+{
+    List<int> seen;
+}
+
+/// It puts itself somewhere, which a spawn's own place goes over.
+component Flag
+{
+}
+
+/// Each of an entity's classes has a constructor, or starts that are worked out.
+component Hull
+{
+    int size;
+    int twice;
+}
+
+component Engine
+{
+    float power;
+    int kept = 2;
+}
+
+component Bare
+{
+    int n = 5;
+}
+
+component Maker
+{
+    int ticks;
+    Entity<Unit> unit;
+    Entity<Elite> spawned;
+    Entity<Elite> made;
+    Entity<Scout> scout;
+    List<Entity<Flag>> flags;
+    int read;
+    int hull;
+}
+
+component Ship { }
+
+void Unit_constructor(float speed, int? by) given (mut Unit purrSelf, Entity<Unit> purrEntity)
+{
+    int purrOwn_by = by ?? 1;
+    purrSelf.most = purrSelf.hp * 2;
+    purrSelf.began = 0;
+    purrSelf.beganAt = default;
+    purrSelf.changes = 0;
+    purrSelf.speed = speed;
+    purrSelf.hp += purrOwn_by;
+    int shown = purrSelf.hp;
+    Send(PurrShown_Unit_0 { self = purrEntity, line = 0, a0 = shown });
+}
+
+/// Everything the constructor and the spawn gave it is there as it begins.
+event(EarlySpawned) Unit_begin(mut Unit purrSelf, Transform purrTransform)
+{
+    purrSelf.began = purrSelf.hp;
+    purrSelf.beganAt = purrTransform.position;
+}
+
+/// Not for what it's made with: only for what changes after.
+event(Changed<Unit.hp> purrChange) Unit_hurt(mut Unit purrSelf)
+{
+    purrSelf.changes += 1;
+}
+
+void Elite_constructor(Entity<Unit> lead) given (mut Elite purrSelf, Unit purrUnit)
+{
+    Unit_constructor(9.0, 5);
+    purrSelf.rank = purrUnit.most + 1;
+    purrSelf.lead = default;
+    purrSelf.lead = lead;
+}
+
+void Scout_constructor(float speed, int? by) given (mut Scout purrSelf, Unit purrUnit)
+{
+    Unit_constructor(speed, by);
+    purrSelf.seen = [purrUnit.hp];
+}
+
+void Flag_constructor(float3? at, PlayerID? owner) given (mut Transform purrTransform, Entity<Flag> purrEntity)
+{
+    float3 purrOwn_at = at ?? float3(4.0, 0.0, 0.0);
+    purrTransform.position = purrOwn_at;
+    if (owner != null)
+    {
+        purrEntity.Add(Owner { player = owner! });
+    }
+}
+
+void Hull_constructor(int? size) given (mut Hull purrSelf)
+{
+    int purrOwn_size = size ?? 6;
+    purrSelf.size = purrOwn_size;
+    purrSelf.twice = purrOwn_size * 2;
+}
+
+void Engine_constructor() given (mut Engine purrSelf)
+{
+    purrSelf.power = Math.Max(2.0, 3.0);
+    purrSelf.kept = 2;
+}
+
+[Tick]
+system Maker_go(mut Maker purrSelf, mut World purrWorld)
+{
+    purrSelf.ticks += 1;
+    if (purrSelf.ticks != 1)
+    {
+        return;
+    }
+    purrSelf.unit = Unit_new(2.5, null, Spawn(Unit, Transform));
+    purrSelf.read = purrWorld.Get<Unit>(purrSelf.unit).hp;
+    purrWorld.Edit<Unit>(purrSelf.unit, purrEdit1)
+    {
+        purrEdit1.hp = 30;
+    }
+    float3 purrValue2 = float3(1.0, 2.0, 3.0);
+    purrWorld.Edit<Transform>(purrSelf.unit, purrEdit2)
+    {
+        purrEdit2.position = purrValue2;
+    }
+    purrSelf.made = Elite_new(purrSelf.unit, Spawn(Elite, Unit, Transform));
+    purrSelf.scout = Scout_new(4.0, 20, Spawn(Scout, Unit, Transform));
+    Entity<Unit> under = Unit_new(0.0, null, Spawn(Unit, Transform));
+    float3 purrValue3 = float3(100.0, 0.0, 0.0);
+    purrWorld.Edit<Transform>(under, purrEdit3)
+    {
+        purrEdit3.position = purrValue3;
+    }
+    Entity<Flag> purrPut4_0 = Flag_new(null, null, Spawn(Flag, Transform));
+    Entity<Flag> purrPut4_1 = Flag_new(float3(8.0, 0.0, 0.0), null, Spawn(Flag, Transform));
+    Entity<Flag> purrPut4_2 = Flag_spawn(Spawn(Flag, Transform { localPosition = float3(9.0, 9.0, 9.0) }));
+    Entity<Flag> purrPut4_3 = purrParentSpawn_Flag(Flag_spawn_(Spawn(Flag, Transform)), under, false);
+    purrSelf.flags.Add(purrPut4_0);
+    purrSelf.flags.Add(purrPut4_1);
+    purrSelf.flags.Add(purrPut4_2);
+    purrSelf.flags.Add(purrPut4_3);
+    Entity<Ship> ship = Ship_spawn_size_kept(7, 8, Spawn(Ship, Hull, Engine { kept = 0 }, Bare, Body { position = float3(0.0, 50.0, 0.0), mass = 10.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) }));
+    purrSelf.hull = purrWorld.Get<Hull>(Entity<Hull>(ship)).size * 100 + purrWorld.Get<Hull>(Entity<Hull>(ship)).twice;
+    float3 purrValue5 = float3(0.0, 0.0, 1.0);
+    purrWorld.Edit<Body>(ship, purrEdit5)
+    {
+        purrEdit5.velocity = purrValue5;
+    }
+    Ship_spawn(Spawn(Ship, Hull, Engine { kept = 0 }, Bare, Body { mass = 10.0, gravityScale = 0.0 }, Box { size = float3(1.0, 1.0, 1.0) }));
+    Scout_new(1.0, null, Spawn(Scout, Unit, Transform));
+}
+
+event(PlayerJoined e) Maker_joined()
+{
+    Flag_new(float3(0.0, 0.0, 60.0), e.player, Spawn(Flag, Transform));
+}
+
+event(EarlySpawned) Maker_start(with Main)
+{
+    Spawn(Maker, Transform);
+}
+
+/// Unit's View(() => ...) in constructor: sent at its line, heard by the page
+[Shown]
+event PurrShown_Unit_0
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+Entity<Elite> Elite_new(Entity<Unit> lead, Entity<Elite> purrMade)
+{
+    Elite_constructor(lead) at purrMade;
+    return purrMade;
+}
+
+Entity<Flag> Flag_new(float3? at, PlayerID? owner, Entity<Flag> purrMade)
+{
+    Flag_constructor(at, owner) at purrMade;
+    return purrMade;
+}
+
+Entity<Flag> Flag_spawn(Entity<Flag> purrMade) given (mut World purrWorld)
+{
+    Transform purrPlace = purrWorld.Get<Transform>(purrMade);
+    Flag_constructor(null, null) at purrMade;
+    purrWorld.Edit<Transform>(purrMade, purrAt) { purrAt.localPosition = purrPlace.localPosition; }
+    return purrMade;
+}
+
+Entity<Flag> Flag_spawn_(Entity<Flag> purrMade)
+{
+    Flag_constructor(null, null) at purrMade;
+    return purrMade;
+}
+
+Entity<Scout> Scout_new(float speed, int? by, Entity<Scout> purrMade)
+{
+    Scout_constructor(speed, by) at purrMade;
+    return purrMade;
+}
+
+Entity<Ship> Ship_spawn(Entity<Ship> purrMade)
+{
+    Hull_constructor(null) at Entity<Hull>(purrMade);
+    Engine_constructor() at Entity<Engine>(purrMade);
+    return purrMade;
+}
+
+Entity<Ship> Ship_spawn_size_kept(int size, int kept, Entity<Ship> purrMade) given (mut World purrWorld)
+{
+    Hull_constructor(null) at Entity<Hull>(purrMade);
+    Engine_constructor() at Entity<Engine>(purrMade);
+    purrWorld.Edit<Hull>(purrMade, purrSet) { purrSet.size = size; }
+    purrWorld.Edit<Engine>(purrMade, purrSet) { purrSet.kept = kept; }
+    return purrMade;
+}
+
+Entity<Unit> Unit_new(float speed, int? by, Entity<Unit> purrMade)
+{
+    Unit_constructor(speed, by) at purrMade;
+    return purrMade;
+}
+
+Entity<Flag> purrParentSpawn_Flag(Entity<Flag> made, Entity parent, bool stays)
+{
+    made.SetParent(parent, stays);
+    return made;
+}

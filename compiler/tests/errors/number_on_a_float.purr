@@ -1,0 +1,3 @@
+// expect: [Number] goes on an int, or a list, array, map or set of them, not float
+scene Main { }
+component Shown { [Number("Assets")] float asset; }

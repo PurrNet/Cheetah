@@ -128,13 +128,10 @@ public:
   the one you name in `Agent`.
 - **In a Blueprint** its calls are nodes of the component, and Move Completed is an event of the Actor.
 
+- **It crosses [links](#jumps-and-ladders)**: a jump, a ladder or a drop between two pieces of ground.
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
-
-What agents don't do yet:
-
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 ### Doors and crates
 
@@ -179,6 +176,60 @@ public:
 - **What code makes** can block too: `FMatchNavObstacle Wall; Wall.BoxExtent = FVector(200, 20, 100);` and
   `FMatchNavigation::SetObstacle(this, Wall);`. `FMatchNavigation::RemoveObstacle(this);` takes it away. Both are nodes in a
   Blueprint, and so are Set Area Class and Set Navigation Relevancy of a Nav Modifier.
+
+### Jumps and ladders
+
+Unreal's own **Nav Link Proxy** joins two pieces of ground, and the match's agents go over it. A **simple link** needs no code:
+who comes to it walks straight on, and falls where the ground ends. So it's a way down.
+
+For a gap or a way up, tick **Smart Link Is Relevant** and put both ends of its Smart Link on the ground. The Actor that comes
+to it hears so, and your code takes it across:
+
+```cpp
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/CapsuleComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "PurrPathFollowing.h"
+#include "Raider.generated.h"
+
+UCLASS()
+class ARaider : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrCharacterMovement> Movement;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPurrPathFollowing> Path;
+
+	ARaider()
+	{
+		RootComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+		Movement = CreateDefaultSubobject<UPurrCharacterMovement>(TEXT("Movement"));
+		Path = CreateDefaultSubobject<UPurrPathFollowing>(TEXT("Path"));
+	}
+
+	ON(SmartLinkReached) void Jump(const FSmartLinkReached& Link)
+	{
+		FVector Speed;
+		if (UGameplayStatics::SuggestProjectileVelocity_CustomArc(this, Speed, GetActorLocation(), Link.Destination))
+		{
+			Movement->Launch(Speed, true, true);
+		}
+	}
+};
+```
+
+- **It goes on by itself** once it's across. `Link.Link` is the Nav Link Proxy, and `Link.Destination` is where the Actor's own
+  location is at the other end.
+- **Code switches a smart link**: `Gate->SetSmartLinkEnabled(false);`, where `Gate` is a `TObjectPtr<ANavLinkProxy>` of yours.
+  Who's on the way there takes another way, or stops as near as it gets. Simple links stay as they were when paths were built.
+- **A one-way link goes the way its arrow points**, a Right To Left one too. (Unreal 5.8's own AI crosses that one the other way
+  round.)
+- **What code makes** can have links too, such as a plank:
+  `FMatchNavigation::SetLinks(this, { FNavigationLink(FVector(-200, 0, 0), FVector(200, 0, 0)) });`. They go where the Actor
+  goes, and an empty list takes them away.
+- **In a Blueprint** the event is On Smart Link Reached (Simulated), of the Actor that walks. The calls above are nodes.
 
 ### Going around each other
 

@@ -263,7 +263,8 @@ func _after_build_frame() -> void:
 
 func _open_match() -> void:
 	var autoload := get_node_or_null(^"/root/Purr") as PurrRunner
-	if autoload != null and autoload != self and autoload.simulation != null and autoload.simulation.is_running():
+	# (One with no simulation yet opens it in a moment, after a build in this same process)
+	if autoload != null and autoload != self and autoload.error == "" and (autoload.simulation == null or autoload.simulation.is_running()):
 		_fail("Purr: the `Purr` autoload already runs the match. Delete the PurrRunner node from your scene (%s)." % get_path())
 		return
 	_animators.next_game()
@@ -332,6 +333,9 @@ func _open_match() -> void:
 	# ...and its Time Travel tab pauses, shows and records it (purr_travel.gd)
 	if EngineDebugger.is_active() and not EngineDebugger.has_capture(PurrTravel.NAME):
 		PurrTravel.new().follow(self)
+	# ...and a value changed in its Inspector goes into the match (purr_inspected.gd)
+	if EngineDebugger.is_active() and not EngineDebugger.has_capture(PurrInspected.NAME):
+		PurrInspected.new().follow(self)
 	# ...and it registers the build a Consensus room waits for (purr_consensus.gd)
 	if OS.has_feature("editor") and EngineDebugger.is_active() and not EngineDebugger.has_capture(PurrConsensus.NAME):
 		PurrConsensus.new().follow(self)
@@ -655,7 +659,13 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	var scene := get_tree().current_scene if get_tree().current_scene else get_parent()
 	var built: String = data.get("scene", "")
 	_built_for = built
+	var was: String = _levels[_level].get("path", "") if _level < _levels.size() else ""
 	_levels = data.get("levels", [])
+	if was != "" and not changing_level:   # another build, whose levels can have other numbers: the one shown is still shown
+		for i in _levels.size():
+			if _levels[i].get("path", "") == was:
+				_level = i
+				break
 	if _level >= _levels.size():
 		_level = 0
 	if not _levels.is_empty():
@@ -1524,6 +1534,11 @@ func _csharp_type(qualified: String, simple: String, layout: String) -> PackedIn
 	return PackedInt32Array([rows._id, 1 if rows._layout == layout else 0])
 
 
+# ...and for the classes a C# object of the match's can be (PurrGodotBridge.Objects.cs)
+func _csharp_families() -> Array:
+	return schema.families() if schema != null else []
+
+
 func _lose_csharp_types() -> void:
 	if _csharp_globals != null:
 		_csharp_globals.call(&"_PurrLoseTypes")
@@ -1898,7 +1913,7 @@ func _bind_script(s: int, node: Node) -> void:
 func _register_views(s: int, node: Node, birth: int, lineage: int) -> void:
 	var script := node.get_script() as Script
 	# A collision shape code can reach has no script, and its `disabled` comes with the C# nodes' fields. So does the
-	# `process_mode` of any node, where the match turns them, and what it has of an obstacle and a region
+	# `process_mode` of any node, where the match turns them, and what it has of an obstacle, a region and a link
 	var has_cs := _is_cs_script(script) or (_of_csharp and script == null and (_turns or node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon2D or _is_ground(node)))
 	var has_gd := script != null and not has_cs
 	var has_views := node.has_method(&"_PurrDispatchViews")
@@ -3317,6 +3332,19 @@ static func wheel_frame(b: Basis) -> Basis:
 	return Basis(axle, up, axle.cross(up))
 
 
+# The `details` of waypoint_reached and link_reached, as Godot has them. Its regions aren't told of: their `owner` is null
+func _details(fields: Dictionary) -> Dictionary:
+	var over: Dictionary = fields.get("overLink", {})
+	var link: bool = over.get("any", false)
+	var owner := _node_of(over.link) if link else null
+	var its := {"position": _convert_val(fields.position), "type": NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_LINK if link else NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_REGION,
+		"rid": owner.get_rid() if owner is NavigationLink3D else RID(), "owner": owner}
+	if link:
+		its["link_entry_position"] = over.entry
+		its["link_exit_position"] = over.exit
+	return its
+
+
 ## The match's events that Godot's signals stand for: a script's own signal (Godot.Signals.<name>), and a body's
 const SIGNALS := "Godot.Signals."
 const VIEWS := "Godot.Views."
@@ -3326,9 +3354,9 @@ const BODY_SIGNALS := {"Box3D.Touched": "body_entered", "Box3D.Parted": "body_ex
 const CSHARP_CONTACTS := {"Box2D.Touched": "Touched2D", "Box2D.Parted": "Parted2D", "Box2D.Hit": "Hit2D",
 	"Box3D.Touched": "Touched", "Box3D.Parted": "Parted", "Box3D.Hit": "Hit"}
 # What the match tells a node's PurrNavigationAgent3D, in GDScript or C#, as its signals
-const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.WaypointReached": "waypoint_reached",
+const AGENT_SIGNALS := {"Navigation.PathChanged": "path_changed", "Navigation.WaypointReached": "waypoint_reached", "Navigation.LinkReached": "link_reached",
 	"Navigation.TargetReached": "target_reached", "Navigation.PathFinished": "navigation_finished"}
-const CSHARP_AGENT := {"Navigation.PathChanged": "PathChanged", "Navigation.WaypointReached": "WaypointReached",
+const CSHARP_AGENT := {"Navigation.PathChanged": "PathChanged", "Navigation.WaypointReached": "WaypointReached", "Navigation.LinkReached": "LinkReached",
 	"Navigation.TargetReached": "TargetReached", "Navigation.PathFinished": "NavigationFinished"}
 # ...and the one of its signals that is no event: what hears it in the match runs as a tick does (_hear_safe)
 const AGENT_SAFE := "Navigation.VelocityComputed"
@@ -3457,7 +3485,11 @@ func _raise_step(events: Array) -> void:
 				cs_fields = {"Other": _node_of(fields.get("other", {})), "Point": fields.get("point"), "Normal": fields.get("normal"), "Speed": fields.get("speed")}
 		elif CSHARP_AGENT.has(ename):
 			cs_name = CSHARP_AGENT[ename]
-			cs_fields = {"Position": _convert_val(fields.position)} if fields.has("position") else {}
+			cs_fields = {}
+			if fields.has("position"):
+				var said := _details(fields)
+				for key: String in said:
+					cs_fields[key.to_pascal_case()] = said[key]
 		if dispatch:
 			node.call(&"_PurrDispatchEvent", cs_name, cs_fields, predicted, verified)
 		# ...and on its C# SimulatedComponent children, whose entity it is
@@ -3482,8 +3514,8 @@ func _raise_step(events: Array) -> void:
 		var args := []
 		if AGENT_SIGNALS.has(ename):   # Its agent sends it, and a static function hears it by its node
 			sig = AGENT_SIGNALS[ename]
-			if fields.has("position"):   # (waypoint_reached's `details`, as Godot has them)
-				args.append({"position": _convert_val(fields.position)})
+			if fields.has("position"):
+				args.append(_details(fields))
 			if _system_signals.has("PurrNavigationAgent3D." + sig):
 				_hear_systems("PurrNavigationAgent3D." + sig, node, args, predicted, verified)
 			var agent := _agent_of(node)
@@ -3777,6 +3809,70 @@ func _entity_of_node(node: Node) -> Dictionary:
 	return {} if key == null else {"birth": key.get_slice(":", 0).to_int(), "lineage": key.get_slice(":", 1).to_int()}
 
 
+# The slot of a node in the match, or of the one a SimulatedComponent is under: -1 for none
+func _slot_with(node: Node) -> int:
+	var s: int = _slot_of.get(node.get_instance_id(), -1)
+	var up := node.get_parent()
+	while s < 0 and up != null:
+		s = _slot_of.get(up.get_instance_id(), -1)
+		if s >= 0 and (_slot_comp_nodes[s] == null or not node in _slot_comp_nodes[s]):
+			return -1
+		up = up.get_parent()
+	return s
+
+
+# A node's variables that the running game has, for the editor's Inspector (purr_inspected.gd): by name, [the class whose it
+# is, the place of the type that holds it in the schema, whether it's the match's]. A C# [Local] field is this machine's
+func _game_fields(node: Node) -> Dictionary:
+	var out := {}
+	var s := _slot_with(node) if schema != null else -1
+	for cls: String in _chain_of(node, "") if s >= 0 else []:
+		var on = _slot_components[s].get(StringName(cls), _slot_node[s]) if _slot_components[s] != null else _slot_node[s]
+		if not is_same(on, node):
+			continue
+		var place := schema.type_named(cls)
+		for at: int in [place, int(schema.type_at(place).get("local", -1))]:
+			for field: Dictionary in schema.type_at(at).get("fields", []):
+				var name := StringName(field.name)
+				if name in node and not _lacks(cls, name) and not out.has(name):
+					out[name] = [cls, at, at == place]
+	return out
+
+
+# Has the game take what a variable of a node was given: "", or why it doesn't
+func _change_field(node: Node, field: StringName, v: Variant) -> String:
+	var its: Array = _game_fields(node)[field]
+	var ids := _slot_key[_slot_with(node)].split(":")
+	var type: String = _data.held_by(node.get_script()).get(field, "")
+	return simulation._change_field(int(ids[0]), int(ids[1]), its[1], String(field), [_data._with_nobody(type, _to_match(v))])
+
+
+# A value of Godot's as the match has it: a node as its entity
+func _to_match(v: Variant) -> Variant:
+	if v is Array:
+		return Array(v).map(_to_match)
+	if v is Dictionary:
+		var out := {}
+		for k in v:
+			out[_to_match(k)] = _to_match(v[k])
+		return out
+	if v is Node:
+		return _entity_of_node(v if _slot_of.has(v.get_instance_id()) else v.get_parent())
+	return PurrData.values_of(v)
+
+
+# Gives a variable of a node what the match has of it
+func _show_again(node: Node, field: StringName) -> void:
+	var its: Array = _game_fields(node).get(field, []) if node != null else []
+	if its.is_empty():
+		return
+	var s := _slot_with(node)
+	var ids := _slot_key[s].split(":")
+	var now: Array = simulation._shown_field(int(ids[0]), int(ids[1]), schema.type_named(its[0]), String(field))
+	if not now.is_empty():
+		_write_changes([s, StringName(its[0]), field, now[0]])
+
+
 func _node_of(e) -> Node:
 	if typeof(e) != TYPE_DICTIONARY or not e.has("birth"):
 		return null
@@ -3842,10 +3938,18 @@ func _show_shape(node: Node, fname: StringName, v) -> void:
 		node.shape.set(fname, v)
 
 
-# What the match has of an obstacle (Godot.NavigationObstacle), a region that code switches (Godot.NavigationRegion) or a
-# TileMapLayer (Godot.TileMapLayer), on the node's own members. C#'s come here too (PurrGodotBridge.Ground)
+## What the match has of a link (Navigation.LinkInfo) by a NavigationLink3D's own names
+const LINK_MEMBERS := {"enabled": "enabled", "bothWays": "bidirectional", "mask": "navigation_layers", "start": "start_position", "end": "end_position",
+	"entering": "enter_cost", "cost": "travel_cost"}
+
+
+# What the match has of an obstacle (Godot.NavigationObstacle), a region that code switches (Godot.NavigationRegion), a link
+# (Navigation.Link) or a TileMapLayer (Godot.TileMapLayer), on the node's own members. C#'s come here too (PurrGodotBridge.Ground)
 func _show_ground(node: Node, fname: StringName, v) -> void:
 	var its: Dictionary = _convert_val(v) if fname == &"shape" else {fname: v} if fname in [&"enabled", &"collision_enabled", &"navigation_layers", &"process_mode"] else {}
+	if fname == &"info":
+		for name: String in LINK_MEMBERS:
+			its[LINK_MEMBERS[name]] = v[name]
 	for name in its:
 		var value = PackedVector3Array(its[name]) if name == "vertices" else its[name] & 0xFFFFFFFF if its[name] is int else its[name]
 		if node.get(name) != value:
@@ -3853,7 +3957,7 @@ func _show_ground(node: Node, fname: StringName, v) -> void:
 
 
 static func _is_ground(node: Object) -> bool:
-	return node is NavigationObstacle3D or node is NavigationRegion3D or node is TileMapLayer
+	return node is NavigationObstacle3D or node is NavigationRegion3D or node is NavigationLink3D or node is TileMapLayer
 
 
 func _write_field(node: Object, fname: StringName, v) -> void:
@@ -4404,6 +4508,34 @@ func _frame_before(delta: float) -> Array:
 	return [seconds, size, poll_us]
 
 
+# A newer build taken in while the match plays has other numbers for its scenes where a scene file came or went before
+# them, and the match's own were changed with it: what is shown is still of the same scene, so it stays the node it is
+func _renumber() -> void:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(game_folder().path_join("godot.json")))
+	if typeof(data) != TYPE_DICTIONARY:
+		return   # (_find_nodes says so)
+	var scenes := PackedInt32Array()
+	var parts := PackedInt32Array()
+	var now := {}
+	var built: Array = data.get("scenes", [])
+	for i in built.size():
+		now[built[i].path] = i
+	for was in _scenes.size():
+		var to: int = now.get(_scenes[was].path, -1)
+		if to < 0:
+			continue
+		scenes.append_array([was, to])
+		var places := {}
+		var its: Array = built[to].get("parts", [])
+		for i in its.size():
+			places[its[i].path] = i
+		for i in _scenes[was].parts.size():
+			var place: int = places.get(_scenes[was].parts[i].path, -1)
+			if place >= 0:
+				parts.append_array([was * PART_SCENE + i, to * PART_SCENE + place])
+	simulation._renumber(scenes, parts)
+
+
 # What a frame left is taken and shown
 func _frame_after(delta: float, poll_us: int) -> void:
 	if _network:
@@ -4412,6 +4544,8 @@ func _frame_after(delta: float, poll_us: int) -> void:
 	_status_dirty = true
 	if not _left.is_empty():
 		_find_lost()
+	if simulation._rebuilt():
+		_renumber()
 	var step: Array = simulation.view_step()
 	_animators.next_frame()
 	_agents.next_frame()
@@ -4661,7 +4795,7 @@ func _notification(what: int) -> void:
 			_csharp_globals.call(&"_PurrDrainFinalizers")
 		_packets.free()
 		_restore_authored_nodes()
-		if EngineDebugger.has_profiler(PurrProfile.NAME):
+		if simulation != null and EngineDebugger.has_profiler(PurrProfile.NAME):   # (a second runner, refused, has none of its own)
 			EngineDebugger.unregister_profiler(PurrProfile.NAME)
 			EngineDebugger.unregister_message_capture(PurrProfile.NAME)
 		if _monitors:

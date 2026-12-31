@@ -211,11 +211,11 @@ static physics2d_frame physics2d_frame_of(const node *body)
     physics2d_frame b;
     b.p[0] = f.p[0];
     b.p[1] = f.p[1];
-    const double sign = f.q[3] < 0 ? -1 : 1; // The same turn, the short way, as the package's
-    b.angle = 2 * atan2(f.q[2] * sign, f.q[3] * sign);
+    const double sign = f.turn[3] < 0 ? -1 : 1; // The same turn, the short way, as the package's
+    b.angle = 2 * atan2(f.turn[2] * sign, f.turn[3] * sign);
     b.c = cos(b.angle);
     b.s = sin(b.angle);
-    if (f.q[0] == 0 && f.q[1] == 0 && f.q[2] == 0) b.angle = 0, b.c = 1, b.s = 0;
+    if (f.turn[0] == 0 && f.turn[1] == 0 && f.turn[2] == 0) b.angle = 0, b.c = 1, b.s = 0;
     return b;
 }
 
@@ -1242,7 +1242,7 @@ static bool physics2d_no_transform(const emitter *e, const node *n)
 static bool physics_transformless(const emitter *e, const node *n)
 {
     if (animator_owned(n)) return false; // Animated: root motion moves it, and bones' colliders are placed from it
-    if (obstacle_entity(n)) return false; // Its hole is cut where it is
+    if (obstacle_entity(n) || link_entity(n)) return false; // Its hole is cut where it is, and its link is there
     if (tilemap_entity(n)) return false; // Code asks where its cells are
     const bool three = physics_entity(n), two = physics2d_entity(n);
     if (three && two) return false;
@@ -1755,12 +1755,13 @@ static bool physics2d_goes(const node *n)
 // Beside a shape of the collider `o`, where it is on `n`'s own object: the point of it each point of the shape is, in the
 // package's CircleAt, CapsuleAt, SegmentAt or PolygonAt, from which the package makes the shape again (unity_moved.inc); and
 // where code may size it, a circle's and a capsule's radius before any scale, and a capsule's ends with their rounds
-static bool physics2d_points_at(const node *n, const owned *o, const physics2d_shape *sh, double points[][2], int *count, double *radius)
+static bool physics2d_points_at(const emitter *e, const node *n, const owned *o, const physics2d_shape *sh, double points[][2], int *count,
+                                double *radius)
 {
     part_map to;
     const bool sized = physics2d_sizes(n);
     const node *body = physics2d_body(n) ? physics2d_body(n) : n;
-    if (!physics2d_goes(n) || !part_mapped(n, body, &to)) return false;
+    if ((!physics2d_goes(n) && !body_tilts(e, body)) || !part_mapped(n, body, &to)) return false;
     // The body's axes are its angle's alone (physics2d_frame_of), and its object's may be turned about x and y too
     const physics2d_frame frame = physics2d_frame_of(body);
     const physics_frame whole = physics_frame_of(body);
@@ -1768,7 +1769,7 @@ static bool physics2d_points_at(const node *n, const owned *o, const physics2d_s
     for (int j = 0; j < 3; j++) {
         const double from[3] = {j < 2 ? to.m[0][j] : to.at[0], j < 2 ? to.m[1][j] : to.at[1], j < 2 ? to.m[2][j] : to.at[2]};
         double v[3];
-        rotate(whole.q, from, v);
+        rotate(whole.turn, from, v);
         const double x = frame.c * v[0] + frame.s * v[1], y = -frame.s * v[0] + frame.c * v[1];
         if (j < 2) m[0][j] = x, m[1][j] = y;
         else d[0] = x, d[1] = y;
@@ -1846,7 +1847,7 @@ static void physics2d_part_at(emitter *e, const node *n, const owned *o, const p
     double points[PHYSICS2D_CORNERS][2] = {{0}}, radius = 0;
     int count = 1;
     if (physics2d_codes(n, kind)) physics2d_points_own(o, kind, points, &count, &radius);
-    else if (!physics2d_points_at(n, o, sh, points, &count, &radius)) return;
+    else if (!physics2d_points_at(e, n, o, sh, points, &count, &radius)) return;
     e->p->parts_moved_2d = true;
     physics2d_tidy(&points[0][0], 2 * count);
     text values = {0};
@@ -2107,7 +2108,10 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         indent(&e->out, depth);
         if (values.n) putf(&e->out, "Box2D.Body { %s };\n", values.s);
         else puts_(&e->out, "Box2D.Body;\n");
-        if (!body_at_bone(e, n, "Box2D", depth)) body_left_at(e, n, "Box2D", depth); // Under another's object, which code may move (unity_moved.inc)
+        if (!body_at_bone(e, n, "Box2D", depth)) { // Under another's object, which code may move (unity_moved.inc)
+            body_left_at(e, n, "Box2D", depth);
+            if (type != 2) body_shaped_at(e, n, "Box2D", false, depth);
+        }
         // Its object's own, which a Static one is told from scenery's by where any code asks (Box2D.OwnBody)
         if (e->p->asks_bodies_2d && (type == 2 || e->p->sets_body_type_2d)) {
             indent(&e->out, depth);
@@ -2400,7 +2404,7 @@ static void physics2d_unsaid(const emitter *e, const node *n)
     if (!rb || !physics_said_here(e, rb)) return;
     const int type = (int)physics_number(rb, "m_BodyType", 0);
     const physics_frame f = physics_frame_of(n);
-    if (fabs(f.q[0]) > 1e-6 || fabs(f.q[1]) > 1e-6) {
+    if (fabs(f.turn[0]) > 1e-6 || fabs(f.turn[1]) > 1e-6) {
         physics_warn(e, n, "a PurrRigidbody2D on an object rotated around X or Y", "which is lost once the body moves, because 2D "
                            "bodies only rotate around Z. Use SpriteRenderer's Flip, or rotate a child object");
     }

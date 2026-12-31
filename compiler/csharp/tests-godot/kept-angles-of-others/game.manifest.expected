@@ -1,0 +1,33 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [],
+  "loaded": [],
+  "loadedAs": [],
+  "angles": {
+    "kept": ["Game.Pointer.Arm"],
+    "found": {
+      "Game.Pointer.Arm": {"sets": {"x": false}, "raw": {"x": true, "y": true, "z": true}, "clamped": {}, "asks": true, "to": {}, "own": false, "lets": false}
+    },
+    "given": {
+    },
+    "classes": {"Game.Pointer": "Node3D"}
+  },
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Pointer", "class": "Game.Pointer", "file": "Pointer.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "Arm", "key": "Arm", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "Seen", "key": "Seen", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Pointer_Point", "method": "Point", "kind": "simulate", "line": 18 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "entity", "type": "Entity" },
+    { "form": "float3", "type": "float3", "cs": "Godot.Vector3" }
+  ],
+  "enums": [] }
+
+}

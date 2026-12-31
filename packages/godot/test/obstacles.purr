@@ -15,6 +15,7 @@ singleton Setup
     bool enabled = true;
     int layers = 2;
     bool made;
+    List<Orders> also; // ...and in the same tick, one after another
 }
 
 struct Part { bool there; bool avoided; bool carves; bool grows; bool volume; Navigation.ObstacleShape shape; float radius; float height; float3 center; int corners; int layers; float3 pushes; bool pushed; }
@@ -39,6 +40,13 @@ system Do(mut World world, mut Setup setup, query (with Thing) things, query (wi
     foreach (var one in things)
     {
         var on = one.entity;
+        foreach (var order in setup.also)
+            switch (order)
+            {
+                case Orders.Give: Godot.SetObstacle(on, setup.shape); break;
+                case Orders.Take: Godot.RemoveObstacle(on); break;
+                default: break;
+            }
         switch (setup.order)
         {
             case Orders.Set: world.Edit<Godot.NavigationObstacle>(on, had) { had.shape = setup.shape; } break;

@@ -40,6 +40,7 @@ public static class Setup
         MakeOlder();
         MakeAgents();
         MakeObstacles();
+        MakeLinks();
         AssetDatabase.SaveAssets();
     }
 
@@ -212,6 +213,78 @@ public static class Setup
             shield.transform.localPosition = new Vector3(0, 0, 1.5f);
         }
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/Obstacles.unity");
+    }
+
+    // Five lanes of a yard, each two floors with a gap between them and someone to cross it: by themselves, in a leap, over the
+    // two links of one bridge, and over Unity's older kind of link. And a cliff, whose NavMesh was baked with a link down it
+    public static void MakeLinks()
+    {
+        const float lane = 12;
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        Runner();
+        var yard = new GameObject("Yard");
+        yard.transform.SetPositionAndRotation(new Vector3(3, 0.5f, 2), Quaternion.Euler(0, 30, 0));
+        for (var i = 0; i < 5; i++)
+        {
+            foreach (var side in new[] { -7, 7 }) Box(yard.transform, "Floor", new Vector3(side, -0.5f, i * lane), new Vector3(10, 1, 6), Quaternion.identity);
+        }
+        Bake(yard, 0, "Yard");
+        Vector3 On(int i, float x) => yard.transform.TransformPoint(new Vector3(x, 0, i * lane));
+        NavMeshLink Link(GameObject on, int i, float width)
+        {
+            var link = on.AddComponent<NavMeshLink>();
+            link.startPoint = on.transform.InverseTransformPoint(On(i, -2.8f));
+            link.endPoint = on.transform.InverseTransformPoint(On(i, 2.8f));
+            link.width = width;
+            return link;
+        }
+        Transform Under(string name, Vector3 at)
+        {
+            var made = new GameObject(name).transform;
+            made.SetParent(yard.transform, false);
+            made.position = at;
+            return made;
+        }
+        Guard Sent(string name, Vector3 at, Vector3 goal)
+        {
+            var guard = Capsule(name, at).gameObject.AddComponent<Guard>();
+            guard.goal = goal;
+            return guard;
+        }
+        Link(Under("Plank", On(0, 0)).gameObject, 0, 0);
+        Sent("Crosser", On(0, -9), On(0, 9));
+        Link(Under("Ledge", On(1, 0)).gameObject, 1, 2);
+        var leaper = Capsule("Leaper", On(1, -9));
+        leaper.autoTraverseOffMeshLink = false;
+        leaper.gameObject.AddComponent<Leaper>().goal = On(1, 9);
+        var bridge = Under("Bridge", On(2, 0)).gameObject.AddComponent<Bridge>();
+        bridge.link = Link(bridge.gameObject, 2, 0);
+        bridge.other = Link(bridge.gameObject, 3, 1);
+        Sent("Walker", On(2, -9), On(2, 9));
+        Sent("Second", On(3, -9), On(3, 9));
+#pragma warning disable CS0618 // Unity's older component, which scenes still have
+        var older = Under("Older", On(4, 0)).gameObject.AddComponent<OffMeshLink>();
+        older.startTransform = Under("From", On(4, -2.8f));
+        older.endTransform = Under("To", On(4, 2.8f));
+#pragma warning restore CS0618
+        Sent("Oldtimer", On(4, -9), On(4, 9));
+
+        var cliff = new GameObject("Cliff");
+        cliff.transform.position = new Vector3(100, 1, 0);
+        Box(cliff.transform, "Top", new Vector3(-5, 0.5f, 0), new Vector3(10, 5, 6), Quaternion.identity);
+        Box(cliff.transform, "Bottom", new Vector3(5, -0.5f, 0), new Vector3(10, 1, 6), Quaternion.identity);
+        var sources = new List<NavMeshBuildSource>();
+        foreach (Transform box in cliff.transform)
+            sources.Add(new NavMeshBuildSource { shape = NavMeshBuildSourceShape.Box, size = Vector3.one, transform = Matrix4x4.TRS(box.localPosition, box.localRotation, box.localScale), generateLinks = true });
+        var falls = NavMesh.GetSettingsByID(0);
+        falls.ledgeDropHeight = 4;
+        var baked = NavMeshBuilder.BuildNavMeshData(falls, sources, new Bounds(Vector3.zero, new Vector3(40, 20, 40)), Vector3.zero, Quaternion.identity);
+        AssetDatabase.CreateAsset(baked, $"{Baked}/Cliff.asset");
+        var surface = cliff.AddComponent<NavMeshSurface>();
+        surface.navMeshData = baked;
+        Sent("Faller", new Vector3(93, 4, 0), new Vector3(107, 1, 0));
+        Sent("Climber", new Vector3(107, 1, 2), new Vector3(93, 4, 2));
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Links.unity");
     }
 
     static GameObject Block(string name, Transform under, Vector3 at, Vector3 size)

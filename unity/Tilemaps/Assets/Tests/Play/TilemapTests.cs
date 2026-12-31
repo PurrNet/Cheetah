@@ -61,7 +61,7 @@ public class TilemapTests
         if (tile == null) return "none";
         var sprite = map.GetSprite(cell);
         return $"{tile.name}, sprite {(sprite == null ? "none" : sprite.name)}, color {map.GetColor(cell)}, flags {map.GetTileFlags(cell)}, collider {map.GetColliderType(cell)}, "
-            + map.GetTransformMatrix(cell).ToString("0.###").Replace("\n", " ").Replace("\t", " ");
+            + Regex.Replace(map.GetTransformMatrix(cell).ToString("0.###").Replace("\n", " ").Replace("\t", " "), @"-0(?![.\d])", "0"); // (Unity 7 says which 0 is less than 0)
     }
 
     // Every cell of the one is as the other's

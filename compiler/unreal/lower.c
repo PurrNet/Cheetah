@@ -191,10 +191,11 @@ typedef struct lowering {
     VEC(const char *) taps; // ...and each field one of this machine's methods watches (changed.inc)
     unreal_sums sums; // Unreal's own math it calls (sums.h)
     bool uses_rotation, uses_owner, uses_capsule, uses_wheel;
+    bool uses_rides, asks_floor; // The character movement's Purr::FloorMotion, and Match::FloorMotion
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
-    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks; // places.inc
+    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks, carries; // places.inc
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -241,7 +242,10 @@ typedef struct lowering {
     decl *area;     // What a TSubclassOf<UNavArea> is of
     bool obstacles; // Something may cut the NavMeshes as the match goes (obstacles.inc),
     bool cuts;      // ...its code asks or says what one of its components cuts by,
-    bool sets_obstacle, sets_ground; // ...and it has FMatchNavigation::SetObstacle, and SetGround beside one
+    bool sets_obstacle, sets_ground; // ...and it has FMatchNavigation::SetObstacle, and SetGround beside one or beside a link
+    decl *smart;     // UNavLinkCustomComponent
+    bool links;      // Some go from one part of them to another (links.inc),
+    bool sets_links; // ...and it has FMatchNavigation::SetLinks
     bool uses_null, masks_area;      // It names UNavArea_Null as a value, and asks MaskOf of one
     unsigned chunks;  // What of chunks.inc it uses
     int timer_roots, timer_classes; // How many classes have a list of timers, and how many have methods timers call (timers.inc)
@@ -464,9 +468,21 @@ static bool cut_member_of(lowering *l, loc at, value on, str n, value *v);
 static bool cut_call(lowering *l, const expr *call, str n, value on, value *gives);
 static void say_no_cut(lowering *l, loc at, const type *t, str n);
 static bool says_volume(lowering *l, loc at, const type *t, str n);
+static bool is_smart(const type *t); // links.inc
+static bool holds_smart(const type *t);
+static void use_smart(lowering *l);
+static void asks_smart(lowering *l, const field *f);
+static value smart_call_of(lowering *l, const expr *call, str n, value on);
+static void say_no_smart(lowering *l, loc at, str n);
+static bool says_proxy(lowering *l, loc at, const type *t, str n);
+static bool note_proxy(lowering *l, const type *t, str n);
+static const char *links_instead(str n);
+static const char *link_field_instead(str n);
 static const char *who_asks(const lowering *l); // navigation.inc
 static bool of_avoidance(const lowering *l, const field *f); // avoidance.inc
 static bool is_mask(const type *t);
+static char *mask_first(const type *t);
+static const char *mask_note(const type *t);
 static value mask_member(lowering *l, value mask, loc at, str n);
 static value mask_made(lowering *l, const expr *e);
 static void calls_avoids(lowering *l, const expr *call, const method *m);
@@ -828,6 +844,7 @@ static char *exists(lowering *l, const value v)
     if (holds_constraint(v.type)) use_constraints(l);
     if (is_scene(v.type)) use_scenes(l);
     if (is_modifier(v.type)) use_modifiers(l);
+    if (is_smart(v.type)) use_smart(l);
     l->physics |= is_wheel(v.type);
     return v.type->of ? text("%s.Has<%s>(%s)", world(l, false), part_name(v.type->of), v.s) : text("%s != default", wrap(v));
 }
@@ -905,6 +922,8 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
             else if (from->of->constraint) NOTE(l, "a constraint is no Actor: Hinge->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (from->of->modifier) NOTE(l, "a Nav Modifier is no Actor: Modifier->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (to->of->modifier) NOTE(l, "name the Actor's Nav Modifier, as Door->Modifier, or take its first: Door->FindComponentByClass<UNavModifierComponent>()");
+            else if (from->of->smart) NOTE(l, "a smart link is no Actor: Link->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
+            else if (to->of->smart) NOTE(l, "a Nav Link Proxy's is Gate->GetSmartLinkComp(), and another Actor's first is Ledge->FindComponentByClass<UNavLinkCustomComponent>()");
             else if (from->of->scene && to->of->collider) NOTE(l, "give the UPROPERTY that names the component its own class: UPROPERTY() UBoxComponent* Shield;");
             else if (from->of->collider || from->of->scene) NOTE(l, "a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(to->of->name));
             else if (to->of->collider || to->of->scene) NOTE(l, "name the Actor's component, as Door->Shield");
@@ -952,7 +971,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
     if (is_fname(to) && number(from)) NOTE(l, "write FName(*FString::Printf(TEXT(\"Team%%d\"), ...))");
     else if (to->kind == K_STRUCT && str_eq_c(to->name, "FColor") && str_eq_c(from->name, "FLinearColor")) NOTE(l, "write Color.ToFColor(true), or QuantizeRound() for one that isn't shown");
     else if (to->kind == K_STRING && from->kind == K_CHAR) NOTE(l, "write FString::Chr(...)");
-    else if (is_mask(to) && number(from)) NOTE(l, "set its Packed, a bit each group, or a group of it: AvoidanceGroup.bGroup1 = true");
+    else if (is_mask(to) && number(from)) NOTE(l, "%s", mask_note(to));
     else if (to->kind == K_STRING && number(from)) NOTE(l, "%s", from->kind >= K_FLOAT ? "write FString::Printf(TEXT(\"%.2f\"), ...) or FString::SanitizeFloat(...)" : "write FString::Printf(TEXT(\"%d\"), ...) or FString::FromInt(...)");
     if (to->kind == K_CHAR && from->kind == K_STRING) NOTE(l, "write one character as TEXT('a'), or a text's first as Text[0]");
     if (is_area(from) && number(to)) NOTE(l, "its bit of an AreaMask is FMatchNavigation::MaskOf(...)");
@@ -968,7 +987,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
 static bool unheld(const type *t)
 {
     if (is_input(t)) return true; // This machine's, which fills and sends it
-    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene || t->of->modifier)) return !t->of->used; // Which a game whose code uses none has no need of
+    if (t->kind == K_OBJECT && t->of && (t->of->constraint || t->of->collider || t->of->scene || t->of->modifier || t->of->smart)) return !t->of->used; // Which a game whose code uses none has no need of
     if (t->kind == K_MAP) return !keys(t->key) || unheld(t->item);
     if (t->kind == K_SET) return !keys(t->item);
     return t->kind == K_LIST ? unheld(t->item) : t->kind == K_PAIR || t->kind == K_BAD || t->kind == K_BODY || t->kind == K_ANIMATOR || t->kind == K_TIMERS || t->kind == K_AUTO || t->kind == K_VOID;
@@ -1409,7 +1428,7 @@ static const char *unreal_only(const str name)
     };
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
         if (str_eq_c(name, known[i].name)) return known[i].instead;
-    return avoids_instead(name);
+    return links_instead(name) ? links_instead(name) : avoids_instead(name);
 }
 
 static bool plain(const type *t);
@@ -1897,6 +1916,11 @@ static value lower_member(lowering *l, const expr *e)
             return v;
         }
         if (says_left(l, t->of, n, e->at)) return lost(l);
+        if (str_eq_c(t->of->name, "FNavigationLink") && link_field_instead(n)) {
+            SAY(l, e->at, "PUE0007: simulated code's FNavigationLink has no " STR_FMT, STR_ARG(n));
+            NOTE(l, "%s", link_field_instead(n));
+            return lost(l);
+        }
         for (int i = 0; is_input(t) && i < t->of->plain.count; i++)
             if (str_eq(t->of->plain.items[i].name, n)) {
                 SAY(l, e->at, "PUE0006: simulated code can't reach " STR_FMT "'s " STR_FMT ", which has no UPROPERTY: it stays on the player's machine", STR_ARG(t->of->name), STR_ARG(n));
@@ -1929,6 +1953,7 @@ static value lower_member(lowering *l, const expr *e)
         value cut;
         if ((is_collider(t) || is_modifier(t)) && cut_member_of(l, e->at, a, n, &cut)) return cut;
         if (is_modifier(t)) say_no_cut(l, e->at, t, n);
+        else if (is_smart(t)) say_no_smart(l, e->at, n);
         else if (is_collider(t)) say_no_collider(l, e->at, n);
         else if (is_scene(t)) say_no_scene(l, e->at, t, n);
         else say_no_constraint(l, e->at, n);
@@ -1967,7 +1992,7 @@ static value lower_member(lowering *l, const expr *e)
     for (const decl *d = t->kind == K_OBJECT ? t->of : NULL; d; d = d->parent)
         for (int i = 0; d->simulated && i < d->plain.count; i++)
             if (str_eq(d->plain.items[i].name, n) && plain_of(d, n) && shows(l, e->at, n, true)) return lost(l);
-    if (says_volume(l, e->at, t, n)) return lost(l);
+    if (says_volume(l, e->at, t, n) || says_proxy(l, e->at, t, n)) return lost(l);
     if (t->plain) return say_plain(l, e->at, t, n), lost(l);
     if (t->kind == K_OBJECT && says_unshared(l, t->of, n, e->at)) return lost(l);
     SAY(l, e->at, "PUE0007: " STR_FMT " has no '" STR_FMT "' simulated code can read", STR_ARG(owner), STR_ARG(n));
@@ -2038,7 +2063,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     if (filter_call(l, call, n, e, whose, &filtered) || force_call(l, call, n, e, whose, &filtered)) return filtered;
     if (str_eq_c(n, "GetMass") && takes(l, call, 0, 0)) {
         reach(l, N_PHYSICS);
-        return made(text("purrPhysics.MassOf(%s)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+        return made(text("purrPhysics.MassOf(%s, true)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
     }
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(n, reads[i].name)) continue;
@@ -2251,7 +2276,7 @@ static bool apart_own(lowering *l, const loc at, const str name, const decl *d)
         NOTE(l, "name the component itself in a UPROPERTY of the class that has it, UPROPERTY() USceneComponent* Muzzle;, and write Muzzle->GetComponentLocation()");
         return false;
     }
-    const char *const is = d->wheel ? "UPurrWheelComponent" : d->modifier ? "UNavModifierComponent" : "UPhysicsConstraintComponent";
+    const char *const is = d->wheel ? "UPurrWheelComponent" : d->modifier ? "UNavModifierComponent" : d->smart ? "UNavLinkCustomComponent" : "UPhysicsConstraintComponent";
     if (str_eq_c(name, is)) return true;
     SAY(l, at, "PUE0002: a " STR_FMT " is a %s in the match, which can't tell it from the others", STR_ARG(name), is);
     NOTE(l, "look for %s, or keep the ones meant in a UPROPERTY() TArray<%s*>", is, is);
@@ -2367,6 +2392,7 @@ static value wheel_call(lowering *l, const expr *call, const str n, const value 
 #include "colliders.inc"
 #include "plain.inc"
 #include "obstacles.inc"
+#include "links.inc"
 
 // ---------------------------------------------------------------------------
 // Calls
@@ -2949,6 +2975,7 @@ static bool op(const expr *e, const char *what);
 static void write_to(lowering *l, value to);
 static char *settled(lowering *l, value to, char *s, const type *t, bool sets, loc at);
 static void put_code(lowering *l, const char *all);
+static void put_rides(lowering *l);
 
 static bool can_change(lowering *l, const expr *e, value v);
 static void screens(lowering *l, unsigned bits);
@@ -3001,17 +3028,19 @@ static value capsule_size_call(lowering *l, const expr *call, const bool sets)
 }
 
 // Match::FloorMotion(): how far what this Actor's capsule stands on goes this tick, and the character movement's
-// Purr::FloorMotion(Weight), which also presses down on it
-static value floor_call(lowering *l, const expr *call, const bool presses)
+// Purr::FloorMotion(Weight, Across, bLands), which also presses down on it, and is carried on by what moves it later in the tick
+static value floor_call(lowering *l, const expr *call, const bool rides)
 {
-    if (!takes(l, call, presses, presses)) return lost(l);
-    if (presses) l->uses_shoves = l->uses_push_at = true;
+    if (!takes(l, call, rides ? 3 : 0, rides ? 3 : 0)) return lost(l);
+    if (rides) l->uses_shoves = l->uses_push_at = l->uses_rides = true;
+    else l->asks_floor = true;
     l->physics = l->uses_capsule = true;
     use(l, cpp_find(&l->prog, str_from("FCapsuleMove")));
     reach(l, N_PHYSICS | N_TIME);
     // Under a time scale a floor goes its whole way in the ticks that have the physics step (clock.inc)
-    const char *weight = presses ? text(", %s", arg(l, call, 0, &t_float)) : "";
-    return made(text("UnrealFloorMotion(purrPhysics, %s, %s, %s, purrTime.stepping ? purrTime.dt : 0%s)", world(l, false), me(l), place(l, false), weight), &t_vec3);
+    if (!rides) return made(text("UnrealFloorGoes(purrPhysics, %s, %s, %s, purrTime)", world(l, false), me(l), place(l, false)), &t_vec3);
+    const char *weight = arg(l, call, 0, &t_float), *across = arg(l, call, 1, &t_vec3), *lands = arg(l, call, 2, &t_bool);
+    return made(text("UnrealRides(purrPhysics, %s, %s, %s, purrTime, %s, %s, %s)", world(l, true), me(l), place(l, false), weight, across, lands), &t_vec3);
 }
 
 // The character movement's Purr::PushBeside(Way, bGoes, First, On, bByMass, bAtHeight, Height): what its capsule stands beside, that way
@@ -3674,7 +3703,7 @@ static void put_change(lowering *l, const loc at, const value to, const char *be
 static char *default_of(lowering *l, const type *t, const loc at)
 {
     if (t->kind == K_STRUCT && t->of->plain_purr) return text("%s(0, 0, 0, 0)", t->of->plain_purr);
-    return is_mask(t) || is_area(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
+    return is_mask(t) ? mask_first(t) : is_area(t) ? "0" : t->kind == K_STRUCT ? text("%s { }", type_name(l, t, at)) : t->kind == K_CHAR ? "'\\0'" : number(t) ? "0" : t->kind == K_BOOL ? "false" : t->kind == K_STRING ? "\"\"" : "default";
 }
 
 static void lower_stmt(lowering *l, const stmt *s);
@@ -3723,6 +3752,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
     if (str_eq_c(of, "UGameplayStatics") && (str_eq_c(n, "LoadStreamLevel") || str_eq_c(n, "UnloadStreamLevel")))
         return stream_level(l, call, str_eq_c(n, "LoadStreamLevel"));
     if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "GetCurrentLevelName")) return level_name(l, call);
+    if (str_eq_c(of, "UGameplayStatics") && str_eq_c(n, "SuggestProjectileVelocity_CustomArc")) return arc_call(l, call);
     value finds;
     if (str_eq_c(of, "UGameplayStatics") && finds_call(l, call, n, &finds)) return finds;
     if (table_node(l, call, of, n, &finds)) return finds;
@@ -3833,16 +3863,16 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         const value found = lower_expr(l, call->args.items[0]);
         const bool those = found.type->kind == K_LIST && is_apart(found.type->item);
         if (found.type->kind != K_BAD && !those) {
-            SAY(l, call->at, "PUE0002: GetComponents gives simulated code an Actor's wheels, its Physics Constraints or its Nav Modifiers: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);");
+            SAY(l, call->at, "PUE0002: GetComponents gives simulated code an Actor's wheels, its Physics Constraints, its Nav Modifiers or its smart links: TArray<UPurrWheelComponent*> Wheels; GetComponents(Wheels);");
             NOTE(l, "a UPROPERTY names any other component, and FindComponentByClass finds it");
         }
         if (!those || !apart_own(l, call->at, found.type->item->name, found.type->item->of) || !can_change(l, call->args.items[0], found)) {
             *v = lost(l);
             return true;
         }
-        const bool wheels = is_wheel(found.type->item), modifiers = is_modifier(found.type->item);
+        const bool wheels = is_wheel(found.type->item), modifiers = is_modifier(found.type->item), smarts = is_smart(found.type->item);
         needs_apart(l, found.type->item->of);
-        put_change(l, call->at, found, "", text(" = %s(%s, %s)", wheels ? "UnrealWheelsOf" : modifiers ? "UnrealModifiersOf" : "UnrealConstraintsOf", world(l, false), e ? e : me(l)));
+        put_change(l, call->at, found, "", text(" = %s(%s, %s)", wheels ? "UnrealWheelsOf" : modifiers ? "UnrealModifiersOf" : smarts ? "UnrealSmartsOf" : "UnrealConstraintsOf", world(l, false), e ? e : me(l)));
         *v = made("", &t_void);
         return true;
     }
@@ -3863,17 +3893,17 @@ static bool entity_call(lowering *l, const expr *call, const str n, const decl *
         return true;
     }
     if (call->type->of && call->type->of->apart) { // The first it has, as Unreal's gives
-        const bool wheel = call->type->of->wheel, modifier = call->type->of->modifier;
+        const bool wheel = call->type->of->wheel, modifier = call->type->of->modifier, smart = call->type->of->smart;
         if (!apart_own(l, call->at, call->type->of->name, call->type->of)) {
             *v = lost(l);
             return true;
         }
         needs_apart(l, call->type->of);
-        *v = made(text("%s(%s, %s)", wheel ? "UnrealWheelOf" : modifier ? "UnrealModifierOf" : "UnrealConstraintOf", world(l, false), e ? e : me(l)), pointer_to(wheel ? l->wheel : modifier ? l->modifier : l->constraint));
+        *v = made(text("%s(%s, %s)", wheel ? "UnrealWheelOf" : modifier ? "UnrealModifierOf" : smart ? "UnrealFirstSmart" : "UnrealConstraintOf", world(l, false), e ? e : me(l)), pointer_to(wheel ? l->wheel : modifier ? l->modifier : smart ? l->smart : l->constraint));
         return true;
     }
     if (!call->type->of || !call->type->of->component) {
-        SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents, its UPhysicsConstraintComponents and its UNavModifierComponents", STR_ARG(call->type->name));
+        SAY(l, call->at, "PUE0006: " STR_FMT " is this machine's: the match knows an Actor's USimulatedComponents, its UPurrBodyComponent, its UPurrAnimatorComponent, its UPurrWheelComponents, its UPhysicsConstraintComponents, its UNavModifierComponents and its UNavLinkCustomComponents", STR_ARG(call->type->name));
         *v = lost(l);
         return true;
     }
@@ -4126,7 +4156,9 @@ static value lower_call(lowering *l, const expr *e)
                 use(l, t->of);
                 return attach_call(l, e, on, t->of);
             }
-            if (says_volume(l, e->at, t, n)) return lost(l);
+            if (proxy_call(l, e, n, on, &v)) return v;
+            if (says_volume(l, e->at, t, n) || says_proxy(l, e->at, t, n)) return lost(l);
+            if (is_smart(t)) return smart_call_of(l, e, n, on);
             if (is_wheel(t)) return wheel_call(l, e, n, on);
             if (is_collider(t)) return collider_call(l, e, n, on);
             if (is_scene(t)) return scene_call(l, e, n, on);
@@ -4188,6 +4220,7 @@ static value lower_call(lowering *l, const expr *e)
         const char *instead = unreal_only(n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
+        if (!instead && note_proxy(l, t, n)) return lost(l);
         if (instead || t->kind != K_OBJECT || !t->of || !t->of->library) NOTE(l, "%s", instead ? instead : "what Unreal alone has is reached from Tick, which runs every frame on this machine");
         else if (l->said) note_calls(t->of);
         return lost(l);
@@ -4211,6 +4244,12 @@ static value lower_call(lowering *l, const expr *e)
         const value v = lower_expr(l, e->args.items[0]);
         if (v.type->kind == K_BAD) return lost(l);
         if (v.type->kind == K_ASSET || (e->type->of && e->type->of->asset)) return asset_cast(l, e->at, v, e->type->of);
+        if (v.type->kind == K_OBJECT && !is_apart(v.type) && cpp_names_proxy(&l->prog, e->type->name)) return proxy_cast(l, e->at, v, e->type);
+        if (is_smart(v.type) || (e->type->of && e->type->of->smart)) {
+            SAY(l, e->at, "PUE0005: a smart link is only that in simulated code, so there's nothing to Cast");
+            NOTE(l, "a Nav Link Proxy's is Gate->GetSmartLinkComp(), and another Actor's first is Ledge->FindComponentByClass<UNavLinkCustomComponent>(). The Actor it's on is Link->GetOwner()");
+            return lost(l);
+        }
         if (is_wheel(v.type) || (e->type->of && e->type->of->wheel)) {
             SAY(l, e->at, "PUE0005: a wheel is only a wheel in simulated code, so there's nothing to Cast");
             if (is_wheel(v.type)) NOTE(l, "the Actor it's on is Wheel->GetOwner(), and GetOwner<" STR_FMT ">() that as one, or nullptr", STR_ARG(e->type->name));
@@ -5912,6 +5951,7 @@ static void lower_one(lowering *l, const stmt *s)
         return;
     }
     case S_IF: {
+        if (!l->links && !s->init && !s->other && only_on_link(l, s->e)) return; // The plugin's own, in a match with no links
         const int had = l->locals.count;
         if (s->init) {
             put(l, (loc){0}, "{");
@@ -6426,6 +6466,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
             }
             use(l, d);
             chunk_heard(l, d, m->mark_at);
+            link_heard(l, d, m->owner, m->mark_at);
         }
         const char *event = d ? str_to_cstr(d->name) : str_to_cstr(m->event);
         const param *p = takes.count ? takes.items[0] : NULL;
@@ -6559,7 +6600,7 @@ static void put_members(lowering *l, const decl *d)
         }
         if (d->kind == D_STRUCT && holds_placed(f->type)) {
             SAY(l, f->at, "PUE0004: " STR_FMT " can't keep " STR_FMT ": a %s is named by the class that has it", STR_ARG(d->name), STR_ARG(f->name), placed_kind(f->type));
-            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_modifier(f->type) ? "NavModifier" : holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
+            NOTE(l, "write UPROPERTY() U%sComponent* " STR_FMT "; in the ASimulatedActor, and keep that Actor here", holds_modifier(f->type) ? "NavModifier" : holds_smart(f->type) ? "NavLinkCustom" : holds_collider(f->type) ? "Primitive" : "Scene", STR_ARG(f->name));
             lose(l, f->at);
             return;
         }
@@ -6582,7 +6623,8 @@ static void put_members(lowering *l, const decl *d)
         if (f->value) {
             const expr *e = cpp_parse_default(&l->prog, f);
             if (e->kind != E_NULL) value_text = lower_as(l, e, f->type).s;
-        } else if (f->type->kind == K_QUAT) value_text = "quaternion.identity";
+        } else if (is_mask(f->type)) value_text = strcmp(mask_first(f->type), "0") != 0 ? mask_first(f->type) : NULL;
+        else if (f->type->kind == K_QUAT) value_text = "quaternion.identity";
         else if (f->type->kind == K_VEC4) value_text = "float4(0, 0, 0, 1)"; // As Unreal's own
         else if (f->type->kind == K_NATIVE && strcmp(native_of(f->type)->empty, "default") != 0) value_text = (char *)(uintptr_t)native_of(f->type)->empty;
         // What a late player's guessed input does with it, which only the input's own fields say
@@ -6733,7 +6775,7 @@ static void put_types(lowering *l)
     l->locals.count = 0; // The last method's
     for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
-        if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, and put_obstacles a Nav Modifier
+        if (!d->used || d->is_input || d->apart) continue; // put_input writes the input, put_physics a wheel and a constraint, put_obstacles a Nav Modifier and put_links a smart link
         if (d->space) continue;
         l->in = d->kind == D_CONST ? d->of : d;
         if (d->asset && !d->parent) put_rows(l, d);
@@ -6830,21 +6872,21 @@ static void put_wheels_rescale(lowering *l)
     if (l->resizes) PUT_LINES(l, follows);
 }
 
+// Whether the match's code hears an event of its physics
+static bool said_of_touch(lowering *l, const char *event)
+{
+    const decl *d = cpp_find(&l->prog, str_from(event));
+    return d && d->used;
+}
+
 // A match with bodies: Box3D in Unreal's centimeters, each Actor's body where its Actor is put, and the Actor where the
 // step leaves its body
 static void put_physics(lowering *l)
 {
     static const char *const twins[] = {
         "// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):",
-        "// on that sensor what kind of object it is, and on the shape which come into it",
-        "component UnrealTwin { long kind; }",
-        "component UnrealSees { long kinds; }",
-        "",
-        "// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own",
-        "bool UnrealSaysTwice(World world, Entity part, Entity otherPart)",
-        "{",
-        "    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;",
-        "}",
+        "// on that sensor",
+        "component UnrealTwin { }",
         "",
     };
     static const char *const breaks[] = {
@@ -6878,8 +6920,8 @@ static void put_physics(lowering *l)
         "$[FixedStep, Before(Box3D.PhysicsStages.Step)]", // (One that asks which tick it is can't be)
         "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
-        "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
-        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
+        "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));",
+        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && UnrealRelinks(world, this, time)) return;",
         "    if (at.$P != body.position)",
         "    {",
         "        target.position = at.$P;",
@@ -6915,7 +6957,7 @@ static void put_physics(lowering *l)
         "&    if (world.Parent(this) == default) return;",
         "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "&    at.position = body.position;",
-        "&    at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);",
+        "&    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);",
         "&}",
         "&",
     };
@@ -6938,12 +6980,37 @@ static void put_physics(lowering *l)
         "    return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };",
         "}",
         "",
-        "// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going",
-        "-float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt)",
-        "+// `weight`: how heavy it presses down on a body there",
-        "+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt, float weight = 0)",
+        "// Where a capsule touches what it stands on: `arm` in that one's own frame, `at` where code had moved that to, and how far it's",
+        "// to go `ahead` by a speed of its own",
+        "struct UnrealTouched { Entity on; float3 arm; float3 at; float3 ahead; }",
+        "",
+        "// Where code has moved `e` by now, whose Transform is `there`",
+        "$// One that's attached to something else from the tick's end on isn't where its Transform says until then: its body is, or is sent there",
+        "float3 UnrealPlaceNow(World world, Entity e, Transform there, Box3D.Body body, Time time, out quaternion turn)",
         "{",
-        "    if (dt == 0) return float3(0, 0, 0);",
+        "$    if (UnrealRelinks(world, e, time))",
+        "$    {",
+        "$        bool sent = world.TryGet<Box3D.Target>(e, out var to) && to.moves;",
+        "$        turn = sent ? to.rotation : body.rotation;",
+        "$        return sent ? to.position : body.position;",
+        "$    }",
+        "|    turn = there.localRotation;",
+        "|    return there.localPosition;",
+        "&    turn = UnrealTurnOf(world, e, there);",
+        "&    return world.LocalToWorld(e).c3.xyz;",
+        "}",
+        "",
+        "// Whether code put it elsewhere since the last step, which queries find it by",
+        "bool UnrealJumped(Box3D.Body body) { return body.position != body.stepPosition || body.rotation.value != body.stepRotation.value; }",
+        "",
+        "// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going. One that's put",
+        "// elsewhere in this tick goes nowhere yet: whoever stands on it is taken there when the methods are through",
+        "-float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched)",
+        "+// `weight`: how heavy it presses down on a body there",
+        "+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched, float weight = 0)",
+        "{",
+        "    touched = UnrealTouched { };",
+        "    if (!time.stepping || time.dt == 0) return float3(0, 0, 0);",
         "    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0, 0, 0);",
         "    mut var filter = Box3D.QueryFilter { };",
         "    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };",
@@ -6952,29 +7019,29 @@ static void put_physics(lowering *l)
         "    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;",
         "    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet",
         "    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in",
-        "    float3 low = $A + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
+        "    float3 low = at + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
         "    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));",
-        "    mut bool found = physics.Cast(capsule, $A, quaternion.identity, $A - far, out mut var met, ignore, filter);",
+        "    mut bool found = physics.Cast(capsule, at, quaternion.identity, at - far, out mut var met, ignore, filter);",
         "    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)",
         "    {",
         "        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };",
-        "        found = physics.Cast(wide, $A + far, quaternion.identity, $A - far, out met, ignore, filter);",
+        "        found = physics.Cast(wide, at + far, quaternion.identity, at - far, out met, ignore, filter);",
         "        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);",
         "    }",
         "    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);",
-        "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });",
-        "    float3 arm = met.point - floor.position;",
-        "|    if (world.TryGet<Transform>(met.entity, out var to) && (to.localPosition != floor.position || to.localRotation.value != floor.rotation.value))",
-        "|    {",
-        "|        return to.localPosition + Math.Rotate(to.localRotation, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
-        "|    }",
-        "&    if (world.TryGet<Transform>(met.entity, out var there))",
-        "&    {",
-        "&        float3 to = world.LocalToWorld(met.entity).c3.xyz;",
-        "&        quaternion turn = UnrealTurnOf(world, met.entity, there);",
-        "&        if (to != floor.position || turn.value != floor.rotation.value) return to + Math.Rotate(turn, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
-        "&    }",
-        "    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;",
+        "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * time.dt), at = met.point });",
+        "    float3 arm = met.point - floor.stepPosition;",
+        "    touched = UnrealTouched { on = met.entity, arm = Math.Rotate(Math.Inverse(floor.stepRotation), arm), at = met.point };",
+        "    if (UnrealJumped(floor)) return float3(0, 0, 0);",
+        "$    if (UnrealRelinks(world, met.entity, time)) return float3(0, 0, 0);",
+        "    if (world.TryGet<Transform>(met.entity, out var there))",
+        "    {",
+        "        float3 to = UnrealPlaceNow(world, met.entity, there, floor, time, out var turn);",
+        "        touched.at = to + Math.Rotate(turn, touched.arm);",
+        "        if (to != floor.position || turn.value != floor.rotation.value) return touched.at - met.point;",
+        "    }",
+        "    touched.ahead = (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * time.dt;",
+        "    return touched.ahead;",
         "}",
         "",
         "float UnrealCapsuleHalfHeight(World world, Entity e)",
@@ -7128,27 +7195,28 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
+    // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
+    if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
+    put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
+    put_rides(l);
     PUT_LINES(l, always);
     PUT_LINES(l, wheel);
     bool touches = false;
     for (int i = 0; i < 2; i++) {
         const char *name = i ? "Parted" : "Touched";
-        const decl *d = cpp_find(&l->prog, str_from(text("F%s", name)));
-        if (!d || !d->used) continue;
+        if (!said_of_touch(l, text("F%s", name))) continue;
         if (!touches) PUT_LINES(l, twins);
         if (!touches && l->said) sb_put(&l->held, "touches\n");
         touches = true;
         put(l, (loc){0}, "event(Box3D.%s heard) Unreal%s(World world, with ASimulatedActor)", name, name);
         put(l, (loc){0}, "{");
-        put(l, (loc){0}, "    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;");
         put(l, (loc){0}, "    this.Send(F%s { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });", name);
         put(l, (loc){0}, "}");
         put(l, (loc){0}, "");
     }
-    const decl *hit = cpp_find(&l->prog, str_from("FHit"));
-    if (hit && hit->used) {
+    if (said_of_touch(l, "FHit")) {
         put(l, (loc){0}, "event(Box3D.Hit heard) UnrealHit(World world, with ASimulatedActor)");
         put(l, (loc){0}, "{");
         put(l, (loc){0}, "    this.Send(FHit { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, ImpactPoint = heard.point,");
@@ -7169,6 +7237,104 @@ static void put_physics(lowering *l)
     put_colliders(l, touches);
 }
 
+// Whoever stands on what code moves goes with it, whichever of the two the tick has first
+static void put_rides(lowering *l)
+{
+    static const char *const rides[] = {
+        "// What a character stands on, from its own move to the end of the tick's methods",
+        "component UnrealFloor { UnrealTouched touched; float3 across; bool lands; }",
+        "",
+        "event(EarlySpawned) UnrealStands(with UPurrCharacterMovement) { this.Add(UnrealFloor { }); }",
+        "",
+        "// How far what it stands on goes this tick, as far as that has been moved by now: UnrealCarry has the rest",
+        "float3 UnrealRides(Box3D.Physics physics, mut World world, Entity e, Transform at, Time time, float weight, float3 across, bool lands)",
+        "{",
+        "    float3 goes = UnrealFloorMotion(physics, world, e, $A, time, out var touched, weight);",
+        "    if (touched.on != default && world.Has<UnrealFloor>(e)) world.Edit<UnrealFloor>(e, its) { its = UnrealFloor { touched = touched, across = across, lands = lands }; }",
+        "    return goes;",
+        "}",
+        "",
+        "// The rest of the way of what it stands on, which a later method moved. One that just landed has it as that one's speed. What",
+        "// that's put elsewhere takes it along, and gives it none",
+        "void UnrealRide(Box3D.Physics physics, mut World world, Entity e, Time time)",
+        "{",
+        "    UnrealFloor floor = world.Get<UnrealFloor>(e);",
+        "    world.Edit<UnrealFloor>(e, its) { its = UnrealFloor { }; }",
+        "    Entity on = floor.touched.on;",
+        "    if (!world.TryGet<Transform>(on, out var there) || !world.TryGet<Transform>(e, out var at) || !world.TryGet<Box3D.Body>(on, out var body)) return;",
+        "    float3 goes = UnrealPlaceNow(world, on, there, body, time, out var turn) + Math.Rotate(turn, floor.touched.arm) - floor.touched.at;",
+        "    bool jumped = UnrealJumped(body);",
+        "    if (goes == default) return;",
+        "    if (world.TryGet<Box3D.Capsule>(e, out var capsule) && Math.Distance($A, floor.touched.at) > capsule.height) return; // Put elsewhere since",
+        "    var its = world.Get<UPurrCharacterMovement>(e);",
+        "    mut var rides = goes - floor.touched.ahead;",
+        "    rides -= floor.across * Math.Dot(rides, floor.across);",
+        "    if (floor.lands && !jumped)",
+        "    {",
+        "        world.Edit<UPurrCharacterMovement>(e, lands) { lands.FloorVelocity += rides / time.dt; lands.Velocity -= float3(rides.x, rides.y, 0) / time.dt; }",
+        "        return;",
+        "    }",
+        "    world.Edit<Transform>(e, to)",
+        "    {",
+        "        UnrealMoveCapsule(physics, world, e, to, float3(rides.x, rides.y, Math.Max(rides.z, 0)), 0, its.WalkableFloorAngle, time.delta, floor.across);",
+        "        if (rides.z < 0) to.$P += float3(0, 0, rides.z);",
+        "    }",
+        "    if (jumped) e.Snap();",
+        "    else world.Edit<UPurrCharacterMovement>(e, rider) { rider.FloorVelocity += rides / time.dt; }",
+        "}",
+        "",
+        "// Every method has moved what it moves by now. What it stands on goes first, where that's carried too",
+        "~[After(Animator.AnimatorStages.Step)]",
+        "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
+        "system UnrealCarry(with UnrealFloor, Box3D.Physics physics, Time time, mut World world)",
+        "{",
+        "    while (world.Get<UnrealFloor>(this).touched.on != default)",
+        "    {",
+        "        mut var next = this;",
+        "        for (int under = 0; under < 16; under++)",
+        "        {",
+        "            Entity on = world.Get<UnrealFloor>(next).touched.on;",
+        "            if (!world.TryGet<UnrealFloor>(on, out var its) || its.touched.on == default) break;",
+        "            next = on;",
+        "        }",
+        "        UnrealRide(physics, world, next, time);",
+        "    }",
+        "}",
+        "",
+    };
+    static const char *const asks[] = {
+        "// Where its capsule stood in the tick before, on what code hadn't moved by then",
+        "component UnrealAsked { UnrealTouched touched; long tick; }",
+        "",
+        "// How far what its capsule stands on goes this tick, and went in the last one after it was asked that",
+        "float3 UnrealFloorGoes(Box3D.Physics physics, World world, Entity e, Transform at, Time time)",
+        "{",
+        "    float dt = time.stepping ? time.dt : 0;",
+        "    bool stood = world.TryGet<UnrealAsked>(e, out var asked) && asked.tick == time.tick - 1;",
+        "    if (stood && dt == 0) e.Add(UnrealAsked { touched = asked.touched, tick = time.tick }); // No step has moved that since",
+        "    if (stood && dt != 0 && world.TryGet<Box3D.Body>(asked.touched.on, out var under))",
+        "    {",
+        "        float3 went = under.position + Math.Rotate(under.rotation, asked.touched.arm) - asked.touched.at;",
+        "        if (went != default)",
+        "        {",
+        "            float3 goes = UnrealFloorMotion(physics, world, e, $A + went, time, out var there);",
+        "            if (there.on == asked.touched.on)",
+        "            {",
+        "                if (goes == default) e.Add(UnrealAsked { touched = there, tick = time.tick });",
+        "                return went + goes;",
+        "            }",
+        "        }",
+        "    }",
+        "    float3 now = UnrealFloorMotion(physics, world, e, $A, time, out var touched);",
+        "    if (now == default && world.TryGet<Box3D.Body>(touched.on, out var floor) && floor.type == Box3D.BodyType.Kinematic) e.Add(UnrealAsked { touched = touched, tick = time.tick });",
+        "    return now;",
+        "}",
+        "",
+    };
+    if (l->uses_rides) PUT_LINES(l, rides);
+    if (l->asks_floor) PUT_LINES(l, asks);
+}
+
 // `all`, a line each, which the map of lines counts
 static void put_code(lowering *l, const char *all)
 {
@@ -7182,7 +7348,22 @@ static void put_code(lowering *l, const char *all)
 
 static void put_helpers(lowering *l)
 {
-    if (l->uses_rotation) put(l, (loc){0}, "quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }");
+    static const char *const turns[] = {
+        "// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)",
+        "float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }",
+        "",
+        "quaternion UnrealMirrored(float3 signs, quaternion turn)",
+        "{",
+        "    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);",
+        "}",
+        "",
+        "// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around",
+        "quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }",
+        "",
+        "quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }",
+        "",
+    };
+    if (l->uses_rotation) PUT_LINES(l, turns);
     static const char *const squares[][2] = {{"float", ""}, {"int", "OfInt"}, {"long", "OfLong"}, {"double", "OfDouble"}};
     for (int i = 0; i < 4; i++)
         if (l->uses_square & 1 << i) put(l, (loc){0}, "%s UnrealSquare%s(%s x) { return x * x; }", squares[i][0], squares[i][1], squares[i][0]);
@@ -7211,14 +7392,16 @@ static void put_streams(lowering *l)
     if (!l->streams.count) return;
     const char *scene = l->levels.count ? text("%d + ", l->levels.count) : ""; // What each one's number comes after
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "component UnrealStream { int which; } // A streamed level's scene, by its number in Unreal.Streams");
+    put(l, (loc){0}, "component UnrealStream { [Number(\"Unreal.Streams\")] int which; } // A streamed level's scene, by its number in Unreal.Streams");
     for (int i = 0; i < l->streams.count; i++) {
-        put(l, (loc){0}, "[SceneNumber(%d)] scene UnrealStream%d { } // %s", l->levels.count + i + 1, i + 1, l->streams.items[i]);
+        const char *name = l->streams.items[i]; // A match goes on by it in a build that numbers its levels otherwise (numberings.c)
+        put(l, (loc){0}, "[SceneNumber(%d, \"%s\")] [Numbered(\"Unreal.Streams\", %d, \"%s\", \"%s\")] scene UnrealStream%d { }",
+            l->levels.count + i + 1, name, i + 1, name, name, i + 1);
         put(l, (loc){0}, "event(EarlySpawned) UnrealStream%dShown(with UnrealStream%d) { this.Add(UnrealStream { which = %d }); }", i + 1, i + 1, i + 1);
         if (l->said) sb_printf(&l->held, "stream\t%d\t%s\n", i + 1, l->streams.items[i]);
     }
     const bool later = l->levels_open && l->levels.count; // An opening's go with the level it opens
-    if (later) put(l, (loc){0}, "singleton UnrealStreamsBegin { List<int> levels; } // Those its opening says, until the level it says is open");
+    if (later) put(l, (loc){0}, "singleton UnrealStreamsBegin { [Number(\"Unreal.Streams\")] List<int> levels; } // Those its opening says, until the level it says is open");
     put(l, (loc){0}, "namespace Unreal.Streams");
     put(l, (loc){0}, "{");
     put(l, (loc){0}, "    event Stream { int level; bool load; }");
@@ -7292,12 +7475,12 @@ static void put_levels(lowering *l)
     }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
+    put(l, (loc){0}, "component UnrealLevel { [Number(\"SceneLoads\")] int which; } // The level a scene of the match is, by its number in SceneLoads");
     if (!l->levels.count) put(l, (loc){0}, "event(EarlySpawned) UnrealLevel0(with Main) { this.Add(UnrealLevel { which = 0 }); }");
     else {
         put(l, (loc){0}, "singleton UnrealOpening");
         put(l, (loc){0}, "{");
-        put(l, (loc){0}, "    int level; // The one its opening says, until it's open");
+        put(l, (loc){0}, "    [Number(\"SceneLoads\")] int level; // The one its opening says, until it's open");
         put(l, (loc){0}, "    bool began;");
         put(l, (loc){0}, "    bool opened;");
         put(l, (loc){0}, "}");
@@ -7309,7 +7492,7 @@ static void put_levels(lowering *l)
         put(l, (loc){0}, "}");
     }
     for (int i = 0; i < l->levels.count; i++) {
-        put(l, (loc){0}, "[SceneNumber(%d)] scene UnrealLevel%d { } // %s", i + 1, i + 1, l->levels.items[i]);
+        put(l, (loc){0}, "[SceneNumber(%d, \"%s\")] scene UnrealLevel%d { }", i + 1, l->levels.items[i], i + 1);
         put(l, (loc){0}, "event(EarlySpawned) UnrealLevel%dShown(with UnrealLevel%d) { this.Add(UnrealLevel { which = %d }); }", i + 1, i + 1, i + 1);
         if (l->said) sb_printf(&l->held, "level\t%d\t%s\n", i + 1, l->levels.items[i]);
     }
@@ -7377,6 +7560,7 @@ static void put_heard(lowering *l, const decl *d, const method *m)
             return;
         }
         use(l, e);
+        link_heard(l, e, d, m->mark_at);
         for (int i = 0; i < e->fields.count; i++) {
             const field *f = &e->fields.items[i];
             const type *own = f->constant ? NULL : native_in(f->type, false);
@@ -7760,6 +7944,7 @@ static void pass(lowering *l, const unreal_game *game)
     put_cars(l);
     put_avoidance(l);
     put_obstacles(l);
+    put_links(l);
     put_chunks(l);
     put_animators(l);
     put_helpers(l);
@@ -7999,9 +8184,16 @@ static void check_shown_cut(const lowering *l, const method *m, const tok *name)
     if (l->navigates && sets_cut(name->s, tok_is(next, "(")) && (tok_is(next, "(") || assigns(next))) say_nothing(m, name, "obstacle");
 }
 
+// Gate->SetSmartLinkEnabled(false) there, or Link->SetEnabled(false) of a smart link itself
+static void check_shown_link(const lowering *l, const method *m, const type *t, const tok *name)
+{
+    if (l->links && tok_is(name + 1, "(") && switches_smart(name->s, t && is_proxy(l, t))) say_nothing(m, name, "smart link");
+}
+
 // ...of a component that simulated code names nowhere, or of a level's Nav Modifier Volume
 static void check_shown_cuts_of(const lowering *l, const method *m, const type *t, const tok *name)
 {
+    if (is_proxy(l, t) || is_smart(t)) check_shown_link(l, m, t, name);
     if (t->kind == K_OBJECT && (is_collider(t) || is_modifier(t))) check_shown_cut(l, m, name);
     if (!l->navigates || !t->plain || !str_eq_c(t->name, "ANavModifierVolume") || !tok_is(name + 1, "(") || !str_eq_c(name->s, "SetAreaClass") || probed(name->at, "a Nav Modifier Volume")) return;
     diag_error(name->at, "PUE0006: SetAreaClass changes this machine's NavMesh alone, and the match finds its paths over its own: it does nothing there");
@@ -8285,6 +8477,10 @@ static void check_shown(const lowering *l, method *m)
                 check_shown_cut(l, m, name);
                 break;
             }
+            if (in->smart) {
+                check_shown_link(l, m, NULL, name);
+                break;
+            }
             const field *f = field_of(in, name->s, NULL);
             if (!f) {
                 method *called = tok_is(next, "(") ? method_of(in, name->s) : NULL;
@@ -8317,6 +8513,7 @@ static void check_shown(const lowering *l, method *m)
                 is = is->kind == K_LIST || is->kind == K_MAP ? is->item : &bad;
             }
             if (is->kind == K_OBJECT && is->of && points_at(is->of) && tok_is(next, "->") && next[1].kind == T_NAME) {
+                if (is_proxy(l, is)) check_shown_link(l, m, is, next + 1);
                 in = is->of;
                 name = next + 1;
                 continue;
@@ -8543,9 +8740,10 @@ static void say_marked_apart(const decl *d)
     const tok *const end = cpp_past(d->body - 1);
     for (const tok *t = d->body; t < end; t = tok_is(t, "{") ? cpp_past(t) : t + 1) {
         if ((!tok_is(t, "SIMULATE") && !tok_is(t, "ON") && !tok_is(t, "COMMAND") && !tok_is(t, "VIEW_CALL")) || !tok_is(t + 1, "(")) continue;
-        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
+        diag_error(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->smart ? "smart link" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));
         if (d->wheel) diag_note("write it in the ASimulatedActor that has the wheel, or in a USimulatedComponent beside it, and call the wheel there: FrontLeft->SetSteerAngle(30)");
         else if (d->modifier) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Modifier->SetAreaClass(UNavArea_Null::StaticClass())");
+        else if (d->smart) diag_note("the Actor that comes to it hears of it, in a method of that Actor's class: ON(SmartLinkReached) void Jump(const FSmartLinkReached& Link)");
         else if (d->scene) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Muzzle->GetComponentLocation(). One with code of the match's derives from USimulatedComponent");
         else if (d->collider) diag_note("write it in the ASimulatedActor that has it, or in a USimulatedComponent beside it, and name the component there: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision)");
         else diag_note("write it in the ASimulatedActor that has the constraint, or in a USimulatedComponent beside it, and call the constraint there: Hinge->BreakConstraint()");
@@ -8555,7 +8753,7 @@ static void say_marked_apart(const decl *d)
 bool unreal_lower(source *sources, const int count, const unreal_game *game, unreal_match *made)
 {
     lowering l = {.sources = sources, .source_count = count, .physics = game->physics, .animator = game->animator, .lives = game->life_spans, .uses_center = game->centered, .gravity = game->gravity, .objects = game->objects,
-        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles};
+        .keeps_past = game->max_rewind > 0, .attaches = game->attached, .uses_rotation = game->attached, .avoids = game->avoids, .obstacles = game->obstacles, .links = game->links};
     const int had = diag_error_count();
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);
@@ -8575,6 +8773,9 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     l.modifier = NEW(decl);
     *l.modifier = (decl){.kind = D_CLASS, .name = str_from("UNavModifierComponent"), .parsed = true, .modifier = true, .apart = true};
     vec_push(l.prog.decls, l.modifier);
+    l.smart = NEW(decl);
+    *l.smart = (decl){.kind = D_CLASS, .name = str_from("UNavLinkCustomComponent"), .parsed = true, .smart = true, .apart = true};
+    vec_push(l.prog.decls, l.smart);
     l.area = NEW(decl);
     *l.area = (decl){.kind = D_ENUM, .name = str_from("TSubclassOf<UNavArea>"), .parsed = true, .area = true}; // As no code can name it
     vec_push(l.prog.decls, l.area);
@@ -8591,7 +8792,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
-    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s%s", matrix_makers, math_library(), collision_types, obstacle_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s", mesh_types, baked_types, way_types, mask_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
+    char *const headers[] = {text("%s%s%s%s", transform_fields, transform_ways, transform_sums, matrix_types), text("%s%s%s%s%s", matrix_makers, math_library(), collision_types, obstacle_types, link_types), text("%s%s%s%s%s%s%s", color_fields, color_ways, color_turns, byte_colors, color_gamma, color_linear, color_power), text("%s%s%s%s%s", curve_types, curve_at, curve_kinds, timeline_types, table_types), text("%s%s%s%s%s", mesh_types, baked_types, way_types, mask_types, arc_types), chunk_types, text("%s%s%s", tracked_types, animator_types, animator_poses), declared};
     for (size_t i = 0; i < sizeof headers / sizeof *headers; i++) {
         l.prog.names_purr = i > 3; // The methods of a transform's, a curve's and a Timeline's are lowered, and what the others have is purr's
         source *own = NEW(source);
@@ -8621,9 +8822,10 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         d->wheel = d == l.wheel || (d->kind == D_CLASS && derives(&l.prog, d, "UPurrWheelComponent"));
         d->constraint = d == l.constraint || (d->kind == D_CLASS && derives(&l.prog, d, "UPhysicsConstraintComponent"));
         d->modifier = d == l.modifier || (d->kind == D_CLASS && derives(&l.prog, d, "UNavModifierComponent"));
+        d->smart = d == l.smart || (d->kind == D_CLASS && derives(&l.prog, d, "UNavLinkCustomComponent"));
         for (size_t k = 0; !d->collider && d->kind == D_CLASS && k < sizeof collider_names / sizeof *collider_names; k++) d->collider = derives(&l.prog, d, collider_names[k]);
         for (size_t k = 0; !d->scene && !d->wheel && !d->constraint && !d->collider && d->kind == D_CLASS && k < sizeof scene_names / sizeof *scene_names; k++) d->scene = derives(&l.prog, d, scene_names[k]);
-        d->apart = d->wheel || d->constraint || d->collider || d->scene || d->modifier;
+        d->apart = d->wheel || d->constraint || d->collider || d->scene || d->modifier || d->smart;
         d->is_event = d->kind == D_STRUCT && derives(&l.prog, d, "FMatchEvent");
         for (int k = 1; d->kind == D_STRUCT && k < d->bases.count; k++) // One made in the editor that a graph sends is a table's row too
             d->is_event |= str_eq_c(d->bases.items[k], "FMatchEvent");

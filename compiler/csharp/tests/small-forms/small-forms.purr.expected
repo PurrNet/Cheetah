@@ -65,7 +65,7 @@ component Pack
     int twice;
     int near;
     int far;
-    int parted;
+    int halved;
     List<Tuple2<int, int>> pairs = [];
     Queue<Tuple2<int, int>> line = Queue<Tuple2<int, int>> { };
     Stack<Tuple2<int, int>> pile = Stack<Tuple2<int, int>> { };
@@ -76,6 +76,13 @@ component Pack
     Entity<Pack> stranger;
     float3? aim;
     float3? goal;
+    int asked;
+    int named;
+    int parted;
+    int unnamed;
+    int? best;
+    Side side;
+    Slot slot;
 }
 
 event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
@@ -83,7 +90,8 @@ event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
     Pack_Pairs();
     Pack_Kept();
     Pack_Friends();
-    Pack_Parted();
+    Pack_Halves();
+    Pack_Asked();
 }
 
 struct Tool
@@ -206,6 +214,18 @@ void Board_Threats() given (mut Board board)
     Board_Threats_Wake(board.foe, 50);
     Board_Threats_Again(board.foe);
     board.woken = board.foe.anger;
+}
+
+enum Side
+{
+    Left,
+    Right,
+}
+
+struct Slot
+{
+    int count;
+    float3 at;
 }
 
 void Pack_Pairs() given (mut Pack pack, query (Pack pack) everyPack)
@@ -399,14 +419,64 @@ void Pack_Friends() given (Transform transform, mut Pack pack, World world, Enti
     if ((pack.aim != null ? pack.goal == null || !UnityVector3Equals(pack.aim!, pack.goal!) : pack.goal != null)) pack.near += 100000;
 }
 
-void Pack_Parted() given (mut Pack pack)
+void Pack_Halves() given (mut Pack pack)
 {
     mut var purse = Purse_New(40);
     purse.Pay(5);
     purse.Pay(10);
     mut var sack = Sack { };
     sack.Fill(4);
-    pack.parted = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
+    pack.halved = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
+}
+
+void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity self)
+{
+    if (ValueNamed(Pack_Next(), out int first) && first < 5) pack.named += first;
+    while (ValueNamed(Pack_Next(), out int z) && z < 4) pack.named += z * 10;
+    if (ValueNamed(pack.asked, out mut int k))
+    {
+        pack.asked = 100;
+        k++;
+        pack.named += k * 100;
+    }
+    if (!(ValueNamed(pack.asked, out int h))) return;
+    pack.named += h * 1000;
+    if (ValueNamed(pack.side, out Side s) && s == Side.Left) pack.named += 1000000;
+    mut int count = 0;
+    foreach (var x in pack.needs)
+    {
+        if (pack.needs.count > 2 && ValueNamed(x, out int id) && id > 1) count += 1;
+    }
+    pack.named += count;
+    if (Pack_Odd(3)) pack.named += 10000000;
+    pack.slot.count = 3;
+    pack.slot.at = float3(2, 5, 0);
+    if (pack.slot.count == 3 && ValueNamed(pack.slot, out Slot held))
+    {
+        pack.slot.count = 4;
+        pack.parted += held.count;
+    }
+    if (pack.slot.at.x > 1 && ValueNamed(pack.slot.at.y, out float up) && up > 4) pack.parted += 10 * int(up);
+    if (pack.slot.count > 3 && ValueNamed(pack.slot.count, out int many)) pack.parted += many * 100;
+    Tuple2<int, int> pair = Tuple2<int, int> { Item1 = 7, Item2 = 8 };
+    if (pair.Item1 == 7 && ValueNamed(pair.Item2, out int second)) pack.parted += second * 1000;
+    if (ValueNamed(UnityTurn(world.ParentTurn(self), world.ParentFlips(self), transform.localRotation), out quaternion value) && value.value.w > 0.5) pack.parted += 10000;
+    mut int count2 = 0;
+    foreach (var x in pack.needs)
+    {
+        if (x > 1) count2 += 1;
+    }
+    if (ValueNamed(count2, out int value2) && value2 > 1 && value2 < 3) pack.parted += 20000;
+    mut int count3 = 0;
+    foreach (var x in pack.needs)
+    {
+        if (x > 1) count3 += 1;
+    }
+    if (ValueNamed(count3, out int value3) && !(value3 > 1 && value3 < 3)) pack.parted += 40000;
+    if (ValueNamed(Pack_Next(), out _)) pack.unnamed += pack.asked;
+    if (pack.best != null) pack.unnamed += 1000;
+    pack.best = 2;
+    if (pack.best != null && pack.best != null && ValueNamed(pack.best!, out int got)) pack.unnamed += got * 10000;
 }
 
 int Bag_CountOf<T>(List<T> list)
@@ -489,6 +559,17 @@ struct Sack
         weight += by;
         Shake();
     }
+}
+
+int Pack_Next() given (mut Pack pack)
+{
+    pack.asked++;
+    return pack.asked;
+}
+
+bool Pack_Odd(int v)
+{
+    return ValueNamed(v, out int k) && k % 2 == 1;
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.
@@ -596,8 +677,28 @@ struct Tuple2<T1, T2>
     T2 Item2;
 }
 
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
+{
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
+}
+
 // Unity's Vector3 ==: equal when less than 1e-5 apart.
 bool UnityVector3Equals(float3 a, float3 b)
 {
     return Math.LengthSq(a - b) < 0.0000000001;
+}
+
+// `x is int k` of a plain value, which always is one: `k` is what it was there.
+bool ValueNamed<T>(T value, out T named)
+{
+    named = value;
+    return true;
 }

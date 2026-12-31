@@ -2,8 +2,8 @@
 // object's (compiler/cli/unity_navmeshes.inc), and Godot's PurrNavigationAgent3D its Follower, from the node's
 // (purr_build_navigation.gd). The code's own object's is that component, handed to the method as a component is, and any other
 // a reference to the entity that has it, an `Entity<Navigation.Agent>` (Unity.Physics.Kept, which takes both). What agents go
-// around, Unity's own NavMeshObstacle, is the package's Obstacle and is reached the same way; so are Unity's Tilemap and
-// Grid, the Tiles package's (their words: Unity.Tilemaps).
+    // around, Unity's own NavMeshObstacle, is the package's Obstacle and is reached the same way, as are the links they go over
+    // (Unity.Links); so are Unity's Tilemap and Grid, the Tiles package's (their words: Unity.Tilemaps).
 //
 // A setting is a field of the component. What it's told (`SetDestination`, `Warp`) and what it works out
 // (`remainingDistance`, `GetNextPathPosition()`) are the package's functions, which take the agent, and where they need its place,
@@ -46,7 +46,7 @@ namespace PurrNet.Cheetah.CSharp
                     ["stoppingDistance"] = "stoppingDistance", ["autoBraking"] = "autoBraking", ["baseOffset"] = "baseOffset", ["radius"] = "radius",
                     ["height"] = "height", ["updatePosition"] = "updatePosition", ["updateRotation"] = "updateRotation", ["isStopped"] = "stopped",
                     ["velocity"] = "velocity", ["obstacleAvoidanceType"] = "avoidance", ["avoidancePriority"] = "priority",
-                    ["autoRepath"] = "way.repaths",
+                    ["autoRepath"] = "way.repaths", ["autoTraverseOffMeshLink"] = "crossesLinks",
                 },
                 // (Unity's ObstacleAvoidanceType is its number in simulated code, as any enum of Unity's, and the package numbers
                 // its Avoidance the same. A priority past either end is taken to it, as Unity does)
@@ -60,7 +60,8 @@ namespace PurrNet.Cheetah.CSharp
                     ["pathPending"] = "false", ["isPathStale"] = "{0}.way.route.stale", ["pathStatus"] = "Navigation.StatusOf({0})", ["remainingDistance"] = "Navigation.Remaining({0})",
                     ["corners"] = "Navigation.CornersOf({0})", ["isOnNavMesh"] = "Navigation.IsOnGround({0}, {1})", ["destination"] = "Navigation.Destination({0}, {1})",
                     ["steeringTarget"] = "Navigation.SteeringTarget({0}, {1})", ["nextPosition"] = "Navigation.NextPosition({0}, {1})",
-                    ["pathEndPosition"] = "Navigation.PathEnd({0}, {1})",
+                    ["pathEndPosition"] = "Navigation.PathEnd({0}, {1})", ["isOnOffMeshLink"] = "Navigation.OnLink({0})",
+                    ["currentOffMeshLinkData"] = "Navigation.LinkOf({0})", ["nextOffMeshLinkData"] = "Navigation.NextLink({0})",
                 },
                 Sets = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -71,8 +72,11 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     ["SetDestination"] = "Navigation.SetDestination({0}, {1}, {2})", ["ResetPath"] = "Navigation.ResetPath({0})",
                     ["Warp"] = "Navigation.Warp({0}, {1}, {2})", ["Move"] = "Navigation.Move({0}, {1}, {2})",
+                    ["CompleteOffMeshLink"] = "Navigation.CompleteLink({0}, {1})", ["ActivateCurrentOffMeshLink"] = "Navigation.CloseLink(Navigation.LinkOf({0}), {2})",
                 },
+                Asks = new[] { "ActivateCurrentOffMeshLink" }, // (it's the link's that it changes)
             },
+            ["NavMeshLink"] = LinkWords(), ["OffMeshLink"] = LinkWords(), // What they go over (Unity.Links)
             // What agents go around: Unity's own component, which has the match's values
             ["NavMeshObstacle"] = new AgentWords
             {
@@ -138,9 +142,12 @@ namespace PurrNet.Cheetah.CSharp
             },
         };
 
-        static AgentWords AgentOf(ITypeSymbol type) => !(type is INamedTypeSymbol n) ? null : IsTiles(n) ? TileMaps[n.Name] : Agents.TryGetValue(n.Name, out var words) && (IsPurrApi(n) || IsNavMeshObstacle(n)) ? words : null;
+        static AgentWords AgentOf(ITypeSymbol type) => !(type is INamedTypeSymbol n) ? null : IsTiles(n) ? TileMaps[n.Name] : Agents.TryGetValue(n.Name, out var words) && (IsPurrApi(n) || IsUnitysOwn(n)) ? words : null;
 
         static bool IsAgent(ITypeSymbol type) => AgentOf(type) != null;
+
+        // A component of Unity's own that's the match's: what agents go around, and what they go over
+        static bool IsUnitysOwn(ITypeSymbol type) => IsNavMeshObstacle(type) || IsLink(type);
 
         static bool IsNavMeshObstacle(ITypeSymbol type) => type is INamedTypeSymbol { Name: "NavMeshObstacle" } n && NamespaceEquals(n.ContainingNamespace, "UnityEngine.AI");
 
@@ -150,8 +157,8 @@ namespace PurrNet.Cheetah.CSharp
 
         static AgentWords AgentWordsOf(ITypeSymbol type) => AgentOf(type) ?? (IsMadeObstacle(type) ? Agents["NavMeshObstacle"] : null);
 
-        // The type a member is an agent's by: the one that declares it, and for an obstacle's `enabled`, which in Unity is any
-        // Behaviour's, or a Tilemap's `cellSize`, any GridLayout's, the one it's reached through. Null where it's no agent's
+        // The type a member is an agent's by: the one that declares it, and for an obstacle's or a link's `enabled`, which in Unity
+        // is any Behaviour's, or a Tilemap's `cellSize`, any GridLayout's, the one it's reached through. Null where it's no agent's
         static INamedTypeSymbol AgentTypeOf(ExpressionSyntax m, ISymbol symbol, CachedModel model)
         {
             if (!(symbol is IPropertySymbol) || symbol.IsStatic)
@@ -159,7 +166,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsAgent(symbol.ContainingType) || IsMadeObstacle(symbol.ContainingType))
                 return symbol.ContainingType;
             return (IsEnabledMember(symbol) || IsGridLayout(symbol.ContainingType)) && ReceiverOf(m) is ExpressionSyntax on && model.GetTypeInfo(on).Type is INamedTypeSymbol of
-                && (IsNavMeshObstacle(of) || IsTiles(of)) ? of : null;
+                && (IsUnitysOwn(of) || IsTiles(of)) ? of : null;
         }
 
         // ...and a method
@@ -176,7 +183,8 @@ namespace PurrNet.Cheetah.CSharp
             AgentOf(method.ContainingType) is AgentWords words && words.Calls.ContainsKey(method.Name) && Array.IndexOf(words.Asks, method.Name) < 0;
 
         // ...and one that tells it something, which plain C# can't
-        static bool TellsAgent(IMethodSymbol method) => ChangesAgent(method) && Array.IndexOf(AgentOf(method.ContainingType).Looks, method.Name) < 0;
+        static bool TellsAgent(IMethodSymbol method) =>
+            ChangesAgent(method) && Array.IndexOf(AgentOf(method.ContainingType).Looks, method.Name) < 0 || method.Name == "ActivateCurrentOffMeshLink" && IsAgent(method.ContainingType);
 
         // What simulated code is told of Godot's own navigation, which `said` reaches: the match's words for it. Null for any other
         static string GodotNavigationWords(SyntaxNode line, CachedModel m, string said)
@@ -189,6 +197,7 @@ namespace PurrNet.Cheetah.CSharp
                 + (name.EndsWith("2D", StringComparison.Ordinal) ? "The match's is 3D: for a 2D game, keep a `Navigation.NavMesh` that code makes in a field, and ask it with `ground.FindPath(from, to, corners)`."
                     : name == "NavigationAgent3D" ? "Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here."
                     : name == GodotObstacle ? "For an obstacle that code makes, write `Navigation.SetObstacle(this, new Navigation.Obstacle { Radius = 1f });`."
+                    : name == GodotLink ? "For a link that code makes, write `Navigation.SetLinks(this, new List<Navigation.Link> { new Navigation.Link { EndPosition = new Vector3(0, 0, -4) } });`."
                     : name == GodotRegion ? "For ground that code makes, write `Navigation.SetGround(this, Navigation.NavMesh.FromMesh(floor));`."
                     : "Ask the baked regions with `Navigation.FindPath(Position, goal, corners)`, `Navigation.Nearest` or `Navigation.Raycast`, or have a PurrNavigationAgent3D tell the way.");
         }
@@ -201,7 +210,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             string heard = "Events." + symbol.Name, given = e.Parent is AssignmentExpressionSyntax { Right: IdentifierNameSyntax method } ? method.Identifier.ValueText : "On" + symbol.Name;
             return $"`{symbol.ContainingType.Name}.{symbol.Name}` is heard on this machine alone, by code outside the simulation. In simulated code, hear it with a method of the agent's own node: "
-                + $"`[On<{heard}>] void {given}({(symbol.Name == "WaypointReached" ? heard + " at" : symbol.Name == "VelocityComputed" ? heard + " e" : "")})`.";
+                + $"`[On<{heard}>] void {given}({(symbol.Name == "WaypointReached" ? heard + " at" : symbol.Name is "VelocityComputed" or "LinkReached" ? heard + " e" : "")})`.";
         }
 
         // The component a member's or a method's agent is: the code's own entity's, which it is handed, or another's through a
@@ -212,7 +221,7 @@ namespace PurrNet.Cheetah.CSharp
                 return Expression(receiver);
             if (code == null)
             {
-                RefuseAt(at, "PCS0521", $"An {KeptNoun(asked)} can't be used here. Use it inside a method, not in a property, operator or constant.");
+                RefuseAt(at, "PCS0521", $"{(IsLink(asked) ? "A" : "An")} {KeptNoun(asked)} can't be used here. Use it inside a method, not in a property, operator or constant.");
                 return null;
             }
             if (receiver != null && BoundOf(receiver, code) is Bound bound && IsAgent(bound.Type))
@@ -251,7 +260,7 @@ namespace PurrNet.Cheetah.CSharp
             string name = symbol.Name, said = type.Name + "." + name;
             var words = AgentWordsOf(type);
             bool written = IsWritten(m);
-            if (name == "isActiveAndEnabled") // (Behaviour's, which an obstacle of Unity's has)
+            if (name == "isActiveAndEnabled") // (Behaviour's, which an obstacle and a link of Unity's have)
                 return RefuseAt(m, "PCS0533", $"`{said}` has no simulated version. Ask both: `{ReceiverOf(m)}.enabled && {ReceiverOf(m)}.gameObject.activeInHierarchy`.");
             if (words.Fields.TryGetValue(name, out var field))
             {
@@ -260,12 +269,13 @@ namespace PurrNet.Cheetah.CSharp
                     return RefuseAt(m, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
                 return !(AgentOn(ReceiverOf(m), m, type, written) is string on) ? "default" : keeps ? string.Format(kept.Read, on + "." + field) : on + "." + field;
             }
+            LinkHelpers(name, written);
             if (!words.Reads.TryGetValue(name, out var read))
                 return RefuseAt(m, "PCS0533", $"`{said}` has no simulated version." + AgentInstead(words, name));
             if (written)
                 return RefuseAt(m, "PCS0533", words.Sets.ContainsKey(name) ? $"Set `{m}` in its own statement: `{m} = ...;`"
                     : IsNavMeshObstacle(type) ? $"`{said}` can't be set in simulated code. The match works it out from how the object moves, so remove this line." : $"`{said}` is read-only.");
-            return AgentOn(ReceiverOf(m), m, type, false) is string agent ? AgentText(read, agent, ReceiverOf(m), m) : "default";
+            return AgentOn(ReceiverOf(m), m, type, false) is string agent ? AgentText(LinkCostRead(symbol, read), agent, ReceiverOf(m), m) : "default";
         }
 
         // `agent.destination = place;`, `agent.areaMask |= 1 << 3;`: set through the package's function. Null for any other
@@ -290,7 +300,8 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol.Name == "Velocity" && IsGodotHost)
                 SaysHowItGoes("wants", a, m.Expression);
             bool layers = IsGodotLayers(symbol);
-            string value = worked == null ? layers ? GodotLayerInt(a.Right) : Expression(a.Right)
+            LinkHelpers(symbol.Name, true);
+            string value = worked == null ? layers ? GodotLayerInt(a.Right) : IsLinkEnd(symbol) ? LinkEnd(a.Right) : Expression(a.Right)
                 : AgentText(keeps ? string.Format(kept.Read, field) : words.Reads[symbol.Name], agent, m.Expression, m) + " " + worked + " " + (layers ? "(" + GodotLayerInt(a.Right) + ")" : Operand(a.Right));
             if (keeps)
                 return string.Format(field, agent) + " = " + (worked == null ? AgentKept(words, symbol, a.Right, value) : string.Format(kept.Kept, value));
@@ -311,6 +322,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             if (!(AgentOn(m.Expression, m, type, true) is string agent))
                 return "default";
+            LinkHelpers(symbol.Name, true);
             string by = step.IsKind(SyntaxKind.PostIncrementExpression) || step.IsKind(SyntaxKind.PreIncrementExpression) ? " + 1" : " - 1";
             if (!keeps)
                 return AgentText(set, agent, m.Expression, m, AgentText(words.Reads[symbol.Name], agent, m.Expression, m) + by);
@@ -322,6 +334,8 @@ namespace PurrNet.Cheetah.CSharp
         // be past either end is said
         string AgentKept(AgentWords words, ISymbol member, ExpressionSyntax value, string text)
         {
+            if (member.Name == "activated")
+                return Unless(value, text);
             var known = AgentValues(value).Select(v => (At: v, Is: model.GetConstantValue(v))).ToList();
             bool all = known.All(k => k.Is.HasValue && k.Is.Value is int);
             if (member.Name == "avoidancePriority")
@@ -374,8 +388,11 @@ namespace PurrNet.Cheetah.CSharp
             text = TileCallText(call, method, text);
             var receiver = ReceiverOf(call);
             var given = method.Parameters.Select((_, i) => Expression(ArgumentFor(call, method, i))).ToArray();
+            if (method.Name == "ActivateCurrentOffMeshLink")
+                given[0] = Unless(ArgumentFor(call, method, 0), given[0]);
             bool changes = ChangesAgent(method);
             godotAvoidsSet |= method.Name == "SetAvoidanceMaskValue";
+            godotLayersSet |= method.Name == "SetNavigationLayerValue";
             if (method.Name == "SetVelocityForced")
                 SaysHowItGoes("goes", call, receiver);
             // Another's told where it isn't a statement of its own (`if (dog.SetDestination(home)) ...`): by its entity, in place
@@ -529,6 +546,7 @@ namespace PurrNet.Cheetah.CSharp
             AsksFor(type);
             bool written = IsWritten(node);
             godotAvoidsSet |= written && symbol.Name is "AvoidanceEnabled" or "Use3DAvoidance" or "AvoidanceMask"; // (whom it goes around)
+            godotLayersSet |= written && symbol.Name == "NavigationLayers"; // (...and where it walks)
             var words = AgentOf(type);
             if (words.Reads.TryGetValue(symbol.Name, out var read))
                 AgentEntityFacts(f, written && words.Sets.TryGetValue(symbol.Name, out var set) ? set : read, receiver);
@@ -543,6 +561,7 @@ namespace PurrNet.Cheetah.CSharp
 
         bool asksForAgents; // The game's code uses agents, so the match has those of its scenes and the NavMeshes they walk (Navigation, NavigationFacts)
         bool asksForObstacles; // ...or what they go around
+        bool asksForLinks; // ...or over
 
         void AsksFor(ITypeSymbol type)
         {
@@ -550,6 +569,8 @@ namespace PurrNet.Cheetah.CSharp
                 asksForTiles = true;
             else if (IsNavMeshObstacle(type))
                 asksForObstacles = true;
+            else if (IsLink(type))
+                asksForLinks = true;
             else
                 asksForAgents = true;
         }

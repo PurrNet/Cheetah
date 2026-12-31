@@ -114,7 +114,7 @@ clicks).
 | Several colliders of one kind on an object (an L of two boxes) | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, the collider's friction and bounce (without one, Unity's default: 0.6 and 0). How two mix differs from Unity's (below) |
 | **Is Trigger** | A sensor: bodies pass through it, queries meet it, and it sends `OnTriggerEnter` and `OnTriggerExit` (below) |
-| A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself, which its parent doesn't carry |
+| A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself (below) |
 | `PurrWheelCollider` on a `PurrRigidbody`'s object or a child of it | A wheel of that body ([Cars and wheels](cars.md)) |
 | A collider with no `PurrRigidbody` on or above it | Scenery: a static body, the match's and Unity's both. Where your code moves or turns its object or one above it (`transform.position += ...`, a door's hinge object turned), the body goes where the Transform is at each step, turned as it is, as Unity moves the collider. That is so of another object's script too (`wall.position = open`, a wall with nothing but its collider) |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
@@ -123,6 +123,16 @@ clicks).
 
 An inactive object or a disabled collider is left out. An object with `UnityOnlyPhysics` or a `Rigidbody` of Unity's
 own, and everything under it, stays Unity's own.
+
+**An `Animator` or `Animation` of Unity's moves no collider in the match.** A lift whose clip takes it up and down does
+so on the screen alone, and its collider stays where the scene has it. The build warns of one whose clips move, turn or
+size a collider. Move the lift in a `[Simulate]` method with `MovePosition` on a kinematic `PurrRigidbody` instead, or
+where only its looks should move, animate a child that has no collider. One with an Avatar can be a
+[`PurrAnimator`](animator.md), which the match plays. What else a clip of Unity's does stays on the screen too: a collider
+or an object it turns on and off, an attack's hitbox say, is in the match as it was saved (turn it on and off in a
+`[Simulate]` method), and so is a collider's own size. The build says nothing of those, nor of clips inside a model's
+file (`.fbx`) or an `.asset`, of the Animator a model brings with it, of a Timeline's clips, of clips your code starts,
+or of an object whose own class turns its collider on and off.
 
 Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
 or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`. That goes
@@ -135,6 +145,14 @@ collider on an animated bone goes with its animation and with the animator's obj
 - A `MeshCollider` turned under an object whose scale isn't the same on every axis is built again at each new scale:
   size one now and then, not every tick. The others are cheap to size.
 - A `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
+
+**A `PurrRigidbody` under another object goes along where code moves that object**, as in Unity, kinematic or not. After
+`ragdoll.transform.position = start` the bodies under it are at the start too from the next step, each at the speed it had.
+A turn or a scale of the object takes them along as well, and so do `SetParent(hand, false)` and a `CharacterController`'s
+`Move`.
+
+Where physics moves the object (a speed, a force, `MovePosition`), the bodies under it stay behind. Hold them to it with a
+joint, or give the child colliders and no `PurrRigidbody`. In Unity, a kinematic one goes along there too.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,
@@ -353,7 +371,8 @@ public class Barrel : SimulatedIdentity
   `ForceMode`. `rb.GetPointVelocity(point)` and `rb.GetRelativePointVelocity(point)` say how fast a point that turns
   with the body goes; `rb.ClosestPointOnBounds(point)` gives the nearest point of the box around its colliders.
 - `rb.centerOfMass` and `rb.worldCenterOfMass` read where the colliders center the body's weight (or where your code
-  set it), as Unity's do.
+  set it), as Unity's do. A body made kinematic keeps the center it had; one that is kinematic from the start has it at
+  its own position.
 - Each answers from the physics as the last step left it, as a query does, and the method runs before the step: what
   it pushes moves in this tick's step.
 - Another object's body (one found by an overlap, what touched, a field) is pushed as your own is: nothing is
@@ -486,7 +505,9 @@ both's), and **Configured In World Space** (the targets stay in the joint's axes
 does nothing, as in Unity. In code, a drive or target is set whole, in a statement of its own.
 
 **A joint breaks** when its force exceeds **Break Force** (newtons) or its torque exceeds **Break Torque**
-(newton metres). The first five steps that solve a new joint let it settle before either limit applies.
+(newton metres). The first five steps that solve a new joint let it settle before either limit applies. What a motor, a
+hinge's spring or a drive gives doesn't count, as in Unity: a limit and a locked axis break a joint, and so does the spring
+of a `PurrSpringJoint`.
 The joint's object hears `Events.JointBroke` (above). `j.force` is the force averaged over the whole physics step and `j.force.magnitude` its
 length, what Unity hands `OnJointBreak`, whichever limit broke it; `j.torque` is the torque, `j.joint` the joint that
 broke and `j.other` the object it joined this one to. Unity's own `OnJointBreak(float breakForce)` marked
@@ -1187,9 +1208,8 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   moved later in a frame meets one moved earlier where it now is.
 - **Where a walker stops, against PhysX** (the walker above with the same keys held): the same within 0.1 mm at a
   wall, up a slope of 30 degrees and up a step of 0.25 under its Step Offset of 0.3. At the foot of a slope too steep
-  (60 degrees, against a Slope Limit of 45) it stops 3.6 cm short of where PhysX's does (2.664 against 2.700 from the
-  same start), its capsule kept the Skin Width from the slope as from a wall. Walked off a ledge 2 meters high, it
-  lands a tick later than PhysX's, 15 cm further on at 6 m/s.
+  (60 degrees, against a Slope Limit of 45) it stops 2.2 cm short of where PhysX's does (2.678 against 2.700 from the
+  same start). Walked off a ledge 2 meters high, it lands a tick later than PhysX's, 15 cm further on at 6 m/s.
 - **A `Move` in the match's first tick meets nothing**, as nothing has been stepped yet: a walker standing in the
   scene drops by its first tick's fall (1.25 cm for the walker above), and stands on the ground again from the next.
 - **`transform.position = spawn;` on a controller's object moves it**: the next `Move` starts there. Unity's starts

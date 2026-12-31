@@ -295,28 +295,64 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- is ----
 
-        // `x is > 0 and < 10`, `p is { hp: 0 }`, `t is (0, _)`: the test it is. Null for what Pattern writes itself
-        // (a constant, `null`, `not null`, a `T?`'s `is int v`, a type).
+        const string ValueNamedCode =
+            "// `x is int k` of a plain value, which always is one: `k` is what it was there.\n" +
+            "bool ValueNamed<T>(T value, out T named)\n" +
+            "{\n" +
+            "    named = value;\n" +
+            "    return true;\n" +
+            "}\n";
+
+        // A number, an enum, a vector, a struct, text: a value there always is, of its own type
+        static bool IsPlainValue(ITypeSymbol type) => type != null && (type.IsValueType && type.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T || IsText(type));
+
+        // `x is int` of a plain value (always so) or of a `T?` (where it has one). Null for any other type or value.
+        string TypeAsked(BinaryExpressionSyntax asked)
+        {
+            var type = model.GetTypeInfo(asked.Right).Type;
+            var own = model.GetTypeInfo(asked.Left).Type;
+            if (type == null || own == null)
+                return null;
+            if (own is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && Same(n.TypeArguments[0], type))
+                return MaybeOf(asked.Left) is Maybe maybe ? maybe.There ?? "true" : OperandText(Expression(asked.Left)) + " != null";
+            if (!IsPlainValue(own) || !Same(own, type))
+                return null;
+            return IsRepeatable(asked.Left) ? "true" : Use("ValueNamed", ValueNamedCode) + "(" + Expression(asked.Left) + ", out _)";
+        }
+
+        // `x is > 0 and < 10`, `p is { hp: 0 }`, `t is (0, _)`, `n is int k` of a plain value: the test it is. Null for what
+        // Pattern writes itself (a constant, `null`, `not null`, a `T?`'s `is int v`, a type).
         string PatternTested(IsPatternExpressionSyntax pattern)
         {
             switch (pattern.Pattern)
             {
+                case DeclarationPatternSyntax _ when model.GetTypeInfo(pattern.Expression).Type is ITypeSymbol own && (IsPlainValue(own) || IsCollection(own)):
+                    break;
                 case ConstantPatternSyntax _:
                 case DeclarationPatternSyntax _:
                 case TypePatternSyntax _:
                 case UnaryPatternSyntax not when not.Pattern is ConstantPatternSyntax c && c.Expression.IsKind(SyntaxKind.NullLiteralExpression):
                     return null;
             }
-            if (pattern.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().FirstOrDefault() is SingleVariableDesignationSyntax named)
+            // What it names is a local of its own (Designated), of a value: a list there is the place's own in C#
+            if (pattern.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().FirstOrDefault(d => !(model.GetDeclaredSymbol(d) is ILocalSymbol local && IsPlainValue(local.Type))) is SingleVariableDesignationSyntax named)
                 return RefuseAt(named, "PCS0149", $"`{named.Identifier.ValueText}` can't be declared inside this pattern. Test first, then declare it: `var {named.Identifier.ValueText} = ...;`");
-            int tests = pattern.Pattern.DescendantNodesAndSelf().Count(n => n is ConstantPatternSyntax || n is RelationalPatternSyntax || n is RecursivePatternSyntax);
+            int tests = pattern.Pattern.DescendantNodesAndSelf().Count(n => n is ConstantPatternSyntax || n is RelationalPatternSyntax || n is RecursivePatternSyntax || n is SingleVariableDesignationSyntax);
             PatternValue value;
+            // `Next() is > 3 and < 9`: worked out once, in a local the test itself declares
+            if (tests > 1 && !IsRepeatable(pattern.Expression) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { IsTupleType: false } once
+                && IsPlainValue(once.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? once.TypeArguments[0] : once))
+            {
+                value = new PatternValue { Text = ChainName("value", pattern), Type = once };
+                string kept = Use("ValueNamed", ValueNamedCode) + "(" + Expression(pattern.Expression) + ", out " + TypeName(once, pattern) + " " + value.Text + ")";
+                return PatternTest(pattern.Pattern, value, null, "PCS0149") is string of ? AllOf(new[] { kept, of }) : "false";
+            }
             if (tests > 1 && !IsRepeatable(pattern.Expression) && !(Strip(pattern.Expression) is TupleExpressionSyntax))
                 return RefuseAt(pattern.Expression, "PCS0149", $"Store `{pattern.Expression}` in a local before testing it: `var value = {pattern.Expression};`");
             value = Strip(pattern.Expression) is TupleExpressionSyntax || tests > 1 ? SwitchValue(pattern.Expression, pattern, null, "PCS0149") : new PatternValue { Text = Expression(pattern.Expression), Type = model.GetTypeInfo(pattern.Expression).Type };
             if (value == null)
                 return "false";
-            return PatternTest(pattern.Pattern, value, new Dictionary<ISymbol, string>(SymbolEqualityComparer.Default), "PCS0149") ?? "false";
+            return PatternTest(pattern.Pattern, value, null, "PCS0149") ?? "false";
         }
 
         // `best is int found` where Purr's own `is` can't name it (it does in an `if`'s or a loop's condition, joined by `&&`): the
@@ -364,7 +400,7 @@ namespace PurrNet.Cheetah.CSharp
         // ---- The tests patterns are ----
 
         // The test `pattern` is of `value`; what it names goes into `designations` (and `designatedAs`, for a case's
-        // block). Null where it is refused (said, with `id`).
+        // block), or is a local the test itself declares where there are none (an `is`). Null where it is refused (said, with `id`).
         string PatternTest(PatternSyntax pattern, PatternValue value, Dictionary<ISymbol, string> designations, string id)
         {
             switch (pattern)
@@ -395,7 +431,7 @@ namespace PurrNet.Cheetah.CSharp
                     return inner == null ? null : Negated(inner);
                 }
                 case VarPatternSyntax v:
-                    return Designated(v.Designation, value, designations, pattern, id) ? "true" : null;
+                    return Designated(v.Designation, value, designations, pattern, id);
                 case TypePatternSyntax t:
                     return TypeTest(model.GetTypeInfo(t.Type).Type, value, pattern, id);
                 case DeclarationPatternSyntax d:
@@ -404,7 +440,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (test == null)
                         return null;
                     var holds = value.Type is INamedTypeSymbol n && n.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? new PatternValue { Text = value.Text + "!", Type = n.TypeArguments[0] } : value;
-                    return Designated(d.Designation, holds, designations, pattern, id) ? test : null;
+                    return Designated(d.Designation, holds, designations, pattern, id) is string named ? AllOf(new[] { test, named }) : null;
                 }
                 case RecursivePatternSyntax r:
                     return RecursiveTest(r, value, designations, id);
@@ -453,36 +489,47 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        // What `var x`, `int x` or `var (a, b)` names: the value, or its parts.
-        bool Designated(VariableDesignationSyntax designation, PatternValue value, Dictionary<ISymbol, string> designations, SyntaxNode at, string id)
+        // What `var x`, `int x` or `var (a, b)` names: the value, or its parts. The test that names it, "true" for none, null where refused.
+        string Designated(VariableDesignationSyntax designation, PatternValue value, Dictionary<ISymbol, string> designations, SyntaxNode at, string id)
         {
             switch (designation)
             {
                 case DiscardDesignationSyntax _:
-                    return true;
+                    return "true";
                 case SingleVariableDesignationSyntax single when model.GetDeclaredSymbol(single) is ILocalSymbol local:
                 {
                     if (value.Parts != null)
                     {
                         RefuseAt(single, id, $"`{single.Identifier.ValueText}` can't name the whole tuple here. Name its parts: `var (a, b)`.");
-                        return false;
+                        return null;
+                    }
+                    if (designations == null)
+                    {
+                        bool read = !NeverNamed(local);
+                        return !read && IsAtom(value.Text) ? "true" : Use("ValueNamed", ValueNamedCode) + "(" + value.Text + ", out "
+                            + (read ? (OutMut(local) ? "mut " : "") + TypeOf(local, local.Type, single) + " " + RowName(local) : "_") + ")";
                     }
                     designations[local] = value.Text;
                     designatedAs[local] = value.Text;
-                    return true;
+                    return "true";
                 }
                 case ParenthesizedVariableDesignationSyntax several:
                 {
                     var parts = PartsOf(value, several.Variables.Count, at, id);
                     if (parts == null)
-                        return false;
-                    for (int i = 0; i < parts.Count; i++)
-                        if (!Designated(several.Variables[i], parts[i], designations, at, id))
-                            return false;
-                    return true;
+                        return null;
+                    var named = parts.Select((part, i) => Designated(several.Variables[i], part, designations, at, id)).ToList();
+                    return named.Contains(null) ? null : AllOf(named);
                 }
             }
-            return true;
+            return "true";
+        }
+
+        // Tests that must all hold, those that always do left out
+        static string AllOf(IEnumerable<string> tests)
+        {
+            var real = tests.Where(t => t != "true").ToList();
+            return real.Count == 0 ? "true" : real.Count == 1 ? real[0] : string.Join(" && ", real.Select(t => Grouped(t, "&&")));
         }
 
         // `{ hp: 0, aim.x: > 0 }`, `(0, _)`, `Point { x: 1 } p`: each part's test, joined.
@@ -535,10 +582,14 @@ namespace PurrNet.Cheetah.CSharp
                     tests.Add(test);
                 }
             }
-            if (r.Designation != null && !Designated(r.Designation, value, designations, r, id))
-                return null;
-            var real = tests.Where(t => t != "true").ToList();
-            return real.Count == 0 ? "true" : real.Count == 1 ? real[0] : string.Join(" && ", real.Select(t => Grouped(t, "&&")));
+            if (r.Designation != null)
+            {
+                string named = Designated(r.Designation, value, designations, r, id);
+                if (named == null)
+                    return null;
+                tests.Add(named);
+            }
+            return AllOf(tests);
         }
 
         // A tuple's parts: a tuple made where it's tested, or a tuple's values by place.
@@ -601,8 +652,12 @@ namespace PurrNet.Cheetah.CSharp
                         text = AssetReadOf(part, f, of, at.Text);
                         type = f.Type;
                         break;
-                    case IFieldSymbol f when !f.IsStatic && (f.DeclaringSyntaxReferences.Length > 0 && !IsIdentity(f.ContainingType) || (IsUnity(f.ContainingType) || IsMathematics(f.ContainingType)) && f.Name is "x" or "y" or "z" or "w"):
-                        text = OperandText(at.Text) + "." + f.Name;
+                    case IFieldSymbol f when !f.IsStatic && (f.DeclaringSyntaxReferences.Length > 0 && !IsIdentity(f.ContainingType) || (IsUnity(f.ContainingType) || IsMathematics(f.ContainingType)) && f.Name is "x" or "y" or "z" or "w" or "r" or "g" or "b" or "a"):
+                        text = OperandText(at.Text) + (IsUnity(f.ContainingType) && f.ContainingType.Name == "Quaternion" ? ".value." : ".") + f.Name;
+                        type = f.Type;
+                        break;
+                    case IFieldSymbol f when !f.IsStatic && IsGodot(f.ContainingType) && f.Name is "X" or "Y" or "Z" or "W" or "R" or "G" or "B" or "A":
+                        text = OperandText(at.Text) + (f.ContainingType.Name == "Quaternion" ? ".value." : ".") + f.Name.ToLowerInvariant();
                         type = f.Type;
                         break;
                     case IPropertySymbol p when p.Name == "Length" && p.ContainingType?.SpecialType == SpecialType.System_String:

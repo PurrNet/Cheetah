@@ -657,7 +657,7 @@ static purr_writer repair_header(repair_peer *p, uint8_t *bytes, uint8_t type)
     purr_writer w = {bytes, PURR_NET_MTU, 0, false, false};
     purr_write_u16(&w, 0x5449);
     if (type == 1) {
-        purr_write_u8(&w, 42u); // PROTOCOL
+        purr_write_u8(&w, 43u); // PROTOCOL
         purr_write_u8(&w, type);
     } else {
         purr_write_u8(&w, (uint8_t)(0x80u | type));

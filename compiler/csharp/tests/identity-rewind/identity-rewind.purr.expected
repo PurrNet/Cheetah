@@ -35,7 +35,7 @@ system Shooter_FireFromInput(Transform transform, mut Shooter shooter, Box3D.Phy
 {
     if (!devices.keyboard.f.down) return;
     if (!physics.Rewind(viewTime, out var world)) return;
-    if (UnityRewindRaycast(world, UnityRay { origin = transform.position, direction = Math.Forward(Math.Mul(UnityRotationOf(theWorld.ParentToWorld(this)), transform.localRotation)) }, 50.0, -5, true, out var hit))
+    if (UnityRewindRaycast(world, UnityRay { origin = transform.position, direction = Math.Forward(UnityTurn(theWorld.ParentTurn(this), theWorld.ParentFlips(this), transform.localRotation)) }, 50.0, -5, true, out var hit))
     {
         shooter.hitAny = true;
         var target = Entity<Target>(hit.part);
@@ -117,6 +117,12 @@ int UnityControllerMove(Box3D.Physics physics, mut Box3D.CharacterController con
     }
     transform.position = physics.Move(controller, capsule, transform.position, motion, dt, UnityControllerMeets(controller, filter));
     return controller.collisionFlags;
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
 }
 
 // The way a query of Unity's goes and how far, from its direction and its distance: false for one that
@@ -256,12 +262,11 @@ bool UnityRewindSphereCast(Box3D.Query physics, UnityRay ray, float radius, floa
     return true;
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
 }
 
 // Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.

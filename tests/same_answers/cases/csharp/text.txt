@@ -116,12 +116,100 @@ public class It
     }
 }
 
+### SaysWithTables
+public readonly struct ItSpot { public readonly int x, y; public ItSpot(int x, int y) { this.x = x; this.y = y; } public override string ToString() => $"({x}, {y})"; }
+public struct ItGrade
+{
+    static readonly int[] Steps = { 10, 50, 90 }; static readonly string Unit = " points"; static readonly ItSpot Home = new ItSpot(2, 3);
+    public int points;
+    public override string ToString() { int at = 0; while (at < Steps.Length && points >= Steps[at]) at++; return $"{points}{Unit}, grade {at}, from {Home}"; }
+}
+public struct ItKept { public int coins; public override string ToString() => $"{ItSafe.Words[coins]} of {ItSafe.Most}"; }
+public struct ItWare { public int at; public override string ToString() => $"{ItSafe.Wares[at].name} for {ItSafe.Wares[at].cost}, {ItSafe.Signs[at].Item1}{ItSafe.Rows[at].left}"; }
+public static class ItSafe
+{
+    public static readonly Dictionary<int, string> Words = new Dictionary<int, string> { { 3, "three" }, { 4, "four" } }; public const int Most = 9;
+    public static readonly (string name, int cost)[] Wares = { ("Sword", 5), ("Bow", 8) }; public static readonly List<(char, bool)> Signs = new List<(char, bool)> { ('s', true), ('b', false) };
+    public static readonly Dictionary<int, (string row, int left)> Rows = new Dictionary<int, (string, int)> { [0] = ("a", 4), [1] = ("b", 6) };
+    public static ItKept Held => new ItKept { coins = 3 }; public static string Said => $"{Held}";
+}
+public class It
+{
+    ItGrade grade;
+    void Run()
+    {
+        grade.points = 60; Say($"{grade} {new ItGrade { points = 95 }} {new ItGrade()}");
+        string a = ItSafe.Said; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}, {new ItKept { coins = 4 }}"); Say($"{new ItWare()}|{new ItWare { at = 1 }}");
+    }
+}
+
+### SaysOfStatics
+public struct ItKept
+{
+    public int coins;
+    public override string ToString() => $"{coins} of {It.most}";
+    public int Left() => It.most - coins; public ItKept With(int more) => new ItKept { coins = coins + more + It.most };
+}
+public static class ItSafe { static ItKept Held => new ItKept { coins = 3 }; public static string Said => Held.ToString(); public static int Left => Held.Left(); public static string More => Held.With(2).ToString(); }
+public class It
+{
+    public static int most;
+    void Grow(int by) { most += by; }
+    string Tell() => ItSafe.Said; string More() => ItSafe.More; int Left() => ItSafe.Left;
+    void Run() { Grow(9); Say($"{Tell()} {Left()} {More()}"); Grow(11); string a = Tell(), b = More(); Say($"{a} {b} {Left()}"); }
+}
+
 ### SaysOfData
 public class ItWare : object { public int left; public override string ToString() => "ware " + left; }
 public class It
 {
     List<ItWare> wares = new List<ItWare>();
     void Run() { wares.Add(new ItWare { left = 3 }); Say($"{wares[0]}"); string a = "a " + wares[0]; Say($"{a} {wares[0].ToString()}"); foreach (var ware in wares) Say($"{ware}"); }
+}
+
+### SaysOfMade
+public enum ItMetal { Tin, Gold }
+public struct ItWare
+{
+    public string name, icon, sign; public int cost; public float heavy;
+    public ItWare(string name, int cost, float heavy, ItMetal metal, char mark) { this.name = name; this.cost = cost * 2 + 1; this.heavy = heavy; icon = "Icons/" + name; sign = cost + " " + metal + mark + " at " + heavy; }
+}
+public static class ItShop { public static readonly ItWare[] Wares = { new ItWare("sword", 5, 2.5f, ItMetal.Gold, '!'), new ItWare("bow", -1, 0.1f, ItMetal.Tin, '?') }; }
+public struct ItBag
+{
+    static readonly ItWare Best = new ItWare("axe", 9, 1, ItMetal.Gold, '.'); public int at;
+    public override string ToString() => $"{ItShop.Wares[at].icon} {ItShop.Wares[at].cost} {ItShop.Wares[at].sign} under {Best.icon}, {Best.sign}";
+}
+public class It { ItBag bag; void Run() { Say($"{bag}"); bag.at = 1; Say($"{bag} {new ItBag()}"); } }
+
+### SaysOfHanded
+public enum ItMetal { Tin, Gold }
+public struct ItCost { public int coins; public string unit; public ItCost(int coins, string unit) { this.coins = coins; this.unit = unit; } }
+public struct ItWare
+{
+    public string sign; public int twice;
+    public ItWare(string name, ItCost cost, ItMetal metal = default, string end = default) { twice = cost.coins * 2; sign = name + ": " + cost.coins + cost.unit + " " + metal + end; }
+}
+public static class ItShop { public static readonly ItCost Low = new ItCost(3, "g"); public static readonly ItWare[] Wares = { new ItWare("Sword", new ItCost(5, "t")), new ItWare("Bow", default, ItMetal.Gold, "!"), new ItWare("Hat", Low) }; }
+public struct ItBag
+{
+    static readonly ItWare Best = new ItWare("Axe", default(ItCost), default, default); public int at;
+    public override string ToString() => $"{ItShop.Wares[at].sign} {ItShop.Wares[at].twice} under {Best.sign} {Best.twice}";
+}
+public class It { ItBag bag; ItWare mine = new ItWare("Cap", default, end: "?"); void Run() { Say($"{bag} {mine.sign} {mine.twice}"); bag.at = 1; Say($"{bag}"); bag.at = 2; Say($"{bag}"); } }
+
+### SaysAtFirst
+public struct ItPrice { public int coins; public ItPrice(int coins) { this.coins = coins; } public override string ToString() => coins + " gold"; }
+public struct ItWare { public string name, label; public ItPrice price; public ItWare(string name, ItPrice price) { this.name = name; this.price = price; label = name + ": " + price; } }
+public static class ItShop
+{
+    public static readonly ItPrice Low = new ItPrice(3); public static readonly string Sign = "From " + Low; public static readonly string[] Signs = { "For " + Low, "Sold" };
+    public static readonly ItWare[] Wares = { new ItWare("Sword", new ItPrice(10)), new ItWare("Bow", new ItPrice(7)) };
+}
+public class It
+{
+    static readonly ItWare Best = new ItWare("Axe", new ItPrice(12)); public string label = "Costs " + new ItPrice(10);
+    void Run() { Say($"{ItShop.Sign.Substring(0, 4)} {ItShop.Signs[1]} {label.Substring(0, 5)}"); Say($"{ItShop.Wares[1].name} {ItShop.Wares[1].price} {Best.name} {Best.price} {new ItWare("Hat", ItShop.Low).label}"); }
 }
 
 ### NoneInText
