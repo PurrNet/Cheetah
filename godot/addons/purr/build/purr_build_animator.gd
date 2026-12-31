@@ -258,6 +258,23 @@ static func _loop_of(state: AnimationNode, player: AnimationPlayer, called: Stri
 	return anim.loop_mode if anim != null else Animation.LOOP_NONE
 
 
+## What the match plays of the AnimationTree of a node's PurrAnimator that has settings of its own (PurrBuildSettings): {its name, for a
+## warning: [it]}
+static func parts_of(node: Node, who: String) -> Dictionary:
+	var purr_anim := _find_purr_animator(node)
+	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	if sm == null:
+		return {}
+	var out := {"%s's AnimationTree" % who: [tree, sm]}
+	for name in _collect_state_names(sm):
+		out["%s's state %s" % [who, name]] = [sm.get_node(name)]
+	for i in sm.get_transition_count():
+		if str(sm.get_transition_from(i)) != "Start" and str(sm.get_transition_to(i)) != "End":
+			out["%s's transition from %s to %s" % [who, sm.get_transition_from(i), sm.get_transition_to(i)]] = [sm.get_transition(i)]
+	return out
+
+
 ## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
 static func never_taken(node: Node) -> Array[String]:
 	var said: Array[String] = []

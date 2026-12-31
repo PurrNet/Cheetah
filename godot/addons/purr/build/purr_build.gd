@@ -183,7 +183,7 @@ func import_libraries() -> bool:
 	if exe == "" or not FileAccess.file_exists(exe):
 		return true # The normal build waits for the toolchain.
 	diagnostics.clear()
-	_backed.clear()
+	_alike.clear()
 	# A C# project's lowering, said as the addon starts rather than after its first `dotnet build`
 	if not PurrBuildCSharp.find_scripts("res://").is_empty() and PurrBuildCSharp.find_purr_cs(exe) == "":
 		_general(PurrBuildCSharp.missing_purr_cs(exe))
@@ -248,7 +248,7 @@ func begin(full: bool) -> bool:
 	_full = full
 	_debug_inputs.clear()
 	diagnostics.clear()
-	_backed.clear()
+	_alike.clear()
 	hints.clear()
 	texts.clear()
 	output = ""
@@ -563,6 +563,7 @@ func publish_server(server: String, release := false, system := "") -> bool:
 func lower_project(plain := {}) -> PurrLower:
 	var errors_before := _errors()
 	var said := diagnostics.size()
+	_alike.clear()
 	_navigation = PurrBuildNavigation.new()
 	var scripts := []
 	var lower := PurrLower.new()
@@ -1330,12 +1331,8 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
-	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
-		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
-	if node is TileMapLayer and not d.get("body", {}).is_empty() and node.tile_set != null and PurrBuildTiles.spins(node.tile_set):
-		_warn(root, "Tiles of %s have an Angular Velocity, which does nothing in the match. Set it to 0." % PurrBuildTiles.called(node.tile_set))
 	_unplayed_top_level(root, node, d)
-	_unplayed_backs(root, node, d)
+	_unplayed_settings(root, node, d, simulated)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
@@ -1372,23 +1369,57 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		at = at.get_parent()
 
 
-var _backed := {}   # a scene: [what was said of its meshes, how many bodies it's of]
+var _alike := {}   # [a scene, what's said]: {of: [the names of what it's of], warning}; a TileSet: its settings; a kind of PurrBuildSettings.PROJECT: what's said
 
 
-# A mesh that's solid from behind too, in Godot. A scene's are said once, with how many there are
-func _unplayed_backs(root: Node, node: Node, d: Dictionary) -> void:
-	var body: Dictionary = d.get("body", {})
-	if not (body.get("shapes", []) + body.get("shapes_off", [])).any(func(s: Dictionary) -> bool: return s.has("backs")):
+# The settings of a node, its shapes and its animations that aren't Godot's defaults and do nothing in the match (PurrBuildSettings): what
+# one has in one warning, and all of a scene that have the same in one, with how many there are
+func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	if d.is_empty():
 		return
-	const SAID := "Backface Collision on, which does nothing in the match. Turn it off."
-	var scene := root.get_instance_id()
-	if not _backed.has(scene):
-		_warn(root, "%s's mesh has %s" % [_named(root, node), SAID])
-		_backed[scene] = [diagnostics.back(), _named(root, node), 0]
-		return
-	var said: Array = _backed[scene]
-	said[2] += 1
-	said[0].message = "The meshes of %s and %d more have %s" % [said[1], said[2], SAID]
+	var who := _named(root, node)
+	var of := {who: [node]}
+	for shape in node.get_children() if node is CollisionObject3D or node is CollisionObject2D else []:
+		if shape is CollisionShape3D or shape is CollisionShape2D or shape is CollisionPolygon3D or shape is CollisionPolygon2D:
+			of[_named(root, shape)] = [shape, shape.get("shape")]
+	if node is GridMap and node.mesh_library != null:
+		for item: int in node.mesh_library.get_item_list():
+			of["%s's mesh %s" % [who, node.mesh_library.get_item_name(item)]] = node.mesh_library.get_item_shapes(item).filter(func(one: Variant) -> bool: return one is Shape3D)
+	of.merge(PurrBuildAnimator.parts_of(node, who))
+	var script := node.get_script() as Script
+	var ticks := script != null and simulated.has(script.resource_path)
+	for name: String in of:
+		var found := []
+		for one: Object in of[name].filter(func(one: Object) -> bool: return one != null):
+			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
+				return ticks and one == node or its[0].name != "process_physics_priority"))
+		_say_settings(root, name, found)
+	if node is TileMapLayer and node.tile_set != null and not d.get("body", {}).is_empty():
+		if not _alike.has(node.tile_set):
+			_alike[node.tile_set] = PurrBuildTiles.settings_changed(node.tile_set)
+		_say_settings(root, "Tiles of " + PurrBuildTiles.called(node.tile_set), _alike[node.tile_set], true)
+	var kind := "" if d.get("body", {}).is_empty() else "2d" if node is Node2D else "jolt" if is_jolt() else "3d"
+	if kind != "" and not _alike.has(kind):
+		_alike[kind] = PurrBuildSettings.said_of_project(kind)
+		if _alike[kind] != "":
+			_say({"file": "res://project.godot", "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": _alike[kind], "notes": []})
+
+
+func _say_settings(root: Node, who: String, changed: Array, many := false) -> void:
+	var own := changed.filter(func(one: Array) -> bool: return one[2] != "")
+	for some: Array in own.map(func(one: Array) -> Array: return [one]) + [changed.filter(func(one: Array) -> bool: return one[2] == "")]:
+		if some.is_empty():
+			continue
+		var what := PurrBuildSettings.said(some)
+		if "%s" in what:   # (how a tick is ordered, which each language writes its own way)
+			what = what % ("`[Before]` or `[After]`" if fields_held.is_valid() else "`#@before` or `#@after`")
+		var key := [root.scene_file_path if root.scene_file_path != "" else str(root.get_instance_id()), what]
+		if not _alike.has(key):
+			_warn(root, "%s %s %s" % [who, "have" if many else "has", what])
+			_alike[key] = {"of": [who], "warning": diagnostics.back()}
+		elif not who in _alike[key].of:
+			_alike[key].of.append(who)
+			_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
