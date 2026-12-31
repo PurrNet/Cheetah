@@ -18889,6 +18889,31 @@ static void gen_player_camera(gen *g, sb *o)
     sb_put(o, "    return c;\n}\n\n");
 }
 
+// Whether inputs carry a camera that the match's code doesn't read all of
+static bool camera_unread(const program *prog)
+{
+    bool carried = false;
+    for (int i = 0; prog->input && i < prog->input->fields.count; i++) carried |= str_eq_c(prog->input->fields.items[i].name, "purrCamera");
+    return carried && prog->camera_sent && prog->camera_goes_by != CAMERA_WHOLE;
+}
+
+// purr_game.give_unread: those parts of it, in the world's input of a slot. A tick ends with its inputs as the last ones.
+static void gen_give_unread(const program *prog, sb *o)
+{
+    static const struct { int part; const char *name; } parts[] = {
+        {CAMERA_PLACE, "position"}, {CAMERA_TURN, "angles"}, {CAMERA_LENS, "lens"}};
+    const char *camera = camera_field(prog->input, "purrCamera");
+    sb_printf(o, "static void purr_game_give_unread(void *world, uint32_t slot, const void *input)\n{\n"
+                 "    purr_world *w = world;\n    const %s *in = input;\n    if (slot > PURR_SERVER_INPUT) slot = PURR_SERVER_INPUT;\n",
+              type_cname(prog->input));
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+        if (prog->camera_goes_by & parts[i].part) continue;
+        const char *part = camera_field(prog->camera_sent, parts[i].name);
+        sb_printf(o, "    w->inputs[slot].%s.%s = w->previous_inputs[slot].%s.%s = in->%s.%s;\n", camera, part, camera, part, camera, part);
+    }
+    sb_put(o, "}\n\n");
+}
+
 // How many archetypes' spawns are one function, where functions are cut (gen_apply)
 #ifndef SPAWN_KINDS
 #define SPAWN_KINDS 64
@@ -39529,6 +39554,7 @@ static void gen_game_api(gen *g)
         sb_printf(o, "static void purr_game_world_input(const void *w, uint32_t slot, void *input)\n{\n"
                      "    *(%s *)input = ((const purr_world *)w)->inputs[slot < PURR_SERVER_INPUT ? slot : PURR_SERVER_INPUT];\n}\n\n",
                   in);
+        if (camera_unread(prog)) gen_give_unread(prog, o);
         if (input_needs_repair(input) || inputs_sanitize(prog)) {
             sb_printf(o, "static void purr_game_sanitize_input(void *input)\n{\n    %s *in = input;\n    *in = ", in);
             gen_incoming_input(g, o, "*in");
@@ -39746,6 +39772,7 @@ static void gen_game_api(gen *g)
         sb_put(o, "    .write_input_delta_bits = purr_game_write_input_delta_bits,\n"
                   "    .read_input_delta_bits = purr_game_read_input_delta_bits,\n");
         sb_put(o, "    .world_input = purr_game_world_input,\n");
+        if (camera_unread(prog)) sb_put(o, "    .give_unread = purr_game_give_unread,\n");
         if (input_needs_repair(input) || inputs_sanitize(prog)) sb_put(o, "    .sanitize_input = purr_game_sanitize_input,\n");
         if (input_moves(prog)) {
             sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");
