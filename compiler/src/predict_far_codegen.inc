@@ -826,7 +826,9 @@ static void gen_predict_far(gen *g)
     }
     if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i); // A camera is anyone's\n");
     sb_put(o, "    (void)near;\n");
-    if (prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n");
-    else sb_put(o, "    return any;\n}\n\n");
+    if (prog->owned_prediction) {
+        sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n"
+                  "static void purr_game_predict_continue(void *world)\n{\n    ((purr_world *)world)->purr_owned_predicting = true;\n}\n\n");
+    } else sb_put(o, "    return any;\n}\n\n");
     gen_near_same(g);
 }

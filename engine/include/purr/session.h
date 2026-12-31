@@ -426,6 +426,9 @@ typedef struct purr_game {
     // tagged: nobody else's input can change what those ticks run. Everyone,
     // in a game whose code asks for any player's.
     bool (*predict_far)(void *world, purr_player_id player, purr_player_set *near);
+    // Optional, for Prediction.Owned: marks a subsequent predicted tick in the
+    // same run as predicting without re-tagging purr_far on every row.
+    void (*predict_continue)(void *world);
     // Whether a confirmed world is the predicted one of the same tick but for
     // what that left out as far: its singletons, entities, rows that aren't
     // far in `predicted`, commands, tasks, the inputs of the server and of
