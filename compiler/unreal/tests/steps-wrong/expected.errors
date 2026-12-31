@@ -34,3 +34,19 @@ Steps.h:48:3: error: PUE0005: this switch already has a default. Remove one
 Steps.h:52:8: error: PUE0002: the match can't use this as a case. Compare it in an if
    52 | 		case Count: break;
       | 		     ^
+Steps.h:61:30: error: PUE0002: a for's step changes its counter: I++, I += 2
+   61 | 		for (; Pool[0] > 0; Pool[0]--) Count++;
+      | 		                           ^
+      = note: leave it out, as in for (; Shots > 0;), and write it at the end of the loop's body and before each continue
+Steps.h:62:28: error: PUE0002: a for's step changes its counter: I++, I += 2
+   62 | 		for (int32 I = 0; I < 3; Next()) Count++;
+      | 		                         ^
+      = note: leave it out, as in for (; Shots > 0;), and write it at the end of the loop's body and before each continue
+Steps.h:63:7: error: PUE0004: simulated code can't hold TOptional<int32>
+   63 | 		if (Goal.IsSet()) Count = Goal.GetValue();
+      | 		    ^
+      = note: keep a bool next to the value, bool bHasGoal = false; int32 Goal = 0;, or a value it never has, as INDEX_NONE for an index
+Steps.h:63:29: error: PUE0004: simulated code can't hold TOptional<int32>
+   63 | 		if (Goal.IsSet()) Count = Goal.GetValue();
+      | 		                          ^
+      = note: keep a bool next to the value, bool bHasGoal = false; int32 Goal = 0;, or a value it never has, as INDEX_NONE for an index
