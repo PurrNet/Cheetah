@@ -54,6 +54,10 @@ world, then look up each node again by a stable game ID. Reconnect any signals y
 For example, an undo button can keep a gear's grid cell and find the gear at that cell after restore.
 Keep the button on a plain UI node that survives the load.
 
+After an update with other scenes, each saved object is still shown by the scene it was saved with, also where you moved or
+renamed the file. One whose scene is gone stays in the match and isn't shown, and the output names it. A node of the main
+scene is known by its path, so one you rename or move in the tree is another node.
+
 A `ConfigFile` in `user://` holds what this machine saved. A field whose name starts with `_` is this machine's.
 `_ready`, `_process` and a function with `@local` above it run on this machine, and the match never reads them. Simulated code that names a `_` field is refused (`PGD0074`):
 move the line to `_process`, or drop the `_`.

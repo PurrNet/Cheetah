@@ -52,6 +52,10 @@ world, then look up each node again by a stable game ID. Reconnect any signals y
 For example, an undo button can keep a gear's grid cell and find the gear at that cell after restore.
 Keep the button on a plain UI node that survives the load.
 
+After an update with other scenes, each saved object is still shown by the scene it was saved with, also where you moved or
+renamed the file. One whose scene is gone stays in the match and isn't shown, and the output names it. A node of the main
+scene is known by its path, so one you rename or move in the tree is another node.
+
 A `ConfigFile` in `user://` holds what this machine saved. `_Ready` and `_Process` with no mark are plain C#, run on
 each machine. The simulation's own methods (`[Simulate]`, `[On<T>]`, `[Command]`) never read or write a `[Local]`
 field: such a line is refused, with where to write it. A line of a simulated method that sets only this machine's

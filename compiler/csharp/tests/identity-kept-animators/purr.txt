@@ -1,1 +1,2 @@
 ../../../../packages/animator/animator.purr
+../../../../packages/animator/root_motion.purr

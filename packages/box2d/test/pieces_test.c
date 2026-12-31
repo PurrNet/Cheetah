@@ -37,6 +37,10 @@ static void once(purr_world *w, const Answers *given)
     PURR_CHECK(are(given->box, both, 2));
     PURR_CHECK(purr_list_count(given->overlap) == 2 && has(given->overlap, both[0]) && has(given->overlap, both[1]));
     PURR_CHECK(fabsf(given->first - 0.3f) < 1e-3f); // Its left wall, the first of its three on the way
+    // A Chain, by the nearest of its segments, and the box on its entity
+    const purr_entity ring[] = {w->Cup.ring, w->Cup.ring};
+    PURR_CHECK(are(given->ring, ring, 2) && are(given->ringCircle, ring, 2));
+    PURR_CHECK(fabsf(given->ringFirst - 0.35f) < 1e-3f);
 }
 
 PURR_TEST(box2d_a_collider_of_several_pieces_is_found_once)
@@ -56,6 +60,9 @@ PURR_TEST(box2d_a_collider_of_several_pieces_is_found_once)
     // The body cast: its cup, then its clip, meet the peg and both of the pair once each
     const purr_entity swept[] = {peg, peg, pair, pair, pair, pair};
     PURR_CHECK(are(w.Asked.swept, swept, 6) && are(w.Asked.from, swept, 6));
+    // The bar meets the chain once, by both its arms, and the box; the chain meets the bar once, and so does the box
+    PURR_CHECK(are(w.Asked.dropped, (const purr_entity[]){w.Cup.ring, w.Cup.ring}, 2));
+    PURR_CHECK(are(w.Asked.lifted, (const purr_entity[]){w.Cup.bar, w.Cup.bar}, 2));
     PURR_CHECK(w.Asked.ballTouches && w.Asked.cupTouches && w.Asked.contains);
     PURR_CHECK(fabsf(w.Asked.closest.x - 2) < 1e-3f && fabsf(w.Asked.closest.y - 2) < 1e-3f);
     PURR_CHECK(fabsf(w.Asked.apart - 7.25f) < 1e-2f);

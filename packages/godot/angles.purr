@@ -106,6 +106,14 @@ float TurnedTo(float now, float to) // As `look_at` does, from the angle it has
     return now + AngleDifference(now, to);
 }
 
+float TurnedTo(World world, Entity node, float now, float to) // ...another node's, `to` being in the world
+{
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) return TurnedTo(now, to);
+#endif
+    return TurnedTo(now, Angle(TurnUnder(world.ParentToWorld(node), to)));
+}
+
 quaternion Turned(mut KeptAngle kept, float angle)
 {
     quaternion turn = Turn(angle);

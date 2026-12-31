@@ -1,0 +1,57 @@
+// Pushes at a place of a body whose shape isn't around where it is, in both dimensions (pushes_test.c)
+
+scene Main { }
+
+component Pushed3D { float3 push; float3 at; float3 spins; }
+component Pushed2D { float2 push; float2 at; float spins; }
+
+singleton Pushes
+{
+    List<Entity> solid;
+    List<Entity> flat;
+    int tick;
+}
+
+// A box of a kilogram, 2 wide and its middle 1 off where the body is, as Godot 4.7.2's was pushed, by both of its engines
+void Solid(mut Pushes pushes, World world, quaternion turn, float3 at, float3 spins)
+{
+    pushes.solid.Add(Spawn(Box3D.Body { position = float3(0, 0, pushes.solid.count * 20), rotation = turn, gravityScale = 0, mass = 1 },
+        Box3D.Box { size = float3(2, 1, 1), offset = float3(1, 0, 0) }, Pushed3D { push = float3(0, 1, 0), at = at, spins = spins }));
+}
+
+// ...and one 64 by 32 px, its middle 32 off
+void Flat(mut Pushes pushes, World world, float turn, float2 at, float spins)
+{
+    pushes.flat.Add(Spawn(Box2D.Body { position = float2(0, pushes.flat.count * 1000), angle = turn, gravityScale = 0 }, Box2D.Weight { mass = 1 },
+        Box2D.Box { size = float2(64, 32), offset = float2(32, 0) }, Pushed2D { push = float2(0, 100), at = at, spins = spins }));
+}
+
+event(EarlySpawned) Setup(with Main, mut Pushes pushes, World world)
+{
+    var up = quaternion.AxisAngle(float3(0, 0, 1), Math.PI * 0.5);
+    Solid(pushes, world, quaternion.identity, float3(0, 0, 0), float3(0, 0, -2.4)); // apply_impulse(j), which is where the body is
+    Solid(pushes, world, quaternion.identity, float3(1, 0, 0), float3(0, 0, 0)); // At its middle, which turns nothing
+    Solid(pushes, world, quaternion.identity, float3(2, 0, 0), float3(0, 0, 2.4));
+    Solid(pushes, world, up, float3(0, 0, 0), float3(0, 0, 0)); // Turned: its middle is above where it is, along the push
+    Solid(pushes, world, up, float3(2, 0, 0), float3(0, 0, 4.8));
+    Flat(pushes, world, 0, float2(0, 0), -7.5);
+    Flat(pushes, world, 0, float2(32, 0), 0);
+    Flat(pushes, world, 0, float2(64, 0), 7.5);
+    Flat(pushes, world, Math.PI * 0.5, float2(0, 0), 0);
+    Flat(pushes, world, Math.PI * 0.5, float2(64, 0), 15);
+}
+
+[Tick]
+system Count(mut Pushes pushes) { pushes.tick += 1; }
+
+[Tick, After(Count)]
+system Push3D(Pushes pushes, Box3D.Physics physics, mut Box3D.Body body, Pushed3D pushed)
+{
+    if (pushes.tick == 3) Godot.PushAt(physics, body, pushed.push, pushed.at);
+}
+
+[Tick, After(Count)]
+system Push2D(Pushes pushes, Box2D.Physics physics, mut Box2D.Body body, Pushed2D pushed)
+{
+    if (pushes.tick == 3) Godot.PushAt(physics, body, pushed.push, pushed.at);
+}

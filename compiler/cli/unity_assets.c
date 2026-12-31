@@ -23,6 +23,8 @@ DISK_READS_ONLY
 
 #define UNITY_GAME_OBJECT 1
 #define UNITY_TRANSFORM 4
+#define UNITY_ANIMATOR 95
+#define UNITY_ANIMATION 111
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
@@ -128,6 +130,7 @@ typedef struct asset {
     int simulation; // Whether it holds an object of the simulation's, which an effect's mustn't (unity_effects.inc): as
                     // `relevant`, less Unity's physics
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
+    struct animated_file *animated; // What its clips move, or what its controller plays, once asked for (unity_animated.inc)
 } asset;
 
 // The game's components as Unity has them (UNITY_COMPONENTS_FILE, which purr unity writes with their C#: unity_code.h): each one's script GUID, and how each field of it is serialized, which its YAML is read by. A
@@ -335,6 +338,7 @@ typedef struct project {
     int parts_3d, parts_2d;     // The second colliders of a kind baked, each a part of its own (physics_part_begin)
     bool parts_hear_3d, parts_hear_2d; // A part whose object has a script that hears touches baked (physics_hears): the
                                        // package's "partsSource" is in its glue (parts_glue)
+    bool bodies_carried_3d, bodies_carried_2d; // A body under an object that may go with no line that writes its place (body_carried)
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too
@@ -2073,7 +2077,8 @@ static bool relevant(project *p, asset *a)
 typedef struct ident {
     char guid[33];
     int64_t file_id;
-    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`)
+    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`), 4 its
+              // Animator or Animation of Unity's, which a reference to it doesn't find (unity_animated.inc)
     const map_component *component;
 } ident;
 
@@ -3087,6 +3092,10 @@ static const map_component car_component = {.name = (char *)"PurrCar"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
 static const map_component tilemap_component = {.name = (char *)"Tilemap"}, grid_component = {.name = (char *)"Grid"};
+// Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
+static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
+static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
+static void animated_modified(const id_table *ids, const char *guid, int64_t target, const yaml_node *m, const char *file);
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3100,7 +3109,10 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
     const char *value = yaml_text(m, "value", "");
     int what = -1;
     node *n = id_table_find_any(inner_ids, guid, target, 0, &what);
-    if (!n) return;
+    if (!n) {
+        animated_modified(inner_ids, guid, target, m, x->file->guid);
+        return;
+    }
     const double number = strtod(value, NULL);
     if (what == 0) {
         if (strcmp(path, "m_Name") == 0) {
@@ -3504,6 +3516,7 @@ static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_
 static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
 static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...and Unity's NavMeshObstacle
 static const map_component *tilemap_component_of(int64_t class_id); // ...and its Tilemap and Grid (unity_tilemaps.inc)
+static void animated_read(struct expansion *x, const yaml_document *d); // ...its Animator and Animation (unity_animated.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3524,6 +3537,7 @@ static void purr_extras_read(struct expansion *x)
             add_id_indexed(x, n, x->file->guid, d->file_id, 3, &obstacle_component);
             continue;
         }
+        if (!d->stripped && (d->class_id == UNITY_ANIMATOR || d->class_id == UNITY_ANIMATION)) animated_read(x, d);
         const map_component *tiles = d->stripped ? NULL : tilemap_component_of(d->class_id);
         if (tiles) {
             char unused[33];
@@ -3667,6 +3681,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
                 const int64_t id = yaml_reference(removed->items[k], g);
                 node *owner = NULL;
                 const ident *component = id_table_find_id(&inner_ids, g, id, 3, 0, &owner);
+                if (!component) component = id_table_find_id(&inner_ids, g, id, 4, 0, &owner);
                 if (component && component->component) {
                     owner->owned[owned_slot(owner, component->component)].removed = true;
                     // ...with the classes above it that its script was the object's for
@@ -3862,7 +3877,7 @@ static void keep_root(asset *a, node **roots, const int count)
     for (int i = 0; i < collider_count; i++) a->root_has[a->root_has_count++] = dup(colliders[i]);
     a->root_ids = grab(sizeof *a->root_ids * (size_t)(n->id_count + 1));
     for (int i = 0; i < n->id_count; i++) {
-        if (strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
+        if (n->ids[i].what != 4 && strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
     }
 }
 
@@ -3999,6 +4014,8 @@ typedef struct emitter {
     bool row; // A data type's row is being written, `root` its asset (write_rows)
     const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
     text carried; // The numbers of a scene's nodes that can outlive it (carried)
+    text numbered; // Each node's key and name, as [Numbered] has a thing's parts (node_numbered)
+    size_t line;   // ...and where its last line began
 } emitter;
 
 static char *written_name(const emitter *e, const char *name);
@@ -4942,7 +4959,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}};
+        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}, {0}, 0};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -5597,6 +5614,7 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
@@ -5723,6 +5741,29 @@ static bool carried(const emitter *e, const node *n)
     return false;
 }
 
+// What stays an object's own as others come and go before it, for a match saved in one build and loaded in another: its file
+// ID in the asset, or where it is in it. A scene's own entity, which no object shows, has none and is always the first
+static void node_numbered(emitter *e, const node *n, const char *path, const bool object)
+{
+    text *t = &e->numbered;
+    const bool wraps = t->n - e->line > 120;
+    puts_(t, wraps ? ",\n    " : ", ");
+    if (wraps) e->line = t->n;
+    const ident *own = NULL;
+    for (int i = 0; object && i < n->id_count && !own; i++) {
+        if (n->ids[i].what == 0 && strcmp(n->ids[i].guid, e->file->guid) == 0) own = &n->ids[i];
+    }
+    if (own) putf(t, "\"%lld\", ", (long long)own->file_id);
+    else if (object) {
+        text key = {0};
+        putf(&key, "/%s", path);
+        put_string(t, key.s);
+        puts_(t, ", ");
+        free(key.s);
+    } else puts_(t, "\"\", ");
+    put_string(t, object ? path : "");
+}
+
 static void write_entity(emitter *e, node *n, const trs placement, const int depth, const bool transform)
 {
     // Which GameObject shows it
@@ -5731,6 +5772,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     if (transform) game_object_path(e, n, &path); // Not a scene's own entity, which none does
     if (e->node_count) puts_(&e->nodes, ", ");
     put_json(&e->nodes, path.s);
+    node_numbered(e, n, path.s, transform);
     free(path.s);
     if (carried(e, n)) putf(&e->carried, "%s%d", e->carried.n ? ", " : "", e->node_count);
     indent(&e->out, depth);
@@ -5924,6 +5966,15 @@ static void warn_tagged(const project *p, const asset *a, node **roots, const in
     free((void *)firsts);
 }
 
+// What an asset's number in UnityEngine.Source stands for, and its nodes' (`nodes`: `, "key", "name"` of each): a match saved
+// in a build that had fewer assets, or more, finds each by them (purrc's numberings.c)
+static void put_numbered(text *t, const int number, const asset *a, const char *nodes)
+{
+    putf(t, "[Numbered(\"UnityEngine.Source\", %d, \"%s\", ", number, a->guid);
+    put_string(t, a->local);
+    putf(t, "%s)]\n", nodes);
+}
+
 static char *write_prefab(project *p, const asset *a, node **roots, const int count, const bool scene, const int number,
                           text *map)
 {
@@ -5934,6 +5985,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     warn_tagged(p, a, roots, count);
     emitter e = {p, a, NULL, {0}, number, {0}, 0, NULL, NULL, scene, false};
     puts_(&e.nodes, "");
+    puts_(&e.numbered, "");
     char *name = asset_name(a->local);
     char *folders = asset_folders(a->local);
     e.folders = folders;
@@ -5941,6 +5993,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     // A prefab's is UnityEngine.Prefabs.Folders.Name; a scene's, UnityEngine.SceneContents.Folders.Name, what its
     // scene type, UnityEngine.Scenes.Folders.Name, loads (unity_declarations)
     putf(&e.out, "namespace UnityEngine.%s%s%s;\n\n", scene ? "SceneContents" : "Prefabs", folders[0] ? "." : "", folders);
+    const size_t declared = e.out.n;
     putf(&e.out, "prefab %s\n{\n", name);
     if (scene || count != 1) {
         // A scene's roots go under an entity of its own: the scene's
@@ -5959,6 +6012,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         obstacles_said(&e, top); // ...its NavMeshObstacles that aren't the match's (unity_navmeshes.inc)
         tilemaps_said(&e, top); // ...and its Tilemaps the match hasn't got as they are (unity_tilemaps.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
+        animated_said(&e, top); // ...or on what an Animator of Unity's moves (unity_animated.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
         wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
         top->child_count = 0; // The roots are the caller's
@@ -5972,10 +6026,18 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         obstacles_said(&e, roots[0]);
         tilemaps_said(&e, roots[0]);
         hides_said(&e, roots[0]);
+        animated_said(&e, roots[0]);
         hints_asset(&e, false);
         wired_said(&e);
     }
     puts_(&e.out, "}\n");
+    // Before `prefab`: what its number and its nodes' stand for (numbered)
+    text whole = {0};
+    put(&whole, e.out.s, declared);
+    put_numbered(&whole, number, a, e.numbered.s);
+    puts_(&whole, e.out.s + declared);
+    free(e.out.s);
+    free(e.numbered.s);
     held_any = false;
     held_root = NULL;
     free(name);
@@ -5990,7 +6052,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     puts_(map, "}");
     free(e.nodes.s);
     free(e.carried.s);
-    return e.out.s;
+    return whole.s;
 }
 
 // ---------------------------------------------------------------------------
@@ -6278,7 +6340,8 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     text t = {0};
     puts_(&t, "// What Purr's package for Unity needs of the match: which of Unity's GameObjects shows an entity, and which of\n"
               "// Unity's scenes the match has\n"
-              "namespace UnityEngine\n{\n    component Source\n    {\n        int asset;\n        int node;\n    }\n");
+              "namespace UnityEngine\n{\n    component Source\n    {\n        [Number(\"UnityEngine.Source\")] int asset = -1; // -1: none, as of one that's gone\n"
+              "        [Number(\"UnityEngine.Source\", 0)] int node = -1; // Which of its objects\n    }\n");
     // Declared whatever the scenes hold: Unity compiles C# written of the game's types (unity_code.c), and would compile
     // it again as a scene's first simulated object came or its last went. A Transform is a component of the game's
     // only where something names it, as the alias at the end does
@@ -6331,8 +6394,10 @@ static char *unity_declarations(const project *p, const unity_scene *scenes, con
     // The scenes, as Purr's: what game code loads (Scene.Load(UnityEngine.Scenes.Level)) and filters by (with scene ...)
     if (count) puts_(&t, "\n// The project's Unity scenes, as Purr's, each in its folders' namespace\n");
     for (int i = 0; i < count; i++) {
-        putf(&t, "namespace UnityEngine.Scenes%s%s\n{\n    [SceneNumber(%d)] scene %s { } // %s.unity\n}\n", scenes[i].ns[0] ? "." : "",
-             scenes[i].ns, scene_number(&scenes[i]), scenes[i].scene, scenes[i].base);
+        putf(&t, "namespace UnityEngine.Scenes%s%s\n{\n    [SceneNumber(%d, \"%s\", ", scenes[i].ns[0] ? "." : "",
+             scenes[i].ns, scene_number(&scenes[i]), scenes[i].guid);
+        put_string(&t, scenes[i].path);
+        putf(&t, ")] scene %s { } // %s.unity\n}\n", scenes[i].scene, scenes[i].base);
     }
     // The game's types a prefab's or a scene's text can't name plainly (written_name), each by a name of its own: in a
     // namespace that declares nothing else, its target is the game's
@@ -6682,8 +6747,9 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         u->build = b;
         text prefab = {0};
         putf(&prefab, "// From %s, as Purr's package for Unity writes it: a scene with no simulated objects, which code loads\n"
-                      "namespace UnityEngine.SceneContents%s%s;\n\nprefab %s\n{\n    UnityEngine.Source { asset = %d, node = 0 };\n}\n",
-             a->local, u->ns[0] ? "." : "", u->ns, u->base, number);
+                      "namespace UnityEngine.SceneContents%s%s;\n\n", a->local, u->ns[0] ? "." : "", u->ns);
+        put_numbered(&prefab, number, a, ", \"\", \"\"");
+        putf(&prefab, "prefab %s\n{\n    UnityEngine.Source { asset = %d, node = 0 };\n}\n", u->base, number);
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(a->local), prefab.s, NULL};
         if (number) puts_(&map, ",");
@@ -6855,6 +6921,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
             free(a->root_has);
             free(a->root_ids);
             free_kept_source(a);
+            animated_free(a);
         }
         free(g->items);
     }

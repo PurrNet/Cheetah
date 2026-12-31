@@ -33,10 +33,10 @@ system Mount_Turn(mut Transform transform, Mount mount, World world)
     float angle = 0.1;
     var offset = float3(1, 1, 1);
     var up = float3(0, 1, 0);
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(Godot.Euler(Godot.LookingAt(mount.target - transform.position, float3(0, 1, 0)), 0.000001)));
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(Godot.Euler(Godot.LookingAt(transform.position - mount.target, up), 0.000001)));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(Godot.Euler(Godot.LookingAt(mount.target - transform.position, float3(0, 1, 0)), 0.000001)));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(Godot.Euler(Godot.LookingAt(transform.position - mount.target, up), 0.000001)));
     bool useModelFront = mount.target.x > 1.0;
-    transform.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(this))), quaternion.Euler(Godot.Euler(Godot.LookingAt((useModelFront ? transform.position - mount.target : mount.target - transform.position), float3(0, 1, 0)), 0.000001)));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(Godot.Euler(Godot.LookingAt((useModelFront ? transform.position - mount.target : mount.target - transform.position), float3(0, 1, 0)), 0.000001)));
     transform.localRotation = Math.Mul(quaternion.AxisAngle(axis, angle), transform.localRotation);
     transform.localRotation *= quaternion.AxisAngle(axis, angle);
     transform.localPosition += GodotBasis(transform, offset);
@@ -127,14 +127,6 @@ void Turret_Signal() given (Entity self)
 float3 GodotBasis(Transform transform, float3 v)
 {
     return Math.Rotate(transform.localRotation, transform.localScale * v);
-}
-
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
 }
 
 [Shown]

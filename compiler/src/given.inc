@@ -11,7 +11,7 @@ typedef enum given_kind {
     GIVEN_WORLD,
     GIVEN_DEVICES,
     GIVEN_ENTITY,    // The entity itself: `this` in a system
-    GIVEN_ABOVE,     // The matrix of what is above the entity, for a function that asks world.ParentToWorld(self)
+    GIVEN_ABOVE,     // What is above the entity, for a function that asks one of GIVEN_ABOVES of it (`above`)
     GIVEN_QUERY,
     GIVEN_OWNER,     // The entity of a component it's handed, which it reads after it may have changed (given_handed.inc)
 } given_kind;
@@ -20,6 +20,7 @@ typedef struct given_need {
     given_kind kind;
     decl *of;          // The component or singleton; the T of an Entity<T>, or NULL
     bool unscaled;     // Time.Scale, which can be another name of Time
+    int above;         // GIVEN_ABOVE: which of GIVEN_ABOVES
     param as;          // As the code that names it writes it, in `unit`
     const unit *unit;
     VEC(decl *) parts; // A query's bindings and filters: what each of as.query names
@@ -35,6 +36,11 @@ typedef struct given_need {
 
 typedef struct given_code given_code;
 typedef VEC(given_code *) given_codes;
+
+// The World's calls of what is above an entity alone (reads_above_alone), what each gives, and the name a function has it by
+static const struct { const char *call, *type, *name; } GIVEN_ABOVES[] = {
+    {"ParentToWorld", "float4x4", "purrAbove"}, {"ParentTurn", "quaternion", "purrTurn"}, {"ParentFlips", "float3", "purrFlips"},
+};
 
 // One of the game's functions, generic or not
 static bool given_function(const decl *d) { return d->kind == DECL_FUNCTION || (d->kind == DECL_GENERIC && !d->owner); }
@@ -241,7 +247,8 @@ static bool given_need_of(checker *c, const unit *from, const param *p, given_ne
 static bool given_same(const given_need *a, const given_need *b)
 {
     if (a->kind != b->kind || a->unscaled != b->unscaled) return false;
-    if (a->kind == GIVEN_ENTITY || a->kind == GIVEN_ABOVE) return true;
+    if (a->kind == GIVEN_ENTITY) return true;
+    if (a->kind == GIVEN_ABOVE) return a->above == b->above;
     if (a->kind == GIVEN_OWNER) return a->arg == b->arg;
     if (a->kind != GIVEN_QUERY) return a->of == b->of;
     if (a->parts.count != b->parts.count) return false;
@@ -745,7 +752,7 @@ static expr *given_own_now(given_walk *w, const given_need *own, loc at);
 static expr *given_pass(given_walk *w, const given_need *need, const loc at)
 {
     if (need->kind == GIVEN_ABOVE && w->code->code->kind == DECL_SYSTEM)
-        return given_world_call(w, "ParentToWorld", NULL, given_new(E_THIS, at));
+        return given_world_call(w, GIVEN_ABOVES[need->above].call, NULL, given_new(E_THIS, at));
     const given_need *had = given_find(w->code, need);
     if (had && need->kind == GIVEN_COMPONENT && !need->tasked && given_own_changed(w, had, (str){0}, w->own_before, w->mine_before))
         return given_own_now(w, had, at);
@@ -960,7 +967,7 @@ static void given_call_at(given_walk *w, expr *e, const given_code *to, const ex
             continue;
         }
         if (need->kind == GIVEN_ABOVE) {
-            vec_push(first, given_world_call(w, "ParentToWorld", NULL, given_copy(entity)));
+            vec_push(first, given_world_call(w, GIVEN_ABOVES[need->above].call, NULL, given_copy(entity)));
             continue;
         }
         if (previous && need->kind == GIVEN_COMPONENT) {
@@ -1833,12 +1840,15 @@ static given_opened given_cases_at(given_walk *w, const expr *e)
     return all;
 }
 
-// world.ParentToWorld(self) in a function, of the entity it's given: its caller hands it the matrix, where nothing the
-// function or what it calls does to a Transform through the World could change it on the way. True where that's written
+// world.ParentToWorld(self), ParentTurn and ParentFlips in a function, of the entity it's given: its caller hands it that,
+// where nothing the function or what it calls does to a Transform through the World could change it on the way. True
+// where that's written
 static bool given_above_own(given_walk *w, expr *e)
 {
-    if (e->kind != E_METHOD || !str_eq_c(e->name, "ParentToWorld") || e->args.count != 1 || !given_is_world(w, e->object)
+    if (e->kind != E_METHOD || !reads_above_alone(e->name) || e->args.count != 1 || !given_is_world(w, e->object)
         || e->args.items[0]->kind != E_NAME || !given_function(w->code->code)) return false;
+    int which = 0;
+    while (!str_eq_c(e->name, GIVEN_ABOVES[which].call)) which++;
     if (w->code->code->is_async) return false; // (What was above it as the task started may have moved since)
     const given_need *own = NULL;
     for (int i = 0; i < w->code->needs.count && !own; i++) {
@@ -1846,12 +1856,12 @@ static bool given_above_own(given_walk *w, expr *e)
         if (need->kind == GIVEN_ENTITY && !need->fixed && str_eq(need->as.name, e->args.items[0]->name)) own = need;
     }
     if (!own) return false;
-    const given_need above = {.kind = GIVEN_ABOVE, .asks = w->code->code, .at = e->at, .as = {.mode = PARAM_READ, .type_name = str_from("float4x4"),
+    const given_need above = {.kind = GIVEN_ABOVE, .above = which, .asks = w->code->code, .at = e->at, .as = {.mode = PARAM_READ, .type_name = str_from(GIVEN_ABOVES[which].type),
                               .at = e->at, .type_at = e->at, .type_qual_at = e->at, .name_at = e->at, .given = true, .function_param = true}};
     if (w->mode == GIVEN_COLLECT) {
         given_need made = above;
         if (given_find(w->code, &above)) return false;
-        made.as.name = given_name(w->code, "purrAbove");
+        made.as.name = given_name(w->code, GIVEN_ABOVES[which].name);
         given_add_here(w, &made, e->at);
         return false;
     }

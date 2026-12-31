@@ -1,0 +1,43 @@
+// world.ParentFlips(this) reads which ways the Transforms above an entity are flipped and nothing else of them, so a
+// system that turns its entities by it runs across threads with one of them under another. It's what the front ends
+// write for a script's `transform.Rotate(axis, angle)`.
+//
+// Arms are in chains of four, each under the one before it. Mirror flips some of them as the match runs, and Spin,
+// which waits for it, turns every arm about its own y as what's above it has that.
+
+component Arm { int id; float3 flips; }
+
+singleton Rig { List<Entity> arms; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Rig rig)
+{
+    for (var i = 0; i < 1600; i++)
+    {
+        var arm = Spawn(Transform { localPosition = float3(0, 1, float(i % 5)), localRotation = quaternion.AxisAngle(float3(1, 0, 0), float(i % 12) * 0.3),
+                                    localScale = float3(i % 3 == 0 ? -1 : 1, i % 7 == 0 ? -2 : 1, i % 11 == 0 ? -0.5 : 1) }, Arm { id = i });
+        if (i % 4 != 0) arm.SetParent(rig.arms[i - 1], false);
+        rig.arms.Add(arm);
+    }
+}
+
+quaternion About(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+system Mirror(mut Transform transform, Arm arm, Time time)
+{
+    if ((arm.id + time.tick) % 6 == 0) transform.localScale.x = -transform.localScale.x;
+    if ((arm.id + time.tick) % 10 == 0) transform.localScale.z = -transform.localScale.z;
+}
+
+// Work enough that a tick is worth threads
+system Spin(mut Transform transform, mut Arm arm, World world)
+{
+    mut var y = float(arm.id) * 0.001;
+    for (var i = 0; i < 800; i++) y = Math.Max(y * 0.5, Math.Min(y + 0.25, 1));
+    arm.flips = world.ParentFlips(this);
+    transform.localRotation = Math.Mul(transform.localRotation, About(world.ParentFlips(this), quaternion.AxisAngle(float3(0, 1, 0), y * 0.25)));
+}

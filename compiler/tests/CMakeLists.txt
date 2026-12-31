@@ -399,6 +399,13 @@ add_test(NAME purrc_position_own_codegen
         "-DKEPT_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_position_kept/game.c"
         "-DKEPT_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/position_kept.purr"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/position_own_codegen.cmake")
+# ...and a system that asks which ways what is above its entities is flipped (world.ParentFlips(this), for a script's
+# `transform.Rotate(axis, angle)`), and writes no scale, runs across threads with its entities under one another
+purr_e2e_test(turned_above SOURCES e2e/turned_above.purr)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_turned_above PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_turned_above PRIVATE PURR_TURNED_ABOVE_THREADS=1)
+endif()
 # ...and what a run of rows keeps of what is above them, with the rows that ask nothing: crates under carts, side by
 # side, read and set through the matrix the first of them walked up to and its inverse, crates under pallets (which
 # have no Transform, so nothing is above them and their zeros keep their signs), loose crates' rows run by the
@@ -516,6 +523,10 @@ add_test(NAME purrc_transform_kept_identities
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-run/identity-places-run.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr" COPYONLY)
 purr_e2e_test(identity_places_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr")
+# ...and the same under parents that mirror and are unevenly scaled, in every way there is to change a Transform there
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-flipped/identity-places-flipped.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr" COPYONLY)
+purr_e2e_test(identity_places_flipped SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr")
 # ...and IK a simulated class sets in a tick, with the Animator package: goals in the world reached in the world, on
 # an entity turned and scaled. Its Purr is what compiler/csharp/tests/identity-purr-animator-ik lowers to; the
 # humanoid, its place and its goals are e2e/identity_purr_animator_ik.purr's
@@ -530,7 +541,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-kept-animat
     "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr" COPYONLY)
 purr_e2e_test(identity_kept_animators SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr"
     e2e/identity_kept_animators.purr "${PROJECT_SOURCE_DIR}/packages/animator/animator_bridge.c"
-    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr")
+    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr" "${PROJECT_SOURCE_DIR}/packages/animator/root_motion.purr")
 # The `machine` statement Unreal's State Machine node lowers to, run: each state's enter, simulate and exit at the
 # machine's run, a restart from an event
 purr_e2e_test(state_machines_run SOURCES e2e/state_machines_run.purr
@@ -1041,6 +1052,9 @@ if(NOT PURR_TOOLS_ONLY)
     # Colors from text or another color, turns between two directions, vectors by their order (godot/tests/lower/made_values.gd)
     purr_e2e_test(godot_made_values SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/made_values.purr" e2e/godot_made_values.purr
         PACKAGES Godot ${godot_package})
+    # What a dictionary or an array gives where it has none, asked if it's null (godot/tests/lower/none_given.gd)
+    purr_e2e_test(godot_none_given SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/none_given.purr" e2e/godot_none_given.purr
+        PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
         PACKAGES Godot ${godot_package})
@@ -1131,6 +1145,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-once/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_once_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_once_run PRIVATE purr_box2d)
     # ...and one whose tiles the match changes, with the Tiles package (web/tests/lower/tilemap-dug)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-dug/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr" COPYONLY)
     purr_e2e_test(web_tilemap_dug_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr"
@@ -2177,6 +2195,7 @@ purr_add_game(purrc_e2e_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/shard
 target_include_directories(purrc_e2e_shards_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_shards_split COMMAND purrc_e2e_shards_split)
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
+purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
 purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
@@ -2957,6 +2976,7 @@ purr_e2e_test(match_clock_costs) # ...and what ten thousand waits and a paused s
 set_tests_properties(purrc_e2e_match_clock_costs PROPERTIES TIMEOUT 600)
 purr_e2e_test(tasks_local)
 purr_e2e_test(tasks_local_fields) # Local tasks that read and write their entity's local fields, after a worker
+purr_e2e_test(tasks_same_line) # Tasks one line starts again and again, each of which makes things of its own, and what a told wait says
 purr_e2e_test(local_workers)
 purr_e2e_test(task_handles LAYOUT)
 purr_e2e_test(task_long_argument) # A list of hundreds of numbers, written where a task is given it
@@ -3034,7 +3054,7 @@ purr_e2e_test(constant_flow) # Known bool conditions agree for returns, switch e
 purr_e2e_test(strings)
 # char: literals, a text's characters by index and by foreach, switch, keys, where they're kept, inputs and commands
 purr_e2e_test(chars)
-target_compile_definitions(purrc_e2e_chars PRIVATE CHARS_HASH=1185612214163706362ull)
+target_compile_definitions(purrc_e2e_chars PRIVATE CHARS_HASH=1290003964389138451ull)
 purr_e2e_test(show_values)
 purr_e2e_test(text_fields)
 purr_e2e_test(written_values) # `var x = [1, 2]`, `Count([1, 2])`, `Rect(corner, size)`: a list's type and a rect's sides from what is written
@@ -3067,7 +3087,7 @@ target_compile_definitions(purrc_e2e_json PRIVATE JSON_HASH=9747776051619718582u
 purr_e2e_test(json_vectors) # ...vectors, quaternions and colors as arrays, sets as arrays, and maps by a number or an enum
 target_compile_definitions(purrc_e2e_json_vectors PRIVATE JSON_VECTORS_CHECKS=46 JSON_VECTORS_HASH=3213805059950208566ull)
 purr_e2e_test(optional_fields) # T? fields: in structs, components, singletons, scenes, events, commands, the input and data rows
-target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=10100370631331219831ull)
+target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=9947495186508280943ull)
 purr_e2e_test(grids SOURCES e2e/grids.purr e2e/grids_c.c) # Grids
 purr_e2e_test(grid_values) # Grids code owns: locals, mut parameters, returns and Copy
 purr_e2e_test(grid_bytes) # cells.ToBytes() and Grid3<T>.FromBytes(bytes): round trips, repairs, refusals, the bytes pinned
@@ -3427,6 +3447,11 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(late_press) # A press whose ticks all came too late is in a later one, once: in a game that hides state too
+purr_add_game(purrc_e2e_late_press_hidden SOURCES e2e/late_press.purr NAME game DEFINES HIDDEN
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/late_press_test.c)
+target_include_directories(purrc_e2e_late_press_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_late_press_hidden COMMAND purrc_e2e_late_press_hidden)
 purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
 foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
     string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)

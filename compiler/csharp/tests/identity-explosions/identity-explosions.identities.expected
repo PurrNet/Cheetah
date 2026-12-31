@@ -31,14 +31,19 @@
       "requires": ["Box3D.Body"],
       "methods": [{ "purr": "Spinner_Spin", "method": "Spin", "kind": "simulate", "line": 24 }],
       "commands": [] },
-    { "name": "Weigher", "class": "Weigher", "file": "Weigher.cs", "line": 8, "transform": false,
+    { "name": "Weigher", "class": "Weigher", "file": "Weigher.cs", "line": 9, "transform": false,
       "fields": [
         { "name": "center", "key": "center", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "worldCenter", "key": "worldCenter", "kind": "state", "serialized": true, "shape": 2 },
-        { "name": "nearest", "key": "nearest", "kind": "state", "serialized": true, "shape": 2 }
+        { "name": "nearest", "key": "nearest", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "heldCenter", "key": "heldCenter", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "heldWorldCenter", "key": "heldWorldCenter", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "top", "key": "top", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 0 }
       ],
-      "requires": ["Box3D.Body"],
-      "methods": [{ "purr": "Weigher_Weigh", "method": "Weigh", "kind": "simulate", "line": 13 }],
+      "requires": ["Box3D.Body", "Box3D.Target"],
+      "methods": [{ "purr": "Weigher_Weigh", "method": "Weigh", "kind": "simulate", "line": 16 }],
       "commands": [] }
   ],
   "shapes": [

@@ -139,10 +139,10 @@ namespace Game
             transform.position += float3(0, 1, 0);
             Godot.Forget(keptAngles);
         }
-        world.Edit<Transform>(turret.Gun, purrEd) { purrEd.localRotation = Math.Mul(Math.Inverse(UnityRotationOf(world.ParentToWorld(turret.Gun))), quaternion.Euler(float3(0, 0, 0))); }
+        world.Edit<Transform>(turret.Gun, purrEd) { purrEd.localRotation = Godot.TurnUnder(world.ParentToWorld(turret.Gun), quaternion.Euler(float3(0, 0, 0))); }
         Godot.Forget(world, turret.Gun);
         transform.localPosition += float3(0, 1, 0);
-        turret.Seen = (Godot.Euler(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation)) * 57.29578);
+        turret.Seen = (Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)) * 57.29578);
     }
 
     [Tick]
@@ -211,13 +211,5 @@ float3 GodotAnglesOf3D(World world, Entity node)
     return Godot.Angles(world, node, world.Get<Transform>(node).localRotation);
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
-{
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
-}
-
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

@@ -36,21 +36,22 @@ namespace PurrNet.Cheetah.Unity
             List<string> names, List<PurrHeld> held, bool top)
         {
             var same = true;
-            var fields = type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (fields.Length != laid.fields.Length) same = false;
+            var fields = Fields(type);
+            if (fields.Count != laid.fields.Length) same = false;
             foreach (var field in fields)
             {
-                var at = UnsafeUtility.GetFieldOffset(field);
+                var at = PurrObject.Offset(field);
+                var name = Named(field);
                 if (local && !Local(field))
                 {
                     same = false;
                     continue;
                 }
-                var purr = laid.Field(field.Name);
+                var purr = laid.Field(name);
                 if (purr == null)
                 {
                     // A local field ([Local]) is the type's local part's, which the match's value hasn't
-                    if (!Local(field) || local) Say($"Purr: {path}.{field.Name} isn't a field of the running game's {laid.name}, so it reads as zero. Build the game again.");
+                    if (!Local(field) || local) Say($"Purr: {path}.{name} isn't a field of the running game's {laid.name}, so it reads as zero. Build the game again.");
                     same = false;
                     continue;
                 }
@@ -66,14 +67,16 @@ namespace PurrNet.Cheetah.Unity
                     var made = held != null ? PurrHeld.Make(field.FieldType, schema, purr.shape) : null;
                     if (made == null)
                     {
-                        Say($"Purr: {path}.{field.Name} is a {field.FieldType.Name}, which can't be read from the match, so it stays empty.");
+                        // (which method a delegate holds is a number of the match's: a method is run by the match alone)
+                        if (!typeof(Delegate).IsAssignableFrom(field.FieldType))
+                            Say($"Purr: {path}.{name} is a {field.FieldType.Name}, which can't be read from the match, so it stays empty.");
                     }
                     else
                     {
                         made.To = to + at;
                         made.From = from + (int)purr.offset;
                         made.Top = top;
-                        made.Name = Relative(path + "." + field.Name);
+                        made.Name = Relative(path + "." + name);
                         held.Add(made);
                     }
                     same = false;
@@ -81,23 +84,39 @@ namespace PurrNet.Cheetah.Unity
                 }
                 if (nested)
                 {
-                    same &= Add(field.FieldType, schema, inner, to + at, from + (int)purr.offset, copies, path + "." + field.Name, false, names, held,
+                    same &= Add(field.FieldType, schema, inner, to + at, from + (int)purr.offset, copies, path + "." + name, false, names, held,
                                 false);
                     continue;
                 }
                 var size = UnsafeUtility.SizeOf(field.FieldType);
                 if (size != purr.size)
                 {
-                    Say($"Purr: {path}.{field.Name} is {size} bytes in C# but {purr.size} in the game ({purr.type}), so it reads as zero.");
+                    Say($"Purr: {path}.{name} is {size} bytes in C# but {purr.size} in the game ({purr.type}), so it reads as zero.");
                     same = false;
                     continue;
                 }
                 copies.Add(to + at);
                 copies.Add(from + (int)purr.offset);
                 copies.Add(size);
-                names?.Add(Relative(path + "." + field.Name));
+                names?.Add(Relative(path + "." + name));
             }
             return same;
+        }
+
+        // The fields a value of `type` has: a class's own, then those of each class above it
+        internal static List<FieldInfo> Fields(Type type)
+        {
+            var all = new List<FieldInfo>();
+            for (var at = type; at != null && at != typeof(object) && at != typeof(ValueType); at = at.BaseType)
+                all.AddRange(at.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly));
+            return all;
+        }
+
+        // A field's name in the match: a property's, for the field the compiler made of one (`int Max { get; set; }`)
+        internal static string Named(FieldInfo field)
+        {
+            var name = field.Name;
+            return name[0] == '<' && name.EndsWith(">k__BackingField", StringComparison.Ordinal) ? name.Substring(1, name.Length - 17) : name;
         }
 
         // A field's path without the type it's in, as the Console names it after the type (Thrower.tossed)
@@ -193,6 +212,8 @@ namespace PurrNet.Cheetah.Unity
         internal abstract void Read(byte* value, byte* bytes, uint stride, PurrPacket packet, PurrRunner runner);
         internal abstract void Put(byte* value, byte* into, uint stride, PurrLocalWriter writer);
         internal abstract bool Same(byte* a, byte* b);
+        // Made one a read may fill (PurrCodec.Mine): `kept` is what the last read stored
+        internal abstract void Mine(byte* value, byte* kept);
         // Where nothing reads it: what it holds emptied, a reference kept
         internal abstract void Clear(byte* value);
 
@@ -236,6 +257,12 @@ namespace PurrNet.Cheetah.Unity
             return codec.Same(UnsafeUtility.As<byte, F>(ref *(a + To)), UnsafeUtility.As<byte, F>(ref *(b + To)));
         }
 
+        internal override void Mine(byte* value, byte* kept)
+        {
+            ref var field = ref UnsafeUtility.As<byte, F>(ref *(value + To));
+            field = codec.Mine(field, UnsafeUtility.As<byte, F>(ref *(kept + To)));
+        }
+
         internal override void Clear(byte* value)
         {
             ref var field = ref UnsafeUtility.As<byte, F>(ref *(value + To));
@@ -261,6 +288,11 @@ namespace PurrNet.Cheetah.Unity
         internal abstract F Read(byte* at, PurrPacket packet, PurrRunner runner, F had);
         internal abstract void Write(in F value, byte* at, PurrLocalWriter writer, int offset);
         internal abstract bool Same(in F a, in F b);
+        // `had`, what a field has, as one Read may write over. Where it is `kept`, what the last read stored there, as it is.
+        // Of what the game's own code put there since, a list, a map, a set, a queue and a stack are emptied, since who has
+        // kept one is to see the match in it. An array and an object are left alone, and Read makes others: another object
+        // may have them too (`static readonly Calm Rest`)
+        internal virtual F Mine(F had, F kept) => had;
         internal override void WriteAny(object value, byte* at, PurrLocalWriter writer) => Write((F)value, at, writer, -1);
     }
 
@@ -290,6 +322,9 @@ namespace PurrNet.Cheetah.Unity
         // What reads a field of a C# type that Purr keeps as an entity: the object showing it (PurrReferences, whose
         // assembly has the API's types). Null with none, and for a type that names no entity
         internal static Func<Type, object> Reference;
+
+        // ...and what reads one that Purr keeps as the number of a baked row, of so many bytes: a ScriptableObject
+        internal static Func<Type, int, object> Row;
 
         static object Made(Type cs, PurrSchema schema, PurrSchemaShape shape)
         {
@@ -358,6 +393,15 @@ namespace PurrNet.Cheetah.Unity
                     return Activator.CreateInstance(typeof(PurrStructCodec<>).MakeGenericType(cs), plan, held.ToArray(), (int)shape.size,
                                                     UnsafeUtility.SizeOf(cs));
                 }
+                case "struct" when cs.IsValueType:
+                    return cs.Namespace == "UnityEngine" ? Plain(cs, shape) : null; // A Ray
+                case "struct":
+                    return PurrObjects.Codec(cs, schema, shape); // A class of the game's, a queue, a stack, a T[,]
+                case "enum" when !cs.IsValueType:
+                    return Row?.Invoke(cs, (int)shape.size);
+                case "prefab" when typeof(UnityEngine.Object).IsAssignableFrom(cs):
+                    return (uint)shape.@ref < (uint)schema.enums.Length
+                        ? Activator.CreateInstance(typeof(PurrPrefabCodec<>).MakeGenericType(cs), schema.enums[shape.@ref], (int)shape.size) : null;
                 case "enum":
                 case "prefab":
                     return cs.IsEnum ? Plain(cs, shape) : null;
@@ -520,6 +564,19 @@ namespace PurrNet.Cheetah.Unity
             return value;
         }
 
+        internal override E Mine(E had, E kept)
+        {
+            if (held.Length == 0) return had;
+            ref var start = ref UnsafeUtility.As<E, byte>(ref had);
+            ref var last = ref UnsafeUtility.As<E, byte>(ref kept);
+            fixed (byte* value = &start)
+            fixed (byte* before = &last)
+            {
+                foreach (var h in held) h.Mine(value, before);
+            }
+            return had;
+        }
+
         internal override void Write(in E value, byte* at, PurrLocalWriter writer, int offset)
         {
             var copy = value;
@@ -587,6 +644,12 @@ namespace PurrNet.Cheetah.Unity
             return list;
         }
 
+        internal override List<E> Mine(List<E> had, List<E> kept)
+        {
+            if (!ReferenceEquals(had, kept)) had?.Clear();
+            return had;
+        }
+
         internal override void Write(in List<E> value, byte* at, PurrLocalWriter writer, int offset)
         {
             *(ulong*)at = 0;
@@ -638,6 +701,8 @@ namespace PurrNet.Cheetah.Unity
             for (var i = 0; i < count; i++) array[i] = inner.Read(items + (long)i * inner.Size, packet, runner, array[i]);
             return array;
         }
+
+        internal override E[] Mine(E[] had, E[] kept) => ReferenceEquals(had, kept) ? had : null;
 
         internal override void Write(in E[] value, byte* at, PurrLocalWriter writer, int offset)
         {
@@ -691,6 +756,8 @@ namespace PurrNet.Cheetah.Unity
             return array;
         }
 
+        internal override E[] Mine(E[] had, E[] kept) => ReferenceEquals(had, kept) ? had : null;
+
         internal override void Write(in E[] value, byte* at, PurrLocalWriter writer, int offset)
         {
             *(ulong*)at = 0;
@@ -736,6 +803,8 @@ namespace PurrNet.Cheetah.Unity
             return array;
         }
 
+        internal override E[] Mine(E[] had, E[] kept) => ReferenceEquals(had, kept) ? had : null;
+
         // Zeros past what is given, as where nothing is
         internal override void Write(in E[] value, byte* at, PurrLocalWriter writer, int offset)
         {
@@ -780,6 +849,8 @@ namespace PurrNet.Cheetah.Unity
             return inner.Read(at + value, packet, runner, had ?? default);
         }
 
+        internal override E? Mine(E? had, E? kept) => had.HasValue ? inner.Mine(had.Value, kept ?? default) : had;
+
         internal override void Write(in E? given, byte* at, PurrLocalWriter writer, int offset)
         {
             for (var i = 0; i < inner.Size; i++) at[value + i] = 0;
@@ -810,6 +881,8 @@ namespace PurrNet.Cheetah.Unity
             if (at == null || at[ok] == 0) return null;
             return inner.Read(at + value, packet, runner, had);
         }
+
+        internal override F Mine(F had, F kept) => had != null ? inner.Mine(had, kept) : null;
 
         internal override void Write(in F given, byte* at, PurrLocalWriter writer, int offset)
         {
@@ -848,6 +921,12 @@ namespace PurrNet.Cheetah.Unity
             }
             before.RemoveRange(start, before.Count - start);
             return set;
+        }
+
+        internal override HashSet<E> Mine(HashSet<E> had, HashSet<E> kept)
+        {
+            if (!ReferenceEquals(had, kept)) had?.Clear();
+            return had;
         }
 
         internal override void Write(in HashSet<E> value, byte* at, PurrLocalWriter writer, int offset)
@@ -931,6 +1010,12 @@ namespace PurrNet.Cheetah.Unity
             return map;
         }
 
+        internal override Dictionary<K, V> Mine(Dictionary<K, V> had, Dictionary<K, V> kept)
+        {
+            if (!ReferenceEquals(had, kept)) had?.Clear();
+            return had;
+        }
+
         internal override void Write(in Dictionary<K, V> items, byte* at, PurrLocalWriter writer, int offset)
         {
             for (var b = 0; b < Size; b++) at[b] = 0;
@@ -988,6 +1073,56 @@ namespace PurrNet.Cheetah.Unity
         }
 
         internal override bool Same(in O a, in O b) => PurrSame.Object(a, b);
+    }
+
+    // A prefab, which the match has by its number in the build: the project's own, as the Inspector's field names it, its
+    // GameObject or the component `P` on its root. Null for none, and for an effect, which the match makes nothing from
+    internal sealed unsafe class PurrPrefabCodec<P> : PurrCodec<P> where P : UnityEngine.Object
+    {
+        readonly PurrSchemaEnum names;
+        readonly Dictionary<int, P> found = new Dictionary<int, P>(); // Each looked for once in a build's `map`
+        PurrUnityMap map;
+
+        [Preserve]
+        public PurrPrefabCodec(PurrSchemaEnum names, int size)
+        {
+            this.names = names;
+            Size = size;
+        }
+
+        internal override P Read(byte* at, PurrPacket packet, PurrRunner runner, P had)
+        {
+            return at == null ? null : Of(runner, Size == 1 ? *at : Size == 2 ? *(ushort*)at : *(int*)at);
+        }
+
+        P Of(PurrRunner runner, int number)
+        {
+            if (number == 0 || runner == null) return null;
+            if (!ReferenceEquals(map, runner.map))
+            {
+                map = runner.map;
+                found.Clear();
+            }
+            if (found.TryGetValue(number, out var known)) return known;
+            var place = Array.IndexOf(names.values, number);
+            var prefab = place >= 0 && place < names.members.Length ? runner.PrefabNamed(names.members[place]) : null;
+            if (prefab != null && !(prefab is P)) return found[number] = prefab.TryGetComponent<P>(out var part) ? part : null;
+            return found[number] = prefab as P;
+        }
+
+        internal override void Write(in P value, byte* at, PurrLocalWriter writer, int offset)
+        {
+            var number = 0;
+            for (var i = 0; value != null && i < names.values.Length && number == 0; i++)
+            {
+                if (ReferenceEquals(Of(PurrRunner.current, names.values[i]), value)) number = names.values[i];
+            }
+            if (Size == 1) *at = (byte)number;
+            else if (Size == 2) *(ushort*)at = (ushort)number;
+            else *(int*)at = number;
+        }
+
+        internal override bool Same(in P a, in P b) => PurrSame.Object(a, b);
     }
 
     // A command's payload values given as objects (PurrRunner.SendCommand), each into its field of the command's value as
@@ -1118,6 +1253,13 @@ namespace PurrNet.Cheetah.Unity
     internal sealed class PurrKept<T>
     {
         internal T Value;
+    }
+
+    // What a singleton's struct has that the match doesn't hold, put into the value just read: a Session's room and region
+    // (PurrCSharpRuntime, which knows the type). Null for any other
+    internal static class PurrTold<T>
+    {
+        internal static Func<PurrRunner, T, T> Tell;
     }
 
     // What reads a data struct of dev.purrnet.cheetah.generated's (PurrNet.Cheetah.Game.Ball) from the schema's bytes, as purr writes it

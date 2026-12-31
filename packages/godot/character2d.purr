@@ -138,12 +138,14 @@ void Slid(mut Character2D character, Box2D.RayHit hit, float2 normal, float2 tra
 #endif
 }
 
-Box2D.QueryFilter Meets(Character2D character) // What its mask has, and up through a one-way platform, and onto it
+// What its mask has, and up through a one-way platform, and onto it. Each piece of what it meets: a TileMapLayer's floor and
+// its wall are of one outline
+Box2D.QueryFilter Meets(Character2D character)
 {
 #if PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask
-    return Box2D.QueryFilter { category = -1, mask = character.meets, oneWay = true };
+    return Box2D.QueryFilter { category = -1, mask = character.meets, oneWay = true, pieces = true };
 #else
-    return Box2D.QueryFilter { oneWay = true };
+    return Box2D.QueryFilter { oneWay = true, pieces = true };
 #endif
 }
 

@@ -66,6 +66,8 @@ void AShoved::Pushed()
 		break;
 	case 15: // One that code moves goes on: it wasn't simulating
 		if (bNow) Body->SetPhysicsLinearVelocity(FVector(0, 0, 60));
+		if (Ticks == 9) Body->SetCenterOfMass(FVector(0, 0, -10));
+		if (Ticks == 7 || Ticks == 11) UE_LOG(LogTemp, Display, TEXT("15 weighs %.0f, %.0f over where it is"), Body->GetMass(), Body->GetCenterOfMass().Z - At.Z);
 		Body->SetSimulatePhysics(false);
 		break;
 	default:

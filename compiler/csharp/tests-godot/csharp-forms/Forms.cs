@@ -45,6 +45,16 @@ public partial class Forms : SimulatedIdentity
         if (built.Length > 0) Last = built[^1];
     }
 
+    // `is` with a value's own type, and Godot's own names for the parts of one
+    [Simulate]
+    void Asked()
+    {
+        if (Text.Length is int count && count > 2) Text = "";
+        if (Area is Rect2 whole) Areas[0] = whole;
+        if (Position is Vector3 { X: > 2f, Y: var up }) Last = up > 1f ? 'a' : 'b';
+        if (Quaternion is { W: > 0.5f }) Last = 'c';
+    }
+
     [Simulate]
     void Parts()
     {

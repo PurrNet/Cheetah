@@ -1,4 +1,4 @@
-// What is said of the arrays plain C# isn't shown, in methods the match calls without naming their class (the fixture
+// What is said of the values plain C# isn't shown, in methods the match calls without naming their class (the fixture
 // Weaver.Reach, and the package's IdentityWeaver.MatchOnly.cs): nothing where only the match calls them, and what was
 // always said where plain C# does too, or where nothing of the assembly calls them.
 

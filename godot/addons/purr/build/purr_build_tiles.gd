@@ -107,9 +107,8 @@ func settle(nodes: Array, file: String, root := {}) -> void:
 ## Leaves out of a scene's nodes the layers that aren't there in such a game
 func leave_out(nodes: Array) -> void:
 	for n: Dictionary in nodes.duplicate():
-		var path: String = n.get("path", "")
-		if n.has("only") and not used or used and path.contains("#") and nodes.any(func(o: Dictionary) -> bool: return o.has("tilemap") and o.path == path.get_slice("#", 0)):
-			nodes.erase(n)   # (one that has nothing to collide with, and the bodies of a layer's further physics layers, which are parts of its own)
+		if n.has("only") and not used:
+			nodes.erase(n)   # (one that has nothing to collide with)
 
 
 ## ...and makes those that are there the match's own
@@ -180,7 +179,7 @@ func shapes(lower: RefCounted, n: Dictionary) -> Array:
 		if group.one_way:
 			parts.append("Box2D.OneWay { angle = %s, arc = 3.1 }" % lower._float(PurrBuild2D._up_of(its.local)))
 		if not out.is_empty():
-			parts.append(PurrLowerLayers.apart(group))
+			parts.append(PurrLowerLayers.apart({"layer": group.layer, "mask": group.mask, "type": n.body.type}))
 		out.append(parts)
 	return out
 

@@ -1,8 +1,9 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://bolt.tscn", "res://bolt.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 // The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
 // to the whole match
@@ -158,7 +159,7 @@ system Turret__aim(mut Turret turret, mut Transform transform, mut Godot.KeptAng
     transform.localRotation = transform.localRotation;
     Godot.Forget(keptAngles);
     turret.seen = Godot.Angles(keptAngles, transform.localRotation);
-    transform.localRotation = Godot.TurnBack(world, this) * quaternion.LookRotation(transform.position - (Godot.PositionOf(world, turret.gun)), float3(0.0, 1.0, 0.0));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.LookRotation(transform.position - (Godot.PositionOf(world, turret.gun)), float3(0.0, 1.0, 0.0)));
     Godot.Forget(keptAngles);
     turret.seen = Godot.Angles(keptAngles, transform.localRotation);
 }
@@ -206,6 +207,8 @@ system Tower_lean(with Raft, mut Box3D.Body body, Time time, mut World world)
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
@@ -252,11 +255,6 @@ namespace GodotScenes
 // What the scripts call of Godot's nodes, on another entity
 namespace Godot
 {
-    quaternion TurnBack(World world, Entity e) // Its parents' rotation, undone
-    {
-        var above = world.ParentToWorld(e);
-        return Math.Inverse(quaternion.LookRotation(above.c2.xyz, above.c1.xyz));
-    }
     float3 PositionOf(World world, Entity e)
     {
         Expected(e);

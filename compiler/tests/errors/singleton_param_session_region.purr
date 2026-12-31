@@ -1,0 +1,4 @@
+// expect: functions and methods can't read Session.region, which belongs to the local world
+string Region(Session session) { return session.region; }
+local scene Main { }
+view Show(Session session) { Debug.Log(Region(session)); }

@@ -158,32 +158,18 @@ public:
 };
 ```
 
-:::godot-csharp
+:::unity godot-csharp
 ## Reading a collection from a HUD
 
-A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries and sets as they are now.
-These don't reach it yet: it only gets what the field started with, and the build warns (`PCS0601`).
+A HUD, a `[View]` method or any other plain C# reads the match's lists, arrays, dictionaries, sets, queues, stacks and
+grids (`T[,]`, `T[,,]`) as they are now, with what is in them: numbers, text, simulated objects, your structs, and
+[objects of your own classes](state-machines.md#showing-the-state).
 
-| Field | What to write instead |
-|---|---|
-| `Queue<T>`, `Stack<T>` | a `List<T>` |
-| `T[,]`, `T[,,]` | a flat `T[]` |
-| a class of your own, or a collection of one | a `struct`, or simulated fields for what the HUD shows |
-
-In simulated code they all work.
-:::
-
-:::unity
-## Reading a collection from a HUD
-
-The scoreboard's `recent` list shows the latest match values in plain C#. An array field works inside
-the simulation, but plain C# sees only its starting value. This applies to every script reading the
-field, even when warning `PCS0601` points to just one of them.
-
-For example, if a HUD needs the current sequence of simulated lighthouses, declare
-`public List<Lighthouse> lights;` on the simulated script and assign the scene objects in the Inspector.
-Read `line.lights.Count` and `line.lights[i]` in the HUD. If the HUD only needs a count, keep the array
-and update an `int` field in simulation instead.
+- **Read the field each time you show it.** One you keep in a variable may be an older one, as the field can get
+  another when the match changes it.
+- **Changing one in plain C# is refused** (`PCS0506`): send a [command](commands.md).
+- **Which method a field holds isn't shown**, as an `Action` in a struct or a class of yours: the build warns
+  (`PCS0601`). Keep an enum beside it, and read that.
 :::
 
 ## What you can call
@@ -403,8 +389,12 @@ its keys. An untyped `Array` or `Dictionary` is refused (`PGD0005`, `PGD0008`): 
 
 The methods that take a function take one `return` written there, `items.filter(func(i: int) -> bool: return i > 3)`, or a
 function of your script by name, `items.filter(is_heavy)`, or one a local keeps (below). `pick_random` and `shuffle`
-give every machine the same. `max`, `min`, `pop_front`, `pop_at` and `pick_random` of an empty array give the type's zero
-(`0`, `""`), never `null`.
+give every machine the same.
+
+What a dictionary's `get` and an array's `front`, `back`, `max`, `min`, `pick_random`, `pop_front`, `pop_back` and `pop_at`
+give where there's nothing can be compared with `null`, as in Godot: `if bag.get(id) == null:`, or
+`var next = line.pop_front()` and then `while next != null:`. Used as a value without asking, it's the type's zero
+(`0`, `""`).
 
 An array can be written right where it's read: `if hp in [1, 2]:`, `[10, 20, 30][level]`. As in Godot, an array tells an `int`
 from a `float`, so `speed in [1, 2]` of a `float` is refused (`PGD0014`): write `speed in [1.0, 2.0]`. `level in range(1, 5)`
@@ -508,9 +498,8 @@ line).
 :::web
 In simulated code, `pop()` on an empty list gives the element type's zero. TypeScript still checks the standard
 array signature, so `todo.pop()` on an `i32[]` can have type `i32 | undefined` (`PTS0010` when used as an `i32`).
-Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. If zero is a valid
-item and you need to distinguish an empty list, check `todo.length` before popping. In ordinary JavaScript an
-empty array's `pop()` returns `undefined`.
+Write `const at: i32 = todo.pop()!;` in simulated code. The `!` only affects type checking. Where the list may be
+empty, ask as in JavaScript: `const at = todo.pop(); if (at === undefined) return;`. `shift()` works the same way.
 
 An item that isn't there is `undefined` where you ask for it, compare it or show it, as in JavaScript:
 `this.items[i] === undefined`, `this.items[i] ?? 0`, `` `${this.items[i]}` ``. Kept in a field or worked with, it is the
@@ -651,22 +640,6 @@ match's is, so `Sort` and `StableSort` are the same there.
 :::
 
 Every message names the line and says what to write.
-
-:::unity
-## Reading collections from plain C# (HUD / views)
-
-A simulated array such as `int[] switches` works inside the simulation. Plain C# sees only its starting value
-(`PCS0601`), including in a PlayMode test. Use `public List<int> switches = new List<int>();` for live reads,
-or expose just the count or value the HUD needs in a simulated field.
-
-Plain C# (`MonoBehaviour` HUDs, `[View]` methods) can read simulated lists of numbers, booleans, enums, vectors,
-`Entity`, simulated class references, `PurrRigidbody`, `PurrRigidbody2D` and `PurrWheelCollider` references,
-`ScriptableObject` assets, and structs of them. A HUD can also read a
-`List<string>` event log, `Dictionary<int, int>` resource counts or `HashSet<int>` of discovered IDs directly.
-The same collection object is filled from the frame, so a HUD that keeps a reference sees changes and clears.
-To change the match from the HUD, send a [command](commands.md). Editing a displayed collection only changes
-this machine's copy.
-:::
 
 :::web
 ## Reading them from the page

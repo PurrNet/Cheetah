@@ -1101,8 +1101,6 @@ func _walk(root: Node, node: Node, simulated: Dictionary, out: Array, above := {
 			d[kind]["said"] = diagnostics.slice(before)
 			diagnostics.resize(before)
 		out.append(d)
-		out.append_array(d.get("more", []))   # a TileMapLayer's other physics layers, each a body of its own
-		d.erase("more")
 	for child in node.get_children():
 		_walk(root, child, simulated, out, d, pointed)
 
@@ -1609,9 +1607,8 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 	if not d.is_empty():   # The root of the scene it was placed in, and whether it's one itself (PurrLowerScene.owner)
 		d["owner"] = str(root.get_path_to(node.owner)) if node != root and node.owner != null else ""
 		d["owns"] = node == root or node.scene_file_path != ""
-	for one: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
-		if not one.is_empty() and not no_script(node):
-			one["off"] = PurrLowerOff.describe(root, node)
+	if not d.is_empty() and not no_script(node):
+		d["off"] = PurrLowerOff.describe(root, node)
 	var script := node.get_script() as Script
 	if script == null or not no_script(node):
 		return d
@@ -1732,11 +1729,10 @@ static func _on_rig_2d(root: Node, node: Node2D, d: Dictionary) -> void:
 	var bone := PurrBuildAnimator.on_bone(root, node, root.get_node_or_null(d.carried) if d.get("carried", "") != "" else null)
 	if bone.is_empty():
 		return
-	for its: Dictionary in [d] + d.get("more", []):   # (a TileMapLayer's other layers)
-		its["bone"] = bone
-		its.erase("carried")
-		if its.body.type == "Static":   # It moves, so what it touches is to feel it
-			its.body.type = "Kinematic"
+	d["bone"] = bone
+	d.erase("carried")
+	if d.body.type == "Static":   # It moves, so what it touches is to feel it
+		d.body.type = "Kinematic"
 
 
 ## The path of the nearest simulated node above `node`, "" for none

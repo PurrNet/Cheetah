@@ -144,8 +144,9 @@ static void write_objects(const char *name, const char *guid, const char *const 
     free(whole);
 }
 
-#define SQUARE \
-    "layout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\nlattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\ndepth 1\n" \
+#define SQUARE SQUARE_AT("")
+#define SQUARE_AT(aside) \
+    "layout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\n" aside "lattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\ndepth 1\n" \
     "axes 0 1 2\nsize 1 1 0\ngap 0 0 0\n"
 #define SQUARES \
     "layout = Tiles.Layout.L_"
@@ -155,7 +156,7 @@ static void write_objects(const char *name, const char *guid, const char *const 
 static void write_map(const char *guid, const int id, const char *tiles, const char *kinds, const char *bounds, const int count)
 {
     static char text[8192];
-    int n = snprintf(text, sizeof text, "PURRTILES 1\n" SQUARE "bounds %s\n%s%s", bounds, tiles, kinds);
+    int n = snprintf(text, sizeof text, "PURRTILES 2\n" SQUARE "bounds %s\n%s%s", bounds, tiles, kinds);
     if (count) n += snprintf(text + n, sizeof text - (size_t)n, "chunk 0 0 0");
     for (int i = 0; count && i < 256; i++) n += snprintf(text + n, sizeof text - (size_t)n, " %d", i < count ? i % times(kinds, "kind ") + 1 : 0);
     if (count) snprintf(text + n, sizeof text - (size_t)n, "\n");
@@ -308,6 +309,21 @@ PURR_TEST(unity_tilemaps_merged)
     PURR_CHECK(has(body, "    Box2D.Pieces { density = 2, friction = 0.4 };\n    Tiles.TileColliders { all = [Tiles.TileSource { }], join = Tiles.TileJoin.Solid };\n"));
     PURR_CHECK(lacks(s.meshes, SHIP " 104"));
     unity_sources_free(&s);
+
+    // Unity 2022.3's, whose whole cells are about the Tile Anchor, here a quarter lower than their places: one of a tile that's drawn is
+    // turned about that, a quarter, and one of a tile with no sprite isn't. Each weighs as much, about the middle of both
+    sys_write_text(EXPORTS UNSEEN "_11400000.tile", "PURRTILE 1\nname Unseen\nclass UnityEngine.Tilemaps.Tile\ncollider 2\nflags 1\ndrawn 0\n");
+    static char low[2048];
+    int n = snprintf(low, sizeof low, "PURRTILES 2\n" SQUARE_AT("aside 0 -0.25\n") "bounds 0 0 0 2 1 1\n" DIRT_TILE "tile " UNSEEN " 11400000\n"
+                     "kind 0 4\nturn 0 1 -1 0 0 0 0\nkind 1 4\nturn 0 3 -3 0 1 0 0\nchunk 0 0 0 1 2");
+    for (int i = 2; i < 256; i++) n += snprintf(low + n, sizeof low - (size_t)n, " 0");
+    snprintf(low + n, sizeof low - (size_t)n, "\n");
+    sys_write_text(EXPORTS SHIP "_102.tiles", low);
+    PURR_REQUIRE(baked(&s, said, sizeof said));
+    PURR_CHECK(!said[0] || lacks(said, "a"));
+    PURR_CHECK(has(text_of(&s, "Assets/Ship.prefab"), "    Box2D.Weight { mass = 6, inertiaPerKilogram = 0.322916667 };\n"));
+    PURR_CHECK(has(text_of(&s, UNITY_TILES_PATH), "float2(0, 1)], aside = float2(0, -0.25), lattice = true, "));
+    unity_sources_free(&s);
 }
 
 // Where code may move a map's object on its body, or set a collider's offset, what's beside the pieces is where each map and what
@@ -363,7 +379,7 @@ PURR_TEST(unity_tilemaps_left_out)
     static const char *const scene[] = {
         NODE(10, "Unseen", ZERO, 0, " []") MAP(10, 2), NODE(11, "Broken", ZERO, 0, " []") MAP(11, 2), NODE(12, "Aged", ZERO, 0, " []") MAP(12, 2), NULL};
     make_project(FACTS(ASKED, ""), scene, NULL);
-    sys_write_text(EXPORTS LEVEL "_1102.tiles", "PURRTILES 1\n" SQUARE "chunk 0 0 0 1\n");
+    sys_write_text(EXPORTS LEVEL "_1102.tiles", "PURRTILES 2\n" SQUARE "chunk 0 0 0 1\n");
     write_map(LEVEL, 1202, DIRT_TILE "tile " UNSEEN " 11400000\n", "kind 0 0\nkind 1 0\n", "0 0 0 2 1 1", 2);
     const int64_t saved = sys_mtime(SCRATCH "/Assets/Level.unity");
     struct test_utimbuf before = {(time_t)(saved - 3600), (time_t)(saved - 3600)};

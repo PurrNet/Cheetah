@@ -143,15 +143,15 @@ void AHingedGate_Say(string When) given (mut AHingedGate self, Entity purrMe, Tr
 {
     float3 At = AHingedGate_BellAt() - purrPlace.localPosition;
     self.Rang = At;
-    float3 Mid = (UnrealSpotOf(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).at + UnrealSpotOf(purrWorld, self.Bell, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).at) * 0.5 - purrPlace.localPosition;
+    float3 Mid = (UnrealSpotOf(purrWorld, self.Hinge, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).at + UnrealSpotOf(purrWorld, self.Bell, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).at) * 0.5 - purrPlace.localPosition;
     self.OnPanel = AHingedGate_Top(Mid.x, Mid.y);
     self.Tops = float3(float(AHingedGate_Top(250, 0)), float(AHingedGate_Top(100, 150)), float(AHingedGate_Top(100, 380)));
-    Debug.Log($"{When}: {AHingedGate_Top(250, 0):F0} at 250 0, {AHingedGate_Top(100, 150):F0} at 100 150, {AHingedGate_Top(100, 380):F0} at 100 380, bell {double(At.x):F0} {double(At.y):F0} {double(At.z):F0} faces {double(UnrealDegrees(UnrealSpotOf(purrWorld, self.Bell, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).turn).y):F0}");
+    Debug.Log($"{When}: {AHingedGate_Top(250, 0):F0} at 250 0, {AHingedGate_Top(100, 150):F0} at 100 150, {AHingedGate_Top(100, 380):F0} at 100 380, bell {double(At.x):F0} {double(At.y):F0} {double(At.z):F0} faces {double(UnrealDegrees(UnrealSpotOf(purrWorld, self.Bell, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).turn).y):F0}");
 }
 
 float3 AHingedGate_BellAt() given (AHingedGate self, Entity purrMe, Transform purrPlace, World purrWorld)
 {
-    return UnrealSpotOf(purrWorld, self.Bell, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).at;
+    return UnrealSpotOf(purrWorld, self.Bell, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).at;
 }
 
 [Tick]
@@ -174,25 +174,25 @@ system APlacer_Step(mut APlacer self, mut Transform purrPlace, mut World purrWor
         APlacer_Told(self.Eye, "turned");
         purrPlace.position = purrPlace.position + float3(1000, 0, 0);
         APlacer_Told(self.Eye, "walked");
-        UnrealPutWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 500));
-        UnrealPutWorldTurn(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, UnrealRotator(float3(0)));
+        UnrealPutWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, float3(0, 0, 500));
+        UnrealPutWorldTurn(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, UnrealRotator(float3(0)));
         APlacer_Told(self.Eye, "put");
-        UnrealAddWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(10, 0, 0));
+        UnrealAddWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, float3(10, 0, 0));
         UnrealAddLocalAt(purrWorld, self.Eye, float3(10, 0, 0));
         UnrealAddAt(purrWorld, self.Eye, float3(10, 0, 0));
         APlacer_Told(self.Eye, "nudged");
         float3 purrTo3 = purrPlace.position;
-        quaternion purrTo4 = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation);
-        UnrealPutWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo3);
-        UnrealPutWorldTurn(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo4);
+        quaternion purrTo4 = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation);
+        UnrealPutWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo3);
+        UnrealPutWorldTurn(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo4);
         self.Eye.Snap();
-        UnrealPutWorldScale(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, float3(3));
+        UnrealPutWorldScale(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, float3(3));
         APlacer_Told(self.Eye, "back");
-        UnrealSpot purrSpot6 = UnrealSpotOf(purrWorld, self.Mount, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale });
+        UnrealSpot purrSpot6 = UnrealSpotOf(purrWorld, self.Mount, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale });
         FTransform purrTo5 = FTransform { Translation = purrSpot6.at, Rotation = purrSpot6.turn, Scale3D = purrSpot6.scale };
-        UnrealPutWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo5.Translation);
-        UnrealPutWorldTurn(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo5.Rotation);
-        UnrealPutWorldScale(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo5.Scale3D);
+        UnrealPutWorldAt(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo5.Translation);
+        UnrealPutWorldTurn(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo5.Rotation);
+        UnrealPutWorldScale(purrWorld, self.Eye, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }, purrTo5.Scale3D);
         APlacer_Told(self.Eye, "on its mount");
     }
     if (self.Ticks == 2)
@@ -203,8 +203,8 @@ system APlacer_Step(mut APlacer self, mut Transform purrPlace, mut World purrWor
         }
         Entity Which = (self.Ticks % 2 == 0) ? self.Muzzles[1] : self.Eye;
         UnrealPutTurn(purrWorld, Which, UnrealRotator(float3(0, 0, 90)));
-        float3 Up = Math.Rotate(UnrealSpotOf(purrWorld, Which, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).turn, float3(0, 0, 1));
-        float3 Right = Math.Rotate(UnrealSpotOf(purrWorld, Which, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).turn, float3(0, 1, 0));
+        float3 Up = Math.Rotate(UnrealSpotOf(purrWorld, Which, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).turn, float3(0, 0, 1));
+        float3 Right = Math.Rotate(UnrealSpotOf(purrWorld, Which, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).turn, float3(0, 1, 0));
         UnrealSpot purrSpot7 = UnrealPlaceOf(purrWorld, Which);
         FTransform Its = FTransform { Translation = purrSpot7.at, Rotation = purrSpot7.turn, Scale3D = purrSpot7.scale };
         Debug.Log($"rolled up is {double(Up.x):F0} {double(Up.y):F0} {double(Up.z):F0} and right {double(Right.x):F0} {double(Right.y):F0} {double(Right.z):F0}, {((FTransform_GetLocation(Its) == UnrealPlaceOf(purrWorld, Which).at) ? 1 : 0)} {((purrWorld.Parent(Which) == purrMe) ? 1 : 0)}");
@@ -212,7 +212,7 @@ system APlacer_Step(mut APlacer self, mut Transform purrPlace, mut World purrWor
     if ((self.Ticks == 49) && (purrWorld.Has<AHingedGate>(self.Gate)))
     {
         float3 At = (AHingedGate_BellAt() at self.Gate) - purrWorld.LocalToWorld(self.Gate).c3.xyz;
-        float3 Same = UnrealSpotOf(purrWorld, purrWorld.Get<AHingedGate>(self.Gate).Bell, UnrealStands { who = purrMe, at = purrPlace.position, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).at - purrWorld.LocalToWorld(self.Gate).c3.xyz;
+        float3 Same = UnrealSpotOf(purrWorld, purrWorld.Get<AHingedGate>(self.Gate).Bell, UnrealStands { who = purrMe, at = purrPlace.position, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).at - purrWorld.LocalToWorld(self.Gate).c3.xyz;
         Debug.Log($"another's bell is at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, and {((At == Same) ? 1 : 0)}");
     }
 }
@@ -223,10 +223,10 @@ void APlacer_Told(Entity One, string What) given (Entity purrMe, Transform purrP
     {
         return;
     }
-    float3 At = UnrealSpotOf(purrWorld, One, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).at;
-    float3 To = Math.Rotate(UnrealSpotOf(purrWorld, One, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).turn, float3(1, 0, 0));
+    float3 At = UnrealSpotOf(purrWorld, One, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).at;
+    float3 To = Math.Rotate(UnrealSpotOf(purrWorld, One, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).turn, float3(1, 0, 0));
     float3 On = UnrealPlaceOf(purrWorld, One).at;
-    Debug.Log($"{What} is at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, forward {double(To.x):F1} {double(To.y):F1} {double(To.z):F1}, on it at {double(On.x):F0} {double(On.y):F0} {double(On.z):F0} of {double(UnrealSpotOf(purrWorld, One, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), scale = purrPlace.localScale }).scale.x):F1}");
+    Debug.Log($"{What} is at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, forward {double(To.x):F1} {double(To.y):F1} {double(To.z):F1}, on it at {double(On.x):F0} {double(On.y):F0} {double(On.z):F0} of {double(UnrealSpotOf(purrWorld, One, UnrealStands { who = purrMe, at = purrPlace.localPosition, turn = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), scale = purrPlace.localScale }).scale.x):F1}");
 }
 
 // A component of an Actor's the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
@@ -245,7 +245,7 @@ UnrealSpot UnrealOnActor(World world, Entity e)
     while (world.TryGet<USceneComponent>(up, out var above))
     {
         on.at = above.At + Math.Rotate(above.Turn, above.Scale * on.at);
-        on.turn = Math.Mul(above.Turn, on.turn);
+        on.turn = UnrealTurned(above.Turn, UnrealFlips(above.Scale), on.turn);
         on.scale = above.Scale * on.scale;
         up = above.On;
     }
@@ -258,7 +258,7 @@ UnrealSpot UnrealSpotOf(World world, Entity e, UnrealStands self)
     _ = world.Get<USceneComponent>(Expected(e, "A component's place was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
     var by = UnrealStandsAt(world, world.Parent(e), self);
     var on = UnrealOnActor(world, e);
-    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(Math.Mul(by.turn, on.turn)), scale = by.scale * on.scale };
+    return UnrealSpot { at = by.at + Math.Rotate(by.turn, by.scale * on.at), turn = Math.Normalize(UnrealTurned(by.turn, UnrealFlips(by.scale), on.turn)), scale = by.scale * on.scale };
 }
 
 Entity UnrealPlaced(World world, Entity e) { return world.TryGet<USceneComponent>(e, out var its) && its.Kept == 1 ? default : e; }
@@ -317,7 +317,11 @@ void UnrealPutWorldAt(mut World world, Entity e, UnrealStands self, float3 at)
     UnrealPutAt(world, e, UnrealBy(Math.Rotate(Math.Inverse(above.turn), at - above.at), above.scale));
 }
 
-void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn) { UnrealPutTurn(world, e, Math.Mul(Math.Inverse(UnrealAbove(world, e, self).turn), turn)); }
+void UnrealPutWorldTurn(mut World world, Entity e, UnrealStands self, quaternion turn)
+{
+    var above = UnrealAbove(world, e, self);
+    UnrealPutTurn(world, e, UnrealTurnedUnder(above.turn, UnrealFlips(above.scale), turn));
+}
 void UnrealPutWorldScale(mut World world, Entity e, UnrealStands self, float3 scale) { UnrealPutScale(world, e, UnrealBy(scale, UnrealAbove(world, e, self).scale)); }
 void UnrealAddWorldAt(mut World world, Entity e, UnrealStands self, float3 by) { UnrealPutWorldAt(world, e, self, UnrealSpotOf(world, e, self).at + by); }
 void UnrealAddWorldTurn(mut World world, Entity e, UnrealStands self, quaternion by) { UnrealPutWorldTurn(world, e, self, Math.Mul(by, UnrealSpotOf(world, e, self).turn)); }
@@ -344,8 +348,9 @@ void UnrealCarryShape(mut World world, Entity shape, Entity actor, long which, U
 {
     if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
     float3 whole = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : float3(1, 1, 1);
-    float3 at = whole * on.at + Math.Rotate(on.turn, whole * on.scale * piece.at);
-    quaternion turn = Math.Normalize(Math.Mul(on.turn, piece.turn));
+    quaternion stands = UnrealMirrored(UnrealFlips(whole), on.turn);
+    float3 at = whole * on.at + Math.Rotate(stands, whole * on.scale * piece.at);
+    quaternion turn = Math.Normalize(UnrealTurned(stands, UnrealFlips(whole * on.scale), piece.turn));
     float3 was = piece.scale;
     float3 now = Box3D.Scalable(on.scale);
     if (world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
@@ -387,9 +392,11 @@ struct UnrealStands { Entity who; float3 at; quaternion turn = quaternion.identi
 UnrealStands UnrealStandsAt(World world, Entity e, UnrealStands self)
 {
     if (e != default && e == self.who) return self;
-    if (!world.Has<Transform>(e)) return UnrealStands { };
+    if (!world.TryGet<Transform>(e, out var its)) return UnrealStands { };
     float4x4 on = world.LocalToWorld(e);
-    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealRotationOf(on), scale = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz)) };
+    float3 signs = world.ParentFlips(e);
+    float3 size = float3(Math.Length(on.c0.xyz), Math.Length(on.c1.xyz), Math.Length(on.c2.xyz));
+    return UnrealStands { who = e, at = on.c3.xyz, turn = UnrealTurned(world.ParentTurn(e), signs, its.localRotation), scale = signs * UnrealFlips(its.localScale) * size };
 }
 
 event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
@@ -398,6 +405,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -549,7 +557,19 @@ event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World wo
     }
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {

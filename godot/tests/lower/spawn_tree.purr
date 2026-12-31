@@ -1,8 +1,10 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://turret.tscn", "res://turret.tscn")]
+[Numbered("GodotScene", 1, "res://shell.tscn", "res://shell.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Barrel
 {
@@ -149,6 +151,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
 {
     this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
     physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
 }
 
 // The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)

@@ -104,6 +104,9 @@ typedef struct purr_host_game {
     // open to join the match (purr_platform_room_invite). Optional for C hosts:
     // without it, set_session's room is the invite.
     void (*set_invite)(void *local, const char *invite);
+    // purr_local_set_region: Session.region, where the match's Consensus room is (purr_platform_consensus_region), ""
+    // for any other match. Optional for C hosts
+    void (*set_region)(void *local, const char *region);
     void (*connected)(void *local);
     void (*disconnected)(void *local, uint32_t reason, const char *message); // `message`: a kick's, or ""
     // purr_local_match_over: the match was left for another this machine starts or joins (PURR_SESSION_REPLACED_EVENT),
@@ -341,11 +344,13 @@ static inline uint32_t purr_run_refused_builds(void)
 #define PURR_RUN_STOOD_BYTES 400
 static float purr_run_stood; // Seconds, 0 for nothing to say
 static uint32_t purr_run_stood_most; // ...and those the others wait for it: 0 in a Consensus room and on a network that says who it lost
+static bool purr_run_stood_room; // ...in a Consensus room, which goes by the timeout of whoever opened it
 static inline bool purr_run_stood_still(char *said, const size_t size)
 {
     if (purr_run_stood == 0.0f) return false;
-    char dropped[96] = "";
+    char dropped[128] = "";
     if (purr_run_stood_most) snprintf(dropped, sizeof dropped, "In a match one of them hosts, a machine silent for %u seconds is dropped. ", (unsigned)purr_run_stood_most);
+    if (purr_run_stood_room) snprintf(dropped, sizeof dropped, "An online room can take a machine this silent out of the match until it hears from it again. ");
     snprintf(said, size, "purr: this machine stood still for %.1f seconds during the match, and heard nothing from the "
              "other players. %sLoad levels, models and shaders before opening or joining a match. A paused debugger or "
              "editor does this too.", (double)purr_run_stood,
@@ -366,6 +371,8 @@ static bool purr_run_beside;
 static uint32_t purr_run_alongside_ended;
 // The room the last frame told local code the match is in (Session.room)
 static char purr_run_room[PURR_NETWORK_ADDRESS_BYTES];
+// ...and where that is (Session.region): "" for anything but a Consensus room
+static char purr_run_room_region[PURR_REGION_BYTES];
 // The code the room this machine opened last was asked for with (Session.Open's), "" for a random one
 static char purr_run_room_asked[PURR_ROOM_CODE_LENGTH + 1];
 static char purr_run_room_kept[PURR_NETWORK_ADDRESS_BYTES]; // ...and the one it kept as PURR_REFUSED_OTHER_ROOM refused another
@@ -763,6 +770,12 @@ static inline int32_t purr_run_late_join(void)
     return purr_run_settings.late_join ? purr_run_settings.late_join : purr_run_game->game->late_join;
 }
 
+// ...and how long it waits for one it hears nothing of
+static inline uint32_t purr_run_timeout(void)
+{
+    return purr_run_settings.timeout ? purr_run_settings.timeout : purr_run_game->game->timeout;
+}
+
 // Asks for a room: `code`, or one of its own with NULL. Where `opens`, its match opens with what was held for it
 static inline bool purr_run_consensus_begin(const char *code, const bool opens)
 {
@@ -773,7 +786,7 @@ static inline bool purr_run_consensus_begin(const char *code, const bool opens)
     if (opening) memcpy(&opening_bytes, opening, sizeof opening_bytes);
     purr_consensus_room want = {.code = code, .opens = purr_run_room_asked, .players = purr_game_players(game),
                                 .region = purr_run_region, .tick_rate = purr_run_rate(), .early = purr_game_hears_early(game),
-                                .registers = purr_run_registers, .late_join = purr_run_late_join(),
+                                .registers = purr_run_registers, .late_join = purr_run_late_join(), .timeout = purr_run_timeout(),
                                 .opening = opening ? opening + 2u * sizeof opening_bytes : NULL, .opening_bytes = opening_bytes};
     memcpy(want.simulation, purr_game_simulation(game), 32);
     return purr_platform_consensus_begin(&want, &purr_run_consensus_network, &purr_run_consensus_relay);
@@ -1241,7 +1254,7 @@ static inline purr_refusal purr_run_try_request(const purr_session_request *requ
     if (request->kind == PURR_REQUEST_LEAVE) purr_session_leave(s); // Said: it left, where a dedicated server's match goes next
     if (request->kind == PURR_REQUEST_START || request->kind == PURR_REQUEST_JOIN
         || request->kind == PURR_REQUEST_CONNECT || request->kind == PURR_REQUEST_LEAVE) {
-        purr_run_room[0] = '\0'; // The embed can ask before the next frame publishes the new match's address.
+        purr_run_room[0] = purr_run_room_region[0] = '\0'; // The embed can ask before the next frame publishes the new match's address.
         purr_run_hosting_leave();
     }
     if (request->kind == PURR_REQUEST_JOIN || request->kind == PURR_REQUEST_CONNECT) purr_run_joined = *request;
@@ -2353,7 +2366,7 @@ static inline void purr_run_end(void)
     purr_platform_consensus_finish(); // Its goodbye reaches the relay, or its seat waits for a player who left
     purr_platform_room_finish();
     purr_run_session = NULL;
-    purr_run_room[0] = '\0'; // The next match's isn't known before its first frame
+    purr_run_room[0] = purr_run_room_region[0] = '\0'; // The next match's isn't known before its first frame
     purr_gate_destroy(purr_run_host_gate);
     purr_gate_destroy(purr_run_join_gate);
     purr_run_host_gate = purr_run_join_gate = NULL;
@@ -3262,7 +3275,8 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         const purr_session_status was = purr_session_status_of(s);
         if (was.server ? purr_session_remote_players(s) > 0 : was.client.state == PURR_SESSION_CONNECTED) {
             purr_run_stood = update_seconds;
-            purr_run_stood_most = purr_run_consensus_room == CONSENSUS_IN ? 0u : timeout;
+            purr_run_stood_room = purr_session_hostless(s);
+            purr_run_stood_most = purr_run_stood_room ? 0u : timeout;
         }
     }
     // Existing visual errors age before this update adds fresh corrections.
@@ -3375,6 +3389,10 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         game->set_invite(purr_run_local, invite);
     }
     memcpy(purr_run_room, room, sizeof purr_run_room);
+    purr_run_room_region[0] = '\0';
+    if (room[0] && (purr_run_consensus_room == CONSENSUS_IN || (purr_run_supplied_consensus && purr_run_network.on)))
+        purr_platform_consensus_region(purr_run_room_region, sizeof purr_run_room_region);
+    if (game->set_region) game->set_region(purr_run_local, purr_run_room_region);
     if (purr_run_reporting) purr_profile_report_mark(&purr_run_report, PURR_FRAME_MATCH);
 
     // Views run at the frame rate, the match blended between its last two ticks
@@ -3408,6 +3426,7 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
         const purr_side_frame *side = purr_run_replay_side_on ? &purr_run_replay_side_frame : NULL;
         game->set_session(purr_run_local, PURR_SESSION_CONNECTED, player ? purr_player_from_index((int32_t)player - 1) : (purr_player_id){0},
                           side ? side->ping_ms : 0, side ? side->server : true, side && side->open, side ? side->room : "");
+        if (game->set_region) game->set_region(purr_run_local, ""); // Which a recording doesn't keep
     }
     const void *match = view.current;
     // The devices as the frame's views read them: what went down and up since the last frame

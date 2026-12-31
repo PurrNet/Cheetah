@@ -10,6 +10,7 @@ data Layout
     float2 oddRow; // How much further those of an odd y are,
     float2 oddColumn; // ...and those of an odd x
     List<float2> outline; // A whole cell, about its place, counterclockwise. Where a cell is square or a diamond its place is the first corner
+    float2 aside; // How far from its outline a whole cell is solid, along the map's own x and y: older Unitys have it about what its tile is placed by
     bool lattice; // A cell is what's between its place and the places after it. Otherwise it's what's in its outline
     float2 anchor; // What a tile is placed by, and turned about, from its cell's place, along the map's own x and y
     float3 middle; // A cell's middle, from its place

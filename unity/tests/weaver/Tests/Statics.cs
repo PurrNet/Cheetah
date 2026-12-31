@@ -155,7 +155,7 @@ namespace WeaverTests
             foreach (var (told, file, line) in new[] { (said, "Bank.cs", 118), (saidOther, "Auditor.cs", 25) })
             {
                 var found = told.FirstOrDefault(m => m.Text.Contains("Bank.Odds is a simulated static"));
-                Program.Check(found != null && !found.Error && found.Text.Contains("Plain C# only sees its declared value here") && found.Text.Contains("lists of lists")
+                Program.Check(found != null && !found.Error && found.Text.Contains("Plain C# only sees its declared value here") && found.Text.Contains("Action values")
                               && found.Text.Contains("Keep what plain C# needs in a static of a supported type"), $"a static plain C# isn't shown is said, with what it is and what to write" + Program.Told(told));
                 Program.Check(found != null && found.File != null && found.File.EndsWith(file, StringComparison.Ordinal) && found.Line == line && found.Column > 0,
                     $"...at {file}({line})" + Program.Told(told));

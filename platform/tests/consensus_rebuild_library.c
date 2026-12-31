@@ -30,6 +30,11 @@ void Seen(const int ticks, const int players, const int held, const int bumps, c
     say("PURR_TEST_SEEN", text);
 }
 
+void There(const int region)
+{
+    (void)region;
+}
+
 int Bumping(void)
 {
     const char *asked = getenv("PURR_TEST_BUMP");
