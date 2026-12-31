@@ -403,6 +403,16 @@ if(NOT PURR_WEB)
     set_tests_properties(purr_platform_embed_result PROPERTIES TIMEOUT 60)
 endif()
 
+# One match right after another: nothing this machine kept of the first one's objects is the next one's
+purr_add_game(purr_platform_embed_next SOURCES tests/embed_next.purr NAME game EMBED
+    HOST tests/embed_next.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_next PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_next PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_next COMMAND purr_platform_embed_next)
+    set_tests_properties(purr_platform_embed_next PROPERTIES TIMEOUT 60)
+endif()
+
 # Code of the game's that never comes to an end, in a development build: the match ends and the program goes on (purr/endless.h)
 purr_add_game(purr_platform_embed_endless SOURCES tests/embed_endless.purr NAME game EMBED DEV
     HOST tests/embed_endless.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")

@@ -48,27 +48,30 @@ typedef struct purr_objects_desc {
     uint32_t data_cols;
     const uint32_t *col_sizes;
     uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts)
-    uint32_t made;       // 1 + the lane that says when each was made (purr_store.now), where this machine keeps some; or 0
     const char *name;    // The type's, as the game calls it: for what's said of one
-    uint32_t key;        // 1 + the lane that says which each is on every machine, in a match that hides things (8 bytes); or 0
+    uint32_t key;        // 1 + the lane that says which each is, by what made it (8 bytes): alike in a tick that's played again and on
+                         // every machine, wherever it is there. In a match that hides things, and where this machine keeps some; or 0
 } purr_objects_desc;
 
-// An object of the match's that places of this machine's own refer to: how many, and when the match had made it
+// An object of the match's that places of this machine's own refer to: how many, and which it is
 typedef struct purr_objects_lent {
     uint32_t id, refs;
-    uint64_t made; // (Its key, where they have those: purr_objects_desc.key)
-    uint32_t to;  // What its places are to say instead, once `gone`
-    uint32_t was; // What it was in the match, for one that has none of it any more (PURR_STORE_PAST)
-    bool unread;  // `made` isn't known yet: the places came from bytes
-    bool gone;    // The places that say `id` are to say something else (purr_objects_let_go)
-    uint32_t come;      // ...and how many that said another are to say this one, which was made then (purr_objects_lent_end)
-    uint64_t come_made;
+    uint64_t key;  // (purr_objects_desc.key)
+    uint32_t to;   // What its places are to say instead, once `gone`
+    uint32_t was;  // What its places said of one the match has none of now (PURR_STORE_PAST), and say again once it has
+    uint32_t over; // ...and which of those that are over that match was: it never comes back. 0 while it may
+    bool unread;   // `key` isn't known yet: the places came from bytes, or code that had no match moved them
+    uint8_t sought; // 1 + the world it's looked for in, wherever it is there: the match's, the confirmed one's
+    bool gone;     // The places that say `id` are to say something else (purr_objects_let_go)
+    uint32_t come;      // ...and how many that said another are to say this one, with its key (purr_objects_lent_end)
+    uint64_t come_key;
 } purr_objects_lent;
 
-// Which of the match's objects one of an event's is a copy of: the number it had, and when it was made, or its key
+// Which of the match's objects one of an event's is a copy of, or one that's gone was: the number it had, which match's it was
+// where that is over (purr_objects_lent.over), and its key
 typedef struct purr_objects_origin {
-    uint32_t id;
-    uint64_t made;
+    uint32_t id, over;
+    uint64_t key;
 } purr_objects_origin;
 
 typedef struct purr_store {
@@ -90,7 +93,7 @@ typedef struct purr_store {
     uint32_t zct_count;
     uint32_t zct_room;
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t now;              // What the objects made now say of when they were (purr_objects_desc.made): the match's clock
+    uint32_t now;              // What a key says of when an object was made: the match's clock
     purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
     uint32_t was_room;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
@@ -252,13 +255,16 @@ static inline bool purr_objects_same(const uint32_t a, const uint32_t b)
 //
 // That code reads the match's objects, and can keep a reference to one, but not change it. A place of this machine's own that
 // has one counts for nothing in the match, which may let it go: `lent` says which ones there are, and as a frame starts,
-// the places that had one the match has no more say PURR_STORE_PAST instead. The objects of an event are as they were when
-// it was sent for as long as its handlers run (PURR_STORE_HEARD), and one that's kept is the match's own from then on, as it
-// is now. What can't be told while the game is compiled is said as it runs: an error, once for each line it's of
+// the places that had one the match has no more say PURR_STORE_PAST instead. Once the match has it again, as after a tick
+// that was guessed wrong, or where a player sees it again, they say it as before. The objects of an event are as they were
+// when it was sent for as long as its handlers run (PURR_STORE_HEARD), and one that's kept is the match's own from then on,
+// as it is now. What can't be told while the game is compiled is said as it runs: an error, once for each line it's of
 // (purr_debug_error_at), and the code goes on with an empty object.
 #define PURR_STORE_LOCAL 0x40000000u
 #define PURR_STORE_HEARD 0x20000000u // One of the objects of an event being delivered, in `heard`
-#define PURR_STORE_PAST 0x10000000u  // One the match has no more: its number among those (purr_store.past)
+#define PURR_STORE_PAST 0x10000000u  // One the match hasn't got: its number among those (purr_store.past)
+// ...what a place that lasts says of one of the match's it has, beside its number
+#define PURR_STORE_LASTS (PURR_STORE_CONFIRMED | PURR_STORE_GLIDES | PURR_STORE_KEPT)
 #define PURR_STORE_ELSEWHERE (PURR_STORE_CONFIRMED | PURR_STORE_LOCAL | PURR_STORE_HEARD | PURR_STORE_PAST | PURR_STORE_GLIDES | PURR_STORE_KEPT)
 
 // The code of this machine's own that runs, for what's said of it
@@ -325,8 +331,8 @@ void purr_objects_lend(purr_store *st, const purr_objects_desc *desc, uint32_t i
 void purr_objects_lend_again(purr_store *own, uint32_t id);
 void purr_objects_give_back(purr_store *st, uint32_t id);
 
-// Which of the objects `own`'s places have of the match's are gone: as a frame starts, those `match` hasn't, or `confirmed`,
-// for one of the world the server has confirmed. And once events are delivered, with the stores their handlers had, theirs,
+// Which of the objects `own`'s places have of the match's are gone, or are back: as a frame starts, those `match` hasn't, or
+// `confirmed`, for one of the world the server has confirmed. And once events are delivered, with the stores their handlers had, theirs,
 // which are the match's own from then on. Whether there are any: every place that has one says so then (purr_objects_let_go),
 // before purr_objects_lent_end.
 bool purr_objects_lent_check(purr_store *own, const purr_store *match, const purr_store *confirmed, const purr_objects_desc *desc);
@@ -336,7 +342,7 @@ void purr_objects_lent_end(purr_store *own);
 
 static inline bool purr_objects_let_go(const purr_store *own, uint32_t *id)
 {
-    const uint32_t to = !*id || *id & (PURR_STORE_LOCAL | PURR_STORE_PAST) ? 0u : purr_objects_lent_to(own, *id);
+    const uint32_t to = !*id || *id & PURR_STORE_LOCAL ? 0u : purr_objects_lent_to(own, *id);
     if (to) *id = to;
     return to != 0u;
 }
@@ -359,11 +365,11 @@ static inline uint32_t purr_objects_shown(const purr_store *st, const uint32_t i
 #define PURR_STORE_FIXED 0xFFFFFFFFu
 bool purr_objects_writes(const purr_store *st, const purr_objects_desc *desc, uint32_t id);
 
-// Object `id` of a store with an event's is a copy of the match's `of`, made then, or with that key.
-void purr_objects_copy_of(purr_store *st, uint32_t id, uint32_t of, uint64_t made);
+// Object `id` of a store with an event's is a copy of the match's `of`, with that key.
+void purr_objects_copy_of(purr_store *st, uint32_t id, uint32_t of, uint64_t key);
 
 // Whether two references are to one object, whatever each says it is in: for the types this machine keeps some of
-// (purr_objects_desc.made). `st` is the store in use, or NULL.
+// (which have keys). `st` is the store in use, or NULL.
 PURR_STORE_COLD bool purr_objects_alike_slow(const purr_store *st, const purr_objects_desc *desc, uint32_t a, uint32_t b);
 PURR_STORE_COLD uint32_t purr_objects_key_slow(const purr_store *st, const purr_objects_desc *desc, uint32_t id);
 
@@ -748,6 +754,12 @@ void purr_objects_unnamed(purr_store *st, const purr_objects_desc *desc);
 uint32_t purr_objects_packed_size(const purr_store *st, const purr_objects_desc *desc);
 void purr_objects_pack(const purr_store *st, const purr_objects_desc *desc, purr_writer *w);
 bool purr_objects_unpack(purr_store *st, const purr_objects_desc *desc, purr_reader *r);
+// ...and with this machine's own, after its stores, which of the match's its places have: how many (4 bytes), then each one's
+// number, what it was where it's gone (purr_objects_lent: was, over), and its key (8 bytes), by their numbers
+#define PURR_LENT_BYTES 20u
+uint32_t purr_objects_lent_packed_size(const purr_store *own);
+void purr_objects_lent_pack(const purr_store *own, purr_writer *w);
+bool purr_objects_lent_unpack(purr_store *own, purr_reader *r);
 
 void purr_objects_pack_delta(const purr_store *st, const purr_store *base, const purr_objects_desc *desc,
                            purr_delta_writer *d);

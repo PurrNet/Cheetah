@@ -777,23 +777,22 @@ static void whose_keeps(program *prog)
     }
     for (int s = 0; s < prog->shared_structs.count; s++) {
         decl *d = prog->shared_structs.items[s];
-        if (!mask_has(whose.kept, s) || d == prog->object_constants) continue;
-        d->made_field = d->fields.count + 1; // (Its key, where the match's objects have those: key_objects)
-        if (objects_keyed(prog)) continue;
-        field f = {.name = str_from("purrMade"), .type = {TY_INT, NULL}, .hidden = true};
-        vec_push(d->fields, f); // (There's room, vec_room, so the others stay where they are)
+        d->lent = mask_has(whose.kept, s) && d != prog->object_constants;
+        prog->objects_lent |= d->lent;
     }
 }
 
-// A match that hides things from players: each of its objects says which it is, by what made it, as an entity does, so what a
-// player is sent says the same of it whatever else there is that the player isn't told of (client_objects_codegen.inc)
+// Each object of a type this machine's state may keep one of the match's of says which it is, by what made it, as an entity does.
+// And in a match that hides things from players each of them all, so what a player is sent says the same of it whatever else there
+// is that the player isn't told of (client_objects_codegen.inc)
 static void key_objects(program *prog)
 {
-    for (int s = 0; objects_keyed(prog) && s < prog->shared_structs.count; s++) {
+    for (int s = 0; s < prog->shared_structs.count; s++) {
         decl *d = prog->shared_structs.items[s];
+        if (!d->lent && !objects_keyed(prog)) continue;
         // (The name says whether this machine keeps some, for a build that goes on with the match: lends, platform/src/migrate.c)
-        field f = {.name = str_from(d->made_field ? "purrMadeKey" : "purrKey"), .type = {TY_LONG, NULL}, .hidden = true};
-        vec_push(d->fields, f); // (There's room, vec_room)
+        field f = {.name = str_from(d->lent ? "purrMadeKey" : "purrKey"), .type = {TY_LONG, NULL}, .hidden = true};
+        vec_push(d->fields, f); // (There's room, vec_room, so the others stay where they are)
         d->key_field = d->fields.count;
     }
 }

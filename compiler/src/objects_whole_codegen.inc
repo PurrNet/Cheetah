@@ -244,7 +244,7 @@ static bool gen_whole_body(gen *g, const decl *m)
     indent(g, &g->c);
     sb_printf(&g->c, "return %s(", whole_cname(m, true));
     gen_expr(g, &g->c, &from);
-    if (causal_keyed) sb_put(&g->c, has_cause(g) ? ", purr_causal_next(&purr_causal, 0u)" : ", PURR_BY_THIS_MACHINE");
+    if (causal_keyed) sb_put(&g->c, has_cause(g) ? ", purr_causal_object(&purr_causal, 0u)" : ", PURR_BY_THIS_MACHINE");
     sb_put(&g->c, ");\n");
     return true;
 }

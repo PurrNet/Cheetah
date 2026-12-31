@@ -178,6 +178,7 @@ static bool heard_query_heap(const gen *g, const param *q)
 static void collect_heard_codecs(gen *g)
 {
     const program *prog = g->prog;
+    g->value_codec.whole = objects_keyed(prog);
     if (prog->visibility_state) {
         for (int i = 0; i < prog->singletons.count; i++) {
             const decl *d = prog->singletons.items[i];

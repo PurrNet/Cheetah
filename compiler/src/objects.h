@@ -16,8 +16,13 @@ enum { OBJECTS_VALUES, OBJECTS_STORED, OBJECTS_TYPES, OBJECTS_PROVED };
 // things from players, where a player's machine has some of them alone, at other numbers
 static inline bool objects_keyed(const program *prog) { return prog->uses_shared && prog->visibility_state; }
 
+// ...or those of some types: the ones this machine's state may keep one of (decl.lent). What makes an object says which it is, as
+// it does of an entity, so one that a tick makes again as it's played again is the same one, and one that another line makes, or
+// another player's part of it, isn't
+static inline bool objects_caused(const program *prog) { return objects_keyed(prog) || prog->objects_lent; }
+
 // Whether field `i` of `d`, a struct whose objects are in a store, is one the store keeps for itself
-static inline bool store_field(const decl *d, const int i) { return i + 1 == d->made_field || i + 1 == d->key_field; }
+static inline bool store_field(const decl *d, const int i) { return i + 1 == d->key_field; }
 
 // Whether the places of `t`, a list, a map, an array or a class of the game's, keep objects
 bool object_stored(const program *prog, type t);

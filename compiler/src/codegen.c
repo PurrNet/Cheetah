@@ -232,6 +232,7 @@ typedef struct client_codec {
     type *items;
     int count;
     int cap;
+    bool whole; // Of an object every field, and not only those local handlers read: a player is told of it all
 } client_codec;
 
 typedef struct heard_read {
@@ -2696,7 +2697,7 @@ static decl *causal_numbering; // The declaration whose places are being numbere
 // what cause is around it. A statement keeps how many are inside it (stmt.causal_within), for causal_inside below.
 static uint32_t causal_takers;
 static bool is_spawn(const expr *e);
-static bool causal_keyed; // The match's objects say which each is (objects_keyed), so what makes them takes a cause
+static bool causal_keyed; // The match's objects say which each is (objects_caused), so what makes them takes a cause
 static bool stores_named; // What was written since it was cleared reads or makes objects: it needs stores in use
 // ...a call of a function that makes some, at any depth
 static bool keyed_call(const decl *m) { return causal_keyed && m && mask_any(m->shared_allocs) && !m->is_worker && !m->is_extern; }
@@ -2895,9 +2896,10 @@ static void gen_causal_context(gen *g, const decl *d, const char *path, const ch
         d = own ? own : g->code ? g->code : d;
     }
     line(g, &g->c, "uint64_t purr_causal_counts[%uu] = {0};", causal_room(d));
-    if (entity && entity_ptr) line(g, &g->c, "purr_causal_context purr_causal = {%s, purr_causal_counts, %uu, 2u, {0}, %s};", path, causal_room(d), entity);
-    else if (entity) line(g, &g->c, "purr_causal_context purr_causal = {%s, purr_causal_counts, %uu, 1u, %s, NULL};", path, causal_room(d), entity);
-    else line(g, &g->c, "purr_causal_context purr_causal = {%s, purr_causal_counts, %uu, 0u, {0}, NULL};", path, causal_room(d));
+    const char *const whole = causal_keyed ? ", 0u" : "";
+    if (entity && entity_ptr) line(g, &g->c, "purr_causal_context purr_causal = {%s, purr_causal_counts, %uu, 2u, {0}, %s%s};", path, causal_room(d), entity, whole);
+    else if (entity) line(g, &g->c, "purr_causal_context purr_causal = {%s, purr_causal_counts, %uu, 1u, %s, NULL%s};", path, causal_room(d), entity, whole);
+    else line(g, &g->c, "purr_causal_context purr_causal = {%s, purr_causal_counts, %uu, 0u, {0}, NULL%s};", path, causal_room(d), whole);
     line(g, &g->c, "(void)purr_causal;");
 }
 static void gen_causal_local(gen *g, const decl *d, const char *path)
@@ -2954,8 +2956,11 @@ static void gen_causal_helpers(gen *g)
 {
     // A context whose `lazy` is set has the path its entity's two hashes are put onto, and puts them on at the first
     // identity it gives (gen_causal_lazy): the same path, worked out where something is made and not before
+    // (Where objects are told apart by a cause too, `path` stays what it was and `whole` is the one with the entity's: theirs is
+    // worked out in another way, and is the same whether an identity was given before it or not)
+    sb_printf(&g->c, "typedef struct purr_causal_context { uint64_t path; void *counts; uint32_t room; uint32_t lazy; purr_entity entity; const purr_entity *entity_at;%s } purr_causal_context;\n",
+              causal_keyed ? " uint64_t whole;" : "");
     sb_put(&g->c,
-        "typedef struct purr_causal_context { uint64_t path; void *counts; uint32_t room; uint32_t lazy; purr_entity entity; const purr_entity *entity_at; } purr_causal_context;\n"
         "static PURR_THREAD_LOCAL uint64_t purr_event_cause;\n"
         "typedef struct purr_canonical_candidate { purr_entity entity; uint64_t ordinal; } purr_canonical_candidate;\n"
         "PURR_HELPER int purr_canonical_compare(const void *a, const void *b)\n{\n"
@@ -2981,8 +2986,11 @@ static void gen_causal_helpers(gen *g)
         "// Written into the code that takes a cause, with what it asks of the engine handed values: a context's address\n"
         "// then goes nowhere, and a row that makes nothing doesn't write one\n"
         "PURR_INLINE_HELPER uint64_t purr_causal_next(purr_causal_context *context, uint32_t site)\n{\n"
-        "    if (site >= context->room) { fputs(\"purr: invalid causal spawn site\\n\", stderr); abort(); }\n"
-        "    if (context->lazy) { context->path = purr_causal_entity(context->path, context->lazy == 2u ? *context->entity_at : context->entity); context->lazy = 0u; }\n"
+        "    if (site >= context->room) { fputs(\"purr: invalid causal spawn site\\n\", stderr); abort(); }\n");
+    sb_put(&g->c, causal_keyed
+        ? "    if (context->lazy && !context->whole) context->whole = purr_causal_entity(context->path, context->lazy == 2u ? *context->entity_at : context->entity);\n"
+        : "    if (context->lazy) { context->path = purr_causal_entity(context->path, context->lazy == 2u ? *context->entity_at : context->entity); context->lazy = 0u; }\n");
+    sb_put(&g->c,
         "    uint8_t *const slot = (uint8_t *)context->counts + (size_t)site * sizeof(uint64_t);\n"
         "    uint64_t count; memcpy(&count, slot, sizeof count);\n"
         "    if (count == UINT64_MAX) { fputs(\"purr: causal spawn site exhausted\\n\", stderr); abort(); }\n"
@@ -2992,11 +3000,30 @@ static void gen_causal_helpers(gen *g)
         // tick's spawns in that order reads rows in sequence. What an identity is made from is the same
         // (the cause, the site, the site's own count), and two causes' runs of numbers meet with the chance
         // two 64-bit hashes do.
-        "    return purr_causal_mix(context->path, site) + count;\n}\n\n");
+        );
+    sb_printf(&g->c, "    return purr_causal_mix(%s, site) + count;\n}\n\n", causal_keyed ? "context->lazy ? context->whole : context->path" : "context->path");
     if (!causal_keyed) return;
-    sb_put(&g->c, "// The number an object is told apart from others by: of what makes it (`by`, which one making alone has), as the clock says `now`\n"
-                  "PURR_HELPER int64_t purr_object_key(const uint64_t by, const uint32_t now)\n{\n"
-                  "    const uint64_t key = purr_causal_mix(by, now);\n    return key ? (int64_t)key : 1;\n}\n"
+    // One round of mixing for all that tells one making from another, where an identity takes one for each: there are many more
+    // objects than entities. Of a hundred million neighbours in code, owner, site, count and tick no two had the same number, and
+    // of the lowest 44 bits no more than chance gives, as with a round for each
+    sb_put(&g->c, "// ...and of an object, of the same: the code, the entity it runs for, the site and the site's own count\n"
+                  "PURR_INLINE_HELPER uint64_t purr_causal_object(purr_causal_context *context, uint32_t site)\n{\n"
+                  "    if (site >= context->room) { fputs(\"purr: invalid causal object site\\n\", stderr); abort(); }\n"
+                  "    uint64_t path = context->path;\n"
+                  "    if (context->lazy) {\n"
+                  "        const purr_entity e = context->lazy == 2u ? *context->entity_at : context->entity;\n"
+                  "        path = purr_hash_add_word(purr_hash_add_word(path, e.birth), e.lineage);\n    }\n"
+                  "    uint8_t *const slot = (uint8_t *)context->counts + (size_t)site * sizeof(uint64_t);\n"
+                  "    uint64_t count; memcpy(&count, slot, sizeof count);\n"
+                  "    const uint64_t next = count + 1u; memcpy(slot, &next, sizeof next);\n"
+                  "    return purr_hash_finish(path ^ (site + UINT64_C(1)) * UINT64_C(0x9E3779B97F4A7C15)) + count;\n}\n\n");
+    // A client of a match that hides things is told the numbers of the objects it may see, and neighbours' would say how many
+    // it isn't told of are between: there each is mixed once more
+    const char *const key = objects_keyed(g->prog) ? "purr_causal_mix(by, now)" : "by + now * UINT64_C(0x9E3779B97F4A7C15)";
+    sb_printf(&g->c, "// The number an object is told apart from others by: of what makes it (`by`, which one making alone has), as the clock says `now`\n"
+                     "PURR_HELPER int64_t purr_object_key(const uint64_t by, const uint32_t now)\n{\n"
+                     "    const uint64_t key = %s;\n    return key ? (int64_t)key : 1;\n}\n", key);
+    sb_put(&g->c,
                   "// ...of one that only this machine has, whose number is told to no one\n"
                   "#define PURR_BY_THIS_MACHINE UINT64_C(1)\n\n");
 }
@@ -3047,7 +3074,7 @@ static const decl *operator_by(gen *g, const stmt *s)
 {
     if (!keyed_call(s->operator_decl) || g->by.given || !has_cause(g)) return s->operator_decl;
     sb of = {0};
-    sb_printf(&of, "purr_causal_next(&purr_causal, %uu)", place_of(g, s->placed_in, s->at, s->made_site));
+    sb_printf(&of, "purr_causal_object(&purr_causal, %uu)", place_of(g, s->placed_in, s->at, s->made_site));
     g->by = (made_by){of.data, 0, false};
     return s->operator_decl;
 }
@@ -3063,7 +3090,7 @@ static by_open gen_by_open(gen *g, sb *o, const expr *e)
     sb name = {0};
     open.n = g->by_names++;
     sb_printf(&name, "purr_by%d", open.n);
-    sb_printf(o, "__extension__({ const uint64_t %s = purr_causal_next(&purr_causal, %uu); ", name.data, making_place(g, e));
+    sb_printf(o, "__extension__({ const uint64_t %s = purr_causal_object(&purr_causal, %uu); ", name.data, making_place(g, e));
     // (A constant's value isn't this code's: nothing in it has a place here)
     g->by = (made_by){name.data, 0, e->bind == BIND_CONST};
     return open;
@@ -13120,18 +13147,18 @@ static void gen_stmt_now(gen *g, const stmt *s)
                 if (g->code && g->code->gathers_shared_alloc && !g->routine) {
                     const char *sys_name = decl_cname(g->code);
                     const int sidx = sd->shared_index;
-                    if (sd->key_field) sb_printf(o, "const uint64_t purr_made_by = purr_causal_next(&purr_causal, %uu); ", making_place(g, s->value));
+                    if (causal_keyed) sb_printf(o, "const uint64_t purr_made_by = purr_causal_object(&purr_causal, %uu); ", making_place(g, s->value));
                     sb_printf(o, "const purr_shared_data_%s purr_sd = ", sn);
                     g->shared_literal_data = true;
                     gen_expr(g, o, s->value);
                     g->shared_literal_data = false;
                     sb_printf(o, "; if (purr_log) { const purr_sa_%s_new_%d purr_ne = {purr_ls, purr_ls->id, purr_sd%s}; "
                                  "purr_gather_push(purr_log, %du, &purr_ne, (uint32_t)sizeof purr_ne); } else { purr_take_owned_%s(",
-                              sys_name, sidx, sd->key_field ? ", purr_made_by" : "", 1 + sidx * 4 + (imm ? 3 : 2), sn);
+                              sys_name, sidx, causal_keyed ? ", purr_made_by" : "", 1 + sidx * 4 + (imm ? 3 : 2), sn);
                     gen_store_ptr(g, o, sidx);
                     sb_printf(o, ", purr_ls, purr_snew_owned_%s(", sn);
                     gen_store_ptr(g, o, sidx);
-                    sb_printf(o, ", purr_sd%s), %s, %s); } } }\n", sd->key_field ? ", purr_made_by" : "", wh, imm ? "true" : "false");
+                    sb_printf(o, ", purr_sd%s), %s, %s); } } }\n", causal_keyed ? ", purr_made_by" : "", wh, imm ? "true" : "false");
                 } else {
                     sb_printf(o, "purr_take_owned_%s(", sn);
                     gen_store_ptr(g, o, sd->shared_index);
@@ -15394,7 +15421,7 @@ static void gen_map_helpers(gen *g, const bool bodies)
         sb_printf(o, "static uint32_t purr_map%d_hash(const void *key)\n{\n", k);
         if (objects) {
             sb of = {0};
-            if (key.decl->made_field) sb_printf(&of, "purr_objects_key(purr_objects_active(%du), &purr_objects_desc_%s, *(const uint32_t *)", key.decl->shared_index, type_cname(key.decl));
+            if (key.decl->lent) sb_printf(&of, "purr_objects_key(purr_objects_active(%du), &purr_objects_desc_%s, *(const uint32_t *)", key.decl->shared_index, type_cname(key.decl));
             else sb_put(&of, "~PURR_STORE_CONFIRMED & purr_objects_itself(*(const uint32_t *)");
             sb_printf(o, "    const uint32_t id = %skey);\n    return purr_map_hash_bytes(&id, sizeof id);\n}\n\n", of.data);
             sb_printf(o, "static uint32_t purr_map%d_hash_probe(const void *probe)\n{\n    return purr_map%d_hash(probe);\n}\n\n", k, k);
@@ -22765,7 +22792,7 @@ static void gen_sort_call(gen *g, const expr *sort)
     g->indent++;
     if (sort_makes_keyed(sort)) {
         line(g, o, "uint64_t purr_compared[1] = {0};");
-        line(g, o, "purr_causal_context purr_comparing = {purr_causal_next(&purr_causal, %uu), purr_compared, 1u, 0u, {0}, NULL}, *const purr_compares = &purr_comparing;",
+        line(g, o, "purr_causal_context purr_comparing = {purr_causal_next(&purr_causal, %uu), purr_compared, 1u, 0u, {0}, NULL, 0u}, *const purr_compares = &purr_comparing;",
              making_place(g, sort));
     }
     indent(g, o);
@@ -38752,6 +38779,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (world_stores(prog, local)) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) size += purr_objects_packed_size(&w->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
+        if (local) sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) size += purr_objects_lent_packed_size(&w->purr_stores[purr_si]);\n", prog->shared_structs.count);
     }
     if (local && prog->command_types.count) { // The commands waiting: each its channel, size and bytes
         sb_put(o, "    size += purr_varint_bytes(w->purr_outgoing_count);\n"
@@ -38841,6 +38869,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (world_stores(prog, local)) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_pack(&w->purr_stores[purr_si], purr_objects_descs[purr_si], &bytes);\n",
                   prog->shared_structs.count);
+        if (local) sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_lent_pack(&w->purr_stores[purr_si], &bytes);\n", prog->shared_structs.count);
     }
     if (world_heap(prog, local)) sb_put(o, "    purr_heaps_pack(&w->heap, &bytes);\n");
     sb_put(o, "    return bytes.size;\n}\n\n");
@@ -38973,6 +39002,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (world_stores(prog, local)) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_objects_unpack(&w->purr_stores[purr_si], purr_objects_descs[purr_si], &bytes);\n",
                   prog->shared_structs.count);
+        if (local) sb_printf(o, "    for (uint32_t purr_si = 0u; ok && purr_si < %du; purr_si++) ok = purr_objects_lent_unpack(&w->purr_stores[purr_si], &bytes);\n", prog->shared_structs.count);
     }
     if (world_heap(prog, local)) sb_put(o, "    ok = ok && purr_heaps_unpack(&w->heap, &bytes);\n");
     sb_put(o, "    ok = ok && bytes.at == size;\n");
@@ -42123,7 +42153,7 @@ bool codegen(program *prog, const codegen_options *opts)
     // after all of those, then such places of the functions written into it; and then so those only local code
     // hears (heard_only)
     memset(&causal_copies, 0, sizeof causal_copies); // Its room was the arena's of the program before
-    causal_keyed = objects_keyed(prog);
+    causal_keyed = objects_caused(prog);
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         if (as_written(d)) continue;
