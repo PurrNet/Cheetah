@@ -16,8 +16,8 @@
 //   what is far from the player in that tick; in `again`, as the last confirmed tick has it. So a far row isn't left
 //   out of the comparison: it is held against the match itself. All but one marked `touched` of late: near code, a task or
 //   code that runs for nothing in particular wrote it in a predicted tick.
-// - Each third time near_same says a confirmed tick came out as predicted, every field of every near entity, and with
-//   predictionRange every singleton, must be the same in the two worlds it was asked about, and no near entity may be in one
+// - Each third time near_same says a confirmed tick came out as predicted, every field of every near entity and of
+//   every singleton that predicted ticks write must be the same in the two worlds it was asked about, and no near entity may be in one
 //   alone: of those only the confirmed one has, by where that world has them. Nothing marked is left out of this: how
 //   something far changed what's near is known once the tick is confirmed.
 // - What each client draws is made as an engine makes it, a frame (purr_frame) and then its view packet, with a purr_local
@@ -41,8 +41,8 @@
 // - A near row marked `tainted` (base.purr): something far was close enough to change it. That it may differ is a
 //   finding of its own (`--strict` has it fail). So with what is gone in one of the two, where something far was close
 //   enough to end it (far_close), and what was given or taken in one alone, by code that chooses among all there are.
-// - With Prediction.Owned, a singleton of the predicted worlds that both have as confirmed: not predicted, so as old as
-//   what's far. As drawn all are compared but the few that predicted code may write (guessed_at), which are drawn so.
+// - In the predicted worlds, a singleton that predicted ticks don't write in either (purr_predicts_<Singleton> in the game's
+//   C says which): it must be as the confirmed tick those started from has it, and drawn just as confirmed.
 // - What a predicted tick gave the player while it was far, until that is confirmed: it goes on from as old as it was, or
 //   without it (`--strict-given` has it fail).
 // - With predictionRange, what became far in a predicted tick, when nothing was in the confirmed one: left as that tick had
@@ -130,7 +130,8 @@ typedef struct seen {
 
 static purr_local quiet; // A machine's local state with nothing in it but whose machine it is
 static int32_t mark_at[NAMES], touch_at[NAMES]; // Where a type has its `tainted` and its `touched`, -1 for none
-static bool guessed_at[NAMES]; // With Prediction.Owned: a singleton that code run for what is a player's own may write
+static uint8_t writers[NAMES][64]; // A singleton's: the systems that write it, by number, as KEPT_C has them (learn_predicted)
+static bool always[NAMES];         // ...and code that isn't a system's may
 static bool skipped_field[NAMES][64], skipped_type[NAMES], of_match[NAMES]; // ...and a singleton that is the match's, not a machine's
 static int32_t looked_at[NAMES]; // Where a component has the position views tell of (base.purr): -1 for none
 
@@ -149,6 +150,50 @@ static uint32_t place_in(const seen *s, const purr_entity e)
     return at ? at->place : UINT32_MAX;
 }
 
+// Which singletons a predicted tick may write: purr_predicts_<Singleton> in the game's C, a return of true, false or some of
+// the systems it runs. (What follows from that is checked, not that it's right)
+static void learn_predicted(void)
+{
+    FILE *f = fopen(KEPT_C, "rb");
+    MUST(f);
+    static char line[65536];
+    int32_t type = -1;
+    uint32_t found = 0;
+    static const char start[] = "PURR_HELPER bool purr_predicts_";
+    while (fgets(line, sizeof line, f)) {
+        if (!strncmp(line, start, sizeof start - 1u)) {
+            type = -1;
+            for (uint32_t t = 0; t < purr_game_layout.type_count; t++) {
+                char name[128];
+                snprintf(name, sizeof name, "%s(", purr_game_layout.types[t].name);
+                for (char *c = name; *c; c++) if (*c == '.') *c = '_';
+                if (!strncmp(line + sizeof start - 1u, name, strlen(name))) type = (int32_t)t;
+            }
+            MUST(type >= 0);
+        } else if (type >= 0 && strstr(line, "return ")) {
+            always[type] = strstr(line, "return true") != NULL;
+            for (const char *at = line; (at = strstr(at, "purr_selected[")) != NULL;) {
+                const uint32_t system = (uint32_t)atoi(at += 14);
+                MUST(system / 8u < sizeof writers[0]);
+                writers[type][system / 8u] |= (uint8_t)(1u << system % 8u);
+            }
+            type = -1;
+            found++;
+        }
+    }
+    fclose(f);
+    MUST(found);
+}
+
+static bool predicts(const void *world, const uint32_t type)
+{
+    const purr_world *w = world;
+    if (!strcmp(purr_game_layout.types[type].name, "Time")) return true;
+    bool any = always[type];
+    for (uint32_t i = 0; i < sizeof w->purr_selected; i++) any |= w->purr_selected[i] && (writers[type][i / 8u] >> i % 8u & 1u);
+    return any;
+}
+
 static void learn_types(void)
 {
     MUST(purr_game_layout.type_count <= NAMES);
@@ -160,10 +205,6 @@ static void learn_types(void)
     for (uint32_t t = 0; t < purr_game_layout.type_count; t++) {
         const purr_layout_type *type = &purr_game_layout.types[t];
         mark_at[t] = touch_at[t] = looked_at[t] = -1;
-        static const char *const owns[] = {"Time", "Score", "Wind", "Census", "Steps"};
-        // (Code that takes the World, as some of owners.purr and Box3D does, may write any)
-        guessed_at[t] = !strncmp(KEPT_GAME, "owners", 6) || !strncmp(KEPT_GAME, "balls", 5);
-        for (uint32_t n = 0; n < sizeof owns / sizeof *owns; n++) guessed_at[t] |= !strcmp(type->name, owns[n]);
         skipped_type[t] = !strcmp(type->name, "purr_far"); // (Tags are compared by themselves)
         bool own = false; // Box3D's Physics: all of it from `bodies` on is its C's
         for (uint32_t f = 0; f < type->field_count && f < 64u; f++) {
@@ -675,28 +716,26 @@ static void compare_heard(const heard_list *kept, const heard_list *again)
     }
 }
 
-// The singletons of the two, and with Prediction.Owned which of them both have as confirmed (`skip`, by type)
-static void compare_singletons(const seen *k, const seen *a, const purr_packet *pk, const purr_packet *pa, const seen *of_k, const seen *of_a,
-                               bool *skip, const char *what)
+// The singletons of the two that either predicts. One that isn't predicted must be as the confirmed tick the run started from
+// has it (`of_k`, `of_a`: NULL where that isn't known)
+static void compare_singletons(const seen *k, const seen *a, const seen *of_k, const seen *of_a, const void *guessed, const void *guessed2,
+                               const char *what)
 {
+    const purr_packet *const pk = &k->match, *const pa = &a->match;
     const bool crossed = any_crossed(k, a); // What that wrote, one alone has
     uint32_t at = 0;
     purr_packet_part x, y, z;
     while (purr_packet_next(pk->bytes, pk->size, &at, &x)) {
         if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type] || !section_of(pa, PURR_PACKET_SINGLETON, x.type, &y)) continue;
-        if (skip[x.type]) continue;
-#if KEPT_OWNED
-        if (of_k && of_a && section_of(&of_k->match, PURR_PACKET_SINGLETON, x.type, &z)
-            && same_fields(k, pk, &of_k->match, x.type, x.values, z.values, (purr_entity){0}, what, NULL)
-            && section_of(&of_a->match, PURR_PACKET_SINGLETON, x.type, &z)
-            && same_fields(a, pa, &of_a->match, x.type, y.values, z.values, (purr_entity){0}, what, NULL)) {
+        const bool one = predicts(guessed, x.type), other = predicts(guessed2, x.type);
+        if (!one && of_k && section_of(&of_k->match, PURR_PACKET_SINGLETON, x.type, &z))
+            same_fields(k, pk, &of_k->match, x.type, x.values, z.values, (purr_entity){0}, "not predicted, kept", wrong);
+        if (!other && of_a && section_of(&of_a->match, PURR_PACKET_SINGLETON, x.type, &z))
+            same_fields(a, pa, &of_a->match, x.type, y.values, z.values, (purr_entity){0}, "not predicted, run again", wrong);
+        if (!one || !other) {
             all.plain++;
-            skip[x.type] = true;
             continue;
         }
-#else
-        (void)of_k, (void)of_a, (void)z, (void)a;
-#endif
         int64_t marks[2] = {0, 0};
         if (mark_at[x.type] >= 0) {
             memcpy(&marks[0], x.values + mark_at[x.type], sizeof marks[0]);
@@ -847,13 +886,12 @@ static void check_said(starts *of)
             if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) wrong("kept", tick, "an entity only confirmed", "");
         }
         same_rows(x, &x->match, y, &y->match, how, false, "kept");
-#if !KEPT_OWNED
         uint32_t at = 0;
         for (purr_packet_part a, b; purr_packet_next(x->match.bytes, x->match.size, &at, &a);) {
-            if (a.kind != PURR_PACKET_SINGLETON || !a.count || !section_of(&y->match, PURR_PACKET_SINGLETON, a.type, &b)) continue;
+            if (a.kind != PURR_PACKET_SINGLETON || !a.count || !of_match[a.type] || !section_of(&y->match, PURR_PACKET_SINGLETON, a.type, &b)) continue;
+            if (!strcmp(purr_game_layout.types[a.type].name, "purr_command_state") || !predicts(of->predicted[n], a.type)) continue;
             same_fields(x, &x->match, &y->match, a.type, a.values, b.values, (purr_entity){0}, "kept", wrong);
         }
-#endif
         purr_game_api.free_world(of->predicted[n]);
         purr_game_api.free_world(of->confirmed[n]);
         free(of->predicted[n]);
@@ -998,15 +1036,12 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             else if (made_out) all.newer++;
         }
     }
-    // With Prediction.Owned a singleton is as confirmed, unless predicted code may write it: then it is all as predicted, what
-    // others' code wrote as old as what is far
+    // A singleton is as confirmed, or as predicted where predicted code may write it
     uint32_t at = 0;
     for (purr_packet_part x, y; purr_packet_next(d->match.bytes, d->match.size, &at, &x);) {
-        if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type] || !section_of(&guess.match, PURR_PACKET_SINGLETON, x.type, &y)) continue;
-        const bool of_guess = !KEPT_OWNED || guessed_at[x.type];
-        if (same_fields(d, &d->match, &guess.match, x.type, x.values, y.values, (purr_entity){0}, what, KEPT_OWNED ? NULL : wrong) && of_guess) continue;
-        if (!KEPT_OWNED || !section_of(&sure.match, PURR_PACKET_SINGLETON, x.type, &y)) continue;
-        same_fields(d, &d->match, &sure.match, x.type, x.values, y.values, (purr_entity){0}, what, wrong);
+        if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type]) continue;
+        if (!section_of(predicts(v->current, x.type) ? &guess.match : &sure.match, PURR_PACKET_SINGLETON, x.type, &y)) continue;
+        same_fields(d, &d->match, predicts(v->current, x.type) ? &guess.match : &sure.match, x.type, x.values, y.values, (purr_entity){0}, what, wrong);
     }
     rounding = false;
     let_go(tags);
@@ -1056,7 +1091,6 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     if (!vk.current || !va.current || !vk.previous != !va.previous) return;
 
     // The predicted worlds
-    bool skip[NAMES] = {0};
     if (k.predicted_tick > k.verified_tick) {
         const seen *const of_a = far_of(w, na, k.verified_tick, k.verified_tick);
         const uint32_t most = (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6);
@@ -1102,12 +1136,11 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         }
         const uint8_t *how = kinds_of(nk, na, NULL, NULL, NULL, sure, vk.current, va.current, k.player, "predicted");
         same_rows(nk, &nk->match, na, &na->match, how, false, "predicted");
-        compare_singletons(nk, na, &nk->match, &na->match, of_k, of_a, skip, "predicted");
+        compare_singletons(nk, na, of_k, of_a, vk.current, va.current, "predicted");
         if (bk->there && k.predicted_tick - 1u > k.verified_tick) {
-            bool skip_before[NAMES] = {0};
             how = kinds_of(bk, ba, NULL, NULL, NULL, sure, vk.previous, va.previous, k.player, "the tick before");
             same_rows(bk, &bk->match, ba, &ba->match, how, false, "the tick before");
-            compare_singletons(bk, ba, &bk->match, &ba->match, of_k, of_a, skip_before, "the tick before");
+            compare_singletons(bk, ba, of_k, of_a, vk.previous, va.previous, "the tick before");
         }
         // The inputs of who has something near in both
         if (purr_game_api.world_input) {
@@ -1170,8 +1203,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     uint8_t *how = kinds_of(dk, da, bk->there ? bk : NULL, ba->there ? ba : NULL, (const seen *const[2]){nk, na}, sure, vk.current, va.current, k.player, "drawn");
     for (uint32_t i = 0; i < dk->count; i++) if (how[i] == 3) how[i] = 1; // From the confirmed worlds, which are the same for both
     same_rows(dk, &dk->match, da, &da->match, how, false, "drawn");
-    for (uint32_t t = 0; t < purr_game_layout.type_count; t++) skip[t] &= guessed_at[t]; // The rest are as confirmed, in both
-    compare_singletons(dk, da, &dk->match, &da->match, NULL, NULL, skip, "drawn");
+    compare_singletons(dk, da, NULL, NULL, vk.current, va.current, "drawn"); // (The rest check_drawn held against the confirmed, in both)
     all.views++;
 }
 
@@ -1424,6 +1456,7 @@ int main(const int argc, char **argv)
     }
     MUST(frames_each > 0 && purr_game_api.near_same && purr_game_api.predict_far);
     learn_types();
+    learn_predicted();
     const uint64_t began = purr_time_now_ns();
     for (uint64_t s = from;; s++) {
         if (seconds > 0.0 ? (double)(purr_time_now_ns() - began) * 1e-9 >= seconds : s - from >= seeds) break;

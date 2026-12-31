@@ -3675,7 +3675,8 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         endif()
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
-        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
+            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
         if(PURR_PLATFORM)
