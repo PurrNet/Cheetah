@@ -1350,7 +1350,10 @@ export class Code {
         if (type.k === "camera" || type.k === "screen") return this.because(d, ANOTHER_NAME);
         // A part of the devices is named by Purr's own type (Keyboard, Mouse): var says it
         this.out.line(indent, `${mutable ? "mut " : ""}${type.k === "devices" ? "var" : purrType(type)} ${purr} = ${code};`, d);
-        if (sorted) this.out.line(indent, this.sortLine(purr, (type as { of: PType }).of, sorted.call), d);
+        if (sorted) {
+            this.out.line(indent, this.sortLine(purr, (type as { of: PType }).of, sorted.call), d);
+            this.effects?.wrote(sorted.call);
+        }
     }
 
     /** `[...this.scores].sort(...)`, `this.scores.toSorted(...)`: a new list, put in order. Null for one that sorts a list where it's kept. */
@@ -2440,7 +2443,15 @@ export class Code {
         // A number or text that may be missing is changed whole: `best = best! + 1`
         const whole = target !== place;
         // `this.gold += await ...`: added to what it was before the wait, as in TypeScript
-        let was: Value | null = null;
+        let was: Value | null = null, open = false;
+        // `this.target.best! += this.drop()`: whether there is one is asked before that runs
+        if (runs && operator !== "=" && target.guard && !(awaitIn(right) && !this.steady(left))) {
+            this.out.line(indent, `if (${target.guard})`, node);
+            this.out.line(indent++, "{", null);
+            if (place.guard) target.guard = place.guard;
+            else delete target.guard;
+            open = true;
+        }
         // `this.gold += this.next()?.gold ?? 0`: what is asked with ?. is found on a line before, which may change it
         const asked = target.kind === "plain" && holdsChain(right) && this.changedBy(cleanLeft, right);
         if (operator !== "=" && (asked || !ts.isIdentifier(cleanLeft) && (awaitIn(right) && !this.steady(left) || target.kind === "edit" && this.changesMatch(right)))) {
@@ -2449,17 +2460,8 @@ export class Code {
             this.out.line(indent, `var ${was.code} = ${value.code};`, node);
         }
         // `this.target.hp -= this.hit()`: what it was is read before that runs, so in the value and not in the Edit
-        let before = was?.code ?? null, open = false;
-        if (runs && !was && operator !== "=" && target.kind === "edit") {
-            if (target.guard) {
-                this.out.line(indent, `if (${target.guard})`, node);
-                this.out.line(indent++, "{", null);
-                if (place.guard) target.guard = place.guard;
-                else delete target.guard;
-                open = true;
-            }
-            before = `purrWorld.Get<${target.component}>(${target.entity}).${target.field}`;
-        }
+        let before = was?.code ?? null;
+        if (runs && !was && operator !== "=" && target.kind === "edit") before = `purrWorld.Get<${target.component}>(${target.entity}).${target.field}`;
         const value = operator === "+=" && target.type.k === "text" && this.eitherText(right) || this.expression(right, target.type);
         if (operator === "=") {
             this.notShared(right, value);
@@ -2498,6 +2500,7 @@ export class Code {
         }
         if (target.set) {
             this.out.line(indent, `${target.set}(purrWorld, ${target.entity}, ${finalCode});`, node);
+            if (open) this.out.line(indent - 1, "}", null);
             return;
         }
         // Another entity's: its component is changed through the World, the value worked out before
@@ -3096,6 +3099,7 @@ export class Code {
             if (value.optional || value.missing) return false;
             this.checkName(name.text, name);
             this.scopes[this.scopes.length - 1]!.set(name.text, { purr: value.code, type: value.type, given: true, ...(value.rounded ? { rounded: true } : {}) });
+            this.because(node, ANOTHER_NAME);
             return true;
         }
         if (!struct || changes) this.ownRoot(named.of, named.of, struct);
@@ -9413,7 +9417,10 @@ export class Code {
             return { ...left, filled: undefined };
         }
         if (!left.optional) {
-            if (this.always(node.left, left.type)) return left;
+            if (this.always(node.left, left.type)) {
+                this.leftOut(node.right, "it never runs");
+                return left;
+            }
             throw this.neverOther(node.left, left.type, node.operatorToken.getText() as "??" | "||");
         }
         const right = second();
