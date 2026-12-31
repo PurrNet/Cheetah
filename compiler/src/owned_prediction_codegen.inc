@@ -6,6 +6,7 @@ typedef struct owned_uses {
     VEC(const decl *) visited;
     bool writes_all;
     bool spawns_owned;
+    bool reaches_others;
 } owned_uses;
 typedef struct owned_plan { owned_uses *uses; } owned_plan;
 
@@ -33,6 +34,7 @@ static void owned_expr(const program *p, owned_uses *u, const expr *e)
 {
     if (!e) return;
     if (!e->local_world) {
+        if (e->call == CALL_SEND || e->call == CALL_SPAWN || (e->method && e->method->is_extern)) u->reaches_others = true;
         if (e->call == CALL_SEND) owned_event(p, u, e->type_decl);
         if (e->call == CALL_SPAWN) {
             if (p->owner && p->owner->index >= 0 && mask_has(e->spawn_mask, p->owner->index)) u->spawns_owned = true;
@@ -181,16 +183,26 @@ static void gen_owned_selection(gen *g)
     }
     sb_put(o, "}\n\n");
 }
-static void gen_owned_singleton_guard(gen *g, const decl *d)
+static void gen_owned_singleton_users(gen *g, const decl *d, bool writers)
 {
     owned_plan *plan = owned_plan_of(g);
-    sb_put(&g->c, "    if (");
     bool first = true;
     for (int i = 0; i < g->prog->systems.count; i++) {
+        const owned_uses *u = &plan->uses[i];
         bool used = false;
-        for (int k = 0; k < plan->uses[i].reads.count; k++) used |= plan->uses[i].reads.items[k] == d;
+        if (writers) {
+            for (int k = 0; k < u->writes.count; k++) used |= u->writes.items[k] == d;
+        } else {
+            for (int k = 0; k < u->reads.count; k++) used |= u->reads.items[k] == d;
+        }
         if (used) { sb_printf(&g->c, "%sp->purr_owned_selected[%d]", first ? "" : " || ", i); first = false; }
     }
     if (first) sb_put(&g->c, "false");
+}
+
+static void gen_owned_singleton_guard(gen *g, const decl *d)
+{
+    sb_put(&g->c, "    if (");
+    gen_owned_singleton_users(g, d, false);
     sb_put(&g->c, ") {\n");
 }

@@ -53,7 +53,7 @@ bodies/pushed/tumbles: differs: a long body spins round one axis as it was given
 bodies/pushed/impulse_at_a_long_one: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
 bodies/pushed/acceleration: differs: the velocity read right after an impulse or a force that is a change of velocity has it already
 bodies/pushed/kick: differs: the velocity read right after an impulse or a force that is a change of velocity has it already
-bodies/pushed/fast_spin: differs: a body spins 2700 degrees a second at most, and 3600 in Unreal
+bodies/pushed/fast_spin: differs: at 3600 degrees a second a body turns 59.7 degrees a tick, and in Unreal 55.3, as its own steps come short of a fast turn
 bodies/pushed/freeze: differs: a body that stops simulating weighs nothing and is awake: in Unreal it keeps its 10 kg and isn't awake
 bodies/pushed/freeze_and_go: differs: a body that stops simulating weighs nothing and is awake: in Unreal it keeps its 10 kg and isn't awake
 bodies/pushed/sleep: differs: a body put to sleep in the air still says the speed it had

@@ -50,7 +50,7 @@ void check_numbered_attribute(const attribute *a)
              && int_of(a->values.items[1], &number);
     for (int i = 2; fits && i < a->values.count; i++) fits = text_of(a, i, &key);
     if (!fits) {
-        diag_error(a->at, "[Numbered] takes a numbering's name, a number in it, and the key and the name of what that stands for, "
+        diag_error_purr(a->at, "[Numbered] takes a numbering's name, a number in it, and the key and the name of what that stands for, "
                           "then of each of its parts: '[Numbered(\"Assets\", 4, \"8a3f\", \"Ball.prefab\")]'");
     }
 }
@@ -72,19 +72,19 @@ void check_number_attribute(const decl *d, const field *f, const attribute *a)
                    && (a->values.count == 1 || (int_of(a->values.items[1], &step) && step >= -1));
     const bool part = fits && a->values.count == 2 && step >= 0;
     if (!fits) {
-        diag_error(a->at, "[Number] takes the name of what numbers it, and for a part's number how many each thing has room for: "
+        diag_error_purr(a->at, "[Number] takes the name of what numbers it, and for a part's number how many each thing has room for: "
                           "'[Number(\"Assets\")] int asset;'");
         return;
     }
     if (f->type.kind != TY_ERROR && (part ? f->type.kind != TY_INT : !holds_ints(f->type))) {
-        diag_error(a->at, "[Number] goes on an int%s, not %s", part ? "" : ", or a list, array, map or set of them", type_name(f->type));
+        diag_error_purr(a->at, "[Number] goes on an int%s, not %s", part ? "" : ", or a list, array, map or set of them", type_name(f->type));
         return;
     }
     if (!part || step) return;
     const field *thing = f > d->fields.items ? f - 1 : NULL;
     const attribute *its = thing ? named(thing->attributes.items, thing->attributes.count, "Number") : NULL;
     if (!its || its->values.count != 1 || !text_of(its, 0, &before) || !str_eq(of, before) || thing->type.kind != TY_INT)
-        diag_error(a->at, "the field before this one must have its thing's number: '[Number(\"" STR_FMT "\")] int asset;'", STR_ARG(of));
+        diag_error_purr(a->at, "the field before this one must have its thing's number: '[Number(\"" STR_FMT "\")] int asset;'", STR_ARG(of));
 }
 
 // What a field's [Number] names and its step (numbering.step, -1 for things). False where it has none, or a wrong one

@@ -2,6 +2,7 @@
 // `F(args) at target` before it asks.
 
 import ts from "@typescript/typescript6";
+import { runsAsRead } from "./accessors.js";
 
 /** Whether what's handed on after a `?.` of the chain `node` ends does something (`runs`), or only reads more than is at hand. `gives`: whether a call only works something out. */
 export function handedOn(checker: ts.TypeChecker, node: ts.Expression, gives: (call: ts.CallExpression) => boolean): "runs" | "reads" | null {
@@ -24,7 +25,7 @@ function bare(node: ts.Expression): ts.Expression {
 
 function runs(checker: ts.TypeChecker, node: ts.Node, gives: (call: ts.CallExpression) => boolean): boolean {
     if (ts.isNewExpression(node) && !["Vec2", "Vec3", "Quat"].includes(checker.getTypeAtLocation(node).getSymbol()?.name ?? "")) return true;
-    return ts.isCallExpression(node) && !gives(node) || !!ts.forEachChild(node, n => runs(checker, n, gives));
+    return ts.isCallExpression(node) && !gives(node) || ts.isPropertyAccessExpression(node) && runsAsRead(node) || !!ts.forEachChild(node, n => runs(checker, n, gives));
 }
 
 /** Whether `node` can be worked out where there is no target too, with nothing to go wrong: `3`, `n + 1`, `this.hp`, `Mode.Run`. */

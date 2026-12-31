@@ -2,6 +2,7 @@
 
 #include "Misc/FileHelper.h"
 #include "Modules/ModuleManager.h"
+#include "PhysicsEngine/PhysicsSettings.h"
 #include "Play.h"
 
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, Against, "Against");
@@ -65,6 +66,7 @@ int32 UAgainstCommandlet::Main(const FString& Params)
 		const double Began = FPlatformTime::Seconds();
 		FFileHelper::SaveStringToFile(FString::JoinBy(Level, TEXT("\n"), [](const Against::FScenario* One) { return One->Name; }), *(Out + TEXT(".now")));
 		TArray<FString> All;
+		UPhysicsSettings::Get()->MaxAngularVelocity = Level[0]->TopSpin;
 		const TMap<Against::FScenario*, Against::FPlayed> Did = Against::Play(Level);
 		for (Against::FScenario* One : Level) All.Add(Written(*One, Did.FindChecked(One)));
 		bWrote &= FFileHelper::SaveStringArrayToFile(All, *Out, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &Files, FILEWRITE_Append);

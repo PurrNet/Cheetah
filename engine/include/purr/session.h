@@ -432,13 +432,14 @@ typedef struct purr_game {
     // the world predicting if tags stand, false to re-tag in whole with predict_far.
     bool (*predict_continue)(void *world, const void *prev);
     // Whether a confirmed world is the predicted one of the same tick but for
-    // what that left out as far: its singletons, entities, rows that aren't
-    // far in `predicted`, commands, tasks, the inputs of the server and of
-    // the players in `near` (predict_far's), and heap, leaving out packages'
+    // what that left out as far. Compare live rows by key, the effects of
+    // commands, singletons, tasks, the inputs of the server and of
+    // the players in `near` (predict_far's), and reachable heap values. Skip
+    // far rows' private tasks and anchors, and packages'
     // [Native] fields, which are C's own. Then the predicted ticks after it
     // can stand (play). Owned also ignores singleton values unused by its
     // selected code. NULL with predict_far.
-    bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near);
+    bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
     // of the game's own (1 to command_channels - 1), or
@@ -538,6 +539,8 @@ typedef struct purr_game {
     // sets for that code to find goes through it (purr/engine.h, purr_engine_of). NULL for a handwritten table, whose
     // code is in the program itself.
     const struct purr_engine *engine;
+    // Add the entities a predicted tick just made to its prediction set.
+    void (*predict_born)(void *world, purr_player_id player, purr_player_set *near);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.
@@ -670,6 +673,10 @@ typedef struct purr_view_correction {
     // drawn from another. NULL for none.
     const struct purr_view_correction *shards;
     uint32_t shard_count;
+    // The confirmed interval last drawn, for a row entering or leaving prediction.
+    const void *verified;
+    const void *verified_previous;
+    float verified_alpha;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
@@ -1640,6 +1647,19 @@ bool purr_session_next_event(purr_session *s, purr_session_event *event);
 // are kept. What it returns stays until that many more.
 #define PURR_SESSION_GONE 16u
 const char *purr_session_next_gone(const purr_session *s, uint32_t *heard, purr_disconnect_reason *reason);
+// Who joined the match or left it, each time they did, in the ticks confirmed on this machine since it was last asked:
+// true with the next, oldest first. `heard` is how far it has heard, from {0}, which this moves on. The last
+// PURR_SESSION_CAME are kept. Of a match that's new to `heard` nothing is told that came before: who is in it by then is
+// its confirmed world's to say, as for a sharded game, of which this tells nothing.
+#define PURR_SESSION_CAME 64u
+typedef struct purr_session_came {
+    uint64_t match;
+    uint32_t count;
+} purr_session_came;
+bool purr_session_next_player(const purr_session *s, purr_session_came *heard, purr_player_id *player, bool *joined);
+// The world of the last tick confirmed on this machine, NULL outside a match. What's drawn as confirmed
+// (purr_view_worlds.verified) may be a few ticks behind it.
+const void *purr_session_confirmed_world(const purr_session *s);
 // The shards of a sharded match on this machine (purr/shards.h), for tests
 // and tools; NULL for any other session.
 struct purr_shards *purr_session_shards(const purr_session *s);

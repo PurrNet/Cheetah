@@ -16,12 +16,19 @@ namespace PurrNet.Cheetah
 {
     // ---- Core value types ----
 
+    /// <summary>A player of the match. The default is nobody.</summary>
     [Serializable]
     public readonly struct PlayerID : IEquatable<PlayerID>
     {
         readonly ulong _id;
+
+        /// <summary>The player's number.</summary>
         public ulong Id => _id;
+
+        /// <summary>The player with this number.</summary>
         public PlayerID(ulong id) => _id = id;
+
+        /// <summary>Whether both are the same player.</summary>
         public bool Equals(PlayerID other) => _id == other._id;
         public override bool Equals(object obj) => obj is PlayerID other && Equals(other);
         public override int GetHashCode() => _id.GetHashCode();
@@ -30,8 +37,12 @@ namespace PurrNet.Cheetah
         public static bool operator !=(PlayerID a, PlayerID b) => a._id != b._id;
     }
 
+    /// <summary>
+    /// The player who owns an entity. Add <c>[With&lt;Owner&gt;]</c> to run a method only for owned entities.
+    /// </summary>
     public struct Owner : IComponent
     {
+        /// <summary>The player who owns the entity.</summary>
         public PlayerID player;
     }
 
@@ -64,24 +75,42 @@ namespace PurrNet.Cheetah
 
     // ---- Built-in Events ----
 
+    /// <summary>Built-in events of the match, handled with <c>[On&lt;Events.Spawned&gt;]</c>.</summary>
     public static partial class Events
     {
+        /// <summary>Sent to each entity when it is spawned or its scene loads, before <c>Spawned</c>.</summary>
         public struct EarlySpawned : IEvent { }
+
+        /// <summary>
+        /// Sent to each entity after every <c>EarlySpawned</c> handler of the entities spawned with it has run.
+        /// </summary>
         public struct Spawned : IEvent { }
+
+        /// <summary>Sent to each entity when it is destroyed.</summary>
         public struct Destroyed : IEvent { }
+
+        /// <summary>Sent when an entity becomes visible to this machine.</summary>
         public struct Shown : IEvent { }
+
+        /// <summary>Sent when an entity is no longer visible to this machine.</summary>
         public struct Hidden : IEvent { }
+
+        /// <summary>Sent to the match when a player joins.</summary>
         public struct PlayerJoined : IEvent
         {
+            /// <summary>Who joined.</summary>
             public PlayerID Player;
             /// <summary>Whether they were in this match before. False for somebody new, even one given the number of a player who left.</summary>
             public bool Rejoined;
         }
+
+        /// <summary>Sent to the match when a player leaves. <c>Player</c> is who left.</summary>
         public struct PlayerLeft : IEvent { public PlayerID Player; }
 
         /// <summary>This machine left a match, was removed from it, or couldn't join it. Only sent on this machine.</summary>
         public struct Disconnected : IEvent
         {
+            /// <summary>Why it left.</summary>
             public DisconnectReason Reason;
             /// <summary>Why, in words to show the player. "" if there is nothing to add.</summary>
             public string Message;
@@ -159,11 +188,21 @@ namespace PurrNet.Cheetah
             public float Speed;
         }
 
+        /// <summary>
+        /// A joint broke, because it was pulled or turned too hard. Sent to both bodies it held together.
+        /// </summary>
         public struct JointBroke : IEvent
         {
+            /// <summary>The joint.</summary>
             public Joint3D Joint;
+
+            /// <summary>The other body.</summary>
             public Node3D Other;
+
+            /// <summary>The force it held this body with when it broke.</summary>
             public Vector3 Force;
+
+            /// <summary>The torque it held this body with when it broke.</summary>
             public Vector3 Torque;
         }
 
@@ -218,17 +257,28 @@ namespace PurrNet.Cheetah
 
     namespace Builtins
     {
+        /// <summary>An entity's position, rotation and scale.</summary>
         public struct Transform : IComponent
         {
+            /// <summary>Where it is, relative to its parent.</summary>
             public Vector3 localPosition;
+
+            /// <summary>Its rotation, relative to its parent.</summary>
             public Quaternion localRotation;
+
+            /// <summary>Its size, relative to its parent.</summary>
             public Vector3 localScale;
+
+            /// <summary>Where it is in the world.</summary>
             public Vector3 position;
         }
     }
 
     // ---- The match's clock, which plain C# reads too, and Session ----
 
+    /// <summary>
+    /// The match's clock. With <c>using static PurrNet.Cheetah.Match;</c> you can leave out <c>Match.</c>.
+    /// </summary>
     public static partial class Match
     {
         /// <summary>The tick's length in seconds, scaled by <see cref="TimeScale"/>. In fixed-step code, the fixed step's full length.</summary>
@@ -287,33 +337,96 @@ namespace PurrNet.Cheetah
     /// <summary>The state of time travel and replay (<see cref="Session.Travel"/>).</summary>
     public struct TravelInfo
     {
+        /// <summary>
+        /// 0: nothing is recorded. 1: there is no match to pause. 2: the match runs. 3: it's paused. 4: a recording is
+        /// shown.
+        /// </summary>
         public int State;
+
+        /// <summary>The first tick you can show.</summary>
         public int First;
+
+        /// <summary>
+        /// The first tick that shows right away. Earlier ones are played again from the start, which takes longer.
+        /// </summary>
         public int Kept;
+
+        /// <summary>The last tick you can show: the latest of the match, or the last of the recording.</summary>
         public int Last;
+
+        /// <summary>The tick shown now.</summary>
         public int Shown;
+
+        /// <summary>Ticks per second.</summary>
         public int TickRate;
+
+        /// <summary>Whether the match is paused.</summary>
         public bool Paused;
+
+        /// <summary>Whether a recording is shown instead of the match.</summary>
         public bool Replaying;
+
+        /// <summary>Whether the recording shown is playing.</summary>
         public bool Playing;
+
+        /// <summary>In a recording: how many ticks were played again and compared with it.</summary>
         public int Checked;
+
+        /// <summary>In a recording: the first tick that came out differently here, or 0.</summary>
         public int Differs;
+
+        /// <summary>In a recording: the first tick this build can't play again, or 0.</summary>
         public int Unreadable;
+
+        /// <summary>
+        /// 0 if the recording is from this build. 1 if its code was different, and 2 if its data was too, so ticks
+        /// aren't compared.
+        /// </summary>
         public int OtherBuild;
+
+        /// <summary>
+        /// Whether the match goes on behind what's shown, because players on other machines are in it.
+        /// </summary>
         public bool Background;
+
+        /// <summary>
+        /// 0 when this machine can record the match and go back in it. Otherwise it can only show earlier ticks.
+        /// </summary>
         public int Followed;
+
+        /// <summary>A number for the whole tick shown. Two machines with the same one have the same match.</summary>
         public string Hash;
+
+        /// <summary>The recording's hash at the tick in <c>Differs</c>.</summary>
         public string Expected;
+
+        /// <summary>This build's hash at the tick in <c>Differs</c>.</summary>
         public string Got;
+
+        /// <summary>Why the match can't be paused now, or "".</summary>
         public string Why;
+
+        /// <summary>Why the last recording given to <c>Replay</c> can't be shown, or "".</summary>
         public string Refused;
+
+        /// <summary>
+        /// In a recording with other data: how many fields start at their defaults, because their type changed.
+        /// </summary>
         public int FieldsReset;
+
+        /// <summary>In a recording with other data: how many entities this build has no place for.</summary>
         public int EntitiesDropped;
+
+        /// <summary>
+        /// In a recording with other data: how many waiting tasks are gone, because their code changed.
+        /// </summary>
         public int TasksDropped;
     }
 
+    /// <summary>This machine's connection to a match: start or join one, and see who is in it.</summary>
     public static class Session
     {
+        /// <summary>The code others join this match with, or "".</summary>
         public static string Room => PurrGodotBridge.SessionRoom();
         /// <summary>
         /// Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After
@@ -322,24 +435,59 @@ namespace PurrNet.Cheetah
         public static string Region => PurrGodotBridge.SessionRegion();
         /// <summary>Starts a match of this machine's own, leaving any current one. <c>Open</c> lets others join it.</summary>
         public static bool Start() => Start("");
+
+        /// <summary>
+        /// Starts a match of this machine's own in this scene, like "res://arena.tscn". A menu without simulated nodes stays on
+        /// screen until the match is there.
+        /// </summary>
         public static bool Start(string scene) => PurrGodotBridge.SessionRequest(1, scene: scene);
+
+        /// <summary>Leaves the current match and joins the one with this code (the host's <c>Room</c>).</summary>
         public static bool Join(string code) => Join(code, "");
+
+        /// <summary>
+        /// Joins the match with this code from a menu without simulated nodes, which stays on screen until this machine is in
+        /// it. The host's level is the one that opens.
+        /// </summary>
         public static bool Join(string code, string scene) => PurrGodotBridge.SessionRequest(2, code, scene: scene);
+
+        /// <summary>
+        /// Leaves the current match and joins the one at this address, like "192.168.1.5". <c>scene</c> is for a menu, as in
+        /// <c>Join</c>.
+        /// </summary>
         public static bool ConnectTo(string address, int port = 7777, string scene = "") => PurrGodotBridge.SessionRequest(3, address, port, scene: scene);
+
         /// <summary>Leaves this match. This machine is then in none, until <c>Start</c>, <c>Open</c> or a join.</summary>
         public static bool Leave() => PurrGodotBridge.SessionRequest(4);
         /// <summary>
         /// Lets others join this match, and starts one first if this machine is in none. <c>code</c> is a room code of your
         /// own instead of a random one: 6 letters and digits, without I, O, 0 and 1. If another room has it, the room doesn't
-        /// open and <c>Disconnected</c> says so.
+        /// open and <c>Disconnected</c> says so. <c>scene</c> is the level to play, from a menu without simulated nodes.
         /// <code>Session.Open(code: "K7QF2M");</code>
         /// </summary>
         public static bool Open(int port = 0, string code = "", string scene = "") => PurrGodotBridge.SessionRequest(5, code, port, scene: scene);
+
+        /// <summary>Stops new players from joining this machine's match. Players already in it stay.</summary>
         public static bool Close() => PurrGodotBridge.SessionRequest(6);
+
+        /// <summary>
+        /// Removes a player from this machine's match. They get <c>Disconnected</c> with the reason <c>Kicked</c> and
+        /// your message.
+        /// </summary>
         public static bool Kick(PlayerID player, string message = "") => PurrGodotBridge.SessionRequest(7, message, (int)player.Id);
+
+        /// <summary>Removes every player on another machine from this machine's match, with your message.</summary>
         public static bool KickAll(string message = "") => PurrGodotBridge.SessionRequest(8, message);
+
+        /// <summary>
+        /// Ends this machine's match for everyone. Players get <c>Disconnected</c> with the reason <c>Ended</c>.
+        /// </summary>
         public static bool End() => PurrGodotBridge.SessionRequest(9);
+
+        /// <summary>Kicks a player and stops them from joining this match again.</summary>
         public static bool Ban(PlayerID player, string message = "") => PurrGodotBridge.SessionRequest(13, message, (int)player.Id);
+
+        /// <summary>Lets a banned player join the match again.</summary>
         public static bool Unban(PlayerID player) => PurrGodotBridge.SessionRequest(14, "", (int)player.Id);
 
         /// <summary>
@@ -349,6 +497,11 @@ namespace PurrNet.Cheetah
         /// if (!result.Ok) status.Text = result.Message;</code>
         /// </summary>
         public static Task<SessionResult> JoinAsync(string code) => JoinAsync(code, "");
+
+        /// <summary>
+        /// Joins from a menu without simulated nodes, which stays on screen until this machine is in the match. The
+        /// host's level is the one that opens.
+        /// </summary>
         public static Task<SessionResult> JoinAsync(string code, string scene) => PurrGodotBridge.SessionRequestAsync(2, code, scene: scene);
 
         /// <summary>
@@ -514,26 +667,89 @@ namespace PurrNet.Cheetah
             set => PurrGodotBridge.SeparateThread = value;
         }
 
+        /// <summary>
+        /// Runs each tick twice and reports what came out differently, to find code that breaks the match. It costs a
+        /// lot, so use it only for testing.
+        /// </summary>
         public static void SetDesyncCheck(bool on) => PurrGodotBridge.SetDesyncCheck(on);
+
+        /// <summary>
+        /// Saves the whole match, to go on from it later. Null if this machine doesn't run the match, or saving failed.
+        /// </summary>
         public static byte[] SaveCheckpoint() => PurrGodotBridge.SaveCheckpoint();
+
+        /// <summary>Goes on from a saved match. False if it can't be loaded.</summary>
         public static bool LoadCheckpoint(byte[] bytes) => PurrGodotBridge.LoadCheckpoint(bytes);
+
+        /// <summary>
+        /// Records the match and keeps this many seconds of ticks ready, so you can pause, rewind and replay it. 0
+        /// stops.
+        /// </summary>
         public static void SetTimeTravel(float seconds) => PurrGodotBridge.SetTimeTravel(seconds);
+
+        /// <summary>
+        /// Pauses the match at its latest tick, or stops a recording from playing. False if it can't, and
+        /// <c>Travel().Why</c> says why.
+        /// </summary>
         public static bool Pause() => PurrGodotBridge.Pause();
+
+        /// <summary>Goes on from the match's latest tick, or plays a recording from the tick shown.</summary>
         public static bool Resume() => PurrGodotBridge.Resume();
+
+        /// <summary>Runs one tick while paused, or shows a recording's next tick.</summary>
         public static bool Step() => PurrGodotBridge.Step();
+
+        /// <summary>
+        /// Shows the match as it was after this many ticks, from <c>Travel().First</c> to <c>Travel().Last</c>. Works
+        /// while paused or in a recording.
+        /// </summary>
         public static bool ShowTick(int tick) => PurrGodotBridge.ShowTick(tick);
+
+        /// <summary>
+        /// Goes back to the tick shown and plays on from there, for every player. The ticks after it are gone. Works
+        /// while paused.
+        /// </summary>
         public static bool ContinueFromHere() => PurrGodotBridge.ContinueFromHere();
+
+        /// <summary>The match's recording from its start, which another machine can replay.</summary>
         public static byte[] Recording() => PurrGodotBridge.Recording();
+
+        /// <summary>
+        /// Writes the match's recording to a file. False if nothing was recorded or the file can't be written.
+        /// </summary>
         public static bool SaveRecording(string path) => PurrGodotBridge.SaveRecording(path);
+
+        /// <summary>
+        /// Shows a recording from its first tick, paused. False if it can't be shown, and <c>Travel().Refused</c> says
+        /// why.
+        /// </summary>
         public static bool Replay(byte[] bytes) => PurrGodotBridge.Replay(bytes);
+
+        /// <summary>Goes back from a recording to the match, paused where it was.</summary>
         public static void EndReplay() => PurrGodotBridge.EndReplay();
+
+        /// <summary>
+        /// Where time travel is: the tick shown, the ticks you can show, and whether the match is paused.
+        /// </summary>
         public static TravelInfo Travel() => PurrGodotBridge.Travel();
+
+        /// <summary>Every entity, component and singleton of the tick shown, as bytes for tools.</summary>
         public static byte[] InspectPacket() => PurrGodotBridge.InspectPacket();
     }
 
+    /// <summary>Asks the match's physics as a player saw it.</summary>
     public static class Simulated
     {
+        /// <summary>
+        /// The 3D physics as this object's owner saw it, for checking whether they hit. Only nodes with <c>Rewind</c>
+        /// on are moved back. Where that is too long ago, rays hit nothing.
+        /// </summary>
         public static PhysicsDirectSpaceState3D Rewind3D() => throw PlainCSharp.Simulated("Simulated.Rewind3D");
+
+        /// <summary>
+        /// The 2D physics as this object's owner saw it, for checking whether they hit. Only nodes with <c>Rewind</c>
+        /// on are moved back. Where that is too long ago, rays hit nothing.
+        /// </summary>
         public static PhysicsDirectSpaceState2D Rewind2D() => throw PlainCSharp.Simulated("Simulated.Rewind2D");
     }
 
@@ -541,59 +757,148 @@ namespace PurrNet.Cheetah
 
     // What computes in plain C# too. Every other member, which only simulated code can call, is in
     // PurrNet.Cheetah.Builtins.g.cs
+    /// <summary>Math functions that give the same results on every machine.</summary>
     public static partial class Math
     {
+        /// <summary>Half a turn in radians, about 3.14159.</summary>
         public const float PI = 3.1415927f;
+
+        /// <summary>The sine of an angle in radians.</summary>
         public static float Sin(float x) => (float)System.Math.Sin(x);
+
+        /// <summary>The cosine of an angle in radians.</summary>
         public static float Cos(float x) => (float)System.Math.Cos(x);
+
+        /// <summary>The tangent of an angle in radians.</summary>
         public static float Tan(float x) => (float)System.Math.Tan(x);
+
+        /// <summary>The angle in radians whose sine is <c>x</c>.</summary>
         public static float Asin(float x) => (float)System.Math.Asin(x);
+
+        /// <summary>The angle in radians whose cosine is <c>x</c>.</summary>
         public static float Acos(float x) => (float)System.Math.Acos(x);
+
+        /// <summary>The angle in radians whose tangent is <c>x</c>.</summary>
         public static float Atan(float x) => (float)System.Math.Atan(x);
+
+        /// <summary>The angle of the point (x, y) in radians. Pass y first.</summary>
         public static float Atan2(float y, float x) => (float)System.Math.Atan2(y, x);
+
+        /// <summary>The square root.</summary>
         public static float Sqrt(float x) => (float)System.Math.Sqrt(x);
+
+        /// <summary><c>a</c> raised to the power <c>b</c>.</summary>
         public static float Pow(float a, float b) => (float)System.Math.Pow(a, b);
+
+        /// <summary><c>e</c> raised to the power <c>x</c>.</summary>
         public static float Exp(float x) => (float)System.Math.Exp(x);
+
+        /// <summary>The natural logarithm.</summary>
         public static float Log(float x) => (float)System.Math.Log(x);
+
+        /// <summary>The number without its sign.</summary>
         public static float Abs(float x) => System.Math.Abs(x);
+
+        /// <summary>The number without its sign.</summary>
         public static int Abs(int x) => x < 0 ? unchecked(-x) : x;
+
+        /// <summary>1 above 0, -1 below 0, and 0 for 0.</summary>
         public static float Sign(float x) => x > 0f ? 1f : (x < 0f ? -1f : 0f);
+
+        /// <summary>Rounds down to a whole number.</summary>
         public static float Floor(float x) => (float)System.Math.Floor(x);
+
+        /// <summary>Rounds up to a whole number.</summary>
         public static float Ceil(float x) => (float)System.Math.Ceiling(x);
+
+        /// <summary>Rounds to the nearest whole number. Halves round to the even one.</summary>
         public static float Round(float x) => (float)System.Math.Round(x);
+
+        /// <summary>The smaller of the two.</summary>
         public static float Min(float a, float b) => a < b ? a : b;
+
+        /// <summary>The smaller of the two.</summary>
         public static int Min(int a, int b) => a < b ? a : b;
+
+        /// <summary>The larger of the two.</summary>
         public static float Max(float a, float b) => a > b ? a : b;
+
+        /// <summary>The larger of the two.</summary>
         public static int Max(int a, int b) => a > b ? a : b;
+
+        /// <summary>Limits <c>x</c> to between <c>a</c> and <c>b</c>.</summary>
         public static float Clamp(float x, float a, float b) => x < a ? a : (x > b ? b : x);
+
+        /// <summary>Limits <c>x</c> to between <c>a</c> and <c>b</c>.</summary>
         public static int Clamp(int x, int a, int b) => x < a ? a : (x > b ? b : x);
+
+        /// <summary>Blends from <c>a</c> to <c>b</c> by <c>t</c>: <c>a + (b - a) * t</c>.</summary>
         public static float Lerp(float a, float b, float t) => a + (b - a) * t;
+
+        /// <summary>Blends from <c>a</c> to <c>b</c> by <c>t</c>: <c>a + (b - a) * t</c>.</summary>
         public static Vector2 Lerp(Vector2 a, Vector2 b, float t) => new Vector2(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+
+        /// <summary>Blends from <c>a</c> to <c>b</c> by <c>t</c>: <c>a + (b - a) * t</c>.</summary>
         public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => new Vector3(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Z + (b.Z - a.Z) * t);
+
+        /// <summary>The vector's length.</summary>
         public static float Length(Vector2 v) => (float)System.Math.Sqrt(v.X * v.X + v.Y * v.Y);
+
+        /// <summary>The vector's length.</summary>
         public static float Length(Vector3 v) => (float)System.Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static float LengthSq(Vector2 v) => v.X * v.X + v.Y * v.Y;
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static float LengthSq(Vector3 v) => v.X * v.X + v.Y * v.Y + v.Z * v.Z;
+
+        /// <summary>The vector scaled to length 1, or zero if it has no length.</summary>
         public static Vector2 Normalize(Vector2 v)
         {
             float len = Length(v);
             return len > 0f ? new Vector2(v.X / len, v.Y / len) : Vector2.Zero;
         }
+
+        /// <summary>The vector scaled to length 1, or zero if it has no length.</summary>
         public static Vector3 Normalize(Vector3 v)
         {
             float len = Length(v);
             return len > 0f ? new Vector3(v.X / len, v.Y / len, v.Z / len) : Vector3.Zero;
         }
+
+        /// <summary>The quaternion scaled to length 1, or the identity if it has no length.</summary>
         public static Quaternion Normalize(Quaternion q)
         {
             float len = (float)System.Math.Sqrt(q.X * q.X + q.Y * q.Y + q.Z * q.Z + q.W * q.W);
             return len > 0f ? new Quaternion(q.X / len, q.Y / len, q.Z / len, q.W / len) : Quaternion.Identity;
         }
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(Vector2 a, Vector2 b) => a.X * b.X + a.Y * b.Y;
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+        /// <summary>The cross product: a vector at a right angle to both.</summary>
         public static Vector3 Cross(Vector3 a, Vector3 b)
             => new Vector3(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
+
+        /// <summary>
+        /// Smooth Perlin noise from -1 to 1, with features about one unit across. Scale the point to change their size.
+        /// Another seed gives different noise.
+        /// </summary>
         public static float Perlin(Vector2 point, int seed = 0) => Perlin2D(point, seed);
+
+        /// <summary>The same 32 bits read as an int.</summary>
         public static int AsInt(float x) => BitConverter.SingleToInt32Bits(x);
 
         const uint XxhP2 = 0x85EBCA77u;
@@ -682,6 +987,7 @@ namespace PurrNet.Cheetah
         public static Quaternion Rotation => throw PlainCSharp.Simulated("Random.Rotation");
     }
 
+    /// <summary>Logging and assertions. They don't affect the match.</summary>
     public static class Debug
     {
         /// <summary>Writes to the Output panel, in the match and in plain C#.</summary>
@@ -693,6 +999,7 @@ namespace PurrNet.Cheetah
         }
     }
 
+    /// <summary>Waits for ticks, frames or seconds in async code, with <c>await</c>.</summary>
     public static partial class Wait
     {
         /// <summary>Waits until the next tick.</summary>
@@ -701,19 +1008,30 @@ namespace PurrNet.Cheetah
 
     // ---- Devices, Found ----
 
+    /// <summary>The player's mouse and keyboard, for simulated code.</summary>
     public struct Devices
     {
+        /// <summary>The mouse.</summary>
         public MouseDevice mouse;
+
+        /// <summary>The keyboard.</summary>
         public KeyboardDevice keyboard;
     }
 
+    /// <summary>A mouse.</summary>
     public struct MouseDevice
     {
+        /// <summary>Where the cursor is in the window. Match code can't read it.</summary>
         public Vector2 position;
+
+        /// <summary>How far it moved this tick, in pixels.</summary>
         public Vector2 delta;
+
+        /// <summary>The left, right and middle buttons.</summary>
         public ButtonState left, right, middle;
     }
 
+    /// <summary>A keyboard. Each key is a <c>ButtonState</c>, named by its place on a US keyboard.</summary>
     public struct KeyboardDevice
     {
         public ButtonState a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z;
@@ -724,6 +1042,7 @@ namespace PurrNet.Cheetah
         public ButtonState f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12;
     }
 
+    /// <summary>The state of a key or button in a tick.</summary>
     public struct ButtonState
     {
         /// <summary>True while the button is held down.</summary>
@@ -734,6 +1053,10 @@ namespace PurrNet.Cheetah
         public bool up;
     }
 
+    /// <summary>
+    /// What <c>FindAll&lt;T&gt;()</c> gives: every node or entity that has a <typeparamref name="T"/>. In plain C# it
+    /// holds this frame's, so don't keep it for the next frame.
+    /// </summary>
     public readonly struct Found<T> : IEnumerable<T>
     {
         readonly T[] items; // Kept for every FindAll<T> until the match's nodes change: nothing writes to it
@@ -743,7 +1066,11 @@ namespace PurrNet.Cheetah
         internal Found(byte[] bytes, long step) { items = null; this.bytes = bytes; this.step = step; }
         internal T[] Items => items;
         ReadOnlySpan<T> Rows => bytes == null ? default : PurrGodotBridge.Component<T>.Cast(bytes);
+
+        /// <summary>How many there are.</summary>
         public int Count => items?.Length ?? Rows.Length;
+
+        /// <summary>The <typeparamref name="T"/> of row <paramref name="i"/>.</summary>
         public T this[int i] => items != null ? items[i] : Rows[i];
         /// <summary>The entity of row <paramref name="i"/>. Ask in the frame <c>FindAll</c> ran in.</summary>
         public Entity Entity(int i)
@@ -751,15 +1078,31 @@ namespace PurrNet.Cheetah
             if ((uint)i >= (uint)Count) throw new ArgumentOutOfRangeException(nameof(i));
             return items != null ? items[i] is ISimulatedNode node ? node.Entity : default : PurrGodotBridge.EntityOf<T>(i, step);
         }
+
+        /// <summary>Requires the loop to use an index: a <c>foreach</c> over it is an error where it can't.</summary>
         public Found<T> Indexed() => this;
+
+        /// <summary>
+        /// Runs the <c>foreach</c> on several threads. It's an error if one row's code changes something another row's
+        /// could use. Simulated code only.
+        /// </summary>
         public IEnumerable<T> Parallel() => this;
+
+        /// <summary>What <c>Read</c> calls with the rows.</summary>
         public delegate void ReadAction(ReadOnlySpan<T> rows);
+
+        /// <summary>
+        /// Gives <paramref name="visit"/> every row in one block of memory, without copying. Use it only inside the
+        /// call.
+        /// </summary>
         public void Read(ReadAction visit)
         {
             if (visit == null) throw new ArgumentNullException(nameof(visit));
             if (items == null) visit(Rows);
             else visit(items);
         }
+
+        /// <summary>Copies every row. Returns how many there are. It's an error if there is no room for them.</summary>
         public int CopyTo(Span<T> destination)
         {
             int n = Count;
@@ -768,7 +1111,15 @@ namespace PurrNet.Cheetah
             else for (int i = 0; i < n; i++) destination[i] = items[i];
             return n;
         }
+
+        /// <summary>
+        /// Writes what <paramref name="select"/> picks from each row, in order. Returns how many it wrote.
+        /// </summary>
         public int CopyTo<U>(U[] destination, Func<T, U> select) => CopyTo(destination.AsSpan(), select);
+
+        /// <summary>
+        /// Writes what <paramref name="select"/> picks from each row, in order. Returns how many it wrote.
+        /// </summary>
         public int CopyTo<U>(Span<U> destination, Func<T, U> select)
         {
             if (select == null) throw new ArgumentNullException(nameof(select));
@@ -785,30 +1136,60 @@ namespace PurrNet.Cheetah
         {
             if (length < n) throw new ArgumentException($"FindAll<{typeof(T).Name}>().CopyTo needs room for {n} rows. Pass a larger destination.", "destination");
         }
+
+        /// <summary>Loops over the rows. It allocates nothing.</summary>
         public Enumerator GetEnumerator() => new Enumerator(this);
         IEnumerator<T> IEnumerable<T>.GetEnumerator() => GetEnumerator();
         IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        /// <summary>What a <c>foreach</c> over the rows uses.</summary>
         public struct Enumerator : IEnumerator<T>
         {
             readonly Found<T> found;
             int index;
             internal Enumerator(Found<T> found) { this.found = found; index = -1; }
+
+            /// <summary>Goes to the next row. False after the last one.</summary>
             public bool MoveNext() => ++index < found.Count;
+
+            /// <summary>The current row.</summary>
             public T Current => found[index];
             object IEnumerator.Current => Current;
+
+            /// <summary>Goes back to before the first row.</summary>
             public void Reset() => index = -1;
+
+            /// <summary>Does nothing: there is nothing to free.</summary>
             public void Dispose() { }
         }
     }
 
+    /// <summary>Hears the match's events in plain C#, for whichever entity they are sent to.</summary>
     public static class PurrEvents
     {
+        /// <summary>
+        /// Calls <paramref name="handler"/> on this machine for each <typeparamref name="T"/> sent. With
+        /// <c>verified</c>, only once it's certain to have happened. Remove it with <c>Unsubscribe</c>.
+        /// </summary>
         public static void Subscribe<T>(Action<T> handler, bool verified = false) where T : struct, IEvent
             => PurrGodotBridge.SubscribeGlobal<T>(handler, verified);
+
+        /// <summary>
+        /// Stops calling <paramref name="handler"/>. Give <c>verified</c> as you gave it to <c>Subscribe</c>.
+        /// </summary>
         public static void Unsubscribe<T>(Action<T> handler, bool verified = false) where T : struct, IEvent
             => PurrGodotBridge.UnsubscribeGlobal<T>(handler, verified);
+
+        /// <summary>
+        /// Calls <paramref name="handler"/> on this machine for each <typeparamref name="T"/> sent, without the event's
+        /// values. With <c>verified</c>, only once it's certain to have happened.
+        /// </summary>
         public static void Subscribe<T>(Action handler, bool verified = false) where T : struct, IEvent
             => PurrGodotBridge.SubscribeGlobal<T>(handler, verified);
+
+        /// <summary>
+        /// Stops calling <paramref name="handler"/>. Give <c>verified</c> as you gave it to <c>Subscribe</c>.
+        /// </summary>
         public static void Unsubscribe<T>(Action handler, bool verified = false) where T : struct, IEvent
             => PurrGodotBridge.UnsubscribeGlobal<T>(handler, verified);
     }

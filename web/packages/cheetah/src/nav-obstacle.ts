@@ -15,6 +15,7 @@ export enum NavMeshObstacleShape {
     Capsule = 1,
 }
 
+/** What `new PurrNavMeshObstacle()` takes. */
 export interface PurrNavMeshObstacleOptions {
     /** A box or a round one. You needn't say which: with a `radius` it's round, and else a box. */
     readonly shape?: NavMeshObstacleShape;

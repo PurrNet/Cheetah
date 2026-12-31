@@ -29,9 +29,12 @@ namespace Game
         Godot.SetLayerRotation(world, board.Plants, time.delta);
         Godot.SetLayerRotation(world, board.Plants, (90.0) * 0.017453292);
         Godot.SetLayerRotation(world, board.Plants, Godot.LayerRotation(world, board.Plants) - (1));
-        { Entity purrOf = Board_Next(); Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, Godot.Angle(world, purrOf, Godot.LayerRotation(world, purrOf)) * (2.0))); }
-        { Entity purrOf = Board_Next(); Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, 7.0)); }
-        { Entity purrOf = Board_Next(); Godot.SetLayerPosition(world, purrOf, Godot.LayerPosition(world, purrOf) + (float2(1, 0))); }
+        var whose = Board_Next();
+        { Entity purrOf = whose; Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, Godot.Angle(world, purrOf, Godot.LayerRotation(world, purrOf)) * (2.0))); }
+        var whose2 = Board_Next();
+        { Entity purrOf = whose2; Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, 7.0)); }
+        var whose3 = Board_Next();
+        { Entity purrOf = whose3; Godot.SetLayerPosition(world, purrOf, Godot.LayerPosition(world, purrOf) + (float2(1, 0))); }
         board.Angle = (GodotLayerRotation(world, Board_Next()) * 57.29578);
     }
 

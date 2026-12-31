@@ -349,6 +349,13 @@ singleton Physics
     [Native] Map<Entity, PiecesKey> piecesKept;
     [Native] Map<Entity, PiecesMade> piecesMade;
 #endif
+#if PACKAGE_NAMED_maxSpin // Only in a game that sets one
+    float maxSpin = -1; // The fastest a body spins, in radians a second, up to a quarter of a turn a step: an eighth where negative
+#endif
+#if PACKAGE_NAMED_engineTurnLimit // Only in a game that has one, which only an engine's bake writes
+    // Unity's Max Rotation Speed: how far a body turns in a step at most, in degrees, where maxSpin is negative
+    float engineTurnLimit = -1; // The package's own
+#endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
     // all other geometry at the current physics step. Invalid times fail.
@@ -1536,7 +1543,7 @@ extern float LengthUnits();
 
 [NativeName("b2t_step")]
 extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiffness, float contactDamping, float contactSpeed, float bounceSpeed,
-                      float hitSpeed, bool sleeping, bool dampFirst);
+                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit);
 
 [NativeName("b2t_image")]
 extern int WriteImage(out List<byte> image);
@@ -2439,6 +2446,18 @@ system DropParts(World world)
     }
 }
 
+// The fastest a body spins in the step, in radians a second, and -1 for as fast as Box2D has it
+float SpinLimit(Physics physics, float dt)
+{
+#if PACKAGE_NAMED_maxSpin
+    if (physics.maxSpin >= 0) return physics.maxSpin;
+#endif
+#if PACKAGE_NAMED_engineTurnLimit
+    if (physics.engineTurnLimit >= 0 && dt > 0) return Math.Radians(physics.engineTurnLimit) / dt;
+#endif
+    return -1;
+}
+
 // The step, and Box2D's state after it into the match. It isn't named Step,
 // so that a game's [Before(Step)] is an error and not a place in the middle of
 // these, after what code wrote has gone to Box2D: the stage is what to name.
@@ -2446,7 +2465,8 @@ system DropParts(World world)
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
-                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst);
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
+                           SpinLimit(physics, time.dt));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -2462,8 +2482,9 @@ extern system Leave(mut Body body, Physics physics, without Far);
 
 // What's far from this client's player, in its predicted ticks under
 // predictionRange, is held where it is for the step (b2World_HoldBodies): a
-// near body meets it as a static one, and Leave writes nothing of it, so its
-// component stays as last confirmed. A server's tick and a confirmed one have
+// near body meets it as a static one, or moves it in the physics world alone
+// where they touch, and Leave writes nothing of it, so its component stays as
+// last confirmed. A server's tick and a confirmed one have
 // nothing Far.
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b2t_hold_far")]

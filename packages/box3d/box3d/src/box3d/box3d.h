@@ -231,13 +231,14 @@ B3_API void b3World_EnableSSE2Fallback( b3WorldId worldId, bool flag );
 B3_API int b3World_GetAwakeBodyCount( b3WorldId worldId );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
-/// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
-/// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking
-/// it. An island with any other body in it isn't held. Only a restore of the world (its resident pages, or an
-/// image) lets them go; calls while the world holds bodies do nothing.
+/// out what's far from its player. A body touching a held one meets it as a static body, without waking it. Those
+/// that move what isn't given stay awake: all that's joined to a dynamic body that isn't held, and the nearest of
+/// what touches one, up to 64 and one more for every four that weren't given. So do the bodies of a sleeping set
+/// any of whose bodies wasn't given, which sleep on, and may wake. A restore of the world (its resident pages, or an
+/// image) lets them go. Calls while the world holds bodies do nothing, unless one woke since: then it's held again.
 B3_API void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count );
 
-/// Purr: whether the world holds bodies (b3World_HoldBodies)
+/// Purr: whether the world holds bodies (b3World_HoldBodies), and none of them woke since
 B3_API bool b3World_IsHolding( b3WorldId worldId );
 
 /// Purr: the joints the next step measures (b3JointMeasures), which that step takes and no other: the request is
@@ -250,6 +251,14 @@ B3_API void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* mea
 /// With `first`, what a body has as the step starts alone, and what the step adds to it whole, as Godot does.
 /// Kinematic bodies aren't damped then. None of the world's state, as b3World_MeasureJoints isn't.
 B3_API void b3World_DampOnce( b3WorldId worldId, bool first );
+
+/// Purr: how fast the world's dynamic bodies may spin in the next step, and in no other, in radians a second, as PhysX and Chaos
+/// have it: a faster one is slowed to that as the step starts, its forces and gravity can't take it past that, and what it
+/// touches and is joined to can until the next step starts. `limits` has each body's own, by its place in the world
+/// (b3BodyId.index1 - 1), and a body with none there, or a negative one, has `limit`: negative for none. The array is the caller's,
+/// and must hold until the step returns. None of the world's state, as b3World_MeasureJoints isn't.
+/// A limit over the step's own (B3_MAX_ROTATION) raises that too, up to B3_MAX_FAST_ROTATION.
+B3_API void b3World_LimitSpin( b3WorldId worldId, float limit, const float* limits, int count );
 
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one damped `first` (b3World_DampOnce) and
 /// leaves this one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes

@@ -1,0 +1,67 @@
+// Box3D's bodies, on a floor whose middle is far from most: balls and boxes that roll and lie on each other, near and far,
+// and one body each player pushes about. What is far is held in the predicted ticks, and what's near may run into it
+
+using Box3D;
+
+component Ball { int number; int met; [Native] long tainted; }
+component Floor { [Native] long tainted; }
+component Pusher { int number; int pushed; [Native] long tainted; }
+
+event(EarlySpawned) Fill(with Main, mut Physics physics)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    physics.gravity = float3(0, 0, -10);
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -1) }, Box { size = float3(400, 400, 2) }, Floor);
+    var count = 4 + random.NextInt(16);
+    for (var i = 0; i < count; i++)
+    {
+        var at = Anywhere(random, i % 3 == 0 ? 8 : 38);
+        var way = float3(random.NextFloat() - 0.5, random.NextFloat() - 0.5, 0) * 6;
+        if (i % 4 == 3) Spawn(Body { position = float3(at.x, at.y, 0.5) }, Box { size = float3(1) }, Ball { number = i });
+        else Spawn(Body { position = float3(at.x, at.y, 0.5 + i % 2), velocity = way }, Sphere { radius = 0.5 }, Ball { number = i });
+    }
+}
+
+event(PlayerJoined joined) Bring(Field field)
+{
+    Spawn(Pusher { number = field.joined }, Owner { player = joined.player }, Sphere { radius = 0.6 },
+          Body { position = float3(field.joined % 4 * field.apart, 2, 0.6) });
+}
+
+event(PlayerLeft left) Take(query (Owner owner, with Pusher) pushers)
+{
+    foreach (var row in pushers) if (row.owner.player == left.player) row.entity.Destroy();
+}
+
+bool Meets(float3 a, float3 b) { return Math.LengthSq(a - b) < 49; }
+
+system Mark(mut Ball ball, Body body, query (Body b, with Ball, with Far) far, query (Ball l, Body b) all, query (Body b, with Pusher, with Far) pushers, query (Pusher p, Body b) near, Time time)
+{
+    foreach (var row in far) if (Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
+    foreach (var row in pushers) if (Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
+    foreach (var row in all) if (row.l.tainted != 0 && Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
+    foreach (var row in near) if (row.p.tainted != 0 && Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
+}
+
+// All there is touches the floor
+system MarkFloor(mut Floor floor, query (with Body, with Far) far, Time time)
+{
+    foreach (var row in far) floor.tainted = time.tick + 1;
+}
+
+[After(Mark), Before(PhysicsStages.Step)]
+system MarkPushers(mut Pusher pusher, Body body, query (Body b, with Ball, with Far) far, query (Ball l, Body b) all, query (Body b, with Pusher, with Far) others, Time time)
+{
+    foreach (var row in far) if (Meets(row.b.position, body.position)) pusher.tainted = time.tick + 1;
+    foreach (var row in others) if (Meets(row.b.position, body.position)) pusher.tainted = time.tick + 1;
+    foreach (var row in all) if (row.l.tainted != 0 && Meets(row.b.position, body.position)) pusher.tainted = time.tick + 1;
+}
+
+[After(MarkPushers), Before(PhysicsStages.Step)]
+system Roll(Controls input, mut Pusher pusher, mut Body body, with Owner)
+{
+    body.velocity = float3(input.move.x * 5, input.move.y * 5, body.velocity.z);
+    if (input.fire) pusher.pushed += 1;
+}
+
+event(Touched touched) Meet(mut Ball ball) { ball.met += 1; }

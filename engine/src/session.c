@@ -134,7 +134,7 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 43u
+#define PROTOCOL 44u
 #define HEADER_CONNECTED_BIT 0x80u
 // On a CLIENT's or a SERVER's type: its sender's own connection brings everything (purr_transport.reliable). Two
 // machines that meet through a relay each know their own way to it alone, and what either says arrives only where
@@ -5907,6 +5907,7 @@ static void journal_tick(purr_server *s, uint32_t tick, const uint8_t *frame, ui
 static purr_event_log *mirror_hearing(purr_server *s, uint32_t tick);
 static bool heard_here(const purr_server *s);
 static void mirror_tick(purr_server *s, uint32_t tick, bool heard);
+static void mirror_came(purr_server *s, uint32_t tick, uint8_t kind, uint32_t player);
 static purr_client *mirrored(const purr_server *s, uint32_t tick);
 
 // The server's world isn't one the players' last inputs went into, or its code makes another of them than it did: the
@@ -5956,6 +5957,7 @@ static void tick_begin(purr_server *s, ticking *t)
         if (kind == EVENT_JOIN_REPLACING) purr_players_remove(&s->replaced, player);
         apply_event(g, s->world, kind, player, s->numbers[player]);
         if (kind != EVENT_NUMBER) keep_change(s, kind, player);
+        mirror_came(s, tick, kind, player);
         purr_write_u8(&w, kind);
         purr_write_varint(&w, player);
         if (kind == EVENT_NUMBER) purr_write_varint(&w, s->numbers[player]);
@@ -8223,6 +8225,11 @@ struct purr_client {
     uint32_t kept_from; // Worlds of ticks before it may be gone from the ring, wherever `ahead` is now
     uint32_t verified;
     uint32_t ahead;
+    // Who joined and left, by the ticks as they're confirmed (purr_session_next_player): the last of them, how many there
+    // were, and which client of this program's it is
+    struct { uint32_t tick, player; bool joined; } came[PURR_SESSION_CAME];
+    uint32_t came_count;
+    uint64_t made;
     double verified_view; // Confirmed presentation time, held when no newer confirmed state exists.
     // Where it would be had every tick come in time (settle_verified_view); and what stood ready and wasn't needed,
     // to be made up (advance_verified_view): the least of any frame of this stretch, how many seconds the stretch is
@@ -8752,6 +8759,8 @@ static void preserve_view_before_grow(purr_client *c, const uint32_t oldest)
     }
 }
 
+static const void *drawn_world(const purr_client *client, uint32_t tick);
+
 // What there is to correct, once its worlds are as they'll be drawn: false for nothing
 static bool view_correction_of(purr_client *c, purr_view_correction *out)
 {
@@ -8780,6 +8789,16 @@ static bool view_correction_of(purr_client *c, purr_view_correction *out)
         .reset = reset,
         .beside = c->beside,
     };
+    if (!reset && c->game->predict_far && c->presented_view.valid) {
+        const uint32_t shown = (uint32_t)c->presented_view.tick;
+        if (c->correction_after_live && !c->correction_after && c->presented_tick <= c->verified)
+            out->after = drawn_world(c, c->presented_tick);
+        if (shown >= c->first_tick && shown <= c->verified && c->ahead - shown < c->ring) {
+            out->verified = world_at(c, shown);
+            if (shown > c->first_tick && c->ahead - shown + 1u < c->ring) out->verified_previous = world_at(c, shown - 1u);
+            out->verified_alpha = c->presented_view.alpha;
+        }
+    }
     return true;
 }
 
@@ -10075,6 +10094,14 @@ static bool world_kept(const purr_client *c, const uint32_t tick)
     return !(tick >= c->skipped_from && tick < c->skipped_to);
 }
 
+// The first tick whose world its ring still has
+static uint32_t first_kept(const purr_client *c)
+{
+    const uint32_t ring = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
+    const uint32_t kept = ring > c->kept_from ? ring : c->kept_from;
+    return kept > c->first_tick ? kept : c->first_tick;
+}
+
 // The hash a frame says the world has after its tick: its upper half, from a server (same_half).
 static uint64_t frame_hash(const pending_frame *f)
 {
@@ -10371,6 +10398,22 @@ static inline bool check_endpoint(purr_client *c, const pending_frame *f, uint64
     return same_half(actual, expected);
 }
 
+// A join or a leave that `tick` has, as it's confirmed: told once it is (purr_session_next_player)
+static void note_came(purr_client *c, const uint32_t tick, const uint8_t kind, const uint32_t player)
+{
+    if (kind == EVENT_NUMBER) return;
+    const uint32_t at = c->came_count++ % PURR_SESSION_CAME;
+    c->came[at].tick = tick;
+    c->came[at].player = player;
+    c->came[at].joined = kind != EVENT_LEAVE;
+}
+
+// ...of a server's own tick, for its own player's client, which confirms it as it's run (mirror_tick)
+static void mirror_came(purr_server *s, const uint32_t tick, const uint8_t kind, const uint32_t player)
+{
+    if (s->twin && s->twin->mirror == s) note_came(s->twin, tick, kind, player);
+}
+
 // Runs an authenticated frame on `world`: -1 for malformed data, 0 for a
 // different endpoint hash, 1 for a match. Quiet repair comparisons need the
 // valid mismatching endpoint without publishing what that speculative tick sent.
@@ -10386,6 +10429,7 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
         uint32_t player, number;
         const uint8_t kind = read_event(&r, &player, &number);
         if (r.failed || player >= c->players || !apply_event(g, world, kind, player, number)) return -1;
+        if (record) note_came(c, f->tick, kind, player);
     }
     const purr_player_set none = {0};
     const purr_player_set mask = parts & FRAME_INPUTS ? read_players(&r) : none;
@@ -10844,6 +10888,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     const uint64_t started = c->desc.now_ns ? c->desc.now_ns() : 0u;
     c->ran_ahead++;
     run_tick(c, world, tick);
+    if (tick >= c->far_from && g->predict_born) g->predict_born(world, purr_player_from_index(c->player), &c->near_players);
     arrivals_take(c, world, tick + 1u, false);
     arrivals_note(c, world, tick + 1u);
     if (rewrite) finish_view_rewrite(c, tick + 1u);
@@ -11338,6 +11383,14 @@ static void ask_again(purr_client *c)
 
 static void adopt_world(purr_client *c, void *world, uint32_t tick);
 
+// A confirmed endpoint can keep only complete, recent predictions after it.
+static bool can_keep_near(const purr_client *c, uint32_t tick)
+{
+    return c->game->near_same && tick > c->far_from && tick < c->ahead && !c->stale_pending
+        && world_kept(c, tick) && !arrivals_in(c, tick)
+        && (double)(tick - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
+}
+
 static void load_snapshot(purr_client *c)
 {
     const purr_game *g = c->game;
@@ -11432,6 +11485,11 @@ static void load_snapshot(purr_client *c)
             c->taken_bytes = kept_bytes;
             c->taken_size = kept_size;
         }
+        // A failed attempt to run the first tick already overwrote its
+        // prediction. A repair frame skipped it, and later ticks are intact.
+        const bool keep = !g->shards && !c->consensus && can_keep_near(c, tick)
+            && (tick > from + 1u || (has_frame && (frame->data[8] & FRAME_REPAIR)))
+            && g->near_same(world_at(c, tick), world, &c->near_players, purr_player_from_index(c->player));
         capture_view_correction(c, from + 1u);
         if (c->correction_pending && tick != from + 1u) capture_view_correction(c, tick);
         for (uint32_t t = from; t < tick; t++) suppress_guessed_lifecycle(c, t);
@@ -11468,7 +11526,13 @@ static void load_snapshot(purr_client *c)
         c->need_snapshot = false;
         if (c->ahead < tick) { c->ahead = tick; skip_inputs(c, tick); }
         if (c->catching_up) c->verified_view = (double)tick;
-        if (!settled_finish(c) && c->ahead > tick) predict_again(c);
+        if (!settled_finish(c) && c->ahead > tick) {
+            if (keep) {
+                c->far_from = tick;
+                c->near_skips++;
+                c->miss_streak = 0u;
+            } else predict_again(c);
+        }
         return;
     }
     if (kept_bytes) {
@@ -11985,10 +12049,8 @@ static void play_through(purr_client *c, const uint32_t minimum)
         // A tick run leaving out what's far: it runs once here, whole, and if what's near comes out as predicted, whatever
         // else went another way, the predicted ticks after it stand, with far entities as of `far_since`, which is no more
         // than FAR_STALE_SECONDS old by then
-        const bool near_kept = !predicted && c->game->near_same && tick >= c->far_from && tick + 1u < c->ahead
-            && !stale && !c->stale_pending && world_kept(c, tick + 1u) && !f->edits_size && !(f->data[8] & FRAME_SHARD)
-            && !arrivals_in(c, tick + 1u)
-            && (double)(tick + 1u - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
+        const bool near_kept = !predicted && !stale && !f->edits_size && !(f->data[8] & FRAME_SHARD)
+            && can_keep_near(c, tick + 1u);
         if (!predicted && c->ran_now >= c->room.most) {
             out_of_room = true;
             break;
@@ -12035,7 +12097,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             finish_view_rewrite(c, tick + 1u);
             arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
-            if (ok && near_kept && c->game->near_same(c->near_kept, world_at(c, tick + 1u), &c->near_players)) {
+            if (ok && near_kept && c->game->near_same(c->near_kept, world_at(c, tick + 1u), &c->near_players, purr_player_from_index(c->player))) {
                 c->far_from = tick + 1u; // The ticks after it stand, run as they were
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right
@@ -12780,6 +12842,8 @@ static purr_client *create_client(const purr_client_desc *desc, const double now
     purr_client *c = calloc(1, sizeof *c);
     if (!c) return NULL;
     c->desc = *desc;
+    static uint64_t made; // By any thread
+    c->made = __atomic_add_fetch(&made, 1u, __ATOMIC_RELAXED);
     name_server(c, NULL, desc->server); // (A session's join may name it otherwise)
     c->game = desc->game;
     if (consensus) consensus_init(c);
@@ -13393,8 +13457,7 @@ static void record_beside(purr_session *s, const uint32_t tick)
         const purr_client *c = purr_shard_client_session(s->shard_client, shards[i]);
         if (!c || !c->loaded) continue;
         const uint32_t at = tick < c->verified ? tick : c->verified;
-        const uint32_t kept = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
-        if (at < kept || at < c->first_tick) continue; // Not this client's any more, or not yet
+        if (at < first_kept(c)) continue; // Not this client's any more, or not yet
         worlds[told] = world_at(c, at);
         shards[told++] = shards[i];
     }
@@ -13412,9 +13475,7 @@ static void record_client(purr_session *s)
         s->following = false;
         return;
     }
-    const uint32_t kept = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
-    const uint32_t held = kept > c->kept_from ? kept : c->kept_from;
-    const uint32_t lowest = held > c->first_tick ? held : c->first_tick;
+    const uint32_t lowest = first_kept(c);
     // In a sharded match the home moves from shard to shard, whose ticks are numbered alike: it goes on through that,
     // while the shard it's at has the next tick confirmed
     const void *whose = s->shard_client ? (const void *)s->shard_client : (const void *)c;
@@ -14892,6 +14953,31 @@ const char *purr_session_next_gone(const purr_session *s, uint32_t *heard, purr_
     const uint32_t at = (*heard)++ % PURR_SESSION_GONE;
     if (reason) *reason = s->gone_of[at].reason;
     return s->gone_of[at].message;
+}
+
+bool purr_session_next_player(const purr_session *s, purr_session_came *heard, purr_player_id *player, bool *joined)
+{
+    const purr_client *c = s->client;
+    if (!c || c->game->shards) return false; // (A player there is on a shard as this machine's own is: not in or out of the match)
+    if (heard->match != c->made) {
+        heard->match = c->made;
+        heard->count = c->came_count;
+        while (heard->count && c->came_count - heard->count < PURR_SESSION_CAME
+               && c->came[(heard->count - 1u) % PURR_SESSION_CAME].tick >= c->verified) heard->count--;
+    }
+    if (c->came_count - heard->count > PURR_SESSION_CAME) heard->count = c->came_count - PURR_SESSION_CAME;
+    const uint32_t at = heard->count % PURR_SESSION_CAME;
+    if (heard->count == c->came_count || c->came[at].tick >= c->verified) return false; // (A host's tick may still run)
+    heard->count++;
+    *player = purr_player_from_index((int32_t)c->came[at].player);
+    *joined = c->came[at].joined;
+    return true;
+}
+
+const void *purr_session_confirmed_world(const purr_session *s)
+{
+    const purr_client *c = s->client && s->client->loaded ? s->client : s->stale;
+    return c ? purr_client_verified_world(c) : NULL;
 }
 
 void purr_session_end(purr_session *s)

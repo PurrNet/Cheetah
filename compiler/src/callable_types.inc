@@ -150,7 +150,7 @@ static type callable_of(const checker *c, const type *types, const int count, co
 static type resolve_callable(const checker *c, const type_ref *r, const loc at)
 {
     if (r->args.count < 1 || r->args.count > 17) {
-        diag_error(at, "a Func can have at most 16 arguments, then its result type");
+        diag_error_rule(at, "a Func can have at most 16 arguments, then its result type");
         return T_ERR;
     }
     type types[17];
@@ -159,7 +159,7 @@ static type resolve_callable(const checker *c, const type_ref *r, const loc at)
         const bool result = i == r->args.count - 1;
         if (i < r->arg_mut.count && r->arg_mut.items[i].line) {
             if (result) {
-                diag_error(r->arg_mut.items[i], "a Func's result can't be 'mut'");
+                diag_error_purr(r->arg_mut.items[i], "a Func's result can't be 'mut'");
                 return T_ERR;
             }
             mut |= 1u << i;
@@ -168,7 +168,7 @@ static type resolve_callable(const checker *c, const type_ref *r, const loc at)
         if (types[i].kind == TY_ERROR) return T_ERR;
         if (types[i].kind == TY_WORLD || types[i].kind == TY_QUERY || types[i].kind == TY_INPUT
             || types[i].kind == TY_ACTION || types[i].kind == TY_COMPONENT || types[i].kind == TY_SINGLETON) {
-            diag_error(at, "a Func's argument can't be %s", type_name(types[i]));
+            diag_error_rule(at, "a Func's argument can't be %s", type_name(types[i]));
             return T_ERR;
         }
     }

@@ -222,18 +222,23 @@ B2_API int b2World_GetAwakeBodyCount( b2WorldId worldId );
 /// gravity add to it whole. Kinematic bodies aren't damped then. None of the world's state: no image has it.
 B2_API void b2World_DampFirst( b2WorldId worldId );
 
+/// Purr: how fast the world's bodies may spin in the next step, and in no other, in radians a second, where that isn't to be
+/// B2_MAX_ROTATION a step. More than B2_MAX_FAST_ROTATION a step counts as that. None of the world's state.
+B2_API void b2World_LimitSpin( b2WorldId worldId, float limit );
+
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
 /// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
 B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
-/// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
-/// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking
-/// it. An island with any other body in it isn't held. Only a restore of the world from an image lets them go;
-/// calls while the world holds bodies do nothing.
+/// out what's far from its player. A body touching a held one meets it as a static body, without waking it. Those
+/// that move what isn't given stay awake: all that's joined to a dynamic body that isn't held, and the nearest of
+/// what touches one, up to 64 and one more for every four that weren't given. So do the bodies of a sleeping set
+/// any of whose bodies wasn't given, which sleep on, and may wake. A restore of the world from an image lets them
+/// go. Calls while the world holds bodies do nothing, unless one woke since: then it's held again.
 B2_API void b2World_HoldBodies( b2WorldId worldId, const b2BodyId* bodyIds, int count );
 
-/// Purr: whether the world holds bodies (b2World_HoldBodies)
+/// Purr: whether the world holds bodies (b2World_HoldBodies), and none of them woke since
 B2_API bool b2World_IsHolding( b2WorldId worldId );
 
 /// Get the current world performance profile

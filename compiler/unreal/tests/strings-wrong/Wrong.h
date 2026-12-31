@@ -37,6 +37,7 @@ public:
 		const TCHAR Two = TEXT("ab");
 		const TCHAR One = 'ab';
 		Name = TEXT("\a");
+		Name = TEXT("a1,2,3,4 b"); // Two characters of the lowering's own, written as they are
 		Name += Count;
 	}
 	SIMULATE() void Calls()

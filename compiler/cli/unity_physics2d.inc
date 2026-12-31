@@ -2520,8 +2520,8 @@ static bool put_collider(const emitter *e, const node *n, const map_component *p
 // ---------------------------------------------------------------------------
 // The project's Physics 2D settings
 
-// With Box2D in the build, Physics 2D's gravity and Bounce Threshold (Velocity Threshold before Unity 6) as the
-// match starts, into what the project's settings say of it (physics_project_source). The simulation's 2D queries are
+// With Box2D in the build, Physics 2D's gravity, Bounce Threshold (Velocity Threshold before Unity 6) and Max Rotation
+// Speed as the match starts, into what the project's settings say of it (physics_project_source). The simulation's 2D queries are
 // as Unity's with Queries Hit Triggers and Queries Start In Colliders on, their defaults: a project that turned either
 // off is told, where its simulated code asks
 static void physics2d_settings(const project *p, text *t)
@@ -2534,6 +2534,7 @@ static void physics2d_settings(const project *p, text *t)
     const double g[3] = {yaml_number(gravity, "x", 0), yaml_number(gravity, "y", -9.81), 0};
     const double bounce = yaml_get(settings, "m_BounceThreshold") ? yaml_number(settings, "m_BounceThreshold", 1)
                                                                   : yaml_number(settings, "m_VelocityThreshold", 1);
+    const double turns = yaml_number(settings, "m_MaxRotationSpeed", 360);
     const bool hit_triggers = yaml_number(settings, "m_QueriesHitTriggers", 1) != 0;
     const bool start_inside = yaml_number(settings, "m_QueriesStartInColliders", 1) != 0;
     if (settings) yaml_free(&file);
@@ -2552,12 +2553,14 @@ static void physics2d_settings(const project *p, text *t)
                            "turn the setting on (Project Settings > Physics 2D)");
         }
     }
-    puts_(t, "\nnamespace UnityEngine\n{\n    // Physics 2D's Gravity and Bounce Threshold (ProjectSettings/Physics2DSettings.asset), "
-             "as the match\n    // starts: code that sets Physics2D.gravity goes over it\n"
+    puts_(t, "\nnamespace UnityEngine\n{\n    // Physics 2D's Gravity, Bounce Threshold and Max Rotation Speed (ProjectSettings/Physics2DSettings.asset), "
+             "as the\n    // match starts: code that sets one goes over it\n"
              "    event(EarlySpawned) ProjectPhysics2D(with Main, mut Box2D.Physics physics)\n    {\n        physics.gravity = ");
     put_vector(t, "float2", 2, g);
     puts_(t, ";\n        physics.bounceSpeed = ");
     number(t, bounce);
+    puts_(t, ";\n        physics.engineTurnLimit = ");
+    number(t, turns <= 0.0001 ? 0.0001 : turns <= NO_TOP_SPIN ? turns : NO_TOP_SPIN); // (as Unity takes it)
     puts_(t, ";\n    }\n}\n");
 }
 

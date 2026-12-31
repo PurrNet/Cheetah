@@ -11,32 +11,56 @@ namespace PurrNet.Cheetah.Unity
     [HelpURL("https://purrnet.dev/docs/cheetah/multiplayer/where-a-match-is-played")]
     public sealed class CheetahStatistics : MonoBehaviour
     {
+        /// <summary>A corner of the screen, or nowhere.</summary>
         public enum Placement { None, TopLeft, TopRight, BottomLeft, BottomRight }
 
+        /// <summary>Which numbers to show.</summary>
         [Flags]
         public enum Display
         {
+            /// <summary>The round trip to the host.</summary>
             Ping = 1,
+
+            /// <summary>Data sent and received a second.</summary>
             Usage = 2,
+
+            /// <summary>Ticks run again after a wrong prediction.</summary>
             Resimulation = 4,
         }
 
+        /// <summary>Where the numbers are drawn.</summary>
         [Flags]
         public enum Target
         {
+            /// <summary>In the editor.</summary>
             Editor = 1,
+
+            /// <summary>In a built game.</summary>
             Build = 2,
         }
 
+        /// <summary>Seconds between updates.</summary>
         [Range(0.05f, 1f), Tooltip("Seconds between updates.")]
         public float checkInterval = 0.33f;
+
+        /// <summary>
+        /// The corner of the screen. With <c>None</c>, nothing is drawn, and the values can still be read from code.
+        /// </summary>
         [Tooltip("The corner of the screen. With None, nothing is drawn, and the values can still be read from code.")]
         public Placement placement = Placement.TopLeft;
+
+        /// <summary>Which numbers to show.</summary>
         [Tooltip("Ping: round trip to the host. Usage: data sent and received per second. Resimulation: ticks run again per second after a wrong guess, and times the world had to be sent again because it came out differently here.")]
         public Display displayType = Display.Ping | Display.Usage | Display.Resimulation;
+
+        /// <summary>Where they are drawn.</summary>
         [Tooltip("Where it is drawn.")]
         public Target displayTarget = Target.Editor | Target.Build;
+
+        /// <summary>The size of the text.</summary>
         public float fontSize = 13f;
+
+        /// <summary>The color of the text.</summary>
         public Color textColor = Color.white;
 
         /// <summary>Round trip to the host in milliseconds, 0 on the host.</summary>

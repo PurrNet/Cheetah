@@ -29,6 +29,7 @@ enum class EMoveRequestResult : uint8
 	RequestSuccessful
 };
 
+/** What a Purr Path Following is doing. */
 UENUM(BlueprintType)
 enum class EMoveStatus : uint8 { Idle, Paused, Moving };
 
@@ -38,6 +39,7 @@ struct FMoveCompleted : public FMatchEvent
 {
 	GENERATED_BODY()
 
+	/** How the move ended. */
 	UPROPERTY(BlueprintReadOnly, Category = "Move Completed")
 	EMoveResult Result = EMoveResult::Success;
 };
@@ -132,9 +134,11 @@ public:
 	/** Stands still until ResumeMove, or a move to another goal. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Path Following")
 	void PauseMove();
+	/** Goes on with the move PauseMove held. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Path Following")
 	void ResumeMove();
 
+	/** Whether it's on its way, holds, or has nowhere to go. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Path Following")
 	EMoveStatus GetMoveStatus() const { return Status; }
 	/** Whether its path goes only part of the way to the goal. */

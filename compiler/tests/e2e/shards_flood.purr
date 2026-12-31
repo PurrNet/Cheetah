@@ -1,0 +1,103 @@
+// A split world whose guns send the match more events than its machines are told of (tests/e2e/shards_flood_test.c): what
+// only local handlers hear of them doesn't hold up what the match is played by, here walkers crossing the borders.
+
+settings
+{
+    shards = true;
+    reach = 2;
+    maxPlayers = 4;
+}
+
+scene Main { }
+
+component Walker
+{
+    [Position] float2 position;
+    float speed;
+    int number;
+    int struck;
+}
+
+component Body { PlayerID player; }
+
+// One in each region: `hits` a tick, from tick 150 to 450
+component Gun { [Position] float2 position; int number; int hits; int fell; int struck; }
+
+event Hit { int gun; int serial; }    // For local handlers alone, thousands a second
+event Fell { int gun; int serial; }   // ...and now and then
+event Struck { int gun; int serial; } // The walkers hear this one, wherever they are, so it's the match's
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 4; i++) Spawn(Gun { position = float2(-30 + 20 * i, 0), number = i });
+    for (int i = 0; i < 12; i++) Spawn(Walker { position = float2(-32 + 6 * i, 3), speed = i % 2 == 0 ? 12 : -12, number = i });
+}
+
+event(PlayerJoined joined) Join(query (with Body) bodies)
+{
+    mut int n = 0;
+    foreach (var row in bodies) n++;
+    Spawn(Walker { position = float2(n % 2 == 0 ? -30 : 30, 5), number = 100 }, Body { player = joined.player }, Owner { player = joined.player });
+}
+
+system Walk(mut Walker walker, Time time)
+{
+    walker.position.x += walker.speed * time.dt;
+    if (walker.position.x > 36) walker.speed = -12;
+    if (walker.position.x < -36) walker.speed = 12;
+}
+
+system Fire(mut Gun gun, Time time)
+{
+    if (time.tick < 150 || time.tick >= 450) return;
+    for (int i = 0; i < 40; i++)
+    {
+        Send(Hit { gun = gun.number, serial = gun.hits });
+        gun.hits += 1;
+        if (i == 20 && time.tick % 10 == gun.number)
+        {
+            Send(Struck { gun = gun.number, serial = gun.struck });
+            gun.struck += 1;
+        }
+        if (i == 30 && time.tick % 25 == gun.number)
+        {
+            Send(Fell { gun = gun.number, serial = gun.fell });
+            gun.fell += 1;
+        }
+    }
+}
+
+[Each] event(Struck) Strike(mut Walker walker) { walker.struck += 1; }
+
+local singleton Ears
+{
+    int[1504] hits; // A bit for each: gun by gun, 376 words of 32
+    int[4] heard;   // ...and how many of each gun's
+    int[4] fell;    // A bit for each
+    int[4] struck;
+    int again;
+    int guessed; // As predicted
+}
+
+local event(verified Hit hit) HearHit(mut Ears ears)
+{
+    int word = hit.gun * 376 + hit.serial / 32;
+    int bit = 1 << (hit.serial % 32);
+    if ((ears.hits[word] & bit) != 0) ears.again += 1;
+    ears.hits[word] |= bit;
+    ears.heard[hit.gun] += 1;
+}
+
+local event(Hit) GuessHit(mut Ears ears) { ears.guessed += 1; }
+
+local event(verified Fell fell) HearFell(mut Ears ears)
+{
+    if ((ears.fell[fell.gun] & (1 << fell.serial)) != 0) ears.again += 1;
+    ears.fell[fell.gun] |= 1 << fell.serial;
+}
+
+local event(verified Struck struck) HearStruck(mut Ears ears)
+{
+    if ((ears.struck[struck.gun] & (1 << struck.serial)) != 0) ears.again += 1;
+    ears.struck[struck.gun] |= 1 << struck.serial;
+}

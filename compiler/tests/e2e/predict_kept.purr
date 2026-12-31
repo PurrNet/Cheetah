@@ -48,3 +48,8 @@ system Walk(mut Body body, with Walker)
     body.position.y += 0.001;
     body.ran += 1;
 }
+
+system Arrive(Time time)
+{
+    if (time.tick == 120) Spawn(Body { position = float2(150, 0) }, Walker { id = 3 });
+}

@@ -639,6 +639,13 @@ target_include_directories(purr_box2d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests"
 target_link_libraries(purr_box2d_spin PRIVATE purr_box2d)
 add_test(NAME purr_box2d_spin COMMAND purr_box2d_spin)
 
+# ...and how fast one may that the game or the engine's project says a limit for (box2d/test/spin_limits_test.c)
+purr_add_game(purr_box2d_spin_limits SOURCES box2d/bridge.c box2d/test/spin_limits.purr NAME spin_limits PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/spin_limits_test.c)
+target_include_directories(purr_box2d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_spin_limits PRIVATE purr_box2d)
+add_test(NAME purr_box2d_spin_limits COMMAND purr_box2d_spin_limits)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -1162,6 +1169,13 @@ target_include_directories(purr_box3d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests"
 target_link_libraries(purr_box3d_spin PRIVATE purr_box3d)
 add_test(NAME purr_box3d_spin COMMAND purr_box3d_spin)
 
+# ...and how fast one may that the engine's project says a limit for, or its own (box3d/test/spin_limits_test.c)
+purr_add_game(purr_box3d_spin_limits SOURCES box3d/bridge.c box3d/test/spin_limits.purr NAME spin_limits PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/spin_limits_test.c)
+target_include_directories(purr_box3d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_spin_limits PRIVATE purr_box3d)
+add_test(NAME purr_box3d_spin_limits COMMAND purr_box3d_spin_limits)
+
 # How much a floor slows a ball that bounces on it with friction (box3d/test/bounces_test.c)
 purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/bounces_test.c)
@@ -1651,6 +1665,30 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
+# ...and keep their predicted ticks, whatever moved far away.
+foreach(dimension 2 3)
+    purr_add_game(purr_box${dimension}d_predict_kept
+        SOURCES box${dimension}d/bridge.c test/predict_kept.purr
+        NAME predict_kept DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
+    target_include_directories(purr_box${dimension}d_predict_kept PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_predict_kept PRIVATE PREDICT_KEPT_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_predict_kept PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_predict_kept COMMAND purr_box${dimension}d_predict_kept)
+    set_tests_properties(purr_box${dimension}d_predict_kept PROPERTIES TIMEOUT 120)
+endforeach()
+
+# Which bodies a hold holds, on Box2D and Box3D alone.
+foreach(dimension 2 3)
+    add_executable(purr_box${dimension}d_hold "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/hold_test.c)
+    target_include_directories(purr_box${dimension}d_hold PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_include_directories(purr_box${dimension}d_hold SYSTEM PRIVATE box${dimension}d/box${dimension}d/src)
+    target_compile_definitions(purr_box${dimension}d_hold PRIVATE HOLD_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_hold PRIVATE purr purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_hold COMMAND purr_box${dimension}d_hold)
+    set_tests_properties(purr_box${dimension}d_hold PROPERTIES TIMEOUT 120)
+endforeach()
+
 # In a Unity project: each package's Purr for one (its unity.json's "source", which purr compiles there as a source of
 # the package's own: compiler/cli/unity_mapping.c), taken from the file as it is and built into a game with bodies on
 # entities that have a Transform, as a GameObject's has. A Transform is where its body is in the tick that moved it
@@ -1719,17 +1757,22 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_made_csharp PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_made_csharp COMMAND purr_box${dimension}d_unity_made_csharp)
 endforeach()
-# ...and three more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
+# ...and four more of Unity's C#: one that reads and calls an object it has just spawned (compiler/csharp/tests/
 # identity-made-uses), one that does so with a component it has just added (identity-added-uses), and one whose prefabs
-# are held by a body, a collider or an agent of theirs (identity-part-prefabs)
-foreach(made made_uses added_uses part_prefabs)
+# are held by a body, a collider or an agent of theirs (identity-part-prefabs). And one that says how fast bodies may spin
+# (identity-top-spin)
+foreach(made made_uses added_uses part_prefabs top_spin)
     string(REPLACE "_" "-" made_csharp "identity-${made}")
     set(made_from "${PROJECT_SOURCE_DIR}/compiler/csharp/tests/${made_csharp}")
     set(made_to "${CMAKE_CURRENT_BINARY_DIR}/unity_made_csharp/${made}")
     configure_file("${made_from}/${made_csharp}.purr.expected" "${made_to}/game.purr" COPYONLY)
     configure_file("${made_from}/objects.tprefab" "${made_to}/objects.tprefab" COPYONLY)
+    set(made_project "")
+    if(made STREQUAL "top_spin")
+        set(made_project test/unity_top_spin_project.purr) # Project Settings > Physics and Physics 2D
+    endif()
     purr_add_game(purr_unity_${made}
-        SOURCES box3d/bridge.c box2d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab"
+        SOURCES box3d/bridge.c box2d/bridge.c "${made_to}/game.purr" "${made_to}/objects.tprefab" ${made_project}
             "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/identity_purr_joints2d_run_scene.purr"
         NAME game
         PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr"
@@ -1740,9 +1783,9 @@ foreach(made made_uses added_uses part_prefabs)
     target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
     add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
 endforeach()
-# Unreal's bodies on what they're attached to, let go of, and put somewhere with it, characters on what moves, and damping: some
-# of compiler/unreal/tests, as the Purr their C++ becomes (test/unreal_log_test.c)
-foreach(scene attached lets-go rides rides-attached rides-jumps damping)
+# Unreal's bodies on what they're attached to, let go of, and put somewhere with it, characters on what moves, damping, and how
+# fast one spins at most: some of compiler/unreal/tests, as the Purr their C++ becomes (test/unreal_log_test.c)
+foreach(scene attached lets-go rides rides-attached rides-jumps damping top-spin)
     string(REPLACE "-" "_" name "${scene}")
     set(by_actor 1)
     if(scene STREQUAL "attached" OR scene STREQUAL "lets-go")

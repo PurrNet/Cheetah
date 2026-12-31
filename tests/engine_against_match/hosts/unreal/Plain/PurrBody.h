@@ -30,6 +30,8 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") float GravityScale = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") float LinearDamping = 0.01f;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") float AngularDamping = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") bool bOverrideMaxAngularVelocity = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") float MaxAngularVelocity = 3600;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") bool bUseCCD = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constraints") EPurrPlane Plane = EPurrPlane::Project;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constraints") bool bLockXTranslation = false;
@@ -49,6 +51,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Body") float GetMass() const { return Is()->GetMass(); }
 	UFUNCTION(BlueprintPure, Category = "Body") float GetLinearDamping() const { return Is()->GetLinearDamping(); }
 	UFUNCTION(BlueprintPure, Category = "Body") float GetAngularDamping() const { return Is()->GetAngularDamping(); }
+	UFUNCTION(BlueprintPure, Category = "Body") float GetMaxAngularVelocityInRadians() const { return Is()->BodyInstance.GetMaxAngularVelocityInRadians(); }
 	UFUNCTION(BlueprintPure, Category = "Body") bool IsGravityEnabled() const { return Is()->IsGravityEnabled(); }
 	UFUNCTION(BlueprintPure, Category = "Body") bool IsSimulatingPhysics() const { return Is()->IsSimulatingPhysics(); }
 	UFUNCTION(BlueprintPure, Category = "Body") bool IsAnyRigidBodyAwake() const { return Is()->IsAnyRigidBodyAwake(); }
@@ -75,6 +78,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Body") void SetSimulatePhysics(bool bSimulate) { Is()->SetSimulatePhysics(bSimulate); }
 	UFUNCTION(BlueprintCallable, Category = "Body") void SetLinearDamping(float InDamping) { Is()->SetLinearDamping(InDamping); }
 	UFUNCTION(BlueprintCallable, Category = "Body") void SetAngularDamping(float InDamping) { Is()->SetAngularDamping(InDamping); }
+	UFUNCTION(BlueprintCallable, Category = "Body") void SetPhysicsMaxAngularVelocityInDegrees(float NewMaxAngVel, bool bAddToCurrent = false) { Is()->SetPhysicsMaxAngularVelocityInDegrees(NewMaxAngVel, bAddToCurrent); }
+	UFUNCTION(BlueprintCallable, Category = "Body") void SetPhysicsMaxAngularVelocityInRadians(float NewMaxAngVel, bool bAddToCurrent = false) { Is()->SetPhysicsMaxAngularVelocityInRadians(NewMaxAngVel, bAddToCurrent); }
 	UFUNCTION(BlueprintCallable, Category = "Body") void SetCollisionResponseToChannel(ECollisionChannel Channel, ECollisionResponse NewResponse) { Is()->SetCollisionResponseToChannel(Channel, NewResponse); }
 	UFUNCTION(BlueprintCallable, Category = "Body") void SetCollisionResponseToAllChannels(ECollisionResponse NewResponse) { Is()->SetCollisionResponseToAllChannels(NewResponse); }
 	UFUNCTION(BlueprintCallable, Category = "Body") void SetCollisionObjectType(ECollisionChannel Channel) { Is()->SetCollisionObjectType(Channel); }

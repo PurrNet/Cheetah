@@ -1,0 +1,51 @@
+component Ball
+{
+    int x;
+}
+
+event Hit
+{
+    int by;
+}
+
+scene Pit { }
+
+dev void Ball_Cheat(mut Ball ball)
+{
+    ball.x = 100;
+}
+
+system Ball_Tick(mut Ball ball)
+{
+    float step = Frame.dt;
+    Ball_Cheat(ball);
+}
+
+view Ball_Update(Ball ball)
+{
+    Spawn(Ball { x = 1 });
+    Send(Hit { by = 1 });
+    Scene.Load(Pit { });
+    this.Add(Ball { });
+    this.Destroy();
+}
+
+event(EarlySpawned) Ball_Awake()
+{
+    Spawn(Ball { }, Ball { });
+    int[100000] all;
+}
+
+component Disc { }
+
+component Gun
+{
+    Prefab<Disc> puck;
+}
+
+system Gun_Shoot(Gun gun, mut World world)
+{
+    var made = Spawn(gun.puck, Transform { localPosition = float3.zero }, ifPresent: Ball { x = 1 });
+}
+
+scene Main { }

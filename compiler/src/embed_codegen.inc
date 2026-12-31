@@ -480,6 +480,7 @@ static void gen_embed_worlds_begin(gen *g)
 static void gen_embed_worlds_end(gen *g)
 {
     if (sharded(g)) sb_put(&g->c, "        }\n        purr_view_switch(-1, (purr_local *)(uintptr_t)l);\n");
+    if (sharded(g) && predicts_near(g)) sb_put(&g->c, "        purr_far_verified = out->far_world; purr_far_vprev = out->far_previous; purr_far_valpha = out->far_alpha;\n");
 }
 
 // A sharded game's packet has a loop for each archetype, and this many archetypes a function: a loop for each, all in one
@@ -1233,15 +1234,17 @@ static void gen_embed_entity_loops(gen *g, const int from, const int to)
         }
         if (sharded(g) ? owner >= 0 && arch_stores(g, a, owner) : owned) {
             const char *type = type_cname(prog->owner);
+            const bool far = far_drawn(g, prog->owner);
             if (!sharded(g)) {
-                sb_printf(o, "        if (%s) {\n            const %s o = purr_lanes_%s(purr_owner, purr_r);\n",
-                          comp_sparse(g, owner) ? "purr_owned && purr_owned[purr_r]" : "purr_owner_col != UINT16_MAX", type, type);
+                sb_printf(o, "        if (%s) {\n            %s%s o = purr_lanes_%s(purr_owner, purr_r);\n",
+                          comp_sparse(g, owner) ? "purr_owned && purr_owned[purr_r]" : "purr_owner_col != UINT16_MAX", far ? "" : "const ", type, type);
             } else {
                 if (comp_sparse(g, owner)) sb_printf(o, "        if (%s) {\n", presence_cell(g, "w", a, owner, "i", false));
                 else sb_put(o, "        {\n");
-                sb_printf(o, "            const %s o = purr_row_%s(&w->%s, %s, %d, i);\n", type, type,
+                sb_printf(o, "            %s%s o = purr_row_%s(&w->%s, %s, %d, i);\n", far ? "" : "const ", type, type,
                           arch_name(g, a), arch_columns(g, a), arch_column(g, a, owner));
             }
+            if (far) sb_printf(o, "            (void)purr_far_drawn_%s(w, e, &o);\n", type);
             sb_printf(o, "            if (!purr_player_is_null(o.%s)) flags |= 2u;\n"
                          "            if (!purr_player_is_null(o.%s) && purr_player_equal(o.%s, me)) flags |= 1u;\n        }\n",
                       field_cname(&prog->owner->fields.items[0]), field_cname(&prog->owner->fields.items[0]),
@@ -1379,6 +1382,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
                   "                                       .verified = out->far_world, .verified_previous = out->far_previous, .verified_alpha = out->far_alpha};\n"
                   "");
     }
+    gen_draw_begin(g, true, true);
     // How many of each archetype's entities the packet has, in the archetypes' order: what each component's section
     // has of that archetype's rows (gen_embed_component_functions). In a sharded game, of every world drawn. After
     // them, where a game isn't sharded, each archetype's first place among the packet's entities (gen_embed_rows), and
@@ -1480,6 +1484,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
         if (layout_index(&types, d) < 0 || d->is_local) continue;
         const char *name = type_cname(d);
         sb_printf(o, "    if (purr_packet_wants(out, %du)) { // %s\n        %s value = w->%s;\n", layout_index(&types, d), name, name, name);
+        if (far_singleton(g, d)) sb_printf(o, "        %spurr_far_singleton_%s(w, &value)%s\n", decl_blends(d) ? "if (!" : "(void)", name, decl_blends(d) ? ")" : ";");
         if (decl_blends(d)) {
             if (blend_reads_heap(d)) sb_printf(o, "        purr_blend_owned_%s(&value, previous ? &previous->%s : NULL, alpha, previous, w);\n", name, name);
             else sb_printf(o, "        purr_blend_%s(&value, previous ? &previous->%s : NULL, alpha);\n", name, name);
@@ -1492,6 +1497,10 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     }
     // What this machine heard since the last packet the other program took
     if (heard) sb_printf(o, "    purr_packet_heard_write(&purr_embed_heard, out, %s);\n", sharded(g) ? "NULL" : "&w->entities");
+    if (far_reads(g)) {
+        sb_put(o, "    w = world;\n");
+        gen_draw_end(g, true);
+    }
     // The other worlds were for this packet alone, as for a frame
     if (sharded(g)) sb_put(o, "    purr_view_more_count = 0u;\n    purr_view_home = (purr_view_worlds){0};\n    purr_view_drop_grids();\n");
     if (predicts_near(g)) sb_put(o, "    purr_far_verified = purr_far_vprev = NULL;\n");

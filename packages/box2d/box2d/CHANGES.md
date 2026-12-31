@@ -11,6 +11,18 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### How fast a body may spin (2026-12-31)
+
+Upstream has one limit, an eighth of a turn a step (`B2_MAX_ROTATION`), where Unity's is its project's.
+
+- **`b2World_LimitSpin`** says another for the next step alone, for all of the world's bodies. Nothing of it is in the world's
+  image, so the caller says it before each step.
+- A limit over an eighth of a turn a step counts up to a quarter (`B2_MAX_FAST_ROTATION`): upstream warns that a quarter or more
+  breaks continuous collision. A rod thrown at a thin wall got through once in 40,000 at a quarter of a turn and never at an
+  eighth, and out of a closed room of thin walls none of 40,000 got at either.
+
+What it must keep: with nothing said the bits are the same as before. `purr_box2d_spin_limits` tests it.
+
 ### The spin that a hard hit gives (2026-12-30)
 
 Upstream cuts a spin past its cap (`B2_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
@@ -89,21 +101,33 @@ What it must keep: all of it is in the step's stack, so no image changes. An upd
 Held bodies (2026-11-04): `b2World_HoldBodies` and `b2World_IsHolding`
 (`box2d.h`, `solver_set.c`) hold bodies where they are for a client's predicted
 ticks under `predictionRange`, which leave out what's far from its player. Each
-awake island of given bodies alone is put to sleep (`b2TrySleepIsland`), and it
-and each sleeping set of given bodies alone is marked `held` (`b2SolverSet`).
+given body falls asleep in a set marked `held` (`b2SolverSet`), whatever it
+touches: a sleeping set of given bodies alone is marked, an awake island of
+them alone is put to sleep as it is, with a split pending too (`b2SleepIsland`,
+what `b2TrySleepIsland` does past its checks), and the given bodies of any
+other island are first parted from it into one of their own (`b2PartHeld`).
+Which are left awake for what they do to the others is `b2KeepReached`: all
+that's joined to a dynamic body that stays awake, and the nearest of what
+touches one, by `B2_REACH_LEAST` and `B2_REACH_SHARE`. (Until 2026-12-31 an
+island with one body that wasn't given stayed awake whole, and so did one with
+a split pending, which is most of them where bodies roll about.)
 `b2World.holding` says the world has any, until a restore from an image
-(`snapshot.c`), which holds nothing; neither flag is in an image. While the
-world holds bodies: `b2LinkContact` (`island.c`) takes a contact that starts
-touching a held body as one with a static body, without waking its set or
-merging its island, in the awake body's island alone; `b2AddContactToGraph`
-(`constraint_graph.c`) colours and solves it as a static body's, with no mass;
-the narrow phase gives a contact with a body that's neither awake nor static
-no mass (`physics_world.c`, only while holding, so a sleeping body's contact
-keeps upstream's values and image bytes); and `b2TrySleepIsland` leaves an
-island that touches a held body awake. `b2SplitIsland` connects only the base
-island's own bodies, and gives a contact the awake body's island, where
-upstream took any body with an island: the same for a world that holds
-nothing.
+(`snapshot.c`), which holds nothing; neither flag is in an image. Waking a set
+(`b2WakeSolverSet`) links anew the contacts its bodies have with ones that were
+awake, which are in the awake one's island alone and in a color that took this
+one as static; and `heldWoke` then says there's something to hold again, before
+which the sets that awake islands touch are woken (`b2WakeTouched`), so a
+contact is never between two sleeping sets. While the world holds bodies:
+`b2LinkContact` (`island.c`) takes a contact that starts touching a held body
+as one with a static body, without waking its set or merging its island, in the
+awake body's island alone; `b2AddContactToGraph` (`constraint_graph.c`) colours
+and solves it as a static body's, with no mass; the narrow phase gives a
+contact with a body that's neither awake nor static no mass (`physics_world.c`,
+only while holding, so a sleeping body's contact keeps upstream's values and
+image bytes); and `b2TrySleepIsland` leaves an island that touches a held body
+awake. `b2SplitIsland` connects only the base island's own bodies, and gives a
+contact the awake body's island, where upstream took any body with an island:
+the same for a world that holds nothing.
 
 Each change is marked `Purr:` where it is. Most are for one thing: a world's
 image (`b2World_GetSnapshot`) is kept in the match, where it's hashed and sent

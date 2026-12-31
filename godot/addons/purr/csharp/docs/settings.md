@@ -49,7 +49,7 @@ A field you leave out keeps its default.
 | `maxRewind` | Max rewind, in seconds | `0` |
 | `hostMigration` | Host migration | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
-| `shards` | Splits the world between several servers by position, for worlds too big for one. Needs `reach` | `false` |
+| `shards` | Splits the world between several servers by position, for worlds too big for one. Needs `reach`. [Events sent to the match](events.md#in-a-world-split-between-servers) reach all of it | `false` |
 | `reach` | With `shards`, how far anything in the game can see or act, in world units | none |
 | `authenticator` | Who may join: `typeof` a `MatchAuthenticator<T>` of yours | anyone can join |
 

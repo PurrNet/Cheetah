@@ -26,6 +26,7 @@ export const PHYSICS3D_COMPONENTS: Readonly<Record<string, PhysicsCompSpec>> = {
             asleep: { purr: "asleep", type: BOOL, target: "self" },
             rewind: { purr: "rewind", type: BOOL, target: "self" },
             mass: { purr: "mass", type: FLOAT, target: "self" },
+            maxAngularVelocity: { purr: "maxAngularVelocity", type: FLOAT, target: "self" },
             layer: { purr: "category", type: INT, target: "filter", asLong: true },
             mask: { purr: "mask", type: INT, target: "filter", asLong: true },
             group: { purr: "group", type: INT, target: "filter" },
@@ -298,6 +299,6 @@ export const JOINT_COMMON: Readonly<Record<PhysicsDim, Readonly<Record<string, P
 
 /** The world's settings. */
 export const PHYSICS_WORLD_SETTINGS: Readonly<Record<PhysicsDim, Readonly<Record<string, PType>>>> = {
-    3: { gravity: VEC3, substeps: INT, bounceSpeed: FLOAT, hitSpeed: FLOAT, sleeping: BOOL },
-    2: { gravity: VEC2, substeps: INT, bounceSpeed: FLOAT, hitSpeed: FLOAT, sleeping: BOOL },
+    3: { gravity: VEC3, substeps: INT, bounceSpeed: FLOAT, hitSpeed: FLOAT, sleeping: BOOL, maxAngularVelocity: FLOAT },
+    2: { gravity: VEC2, substeps: INT, bounceSpeed: FLOAT, hitSpeed: FLOAT, sleeping: BOOL, maxSpin: FLOAT },
 };

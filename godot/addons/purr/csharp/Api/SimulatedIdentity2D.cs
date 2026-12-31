@@ -4,6 +4,10 @@ using Godot;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// A <c>Node2D</c> that is part of the match. Derive your script from it: its fields are the same on every machine,
+    /// and its <c>[Simulate]</c>, <c>[On&lt;T&gt;]</c> and <c>[Command]</c> methods run in the match.
+    /// </summary>
     [Icon("res://addons/purr/icons/SimulatedIdentity2D.svg")]
     public abstract partial class SimulatedIdentity2D : Node2D, ISimulatedNode
     {

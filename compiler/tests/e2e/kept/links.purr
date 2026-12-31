@@ -1,0 +1,88 @@
+// References across the edge, looked at now and then; lists, maps and text of near things and far ones
+
+component Thing
+{
+    [Position] float2 at;
+    float2 way;
+    int number;
+    int turns;
+    string name;
+    List<int> seen;
+    Map<int, int> tally;
+}
+
+component Follower
+{
+    [Position] float2 at;
+    Entity target;
+    float2 last;
+    int every;
+    int looked;
+    List<Entity> trail;
+    [Native] long tainted;
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    mut List<Entity> things = [];
+    for (var i = 0; i < 24; i++)
+    {
+        things.Add(Spawn(Thing { at = Anywhere(random, 36), way = Anywhere(random, 0.08), number = i, name = "thing" }));
+    }
+    for (var i = 0; i < 12; i++)
+        Spawn(Follower { at = Anywhere(random, 30), target = things[random.NextInt(things.count)], every = 1 + random.NextInt(25) });
+}
+
+system Wander(mut Thing thing, Time time)
+{
+    thing.at += thing.way;
+    if (Math.Abs(thing.at.x) > 38) thing.way.x = -thing.way.x;
+    if (Math.Abs(thing.at.y) > 38) thing.way.y = -thing.way.y;
+    if ((time.tick + thing.number * 7) % 30 != 0) return;
+    thing.turns += 1;
+    thing.seen.Add(time.tick);
+    if (thing.seen.count > 6) thing.seen.RemoveAt(0);
+    thing.tally[thing.turns % 5] = time.tick;
+    thing.name = "thing {thing.number} turned {thing.turns}";
+}
+
+system Mark(mut Follower follower, query (with Thing, with Far) things, Time time)
+{
+    foreach (var row in things) if (row.entity == follower.target) follower.tainted = time.tick + 1;
+}
+
+[After(Mark), After(Wander)]
+system Follow(mut Follower follower, World world, Time time)
+{
+    if (time.tick % follower.every == 0)
+    {
+        if (world.TryGet<Thing>(follower.target, out var thing))
+        {
+            follower.last = thing.at;
+            follower.looked += thing.turns;
+            follower.trail.Add(follower.target);
+            if (follower.trail.count > 4) follower.trail.RemoveAt(0);
+        }
+    }
+    follower.at += (follower.last - follower.at) * 0.02;
+}
+
+// A hero hits what it stands on, near or not
+[After(Drive)]
+system Kick(Controls input, mut Hero hero, with Owner, query (Thing t) things)
+{
+    if (!input.act || hero.cooling > 0) { if (hero.cooling > 0) hero.cooling -= 1; return; }
+    hero.cooling = 30;
+    foreach (var row in things)
+    {
+        if (Math.LengthSq(row.t.at - hero.at) > 9) continue;
+        hero.hits += 1;
+    }
+}
+
+[Before(Kick)]
+system MarkHeroes(mut Hero hero, query (Thing t, with Far) things, Time time)
+{
+    foreach (var row in things) if (Within(row.t.at, hero.at, 3)) hero.tainted = time.tick + 1;
+}

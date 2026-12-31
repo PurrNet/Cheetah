@@ -88,9 +88,9 @@ static func made(ctx: PurrLowerCtx, e: Dictionary, type: String, args: Array) ->
 	return ["", ""]
 
 
-## Where one is in an array, -1 for nowhere. Purr's own search takes no struct
+## Where one is in an array, or a packed array in an array of those, -1 for nowhere. Purr's own search takes neither
 static func found(ctx: PurrLowerCtx, list: String, type: String, what: String) -> String:
-	return "%s(%s, %s, 0)" % [PurrLowerLists._need(ctx, "FindFrom", PurrLower.TYPES[type]), list, what]
+	return "%s(%s, %s, 0)" % [PurrLowerLists._need(ctx, "FindFrom", ctx.lower.purr_of_ctx(type)), list, what]
 
 
 ## What `.position`, `.size` or `.end` of one is, [] for no member of it

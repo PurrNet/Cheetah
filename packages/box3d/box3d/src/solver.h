@@ -247,6 +247,12 @@ typedef struct b3StepContext
 	bool dampFirst; // ...before its forces and gravity are added, which aren't damped then
 	int subStep;
 
+	// Purr: how fast a body may spin as this step starts (b3World_LimitSpin): `spinLimits` by body, and `spinLimit` for one that
+	// has none there. Negative is none
+	float spinLimit;
+	const float* spinLimits;
+	int spinLimitCount;
+
 	// padding to prevent false sharing
 	char padding1[64];
 

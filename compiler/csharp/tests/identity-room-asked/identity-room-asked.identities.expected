@@ -1,0 +1,22 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Shelf", "class": "Shelf", "file": "Shelf.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "books", "key": "books", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Shelf_Fill", "method": "Fill", "kind": "simulate", "line": 11 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<int>", "element": 0 }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Shelf", "method": "Next", "file": "Shelf.cs", "line": 24 }
+  ],
+  "classes": [
+    { "name": "Setup", "class": "Setup", "file": "Shelf.cs", "line": 29, "methods": [{ "purr": "Setup_Begin", "method": "Begin", "kind": "on", "line": 32 }], "commands": [] }
+  ] }
