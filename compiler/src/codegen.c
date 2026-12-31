@@ -4185,15 +4185,15 @@ static void gen_as(gen *g, sb *o, expr *e, const type want)
         }
         return;
     }
-    if (want.kind == TY_COLOR && type_dim(have) == 1) { // A number beside colors in Math: that in each channel
+    const bool number = type_dim(have) == 1 || have.kind == TY_CHAR; // A char goes where an int does, as its code point
+    if (want.kind == TY_COLOR && number) { // A number beside colors in Math: that in each channel
         sb_put(o, "purr_c_splat(");
         gen_as(g, o, e, (type){TY_FLOAT, NULL});
         sb_put(o, ")");
         return;
     }
     const int dim = type_dim(want);
-    if (dim >= 2 && (type_dim(have) == 1
-                     || (type_is_double_based(want) && (have.kind == TY_LONG || have.kind == TY_CHAR)))) {
+    if (dim >= 2 && (number || (type_is_double_based(want) && have.kind == TY_LONG))) {
         sb_printf(o, "purr_%s_splat(", type_suffix(want));
         gen_as(g, o, e, type_scalar(want));
         sb_put(o, ")");
