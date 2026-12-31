@@ -3,6 +3,7 @@
  * `area(): number { ... }` (rewritten.ts). Those that stand in for each other give one type, as a call may run any of them.
  */
 import ts from "@typescript/typescript6";
+import { Asks, valueOf } from "./asks.js";
 import { functionOf, type Func, type LocalFunctions } from "./lifted.js";
 import { type Overridden, type Overrides } from "./overrides.js";
 import { returnsOf } from "./sharing.js";
@@ -29,6 +30,9 @@ interface Asked {
     readonly families: ReadonlySet<Family>;
     readonly places: ReadonlySet<ts.Node>;
     readonly loose: ReadonlySet<ts.Node>;
+    /** The variables that have what one of those places gives, and what they're called. */
+    readonly variables: ReadonlySet<ts.Node>;
+    readonly names: ReadonlySet<string>;
 }
 
 /** Before a type that the code doesn't say. */
@@ -48,9 +52,12 @@ export class Gives {
     /** Each function that is no member, which nothing stands in for. */
     private readonly alone = new Map<Func, Family>();
     private asked: Asked | null = null;
+    private readonly asks: Asks;
 
     /** `isRead`: whether a member of one of the files is the match's. */
-    constructor(private readonly checker: ts.TypeChecker, private readonly files: ReadonlySet<ts.SourceFile>, private readonly overrides: Overrides, private readonly isRead: (f: ts.Node) => boolean) {}
+    constructor(private readonly checker: ts.TypeChecker, private readonly files: ReadonlySet<ts.SourceFile>, private readonly overrides: Overrides, private readonly isRead: (f: ts.Node) => boolean) {
+        this.asks = new Asks(checker);
+    }
 
     /** All that a call of `f` may give, where none that it may run says a type: one list for all of those. */
     back(f: ts.Node): readonly ts.Expression[] | null {
@@ -189,6 +196,24 @@ export class Gives {
         return this.askedIn(functions).places.has(e);
     }
 
+    /** Whether the variable `made` has what may be missing, as some line asks: of another type then than TypeScript has for it. */
+    isUnsure(made: ts.Node, functions: LocalFunctions): boolean {
+        return this.askedIn(functions).variables.has(made);
+    }
+
+    /** Whether `node` names such a variable where nothing asks: `t.length` after `this.show(t);`. */
+    isSureOf(node: ts.Identifier, functions: LocalFunctions): boolean {
+        const { variables, names, families } = this.askedIn(functions);
+        if (!names.has(node.text)) return false;
+        const made = valueOf(this.checker, node)?.valueDeclaration, { parent: up } = node;
+        if (!made || !variables.has(made) || (made as ts.VariableDeclaration).name === node || ts.isBinaryExpression(up) && up.left === node && up.operatorToken.kind === ts.SyntaxKind.EqualsToken
+            || ts.isArrayLiteralExpression(up) && ts.isBinaryExpression(up.parent) && up.parent.left === up) return false;
+        let isHanded = false;
+        if (this.asks.of(node, () => isHanded = true)) return false;
+        const f = isHanded ? ts.findAncestor(node, ts.isFunctionLike) : undefined;
+        return !f || !(isBodied(f) || isFunction(f)) || !this.isPlain(f) || !families.has(this.familyOf(f));
+    }
+
     /** What `e` calls or the getter it reads, where no type says that what it gives may be missing. */
     private made(e: ts.Expression, functions: LocalFunctions): Any | null {
         const f = ts.isCallExpression(e) ? functions.modules?.called(e.expression) ?? (ts.isIdentifier(e.expression) ? functionOf(this.checker.getSymbolAtLocation(e.expression)?.valueDeclaration) : null) : null;
@@ -217,7 +242,7 @@ export class Gives {
                     handed.set(outer, [...handed.get(outer) ?? [], [n, family]]);
                     if (families.has(outer)) add(n, family);
                 };
-                if (functions.isAskedIfNone(n as ts.Expression, f ?? n.getSourceFile(), isHanded)) add(n, family);
+                if (this.asks.of(n as ts.Expression, isHanded)) add(n, family);
             }
             ts.forEachChild(n, visit);
         };
@@ -230,7 +255,9 @@ export class Gives {
             if (made && ts.isVariableDeclaration(made) && !made.type && made.initializer && made.end <= e.pos) loosen(made.initializer);
         };
         for (const family of families) for (const m of family) if (isBodied(m) || isFunction(m)) returnsOf(m).forEach(loosen);
-        return this.asked = { families, places, loose };
+        const variables = new Set<ts.VariableDeclaration>();
+        for (const place of places) this.asks.having(place as ts.Expression, variables);
+        return this.asked = { families, places, loose, variables, names: new Set([...variables].map(v => (v.name as ts.Identifier).text)) };
     }
 }
 

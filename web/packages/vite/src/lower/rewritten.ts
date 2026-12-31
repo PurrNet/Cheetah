@@ -234,13 +234,16 @@ class Rewriter {
 
     /** What is written with the type `node` has, which it doesn't say: after its name, or before a method's body. */
     private typeOfOwn(node: ts.Node): string | null {
-        const { objects } = this;
-        return !objects ? null : (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name) ? objects.declared(node)
-            : (ts.isMethodDeclaration(node) || ts.isGetAccessor(node) && !this.isMember(node)) && node.body && !this.functions?.reached.has(node as Outer) ? objects.given(node) ?? this.untyped!.of(node, this.functions!) : null;
+        const { objects, untyped, functions } = this, orNone = (type: string | null, is: boolean): string | null => type && is && !/\bundefined\b/.test(type) ? `${type} | undefined` : type;
+        if (!objects || !untyped || !functions) return null;
+        if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node) || ts.isParameter(node)) && ts.isIdentifier(node.name)) return orNone(objects.declared(node), untyped.isUnsure(node, functions));
+        if (!ts.isMethodDeclaration(node) && !(ts.isGetAccessor(node) && !this.isMember(node)) || !node.body || functions.reached.has(node as Outer)) return null;
+        return orNone(objects.given(node), untyped.isAsked(node, functions)) ?? untyped.of(node, functions);
     }
 
     /** Whether nothing asks here if what the call or the getter `node` gives is there, and its type says that it may not be: `this.first()!`. */
     private isSure(node: ts.Node): boolean {
+        if (ts.isIdentifier(node)) return !!this.functions && !!this.untyped?.isSureOf(node, this.functions);
         return (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node)) && !ts.isExpressionStatement(node.parent) && !!this.functions && this.untyped?.isAskedAt(node, this.functions) === false && isMatchs(node, this.functions.reached);
     }
 
@@ -321,7 +324,7 @@ class Rewriter {
     }
 
     private bare(node: ts.Node): Piece[] {
-        if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : this.identifier(node);
+        if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : [...this.identifier(node), ...this.isSure(node) ? this.close(`${ts.isShorthandPropertyAssignment(node.parent) && !this.read.size ? `: ${node.text}` : ""}!`, node) : []];
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
         const all = this.changed(node) ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)

@@ -1352,7 +1352,7 @@ export class Code {
             if (value.type.k === "void") throw this.refuse("PTS0002", d.initializer, "This returns nothing, so it can't be stored");
             if (value.row) throw this.refuse("PTS0002", d.initializer, "A loop's entity can't be stored in a variable. Use the loop variable directly.");
             if (value.missing && !type) value = this.settled(value, d.initializer, value.type.k !== "bool" || this.asksOf(d.name, asksWhich));
-            if (value.optional && !type && !isConst && !["struct", "list", "map", "set"].includes(value.type.k) && this.assigned(d.name)) {
+            if (value.optional && !type && !isConst && !["list", "map", "set"].includes(value.type.k) && this.assigned(d.name)) {
                 type = orNone(value.type, noneIn(this.checker.getTypeAtLocation(d.name)) ?? noneOf(value)); // let best = this.best; best = 3;
             }
             if (value.optional && !(type && (type.k === "maybe" || namesNone(type)))) {
@@ -2398,6 +2398,8 @@ export class Code {
     }
 
     private assignment(left: ts.Expression, operator: string, right: ts.Expression, node: ts.Node, indent: number): void {
+        const local = operator === "=" && ts.isIdentifier(left) ? this.find(left.text) : undefined, made = local?.type.k === "maybe" ? this.checker.getSymbolAtLocation(left)?.valueDeclaration : undefined;
+        if (made && ts.isVariableDeclaration(made) && !made.type) this.ask(right = unsaid(right)); // t = this.words[9]!; where a line asks if t is there
         // (Read, and then written: Purr's own += finds its place once)
         if (["??=", "||=", "&&=", "**="].includes(operator) || operator !== "=" && this.declaredNone(left)) this.placeOnce(left, indent, node);
         if (operator === "??=") {

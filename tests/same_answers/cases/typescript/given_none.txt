@@ -1176,3 +1176,541 @@ export class It extends Simulated {
         const g = (i: i32): string => Tools.word(this.ts, i); const k = g(9); if (k) this.out.push("a"); else this.out.push("b"); this.out.push(`${k ?? "n"} ${this.idx.map(i => g(i)).length}`);
     }
 }
+
+### GivenNoneKeptItem
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a", "b"]; l: i32[] = [7, 0]; m = new Map<string, i32>(); f: string = "f";
+    @on(Events.Spawned) run() {
+        const t = this.ts[9]!; this.out.push(`${t ?? "q"} ${t === undefined}`);
+    }
+}
+
+### GivenNoneAskedAtOnce
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a", "b"]; l: i32[] = [7, 0]; m = new Map<string, i32>(); f: string = "f";
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.ts[9]! ?? "q"} ${this.l[9]! ?? 3} ${this.m.get("z")! ?? 4} ${this.ts[9]! === undefined}`);
+    }
+}
+
+### GivenNoneKeptOfMap
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a", "b"]; l: i32[] = [7, 0]; m = new Map<string, i32>(); f: string = "f";
+    @on(Events.Spawned) run() {
+        const v = this.m.get("z")!; this.out.push(`${v ?? 4} ${v === undefined}`);
+    }
+}
+
+### GivenNoneKeptSetAgain
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a", "b"]; l: i32[] = [7, 0]; m = new Map<string, i32>(); f: string = "f";
+    @on(Events.Spawned) run() {
+        let t = this.ts[0]!; t = this.ts[9]!; this.out.push(`${t ?? "q"}`);
+    }
+}
+
+### GivenNoneKeptSetToNumber
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a", "b"]; l: i32[] = [7, 0]; m = new Map<string, i32>(); f: string = "f";
+    @on(Events.Spawned) run() {
+        let k = this.l[0]!; if (k === undefined) k = 5; k += 1; this.out.push(`${k}`); k = this.l[9]!; if (k === undefined) k = 5; k += 1; this.out.push(`${k}`);
+    }
+}
+
+### GivenNoneUsedObject
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        const c = this.ls[1]!; this.out.push(this.said(c)); this.out.push(`${c.hp + 1}`);
+    }
+}
+
+### GivenNoneUsedNumber
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        let b = this.l[0]!; b = this.l[1]!; this.out.push(this.show(b)); this.out.push(`${b + 1}`);
+    }
+}
+
+### GivenNoneUsedText
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        let b = this.ts[0]!; this.out.push(this.word(b)); b = this.ts[0]!; this.out.push(`${b.length}`);
+    }
+}
+
+### GivenNoneUsedEntity
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        this.mates.push(this); let b = this.mates[0]!; this.out.push(this.of(b)); b = this.mates[0]!; this.out.push(`${b.n}`); b.n = 4; this.out.push(`${this.n}`);
+    }
+}
+
+### GivenNoneUsedGiven
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        const c = this.num(0); this.out.push(this.show(c)); this.out.push(`${c + 1}`); this.n = c; this.l[1] = c; this.out.push(`${this.num(1)}`);
+    }
+}
+
+### GivenNoneUsedCounted
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        let b = this.num(0); b = this.num(1); this.out.push(this.show(b)); this.out.push(`${b + 1}`); b += 2; this.out.push(`${b}`); b++; this.n = b;
+    }
+}
+
+### GivenNoneUsedAdded
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        let b = this.first(0); this.out.push(this.word(b)); b = this.first(0); this.out.push(`${b.length}`); b += "z"; this.out.push(b);
+    }
+}
+
+### GivenNoneUsedEntitySet
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        this.mates.push(this); let b = this.mate(0); this.out.push(this.of(b)); b = this.mate(0); this.out.push(`${b.n}`); b.n = 4; this.out.push(`${this.n}`);
+    }
+}
+
+### GivenNoneUsedEntityChanged
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        this.mates.push(this); const b = this.mate(0); this.out.push(this.of(b)); b.n += 3; this.out.push(`${b.n} ${b === this} ${this.of(b)}`); this.mates.push(b); const { n } = b; this.out.push(`${n}`);
+    }
+}
+
+### GivenNoneUsedInSums
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        const c = this.num(0); if (c === undefined) this.out.push("no"); this.out.push(`${c + 1} ${c > 3} ${Math.max(c, 2)}`); const f = [c, c]; for (const x of f) this.n += x; this.out.push(`${this.n}`);
+    }
+}
+
+### GivenNoneUsedAsKey
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        const c = this.cfg(1); this.out.push(`${c.hp}`); this.keep = c; const w = this.first(0); this.out.push(this.word(w)); this.ts.push(w); this.keep.name = w; this.m.set(w, 3); this.out.push(`${this.m.get(w)} ${w === "a"} ${this.keep.name}`);
+    }
+}
+
+### GivenNoneUsedByAnother
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        const w = this.first(9); this.out.push(this.word(w)); const k = w; this.out.push(k ?? "q"); if (w) this.out.push("a"); else this.out.push("b"); this.out.push(w === undefined ? "u" : w);
+    }
+}
+
+### GivenNoneUsedInArrow
+type ItCfg = { hp: i32; name: string };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; l: i32[] = [7, 0]; ts: string[] = ["a"]; mates: It[] = []; keep: ItCfg = { hp: 0, name: "k" }; m = new Map<string, i32>();
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    show(n?: i32): string { return `${n ?? "-"}`; }
+    of(m?: It): string { return m ? `${m.n}` : "nobody"; }
+    word(s?: string): string { return s ?? "w"; }
+    cfg(i: i32): ItCfg { return { ...this.ls[i]! }; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    first(i: i32): string { return this.ts[i]!; }
+    @on(Events.Spawned) run() {
+        const w = this.num(0); const g = (x: i32) => x + w; this.out.push(`${this.show(w)} ${g(2)}`); while (this.n < w) this.n += 3; this.out.push(`${this.n}`); switch (w) { case 7: this.out.push("seven"); break; default: this.out.push("other"); }
+    }
+}
+
+### GivenNoneObjectSetAgain
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best = this.best(); best = this.cur; this.out.push(this.said(best));
+    }
+}
+
+### GivenNoneObjectOfTable
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best = LEVELS[1]!; best = LEVELS[0]!; this.out.push(this.said(best));
+    }
+}
+
+### GivenNoneObjectSetToNone
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best = this.best(); this.n = 7; best = this.cur; this.out.push(this.said(best));
+    }
+}
+
+### GivenNoneObjectTyped
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best: ItCfg | undefined = this.best(); best = this.cur; this.out.push(this.said(best));
+    }
+}
+
+### GivenNoneObjectCopied
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best = { ...this.best() }; best = { ...this.cur }; this.out.push(this.said(best));
+    }
+}
+
+### GivenNoneObjectFound
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best = LEVELS.find(l => l.hp === 2); best = LEVELS.find(l => l.hp === 5); this.out.push(this.said(best));
+    }
+}
+
+### GivenNoneObjectLeast
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let best = this.ls.find(l => l.hp === 2); for (const l of this.ls) if (!best || l.hp < best.hp) best = l; this.out.push(`${best?.hp ?? "no"}`);
+    }
+}
+
+### GivenNoneObjectAsked
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let row = this.best(); row = this.cur; if (!row) this.out.push("no"); this.out.push(`${row.hp}`);
+    }
+}
+
+### GivenNoneObjectFilled
+type ItCfg = { hp: i32; name: string };
+const LEVELS: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ls: ItCfg[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }];
+    said(c: ItCfg | undefined): string { return c ? `${c.hp}` : "none"; }
+    best(): ItCfg { return LEVELS[1]!; }
+    get cur(): ItCfg { return LEVELS[this.n]!; }
+    @on(Events.Spawned) run() {
+        let l = LEVELS.find(l => l.hp === 7); l ??= LEVELS[0]!; this.out.push(`${l.hp}`);
+    }
+}
+
+### GivenNoneTypedVariable
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        const t: string = this.first(0); this.out.push(this.show(t)); this.out.push(`${t ?? "q"} ${t.length}`);
+    }
+}
+
+### GivenNoneNoNameObject
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        const r = this.row(4); this.out.push(r === undefined ? "none" : r.name); const q = this.row(0); if (q) this.out.push(`${q.hp + 1}`);
+    }
+}
+
+### GivenNoneNoNameObjectSaid
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        const r = this.rowOf(4); this.out.push(r === undefined ? "none" : r.name); const q = this.rowOf(0); if (q) this.out.push(`${q.hp + 1}`);
+    }
+}
+
+### GivenNoneHandedBack
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.kept(0).length} ${this.kept(9) ?? "z"}`);
+    }
+}
+
+### GivenNoneHandedBackSaid
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.both(0).length} ${this.both(0)}`);
+    }
+}
+
+### GivenNoneParts
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        this.f = this.first(0); this.out.push(this.f); const o = { name: this.first(0), n: this.num(0) }; this.out.push(`${o.name} ${o.n + 1}`); this.out.push(`${this.first(0) ?? "x"} ${this.num(0) ?? 1}`);
+    }
+}
+
+### GivenNoneShorthand
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        const name = this.first(0), hp = this.num(0); this.out.push(this.show(name)); this.out.push(`${hp ?? 0}`); this.rows.push({ hp, name }); this.out.push(`${this.rows[1]!.hp} ${this.rows[1]!.name}`);
+    }
+}
+
+### GivenNoneEntityLoops
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        this.mates.push(this); const m = this.mate(0); if (m) m.n = 3; while (!this.mate(this.n)) this.n -= 1; this.out.push(`${this.n} ${m.n}`); const z = this.mate(4) || this; this.out.push(`${z === this}`);
+    }
+}
+
+### GivenNoneTextUsed
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        const t = this.first(0); this.out.push(this.show(t)); const words = [t, t + "!", `${t}`]; this.out.push(words.join()); for (const c of t) this.out.push(c); this.out.push(t + t); this.out.push(`${this.ts.includes(t)} ${this.ts.indexOf(t)} ${t > "Z"}`);
+    }
+}
+
+### GivenNoneEntityElse
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
+    first(i: i32): string { return this.ts[i]!; }
+    row(i: i32) { return this.rows[i]!; }
+    rowOf(i: i32): { hp: i32, name: string } { return this.rows[i]!; }
+    num(i: i32): i32 { return this.l[i]!; }
+    mate(i: i32): It { return this.mates[i]!; }
+    show(s?: string) { return s ?? "-"; }
+    kept(i: i32) { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    both(i: i32): string { const t = this.first(i); this.out.push(this.show(t)); return t; }
+    @on(Events.Spawned) run() {
+        const m = this.mate(0) ?? this; this.out.push(`${m === this}`); this.mates.push(m); let k = this.mate(0); this.out.push(`${k?.n}`); k.n += 2; k = this.mate(0); k.n++; this.out.push(`${k.n} ${this.n}`);
+    }
+}

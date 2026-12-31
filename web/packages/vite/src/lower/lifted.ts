@@ -399,10 +399,11 @@ export class LocalFunctions {
         const made = symbol.valueDeclaration!, said = ts.isVariableDeclaration(made) || ts.isParameter(made) ? made.type : undefined;
         const list = this.checker.isArrayType(this.checker.getTypeOfSymbolAtLocation(symbol, at));
         if (said) return `${flat(said.getText())}${ts.isParameter(made) && made.questionToken ? " | undefined" : ""}${this.isPlain(said) && this.whole.isVariable(symbol, list) ? WHOLE : ""}`;
-        const none = this.none(this.checker.getTypeOfSymbolAtLocation(symbol, made)), whole = this.whole.isVariable(symbol, list) ? this.wholeText(this.whole.isI32Variable(symbol), list, none) : null;
+        const isUnsure = !!this.methods?.isUnsure(made, this), none = isUnsure ? " | undefined" : this.none(this.checker.getTypeOfSymbolAtLocation(symbol, made)), whole = this.whole.isVariable(symbol, list) ? this.wholeText(this.whole.isI32Variable(symbol), list, none) : null;
         if (whole) return whole;
         const first = ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : null, copied = first && this.copied(first);
-        return copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
+        const type = copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
+        return type && isUnsure && !/\bundefined\b/.test(type) ? `${type} | undefined` : type;
     }
 
     /** The type of what `e` is a copy of: `{ ...slot }`, or a variable that has one. */
@@ -491,45 +492,6 @@ export class LocalFunctions {
         if (whole) return whole;
         const copies = returnsOf(f).map(e => this.copied(e));
         return this.written(copies[0] && copies.every(t => t === copies[0]) ? copies[0] : type, f) ?? undefined;
-    }
-
-    /**
-     * Whether the code asks if `e`, or the variable that has it, is there. `isHanded` is told where it's given back, and with
-     * that one a text that has it asks too, which says so, and what may have nothing itself. `seen`: the variables that have it.
-     */
-    isAskedIfNone(e: ts.Expression, member: ts.Node, isHanded?: () => void, seen: Set<ts.Symbol> = new Set()): boolean {
-        let up: ts.Node = e.parent;
-        for (; ts.isParenthesizedExpression(up); up = up.parent) e = up;
-        if (ts.isBinaryExpression(up)) {
-            const op = up.operatorToken.kind, other = up.left === e ? up.right : up.left;
-            if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) return up.left === e || !!isHanded && this.isAskedIfNone(up, member, isHanded, seen);
-            if (isHanded && op === ts.SyntaxKind.EqualsToken && up.right === e) return this.isForNone(e) || ts.isIdentifier(up.left) && this.isVariableAsked(up.left, member, isHanded, seen);
-            return other.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(other) && other.text === "undefined";
-        }
-        if (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) return up.expression === e && !!up.questionDotToken;
-        if (ts.isTypeOfExpression(up) || isHanded && ts.isTemplateSpan(up)) return true;
-        if (isHanded && (ts.isReturnStatement(up) || ts.isArrowFunction(up))) isHanded();
-        if (isHanded && ts.isConditionalExpression(up) && up.condition !== e) return this.isAskedIfNone(up, member, isHanded, seen);
-        if (isHanded && this.isForNone(e)) return true;
-        // (0, "" and false are what the match has there, and as false as undefined is)
-        const isTruth = ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken || ts.isIfStatement(up) || ts.isConditionalExpression(up) && up.condition === e;
-        if (isTruth) return !(this.checker.getTypeAtLocation(e).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike));
-        return ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && this.isVariableAsked(up.name, member, isHanded, seen);
-    }
-
-    private isVariableAsked(name: ts.Identifier, member: ts.Node, isHanded: (() => void) | undefined, seen: Set<ts.Symbol>): boolean {
-        const symbol = this.checker.getSymbolAtLocation(name), made = symbol?.valueDeclaration;
-        if (!symbol || seen.has(symbol) || !made || !ts.isVariableDeclaration(made)) return false;
-        seen.add(symbol);
-        return this.uses(name, member).some(u => this.isAskedIfNone(u, member, isHanded, seen));
-    }
-
-    /** Whether `e` is given to what may have nothing, a parameter that may be left out: the project's own, as the others take 0 for it. */
-    private isForNone(e: ts.Expression): boolean {
-        const { parent } = e, runs = ts.isCallExpression(parent) || ts.isNewExpression(parent) ? this.checker.getResolvedSignature(parent)?.declaration : undefined;
-        if (ts.isCallExpression(parent) && (!runs || runs.getSourceFile().isDeclarationFile)) return false;
-        const type = this.checker.getContextualType(e);
-        return !!type && type.isUnion() && type.types.some(t => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null));
     }
 
     private givesWhole(f: Outer): boolean {
