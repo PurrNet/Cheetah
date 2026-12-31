@@ -677,7 +677,7 @@ struct FConstraintBroken : public FMatchEvent
 	UPROPERTY(BlueprintReadOnly, Category = "Constraint Broken")
 	FVector Force = FVector::ZeroVector;
 
-	/** ...and of its Angular Break Threshold. */
+	/** What the constraint held this Actor by in the step it broke in, in the units of its Angular Break Threshold. */
 	UPROPERTY(BlueprintReadOnly, Category = "Constraint Broken")
 	FVector Torque = FVector::ZeroVector;
 };
@@ -1351,7 +1351,7 @@ namespace Match
 	inline FMatchTask NextTick() { return Purr::Outside<FMatchTask>(TEXT("Match::NextTick")); }
 	/** co_await Match::WaitUntil([this] { return bReady; }): goes on once it says yes, asked at once and then each tick, and a tick later at the soonest. */
 	inline FMatchTask WaitUntil(TFunctionRef<bool()> Ready) { return Purr::Outside<FMatchTask>(TEXT("Match::WaitUntil")); }
-	/** ...and once it says no. */
+	/** co_await Match::WaitWhile([this] { return bBusy; }): goes on once it says no, asked right away and then each tick, and a tick later at the soonest. */
 	inline FMatchTask WaitWhile(TFunctionRef<bool()> Busy) { return Purr::Outside<FMatchTask>(TEXT("Match::WaitWhile")); }
 
 	/** A whole number from Min to Max, both included, the same on every machine. */
@@ -1373,17 +1373,17 @@ namespace Match
 	{
 		return Purr::Outside<bool>(TEXT("Match::LineTrace"));
 	}
-	/** ...of a ball that goes there. */
+	/** The first of the match's collision that a ball going from Start to End meets, by what blocks Channel. */
 	inline bool SphereTrace(FHitResult& Hit, const FVector& Start, const FVector& End, float Radius, const FActorsToIgnore& Ignore = nullptr, ECollisionChannel Channel = ECC_Visibility)
 	{
 		return Purr::Outside<bool>(TEXT("Match::SphereTrace"));
 	}
-	/** ...of a box that goes there, turned so. HalfSize is half its size. */
+	/** The first of the match's collision that a box going from Start to End, turned by Orientation, meets, by what blocks Channel. HalfSize is half its size. */
 	inline bool BoxTrace(FHitResult& Hit, const FVector& Start, const FVector& End, const FVector& HalfSize, const FRotator& Orientation, const FActorsToIgnore& Ignore = nullptr, ECollisionChannel Channel = ECC_Visibility)
 	{
 		return Purr::Outside<bool>(TEXT("Match::BoxTrace"));
 	}
-	/** ...of an upright capsule that goes there. HalfHeight is with its round ends. */
+	/** The first of the match's collision that an upright capsule going from Start to End meets, by what blocks Channel. HalfHeight is with its round ends. */
 	inline bool CapsuleTrace(FHitResult& Hit, const FVector& Start, const FVector& End, float Radius, float HalfHeight, const FActorsToIgnore& Ignore = nullptr, ECollisionChannel Channel = ECC_Visibility)
 	{
 		return Purr::Outside<bool>(TEXT("Match::CapsuleTrace"));
@@ -1397,17 +1397,17 @@ namespace Match
 	{
 		return Purr::Outside<bool>(TEXT("Match::LineTraceMulti"));
 	}
-	/** ...of a ball that goes there. */
+	/** What overlaps Channel on the way of a ball going from Start to End, nearest first, up to the first that blocks it, which is last. */
 	inline bool SphereTraceMulti(TArray<FHitResult>& Hits, const FVector& Start, const FVector& End, float Radius, const FActorsToIgnore& Ignore = nullptr, ECollisionChannel Channel = ECC_Visibility)
 	{
 		return Purr::Outside<bool>(TEXT("Match::SphereTraceMulti"));
 	}
-	/** ...of a box that goes there, turned so. HalfSize is half its size. */
+	/** What overlaps Channel on the way of a box going from Start to End, turned by Orientation, nearest first, up to the first that blocks it, which is last. HalfSize is half its size. */
 	inline bool BoxTraceMulti(TArray<FHitResult>& Hits, const FVector& Start, const FVector& End, const FVector& HalfSize, const FRotator& Orientation, const FActorsToIgnore& Ignore = nullptr, ECollisionChannel Channel = ECC_Visibility)
 	{
 		return Purr::Outside<bool>(TEXT("Match::BoxTraceMulti"));
 	}
-	/** ...of an upright capsule that goes there. HalfHeight is with its round ends. */
+	/** What overlaps Channel on the way of an upright capsule going from Start to End, nearest first, up to the first that blocks it, which is last. HalfHeight is with its round ends. */
 	inline bool CapsuleTraceMulti(TArray<FHitResult>& Hits, const FVector& Start, const FVector& End, float Radius, float HalfHeight, const FActorsToIgnore& Ignore = nullptr, ECollisionChannel Channel = ECC_Visibility)
 	{
 		return Purr::Outside<bool>(TEXT("Match::CapsuleTraceMulti"));
@@ -1421,17 +1421,17 @@ namespace Match
 	{
 		return Purr::Outside<bool>(TEXT("Match::LineTraceForObjects"));
 	}
-	/** ...of a ball that goes there. */
+	/** The first of these kinds of object that a ball going from Start to End meets, whatever it answers to a channel. */
 	inline bool SphereTraceForObjects(FHitResult& Hit, const FVector& Start, const FVector& End, float Radius, const FCollisionObjectQueryParams& Objects, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::SphereTraceForObjects"));
 	}
-	/** ...of a box that goes there, turned so. HalfSize is half its size. */
+	/** The first of these kinds of object that a box going from Start to End, turned by Orientation, meets, whatever it answers to a channel. HalfSize is half its size. */
 	inline bool BoxTraceForObjects(FHitResult& Hit, const FVector& Start, const FVector& End, const FVector& HalfSize, const FRotator& Orientation, const FCollisionObjectQueryParams& Objects, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::BoxTraceForObjects"));
 	}
-	/** ...of an upright capsule that goes there. HalfHeight is with its round ends. */
+	/** The first of these kinds of object that an upright capsule going from Start to End meets, whatever it answers to a channel. HalfHeight is with its round ends. */
 	inline bool CapsuleTraceForObjects(FHitResult& Hit, const FVector& Start, const FVector& End, float Radius, float HalfHeight, const FCollisionObjectQueryParams& Objects, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::CapsuleTraceForObjects"));
@@ -1442,17 +1442,17 @@ namespace Match
 	{
 		return Purr::Outside<bool>(TEXT("Match::LineTraceMultiForObjects"));
 	}
-	/** ...of a ball that goes there. */
+	/** Each of these kinds of object that a ball going from Start to End meets, nearest first. */
 	inline bool SphereTraceMultiForObjects(TArray<FHitResult>& Hits, const FVector& Start, const FVector& End, float Radius, const FCollisionObjectQueryParams& Objects, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::SphereTraceMultiForObjects"));
 	}
-	/** ...of a box that goes there, turned so. HalfSize is half its size. */
+	/** Each of these kinds of object that a box going from Start to End, turned by Orientation, meets, nearest first. HalfSize is half its size. */
 	inline bool BoxTraceMultiForObjects(TArray<FHitResult>& Hits, const FVector& Start, const FVector& End, const FVector& HalfSize, const FRotator& Orientation, const FCollisionObjectQueryParams& Objects, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::BoxTraceMultiForObjects"));
 	}
-	/** ...of an upright capsule that goes there. HalfHeight is with its round ends. */
+	/** Each of these kinds of object that an upright capsule going from Start to End meets, nearest first. HalfHeight is with its round ends. */
 	inline bool CapsuleTraceMultiForObjects(TArray<FHitResult>& Hits, const FVector& Start, const FVector& End, float Radius, float HalfHeight, const FCollisionObjectQueryParams& Objects, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::CapsuleTraceMultiForObjects"));
@@ -1478,13 +1478,13 @@ namespace Match
 	{
 		return Purr::Outside<bool>(TEXT("Match::SphereOverlapActors"));
 	}
-	/** ...a box along the world's axes meets. Extent is half its size. */
+	/** Fills Found with the match's Actors of its class whose collision a box along the world's axes meets, one that only overlaps too, and says whether there's any. Extent is half its size. */
 	template <typename T>
 	bool BoxOverlapActors(TArray<T>& Found, const FVector& Location, const FVector& Extent, const FActorsToIgnore& Ignore = nullptr)
 	{
 		return Purr::Outside<bool>(TEXT("Match::BoxOverlapActors"));
 	}
-	/** ...an upright capsule meets. HalfHeight is with its round ends. */
+	/** Fills Found with the match's Actors of its class whose collision an upright capsule meets, one that only overlaps too, and says whether there's any. HalfHeight is with its round ends. */
 	template <typename T>
 	bool CapsuleOverlapActors(TArray<T>& Found, const FVector& Location, float Radius, float HalfHeight, const FActorsToIgnore& Ignore = nullptr)
 	{

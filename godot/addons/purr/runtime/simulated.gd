@@ -43,14 +43,17 @@ class _Command:
 	var development := false
 	var networked := false
 
+	## Anyone sends the command, and its first parameter is who did. `#@command @sender` in a simulated script.
 	func with_sender() -> _Command:
 		networked = true
 		return self
 
+	## Keeps the command to development builds: a release export has none of it.
 	func dev() -> _Command:
 		development = true
 		return self
 
+	## Only the node's owner sends the command. `#@command @with_ownership` in a simulated script.
 	func with_ownership() -> _Command:
 		networked = true
 		return self
@@ -61,6 +64,7 @@ class _Command:
 		networked = true
 		return self
 
+	## Lets this machine's console call the method, on this machine alone. Call it last, after `dev()`.
 	func local() -> void:
 		if Engine.is_editor_hint() or not OS.is_debug_build():
 			return
@@ -97,6 +101,7 @@ static var tick: Signal:
 static var player_joined: Signal:
 	get:
 		return Signal(_World.hub(), &"player_joined")
+## Emitted when a player leaves. Handle it like `player_joined`.
 static var player_left: Signal:
 	get:
 		return Signal(_World.hub(), &"player_left")
@@ -300,7 +305,9 @@ static func start_worker(fn: Callable, ...values: Array) -> SimulatedTask:
 ## A worker's priority, for `Simulated.worker_priority` and a task's `priority`: urgent work starts before normal work,
 ## and background work last.
 const NORMAL := 0
+## A worker that starts before the ones with normal priority.
 const URGENT := 1
+## A worker that starts once nothing more urgent waits.
 const BACKGROUND := 2
 
 

@@ -94,6 +94,7 @@ own usings and is compiled with nothing added. A TypeScript example writes its i
 | `node tools/docs.mjs --check-unreal --purr <purr> --purrc <purrc>` | Unreal's examples lowered and compiled (`purr_docs_unreal`) |
 | `node unreal/tests/docs.mjs --unreal <engine> --work <folder>` | Unreal's examples by its own header tool and MSVC, after `purr_unreal_editor` built in that folder (`purr_docs_unreal_editor`, Windows) |
 | `node tools/docs.mjs --snippets godot <folder>` | Godot's examples as scripts, which `purr_docs_godot` lowers in a Godot |
+| `node tools/reference.mjs --write <PurrDocs folder>` | purrnet.dev's API reference of every engine, from the comments in the code. A release runs it (`.github/workflows/reference.yml`), so a change to a page goes in the code's comment |
 
 The checks of examples and `--snippets` take `--pages <slug,...>`, those pages' examples alone, and the checks take
 `--out <folder>` to keep the generated examples. Choose a separate scratch folder for each run because

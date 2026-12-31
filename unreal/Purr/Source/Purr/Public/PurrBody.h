@@ -233,12 +233,12 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetMesh(const FMatchMesh& Mesh) { Purr::OnlySimulated(TEXT("SetMesh")); }
-	/** ...by its own points and triangles, in the order FMatchMesh's Indices are. */
+	/** The same by the mesh's own points and triangles, in the order FMatchMesh's Indices are. */
 	void SetMesh(const TArray<FVector>& Vertices, const TArray<int32>& Indices) { Purr::OnlySimulated(TEXT("SetMesh")); }
 	/** What each collision component of the Actor does from now on with what is of that channel: ECR_Block, ECR_Overlap or ECR_Ignore. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetCollisionResponseToChannel(ECollisionChannel Channel, ECollisionResponse NewResponse) { Purr::OnlySimulated(TEXT("SetCollisionResponseToChannel")); }
-	/** ...with everything: ECR_Ignore, and it goes through the level. */
+	/** What each collision component of the Actor does from now on with everything: with ECR_Ignore it goes through the level. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetCollisionResponseToAllChannels(ECollisionResponse NewResponse) { Purr::OnlySimulated(TEXT("SetCollisionResponseToAllChannels")); }
 	/** The kind of object the Actor is from now on, to what it meets and to traces: ECC_Pawn, or one of the project's own. */
