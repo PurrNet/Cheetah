@@ -83,6 +83,7 @@ system Keeper_Guard(Box3D.Body body, Godot.Character3D character, mut Keeper kee
     agent.sight.obstacles = 0.5;
     world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.velocity = character.velocity; }
     world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.velocity *= 0.5; }
+    world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.radius += 1; }
     { var purrGiven = UnityMathfMoveTowards(Godot.ObstacleOf(world, keeper.KeepOut).radius, 2.0, time.delta); world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.radius = purrGiven; } }
     if (Godot.OnAvoidanceLayer(world, keeper.KeepOut, 3)) Godot.SetAvoidanceLayer(world, keeper.KeepOut, 3, false);
     world.Edit<Godot.NavigationObstacle>(keeper.KeepOut, purrEd) { purrEd.shape.avoidance_layers |= int(1 << 4); }
@@ -146,7 +147,7 @@ float UnityMathfSign(float value)
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }
 
 // (The packages have Obstacle and NavigationRegion and SetLayers where a game's own Purr says so)
 const int GodotWalks = int(Navigation.PathStatus.Complete);

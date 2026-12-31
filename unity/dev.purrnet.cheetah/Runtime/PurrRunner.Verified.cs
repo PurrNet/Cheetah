@@ -107,7 +107,7 @@ namespace PurrNet.Cheetah.Unity
             var read = PurrValue<T>.Read(schema, bytes, stride, confirmed, this, default(T));
             var local = PurrValue<T>.LocalIndex(schema);
             if (local >= 0) read = PurrValue<T>.ReadLocal(confirmed.Singleton((uint)local, out var localStride, true), localStride, confirmed, this, read);
-            return read;
+            return PurrTold<T>.Tell == null ? read : PurrTold<T>.Tell(this, read);
         }
 
         // The confirmed world's entities with the component of type `type`, in its rows' order

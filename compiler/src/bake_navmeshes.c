@@ -401,11 +401,53 @@ static int *read_regions(baker *b, const graph_json *is, work *w, const int tria
     return of;
 }
 
+// Three numbers, a place in the mesh's own space
+static bool read_place(baker *b, const graph_json *is, const char *key, float *xyz)
+{
+    const graph_json *list = bake_list(b, is, key);
+    bool good = list && list->count == 3;
+    for (int i = 0; good && i < 3; i++) {
+        good = list->items[i]->kind == GJ_NUMBER && isfinite((float)list->items[i]->number);
+        if (good) xyz[i] = (float)list->items[i]->number;
+    }
+    if (!good) bake_fault(b, list ? list : is, "a link's '%s' is a place in the mesh's space, of three numbers", key);
+    return good;
+}
+
+// The links the bake made, held to what the package takes of one (WrongWith in packages/navigation/link.purr), which never
+// reads these for faults
+static void check_links(baker *b, const graph_json *is)
+{
+    const graph_json *list = bake_list(b, is, "links");
+    for (int i = 0; list && i < list->count; i++) {
+        const graph_json *one = list->items[i], *said;
+        bake_known(b, one, "a link", "start end width bothWays mask area cost entering reach rise single smart kind at");
+        if (one->kind != GJ_OBJECT) continue;
+        float start[3], end[3];
+        const bool from = read_place(b, one, "start", start), to = read_place(b, one, "end", end);
+        if (from && to && start[0] == end[0] && start[1] == end[1] && start[2] == end[2]) bake_fault(b, one, "both ends of a link are in one place. Leave it out, or move one to where it goes");
+        static const char *const lengths[] = {"width", "cost", "entering", "reach", "rise"};
+        for (int k = 0; k < 5; k++) {
+            const double value = bake_number(b, one, lengths[k], 0);
+            if (value >= 0 && isfinite((float)value)) continue;
+            if (k < 3) bake_fault(b, graph_json_get(one, lengths[k]), "a link's '%s' is 0 or more", lengths[k]);
+            else if (value != -1) bake_fault(b, graph_json_get(one, lengths[k]), "a link's '%s' is 0 or more, or -1 for %s", lengths[k], k == 3 ? "the radius of those who walk the mesh" : "as high as they step up");
+        }
+        int kept = 0;
+        if ((said = graph_json_get(one, "area")) && !whole(said, -1, AREAS - 1, &kept)) bake_fault(b, said, "a link's 'area' is 0 to %d, or -1 for a cost of its own", AREAS - 1);
+        if ((said = graph_json_get(one, "mask")) && (!whole(said, INT_MIN, INT_MAX, &kept) || !kept)) bake_fault(b, said, "a link's 'mask' is the bits of those who may take it, or -1 for all");
+        if ((said = graph_json_get(one, "kind")) && !whole(said, 0, INT_MAX, &kept)) bake_fault(b, said, "a link's 'kind' is a whole number, 0 or more");
+        bake_flag(b, one, "bothWays", true);
+        bake_flag(b, one, "single", false);
+        bake_flag(b, one, "smart", false);
+    }
+}
+
 bake_navmesh *bake_navmesh_read(baker *b, const graph_json *is)
 {
     const bool failed = b->failed;
     b->failed = false;
-    bake_known(b, is, "a NavMesh", "name called at agent first radius height step reach regions vertices indices areas costs entering layers");
+    bake_known(b, is, "a NavMesh", "name called at agent first radius height step reach regions vertices indices areas costs entering layers links");
     bake_navmesh *mesh = NEW(bake_navmesh);
     mesh->is = is;
     mesh->name = bake_text(b, is, "name", "");
@@ -418,6 +460,7 @@ bake_navmesh *bake_navmesh_read(baker *b, const graph_json *is)
     check_areas(b, is, "costs", 0, false);
     check_areas(b, is, "entering", 0, false);
     check_areas(b, is, "layers", INT_MIN, true);
+    check_links(b, is);
     if (!vertices || !indices || vertices->count % 3 || indices->count % 3) bake_fault(b, is, "'vertices' are three numbers each, and 'indices' three a triangle");
     else if (areas && areas->count * 3 != indices->count) bake_fault(b, areas, "'areas' must have one for each of the %d triangles", indices->count / 3);
     for (int i = 0; !b->failed && i < vertices->count; i++) {
@@ -579,6 +622,65 @@ static void put_areas(baker *b, const graph_json *is, const char *key, const dou
     sb_put(&b->out, "]");
 }
 
+// The links the bake made, each with what isn't as the package has it anyway. What they cost is as the engine says it: the
+// package scales it as the areas' (`scale`)
+static void put_links(baker *b, const graph_json *list)
+{
+    sb *out = &b->out;
+    sb_put(out, ",\n    links = [");
+    for (int i = 0; i < list->count; i++) {
+        const graph_json *one = list->items[i];
+        sb_put(out, i ? ",\n        Navigation.BakedLink { " : "\n        Navigation.BakedLink { ");
+        static const char *const ends[] = {"start", "end"};
+        for (int k = 0; k < 2; k++) {
+            float xyz[3];
+            if (!read_place(b, one, ends[k], xyz)) return;
+            sb_printf(out, "%s%s = float3(", k ? ", " : "", ends[k]);
+            for (int c = 0; c < 3; c++) {
+                if (c) sb_put(out, ", ");
+                bake_put_float(out, (double)xyz[c]);
+            }
+            sb_put(out, ")");
+        }
+        static const struct {
+            const char *key;
+            double usual;
+        } numbers[] = {{"width", 0}, {"cost", 1}, {"entering", 0}, {"reach", 1}};
+        for (int k = 0; k < 4; k++) {
+            const double value = bake_number(b, one, numbers[k].key, numbers[k].usual);
+            if (value == numbers[k].usual) continue;
+            sb_printf(out, ", %s = ", numbers[k].key);
+            bake_put_float(out, value);
+        }
+        if (graph_json_get(one, "rise")) {
+            sb_put(out, ", rise = ");
+            bake_put_float(out, bake_number(b, one, "rise", 0));
+        }
+        static const char *const wholes[] = {"area", "mask"};
+        for (int k = 0; k < 2; k++) {
+            const int value = (int)bake_number(b, one, wholes[k], -1);
+            if (value == -1) continue;
+            sb_printf(out, ", %s = ", wholes[k]);
+            bake_put_int(out, value);
+        }
+        if (!bake_flag(b, one, "bothWays", true)) sb_put(out, ", bothWays = false");
+        if (bake_flag(b, one, "single", false)) sb_put(out, ", single = true");
+        if (bake_flag(b, one, "smart", false)) sb_put(out, ", smart = true");
+        if (graph_json_get(one, "kind")) {
+            sb_put(out, ", kind = ");
+            bake_put_int(out, (int)bake_number(b, one, "kind", 0));
+        }
+        sb_put(out, " }");
+    }
+    sb_put(out, "\n    ]");
+}
+
+// Whether a match has links, as packages/navigation asks it (LINKS there): one that has none is built from the same row as if
+// it said nothing of them
+#define NAMED(word) "PACKAGE_NAMED_" #word " || "
+static const char has_links[] = "#if " NAMED(Link) NAMED(LinkInfo) NAMED(SetLinks) NAMED(LinkReached) NAMED(LinkCrossing) NAMED(LinkOf) NAMED(NextLink) NAMED(OnLink)
+    NAMED(CompleteLink) NAMED(crossesLinks) NAMED(LinkBusy) NAMED(BakedLink) NAMED(CloseLink) NAMED(LinkCame) NAMED(overLink) "PACKAGE_DECLARED";
+
 // An agent type's name as the match has it: Unreal's names are the same in capitals or small letters, and code's is made
 // small as it asks (compiler/unreal/navigation.inc)
 static str agent_named(const diag_host host, const str name)
@@ -592,6 +694,7 @@ static str agent_named(const diag_host host, const str name)
 void bake_navmesh_write(baker *b, const bake_navmesh *m)
 {
     sb *out = &b->out;
+    double least = 1; // The least a metre of any area costs, where that's below 1
     sb_printf(out, "data Navigation.Baked " STR_FMT "\n{\n    mesh = Navigation.NavMesh { ", STR_ARG(m->name));
     if (m->triangles) {
         put_points(out, "vertices", m->xyz, m->points);
@@ -600,7 +703,6 @@ void bake_navmesh_write(baker *b, const bake_navmesh *m)
         for (int i = 0; i < m->triangles && !areas; i++) areas = m->areas[i] != 0;
         if (areas) put_ints(out, "areas", m->areas, m->triangles);
         const graph_json *costs = bake_list(b, m->is, "costs");
-        double least = 1;
         for (int i = 0; costs && i < costs->count; i++) {
             const double cost = costs->items[i]->number;
             if (cost > 0 && cost < least) least = cost;
@@ -632,6 +734,21 @@ void bake_navmesh_write(baker *b, const bake_navmesh *m)
             bake_put_int(out, (int)(int64_t)layers->items[i]->number);
         }
         sb_put(out, "]");
+    }
+    const graph_json *links = bake_list(b, m->is, "links");
+    if (links && links->count) put_links(b, links);
+    const double step = bake_number(b, m->is, "step", 0);
+    if (m->triangles && (step > 0 || least < 1)) { // What a link that joins it asks, one of the game's too
+        sb_printf(out, "\n%s\n    ", has_links);
+        if (step > 0) {
+            sb_put(out, ", step = ");
+            bake_put_float(out, step);
+        }
+        if (least < 1) {
+            sb_put(out, ", scale = ");
+            bake_put_float(out, 1 / least);
+        }
+        sb_put(out, "\n#endif");
     }
     sb_put(out, "\n}\n");
 }

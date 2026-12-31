@@ -1,0 +1,10 @@
+// What the editor writes of a level with a simple link over one gap, which is in its NavMesh, and a smart one over the next, both with a plank
+event(EarlySpawned) Rig(with Main)
+{
+    Spawn(Navigation.Surfaces { all = [Navigation.Surface { baked = Navigation.Baked.Nav_Rig }] });
+    Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = float3(500, 100, -50) }, Box3D.Box { size = float3(1200, 200, 100) });
+    Spawn(ASimulatedActor, PurrPlainActor { Which = 7 }, Transform { localPosition = float3(600, 100, 0) },
+        Navigation.Links { zUp = true, all = [Navigation.LinkInfo { start = float3(-1, 0, 0), end = float3(1, 0, 0), smart = true, reach = 0.3, rise = -1, mask = 1, area = 0 }] });
+    Spawn(ASimulatedActor, AHiker { Goal = float3(900, 100, 0) }, UPurrPathFollowing { }, UPurrCharacterMovement, Transform { localPosition = float3(50, 100, 91) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
+          Box3D.Capsule { radius = 34, height = 176, rotation = quaternion.AxisAngle(float3(1, 0, 0), Math.Radians(90)) });
+}

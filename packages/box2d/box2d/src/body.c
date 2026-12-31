@@ -1144,6 +1144,35 @@ void b2Body_ApplyLinearImpulse( b2BodyId bodyId, b2Vec2 impulse, b2Pos point, bo
 	}
 }
 
+// Purr: nothing here is recorded: all it writes is a state in the awake set, which every image has
+void b2Body_DampFirst( b2BodyId bodyId, float timeStep )
+{
+	b2World* world = b2GetWorld( bodyId.world0 );
+	b2Body* body = b2GetBodyFullId( world, bodyId );
+
+	if ( body->type != b2_dynamicBody || body->setIndex == b2_disabledSet )
+	{
+		return;
+	}
+
+	if ( body->setIndex >= b2_firstSleepingSet )
+	{
+		b2WakeBody( world, body );
+	}
+
+	b2SolverSet* set = b2Array_Get( world->solverSets, b2_awakeSet );
+	b2BodyState* state = b2Array_Get( set->bodyStates, body->localIndex );
+	b2BodySim* sim = b2Array_Get( set->bodySims, body->localIndex );
+	if ( sim->invMass == 0.0f || ( state->flags & b2_dampedFirst ) )
+	{
+		return;
+	}
+
+	state->linearVelocity = b2MulSV( b2MaxFloat( 0.0f, 1.0f - timeStep * sim->linearDamping ), state->linearVelocity );
+	state->angularVelocity = b2MaxFloat( 0.0f, 1.0f - timeStep * sim->angularDamping ) * state->angularVelocity;
+	state->flags |= b2_dampedFirst;
+}
+
 void b2Body_ApplyLinearImpulseToCenter( b2BodyId bodyId, b2Vec2 impulse, bool wake )
 {
 	B2_CHECK_INPUT( b2IsValidVec2( impulse ) );

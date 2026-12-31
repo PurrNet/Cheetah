@@ -1,0 +1,259 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://ladder.tscn", "res://ladder.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Gate
+{
+    bool open = true;
+    List<Entity> ways;
+    Entity over;
+    Entity godot_nav_0;
+    Entity godot_nav_1;
+}
+
+[Tick]
+system Gate__hold(Gate gate, Transform transform, Time time, mut World world)
+{
+    float delta = time.delta;
+    world.Edit<Navigation.Link>(gate.godot_nav_0, edited) { edited.info.enabled = gate.open; }
+    world.Edit<Navigation.Link>(gate.godot_nav_1, edited) { edited.info.bothWays = !gate.open; }
+    if (Godot.LinkOf(world, gate.over).enabled && Godot.LinkOf(world, gate.over).bothWays && !Godot.LinkOf(world, gate.over).enabled)
+    {
+        world.Edit<Navigation.Link>(gate.over, edited) { edited.info.bothWays = false; }
+    }
+    world.Edit<Navigation.Link>(gate.over, edited) { edited.info.mask |= 1 << 30; }
+    Godot.SetLinkLayer(world, gate.over, 1, !Godot.OnLinkLayer(world, gate.over, 1));
+    world.Edit<Navigation.Link>(gate.over, edited) { edited.info.start = float3(0, 0, 1); }
+    world.Edit<Navigation.Link>(gate.over, edited) { edited.info.end.z -= delta; }
+    world.Edit<Navigation.Link>(gate.over, edited) { edited.info.entering = 2; }
+    world.Edit<Navigation.Link>(gate.over, edited) { edited.info.cost *= 1.5; }
+    Godot.SetLinkEnd(world, gate.over, Godot.LinkStart(world, gate.over) + float3(0, 1, 0) * Godot.LinkOf(world, gate.over).cost);
+    { mut var placed_22_7 = Godot.LocalPositionOf(world, gate.over); placed_22_7.y = 1.0; Godot.SetLocalPositionOf(world, gate.over, placed_22_7); }
+    foreach (var way in gate.ways)
+    {
+        { var given0 = Math.Distance(Godot.PositionOf(world, way), transform.localPosition) < Math.Length(Godot.LinkOf(world, way).end); world.Edit<Navigation.Link>(way, edited) { edited.info.enabled = given0; } }
+    }
+}
+
+void Gate_show_open(bool _open, float3 _end)
+{
+}
+
+component Ladder
+{
+    float tall = 3.0;
+    List<Navigation.LinkInfo> rungs;
+}
+
+event(Spawned) Ladder__stand(Ladder ladder, mut World world)
+{
+    mut Navigation.LinkInfo up = Navigation.LinkInfo { mask = 1 };
+    up.start = float3(0, 0, 1);
+    up.end = float3(0, ladder.tall, -1);
+    up.bothWays = false;
+    up.cost = 3.0;
+    up.mask = (1 | 1 << 2);
+    Navigation.SetLinks(this, [up]);
+}
+
+command() Ladder_add_drop(mut Ladder ladder, mut World world, with ownership)
+{
+    mut Navigation.LinkInfo down = Navigation.LinkInfo { mask = 1 };
+    down.start = float3(0, ladder.tall, -1);
+    down.end.z = 2.0;
+    ladder.rungs.Add(down);
+    ladder.rungs[0].enabled = ladder.tall > down.end.z;
+    Navigation.SetLinks(this, ladder.rungs);
+}
+
+command() Ladder_fold(with Ladder, mut World world, with ownership)
+{
+    Navigation.SetLinks(this, []);
+}
+
+component Leaper
+{
+    Entity goal;
+    float speed = 4.0;
+    bool leaping = false;
+    int ladders = 0;
+    float3 landed = float3(0, 0, 0);
+}
+
+event(Spawned) Leaper__start(Leaper leaper, World world, mut Navigation.Follower pathAgent)
+{
+    Navigation.SetTarget(pathAgent, Godot.LocalPositionOf(world, leaper.goal));
+}
+
+[Tick]
+system Leaper__run(mut Leaper leaper, mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, mut Navigation.Follower pathAgent)
+{
+    float delta = time.delta;
+    if (leaper.leaping)
+    {
+        character.velocity += physics.gravity * delta;
+    }
+    else if (Navigation.Finished(pathAgent, this))
+    {
+        return;
+    }
+    else
+    {
+        character.velocity = Math.Normalize((Navigation.NextPlace(pathAgent, this)) - body.position) * leaper.speed;
+    }
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    leaper.leaping = leaper.leaping && !character.onFloor;
+}
+
+event(Navigation.LinkReached told) Leaper__leap(mut Leaper leaper, Box3D.Body body, mut Godot.Character3D character, Box3D.Physics physics)
+{
+    character.velocity = (told.overLink.exit - body.position) / 0.8 - physics.gravity * 0.4;
+    leaper.leaping = true;
+}
+
+event(Navigation.LinkReached told) Leaper__climb(mut Leaper leaper, mut World world)
+{
+    if (world.Has<Ladder>(told.overLink.link) || told.overLink.link == leaper.goal)
+    {
+        leaper.ladders += 1;
+    }
+    mut Entity way = told.overLink.link;
+    if (Godot.LinkOf(world, way).cost > 2.0 && 1 == 1)
+    {
+        world.Edit<Navigation.Link>(way, edited) { edited.info.enabled = false; }
+    }
+    world.Edit<Navigation.Link>(told.overLink.link, edited) { edited.info.mask = 2; }
+    leaper.landed = told.overLink.exit - told.overLink.entry + told.position;
+}
+
+event(Navigation.LinkReached told) Leaper__raise(with Leaper, mut World world)
+{
+    Ladder one = GodotScenes.Ladder(0, out var one__position, out var one__rotation);
+    var one__ent = GodotScenes.SpawnLadder(0, one__position, one__rotation, one, false, default);
+    Godot.PutUnder(world, one__ent, told.overLink.link);
+    Ladder beside = GodotScenes.Ladder(0, out var beside__position, out var beside__rotation);
+    var beside__ent = GodotScenes.SpawnLadder(0, beside__position, beside__rotation, beside, false, default);
+    Godot.PutBeside(world, beside__ent, (told.overLink.link));
+    Entity way = told.overLink.link;
+    Ladder last = GodotScenes.Ladder(0, out var last__position, out var last__rotation);
+    var last__ent = GodotScenes.SpawnLadder(0, last__position, last__rotation, last, false, default);
+    Godot.PutUnder(world, last__ent, way);
+}
+
+event(Navigation.WaypointReached told) Leaper__corner(mut Leaper leaper, World world)
+{
+    if ((told.overLink.any ? 1 : 0) == 1 && world.Exists(told.overLink.link))
+    {
+        leaper.landed = Godot.Begun(told.overLink).exit;
+    }
+    if (told.overLink.any)
+    {
+        leaper.landed = Godot.Begun(told.overLink).entry;
+    }
+    if (told.overLink.any && true)
+    {
+        leaper.landed = (told.overLink.any ? told.overLink.exit : told.position);
+    }
+}
+
+[Tick]
+system Crossings__shut(Gate gate, mut World world)
+{
+    if (gate.open)
+    {
+        world.Edit<Navigation.Link>(gate.over, edited) { edited.info.enabled = false; }
+    }
+}
+
+event(Navigation.LinkReached told) Crossings__count(mut Leaper leaper)
+{
+    leaper.ladders += 1;
+    leaper.landed = told.overLink.exit;
+}
+
+event(Navigation.WaypointReached told) Crossings__heard(mut Leaper leaper)
+{
+    leaper.landed = told.position;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    Ladder Ladder(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Ladder {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Ladder { };
+    }
+    Entity SpawnLadder(int scene, float3 position, quaternion rotation, Ladder value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a Ladder at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// (The packages have Link where a game's own Purr says so)
+const int GodotWalks = int(Navigation.PathStatus.Complete);
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+}

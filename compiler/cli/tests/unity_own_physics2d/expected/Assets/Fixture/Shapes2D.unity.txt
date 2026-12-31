@@ -1,6 +1,9 @@
 // From Assets/Fixture/Shapes2D.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 3, "ad89a7a7c168f0f43a3c8e250a222a7a", "Assets/Fixture/Shapes2D.unity", "", "", "1244763990", "Ell", "1132729691", "Pair", "1923850083", "Frame", "1532964647", "Wheel", "2119106139", "Block", "2089399015", "Spinner",
+    "1949019849", "Ground", "363205215", "Rounded", "70311595", "Stick", "2041458819", "Bouncer", "1006326512", "Slider", "1167758249", "Both",
+    "1723034127", "Oddity", "1115685630", "OneWay", "1115685640", "Grouped", "1115685650", "Wind")]
 prefab Shapes2D
 {
     UnityEngine.Source { asset = 3, node = 0 };

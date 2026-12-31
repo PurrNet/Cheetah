@@ -13,7 +13,7 @@ public partial class RigWalker : SimulatedIdentity
     [Export] public int Narrows = -1;
     public int Ticks;
     public int Leg = -1;
-    public List<Vector3> Trail = new List<Vector3>(), Told = new List<Vector3>(), Corners = new List<Vector3>(), Ends = new List<Vector3>();
+    public List<Vector3> Trail = new List<Vector3>(), Told = new List<Vector3>(), Corners = new List<Vector3>(), Ends = new List<Vector3>(), Links = new List<Vector3>();
     public List<bool> Reachable = new List<bool>();
 
     PurrNavigationAgent3D agent;
@@ -56,6 +56,14 @@ public partial class RigWalker : SimulatedIdentity
     {
         Told.Add(new Vector3(2, Ticks, Leg));
         Corners.Add(at.Position);
+    }
+
+    [On<Events.LinkReached>]
+    void Crosses(Events.LinkReached e)
+    {
+        Told.Add(new Vector3(5, Ticks, Leg));
+        Links.Add(e.LinkEntryPosition);
+        Links.Add(e.LinkExitPosition);
     }
 
     [On<Events.TargetReached>]

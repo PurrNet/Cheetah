@@ -1,0 +1,51 @@
+// Characters of packages/godot on a tilemap's outline, which is one collider: a floor, a wall on it and a step, all of one
+// loop, as a TileMapLayer is baked. Each walks along the floor into the wall or the step, falls along the wall, or starts
+// in the corner of the two, nearer to both than it keeps (tiles_test.c).
+
+scene Main { }
+
+// `way`: 0 into the wall, 1 down the wall, 2 into the step, 3 in the corner
+component Walker { int shape; int way; float2 from; int steps; float2 at; int floors; int walls; int ticks; }
+
+void Room(float2 from)
+{
+    // Down is +y: the floor's top at 0 from -640 to 640, the wall's face at 640 up to -640, a step 64 high from -640 to -512
+    Spawn(Box2D.Body { type = Box2D.BodyType.Static, position = from }, Box2D.Chain {
+        points = [float2(-640, -64), float2(-512, -64), float2(-512, 0), float2(640, 0), float2(640, -640), float2(704, -640), float2(704, 64), float2(-640, 64)], loop = true });
+}
+
+event(EarlySpawned) SetUp(with Main)
+{
+    Box2D.UseLengthUnits(100.0);
+    mut int lane = 0;
+    for (int shape = 0; shape < 3; shape++)
+        for (int way = 0; way < 4; way++)
+        {
+            float2 from = float2(lane * 3000.0, 0);
+            Room(from);
+            float up = shape == 1 ? 30 : 60;
+            float2 at = way == 0 ? float2(300, -up) : way == 1 ? float2(610, -400) : way == 2 ? float2(-300, -up) : float2(609.5, -up - 0.5);
+            var walker = Walker { shape = shape, way = way, from = from };
+            var body = Box2D.Body { type = Box2D.BodyType.Kinematic, position = from + at };
+            var c = Godot.Character2D { shape = shape, size = float2(60, 120), a = float2(0, -30), b = float2(0, 30), radius = 30 };
+            if (shape == 0) Spawn(walker, body, c, Box2D.Box { size = c.size });
+            else if (shape == 1) Spawn(walker, body, c, Box2D.Circle { radius = c.radius });
+            else Spawn(walker, body, c, Box2D.Capsule { a = c.a, b = c.b, radius = c.radius });
+            lane += 1;
+        }
+}
+
+[Before(Box2D.PhysicsStages.Step)]
+system Walk(mut Walker walker, mut Box2D.Body body, mut Godot.Character2D c, Box2D.Physics physics, Time time)
+{
+    walker.steps += 1;
+    if (walker.steps <= 2) return;
+    float x = walker.way == 2 ? -400 : 400;
+    c.velocity = float2(x, c.onFloor ? 0.0 : c.velocity.y + 980.0 * time.dt);
+    Godot.MoveAndSlide(physics, body, c, time.dt);
+    walker.at = body.position + body.velocity * time.dt - walker.from;
+    if (walker.steps <= 120) return;
+    walker.ticks += 1;
+    if (c.onFloor) walker.floors += 1;
+    if (c.onWall) walker.walls += 1;
+}

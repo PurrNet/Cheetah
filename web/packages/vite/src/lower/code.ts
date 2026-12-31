@@ -5,9 +5,10 @@ import ts from "@typescript/typescript6";
 import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes } from "./classes.js";
+import { LINK_DATA_FIELDS, LINK_DATA_REFUSED, LINK_ENDS, LINK_PART, LINK_SUPPORT, linkFrom, linkInfo } from "./links.js";
 import {
-    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
-    articled, CARRIED, heardByEach, isEnum, isNav, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
+    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
+    articled, CARRIED, heardByEach, isEnum, isNav, isNavSlot, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
     type Begins, type NavKind, type Problem, type PType, type Shown, type SimBehaviorTree, type SimClass, type SimEntity, type SimEntitySlot, type SimField, type SimMethod, type SimParam, type SimPlain, type SimStruct,
 } from "./model.js";
 import { alwaysThere, startOf, unsetAt } from "./always.js";
@@ -197,6 +198,8 @@ interface Value {
      * ("ray"). Unwrapped with `??`, `!`, a check (`!== undefined`, `!== null`, `if (p)`, which TypeScript narrows).
      */
     readonly optional?: Optional;
+    /** What TypeScript has as one that may be undefined, `jump.width` of a link's settings, and the match never has so. */
+    readonly filled?: true | undefined;
 }
 
 /** Whether a value may be missing, and which nothing it is then (Value.optional). */
@@ -217,6 +220,12 @@ function noneOfEither(a: Value, b: Value): None {
 function found(value: Value): Value {
     const { optional, there, strength, ...is } = value;
     return there ? { ...is, ...(strength === undefined ? {} : { strength }) } : { ...is, code: `${held(value, STRENGTH["."])}!` };
+}
+
+/** The settings of an agent, an obstacle or a link that code writes out, and the whole ones (`{ ...this.jump, width: 2 }`) they are over. */
+interface NavSettings {
+    readonly options: Map<string, ts.Expression>;
+    whole?: string | undefined;
 }
 
 /** What `target?.hp` is where there is a target, and what asks whether there is one. */
@@ -271,6 +280,11 @@ function not(value: Value): Value {
 /** `!code`, as short as it's said. */
 function opposite(code: string): string {
     return code === "true" ? "false" : code === "false" ? "true" : /^[\w.]+$/.test(code) ? `!${code}` : `!(${code})`;
+}
+
+/** ...where the code may say `!` already: the opposite of `!this.broken` is `purrSelf.broken`. */
+function turned(code: string): string {
+    return /^!+[\w.]+$/.test(code) ? code.slice(1) : opposite(code);
 }
 
 /** A physics component's own field, read of `base`. */
@@ -1037,17 +1051,19 @@ export class Code {
             return;
         }
         let type: PType | null = null;
+        // const shape = { radius: 1 }; Navigation.setObstacle(this, shape);
+        const settings = d.type ? null : this.settingsNamed(d.name, skipOuter(d.initializer));
         if (d.type) {
             type = this.classes.typeOfNode(d.type, d.name);
             if (!type) throw new Refused();
+        } else if (settings) {
+            type = settings;
         } else {
             const container = this.classes.containerFromInit(d.initializer, d.name, false);
             if (container === null) throw new Refused();
             if (container) type = container;
         }
         const init = skipOuter(d.initializer);
-        // const shape = { radius: 1 }; Navigation.setObstacle(this, shape);
-        if (!type && isConst && (this.isNewObstacle(init) || ts.isObjectLiteralExpression(init) && this.givenAsObstacle(d.name))) type = OBSTACLE_SETTINGS;
         if (ts.isCallExpression(init) && ts.isPropertyAccessExpression(init.expression)
             && (init.expression.name.text === "pop" || init.expression.name.text === "shift")
             && this.isList(init.expression.expression)) {
@@ -1687,7 +1703,8 @@ export class Code {
             const plain = value.whole !== undefined && value.type.k === "int" ? FLOAT : value.type;
             const type = (value.optional || value.missing && plain.k !== "entity") && orNone(plain, noneOf(value)) || plain;
             if (!CARRIED.includes(plain.k)) {
-                const like = type.k === "wheel" ? `${expression.getText()}.rpm` : isNav(type) ? `${expression.getText()}.velocity` : type.k === "rayHit" ? `${expression.getText()}.point` : "hit.damage";
+                const like = type.k === "wheel" ? `${expression.getText()}.rpm` : type.k === "link" ? `${expression.getText()}.occupied` : isNav(type) ? `${expression.getText()}.velocity`
+                    : type.k === "rayHit" ? `${expression.getText()}.point` : type.k === "linkData" ? `${expression.getText()}.endPos` : "hit.damage";
                 throw this.refuse("PTS0001", expression, `A View can't use ${expression.getText()} (${spoken(type)}). Read the value you need from it, like ${like}.`);
             }
             const none = type.k === "maybe" ? value.type.k === "maybe" ? value.type.none : noneOf(value) : this.declaredNone(expression);
@@ -1734,7 +1751,7 @@ export class Code {
             if (!ts.isIdentifier(listed)) return false;
             let type = outerLocal(listed)?.type;
             if (listed !== e) type = type?.k === "list" ? type.of : undefined;
-            return !!type && ["physicsComp", "wheel", "agent", "obstacle", "animator", "rayHit", "defined"].includes(type.k);
+            return !!type && ["physicsComp", "wheel", "agent", "obstacle", "link", "linkData", "animator", "rayHit", "defined"].includes(type.k);
         };
         const visit = (n: ts.Node): void => {
             // A write: of the match's, or of what's copied
@@ -2375,7 +2392,7 @@ export class Code {
                 const slot = ent.slots.find(s => s.key === slotKey);
                 if (!slot) throw this.refuse("PTS0002", object.name, `${ent.name} has no component ${slotKey}`);
                 this.needs.world = 2;
-                if (slot.kind === "agent" || slot.kind === "obstacle") {
+                if (isNavSlot(slot)) {
                     // (its members are navAssignment's)
                     throw this.refuse("PTS0002", node, `Can't set a field of ${object.getText()}.${name}. Assign a whole new value.`);
                 }
@@ -2465,6 +2482,12 @@ export class Code {
             throw this.refuse("PTS0002", node, `${of} is a copy here, so setting its ${name} would change nothing. ` + (this.method.params.some(p => p.name === of)
                 ? `Return the value from ${this.method.name}, and set ${name} in the @simulate or @on method that asks for the ${spoken(entity.type).replace(/^an? /, "")} as a parameter.`
                 : `Set it on the entity's own, like car.body.${name} = ...`));
+        }
+        if (entity.type.k === "linkData") {
+            throw this.refuse("PTS0002", node, `${node.getText()} is read-only: it's what the agent is told of the link. Set it on the link itself, the PurrNavMeshLink of the entity in ${object.getText()}.owner.`);
+        }
+        if (entity.type.k === "linkSettings") {
+            throw this.refuse("PTS0002", node, `Can't set one of a link's settings here. Assign them whole: ${object.getText()} = { ...${object.getText()}, ${name}: ... }.`);
         }
         if (entity.type.k !== "entity") {
             throw this.refuse("PTS0002", node, `Can't set a field of ${object.getText()} (${spoken(entity.type)}). Assign a whole new value.`);
@@ -3121,9 +3144,9 @@ export class Code {
         return `purrWorld.Get<${PACKAGE}Body>(${this.self()})`;
     }
 
-    // ------------------------------------------------------------------------------------------------------ agents and obstacles
+    // ------------------------------------------------------------------------------------------------------ agents, obstacles and links
 
-    /** Whether TypeScript has `node` as an agent or an obstacle, and which. */
+    /** Whether TypeScript has `node` as an agent, an obstacle or a link, and which. */
     private navOf(node: ts.Expression): NavKind | undefined {
         if (!this.classes.usesNav.size) return undefined;
         const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
@@ -3143,9 +3166,9 @@ export class Code {
         return this.refuse("PTS0002", node, `${said}.${name} is read-only.${why ? ` ${why}` : ""}`);
     }
 
-    /** What asks or changes the agent or the obstacle of the entity `code` names, in a function of its own. */
-    private navFunction(kind: NavKind, name: string, text: string, gives: PType, changes: boolean, takes?: readonly [string, PType]): string {
-        const [fn, lines] = navReferenced(kind, name, text, gives, changes, takes);
+    /** What asks or changes the agent, the obstacle or the link of the entity `code` names, in a function of its own. */
+    private navFunction(kind: NavKind, name: string, text: string, gives: PType, changes: boolean, takes?: readonly [string, PType], reads = false): string {
+        const [fn, lines] = navReferenced(kind, name, text, gives, changes, takes, reads);
         this.customSupport.set(fn, lines);
         this.needs.world = Math.max(this.needs.world, changes ? 2 : 1) as Access;
         return fn;
@@ -3156,13 +3179,15 @@ export class Code {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         const name = node.name.text, member = this.navMember(kind, name, node);
         const text = member.read ?? `{0}.${member.field}`;
+        const read = (code: string): Value => member.opposite ? not({ code, type: BOOL }) : { code, type: member.type };
+        if (member.support) this.support.add(member.support);
         if ("purr" in of) {
             if (text.includes("{0}")) this.needs.param(of.componentParam!.tsName, 1);
-            return { code: navText(text, of.purr, text.includes("{1}") ? this.self() : ""), type: member.type };
+            return read(navText(text, of.purr, text.includes("{1}") ? this.self() : ""));
         }
-        if (text.includes("{1}")) return { code: `${this.navFunction(kind, name, text, member.type, false)}(purrWorld, ${of.code})`, type: member.type };
+        if (text.includes("{1}")) return read(`${this.navFunction(kind, name, text, member.type, false)}(purrWorld, ${of.code})`);
         if (text.includes("{0}")) this.needs.world = Math.max(this.needs.world, 1) as Access;
-        return { code: navText(text, `purrWorld.Get<${NAV_PARTS[kind].component}>(${of.code})`, ""), type: member.type };
+        return read(navText(text, `purrWorld.Get<${NAV_PARTS[kind].component}>(${of.code})`, ""));
     }
 
     /** Whether every value `given` can have is known here and in `member`'s range. One that's known and isn't is refused, and so is a size of nothing. */
@@ -3198,11 +3223,11 @@ export class Code {
 
     /** What sets a member that's a field, at `place`: kept in its range where it isn't `known` to be. */
     private navField(member: NavMember, place: string, operator: string, given: string, known: boolean): string {
-        if (!member.range || known) return `${place} ${operator} ${given};`;
+        if (!member.range || member.range.asGiven || known) return `${place} ${operator} ${given};`;
         return `${place} = ${navHeld(member, operator === "=" ? given : `${place} ${operator.slice(0, -1)} (${given})`)};`;
     }
 
-    /** `agent.speed = 5`, `dog.agent.destination = home`, `door.obstacle.enabled = false`. False for what is no agent's and no obstacle's. */
+    /** `agent.speed = 5`, `dog.agent.destination = home`, `door.obstacle.enabled = false`, `link.activated = open`. False for what is of none of them. */
     private navAssignment(left: ts.Expression, operator: string, right: ts.Expression, node: ts.Node, indent: number): boolean {
         if (!ts.isPropertyAccessExpression(left)) return false;
         const object = skipOuter(left.expression);
@@ -3213,12 +3238,14 @@ export class Code {
         const name = left.name.text, member = this.navMember(kind, name, left), { component } = NAV_PARTS[kind];
         if (!member.field && !member.set) throw this.navReadOnly(kind, name, left.name);
         if (kind === "obstacle" && name === "carving") this.classes.setsCarving = true;
+        if (kind === "link") this.classes.setsLink.add(name);
         const other = own ? null : this.receiver(object);
         const value = this.expression(right, member.type);
         if (operator !== "=" && !isNumber(member.type)) {
             throw this.refuse("PTS0002", node, `${operator} only works on numbers. For ${spoken(member.type)}, assign the result.`);
         }
-        const whole = operator === "=" ? this.coerce(value, member.type, right) : this.changeBy(left, operator, right, member.type, value, node);
+        let whole = operator === "=" ? this.coerce(value, member.type, right) : this.changeBy(left, operator, right, member.type, value, node);
+        if (member.opposite) whole = turned(whole);
         const change = operator.slice(0, -1), known = operator === "=" && this.navKnown(kind, name, member, right);
         if (own) this.needs.param(own.componentParam!.tsName, 2);
         if (own && member.field) {
@@ -3263,10 +3290,10 @@ export class Code {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         const [given] = this.args(node, method.takes ? 1 : 0).map(a => this.typed(a, method.takes![1]));
         if ("purr" in of) {
-            this.needs.param(of.componentParam!.tsName, 2);
+            this.needs.param(of.componentParam!.tsName, method.reads ? 1 : 2);
             return { code: navText(method.call, of.purr, method.call.includes("{1}") ? this.self() : "", given), type: method.gives };
         }
-        const fn = this.navFunction(kind, name, method.call, method.gives, true, method.takes);
+        const fn = this.navFunction(kind, name, method.call, method.gives, true, method.takes, method.reads);
         return { code: `${fn}(${["purrWorld", of.code, ...given === undefined ? [] : [given]].join(", ")})`, type: method.gives };
     }
 
@@ -3275,7 +3302,7 @@ export class Code {
      * way, and one that says no shape is round where that is by a radius, and else a box.
      */
     private obstacleMade(options: ReadonlyMap<string, ts.Expression>, over: ReadonlyMap<string, ts.Expression> = new Map()): string {
-        const { name: said, component, members, options: takes } = NAV_PARTS.obstacle;
+        const { component, members } = NAV_PARTS.obstacle;
         const merged = new Map([...options, ...over]), sizes = new Map<keyof typeof OBSTACLE_SIZES, ts.Expression>();
         for (const given of [options, over]) {
             const twice = given.has("size") ? given.get("radius") ?? given.get("height") : undefined;
@@ -3286,9 +3313,8 @@ export class Code {
         const fields: string[] = [];
         if (!merged.has("shape") && (over.has("size") || over.has("radius") ? over : options).has("radius")) fields.push("shape = Navigation.ObstacleShape.Round");
         for (const [name, expr] of merged) {
-            if (name === "velocity") throw this.navReadOnly("obstacle", name, expr);
-            if (!takes.includes(name)) throw this.refuse("PTS0002", expr, `${said} has no option ${name}. It has ${takes.join(", ")}.`);
-            if (members[name]!.field) fields.push(`${members[name]!.field} = ${this.typed(expr, members[name]!.type)}`);
+            const { type, field } = this.navOption("obstacle", name, expr);
+            if (field) fields.push(`${field} = ${this.typed(expr, type)}`);
         }
         let made = fields.length ? `${component} { ${fields.join(", ")} }` : component;
         for (const [name, expr] of sizes) {
@@ -3300,49 +3326,116 @@ export class Code {
         return made;
     }
 
+    /** The member that a new obstacle or link is given by the option `name`. */
+    private navOption(kind: NavKind, name: string, expr: ts.Expression): NavMember {
+        const { name: said, members, options, refused } = NAV_PARTS[kind];
+        if (options.includes(name)) {
+            const member = members[name]!, value = namesNone(member.type) || !noneIn(this.checker.getTypeAtLocation(expr)) ? null : this.expression(expr, member.type);
+            if (value?.optional || value?.missing) {
+                throw this.refuse("PTS0002", expr, `${expr.getText()} can be ${noneOf(value) === "undefined" ? "undefined" : "null"}. Say what ${name} is then, like ${expr.getText()} ?? ${member.type.k === "vec3" ? "Vec3.zero" : member.type.k === "bool" ? "true" : "1"}.`);
+            }
+            return member;
+        }
+        if (Object.hasOwn(members, name)) throw this.navReadOnly(kind, name, expr);
+        throw this.refuse("PTS0002", expr, Object.hasOwn(refused, name) ? `${said}.${name} ${refused[name]}` : `${said} has no option ${name}. It has ${options.join(", ")}.`);
+    }
+
+    /** What a new link is like, `Navigation.LinkInfo { ... }`. `later`: it's one of defineEntity's, whose ends the game's code may set after it's spawned. */
+    private linkMade({ options: merged, whole }: NavSettings, given: ts.Node, later = false): string {
+        const said = [...merged].map(([name, expr]) => {
+            const member = this.navOption("link", name, expr);
+            this.navKnown("link", name, member, expr);
+            return { name, expr, member };
+        });
+        if (whole) {
+            if (!said.length) return whole;
+            const [fn, lines] = linkFrom(said);
+            this.customSupport.set(fn, lines);
+            return `${fn}(${[whole, ...said.map(({ expr, member }) => this.typed(expr, member.type))].join(", ")})`;
+        }
+        const fields = said.filter(({ member }) => member.field).map(({ expr, member }) => {
+            const value = this.typed(expr, member.type);
+            return `${member.field!.replace("info.", "")} = ${member.opposite ? turned(value) : value}`;
+        });
+        const area = merged.get("area"), cost = merged.get("costModifier");
+        const wrong = (at: ts.Node, why: string, unless: readonly string[]) => {
+            if (!later) throw this.refuse("PTS0004", at, why);
+            this.classes.linkAsks.set(at, { why, unless });
+        };
+        for (const [point, transform, does] of LINK_ENDS) {
+            const at = merged.get(point), other = merged.get(transform);
+            if (!at || at.parent.parent !== other?.parent.parent) continue; // (A spawn's own goes before what defineEntity has, or a const)
+            const type = this.checker.getTypeAtLocation(other);
+            if (type === this.checker.getNonNullableType(type)) wrong(at, `${point} does nothing here: the link ${does} at the ${transform}. Remove one of the two.`, [transform]);
+        }
+        const place = (name: string) => merged.has(name) ? this.constVec3(merged.get(name)!)?.join() : "0,0,0";
+        if (!merged.has("startTransform") && !merged.has("endTransform") && place("startPoint") !== undefined && place("startPoint") === place("endPoint")) {
+            wrong(merged.get("endPoint") ?? merged.get("startPoint") ?? given, merged.has("startPoint") || merged.has("endPoint")
+                ? "This link begins where it leads, so it's no way to anywhere. Give it a startPoint and an endPoint in two places."
+                : "This link has no ends, so it's no way to anywhere. Give it an endPoint, in its entity's own space, like endPoint: new Vec3(0, 0, 3), and a startPoint where it doesn't begin at the entity.",
+            ["startPoint", "endPoint", "startTransform", "endTransform"]);
+        }
+        const knownArea = area ? this.constNumber(area) : 0, knownCost = cost ? this.constNumber(cost) : -1;
+        if (knownArea !== null && knownCost !== null) return linkInfo(fields, knownArea, knownCost < 0 ? undefined : this.typed(cost!, FLOAT));
+        this.support.add("purrLinkWith");
+        return `purrLinkWith(${linkInfo(fields)}, ${area ? this.typed(area, INT) : "0"}, ${cost ? this.typed(cost, FLOAT) : "-1.0"})`;
+    }
+
     /** Notes the settings that are only a hole's, of an obstacle that nothing says cuts one: they do nothing unless the game turns `carving` on somewhere. */
     private carvingAsked(options: ReadonlyMap<string, ts.Expression>): void {
         for (const name of CARVING_OPTIONS) if (options.has(name)) this.classes.carvingAsks.set(options.get(name)!, name);
     }
 
-    /** The settings `given` writes out, as `Navigation.setObstacle` takes them: there, in a const at the top of a file, or in a `new PurrNavMeshObstacle`. Null for any other. */
-    private obstacleOptions(given: ts.Expression): ReadonlyMap<string, ts.Expression> | null {
-        const into = new Map<string, ts.Expression>();
-        if (!this.obstacleRead(given, into)) return null;
-        if (!into.has("carving")) this.carvingAsked(into);
-        return into;
+    /** The settings `given` writes out, as `Navigation.setObstacle` and `Navigation.setLinks` take them: there, in a const at the top of a file, or in a `new PurrNavMeshObstacle`. Null for any other. */
+    private settingsOf(kind: NavKind, given: ts.Expression): NavSettings | null {
+        const into: NavSettings = { options: new Map() };
+        return this.settingsRead(kind, given, into) ? into : null;
     }
 
-    private obstacleRead(given: ts.Expression, into: Map<string, ts.Expression>): boolean {
-        const value = skipOuter(given), made = this.isNewObstacle(value), from = made ? value.arguments?.[0] : value;
+    private settingsRead(kind: NavKind, given: ts.Expression, into: NavSettings): boolean {
+        const value = skipOuter(given), made = this.newNav(value) === kind, from = made ? (value as ts.NewExpression).arguments?.[0] : value;
         if (!from) return true;
         const named = skipOuter(from), object = ts.isIdentifier(named) && this.find(named.text) ? undefined : this.classes.constantObject(from);
-        if (!object && made) throw this.obstacleUnread(from);
-        if (!object) return false;
+        if (!object && made) this.settingsWhole(kind, from, into);
+        if (!object) return made;
         for (const p of object.properties) {
             if (ts.isSpreadAssignment(p)) {
-                if (!this.obstacleRead(p.expression, into)) throw this.obstacleUnread(p);
-            } else if ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && ts.isIdentifier(p.name)) into.set(p.name.text, ts.isPropertyAssignment(p) ? p.initializer : p.name);
-            else throw this.refuse("PTS0002", p, "Name each setting of the obstacle, like radius: 0.5");
+                if (!this.settingsRead(kind, p.expression, into)) this.settingsWhole(kind, p.expression, into);
+            } else if ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && ts.isIdentifier(p.name)) into.options.set(p.name.text, ts.isPropertyAssignment(p) ? p.initializer : p.name);
+            else throw this.refuse("PTS0002", p, `Name each setting of the ${kind}, like ${{ agent: "speed: 5", obstacle: "radius: 0.5", link: "width: 2" }[kind]}`);
         }
         return true;
     }
 
-    private isNewObstacle(node: ts.Expression): node is ts.NewExpression {
-        return ts.isNewExpression(node) && navNamed(ownName(this.checker, this.checker.getSymbolAtLocation(node.expression))) === "obstacle";
+    /** A link's settings the code keeps, `this.jump`: each of them, over what's said before. */
+    private settingsWhole(kind: NavKind, node: ts.Expression, into: NavSettings): void {
+        const value = kind === "link" ? this.expression(node, LINK_SETTINGS) : null;
+        if (value?.type.k !== "linkSettings" && value?.type.k !== "link") throw this.settingsUnread(kind, node);
+        into.options.clear();
+        into.whole = this.coerce(value, LINK_SETTINGS, node);
     }
 
-    private obstacleUnread(node: ts.Node): Refused {
-        return this.refuse("PTS0002", node, "Write the obstacle's settings here, like { size: new Vec3(2, 2, 0.3), carving: true }, or in a const at the top of a file.");
+    /** Which of them `node` makes: `new PurrNavMeshLink({ ... })`. */
+    private newNav(node: ts.Expression): NavKind | undefined {
+        return ts.isNewExpression(node) ? navNamed(ownName(this.checker, this.checker.getSymbolAtLocation(node.expression))) : undefined;
     }
 
-    /** Whether the variable `name` is what a `Navigation.setObstacle` is given. */
-    private givenAsObstacle(name: ts.Identifier): boolean {
+    private settingsUnread(kind: NavKind, node: ts.Node): Refused {
+        const like = { agent: "{ speed: 5 }", obstacle: "{ size: new Vec3(2, 2, 0.3), carving: true }", link: "{ endPoint: new Vec3(0, 4, 1), width: 2 }" }[kind];
+        return this.refuse("PTS0002", node, `Write the ${kind}'s settings here, like ${like}, or in a const at the top of a file.`);
+    }
+
+    /** The settings of an obstacle, a link or a list of links that a variable with no type starts from, where what's done with `name` asks for them. */
+    private settingsNamed(name: ts.Identifier, init: ts.Expression): PType | null {
+        const made = this.newNav(init);
+        if (made) return made === "obstacle" ? OBSTACLE_SETTINGS : made === "link" ? LINK_SETTINGS : null;
+        const written = (e: ts.Expression): boolean => ts.isConditionalExpression(e) ? written(skipOuter(e.whenTrue)) || written(skipOuter(e.whenFalse))
+            : ts.isObjectLiteralExpression(e) || ts.isArrayLiteralExpression(e);
+        if (!written(init)) return null;
         const symbol = this.checker.getSymbolAtLocation(name);
-        const is = (node: ts.Expression): boolean => ts.isConditionalExpression(node) ? is(skipOuter(node.whenTrue)) || is(skipOuter(node.whenFalse)) : this.checker.getSymbolAtLocation(node) === symbol;
-        const given = (node: ts.Node): boolean => ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "setObstacle"
-            && !!node.arguments[1] && is(skipOuter(node.arguments[1])) || !!ts.forEachChild(node, n => given(n) || undefined);
-        return given(blockOf(name));
+        const asked = (node: ts.Node): PType | undefined => ts.isIdentifier(node) && node !== name && node.text === name.text && this.checker.getSymbolAtLocation(node) === symbol
+            ? this.classes.settingsAsked(this.checker.getContextualType(node)) ?? undefined : ts.forEachChild(node, asked);
+        return asked(blockOf(name)) ?? null;
     }
 
     /** A new wheel, `Box3D.Wheel { ... }`: what defineEntity says of it, then what spawn does, a curve's or a spring's field by field. */
@@ -3479,7 +3572,7 @@ export class Code {
             case "text": return beside(value, op, "\"\"");
             case "struct": if (value.type.of.family) return this.isThere(value, value.type.of, names); break;
             case "rayHit": return beside({ code: `${held(value, STRENGTH["."])}.entity`, type: value.type }, op, "default");
-            case "wheel": case "agent": case "obstacle": return beside(value, op, "default");
+            case "wheel": case "agent": case "obstacle": case "link": return beside(value, op, "default");
             case "bool": return names ? value : not(value);
             }
         }
@@ -3557,9 +3650,11 @@ export class Code {
             want = want.of;
             if (ts.isElementAccessExpression(node)) this.ask(node); // this.best = this.items[i], which is undefined past its end
         }
-        if (want?.k === "obstacleSettings") {
-            const options = this.obstacleOptions(node);
-            if (options) return { code: componentValue(this.obstacleMade(options)), type: want };
+        if (want?.k === "obstacleSettings" || want?.k === "linkSettings") {
+            const kind = want.k === "linkSettings" ? "link" : "obstacle", given = this.settingsOf(kind, node);
+            if (given && kind === "link") return { code: this.linkMade(given, node), type: want };
+            if (given && !given.options.has("carving")) this.carvingAsked(given.options);
+            if (given) return { code: componentValue(this.obstacleMade(given.options)), type: want };
         }
         switch (node.kind) {
         case ts.SyntaxKind.NumericLiteral: return this.number((node as ts.NumericLiteral).text, node, want);
@@ -4022,6 +4117,7 @@ export class Code {
         case "includes": case "indexOf": {
             this.args(node, 1);
             if (type.of.k === "quat") throw this.refuse("PTS0002", node, "A list of Quats can't be searched. Loop over it and use a.equals(b).");
+            if (type.of.k === "linkSettings") throw this.refuse("PTS0002", node, "A list of links' settings can't be searched: two aren't compared whole. Loop over it and compare the fields that matter.");
             if (type.of.k === "struct") {
                 const sought = this.ctx.helpers.naming.sought(node), found = sought && this.indexes.get(sought.made);
                 if (found) return name === "includes" ? { code: found.there, type: BOOL } : { code: found.at, type: INT };
@@ -4869,7 +4965,7 @@ export class Code {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
                 return { code: `purrWorld.Get<${local.type.purr}>(${part})`, type: local.type, part };
             }
-            // This entity's agent or obstacle as a value: a reference to this entity, as any other's is
+            // This entity's agent, obstacle or link as a value: a reference to this entity, as any other's is
             if (local.componentParam && isNav(local.type)) return { code: `${purrType(local.type)}(${this.self()})`, type: local.type };
             // Another simulated class of this entity's, as a value: the reference is to this entity
             if (local.componentParam?.kind === "simulated" && local.type.k === "entity" && local.type.of) {
@@ -5147,7 +5243,7 @@ export class Code {
             break;
         }
         case "wheel": return this.wheelProperty(value, node);
-        case "agent": case "obstacle": return this.navProperty(value.type.k, value, node);
+        case "agent": case "obstacle": case "link": return this.navProperty(value.type.k, value, node);
         case "rayHit": {
             const dim = value.type.dim;
             if (value.type.wheel) {
@@ -5184,7 +5280,7 @@ export class Code {
                 if (slot.kind === "simulated") {
                     return { code: `Entity<${slot.cls.name}>(${value.code})`, type: { k: "entity", of: slot.cls } };
                 }
-                if (slot.kind === "agent" || slot.kind === "obstacle") {
+                if (isNavSlot(slot)) {
                     return { code: `${purrType(NAV[slot.kind])}(${value.code})`, type: NAV[slot.kind], ownerEntity: value.code };
                 }
                 if (slot.kind === "animator") {
@@ -5336,6 +5432,16 @@ export class Code {
             if (name === "found") return { code: `${value.code}.found`, type: BOOL };
             if (name === "point") return { code: `${value.code}.point`, type: VEC3 };
             break;
+        case "linkSettings": {
+            if (!LINK_PART.options.includes(name)) break;
+            const member = LINK_PART.members[name]!;
+            const read: Value = { code: navText(member.read?.replace("{0}.info", "{0}") ?? `{0}.${member.field!.replace("info.", "")}`, value.code, ""), type: member.type };
+            return { ...member.opposite ? not(read) : read, filled: true };
+        }
+        case "linkData":
+            if (Object.hasOwn(LINK_DATA_FIELDS, name)) return { code: `${value.code}.${name}`, type: LINK_DATA_FIELDS[name]! };
+            throw this.refuse("PTS0002", node.name, Object.hasOwn(LINK_DATA_REFUSED, name) ? `OffMeshLinkData.${name} ${LINK_DATA_REFUSED[name]}`
+                : `OffMeshLinkData has no field ${name}. It has ${Object.keys(LINK_DATA_FIELDS).join(", ")}.`);
         case "animator":
             this.classes.usesAnimator = true;
             if (name === "speed") return { code: `${value.code}.speed`, type: FLOAT };
@@ -5468,6 +5574,7 @@ export class Code {
                 continue;
             }
             const of = this.expression(at.expression);
+            if (!of.optional && (of.type.k === "wheel" || isNav(of.type))) tests.unshift(this.truth(at.expression, of, true).code);
             if (of.optional || of.type.k !== "entity" && of.type.k !== "defined" || of.row) continue;
             if (of.type.of && of.type.k === "entity") tests.unshift(this.there(of.type.of, of.code));
             else tests.unshift(this.namesOne(at.expression, of, true).code);
@@ -6864,6 +6971,10 @@ export class Code {
         let ownerExpr: ts.Expression | null = null;
         let inChunkExpr: ts.Expression | null = null;
         const slotOverrides = new Map<string, Map<string, ts.Expression>>();
+        // `link: new PurrNavMeshLink({ ... })` is a new one, and `link: { ... }` defineEntity's with these of its settings
+        const anew = new Set<string>();
+        let wholeLink: NavSettings["whole"], linkGiven: ts.Node | undefined;
+        const optionsOf = (slot: SimEntitySlot & { readonly options: ReadonlyMap<string, ts.Expression> }) => anew.has(slot.key) ? new Map<string, ts.Expression>() : slot.options;
         if (given) {
             if (!ts.isObjectLiteralExpression(given)) {
                 throw this.refuse("PTS0002", given, `${ent.name}.spawn takes an object literal`);
@@ -6885,6 +6996,14 @@ export class Code {
                     `${ent.slots.map(s => s.key).join(", ") || "(none)"}, position, rotation, angle, owner or inChunk.`);
                     }
                     const obj = skipOuter(val);
+                    if (isNavSlot(slot)) {
+                        const said: NavSettings = { options: new Map() };
+                        if (!this.settingsRead(slot.kind, obj, said)) this.settingsWhole(slot.kind, obj, said);
+                        if (said.whole || this.newNav(obj)) anew.add(key);
+                        if (slot.kind === "link") [wholeLink, linkGiven] = [said.whole, anew.has(key) ? obj : undefined];
+                        slotOverrides.set(key, said.options);
+                        continue;
+                    }
                     if (!ts.isObjectLiteralExpression(obj)) {
                         throw this.refuse("PTS0002", val, `Give ${key} an object literal: ${ent.name}.spawn({ ${key}: { ... } })`);
                     }
@@ -6936,7 +7055,6 @@ export class Code {
         // 2. Pose & Body (Body + CollisionFilter + BodySettings, CharacterController + kinematic Body + Capsule, OR Transform)
         const bodySlot = ent.slots.find((s): s is Extract<SimEntitySlot, { kind: "physics" }> => s.kind === "physics" && s.tsName === "Body");
         const controllerSlot = ent.slots.find((s): s is Extract<SimEntitySlot, { kind: "physics" }> => s.kind === "physics" && s.tsName === "CharacterController");
-        const attached = new Set<string>();
         const bodyOptions = new Map<string, ts.Expression>(bodySlot?.options);
         if (bodySlot) {
             const merged = new Map<string, ts.Expression>(bodySlot.options);
@@ -7002,7 +7120,6 @@ export class Code {
                 if (f.target === "capsule") capsuleFields.push(`${f.purr} = ${rendered}`);
                 else ctrlFields.push(`${f.purr} = ${rendered}`);
             }
-            attached.add("Capsule");
             parts.push(capsuleFields.length ? `${PACKAGE}Capsule { ${capsuleFields.join(", ")} }` : `${PACKAGE}Capsule`);
             parts.push(ctrlFields.length ? `${PACKAGE}CharacterController { ${ctrlFields.join(", ")} }` : `${PACKAGE}CharacterController`);
         } else {
@@ -7026,30 +7143,22 @@ export class Code {
                             `${ent.name}. Set it in defineEntity, or give ${slot.key} only enabled here.`);
                     }
                 }
-                if (slot.part) {
+                if (slot.part?.kept) {
                     const off = given?.get("enabled") ?? slot.options.get("enabled");
-                    parts.push(this.keptPart(slot, slot.part.kept!, this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, new Map(off ? [["enabled", off]] : [])), kept,
+                    parts.push(this.keptPart(slot, slot.part.kept, this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, new Map(off ? [["enabled", off]] : [])), kept,
                         this.classes.digs ? this.dugMaker(ent, slot) : undefined));
                     hasExtraParts = true;
                     continue;
                 }
                 const { boxes, chains } = this.tilemapShapes(ent, slot);
-                if (chains.length) hasExtraParts = true;
-                for (const box of boxes) {
-                    if (!attached.has("Box")) {
-                        attached.add("Box");
-                        parts.push(box);
-                    } else {
-                        hasExtraParts = true;
-                    }
-                }
+                if (!slot.part && boxes.length) parts.push(boxes[0]!);
+                if (boxes.length + chains.length > (slot.part || !boxes.length ? 0 : 1)) hasExtraParts = true;
                 continue;
             }
             const merged = new Map<string, ts.Expression>(slot.options);
             const ov = slotOverrides.get(slot.key);
             if (ov && !isWheel(slot)) for (const [k, v] of ov) merged.set(k, v);
             if (!slot.part) {
-                attached.add(slot.purr);
                 parts.push(this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, merged));
                 continue;
             }
@@ -7059,11 +7168,11 @@ export class Code {
             const made = isWheel(slot) ? this.wheelComponent(ent, slot, ov, bodyOptions) : this.renderPhysicsComponent(slot.dim, slot.tsName, slot.purr, merged);
             parts.push(this.keptPart(slot, slot.part.kept, made, kept));
         }
-        // 3b. PurrNavMeshAgent, PurrNavMeshObstacle and PurrAnimator slots
-        const agentSlot = navSlot(ent.slots, "agent"), obstacleSlot = navSlot(ent.slots, "obstacle");
+        // 3b. PurrNavMeshAgent, PurrNavMeshObstacle, PurrNavMeshLink and PurrAnimator slots
+        const agentSlot = navSlot(ent.slots, "agent"), obstacleSlot = navSlot(ent.slots, "obstacle"), linkSlot = navSlot(ent.slots, "link");
         for (const slot of agentSlot ? [agentSlot] : []) {
             const { component, members, options, refused } = NAV_PARTS.agent;
-            const merged = new Map<string, ts.Expression>(slot.options);
+            const merged = new Map<string, ts.Expression>(optionsOf(slot));
             const ov = slotOverrides.get(slot.key);
             for (const [k, v] of ov ?? []) merged.set(k, v);
             if (bodySlot && (ov?.has("updatePosition") || slotOverrides.get(bodySlot.key)?.has("type"))) {
@@ -7086,14 +7195,18 @@ export class Code {
         }
         if (obstacleSlot) {
             const over = slotOverrides.get(obstacleSlot.key) ?? new Map<string, ts.Expression>(), walks = agentSlot && slotOverrides.get(agentSlot.key);
-            const enabled = over.get("enabled") ?? over.get("carving") ?? walks?.get("enabled");
+            const enabled = over.get("enabled") ?? over.get("carving") ?? walks?.get("enabled"), options = optionsOf(obstacleSlot);
             if (agentSlot && enabled) {
-                const itself = this.classes.inItsOwnWay(ent.name, agentSlot, new Map([...agentSlot.options, ...walks ?? []]), obstacleSlot, new Map([...obstacleSlot.options, ...over]));
+                const itself = this.classes.inItsOwnWay(ent.name, agentSlot, new Map([...optionsOf(agentSlot), ...walks ?? []]), obstacleSlot, new Map([...options, ...over]));
                 if (itself) throw this.refuse("PTS0004", enabled, itself);
             }
             if (over.has("carving")) this.classes.setsCarving = true;
-            else if (!obstacleSlot.options.has("carving")) this.carvingAsked(over);
-            parts.push(this.obstacleMade(obstacleSlot.options, over));
+            else if (!options.has("carving")) this.carvingAsked(over);
+            parts.push(this.obstacleMade(options, over));
+        }
+        if (linkSlot) {
+            const options = new Map([...optionsOf(linkSlot), ...slotOverrides.get(linkSlot.key) ?? []]);
+            parts.push(`${LINK_PART.component} { info = ${this.linkMade({ options, whole: wholeLink }, linkGiven ?? linkSlot.node, true)} }`);
         }
         for (const slot of ent.slots) {
             if (slot.kind !== "animator") continue;
@@ -7323,6 +7436,15 @@ export class Code {
             if (x !== null && y !== null) return [x, y];
         }
         return null;
+    }
+
+    private constVec3(expr: ts.Expression): readonly [number, number, number] | null {
+        const e = this.unwrapConst(expr);
+        const named = /^float3\((.+)\)$/.exec(VECTOR_CONSTANTS[e.getText().replace(/\s+/g, "")] ?? "");
+        if (named) return named[1]!.split(", ").map(Number) as [number, number, number];
+        if (!ts.isNewExpression(e) || ownName(this.checker, this.checker.getSymbolAtLocation(e.expression)) !== "Vec3") return null;
+        const [x, y, z] = [0, 1, 2].map(i => { const side = e.arguments?.[i]; return side ? this.constNumber(side) : 0; });
+        return x === null || y === null || z === null ? null : [x!, y!, z!];
     }
 
     private constBoolArray(expr: ts.Expression): boolean[] | null {
@@ -7639,35 +7761,37 @@ export class Code {
             if (this.classes.setsLayers) filterStr += `, ${PACKAGE}FiltersAsBody`;
         }
         const filters = filterStr ? filterStr.slice(2).split(/, (?=\w*(?:CollisionFilter|FiltersAsBody)\b)/) : [];
-        const attached = new Set<string>();
         const params: string[] = [];
         const lines: string[] = [];
+        let tilemaps = 0;
         for (const slot of ent.slots) {
             if (slot.kind !== "physics" || slot.tsName === "Body" || slot.tsName === "CharacterController") continue;
             if (slot.tsName === "TilemapCollider") {
-                if (slot.part) {
-                    const tiles = purrLocal(slot.key, this.classes.all);
-                    params.push(`Entity<${PACKAGE}${slot.purr}> ${tiles}`);
-                    lines.push(`${tiles}.Add(${PACKAGE}Part { of = owner });`);
-                    if (this.classes.digs) {
-                        for (const comp of filters) lines.push(`${tiles}.Add(${comp});`);
+                // One collider to whatever meets it, by one entity: what the code's name for it is, the first of its shapes, or the
+                // entity's own (PieceOf)
+                let of = "owner";
+                if (slot.part?.kept) {
+                    of = purrLocal(slot.key, this.classes.all);
+                    params.push(`Entity<${PACKAGE}${slot.purr}> ${of}`);
+                    lines.push(`${of}.Add(${PACKAGE}Part { of = owner });`);
+                    if (this.classes.digs) { // Its shapes are the match's to make, of its cells (dugMaker)
+                        for (const comp of filters) lines.push(`${of}.Add(${comp});`);
                         continue;
                     }
-                    const { boxes, chains } = this.tilemapShapes(ent, slot);
-                    for (const shape of [...boxes, ...chains]) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${shape}, PurrTile { of = ${tiles} }${filterStr});`);
-                    continue;
                 }
                 const { boxes, chains } = this.tilemapShapes(ent, slot);
-                for (const box of boxes) {
-                    if (!attached.has("Box")) attached.add("Box");
-                    else lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${box}${filterStr});`);
-                }
-                for (const chain of chains) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${chain}${filterStr});`);
+                const shapes = [...boxes, ...chains];
+                if (slot.part && !slot.part.kept && shapes.length > 1) {
+                    of = `purrTiles${++tilemaps}`;
+                    lines.push(`var ${of} = Spawn(${PACKAGE}Part { of = owner }, ${shapes.shift()}${filterStr});`);
+                } else if (!slot.part && boxes.length) shapes.shift();
+                const tile = slot.part?.kept ? `, PurrTile { of = ${of} }` : "";
+                const piece = slot.part && of === "owner" ? "" : `, ${PACKAGE}PieceOf { collider = ${of} }`;
+                for (const shape of shapes) lines.push(`Spawn(${PACKAGE}Part { of = owner }, ${shape}${tile}${piece}${filterStr});`);
                 continue;
             }
-            if (!slot.part) {
-                attached.add(slot.purr);
-            } else if (slot.part.kept) {
+            if (!slot.part) continue;
+            if (slot.part.kept) {
                 const part = purrLocal(slot.key, this.classes.all);
                 params.push(`Entity<${isWheel(slot) ? WHEEL_COMPONENT : PACKAGE + slot.purr}> ${part}`);
                 lines.push(`${part}.Add(${PACKAGE}Part { of = owner });`);
@@ -7896,11 +8020,11 @@ export class Code {
         throw this.refuse("PTS0002", node, `Visibility has no ${name}. Use createGroup, set, destroyGroup, setGroup, setComponent or resetComponent.`);
     }
 
-    /** `Navigation.setGround(this, mesh)`, `Navigation.setObstacle(this, { radius: 1 })`, and what's asked of the ground every object was given: findPath, nearest and raycast. */
+    /** `Navigation.setGround(this, mesh)`, `Navigation.setObstacle(this, { radius: 1 })`, `Navigation.setLinks(this, links)`, and what's asked of the ground every object was given: findPath, nearest and raycast. */
     private groundCall(name: string, node: ts.CallExpression, callee: ts.PropertyAccessExpression): Value {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
-        if (!["setGround", "setObstacle", "removeObstacle", "findPath", "nearest", "raycast"].includes(name)) {
-            throw this.refuse("PTS0002", callee.name, `Navigation has no ${name}. Use setGround, setObstacle, removeObstacle, findPath, nearest or raycast.`);
+        if (!["setGround", "setObstacle", "removeObstacle", "setLinks", "findPath", "nearest", "raycast"].includes(name)) {
+            throw this.refuse("PTS0002", callee.name, `Navigation has no ${name}. Use setGround, setObstacle, removeObstacle, setLinks, findPath, nearest or raycast.`);
         }
         if (this.worker) {
             throw this.workerCant(node, `use Navigation.${name}, which is the match's`, /^(?:set|remove)/.test(name) ? "Call it in a @simulate or @command method."
@@ -7918,14 +8042,30 @@ export class Code {
             this.classes.removesObstacles.push(node);
             return { code: `${this.entityExpr(this.args(node, 1)[0]!)}.Remove(${NAV_PARTS.obstacle.component})`, type: VOID };
         }
+        if (name === "setLinks") {
+            const [on, given] = this.args(node, 2), list = skipOuter(given!);
+            const flat = this.flatEntity(on!);
+            if (flat) throw this.refuse("PTS0004", on!, `${flat} has a Physics2D.Body, and a link leads over ground in 3D. Give it to an entity with no body, or a Physics3D.Body.`);
+            if (ts.isObjectLiteralExpression(list) || this.newNav(list)) {
+                throw this.refuse("PTS0002", given!, `Navigation.setLinks takes a list of them, however many there are: Navigation.setLinks(${on!.getText()}, [${given!.getText()}])`);
+            }
+            if (ts.isArrayLiteralExpression(list) && !list.elements.length) this.classes.removesLinks.push(node);
+            else {
+                this.classes.givesLinks = true;
+                this.classes.groundAsks.set(node, "Navigation.setLinks leads nowhere");
+            }
+            return { code: `Navigation.SetLinks(${this.entityExpr(on!)}, ${this.typed(given!, { k: "list", of: LINK_SETTINGS })})`, type: VOID };
+        }
         if (name === "setGround") {
-            const [on, mesh, radius] = this.args(node, [2, 3]);
+            const [on, mesh, radius, step] = this.args(node, [2, 4]);
             this.classes.laysGround = true;
             const flat = this.flatEntity(on!);
             if (flat) throw this.refuse("PTS0004", on!, `${flat} has a Physics2D.Body, and ground is in 3D. Give it to an entity with no body, or a Physics3D.Body.`);
             const wide = radius && this.constNumber(radius);
             if (radius && typeof wide === "number" && wide < 0) throw this.refuse("PTS0002", radius, `The radius of those who walk the ground can't be below 0, and this is ${wide}. Use 0.5 for most, or leave it out.`);
-            return { code: `Navigation.SetGround(${this.entityExpr(on!)}, ${this.typed(mesh!, NAV_MESH)}${radius ? `, false, ${this.typed(radius, FLOAT)}` : ""})`, type: VOID };
+            const high = step && this.constNumber(step);
+            if (step && typeof high === "number" && high < 0) throw this.refuse("PTS0002", step, `How high those who walk the ground step up can't be below 0, and this is ${high}. Use 0.4 for most, or leave it out.`);
+            return { code: `Navigation.SetGround(${this.entityExpr(on!)}, ${this.typed(mesh!, NAV_MESH)}${radius ? `, false, ${this.typed(radius, FLOAT)}` : ""}${step ? `, 2.0, ${this.typed(step, FLOAT)}` : ""})`, type: VOID };
         }
         this.classes.groundAsks.set(node, `Navigation.${name} finds nothing`);
         const args = this.args(node, name === "nearest" ? [1, 2] : [2, 3]), points = name === "nearest" ? 1 : 2;
@@ -8528,6 +8668,10 @@ export class Code {
                 return { code: `(${asked.join(" && ")} ? ${this.operand(left, type, node.left)} : ${this.operand(right, type, node.right)})`, type,
                          rounded: type.k === "float" && isWhole(left) && isWhole(right) };
             }
+            if (left.filled) {
+                this.typed(node.right, left.type);
+                return { ...left, filled: undefined };
+            }
             if (!left.optional) {
                 if (this.always(node.left, left.type)) return left;
                 throw this.neverOther(node.left, left.type, "??");
@@ -8589,7 +8733,7 @@ export class Code {
                 }
                 if (value.type.k === "struct" && value.type.of.family && isNull(none)) return this.isThere(value, value.type.of, !equal);
                 if (!namesNone(value.type)) {
-                    if (this.always(one, value.type)) return this.known(one, value, !equal);
+                    if (value.filled || this.always(one, value.type)) return this.known(one, value, !equal);
                     throw this.neverNone(one, value.type, asked, equal ? "===" : "!==");
                 }
                 break;
@@ -8922,7 +9066,7 @@ export class Code {
     private common(a: Value, b: Value, node: ts.Node): PType {
         if (!sameType(a.type, b.type)) [a, b] = [counted(a), counted(b)];
         if (isNumber(a.type) && isNumber(b.type)) return this.arith(a, b);
-        const nothing = (of: Value, other: Value) => (["entity", "defined", "rayHit", "wheel", "agent", "obstacle"].includes(of.type.k) || of.type.k === "struct" && !!of.type.of.family)
+        const nothing = (of: Value, other: Value) => (["entity", "defined", "rayHit", "wheel", "agent", "obstacle", "link"].includes(of.type.k) || of.type.k === "struct" && !!of.type.of.family)
             && other.code === "default";
         if (nothing(a, b)) return a.type;
         if (nothing(b, a)) return b.type;
@@ -8998,6 +9142,11 @@ export class Code {
             const word = value.textLiteral === undefined ? null : wordPurr(type, value.textLiteral);
             if (word) return word;
             throw this.refuse("PTS0001", node, `Expected ${wordsOf(type).list}, got ${spoken(value.type)}`);
+        }
+        // A link itself, where a link's settings go: those it has now
+        if (type.k === "linkSettings" && value.type.k === "link") {
+            this.needs.world = Math.max(this.needs.world, 1) as Access;
+            return `purrWorld.Get<${LINK_PART.component}>(${value.code}).info`;
         }
         const own = ownEnum(type);
         if (own && value.type.k !== type.k) throw this.refuse("PTS0001", node, `Expected one of ${own.said}'s names (${ownEnumNames(own)}), got ${spoken(value.type)}`);
@@ -9327,6 +9476,7 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrTrue: ["bool purrTrue(float x) { return x != 0.0 && x == x; }"],
     ...WHEEL_SUPPORT,
     ...OBSTACLE_SUPPORT,
+    ...LINK_SUPPORT,
     // The page's camera (PurrPageCamera, written by the page each frame) asked about a place on the screen: in clip
     // space z goes from -1 at the near plane to 1 at the far one, as WebGL's and Three.js's
     purrRay: [

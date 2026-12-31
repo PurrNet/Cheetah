@@ -1,6 +1,8 @@
 Door.cs: ported
 Enemy.cs: ported
 Guard.cs: ported
+Leaper.cs: ported
+LinkNotes.cs: ported
 
 Done:
   Door.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
@@ -17,9 +19,20 @@ Done:
   Guard.cs:7: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
   Guard.cs:13: marked: `Start` is now `[On<Events.Spawned>] void OnSpawned()`: it runs on every machine when its entity spawns.
   Guard.cs:20: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Leaper.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Leaper.cs:7: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Leaper.cs:7: fixed: `NavMeshAgent` is now `PurrNavMeshAgent`: the match's own agent, with the same members. Change the object's too: right-click its NavMeshAgent in the Inspector and pick Make Simulated (PurrNavMeshAgent).
+  Leaper.cs:15: marked: `Start` is now `[On<Events.Spawned>] void OnSpawned()`: it runs on every machine when its entity spawns.
+  Leaper.cs:22: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Leaper.cs:22: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.
+  LinkNotes.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  LinkNotes.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  LinkNotes.cs:5: fixed: `OffMeshLinkData` is now `Navigation.OffMeshLinkData`: what the match's agents say of the link they're on, with the same members.
+  LinkNotes.cs:15: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
 
 Left for you (1 thing):
-  Guard.cs:16: PCS0510: the match's agent has no `autoTraverseOffMeshLink`. Agents don't cross NavMesh links in the match. Remove this line. To take one over a gap, call `Warp` with a point on the other side. Then write `PurrNavMeshAgent` for `NavMeshAgent` in this class: your IDE offers to.
+  Guard.cs:16: PCS0510: the match's agent has no `updateUpAxis`. Its object always stands upright. Remove this line. Then write `PurrNavMeshAgent` for `NavMeshAgent` in this class: your IDE offers to.
 
 Offered by your IDE, but not applied because each may change what the script does:
   Enemy.cs:35: PCS0902: Read the start-of-tick value with .Previous(): it then reads the value from the start of the tick.
+  Leaper.cs:28: PCS0900: Write localPosition: `localPosition` is relative to the parent, so a child would move somewhere else.

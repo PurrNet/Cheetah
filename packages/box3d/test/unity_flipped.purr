@@ -1,0 +1,58 @@
+// Bodies and colliders under objects whose scales flip, in a Unity project's game: how each body is turned, where its colliders
+// are, and what its Transform is once it went (packages/test/unity_flipped_test.c, which has what Unity gives for the same
+// objects). Built with what the package's unity.json adds to a game whose code moves objects with physics on them.
+
+using Box3D;
+
+scene Main { }
+
+// A body, a collider on an object under it and one with no Rigidbody, under a parent of each scale; and the box each has in
+// the world
+component Case { int kind; int which; float3 middle; float3 size; quaternion turn; }
+
+event(EarlySpawned) Build(with Main)
+{
+    List<float3> scales = [float3(1, 1, 1), float3(-1, 1, 1), float3(-1, -1, 1), float3(3, 1, -0.5), float3(3, 1, 0.5)];
+    for (var i = 0; i < scales.count; i++)
+    {
+        var under = Spawn(Transform { localPosition = float3(1, 0, 0), localRotation = Turn(10, 40, -20), localScale = scales[i] });
+        var body = Spawn(Transform { localPosition = float3(1, 2, 3), localRotation = Turn(10, 20, 30), localScale = float3(1, 1.5, 1) }, Body { gravityScale = 0 }, LeftAt, Box, At(), Alone(), Case { kind = i });
+        var part = Spawn(Transform { localPosition = float3(0, 5, 1), localRotation = Turn(0, 0, 25) }, Part { of = body }, Box, At(), Alone(), Case { kind = i, which = 1 });
+        var still = Spawn(Transform { localPosition = float3(-9, 2, 3), localRotation = Turn(10, 20, 30), localScale = float3(1, 1.5, 1) }, Body { type = BodyType.Static }, Box, At(), Alone(), Case { kind = i, which = 2 });
+        body.SetParent(under, false);
+        part.SetParent(body, false);
+        still.SetParent(under, false);
+        if (Math.Abs(scales[i].x) == Math.Abs(scales[i].y)) continue; // (as the bake gives one, under an uneven parent alone)
+        body.Add(ShapedAt);
+        still.Add(ShapedAt);
+    }
+}
+
+CollisionFilter Alone() { return CollisionFilter { mask = 0 }; } // Every kind stands in the same place
+BoxAt At() { return BoxAt { center = float3(0.5, 0.25, 0), size = float3(1, 2, 3) }; }
+quaternion Turn(float x, float y, float z) { return quaternion.Euler(Math.Radians(float3(x, y, z))); } // As Unity's Quaternion.Euler
+
+// Code puts the body somewhere in the world
+[Before(PhysicsStages.Step)] system PutBody(mut Body body, Case c, Time time)
+{
+    if (time.tick != 5 || c.which != 0) return;
+    body.rotation = Turn(40, -25, 65);
+    body.position = float3(4, 5, 6);
+}
+
+// ...then its object is turned about its own axis, and later scaled, as is the one with no Rigidbody
+[Before(PhysicsStages.Step)] system ChangeObject(mut Transform t, Case c, Time time)
+{
+    if (c.which == 1) return;
+    if (time.tick == 10) t.localRotation = t.localRotation * Turn(0, 30, 0);
+    if (time.tick == 15) t.localScale = float3(1, 1.6, 1);
+}
+
+[After(PhysicsStages.Step)] system See(mut Case c, Box shape, World world)
+{
+    var on = world.TryGet<Part>(this, out var part) ? part.of : this;
+    if (!world.TryGet<Body>(on, out var body)) return;
+    c.middle = body.position + Math.Rotate(body.rotation, shape.offset);
+    c.size = shape.size;
+    c.turn = Math.Mul(body.rotation, shape.rotation);
+}

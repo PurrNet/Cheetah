@@ -12,11 +12,11 @@ export type None = "undefined" | "null" | "either";
 /** What `T?` can be of. */
 const VALUES: ReadonlySet<string> = new Set(["float", "int", "bool", "vec2", "vec3", "int3", "quat", "player", "enum", "text", "list", "map", "set", "struct", "shared",
                                              "navPathStatus", "navAvoidance", "navObstacleShape", "behaviorStatus", "bodyType", "carDrive", "audience", "visibilityGroup",
-                                             "geoMesh", "geoBounds", "navMesh", "navPath", "navHit", "navNearest"]);
+                                             "geoMesh", "geoBounds", "navMesh", "navPath", "navHit", "navNearest", "linkSettings"]);
 
 /** Whether a value of `type` can say by itself that there is none: a reference that names nothing. */
 export function namesNone(type: PType): boolean {
-    return ["entity", "defined", "rayHit", "wheel", "agent", "obstacle"].includes(type.k) || type.k === "struct" && !!type.of.family;
+    return ["entity", "defined", "rayHit", "wheel", "agent", "obstacle", "link"].includes(type.k) || type.k === "struct" && !!type.of.family;
 }
 
 /** `type` where a value may be missing: null where nothing the match has can say so. */

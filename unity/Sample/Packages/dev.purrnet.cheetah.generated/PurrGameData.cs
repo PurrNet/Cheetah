@@ -493,7 +493,7 @@ namespace PurrNet.Cheetah.Authoring
             *(ulong*)(into + 72) = writer.Object(72u, value.chime);
             *(global::PurrNet.Cheetah.Unity.PurrText*)(into + 80) = writer.Text(value.note);
             *(global::PurrNet.Cheetah.Unity.PurrList*)(into + 88) = writer.List<int>(value.steps);
-            if (value.best is int s0) { *(int*)(into + 96) = s0; (into + 96)[4] = 1; } else { for (var z0 = 0; z0 < 8; z0++) (into + 96)[z0] = 0; }
+            { if (value.best is int s0) { *(int*)(into + 96) = s0; (into + 96)[4] = 1; } else { for (var z0 = 0; z0 < 8; z0++) (into + 96)[z0] = 0; } }
             *(int*)(into + 104) = value.noted;
         }
 
@@ -599,7 +599,7 @@ namespace PurrNet.Cheetah.Authoring
             *(global::PurrNet.Cheetah.Game.Mood*)(into + 116) = (global::PurrNet.Cheetah.Game.Mood)value.mood;
             *(global::PurrNet.Cheetah.Unity.PurrEntityId*)(into + 120) = new global::PurrNet.Cheetah.Unity.PurrEntityId { birth = value.ball.birth, lineage = value.ball.lineage };
             global::PurrNet.Cheetah.Authoring.PurrGameData.Put1(value.pinned, (into + 136), writer);
-            if (value.best is int s0) { *(int*)(into + 152) = s0; (into + 152)[4] = 1; } else { for (var z0 = 0; z0 < 8; z0++) (into + 152)[z0] = 0; }
+            { if (value.best is int s0) { *(int*)(into + 152) = s0; (into + 152)[4] = 1; } else { for (var z0 = 0; z0 < 8; z0++) (into + 152)[z0] = 0; } }
             *(int*)(into + 208) = value.copied;
             *(global::UnityEngine.Vector2Int*)(into + 212) = global::PurrNet.Cheetah.Unity.PurrConvert.Bits<global::Unity.Mathematics.int2, global::UnityEngine.Vector2Int>(value.faceSize);
             *(global::PurrNet.Cheetah.Game.Voxel*)(into + 220) = (global::PurrNet.Cheetah.Game.Voxel)value.block;

@@ -32,11 +32,16 @@ In Play, the Inspector shows the match's current values in your simulated script
 
 A component is gray where a change wouldn't reach the match:
 
-- Your scripts and bodies, while another machine runs the match, in a Consensus room, or while a recording is showing.
+- Your scripts and bodies, while another machine runs the match, or while a recording is showing. In a
+  [Consensus room](consensus.md), see below. The Inspector says why, under the object's name.
 - Colliders, joints and animators, always. They show what the game was built with. Change them outside Play.
 
-A new project plays in a Consensus room. To change values there, first set
-**Project Settings > PurrNet Cheetah > Hosting mode** to **Single Player**.
+In a Consensus room, a change goes to every player, and each machine makes it after the same tick, a moment later. It
+works while everyone in the room plays in the editor. Once somebody joins with a build, the values are gray until they
+leave. They're also gray while you pause the match on your machine.
+
+A development build can join a room where values were changed. A release build can't, and says why. purrnet.dev can't
+[check](check-match.md) such a match.
 
 In Edit mode the Hierarchy has a separate dot beside each object that becomes an entity. Blue means the
 object participates and amber means something was left out. Hover for details.

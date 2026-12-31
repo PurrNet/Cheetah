@@ -33,11 +33,12 @@ static bool truth(const json *answer, const char *key)
     return v && v->kind == JSON_TRUE;
 }
 
-// Why an object with one of these is the match's: what walks the NavMeshes, what's in its way, a Tilemap and its Grid, which no
-// UnityOnlyPhysics keeps Unity's. NULL for any other kind
+// Why an object with one of these is the match's: what walks the NavMeshes, what's in its way and what it goes over, a Tilemap and
+// its Grid, which no UnityOnlyPhysics keeps Unity's. NULL for any other kind
 static const char *unphysical(const char *kind)
 {
     return strcmp(kind, "PurrNavMeshAgent") == 0 ? "agent" : strcmp(kind, "NavMeshObstacle") == 0 ? "obstacle"
+        : strcmp(kind, "NavMeshLink") == 0 || strcmp(kind, "OffMeshLink") == 0 ? "link"
         : strcmp(kind, "Tilemap") == 0 || strcmp(kind, "Grid") == 0 ? "tilemap" : NULL;
 }
 
@@ -202,6 +203,8 @@ static const char *const kinds_scene[] = {
     // What walks a NavMesh, which this game's code does (below), and what's in its way
     OBJECT(48, "PurrNavMeshAgent") TWIN(48, 2, "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " PURR_NAVMESH_AGENT_GUID ", type: 3}\n", "  m_Speed: 2\n"),
     OBJECT(49, "NavMeshObstacle") "--- !u!208 &4902\nNavMeshObstacle:\n  m_GameObject: {fileID: 4900}\n  m_Enabled: 1\n  m_Carve: 1\n",
+    OBJECT(56, "NavMeshLink") TWIN(56, 2, "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " NAVMESH_LINK_GUID ", type: 3}\n", "  m_SerializedVersion: 1\n"),
+    OBJECT(57, "OffMeshLink") "--- !u!191 &5702\nOffMeshLink:\n  m_GameObject: {fileID: 5700}\n  m_Enabled: 1\n  m_Start: {fileID: 5601}\n  m_End: {fileID: 5701}\n",
     // A Tilemap and a Grid, which this game's code uses (below)
     OBJECT(52, "Grid") "--- !u!156049354 &5202\nGrid:\n  m_GameObject: {fileID: 5200}\n  m_CellSize: {x: 1, y: 1, z: 0}\n",
     OBJECT(53, "Tilemap") "--- !u!156049354 &5302\nGrid:\n  m_GameObject: {fileID: 5300}\n  m_CellSize: {x: 1, y: 1, z: 0}\n"
@@ -238,6 +241,7 @@ static const struct {
     {"PurrFrictionJoint2D", "Box2D.MotorJoint"}, {"PlatformEffector2D", "Box2D.OneWay"},
     {"TilemapCollider2D", "Box2D.Polygon"}, {"CompositeCollider2D", "Box2D.Polygon"},
     {"PurrNavMeshAgent", "Navigation.Agent"}, {"NavMeshObstacle", "Navigation.Obstacle"},
+    {"NavMeshLink", "Navigation.Link"}, {"OffMeshLink", "Navigation.Link"},
     {"Tilemap", "Tiles.Tilemap"}, {"Grid", "Tiles.CellGrid"},
 };
 
@@ -330,7 +334,7 @@ PURR_TEST(unity_kinds_and_the_record_hold_to_the_bake)
     for (size_t i = 0; i < sizeof maps / sizeof maps[0]; i++) {
         char path[512];
         snprintf(path, sizeof path, KINDS_SCRATCH "/Library/Purr/meshes/4b1d5000000000000000000000000001_%s.tiles", maps[i]);
-        sys_write_text(path, "PURRTILES 1\nlayout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\nlattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\n"
+        sys_write_text(path, "PURRTILES 2\nlayout 1 0 0 1 0 0 0 0 0 0\noutline 4 0 0 1 0 1 1 0 1\nlattice 1\nanchor 0.5 0.5\nmiddle 0.5 0.5 0\n"
                              "depth 1\naxes 0 1 2\nsize 1 1 0\ngap 0 0 0\nbounds 0 0 0 0 0 1\n");
     }
     // Its code sends agents, over ground it makes, and uses tilemaps

@@ -751,7 +751,7 @@ float3 UKismetMathLibrary_GetDirectionUnitVector(float3 From, float3 To)
 event(Spawned) AHeavyLoad_Begin(mut AHeavyLoad self, Transform purrPlace, World purrWorld)
 {
     Entity purrMe = this;
-    self.Put = FTransform { Translation = purrPlace.position, Rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), Scale3D = purrPlace.localScale };
+    self.Put = FTransform { Translation = purrPlace.position, Rotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), Scale3D = purrPlace.localScale };
 }
 
 [Tick]
@@ -769,17 +769,17 @@ system AGantry_Step(AGantry self, mut Transform purrPlace, World purrWorld)
     }
     FTransform purrTo1 = self.Home;
     purrPlace.position = purrTo1.Translation;
-    purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), purrTo1.Rotation);
+    purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrTo1.Rotation);
     purrPlace.localScale = purrTo1.Scale3D;
     quaternion purrGiven2 = quaternion.AxisAngle(float3(0, 0, 1), 1.5707964);
     float3 purrGiven3 = float3(1, 2, 3);
     float3 purrGiven4 = float3(1);
     FTransform purrTo5 = FTransform_Op_mul(FTransform { Rotation = purrGiven2, Translation = purrGiven3, Scale3D = purrGiven4 }, self.Home);
     purrPlace.position = purrTo5.Translation;
-    purrPlace.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(purrWorld.ParentToWorld(purrMe))), purrTo5.Rotation);
+    purrPlace.localRotation = UnrealTurnedUnder(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrTo5.Rotation);
     purrPlace.localScale = purrTo5.Scale3D;
-    FTransform Now = FTransform { Translation = purrPlace.position, Rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), Scale3D = purrPlace.localScale };
-    float3 Arm = FTransform_TransformPosition(FTransform { Translation = purrPlace.position, Rotation = Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), Scale3D = purrPlace.localScale }, float3(10, 0, 0));
+    FTransform Now = FTransform { Translation = purrPlace.position, Rotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), Scale3D = purrPlace.localScale };
+    float3 Arm = FTransform_TransformPosition(FTransform { Translation = purrPlace.position, Rotation = UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), Scale3D = purrPlace.localScale }, float3(10, 0, 0));
     Debug.Log($"at {FTransform_ToString(Now)}, its arm at {UnrealText(Arm)}");
     Spawn(Class_AHeavyLoad, Transform { localPosition = self.Home.Translation, localRotation = self.Home.Rotation, localScale = self.Home.Scale3D });
     float3 purrGiven6 = float3(5, 6, 7);
@@ -798,7 +798,7 @@ system AGantry_Told(AGantry self, Time purrTime, mut World purrWorld, query (Tra
     }
     foreach (var purrRow1 in everyAHeavyLoad)
     {
-        Debug.Log($"{FTransform_ToString(FTransform { Translation = purrRow1.purrWhere.position, Rotation = UnrealRotationOf(purrWorld.LocalToWorld(purrRow1.entity)), Scale3D = purrRow1.purrWhere.localScale })}, put down at {FTransform_ToString(purrRow1.purrAHeavyLoad.Put)}");
+        Debug.Log($"{FTransform_ToString(FTransform { Translation = purrRow1.purrWhere.position, Rotation = UnrealTurned(purrWorld.ParentTurn(purrRow1.entity), purrWorld.ParentFlips(purrRow1.entity), purrWorld.Get<Transform>(purrRow1.entity).localRotation), Scale3D = purrRow1.purrWhere.localScale })}, put down at {FTransform_ToString(purrRow1.purrAHeavyLoad.Put)}");
     }
     foreach (var purrRow2 in everyAHeavyLoad)
     {
@@ -1085,7 +1085,19 @@ float AGantry_Flat(float Number)
     return (Math.Abs(Number) < 0.004) ? 0 : Number;
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 float UnrealSquare(float x) { return x * x; }
 float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
 quaternion UnrealSafeTurn(quaternion turn, float least) { return Math.LengthSq(turn.value) < least ? quaternion.identity : Math.Normalize(turn); }

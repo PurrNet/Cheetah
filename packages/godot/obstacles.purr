@@ -25,7 +25,11 @@ struct Obstacle
 
 // Set by code, and seen by what cuts and by who avoids it in the same tick
 [Before(Navigation.ObstacleStages.Cut)]
-component NavigationObstacle { Obstacle shape; }
+component NavigationObstacle
+{
+    Obstacle shape;
+    bool gone; // it's taken away as this tick ends
+}
 
 // What it was made into: Godot goes by the radius and by the vertices of one at once, and by a ball where it's avoided in 3D
 component ObstacleMade
@@ -36,7 +40,7 @@ component ObstacleMade
 
 void SetObstacle(Entity on, Obstacle shape) given (mut World purrWorld)
 {
-    if (purrWorld.Has<NavigationObstacle>(on))
+    if (purrWorld.Has<NavigationObstacle>(on) && !purrWorld.Get<NavigationObstacle>(on).gone)
     {
         Obstacle its = shape;
         purrWorld.Edit<NavigationObstacle>(on, had) { had.shape = its; }
@@ -49,8 +53,9 @@ void SetObstacle(Entity on, Obstacle shape) given (mut World purrWorld)
     on.Add(ObstacleMade { like = count > 1 ? 0 : LikeOf(shape, false) });
 }
 
-void RemoveObstacle(Entity on) given (World purrWorld)
+void RemoveObstacle(Entity on) given (mut World purrWorld)
 {
+    if (purrWorld.Has<NavigationObstacle>(on)) purrWorld.Edit<NavigationObstacle>(on, had) { had.gone = true; }
     if (purrWorld.TryGet<ObstacleMade>(on, out var made))
     {
         foreach (var part in made.parts) part.Destroy();
@@ -142,7 +147,7 @@ system SettleObstacles(NavigationObstacle its, mut ObstacleMade made, mut World 
     off = world.Has<ProcessOff>(this);
 #endif
     int like = LikeOf(its.shape, off);
-    if (like == made.like) return;
+    if (like == made.like || its.gone) return;
     made.like = like;
     int count = CountOf(its.shape, off);
     for (var i = 0; i <= made.parts.count || i < count; i++)

@@ -53,4 +53,4 @@ void Lantern_Wake(Entity<Lantern> one) given (mut World world)
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

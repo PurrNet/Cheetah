@@ -21,10 +21,12 @@ const RENAMED = [
 
 export const olderCode = text => RENAMED.reduce((code, [from, to]) => code.replace(from, to), text);
 
-// Unity's own bodies in a scene or a prefab: 54 is a Rigidbody, 50 a Rigidbody2D
+// Unity's own objects in a scene or a prefab: 54 is a Rigidbody, 50 a Rigidbody2D, and 114 a script's, which is as it is.
+// A collider that's merged in a composite says how in Unity 6, and only that it is before
 export const olderAsset = text => text.split(/(?=^--- !u!)/m).map(object => {
     const kind = /^--- !u!(50|54) /.exec(object)?.[1];
-    return kind ? object.replace("m_AngularDamping: ", "m_AngularDrag: ").replace("m_LinearDamping: ", kind === "50" ? "m_LinearDrag: " : "m_Drag: ") : object;
+    if (kind) return object.replace("m_AngularDamping: ", "m_AngularDrag: ").replace("m_LinearDamping: ", kind === "50" ? "m_LinearDrag: " : "m_Drag: ");
+    return object.startsWith("--- !u!114 ") ? object : object.replace(/^  m_CompositeOperation: (\d+)$/m, (_, how) => `  m_UsedByComposite: ${+how ? 1 : 0}`);
 }).join("");
 
 // Unity 6 saves the Fixed Timestep as a count of ticks and their rate, where 2022.3 reads seconds and takes 0.02 for that

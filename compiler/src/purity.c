@@ -143,6 +143,8 @@ static bool walk_above(pctx *c, const expr *e)
         if (e->local_world || e->args.count != 1 || e->args.items[0]->kind != E_THIS) return false;
         if (str_eq_c(e->name, "Parent")) c->above |= ABOVE_LINK;
         else if (str_eq_c(e->name, "ParentToWorld")) c->above |= ABOVE_MATRIX;
+        else if (str_eq_c(e->name, "ParentTurn")) c->above |= ABOVE_TURN;
+        else if (str_eq_c(e->name, "ParentFlips")) c->above |= ABOVE_FLIPS;
         else return false;
         return true;
     }

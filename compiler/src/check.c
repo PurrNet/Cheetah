@@ -4239,6 +4239,9 @@ static void ensure_visibility(program *prog)
     f.name = str_from("rotation");
     f.type = (type){TY_QUATERNION, NULL};
     vec_push(anchor->fields, f);
+    f.name = str_from("flips"); // Which axes the scales it stands for flip, 1 or -1 each (its w is 0)
+    f.type = (type){TY_FLOAT4, NULL};
+    vec_push(anchor->fields, f);
     prog->visibility_anchor = anchor;
     vec_push(prog->decls, anchor);
     order_struct(prog, anchor);
@@ -9182,8 +9185,9 @@ static void note_above_taken(const checker *c, decl *transform)
     transform->above_read = true;
 }
 
-// world.LocalToWorld(entity) and world.ParentToWorld(entity) of the match: a use of Transform as note_world_use
-// makes it, whose read is of the Transforms above the entity, and of its own for the first (note_reach_above)
+// world.LocalToWorld(entity), world.ParentToWorld(entity), ParentTurn and ParentFlips of the match: a use of Transform
+// as note_world_use makes it, whose read is of the Transforms above the entity, and of its own for the first
+// (note_reach_above)
 static void note_above_use(const checker *c, decl *transform, const loc at, const expr *entity, const bool self, const unsigned above)
 {
     note_world_use(c, transform, false, false, at, NULL, false, above);
@@ -9198,10 +9202,10 @@ static void note_above_use(const checker *c, decl *transform, const loc at, cons
     }
 }
 
-// world.ParentToWorld(this) and world.Parent(this) in the own text of code that runs for an entity (a system, a
-// handler, a view: not a function, where `this` is a method's): what is above the entity it runs for, as an ABOVE_
-// bit, or 0 for any other call. The first reads the Transforms of the entities above that one, by the walk
-// position of its Transform makes (purr_parent_chain), and the second the link up alone: neither reaches any
+// world.ParentToWorld(this), ParentTurn, ParentFlips and world.Parent(this) in the own text of code that runs for an
+// entity (a system, a handler, a view: not a function, where `this` is a method's): what is above the entity it runs
+// for, as an ABOVE_ bit, or 0 for any other call. All but the last read the Transforms of the entities above that one,
+// by the walk position of its Transform makes (purr_parent_chain), and the last the link up alone: none reaches any
 // other entity's Transform otherwise. So to the rules for position (settle_position_roots, settle_position_above)
 // such a call is position of the code's own entity, read.
 // Not world.LocalToWorld(this), which reads the entity's own Transform through the World too, from its table
@@ -9212,7 +9216,8 @@ static unsigned above_call(const checker *c, const expr *e)
     const decl *code = c->system;
     if (c->method || !code || code->kind != DECL_SYSTEM || !code->per_entity || e->args.count != 1
         || e->args.items[0]->kind != E_THIS) return 0;
-    return str_eq_c(e->name, "ParentToWorld") ? ABOVE_MATRIX : str_eq_c(e->name, "Parent") ? ABOVE_LINK : 0;
+    return str_eq_c(e->name, "ParentToWorld") ? ABOVE_MATRIX : str_eq_c(e->name, "ParentTurn") ? ABOVE_TURN
+         : str_eq_c(e->name, "ParentFlips") ? ABOVE_FLIPS : str_eq_c(e->name, "Parent") ? ABOVE_LINK : 0;
 }
 
 static void check_edit_block(checker *c, expr *e, decl *d);
@@ -9548,7 +9553,13 @@ static type check_world_call(checker *c, expr *e, param *world)
         e->call = CALL_TRANSFORM;
         return (type){TY_FLOAT3, NULL};
     }
-    if (str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "Parent")) {
+    // world.ParentTurn(entity) and world.ParentFlips(entity), which the front ends and the packages write and no page
+    // names: the rotation in the world of what is above the entity, and the signs of the scales there multiplied, 1 or
+    // -1 for each axis. An engine keeps a rotation apart from the scales around it, and turns what's under a mirrored
+    // one the other way. ParentToWorld's matrix doesn't say it: two mirrored axes in it are the same as half a turn,
+    // and an uneven scale around a turned one skews its axes.
+    const bool turn = str_eq_c(e->name, "ParentTurn"), flips = str_eq_c(e->name, "ParentFlips");
+    if (turn || flips || str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "Parent")) {
         if (e->type_arg.len || e->args.count != 1 || !order_named_args(e, "entity", 0)) {
             diag_error(e->at, STR_FMT " takes one entity handle", STR_ARG(e->name));
             return T_ERR;
@@ -9578,7 +9589,8 @@ static type check_world_call(checker *c, expr *e, param *world)
         else if (local) note_world_use(c, transform, false, false, e->at, NULL, true, above);
         else note_above_use(c, transform, e->at, e->args.items[0], str_eq_c(e->name, "LocalToWorld"), above);
         if (!str_eq_c(e->name, "Parent")) note_above_taken(c, transform);
-        if (above == ABOVE_MATRIX && !local) {
+        if (turn || flips) c->prog->turns_asked[local] = true;
+        if ((above & (ABOVE_MATRIX | ABOVE_TURN | ABOVE_FLIPS)) && !local) {
             const above_ask ask = {c->system, e};
             vec_push(c->prog->above_asks, ask);
         }
@@ -9589,10 +9601,10 @@ static type check_world_call(checker *c, expr *e, param *world)
         // The entity's Transform and those above it are read (a Parent reads the links alone). Transform's own
         // accessors read them of the entity whose Transform the code already has
         if (!str_eq_c(e->name, "Parent") && !(c->method && c->method->builtin)) {
-            record_transform(c, e->args.items[0], local, e->at, str_eq_c(e->name, "LocalToWorld") ? "world.LocalToWorld" : "world.ParentToWorld");
+            record_transform(c, e->args.items[0], local, e->at, str_eq_c(e->name, "LocalToWorld") ? "world.LocalToWorld" : turn ? "world.ParentTurn" : flips ? "world.ParentFlips" : "world.ParentToWorld");
         }
         // (An Entity<T>'s parent is whatever entity it is: a plain handle)
-        return str_eq_c(e->name, "Parent") ? (type){handle.kind, NULL} : (type){TY_FLOAT4X4, NULL};
+        return str_eq_c(e->name, "Parent") ? (type){handle.kind, NULL} : (type){turn ? TY_QUATERNION : flips ? TY_FLOAT3 : TY_FLOAT4X4, NULL};
     }
     // What is under an entity (hierarchy_codegen.inc, gen_children): world.ChildCount(e), world.Child(e, index),
     // world.FirstChild(e) and world.NextSibling(e), in the order the children were given their parent (Unity's: the
@@ -12391,23 +12403,23 @@ static type check_member(checker *c, expr *e)
         return T_ERR;
     }
 
-    // session.room: the code of the room the match is in, session.invite: what
+    // session.room: the code of the room the match is in, session.region: where that is, session.invite: what
     // others open to join it (a link on the web, the code elsewhere), and
     // gone.message: a kick's message, for Disconnected. The host keeps them
-    // beside the local state (purr_local's purr_room, purr_invite and
+    // beside the local state (purr_local's purr_room, purr_region, purr_invite and
     // purr_message), so they need no heap.
     const bool session = has_fields(obj) && obj.decl == c->prog->session;
     const bool disconnected = has_fields(obj) && obj.decl == c->prog->disconnected;
-    const bool invite = session && str_eq_c(e->member, "invite");
-    if ((session && (str_eq_c(e->member, "room") || invite)) || (disconnected && str_eq_c(e->member, "message"))) {
+    const bool invite = session && str_eq_c(e->member, "invite"), region = session && str_eq_c(e->member, "region");
+    if ((session && (str_eq_c(e->member, "room") || invite || region)) || (disconnected && str_eq_c(e->member, "message"))) {
         if (session && in_routine(c)) {
-            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world",
-                       invite ? "invite" : "room");
-            diag_note(invite ? "pass the invite in as a string from the view or local handler"
-                             : "pass the room in as a string from the view or local handler");
+            const char *what = invite ? "invite" : region ? "region" : "room";
+            diag_error(e->at, "functions and methods can't read Session.%s, which belongs to the local world", what);
+            diag_note("pass the %s in as a string from the view or local handler", what);
             return T_ERR;
         }
         e->c_constant = invite ? "purr_str_from_cstr(purr_l->purr_invite)"
+                      : region ? "purr_str_from_cstr(purr_l->purr_region)"
                       : session ? "purr_str_from_cstr(purr_l->purr_room)" : "purr_str_from_cstr(purr_l->purr_message)";
         return (type){TY_STRING, NULL};
     }
@@ -12504,6 +12516,7 @@ static type check_member(checker *c, expr *e)
         if (session) {
             suggest_consider_c(&s, "room");
             suggest_consider_c(&s, "invite");
+            suggest_consider_c(&s, "region");
         }
         if (disconnected) suggest_consider_c(&s, "message");
         suggest_note(&s);
@@ -14717,9 +14730,9 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     bool in_list = false;
     for (const expr *e = target; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) in_list |= e->kind == E_INDEX && e->object->type.kind != TY_ARRAY; // A fixed array is in its component, not the heap
-    // Handed whole to a callee's mut parameter, or the receiver of a mut method (`agent.Next(...)`, whose body
-    // changes the component's own lists): what it holds in the heap can change there
-    const bool passed_holder = world_place && (arg_of || called) && target == root && decl_holds_text(root->param->type.decl);
+    // All of a component or singleton: assigned (`bag = default`), handed to a callee's mut parameter, or the receiver
+    // of a mut method (`agent.Next(...)`, whose body changes its lists). What it holds in the heap changes with it
+    const bool whole_holder = world_place && target == root && decl_holds_text(root->param->type.decl);
     const bool heap_place = type_in_heap(target->type, 0) || in_list;
     // Passed whole to a Purr function's parameter: what it changes there is
     // its code's (settle_heap_passes)
@@ -14728,10 +14741,10 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
                                    && arg_of < called->params.items + called->params.count
                                ? (int)(arg_of - called->params.items)
                                : -1;
-    if (passed_holder && pass_index >= 0 && c->system && c->system->kind == DECL_SYSTEM && !c->method) {
+    if (whole_holder && pass_index >= 0 && c->system && c->system->kind == DECL_SYSTEM && !c->method) {
         vec_push(c->heap_passes, ((heap_pass){c->system, root->param->type.decl, NULL, (decl *)called, pass_index, target->at}));
     } else {
-        note_text_write(c, world_place && (heap_place || passed_holder), target->at, world_place ? root->param->type.decl : NULL, false);
+        note_text_write(c, world_place && (heap_place || whole_holder), target->at, world_place ? root->param->type.decl : NULL, false);
     }
     // A function's own parameter changed: text, lists or grids in it, or the
     // whole of one holding them (passed on whole, as the callee says)
@@ -19977,6 +19990,10 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             check_kind_attribute((decl *)d, f, a);
             continue;
         }
+        if (str_eq_c(a->name, "Number")) { // A front end's own (numberings.c)
+            check_number_attribute(d, f, a);
+            continue;
+        }
         if (str_eq_c(a->name, "Absolute")) {
             check_absolute_attribute(d, f, a);
             continue;
@@ -24798,19 +24815,21 @@ static void root_position(const program *prog, expr *e, const bool set)
 }
 
 // world.ParentToWorld(this), where the code's entity is never under a Transform: the identity, as the constant
-// float4x4.identity is checked (resolve_builtin_member). A plain value from here on, to every pass that asks.
+// float4x4.identity is checked (resolve_builtin_member), world.ParentTurn(this) is no turn, and world.ParentFlips(this)
+// is 1 for each axis. A plain value from here on, to every pass that asks.
 static void above_identity(expr *e)
 {
     if (e->call != CALL_TRANSFORM) return;
     expr *owner = NEW(expr);
     owner->kind = E_NAME;
-    owner->name = str_from("float4x4");
+    const bool turn = str_eq_c(e->name, "ParentTurn"), flips = str_eq_c(e->name, "ParentFlips");
+    owner->name = str_from(turn ? "quaternion" : flips ? "float3" : "float4x4");
     owner->at = e->at;
     e->kind = E_MEMBER;
     e->object = owner;
-    e->member = str_from("identity");
-    e->c_constant = "purr_identity_f4x4()";
-    e->type = (type){TY_FLOAT4X4, NULL};
+    e->member = str_from(flips ? "one" : "identity");
+    e->c_constant = turn ? "purr_identity_q()" : flips ? "purr_f3(1, 1, 1)" : "purr_identity_f4x4()";
+    e->type = (type){turn ? TY_QUATERNION : flips ? TY_FLOAT3 : TY_FLOAT4X4, NULL};
     e->args.count = 0;
     e->call = CALL_NONE;
     e->through = NULL;
@@ -25019,17 +25038,17 @@ static void settle_position_typed(checker *c)
 // nothing that takes the World is pure, and what holds here is not that the calls have
 // no effects but that nothing they read can change while a row runs, which is the schedule's to know.
 // The asks it covers are those in the system's own text: position of its own Transform parameter, read and set
-// (Transform's rowPosition accessors in place of position's), and world.ParentToWorld(this). Written where the
-// row's code is, they go by the row's walk (expr.row_walk; codegen.c, gen.row_above); a function the system hands
-// its Transform to walks for itself, as before. Not a system whose entities are never under a Transform, which
-// has no walk to make (settle_position_roots).
+// (Transform's rowPosition accessors in place of position's), and world.ParentToWorld(this), ParentTurn and ParentFlips.
+// Written where the row's code is, they go by the row's walk (expr.row_walk; codegen.c, gen.row_above); a function the
+// system hands its Transform to walks for itself, as before. Not a system whose entities are never under a Transform,
+// which has no walk to make (settle_position_roots).
 static void settle_position_walks(checker *c)
 {
     program *prog = c->prog;
     const decl *get = row_position_accessor(prog, false), *set = row_position_accessor(prog, true);
     for (int i = 0; i < prog->systems.count; i++) {
         decl *sys = prog->systems.items[i];
-        sys->row_walk = sys->row_keeps = false;
+        sys->row_walk = sys->row_keeps = sys->row_turns = sys->row_scales = false;
         if (sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
             || sys->extern_system || sys->preparation_reads || !sys->body || sys->is_async || sys->starts_tasks
             || sys->position_settled || sys->made_over_own) continue;
@@ -25049,9 +25068,10 @@ static void settle_position_walks(checker *c)
         }
         for (int k = 0; k < prog->above_asks.count; k++) {
             const above_ask *ask = &prog->above_asks.items[k];
-            if (ask->from != sys || ask->call->call != CALL_TRANSFORM || !str_eq_c(ask->call->name, "ParentToWorld")) continue;
+            if (ask->from != sys || ask->call->call != CALL_TRANSFORM) continue;
             ask->call->row_walk = true;
             sys->row_walk = true;
+            sys->row_turns |= !str_eq_c(ask->call->name, "ParentToWorld");
         }
         // From one row to the next (decl.row_keeps). What a row's walk reads, the rows before it in the same run
         // must not have written. The system writes no Transform through its World, and a query's rows are read-only,
@@ -25068,6 +25088,7 @@ static void settle_position_walks(checker *c)
         }
         const world_use *own = own_position_use(prog, sys);
         sys->row_keeps = sys->row_walk && (!writes_own || (own && own->above && !own->above_own));
+        sys->row_scales = sys->row_walk && own && own->above_by == ABOVE_FLIPS; // (Settled in analyze_parallelism)
     }
 }
 
@@ -25175,7 +25196,7 @@ static void settle_position_roots(checker *c)
     }
     // What is above an entity nothing can put under a Transform holds none, so world.ParentToWorld(this) in such
     // code is the identity purr_parent_chain would give it (no Transform above, and no anchor: an entity never
-    // under has none), compiled as the constant: no walk up, no lookup
+    // under has none), compiled as the constant: no walk up, no lookup. And nothing above it turns it or flips an axis
     for (int i = 0; i < prog->above_asks.count; i++) {
         const above_ask *ask = &prog->above_asks.items[i];
         if (ask->from->position_settled) above_identity(ask->call);
@@ -26264,14 +26285,20 @@ static void check_attributes(checker *c)
                 else d->scene_container = true;
                 continue;
             }
-            if (str_eq_c(attr->name, "SceneNumber")) { // Read as SceneLoads is written (scene_loads.inc)
-                const expr *number = attr->values.count == 1 && !attr->args.count ? attr->values.items[0] : NULL;
+            if (str_eq_c(attr->name, "Numbered")) { // A front end's own (numberings.c)
+                check_numbered_attribute(attr);
+                continue;
+            }
+            if (str_eq_c(attr->name, "SceneNumber")) { // Read as SceneLoads is written (scene_loads.inc), and by numberings.c
+                bool fits = !attr->args.count && attr->values.count >= 1 && attr->values.count <= 3;
+                for (int k = 1; fits && k < attr->values.count; k++) fits = attr->values.items[k]->kind == E_STRING;
+                const expr *number = fits ? attr->values.items[0] : NULL;
                 if (d->kind != DECL_COMPONENT || !d->is_scene || d->is_local) diag_error(attr->at, "put [SceneNumber] on a scene of the match");
                 else if (!number || number->kind != E_INT || number->int_value < 1)
                     diag_error(attr->at, "SceneNumber takes the scene's number, from 1: '[SceneNumber(1)]'. 0 is Main");
                 for (int k = 0; number && k < i; k++) {
                     const attribute *other = c->prog->decls.items[k]->is_scene ? attribute_named(c->prog->decls.items[k], "SceneNumber") : NULL;
-                    if (!other || other->values.count != 1 || other->values.items[0]->int_value != number->int_value) continue;
+                    if (!other || other->values.count < 1 || other->values.items[0]->int_value != number->int_value) continue;
                     diag_error(attr->at, "'" STR_FMT "' has the number %lld too", STR_ARG(c->prog->decls.items[k]->name), (long long)number->int_value);
                     diag_note("give each scene a number of its own");
                 }

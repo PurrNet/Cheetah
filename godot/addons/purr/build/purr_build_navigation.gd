@@ -38,15 +38,19 @@ var classes_on: Callable
 ## name, sure}. `does`: WANTS (`agent.velocity = ...`), GOES (`agent.set_velocity_forced(...)`), or HEARS, the function `name`
 ## of `velocity_computed`. Not `sure`: it takes more than those classes of a node, as a static function can
 var velocities := []
-## What of Godot's own the game's code has, by its type: a NavigationObstacle3D (or `Navigation.set_obstacle`), a NavigationRegion3D
+## What of Godot's own the game's code has, by its type: a NavigationObstacle3D (or `Navigation.set_obstacle`), a NavigationRegion3D,
+## a NavigationLink3D (or `Navigation.set_links`)
 var named := {}
-## The fields whose obstacles code changes, as "<Class>.<field>", what a node's fields are set to, by those names, and what code
-## moves (PurrLowerCarried.moves): by which the build tells an obstacle that's sure to leave the ground it was baked into
+## The fields whose obstacles and links code changes, as "<Class>.<field>", what a node's fields are set to, by those names, and what
+## code moves (PurrLowerCarried.moves): by which the build tells an obstacle that's sure to leave the ground it was baked into, and a
+## link whose ends are where the scene has them
 var changes := {}
 var links_on: Callable
 var moves := {}
 ## Whether code sets who an agent avoids, so that the scenes don't say it
 var avoids_set := false
+## ...and whose layers an agent walks on, by its own code or as it asks for a path
+var layers_set := false
 const WANTS := "wants"
 const GOES := "goes"
 const HEARS := "hears"
@@ -59,6 +63,7 @@ var _agents := {}    # scene: {a node's path: its agent, as `_agent` says it}
 var _walkers := {}   # "<scene>|<a node's path>" as in _of: its agent, of each that is in the match
 var _on := {}        # the same: the classes on its node
 var _obstacles := {} # scene: {a node's path: [its NavigationObstacle3D, as `_obstacle` says it]}
+var _links := {}     # ...and the same of its NavigationLink3Ds, as `_link` says them
 var _there := {}     # the scenes there without code making them: the main one and the levels
 var _lacking := {}   # the same: [the node, its class, how that is said to have the agent it hasn't got]
 
@@ -68,6 +73,7 @@ func read(root: Node, path: String, world: Callable) -> void:
 	var found := []
 	var agents := {}
 	var obstacles := {}
+	var links := {}
 	_flat.erase(path)
 	var top := _rigid(world.call(root, root)) if root is Node3D else Transform3D.IDENTITY
 	var left: Array[Node] = [root]
@@ -86,6 +92,10 @@ func read(root: Node, path: String, world: Callable) -> void:
 				agents[under] = _agent(root, node)
 		if node is NavigationObstacle3D:
 			obstacles[str(root.get_path_to(node))] = _obstacle(root, node, world)
+		if node is NavigationLink3D:
+			var place: Transform3D = world.call(root, node)
+			links[str(root.get_path_to(node))] = {"said": _said(root, node), "its": PurrLowerObstacle.describe(node)[1], "named": false, "leaves": "",
+				"ends": [place * node.start_position, place * node.end_position]}
 		var region := node as NavigationRegion3D
 		if region == null:
 			continue
@@ -101,6 +111,7 @@ func read(root: Node, path: String, world: Callable) -> void:
 	_regions[path] = found
 	_agents[path] = agents
 	_obstacles[path] = obstacles
+	_links[path] = links
 
 
 # An obstacle as the build says it. `hole`: the region that was baked with it there, and so has its hole; "" for none.
@@ -203,18 +214,21 @@ func _undermines(path: String, its: Dictionary, here: Callable) -> bool:
 		return Geometry2D.is_point_in_polygon(Vector2.ZERO, hole))
 
 
-## Notes an obstacle or a region that code may have, of the nodes of the scene at `path`. `by_field`: whether a field is set to it
+## Notes an obstacle, a region or a link that code may have, of the nodes of the scene at `path`. `by_field`: whether a field is set to it
 func met(path: String, n: Dictionary, by_field: bool) -> void:
 	var kind := PurrLowerRay.kind_of(n)
-	if kind == "obstacle" and _obstacles.get(path, {}).has(n.path):
-		_obstacles[path][n.path].named = by_field or not n.obstacle.has("asked")
-		if n.obstacle.has("moved") and takes(n):
-			_obstacles[path][n.path]["moved"] = true
+	var its: Dictionary = {"obstacle": _obstacles, "link": _links}.get(kind, {}).get(path, {}).get(n.path, {})
+	if not its.is_empty():
+		its.named = by_field or not n[kind].has("asked")
+		if n[kind].has("moved") and takes(n):
+			its["moved"] = true
 
 
-## Whether an obstacle's node is in somebody's way in this match, so that it's there though no code names it
+## Whether an obstacle's node is in somebody's way in this match, or a link's leads somewhere, so that it's there though no code names it
 func takes(n: Dictionary) -> bool:
-	return PurrLowerObstacle.sized(n.obstacle) and (asked and n.obstacle.affect_navigation_mesh or walks and n.obstacle.avoidance_enabled)
+	if n.has("link"):
+		return asked and PurrLowerObstacle.leads(n.link)
+	return n.has("obstacle") and PurrLowerObstacle.sized(n.obstacle) and (asked and n.obstacle.affect_navigation_mesh or walks and n.obstacle.avoidance_enabled)
 
 
 static func is_agent(node: Node) -> bool:
@@ -298,13 +312,15 @@ func settle(path: String, nodes: Array, root := {}) -> void:
 		if not n.has("joint") and not n.has("wheel"):
 			by[n.path] = n
 	_leaving(_obstacles.get(path, {}), by)
+	_leaving(_links.get(path, {}), by)
 	for region: Dictionary in _regions.get(path, []):
 		region["switched"] = by.get(region.path, {}).has("region")
 		if not region.on and not region.switched:
 			continue
 		var with := ["." if made else "", region.top if made else Transform3D.IDENTITY]
 		for over: Array in region.above:
-			if movers.has(over[0]):
+			# (One that code switches is its scene's as long as nothing moves it: freed, it's closed there, Godot.LoseRegion)
+			if movers.has(over[0]) and not (region.switched and movers[over[0]].has("stands")):
 				with = over
 				break
 		var key: String = scene + with[0]
@@ -333,7 +349,7 @@ func numbered(its: Dictionary) -> Dictionary:
 	return its
 
 
-# How each obstacle is sure to go from where it was baked, as `leaves`, said of what does that. `by`: the scene's nodes by path
+# How each obstacle, or link, is sure to go from where the scene has it, as `leaves`, said of what does that. `by`: the scene's nodes by path
 func _leaving(obstacles: Dictionary, by: Dictionary) -> void:
 	for path: String in obstacles:
 		obstacles[path].leaves = ""
@@ -463,6 +479,7 @@ func problems(csharp: bool, scenes: Variant = null) -> Array:
 			say.call("error", key, "The %d NavigationRegion3Ds of this scene have %d different sets of Navigation Layers, Travel Cost and Enter Cost, with one for each that has an Enter Cost or that code switches, and the match can have %d. Give more of them the same ones, or no Enter Cost." % [
 				_of[key].size(), areas.size(), AREAS])
 	out.append_array(_of_obstacles(csharp, scenes))
+	out.append_array(_of_links(csharp, scenes))
 	# Where there's no NavigationRegion3D at all, purr says to add one: a 2D game has its regions already
 	if asked and not _used.keys().any(func(key: String) -> bool: return _of[key].any(_baked)):
 		for path: String in _flat:
@@ -522,6 +539,92 @@ func _of_obstacles(csharp: bool, scenes: Variant) -> Array:
 					"%s is moved by an animation that the match doesn't play, so in the match it's in the way where the scene has it. Move it in a %s." % [its.said,
 						"[Simulate] method" if csharp else "function with #@simulate"], "notes": []})
 	return out
+
+
+# The links that nobody goes over in this match, as far as the scenes tell: the match says the rest itself, 2 s after an end of
+# one found no ground
+func _of_links(csharp: bool, scenes: Variant) -> Array:
+	var out := []
+	var here := func(path: String) -> bool: return scenes == null or _there.has(path) or scenes.has(path)
+	var walkers := _walkers.keys().filter(func(key: String) -> bool: return here.call(key.get_slice("|", 0))).map(func(key: String) -> Dictionary: return _walkers[key])
+	var reach: float = ProjectSettings.get_setting(PurrLowerObstacle.REACH, 1.0)
+	for path: String in _links.keys().filter(here) if asked else []:
+		var floors: Array = _floors(path, here)
+		for its: Dictionary in _links[path].values():
+			var set_to: Dictionary = its.its
+			var said := ""
+			if not set_to.enabled and not its.named:   # (it's off, as somebody wanted it)
+				continue
+			if set_to.start_position == set_to.end_position:
+				said = "%s has its Start Position and its End Position at the same place, so it leads nowhere. Move one to where it's to go." % its.said if its.leaves == "" else ""
+			elif set_to.navigation_layers == 0:
+				said = "%s has no Navigation Layers, so nobody goes over it. Give it one, or turn its Enabled off." % its.said if not its.named else ""
+			elif not its.named and not layers_set and not walkers.is_empty() and not walkers.any(func(one: Dictionary) -> bool: return one.walks & set_to.navigation_layers):
+				said = "Nobody goes over %s: no agent has one of its Navigation Layers. Give both the same one." % its.said
+			elif its.leaves == "" and not floors.is_empty():
+				var far := PackedStringArray()
+				for i in 2:
+					var off := _distance(floors, its.ends[i], reach)
+					if off > reach:
+						far.append("its %s Position is %.2f m from the nearest ground" % [["Start", "End"][i], off])
+				if not far.is_empty():
+					said = "Nobody goes over %s: %s. An end joins ground within %s m of it (Navigation > 3D > Default Link Connection Radius in the Project Settings). Move it there." % [
+						its.said, " and ".join(far), str(snappedf(reach, 0.01))]
+			if said != "":
+				out.append({"file": path, "line": 0, "col": 0, "severity": "warning", "code": UNREAD[1 if csharp else 0], "message": said, "notes": []})
+			if its.has("moved") and not its.named:
+				out.append({"file": path, "line": 0, "col": 0, "severity": "warning", "code": UNREAD[1 if csharp else 0], "message":
+					"%s is moved by an animation that the match doesn't play, so in the match it's where the scene has it. Move it in a %s." % [its.said,
+						"[Simulate] method" if csharp else "function with #@simulate"], "notes": []})
+	return out
+
+
+# The polygons of all the ground a link of the scene at `path` can join, where that's known: ground that code makes or moves, or a
+# scene that's put in anywhere, could be at any end. Each: [what's round it, its corners], in the world
+func _floors(path: String, here: Callable) -> Array:
+	if not grounds.is_empty() or not _there.has(path) or _of.keys().any(func(key: String) -> bool:
+			return key != path + "|" and here.call(key.get_slice("|", 0)) and _of[key].any(_baked) and (key.begins_with(path + "|") or not _there.has(key.get_slice("|", 0)))):
+		return []
+	var out := []
+	for one: Array in _of.get(path + "|", []).filter(_baked):
+		var corners: PackedVector3Array = one[1] * one[0].mesh.get_vertices()
+		for i: int in one[0].mesh.get_polygon_count():
+			var its := PackedVector3Array(Array(one[0].mesh.get_polygon(i)).map(func(k: int) -> Vector3: return corners[k]))
+			var box := AABB(its[0], Vector3.ZERO)
+			for p in its:
+				box = box.expand(p)
+			out.append([box, its])
+	return out
+
+
+# How far a place is from the nearest of those: any that's near enough will do
+static func _distance(floors: Array, p: Vector3, enough: float) -> float:
+	var best := INF
+	for one: Array in floors:
+		var box: AABB = one[0]
+		if p.distance_to(p.clamp(box.position, box.end)) >= best:
+			continue
+		var its: PackedVector3Array = one[1]
+		for k in range(2, its.size()):
+			best = minf(best, p.distance_to(_nearest_in(p, its[0], its[k - 1], its[k])))
+		if best <= enough:
+			break
+	return best
+
+
+# The point of a triangle nearest a place
+static func _nearest_in(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
+	var up := (b - a).cross(c - a)
+	if up.length_squared() > 0.0:
+		var on := Plane(up.normalized(), a).project(p)
+		if up.dot((b - a).cross(on - a)) >= 0.0 and up.dot((c - b).cross(on - b)) >= 0.0 and up.dot((a - c).cross(on - c)) >= 0.0:
+			return on
+	var best := a
+	for edge: Array in [[a, b], [b, c], [c, a]]:
+		var on := Geometry3D.get_closest_point_to_segment(p, edge[0], edge[1])
+		if on.distance_squared_to(p) < best.distance_squared_to(p):
+			best = on
+	return best
 
 
 # What's wrong with how the node of the agent of `key` goes: told to an agent whose code nobody hears, or the other way round

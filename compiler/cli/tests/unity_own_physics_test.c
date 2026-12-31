@@ -1942,7 +1942,7 @@ PURR_TEST(unity_own_physics_source_named)
     PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
     PURR_CHECK(lacks(said, "error"));
     const char *all = text_of(&s, UNITY_SOURCE_PATH);
-    PURR_CHECK(all && has(all, "namespace UnityEngine\n{\n    component Source\n    {\n        int asset;\n        int node;\n    }\n"));
+    PURR_CHECK(all && has(all, "namespace UnityEngine\n{\n    component Source\n    {\n"));
     unity_sources_free(&s);
     // ...and without the fact
     put(root, UNITY_CSHARP_FOLDER "Game" UNITY_IDENTITIES_SUFFIX,

@@ -10,6 +10,13 @@
 #include "purr_test.h"
 #include "tiles.h"
 
+#ifdef BOX2D_TEST_JOBS
+#include "purr/jobs.h"
+#include "purr/platform.h"
+#endif
+
+void b2t_share_from(int32_t bodies); // bridge.c
+
 static purr_world w;
 
 static void start(const Trials trial, const int layout, const Tiles_TileJoin join, const bool shapes, const int seed)
@@ -162,14 +169,15 @@ PURR_TEST(tiles_go_by_unitys_rules)
     }
 }
 
+enum { TICKS = 60 };
+static const struct { Trials trial; Tiles_TileJoin join; bool shapes; } played[] = {
+    {Trials_Cells, Tiles_TileJoin_Solid, false}, {Trials_Sums, Tiles_TileJoin_Solid, true}, {Trials_Sums, Tiles_TileJoin_Outline, false}, {Trials_Moving, Tiles_TileJoin_Solid, false}};
+
 // Set back to each tick of a while of changes, and played again
 PURR_TEST(tiles_replay)
 {
-    enum { TICKS = 60 };
     static uint64_t went[TICKS];
     static purr_world saved[TICKS];
-    static const struct { Trials trial; Tiles_TileJoin join; bool shapes; } played[] = {
-        {Trials_Cells, Tiles_TileJoin_Solid, false}, {Trials_Sums, Tiles_TileJoin_Solid, true}, {Trials_Sums, Tiles_TileJoin_Outline, false}, {Trials_Moving, Tiles_TileJoin_Solid, false}};
     for (size_t p = 0; p < sizeof played / sizeof *played; p++) {
         start(played[p].trial, 0, played[p].join, played[p].shapes, 3);
         for (int i = 0; i < TICKS; i++) {
@@ -189,3 +197,32 @@ PURR_TEST(tiles_replay)
     for (int i = 0; i < TICKS; i++) purr_world_free(&saved[i]);
     purr_world_free(&w);
 }
+
+#ifdef BOX2D_TEST_JOBS
+// ...and on the tick's threads, its steps shared out too: each tick's hash is one thread's
+PURR_TEST(tiles_on_every_thread)
+{
+    const purr_jobs *jobs = purr_platform_jobs();
+    if (!jobs) {
+        printf("    one core: nothing to compare\n");
+        return;
+    }
+    static uint64_t went[TICKS];
+    for (size_t p = 0; p < sizeof played / sizeof *played; p++) {
+        for (int way = 0; way < 2; way++) {
+            start(played[p].trial, 0, played[p].join, played[p].shapes, 3);
+            w.Box2D_Physics.sleeping = false; // A world at rest isn't stepped, and its ticks aren't shared out
+            b2t_share_from(way ? 1 : 0);
+            for (int i = 0; i < TICKS; i++) {
+                purr_world_tick_on(&w, way ? jobs : NULL);
+                if (!way) went[i] = purr_world_hash(&w);
+                if (purr_world_hash(&w) != went[i]) printf("    %d: tick %d came out different\n", (int)p, i);
+                PURR_REQUIRE(purr_world_hash(&w) == went[i]);
+            }
+        }
+    }
+    printf("    %d matches of %d ticks on %u threads\n", (int)(sizeof played / sizeof *played), TICKS, (unsigned)jobs->threads);
+    b2t_share_from(0);
+    purr_world_free(&w);
+}
+#endif

@@ -126,6 +126,13 @@ foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
     target_include_directories(purrc_e2e_${wide}_debug PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_${wide}_debug COMMAND purrc_e2e_${wide}_debug)
 endforeach()
+# ...and as Play in an engine's editor has them (ENGINE_DEV): a wide component's columns from a loop, of rows copied in part
+foreach(wide kept_lanes wide_lanes row_lanes row_blocks row_blocks_cond row_get)
+    purr_add_game(purrc_e2e_${wide}_play ENGINE_DEV SOURCES e2e/${wide}.purr NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${wide}_test.c)
+    target_include_directories(purrc_e2e_${wide}_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${wide}_play COMMAND purrc_e2e_${wide}_play)
+endforeach()
 purr_e2e_test(view_reads) # Views copy and blend only the lanes they read; helpers read other singletons' lists uncopied
 add_test(NAME purrc_view_reads_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_view_reads/game.c"
@@ -399,6 +406,13 @@ add_test(NAME purrc_position_own_codegen
         "-DKEPT_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_position_kept/game.c"
         "-DKEPT_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/position_kept.purr"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/position_own_codegen.cmake")
+# ...and a system that asks which ways what is above its entities is flipped (world.ParentFlips(this), for a script's
+# `transform.Rotate(axis, angle)`), and writes no scale, runs across threads with its entities under one another
+purr_e2e_test(turned_above SOURCES e2e/turned_above.purr)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_turned_above PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_turned_above PRIVATE PURR_TURNED_ABOVE_THREADS=1)
+endif()
 # ...and what a run of rows keeps of what is above them, with the rows that ask nothing: crates under carts, side by
 # side, read and set through the matrix the first of them walked up to and its inverse, crates under pallets (which
 # have no Transform, so nothing is above them and their zeros keep their signs), loose crates' rows run by the
@@ -516,6 +530,10 @@ add_test(NAME purrc_transform_kept_identities
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-run/identity-places-run.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr" COPYONLY)
 purr_e2e_test(identity_places_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr")
+# ...and the same under parents that mirror and are unevenly scaled, in every way there is to change a Transform there
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-flipped/identity-places-flipped.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr" COPYONLY)
+purr_e2e_test(identity_places_flipped SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr")
 # ...and IK a simulated class sets in a tick, with the Animator package: goals in the world reached in the world, on
 # an entity turned and scaled. Its Purr is what compiler/csharp/tests/identity-purr-animator-ik lowers to; the
 # humanoid, its place and its goals are e2e/identity_purr_animator_ik.purr's
@@ -530,7 +548,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-kept-animat
     "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr" COPYONLY)
 purr_e2e_test(identity_kept_animators SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr"
     e2e/identity_kept_animators.purr "${PROJECT_SOURCE_DIR}/packages/animator/animator_bridge.c"
-    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr")
+    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr" "${PROJECT_SOURCE_DIR}/packages/animator/root_motion.purr")
 # The `machine` statement Unreal's State Machine node lowers to, run: each state's enter, simulate and exit at the
 # machine's run, a restart from an event
 purr_e2e_test(state_machines_run SOURCES e2e/state_machines_run.purr
@@ -1041,6 +1059,9 @@ if(NOT PURR_TOOLS_ONLY)
     # Colors from text or another color, turns between two directions, vectors by their order (godot/tests/lower/made_values.gd)
     purr_e2e_test(godot_made_values SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/made_values.purr" e2e/godot_made_values.purr
         PACKAGES Godot ${godot_package})
+    # What a dictionary or an array gives where it has none, asked if it's null (godot/tests/lower/none_given.gd)
+    purr_e2e_test(godot_none_given SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/none_given.purr" e2e/godot_none_given.purr
+        PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
         PACKAGES Godot ${godot_package})
@@ -1131,6 +1152,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-once/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_once_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_once_run PRIVATE purr_box2d)
     # ...and one whose tiles the match changes, with the Tiles package (web/tests/lower/tilemap-dug)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-dug/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr" COPYONLY)
     purr_e2e_test(web_tilemap_dug_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr"
@@ -1342,6 +1367,20 @@ if(NOT PURR_TOOLS_ONLY)
         "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and its NavMeshLink: a ladder over a gap, one who crosses by itself and one who leaps, the ladder pulled up, and the links
+    # code gives objects (compiler/csharp/tests/identity-link)
+    foreach(file identity-link.purr.expected objects.tprefab)
+        string(REPLACE "identity-link.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-link/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_link_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_link_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_link_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_link_run/objects.tprefab" e2e/identity_link_run_scene.purr
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/link.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's Tilemap, with the Tiles package: tiles dug from under a crate, a class of tiles of the game's own, blocks and
     # boxes of them, and a cell's own color, matrix and collider (compiler/csharp/tests/identity-tilemap)
@@ -2003,13 +2042,18 @@ purr_add_game(purrc_e2e_rests_checked SOURCES e2e/rests.purr NAME game
 target_include_directories(purrc_e2e_rests_checked PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_rests_checked PRIVATE PURR_REST_CHECKS=1)
 add_test(NAME purrc_e2e_rests_checked COMMAND purrc_e2e_rests_checked)
-# ...and with its C in several files, as a large game's release build is (a debugger's, SPLIT_PLUMBING, runs every row)
+# ...and with its C in several files, as a large game's release build is (a debugger's, SPLIT_PLUMBING, runs every row),
+# and as Play in an engine's editor builds it, which leaves the same alone
 purr_add_game(purrc_e2e_rests_split SPLIT_CODE SOURCES e2e/rests.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/rests_test.c")
 target_include_directories(purrc_e2e_rests_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_rests_split COMMAND purrc_e2e_rests_split)
+purr_add_game(purrc_e2e_rests_play ENGINE_DEV SOURCES e2e/rests.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/rests_test.c")
+target_include_directories(purrc_e2e_rests_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_rests_play COMMAND purrc_e2e_rests_play)
 if(PURR_PLATFORM)
-    foreach(target purrc_e2e_rests purrc_e2e_rests_checked purrc_e2e_rests_split)
+    foreach(target purrc_e2e_rests purrc_e2e_rests_checked purrc_e2e_rests_split purrc_e2e_rests_play)
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE PURR_RESTS_THREADS=1)
     endforeach()
@@ -2424,6 +2468,10 @@ foreach(name IN ITEMS untested untested_stripped)
     add_test(NAME purrc_e2e_${name} COMMAND purrc_e2e_${name})
 endforeach()
 target_compile_definitions(purrc_e2e_untested_stripped PRIVATE PURR_UNTESTED_STRIPPED=1)
+# ...and in dev builds: a dedicated server names the developers' lines, and an engine's build the ones its package looks up
+add_test(NAME purrc_dev_server_lines
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DGAME=${CMAKE_CURRENT_BINARY_DIR}/untested/game.purr" -DFILE=C:/Yard/seeker.gd
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/dev_server_lines" -P "${CMAKE_CURRENT_SOURCE_DIR}/dev_server_lines.cmake")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS untested_hosts/game.purr untested_hosts/godot.txt untested_hosts/unity.txt)
 purr_e2e_test(long)
 purr_e2e_test(double)
@@ -3215,6 +3263,15 @@ add_test(NAME purrc_guarded_rows_same
         "-DMEANS=The game's hash is its header's and a snapshot has the world's struct in it: a member one build's world has and the other's has not (purr_world.purr_live_keys, world_has_live_keys in codegen.c) makes two games of one, and a player's build is refused in Unity."
         -P "${CMAKE_CURRENT_SOURCE_DIR}/world_put_off_same.cmake")
 set_tests_properties(purrc_e2e_guarded_rows_debug purrc_guarded_rows_same PROPERTIES TIMEOUT 300)
+# ...and as Play in an engine's editor builds it (ENGINE_DEV), which shares them out as the shipped one does
+purr_add_game(purrc_e2e_guarded_rows_play ENGINE_DEV SOURCES e2e/guarded_rows.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/guarded_rows_test.c")
+target_include_directories(purrc_e2e_guarded_rows_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_guarded_rows_play COMMAND purrc_e2e_guarded_rows_play)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_guarded_rows_play PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_guarded_rows_play PRIVATE PURR_GUARDED_ROWS_THREADS=1)
+endif()
 if(PURR_PLATFORM)
     purr_threads_test(purrc_guarded_rows_same purrc_e2e_guarded_rows purrc_e2e_guarded_rows_debug)
 endif()
@@ -3249,6 +3306,15 @@ purr_e2e_test(gather) # A per-entity system that only adds to its singletons: it
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_gather PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_gather PRIVATE PURR_GATHER_THREADS=1)
+endif()
+# ...and as Play in an engine's editor builds it (ENGINE_DEV)
+purr_add_game(purrc_e2e_gather_play ENGINE_DEV SOURCES e2e/gather.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/gather_test.c")
+target_include_directories(purrc_e2e_gather_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_gather_play COMMAND purrc_e2e_gather_play)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_gather_play PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_gather_play PRIVATE PURR_GATHER_THREADS=1)
 endif()
 # A game whose per-entity systems put statements off until their entities are done (e2e/put_off_test.h): built as it
 # ships, and with every system's rows in order as a debugger's build has them. Each compares one thread with pools
@@ -3428,6 +3494,11 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(late_press) # A press whose ticks all came too late is in a later one, once: in a game that hides state too
+purr_add_game(purrc_e2e_late_press_hidden SOURCES e2e/late_press.purr NAME game DEFINES HIDDEN
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/late_press_test.c)
+target_include_directories(purrc_e2e_late_press_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_late_press_hidden COMMAND purrc_e2e_late_press_hidden)
 purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
 foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
     string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)

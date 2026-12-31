@@ -33,7 +33,7 @@ system AAvatar_Follow(mut AAvatar self, Transform purrPlace, FRig purrInput, Wor
 {
     Entity purrMe = this;
     self.Eye = AAvatar_InWorld(purrInput.Head);
-    self.Look = Math.Mul(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), purrInput.Head.rotation);
+    self.Look = Math.Mul(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), purrInput.Head.rotation);
     self.Right = AAvatar_InWorld(purrInput.Hands.Right);
     self.Kept = purrInput.Hands.Left;
     self.Kept.position.z += 10;
@@ -52,10 +52,22 @@ system AAvatar_Follow(mut AAvatar self, Transform purrPlace, FRig purrInput, Wor
 
 float3 AAvatar_InWorld(TrackedTransform Hand) given (Entity purrMe, Transform purrPlace, World purrWorld)
 {
-    return purrPlace.localPosition + Math.Rotate(Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), Hand.position);
+    return purrPlace.localPosition + Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), Hand.position);
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {
     float3 half = turn * 0.008726646;

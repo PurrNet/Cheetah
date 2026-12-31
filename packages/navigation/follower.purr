@@ -7,7 +7,10 @@
 //
 // It looks once a tick, as it's first asked, from where its object is then: its Transform's place, or its body's.
 
-#if PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#if PACKAGE_NAMED_Link || PACKAGE_NAMED_LinkInfo || PACKAGE_NAMED_SetLinks || PACKAGE_NAMED_LinkReached || PACKAGE_NAMED_LinkCrossing || PACKAGE_NAMED_LinkOf || PACKAGE_NAMED_NextLink || PACKAGE_NAMED_OnLink || PACKAGE_NAMED_CompleteLink || PACKAGE_NAMED_crossesLinks || PACKAGE_NAMED_LinkBusy || PACKAGE_NAMED_BakedLink || PACKAGE_NAMED_CloseLink || PACKAGE_NAMED_LinkCame || PACKAGE_NAMED_overLink || PACKAGE_DECLARED
+#define LINKS
+#endif
+#if LINKS || PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers
 #define OBSTACLES
 #endif
 namespace Navigation;
@@ -45,11 +48,24 @@ component Follower
     bool moved; // code has said how it wants to go
     float3? forced; // it goes like this from here on, whatever the others saw of it
     float within; // how near by it looks for others first (Look)
+#if LINKS
+    List<WayLeg> behind; // the grounds of its path that it left
+#endif
 }
 
 // What it's told as it looks
 event PathChanged { }
-event WaypointReached { float3 position; } // on the ground, as PathOf has it
+event WaypointReached // on the ground, as PathOf has it
+{
+    float3 position;
+#if LINKS
+    LinkCrossing overLink; // where a link begins, that
+#endif
+}
+#if LINKS
+// ...and at the beginning of a link once more: its path goes on at `overLink.to`, and it's told no more of how to get there
+event LinkReached { float3 position; LinkCrossing overLink; }
+#endif
 event TargetReached { }
 event PathFinished { }
 // ...and what hears how it's to go is handed, by the engines that hand it a value: no event, as it runs as a tick does
@@ -105,6 +121,9 @@ system AvoidOthers(mut Follower follower, Time time, without Off)
             far = Math.Distance(StandsAt(this).xz, PlaceAt(follower, follower.way.route.next).xz);
             left = far;
             for (var i = follower.way.route.next + 1; i < follower.way.route.corners.count; i++) left += Math.Distance(follower.way.route.corners[i - 1], follower.way.route.corners[i]);
+#if LINKS
+            left += follower.way.route.after;
+#endif
         }
 #endif
         safe = Around(Sane(SeenOf(follower, this)), follower.sight, this, follower.velocity, follower.maxSpeed, time.delta, follower.within, over, far, left);
@@ -170,6 +189,18 @@ void Look(mut Follower follower, Entity self) given (Time purrTime)
     if (!all)
     {
         if (Carry(follower.way, ground, out _)) follower.asked = true;
+#if LINKS
+        if (follower.way.over.any ? CarryOver(follower.way) : CarryAhead(follower.way)) follower.asked = true;
+        if (follower.way.route.any && follower.way.over.any && follower.way.route.next == 0)
+        {
+            // On its way over a link
+            float3 b = PlaceAt(follower, 0);
+            float3 from = OutOf(follower.way.over, follower.way.over.by.from) - float3(0, follower.heightOffset, 0);
+            float3 over = b - from;
+            float far = Math.LengthSq(over);
+            all = Math.DistanceSq(feet, from + over * (far > 0 ? Math.Clamp(Math.Dot(feet - from, over) / far, 0, 1) : 0)) >= follower.maxDistance * follower.maxDistance;
+        }
+#endif
         int next = follower.way.route.next;
         if (follower.way.route.any && next > 0 && next < follower.way.route.corners.count)
         {
@@ -180,17 +211,27 @@ void Look(mut Follower follower, Entity self) given (Time purrTime)
             all = Math.LengthSq(feet - on) >= follower.maxDistance * follower.maxDistance;
         }
     }
+#if LINKS
+    bool over = !all && follower.way.over.any; // it's looked for from where it comes to then
+#endif
 #if OBSTACLES
     all = all || Due(follower.way);
 #endif
     if (all || follower.asked)
     {
+#if LINKS
+        if (!over && !Settle(follower.way, feet, 3e18)) return;
+#else
         if (!Settle(follower.way, feet, 3e18)) return; // The match has no ground: it looks again the next tick
+#endif
         ground = GroundOf(follower.way);
         if (all) follower.way.route = default;
         follower.asked = false;
         if (LeadOn(follower.way, ground, true)) // (Godot's own path has a corner at each polygon it goes into)
         {
+#if LINKS
+            follower.behind.Clear();
+#endif
             follower.way.route.next = 0;
             follower.finished = false;
             follower.last = false;
@@ -222,11 +263,34 @@ void Advance(mut Follower follower, Entity self, float3 feet)
 {
     while (!follower.last && Math.Distance(feet, PlaceAt(follower, follower.way.route.next)) < follower.pathDesired)
     {
+#if LINKS
+        if (follower.way.route.next == 0) follower.way.over = default; // it's off the link it came by
+        if (follower.way.route.ahead.count > 0 && follower.way.route.next >= follower.way.route.corners.count - 1)
+        {
+            float3 at = OutOf(follower.way, follower.way.route.corners[follower.way.route.next]);
+            LinkCrossing by = NextLink(follower.way);
+            self.Send(WaypointReached { position = at, overLink = by });
+            self.Send(LinkReached { position = at, overLink = by });
+            Leaps(follower);
+            continue;
+        }
+#endif
         self.Send(WaypointReached { position = OutOf(follower.way, follower.way.route.corners[follower.way.route.next]) });
         if (follower.way.route.next >= follower.way.route.corners.count - 1) follower.last = true;
         else follower.way.route.next++;
     }
 }
+
+#if LINKS
+// Goes on to the ground at a link's other end, where the first corner is the place it comes to
+void Leaps(mut Follower follower)
+{
+    follower.behind.Add(WayLeg { by = follower.way.route.ahead[0].by, entity = follower.way.on, index = follower.way.index, since = follower.way.since, position = follower.way.groundPosition, rotation = follower.way.groundRotation, corners = follower.way.route.corners });
+    GetsOn(follower.way);
+    follower.way.over.begun = true;
+    follower.way.route.next = 0;
+}
+#endif
 
 void Finish(mut Follower follower, Entity self)
 {
@@ -239,6 +303,9 @@ bool Reaches(Follower follower) { return follower.targetDesired >= Math.Distance
 
 float3 FinalPlace(Follower follower)
 {
+#if LINKS
+    if (follower.way.route.ahead.count > 0) return EndOf(follower.way) - float3(0, follower.heightOffset, 0);
+#endif
     return follower.way.route.any ? PlaceAt(follower, follower.way.route.corners.count - 1) : float3(0);
 }
 
@@ -277,7 +344,18 @@ List<float3> PathOf(mut Follower follower, Entity self)
     Look(follower, self);
     mut List<float3> corners = [];
     if (!follower.way.route.any) return corners;
+#if LINKS
+    foreach (var leg in follower.behind)
+    {
+        SurfaceNear on = GroundOf(leg, -1);
+        foreach (var corner in leg.corners) corners.Add(on.found ? OutOf(on, corner) : OutOf(leg, corner));
+    }
+#endif
     for (var i = 0; i < follower.way.route.corners.count; i++) corners.Add(OutOf(follower.way, follower.way.route.corners[i]));
+#if LINKS
+    foreach (var leg in follower.way.route.ahead)
+        foreach (var corner in leg.corners) corners.Add(OutOf(leg, corner));
+#endif
     return corners;
 }
 
@@ -285,6 +363,14 @@ List<float3> PathOf(mut Follower follower, Entity self)
 int CornerOf(mut Follower follower, Entity self)
 {
     Look(follower, self);
+#if LINKS
+    if (follower.way.route.any && follower.behind.count > 0)
+    {
+        mut int before = 0;
+        for (var i = 0; i < follower.behind.count; i++) before += follower.behind[i].corners.count;
+        return before + follower.way.route.next;
+    }
+#endif
     return follower.way.route.any ? follower.way.route.next : 0;
 }
 #endif

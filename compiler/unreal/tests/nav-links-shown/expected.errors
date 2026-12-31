@@ -1,0 +1,20 @@
+Lever.cpp:18:11: error: PUE0006: SetSmartLinkEnabled changes the match's smart link, and BeginPlay is this machine's: it does nothing here
+   18 | 	Unnamed->SetSmartLinkEnabled(false);
+      | 	         ^
+      = note: write it in an ON(Spawned) method
+Lever.cpp:19:8: error: PUE0006: SetEnabledArea changes the match's smart link, and BeginPlay is this machine's: it does nothing here
+   19 | 	Rope->SetEnabledArea(nullptr);
+      | 	      ^
+      = note: write it in an ON(Spawned) method
+Lever.cpp:26:8: error: PUE0006: SetSmartLinkEnabled changes the match's smart link, and Tick is this machine's: it does nothing here
+   26 | 	Gate->SetSmartLinkEnabled(true);
+      | 	      ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lever.cpp:27:10: error: PUE0006: SetLinkData changes the match's smart link, and Tick is this machine's: it does nothing here
+   27 | 	Ladder->SetLinkData(FVector(0), FVector(100, 0, 0), ENavLinkDirection::BothWays);
+      | 	        ^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand
+Lever.cpp:28:2: error: PUE0006: Tick is this machine's, and what Shut changes (its smart link) is the match's, which writes over this
+   28 | 	Shut(bShown);
+      | 	^
+      = note: write it in a SIMULATE or ON method, or in a COMMAND method this sends with SendCommand

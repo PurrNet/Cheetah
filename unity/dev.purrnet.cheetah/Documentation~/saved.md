@@ -124,6 +124,10 @@ Both operations need a build with the game’s data layout. Check the return val
 message has text. After a code change, fields are matched by name and some may reset. Keep a backup
 before overwriting a save, and try a fresh launch with the player build you plan to ship.
 
+**After an update** with other prefabs and scenes, each saved object is still shown by the prefab or scene object it was
+saved with, also where you moved or renamed the file. One whose prefab or scene object is gone stays in the match and isn't
+shown, and the Console names it.
+
 ## Who comes back to a saved match
 
 A loaded [checkpoint](testing.md#save-and-restore-the-match) starts a session with the player who saved it, and nobody

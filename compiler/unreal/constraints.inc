@@ -100,7 +100,7 @@ static bool sets_constraint(lowering *l, const loc at, const value v)
 {
     if (v.of && holds_placed(v.type)) {
         SAY(l, at, "PUE0006: a UPROPERTY of a %s is the one its class or Details gives it, and simulated code can't make it another", placed_kind(v.type));
-        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_modifier(v.type) ? "UNavModifierComponent" : holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
+        NOTE(l, "keep it in a local: %s* Which = bLeft ? Left : Right;, or a bool that says which", holds_modifier(v.type) ? "UNavModifierComponent" : holds_smart(v.type) ? "UNavLinkCustomComponent" : holds_collider(v.type) ? "UPrimitiveComponent" : "USceneComponent");
         return true;
     }
     if (!v.of || !holds_constraint(v.type)) return false;
@@ -255,6 +255,7 @@ static void needs_apart(lowering *l, const decl *d)
 {
     if (d->wheel) l->physics = l->uses_wheel = true;
     else if (d->modifier) use_modifiers(l);
+    else if (d->smart) use_smart(l);
     else use_constraints(l); // apart_own says no to the rest
 }
 
@@ -335,7 +336,8 @@ static void put_constraints(lowering *l)
         "",
         "quaternion UnrealConstraintTurn(World world, Entity e, UnrealStands self)",
         "{",
-        "    return Math.Mul(UnrealStandsAt(world, world.Parent(e), self).turn, world.Get<UPhysicsConstraintComponent>(e).Turn);",
+        "    var on = UnrealStandsAt(world, world.Parent(e), self);",
+        "    return UnrealTurned(on.turn, UnrealFlips(on.scale), world.Get<UPhysicsConstraintComponent>(e).Turn);",
         "}",
         "",
         "void UnrealPutConstraint(mut World world, Entity e, UnrealStands self, float3 at)",
@@ -348,7 +350,7 @@ static void put_constraints(lowering *l)
         "void UnrealTurnConstraint(mut World world, Entity e, UnrealStands self, quaternion turn)",
         "{",
         "    var on = UnrealStandsAt(world, world.Parent(e), self);",
-        "    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(Math.Mul(Math.Inverse(on.turn), turn)); }",
+        "    world.Edit<UPhysicsConstraintComponent>(e, its) { its.Turn = Math.Normalize(UnrealTurnedUnder(on.turn, UnrealFlips(on.scale), turn)); }",
         "}",
         "",
         "// It holds these two from where they are now, its joint made anew as the tick's code ends. None is the one it had, and",

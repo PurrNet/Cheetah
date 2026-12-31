@@ -10,10 +10,16 @@
 #include "purr/net.h"
 #include "purr_test.h"
 
+#ifdef BOX2D_TEST_JOBS
+#include "purr/jobs.h"
+#include "purr/platform.h"
+#endif
+
 // bridge.c
 void b2t_check(bool on, bool whenever);
 void b2t_forget(void);
 void b2t_keep(bool on);
+void b2t_share_from(int32_t bodies);
 
 static purr_world w;
 
@@ -119,6 +125,22 @@ PURR_TEST(box2d_pieces_go_with_their_entity)
     order(Orders_Raze, 0);
     ticks(20);
     PURR_CHECK(w.Lab.found == 0 && heard(crate(2)).parted == 1 && heard(crate(2)).nobody == 1 && body(crate(2)).position.y < 0.3f);
+    // Nothing is kept of one that goes once it has no shape: one that's off, and one all of whose pieces went before it
+    for (int way = 0; way < 2; way++) {
+        start();
+        ticks(5);
+        const int all = purr_map_count(w.Box2D_Physics.piecesMade);
+        for (int group = 0; way && group < 10; group++) {
+            order(Orders_Dig, group);
+            ticks(1);
+        }
+        if (!way) order(Orders_Off, 0);
+        ticks(3);
+        PURR_CHECK(w.Lab.found == 0 && all > 1 && purr_map_count(w.Box2D_Physics.piecesMade) == all);
+        order(Orders_Raze, 0);
+        ticks(3);
+        PURR_CHECK(purr_map_count(w.Box2D_Physics.piecesMade) == all - 1 && purr_map_count(w.Box2D_Physics.piecesKept) == all - 1);
+    }
     // An edge has no inside: on a body that's Dynamic there's none, and it's back once that's Static
     start();
     ticks(60);
@@ -160,21 +182,28 @@ PURR_TEST(box2d_pieces_on_parts_and_of_moving_bodies)
     PURR_CHECK(body(w.Lab.rider).position.y < body(w.Lab.lift).position.y - 0.5f && heard(w.Lab.lift).notMine == 0);
 }
 
-// Set back to each tick of a while in which everything is done to it, and played again: with what the package kept,
+// A while in which everything is done to it
+enum { TICKS = 140 };
+static const struct { int tick; Orders what; int which; } script[] = {
+    {30, Orders_Dig, 3}, {31, Orders_Dig, 4}, {34, Orders_Fill, 3}, {40, Orders_Slippery, 2}, {45, Orders_Destroy, 7}, {50, Orders_Off, 0},
+    {53, Orders_On, 0}, {60, Orders_Gate, 0}, {63, Orders_Gate, 0}, {70, Orders_Turn, 0}, {74, Orders_Turn, 0}, {80, Orders_Remove, 0}, {90, Orders_Raze, 0},
+    {95, Orders_Strip, 0}, {98, Orders_Destroy, 2}, {101, Orders_Lay, 0}, {105, Orders_Destroy, 4}, {108, Orders_Renew, 0}, {112, Orders_Destroy, 5}, {115, Orders_Carry, 0},
+    {119, Orders_Destroy, 6}, {122, Orders_Carry, 0}, {126, Orders_Renew, 0}};
+
+static void orders_of(const int tick)
+{
+    for (size_t k = 0; k < sizeof script / sizeof *script; k++) if (script[k].tick == tick) order(script[k].what, script[k].which);
+}
+
+// Set back to each tick of it, and played again: with what the package kept,
 // without, and with C's world made again each tick
 PURR_TEST(box2d_pieces_replay)
 {
-    enum { TICKS = 140 };
     static uint64_t went[TICKS];
     static purr_world saved[TICKS];
-    static const struct { int tick; Orders what; int which; } script[] = {
-        {30, Orders_Dig, 3}, {31, Orders_Dig, 4}, {34, Orders_Fill, 3}, {40, Orders_Slippery, 2}, {45, Orders_Destroy, 7}, {50, Orders_Off, 0},
-        {53, Orders_On, 0}, {60, Orders_Gate, 0}, {63, Orders_Gate, 0}, {70, Orders_Turn, 0}, {74, Orders_Turn, 0}, {80, Orders_Remove, 0}, {90, Orders_Raze, 0},
-        {95, Orders_Strip, 0}, {98, Orders_Destroy, 2}, {101, Orders_Lay, 0}, {105, Orders_Destroy, 4}, {108, Orders_Renew, 0}, {112, Orders_Destroy, 5}, {115, Orders_Carry, 0},
-        {119, Orders_Destroy, 6}, {122, Orders_Carry, 0}, {126, Orders_Renew, 0}};
     start();
     for (int i = 0; i < TICKS; i++) {
-        for (size_t k = 0; k < sizeof script / sizeof *script; k++) if (script[k].tick == i) order(script[k].what, script[k].which);
+        orders_of(i);
         purr_world_copy(&saved[i], &w);
         purr_world_tick(&w);
         went[i] = purr_world_hash(&w);
@@ -184,7 +213,7 @@ PURR_TEST(box2d_pieces_replay)
         for (int from = 25; from < TICKS - 8; from++) {
             purr_world_copy(&w, &saved[from]);
             for (int i = from; i < from + 8; i++) {
-                for (size_t k = 0; k < sizeof script / sizeof *script; k++) if (script[k].tick == i) order(script[k].what, script[k].which);
+                orders_of(i);
                 if (way == 2) b2t_forget();
                 purr_world_tick(&w);
                 if (purr_world_hash(&w) != went[i]) printf("    way %d from %d: tick %d came out different\n", way, from, i);
@@ -196,3 +225,35 @@ PURR_TEST(box2d_pieces_replay)
     for (int i = 0; i < TICKS; i++) purr_world_free(&saved[i]);
     purr_world_free(&w);
 }
+
+#ifdef BOX2D_TEST_JOBS
+// ...and on the tick's threads, its steps shared out too: each tick's hash is one thread's
+PURR_TEST(box2d_pieces_on_every_thread)
+{
+    const purr_jobs *jobs = purr_platform_jobs();
+    if (!jobs) {
+        printf("    one core: nothing to compare\n");
+        return;
+    }
+    static uint64_t went[TICKS];
+    start();
+    w.Box2D_Physics.sleeping = false; // A world at rest isn't stepped, and its ticks aren't shared out
+    for (int i = 0; i < TICKS; i++) {
+        orders_of(i);
+        purr_world_tick(&w);
+        went[i] = purr_world_hash(&w);
+    }
+    start();
+    w.Box2D_Physics.sleeping = false;
+    b2t_share_from(1);
+    for (int i = 0; i < TICKS; i++) {
+        orders_of(i);
+        purr_world_tick_on(&w, jobs);
+        if (purr_world_hash(&w) != went[i]) printf("    tick %d came out different\n", i);
+        PURR_REQUIRE(purr_world_hash(&w) == went[i]);
+    }
+    printf("    %d ticks on %u threads\n", TICKS, (unsigned)jobs->threads);
+    b2t_share_from(0);
+    purr_world_free(&w);
+}
+#endif

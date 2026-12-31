@@ -78,8 +78,40 @@ static func set_obstacle(_node: Node3D, _shape: _Obstacle) -> void:
 static func remove_obstacle(_node: Node3D) -> void:
 	_Only.say("Navigation.remove_obstacle")
 
-## The path from [param from] to [param to] over the [NavigationRegion3D]s baked in the match's scenes and the ground
-## [method set_ground] gave its nodes, written into [param corners]: both ends are in it, each at the nearest walkable point. [constant PathStatus.PARTIAL] leads as near as
+## One of the links that [method set_links] gives a node, with the members of a [NavigationLink3D] and its defaults:
+## [codeblock]
+## var jump := Navigation.Link.new()
+## jump.start_position = Vector3(0, 0, 1)
+## jump.end_position = Vector3(0, 0, -4)
+## Navigation.set_links(self, [jump])
+## [/codeblock]
+const Link = _Link
+# (the class itself is _Link: Godot refuses an inner class named like a game's own class_name)
+class _Link extends RefCounted:
+	## Whether paths may lead over it.
+	var enabled: bool = true
+	## Whether it's gone over from its end to its start too.
+	var bidirectional: bool = true
+	## Who may go over it: agents that have one of these navigation layers.
+	var navigation_layers: int = 1
+	## Where it begins, from the node's own place, which it turns with. It joins the nearest ground within the project's Default Link
+	## Connection Radius.
+	var start_position: Vector3 = Vector3.ZERO
+	## ...and where it leads.
+	var end_position: Vector3 = Vector3.ZERO
+	## What going into it costs a path, in meters of walking.
+	var enter_cost: float = 0.0
+	## What each meter of it costs, against 1 for one of plain ground.
+	var travel_cost: float = 1.0
+
+## Gives [param node] the ways [param links] from one place on the ground to another: jumps, ladders, teleporters. Paths and
+## [PurrNavigationAgent3D]s go over them as over a [NavigationLink3D] in the scene. They're in place of those it was given before, move with the
+## node and go with it. An empty list takes them away.
+static func set_links(_node: Node3D, _links: Array[_Link]) -> void:
+	_Only.say("Navigation.set_links")
+
+## The path from [param from] to [param to] over the [NavigationRegion3D]s baked in the match's scenes, the [NavigationLink3D]s
+## between them and the ground [method set_ground] gave its nodes, written into [param corners]: both ends are in it, each at the nearest walkable point. [constant PathStatus.PARTIAL] leads as near as
 ## can be walked. [param mask]: the navigation layers it may walk ([code]1 << 1[/code] is layer 2), -1 for all.
 static func find_path(_from: Vector3, _to: Vector3, _corners: Array[Vector3], _mask: int = -1) -> PathStatus:
 	_Only.say("Navigation.find_path")

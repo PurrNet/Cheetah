@@ -91,6 +91,8 @@ public class ManagerTests
             if (playing.Length > 0) Assert.AreEqual(scene, playing);
             return manager.clientState == ConnectionState.Connected && playing.Length > 0 && Runner.status.verifiedTick > 30;
         }, "in the room");
+        yield return Until(() => LobbyView.region == "local" && Runner.roomRegion == "local" && LobbyView.room == Runner.room, "with its region");
+        LobbyView.In(null, null);
     }
 
     IEnumerator Left()
