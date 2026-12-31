@@ -130,7 +130,7 @@ PURR_TEST(box3d_drives_snapshot_restore_and_replay)
         PURR_CHECK(purr_world_hash(&restored) == hash);
     }
     printf("  drive sequence: %016llx\n", (unsigned long long)sequence);
-    PURR_CHECK(sequence == UINT64_C(0xbb419a7c3c4da4e3));
+    PURR_CHECK(sequence == UINT64_C(0xf8857161d864fe3c));
     purr_world_free(&restored);
     purr_world_free(&w);
 }

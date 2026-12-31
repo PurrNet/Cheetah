@@ -15,7 +15,8 @@ export function unsetOf(checker: ts.TypeChecker, classes: Classes, shown: readon
     const add = (type: string, field: string, none: None | null) => {
         if (none === "undefined" || none === "either") (found[type] ??= []).push(field);
     };
-    const at = (node: ts.Node) => noneIn(checker.getTypeAtLocation(ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) ? node.name : node));
+    const at = (node: ts.Node) => noneIn(checker.getTypeAtLocation(ts.isPropertyDeclaration(node) || ts.isPropertySignature(node) || ts.isParameter(node) ? node.name : node))
+        ?? (classes.nones.onPage(node) ? "undefined" : null);
     for (const struct of new Set(classes.structs.values())) {
         if (!struct.own) for (const f of struct.fields) add(struct.name, schemaName(purrWord(f.name)), at(f.node));
     }

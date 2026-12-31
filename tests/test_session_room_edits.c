@@ -146,6 +146,7 @@ typedef struct ed_seat {
     uint32_t waits, sent, closed, most_waiting;
     uint32_t asked, reports;
     bool live, comes, goes;
+    bool silent; // It goes for saying nothing, so it still hears the room
     uint32_t applied, refused, heard; // What its `apply` did
 } ed_seat;
 
@@ -333,9 +334,9 @@ static void ed_close(ed_room *room)
         purr_write_u8(&w, (uint8_t)i);
         room->active ^= 1u << i;
         room->seen |= 1u << i;
-        seat->live = seat->comes;
-        if (seat->goes) seat->waits = 0;
-        seat->comes = seat->goes = false;
+        seat->live = seat->comes || seat->silent;
+        if (!seat->live) seat->waits = 0;
+        seat->comes = seat->goes = seat->silent = false;
     }
     purr_write_u8(&w, (uint8_t)room->active); // Nobody has an input
     const uint32_t count_at = w.size;
@@ -605,6 +606,33 @@ PURR_TEST(room_edits_on_their_way_as_a_build_joins_change_nothing)
     PURR_REQUIRE(ed_come(&room, 2, PURR_ROOM_EDITS_MADE, false));
     ed_play(&room, 10);
     PURR_CHECK(!ed_waits(&room, 0) && ed_value(&room, 0, 0) == 5 && ed_value(&room, 2, 0) == 5);
+    ed_end(&room);
+}
+
+// One the room heard nothing of for a while, as at a breakpoint, is out of the match until they're back, and says again
+// at once that it's an editor: nobody could change anything until the next checkpoint otherwise
+PURR_TEST(room_edits_go_on_as_soon_as_a_silent_player_is_back)
+{
+    ed_room room;
+    ed_open(&room, 0);
+    PURR_REQUIRE(ed_come(&room, 0, PURR_ROOM_EDITS_MADE, false));
+    PURR_REQUIRE(ed_come(&room, 1, PURR_ROOM_EDITS_MADE, false));
+    ed_play(&room, 5);
+    for (uint32_t by = 0; by < 2; by++) {
+        room.seats[1].goes = room.seats[1].silent = true;
+        ed_play(&room, 3);
+        PURR_CHECK(purr_session_room_edits(room.seats[0].s, NULL) == PURR_ROOM_EDITS_OPEN); // On its own
+        PURR_CHECK(purr_session_room_edits(room.seats[1].s, NULL) != PURR_ROOM_EDITS_OPEN);
+        PURR_CHECK(ed_add(&room, 0, 2, 30));
+        ed_play(&room, 4);
+        room.seats[1].comes = true;
+        ed_play(&room, 4);
+        for (uint32_t i = 0; i < 2; i++) PURR_CHECK(purr_session_room_edits(room.seats[i].s, NULL) == PURR_ROOM_EDITS_OPEN);
+        PURR_CHECK(ed_add(&room, by, (uint8_t)by, 7));
+        ed_play(&room, 4);
+        for (uint32_t i = 0; i < 2; i++) PURR_CHECK(ed_value(&room, i, by) == 7 && ed_value(&room, i, 2) == 30u * (by + 1u));
+    }
+    PURR_CHECK(room.ticks < 300u);
     ed_end(&room);
 }
 

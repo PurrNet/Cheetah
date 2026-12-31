@@ -72,12 +72,13 @@ static void consensus_forget_edits(consensus_client *room)
 }
 
 // Another player has the seat, or nobody
-static void consensus_edits_seat(consensus_client *room, uint32_t seat)
+static void consensus_edits_seat(purr_client *c, uint32_t seat)
 {
-    consensus_edits *e = room->edits;
+    consensus_edits *e = c->consensus->edits;
     e->editors &= ~consensus_bit(seat);
     e->told &= ~consensus_bit(seat);
     e->parts[seat].open = false;
+    if ((int32_t)seat == c->player) e->said = 0; // One who was silent for a while says it again as soon as they're back
 }
 
 static void consensus_edit_remove(consensus_edits *e, uint32_t i)

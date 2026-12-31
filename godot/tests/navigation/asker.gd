@@ -10,6 +10,8 @@ const DRY := ~(1 << 3)
 @export var to: PackedVector3Array
 @export var ferry: RigFerry
 @export var island: PackedScene
+@export var door: Node3D   # moved all the time: no ground is under it, and what nothing moves stays one with the ground around it
+@export var pier: Node3D   # a short way past the toll, until it's freed
 var ticks := 0
 var early := -1   # the path as it spawned
 # An answer each walk: over all layers, and out of the mud. Every path's corners are in one list, and where each ends in it
@@ -30,6 +32,7 @@ var ferry_corners: Array[Vector3] = []
 var ferry_stop := Vector3.ZERO
 var ferry_at := Vector3.ZERO
 var toll_corners: Array[Vector3] = []
+var pier_corners: Array[Vector3] = []
 var none := true
 
 
@@ -42,11 +45,15 @@ func _begin() -> void:
 #@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
+	door.position.y += 0.1
 	if ticks == 1:
 		var made := island.instantiate() as RigIsland
 		made.position = Vector3(100, 5, 40)
 		made.rotation = Vector3(0, deg_to_rad(70), 0)
 		get_parent().add_child(made)
+	if ticks == 20:
+		Navigation.find_path(Vector3(-59, 0, 1), Vector3(-55, 0, 1), pier_corners)
+		pier.queue_free()
 	if ticks != 40:
 		return
 	var path: Array[Vector3] = []

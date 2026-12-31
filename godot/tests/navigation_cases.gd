@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_whose()
 	_under_what_moves()
 	_under_what_stays()
+	_where_code_moves_others()
 	_made_scene()
 	_level()
 	_left_out()
@@ -211,6 +212,48 @@ func _under_what_stays() -> void:
 	_case("one under a node nothing moves is the scene's, joined to the rest", _lower(_root([_region("Ground"), house, _node(Node3D.new(), "Asker", s, [])]), [s, stays]),
 		["this.Add(%s);" % _row()], [], [_row("|House")])
 	_held("...where the scene has it", written.meshes.size() == 1 and written.meshes[0].regions.size() == 2 and 4.0 in written.meshes[0].vertices, written)
+
+
+# A region stays part of the ground around it, though code moves other nodes: it goes with those that code can move, by the
+# field they're in or by their class, or with any where the code doesn't say which
+func _where_code_moves_others() -> void:
+	var crate := _script("class_name CaseNavCrate\nextends SimulatedIdentity\n\nvar pushes := 0\n")
+	var cart := _script("class_name CaseNavCart\nextends SimulatedIdentity\n\nvar pushes := 0\n\n\nfunc lift() -> void:\n\tposition.y += 1.0\n")
+	var lever := _script("extends SimulatedIdentity\n\n@onready var way: NavigationRegion3D = $\"../Bridge\"\n@export var door: Node3D\n@export var house: Node3D\n@export var walls: Array[Node3D]\n@export var spare: Node3D\n@export var crate: Node3D\n@export var cart: Node3D\nvar seen := 0\n")
+	var text: String = lever.text
+	for case: Array in [
+			["door.position.y += 1.0", []],
+			["door.rotate_y(0.1)\n\tdoor.reparent(house)", []],
+			["walls[0].position.y += 1.0\n\tfor one in walls:\n\t\tone.position.y += 1.0", []],
+			["var one := door\n\tone.position.y += 1.0", []],
+			["door.queue_free()", []],
+			["(crate as CaseNavCrate).position.y += 1.0", ["Crate"]],
+			["(cart as CaseNavCart).lift()", ["Cart"]],
+			["(crate as CaseNavCrate).queue_free()", []],
+			["house.position.y += 1.0", ["House"]],
+			["var one := house\n\tone.position.y += 1.0", ["House"]],
+			["house.queue_free()", []],
+			["way.position.y += 1.0", ["Bridge"]],
+			["for one in walls:\n\t\tone.position.y += 1.0\n\twalls.append(house)", ["Bridge", "Cart", "Crate", "House"]],
+			["spare.position.y += 1.0\n\tspare = house", ["Bridge", "Cart", "Crate", "House"]],
+			["raise(house)\n\n\nfunc raise(node: Node3D) -> void:\n\tnode.position.y += 1.0", ["Bridge", "Cart", "Crate", "House"]]]:
+		lever.text = text + TICKS.trim_prefix("\n") + "\tvar corners: Array[Vector3] = []\n\tseen = int(Navigation.find_path(Vector3.ZERO, position, corners))\n\tway.enabled = not way.enabled\n\t%s\n" % case[0]
+		var by := _node(Node3D.new(), "Lever", lever, [])
+		var nodes := {}
+		for name: String in ["Door", "Wall", "Spare", "House", "Crate", "Cart"]:
+			var script: Dictionary = {"Crate": crate, "Cart": cart}.get(name, {})
+			nodes[name] = _node(Node3D.new(), name, script, [_region("Floor", Vector3(0, 0, 2))] if name in ["House", "Crate", "Cart"] else [])
+			if name != "Wall":
+				by.set(name.to_lower(), nodes[name])
+		by.set("walls", [nodes.Wall] as Array[Node3D])
+		var scripts := [lever, crate] + ([cart] if "Cart" in case[0] else [])
+		if scripts.size() == 2:
+			nodes.Cart.set_script(null)
+		var lower := _lower(_root([_region("Ground"), _region("Bridge", Vector3(2, 0, 0))] + nodes.values() + [by]), scripts)
+		_case("ground where code does `%s`" % case[0].c_escape(), lower, case[1].map(func(name: String) -> String: return _row("|" + name)))
+		var joined: Array = written.meshes.map(func(mesh: Dictionary) -> int: return mesh.regions.size())
+		joined.sort()
+		_held("...is one" + (" but for " + ", ".join(case[1]) if not case[1].is_empty() else ""), joined == range(case[1].size()).map(func(_i: int) -> int: return 1) + [5 - case[1].size()], joined)
 
 
 func _made_scene() -> void:
@@ -464,6 +507,25 @@ func _obstacle_nodes() -> void:
 		["Godot.Obstacle { radius = 1.0 }", "horizon = 1.0, edges = 0.0, obstacles = 0.5 }"])
 	_case("a game that asks nothing has none", _lower(_root([_region("Ground"), _obstacle(CUTS), _node(Node3D.new(), "Idler", _script(IDLES), [])]), [last]), [], [], ["NavigationObstacle", "GodotWalks"])
 	_case("...nor has one whose agents avoid nobody, of one that only they'd go around", _lower(_root([_region("Ground"), _obstacle({"radius": 1.0, "avoidance_enabled": false}), _node(Node3D.new(), "Guard", guard, [_agent()])]), [guard]), [], [], ["NavigationObstacle"])
+	# (as a node like any other: with nothing asking for obstacles and regions, the package that has them may not be there)
+	var turns := _script("class_name CaseNavTurns\n" + IDLES)
+	for its: Array in [["one", _obstacle.bind({"avoidance_enabled": false}, "Turns", Vector3(7, 0, 5))], ["a region", _region.bind("Turns", Vector3(7, 0, 5))],
+			["a link", _link.bind({"enabled": false}, "Turns", Vector3(7, 0, 5))]]:
+		for asked: bool in [true, false]:
+			_case("...but %s with a script of its own is there for that%s" % [its[0], "" if asked else ", also in a game that asks nothing"],
+				_lower(_root([_region("Ground"), _node(its[1].call(), "Turns", turns, [])] + ([asker.call()] if asked else [])), [asks, turns] if asked else [turns]),
+				["Transform { localPosition = float3(7.0, 0.0, 5.0)", "CaseNavTurns {"], [], ["Godot.NavigationObstacle", "Godot.NavigationRegion", "Navigation.Link"])
+	# (the scene's own root too, where a field is set to it)
+	for its: Array in [["an obstacle", _obstacle(CUTS), "affect_navigation_mesh", "Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.5,"], ["a region", _region("Main"), "enabled", "Godot.NavigationRegion {"],
+			["a link", _link({"enabled": false}), "enabled", "Navigation.Link { info = "]]:
+		var shuts := _script("extends SimulatedIdentity\n\n@export var way: %s" % its[1].get_class() + TICKS + "\tway.%s = false\n" % its[2])
+		var door := _node(Node3D.new(), "Door", shuts, [])
+		its[1].add_child(door)
+		its[1].add_child(asker.call())
+		if not its[1] is NavigationRegion3D:
+			its[1].add_child(_region("Ground"))
+		door.set("way", its[1])
+		_case("...and %s that is the scene's root is there for the field that holds it" % its[0], _lower(its[1], [asks, shuts]), [its[3]])
 	var made := _script("class_name CaseNavBarrel\n" + IDLES)
 	var path := _save("Barrel", _node(Node3D.new(), "Barrel", made, [_obstacle(CUTS)]))
 	var maker := _script("extends SimulatedIdentity\n\n@export var barrel: PackedScene\nvar seen := 0\n")
@@ -684,11 +746,19 @@ func _links_for_nothing() -> void:
 	of.call("...as near as it takes", {"start_position": Vector3(-2.5, 0.99, 0)}, [])
 	of.call("one that leads nowhere", {"start_position": Vector3.ZERO, "end_position": Vector3.ZERO}, ["PGD0206 Jump has its Start Position and its End Position at the same place, so it leads nowhere."])
 	of.call("one on no layer", {"navigation_layers": 0}, ["PGD0206 Jump has no Navigation Layers, so nobody goes over it. Give it one, or turn its Enabled off."])
+	var gives := _script(WAY + "\tway.navigation_layers = 1\n")
+	_case("...that code gives one", _lower(_root([_region("Ground"), _region("Far", Vector3(6, 0, 0)), _node(Node3D.new(), "Gate", gives, [_link({"navigation_layers": 0})]), _node(Node3D.new(), "Asker", asks, [])]), [asks, gives]), ["edited.info.mask = "])
 	of.call("one on a layer that no agent has", {"navigation_layers": 2}, ["PGD0206 Nobody goes over Jump: no agent has one of its Navigation Layers. Give both the same one."], walks)
 	of.call("...that one has", {"navigation_layers": 2}, [], walks, {"navigation_layers": 3})
 	of.call("...that code may ask for", {"navigation_layers": 2}, [])
 	of.call("...that code gives an agent", {"navigation_layers": 2}, [], _script(ASKS_WAY + "\tagent.navigation_layers = 2\n"))
 	of.call("one that's off", {"enabled": false, "end_position": Vector3(0, 0, 0)}, [])
+	var places := _script("extends SimulatedIdentity\n\n@export var ways: Array[NavigationLink3D]\nvar seen := 0" + TICKS + "\tseen += 1\n\tfor one in ways:\n\t\tone.end_position = Vector3(2.5, 0, 0)\n\t\tone.enabled = seen > 3\n")
+	for its: Array in [["at one place", {"start_position": Vector3.ZERO, "end_position": Vector3.ZERO}], ["2 m off", {"end_position": Vector3.ZERO}]]:
+		var way := _link(its[1].merged({"enabled": false}), "Way")
+		var gate := _node(Node3D.new(), "Gate", places, [way])
+		gate.set("ways", [way] as Array[NavigationLink3D])
+		_case("...with its ends %s, till code places it" % its[0], _lower(_root([_region("Ground"), _region("Far", Vector3(6, 0, 0)), gate, _node(Node3D.new(), "Asker", asks, [])]), [asks, places]), ["Navigation.LinkInfo { enabled = false, "])
 	var makes := _script("extends SimulatedIdentity\n\nvar ready_ := false" + TICKS + "\tif not ready_:\n\t\tready_ = true\n\t\tNavigation.set_ground(self, Navigation.NavMesh.from_mesh(Geometry.MeshData.new()))\n")
 	_case("one over ground that code makes", _lower(_root([_region("Ground"), _link({}, "Jump"), _node(Node3D.new(), "Floor", makes, []), _node(Node3D.new(), "Asker", asks, [])]), [asks, makes]), ["Navigation.Link { "])
 	var opens := func(line: String) -> Dictionary: return _script(WAY + "\t%s\n" % line)

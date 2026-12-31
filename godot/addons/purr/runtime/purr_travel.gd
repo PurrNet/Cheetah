@@ -17,6 +17,8 @@ enum Can { PAUSE = 1, BACK = 2, STEP = 4, CONTINUE = 8, SAVE = 16, OPEN = 32 }
 var problem := ""
 ## Who is told the match's state: the editor
 var tell := func(state: Dictionary) -> void: EngineDebugger.send_message(NAME + ":state", [state, problem])
+## What the tab says
+var heard := PurrFromEditor.new()
 var _runner: Node   # the PurrRunner: not named, as the runner names this class, and a cycle of names leaks both at exit
 var _show := -1      # the tick to show at the next frame: a drag asks for many between two, and the last is enough
 var _since := 0.0
@@ -31,7 +33,7 @@ func follow(runner: Node) -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if EngineDebugger.is_active() and not EngineDebugger.has_capture(NAME):
-		EngineDebugger.register_message_capture(NAME, hear)
+		EngineDebugger.register_message_capture(NAME, heard.hear)
 		EngineDebugger.send_message(NAME + ":ready", [])   # the tab answers with how long to keep
 
 
@@ -41,6 +43,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	heard.each(_do)
 	if _show >= 0:
 		_runner.show_tick(_show)
 		_show = -1
@@ -51,8 +54,8 @@ func _process(delta: float) -> void:
 		tell.call(_runner.travel())
 
 
-## Does what the tab says. False for a word it doesn't know.
-func hear(what: String, data: Array) -> bool:
+# Does what the tab says
+func _do(what: String, data: Array) -> void:
 	problem = ""
 	if what != "show" and _show >= 0:   # what comes after a tick asked for is about that tick
 		_runner.show_tick(_show)
@@ -85,7 +88,4 @@ func hear(what: String, data: Array) -> bool:
 				problem = "Can't replay %s. Choose a .purrrec file saved by this game." % data[0]
 		"end":
 			_runner.end_replay()
-		_:
-			return false
-	_since = SECONDS   # told at the next frame
-	return true
+	_since = SECONDS   # told in this frame

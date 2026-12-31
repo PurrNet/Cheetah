@@ -192,3 +192,48 @@ export class It extends Simulated {
         let k: i32 = 4; k += k++ + this.next(); this.out.push(`${k}`);
     }
 }
+
+### ForEachInForEach
+class ItGun { shots: i32; tags: string[]; constructor(shots: i32, tags: string[]) { this.shots = shots; this.tags = tags; } }
+class ItUnit { name: string; guns: ItGun[]; constructor(name: string, guns: ItGun[]) { this.name = name; this.guns = guns; } }
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2]; k: i32[] = [3, 4]; none: i32[] = []; calls: i32 = 0; maybe: i32[] | null = null; map: Map<string, i32> = new Map();
+    units: ItUnit[] = [new ItUnit("a", [new ItGun(1, ["x"]), new ItGun(2, [])]), new ItUnit("b", []), new ItUnit("c", [new ItGun(3, ["y", "z"])])];
+    list(): i32[] { this.calls++; return [...this.k]; }
+    @simulate run(): void {
+        if (this.out.length) return;
+        this.l.forEach(a => this.k.forEach(b => this.out.push(`${a}${b}`)));
+        this.units.forEach(u => u.guns.forEach(g => g.tags.forEach((t, i) => this.out.push(`${u.name} ${g.shots} ${t} ${i}`))));
+        this.units.forEach((u, i) => u.guns.forEach((g, i) => { if (i === 0) return; g.shots += 10; }));
+        this.units.forEach(({ name, guns }, i) => guns.forEach(({ shots }) => this.out.push(`${i} ${name} ${shots}`)));
+        this.l.forEach(() => this.list().forEach(v => this.out.push(`${v} ${this.calls}`)));
+        this.l.forEach(a => this.none.forEach(b => this.out.push(`${a}${b}`)));
+        this.l.forEach(a => this.maybe?.forEach(b => this.out.push(`${a}-${b}`))); this.maybe = [7]; this.l.forEach(a => this.maybe?.forEach(b => this.out.push(`${a}-${b}`)));
+        this.map.set("p", 1); this.map.set("q", 2); this.l.forEach(a => this.map.forEach((v, key) => this.out.push(`${a} ${key} ${v}`)));
+        this.map.forEach((v, key) => (this.l.forEach(v => this.out.push(`${key} ${v}`))));
+    }
+}
+
+### ForEachOverWhatIsMadeOnce
+class ItRow { items: i32[] = [1, 2]; }
+export class It extends Simulated {
+    out: string[] = []; k: i32[] = [3, 4]; calls: i32 = 0; at: i32 = 0; maybe: i32[] | null = null; empty: i32[] = [];
+    rows: ItRow[] = [new ItRow(), new ItRow(), new ItRow()]; by: Map<i32, ItRow> = new Map(); lists: Map<string, i32[]> = new Map();
+    list(): i32[] { this.calls++; return [...this.k]; }
+    next(): i32 { this.calls++; return this.calls; }
+    @simulate run(): void {
+        if (this.out.length) return;
+        this.list().forEach(v => this.out.push(`${v} ${this.calls}`));
+        this.list().filter(v => v > 1).forEach(v => { this.k.push(v); }); this.out.push(`${this.k.length} ${this.calls}`);
+        this.calls = 0; this.rows[this.next()]!.items.forEach(v => { this.rows[1]!.items.push(v + 5); }); this.out.push(`${this.rows[1]!.items.length} ${this.calls}`);
+        for (const v of this.rows[this.next()]!.items) this.out.push(`${v} ${this.calls}`);
+        this.by.set(3, new ItRow()); this.by.get(this.next())!.items.forEach(v => { this.by.get(3)!.items.push(v); }); this.out.push(`${this.by.get(3)!.items.length} ${this.calls}`);
+        for (const v of this.rows[this.at]!.items) { this.at = 1; this.out.push(`${v}`); }
+        this.at = 0; this.rows[this.at]!.items.forEach(v => { this.at = 1; this.rows[0]!.items.push(v); this.out.push(`${v}`); }); this.out.push(`${this.rows[0]!.items.length}`);
+        (this.maybe ?? this.list()).forEach(v => { this.k.push(v); }); this.out.push(`${this.k.length} ${this.calls}`);
+        (this.at > 0 ? this.k : this.list()).forEach(v => { this.k.push(v); }); this.out.push(`${this.k.length} ${this.calls}`);
+        (this.at > 5 ? this.k : this.rows[2]!.items).forEach(v => { this.rows[2]!.items.push(v); }); this.out.push(`${this.rows[2]!.items.length}`);
+        this.lists.set("a", [1, 2]); this.lists.get("a")!.forEach(v => { this.lists.get("a")!.push(v); }); this.out.push(`${this.lists.get("a")!.length}`);
+        this.empty.forEach(() => this.out.push("never"));
+    }
+}

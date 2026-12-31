@@ -383,8 +383,10 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, head);
                 Line(depth, "{");
                 var alone = new[] { body };
+                LetAnglesGo(body, depth + 1, false);
                 if (Together(alone, 0, depth + 1, () => GodotPhysicsQueryStatement(alone, 0, depth + 1)) == 0)
                     Statement(body, depth + 1);
+                LetAnglesGo(body, depth + 1, true);
                 Line(depth, "}");
                 return;
             }

@@ -445,6 +445,14 @@ func _top_level() -> void:
 			made.call(node.call("Bullet", looks, 0.0, false, [eye]), looks)
 			_says("%s: ...and of a ray that code %s" % [d, "asks" if asks else "only names"], ["PGD0092 Eye has Top Level on, which the match does for bodies only: there it goes along with Bullet. "] if asks else [])
 
+		# An obstacle in nobody's way isn't there, but what's under it is, and goes along all the same
+		for under: String in ["Flag", "Rail", ""] if not flat else []:
+			var fence := _node(NavigationObstacle3D.new(), "Fence", {}, [] if under == "" else [_node(NavigationObstacle3D.new(), "Rail", {}, []) if under == "Rail" else node.call("Flag", s, 1.0, false)])
+			fence.top_level = true
+			made.call(node.call("Bullet", bullet, 0.0, false, [fence]))
+			_says("...and of an obstacle that isn't there, %s" % ("for what's under it" if under == "Flag" else "not with %s under it" % ("nothing" if under == "" else "only another like it")),
+				["PGD0092 Fence has Top Level on, which the match does for bodies only: there it goes along with Bullet. "] if under == "Flag" else [])
+
 
 func _animated() -> void:
 	var s := _script(HOLDS)

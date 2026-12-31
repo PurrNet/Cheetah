@@ -468,6 +468,14 @@ static void list_ghost(void *context, const purr_entity e, const int32_t source)
     l->count++;
 }
 
+static void list_taken(void *context, const uint32_t shard, const uint32_t number)
+{
+    listed *l = context;
+    purr_write_u32(l->out, shard);
+    purr_write_u32(l->out, number);
+    l->count++;
+}
+
 void purr_shard_agent_rebuilt(purr_shard_agent *a, const purr_game *game)
 {
     if (!a || !game || !game->shards) return;
@@ -607,6 +615,12 @@ uint8_t *purr_shard_agent_report(purr_shard_agent *a, uint32_t *size)
         purr_write_u32(&w, 0u);
         listed l = {&w, 0u, NULL, NULL};
         a->api->ghosts(world, list_ghost, &l);
+        if (!w.overflow) purr_shard_patch_u32(w.data + at, l.count);
+        // ...and what it took of the others' messages
+        at = w.size;
+        purr_write_u32(&w, 0u);
+        l.count = 0u;
+        if (a->api->taken) a->api->taken(world, list_taken, &l);
         if (!w.overflow) purr_shard_patch_u32(w.data + at, l.count);
     }
     a->fresh = false;

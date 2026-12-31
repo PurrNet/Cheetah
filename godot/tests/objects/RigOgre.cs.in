@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+public class Loot
+{
+    public int Worth;
+    int polished;
+
+    public int Shine => Worth + polished;
+
+    public Loot(int worth) => Worth = worth;
+
+    public void Polish() => polished += 1;
+}
+
+public class Den
+{
+    public string Name;
+    public Loot Best;
+    public List<Loot> Kept = new();
+
+    public Den(string name) => Name = name;
+}
+
+public struct Pouch
+{
+    public int Count;
+    public Loot Loot;
+}
+
+public abstract class Temper
+{
+    int rises;
+
+    public int Rises => rises;
+    protected void Count() => rises += 1;
+}
+
+public struct Found : IEvent
+{
+    public Loot Loot;
+}
+
+// Objects of the game's own classes that the match keeps, alone and in each collection, which change at known ticks. What
+// plain C# reads of them is RigHud's to check
+public partial class RigOgre : SimulatedIdentity
+{
+    public class Calm : Temper { }
+
+    public class Angry : Temper
+    {
+        public int Level { get; private set; }
+        public Loot Wants;
+        public RigOgre At;
+
+        public Angry(int level, RigOgre at)
+        {
+            Level = level;
+            Wants = new Loot(level * 10);
+            At = at;
+        }
+
+        public void Rise()
+        {
+            Level += 1;
+            Count();
+        }
+    }
+
+    public int Ticks;
+    public Temper Temper = new Calm();
+    public Loot Held = new Loot(1);   // Polished in each tick
+    public Pouch Pouch;
+    public Den Den = new Den("cave");
+    public List<Loot> Hoard = new();
+    public Loot[] Worn = new Loot[2];
+    public Dictionary<int, Loot> Shelf = new();
+    public Queue<Loot> Line = new();
+    public Stack<Loot> Pile = new();
+    public Queue<int> Turns = new();
+    public int[,] Map = new int[2, 3];
+
+    [Simulate]
+    void Step()
+    {
+        Ticks += 1;
+        Held.Polish();
+        Turns.Enqueue(Ticks);
+        if (Turns.Count > 3) Turns.Dequeue();
+        if (Ticks == 20) Temper = new Angry(3, this);
+        if (Ticks == 40 && Temper is Angry) ((Angry)Temper).Rise();
+        if (Ticks == 60) Temper = new Calm();
+        if (Ticks == 80) Temper = null;
+        if (Ticks == 100) Temper = new Angry(7, this);
+        if (Ticks == 10 || Ticks == 30) Take(Ticks);
+    }
+
+    void Take(int worth)
+    {
+        Pouch.Count += 1;
+        Pouch.Loot = new Loot(worth + 1);
+        Den.Best = new Loot(worth + 2);
+        Den.Kept.Add(new Loot(worth + 3));
+        Hoard.Add(new Loot(worth + 4));
+        Worn[1] = new Loot(worth + 5);
+        Shelf[worth] = new Loot(worth + 6);
+        Line.Enqueue(new Loot(worth + 7));
+        Pile.Push(new Loot(worth + 8));
+        Map[1, 2] = worth;
+        this.Send(new Found { Loot = new Loot(worth + 9) });
+    }
+
+    [OnChanged(nameof(Temper)), Local]
+    void Felt(Temper was, Temper now) => RigHud.Heard.Add($"{RigHud.Said(was)} to {RigHud.Said(now)}");
+
+    [On<Found>, Local]
+    void Hear(Found found) => RigHud.Heard.Add($"found {found.Loot.Worth}");
+}

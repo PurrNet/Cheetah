@@ -873,6 +873,7 @@ typedef struct b2ContactConstraintWide
 	b2FloatW restitution;
 	b2FloatW relativeVelocity1, relativeVelocity2;
 	b2FloatW restitutionImpulse1, restitutionImpulse2;
+	b2FloatW bounceImpulse1, bounceImpulse2; // Purr: how hard each bounced apart in the last pass of restitution
 
 } b2ContactConstraintWide;
 
@@ -1660,6 +1661,7 @@ void B2_WIDE( b2PrepareContacts_Wide )( b2SolverBlock block, b2StepContext* cont
 				cw->totalNormalImpulse1 = zeroW;
 				cw->relativeVelocity1 = zeroW;
 				cw->restitutionImpulse1 = zeroW;
+				cw->bounceImpulse1 = zeroW;
 
 				// Effective mass along normal.
 				{
@@ -1756,6 +1758,7 @@ void B2_WIDE( b2PrepareContacts_Wide )( b2SolverBlock block, b2StepContext* cont
 				cw->totalNormalImpulse2 = zeroW;
 				cw->relativeVelocity2 = zeroW;
 				cw->restitutionImpulse2 = zeroW;
+				cw->bounceImpulse2 = zeroW;
 
 				// Effective mass along normal.
 				{
@@ -2294,6 +2297,43 @@ void B2_WIDE( b2SolveContacts_Wide )( b2SolverBlock block, b2StepContext* contex
 	b2TracyCZoneEnd( solve_contact );
 }
 
+// Purr: the friction of a bounce at one point of each (box2d/CHANGES.md): the two rub on each other as they're pushed apart
+// too, by as much as the last pass's push allows. It isn't kept for the next step's warm start, whose friction it's no part of.
+static void b2ApplyBounceFriction( const b2ContactConstraintWide* c, b2BodyStateW* bA, b2BodyStateW* bB, b2Vec2W rA, b2Vec2W rB,
+								   b2FloatW tangentMass, b2FloatW bounceImpulse )
+{
+	b2FloatW zeroW = b2ZeroW();
+	b2FloatW maxFriction = b2MulW( c->friction, bounceImpulse );
+	if ( b2AllZeroW( maxFriction ) )
+	{
+		return;
+	}
+
+	b2FloatW tangentX = c->normal.Y;
+	b2FloatW tangentY = b2SubW( zeroW, c->normal.X );
+
+	b2FloatW dvx = b2SubW( b2SubW( bB->v.X, b2MulW( bB->w, rB.Y ) ), b2SubW( bA->v.X, b2MulW( bA->w, rA.Y ) ) );
+	b2FloatW dvy = b2SubW( b2AddW( bB->v.Y, b2MulW( bB->w, rB.X ) ), b2AddW( bA->v.Y, b2MulW( bA->w, rA.X ) ) );
+	b2FloatW vt = b2SubW( b2AddW( b2MulW( dvx, tangentX ), b2MulW( dvy, tangentY ) ), c->tangentSpeed );
+
+	b2FloatW impulse = b2SubW( zeroW, b2MulW( tangentMass, vt ) );
+	impulse = b2MaxW( b2SubW( zeroW, maxFriction ), b2MinW( impulse, maxFriction ) );
+
+	b2FloatW Px = b2MulW( impulse, tangentX );
+	b2FloatW Py = b2MulW( impulse, tangentY );
+	b2FloatW LA = b2SubW( b2MulW( rA.X, Py ), b2MulW( rA.Y, Px ) );
+	b2FloatW LB = b2SubW( b2MulW( rB.X, Py ), b2MulW( rB.Y, Px ) );
+
+	// One that didn't bounce keeps its bits, whichever it's solved beside: adding nothing can turn a -0 into 0
+	b2FloatW bounced = b2GreaterThanW( maxFriction, zeroW );
+	bA->v.X = b2BlendW( bA->v.X, b2MulSubW( bA->v.X, c->invMassA, Px ), bounced );
+	bA->v.Y = b2BlendW( bA->v.Y, b2MulSubW( bA->v.Y, c->invMassA, Py ), bounced );
+	bA->w = b2BlendW( bA->w, b2MulSubW( bA->w, c->invIA, LA ), bounced );
+	bB->v.X = b2BlendW( bB->v.X, b2MulAddW( bB->v.X, c->invMassB, Px ), bounced );
+	bB->v.Y = b2BlendW( bB->v.Y, b2MulAddW( bB->v.Y, c->invMassB, Py ), bounced );
+	bB->w = b2BlendW( bB->w, b2MulAddW( bB->w, c->invIB, LB ), bounced );
+}
+
 void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* context )
 {
 	b2TracyCZoneNC( restitution, "Restitution", b2_colorDodgerBlue, true );
@@ -2321,6 +2361,10 @@ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* con
 		b2FloatW normalMass1 = propagate ? c->normalMass1 : b2BlendW( zeroW, c->normalMass1, restitutionMask );
 		b2FloatW normalMass2 = propagate ? c->normalMass2 : b2BlendW( zeroW, c->normalMass2, restitutionMask );
 		b2Vec2W dp = { b2SubW( bB.dp.X, bA.dp.X ), b2SubW( bB.dp.Y, bA.dp.Y ) };
+
+		// Purr: before this pass's push, which so has the last word on how they part
+		b2ApplyBounceFriction( c, &bA, &bB, c->anchorA1, c->anchorB1, c->tangentMass1, c->bounceImpulse1 );
+		b2ApplyBounceFriction( c, &bA, &bB, c->anchorA2, c->anchorB2, c->tangentMass2, c->bounceImpulse2 );
 
 		{
 			b2Vec2W rA = c->anchorA1;
@@ -2352,6 +2396,7 @@ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* con
 				b2SubW( b2MulW( c->restitution, b2AddW( compressionImpulse, approachImpulse ) ), c->restitutionImpulse1 );
 			b2FloatW maxImpulse = b2AddW( approachImpulse, b2MaxW( allowance, zeroW ) );
 			impulse = b2BlendW( impulse, b2MinW( impulse, maxImpulse ), armed );
+			c->bounceImpulse1 = b2BlendW( zeroW, b2MaxW( impulse, zeroW ), armed ); // Purr
 
 			c->normalImpulse1 = b2AddW( c->normalImpulse1, impulse );
 			c->restitutionImpulse1 = b2AddW( c->restitutionImpulse1, b2SubW( impulse, approachImpulse ) );
@@ -2399,6 +2444,7 @@ void B2_WIDE( b2ApplyRestitution_Wide )( b2SolverBlock block, b2StepContext* con
 				b2SubW( b2MulW( c->restitution, b2AddW( compressionImpulse, approachImpulse ) ), c->restitutionImpulse2 );
 			b2FloatW maxImpulse = b2AddW( approachImpulse, b2MaxW( allowance, zeroW ) );
 			impulse = b2BlendW( impulse, b2MinW( impulse, maxImpulse ), armed );
+			c->bounceImpulse2 = b2BlendW( zeroW, b2MaxW( impulse, zeroW ), armed ); // Purr
 
 			c->normalImpulse2 = b2AddW( c->normalImpulse2, impulse );
 			c->restitutionImpulse2 = b2AddW( c->restitutionImpulse2, b2SubW( impulse, approachImpulse ) );

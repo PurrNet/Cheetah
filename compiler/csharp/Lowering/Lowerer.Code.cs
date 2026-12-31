@@ -776,6 +776,9 @@ namespace PurrNet.Cheetah.CSharp
         void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
         {
             From(expression);
+            if (returns)
+                foreach (var said in AnglesLetGo(expression))
+                    Beside(depth, said);
             if (returns && MaybeReturn(expression, depth))
                 return;
             // `=> new int[n]`: an array made with its length (Lowerer.Arrays.cs)
@@ -794,6 +797,8 @@ namespace PurrNet.Cheetah.CSharp
                 && !(expression.Parent?.Parent is MethodDeclarationSyntax && KeepsAcrossScenes(expression, depth))
                 && !LastSiblingBody(expression, depth)) // `=> transform.SetAsLastSibling()`, as the statements it is (Identity.Names)
                 ExpressionStatement(expression, depth);
+            if (!returns)
+                LetAnglesGo(expression, depth, true);
         }
 
         // Whether a written place is reached through an identity (`enemy.health`, `shot.victim.armor`, `marked[0].aim.x`).

@@ -1131,6 +1131,8 @@ static void put_type(json *j, const purr_embed_game *embed, const purr_layout_ty
              (unsigned)f->dim, (int)(item ? (item->kind == PURR_SHAPE_STRUCT || item->kind == PURR_SHAPE_OPTIONAL ? item->ref : -1) : s ? s->ref : f->decl),
              (unsigned)f->offset, (unsigned)f->size, (unsigned)(item ? item->size : 0u), s ? (int)shape : -1);
         if (field_accumulates(embed, index, i)) put(j, ",\"accumulate\":true", 18);
+        // An int that says what its struct is one of ([Kind]): the names of its numbers, among the enums
+        if (s && s->kind == PURR_SHAPE_INT && f->kind == PURR_LAYOUT_ENUM && f->decl >= 0) putf(j, ",\"kinds\":%d", (int)f->decl);
         put(j, "}", 1);
     }
     put(j, "]}", 2);

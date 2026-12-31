@@ -1167,8 +1167,8 @@ var fields_held := Callable()
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
 # has each, one with no script too, as its place is what the field is for. {node: "`muzzle` of Gun"}. Not a joint, a wheel
 # or a collision shape, which the match has as parts of a body, nor a node that has no place, which the lowering says
-# (PGD0106). A RayCast or a region that no such field is set to, but whose name a simulated script has, is there with "": the
-# lowering, which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every obstacle and every link
+# (PGD0106). A RayCast that no such field is set to, but whose name a simulated script has, is there with "": the lowering,
+# which reads the script, leaves out those it doesn't name (PurrLowerRay.settle). So is every region, obstacle and link
 func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 	var pointed := {}
 	var scripts := []
@@ -1196,7 +1196,7 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 				pointed[ray] = ""
 	for kind: String in PurrLowerObstacle.TYPES:
 		for ground: Node in root.find_children("*", kind, true, false):
-			if not pointed.has(ground) and (kind != PurrLowerObstacle.REGION or scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ground))):
+			if not pointed.has(ground):
 				pointed[ground] = ""
 	for layer: Node in root.find_children("*", PurrLowerTiles.LAYER, true, false):
 		if not pointed.has(layer) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, layer)):
@@ -1480,7 +1480,7 @@ func _warn(root: Node, message: String) -> void:
 		"severity": "warning", "code": "PGD0092", "message": message, "notes": []})
 
 
-func _say_warnings(lower: RefCounted) -> void:
+func _say_warnings(lower: PurrLower) -> void:
 	for w in lower.warnings:
 		_say({"file": w.file, "line": w.line, "col": w.col, "severity": "warning", "code": w.code, "message": w.message, "notes": []})
 
@@ -1642,17 +1642,18 @@ static func unresolved_links(packed: PackedScene, slots: Dictionary) -> Array:
 ## What the match has of a node: {path, class ("" for scenery), fields, position, rotation, scale (in the world), body
 ## ({} for none: {type, mass, ..., locks, shapes})}; {} for a node the match hasn't. `lost`: what's wrong with a
 ## simulated script on a node that can't have one (lost_script). `pointed`: the nodes the match has as a field is set to
-## them (_pointed_at); one that it has for nothing else, and that has no body, says so in `pointed`
+## them (_pointed_at); one that it has for nothing else, and that has no body, says so in `pointed`. A ray or a region with a
+## script or a component of its own is one for their code too, which can have it with no name (`get_parent() as RayCast3D`)
 static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {}) -> Dictionary:
 	var d := _describe(root, node, simulated, pointed)
-	if not d.is_empty() and (node is RayCast3D or node is RayCast2D) and pointed.has(node):
+	if not d.is_empty() and (node is RayCast3D or node is RayCast2D):
 		d["ray"] = PurrLowerRay.describe(root, node)
-		if pointed[node] == "":
+		if pointed.get(node, "") == "":
 			d.ray["asked"] = true
-	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and pointed.has(node) else []
+	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and (node != root or pointed.has(node)) else []
 	if not of_ground.is_empty():
 		d[of_ground[0]] = of_ground[1]
-		if pointed[node] == "":
+		if pointed.get(node, "") == "":
 			of_ground[1]["asked"] = true
 	if d.has("tilemap") and pointed.get(node, " ") == "" and not d.tilemap.collides:
 		d.tilemap["asked"] = true
@@ -2033,7 +2034,7 @@ static func _body(node: Node) -> Dictionary:
 			}
 		}
 	elif node is AnimatableBody3D:
-		b = {"type": "Kinematic"}
+		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics}
 	elif node is StaticBody3D:
 		b = {"type": "Static"}
 	elif node is Area3D:

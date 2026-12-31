@@ -15,8 +15,10 @@ func _initialize() -> void:
 	_own_place()
 	_asked_kind()
 	_from_others()
+	_by_place()
 	_wrong()
 	_missing()
+	_twice()
 	_in_views()
 	_early()
 	_moved()
@@ -129,6 +131,26 @@ func _from_others() -> void:
 	_case("a ray an ancestor's code names", _lower(_body(s, [_ray("Ray")]), [base, s]), ["godot_ray_0 = node_1"])
 
 
+# One that no field and no path of the code names, but where it is does: what its own script asks, or one under it
+func _by_place() -> void:
+	var there := ["Godot.RayCast { target = float3(0.0, -1.0, 0.0) }"]
+	for how: String in ["near = (get_parent() as RayCast3D).is_colliding()", "var ray: RayCast3D = get_parent()\n\tnear = ray.is_colliding()",
+			"near = $\"..\".is_colliding()", "near = get_parent() is RayCast3D"]:
+		var under := _script("extends SimulatedComponent\n\nvar near := false" + TICKS + "\t%s\n" % how)
+		_case("a component asks the ray it's under: `%s`" % how, _lower(_root([_node(_ray("Eye"), "Eye", {}, [_node(Node.new(), "Own", under, [])])]), [under]), there)
+	var own := _script("class_name CaseEye\nextends SimulatedIdentity\n\nvar near := false" + TICKS + "\tnear = ((self as Node) as RayCast3D).is_colliding()\n")
+	_case("a ray's own script asks it", _lower(_root([_node(_ray("Eye"), "Eye", own, [])]), [own]), there)
+	var maker := _maker("CaseEye", _node(_ray("CaseEye"), "CaseEye", own, []))
+	_case("...and is the root of a scene code makes", _lower(_root([maker[0]]), [own, maker[1]]), there)
+	var idle := _script("class_name CaseIdle\nextends SimulatedIdentity\n\nvar age := 0" + TICKS + "\tage += 1\n")
+	var part := _script("extends SimulatedComponent\n\nvar near := false" + TICKS + "\tnear = $\"..\".is_colliding()\n")
+	maker = _maker("CaseIdle", _node(_ray("CaseIdle"), "CaseIdle", idle, [_node(Node.new(), "Part", part, [])]))
+	_case("...or a component under that root, by its path", _lower(_root([maker[0]]), [idle, part, maker[1]]), there)
+	maker = _maker("CaseIdle", _node(_ray("CaseIdle"), "CaseIdle", idle, []))
+	_case("one whose script asks nothing of it is a node like any other", _lower(_root([_node(_ray("Idle"), "Idle", idle, []), maker[0]]), [idle, maker[1]]),
+		["CaseIdle { age = 0 }, GodotSource {", "return CaseIdle { age = 0 };"], [], ["Godot.RayCast"])
+
+
 func _wrong() -> void:
 	for of: Array in [["$Ray.add_exception(self)", "PGD0130 `add_exception()` of a RayCast isn't part of the match. "],
 			["$Ray.clear_exceptions()", "give it a collision layer that the ray's `collision_mask` leaves out"],
@@ -146,6 +168,17 @@ func _wrong() -> void:
 func _missing() -> void:
 	var s := _script("extends SimulatedCharacterBody3D\n\n@onready var down: RayCast3D = $Dwon\nvar near := false" + TICKS + "\tnear = down.is_colliding()\n")
 	_case("a path to no ray says which there are", _lower(_body(s, [_ray("Down")]), [s]), [], [":3 PGD0130 `$Dwon` names no RayCast in "])
+
+
+# What's said of a ray is said once, also in a game that's lowered twice: one where an `int` turns out to hold a player
+func _twice() -> void:
+	var own := _script("extends SimulatedIdentity\n\nvar age := 0" + TICKS + "\tage += 1\n")
+	for more: String in ["", "\twho = owner_id\n"]:
+		var gun := _script("extends SimulatedIdentity\n\nvar who := -1" + TICKS + "\tposition.x += 1.0\n" + more)
+		var eye := _node(_ray("Eye"), "Eye", own, [])
+		eye.top_level = true
+		_lower(_root([_node(Node3D.new(), "Gun", gun, [eye])]), [gun, own])
+		_says("Top Level on a ray%s" % ("" if more == "" else ", in a game that's lowered twice"), ["PGD0092 Gun/Eye has Top Level on"])
 
 
 func _in_views() -> void:
@@ -169,8 +202,28 @@ func _moved() -> void:
 func _flat_rays() -> void:
 	var s := _script("extends SimulatedCharacterBody2D\n\n@onready var down: RayCast2D = $Down\nvar at := Vector2.ZERO" + TICKS
 		+ "\tdown.target_position.x = 3.0\n\tdown.collision_mask = 2\n\tdown.force_raycast_update()\n\tif down.is_colliding():\n\t\tat = down.get_collision_point() + down.get_collision_normal() + down.target_position\n")
-	var ray := RayCast2D.new()
-	ray.name = "Down"
-	var hero := _node(CharacterBody2D.new(), "Hero", s, [_shape2d("Shape", RectangleShape2D.new()), ray])
+	var hero := _node(CharacterBody2D.new(), "Hero", s, [_shape2d("Shape", RectangleShape2D.new()), _flat_ray()])
 	_case("a RayCast2D of a 2D game", _lower(_root([hero], true), [s]), ["Godot.RayCast { target = float2(0.0, 50.0), parent = body_0 }", "edited.target.x = 3.0;",
 		"Godot.UpdateRay(world, physics, ", ", this, body);"])
+	var looks := _script("extends SimulatedIdentity2D\n\nvar near := false" + TICKS + "\tnear = $Down.is_colliding()\n")
+	_case("...and of one with no body in it yet", _lower(_root([_node(Node2D.new(), "Hero", looks, [RayCast2D.new(), _flat_ray()])], true), [looks]), ["Godot.RayCast { target = float2(0.0, 50.0) }"])
+	var own := _script("extends SimulatedIdentity2D\n\nvar near := false" + TICKS + "\tnear = ((self as Node) as RayCast2D).is_colliding()\n")
+	_case("...that its own script asks", _lower(_root([_node(_flat_ray(), "Down", own, [])], true), [own]), ["Godot.RayCast { target = float2(0.0, 50.0) }"])
+	var turns := _script("extends SimulatedIdentity2D" + TICKS + "\trotation += 0.1   # (Down turns)\n")
+	_case("...and one that no code asks is a node like any other", _lower(_root([_node(_flat_ray(), "Down", turns, [])], true), [turns]), ["mut Transform transform)", "GodotSource {"], [], ["Godot.RayCast"])
+	# A 2D node or a RayCast2D that's only written about makes no 2D game of one that asks 3D rays
+	var asks := _script("extends SimulatedComponent\n\n@export var eye: RayCast3D\nvar near := false" + TICKS + "\tnear = eye.is_colliding() or $\"../Eye\".is_colliding()   # RayCast2D\n")
+	var gun := _node(Node3D.new(), "Gun", {}, [_ray("Eye"), _node(Node.new(), "Own", asks, [])])
+	gun.get_node("Own").set("eye", gun.get_node("Eye"))
+	_case("a RayCast3D beside a node of 2D", _lower(_root([gun, _node(Node2D.new(), "Score", turns, [])]), [asks, turns]), ["Godot.RayCast { target = float3(0.0, -1.0, 0.0)"], [], ["Box2D"])
+	var says := _script("extends SimulatedIdentity2D\n\n@export var other: Node2D" + TICKS + "\tprint(\"RayCast2D\")\n\tother.global_position += Vector2.ONE\n")
+	var by := _node(Node2D.new(), "By", says, [])
+	var foe := _node(Node2D.new(), "Foe", turns, [])
+	by.set("other", foe)
+	_case("a text that names RayCast2D brings no physics", _lower(_root([by, foe], true), [says, turns]), ["Godot.SetPositionOf"], [], ["Box2D"])
+
+
+func _flat_ray() -> RayCast2D:
+	var ray := RayCast2D.new()
+	ray.name = "Down"
+	return ray

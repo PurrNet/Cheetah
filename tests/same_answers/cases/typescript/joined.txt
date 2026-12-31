@@ -107,3 +107,50 @@ export class It extends Simulated {
         this.out.push(`${this.n},${Math.max(this.next(), this.next(), this.next())};`);
     }
 }
+
+### SpreadsBeforeACall
+type ItCell = { a: i32; b: i32; count: i32 };
+type ItPart = { a: i32; b: i32 };
+type ItOne = { b: i32 };
+export class It extends Simulated {
+    out: string[] = []; asked: i32 = 0; one: ItOne = { b: 44 }; cell: ItCell = { a: 1, b: 2, count: 3 }; more: ItPart = { a: 10, b: 20 }; cells: ItCell[] = [{ a: 7, b: 8, count: 9 }];
+    next(): i32 { this.asked++; this.cell.a += 100; this.more.a += 1000; this.cells[0]!.b += 1; return this.asked; }
+    low(): ItPart { this.asked += 10; return { a: this.asked, b: this.cell.a }; }
+    high(): ItPart { this.asked += 100; this.cell.a += 5; return { a: this.asked, b: this.more.a }; }
+    show(c: ItCell) { this.out.push(`${c.a} ${c.b} ${c.count} ${this.asked}`); }
+    given(next: ItPart): ItCell { return { ...this.cell, ...next, count: this.next() }; }
+    @on(Events.Spawned) run() {
+        const next: ItPart = { a: 5, b: 6 }; let set: ItPart = { a: 50, b: 60 };
+        const c: ItCell = { ...this.cell, ...next, count: this.next() }; this.show(c);
+        const d: ItCell = { ...next, count: this.next(), b: this.next() }; this.show(d);
+        const e: ItCell = { ...this.cell, ...this.more, count: this.next() }; this.show(e);
+        const f: ItCell = { ...this.low(), ...this.high(), count: this.next() }; this.show(f);
+        const g: ItCell = { count: this.asked, ...this.more, ...next }; this.show(g); const g2: ItCell = { count: this.asked, ...this.more, b: this.next() }; this.show(g2);
+        const h: ItCell = { ...this.cell, a: this.cell.b, ...this.one, count: this.next() }; this.show(h);
+        const first = this.cells[0]!; const i: ItCell = { ...first, ...next, b: first.b, count: this.next() }; this.show(i);
+        this.show({ ...this.cell, ...this.low(), count: this.next() }); this.show(this.given({ a: 3, b: 4 })); this.show(this.given(this.more));
+        set.a = 1; const j: ItCell = { ...this.cell, ...set, count: this.next() }; this.show(j);
+        for (const c of this.cells) { const k: ItCell = { ...this.cell, ...c, a: this.asked }; this.show(k); }
+        this.cell = { ...this.cell, ...next, count: this.next() }; this.show(this.cell);
+    }
+}
+
+### SpreadsBeforeAPush
+type ItCell = { a: i32; b: i32 };
+export class It extends Simulated {
+    out: string[] = []; at: ItCell = { a: 1, b: 2 }; all: ItCell[] = [];
+    set(): i32 { this.at.a += 10; return this.at.a; }
+    more(): i32 { this.all.push({ a: 8, b: 8 }); return 5; }
+    @on(Events.Spawned) run() {
+        this.all.push({ ...this.at, b: this.set() }); this.all.push({ ...this.at, b: this.more() }); const all = this.all; all.push({ ...this.at, a: this.set() });
+        for (const c of this.all) this.out.push(`${c.a} ${c.b}`);
+    }
+}
+
+### SpreadsBeforeAPushElsewhere: refused PTS0002
+type ItCell = { a: i32; b: i32 };
+export class It extends Simulated {
+    out: string[] = []; at: ItCell = { a: 1, b: 2 }; all: ItCell[] = [];
+    swap(): i32 { this.all = []; return 5; }
+    @on(Events.Spawned) run() { this.all.push({ ...this.at, b: this.swap() }); this.out.push(`${this.all.length}`); }
+}

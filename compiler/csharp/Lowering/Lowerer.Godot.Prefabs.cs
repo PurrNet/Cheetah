@@ -1314,7 +1314,10 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(first ? "\n" : ",\n").Append("    { \"path\": ").Append(Json(loaded.Key.Path)).Append(", \"of\": ").Append(Json(loaded.Key.Of)).Append(GodotMadeAt(loaded.First().Call, path)).Append(" }");
                 first = false;
             }
-            return json.Append(first ? "]" : "\n  ]").ToString();
+            json.Append(first ? "]" : "\n  ]");
+            if (AnglesFile() is string angles)
+                json.Append(",\n  \"angles\": ").Append(angles);
+            return json.ToString();
         }
     }
 }

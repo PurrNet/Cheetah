@@ -24,8 +24,8 @@ public struct Purse { public int count; public Bag bag; }
 
 public struct Paid : IEvent { public int count; public Bag bag; }
 
-// What a handler of a change or an event is never handed: an object of a class of the game's own, which plain C# can't
-// be shown yet. (That a HUD reads such a field, Unity's build says itself.)
+// Plain C# is handed the match's objects of the game's own classes: by a handler of a change, alone and in a struct, and
+// by one of an event. Nothing is said of any.
 public class Guard : SimulatedIdentity
 {
     public Mood mood;
@@ -47,31 +47,31 @@ public class Guard : SimulatedIdentity
     }
 
     [OnChanged(nameof(mood)), Local]
-    void Turned(Mood was, Mood now) => Debug.Log(now); // expect: PCS0601
+    void Turned(Mood was, Mood now) => Debug.Log(now);
 
     [OnChanged(nameof(bag)), Local, Verified]
-    void Counted(Bag now) => Debug.Log(now); // expect: PCS0601
+    void Counted(Bag now) => Debug.Log(now);
 
-    // Told only that it changed, and told an enum: both work
+    // Told only that it changed, and told an enum
     [OnChanged(nameof(mood)), Local]
     void Felt() => Debug.Log(kind);
 
     [OnChanged(nameof(kind)), Local]
     void Kind(MoodKind was, MoodKind now) => Debug.Log(now);
 
-    // Of a struct, the class alone is missing
+    // In a struct
     [OnChanged(nameof(purse)), Local]
     void Filled(Purse was, Purse now)
     {
         Debug.Log(now.count - was.count);
-        Debug.Log(now.bag); // expect: PCS0601
+        Debug.Log(now.bag);
     }
 
     [On<Paid>, Local]
     void Hear(Paid paid)
     {
         Debug.Log(paid.count);
-        Debug.Log(paid.bag); // expect: PCS0601
+        Debug.Log(paid.bag);
     }
 
     // The match's own handler is handed it

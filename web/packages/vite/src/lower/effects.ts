@@ -26,6 +26,11 @@ export const WRITES_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrSet: ["T purrSet<T>(mut T to, T value) { to = value; return value; }"],
     purrSetMaybe: ["T? purrSetMaybe<T>(mut T? to, T? value) { to = value; return value; }"],
     purrSetAt: ["T purrSetAt<T>(mut List<T> of, int at, T value) { of[at] = value; return value; }"],
+    // (`this.queue.shift() ?? 0`: the one it took out, or none where there was none)
+    purrPop: ["T? purrPop<T>(mut List<T> of) { if (of.count == 0) return null; var it = of[of.count - 1]; of.RemoveAt(of.count - 1); return it; }"],
+    purrPopOr: ["T purrPopOr<T>(mut List<T> of) { if (of.count == 0) return default; var it = of[of.count - 1]; of.RemoveAt(of.count - 1); return it; }"],
+    purrShift: ["T? purrShift<T>(mut List<T> of) { if (of.count == 0) return null; var it = of[0]; of.RemoveAt(0); return it; }"],
+    purrShiftOr: ["T purrShiftOr<T>(mut List<T> of) { if (of.count == 0) return default; var it = of[0]; of.RemoveAt(0); return it; }"],
     // (this.hp-- of another entity: what it was)
     purrWas: ["T purrWas<T>(T was, T now) { return was; }"],
 };

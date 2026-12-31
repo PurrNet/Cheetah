@@ -69,7 +69,13 @@ static void gen_shard_receive(gen *g)
                  "            const uint8_t *box = purr_read_bytes(&r, 48u);\n"
                  "            if (box) memcpy(values + i * 7u + 1u, box, 48u);\n"
                  "            matches[i] = purr_read_u64(&r);\n        }\n"
+                 "        // What each shard had sent before this one was, which this one is not told (CONFIG's end)\n"
+                 "        const uint32_t before = kind == PURR_SHARD_CONFIG && r.at < r.size ? purr_read_u32(&r) : 0u;\n"
+                 "        if (before > (r.size - r.at) / 8u) r.failed = true;\n"
                  "        if (r.failed) { free(values); free(matches); return false; }\n"
+                 "        for (uint32_t i = 0; i < before; i++) {\n"
+                 "            purr_shard_push(&s->heard, (int64_t)purr_read_u32(&r));\n"
+                 "            purr_shard_push(&s->heard, (int64_t)purr_read_u32(&r));\n        }\n"
                  "        purr_list_clear(&s->regions, 8u);\n"
                  "        purr_list_clear(&s->matches, 24u);\n"
                  "        for (uint32_t i = 0; i < regions * 7u; i++) *(double *)purr_list_add(&s->regions, 8u, PURR_IN_MATCH) = values[i];\n"
@@ -116,11 +122,12 @@ static void gen_shard_receive(gen *g)
               "        purr_entity root = {0};\n"
               "        if (r.failed || !purr_shard_take_tree(w, &r, false, 0, &root)) return false;\n"
               "        purr_shard_mark_tree(w, root, false, 0);\n"
-              "        if (!purr_shard_take_tasks(w, &r)) return false;\n"
-              "        purr_shard_unask_ref(w, purr_shard_key(root));\n"
+              "        if (!purr_shard_take_tasks(w, &r)) return false;\n");
+    if (shard_tells_any(prog)) sb_put(o, "        if (!purr_shard_take_heard(w, &r, from, number, root)) return false;\n");
+    sb_put(o, "        purr_shard_unask_ref(w, purr_shard_key(root));\n"
               "        if (flags & PURR_SHARD_BORROWED) purr_shard_pin(w, purr_shard_key(root));\n"
               "        return true;\n    }\n");
-    // BORROW: lent now, once nothing holds it, or the request goes on to its owner
+    // BORROW: lent once this tick has run and nothing holds it, or the request goes on to its owner
     sb_put(o, "    case PURR_SHARD_BORROW:\n    case PURR_SHARD_BORROW_SINGLETON: {\n"
               "        const uint32_t asker = purr_read_u32(&r);\n"
               "        purr_shard_ref key;\n"
@@ -130,7 +137,7 @@ static void gen_shard_receive(gen *g)
               "        } else key = purr_shard_singleton_ref(purr_read_u32(&r));\n"
               "        if (key.singleton > PURR_SHARD_SINGLETONS) return false;\n"
               "        if (r.failed || (int32_t)asker == purr_shard_self(w)) return !r.failed;\n"
-              "        purr_shard_ask_of(w, key, (int32_t)asker);\n        return true;\n    }\n");
+              "        purr_shard_ask_of(w, key, (int32_t)asker, true);\n        return true;\n    }\n");
     sb_put(o, "    case PURR_SHARD_SHARED: return purr_shard_take_shared(w, &r);\n");
     sb_put(o, "    case PURR_SHARD_STALE: return true; // The sender's agent's (purr_shard_agent_apply)\n");
     sb_put(o, "    case PURR_SHARD_FREED: {\n"
@@ -148,7 +155,8 @@ static void gen_shard_receive(gen *g)
     sb_put(o, "    case PURR_SHARD_EVENT: {\n"
               "        purr_entity target;\n        target.birth = purr_read_u64(&r);\n        target.lineage = purr_read_u64(&r);\n"
               "        const uint32_t event = purr_read_u32(&r);\n        const purr_player_id sender = {purr_read_u32(&r)};\n"
-              "        (void)sender;\n        uint64_t budget = SIZE_MAX;\n        (void)budget;\n"
+              "        const uint64_t cause = purr_read_u64(&r);\n"
+              "        (void)sender;\n        (void)cause;\n        uint64_t budget = SIZE_MAX;\n        (void)budget;\n"
               "        if (r.failed) return false;\n"
               "        if (!purr_shard_owned(w, target) && !purr_entity_died_here(&w->entities, target)) {\n"
               "            purr_writer m = purr_shard_begin(w, PURR_SHARD_EVENT, true);\n"
@@ -166,11 +174,18 @@ static void gen_shard_receive(gen *g)
         if (decl_has_text(d)) sb_printf(o, " purr_release_%s(&value, PURR_IN_MATCH);", name);
         sb_put(o, " return false; }\n");
         sb_printf(o, "            purr_command *c = purr_cmd_push(w, PURR_CMD_EVENT, %d, target, PURR_COMMAND_SIZE(event_%s));\n"
-                     "            c->data.event_%s = value;\n", d->index, name, name);
+                     "            c->cause = cause;\n            c->data.event_%s = value;\n", d->index, name, name);
         if (prog->command_types.count) sb_put(o, "            c->sender = sender;\n");
         sb_put(o, "            return true;\n        }\n");
     }
     sb_put(o, "        default: return false;\n        }\n    }\n");
+    // TOLD: sent to the match on another shard, for this one's tick (purr_shard_hear_told)
+    if (shard_tells_any(prog)) {
+        sb_put(o, "    case PURR_SHARD_TOLD:\n        purr_shard_keep_told(w, from, number, true, data + 9u, size - 9u);\n        return true;\n"
+                  "    case PURR_SHARD_SETTLED: {\n"
+                  "        const uint32_t through = purr_read_u32(&r);\n        if (r.failed) return false;\n"
+                  "        (void)purr_shard_told_settled(w, from, through);\n        return true;\n    }\n");
+    }
     sb_put(o, "    case PURR_SHARD_UNLOAD: {\n"
               "        purr_entity scene;\n        scene.birth = purr_read_u64(&r);\n        scene.lineage = purr_read_u64(&r);\n"
               "        if (r.failed) return false;\n");
@@ -228,7 +243,7 @@ static void gen_shard_receive(gen *g)
               "    default: return false;\n    }\n}\n\n");
 }
 
-// What another shard asked for: lent now; or once nothing here holds it; or
+// What another shard asked for: lent once nothing here holds it (an entity, at the end of the tick); or
 // asked of the shard that has it; or, gone, the asker is told so
 static void gen_shard_lending(gen *g)
 {
@@ -247,12 +262,14 @@ static void gen_shard_lending(gen *g)
               // on each other forever
               "PURR_HELPER bool purr_shard_keeps(const purr_world *w, const purr_shard_ref key, const int32_t asker)\n{\n"
               "    return asker > purr_shard_self(w) && (purr_shard_pinned(w, key) || purr_shard_find(w->purr_shard_state.held, key, 1) >= 0);\n}\n\n"
-              "PURR_SHARD_FN void purr_shard_ask_of(purr_world *w, const purr_shard_ref key, const int32_t asker)\n{\n"
+              // An entity asked for as a tick's messages are applied goes after that tick: it hears what they
+              // said the match was told, and code that waited for it goes on, before it leaves
+              "PURR_SHARD_FN void purr_shard_ask_of(purr_world *w, const purr_shard_ref key, const int32_t asker, const bool applying)\n{\n"
               "    const purr_entity e = key.entity;\n    if (key.singleton) {\n"
               "        if (!purr_shard_owned_ref(w, key) || purr_shard_keeps(w, key, asker)) purr_shard_wait_to_lend(w, key, asker);\n"
               "        else purr_shard_lend(w, key, asker);\n        return;\n    }\n"
               "    if (purr_entity_alive(&w->entities, e) && !purr_has_purr_ghost(w, e)) {\n"
-              "        if (purr_shard_keeps(w, key, asker)) purr_shard_wait_to_lend(w, key, asker);\n"
+              "        if (applying || purr_shard_keeps(w, key, asker)) purr_shard_wait_to_lend(w, key, asker);\n"
               "        else purr_shard_lend(w, key, asker);\n        return;\n    }\n"
               "    if (purr_entity_died_here(&w->entities, e) || purr_shard_find(w->purr_shard_state.gone, purr_shard_key(e), 1) >= 0) {\n"
               "        purr_writer m = purr_shard_begin(w, PURR_SHARD_GONE, true);\n"
@@ -396,7 +413,7 @@ static void gen_shard_after(gen *g)
               "            const bool held = purr_shard_owned_ref(w, key) && purr_shard_keeps(w, key, asker);\n"
               "            if (code == PURR_SHARD_LEND && !r.failed && !held && (!key.singleton || purr_shard_owned_ref(w, key))) {\n"
               "                lent = true;\n"
-              "                purr_shard_ask_of(w, key, asker);\n"
+              "                purr_shard_ask_of(w, key, asker, false);\n"
               "            } else purr_write_bytes(&keep, all + at, record);\n"
               "            at += record;\n        }\n"
               "        if (lent) {\n"
@@ -557,6 +574,13 @@ static void gen_shard_queries(gen *g)
                   arch_cell(g, "w", a, 0, "purr_entity", "row", false));
     }
     sb_put(o, "}\n\n");
+    sb_put(o, "PURR_SHARD_FN void purr_shard_taken_of(const void *world, void (*each)(void *context, uint32_t shard, uint32_t number), void *context)\n{\n"
+              "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);\n"
+              "    const purr_list heard = w->purr_shard_state.heard;\n"
+              "    for (int32_t i = 0; i + 2 <= purr_list_count(heard); i += 2)\n"
+              "        each(context, (uint32_t)purr_shard_long(heard, i), (uint32_t)purr_shard_long(heard, i + 1));\n}\n\n");
+    sb_put(o, "PURR_SHARD_FN uint32_t purr_shard_sent_of(const void *world)\n{\n"
+              "    return (uint32_t)((const purr_world *)world)->purr_shard_state.sent;\n}\n\n");
     sb_put(o, "PURR_SHARD_FN uint32_t purr_shard_route_of(const void *world, const purr_player_id player, uint32_t *home,\n"
               "                                          purr_shard_link *out, const uint32_t capacity)\n{\n"
               "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);\n"
@@ -606,6 +630,8 @@ static void gen_shard_queries(gen *g)
               "    purr_reader r = {flat, size, 0, false};\n    purr_shard_outgoing m;\n"
               "    while (purr_shard_next_outgoing(&r, &m)) out->outbox++;\n"
               "    purr_shard_bytes_done(s->outbox, flat, copied);\n"
+              "    if (s->into) { // Retiring: the singletons it borrowed go back before it ends\n"
+              "        for (uint64_t has = (uint64_t)s->singletons; has; has &= has - 1u) out->lent++;\n    }\n"
               "    out->identity_clock = w->purr_identity_clock;\n}\n\n");
 }
 
@@ -629,7 +655,8 @@ static void gen_shard_start(gen *g)
                  "    .receive = purr_shard_receive,\n    .outbox = purr_shard_outbox,\n    .border = purr_shard_border,\n"
                  "    .singletons = purr_shard_singletons_of,\n    .load = purr_shard_load,\n    .sample = purr_shard_sample,\n"
                  "    .presence = purr_shard_presence_of,\n    .status = purr_shard_status_of,\n    .ghosts = purr_shard_ghosts_of,\n"
-                 "    .route = purr_shard_route_of,\n    .regions = purr_shard_regions_of,\n    .owned = purr_shard_owned_of,\n};\n\n");
+                 "    .route = purr_shard_route_of,\n    .regions = purr_shard_regions_of,\n    .owned = purr_shard_owned_of,\n    .taken = purr_shard_taken_of,\n"
+                 "    .sent = purr_shard_sent_of,\n};\n\n");
 }
 
 // A scene unloaded on the shard that owns it: its entities here go too
@@ -851,7 +878,7 @@ static void gen_shard_main(gen *g)
               "    purr_writer m = purr_shard_begin(w, PURR_SHARD_UNLOAD, true);\n"
               "    purr_write_u64(&m, scene.birth);\n    purr_write_u64(&m, scene.lineage);\n"
               "    purr_shard_post(w, PURR_SHARD_TO_ALL, 0u, scene, &m);\n}\n\n");
-    sb_put(o, "PURR_SHARD_FN void purr_shard_ask_of(purr_world *w, purr_shard_ref key, int32_t asker);\n\n");
+    sb_put(o, "PURR_SHARD_FN void purr_shard_ask_of(purr_world *w, purr_shard_ref key, int32_t asker, bool applying);\n\n");
     gen_shard_receive(g);
     gen_shard_lending(g);
     gen_shard_after(g);

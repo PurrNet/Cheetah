@@ -248,12 +248,12 @@ namespace PurrNet.Cheetah
     {
         internal string EventName;
         internal IdentityChanged Calls;
-        int[] at;
+        int[] at, shapes;
         ShownValues current;
 
         internal override Type Event => typeof(ShownValues);
-        internal override int Find(IdentityHost host, out uint size) => host.ChangedEventOf(EventName, out size, out at);
-        internal override void Read(IntPtr bytes, uint size) => current = new ShownValues(bytes, at);
+        internal override int Find(IdentityHost host, out uint size) => host.ChangedEventOf(EventName, out size, out at, out shapes);
+        internal override void Read(IntPtr bytes, uint size) => current = new ShownValues(bytes, at, null, shapes);
         internal override void Call(SimulatedIdentity one) => Calls(one, ref current);
         internal override void Forget() => current = default;
     }
