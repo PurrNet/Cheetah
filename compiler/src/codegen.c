@@ -22224,6 +22224,12 @@ static bool steps_cause(const decl *code, const stmt *loop)
     return stmt_sends(loop->then_stmt) || (causal_keyed && !code->is_worker && causal_inside(loop->then_stmt));
 }
 
+// Whether a function's code names the stores of objects by `purr_stores`, which it finds once (gen_store_ptr)
+static bool names_stores(const gen *g, const decl *fn)
+{
+    return g->prog->uses_shared && (mask_any(fn->shared_reads) || mask_any(fn->shared_writes) || mask_any(fn->shared_allocs) || mask_any(fn->shared_rcs));
+}
+
 // ...and from the function around it, for a plain loop over a query the function is handed (rows_function): what
 // the function itself is handed, each by the name and the type its own code has it by (gen_routine_signature),
 // and the locals the step reads. Of its queries the loop's own alone, the world its rows are in: a step goes
@@ -22234,6 +22240,7 @@ static capture_list rows_fn_captures(gen *g, const decl *fn, const stmt *loop)
     if (fn->view_context) capture(&out, "purr_views *", "purr_vs");
     if (takes_local(fn)) capture(&out, "purr_local *", "purr_l");
     if (takes_world(fn)) capture(&out, changes_world(fn) ? "purr_world *" : "const purr_world *", "purr_w");
+    if (names_stores(g, fn)) capture(&out, "purr_store *", "purr_stores");
     if (takes_world_bindings(fn)) capture(&out, "const purr_component_binding *", "purr_bindings");
     if (takes_scene(g->prog, fn)) capture(&out, "purr_entity", "purr_scene");
     if (fn->reads_seed) capture(&out, "int32_t", "purr_match_seed");
@@ -22305,6 +22312,7 @@ static capture_list par_captures(gen *g, const decl *sys, const stmt *loop)
     } else if (sys->is_handler) {
         capture(&out, ptr_type("", world_type(sys->is_local)), sys->is_local ? "purr_l" : "purr_w");
         capture(&out, ptr_type("const ", type_cname(sys->event)), trigger_cname(g, sys));
+        if (g->prog->uses_shared && sys->is_local) capture(&out, "purr_store *", "purr_stores"); // (gen_store_ptr)
     } else {
         capture(&out, "purr_world *", "purr_w");
     }
@@ -22592,12 +22600,6 @@ static void find_sorts_stmt(const stmt *s, gen *g)
     find_sorts_stmt(s->else_stmt, g);
 }
 
-// Whether a function's code names the stores of objects by `purr_stores`, which it finds once (gen_store_ptr)
-static bool names_stores(const gen *g, const decl *fn)
-{
-    return g->prog->uses_shared && (mask_any(fn->shared_reads) || mask_any(fn->shared_writes) || mask_any(fn->shared_allocs) || mask_any(fn->shared_rcs));
-}
-
 // What a comparison gets from the code around it: the system's (g->code) or
 // the function's (g->routine) parameters as the body has them, and the locals
 // it reads, by the C names the body uses, so its code generates the same way.
@@ -22617,7 +22619,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
         } else if (sys->is_handler) {
             capture(&out, ptr_type("", world_type(sys->is_local)), sys->is_local ? "purr_l" : "purr_w");
             capture(&out, ptr_type("const ", type_cname(sys->event)), trigger_cname(g, sys));
-            if (g->prog->uses_shared && !has_world(g)) capture(&out, "purr_store *", "purr_stores");
+            if (g->prog->uses_shared && sys->is_local) capture(&out, "purr_store *", "purr_stores");
         } else {
             capture(&out, "purr_world *", "purr_w");
         }

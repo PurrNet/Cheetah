@@ -1,5 +1,5 @@
 // A list of objects put in order by what's in them, in each kind of code there is: the comparison reads them where the code
-// around it does
+// around it does. A parallel loop's steps too, in a handler
 
 shared struct Slot { int count; string name; float price; List<int> tags; }
 
@@ -81,7 +81,7 @@ event(Shuffled shuffled) Hear(mut Board board, mut Seen seen)
 }
 
 // ...and this machine's own, of its own objects and of the match's it keeps some of
-local singleton Mine { List<Slot> own; List<Slot> kept; int drawn; int called; int near; int heard; int theirs; }
+local singleton Mine { List<Slot> own; List<Slot> kept; int drawn; int called; int near; int heard; int theirs; List<int> steps; int stepped; }
 
 view Draw(mut Mine mine, Board board)
 {
@@ -102,4 +102,7 @@ local event(Shuffled shuffled) Listen(mut Mine mine)
     mine.near = Read(mine.own);
     mine.own.Sort(a, b) { return a.price < b.price; }
     mine.heard = Read(mine.own);
+    mine.steps = [0, 0, 0, 0];
+    parallel (var i in mine.steps) { mine.steps[i] = mine.own[i].count * shuffled.by + mine.own[i].tags.count; }
+    foreach (var step in mine.steps) mine.stepped = mine.stepped * 10 + step;
 }

@@ -31,6 +31,7 @@ PURR_TEST(objects_sorted)
     PURR_CHECK(m->theirs == 1234);
     PURR_CHECK(m->near == 2314);
     PURR_CHECK(m->heard == 4123);
+    PURR_CHECK(m->stepped == 8457);
     purr_local_free(&local);
     purr_world_free(&world);
 }
