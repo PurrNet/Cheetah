@@ -364,3 +364,16 @@ public class It
         Say($"{log} {r} {n} {other.hp}");
     }
 }
+
+### NegatedDefault
+public struct Two3 { public int a; public float b; public static Two3 operator -(Two3 p) { return new Two3 { a = -p.a, b = -p.b }; } }
+public class It
+{
+    void Run()
+    {
+        var x = -default(Two3); Say($"{x.b} {x.a}");
+        Two3 y = -default(Two3); Say($"{y.b}");
+        Two3 z = -(default(Two3)); Say($"{z.a}");
+        Two3 w = -new Two3 { a = 3 }; Say($"{w.a}");
+    }
+}

@@ -428,7 +428,7 @@ namespace PurrNet.Cheetah.CSharp
             var type = model.GetTypeInfo(of).Type;
             if (place != of && !(type is IArrayTypeSymbol || IsCollection(type, "List")))
                 of = place; // (`pile.ToArray()`: the array it makes, which is no Stack)
-            Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + Expression(place) + ";");
+            Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + (place != of && ChainOf(place, model) is LinqChain ? Copied(Expression(of)) : Expression(place)) + ";");
             dataTaken[place] = local;
             Statement(fe, depth + 1);
             dataTaken.Remove(place);

@@ -162,7 +162,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ForEachStatementSyntax fe when LoopOverOld(fe, depth):
                     break;
                 // A loop over a chain is the chain's own loop (Lowerer.Linq.cs)
-                case ForEachStatementSyntax fe when ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
+                case ForEachStatementSyntax fe when !dataTaken.ContainsKey(Strip(fe.Expression)) && ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
                     ChainForeach(fe, chain, depth);
                     break;
                 // `foreach (Transform child in transform)`: the entity's children, in the hierarchy's order (Identity.Children)
