@@ -665,6 +665,10 @@ typedef struct purr_view_correction {
     // drawn from another. NULL for none.
     const struct purr_view_correction *shards;
     uint32_t shard_count;
+    // The confirmed interval last drawn, for a row entering or leaving prediction.
+    const void *verified;
+    const void *verified_previous;
+    float verified_alpha;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);

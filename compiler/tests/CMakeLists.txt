@@ -3583,7 +3583,7 @@ purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.p
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_near_test.c)
 target_include_directories(purrc_e2e_predict_near_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_near_split COMMAND purrc_e2e_predict_near_split)
-foreach(mode range owned)
+foreach(mode range owned shards)
     set(draw purrc_e2e_predict_draw_${mode})
     purr_add_game(${draw} EMBED SOURCES e2e/predict_draw.purr NAME game DEFINES ${mode}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_draw_test.c)

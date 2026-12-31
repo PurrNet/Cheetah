@@ -76,3 +76,44 @@ PURR_TEST(draw_packet)
 #endif
     finish();
 }
+
+// Only the tag changed in the two predictions. The confirmed picture is
+// a quarter of the way from 100 to 140, ten units from the predicted one.
+PURR_TEST(draw_crossing)
+{
+    start();
+    purr_world near = {0};
+    purr_world_copy(&near, &p);
+    purr_game_api.predict_far(&near, purr_player_from_index(1), NULL);
+    const purr_entity e = purr_entity_in_slot(&q.entities, 1);
+    Body body = purr_get_Body(&q, e);
+    PURR_REQUIRE(body.position.x == 100);
+    body.position.x = 140;
+    purr_set_Body(&q, e, body);
+    for (int leaves = 0; leaves < 2; leaves++) {
+        purr_local_correct(&local, NULL);
+        const purr_view_correction c = {.before = leaves ? &near : &p, .after = leaves ? &p : &near, .alpha = 1,
+            .verified = &q, .verified_previous = &prev, .verified_alpha = 0.25f};
+        purr_local_correct(&local, &c);
+        purr_frame(c.after, NULL, 1, &q, &prev, 0.25f, &local, &views);
+        PURR_CHECK(local.Drawn.x == (leaves ? 100 : 110));
+        purr_local_age_views(&local, 0.075f, 0.075f);
+        purr_frame(c.after, NULL, 1, &q, &prev, 0.25f, &local, &views);
+        PURR_CHECK(local.Drawn.x == 105);
+        purr_game_embed.view(c.after, NULL, 1, &local, 0, &packet);
+        uint32_t at = 0;
+        purr_packet_part part;
+        float x = 0;
+        while (purr_packet_next(packet.bytes, packet.size, &at, &part)) {
+            if (part.kind != PURR_PACKET_COMPONENT || strcmp(purr_game_layout.types[part.type].name, "Body")) continue;
+            for (uint32_t i = 0; i < part.count; i++) {
+                if (!purr_entity_equal(e, purr_packet_entity(packet.bytes, packet.size, part.rows[i], NULL))) continue;
+                memcpy(&body, part.values + (size_t)i * part.stride, sizeof body);
+                x = body.position.x;
+            }
+        }
+        PURR_CHECK(x == 105);
+    }
+    purr_world_free(&near);
+    finish();
+}

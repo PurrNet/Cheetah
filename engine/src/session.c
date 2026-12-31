@@ -8752,6 +8752,8 @@ static void preserve_view_before_grow(purr_client *c, const uint32_t oldest)
     }
 }
 
+static const void *drawn_world(const purr_client *client, uint32_t tick);
+
 // What there is to correct, once its worlds are as they'll be drawn: false for nothing
 static bool view_correction_of(purr_client *c, purr_view_correction *out)
 {
@@ -8780,6 +8782,16 @@ static bool view_correction_of(purr_client *c, purr_view_correction *out)
         .reset = reset,
         .beside = c->beside,
     };
+    if (!reset && c->game->predict_far && c->presented_view.valid) {
+        const uint32_t shown = (uint32_t)c->presented_view.tick;
+        if (c->correction_after_live && !c->correction_after && c->presented_tick <= c->verified)
+            out->after = drawn_world(c, c->presented_tick);
+        if (shown >= c->first_tick && shown <= c->verified && c->ahead - shown < c->ring) {
+            out->verified = world_at(c, shown);
+            if (shown > c->first_tick && c->ahead - shown + 1u < c->ring) out->verified_previous = world_at(c, shown - 1u);
+            out->verified_alpha = c->presented_view.alpha;
+        }
+    }
     return true;
 }
 

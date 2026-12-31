@@ -1,6 +1,10 @@
 settings
 {
     maxPlayers = 4;
+#if shards
+    shards = true;
+    reach = 8;
+#endif
 #if owned
     prediction = Prediction.Owned;
 #else
@@ -18,7 +22,8 @@ event(EarlySpawned) Setup(with Main)
     var other = Spawn(Body { position = float2(100, 0) }, Owner { player = PlayerID(1) });
     Spawn(Body { target = other }, Owner { player = PlayerID(0) });
 }
-system Run(mut Body body, Controls controls, mut Active active) { body.ticks += controls.step; active.level++; }
+system Run(mut Body body, Controls controls, Active active) { if (active.level >= 0) body.ticks += controls.step; }
+system Advance(mut Active active) { active.level++; }
 system Count(mut Score score) { score.level++; score.ticks++; }
 
 view Show(Body body, World world, mut Drawn drawn)

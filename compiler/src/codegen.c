@@ -16341,6 +16341,14 @@ static void gen_correction_still(gen *g)
     bool any = false;
     for (int i = 0; i < prog->components.count; i++) any = any || decl_corrects(prog->components.items[i]);
     if (!any) return;
+    const bool far = predicts_near(g) && comp_stored_count(g, prog->predict_far->index);
+    if (far) sb_put(o, "PURR_HELPER bool purr_same_tags(const purr_view_correction *c, uint32_t a, uint32_t chunk, uint32_t row)\n{\n"
+                       "    const uint16_t col = purr_comp_col_purr_far[a];\n"
+                       "    if (col == UINT16_MAX) return true;\n"
+                       "    const purr_columns *cols = purr_arches[a].columns;\n"
+                       "    const uint8_t *x = purr_table_column(purr_arch_table_c(c->before, a), cols, chunk, col - 1u);\n"
+                       "    const uint8_t *y = purr_table_column(purr_arch_table_c(c->after, a), cols, chunk, col - 1u);\n"
+                       "    return x == y || (row != UINT32_MAX && x[row] == y[row]);\n}\n\n");
     sb_put(o, "PURR_HELPER bool purr_correction_slots_still(const purr_view_correction *c, const uint32_t page)\n{\n"
               "    const purr_world *a = c->after, *b = c->before, *a1 = c->after_previous, *b1 = c->before_previous;\n"
               "    if (!purr_entities_page_shared(&a->entities, &b->entities, page)) return false;\n"
@@ -16353,6 +16361,7 @@ static void gen_correction_still(gen *g)
         const char *n = type_cname(d);
         sb_printf(o, "// Of rows of slots that are still: nothing of theirs was written, or they have none\n"
                      "PURR_HELPER bool purr_correction_still_%s(const purr_view_correction *c, const uint32_t archetype, const uint32_t chunk)\n{\n", n);
+        if (far) sb_put(o, "    if (!purr_same_tags(c, archetype, chunk, UINT32_MAX)) return false;\n");
         const int before = comp_sparse(g, i) ? 1 : 0; // The column of which rows have a sparse one
         sb_printf(o, "    const uint16_t column = purr_comp_col_%s[archetype];\n    if (column == UINT16_MAX) return true;\n"
                      "    const size_t at = (size_t)chunk * purr_arches[archetype].col_count + column;\n"
@@ -16372,6 +16381,7 @@ static void gen_correction_still(gen *g)
                      "    const size_t at = (size_t)chunk * purr_arches[archetype].col_count + column;\n"
                      "    purr_page *const *const a = purr_arch_table_c(c->after, archetype)->pages + at;\n"
                      "    purr_page *const *const b = purr_arch_table_c(c->before, archetype)->pages + at;\n", n, n);
+        if (far) sb_put(o, "    if (!purr_same_tags(c, archetype, chunk, in)) return false;\n");
         if (before) {
             sb_put(o, "    const uint8_t ap = ((const uint8_t *)purr_page_data(a[-1]))[in];\n"
                       "    if (!ap) return true;\n"
@@ -16412,7 +16422,7 @@ static void gen_correction_still(gen *g)
                      "        for (uint32_t ch = 0u; ch < ta->chunks; ch++) {\n"
                      "            purr_page *const *const pa = ta->pages + (size_t)ch * stride;\n"
                      "            purr_page *const *const pb = tb->pages + (size_t)ch * stride;\n"
-                     "            if (pa[0] != pb[0]) return false;\n"
+                     "            if (pa[0] != pb[0]) return false;\n%s"
                      "            for (int k = %d; k < %d; k++) if (pa[(int)column + k] != pb[(int)column + k]) return false;\n"
                      "        }\n"
                      "        if (use_prev) {\n"
@@ -16426,7 +16436,8 @@ static void gen_correction_still(gen *g)
                      "            }\n"
                      "        }\n"
                      "    }\n"
-                     "    return true;\n}\n\n", n, n, -before, lanes, -before, lanes);
+                     "    return true;\n}\n\n", n, n, far ? "            if (!purr_same_tags(c, arch, ch, UINT32_MAX)) return false;\n" : "",
+                  -before, lanes, -before, lanes);
     }
 }
 
@@ -16677,10 +16688,27 @@ static void gen_correction_state(gen *g)
                           n, n);
                 const char *was = sharded(g) ? "purr_was" : "before", *was_previous = sharded(g) ? "purr_was_previous" : "before_previous";
                 const char *is_previous = sharded(g) ? "purr_is_previous" : "after_previous";
+                sb edge = {0};
+                if (far_drawn(g, d)) {
+                    sb_printf(&edge, "            const bool old_far = purr_has_purr_far(%s, e), new_far = purr_has_purr_far(after, e);\n"
+                                     "            if (old_far && new_far) continue;\n"
+                                     "            if (old_far || new_far) {\n"
+                                     "                const purr_view_correction *source = c;\n", was);
+                    if (sharded(g)) sb_put(&edge, "                if (old_far && purr_was != before) for (uint32_t k = 0; k < c->shard_count; k++)\n"
+                                                 "                    if (c->shards[k].before == purr_was) source = &c->shards[k];\n");
+                    sb_printf(&edge, "                const purr_world *q = source->verified, *prev = source->verified_previous;\n"
+                                     "                %s *v = old_far ? &old_value : &new_value;\n"
+                                     "                if (q && (!purr_load_%s(q, e, v) || purr_entity_snaps(&q->entities, e) != snaps)) continue;\n"
+                                     "                if (q && prev && source->verified_alpha < 1.0f) {\n"
+                                     "                    %s from;\n"
+                                     "                    purr_blend_%s(v, purr_prev_%s(prev, q, e, &from), source->verified_alpha);\n"
+                                     "                }\n"
+                                     "                if (old_far) old_from = NULL; else new_from = NULL;\n            }\n", n, n, n, n, n);
+                }
                 sb_printf(o, "            const purr_entity e = is->entity;\n"
                              "            %s old_value = {0}, new_value = {0}; // Compared whole, with what is between their fields\n"
                              "%s"
-                             "            if (%s!purr_load_%s_at(after, (purr_location){arch, is->row}, &new_value)) continue;\n"
+                             "            if (!purr_load_%s_at(after, (purr_location){arch, is->row}, &new_value)) continue;\n"
                              "            const uint32_t snaps = is->snaps;\n"
                              "            const uint32_t at = purr_entity_slot_hinted(&%s->entities, e, index);\n"
                              "            const purr_entity_slot *const was = purr_entity_slot_of(&%s->entities, at);\n"
@@ -16696,6 +16724,7 @@ static void gen_correction_state(gen *g)
                              "                if (%s) old_from = purr_prev_in_%s(%s, %s, e, at, &old_tick);\n"
                              "                if (%s) new_from = purr_prev_in_%s(%s, after, e, index, &new_tick);\n"
                              "            }\n"
+                             "%s"
                              // Guessed right: the two are drawn the same, so there's nothing to add. An error it still has
                              // stays, and one that no longer fits is checked where it's used (purr_corrections_prune)
                              "            if (!memcmp(&old_value, &new_value, sizeof old_value)\n"
@@ -16721,16 +16750,12 @@ static void gen_correction_state(gen *g)
                           sharded(g) ? "            const purr_world *purr_was = before, *purr_was_previous = before_previous;\n"
                                        "            if (purr_has_purr_ghost(after, e)) continue;\n"
                                        "            purr_view_was(c, e, &purr_was, &purr_was_previous);\n" : "",
-                          // An entity far from this player is as confirmed, a tick a step (predictionRange), with
-                          // nothing predicted to put right
-                          !predicts_near(g) ? "" : sharded(g) ? "purr_has_purr_far(after, e) || purr_has_purr_far(purr_was, e) || "
-                          : "purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || ",
                           n, was, was, n, was, n, n, n, n,
                           // The tick before's of one that came to its shard since is of the shard it came from
                           sharded(g) ? "                const purr_world *purr_is_previous = purr_view_was_before(c, false, after_previous, after, e);\n"
                                        "                purr_was_previous = purr_view_was_before(c, true, purr_was_previous, purr_was, e);\n"
                                        "                if (!purr_was_previous || !purr_is_previous) purr_was_previous = purr_is_previous = NULL;\n" : "",
-                          was_previous, n, was_previous, was, is_previous, n, is_previous,
+                          was_previous, n, was_previous, was, is_previous, n, is_previous, edge.data ? edge.data : "",
                           n, n, n, n, n, n, n, n, n, n, n, n, n);
             }
         }
