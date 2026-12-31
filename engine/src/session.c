@@ -10066,6 +10066,14 @@ static bool world_kept(const purr_client *c, const uint32_t tick)
     return !(tick >= c->skipped_from && tick < c->skipped_to);
 }
 
+// The first tick whose world its ring still has
+static uint32_t first_kept(const purr_client *c)
+{
+    const uint32_t ring = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
+    const uint32_t kept = ring > c->kept_from ? ring : c->kept_from;
+    return kept > c->first_tick ? kept : c->first_tick;
+}
+
 // The hash a frame says the world has after its tick: its upper half, from a server (same_half).
 static uint64_t frame_hash(const pending_frame *f)
 {
@@ -13355,8 +13363,7 @@ static void record_beside(purr_session *s, const uint32_t tick)
         const purr_client *c = purr_shard_client_session(s->shard_client, shards[i]);
         if (!c || !c->loaded) continue;
         const uint32_t at = tick < c->verified ? tick : c->verified;
-        const uint32_t kept = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
-        if (at < kept || at < c->first_tick) continue; // Not this client's any more, or not yet
+        if (at < first_kept(c)) continue; // Not this client's any more, or not yet
         worlds[told] = world_at(c, at);
         shards[told++] = shards[i];
     }
@@ -13374,9 +13381,7 @@ static void record_client(purr_session *s)
         s->following = false;
         return;
     }
-    const uint32_t kept = c->ahead + 2u > c->ring ? c->ahead + 2u - c->ring : 0u;
-    const uint32_t held = kept > c->kept_from ? kept : c->kept_from;
-    const uint32_t lowest = held > c->first_tick ? held : c->first_tick;
+    const uint32_t lowest = first_kept(c);
     // In a sharded match the home moves from shard to shard, whose ticks are numbered alike: it goes on through that,
     // while the shard it's at has the next tick confirmed
     const void *whose = s->shard_client ? (const void *)s->shard_client : (const void *)c;
