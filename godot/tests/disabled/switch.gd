@@ -10,6 +10,7 @@ extends SimulatedIdentity
 @export var dozer: RigDozer
 @export var door: RigDoor
 @export var ball: RigidBody3D
+@export var trap: RigTrap         # Saved with its Monitoring off
 @export var eye: RayCast3D       # Under `above`, looking at the ball on the door
 @export var watch: RayCast3D     # The same look, never disabled
 @export var guard: PackedScene
@@ -20,12 +21,24 @@ var read_back := -1     # `process_mode` in the tick that sets it, which has it 
 var could := false      # ...and `can_process()`, which has it from the next
 var could_after := true
 var eye_sees := false
+var trap_was := true   # Its `monitoring` as its scene has it, and once it's set
+var trap_is := false
 var watch_sees := false
 
 
 #@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
+	if ticks == 30:
+		trap_was = trap.monitoring
+		trap.monitoring = true
+		trap_is = trap.monitoring
+	if ticks == 60:
+		trap.set_deferred("monitoring", false)
+	if ticks == 70:
+		trap.set_collision_mask_value(2, true)   # Which it's deaf to while its Monitoring is off
+	if ticks == 90:
+		trap.monitoring = not trap.monitoring
 	eye_sees = eye.is_colliding()
 	watch_sees = watch.is_colliding()
 	if ticks == 30:

@@ -71,7 +71,7 @@ namespace PurrNet.Cheetah.Editor
 
         const string Wheel = "Box3D.Wheel", Car = "Box3D.Car", Agent = "Navigation.Agent", Obstacle = "Navigation.Obstacle";
         static readonly string[] Driven = { "Rear", "Front", "All" }; // As PurrNet.Cheetah.CarDrive has them
-        const string Body = "Box3D.Body", Locks = "Box3D.BodySettings", Body2D = "Box2D.Body";
+        const string Body = "Box3D.Body", Locks = "Box3D.BodySettings", Body2D = "Box2D.Body", Controller2D = "Box2D.CharacterController";
 
         static readonly Dictionary<string, Setting[]> Settings = new Dictionary<string, Setting[]>
         {
@@ -150,6 +150,14 @@ namespace PurrNet.Cheetah.Editor
                 Same("m_SteerSpeed", Car, "steerSpeed"),
                 Same("m_AntiRoll", Car, "antiRoll"),
                 Same("m_Downforce", Car, "downforce"),
+            },
+            ["PurrNet.Cheetah.PurrCharacterController2D"] = new[]
+            {
+                Same("m_SlopeLimit", Controller2D, "slopeLimit"),
+                Same("m_StickSpeed", Controller2D, "stickSpeed"),
+                Same("m_GravityScale", Controller2D, "gravityScale"),
+                // (its 32 bits, which the match has as a signed number)
+                new Setting { path = "m_LayerMask.m_Bits", type = Controller2D, field = "layerMask", shown = (v, had) => (uint)(int)Get(v, 0), written = (v, now) => (int)(uint)(long)now },
             },
             ["PurrNet.Cheetah.PurrNavMeshAgent"] = new[]
             {

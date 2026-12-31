@@ -4366,6 +4366,7 @@ PURR_TEST(unity_schema_names_the_simulated_classes)
     "  m_EditorClassIdentifier: \n" fields
 #define ASSET_TO(id, guid) "{fileID: " #id ", guid: " guid ", type: 2}"
 
+static const char *data_shapes = ""; // ...and more of the facts' shapes, from 12
 static void data_project(const char *builder, const char *extra)
 {
     char facts[8192];
@@ -4386,14 +4387,14 @@ static void data_project(const char *builder, const char *extra)
         "{\"form\": \"list\", \"type\": \"List<int>\", \"element\": 0}, "
         "{\"form\": \"struct\", \"type\": \"Stage\", \"fields\": [" DATA_FIELD("shots", 0) "]}, "
         "{\"form\": \"list\", \"type\": \"List<Stage>\", \"element\": 8}, {\"form\": \"string\", \"type\": \"string\"}, "
-        "{\"form\": \"list\", \"type\": \"List<string>\", \"element\": 10}], "
+        "{\"form\": \"list\", \"type\": \"List<string>\", \"element\": 10}%s], "
         "\"enums\": [{\"name\": \"Tier\", \"members\": [\"Low\", \"High\"], \"values\": [0, 1]}], "
         "\"data\": [{\"name\": \"TurretBlueprint\", \"class\": \"TurretBlueprint\", \"file\": \"Assets/Scripts/TurretBlueprint.cs\", "
         "\"line\": 5, \"fields\": [" DATA_FIELD("cost", 0) ", "
         "{\"name\": \"prefab\", \"key\": \"prefab\", \"spawned\": {\"file\": \"Assets/Scripts/Builder.cs\", \"line\": 20}, "
         "\"shape\": 3}, " DATA_FIELD("tier", 4) ", " DATA_FIELD("coverage", 6) ", " DATA_FIELD("costs", 7) ", "
         DATA_FIELD("stages", 9) ", " DATA_FIELD("tags", 11) ", " DATA_FIELD("upgrade", 1) ", " DATA_FIELD("label", 10) "]}%s]}\n",
-        extra);
+        data_shapes, extra);
     sys_remove_tree(PURR_UNITY_SCRATCH);
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Scripts");
     sys_mkdirs(PURR_UNITY_SCRATCH "/Assets/Enemies");
@@ -4498,6 +4499,63 @@ PURR_TEST(unity_data_assets_are_rows)
         "  cost: 101\n")));
     PURR_CHECK(unity_assets_stamp(assets) != before);
     sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// ScriptableObject classes that extend one another are one data type, the root's (the facts' `row`): each asset's row says by
+// its class's `number` which it is of, and names a field that another class than the root declares as the facts do (`said`).
+// The map has all of them under the root's class, by which Unity's side finds a derived class's too. A name is one asset's of
+// the whole family. A class with no file of its own is one no asset is of, which stops no
+// build; and a field of a derived class's type (`cs`) takes no asset of the root's.
+PURR_TEST(unity_data_classes_that_extend_one_another)
+{
+    static const char kinds[] =
+        ", {\"name\": \"Gear\", \"class\": \"Gear\", \"file\": \"Assets/Scripts/Parts.cs\", \"line\": 3, \"row\": \"Gear\", \"number\": 1, "
+        "\"last\": 4, \"abstract\": true, \"fields\": [" DATA_FIELD("cost", 0) "]}"
+        ", {\"name\": \"Blade\", \"class\": \"Blade\", \"file\": \"Assets/Scripts/Blade.cs\", \"line\": 3, \"row\": \"Gear\", \"number\": 2, "
+        "\"last\": 3, \"fields\": [" DATA_FIELD("cost", 0) ", {\"name\": \"edge\", \"key\": \"edge\", \"said\": \"Blade_edge\", \"shape\": 0}, "
+        "{\"name\": \"spare\", \"key\": \"spare\", \"said\": \"Blade_spare\", \"shape\": 12}]}"
+        ", {\"name\": \"Unfiled\", \"class\": \"Unfiled\", \"file\": \"Assets/Scripts/Parts.cs\", \"line\": 9, \"row\": \"Gear\", \"number\": 3, "
+        "\"last\": 3, \"fields\": [" DATA_FIELD("cost", 0) "]}"
+        ", {\"name\": \"Shield\", \"class\": \"Shield\", \"file\": \"Assets/Scripts/Shield.cs\", \"line\": 3, \"row\": \"Gear\", \"number\": 4, "
+        "\"last\": 4, \"fields\": [" DATA_FIELD("cost", 0) ", {\"name\": \"name\", \"key\": \"name\", \"said\": \"Shield_name\", \"shape\": 10}]}";
+#define GEAR(script, name, fields) YAML_HEAD "--- !u!114 &11400000\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: " script \
+    ", type: 3}\n  m_Name: " name "\n" fields
+#define GUID_BLADE "7e5700000000000000000000000000d1"
+#define GUID_SHIELD "7e5700000000000000000000000000d2"
+#define GUID_KNIFE "7e5700000000000000000000000000d3"
+#define GUID_ROUND "7e5700000000000000000000000000d4"
+    data_shapes = ", {\"form\": \"data\", \"type\": \"Gear\", \"cs\": \"Blade\"}";
+    data_project("  pick: {fileID: 0}\n", kinds);
+    data_shapes = "";
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Blade.cs.meta", META(GUID_BLADE));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Scripts/Shield.cs.meta", META(GUID_SHIELD));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Knife.asset", GEAR(GUID_BLADE, "Basic",
+        "  cost: 4\n  edge: 9\n  spare: " ASSET_TO(11400000, GUID_KNIFE) "\n"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Knife.asset.meta", META(GUID_KNIFE));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Round.asset", GEAR(GUID_SHIELD, "Basic", "  cost: 7\n  name: Round\n"));
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Round.asset.meta", META(GUID_ROUND));
+    unity_sources s;
+    PURR_REQUIRE(unity_assets_read(PURR_UNITY_SCRATCH "/Assets", NULL, 0, &s));
+    PURR_CHECK(has(text_of(&s, UNITY_DATA_PATH),
+        "data Gear Basic { name = \"Basic\", purrClass = 2, cost = 4, Blade_edge = 9, Blade_spare = Gear.Basic }\n"));
+    PURR_CHECK(has(text_of(&s, UNITY_DATA_PATH),
+        "data Gear Basic_2 { name = \"Basic\", purrClass = 4, cost = 7, Shield_name = \"Round\" }\n"));
+    PURR_CHECK(has(s.map, "{\"type\": \"Gear\", \"class\": \"Gear\", \"rows\": [{\"guid\": \"" GUID_KNIFE "\", \"file\": 11400000, "
+        "\"name\": \"Basic\"}, {\"guid\": \"" GUID_ROUND "\", \"file\": 11400000, \"name\": \"Basic_2\"}]}\n]}\n"));
+    PURR_CHECK(!strstr(s.map, "\"class\": \"Blade\""));
+    unity_sources_free(&s);
+
+    sys_write_text(PURR_UNITY_SCRATCH "/Assets/Data/Knife.asset", GEAR(GUID_BLADE, "Knife", "  spare: " ASSET_TO(11400000, GUID_ROUND) "\n"));
+    char said[2048];
+    PURR_CHECK(!read_saying(PURR_UNITY_SCRATCH "/Assets", said, sizeof said));
+    PURR_CHECK(says(said, "Assets/Data/Knife.asset: error: Knife's Blade.spare is set to Assets/Data/Round.asset, which is a Shield. "
+        "Set it to a Blade asset\n"));
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+#undef GEAR
+#undef GUID_BLADE
+#undef GUID_SHIELD
+#undef GUID_KNIFE
+#undef GUID_ROUND
 }
 
 // A Prefab Variant's own values for the fields that name rows, alone and in a list, go over its prefab's, which has
@@ -5230,6 +5288,42 @@ PURR_TEST(unity_material_indexes_only_its_group)
         unity_sources_free(&sources);
         sys_remove(material);
         sys_remove(header);
+    }
+    sys_remove_tree(root);
+}
+
+// Unity 2022 names a Physics Material's values otherwise than Unity 6, which reads both
+PURR_TEST(unity_material_of_unity_2022)
+{
+    static const unity_package packages[] = {{PURR_BOX3D_PACKAGE, "Box3D"}};
+    static const char *const saved[] = {
+        "PhysicMaterial:\n  m_Name: Ball\n  dynamicFriction: 0.25\n  staticFriction: 0.25\n  bounciness: 0.85\n  frictionCombine: 0\n  bounceCombine: 3\n",
+        "PhysicsMaterial:\n  m_Name: Ball\n  m_DynamicFriction: 0.25\n  m_StaticFriction: 0.25\n  m_Bounciness: 0.85\n  m_FrictionCombine: 0\n  m_BounceCombine: 3\n",
+    };
+    const char *root = PURR_UNITY_SCRATCH "_material_2022";
+    sys_remove_tree(root);
+    char path[1024], text[1024];
+    snprintf(path, sizeof path, "%s/Assets", root);
+    PURR_REQUIRE(sys_mkdirs(path));
+    snprintf(path, sizeof path, "%s/Assets/Floor.prefab", root);
+    write_text(path, YAML_HEAD PREFAB_OBJECT(1, "Floor", " []", "0",
+        "--- !u!65 &102\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+        "  m_Size: {x: 1, y: 1, z: 1}\n  m_Material: {fileID: 13400000, guid: " GUID_WOLF ", type: 2}\n"));
+    snprintf(path, sizeof path, "%s/Assets/Floor.prefab.meta", root);
+    write_text(path, META(GUID_NEST));
+    snprintf(path, sizeof path, "%s/Assets/Ball.physicMaterial.meta", root);
+    write_text(path, META(GUID_WOLF));
+    for (size_t i = 0; i < sizeof saved / sizeof saved[0]; i++) {
+        snprintf(path, sizeof path, "%s/Assets/Ball.physicMaterial", root);
+        snprintf(text, sizeof text, "%s%s", YAML_HEAD "--- !u!134 &13400000\n", saved[i]);
+        write_text(path, text);
+        snprintf(path, sizeof path, "%s/Assets", root);
+        unity_sources sources;
+        PURR_REQUIRE(unity_assets_read(path, packages, 1, &sources));
+        const char *floor = text_of(&sources, "Assets/Floor.prefab");
+        PURR_CHECK(has(floor, "friction = 0.25"));
+        PURR_CHECK(has(floor, "bounce = 0.85"));
+        unity_sources_free(&sources);
     }
     sys_remove_tree(root);
 }

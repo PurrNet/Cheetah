@@ -129,6 +129,7 @@ PURR_TEST(godot_csharp_math_is_godots)
     PURR_CHECK(s.hashGd == purr_hash_i2((purr_int2){4, 5}));
     PURR_CHECK(s.hashTurn == purr_hash_f4((purr_float4){0, 0, 0, 1}));
     PURR_CHECK(s.hashTint == purr_hash_f4((purr_float4){1, 0.5f, 0.25f, 1}));
+    PURR_CHECK(s.halfFlat == 12 && s.halfDeep == 4);
     PURR_CHECK(s.hashNumber == 0x40200000); // .NET's own of a float: its bits
     purr_world_free(&w);
 }

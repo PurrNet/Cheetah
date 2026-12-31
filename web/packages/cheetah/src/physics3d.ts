@@ -785,7 +785,7 @@ export namespace Physics3D {
         readonly brakeForce?: f32;
         /** How far the front wheels turn standing still, in degrees (default `35`). */
         readonly steerAngle?: f32;
-        /** ...and at top speed, in degrees (default `8`). */
+        /** How far the front wheels turn at top speed, in degrees (default `8`). */
         readonly steerAngleAtTopSpeed?: f32;
         /** How quickly they turn there, in degrees/second (default `120`). */
         readonly steerSpeed?: f32;
@@ -943,7 +943,7 @@ export namespace Physics3D {
     export interface SweepOptions {
         /** Where the body starts: where it is, if left out. */
         readonly from?: Vec3;
-        /** ...and how it's turned there. */
+        /** How the body is turned: as it is, if left out. */
         readonly rotation?: Quat;
         /** Also hit triggers (default `false`). */
         readonly includeSensors?: boolean;
@@ -997,7 +997,7 @@ export namespace Physics3D {
         throw simulatedOnly("Physics3D.sweep(...)");
     }
 
-    /** ...and all hits, nearest-first: one for each of the body's colliders that hits. Only in simulated code. */
+    /** What a body would hit if it moved along `way`, without moving it: all hits, nearest-first, one for each of the body's colliders that hits. Only in simulated code. */
     export function sweepAll(_body: EntityTarget, _way: Vec3, _options?: SweepOptions): RayHit[] {
         throw simulatedOnly("Physics3D.sweepAll(...)");
     }

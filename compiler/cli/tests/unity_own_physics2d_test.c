@@ -789,6 +789,61 @@ static void kicker_facts(const char *root, const char *requires, const char *fac
     put(root, "Assets/Scripts/Kicker.cs.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000cafe\n");
 }
 
+#define RUNNER_BODY(type) "--- !u!114 &103\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 100}\n  m_BodyType: " type "\n  m_Simulated: 1\n  m_AngularDamping: 0\n"
+#define RUNNER_CIRCLE "--- !u!58 &104\nCircleCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Density: 1\n  m_Offset: {x: 0, y: 0}\n  m_Radius: 0.5\n"
+#define RUNNER_CONTROLLER(settings) "--- !u!114 &105\n" PURR_CHARACTER_CONTROLLER_2D_YAML "  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n" settings
+
+// A PurrCharacterController2D is the Box2D package's CharacterController on its PurrRigidbody2D's entity, with the Target
+// it moves the body by: what the Inspector has isn't written where it's what the package starts as. A class whose code
+// reaches one its object hasn't is said, and so is a body the controller can't move and one with nothing to walk on
+PURR_TEST(unity_own_physics2d_a_character_controller)
+{
+    char *root = scratch("character");
+    kicker_facts(root, "\"Box2D.CharacterController\"", "");
+    static const char three[] = "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  - component: {fileID: 105}\n";
+    static const char two[] = "  - component: {fileID: 103}\n  - component: {fileID: 104}\n";
+    static const char shapeless[] = "  - component: {fileID: 103}\n  - component: {fileID: 105}\n";
+    kicker_prefab(root, "Plain", "7e570000000000000000000000000001", three,
+                  RUNNER_BODY("1") RUNNER_CIRCLE RUNNER_CONTROLLER("  m_SlopeLimit: 45\n  m_StickSpeed: 5\n  m_GravityScale: 1\n"
+                                                                   "  m_LayerMask:\n    serializedVersion: 2\n    m_Bits: 4294967295\n"));
+    kicker_prefab(root, "Set", "7e570000000000000000000000000002", three,
+                  RUNNER_BODY("1") RUNNER_CIRCLE RUNNER_CONTROLLER("  m_SlopeLimit: 60\n  m_StickSpeed: 7.5\n  m_GravityScale: 2\n"
+                                                                   "  m_LayerMask:\n    serializedVersion: 2\n    m_Bits: 2147483649\n"));
+    kicker_prefab(root, "Bare", "7e570000000000000000000000000003", two, RUNNER_BODY("1") RUNNER_CIRCLE);
+    kicker_prefab(root, "Falls", "7e570000000000000000000000000004", three, RUNNER_BODY("0") RUNNER_CIRCLE RUNNER_CONTROLLER(""));
+    kicker_prefab(root, "Shapeless", "7e570000000000000000000000000005", shapeless, RUNNER_BODY("1") RUNNER_CONTROLLER(""));
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_CHECK(!bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(lacks(said, "Plain") && lacks(said, "Set.prefab"));
+    PURR_CHECK(has(said, "Assets/Bare.prefab: error: "));
+    PURR_CHECK(has(said, " has Kicker, which needs a PurrCharacterController2D on the same object. Add a PurrCharacterController2D "
+                         "to it, or open and save the prefab in Unity to add it\n"));
+    unity_sources_free(&s);
+    char *path = path_join(root, "Assets/Bare.prefab");
+    sys_remove_tree(path);
+    free(path);
+    PURR_CHECK(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(lacks(said, "error") && lacks(said, "Plain") && lacks(said, "Set.prefab"));
+    PURR_CHECK(has(said, " has a PurrCharacterController2D on a PurrRigidbody2D that isn't Kinematic, so physics moves it too. Set "
+                         "the PurrRigidbody2D's Body Type to Kinematic\n"));
+    PURR_CHECK(has(said, " has a PurrCharacterController2D and no Collider2D, so it falls through the ground. Add a "
+                         "CapsuleCollider2D or a CircleCollider2D\n"));
+    PURR_CHECK(has(text_of(&s, "Assets/Plain.prefab"), "    Box2D.Body { type = Box2D.BodyType.Kinematic };\n    Box2D.Target;\n"
+                                                       "    Box2D.CharacterController;\n    Box2D.Circle"));
+    PURR_CHECK(has(text_of(&s, "Assets/Set.prefab"), "    Box2D.CharacterController { slopeLimit = 60, stickSpeed = 7.5, gravityScale = 2, "
+                                                     "layerMask = -2147483647 };\n"));
+    unity_sources_free(&s);
+    // ...and with a class that says it needs the Target too, there is one of it
+    kicker_facts(root, "\"Box2D.CharacterController\", \"Box2D.Target\"", "");
+    PURR_CHECK(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(times(text_of(&s, "Assets/Plain.prefab"), "Box2D.Target") == 1);
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // A simulated class whose C# asks whether its object has a PurrRigidbody2D: one with a collider alone is on a Static Body
 // that isn't its own, which the bake says beside it (Box2D.ColliderOnly). And where any code asks another object (the
 // facts' "asksBodies2D"), a PurrRigidbody2D that is Static says it's its object's own (Box2D.OwnBody), and each one does

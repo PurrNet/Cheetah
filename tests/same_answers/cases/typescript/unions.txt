@@ -1,0 +1,92 @@
+Types that say which values there are: texts, numbers, an enum of texts, the names of an object, and the objects that are read by one.
+
+### UnionsValues
+type ItMode = "idle" | "run" | "jump"; type ItTurn = -1 | 0 | 1; type ItHalf = 0.5 | 1; type ItSeed = i32; type ItName = string; type ItGroup = ItOne[]; type ItMaybe = ItMode | null;
+enum ItSide { Left = "left", Right = "right" } enum ItWalk { Slow, Fast, Stop }
+const KINDS = ["rat", "orc"] as const; type ItKind = (typeof KINDS)[number]; const SPEEDS = { rat: 1.5, orc: 3 };
+interface ItOne { n: i32; mode: ItMode; kind?: ItKind }
+export class It extends Simulated {
+    out: string[] = []; mode: ItMode = "idle"; turn: ItTurn = 0; half: ItHalf = 0.5; seed: ItSeed = 7; name: ItName = "x"; group: ItGroup = []; maybe: ItMaybe = null; side: ItSide = ItSide.Left;
+    walk: ItWalk.Slow | ItWalk.Fast = ItWalk.Slow; kind: ItKind = "rat"; key: keyof typeof SPEEDS = "orc"; on: true | false = true; only: "only" = "only"; unset?: "a" | "b";
+    modes: ItMode[] = ["idle", "run"]; by = new Map<ItMode, i32>(); seen = new Set<ItKind>(); asked: i32 = 0;
+    next(m: ItMode): ItMode { this.asked += 1; switch (m) { case "idle": return "run"; case "run": return "jump"; case "jump": return "idle"; } }
+    turned(t: ItTurn): ItTurn { return t > 0 ? -1 : 1; }
+    now(): ItMode { return this.mode; } facing(): ItSide { return this.side; }
+    label(s: ItSide): string { return s === ItSide.Left ? "L" : "R"; }
+    pick(n: i32): "low" | "high" | undefined { if (n === 0) return undefined; return n > 3 ? "high" : "low"; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.mode} ${this.turn} ${this.half} ${this.seed} ${this.name} ${this.maybe} ${this.side} ${this.kind} ${this.key} ${this.on} ${this.only} ${this.unset} ${this.walk}`);
+        this.mode = this.next(this.mode); this.out.push(this.mode); this.mode = this.next(this.next(this.mode)); this.out.push(`${this.mode} ${this.asked}`);
+        this.turn = this.turned(this.turn); this.out.push(`${this.turn} ${this.turn + 1} ${this.turn / 2} ${-this.turn} ${this.turn * 2.5}`); this.turn = this.turned(this.turn); this.out.push(`${this.turn} ${this.turn === -1}`);
+        this.half = 1; this.out.push(`${this.half * 0.5} ${this.seed / 2}`); this.seed += 1; this.name += this.mode; this.out.push(`${this.name} ${this.seed}`);
+        this.side = ItSide.Right; this.out.push(`${this.side} ${this.label(this.side)} ${ItSide.Left} ${this.side === ItSide.Right} ${this.side + "!"}`); this.walk = ItWalk.Fast; this.out.push(`${this.walk === ItWalk.Fast}`);
+        this.kind = KINDS[1]; this.out.push(`${this.kind} ${KINDS[this.asked - 3]} ${KINDS.length} ${KINDS.includes("orc")} ${KINDS.indexOf(this.kind)}`); for (const k of KINDS) if (k !== this.kind) this.out.push(k);
+        this.maybe = "run"; if (this.maybe !== null) this.out.push(this.maybe); this.maybe = null; this.out.push(this.maybe ?? "none"); this.mode = this.maybe ?? "jump"; this.out.push(this.mode);
+        this.group.push({ n: 1, mode: "run" }); this.group.push({ n: 2, mode: this.mode, kind: "orc" }); for (const o of this.group) if (o.mode === "jump" || o.kind === undefined) this.out.push(`${o.n} ${o.mode} ${o.kind ?? "-"}`);
+        this.modes.push("jump"); this.out.push(`${this.modes.includes("run")} ${this.modes.indexOf(this.mode)} ${this.modes.length}`); const found = this.modes.find(m => m !== "idle"); if (found) this.out.push(found);
+        this.by.set("run", 2); this.by.set(this.mode, 5); this.out.push(`${this.by.get("jump")} ${this.by.get("idle") ?? -1} ${this.by.has("run")}`); for (const [k, v] of this.by) this.out.push(`${k}=${v}`);
+        this.seen.add("rat"); this.seen.add("rat"); this.out.push(`${this.seen.size} ${this.seen.has(this.kind)}`); const low = this.pick(2), none = this.pick(0); this.out.push(`${low} ${none} ${this.pick(9) === "high"}`);
+        let d: "a" | "b" = "a"; if (this.asked > 1) d = "b"; const t = this.asked > 9 ? "x" : "y"; this.out.push(`${d} ${t}`); this.unset = d; this.out.push(`${this.unset}`); this.unset = undefined; this.out.push(`${this.unset === undefined}`);
+        switch (this.now()) { case "idle": this.out.push("1"); break; case "run": case "jump": this.out.push("2"); break; } switch (this.turned(1)) { case -1: this.out.push("back"); break; case 1: this.out.push("on"); }
+        switch (this.facing()) { case ItSide.Left: this.out.push("l"); break; case ItSide.Right: this.out.push("r"); } const as = "run" as ItMode; this.out.push(`${as === this.mode} ${as.length} ${this.mode < as} ${(as as string) === ""}`);
+        this.mode = this.asked > 1 && this.on ? "run" : this.mode; this.on = !this.on; this.out.push(`${this.mode} ${this.on} ${this.mode === "run" || this.mode === "jump" ? "moves" : "stays"}`);
+        const o: ItOne = { n: 4, mode: "idle" }; o.mode = this.next(o.mode); const { mode, kind = "rat" } = o; this.out.push(`${o.mode} ${mode} ${kind} ${this.asked}`); this.key = "rat"; this.out.push(`${SPEEDS[this.key]} ${SPEEDS.rat}`);
+    }
+}
+
+### UnionsTables
+type ItKind = "rat" | "orc" | "elf"; enum ItWalk { Slow, Fast, Stop } enum ItSide { Left = "left", Right = "right" } interface ItStat { hp: i32; name: string; gaps: number[]; near?: ItKind }
+const STATS: Record<ItKind, ItStat> = { rat: { hp: 1, name: "Rat", gaps: [1] }, orc: { hp: 2, name: "Orc", gaps: [2, 3], near: "rat" }, elf: { hp: 3, name: "Elf", gaps: [] } };
+const SPEEDS = { rat: 1.5, orc: 3, elf: 2 }, COSTS: { [k: string]: i32 } = { rat: 5, orc: 9, "": 4, "a b": 6 }, NAMES: Record<ItWalk, string> = { [ItWalk.Slow]: "slow", [ItWalk.Fast]: "fast", [ItWalk.Stop]: "stop" };
+const FLIP: Record<ItSide, ItSide> = { [ItSide.Left]: ItSide.Right, [ItSide.Right]: ItSide.Left }, BY_LEVEL: Record<number, i32> = { 1: 10, 2: 20, 5: 50 }, LOOSE = { rat: { hp: 1, at: { x: 4 } }, orc: { hp: 2, at: { x: 5 } }, elf: { hp: 1, at: { x: 6 } } };
+const DAMAGE: Record<ItKind, Record<ItKind, number>> = { rat: { rat: 1, orc: 0.5, elf: 1 }, orc: { rat: 2, orc: 1, elf: 1.5 }, elf: { rat: 1, orc: 2, elf: 1 } }, TURNS = { rat: -1, orc: 1, elf: 0 } as const;
+const SHAPES: Record<ItKind, number[][]> = { rat: [[1, 0], [1, 1]], orc: [[1]], elf: [] }, PART: Partial<Record<ItKind, ItStat>> = { rat: { hp: 7, name: "Part", gaps: [1] } }, PAIRS: Partial<Record<ItKind, Partial<Record<ItKind, i32>>>> = { rat: { orc: 3 } };
+interface ItConf { speeds: Record<ItKind, i32>; n: i32 } const CONF: ItConf = { speeds: { rat: 1, orc: 2, elf: 3 }, n: 1 }, FIRST: ItKind = "orc", ALL: Record<string, i32> = { ...COSTS, orc: 1 }, NONE: Record<string, i32> = {};
+export class It extends Simulated {
+    out: string[] = []; kind: ItKind = "rat"; walk = ItWalk.Fast; side = ItSide.Left; stat: ItStat = { hp: 0, name: "", gaps: [] }; own: ItStat = { hp: 0, name: "", gaps: [] }; asked: i32 = 0; turn: -1 | 0 | 1 = 0; gold: i32 = 20; word = "";
+    next(): ItKind { this.asked += 1; return this.asked % 2 === 0 ? "orc" : "elf"; } noted(k: ItKind): ItKind { this.out.push(`asks ${k}`); return k; }
+    of(k: ItKind): ItStat { return STATS[k]; } cost(k: string): i32 | undefined { return COSTS[k]; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${STATS[this.kind].hp} ${STATS[this.kind].name} ${STATS[this.kind].gaps[0]} ${STATS[this.next()].gaps.length} ${STATS[this.next()].gaps[1]} ${this.asked} ${STATS[FIRST].name} ${STATS.elf.name} ${STATS["orc"].hp}`);
+        this.out.push(`${SPEEDS[this.kind]} ${SPEEDS[this.next()] * 2} ${COSTS[this.kind]} ${COSTS[this.word]} ${COSTS["a b"]} ${COSTS["none"] ?? -1} ${COSTS[this.next()] ?? -2} ${COSTS[`${this.kind}s`] ?? -3} ${this.asked}`);
+        const c = COSTS[this.word + "?"]; this.out.push(`${c === undefined} ${COSTS[this.word] !== undefined} ${this.cost("orc")} ${this.cost("ork")} ${(COSTS[this.kind] ?? 0) + 1} ${NONE[this.word] ?? -8} ${ALL[this.kind]} ${ALL["orc"]}`);
+        this.out.push(`${NAMES[this.walk]} ${NAMES[ItWalk.Stop]} ${FLIP[this.side]} ${FLIP[FLIP[this.side]]}`); this.side = FLIP[this.side]; this.out.push(`${this.side === ItSide.Right}`);
+        this.out.push(`${BY_LEVEL[this.asked + 1]} ${BY_LEVEL[1]} ${BY_LEVEL[this.asked * 9] ?? 0} ${BY_LEVEL[-1] ?? -9}`); this.out.push(`${DAMAGE[this.kind][this.next()]} ${DAMAGE.rat[this.kind]} ${DAMAGE[this.kind].orc} ${DAMAGE[this.kind]["elf"]} ${this.asked}`);
+        this.out.push(`${DAMAGE[this.noted("orc")][this.noted("elf")]}`); this.out.push(`${LOOSE[this.kind].hp} ${LOOSE[this.next()].at.x} ${this.asked}`); this.turn = TURNS[this.kind]; this.gold -= COSTS[this.kind]!; this.out.push(`${this.turn} ${this.gold}`);
+        this.out.push(`${SHAPES[this.kind][0]![1]} ${SHAPES[this.kind].length} ${SHAPES[this.kind][this.asked - 5]![0]}`); let n = 0; for (const row of SHAPES[this.kind]) for (const x of row) n += x; this.out.push(`${n}`);
+        this.out.push(`${PART[this.kind]?.hp ?? 9} ${PART[this.kind]?.name} ${PART.orc?.hp} ${this.asked}`); const q = PART[this.next()]; this.out.push(`${q?.hp ?? 9} ${this.asked}`); const p = PART[this.kind]; if (p) this.out.push(`${p.hp} ${p.gaps.length}`); if (!PART[this.next()]) this.out.push("no part");
+        this.out.push(`${PAIRS[this.kind]?.orc} ${PAIRS[this.kind]?.elf ?? -1} ${PAIRS[FIRST]?.orc ?? -2} ${PAIRS[this.kind]?.[FIRST] ?? -3}`); this.out.push(`${CONF.speeds[this.kind]} ${CONF.speeds.elf}`);
+        const s = STATS[this.next()]; this.stat = s; this.out.push(`${s.hp} ${this.stat.name} ${this.asked}`); this.own = { ...STATS[this.kind], hp: 9 }; this.own.hp -= 1; this.own.gaps = [...this.own.gaps, 4]; this.out.push(`${this.own.hp} ${this.own.gaps.length} ${STATS.rat.hp} ${STATS.rat.gaps.length}`);
+        this.out.push(`${this.of("orc").name} ${this.of(this.kind).name}`); const { hp, name, near = "elf" } = STATS[this.kind]; this.out.push(`${hp} ${name} ${near}`); this.kind = STATS.orc.near ?? "elf"; this.out.push(this.kind); this.kind = STATS[this.kind].near ?? "elf"; this.out.push(this.kind);
+        for (const k of ["rat", "orc"]) this.out.push(STATS[k as ItKind].name); const kinds: ItKind[] = ["elf", "rat"]; this.out.push(`${kinds.map(k => STATS[k].hp).length} ${kinds.reduce((sum, k) => sum + STATS[k].hp, 0)} ${kinds.some(k => SPEEDS[k] > 1.8)} ${kinds.filter(k => STATS[k].hp > 1).length}`);
+    }
+}
+
+### UnionsRows
+type ItKind = "rat" | "orc"; type ItTurn = -1 | 0 | 1; interface ItStat { hp: i32; name: string; gaps: i32[] }
+const STATS: Record<ItKind, ItStat> = { rat: { hp: 3, name: "Rat", gaps: [1] }, orc: { hp: 9, name: "Orc", gaps: [] } };
+const TABLE = { rat: { hp: 4, name: "Rat 2", gaps: [1, 2] }, orc: { hp: 8, name: "Orc 2", gaps: [5] } } satisfies Record<ItKind, ItStat>;
+const SETTINGS = { speed: 4, volume: 1, music: { on: true, track: 2 } }; export function louder(by: number) { SETTINGS.volume += by; SETTINGS.music.track = 3; }
+export class It extends Simulated {
+    out: string[] = []; turn: ItTurn = 0; at: i32 = 1; x = -2.5; asked: i32 = 0; own: ItStat = { hp: 0, name: "", gaps: [] };
+    next(): number { this.asked += 1; return this.asked - 2; }
+    @on(Events.Spawned) run() {
+        for (const x of [-2.5, -0.25, 0, 0.25, 7]) { this.turn = Math.sign(x) as ItTurn; this.at = Math.sign(x); this.out.push(`${this.turn} ${this.at} ${Math.sign(x) * 1.5}`); }
+        for (let i = 0; i < 3; i++) { this.turn = Math.sign(this.next()) as ItTurn; this.out.push(`${this.turn} ${this.asked}`); } this.turn = Math.sign(this.asked) as ItTurn; this.at = Math.sign(-7); this.out.push(`${this.turn} ${this.at}`);
+        for (const s of [-1, 0, 1] as const) { this.turn = s; this.out.push(`${this.turn} ${s * 0.5}`); } for (const k of ["rat", "orc"] as const) this.out.push(`${k} ${STATS[k].hp} ${TABLE[k].name}`);
+        const rat = STATS.rat, orc = TABLE.orc, named = TABLE["rat"]; this.out.push(`${rat.hp} ${rat.gaps.length} ${orc.hp} ${orc.gaps[0]} ${named.name} ${named.gaps[1]}`);
+        this.own = { ...TABLE.rat }; this.own.hp += 1; this.own.gaps = [...this.own.gaps, 7]; this.out.push(`${this.own.hp} ${this.own.gaps.length} ${TABLE.rat.hp} ${TABLE.rat.gaps.length}`); this.at = TABLE.orc.gaps[0]!; this.out.push(`${this.at}`);
+        const { speed, music: { on } } = SETTINGS; this.out.push(`${speed} ${on} ${SETTINGS.speed} ${SETTINGS["speed"]}`);
+    }
+}
+
+### UnionsWaits
+type ItState = "wait" | "go" | "done"; const TICKS: Record<ItState, i32> = { wait: 1, go: 0, done: 0 }; const NEXT: Record<ItState, ItState> = { wait: "go", go: "done", done: "done" };
+export class It extends Simulated {
+    out: string[] = []; state: ItState = "wait"; n: i32 = 0;
+    async turn(from: ItState): Promise<ItState> { for (let i = 0; i < TICKS[from]; i++) { await Match.nextTick(); this.n += 1; } return NEXT[from]; }
+    @on(Events.Spawned) async run() {
+        while (this.state !== "done") { const was = this.state; this.out.push(was); this.state = await this.turn(was); this.out.push(`${was} ${this.state} ${this.n}`); }
+        const last: "a" | "b" = this.n > 0 ? "a" : "b"; await Match.nextTick(); this.out.push(`${last} ${TICKS[this.state]}`);
+    }
+}

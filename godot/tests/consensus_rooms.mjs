@@ -143,6 +143,12 @@ region="local"
     await until(second, 'two in the room, with its region', g => g.consensus === 2 && g.players === 2 && g.region === 'local');
     await until(editor, 'the first sees it', g => g.players === 2);
 
+    // Godot's own @rpc between the two, beside the match: the first is the server
+    await until(editor, 'the first is peer 1', g => g.peer === 1 && g.peers.join() === '2');
+    await until(second, 'the second is peer 2', g => g.peer === 2 && g.peers.join() === '1');
+    await tell(second.at, 'game', { do: 'chat', text: 'hello' });
+    for (const one of [editor, second]) await until(one, 'the RPC is heard', g => g.chat.join() === '2 hello');
+
     // Everyone in the room runs the same code: both games are of one project, so a save goes into their match at one tick
     const lobby = readFileSync(join(here, 'rooms/lobby.gd'), 'utf8');
     await tell(at, 'editor', { do: 'save', script: 'res://lobby.gd', text: lobby.replace('ticks += 1', 'ticks += 1000') });
@@ -156,6 +162,7 @@ region="local"
     step('a save goes into the match of everyone in the room');
     await tell(at, 'game', { do: 'leave' });
     const left = await until(second, 'alone in the room', g => g.consensus === 2 && g.players === 1);
+    await until(second, "Godot's server now", g => g.peer === 1 && g.peers.length === 0);
     await until(second, 'it goes on', g => g.ticks > left.ticks + 60);
     await tell(second.at, 'game', { do: 'quit' });
     await second.ended;

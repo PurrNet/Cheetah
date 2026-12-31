@@ -240,14 +240,19 @@ namespace PurrNet.Cheetah.Unity
 
         internal const string Tiles = "UnityEngine.Tilemaps.TileBase";
 
-        // The rows an asset of the class `type` is among: its class's, but a tile's, whatever its class, are all the tiles
+        // The rows an asset of the class `type` is among: its class's, or those of the class at the root of the ones it extends,
+        // which has all of theirs. A tile's, whatever its class, are all the tiles
         internal Data DataOf(Type type)
         {
             for (var at = type; at != null; at = at.BaseType)
             {
                 if (at.FullName == Tiles) return DataOf(Tiles);
             }
-            return DataOf(type.FullName);
+            for (var at = type; at != null && at != typeof(ScriptableObject); at = at.BaseType)
+            {
+                if (DataOf(at.FullName) is { } its) return its;
+            }
+            return null;
         }
 
         // The GameObject at `path` under `root` (a prefab's root or instance), or null. A path is names from the root,

@@ -24,7 +24,7 @@ enum Reason {
 	FAILED = 4, ## It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
 	ENDED = 5, ## The match ended: its last scene unloaded
 	KICKED = 6, ## The host sent it away, with a message
-	BANNED = 7, ## ...and keeps it out for the rest of the match, with a message
+	BANNED = 7, ## The host sent it away and keeps it out for the rest of the match, with a message
 	FULL = 8, ## The match, or the server it's on, has no room left
 	CLOSED = 9, ## The match takes no new players
 	DENIED = 10, ## Who this player is wasn't accepted
@@ -315,7 +315,7 @@ static func inspect_packet() -> PackedByteArray:
 
 static func _runner() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree
-	return tree.root.get_node_or_null("Purr") if tree else null
+	return tree.root.get_node_or_null("Purr") if tree and tree.root else null   # (none as the game quits)
 
 
 static func _signal(called: StringName) -> Signal:

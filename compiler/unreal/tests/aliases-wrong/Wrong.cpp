@@ -37,16 +37,24 @@ public:
 		Both(Ages[0], Ages[0]);
 		First(Ages[0]);
 		Purse.Merge(Purse);
-		int32& Either = Hp > 3 ? Hp : Mp;
-		Either = 1;
-		const int32& Least = Hp > 3 ? Hp : Mp;
-		Hp = 1;
-		Mp = Least;
 		auto Show = [&](const int32& Age) { Ages[0] = 5; Hp = Age; };
 		Show(Ages[1]);
-		(Hp > 3 ? Hp : Mp) = 4;
+		(Hp > 3 ? Hp : Mp + 1) = 4;
 		for (auto Pair : Scores) Pair.Value = 0;
 		for (auto& Pair : Scores) Pair.Key = 0;
+		Many();
+	}
+
+	// The lines after each are written once for either place it may be
+	void Many()
+	{
+		int32& One = Hp > 1 ? Hp : Mp;
+		int32& Two = Hp > 2 ? Hp : Mp;
+		int32& Three = Hp > 3 ? Hp : Mp;
+		int32& Four = Hp > 4 ? Hp : Mp;
+		int32& Five = Hp > 5 ? Hp : Mp;
+		int32& Six = Hp > 6 ? Hp : Mp;
+		One = Two = Three = Four = Five = Six = 1;
 	}
 };
 
