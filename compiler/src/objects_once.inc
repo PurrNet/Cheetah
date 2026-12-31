@@ -11,6 +11,10 @@
 // - an object of its type is made, or let go of: the page may grow, or be made this world's;
 // - what isn't followed here: another entity's components through the World, code that waits, a parallel loop.
 // What a loop only might write isn't made this world's before it does.
+//
+// Nor does the loop say anything that it wouldn't have: this machine's own code can keep an object that the match has no
+// more, which is an error to read (purr/store.h). Found before the loop, that's silent, and said where the loop reads it.
+// Where the first round is sure to, it's said before that starts, and no round asks (once_say).
 
 typedef struct once_use {
     const expr *field; // The object's field, as the code says it
@@ -250,52 +254,239 @@ static bool once_allowed(const gen *g)
     return !g->code->gathers_shared_store && !g->code->gathers_shared_alloc; // (What those write is put off)
 }
 
+// Whether the code can be this machine's own, for which there are objects that it's an error to read
+static bool once_can_miss(const gen *g)
+{
+    return g->prog->local_objects && (g->stores_active || g->in_input || !has_world(g) || in_own_code(g) || own_routine(g));
+}
+
+// Before the address of `field`, which a loop reads: what it says where the object isn't there, or the one that has that
+static void once_said(const gen *g, sb *o, const expr *field)
+{
+    if (g->once_asks && !*g->once_asks) return;
+    for (const expr *e = field; e; e = e->kind == E_MEMBER || e->kind == E_INDEX ? e->object : NULL) {
+        const once_place *const p = once_at(g, e);
+        if (!p || !p->missing) continue;
+        if (g->once_asks) sb_printf(o, "%s |= %s, ", g->once_asks, p->missing);
+        else if (!p->said) sb_printf(o, "purr_objects_said(%s, &purr_objects_desc_%s), ", p->missing, type_cname(p->of));
+    }
+}
+
+// The object that has `field`, of `d`, for a read of it: none where it would say the object isn't there, and only is to ask
+static void once_handle(gen *g, sb *o, const expr *field, const decl *d)
+{
+    const bool asks = g->once_asks && *g->once_asks && once_can_miss(g);
+    if (asks) {
+        sb_printf(o, "(%s){purr_objects_there(", type_cname(d));
+        gen_store_ptr(g, o, d->shared_index);
+        sb_put(o, ", (");
+    }
+    gen_shared_handle_of(g, o, field);
+    if (asks) sb_printf(o, ").id, &%s)}", g->once_asks);
+}
+
+// Whether `e` can be worked out where the code doesn't come to it: it reads no object that this machine's own code may have
+// to say isn't there
+static bool once_harmless(const gen *g, const expr *e)
+{
+    if (!e || !once_can_miss(g)) return true;
+    if (stored_field(e)) {
+        const once_place *const p = once_at(g, e);
+        if (!p || (p->missing && !p->said)) return false;
+    }
+    for (int i = 0; i < e->args.count; i++) if (!once_harmless(g, e->args.items[i])) return false;
+    return once_harmless(g, e->object) && once_harmless(g, e->lhs) && once_harmless(g, e->rhs) && once_harmless(g, e->cond);
+}
+
 // The address of a field, found before what comes next
 static void once_find(gen *g, const expr *field, const bool writes, const char *key)
 {
     sb *o = &g->c;
     const decl *const d = once_owner(g, field);
     const char *const ct = shared_column_type(field->field->type);
-    const char *const r = made_up(g, "at"), *const w = writes ? made_up(g, "to") : NULL;
+    const char *const r = made_up(g, "at"), *const w = writes ? made_up(g, "to") : NULL, *missing = NULL, *one = NULL;
+    g->once_asks = "";
+    if (once_can_miss(g)) {
+        one = made_up(g, "one");
+        missing = made_up(g, "missing");
+        indent(g, o);
+        sb_printf(o, "%s %s = ", type_cname(d), one);
+        gen_shared_handle_of(g, o, field);
+        sb_put(o, ";\n");
+        indent(g, o);
+        sb_printf(o, "const uint32_t %s = purr_objects_missing(", missing);
+        gen_store_ptr(g, o, d->shared_index);
+        sb_printf(o, ", %s.id);\n", one);
+        line(g, o, "if (%s) %s.id = 0u;", missing, one);
+    }
     indent(g, o);
     sb_printf(o, "const %s *%s%s = purr_sref_%s_%s(", ct, writes ? "" : "const ", r, type_cname(d), field_cname(field->field));
     gen_store_ptr(g, o, d->shared_index);
     sb_put(o, ", ");
-    gen_shared_handle_of(g, o, field);
+    if (one) sb_put(o, one);
+    else gen_shared_handle_of(g, o, field);
     sb_put(o, ");\n");
+    g->once_asks = NULL;
     if (writes) line(g, o, "%s *%s = NULL;", ct, w);
     line(g, o, "(void)%s;", r);
     if (writes) line(g, o, "(void)%s;", w); // (What it writes can be by way of an object the loop finds itself)
-    vec_push(g->once, ((once_place){key, r, w, d, field->field, g->routine, g->code, g->frame, g->par_loop, g->rows_task}));
+    vec_push(g->once, ((once_place){key, r, w, missing, 0, d, field->field, g->routine, g->code, g->frame, g->par_loop, g->rows_task}));
+}
+
+// What `loop` does to objects, for the field `field`: it's found before it, once what says which object it's in is
+static void once_take(gen *g, const once_scan *s, const expr *field, const int before, const bool block)
+{
+    if (once_at(g, field)) return; // A loop's around this one, or here already
+    const decl *const d = once_owner(g, field);
+    sb key = {0};
+    if (!once_key(field, &key) || !d->is_shared || mask_has(s->moved, d->shared_index)) return;
+    if (field->kind != E_NAME && !once_kept(g, s, field->object)) return;
+    if (!once_unwritten(s, d, field->field, key.data)) return;
+    for (const expr *e = field->kind == E_NAME ? NULL : field->object; e; e = e->kind == E_MEMBER || e->kind == E_INDEX ? e->object : NULL) {
+        if (!stored_field(e)) continue;
+        once_take(g, s, e, before, block);
+        if (!once_at(g, e)) return;
+        break;
+    }
+    bool writes = false;
+    for (int k = 0; k < s->uses.count; k++) writes |= s->uses.items[k].writes && s->uses.items[k].key && strcmp(s->uses.items[k].key, key.data) == 0;
+    if (block && g->once.count == before) {
+        line(g, &g->c, "{");
+        g->indent++;
+    }
+    once_find(g, field, writes, key.data);
 }
 
 // Before loop `loop`: what can be found once is, in a block of its own where `block` says the loop has none. Whether there
 // was any; once_close, with how many there were before (g->once.count), ends it
 static bool once_open(gen *g, const stmt *loop, const bool block)
 {
+    g->once_loops++;
     if (!once_allowed(g)) return false;
     once_scan scan = {0};
     if (!once_look(g, &scan, loop)) return false;
     const int before = g->once.count;
-    for (int i = 0; i < scan.uses.count; i++) {
-        const once_use *u = &scan.uses.items[i];
-        if (!u->key || !u->of->is_shared || mask_has(scan.moved, u->of->shared_index)) continue;
-        if (once_at(g, u->field)) continue; // A loop's around this one, or here already
-        if (u->field->kind != E_NAME && !once_kept(g, &scan, u->field->object)) continue;
-        if (!once_unwritten(&scan, u->of, u->field->field, u->key)) continue;
-        bool writes = false;
-        for (int k = 0; k < scan.uses.count; k++) writes |= scan.uses.items[k].writes && scan.uses.items[k].key && strcmp(scan.uses.items[k].key, u->key) == 0;
-        if (block && g->once.count == before) {
-            line(g, &g->c, "{");
-            g->indent++;
-        }
-        once_find(g, u->field, writes, u->key);
-    }
+    for (int i = 0; i < scan.uses.count; i++) if (scan.uses.items[i].key) once_take(g, &scan, scan.uses.items[i].field, before, block);
     return g->once.count > before;
+}
+
+// Whether working `e` out is sure to read the field found under `key`
+static bool once_reads(const expr *e, const char *key)
+{
+    if (!e) return false;
+    if (stored_field(e)) {
+        sb said = {0};
+        if (once_key(e, &said) && strcmp(said.data, key) == 0) return true;
+    }
+    switch (e->kind) {
+    case E_BINARY:
+        return once_reads(e->lhs, key) || (e->op != T_AND && e->op != T_OR && once_reads(e->rhs, key));
+    case E_CONDITIONAL:
+        return once_reads(e->cond, key);
+    case E_MEMBER: case E_SWITCH:
+        return once_reads(e->object, key);
+    case E_INDEX:
+        return once_reads(e->object, key) || once_reads(e->lhs, key);
+    case E_UNARY: case E_COALESCE: case E_IS: case E_TRY: case E_DEFAULTED: case E_STEP:
+        return once_reads(e->lhs, key);
+    case E_CALL: case E_METHOD:
+        if (e->call != CALL_CONSTRUCT && e->call != CALL_BUILTIN && e->call != CALL_METHOD && e->call != CALL_FUNCTION && e->call != CALL_TEXT
+            && e->call != CALL_LIST && e->call != CALL_MAP) return false;
+        if (once_reads(e->object, key)) return true;
+        break;
+    case E_LITERAL:
+        for (int i = 0; i < e->inits.count; i++) if (once_reads(e->inits.items[i].value, key)) return true;
+        return false;
+    case E_LIST: case E_INTERP: break;
+    default: return false;
+    }
+    for (int i = 0; i < e->args.count; i++) if (once_reads(e->args.items[i], key)) return true;
+    return false;
+}
+
+static bool once_tries(const expr *e)
+{
+    if (!e) return false;
+    if (e->kind == E_TRY || e->kind == E_BLOCK || once_tries(e->object) || once_tries(e->lhs) || once_tries(e->rhs) || once_tries(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (once_tries(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (once_tries(e->inits.items[i].value)) return true;
+    return false;
+}
+
+// Whether what comes after `s` may not run
+static bool once_leaves(const stmt *s)
+{
+    if (!s) return false;
+    if (s->kind == S_RETURN || s->kind == S_BREAK || s->kind == S_CONTINUE || s->kind == S_FAIL || once_tries(s->value) || once_tries(s->target)
+        || once_tries(s->cond) || once_leaves(s->init) || once_leaves(s->step) || once_leaves(s->then_stmt) || once_leaves(s->else_stmt)) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (once_leaves(s->stmts.items[i])) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) if (once_leaves(s->cases.items[i].body.items[k])) return true;
+    }
+    return false;
+}
+
+// Whether running `s` is sure to read the field found under `key`
+static bool once_runs(const stmt *s, const char *key)
+{
+    if (!s) return false;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count; i++) {
+            if (once_runs(s->stmts.items[i], key)) return true;
+            if (once_leaves(s->stmts.items[i])) return false;
+        }
+        return false;
+    case S_VAR: case S_EXPR: case S_RETURN: case S_FAIL: case S_FOREACH:
+        return !s->query && once_reads(s->value, key);
+    case S_ASSIGN:
+        if (once_reads(s->value, key)) return true;
+        // (What's written in an object isn't read, but for `+=`: which object it is is)
+        for (const expr *e = s->target; e; e = e->object) {
+            if (stored_field(e)) return once_reads(s->op != T_ASSIGN && e == s->target ? e : e->object, key);
+            if (e->kind == E_INDEX && once_reads(e->lhs, key)) return true;
+            if (e->kind != E_MEMBER && e->kind != E_INDEX) return false;
+        }
+        return false;
+    case S_IF: case S_SWITCH: case S_WHILE:
+        return once_reads(s->cond, key);
+    case S_FOR:
+        return once_runs(s->init, key) || (!once_leaves(s->init) && once_reads(s->cond, key));
+    default:
+        return false;
+    }
+}
+
+// Before loop `loop` starts: what its first round is sure to say, where it has one. A foreach has where `counts` of `of`
+// isn't 0, or `of` holds where that's NULL (`of` NULL: that isn't told before it)
+static void once_say(gen *g, const stmt *loop, const char *counts, const char *of)
+{
+    sb *o = &g->c;
+    sb count = {0};
+    if (of && counts) sb_printf(&count, "%s(%s) > 0", counts, of);
+    const char *runs = count.data ? count.data : of;
+    bool asked = loop->kind == S_FOREACH;
+    for (int i = 0; i < g->once.count; i++) {
+        once_place *const p = &g->once.items[i];
+        if (!p->missing || p->said || p->routine != g->routine || p->code != g->code || p->frame != g->frame || p->par_loop != g->par_loop
+            || p->rows_task != g->rows_task || g->comparing) continue;
+        const bool first = loop->kind != S_FOREACH && once_reads(loop->cond, p->key);
+        if (!first) {
+            if (!once_runs(loop->then_stmt, p->key)) continue;
+            if (!asked) runs = !loop->cond ? "true" : pure_followed_expr(loop->cond) && !needs_hoisting(loop->cond) ? condition_text(g, loop->cond) : NULL;
+            asked = true;
+            if (!runs) continue;
+        }
+        if (first || strcmp(runs, "true") == 0) line(g, o, "purr_objects_said(%s, &purr_objects_desc_%s);", p->missing, type_cname(p->of));
+        else line(g, o, "if (%s && (%s)) purr_objects_missed(%s, &purr_objects_desc_%s);", p->missing, runs, p->missing, type_cname(p->of));
+        p->said = g->once_loops;
+    }
 }
 
 static void once_close(gen *g, const int before, const bool block)
 {
+    for (int i = 0; i < g->once.count; i++) if (g->once.items[i].said == g->once_loops) g->once.items[i].said = 0;
+    g->once_loops--;
     if (g->once.count == before) return;
     g->once.count = before;
     if (!block) return;

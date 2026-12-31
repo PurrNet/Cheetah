@@ -1030,6 +1030,7 @@ static void said_wrong(const wrong_use what, const purr_objects_desc *desc)
 }
 
 void purr_objects_refused(const purr_objects_desc *desc) { said_wrong(WRONG_CHANGE, desc); }
+void purr_objects_missed(const uint32_t id, const purr_objects_desc *desc) { said_wrong(id & PURR_STORE_PAST ? WRONG_GONE : WRONG_NOWHERE, desc); }
 
 purr_store *purr_objects_elsewhere(const purr_store *st, uint32_t *idx, const purr_objects_desc *desc, const bool change)
 {

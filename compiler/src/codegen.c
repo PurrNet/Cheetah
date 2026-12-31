@@ -148,6 +148,8 @@ typedef struct once_place {
     const char *key;   // What says which: once_key
     const char *read;  // The C name of its address, to read, and to write once the loop has (NULL: it doesn't)
     const char *write;
+    const char *missing; // ...of which object a read has to say it isn't there, or 0 (NULL: none ever has)
+    int said;            // Which of the loops around the code says that before it starts, as it's sure to read it: from 1, or 0
     const decl *of;
     const field *field;
     const decl *routine, *code; // Where that's so: what's generated for other code has other names
@@ -322,6 +324,9 @@ typedef struct gen {
     int indent;
     bool in_input; // Generating the input's constructor: fields live in purr_self.
     VEC(once_place) once; // The fields of objects found before the loops the code is in, once for each (objects_once.inc)
+    int once_loops;       // ...and how many loops that is
+    const char *once_asks; // What's generated comes before the code that would read it, and says nothing itself: the C name of
+                           // what isn't 0 from then on where that code will have to, or "". NULL: it's that code
     bool stores_active; // The code has no name for the match's stores: they're the ones in use (gen_store_ptr)
     bool no_objects; // What it writes a default of has none of the objects a new one makes (gen_missing)
     bool no_match;   // ...nor one of the game's constants', for there is no match to have it
@@ -1021,7 +1026,12 @@ static expr *stored_field_of(const gen *g, const expr *e);
 static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, const comp_mask *makes);
 static const once_place *once_at(const gen *g, const expr *field);
 static bool once_open(gen *g, const struct stmt *loop, bool block);
+static void once_say(gen *g, const struct stmt *loop, const char *counts, const char *of);
 static void once_close(gen *g, int before, bool block);
+static void once_said(const gen *g, sb *o, const expr *field);
+static void once_handle(gen *g, sb *o, const expr *field, const decl *d);
+static bool once_can_miss(const gen *g);
+static bool once_harmless(const gen *g, const expr *e);
 static void once_own(gen *g, sb *o, const once_place *p, const expr *field);
 static bool once_through(const gen *g, const struct stmt *loop, const expr *field);
 static comp_mask every_store(const gen *g);
@@ -5419,14 +5429,16 @@ static void gen_ptr(gen *g, sb *o, const expr *e)
     if (stored_field(e) && !e->hoisted) {
         const once_place *const found = once_at(g, e);
         if (found) {
-            sb_put(o, found->read);
+            sb_put(o, "(");
+            once_said(g, o, e);
+            sb_printf(o, "%s)", found->read);
             return;
         }
         const decl *d = e->kind == E_NAME ? g->routine->owner : e->object->type.decl;
         sb_printf(o, "purr_sref_%s_%s(", type_cname(d), field_cname(e->field));
         gen_store_ptr(g, o, d->shared_index);
         sb_put(o, ", ");
-        gen_shared_handle_of(g, o, e);
+        once_handle(g, o, e, d);
         sb_put(o, ")");
         return;
     }
@@ -6165,7 +6177,7 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
     // && and || whose right side is cheap and does nothing but give a value:
     // both sides, with no branch, which the CPU can't guess wrong and a loop
     // over cells can run with SIMD. Nothing can tell the difference.
-    if ((op == T_AND || op == T_OR) && branchless(g, l) && branchless(g, r)) { // C doesn't order &'s sides
+    if ((op == T_AND || op == T_OR) && branchless(g, l) && branchless(g, r) && once_harmless(g, r)) { // C doesn't order &'s sides
         sb_put(o, "(bool)((unsigned)(");
         gen_expr(g, o, l);
         sb_printf(o, ") %s (unsigned)(", op == T_AND ? "&" : "|");
@@ -7512,14 +7524,16 @@ static void gen_stored_read(gen *g, sb *o, const expr *e)
     }
     const once_place *const found = once_at(g, e);
     if (found) {
-        sb_printf(o, e->type.kind == TY_STRING ? "purr_text_view(*%s)" : "(*%s)", found->read);
+        sb_put(o, e->type.kind == TY_STRING ? "purr_text_view(*(" : "(*(");
+        once_said(g, o, e);
+        sb_printf(o, "%s))", found->read);
         return;
     }
     const decl *d = e->kind == E_NAME ? g->routine->owner : e->object->type.decl;
     sb_printf(o, "purr_sget_%s_%s(", type_cname(d), field_cname(e->field));
     gen_store_ptr(g, o, d->shared_index);
     sb_put(o, ", ");
-    gen_shared_handle_of(g, o, e);
+    once_handle(g, o, e, d);
     sb_put(o, ")");
 }
 
@@ -11444,6 +11458,7 @@ static void gen_array_foreach(gen *g, const stmt *s)
     const bool borrows = !type_has_list(s->type) || foreach_borrows(g, s, s->type);
     const int once_before = g->once.count;
     (void)once_open(g, s, false);
+    once_say(g, s, NULL, s->value->type.decl->array_length > 0 ? "true" : NULL);
     line(g, o, "int32_t %s = 0;", at->hoisted);
     task_declare_place(g, at->hoisted, (type){TY_INT, NULL});
     line(g, o, "for (; %s < %d; %s++) {", at->hoisted, s->value->type.decl->array_length, at->hoisted);
@@ -12533,6 +12548,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const bool native_buffers = saved_flat >= 2 && g->lv_native_equal;
         const int once_before = g->once.count;
         (void)once_open(g, s, !own_block);
+        once_say(g, s, NULL, NULL);
         const bool viewed = open_loop_views(g, s, !own_block, native_buffers ? &equal_mask : NULL, &other_mask);
         const bool new_views = g->lv_keys.count > views_before && saved_flat == 0 && other_mask != UINT64_MAX;
         const round_watch watch = watch_rounds(g, s);
@@ -12801,6 +12817,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
         const char *list = foreach_value(g, s);
         const int once_before = g->once.count;
         (void)once_open(g, s, false);
+        once_say(g, s, "purr_list_count", foreach_got(s) ? NULL : list);
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
         if (foreach_got(s)) { // Its row, looked for once a round
@@ -24137,6 +24154,7 @@ static void gen_map_foreach(gen *g, const stmt *s)
     const char *map = foreach_value(g, s);
     const int once_before = g->once.count;
     (void)once_open(g, s, false);
+    once_say(g, s, "purr_map_count", foreach_got(s) ? NULL : map);
     line(g, o, "for (;;) {");
     g->indent++;
     if (foreach_got(s)) { // Its row, looked for once a round

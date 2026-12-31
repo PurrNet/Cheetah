@@ -3105,6 +3105,7 @@ purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than o
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
+purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
 purr_e2e_test(objects_back)    # ...of which one that goes is found again once it's back
 purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap

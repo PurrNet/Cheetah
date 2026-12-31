@@ -307,6 +307,29 @@ static inline purr_store *purr_objects_beside(const purr_store *st, uint32_t *id
     return *idx < st->local->count ? st->local : NULL;
 }
 
+// `id` where reading that object is an error of this machine's own code, or 0: for what's found before a loop, which may
+// never read it. purr_objects_said says it, where the loop does.
+static inline uint32_t purr_objects_missing(const purr_store *st, const uint32_t id)
+{
+    if (id - 1u < st->count || !st->local || !id) return 0u;
+    return id & PURR_STORE_PAST || !(id & (PURR_STORE_LOCAL | PURR_STORE_CONFIRMED | PURR_STORE_GLIDES | PURR_STORE_HEARD)) ? id : 0u;
+}
+
+// ...for a bound that's worked out before a loop: `missing` isn't 0 from here on where there is one like that, and the
+// object is none
+static inline uint32_t purr_objects_there(const purr_store *st, const uint32_t id, uint32_t *missing)
+{
+    const uint32_t none = purr_objects_missing(st, id);
+    *missing |= none;
+    return none ? 0u : id;
+}
+
+PURR_STORE_COLD void purr_objects_missed(uint32_t id, const purr_objects_desc *desc);
+static inline void purr_objects_said(const uint32_t missing, const purr_objects_desc *desc)
+{
+    if (__builtin_expect(missing != 0u, 0)) purr_objects_missed(missing, desc);
+}
+
 // Where an object keeps its text and lists (purr/text.h).
 static inline uint32_t purr_objects_where(const uint32_t id)
 {
