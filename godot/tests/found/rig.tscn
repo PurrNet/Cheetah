@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/found/maker.gd" id="maker"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Maker" type="Node3D" parent="."]
+script = ExtResource("maker")

@@ -1,0 +1,209 @@
+Functions outside the classes, those of a constant object, and static methods of a class that the match keeps none of.
+
+### OuterForms
+function half(a: f32): f32 { return a / 2; }
+const next = (a: i32): i32 => a + 1;
+const twice = function (a: i32) { return a * 2; };
+const big = (n: i32) => n > 1;
+function clamp(v: f32, lo: f32, hi: f32) { return Math.min(hi, Math.max(lo, v)); }
+function by(a: i32, b = 2): i32 { return a * b; }
+function or(a: i32, b?: i32): i32 { return a + (b ?? 5); }
+function word(n: i32) {
+    if (n === 1) return "one";
+    switch (n) { case 2: return "two"; default: return `${n}`; }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    n: i32 = 2;
+    f: f32 = 3;
+    at = word(1);
+    @on(Events.Spawned) run() {
+        this.out.push(`${half(this.f)} ${next(this.n)} ${twice(next(this.n))} ${big(this.n)} ${big(0)}`);
+        this.out.push(`${clamp(this.f, 0, 1)} ${clamp(-1, 0, 1)} ${by(3)} ${by(3, 4)} ${or(1)} ${or(1, 6)}`);
+        this.out.push(`${this.at} ${word(this.n)} ${word(7)}`);
+    }
+}
+
+### OuterCallsOuter
+const even = (n: i32): boolean => n === 0 ? true : odd(n - 1);
+const odd = (n: i32): boolean => n === 0 ? false : even(n - 1);
+function fact(n: i32): i32 { return n <= 1 ? 1 : n * fact(n - 1); }
+function made(a: i32) {
+    const w = 3, inner = (x: i32) => x * w + a;
+    function twice(x: i32) { return x * 2; }
+    return `${inner(1) + inner(2)} ${[1, 2].map(twice).join()} ${twice(a)}`;
+}
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        this.out.push(`${even(4)} ${odd(4)} ${fact(5)} ${made(2)}`);
+    }
+}
+
+### OuterWholeNumbers
+function wrap(i: number, n: number) { return ((i % n) + n) % n; }
+function sum(list: i32[]) { let all = 0; for (const x of list) all += x; return all; }
+function sign(x: number) { if (x > 0) return 1; if (x < 0) return -1; return 0; }
+const mid = (a: number, b: number) => (a + b) / 2;
+export class It extends Simulated {
+    out: string[] = [];
+    list: i32[] = [4, 5, 6];
+    f: f32 = 0.5;
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.list[wrap(-1, this.list.length)]} ${this.list[wrap(4, 3)]} ${this.list[sign(this.f)]}`);
+        this.out.push(`${sum(this.list)} ${sum([])} ${mid(1, 2)} ${mid(sum(this.list), 4)}`);
+        this.list[wrap(5, 3)] = sum([1, 2]);
+        this.out.push(this.list.join());
+    }
+}
+
+### OuterChangesWhatItGets
+class ItBag { list: i32[] = [1]; add(n: i32) { this.list.push(n); } }
+function hurt(m: It, by: i32) { m.hp -= by; if (m.hp < 0) m.hp = 0; }
+function reset(m: It) { m.list.length = 0; m.list.push(9); m.bag.add(4); }
+function loud(m: It, s: string): string { m.out.push(s); return s; }
+function early(m: It) { if (m.hp > 1) return; m.hp = 9; }
+export class It extends Simulated {
+    out: string[] = [];
+    hp: i32 = 5;
+    list: i32[] = [4, 5];
+    bag = new ItBag();
+    @on(Events.Spawned) run() {
+        hurt(this, 2);
+        this.out.push(`${this.hp}`);
+        for (let i = 0; i < 3; i++) hurt(this, i);
+        early(this);
+        this.out.push(`${this.hp}`);
+        const first = this.list[0]!;
+        reset(this);
+        this.out.push(`${first} ${this.list.join()} ${this.bag.list.join()}`);
+        this.out.push(loud(this, "a") + loud(this, "b") + `${this.out.length}`);
+        for (const x of [1, 2]) { reset(this); this.out.push(`${x} ${this.bag.list.length}`); }
+    }
+}
+
+### OuterOrder
+const add = (a: i32, b: i32, c = 1): i32 => a * 100 + b * 10 + c;
+export class It extends Simulated {
+    out: string[] = [];
+    n: i32 = 0;
+    list: i32[] = [0, 0, 0, 0];
+    next(): i32 { return ++this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${add(this.next(), this.next(), this.next())} ${add(this.next(), this.next())} ${this.n}`);
+        this.out.push(`${add(this.n, this.next()) + this.n} ${add(1, 1) > 5 || add(this.next(), 1) > 5} ${this.n}`);
+        this.n = 0;
+        this.list[add(0, 0, this.next())] = add(0, this.next(), this.n);
+        this.out.push(this.list.join());
+        this.out.push(`${this.n > 9 ? add(this.next(), 0) : this.n} ${this.n}`);
+    }
+}
+
+### OuterStructs
+type ItCell = { x: i32; y: i32 };
+function cell(x: i32, y: i32): ItCell { return { x, y }; }
+function moved(c: ItCell, by: i32): ItCell { return { ...c, x: c.x + by }; }
+function both({ x, y }: ItCell) { return x * 10 + y; }
+function pair([a, b]: i32[]) { return a! * 10 + b!; }
+function maybe(n: i32): ItCell | null { return n > 0 ? cell(n, 1) : null; }
+function over(v: Vec3, by: f32) { return new Vec3(v.x + by, v.y, v.z); }
+export class It extends Simulated {
+    out: string[] = [];
+    c: ItCell = { x: 1, y: 2 };
+    v = new Vec3(1, 2, 3);
+    @on(Events.Spawned) run() {
+        const made = cell(3, 4);
+        made.x = 5;
+        this.c = moved(moved(this.c, 1), 1);
+        this.out.push(`${both(made)} ${both(this.c)} ${both({ x: 7, y: 8 })} ${pair([1, 2, 3])}`);
+        const one = maybe(3), none = maybe(-1);
+        this.out.push(`${one ? one.x : 0} ${none === null}`);
+        this.v = over(this.v, 2);
+        this.out.push(`${this.v.x} ${over(this.v, -3).x} ${this.v.y}`);
+    }
+}
+
+### OuterByName
+const odd = (n: i32) => n % 2 === 1;
+const from = (n: i32, at: i32) => n * 10 + at;
+const Tools = { twice(n: i32) { return n * 2; } };
+function show(n: i32): string { return `<${n}>`; }
+export class It extends Simulated {
+    out: string[] = [];
+    list: i32[] = [1, 2, 3];
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.list.filter(odd).join()} ${this.list.map(from).join()} ${this.list.some(odd)} ${this.list.every(odd)}`);
+        this.list = this.list.map(Tools.twice);
+        this.out.push(`${this.list.map(show).join("")} ${this.list.findIndex(odd)}`);
+    }
+}
+
+### OuterOfAnObject
+const Tools = {
+    K: 3,
+    list: [5, 6],
+    twice(a: i32): i32 { return a * 2; },
+    more(a: i32) { return this.twice(a) + this.K; },
+    at: (i: i32) => i + 1,
+    sum(l: i32[]) { let t = 0; l.forEach(x => { t += x; }); return t; },
+};
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        this.out.push(`${Tools.twice(2)} ${Tools.more(2)} ${Tools.K} ${Tools.at(3)} ${Tools.sum([1, 2])} ${Tools.list[1]}`);
+    }
+}
+
+### OuterStatics
+class ItUtil {
+    static K = 3;
+    static readonly N: i32 = 4;
+    static twice(a: i32) { return a * this.K; }
+    static deep(a: i32) { const add = (x: i32) => x + a; return add(1) + ItUtil.twice(a); }
+    static of = (a: i32) => a + ItUtil.N;
+}
+abstract class ItOnly { static add(a: i32, b: i32): i32 { return a + b; } }
+class ItPart {
+    v: i32 = 1;
+    static make(v: i32): ItPart { const p = new ItPart(); p.v = v; return p; }
+    static double(v: i32) { return v * 2; }
+    grow() { this.v = ItPart.double(this.v); }
+}
+export class It extends Simulated {
+    out: string[] = [];
+    part = new ItPart();
+    @on(Events.Spawned) run() {
+        this.out.push(`${ItUtil.twice(2)} ${ItUtil.deep(2)} ${ItUtil.of(2)} ${ItUtil.K} ${ItUtil.N} ${ItOnly.add(1, 2)}`);
+        this.part = ItPart.make(4);
+        this.part.grow();
+        this.out.push(`${this.part.v} ${ItPart.double(4)}`);
+    }
+}
+
+### OuterWaits
+async function pause(m: It, n: i32) { m.n = n; await Match.nextTick(); m.n += 1; }
+export class It extends Simulated {
+    out: string[] = [];
+    n: i32 = 0;
+    @on(Events.Spawned) async run() {
+        await pause(this, 3);
+        this.out.push(`${this.n}`);
+        pause(this, 7);
+        this.out.push(`${this.n}`);
+    }
+}
+
+### OuterThisByName: refused PTS0002
+class ItUtil { static K = 3; static twice(a: i32) { return a * this.K; } }
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { this.out.push([1, 2].map(ItUtil.twice).join()); }
+}
+
+### OuterCounts: refused PTS0003
+let made = 0;
+function next(): i32 { return ++made; }
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { this.out.push(`${next()}`); }
+}

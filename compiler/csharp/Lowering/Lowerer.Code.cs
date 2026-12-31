@@ -777,6 +777,8 @@ namespace PurrNet.Cheetah.CSharp
         void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
         {
             From(expression);
+            if (returns && DataReturned(expression, depth)) // (Lowerer.Data.Changed.cs)
+                return;
             if (returns)
                 foreach (var said in AnglesLetGo(expression))
                     Beside(depth, said);

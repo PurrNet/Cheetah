@@ -77,8 +77,6 @@
 2d/spring_rest_length: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
 
 # Areas and rays
-2d/area_monitoring_off: differs: Monitoring off does nothing
-3d/area_monitoring_off: differs: Monitoring off does nothing
 2d/area_gravity: differs: PGD0092
 3d/area_gravity: differs: PGD0092
 2d/ray_on_the_first_tick: differs: a scene's first tick meets nothing. The page says so

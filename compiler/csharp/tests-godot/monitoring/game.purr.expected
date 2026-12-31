@@ -1,0 +1,53 @@
+scene Main { }
+
+component Snare
+{
+    Entity<Snare> Other;
+    Entity Pit;
+    Prefab<Snare> Scene;
+    int Heard;
+    bool On;
+}
+
+event(EarlySpawned) Snare_Setup(with Main)
+{
+    Spawn(Snare, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 1 }, Godot.Area);
+}
+
+[Tick]
+system Snare_Step(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, mut Snare snare, query (Snare snare) everySnare, mut World world)
+{
+    if (!layers.deaf && !Godot.Monitoring(world, snare.Other)) snare.Heard++;
+    layers.deaf = !(snare.Heard < 10);
+    Godot.SetFilter(filter, layers.layer, Godot.Hears(layers), true);
+    layers.deaf = !(snare.Heard < 20);
+    Godot.SetFilter(filter, layers.layer, Godot.Hears(layers), true);
+    layers.mask = layers.mask | 0x2L;
+    Godot.SetFilter(filter, layers.layer, Godot.Hears(layers), true);
+    bool MonitoringNext = snare.Heard > 7;
+    layers.deaf = !(MonitoringNext);
+    Godot.SetFilter(filter, layers.layer, Godot.Hears(layers), true);
+    snare.On = MonitoringNext;
+    if (!world.Has<Snare>(snare.Other) || !world.Exists(snare.Pit)) return;
+    Godot.SetMonitoring(world, snare.Other, !!layers.deaf);
+    Godot.SetMonitoring(world, snare.Other, false);
+    Godot.SetMonitoring(world, snare.Pit, snare.Heard > 5 || Godot.Monitoring(world, snare.Pit));
+    foreach (var one in everySnare)
+    {
+        if (one.snare.Heard > 30)
+        {
+            Godot.SetMonitoring(world, one.entity, false);
+        }
+    }
+}
+
+[Tick]
+system Snare_Make(Snare snare, mut World world)
+{
+    if (snare.Heard != 3) return;
+    Entity<Snare> made = Spawn(snare.Scene);
+    Godot.SetMonitoring(world, made, false);
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

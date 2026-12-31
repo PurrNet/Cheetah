@@ -242,11 +242,11 @@ namespace PurrNet.Cheetah.CSharp
                 if (!IsIdentity(node) || method.IsStatic && on == null) continue;
                 bool state = set.Name is "Position" or "GlobalPosition" or "Rotation" or "GlobalRotation" or "RotationDegrees" or "GlobalRotationDegrees"
                         or "Quaternion" or "Basis" or "GlobalBasis" or "Transform" or "GlobalTransform" or "Scale"
-                    || GodotBodyKind(node) != "" && set.Name is "Velocity" or "LinearVelocity" or "AngularVelocity" or "CollisionLayer" or "CollisionMask"
+                    || GodotBodyKind(node) != "" && set.Name is "Velocity" or "LinearVelocity" or "AngularVelocity" or "CollisionLayer" or "CollisionMask" or "Monitoring"
                     || GodotSaid.ContainsKey(set.Name) && IsGodotCar(node);
                 if (state)
                     Report(target, "PCS0506", $"`{place}` is the match's, and {(MovedToPlain(method) ? ViewKind(method) : $"`{name}`, which runs on this machine only,")} can't change it. Set it in a [Simulate], [On<T>] or [Command] method."
-                        + (GodotSaid.ContainsKey(set.Name) || set.Name.Contains("Velocity") || set.Name.StartsWith("Collision", StringComparison.Ordinal) ? "" : $" To move only what this machine shows, move a child node of `{(on == null ? "this" : on.ToString())}`."));
+                        + (GodotSaid.ContainsKey(set.Name) || set.Name.Contains("Velocity") || set.Name == "Monitoring" || set.Name.StartsWith("Collision", StringComparison.Ordinal) ? "" : $" To move only what this machine shows, move a child node of `{(on == null ? "this" : on.ToString())}`."));
             }
         }
 

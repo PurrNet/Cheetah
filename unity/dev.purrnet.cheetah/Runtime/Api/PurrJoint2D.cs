@@ -18,6 +18,10 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// What every 2D joint shares. A joint holds a <see cref="PurrRigidbody2D"/> to another one, or to the world, the
+    /// same on every machine. It has the members of Unity's joint of the same name. Change it in simulated code.
+    /// </summary>
     [RequireComponent(typeof(PurrRigidbody2D))]
     public abstract class PurrJoint2D : MonoBehaviour
     {
@@ -49,11 +53,25 @@ namespace PurrNet.Cheetah
         // A field set from plain C#, unless the match has the object: then left, and said once (PurrKept)
         protected void Set<T>(ref T field, T value, string member) => PurrKept.Set(this, GetType().Name, member, ref field, value);
 
+        /// <summary>The body on this object.</summary>
         public PurrRigidbody2D attachedRigidbody => GetComponent<PurrRigidbody2D>();
+
+        /// <summary>The other body it holds this one to. Null is the world.</summary>
         public PurrRigidbody2D connectedBody { get => m_ConnectedRigidBody; set => Set(ref m_ConnectedRigidBody, value, "connectedBody"); }
+
+        /// <summary>Whether the two bodies hit each other.</summary>
         public bool enableCollision { get => m_EnableCollision; set => Set(ref m_EnableCollision, value, "enableCollision"); }
+
+        /// <summary>The force that breaks it. Infinity never does.</summary>
         public float breakForce { get => m_BreakForce; set => Set(ref m_BreakForce, value, "breakForce"); }
+
+        /// <summary>The torque that breaks it. Infinity never does.</summary>
         public float breakTorque { get => m_BreakTorque; set => Set(ref m_BreakTorque, value, "breakTorque"); }
+
+        /// <summary>
+        /// What happens when it breaks: nothing, only your code is told, the joint is turned off, or the joint is
+        /// destroyed. Set it in the Inspector.
+        /// </summary>
         public JointBreakAction2D breakAction { get => m_BreakAction; set => Set(ref m_BreakAction, value, "breakAction"); }
 
         // The package's component of this kind ("Box2D.RevoluteJoint"), and of a distance joint whether it's a spring's
@@ -112,21 +130,38 @@ namespace PurrNet.Cheetah
 
         // What the joint held its bodies with over the match's last step; zero where the match hasn't it. The step is
         // the match's, whatever `timeStep` says
+        /// <summary>The force it held the bodies with in the last tick.</summary>
         public Vector2 reactionForce => Held(out var j) ? j.Force : default;
+
+        /// <summary>The torque it held the bodies with in the last tick.</summary>
         public float reactionTorque => Held(out var j) ? j.Torque : 0f;
+
+        /// <summary>The same as <c>reactionForce</c>, which simulated code reads instead.</summary>
         public Vector2 GetReactionForce(float timeStep) => reactionForce;
+
+        /// <summary>The same as <c>reactionTorque</c>, which simulated code reads instead.</summary>
         public float GetReactionTorque(float timeStep) => reactionTorque;
     }
 
-    // ...and Unity's AnchoredJoint2D, which every kind the simulation has is
+    /// <summary>What the 2D joints that hold a point of each body share. Every joint here does.</summary>
     public abstract class PurrAnchoredJoint2D : PurrJoint2D
     {
         [SerializeField] bool m_AutoConfigureConnectedAnchor = true;
         [SerializeField] Vector2 m_Anchor;
         [SerializeField] Vector2 m_ConnectedAnchor;
 
+        /// <summary>Where it holds this body, in the object's own space. Set it in the Inspector.</summary>
         public Vector2 anchor { get => m_Anchor; set => Set(ref m_Anchor, value, "anchor"); }
+
+        /// <summary>
+        /// Where it holds the other body, in that object's own space. A place in the world if there's no other body.
+        /// Set it in the Inspector.
+        /// </summary>
         public Vector2 connectedAnchor { get => m_ConnectedAnchor; set => Set(ref m_ConnectedAnchor, value, "connectedAnchor"); }
+
+        /// <summary>
+        /// Whether <c>connectedAnchor</c> follows from where the two bodies start. Set it in the Inspector.
+        /// </summary>
         public bool autoConfigureConnectedAnchor { get => m_AutoConfigureConnectedAnchor; set => Set(ref m_AutoConfigureConnectedAnchor, value, "autoConfigureConnectedAnchor"); }
     }
 }
