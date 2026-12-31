@@ -135,17 +135,23 @@ bool purr_predict_far_all(purr_table *t, const purr_columns *cols, uint32_t far_
 bool purr_predict_far_owned_col(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
                                 uint32_t own_sp, purr_player_id player, purr_player_set *near);
 bool purr_predict_far_box_f32(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t col_x, uint32_t dims,
-                              uint32_t owned, const double lo[3], const double hi[3], uint32_t own_col, uint32_t own_sp,
-                              purr_player_set *near);
+                              uint32_t owned, const double lo[3], const double hi[3], uint64_t since, uint64_t clock,
+                              uint32_t own_col, uint32_t own_sp, purr_player_set *near);
 
 // Tag carry-over page identity checks for Prediction.Owned.
 bool purr_predict_same_cols(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t pres_col,
                             uint32_t first_col, uint32_t lane_count);
 bool purr_predict_same_list(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t elem_size);
 
-// Row collection and lane-wise comparisons for near_same.
+// Row collection and lane-wise comparisons for near_same and purr_local_correct.
 uint32_t purr_near_collect(const purr_entity *ent, const uint8_t *tags, uint32_t n, bool whole, uint16_t *out,
                            uint32_t cap);
+bool purr_table_chunk_diff(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
+                           uint32_t skip_col);
+uint32_t purr_near_filter_same_ent(const purr_entity *ent, const purr_entity *ent2, uint32_t n2, const uint8_t *tags,
+                                   const uint16_t *idx, uint32_t count, bool whole, uint16_t *out, uint32_t cap);
+uint32_t purr_near_union(const uint16_t *a, uint32_t na, const uint16_t *b, uint32_t nb, uint16_t *out);
+uint32_t purr_bytes_either_zero(const uint8_t *a, const uint8_t *b, uint32_t n, uint16_t *out, uint32_t cap);
 bool purr_near_same_lane(const uint8_t *x, const uint8_t *y, uint32_t width, const purr_entity *ent,
                          const uint8_t *tags, const uint16_t *idx, uint32_t count, bool whole);
 bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
