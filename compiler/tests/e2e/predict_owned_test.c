@@ -103,3 +103,30 @@ PURR_TEST(predict_owned_includes_children_and_excludes_nearby_and_unpositioned_o
     purr_server_destroy(server);
     purr_loopback_destroy(net);
 }
+
+// Whose heap this thread last used is nothing to it: a view asks between two updates, after any other world was gone
+// through. A child is near or far by its root, which its own world's hierarchy says
+PURR_TEST(predict_owned_finds_a_childs_root_whatever_world_was_used_last)
+{
+    static purr_world world, other;
+    purr_world_init(&world, 1.0f / 60.0f);
+    purr_world_init(&other, 1.0f / 60.0f);
+    const purr_player_id me = purr_player_from_index(0);
+    purr_game_api.player_joined(&world, me);
+    purr_world_tick(&world);
+    purr_world_tick(&other); // It has no player, so no child
+    purr_heaps *const used = purr_world_heaps[PURR_IN_MATCH];
+    PURR_CHECK(purr_game_api.predict_far(&world, me, NULL));
+    PURR_CHECK(purr_world_heaps[PURR_IN_MATCH] == used); // ...and it leaves that as it was
+    int children = 0;
+    for (uint32_t slot = 0; slot < purr_entity_slots_used(&world.entities); slot++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, slot);
+        if (purr_entity_is_null(e) || !purr_has_Body(&world, e)) continue;
+        const int32_t id = purr_get_Body(&world, e).id;
+        if (id == 2 || id == 3) PURR_CHECK(!purr_has_purr_far(&world, e));
+        children += id == 3;
+    }
+    PURR_CHECK(children == 1);
+    purr_world_free(&world);
+    purr_world_free(&other);
+}

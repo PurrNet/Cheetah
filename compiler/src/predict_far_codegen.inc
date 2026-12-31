@@ -354,6 +354,10 @@ static void gen_predict_far(gen *g)
     gen_far_asks(g);
     sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
               "    purr_world *w = world;\n    bool any = false;\n    (void)w;\n    (void)player;\n");
+    // Its own hierarchy, whatever world this thread last used: a view asks between two updates (drawn_world)
+    const bool heap = stored && prog->uses_heap && prog->hierarchy[0];
+    if (heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                        "    purr_text_use(&w->heap, local);\n");
     if (!prog->owned_prediction && stored) gen_own_box(g);
     const char *pad = "                ";
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -379,6 +383,7 @@ static void gen_predict_far(gen *g)
     }
     if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i); // A camera is anyone's\n");
     sb_put(o, "    (void)near;\n");
+    if (heap) sb_put(o, "    purr_text_use(match, local);\n");
     if (prog->owned_prediction) sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n");
     else sb_put(o, "    return any;\n}\n\n");
     gen_near_same(g);
