@@ -1,0 +1,135 @@
+// A match for the package's test of characters that code runs along the ground (characters2d_test.c, CharacterController):
+// each has a stretch of ground of its own, 200 meters apart along x, and what the test looks at says how it went.
+
+using Box2D;
+
+scene Main { }
+
+component Runner
+{
+    float speed;
+    float jump; // Given it off the ground once, at tick `at`
+    int at;
+    bool loops; // It takes the loop's right half to the top, and its left half from there
+    float highest;
+    float farthest;
+    int off; // Ticks it was off the ground
+    int upside; // ...and on it with its head down
+}
+
+singleton Cast
+{
+    int ticks;
+    List<Entity> all;
+}
+
+const float Radius = 4;
+
+void Ground(float2 from, float2 to, long layer = 1)
+{
+    Spawn(Body { type = BodyType.Static }, Segment { a = from, b = to }, CollisionFilter { category = layer });
+}
+
+// Half a circle of `Radius` on the ground at `x`, as 24 edges and one more past its top
+void Half(float x, bool right, long layer)
+{
+    mut float2 last = float2(x, 0);
+    for (int i = 1; i <= 25; i++)
+    {
+        float turned = Math.PI * i / 24 * (right ? 1 : -1);
+        float2 next = float2(x + Radius * Math.Sin(turned), Radius - Radius * Math.Cos(turned));
+        Ground(last, next, layer);
+        last = next;
+    }
+}
+
+Entity Place(float x, float y, CharacterController of, Runner runner)
+{
+    return Spawn(Body { type = BodyType.Kinematic, position = float2(x, y) }, Circle { radius = 0.5 }, CollisionFilter { category = 256 }, Target, of, runner);
+}
+
+system Arrange(mut Cast cast)
+{
+    cast.ticks += 1;
+    if (cast.ticks != 1) return;
+    for (int i = 0; i < 15; i++) if (i != 5 && i != 10) Ground(float2(200 * i - 50, 0), float2(200 * i + 50, 0));
+    CharacterController plain = CharacterController {};
+    // 0: over flat ground
+    cast.all.Add(Place(0, 0.52, plain, Runner { speed = 6 }));
+    // 1: around a loop, fast
+    Half(210, true, 2);
+    Half(210, false, 4);
+    cast.all.Add(Place(200, 0.52, CharacterController { layerMask = 3 }, Runner { speed = 14, loops = true }));
+    // 2: ...and too slowly to stay on it
+    Half(410, true, 2);
+    Half(410, false, 4);
+    cast.all.Add(Place(400, 0.52, CharacterController { layerMask = 3 }, Runner { speed = 3, loops = true }));
+    // 3: into a wall
+    Ground(float2(605, 0), float2(605, 5));
+    cast.all.Add(Place(600, 0.52, plain, Runner { speed = 6 }));
+    // 4: up a slope of 30 degrees, along its top and down it
+    Ground(float2(803, 0), float2(808, 2.88675));
+    Ground(float2(808, 2.88675), float2(809, 2.88675));
+    Ground(float2(809, 2.88675), float2(814, 0));
+    cast.all.Add(Place(800, 0.52, plain, Runner { speed = 6 }));
+    // 5: standing on one of 30 degrees
+    Ground(float2(990, -5.7735), float2(1010, 5.7735));
+    cast.all.Add(Place(1000, 0.6, plain, Runner {}));
+    // 6: at one of 60, which is a wall
+    Ground(float2(1203, 0), float2(1206, 5.19615));
+    cast.all.Add(Place(1200, 0.52, plain, Runner { speed = 6 }));
+    // 7: jumps, and lands again
+    cast.all.Add(Place(1400, 0.52, plain, Runner { speed = 2, jump = 6, at = 10 }));
+    // 8: falls from the air
+    cast.all.Add(Place(1600, 5, plain, Runner { speed = 1 }));
+    // 9: up through a platform solid from above, and onto it
+    Spawn(Body { type = BodyType.Static, position = float2(1800, 2) }, Box { size = float2(6, 0.2) }, OneWay { arc = 3.1 });
+    cast.all.Add(Place(1800, 0.52, plain, Runner { jump = 8, at = 10 }));
+    // 10: over an edge
+    Ground(float2(1990, 0), float2(2003, 0));
+    Ground(float2(1990, -4), float2(2040, -4));
+    cast.all.Add(Place(2000, 0.52, plain, Runner { speed = 6 }));
+    // 11: a tall one around a loop, turned with the ground
+    Half(2210, true, 2);
+    Half(2210, false, 4);
+    cast.all.Add(Spawn(Body { type = BodyType.Kinematic, position = float2(2200, 1.02) }, Capsule { a = float2(0, -0.5), b = float2(0, 0.5), radius = 0.5 },
+        CollisionFilter { category = 256 }, Target, CharacterController { layerMask = 3 }, Runner { speed = 16, loops = true }));
+    // 12: up a slope of 30 degrees whose other side is one too, which is too sharp a corner to run over
+    Ground(float2(2403, 0), float2(2408, 2.88675));
+    Ground(float2(2408, 2.88675), float2(2413, 0));
+    cast.all.Add(Place(2400, 0.52, plain, Runner { speed = 8 }));
+    // 13: around a loop with a trigger at its top that switches the half it runs on
+    Half(2610, true, 2);
+    Half(2610, false, 4);
+    Spawn(Body { type = BodyType.Static, position = float2(2609.3, 7) }, Box { size = float2(0.4, 1), sensor = true }, Switch { to = 5 });
+    cast.all.Add(Place(2600, 0.52, CharacterController { layerMask = 3 }, Runner { speed = 14 }));
+    // 14: jumps at a slope of 70 degrees, and pushes against it
+    Ground(float2(2803, 0), float2(2808, 13.737));
+    cast.all.Add(Place(2800, 0.52, plain, Runner { speed = 6, jump = 6, at = 40 }));
+}
+
+component Switch { int to; }
+
+event(Touched touched) SwitchHalf(Switch its, mut World world)
+{
+    if (!world.Has<CharacterController>(touched.other)) return;
+    world.Edit<CharacterController>(touched.other, controller) { controller.layerMask = its.to; }
+}
+
+[After(Arrange), Before(PhysicsStages.Step)]
+system Run(Cast cast, Runner runner, mut CharacterController character, Body body)
+{
+    float middle = Math.Round(body.position.x / 200) * 200 + 10;
+    if (runner.loops && body.position.y > Radius && body.position.x < middle)character.layerMask = 5;
+    if (runner.jump != 0 && cast.ticks == runner.at && character.isGrounded) character.velocity += character.groundNormal * runner.jump;
+    SimpleMove(character, runner.speed);
+}
+
+[After(PhysicsStages.Step)]
+system Look(Cast cast, mut Runner runner, CharacterController character, Body body)
+{
+    runner.highest = Math.Max(runner.highest, body.position.y);
+    runner.farthest = Math.Max(runner.farthest, body.position.x);
+    if (cast.ticks > 6 &&!character.isGrounded) runner.off += 1;
+    if (character.isGrounded && character.groundNormal.y < -0.9) runner.upside += 1;
+}
