@@ -414,7 +414,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (reversed && !chain.Backwards && (body != null && Mentions(body, from) || loop.Works))
                 {
                     string copy = ChainName("reversed", from);
-                    lines.Add("var " + copy + " = " + source + ";");
+                    lines.Add("var " + copy + " = " + (SayCopies && IsPlace(Strip(from)) ? Copied(from) : source) + ";");
                     source = copy;
                 }
                 else
