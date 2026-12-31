@@ -74,7 +74,7 @@ export class Ship extends Base {
 
     // With the whole object
     @simulate spreads() { this.tally = { ...this }; } // expect: PTS0001 includes: Expected a Tally, got a Ship
-    @simulate spreadsAlone() { const all = { ...this }; this.n = all.hp; } // expect: PTS0001 includes: An object literal is a struct's value in simulated code
+    @simulate spreadsAlone() { const all = { ...this }; this.n = all.hp; } // expect: PTS0001 includes: Can't spread this here. Write each field as field: value.
     @simulate assigns() { Object.assign(this.tally, this); } // expect: PTS0003 includes: Object belongs to the page
     @simulate assignsTo() { Object.assign(this, { hp: 3 }); } // expect: PTS0003 includes: Object belongs to the page
     @simulate keys() { this.n = Object.keys(this).length; } // expect: PTS0003 includes: Object belongs to the page

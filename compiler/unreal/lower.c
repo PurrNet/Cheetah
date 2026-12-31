@@ -798,6 +798,7 @@ static char *type_name(lowering *l, const type *t, const loc at)
     else if (str_starts_with_c(t->name, "uint") || str_eq_c(t->name, "int8") || str_eq_c(t->name, "int16")) NOTE(l, "write int32, int64 or uint8");
     else if (str_starts_with_c(t->name, "TFunction") || str_starts_with_c(t->name, "TUniqueFunction"))
         NOTE(l, "simulated C++ hands no code to a method or a field. Give back what happened, as a bool or an enum, and let the caller act on it: if (Dash.Step()) Land();");
+    else if (str_starts_with_c(t->name, "TOptional")) NOTE(l, "keep a bool next to the value, bool bHasGoal = false; int32 Goal = 0;, or a value it never has, as INDEX_NONE for an index");
     else if (str_eq_c(t->name, "FText")) NOTE(l, "write FString, or an enum class for a fixed set of names");
     else if (str_eq_c(t->name, "FRandomStream")) NOTE(l, "write Match::RandRange(0, 9), Match::FRandRange(0, 1) or Match::FRand(), which every machine rolls the same");
     else if (str_eq_c(t->name, "FTimerDelegate")) NOTE(l, "give the timer its method where it's set: GetWorldTimerManager().SetTimer(Handle, this, &AGun::Reloaded, 1.5f)");
@@ -6513,7 +6514,10 @@ static void lower_one(lowering *l, const stmt *s)
                 write_to(l, counter);
                 const char *const by = as(l, lower_expr(l, p->b), t ? t : counter.type, p->at);
                 step = text("%s " STR_FMT " %s%s", counter.s, STR_ARG(p->name), by, mark_of(l, p));
-            } else SAY(l, p->at, "PUE0002: a for's step changes its counter: I++, I += 2");
+            } else {
+                SAY(l, p->at, "PUE0002: a for's step changes its counter: I++, I += 2");
+                NOTE(l, "leave it out, as in for (; Shots > 0;), and write it at the end of the loop's body and before each continue");
+            }
             if (put_any(l, had_put)) {
                 SAY(l, p->at, "PUE0002: this step of a for needs lines of its own");
                 NOTE(l, "leave it out, as in for (int32 I = 0; I < 3;), and write it at the end of the loop's body and before each continue");

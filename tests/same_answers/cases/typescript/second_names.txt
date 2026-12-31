@@ -134,7 +134,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.list.forEach(({ v }, i) => { this.list[i]!.v = v * 3; }); this.out.push(this.all()); }
 }
 
-### SecondSwappedElements: refused PTS0002
+### SecondSwappedElements
 type ItGem = { v: i32 }; type ItBag = { n: i32; gem: ItGem; items: i32[]; gems: ItGem[] };
 export class It extends Simulated {
     out: string[] = []; bag: ItBag = { n: 1, gem: { v: 1 }, items: [1, 2], gems: [{ v: 3 }, { v: 4 }] }; other: ItBag = { n: 9, gem: { v: 9 }, items: [9], gems: [{ v: 8 }] };

@@ -415,7 +415,7 @@ func go() -> void:
 	turn(1, 0)
 	print("hurt_by_a_name ", party[0].hp, " ", party[1].hp, " ", party[0].power, " ", party[1].power)
 
-### swapped_with_itself: refused PGD0125
+### swapped_with_itself
 class Hero:
 	var hp := 30
 	func swap(other: Hero) -> void:

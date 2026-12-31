@@ -5355,7 +5355,7 @@ func go() -> void:
 	hand.append(r)
 	print("moved_by_a_moves_field ", hand[0].n, " ", board.size(), map.size())
 
-### moved_by_a_field_set_since: refused PGD0125
+### moved_by_a_field_set_since
 class Piece:
 	var n := 0
 class Move:
@@ -5371,7 +5371,7 @@ func go() -> void:
 	p.n += 1
 	print("moved_by_a_field_set_since ", p.n, " ", board[1].n)
 
-### moved_by_a_part_set_since: refused PGD0125
+### moved_by_a_part_set_since
 class Piece:
 	var n := 0
 var board: Dictionary[int, Piece] = {}

@@ -345,7 +345,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { let x = this.a; const f = () => { x.push(2); }; x = []; f(); this.out.push(`${this.a.length} ${x.length}`); }
 }
 
-### ObjClosureField: refused PTS0002
+### ObjClosureField
 export class It extends Simulated {
     out: string[] = []; a: i32[] = [1]; b: i32[] = [];
     @on(Events.Spawned) run() { const f = () => { this.a.push(2); }; this.b = this.a; this.a = []; f(); this.out.push(`${this.a.length} ${this.b.length}`); }

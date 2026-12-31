@@ -60,7 +60,7 @@ interface PlainCall {
 const ENTITY_CALLS = new Set(["send", "destroy", "spawn", "snap", "setParent", "giveOwnership", "removeOwnership", "findAll"]);
 export const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
 /** What JavaScript has that the match computes with. */
-const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "Record", "Partial"]);
+const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Partial"]);
 /** JavaScript's own that only works something out. */
 const PLAIN = new Set(["Number", "Boolean", "Object", "JSON", "BigInt", "Symbol", "parseInt", "parseFloat", "isNaN", "isFinite", "RegExp", "Error"]);
 export const MATCH_CLOCKS = new Set(["tick", "time", "deltaTime", "fixedTime", "fixedDeltaTime",
@@ -1470,15 +1470,8 @@ export class Helpers {
         const visit = (n: ts.Node): void => {
             if (found) return;
             if (ts.isTypeReferenceNode(n)) {
-                const name = ts.isQualifiedName(n.typeName) ? n.typeName.right : n.typeName;
-                let symbol = this.checker.getSymbolAtLocation(name);
-                if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-                const file = symbol?.declarations?.[0]?.getSourceFile();
-                if (file && (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) && !FRAMEWORK.test(file.fileName)
-                    && !this.classes.shared.name(this.checker, symbol) && !COUNTS.has(name.text) && !PLAIN.has(name.text) && !/Array$/.test(name.text)) {
-                    found = { node: n, said: `takes ${name.text}` };
-                    if (!ts.isParameter(node.parent)) found = { node: n, said: `uses ${name.text}` };
-                }
+                const symbol = libraryType(this.checker, n);
+                if (symbol && !this.classes.shared.name(this.checker, symbol)) found = { node: n, said: `${ts.isParameter(node.parent) ? "takes" : "uses"} ${symbol.name}` };
             }
             ts.forEachChild(n, visit);
         };
@@ -1492,7 +1485,17 @@ export class Helpers {
     }
 }
 
-const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+export const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+
+/** The browser's or a library's type that `node` names. Null for the game's own, @purrnet/cheetah's and the language's. */
+export function libraryType(checker: ts.TypeChecker, node: ts.TypeReferenceNode): ts.Symbol | null {
+    const { text } = ts.isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
+    let symbol = checker.getSymbolAtLocation(node.typeName);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const file = symbol?.declarations?.[0]?.getSourceFile();
+    return symbol && file && (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) && !FRAMEWORK.test(file.fileName)
+        && !COUNTS.has(text) && !PLAIN.has(text) && !/Array$/.test(text) ? symbol : null;
+}
 const VALUES = /[\\/](?:math|types)\.(?:d\.ts|ts)$/;
 /** The framework's objects whose every function is the match's, and the files of those a method is on. */
 const MATCH_ONLY = /^(?:Match|Physics3D|Physics2D|Chunks|Navigation|Visibility|PlayerCamera|PurrMeshCollider)$/;

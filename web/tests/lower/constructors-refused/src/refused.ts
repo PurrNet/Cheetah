@@ -85,5 +85,10 @@ export class Uses extends Simulated {
 // What a list and a Map start with is written another way
 export class Filled extends Simulated {
     first: Map<string, i32> = new Map([["a", 1]]); // expect: PTS0002 includes: Add entries with .set(k, v).
-    second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Write [] or [1, 2].
+    second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    third: i32[] = Array(3).fill(0); // expect: PTS0002 includes: Array(...) doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    fourth: i32[] = [];
+    @on(Events.Spawned) fill() {
+        this.fourth = Array.from({ length: 4 }, () => 0); // expect: PTS0002 includes: Array.from doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    }
 }

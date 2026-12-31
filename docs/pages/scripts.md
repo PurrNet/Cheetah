@@ -674,8 +674,7 @@ import { Events, Match, on, simulate, Simulated, type i32 } from "@purrnet/cheet
 
 const TURN = Math.PI * 2;
 const RULES = { lives: 3, gem: { value: 5, sizes: [1, 1.5, 2] } };
-interface Wave { count: i32; name: string }
-const WAVES: Wave[] = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
+const WAVES = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
 
 export class Waves extends Simulated {
     wave: i32 = 0;
@@ -693,9 +692,9 @@ export class Waves extends Simulated {
 ```
 
 It can be a number, a text or a boolean worked out of other constants, a vector, an enum's member, or an
-object or a list of those. Give a list of objects a type, as `WAVES` has, so that the match can read it by a changing place.
+object or a list of those. The objects of a list have the same fields, so that the match can read it by a changing place.
 
-- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS: Record<Kind, Stat> = { rat: { ... } }`.
+- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS = { rat: { hp: 3 }, orc: { hp: 9 } }`.
 - What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
   line changes: a value that changes belongs in a field or a static field. The page can still change what the match doesn't
   read: `SETTINGS.volume` where the match reads only `SETTINGS.speed`.
@@ -1074,6 +1073,7 @@ A HUD, or any other plain C#, reads them as the match has them now. The one thin
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
@@ -1103,6 +1103,7 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`
   or `Transform` can't be kept in a variable (PCS0510): keep `Quaternion` and `Position`.
 - `PlayerID` (see [Spawning](spawning.md)), and another simulated node, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
 - Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
