@@ -302,17 +302,26 @@ static void correction_bytes(const decl *d, const int base, byte_writes *r)
 }
 
 // Whether a field of `d`, or of a struct in it, is of a type blended by its own Interpolate, or only where its [Kind] is
-// what it was
+// what it was, or a quaternion, each member of which comes of all four
 static bool blends_own_way(const decl *d)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const type t = d->fields.items[i].type;
+        if (t.kind == TY_QUATERNION) return true;
         if (t.kind == TY_STRUCT && t.decl && (t.decl->interpolate || t.decl->kind_field || blends_own_way(t.decl))) return true;
     }
     return false;
 }
 
-// Every byte of what blends its own way in a value of struct `d`, from `base`, marked in `r`, and those of a [Kind]
+// Whether `r` has a byte of the `size` from `at`
+static bool reads_any(const byte_writes *r, const int at, const int size)
+{
+    for (int b = at; b < at + size && b < r->size; b++) if (r->bytes[b]) return true;
+    return false;
+}
+
+// Every byte of what blends its own way in a value of struct `d`, from `base`, marked in `r`, and those of a [Kind]; and
+// of a quaternion `r` has a byte of
 static void mark_own_way(const decl *d, const int base, byte_writes *r)
 {
     if (d->interpolate) {
@@ -330,13 +339,15 @@ static void mark_own_way(const decl *d, const int base, byte_writes *r)
     }
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->type.kind != TY_STRUCT || !f->type.decl || !field_blends(f)) continue;
-        const int at = writes_field_offset(d, f);
+        const bool turns = f->type.kind == TY_QUATERNION;
+        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl)) || !field_blends(f)) continue;
+        const int at = writes_field_offset(d, f), size = type_layout(f->type).size;
         if (at < 0) {
             r->all = true;
             return;
         }
-        mark_own_way(f->type.decl, base + at, r);
+        if (!turns) mark_own_way(f->type.decl, base + at, r);
+        else if (reads_any(r, base + at, size)) writes_mark(r, base + at, size);
     }
 }
 
@@ -347,15 +358,16 @@ static void own_way_bytes(const decl *d, byte_writes *r)
 {
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (f->type.kind != TY_STRUCT || !f->type.decl || !field_blends(f)) continue;
+        const bool turns = f->type.kind == TY_QUATERNION;
+        if ((!turns && (f->type.kind != TY_STRUCT || !f->type.decl)) || !field_blends(f)) continue;
         const int at = writes_field_offset(d, f), size = type_layout(f->type).size;
         if (at < 0) {
             r->all = true;
             return;
         }
-        bool read = false;
-        for (int b = at; b < at + size && b < r->size; b++) read |= r->bytes[b];
-        if (read) mark_own_way(f->type.decl, at, r);
+        if (!reads_any(r, at, size)) continue;
+        if (turns) writes_mark(r, at, size);
+        else mark_own_way(f->type.decl, at, r);
     }
 }
 
