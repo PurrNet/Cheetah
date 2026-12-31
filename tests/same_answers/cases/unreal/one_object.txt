@@ -13,7 +13,7 @@ B.Add(2);
 Say(A.Num());
 Say(B.Num());
 
-### ObjCallBoth: refused PUE0005
+### ObjCallBoth
 // class
 UPROPERTY() TArray<int32> A;
 int32 F(TArray<int32>& X, const TArray<int32>& Y) { X.Add(2); return Y.Num(); }
@@ -112,7 +112,7 @@ A.Add(1);
 if (Save(A)) A.Add(2);
 Say(B.Num());
 
-### ObjChoice: refused PUE0005
+### ObjChoice
 // class
 UPROPERTY() TArray<int32> A;
 UPROPERTY() bool bOnce = true;
@@ -198,7 +198,7 @@ auto F = [&X]() { X.Add(2); };
 F();
 Say(A.Num());
 
-### ObjTwoOfOne: wrong, aliases.inc overlap
+### ObjTwoOfOne
 // file
 USTRUCT()
 struct FSlot { GENERATED_BODY() UPROPERTY() int32 Count = 0; };
