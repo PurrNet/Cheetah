@@ -39,6 +39,8 @@
 //   purr-cs --physics2d-coverage <folder> [--purrc <purrc>] [--update]   Unity's 2D physics, member by member (Physics2DCoverage.cs)
 //   purr-cs --reference-coverage <folder> [--host godot] [--purrc <purrc>] [--update]
 //                                                     every component's members, set through a reference (ReferenceCoverage.cs)
+//   purr-cs --effects-coverage <folder> [--host godot] [--purrc <purrc>] [--update]
+//                                                     a call that does something wherever an engine's member takes a value (EffectsCoverage.cs)
 //   purr-cs --collections-coverage <folder> [--purrc <purrc>] [--update]   .NET's collections, member by member (CollectionsCoverage.cs)
 //   purr-cs --note-examples <folder> [--update]       a page's examples as the folder's files (NoteExamples.cs)
 //   purr-cs --port <folder> [--purrc <purrc>] [--update] [<case>...]
@@ -123,6 +125,12 @@ static partial class Program
             int purrcAt = Array.IndexOf(args, "--purrc"), hostAt = Array.IndexOf(args, "--host");
             godotHost = hostAt > 0 && hostAt + 1 < args.Length && args[hostAt + 1] == "godot";
             return ReferenceCoverage(args[1], purrcAt > 0 && purrcAt + 1 < args.Length ? args[purrcAt + 1] : null, args.Contains("--update"));
+        }
+        if (args.Length >= 2 && args[0] == "--effects-coverage")
+        {
+            int purrcAt = Array.IndexOf(args, "--purrc"), hostAt = Array.IndexOf(args, "--host");
+            godotHost = hostAt > 0 && hostAt + 1 < args.Length && args[hostAt + 1] == "godot";
+            return EffectsCoverage(args[1], purrcAt > 0 && purrcAt + 1 < args.Length ? args[purrcAt + 1] : null, args.Contains("--update"));
         }
         if (args.Length >= 2 && args[0] == "--collections-coverage")
             return CollectionsCoverage(args[1], args.Length >= 4 && args[2] == "--purrc" ? args[3] : null, args.Contains("--update"));
@@ -355,6 +363,16 @@ static partial class Program
                     int referred = ReferenceCoverage(dir, compiler, false);
                     Console.WriteLine((referred == 0 ? "ok     " : "FAILED ") + "reference-coverage");
                     if (referred != 0)
+                        failed++;
+                    continue;
+                }
+                // A call that does something wherever a member of Unity's takes a value (EffectsCoverage.cs)
+                if (Path.GetFileName(dir) == "effects-coverage")
+                {
+                    run++;
+                    int effects = EffectsCoverage(dir, compiler, false);
+                    Console.WriteLine((effects == 0 ? "ok     " : "FAILED ") + "effects-coverage");
+                    if (effects != 0)
                         failed++;
                     continue;
                 }
@@ -730,6 +748,24 @@ static partial class Program
                 Say(hint);
         else if (CheckErrors(trees, result.Diagnostics.Where(d => !d.IsHint).Concat(hints).ToList(), home) != 0 || contradicted)
             return 1;
+
+        // Every line is in the match, or says why it's not (Lowerer.Lost.cs): what purrc makes PUR0001 of
+        if ((expect != null || expectPurrc != null) && Lowerer.LostLines(result).ToList() is var lost && lost.Count > 0)
+        {
+            foreach (var at in lost)
+                Console.Error.WriteLine($"purr-cs: {Path.GetFileName(at?.GetLineSpan().Path)}({at?.GetLineSpan().StartLinePosition.Line + 1}): this line gave no Purr, no error and no reason: {at?.SourceTree?.GetText().Lines[at.GetLineSpan().StartLinePosition.Line].ToString().Trim()}");
+            return 1;
+        }
+        // ...and with no line map, purrc couldn't say where in the C# it is
+        if (expect == null && expectPurrc == null && lineMapOut == null && Lowerer.LostLines(result).ToList() is var unsaid && unsaid.Count > 0)
+        {
+            foreach (var at in unsaid)
+            {
+                var place = at.GetLineSpan();
+                Say($"{place.Path}({place.StartLinePosition.Line + 1},{place.StartLinePosition.Character + 1}): error PUR0001: Unexpected line. Write it another way, and please report it.");
+            }
+            return 1;
+        }
 
         // The map leaves out nothing the C# declared: purrc would say such a one is of the C# above it
         if (expect != null && LineMap.Unplaced(result).ToList() is var unplaced && unplaced.Count > 0)
@@ -1273,6 +1309,19 @@ static partial class Program
                 run++;
                 Console.WriteLine((referred == 0 ? "ok     " : "FAILED ") + "reference-coverage");
                 if (referred != 0)
+                    failed++;
+                continue;
+            }
+            // ...and a call that does something wherever one takes a value (EffectsCoverage.cs)
+            if (Path.GetFileName(dir) == "effects-coverage")
+            {
+                bool unitys = godotHost;
+                godotHost = true;
+                int effects = EffectsCoverage(dir, compiler, update);
+                godotHost = unitys;
+                run++;
+                Console.WriteLine((effects == 0 ? "ok     " : "FAILED ") + "effects-coverage");
+                if (effects != 0)
                     failed++;
                 continue;
             }

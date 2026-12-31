@@ -75,11 +75,13 @@ namespace PurrNet.Cheetah.CSharp
             var type = model.GetTypeInfo(e.Type).Type;
             if (ZeroNumber(type) is string number)
                 return number;
-            // (`default(Foo).Sum()`: nothing but the expression says the type of what the member is read from)
+            // (`default(Foo).Sum()`, `a + default(Foo)`: nothing but the expression says the type of what the member is read from, or added)
             ExpressionSyntax whole = e;
             while (whole.Parent is ParenthesizedExpressionSyntax around)
                 whole = around;
-            return ZeroOf(type, e) ?? (whole.Parent is MemberAccessExpressionSyntax read && read.Expression == whole && StartsInConstructor(type as INamedTypeSymbol) ? TypeName(type, e) + " { }" : "default");
+            bool says = whole.Parent is MemberAccessExpressionSyntax read ? read.Expression == whole
+                : whole.Parent is BinaryExpressionSyntax sum && !sum.IsKind(SyntaxKind.EqualsExpression) && !sum.IsKind(SyntaxKind.NotEqualsExpression) && !sum.IsKind(SyntaxKind.CoalesceExpression);
+            return ZeroOf(type, e) ?? (says && StartsInConstructor(type as INamedTypeSymbol) ? TypeName(type, e) + " { }" : "default");
         }
 
         static string ZeroNumber(ITypeSymbol type) => type?.SpecialType switch

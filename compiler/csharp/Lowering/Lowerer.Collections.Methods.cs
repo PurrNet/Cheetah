@@ -979,24 +979,30 @@ namespace PurrNet.Cheetah.CSharp
         string AddedValue(InvocationExpressionSyntax call)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
-            var args = call.ArgumentList.Arguments;
             if (!IsPlace(receiver) || !Calm(receiver))
                 return RefuseAt(call, "PCS0551", "`TryAdd` needs a dictionary in a field or local. Store it in one on the line before.");
             string added = ChainName("added", call), on = Expression(receiver);
-            // The key and the value are worked out once each, as C# hands them, whether or not the key is new
             var lines = new List<string>();
-            string Kept(ExpressionSyntax e, string wanted)
-            {
-                if (Calm(e))
-                    return Expression(e);
-                string name = ChainName(wanted, call);
-                lines.Add("var " + name + " = " + Expression(e) + ";");
-                return name;
-            }
-            string key = Kept(args[0].Expression, "key"), value = Kept(args[1].Expression, "value");
+            var (key, value) = KeptToAdd(call, lines.Add);
             lines.Add("bool " + added + " = !" + on + ".Has(" + key + ");");
             lines.Add("if (" + added + ") " + on + "[" + key + "] = " + value + ";");
             return ValueOf(lines, added);
+        }
+
+        // The key and the value of a `TryAdd`, each worked out once and in C#'s order, whether or not the key is new
+        (string Key, string Value) KeptToAdd(InvocationExpressionSyntax call, Action<string> line)
+        {
+            ExpressionSyntax key = call.ArgumentList.Arguments[0].Expression, value = call.ArgumentList.Arguments[1].Expression;
+            string Kept(ExpressionSyntax e, string wanted, bool calm)
+            {
+                if (calm)
+                    return Expression(e);
+                string name = ChainName(wanted, call);
+                line("var " + name + " = " + Expression(e) + ";");
+                return name;
+            }
+            string first = Kept(key, "key", Calm(key) && (IsSteady(key) || Calm(value)));
+            return (first, Kept(value, "value", Calm(value)));
         }
 
         // The lines `write` writes, as text at no depth.
@@ -1460,10 +1466,21 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsCapacitySet(s.Expression))
                 return false;
-            var value = ((AssignmentExpressionSyntax)s.Expression).Right;
-            if (!Calm(value))
-                ExpressionStatement(value, depth);
-            return true;
+            var set = (AssignmentExpressionSyntax)s.Expression;
+            // (`Pick().items.Capacity = 10;`: Pick is called)
+            var of = ((MemberAccessExpressionSyntax)set.Left).Expression;
+            while (Strip(of) is MemberAccessExpressionSyntax member)
+                of = member.Expression;
+            RoomAsked(of, depth);
+            RoomAsked(set.Right, depth);
+            return Nothing(KeepsRoom);
+        }
+
+        // How much room a collection is asked to have is nothing to the match, but what working it out changes is done
+        void RoomAsked(ExpressionSyntax size, int depth)
+        {
+            if (!Calm(size))
+                Line(depth, "_ = " + Expression(size) + ";");
         }
     }
 }

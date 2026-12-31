@@ -9,9 +9,10 @@ var _from: Array[Dictionary] = []
 
 
 ## The map's text: a line for each line of game.purr a script's line became, `purr line<TAB>path<TAB>line<TAB>column`
-## (the script's path as this machine has it; the column 1), one with no path where the lowering's own code begins, and a
-## `name<TAB>Purr's<TAB>GDScript's` line for each function purr may name
-static func text(lines: Array, names := {}) -> String:
+## (the script's path as this machine has it; the column 1 but for a lost call's), one with no path where the lowering's own code begins, and a
+## `name<TAB>Purr's<TAB>GDScript's` line for each function purr may name, then `nothing<TAB>path<TAB>line<TAB>column<TAB>why`
+## for each statement that gave no Purr (PurrLower.nothing)
+static func text(lines: Array, names := {}, nothing: Array = []) -> String:
 	var out := PackedStringArray(["host\tgodot"])
 	var paths := {}
 	var scripts := false   # whether the line before came from one
@@ -27,9 +28,15 @@ static func text(lines: Array, names := {}) -> String:
 		scripts = true
 		if not paths.has(file):
 			paths[file] = ProjectSettings.globalize_path(file).replace("\\", "/")
-		out.append("%d\t%s\t%d\t1" % [i + 1, paths[file], line])
+		out.append("%d\t%s\t%d\t%d" % [i + 1, paths[file], line, from.get("col", 1)])
 	for purr: String in names:
 		out.append("name\t%s\t%s" % [purr, names[purr]])
+	var said := {}   # a function copied for a child class is lowered again
+	for s: Dictionary in nothing:
+		var row := "nothing\t%s\t%d\t%d\t%s" % [ProjectSettings.globalize_path(s.file).replace("\\", "/"), s.line, s.col, s.why]
+		if not said.has(row):
+			said[row] = true
+			out.append(row)
 	return "\n".join(out) + "\n"
 
 

@@ -1,0 +1,10 @@
+PUR0001 PurrAnimator.isInitialized: `var kept = call().isInitialized;`
+PUR0001 PurrAnimator.isInitialized: `var kept = call().GetComponent<global::PurrNet.Cheetah.PurrAnimator>().isInitialized;`
+PUR0001 PurrAnimator.isInitialized: `if (number > 1 && (call().isInitialized)) number++;`
+PUR0001 PurrAnimator.isInitialized: `if (number > 1 && (call().GetComponent<global::PurrNet.Cheetah.PurrAnimator>().isInitialized)) number++;`
+PUR0001 PurrNavMeshAgent.pathPending: `var kept = call().pathPending;`
+PUR0001 PurrNavMeshAgent.pathPending: `var kept = call().GetComponent<global::PurrNet.Cheetah.PurrNavMeshAgent>().pathPending;`
+PUR0001 PurrNavMeshAgent.pathPending: `if (number > 1 && (call().pathPending)) number++;`
+PUR0001 PurrNavMeshAgent.pathPending: `if (number > 1 && (call().GetComponent<global::PurrNet.Cheetah.PurrNavMeshAgent>().pathPending)) number++;`
+PUR0001 Object.FindObjectsByType: `global::UnityEngine.Object.FindObjectsByType<Uses>(call());`
+PUR0001 new PhysicsMaterial2D: `var kept = new global::UnityEngine.PhysicsMaterial2D(call());`

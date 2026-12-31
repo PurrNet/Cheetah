@@ -24,6 +24,8 @@ const PLACES := ["position", "global_position", "rotation", "global_rotation", "
 ## adds it, as the match does so when the tick ends, and a local that names one of the tree's own nodes
 ## (`var world := get_tree().current_scene`) is that where the lines after it use it
 static func prepare(scripts: Array) -> void:
+	var own_owner: bool = scripts.any(func(c: Dictionary) -> bool: return ([c] + c.classes).any(func(holder: Dictionary) -> bool:
+		return holder.fields.any(func(f: Dictionary) -> bool: return f.name == "owner")))
 	for c: Dictionary in scripts:
 		for holder: Dictionary in [c] + c.classes:
 			for f: Dictionary in holder.funcs:
@@ -31,7 +33,13 @@ static func prepare(scripts: Array) -> void:
 					var taken: Dictionary = PurrLowerFunctions._set_again(f.body)
 					for p: Dictionary in f.params:
 						taken[p.name] = p.type
+					if own_owner:
+						taken[OWN_OWNER] = ""
 					f.body = _plain(f.body, taken)
+
+
+# (no name a script can write: some class of the game's has an `owner` of its own, which isn't a node's)
+const OWN_OWNER := ".owner"
 
 
 # `taken`: the names that aren't one thing all through the function, its parameters among them, each with its type
@@ -39,8 +47,13 @@ static func _plain(stmts: Array, taken: Dictionary) -> Array:
 	var out := []
 	for i in stmts.size():
 		var s: Dictionary = stmts[i]
-		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (tree_of(s.value) == "owner" and (taken.has("owner") or _told(s.value, taken)))):
+		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (tree_of(s.value) == "owner" and (taken.has("owner") or _told(s.value, taken) or _own_owner(s, taken)))):
 			var rest := stmts.slice(i + 1)
+			var of := owned_by(s.value)
+			if tree_of(s.value) == "owner" and _calls(of):   # (`var level := pick().owner`: what the script's function does is done here, and once)
+				var at := {"line": s.value.line, "col": s.value.col}
+				out.append(s.merged({"type": "", "value": of, "inferred": true}, true))
+				return out + _plain(_put_for(rest, s.name, {"k": "attr", "obj": {"k": "name", "id": s.name}.merged(at), "name": "owner"}.merged(at)), taken)
 			if not _in_view(rest, s.name):
 				return out + _plain(_put_for(rest, s.name, s.value), taken)
 		match s.k:
@@ -64,6 +77,23 @@ static func _plain(stmts: Array, taken: Dictionary) -> Array:
 # Whether an `owner` is one of the things a signal tells, and no node's: `details.owner`, the link that an agent got to
 static func _told(e: Dictionary, taken: Dictionary) -> bool:
 	return str(taken.get(owned_by(e).get("id", ""), "-")) in ["", "Dictionary"]
+
+
+# Whether the `owner` a local is given may be a field of a class of the game's: the local's type doesn't say it's a node
+static func _own_owner(s: Dictionary, taken: Dictionary) -> bool:
+	var of := owned_by(s.value)
+	return not of.is_empty() and (taken.has(OWN_OWNER) or s.type in ["int", "float", "bool", "String", "PlayerID"]) and not s.type.begins_with("Node")
+
+
+# Whether an expression calls more than what finds a node
+static func _calls(e: Variant) -> bool:
+	if e is Array:
+		return e.any(_calls)
+	if not e is Dictionary:
+		return false
+	if e.get("k", "") == "call" and not e.callee.get("name", e.callee.get("id", "")) in ["get_node", "get_node_or_null", "get_parent", "get_child", "find_child"]:
+		return true
+	return e.values().any(_calls)
 
 
 # The call that a deferred one makes, where that adds a node
@@ -507,21 +537,22 @@ static func before(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> v
 
 
 ## The line that adds it. Its Spawn comes after the lines right below that say what it's made with (after), and puts it under what
-## it's added to; one the match has by then is put there now. What this line works out runs here, once, and in Godot's order
+## it's added to; one the match has by then is put there now. What this line works out runs here, once, and in Godot's order: what
+## else it's given (`force_readable_name`, which is the editor's), then what it's called on
 static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad: String, out: Array) -> void:
 	var name: String = e.args[0].id
+	ctx._done_only(e.args.slice(1), e.line)
 	var to: Array = ctx._added_under(e, how, sp.cls)
 	var above: String = to[0]
 	sp.goes = to[2]
+	var began := out.size()
 	var says := func(text: String) -> void: out.append({"text": pad + text, "line": e.line})
 	var said: String = to[1].replace("%", "%%")   # (as `goes` has it, a format)
 	var keeps: bool = said != "" and to[2].contains(said)
-	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or keeps or not sp.made or ctx._runs_code(e.args.slice(1))):
+	if e.callee.k == "attr" and ctx._runs_code(e.callee.obj) and to[1] != "" and (above == "" or keeps or not sp.made):
 		says.call("%s = %s;" % ["_" if above == "" and not keeps else "var %s__above" % name, to[1]])
 		above = above.replace(to[1], name + "__above")
 		sp.goes = to[2].replace(said, name + "__above")
-	for arg: Dictionary in e.args.slice(1).filter(ctx._runs_code):
-		says.call("_ = %s;" % ctx.expr(arg)[0])
 	if sp.maybe.any(func(one: Dictionary) -> bool: return is_same(one, e)):
 		says.call("if (%s == default)" % sp.ent)
 		says.call("{")
@@ -534,8 +565,11 @@ static func add(ctx: RefCounted, sp: Dictionary, e: Dictionary, how: String, pad
 		says.call("}")
 	elif not sp.made:
 		sp.parent = above
+		ctx.because(ctx.IN_ITS_SPAWN)
 	else:
 		_goes(ctx, sp, above, says)
+		if out.size() == began:   # (it stands in the world, where its Spawn put it)
+			ctx.because(ctx.IN_ITS_SPAWN)
 	sp.done = true
 	sp.added = true
 
@@ -580,8 +614,14 @@ static func after(ctx: RefCounted, s: Dictionary, pad: String, out: Array) -> vo
 				spawn(ctx, name, one, one.add.line, pad, out)
 
 
-## A block is over, and the names of the scenes it instantiates with it: the next one's `for b in ...` is another node
-static func over(ctx: RefCounted, stmts: Array) -> void:
+## A block is over, and the names of the scenes it instantiates with it: the next one's `for b in ...` is another node.
+## A scene a line of the block added, with no Spawn written, would be lost without a word (PurrLowerCtx.LOST)
+static func over(ctx: RefCounted, stmts: Array, pad: String, out: Array) -> void:
+	for name: String in ctx._spawns:
+		var sp: Dictionary = ctx._spawns[name]
+		for s: Dictionary in stmts:
+			if sp.done and not sp.made and not ctx.planning and not adds(s, name).is_empty():
+				out.append({"text": pad + ctx.LOST, "line": s.line})
 	for s: Dictionary in stmts:
 		var sp: Dictionary = ctx._spawns.get(s.name, {}) if s.k == "var" else {}
 		if sp.is_empty() or sp.line != s.line or sp.col != s.col:
@@ -620,7 +660,7 @@ static func spawn(ctx: RefCounted, name: String, one: Dictionary, line: int, pad
 	if sp.get("group_var", "") != "":
 		says.call("if (%sed) %s.PatchVisibility(Visibility { group = %s });" % [sp.group_var, sp.ent, sp.group_var])
 	if sp.viewer != "":
-		says.call("%s.Add(%s);" % [sp.ent, sp.viewer])
+		says.call("if (%sed) %s.Add(%s);" % [sp.viewer, sp.ent, sp.viewer])
 	sp.made = true
 	ctx.locals[name] = "Entity:" + sp.cls
 	ctx.renamed[name] = sp.ent

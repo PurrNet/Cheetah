@@ -53,7 +53,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var id in syntax.Body.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
             {
                 var symbol = m.GetSymbolInfo(id).Symbol;
-                if (!(symbol is ILocalSymbol || symbol is IParameterSymbol) || l.Captures.Contains(symbol, SymbolEqualityComparer.Default))
+                if (!(symbol is ILocalSymbol || symbol is IParameterSymbol) || NamesArgument(id) || l.Captures.Contains(symbol, SymbolEqualityComparer.Default))
                     continue;
                 // Its own (a parameter, a local it declares) is no capture
                 var declared = symbol.DeclaringSyntaxReferences.FirstOrDefault();

@@ -122,13 +122,13 @@ static void check_workers(const checker *c)
     for (int i = 0; i < c->prog->decls.count; i++) {
         decl *root = c->prog->decls.items[i];
         if (!root->is_worker) continue;
-        if (!worker_value_type(root->result, 0)) diag_error(root->at, "a worker can't return %s, only plain values",
+        if (!worker_value_type(root->result, 0)) diag_error_rule(root->at, "a worker can't return %s, only plain values",
                                                             type_name(root->result));
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
             if (p->type.kind != TY_GRID && !worker_value_type(p->type, 0))
-                diag_error(p->at, "a worker can't take %s. Pass the data it needs instead", type_name(p->type));
+                diag_error_rule(p->at, "a worker can't take %s. Pass the data it needs instead", type_name(p->type));
         }
         VEC(const decl *) seen = {0};
         VEC(loc) by = {0}; // The worker's own call that comes to each
@@ -139,7 +139,7 @@ static void check_workers(const checker *c)
             const char *effect = worker_effect(d);
             if (effect) {
                 const bool acts = effect == worker_acts, rolls = effect == worker_rolls;
-                if (!acts && !rolls) diag_error(root->worker_at, "local worker '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
+                if (!acts && !rolls) diag_error_rule(root->worker_at, "local worker '" STR_FMT "' can't %s", STR_ARG(root->name), effect);
                 else {
                     // What a function does it also does for its callers, so the worker's own call that brings it is looked for
                     loc said = by.items[at];
@@ -196,7 +196,7 @@ static void check_embed_workers(const checker *c)
         const decl *root = c->prog->decls.items[i];
         if (!root->is_worker || !root->embed_worker) continue;
         if (worker_embed_event(root->result)) {
-            diag_error(root->return_type_at, "an [Embed] worker can't return an event, which another program can't read as a value");
+            diag_error_rule(root->return_type_at, "an [Embed] worker can't return an event, which another program can't read as a value");
             diag_note("return a struct with its fields, or remove '[Embed]'");
         } else {
             embed_worker_optional(c, root->result, root->return_type_at);
@@ -205,7 +205,7 @@ static void check_embed_workers(const checker *c)
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
             if (worker_embed_event(p->type)) {
-                diag_error(p->type_at, "an [Embed] worker can't take an event, which another program can't give as a value");
+                diag_error_rule(p->type_at, "an [Embed] worker can't take an event, which another program can't give as a value");
                 diag_note("take a struct with its fields, or remove '[Embed]'");
             } else {
                 embed_worker_optional(c, p->type, p->type_at);

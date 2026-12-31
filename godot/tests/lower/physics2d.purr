@@ -54,19 +54,24 @@ system Rocket__step(mut Rocket rocket, mut Box2D.Body body, Time time, Box2D.Phy
     }
     mut float ball_radius = 10.0;
     ball_radius = 48.0;
-    physics.Overlap(Box2D.Circle { radius = ball_radius }, body.position, body.angle, out mut var crowd, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    float2 around__at = body.position;
+    float around__rot = body.angle;
+    physics.Overlap(Box2D.Circle { radius = ball_radius }, around__at, around__rot, out mut var crowd, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
     crowd.Remove(this);
     foreach (var other in crowd)
     {
         rocket.near += 1;
     }
-    bool moved_hit = physics.Cast(Box2D.Box { size = float2(20.0, 20.0) }, body.position, 0.0, body.position + float2(0, 1) * 100.0, out var moved_cast, body, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
+    float2 fall__at = body.position;
+    bool moved_hit = physics.Cast(Box2D.Box { size = float2(20.0, 20.0) }, fall__at, 0.0, fall__at + float2(0, 1) * 100.0, out var moved_cast, body, false, Box2D.QueryFilter { category = -1, mask = 0xffffffffL });
     float moved_fraction = moved_hit ? moved_cast.fraction : 1.0;
     rocket.drop = moved_fraction * 100.0;
     float pill_radius = 10.0;
     mut float pill_height = 30.0;
     pill_height = 40.0;
-    physics.Overlap(Box2D.Capsule { a = float2(0.0, -Math.Max(pill_height * 0.5 - pill_radius, 0.0)), b = float2(0.0, Math.Max(pill_height * 0.5 - pill_radius, 0.0)), radius = pill_radius }, body.position, body.angle, out mut var stack, false, Box2D.QueryFilter { category = -1, mask = 0x2 });
+    float2 tall__at = body.position;
+    float tall__rot = body.angle;
+    physics.Overlap(Box2D.Capsule { a = float2(0.0, -Math.Max(pill_height * 0.5 - pill_radius, 0.0)), b = float2(0.0, Math.Max(pill_height * 0.5 - pill_radius, 0.0)), radius = pill_radius }, tall__at, tall__rot, out mut var stack, false, Box2D.QueryFilter { category = -1, mask = 0x2 });
     if ((stack.count > 0))
     {
         rocket.near += 1;

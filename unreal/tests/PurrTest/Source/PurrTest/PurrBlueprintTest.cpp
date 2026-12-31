@@ -4565,6 +4565,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Links"), [&] { CheckLinks(Match, World); } },
 		{ TEXT("EventGraphs"), [&] { CheckEventGraphs(World); } },
 		{ TEXT("PlainGraphs"), [&] { CheckPlainGraphs(World); } },
+		{ TEXT("LostNodes"), [&] { CheckLostNodes(World); } },
 		{ TEXT("Packages"), [&] { if (!Only.IsEmpty()) CheckPackages(); } }, // Else it was checked before the level began
 		{ TEXT("LeftOut"), [&] { CheckLeftOut(); } },
 		{ TEXT("Telemetry"), [&] { CheckTelemetry(); } },

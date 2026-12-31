@@ -209,10 +209,10 @@ export class Shared {
     conflict(program: ts.Program): (Declaration & { message: string }) | undefined {
         if (!this.namespaces.size) return;
         const names = this.namespaces;
-        function check(nodes: readonly ts.Statement[], global: boolean): (Declaration & { message: string }) | undefined {
+        function check(nodes: readonly ts.Statement[], global: boolean, file: ts.SourceFile): (Declaration & { message: string }) | undefined {
             for (const node of nodes) {
                 if (ts.isModuleDeclaration(node) && (node.flags & ts.NodeFlags.GlobalAugmentation) && node.body && ts.isModuleBlock(node.body)) {
-                    const found = check(node.body.statements, true);
+                    const found = check(node.body.statements, true, file);
                     if (found) return found;
                 }
                 if (!global) continue;
@@ -221,13 +221,13 @@ export class Shared {
                     if (!("name" in item) || !item.name || !ts.isIdentifier(item.name)) continue;
                     const decl = names.get(item.name.text);
                     if (decl) return { ...decl, message: "Shared namespace " + item.name.text + " conflicts with a global in " +
-                        item.getSourceFile().fileName + ". Give the library a distinct namespace." };
+                        file.fileName + ". Give the library a distinct namespace." };
                 }
             }
         }
         for (const file of program.getSourceFiles()) {
             if (file.fileName === this.file) continue;
-            const found = check(file.statements, !ts.isExternalModule(file));
+            const found = check(file.statements, !ts.isExternalModule(file), file);
             if (found) return found;
         }
     }

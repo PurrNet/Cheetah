@@ -817,16 +817,16 @@ namespace PurrNet.Cheetah.CSharp
         {
             // `Ray ray = Camera.main.ScreenPointToRay(Input.mousePosition);`: a name for what the screen says (Identity.Screen)
             if (ScreenStatement(s))
-                return true;
+                return Nothing(AnotherName);
             // `Touch touch = Input.GetTouch(0);`: a name for a finger (Identity.Touch)
             if (FingerStatement(s))
-                return true;
+                return Nothing(AnotherName);
             switch (s)
             {
                 case LocalDeclarationStatementSyntax d when d.Declaration.Variables.Count == 1 && model.GetDeclaredSymbol(d.Declaration.Variables[0]) is ILocalSymbol local && IsDeviceLocal(local):
                     // Said once where it can't be read at all
                     ControlOf(d.Declaration.Variables[0].Initializer.Value, out _);
-                    return true;
+                    return Nothing(AnotherName);
                 // A local given a device and then another: said here, and each line that gives it or reads it is nothing
                 case LocalDeclarationStatementSyntax d when d.Declaration.Variables.Count == 1 && model.GetDeclaredSymbol(d.Declaration.Variables[0]) is ILocalSymbol twice && InInputSystem(twice.Type):
                     givenTwice.Add(twice);
@@ -838,7 +838,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IfStatementSyntax test when test.Else == null && Strip(test.Condition) is BinaryExpressionSyntax b && b.IsKind(SyntaxKind.EqualsExpression) && IsNull(b.Left) != IsNull(b.Right)
                     && model.GetTypeInfo(IsNull(b.Left) ? b.Right : b.Left).Type is INamedTypeSymbol device && InInputSystem(device)
                     && (device.Name == "Keyboard" || device.Name == "Mouse" || device.Name == "Pointer"):
-                    return true;
+                    return Nothing("the match's players always have one", true);
             }
             return false;
         }

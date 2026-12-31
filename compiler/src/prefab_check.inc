@@ -106,11 +106,11 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
                            const bool inherited, const bool from_base)
 {
     if (depth >= PREFAB_DEPTH) {
-        diag_error(node->at, "prefabs can nest at most %d levels deep", PREFAB_DEPTH);
+        diag_error_rule(node->at, "prefabs can nest at most %d levels deep", PREFAB_DEPTH);
         return;
     }
     if (inherited && node->base.len) {
-        diag_error(node->base_at, "an inherited entity can't change its prefab. Edit the source prefab");
+        diag_error_rule(node->base_at, "an inherited entity can't change its prefab. Edit the source prefab");
         return;
     }
     const unit *saved = c->unit;
@@ -121,11 +121,11 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
         if (base) base = find_named(c, node->base, node->base_at, NAME_PREFAB);
         ((prefab_node *)node)->base_decl = base;
         if (!base) {
-            diag_error(node->at, "unknown nested prefab '" STR_FMT "'", STR_ARG(node->base));
+            diag_error_rule(node->at, "unknown nested prefab '" STR_FMT "'", STR_ARG(node->base));
         } else {
             bool cycle = false;
             for (int i = 0; i < depth; i++) cycle |= stack[i] == base;
-            if (cycle) diag_error(node->at, "prefab '" STR_FMT "' can't contain itself", STR_ARG(base->qualified));
+            if (cycle) diag_error_rule(node->at, "prefab '" STR_FMT "' can't contain itself", STR_ARG(base->qualified));
             else {
                 stack[depth] = base;
                 prefab_compose(c, p, index, base->prefab_root, p->entities.items[index].path, stack, depth + 1, false, true);
@@ -140,20 +140,20 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
         // A name nothing declares: in a Unity prefab or scene, one an object's PurrEntity lists, which is fixed there
         if (!component && unity_authored(written->at)) {
             const str object = p->entities.items[index].path;
-            if (object.len) diag_error(written->at, "no component '" STR_FMT "' is declared, but the PurrEntity on "
+            if (object.len) diag_error_rule(written->at, "no component '" STR_FMT "' is declared, but the PurrEntity on "
                                        "'" STR_FMT "' lists it", STR_ARG(written->name), STR_ARG(object));
-            else diag_error(written->at, "no component '" STR_FMT "' is declared, but the PurrEntity on the asset's "
+            else diag_error_rule(written->at, "no component '" STR_FMT "' is declared, but the PurrEntity on the asset's "
                             "root object lists it", STR_ARG(written->name));
             diag_note("remove it from the PurrEntity's list in Unity's Inspector, or declare it in the game's code");
             continue;
         }
         if (!component) {
-            diag_error(written->at, "no component '" STR_FMT "' is declared. Declare it ('component " STR_FMT " { ... "
+            diag_error_rule(written->at, "no component '" STR_FMT "' is declared. Declare it ('component " STR_FMT " { ... "
                        "}'), or remove it from the entity", STR_ARG(written->name), STR_ARG(written->name));
             continue;
         }
         if (component->kind != DECL_COMPONENT || component->is_scene) {
-            diag_error(written->at, "a prefab entry must name a component, like 'Transform;' or 'Health { value = 100 "
+            diag_error_rule(written->at, "a prefab entry must name a component, like 'Transform;' or 'Health { value = 100 "
                        "};'");
             continue;
         }
@@ -161,28 +161,28 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
         written->type_decl = component;
         // `offered Transform { ... };` (transform_kept.inc): Transform alone is offered
         if (written->offered && component != c->prog->transform) {
-            diag_error(written->at, "'offered' only works on a Transform, not '" STR_FMT "'",
+            diag_error_rule(written->at, "'offered' only works on a Transform, not '" STR_FMT "'",
                        STR_ARG(component->name));
             diag_note("write '" STR_FMT "%s;'", STR_ARG(written->name), written->inits.count ? " { ... }" : "");
         }
         for (int j = 0; j < i; j++) {
             if (prefab_line_type(c->prog, node->unit, node->components.items[j]->name) == component) {
-                diag_error(written->at, "component '" STR_FMT "' appears twice in this entity block", STR_ARG(component->name));
+                diag_error_rule(written->at, "component '" STR_FMT "' appears twice in this entity block", STR_ARG(component->name));
             }
         }
         for (int f = 0; f < written->inits.count; f++) {
-            for (int j = 0; j < f; j++) if (str_eq(written->inits.items[f].name, written->inits.items[j].name)) diag_error(written->inits.items[f].at, "field '" STR_FMT "' is set twice", STR_ARG(written->inits.items[f].name));
+            for (int j = 0; j < f; j++) if (str_eq(written->inits.items[f].name, written->inits.items[j].name)) diag_error_rule(written->inits.items[f].at, "field '" STR_FMT "' is set twice", STR_ARG(written->inits.items[f].name));
         }
         expr *spawn = p->entities.items[index].spawn;
         expr *existing = NULL;
         for (int j = 0; j < spawn->args.count; j++) if (spawn->args.items[j]->type_decl == component) existing = spawn->args.items[j];
         if (inherited && !existing) {
-            diag_error(written->at, "inherited entity '" STR_FMT "' has no component '" STR_FMT "'. Add it in the "
+            diag_error_rule(written->at, "inherited entity '" STR_FMT "' has no component '" STR_FMT "'. Add it in the "
                        "source prefab", STR_ARG(p->entities.items[index].path), STR_ARG(component->name));
             continue;
         }
         if (inherited && !written->inits.count) {
-            diag_error(written->at, "an inherited component's override must set fields, like '" STR_FMT " { field = "
+            diag_error_rule(written->at, "an inherited component's override must set fields, like '" STR_FMT " { field = "
                        "value };'", STR_ARG(component->name));
             continue;
         }
@@ -216,12 +216,12 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
             for (int j = 0; j < i; j++) duplicate |= str_eq(node->children.items[j]->name, child->name);
         }
         if (duplicate) {
-            diag_error(child->at, "entity '" STR_FMT "' already exists here. Give the child another name",
+            diag_error_rule(child->at, "entity '" STR_FMT "' already exists here. Give the child another name",
                        STR_ARG(path));
             continue;
         }
         if (existing >= 0 && child->loose) {
-            diag_error(child->at, "'loose' is for the entity's own prefab to say. Remove it here, or write it before 'entity "
+            diag_error_rule(child->at, "'loose' is for the entity's own prefab to say. Remove it here, or write it before 'entity "
                        STR_FMT "' in the source prefab", STR_ARG(child->name));
             continue;
         }
@@ -233,7 +233,7 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
             continue;
         }
         if (inherited) {
-            diag_error(child->at, "inherited entity '" STR_FMT "' has no child '" STR_FMT "'. Add it in the source "
+            diag_error_rule(child->at, "inherited entity '" STR_FMT "' has no child '" STR_FMT "'. Add it in the source "
                        "prefab", STR_ARG(p->entities.items[index].path), STR_ARG(child->name));
             continue;
         }
@@ -241,7 +241,7 @@ static void prefab_compose(checker *c, prefab_instance *p, const int index,
         // the objects in a level, so none of them consume this budget.
         if (from_base && ++p->expanded > PREFAB_EXPANDED) {
             if (!p->declaration->prefab_checked)
-                diag_error(p->declaration->at, "nested prefabs add more than %d entities. Split the tree into smaller prefabs",
+                diag_error_rule(p->declaration->at, "nested prefabs add more than %d entities. Split the tree into smaller prefabs",
                            PREFAB_EXPANDED);
             break;
         }
@@ -268,7 +268,7 @@ static type prefab_reference_type(prefab_instance *p, const expr *e, const int i
     }
     if (!t.of) {
         const str path = p->entities.items[index].path;
-        diag_error(e->at, "%s" STR_FMT "%s has no '" STR_FMT "' in prefab '" STR_FMT "', so it can't be %s %s",
+        diag_error_rule(e->at, "%s" STR_FMT "%s has no '" STR_FMT "' in prefab '" STR_FMT "', so it can't be %s %s",
                    path.len ? "'" : "the prefab's root", STR_ARG(path), path.len ? "'" : "",
                    STR_ARG(expected.of->name), STR_ARG(p->declaration->qualified),
                    t.kind == TY_LOCAL_ENTITY ? "a" : "an", type_name(expected));
@@ -398,7 +398,7 @@ static void prefab_check_values(checker *c, prefab_instance *p, const bool local
                 const unit *before = c->unit;
                 if (init->value->authored_unit) c->unit = init->value->authored_unit;
                 if (init->value->kind != E_NULL && !is_constant(c, init->value)) // null: the nothing of a T? field
-                    diag_error(init->at, "prefab values must be constants, assets or named entities");
+                    diag_error_rule(init->at, "prefab values must be constants, assets or named entities");
                 c->unit = before;
             }
             check_literal(c, value);
@@ -418,7 +418,7 @@ static void prefab_check_values(checker *c, prefab_instance *p, const bool local
                 const expr *effective = required->default_value;
                 for (int k = 0; k < value->inits.count; k++) if (str_eq(value->inits.items[k].name, required->name)) effective = value->inits.items[k].value;
                 if (!effective || !effective->prefab_reference) {
-                    diag_error(value->at, "[SceneRequired] field '" STR_FMT "." STR_FMT "' needs a named entity reference in prefab '" STR_FMT "'",
+                    diag_error_rule(value->at, "[SceneRequired] field '" STR_FMT "." STR_FMT "' needs a named entity reference in prefab '" STR_FMT "'",
                                STR_ARG(d->name), STR_ARG(required->name), STR_ARG(p->declaration->qualified));
                 }
             }
@@ -517,7 +517,7 @@ static decl *prefab_scene_marker(program *prog, const bool local)
     d->name = d->qualified = str_from(local ? "purr_local_prefab_scene" : "purr_prefab_scene");
     d->gen_name = str_to_cstr(d->name);
     d->index = prog->components.count;
-    if (d->index >= MAX_COMPONENTS) diag_error((loc){1, 1, 0}, "too many components. The limit is %d for now",
+    if (d->index >= MAX_COMPONENTS) diag_error_rule((loc){1, 1, 0}, "too many components. The limit is %d for now",
                                                MAX_COMPONENTS);
     vec_push(prog->components, d);
     prog->prefab_scene[local] = d;
@@ -540,7 +540,7 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
     const bool local = load ? (inherits(c) || in_async_function(c) ? placed : local_code(c)) : e->placement_local;
     if (in_async_function(c)) note_task_side(c, local ? TASK_LOCAL : TASK_MATCH, e->at);
     if (!inherits(c) && !in_async_function(c) && local != local_code(c)) {
-        diag_error(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
+        diag_error_rule(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
                                                             "Use 'local Spawn(Prefab)' for local entities");
     }
     e->call = load ? CALL_LOAD : CALL_SPAWN;
@@ -558,13 +558,13 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
         expr *arg = e->args.items[i];
         const str named = i < e->arg_names.count ? e->arg_names.items[i] : (str){0};
         const bool if_present = set_if_present(e, i);
-        if (named.len && !if_present && !again) diag_error(arg->at, "prefab root components take no argument name but "
+        if (named.len && !if_present && !again) diag_error_purr(arg->at, "prefab root components take no argument name but "
                                                                     "'ifPresent'. Remove the name");
         decl *comp = !again ? check_component_arg(c, arg, load ? "Scene.Load prefab overrides" : "Spawn prefab overrides")
             : arg->type_decl && arg->type_decl->kind == DECL_COMPONENT && !arg->type_decl->is_scene ? arg->type_decl : NULL;
         if (!comp) continue;
         if (arg->kind == E_LITERAL) arg->type = T_ERR; // Only the fields it says are used: it's no component of its own (gen_override)
-        for (int j = 0; j < p->overrides.count && !again; j++) if (p->overrides.items[j]->type_decl == comp) diag_error(arg->at, "root component '" STR_FMT "' is overridden twice", STR_ARG(comp->name));
+        for (int j = 0; j < p->overrides.count && !again; j++) if (p->overrides.items[j]->type_decl == comp) diag_error_purr(arg->at, "root component '" STR_FMT "' is overridden twice", STR_ARG(comp->name));
         vec_push(p->overrides, arg);
         // (The tree's components are their world's already, prefab_spawned)
         bool present = false;
@@ -647,12 +647,12 @@ static void check_choice_overrides(checker *c, expr *e)
     for (int i = 1; i < e->args.count; i++) {
         expr *arg = e->args.items[i];
         const str named = i < e->arg_names.count ? e->arg_names.items[i] : (str){0};
-        if (named.len && !set_if_present(e, i)) diag_error(arg->at, "prefab root components take no argument name but 'ifPresent'. Remove the name");
+        if (named.len && !set_if_present(e, i)) diag_error_purr(arg->at, "prefab root components take no argument name but 'ifPresent'. Remove the name");
         decl *comp = check_component_arg(c, arg, "Spawn prefab overrides");
         if (!comp) continue;
         if (arg->kind == E_LITERAL) arg->type = T_ERR; // (As in check_prefab_spawn)
         for (int j = 1; j < i; j++) {
-            if (e->args.items[j]->type_decl == comp) diag_error(arg->at, "root component '" STR_FMT "' is overridden twice", STR_ARG(comp->name));
+            if (e->args.items[j]->type_decl == comp) diag_error_purr(arg->at, "root component '" STR_FMT "' is overridden twice", STR_ARG(comp->name));
         }
         (void)check_component_side(c, arg, component_placement(c->prog, comp, e->local_world, arg->at));
     }
@@ -674,7 +674,7 @@ static type check_prefab_choice(checker *c, expr *e, const type value)
     e->names_taken = true;
     e->spawns_value = true;
     if (!inherits(c) && !in_async_function(c) && local != local_code(c)) {
-        diag_error(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
+        diag_error_rule(e->at, local ? "the match can't spawn a local prefab" : "local code can't change the match. "
                                                             "Use 'local Spawn(prefab)' for local entities");
         return made;
     }

@@ -105,7 +105,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (steady(index))
                         return on + "[" + Expression(index) + "]";
                     string kept = FormLocal(index, name + "Index");
-                    string counted = index is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression) ? on + ".count - " + Expression(back.Operand) : Expression(index);
+                    string counted = index is PrefixUnaryExpressionSyntax back && back.IsKind(SyntaxKind.IndexExpression) ? CountedBack(on + ".count", back.Operand) : Expression(index);
                     hoisted.Add("var " + kept + " = " + counted + ";");
                     return on + "[" + kept + "]";
                 case MemberAccessExpressionSyntax m when model.GetSymbolInfo(m).Symbol is IFieldSymbol { IsStatic: false } f && f.DeclaringSyntaxReferences.Length > 0 && !IsIdentity(f.ContainingType):
@@ -657,6 +657,33 @@ namespace PurrNet.Cheetah.CSharp
                 : e is BinaryExpressionSyntax either && either.IsKind(SyntaxKind.CoalesceExpression) ? Either(either.Left).Concat(Either(either.Right)) : new[] { e };
         }
 
+        // The list, map or array that `place` is an element of where no place holds it: a call's, one made there, one of two
+        ExpressionSyntax MadeWith(ExpressionSyntax place, bool element)
+        {
+            for (var e = Strip(place); ;)
+                switch (e)
+                {
+                    // (of an object, whose field it is)
+                    case MemberAccessExpressionSyntax m when model.GetTypeInfo(m.Expression).Type?.IsValueType == true:
+                        e = Strip(m.Expression);
+                        break;
+                    case ElementAccessExpressionSyntax el when IsShared(model.GetTypeInfo(el.Expression).Type):
+                        element = true;
+                        e = Strip(el.Expression);
+                        break;
+                    default:
+                        return element && (e is InvocationExpressionSyntax || IsMadeThere(e)) ? e : null;
+                }
+        }
+
+        static bool IsMadeThere(ExpressionSyntax e) =>
+            e is ConditionalExpressionSyntax or SwitchExpressionSyntax or BinaryExpressionSyntax or BaseObjectCreationExpressionSyntax or ArrayCreationExpressionSyntax or ImplicitArrayCreationExpressionSyntax;
+
+        void CopyChangedAt(ExpressionSyntax at, ExpressionSyntax made) =>
+            RefuseAt(at, "PCS0403", $"`{Short(made)}` gives a copy, so this change is lost. " + (HandsBack(made) is ExpressionSyntax whole ? $"Change `{whole}` itself."
+                : made is ConditionalExpressionSyntax or SwitchExpressionSyntax or BinaryExpressionSyntax ? $"Change each {CollectionKind(model.GetTypeInfo(made).Type)} in an `if` of its own."
+                : $"Store it first, and use that: `var {FormLocal(at, "copy")} = {Short(made)};`"));
+
         // Changes of what is a copy in C# or here, so that nothing is changed.
         void ChangedCopies(SyntaxNode body)
         {
@@ -667,6 +694,12 @@ namespace PurrNet.Cheetah.CSharp
                 // (`Rows().Reverse();` has its own words: Lowerer.Collections.Methods.cs)
                 if (IsShared(method.ContainingType) && !RunsInPlace(method))
                     continue;
+                // `(open ? rows : others).Add(1);`
+                if (IsShared(method.ContainingType) && MadeWith(on.Expression, element: true) is ExpressionSyntax there && IsMadeThere(there))
+                {
+                    CopyChangedAt(call, there);
+                    continue;
+                }
                 // `Rows()[0].Add(1);`
                 if (Strip(on.Expression) is ElementAccessExpressionSyntax && Chain(on.Expression).Last() is InvocationExpressionSyntax gives && Chain(on.Expression).All(part => part == gives || part is ElementAccessExpressionSyntax)
                     && model.GetSymbolInfo(gives).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } })
@@ -704,6 +737,10 @@ namespace PurrNet.Cheetah.CSharp
                         break;
                 }
             }
+            // `Rows()[0] = 1;`, `(open ? rows : others)[i]++;`
+            foreach (var place in Writes(body))
+                if (MadeWith(place, element: false) is ExpressionSyntax made)
+                    CopyChangedAt(place, made);
             // `var row = Row(); row.Add(1);` of a list the method keeps
             foreach (var v in body.Under<VariableDeclaratorSyntax>())
             {

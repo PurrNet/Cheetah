@@ -568,7 +568,7 @@ static void given_function_value(given_walk *w, const expr *e)
     if (fn && fn->given_code && fn->given_code->alike.count) return; // Said where the Func it goes to says which (callable_given)
     for (int i = 0; fn && fn->given_code && i < fn->given_code->needs.count; i++) {
         if (fn->given_code->needs.items[i].fixed) continue;
-        diag_error(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
+        diag_error_rule(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
                    STR_ARG(fn->name));
         diag_note("call it here, or take what it needs as parameters");
         return;
@@ -1157,7 +1157,7 @@ static bool given_once(const expr *entity, const given_code *to)
 static bool given_moves(const expr *call, const expr *entity)
 {
     while (given_is_cast(entity)) entity = entity->args.items[0];
-    return entity->kind == E_MEMBER && given_passed_acts(call);
+    return entity->kind != E_NAME && entity->kind != E_THIS && given_passed_acts(call);
 }
 
 // The locals the `out`s of `e` declare: they are of the code around `all`, which `e` is now in
@@ -1266,8 +1266,8 @@ static void given_call_value(given_walk *w, expr *e, given_code *to)
 {
     const expr *mark = given_marked(given_in(e)->entity);
     const expr *of = mark ? mark->args.items[0] : given_in(e)->entity;
-    const bool plain = given_plain(of) && !given_moves(e, of), maybe = mark && given_is_maybe(mark);
-    if ((plain || given_once(of, to)) && !given_holds(w, e, of, to) && !maybe) {
+    const bool moves = given_moves(e, of), plain = given_plain(of) && !moves, maybe = mark && given_is_maybe(mark);
+    if ((plain || (given_once(of, to) && !moves)) && !given_holds(w, e, of, to) && !maybe) {
         given_exprs none = {0};
         given_call_at(w, e, to, given_in(e)->entity, &none);
         return;
@@ -1660,7 +1660,7 @@ static void given_refuse_previous(expr *call, const given_code *to)
         const given_need *need = &to->needs.items[i];
         const bool changes = given_held(to, need);
         if (need->fixed || !(changes || need->kind == GIVEN_ABOVE || (need->kind == GIVEN_ENTITY && to->code->dispatch.count))) continue;
-        diag_error(given_in(call)->entity->at, "'" STR_FMT "' %s, so it can't be called for an entity as it was", STR_ARG(to->code->name),
+        diag_error_rule(given_in(call)->entity->at, "'" STR_FMT "' %s, so it can't be called for an entity as it was", STR_ARG(to->code->name),
                    changes ? need->as.mode == PARAM_MUT ? "changes what it's given" : "starts a task for its entity" : need->kind == GIVEN_ABOVE ? "asks where its entity is in the world" : "picks a function by its entity's components");
         diag_note("call it for the entity as it is, or read what you need with 'world.GetPrevious<...>(entity)'");
         given_of(call)->entity = given_in(call)->entity->args.items[0]; // As if it said so: nothing more is wrong with it
@@ -1677,7 +1677,7 @@ static void given_refuse_copy(const given_walk *w, expr *call, const given_code 
     for (int i = 0; copy && i < w->held.count; i++) copy = !str_eq(w->held.items[i], given_in(call)->held->name);
     for (int i = 0; copy && i < to->needs.count; i++) changes |= given_held(to, &to->needs.items[i]) && to->needs.items[i].of == with;
     if (!changes) return;
-    diag_error(given_in(call)->held->at, "'" STR_FMT "' changes the " STR_FMT " it's given, and '" STR_FMT "' is a copy of it", STR_ARG(to->code->name),
+    diag_error_rule(given_in(call)->held->at, "'" STR_FMT "' changes the " STR_FMT " it's given, and '" STR_FMT "' is a copy of it", STR_ARG(to->code->name),
                STR_ARG(with->name), STR_ARG(given_in(call)->held->name));
     diag_note("leave out 'with " STR_FMT "', and the entity's own is changed", STR_ARG(given_in(call)->held->name));
     if (given_in(call)->entity) given_of(call)->held = NULL;
@@ -1726,7 +1726,7 @@ static void given_find_with(given_walk *w, expr *call)
     }
     if (*of && (*of)->kind == DECL_COMPONENT) return;
     *of = NULL;
-    diag_error(given_in(call)->held->at, "'" STR_FMT "' is no component this code has", STR_ARG(name));
+    diag_error_purr(given_in(call)->held->at, "'" STR_FMT "' is no component this code has", STR_ARG(name));
     diag_note("after 'with' comes the name of a parameter, of what 'world.Get' or 'world.TryGet' gave or of what a 'world.Edit' holds: the component "
               "that entity has");
 }
@@ -2313,13 +2313,13 @@ static given_code *given_registered(checker *c, decl *d, stmt **body)
             type builtin;
             if (p->type_ref && !p->type_ref->args.count && !builtin_type_named(p->type_name, &builtin) && !str_eq_c(p->type_name, "string")
                 && !find_named(c, p->type_name, p->at, NAME_TYPE)) {
-                diag_error(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'", STR_ARG(p->type_name));
+                diag_error_purr(p->type_at.line ? p->type_at : p->at, "unknown component or singleton '" STR_FMT "'", STR_ARG(p->type_name));
                 suggestion s = suggest_start(p->type_name);
                 suggest_decls(&s, c->prog, true, true, true);
                 suggest_note(&s);
                 continue;
             }
-            diag_error(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' can't be given a " STR_FMT ": a function is given "
+            diag_error_purr(p->type_at.line ? p->type_at : p->at, "'" STR_FMT "' can't be given a " STR_FMT ": a function is given "
                        "components, singletons, the World and queries", STR_ARG(d->name), STR_ARG(p->type_name));
             diag_note("write it among the function's own parameters, and pass it");
             continue;
@@ -2362,7 +2362,7 @@ static void given_write_dispatch(checker *c, decl *d)
     for (int i = 0; i < code->needs.count; i++)
         if (code->needs.items[i].kind == GIVEN_ENTITY && !code->needs.items[i].fixed) entity = &code->needs.items[i];
     if (!entity) {
-        diag_error(d->at, "'" STR_FMT "' picks a function by its entity's components, so it has to be given the entity", STR_ARG(d->name));
+        diag_error_rule(d->at, "'" STR_FMT "' picks a function by its entity's components, so it has to be given the entity", STR_ARG(d->name));
         diag_note("write 'given (Entity target)' after its parameters");
         given_no_dispatch(d);
         return;
@@ -2380,7 +2380,7 @@ static void given_write_dispatch(checker *c, decl *d)
         const loc at = one->function->at;
         decl *component = one->component.len ? given_type_named(c, d->unit, one->component) : NULL;
         if (one->component.len && (!component || component->kind != DECL_COMPONENT)) {
-            diag_error(one->component_at, "unknown component '" STR_FMT "'", STR_ARG(one->component));
+            diag_error_purr(one->component_at, "unknown component '" STR_FMT "'", STR_ARG(one->component));
             given_no_dispatch(d);
             return;
         }
@@ -2548,13 +2548,13 @@ static void given_refuse(checker *c, given_code *code)
             continue;
         }
         if (none && given_of_entity(need)) {
-            diag_error(need->at, "this needs %s, and '" STR_FMT "' runs for no entity", given_what(need), STR_ARG(d->name));
+            diag_error_rule(need->at, "this needs %s, and '" STR_FMT "' runs for no entity", given_what(need), STR_ARG(d->name));
             diag_note("'" STR_FMT "' is given it: say whose, '" STR_FMT "(...) at entity'", STR_ARG(need->asks->name),
                       STR_ARG(need->asks->name));
             return;
         }
         if (code->method) {
-            diag_error(need->at, "this needs %s, and a method can't be given anything", given_what(need));
+            diag_error_rule(need->at, "this needs %s, and a method can't be given anything", given_what(need));
             diag_note("make '" STR_FMT "' a function", STR_ARG(d->name));
             return;
         }
@@ -2562,9 +2562,9 @@ static void given_refuse(checker *c, given_code *code)
         for (int k = 0; need->kind == GIVEN_WORLD && k < code->needs.count; k++)
             if (code->needs.items[k].kind == GIVEN_WORLD && code->needs.items[k].fixed) reads = &code->needs.items[k];
         if (reads) {
-            diag_error(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
+            diag_error_rule(need->at, "'" STR_FMT "' changes a component of the entity it's called at, and the World of '" STR_FMT "' only reads",
                        STR_ARG(need->asks->name), STR_ARG(d->name));
-            diag_note("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
+            diag_note_purr("write 'mut World " STR_FMT "', which whoever calls '" STR_FMT "' passes, or 'given (World " STR_FMT ")' after its parameters",
                       STR_ARG(reads->as.name), STR_ARG(d->name), STR_ARG(reads->as.name));
             code->needs.items[i].refused = code->code->params.items[reads->place].given_refused = true;
             return;
@@ -2588,7 +2588,7 @@ static void given_refuse(checker *c, given_code *code)
             return;
         }
         if (d->is_virtual || d->is_override) {
-            diag_error(need->at, "'" STR_FMT "' is %s, whose parameters are those it's written with, and this needs %s",
+            diag_error_purr(need->at, "'" STR_FMT "' is %s, whose parameters are those it's written with, and this needs %s",
                        STR_ARG(d->name), d->is_override ? "an override" : "virtual", given_what(need));
             diag_note("take it as a parameter");
             return;
@@ -3004,14 +3004,14 @@ static bool given_picked(checker *c, const expr *e, const decl *first, const dec
     for (int i = 0; m->given_code && i < m->given_code->needs.count && !need; i++)
         if (!m->given_code->needs.items[i].fixed) need = &m->given_code->needs.items[i];
     if (!given_in(e)->loose) {
-        diag_error(e->at, "'" STR_FMT "' is given what it needs by its caller, which only a system's, a handler's, a view's "
+        diag_error_rule(e->at, "'" STR_FMT "' is given what it needs by its caller, which only a system's, a handler's, a view's "
                    "or a function's own code can do", STR_ARG(m->name));
-        diag_note("take what it needs as parameters of '" STR_FMT "', and pass them", STR_ARG(m->name));
+        diag_note_purr("take what it needs as parameters of '" STR_FMT "', and pass them", STR_ARG(m->name));
     } else if (need && in_routine(c) && c->method->kind == DECL_METHOD) {
-        diag_error(e->at, "this needs %s, and a method can't be given anything", given_what(need));
+        diag_error_rule(e->at, "this needs %s, and a method can't be given anything", given_what(need));
         diag_note("make '" STR_FMT "' a function", STR_ARG(c->method->name));
     } else {
-        diag_error(e->at, "which function of its name '" STR_FMT "' is here isn't known in time to give it what it needs", STR_ARG(m->name));
+        diag_error_rule(e->at, "which function of its name '" STR_FMT "' is here isn't known in time to give it what it needs", STR_ARG(m->name));
         diag_note("give the functions different names");
     }
     return false;
@@ -3027,7 +3027,7 @@ static void given_refuse_lambda(const expr *call, int put)
         need = &to->needs.items[i];
         put--;
     }
-    diag_error(call->at, "this needs %s, and a lambda can't be given anything", given_what(need));
+    diag_error_rule(call->at, "this needs %s, and a lambda can't be given anything", given_what(need));
     diag_note("call '" STR_FMT "' before the lambda, and use what it returned there", STR_ARG(to->code->name));
 }
 
@@ -3050,7 +3050,7 @@ static void write_givens(checker *c)
         for (int k = -1; k < d->methods.count; k++) {
             decl *code = k < 0 ? d : d->methods.items[k];
             if (code->given_at.line && (k >= 0 || !given_function(d) || d->is_extern)) {
-                diag_error(code->given_at, "only an ordinary function can be given what its caller has");
+                diag_error_purr(code->given_at, "only an ordinary function can be given what its caller has");
                 diag_note("take it as a parameter, and pass it");
                 continue;
             }
@@ -3091,7 +3091,7 @@ static void write_givens(checker *c)
                 vec_push(in->callee->callers, code);
                 given_list_version(&codes, in->callee);
             } else if ((in->entity || in->held) && !in->may_count && !in->loose) {
-                diag_error(given_in(call)->entity ? given_in(call)->at : given_in(call)->held->at,
+                diag_error_purr(given_in(call)->entity ? given_in(call)->at : given_in(call)->held->at,
                            "'" STR_FMT "' isn't a function that can be given an entity's components", STR_ARG(call->name));
                 diag_note("only a call of one of the game's functions can be '%s'", given_in(call)->entity ? "at an entity" : "with a component");
             }

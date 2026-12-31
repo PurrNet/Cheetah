@@ -239,6 +239,41 @@ event(Spawned) Maker_Handed(Maker maker, mut World world)
     Godot.PutUnder(world, box, this);
 }
 
+event(Spawned) Maker_Counted(mut Maker maker, mut World world)
+{
+    _ = Maker_Next();
+    float3 onePosition = float3(0, 1, 0) * Maker_Next();
+    _ = Maker_Next();
+    int oneHp = Maker_Next();
+    Entity<Box> one = Spawn(maker.BoxScene, Box { Armor = 2, Hp = oneHp }, ifPresent: Transform { localPosition = onePosition }, ifPresent: Box3D.Body { position = onePosition });
+    Godot.PutUnder(world, one, this);
+    int twoHp = Maker_Next();
+    if (maker.Skip)
+    {
+        Entity<Box> two = Spawn(maker.BoxScene, Box { Hp = twoHp });
+        Godot.PutBeside(world, two, this);
+    }
+    else
+    {
+        _ = Maker_Next();
+    }
+}
+
+event(Spawned) Maker_Told(mut Maker maker, mut World world)
+{
+    int oneArmor = maker.Seen;
+    if (maker.Skip)
+    {
+        Entity<Box> one = Spawn(maker.BoxScene, Box { Hp = 4, Armor = Maker_Next() });
+        Godot.PutBeside(world, one, this);
+    }
+    else
+    {
+        Entity<Box> one = Spawn(maker.BoxScene, Box { Armor = oneArmor });
+        Godot.PutBeside(world, one, this);
+    }
+}
+
 [Tick]
 system Maker_Drawn(Transform transform, mut Maker maker)
 {
@@ -270,6 +305,12 @@ Entity<Box> Maker_Boxed(int hp) given (Maker maker)
 {
     Entity<Box> box = Spawn(maker.BoxScene, Box { Hp = hp });
     return box;
+}
+
+int Maker_Next() given (mut Maker maker)
+{
+    maker.Seen++;
+    return maker.Seen;
 }
 
 // A place in the world as a node put under another has it

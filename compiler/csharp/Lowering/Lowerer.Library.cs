@@ -283,12 +283,13 @@ namespace PurrNet.Cheetah.CSharp
                     case "Add": return Refused(call, "Use `map[key] = value;` instead of `Add` here.");
                     // A key that is not there reads as the type's zero in the simulation: what .NET's default is
                     case "GetValueOrDefault" when args.Count == 1: return target() + "[" + Arguments(call) + "]";
-                    case "GetValueOrDefault" when args.Count == 2 && Calm(args[0].Expression) && receiver != null && Calm(receiver):
+                    // (what is given where there is none is worked out either way in C#)
+                    case "GetValueOrDefault" when args.Count == 2 && args.All(argument => IsKept(argument.Expression)) && receiver != null && IsKept(receiver):
                         return "(" + target() + ".Has(" + Expression(args[0].Expression) + ") ? " + target() + "[" + Expression(args[0].Expression) + "] : " + Expression(args[1].Expression) + ")";
                     case "GetValueOrDefault" when args.Count == 2:
                         // (Read, so that what it calls is known to be called)
                         Arguments(call);
-                        return RefuseAt(call, "PCS0551", $"Store `{Short(Calm(args[0].Expression) ? receiver : args[0].Expression)}` in a local before calling `GetValueOrDefault`.");
+                        return RefuseAt(call, "PCS0551", $"Store `{Short(!IsKept(args[0].Expression) ? args[0].Expression : receiver != null && !IsKept(receiver) ? receiver : args[1].Expression)}` in a local before calling `GetValueOrDefault`.");
                     // (Of values `==` compares, Lowerer.Collections.Methods.cs writes it)
                     case "ContainsValue": return RefuseAt(call, "PCS0551", $"`ContainsValue` can't compare `{((INamedTypeSymbol)owner).TypeArguments[1].ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` values. Loop and compare a field: `foreach (var entry in map) if (entry.Value.id == wanted.id) ...`");
                 }
@@ -312,7 +313,7 @@ namespace PurrNet.Cheetah.CSharp
             // The value, or the one given where there is none: Purr's `??`, which works the other out only where
             // it is needed, so the other is one that is the same worked out or not
             if (owner?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && name == "GetValueOrDefault" && args.Count == 1)
-                return Calm(args[0].Expression) ? "(" + target() + " ?? " + Arguments(call) + ")"
+                return IsKept(args[0].Expression) ? "(" + target() + " ?? " + Arguments(call) + ")"
                     : Refused(call, $"Store `{args[0].Expression}` in a local before calling `GetValueOrDefault`, or use `x ?? {args[0].Expression}`.");
             if (owner != null && IsDotNet(owner) && InPlaceOf(call, owner, name) is string instead)
                 return Refused(call, $"`{owner.Name}.{name}` isn't available in simulated code. {instead}");

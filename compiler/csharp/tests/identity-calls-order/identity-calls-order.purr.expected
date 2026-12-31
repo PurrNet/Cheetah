@@ -1,0 +1,410 @@
+scene Main { }
+
+component Gate
+{
+    int shots;
+    int age;
+    int last;
+    Entity<Gate> other;
+    Pair pair;
+    float3 way;
+    quaternion turn;
+    Color tint;
+    List<int> list = [5, 6, 7];
+    Map<int, int> map = [];
+    int? Best;
+}
+
+[Tick]
+system Gate_Several(mut Gate gate, mut World world)
+{
+    var whose = Gate_Pick(1);
+    gate.last = Gate_Bump(2);
+    world.Edit<Gate>(whose, otherGate)
+    {
+        otherGate.age = gate.last;
+    }
+    var shotsWas = gate.shots;
+    gate.last = Gate_Bump(3);
+    gate.shots = shotsWas;
+    gate.shots += gate.last;
+    var whose2 = Gate_Pick(1);
+    gate.list[0] = Gate_Bump(2);
+    world.Edit<Gate>(whose2, otherGate)
+    {
+        otherGate.age += gate.list[0];
+    }
+    var at = -(Gate_Bump(1)) + gate.list.count;
+    gate.last = Gate_Bump(2);
+    gate.list[at] = gate.last;
+    var at2 = gate.list[0] % 3;
+    gate.last = Gate_Bump(2);
+    gate.list[at2] = gate.last;
+}
+
+[Tick]
+system Gate_Either(mut Gate gate, mut World world)
+{
+    if ((Gate_Is(3) at (gate.age > 1 ? Entity<Gate>(this) : gate.other))) gate.last = 1;
+    gate.last = (Gate_Raise(Gate_Bump(3)) at (Gate_Is(1) ? Gate_Pick(2) : gate.other));
+    gate.pair = gate.pair + Pair { };
+}
+
+[Tick]
+system Gate_Asked(mut Gate gate, mut World world)
+{
+    if (!(UnityKept(Gate_Found(1), out var gate2) && world.Has<Gate>(gate2) && Done((Gate_Raise(Gate_Bump(2)) at gate2)))) gate.last = 1;
+    if (!(UnityKept(Gate_Found(1), out var gate3) && world.Has<Gate>(gate3) && world.Get<Gate>(gate3).Best != null)) gate.last = 2;
+    gate.last = (UnityKept(Gate_Found(1), out var gate4) && world.Has<Gate>(gate4) && world.Get<Gate>(gate4).Best != null ? world.Get<Gate>(gate4).Best! : Gate_Bump(2));
+}
+
+[Tick]
+system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
+{
+    var whose = Gate_Pick(1);
+    gate.way = Math.Forward(UnityTurn(world.ParentTurn(whose), world.ParentFlips(whose), world.Get<Transform>(whose).localRotation));
+    transform.localPosition = gate.way;
+    int given = Gate_Bump(1);
+    float3 given2 = Gate_Place(2);
+    gate.turn = quaternion.AxisAngle(Math.Normalize(given2), given * 0.017453292);
+    if (gate.age > 1 && OnceForward(world, Gate_Pick(1)).y > 0) gate.last = 1;
+    if (gate.age > 1 && OnceLerp(gate.tint, Color(Gate_Bump(1), 0, 0), Gate_Bump(2)).r > 0) gate.last = 2;
+    var whose2 = Gate_Pick(1);
+    float3 given3 = Gate_Place(2);
+    var given4 = Gate_Pick(3);
+    world.Edit<Transform>(whose2, otherTransform)
+    {
+        otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(given4), world.ParentFlips(given4), world.Get<Transform>(given4).localRotation), world.ParentFlips(given4), given3);
+    }
+    var whose3 = world.Get<Gate>(Gate_Pick(1)).other;
+    world.Edit<Transform>(whose3, otherTransform)
+    {
+        otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(whose3), world.ParentFlips(whose3), otherTransform.localRotation), world.ParentFlips(whose3), Gate_Place(2));
+    }
+    var whose4 = Gate_Pick(1);
+    world.Edit<Transform>(whose4, otherTransform)
+    {
+        otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(whose4), world.ParentFlips(whose4), otherTransform.localRotation), world.ParentFlips(whose4), Gate_Place(2));
+    }
+    var whose5 = Gate_Pick(1);
+    float3 given5 = Gate_Place(2);
+    quaternion given6 = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), Gate_Bump(3) * 0.017453292);
+    world.Edit<Transform>(whose5, otherTransform)
+    {
+        var position = given5;
+        var rotation = given6;
+        otherTransform.position = position;
+        otherTransform.localRotation = UnityTurnUnder(world.ParentTurn(whose5), world.ParentFlips(whose5), rotation);
+    }
+}
+
+[Tick]
+system Gate_Given(mut Gate gate, World world)
+{
+    int given = gate.shots;
+    int given2 = Gate_Bump(1);
+    gate.last = (gate.map.Has(given) ? gate.map[given] : given2);
+    var whose = Gate_Pick(1);
+    int given3 = Gate_Bump(2);
+    int given4 = Gate_Bump(3);
+    gate.last = (world.Get<Gate>(whose).map.Has(given3) ? world.Get<Gate>(whose).map[given3] : given4);
+    if (gate.age > 1 && OnceGetValueOrDefault(gate.map, gate.shots, Gate_Bump(1)) > 1) gate.last = 2;
+    int? whose2 = gate.Best;
+    int given5 = Gate_Bump(4);
+    gate.last = (whose2 ?? given5);
+    var key = Gate_Bump(1);
+    var value = Gate_Bump(2);
+    if (!gate.map.Has(key)) gate.map[key] = value;
+    int given6 = gate.shots;
+    int given7 = Gate_Bump(1);
+    int given8 = gate.last;
+    int given9 = Gate_Bump(2);
+    if (given6 == given8 && given7 == given9) gate.last = 3;
+    int given10 = Gate_Bump(1);
+    gate.way = float3(given10, gate.way.x, 2);
+    int given11 = gate.list[-(Gate_Bump(1) % 3 + 1) + gate.list.count] % 3;
+    gate.list.Insert(given11, gate.shots);
+}
+
+[Tick]
+system Gate_Leaves(Transform transform, mut Gate gate, World world)
+{
+    _ = Math.Max(Gate_Bump(1), 3);
+    _ = gate.list.Contains(Gate_Bump(2));
+    _ = "123".IndexOf(gate.age + $"{Gate_Bump(3)}");
+    _ = Math.Transform(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), Gate_Place(4));
+    _ = Random.NextInt(0, 5);
+    var whose = Gate_Pick(5);
+    _ = whose;
+    mut float3 whose2 = float3(Gate_Bump(6), 2, 3);
+    whose2 = UnityVector3Normalized(whose2);
+}
+
+event(EarlySpawned) Gate_Setup(with Main)
+{
+    Spawn(Gate, Guards, Transform);
+}
+
+component Guards
+{
+    int age;
+    int shots;
+    int? may;
+    bool open;
+    string text;
+    Pair pair;
+    List<int> list = [5, 6, 7];
+}
+
+[Tick]
+system Guards_Cases(mut Guards guards)
+{
+    {
+        var value = guards.age;
+        if (value == 1 && Guards_Raise(2))
+        {
+        }
+        else if (value == 1)
+        {
+            guards.shots += 10;
+        }
+    }
+    {
+        var value2 = guards.age;
+        if (Guards_Raise(1))
+        {
+            var years = value2;
+            guards.text = $"{years}";
+        }
+        else
+        {
+            var years = value2;
+            guards.shots = years;
+        }
+    }
+    {
+        var value3 = guards.may;
+        if (value3 != null && Guards_Raise(1))
+        {
+            var there = value3!;
+            guards.shots = there;
+        }
+        else if (value3 == null)
+        {
+            guards.shots = 0;
+        }
+    }
+    {
+        var value4 = guards.age;
+        var value5 = Guards_Next(1);
+        if (value4 == 1 && value5 == 1)
+        {
+            guards.shots = 1;
+        }
+    }
+    {
+        var value6 = guards.pair;
+        if (value6.a == 1 && Guards_Raise(2))
+        {
+        }
+        else if (value6.a == 1)
+        {
+            var b = value6.b;
+            guards.shots = b;
+        }
+    }
+    if (guards.age == 1 && guards.open)
+    {
+    }
+    else if (guards.age == 1 && Guards_Raise(3))
+    {
+    }
+    int years2 = guards.age;
+    if (years2 == 1 && Guards_Raise(3))
+    {
+    }
+    else if (years2 == 1)
+    {
+        guards.shots = years2;
+    }
+}
+
+[Tick]
+system Guards_Arms(mut Guards guards)
+{
+    var value = guards.age;
+    guards.shots = (value == 1 && Guards_Raise(2) ? 5 : value == 1 ? 12 : 0);
+    var value2 = guards.age;
+    guards.shots = (Guards_Raise(2) ? value2 : Guards_Next(1) + value2);
+    var value3 = guards.pair;
+    guards.shots = (Guards_Raise(3) ? value3.a : 0);
+    var value4 = guards.age;
+    if (guards.open && (value4 == 1 && Guards_Raise(2) ? 5 : value4 == 1 ? 12 : 0) > 3) guards.shots = 2;
+}
+
+[Tick]
+system Guards_Unused(mut Guards guards)
+{
+    List<int> one = [Guards_Next(1), Guards_Next(2)]; _ = one;
+    Map<int, int> map = [Guards_Next(1): Guards_Next(2)]; _ = map;
+    List<int> either = guards.open ? [Guards_Next(1)] : []; _ = either;
+    List<int> unused = [Guards_Next(1)]; _ = unused;
+    var years = Guards_Next(2);
+    List<int> unused2 = [Guards_Next(1)]; _ = unused2;
+    List<int> unused3 = [Guards_Next(3)]; _ = unused3;
+    _ = Pair { a = Guards_Next(4) };
+    guards.shots = years;
+}
+
+[Tick]
+system Guards_Texts(mut Guards guards)
+{
+    guards.age = Guards_Next(1);
+    guards.text = "A﷐B" + Guards_Next(2);
+    guards.text = $"﷐{Guards_Next(3)}﷑";
+    guards.text = "a\tb" + Guards_Next(4);
+}
+
+struct Pair
+{
+    int a;
+    int b;
+
+    int Sum(int more)
+    {
+        return a + b + more;
+    }
+
+    Pair operator +(Pair x, Pair y)
+    {
+        return Pair_New(x.a + y.a, x.b + y.b);
+    }
+}
+
+Entity<Gate> Gate_Pick(int by) given (mut Gate gate, Entity self)
+{
+    Gate_Bump(by);
+    return Entity<Gate>(self);
+}
+
+int Gate_Bump(int by) given (mut Gate gate)
+{
+    gate.shots = gate.shots * 10 + by;
+    return by;
+}
+
+bool Gate_Is(int size) given (Gate gate)
+{
+    return gate.shots == size;
+}
+
+int Gate_Raise(int by) given (mut Gate gate)
+{
+    gate.age += by;
+    return gate.age;
+}
+
+Entity<Gate> Gate_Found(int by) given (mut Gate gate)
+{
+    Gate_Bump(by);
+    return gate.other;
+}
+
+float3 Gate_Place(int by) given (mut Gate gate)
+{
+    return float3(Gate_Bump(by), 0, 0);
+}
+
+bool Guards_Raise(int by) given (mut Guards guards)
+{
+    guards.age += by;
+    guards.may = null;
+    guards.pair = Pair_New(by, guards.age);
+    return by % 2 == 1;
+}
+
+int Guards_Next(int by) given (mut Guards guards)
+{
+    guards.age += by;
+    return by;
+}
+
+Pair Pair_New(int a, int b)
+{
+    return Pair { a = a, b = b };
+}
+
+// Works out a value where only that it's worked out matters.
+bool Done<T>(T value) { return true; }
+
+// `forward` of what code works out once.
+float3 OnceForward(World world, Entity<Gate> a)
+{
+    return Math.Forward(UnityTurn(world.ParentTurn(a), world.ParentFlips(a), world.Get<Transform>(a).localRotation));
+}
+
+// `GetValueOrDefault` of what code works out once.
+int OnceGetValueOrDefault(Map<int, int> a, int b, int c)
+{
+    return (a.Has(b) ? a[b] : c);
+}
+
+// `Lerp` of what code works out once.
+Color OnceLerp(Color a, Color b, int c)
+{
+    return (a + (b - a) * UnityMathfClamp(c, 0, 1));
+}
+
+// Unity's Color.LerpUnclamped, for an `a` that is worked out: once.
+Color UnityColorLerpUnclamped(Color a, Color b, float t)
+{
+    return a + (b - a) * t;
+}
+
+// Unity's transform.TransformDirection: turned as the entity is in the world (`turn`), and flipped as its parents are.
+float3 UnityDirection(quaternion turn, float3 flips, float3 direction)
+{
+    return Math.Rotate(turn, flips * direction);
+}
+
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
+{
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
+}
+
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
+{
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

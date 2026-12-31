@@ -135,9 +135,22 @@ system Turret__named(mut Turret turret, SceneLoads.Scenes sceneLoads)
     }
 }
 
+[Tick]
+system Turret__found(mut Turret turret, mut World world)
+{
+    Entity level = Turret_near();
+    turret.heat += 2.0;
+    Turret made__new = GodotScenes.Turret(0, out var made__new__position, out var made__new__rotation);
+    var made__new__ent = GodotScenes.SpawnTurret(0, made__new__position, made__new__rotation, made__new, false, default);
+    Godot.PutOwned(world, made__new__ent, level);
+    Turret made__new_n2 = GodotScenes.Turret(0, out var made__new_n2__position, out var made__new_n2__rotation);
+    var made__new_n2__ent = GodotScenes.SpawnTurret(0, made__new_n2__position, made__new_n2__rotation, made__new_n2, false, default);
+    Godot.PutOwned(world, made__new_n2__ent, level);
+}
+
 event(EarlySpawned) Turret__stay(with Turret)
 {
-    Scene.Keep(this, "Turret (res://spawn_tree/turret.gd:94) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
+    Scene.Keep(this, "Turret (res://spawn_tree/turret.gd:103) keeps itself with `reparent(get_tree().root)`, but it isn't at the top of its scene: it is under another node. Only a node at the top of its scene is kept when the scene changes, so this one stays in its scene. Keep the node at the top that it's under instead, or make this one a child of the scene's root.");
     Godot.KeepParts(this);
 }
 

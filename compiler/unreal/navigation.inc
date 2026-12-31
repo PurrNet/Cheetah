@@ -147,8 +147,12 @@ static bool navigates(lowering *l, const expr *call, const method *m, value *out
 {
     const bool agent = str_eq_c(m->owner->name, "FMatchNavAgent");
     l->navigates |= agent || str_eq_c(m->owner->name, "FMatchNavigation") || str_eq_c(m->owner->name, "FPurrWay");
+    // Whether it stands is what the way asks for the links there are (way_over)
+    if (!l->links && str_eq_c(m->owner->name, "FPurrWay") && (str_eq_c(m->name, "SetsOff") || str_eq_c(m->name, "Heads")) && call->args.count == m->params.count)
+        came(l, call->args.items[call->args.count - 1]);
     if (way_call(l, m, out)) return true;
-    if (str_eq_c(m->name, "SetsOff") && !l->obstacles && !l->links) { // The way it had there is as good as another
+    if (str_eq_c(m->name, "SetsOff") && !l->obstacles && !l->links) {
+        because(l, "with no obstacle in the match the way it had there is as good as another");
         *out = made("", &t_void);
         return true;
     }

@@ -304,8 +304,15 @@ static bool list_change(lowering *l, const expr *call, const value v, const str 
         return true;
     }
     const char *in = v.entity ? text("purrOther.%s", v.path) : v.s; // Where the change is made
-    if (IS("Reserve") || IS("Shrink")) return true; // The match keeps room by itself
-    if (clears) put_change(l, at, v, "", ".Clear()");
+    if (IS("Reserve") || IS("Shrink")) {
+        room_asked(l, call);
+        because(l, keeps_room);
+        return true;
+    }
+    if (clears) {
+        room_asked(l, call);
+        put_change(l, at, v, "", ".Clear()");
+    }
     else if (IS("Sort") || IS("StableSort") || IS("HeapSort")) sort_list(l, at, v, args ? call->args.items[0] : NULL, NULL);
     else if (IS("RemoveAll") || IS("RemoveAllSwap")) *gives = (value){.s = (swaps ? remove_all_swap : remove_all)(l, call, v, call->args.items[0], NULL), .type = &t_int, .simple = true};
     else if (cuts && args == 1 && !swaps) put_change(l, at, v, "", text(".RemoveAt(%s)", arg(l, call, 0, &t_int)));
@@ -456,7 +463,12 @@ static value list_call(lowering *l, const expr *call, const value from, const st
         return item_at(v, text("%s.count - %s", v.s, back), v.path ? text("purrOther.%s.count - %s", v.path, back) : NULL);
     }
     if (IS("IsValidIndex") && takes(l, call, 1, 1)) {
-        const char *i = wrap((value){.s = arg(l, call, 0, &t_int), .compound = call->args.items[0]->kind != E_NAME});
+        value at = {.s = arg(l, call, 0, &t_int), .compound = call->args.items[0]->kind != E_NAME};
+        const bool captures = l->captures;
+        l->captures |= moves_on(l, call->args.items[0]);
+        at = (value){.s = once(l, at, &t_int, call->at), .compound = !l->captures && at.compound};
+        l->captures = captures;
+        const char *i = wrap(at);
         return made(text("(%s >= 0 && %s < %s.count)", i, i, v.s), &t_bool);
     }
     const bool last = IS("FindLast");

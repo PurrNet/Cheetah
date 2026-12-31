@@ -568,6 +568,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
     const char **texts = arena_alloc(sizeof(char *) * (size_t)(count ? count : 1)); // ...or a fill's, which are too
     sb plain = {0}; // The structs the files say are plain values in their languages, with commas between them
     size_t *lens = arena_alloc(sizeof(size_t) * (size_t)(count ? count : 1));
+    int lost = 0; // Statements a front end gave no Purr and no reason for
     for (int i = 0; i < count; i++) {
         compile_progress("Parsing Purr", inputs[i].path, i, count);
         source *src = NEW(source);
@@ -604,9 +605,11 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         prog->objects_said |= said != NULL;
         if (said && *said) sb_printf(&plain, "%s%s", plain.len ? "," : "", said);
 
+        if (!opts->declarations_only) lost += diag_lost_lines(src->file); // (A file's declarations stand while its code is mended)
         if (!parse_batch_file(prog, src)) return false;
         compile_progress("Parsing Purr", inputs[i].path, i + 1, count);
     }
+    if (lost) return false; // What else is said would echo it: a variable the lost line made
     if (web) {
         source *src = NEW(source);
         src->path = WEB_PRELUDE_PATH;
@@ -735,7 +738,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         diag_phase("running build code");
         if (again) {
             if (again_depth) {
-                diag_error(prog->build_roots.items[0]->at, "can't find the build code's result: build the game again");
+                diag_error_rule(prog->build_roots.items[0]->at, "can't find the build code's result: build the game again");
                 return false;
             }
             again_depth++;

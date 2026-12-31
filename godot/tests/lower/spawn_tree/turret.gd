@@ -88,6 +88,15 @@ func _named(_delta: float) -> void:
 		heat = 0.0
 
 
+# ...and what says whose it is, is worked out where the local is, and once
+#@simulate
+func _found(_delta: float) -> void:
+	var level: Node = near().owner
+	heat += 2.0
+	level.add_child(FLARE.instantiate() as Turret)
+	level.add_child(FLARE.instantiate() as Turret)
+
+
 # The scene's own node goes on when the scene does
 #@on(early_spawned)
 func _stay() -> void:

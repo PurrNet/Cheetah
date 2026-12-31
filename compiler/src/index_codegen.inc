@@ -147,7 +147,7 @@ static void ix_check(gen *g, const stmt *s)
     for (int i = g->ix_used.count - 1; i >= 0; i--) {
         if (g->ix_used.items[i] == s) return;
     }
-    diag_error(s->at, "internal error in purrc: this loop's index wasn't generated. Report this bug");
+    diag_error_purr(s->at, "internal error in purrc: this loop's index wasn't generated. Report this bug");
 }
 
 // The loop's place in its world's cache, for the code being generated (a borrowed query's for its source).

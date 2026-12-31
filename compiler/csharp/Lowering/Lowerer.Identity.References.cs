@@ -828,7 +828,7 @@ namespace PurrNet.Cheetah.CSharp
         string EntityText(ExpressionSyntax e)
         {
             e = Strip(e);
-            if (NamedByTest(e) is string kept && !IsAnyCollider(model.GetTypeInfo(e).Type)) // (Lowerer.Maybe.cs)
+            if ((ChainValue(e) ?? NamedByTest(e)) is string kept && !IsAnyCollider(model.GetTypeInfo(e).Type)) // (Lowerer.Forms.Chained.cs, Lowerer.Maybe.cs)
                 return kept;
             if (chainKept.Count > 0 && chainKept.TryGetValue(e, out var found)) // (Lowerer.Forms.Chained.cs)
                 return found;
@@ -849,12 +849,15 @@ namespace PurrNet.Cheetah.CSharp
                 return AboveEntity(e, (IPropertySymbol)symbol);
             var held = HeldOf(e, code);
             if (held == null)
-                return HasPrefabs && IsPrefabValue(e, model) ? NotAnEntity(e, e) : Plain(e);
+                return HasPrefabs && IsPrefabValue(e, model) ? NotAnEntity(e, e) : AsItLowers(e);
             // What names the entity is the expression itself (a field, a local, an element, a call): as it lowers
             if (held.Kind == Hold.Reference && held.Variable == null && held.Entity == e)
-                return Plain(e);
+                return AsItLowers(e);
             return EntityOf(held, e);
         }
+
+        // (a call held to account as any expression's is: Lowerer.Lost.Effects.cs)
+        string AsItLowers(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => Plain(e)) : Plain(e);
 
         // ---- References that say their class: `Entity<Enemy>` ----
 
@@ -1246,6 +1249,7 @@ namespace PurrNet.Cheetah.CSharp
             var held = WriteOf(e);
             if (held == null || ChangingOf(held) != null)
                 return false;
+            var given = GivenFirst(e, depth); // (Lowerer.Lost.Order.cs)
             Edit(held, e, depth, inner =>
             {
                 // A second entity the same call changes: its Edit inside this one's (WriteOf)
@@ -1257,6 +1261,7 @@ namespace PurrNet.Cheetah.CSharp
                     Line(inner, ExpressionLine(e));
                 ShowPlace(e, inner); // (Unity.Physics.Snap)
             }, asked: Strip(e) is ConditionalAccessExpressionSyntax);
+            OrderDone(given);
             return true;
         }
 
@@ -1298,9 +1303,10 @@ namespace PurrNet.Cheetah.CSharp
         // A block that is one call for the entity (`target.Hit(2);`) needs no Edit written: the call `at` it is one
         static string AloneAt(string line, Editing edit, string maybe)
         {
-            foreach (var end in new[] { " at " + edit.Entity + ";", " at " + edit.Entity + " with " + edit.Name + ";" })
+            string at = At(Bare(edit.Entity)); // (as the line is, whose marks came out as it was written)
+            foreach (var end in new[] { at + ";", at + " with " + edit.Name + ";" })
                 if (line.EndsWith(end, StringComparison.Ordinal) && !HasWord(line.Substring(0, line.Length - end.Length), edit.Name))
-                    return line.Substring(0, line.Length - end.Length) + " at " + maybe + ";";
+                    return line.Substring(0, line.Length - end.Length) + At(maybe) + ";";
             return null;
         }
 
@@ -1316,11 +1322,13 @@ namespace PurrNet.Cheetah.CSharp
 
         void Replay(List<Captured> lines, int shallower)
         {
+            int counted = wrote; // ...as they were first written (Lowerer.Lost.cs)
             foreach (var line in lines)
             {
                 here = line.Here ?? here;
                 Line(line.Depth - shallower, line.Text);
             }
+            wrote = counted;
         }
 
         // `x.Previous()`: what is under it names the entity as the tick started, which no block changes.
@@ -1348,33 +1356,6 @@ namespace PurrNet.Cheetah.CSharp
             return node.DescendantNodesAndSelf().Any(n => n is AwaitExpressionSyntax || n is LambdaExpressionSyntax);
         }
 
-        // A call that only works out a value: math, and what asks about a reference.
-        bool IsQuiet(IMethodSymbol method)
-        {
-            var api = ApiOf(method);
-            if (api == Api.GetComponent || api == Api.HasComponent || api == Api.Previous)
-                return true;
-            var owner = method.ContainingType;
-            if (method.DeclaringSyntaxReferences.Length > 0 || IsGenerated(method))
-                return false;
-            // What only reads a tilemap, or a box of cells (Unity.Tilemaps)
-            if (IsTiles(owner) || IsGridLayout(owner))
-                return TileMaps["Tilemap"].Asks.Contains(method.Name);
-            if (IsBlock(owner))
-                return !ChangesBlock(method);
-            if (IsGodotLayer(owner) || IsGodotTileData(owner) || IsGodotRectInt(owner) || IsGodot(owner) && (owner.Name == "Variant" || method.Name is "ToLocal" or "ToGlobal")) // (Godot.Tiles)
-                return !method.ReturnsVoid;
-            string ns = owner.ContainingNamespace?.ToDisplayString() ?? "";
-            if (ns == "Unity.Mathematics")
-                return true;
-            if (ns == "UnityEngine")
-                return method.IsStatic && (owner.Name == "Mathf" || owner.Name.StartsWith("Vector", StringComparison.Ordinal) || owner.Name == "Quaternion" || owner.Name == "Color");
-            // No method of Godot's math changes the value it is called on: each returns another
-            if (IsGodot(owner) && (GodotValueTypes.ContainsKey(owner.Name) || owner.Name == "Mathf"))
-                return method.Parameters.All(p => p.RefKind == RefKind.None || p.RefKind == RefKind.In);
-            return ns == "System" && (owner.Name == "Math" || owner.Name == "MathF" || owner.SpecialType == SpecialType.System_Char);
-        }
-
         // ---- What a shape costs ----
 
         // Only a [Simulate] method runs for its entities on threads (a handler, a command and a view run one at a
@@ -1396,6 +1377,10 @@ namespace PurrNet.Cheetah.CSharp
 
         readonly HashSet<(IMethodSymbol, ITypeSymbol, string)> costsSaid = new HashSet<(IMethodSymbol, ITypeSymbol, string)>();
         readonly HashSet<(IMethodSymbol, string)> movesSaid = new HashSet<(IMethodSymbol, string)>();
+
+        // `e` as a line would ask something of it: `(near ? enemy : other)`
+        static string WrittenOf(ExpressionSyntax e) =>
+            e is CastExpressionSyntax or BinaryExpressionSyntax or ConditionalExpressionSyntax or AssignmentExpressionSyntax or SwitchExpressionSyntax ? "(" + e + ")" : e?.ToString();
 
         // An Edit Purr can't put off keeps its method on one thread: said where the Edit is, with what to write. Once for
         // all of a method's that change one entity's component, which are an Edit each and moved together; for calls inside
@@ -1435,13 +1420,13 @@ namespace PurrNet.Cheetah.CSharp
                     ReportThread(at, "PCS0903", MovedWords(moving, NamedBy(held.Entity)));
                     return;
                 }
-                ReportThread(at, "PCS0903", $"Changing another entity's `transform` keeps `{method}` on one thread. Send that entity an event (`{held.Entity}.{EntityWord}.Send(new MoveTo {{ ... }})`) and set `transform.localPosition` in its own `[On<MoveTo>]` method.");
+                ReportThread(at, "PCS0903", $"Changing another entity's `transform` keeps `{method}` on one thread. Send that entity an event (`{WrittenOf(held.Entity)}.{EntityWord}.Send(new MoveTo {{ ... }})`) and set `transform.localPosition` in its own `[On<MoveTo>]` method.");
                 return;
             }
             string type = held.Type.Name;
             bool said = !costsSaid.Add((code.Method, held.Type, inline ? "" : KeyOf(held) ?? at.SpanStart.ToString(CultureInfo.InvariantCulture)));
             if (!said && code.Self != null && Same(code.Self.Type, held.Type) && code.Self.Use != Access.None)
-                ReportThread(at, "PCS0906", $"Changing another entity's `{type}` from a `{type}` method keeps `{method}` on one thread. Send that entity an event (`{held.Entity}.{EntityWord}.Send(new ...)`) and change the fields in `{type}`'s own `[On<T>]` method.");
+                ReportThread(at, "PCS0906", $"Changing another entity's `{type}` from a `{type}` method keeps `{method}` on one thread. Send that entity an event (`{WrittenOf(held.Entity)}.{EntityWord}.Send(new ...)`) and change the fields in `{type}`'s own `[On<T>]` method.");
             else if (!said && HoldsShared(held.Type))
                 ReportThread(at, "PCS0905", $"`{type}` holds text, a list or a grid, so changing it through a reference keeps `{method}` on one thread. Move the fields this changes into a separate identity that holds only numbers, vectors and entities.");
             foreach (var call in at.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
@@ -1525,7 +1510,7 @@ namespace PurrNet.Cheetah.CSharp
             // (what is kept beside a body is the body to the code: Unity.Physics2D.Weight, Unity.Physics.Beside)
             string type = held.Transform ? "Transform" : IsBodyWeight2D(held.Type) || IsBodyTarget2D(held.Type) ? "PurrRigidbody2D"
                 : IsBesideBody(held.Type) ? "PurrRigidbody" : (held.Of ?? held.Type).Name;
-            string name = held.Variable?.Name ?? (held.Entity is CastExpressionSyntax or BinaryExpressionSyntax ? "(" + held.Entity + ")" : held.Entity?.ToString()) ?? type;
+            string name = held.Variable?.Name ?? WrittenOf(held.Entity) ?? type;
             bool own = held.Transform
                 ? MovesItself
                 : RunsAny(f => f.Self != null && Same(f.Self.Type, held.Type) && f.Self.Use == Access.Write

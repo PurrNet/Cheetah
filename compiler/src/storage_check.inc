@@ -29,10 +29,10 @@ static decl *storage_keys(const program *prog)
 static void storage_names_entity(const loc at, const bool load)
 {
     if (load) {
-        diag_error(at, "an awaited Storage.Load takes no entity: 'var bytes = await Storage.Load(key);'");
+        diag_error_purr(at, "an awaited Storage.Load takes no entity: 'var bytes = await Storage.Load(key);'");
         diag_note("to send the entity a Loaded event instead, remove 'await': 'Storage.Load(key, entity);'");
     } else {
-        diag_error(at, "an awaited Storage.List takes no entity: 'var page = await Storage.List(prefix);' or 'await "
+        diag_error_purr(at, "an awaited Storage.List takes no entity: 'var page = await Storage.List(prefix);' or 'await "
                    "Storage.List(prefix, after)'");
         diag_note("to send the entity a Listed event instead, remove 'await': 'Storage.List(prefix, entity);'");
     }
@@ -52,14 +52,14 @@ static type check_storage_static(checker *c, expr *e)
     const bool awaited = c->awaiting == e;
     refuse_arg_names(e, T_VOID_);
     if (e->type_arg.len) {
-        diag_error(e->type_arg_at, "Storage." STR_FMT " takes no type in '<>'", STR_ARG(e->name));
+        diag_error_purr(e->type_arg_at, "Storage." STR_FMT " takes no type in '<>'", STR_ARG(e->name));
         return T_ERR;
     }
     if (awaited && !load && !list) {
         for (int i = 0; i < e->args.count; i++) {
             check_expr_want(c, e->args.items[i], i == 0 ? (type){TY_STRING, NULL} : list_of(prog, (type){TY_BYTE, NULL}));
         }
-        diag_error(e->at, "Storage." STR_FMT " can't be awaited. Write '%s'", STR_ARG(e->name),
+        diag_error_purr(e->at, "Storage." STR_FMT " can't be awaited. Write '%s'", STR_ARG(e->name),
                    save ? "Storage.Save(key, bytes);" : "Storage.Delete(key);");
         diag_note("it runs after the tick ends, and any later load sees the result");
         return T_ERR;
@@ -77,14 +77,14 @@ static type check_storage_static(checker *c, expr *e)
     const int most = save || load ? 2 : list ? 3 : 1, least = save ? 2 : 1;
     if (awaited && (e->args.count < least || e->args.count > most)) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, load ? "an awaited Storage.Load takes a key: 'var bytes = await Storage.Load(key);'"
+        diag_error_purr(e->at, load ? "an awaited Storage.Load takes a key: 'var bytes = await Storage.Load(key);'"
                                : "an awaited Storage.List takes a prefix, and optionally the key to start after: 'var "
                                  "page = await Storage.List(prefix);' or 'await Storage.List(prefix, after)'");
         return T_ERR;
     }
     if (e->args.count < least || e->args.count > most) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, save ? "Storage.Save takes a key and its bytes: 'Storage.Save(key, bytes)'"
+        diag_error_purr(e->at, save ? "Storage.Save takes a key and its bytes: 'Storage.Save(key, bytes)'"
                         : load ? "Storage.Load takes a key, and optionally an entity for its Loaded event: "
                                  "'Storage.Load(key)' or 'Storage.Load(key, entity)'"
                         : list ? "Storage.List takes a prefix, and optionally the key to start after and an entity for "
@@ -113,7 +113,7 @@ static type check_storage_static(checker *c, expr *e)
         vec_push(e->arg_want, want);
         if (got.kind == TY_ERROR || same_type(got, want)) continue;
         const char *name = i == 0 ? (list ? "prefix" : "key") : save ? "bytes" : list && i == 1 && after ? "after" : "entity";
-        diag_error(e->args.items[i]->at, "Storage." STR_FMT " takes its %s as %s, not %s", STR_ARG(e->name), name,
+        diag_error_purr(e->args.items[i]->at, "Storage." STR_FMT " takes its %s as %s, not %s", STR_ARG(e->name), name,
                    type_name(want), type_name(got));
         if (list && e->args.count == 2 && i == 1 && !awaited) {
             diag_note("Storage.List's second argument is the key to start after, or the entity for its Listed event");
@@ -122,21 +122,21 @@ static type check_storage_static(checker *c, expr *e)
     }
     if (!typed) return T_ERR;
     if (c->in_input || (!c->system && !c->method)) {
-        diag_error(e->at, "only match code can use the server's store");
+        diag_error_rule(e->at, "only match code can use the server's store");
         return T_ERR;
     }
     if (inherits(c)) {
         note_act(c, false, e->at, "uses the server's store", false, true);
     } else if (in_async_function(c)) {
         if (c->method->task_side == TASK_LOCAL) { // What it did before made it this machine's
-            diag_error(e->at, "'" STR_FMT "' uses local state on line %d, so it's a local task and can't use "
+            diag_error_rule(e->at, "'" STR_FMT "' uses local state on line %d, so it's a local task and can't use "
                        "Storage." STR_FMT, STR_ARG(c->method->name), c->method->task_side_at.line, STR_ARG(e->name));
             diag_note("keep this machine's files with File and Directory, or use Storage in a match task");
             return T_ERR;
         }
         if (!note_task_side(c, TASK_MATCH, e->at)) return T_ERR;
     } else if (c->method || local_code(c)) {
-        diag_error(e->at, "only match code can use Storage." STR_FMT, STR_ARG(e->name));
+        diag_error_rule(e->at, "only match code can use Storage." STR_FMT, STR_ARG(e->name));
         diag_note("keep this machine's files with File and Directory. To save match data, send a command and save in "
                   "its handler");
         return T_ERR;
@@ -156,7 +156,7 @@ static type check_storage_static(checker *c, expr *e)
         if (list) {
             decl *keys = storage_keys(prog);
             if (!keys) {
-                diag_error(e->at, "write 'Storage.List' without a comment between its words");
+                diag_error_purr(e->at, "write 'Storage.List' without a comment between its words");
                 return T_ERR;
             }
             value = decl_type(keys);
@@ -185,7 +185,7 @@ static type check_storage_static(checker *c, expr *e)
         if (!answer) {
             // Purr declares Loaded and Listed where a file's code has the words Storage, '.' and Load or List
             // (storage_prelude_wanted)
-            diag_error(e->at, "write 'Storage." STR_FMT "' without a comment between its words", STR_ARG(e->name));
+            diag_error_purr(e->at, "write 'Storage." STR_FMT "' without a comment between its words", STR_ARG(e->name));
             return T_ERR;
         }
         // The engine sends it: a handler of Loaded or Listed has a sender, and one that takes components needs the
