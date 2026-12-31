@@ -540,7 +540,16 @@ namespace WeaverTests
             return Cars.TryGetValue(of, out car);
         }
 
+        // ...and its 2D characters, by the PurrCharacterController2D
+        public readonly Dictionary<object, Sim.IdentityController2D> Controllers2D = new Dictionary<object, Sim.IdentityController2D>(ReferenceEqualityComparer.Instance);
+
+        internal override bool Controller2D(UnityEngine.Component of, out Sim.IdentityController2D controller)
+        {
+            BodiesAsked++;
+            return Controllers2D.TryGetValue(of, out controller);
+        }
+
         internal override bool Shows(UnityEngine.Component of) =>
-            Bodies.ContainsKey(of) || Bodies2D.ContainsKey(of) || Joints2D.ContainsKey(of) || Joints3D.ContainsKey(of) || Wheels.ContainsKey(of) || Cars.ContainsKey(of);
+            Bodies.ContainsKey(of) || Bodies2D.ContainsKey(of) || Joints2D.ContainsKey(of) || Joints3D.ContainsKey(of) || Wheels.ContainsKey(of) || Cars.ContainsKey(of) || Controllers2D.ContainsKey(of);
     }
 }

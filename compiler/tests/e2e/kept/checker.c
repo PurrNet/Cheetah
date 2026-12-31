@@ -100,6 +100,18 @@ extern const purr_layout purr_game_layout;
 #define KEPT_SHARDS 0
 #endif
 
+#ifndef KEPT_ALL
+#define KEPT_ALL 0
+#endif
+#if KEPT_ALL
+static bool purr_has_purr_far(const void *world, purr_entity e)
+{
+    (void)world;
+    (void)e;
+    return false;
+}
+#endif
+
 #define PLAYERS 4u
 #define RING 64u
 #define STALE_SECONDS 0.25 // session.c's FAR_STALE_SECONDS
@@ -124,6 +136,8 @@ typedef struct entry {
     purr_entity entity;
     uint32_t place;
 } entry;
+
+enum { MARK_GHOST = 2 };
 
 typedef struct seen {
     bool there;
@@ -161,6 +175,7 @@ static uint32_t place_in(const seen *s, const purr_entity e)
 // the systems it runs. (What follows from that is checked, not that it's right)
 static void learn_predicted(void)
 {
+    if (KEPT_ALL) return;
     FILE *f = fopen(KEPT_C, "rb");
     MUST(f);
     static char line[65536];
@@ -194,11 +209,17 @@ static void learn_predicted(void)
 
 static bool predicts(const void *world, const uint32_t type)
 {
+#if KEPT_ALL
+    (void)world;
+    (void)type;
+    return true;
+#else
     const purr_world *w = world;
     if (!strcmp(purr_game_layout.types[type].name, "Time")) return true;
     bool any = always[type];
     for (uint32_t i = 0; i < sizeof w->purr_selected; i++) any |= w->purr_selected[i] && (writers[type][i / 8u] >> i % 8u & 1u);
     return any;
+#endif
 }
 
 static void learn_types(void)
@@ -271,7 +292,7 @@ static void see_entities(seen *s, const void *world)
     }
 #if KEPT_SHARDS
     for (uint32_t i = 0; i < s->count; i++) { // Gone to another shard in a predicted tick: its marks, which are this one's alone, went
-        s->marked[i] |= world && purr_has_purr_ghost(world, purr_packet_entity(s->match.bytes, s->match.size, i, NULL));
+        if (world && purr_has_purr_ghost(world, purr_packet_entity(s->match.bytes, s->match.size, i, NULL))) s->marked[i] |= MARK_GHOST;
     }
 #endif
     for (uint32_t i = 0; i < s->count; i++) { // What's under one goes with it
@@ -588,6 +609,10 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
         all.given += given;
         // Given or taken in one alone: what did that chose among all there are, far ones too
         bool marked = k->marked[i] || a->marked[j] || given || k->touched[i] != a->touched[j], far = k->far[i], crossed = k->far[i] != a->far[j];
+#if KEPT_SHARDS
+        // A predicted handover can replace a confirmed ghost. Its [Native] marks stay on the shard it left.
+        marked |= sure && purr_has_purr_ghost(sure, e);
+#endif
         for (int n = 0; n < 2; n++) { // The tick before, where a view blends the two
             const seen *s = n ? ab : kb, *o = n ? kb : ab;
             const uint32_t p = s ? place_in(s, e) : UINT32_MAX, q = o ? place_in(o, e) : UINT32_MAX;
@@ -653,6 +678,9 @@ typedef struct side {
     purr_client *clients[PLAYERS]; // In a sharded world, of the shard its player is in now
 #if KEPT_SHARDS
     purr_shards *shards;
+#if KEPT_ALL
+    purr_shard_game api;
+#endif
     purr_shard_client *players[PLAYERS];
     struct reaching { purr_loopback *net; uint32_t player; } reaches[PLAYERS];
 #endif
@@ -817,6 +845,13 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
         for (uint32_t i = 0; (is || explaining) && i < s->count; i++) {
             const uint32_t j = place_in(&sure->has, purr_packet_entity(s->match.bytes, s->match.size, i, NULL));
             how[i] = s->far[i] && !s->touched[i] ? 3 : 0;
+#if KEPT_SHARDS
+            // A handover replaces a row with one from the other shard, with its own tag.
+            if (j != UINT32_MAX && ((s->marked[i] ^ sure->has.marked[j]) & MARK_GHOST)) {
+                how[i] = 0;
+                continue;
+            }
+#endif
             if (s->far[i] && j == UINT32_MAX) { // Only what a predicted tick made since, out there, may be
                 if (purr_packet_entity(s->match.bytes, s->match.size, i, NULL).birth < sure->has.clock) is = false;
                 how[i] = 0;
@@ -903,7 +938,7 @@ static void note_sure(watched *w, void *world, const uint32_t tick, const purr_p
 {
     sure_tick *const at = &w->ring[tick % RING];
     if (at->there && at->has.tick == tick) return;
-    purr_game_api.predict_far(world, me, NULL);
+    if (!KEPT_ALL) purr_game_api.predict_far(world, me, NULL);
     see(&at->has, world, tick, 0);
     at->there = true;
 }
@@ -973,7 +1008,7 @@ static bool none_far(const watched *w, const uint32_t from, const uint32_t verif
 static void *tagged_copy(const void *world, const purr_player_id me)
 {
     void *copy = copied(world);
-    purr_game_api.predict_far(copy, me, NULL);
+    if (!KEPT_ALL) purr_game_api.predict_far(copy, me, NULL);
     return copy;
 }
 
@@ -1188,8 +1223,8 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     seen *const nk = &w->now[0], *const na = &w->now[1], *const bk = &w->before[0], *const ba = &w->before[1];
     const uint32_t ahead = k.predicted_tick - k.verified_tick;
     if (ahead) {
-        check_born(vk.current, k.predicted_tick, k.player);
-        check_born(va.current, k.predicted_tick, k.player);
+        if (!KEPT_ALL) check_born(vk.current, k.predicted_tick, k.player);
+        if (!KEPT_ALL) check_born(va.current, k.predicted_tick, k.player);
     }
     note_odd(w);
     see(nk, vk.current, k.predicted_tick, ahead);
@@ -1391,9 +1426,16 @@ static void play(const uint64_t seed)
         side *s = &sides[n];
         s->game = purr_game_api;
         s->game.early_inputs = purr_game_api.early_inputs && early;
-        if (!n) s->game.predict_far = starts_from;
-        if (n) s->game.near_same = NULL;
-        else s->game.near_same = said_same;
+#if KEPT_ALL
+        s->api = *s->game.shards;
+        if (n) s->api.predicted_hash = NULL;
+        s->game.shards = &s->api;
+#endif
+        if (!KEPT_ALL) {
+            if (!n) s->game.predict_far = starts_from;
+            if (n) s->game.near_same = NULL;
+            else s->game.near_same = said_same;
+        }
         s->net = purr_loopback_create(seed);
         purr_loopback_set_conditions(s->net, (purr_net_conditions){latency, jitter, loss});
 #if KEPT_SHARDS
@@ -1570,7 +1612,7 @@ int main(const int argc, char **argv)
             return 2;
         }
     }
-    MUST(frames_each > 0 && purr_game_api.near_same && purr_game_api.predict_far);
+    MUST(frames_each > 0 && (KEPT_ALL || (purr_game_api.near_same && purr_game_api.predict_far)));
     learn_types();
     learn_predicted();
     const uint64_t began = purr_time_now_ns();

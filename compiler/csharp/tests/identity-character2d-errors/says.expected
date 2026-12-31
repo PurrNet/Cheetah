@@ -1,0 +1,4 @@
+# What each says to write instead (compiler/csharp/Cli/Program.cs, CheckErrors). Wrong.cs raises each.
+
+PCS0533 `new PurrCharacterController2D()` isn't supported in simulated code >> Add the PurrCharacterController2D to the object in the Inspector.
+PCS0553 changes the match's character, which a view can't do

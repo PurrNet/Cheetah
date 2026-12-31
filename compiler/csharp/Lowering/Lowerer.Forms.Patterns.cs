@@ -421,7 +421,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case DeclarationPatternSyntax _ when model.GetTypeInfo(pattern.Expression).Type is ITypeSymbol own && (IsPlainValue(own) || IsCollection(own)):
                     break;
-                case ConstantPatternSyntax _:
+                case ConstantPatternSyntax constant when !MayBeNone(pattern.Expression) || IsNull(constant.Expression):
                 case DeclarationPatternSyntax _:
                 case TypePatternSyntax _:
                 case UnaryPatternSyntax not when not.Pattern is ConstantPatternSyntax c && c.Expression.IsKind(SyntaxKind.NullLiteralExpression):
@@ -431,10 +431,13 @@ namespace PurrNet.Cheetah.CSharp
             if (pattern.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().FirstOrDefault(d => !(model.GetDeclaredSymbol(d) is ILocalSymbol local && IsPlainValue(local.Type))) is SingleVariableDesignationSyntax named)
                 return RefuseAt(named, "PCS0149", $"`{named.Identifier.ValueText}` can't be declared inside this pattern. Test first, then declare it: `var {named.Identifier.ValueText} = ...;`");
             int tests = pattern.Pattern.DescendantNodesAndSelf().Count(n => n is ConstantPatternSyntax || n is RelationalPatternSyntax || n is RecursivePatternSyntax || n is SingleVariableDesignationSyntax);
+            // (one that may be none is read twice: asked whether it's there, then compared)
+            if (MayBeNone(pattern.Expression) && pattern.Pattern.DescendantNodesAndSelf().Any(n => n is RelationalPatternSyntax || n is ConstantPatternSyntax c && !IsNull(c.Expression)))
+                tests++;
             PatternValue value;
             // `Next() is > 3 and < 9`: worked out once, in a local the test itself declares
             if (tests > 1 && !IsRepeatable(pattern.Expression) && model.GetTypeInfo(pattern.Expression).Type is INamedTypeSymbol { IsTupleType: false } once
-                && IsPlainValue(once.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? once.TypeArguments[0] : once))
+                && IsPlainValue(once))
             {
                 value = new PatternValue { Text = ChainName("value", pattern), Type = once };
                 string kept = Use("ValueNamed", ValueNamedCode) + "(" + Expression(pattern.Expression) + ", out " + TypeName(once, pattern) + " " + value.Text + ")";
@@ -510,7 +513,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ConstantPatternSyntax c when value.Parts == null:
                     return ConstantTest(value, c.Expression);
                 case RelationalPatternSyntax r when value.Parts == null:
-                    return OperandText(value.Text) + " " + r.OperatorToken.Text + " " + Expression(r.Expression);
+                    return Holding(value, false, " " + r.OperatorToken.Text + " " + Expression(r.Expression));
                 case BinaryPatternSyntax b:
                 {
                     string left = PatternTest(b.Left, value, designations, id), right = left == null ? null : PatternTest(b.Right, value, designations, id);
@@ -564,8 +567,13 @@ namespace PurrNet.Cheetah.CSharp
                 return TypeTest(tested, value, constant, "PCS0117") is string typed ? negated ? Negated(typed) : typed : null;
             if (model.GetConstantValue(constant).Value is bool truth && value.Type?.SpecialType == SpecialType.System_Boolean)
                 return truth != negated ? value.Text : Negated(value.Text);
-            return OperandText(value.Text) + (negated ? " != " : " == ") + ConstantText(constant);
+            return Holding(value, negated, " " + (negated ? "!=" : "==") + " " + ConstantText(constant));
         }
+
+        // `value` with `test` after it. One that may be none is asked first, and meets none but the test of another (`is not 3`)
+        static string Holding(PatternValue value, bool negated, string test) =>
+            !IsNullable(value.Type) ? OperandText(value.Text) + test
+                : $"({value.Text} {(negated ? "== null ||" : "!= null &&")} {value.Text}!{test})";
 
         // `int` against a value: always so where the value is an int, and there where it is an `int?`.
         string TypeTest(ITypeSymbol type, PatternValue value, SyntaxNode at, string id)
@@ -574,6 +582,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "true";
             if (value.Parts == null && IsTileAsset(value.Type) && IsTileAsset(type)) // (Unity.Tilemaps)
                 return IsTiles(value.Text, type);
+            if (value.Parts == null && AssetsAlike(value.Type, type))
+                return AssetIs(value.Type, (INamedTypeSymbol)type, value.Text);
             if (value.Parts == null && IsAsset(type) && Same(type, value.Type))
                 return OperandText(value.Text) + " != default";
             if (Same(type, value.Type))

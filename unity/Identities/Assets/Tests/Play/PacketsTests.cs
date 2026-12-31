@@ -129,6 +129,41 @@ namespace Identities.Tests
             }
         }
 
+        // Carries nothing, and has the frames it was to send what was written since the match's own
+        sealed class FlushedNetwork : MonoBehaviour, IPurrNetworkFlushes
+        {
+            public readonly List<int> flushed = new List<int>();
+            public int Datagram => 0;
+            public void BeforeFrame(PurrRunner runner) { }
+            public void AfterFrame(PurrRunner runner) { }
+            public void Flush(PurrRunner runner) => flushed.Add(Time.frameCount);
+            public void Stop(PurrRunner runner) { }
+        }
+
+        [UnityTest]
+        public IEnumerator APacketGoesInTheFrameItIsSentIn()
+        {
+            yield return SceneManager.LoadSceneAsync("Assets/Scenes/Arena.unity", LoadSceneMode.Single);
+            var made = new GameObject("Purr");
+            made.SetActive(false);
+            var network = made.AddComponent<FlushedNetwork>();
+            runner = made.AddComponent<PurrRunner>();
+            made.SetActive(true);
+            runner.Request(PurrRequest.Start);
+            Assert.AreSame(network, runner.network, "the network beside the runner is its own");
+            yield return Listed();
+            yield return null;
+            network.flushed.Clear();
+            yield return null; // From here on this runs after the runner's Update, as a script's Update does
+            CollectionAssert.IsEmpty(network.flushed, "a frame in which the game sent no packet");
+            var frame = Time.frameCount;
+            Assert.IsTrue(Session.SendPacket(new Tick { number = 1 }));
+            Assert.IsTrue(Session.SendPacket(new Tick { number = 2 }));
+            yield return null;
+            yield return null;
+            CollectionAssert.AreEqual(new[] { frame }, network.flushed, "what was sent goes once, in its own frame");
+        }
+
         [UnityTest]
         public IEnumerator APacketHoldsWhatIsInTheScene()
         {

@@ -4195,15 +4195,15 @@ static void gen_as(gen *g, sb *o, expr *e, const type want)
         }
         return;
     }
-    if (want.kind == TY_COLOR && type_dim(have) == 1) { // A number beside colors in Math: that in each channel
+    const bool number = type_dim(have) == 1 || have.kind == TY_CHAR; // A char goes where an int does, as its code point
+    if (want.kind == TY_COLOR && number) { // A number beside colors in Math: that in each channel
         sb_put(o, "purr_c_splat(");
         gen_as(g, o, e, (type){TY_FLOAT, NULL});
         sb_put(o, ")");
         return;
     }
     const int dim = type_dim(want);
-    if (dim >= 2 && (type_dim(have) == 1
-                     || (type_is_double_based(want) && (have.kind == TY_LONG || have.kind == TY_CHAR)))) {
+    if (dim >= 2 && (number || (type_is_double_based(want) && have.kind == TY_LONG))) {
         sb_printf(o, "purr_%s_splat(", type_suffix(want));
         gen_as(g, o, e, type_scalar(want));
         sb_put(o, ")");
@@ -17048,6 +17048,7 @@ static void gen_prelude(gen *g)
     sb_put(o, "#ifndef PURR_GENERATED_C\n#define PURR_GENERATED_C 1\n#endif\n");
     sb_printf(o, "#include \"%s.h\"\n\n", g->opts->name);
     if (g->prog->assets.count) sb_put(o, "#include \"purr/pack.h\"\n");
+    if (g->prog->hierarchy[0] || g->prog->hierarchy[1]) sb_put(o, "#include \"purr/refused.h\"\n"); // A SetParent that can't be done
     if (g->prog->skinned_types.count) sb_put(o, "#include \"purr/skinned_data.h\"\n");
     if (g->prog->humanoid_rig) sb_put(o, "#include \"purr/retarget.h\"\n#include \"purr/retarget_bake.h\"\n");
     sb_put(o, "#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
@@ -19141,6 +19142,32 @@ static void gen_player_camera(gen *g, sb *o)
     }
     sb_printf(o, "    c.%s = l.%s;\n", camera_field(cam, "orthographic"), camera_field(lens, "orthographic"));
     sb_put(o, "    return c;\n}\n\n");
+}
+
+// Whether inputs carry a camera that the match's code doesn't read all of
+static bool camera_unread(const program *prog)
+{
+    bool carried = false;
+    for (int i = 0; prog->input && i < prog->input->fields.count; i++) carried |= str_eq_c(prog->input->fields.items[i].name, "purrCamera");
+    return carried && prog->camera_sent && prog->camera_goes_by != CAMERA_WHOLE;
+}
+
+static const struct { int part; const char *name; } camera_parts[] = {
+    {CAMERA_PLACE, "position"}, {CAMERA_TURN, "angles"}, {CAMERA_LENS, "lens"}};
+
+// purr_game.give_unread: those parts of it, in the world's input of a slot. A tick ends with its inputs as the last ones.
+static void gen_give_unread(const program *prog, sb *o)
+{
+    const char *camera = camera_field(prog->input, "purrCamera");
+    sb_printf(o, "static void purr_game_give_unread(void *world, uint32_t slot, const void *input)\n{\n"
+                 "    purr_world *w = world;\n    const %s *in = input;\n    if (slot > PURR_SERVER_INPUT) slot = PURR_SERVER_INPUT;\n",
+              type_cname(prog->input));
+    for (size_t i = 0; i < sizeof camera_parts / sizeof camera_parts[0]; i++) {
+        if (prog->camera_goes_by & camera_parts[i].part) continue;
+        const char *part = camera_field(prog->camera_sent, camera_parts[i].name);
+        sb_printf(o, "    w->inputs[slot].%s.%s = w->previous_inputs[slot].%s.%s = in->%s.%s;\n", camera, part, camera, part, camera, part);
+    }
+    sb_put(o, "}\n\n");
 }
 
 // How many archetypes' spawns are one function, where functions are cut (gen_apply)
@@ -21927,6 +21954,11 @@ static capture_list sort_captures(gen *g, const expr *sort)
             capture(&out, "purr_views *", "purr_vs");
         }
         if (fn->uses_this) capture(&out, "purr_entity", "purr_this");
+        if (fn->owner && !fn->is_operator && !fn->is_interpolate) { // The value whose method it is (gen_routine_signature)
+            const char *owner = type_cname(fn->owner);
+            capture(&out, fn->is_mut_method ? ptr_type("", owner) : fn->c_self_indirect ? ptr_type("const ", owner) : owner, "purr_self");
+            if (fn->is_mut_method) capture(&out, "uint32_t", "purr_self_where");
+        }
         for (int i = 0; i < fn->params.count; i++) {
             const param *p = &fn->params.items[i];
             if (p->type.kind == TY_WORLD || p->type.kind == TY_QUERY) continue;
@@ -37030,6 +37062,7 @@ static void gen_api(gen *g)
     }
     // What each thread does before its first task: text finds the match's heap, and the pack its slots.
     sb_put(o, "static void purr_prepare(void *w)\n{\n");
+    if (sharded(g)) sb_put(o, "    purr_shard_use(w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&((purr_world *)w)->heap, NULL);\n");
     // ...and what `previous` values hold in a heap, the heaps the tick kept (previous_codegen.inc)
@@ -39920,12 +39953,13 @@ static void gen_match_result(gen *g)
     sb_put(o, "    purr_scratch_reset(mark);\n    return size;\n}\n\n");
 }
 
-// The game's own components of each archetype, for what a package's C says of an entity (purr/rows.h). A build of the
+// The game's own components of each archetype, for what a package's C says of an entity (purr/rows.h), and a SetParent
+// that can't be done (purr/refused.h). A build of the
 // declarations alone has no systems, and has the packages' C all the same
 static void gen_archetype_words(gen *g)
 {
     const program *prog = g->prog;
-    if (!extern_system_count(prog) && !g->opts->declarations_only) return;
+    if (!extern_system_count(prog) && !g->opts->declarations_only && !prog->hierarchy[0] && !prog->hierarchy[1]) return;
     sb *o = &g->c;
     sb_put(o, "const char *purr_archetype_words(const uint32_t archetype)\n{\n    static const char *const words[] = {");
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -40233,6 +40267,7 @@ static void gen_game_api(gen *g)
         sb_printf(o, "static void purr_game_world_input(const void *w, uint32_t slot, void *input)\n{\n"
                      "    *(%s *)input = ((const purr_world *)w)->inputs[slot < PURR_SERVER_INPUT ? slot : PURR_SERVER_INPUT];\n}\n\n",
                   in);
+        if (camera_unread(prog)) gen_give_unread(prog, o);
         if (input_needs_repair(input) || inputs_sanitize(prog)) {
             sb_printf(o, "static void purr_game_sanitize_input(void *input)\n{\n    %s *in = input;\n    *in = ", in);
             gen_incoming_input(g, o, "*in");
@@ -40381,6 +40416,7 @@ static void gen_game_api(gen *g)
     sb_put(o, "static int32_t purr_game_world_tick(const void *p)\n{\n"
               "    return ((const purr_world *)p)->Time.tick;\n}\n\n");
     gen_predict_far(g);
+    if (sharded(g)) gen_shard_tag_arrivals(g);
     vec_push(g->code_at, o->len);
     gen_heap_shape(g);
     gen_collision_room(g);
@@ -40450,6 +40486,7 @@ static void gen_game_api(gen *g)
         sb_put(o, "    .write_input_delta_bits = purr_game_write_input_delta_bits,\n"
                   "    .read_input_delta_bits = purr_game_read_input_delta_bits,\n");
         sb_put(o, "    .world_input = purr_game_world_input,\n");
+        if (camera_unread(prog)) sb_put(o, "    .give_unread = purr_game_give_unread,\n");
         if (input_needs_repair(input) || inputs_sanitize(prog)) sb_put(o, "    .sanitize_input = purr_game_sanitize_input,\n");
         if (input_moves(prog)) {
             sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");

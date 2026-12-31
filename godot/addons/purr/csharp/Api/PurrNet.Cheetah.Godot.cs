@@ -220,7 +220,7 @@ namespace PurrNet.Cheetah
             public Node3D Owner;
             /// <summary>Where it goes onto that link. Only there where one begins.</summary>
             public Vector3 LinkEntryPosition;
-            /// <summary>...and where that leads.</summary>
+            /// <summary>Where it leaves the link: its other end.</summary>
             public Vector3 LinkExitPosition;
         }
 
@@ -236,7 +236,7 @@ namespace PurrNet.Cheetah
             public Node3D Owner;
             /// <summary>Where it goes onto the link: its start, or its end for who goes over it backwards.</summary>
             public Vector3 LinkEntryPosition;
-            /// <summary>...and where that leads.</summary>
+            /// <summary>Where it leaves the link: its other end.</summary>
             public Vector3 LinkExitPosition;
         }
 
@@ -311,6 +311,13 @@ namespace PurrNet.Cheetah
         public static float Dt => PurrGodotBridge.Dt();
         /// <summary>Seconds since the match started.</summary>
         public static float T => PurrGodotBridge.T();
+
+        /// <summary>
+        /// Every scene of the project whose root is a <typeparamref name="T"/>, in the order of their paths, the same on
+        /// every machine: <c>foreach (var scene in Match.Scenes&lt;Item&gt;())</c>. The build finds them. Plain C# can call
+        /// it too, where simulated code calls it or loads a scene by a path worked out as the game runs.
+        /// </summary>
+        public static List<PackedScene> Scenes<T>() where T : class, ISimulatedNode => PurrGodotBridge.Scenes<T>();
     }
 
     /// <summary>How a call of <c>Session.JoinAsync</c>, <c>OpenAsync</c> or <c>ConnectToAsync</c> went.</summary>

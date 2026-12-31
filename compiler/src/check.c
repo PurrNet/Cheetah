@@ -100,6 +100,8 @@ typedef struct checker {
     int parallel_locals;      // ...and how many locals were in scope before it: the rest are the step's own
     const expr *compare;      // Checking a Sort's comparison block: the call
     int compare_locals;       // ...and how many locals were in scope before its own
+    const expr *camera_object; // The input's camera, about to be checked for a part of it alone...
+    int camera_part;           // ...and which part (CAMERA_PLACE and so on)
     const expr *member_object; // a.b's a, about to be checked: a Forgotten handler's component is only named for its local fields
     const expr *property_target; // The final member of an assignment: no getter for plain '='.
     bool step_assignment;
@@ -4762,6 +4764,23 @@ static bool check_component_side(const checker *c, const expr *arg, const decl *
     return false;
 }
 
+// The same for a Spawn with no components, which has none to go by: its world is the match's, or this machine's where
+// it's written `local Spawn()`.
+static bool check_empty_spawn_side(const checker *c, const expr *e)
+{
+    const bool local = e->placement_local;
+    if (in_async_function(c)) return note_task_side(c, local ? TASK_LOCAL : TASK_MATCH, e->at);
+    if (inherits(c) || local == local_code(c)) return true;
+    if (local) {
+        diag_error_rule(e->at, "the match can't spawn a local entity");
+        diag_note_purr("write 'Spawn()' for an entity of the match");
+    } else {
+        diag_error_rule(e->at, "%s can't change the match. Use 'local Spawn()' for a local entity", local_code_what(c->system));
+        diag_note_host(e->at, HW_CHANGES_MATCH_NOTE);
+    }
+    return false;
+}
+
 static const char *routines(const checker *c);
 
 // Code that never sends, spawns or changes entities, whoever calls it: a
@@ -7155,6 +7174,7 @@ static bool expr_waits(const expr *e)
     if (expr_waits(e->object) || expr_waits(e->lhs) || expr_waits(e->rhs) || expr_waits(e->cond)) return true; // (a list method's block can't)
     for (int i = 0; i < e->args.count; i++) if (expr_waits(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_waits(e->inits.items[i].value)) return true;
+    for (int i = 0; e->kind == E_BLOCK && i < e->block->stmts.count; i++) if (expr_waits(e->block->stmts.items[i]->value)) return true; // (but its list can)
     return false;
 }
 
@@ -7661,10 +7681,35 @@ static type refuse_lambda_method(checker *c, const expr *e, const decl *own)
     return T_ERR;
 }
 
+// `object` is about to be checked for what `reader` says of it: a field of the camera an input carries, or one of the
+// helpers that take that camera (add_player_camera). Any other use of it is of all of it (note_camera).
+static void camera_part_of(checker *c, const expr *object, const str reader)
+{
+    static const struct { const char *reader; int part; } parts[] = {
+        {"position", CAMERA_PLACE}, {"PurrCameraPlace", CAMERA_PLACE}, {"angles", CAMERA_TURN}, {"PurrCameraDegrees", CAMERA_TURN},
+        {"PurrCameraTurn", CAMERA_TURN}, {"lens", CAMERA_LENS}, {"PurrCameraFieldOfView", CAMERA_LENS}, {"PurrCameraAspect", CAMERA_LENS},
+        {"PurrCameraNear", CAMERA_LENS}, {"PurrCameraFar", CAMERA_LENS}, {"PurrCameraSize", CAMERA_LENS},
+        {"PurrCameraOrthographic", CAMERA_LENS},
+    };
+    if (object->kind != E_MEMBER || !str_eq_c(object->member, "purrCamera")) return;
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+        if (!str_eq_c(reader, parts[i].reader)) continue;
+        c->camera_object = object;
+        c->camera_part = parts[i].part;
+    }
+}
+
+// The camera an input carries is read in `e`. In a view or a local handler that's no part of how the match goes.
+static void note_camera(checker *c, const expr *e)
+{
+    if (!is_local_code(reading_code(c))) c->prog->camera_goes_by |= e == c->camera_object ? c->camera_part : CAMERA_WHOLE;
+}
+
 static type check_call(checker *c, expr *e)
 {
     const type define_want = c->define_want; // A define(NAME, default)'s, if this is one: no call checked after it
     c->define_want = (type){0};
+    if (e->args.count == 1) camera_part_of(c, e->args.items[0], e->name);
     const stmt *call_local = find_local(c, e->name);
     const param *call_param = find_param(c, e->name);
     const field *call_field = field_in_scope(c, e->name);
@@ -7765,6 +7810,7 @@ static type check_call(checker *c, expr *e)
         e->local_world = e->placement_local;
         note_edit_call(c, NULL);
         e->spawn_mask = check_component_list(c, e, "Spawn");
+        if (!e->args.count && !check_empty_spawn_side(c, e)) return T_ERR;
         if (inherits(c)) {
             // Its world is its components': a local one makes it this machine's, and with none it's the match's
             for (int i = 0; i < e->args.count && !e->local_world; i++) {
@@ -10759,6 +10805,7 @@ static type check_method(checker *c, expr *e)
                        STR_ARG(e->name));
             return T_ERR;
         }
+        if (c->prog->shards && str_eq_c(owner, "Shards") && reading_code(c)) reading_code(c)->reads_shard = true;
         if (str_eq_c(owner, "Shards") && str_eq_c(e->name, "Of") && c->system && !local_code(c)) {
             diag_error_rule(e->at, "only views and local handlers can call Shards.Of");
             return T_ERR;
@@ -12174,6 +12221,8 @@ static type check_member(checker *c, expr *e)
         if (str_eq_c(e->object->name, "Application") && str_eq_c(e->member, "title")) c->prog->uses_title = true;
         if (str_eq_c(e->object->name, "Frame") && refuse_frame_clock(c, e->at, e->member, false)) return T_ERR;
         const type member = resolve_builtin_member(e->object->name, e);
+        if (c->prog->shards && str_eq_c(e->object->name, "Shards") && str_eq_c(e->member, "delay") && reading_code(c))
+            reading_code(c)->reads_shard = true;
         if (str_eq_c(e->object->name, "Frame") && member.kind == TY_ERROR) {
             diag_note("use 'Frame.dt', the seconds since this machine's previous frame");
         } else if (str_eq_c(e->object->name, "Frame")) {
@@ -12216,6 +12265,7 @@ static type check_member(checker *c, expr *e)
     c->device_whole_ok = e->object; // devices.gamepad reads what it names, not all of devices
     c->in_place_ok = e->object;     // state.tail reads its field where the state is
     c->member_object = e->object;
+    camera_part_of(c, e->object, e->member);
     const type obj = check_read(c, e->object, false);
     if (obj.kind == TY_ERROR) return T_ERR;
     if (is_data_value(obj)) return check_data_read(c, e, obj);
@@ -12460,6 +12510,7 @@ static type check_member(checker *c, expr *e)
             // (The input's camera, hidden as the engine's, is read by the front ends' camera reads: PurrCameraPlace(input.purrCamera))
             const bool camera = f->hidden && c->prog->camera_read && f->type.kind == TY_STRUCT && f->type.decl == c->prog->camera_sent;
             if (str_eq(f->name, e->member) && (!f->hidden || camera)) {
+                if (camera) note_camera(c, e);
                 if (f->typed) { // keyboard.text: made into text where it's read, so no field of text
                     e->typed_text = true;
                     return check_typed_use(c, e->at) ? f->type : T_ERR;
@@ -12504,6 +12555,7 @@ static type check_member(checker *c, expr *e)
         }
         field *beside = obj.kind == TY_INPUT ? sent_beside(c, obj.decl, e->member) : NULL;
         if (beside) {
+            if (beside->hidden) note_camera(c, e);
             expr *whole = NEW(expr);
             whole->kind = E_MEMBER;
             whole->object = e->object;
@@ -13478,8 +13530,7 @@ static type check_sort(checker *c, expr *e, const type list)
         if (e->block) check_stmt(c, e->block);
         return T_ERR;
     }
-    const char *refused = c->method && c->method->owner        ? "a struct's or component's method"
-                        : c->method && c->method->takes_action ? "a function that takes an Action"
+    const char *refused = c->method && c->method->takes_action ? "a function that takes an Action"
                         : c->block_depth > 0                   ? "a block written after a call"
                         : c->in_input                          ? input_code(c)
                                                                : NULL;
@@ -29533,6 +29584,7 @@ bool check(program *prog)
         decl *owner = prog->decls.items[i];
         for (int k = -1; k < owner->methods.count; k++) {
             decl *code = k < 0 ? owner : owner->methods.items[k];
+            if (code->reads_cameras && !is_local_code(code)) prog->camera_goes_by = CAMERA_WHOLE;
             if ((code->preparation_reads & 1u) && code->kind == DECL_SYSTEM && code->is_local
                 && !code->is_view && !code->is_async)
                 diag_error_rule(code->at, "a local handler can't call Scene.IsPrepared: call it in a view");

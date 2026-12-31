@@ -102,7 +102,7 @@ const int32& Now = Hp;
 { int32 Hp = 40; Hp += 1; Say(Hp); }
 Say(Now);
 
-### ConstRefOfEither: refused PUE0005
+### ConstRefOfEither
 // class
 UPROPERTY() int32 Mp = 4;
 // run
@@ -119,7 +119,7 @@ Say(Now);
 Mp = 8;
 Say(Mp);
 
-### RefOfEither: refused PUE0005
+### RefOfEither
 // class
 UPROPERTY() int32 Mp = 4;
 // run
@@ -314,7 +314,7 @@ const int32& Seen = Now();
 Ages[1] = 4;
 Say(Seen);
 
-### GivesACopy: refused PUE0005
+### GivesACopy
 // class
 UPROPERTY() int32 Mp = 4;
 const int32& Least() { if (Hp < Mp) return Hp; return Mp; }
@@ -388,3 +388,160 @@ for (int32 N = 0; N < 4; N++)
     Say(Total(Kept));
     Say(Total(N < 2 ? TArray<int32>{} : TArray<int32>{ 4 }));
 }
+
+### NamesOfNames
+// class
+UPROPERTY() int32 A = 10;
+UPROPERTY() int32 B = 20;
+UPROPERTY() int32 Turns = 0;
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+int32 Turn() { return ++Turns; }
+const int32& Same(const int32& X) { return X; }
+const int32& Via() { return Same(A); }
+const int32& Pick(int32 At) { return At > 1 ? Row[At] : A; }
+const int32& Far(int32 At) { return At > 1 ? Pick(At) : Same(B); }
+const int32& Last() { return Row.Last(); }
+// run
+{ const int32& R = Same(A); A = 11; Say(R); }
+{ const int32& R = Via(); A = 12; Say(R); }
+{ const int32& R = Pick(2); Row[2] = 13; Say(R); }
+{ const int32& R = Pick(1); A = 14; Say(R); }
+{ const int32& R = Far(1); B = 15; Say(R); }
+{ const int32& R = Far(2); Row[2] = 16; Say(R); }
+{ const int32& R = Last(); Row[2] = 17; Say(R); }
+{ const int32& R = Row.Last(); Row[2] = 30; Say(R); }
+{ int32 C = 5; const int32& R = Same(C); C = 31; Say(R); }
+{ int32 C = 5; const int32& R = Turn() > 1 ? C : A; C = 32; Say(R); }
+
+### NamesHanded
+// class
+UPROPERTY() int32 A = 10;
+UPROPERTY() int32 B = 20;
+UPROPERTY() int32 Turns = 0;
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+int32 Turn() { return ++Turns; }
+int32& Up(int32& X) { return X; }
+int32& Either(int32& X, int32& Y) { return Turn() % 2 == 1 ? X : Y; }
+// run
+{ const int32& R = Turn() > 0 ? A : B; Up(A) = 40; Say(R); }
+{ const int32& R = Turn() > 0 ? A : B; Up(Up(A)) += 40; Say(R); }
+{ const int32& R = Turn() > 0 ? Row[1] : B; Either(Row[1], Row[2]) = 41; Say(R); Either(Row[1], Row[2]) = 42; Say(R); }
+{ const int32& R = Either(A, B); Either(B, A) = 43; Say(R); Say(A); Say(B); }
+{ const int32& R = Either(A, B); A = 44; B = 45; Say(R); }
+Say(Turns);
+
+### NamesOfEitherHandedOn: refused PUE0005
+// class
+UPROPERTY() int32 Mp = 4;
+const int32& Same(const int32& X) { return X; }
+// run
+const int32& R = Same(Hp > 3 ? Hp : Mp);
+Hp = 19;
+Say(R);
+
+### ConstNamesStructs
+// file
+USTRUCT()
+struct FNamesPart { GENERATED_BODY() UPROPERTY() int32 Id = 1; UPROPERTY() TArray<int32> Few = {1, 2}; const TArray<int32>& All() const { return Few; } const FNamesPart& Me() const { return *this; } };
+// class
+UPROPERTY() TArray<FNamesPart> Parts;
+UPROPERTY() FNamesPart Lone;
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { return ++Turns; }
+const FNamesPart& Pick(int32 At) { return At > 1 ? Parts[At - 2] : Lone; }
+const FNamesPart& Deep(int32 At) { if (At > 5) return Pick(At - 5); return Pick(1); }
+const TArray<int32>& Few(int32 At) { return Pick(At).All(); }
+void Show(const FNamesPart& P) { Lone.Id = 90 + Turns; Say(P.Id); }
+void ShowNum(const int32& P) { Parts[0].Id += 7; Say(P); }
+// run
+Parts.SetNum(2);
+{ const FNamesPart& P = Pick(1); Lone.Id = 11; Say(P.Id); }
+{ const FNamesPart& P = Deep(7); Parts[0].Id = 12; Say(P.Id); Parts[0].Few.Add(9); Say(P.Few.Num()); }
+{ const FNamesPart& P = Deep(Turn()); Lone = Parts[0]; Say(P.Id); Say(P.Few.Num()); }
+{ const TArray<int32>& L = Few(1); Lone.Few.Add(13); Say(L.Num()); Say(L[2]); }
+{ const TArray<int32>& L = Few(2); Parts[0].Few.Empty(); Say(L.Num()); }
+{ const FNamesPart& P = Pick(1).Me(); Lone.Id = 14; Say(P.Id); }
+{ const int32& N = Pick(1).Id; Lone.Id = 15; Say(N); }
+{ const int32 N = Pick(1).Id; Lone.Id = 16; Say(N); }
+{ FNamesPart P = Pick(1); Lone.Id = 17; Say(P.Id); }
+{ int32 Sum = 0; for (const int32& X : Few(1)) { Sum += X; } Say(Sum); }
+Say(Turns);
+
+### ConstNamesParams
+// class
+UPROPERTY() int32 A = 10;
+UPROPERTY() int32 B = 20;
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { return ++Turns; }
+const int32& Pick(int32 At) { return At > 1 ? B : A; }
+void Reads(const int32& X) { A = 50 + Turns; Say(X); }
+// run
+const int32 At = Pick(2); Reads(At); Say(A);
+
+### ConstNamesLoops
+// class
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+UPROPERTY() TArray<int32> Other = {7, 8};
+UPROPERTY() int32 Turns = 0;
+int32 Turn() { return ++Turns; }
+const TArray<int32>& Which(int32 At) { return At > 1 ? Row : Other; }
+const TArray<int32>& Goes(int32 At) { return Which(At); }
+// run
+for (const int32& X : Goes(Turn())) { Other[1] = 30; Say(X); }
+for (const int32& X : Goes(Turn())) { Row[2] += 30; Say(X); }
+{ const TArray<int32>& L = Goes(Turn()); for (const int32& X : L) { Row[2] += 1; Say(X); } Row.Add(5); Say(L.Num()); }
+{ const int32& X = Goes(2)[1]; Row[1] = 77; Say(X); }
+Say(Turns);
+
+### ConstNamesConstLists
+// class
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+UPROPERTY() TMap<int32, int32> By;
+UPROPERTY() TSet<int32> Few;
+// run
+By.Add(1, 10); By.Add(2, 20); Few.Add(4); Few.Add(5);
+{ const TArray<int32>& L = Row; for (const int32& X : L) { Row[2] += 1; Say(X); } }
+{ const TArray<int32>& L = Row; for (int32 X : L) { Row[2] += 1; Say(X); } }
+{ const TArray<int32>& L = Row; for (const int32& X : L) { Row[1]++; Say(X + L[1]); if (X > 90) break; } }
+{ const TArray<int32> L = Row; for (const int32& X : L) { Row[2] += 1; Say(X); } }
+{ const TSet<int32>& S = Few; for (const int32& X : S) { Row[0] += X; Say(X); } }
+{ TArray<int32> Own = {5, 6}; const TArray<int32>& L = Own; for (const int32& X : L) { Own[1] = 66; Say(X); } }
+Say(Row[0] + Row[1] + Row[2]);
+
+### ConstNamesConstOthers
+// class
+UPROPERTY() AIt* Other = nullptr;
+UPROPERTY() TArray<int32> Row = {1, 2, 3};
+UPROPERTY() TArray<int32> More = {4, 5};
+const TArray<int32>& Which(int32 At) { return At > 1 ? Row : More; }
+void Put(int32 I, int32 V) { Row[I] = V; }
+// run
+Other = this;
+{ const TArray<int32>& L = Other->Row; for (const int32& X : L) { Other->Row[2] += 1; Say(X); } }
+{ const TArray<int32>& L = Other->Row; for (const int32& X : L) { Other->Put(1, X + 9); Say(X); } }
+{ const TArray<int32>& L = Other->Which(2); for (const int32& X : L) { Row[2] += 1; Say(X); } Other = nullptr; Say(L.Num()); }
+{ const auto& L = Row; const auto& M = L; for (const auto& X : M) { Row[0] = 40; Row[2] = 50; Say(X); } }
+{ auto Loop = [&](const TArray<int32>& L) { for (const int32& X : L) Say(X); }; Loop(Row); }
+
+### ConstNamesNamesOfNames
+// file
+USTRUCT()
+struct FNamesBox { GENERATED_BODY() UPROPERTY() int32 Id = 1; UPROPERTY() TArray<int32> Few = {1, 2}; const FNamesBox& Me() const { return *this; } const int32& Tag() const { return Id; } };
+// class
+UPROPERTY() AIt* Other = nullptr;
+UPROPERTY() TArray<FNamesBox> Boxes;
+UPROPERTY() TMap<int32, FNamesBox> By;
+UPROPERTY() int32 Mp = 5;
+const FNamesBox& Same(const FNamesBox& X) { return X; }
+void Up() { Boxes[0].Id += 10; }
+// run
+Other = this; Boxes.SetNum(2); By.Add(1, FNamesBox());
+{ const FNamesBox& P = Boxes[0]; const int32& N = P.Id; Boxes[0].Id = 20; Say(N); }
+{ const FNamesBox& P = Boxes[0]; const FNamesBox& Q = P.Me(); Boxes[0].Id = 21; Say(Q.Id); }
+{ const FNamesBox& P = Boxes[0]; const int32& N = P.Me().Tag(); Up(); Say(N); }
+{ const FNamesBox& P = Boxes[0]; for (const int32& X : P.Few) { Boxes[0].Few[1] = 9; Say(X); } }
+{ const FNamesBox& P = Boxes[0]; const int32 N = P.Id; Up(); Say(N); }
+{ const int32& N = Other->Mp; Mp = 6; Say(N); }
+{ const int32& N = Mp; Other->Mp = 7; Say(N); }
+{ const FNamesBox& P = By[1]; const auto& Few = P.Few; By[1].Few.Add(3); Say(Few.Num()); By[1].Id = 8; Say(P.Id); }
+{ const FNamesBox& P = Boxes[1]; auto Tell = [&]() { Boxes[1].Id++; Say(P.Id); }; Tell(); Tell(); }

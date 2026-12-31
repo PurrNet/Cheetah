@@ -20,9 +20,29 @@ public partial class PacketsTalk : Node
     int sent, back;
     PlayerID me;
     string wrong = "";
+    readonly List<string> heard = new();   // What [Rpc]s said, beside the match (CheetahMultiplayerPeer)
 
     public void HearAsHost() => Session.Subscribe<TalkPacket>(Answer);
     public void HearAsClient() => Session.Subscribe<TalkPacket>(Answered);
+
+    public override void _Ready()
+    {
+        Name = "Talk";
+        Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
+        Multiplayer.ConnectedToServer += () => Rpc(nameof(Chat), "hello");
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true)]
+    void Chat(string text)
+    {
+        var sender = Multiplayer.GetRemoteSenderId();
+        heard.Add($"{CheetahMultiplayerPeer.GetPlayer(Multiplayer.MultiplayerPeer, sender)}: {text}");
+        if (Multiplayer.IsServer() && sender != 1) RpcId(sender, nameof(Welcome), CheetahMultiplayerPeer.GetPeerId(Multiplayer.MultiplayerPeer, new PlayerID((ulong)sender)));
+    }
+
+    [Rpc]
+    void Welcome(int peer) => heard.Add($"welcome {peer}");
+
     public override void _ExitTree()
     {
         Session.Unsubscribe<TalkPacket>(Answer);
@@ -54,5 +74,5 @@ public partial class PacketsTalk : Node
             wrong = $"number {packet.Number} of {sent} from {sender} by {packet.By}, with {packet.Body}";
     }
 
-    public string Failure() => wrong != "" ? "a packet came back as " + wrong : back == 0 ? $"none of {sent} packets came back" : "";
+    public string Failure() => string.Join(", ", heard) != $"{me}: hello, welcome {me.Id}" ? "the [Rpc]s beside the match said " + string.Join(", ", heard) : wrong != "" ? "a packet came back as " + wrong : back == 0 ? $"none of {sent} packets came back" : "";
 }

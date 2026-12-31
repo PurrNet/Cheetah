@@ -1,0 +1,47 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "cameras-control"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component AStrider
+{
+    float Speed = 600;
+}
+
+local singleton UnrealScreen
+{
+    int3 control;
+}
+
+input UnrealInput
+{
+    [Absolute] int3 purrControl;
+
+    Sample(UnrealScreen screen)
+    {
+        purrControl = screen.control;
+    }
+}
+
+[Tick]
+system AStrider_Walk(AStrider self, mut Transform purrPlace, Time purrTime, UnrealInput purrInput, with Owner)
+{
+    float3 Facing = float3(0, UnrealFacing(purrInput.purrCamera.angles + purrInput.purrControl).y, 0);
+    purrPlace.position = purrPlace.position + (Math.Rotate(UnrealRotator(Facing), float3(1, 0, 0)) * self.Speed * purrTime.delta);
+}
+
+quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
+{
+    float3 half = turn * 0.008726646;
+    float sp = Math.Sin(half.x); float cp = Math.Cos(half.x);
+    float sy = Math.Sin(half.y); float cy = Math.Cos(half.y);
+    float sr = Math.Sin(half.z); float cr = Math.Cos(half.z);
+    return quaternion(cr * sp * sy - sr * cp * cy, -cr * sp * cy - sr * cp * sy, cr * cp * sy - sr * sp * cy, cr * cp * cy + sr * sp * sy);
+}
+// A camera's sent angles as an FRotator: how far down, to the right and to the left, in 1/16777216 of a turn
+float UnrealDegreesOf(int part) { return float(((part + 8388608) & 16777215) - 8388608) * 0.000021457672119140625; }
+float3 UnrealFacing(int3 angles) { return float3(-UnrealDegreesOf(angles.x), UnrealDegreesOf(angles.y), -UnrealDegreesOf(angles.z)); }
+

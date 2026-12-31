@@ -1,0 +1,323 @@
+Objects whose type has no name: in fields, lists, variables, what functions give, and constants outside the classes.
+
+### ObjectsKept
+// Fields and lists of objects whose type has no name, and what is changed in them.
+interface ItCell { x: i32; y: i32 }
+interface ItOpt { hp?: i32; name: string }
+class ItBag { slots: { id: i32; n: number }[] = []; at = { x: 1, y: 2.5 }; put(id: i32) { this.slots.push({ id, n: id / 2 }); return this.slots.length; } ends() { return { min: this.at.x, max: this.at.y }; } }
+export function span(l: i32[]) { let min = 99, max = -99; for (const v of l) { if (v < min) min = v; if (v > max) max = v; } return { min, max }; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 2; f: f32 = 0.5; l: i32[] = [3, 1, 2];
+    spots: { x: number; y: number }[] = [{ x: 1, y: 2 }]; pair: { a: i32; b: string } = { a: 1, b: "b" }; none: { x: number; y: number } | null = null;
+    cells: ItCell[] = []; opt: ItOpt = { name: "o" }; bag = new ItBag(); u = { value: 0 }; deep: { at: { x: number; y: number }; tags: string[] } = { at: { x: 1, y: 1 }, tags: ["t"] };
+    c(): i32 { this.n += 1; return this.n; }
+    far(p: { x: number; y: number }): number { return p.x + p.y; }
+    @on(Events.Spawned) run() {
+        { const p = { x: 1, y: 2 }; p.x += 1; this.out.push(`${p.x} ${p.y} ${this.l[p.y]}`); }
+        { const p = { x: 1, y: 2 }; p.x = 0.5; this.out.push(`${p.x} ${p.y / 4}`); }
+        { this.spots.push({ x: 0.5, y: this.n }); this.out.push(`${this.spots.length} ${this.spots[1]!.x} ${this.spots[1]!.y}`); }
+        { const p = { x: 3, y: 4 }; this.spots.push(p); this.out.push(`${this.spots[1]!.x}`); }
+        { const p = { x: 3, y: 4 }; this.cells.push(p); this.out.push(`${this.cells[0]!.x}`); }
+        { const o = { name: "x" }; this.opt = o; this.out.push(`${this.opt.name} ${this.opt.hp ?? 7}`); }
+        { const { min, max } = span(this.l); this.out.push(`${min} ${max}`); }
+        { const s = span(this.l); this.out.push(`${s.max - s.min} ${this.l[s.min]}`); }
+        { const e = this.bag.ends(); this.out.push(`${e.min} ${e.max}`); }
+        { this.bag.at.x += 2; this.bag.at.y = 1; this.out.push(`${this.bag.at.x} ${this.bag.at.y}`); }
+        { this.u.value += 0.5; this.out.push(`${this.u.value}`); }
+        { this.none = { x: 1, y: 5 }; if (this.none) this.out.push(`${this.none.y}`); this.none = null; this.out.push(`${this.none === null}`); }
+        { this.out.push(`${this.far({ x: 1, y: 2 })} ${this.far(this.spots[0]!)}`); }
+        { const all = this.l.map((v, i) => ({ v, i })); this.out.push(`${all.length} ${all[1]!.v} ${all[2]!.i}`); }
+        { const all = this.l.map(v => ({ v, half: v / 2 })).filter(e => e.v > 1); this.out.push(all.map(e => `${e.v}:${e.half}`).join()); }
+        { const best = { of: -1, far: 9.5 }; for (const v of this.l) if (v < best.far) { best.far = v; best.of = v; } this.out.push(`${best.of} ${best.far}`); }
+        { const list = [{ n: 1, s: "a" }, { n: 2, s: "b" }]; list.push({ n: 3, s: "c" }); this.out.push(list.map(e => e.s + e.n).join()); }
+        { let q = { x: 1, y: 2 }; q = { x: q.y, y: q.x }; this.out.push(`${q.x} ${q.y}`); }
+        { const a = { x: this.c(), y: this.c() }; const b = { y: this.c(), x: this.c() }; this.out.push(`${a.x} ${a.y} ${b.x} ${b.y}`); }
+        { this.deep.at.x = 4; this.deep.tags.push("u"); this.out.push(`${this.deep.at.x} ${this.deep.tags.join()}`); }
+        { this.deep = { at: { x: 7, y: 8 }, tags: [] }; this.out.push(`${this.deep.at.y} ${this.deep.tags.length}`); }
+        { const p = { at: { x: 1, y: 2 }, k: "a" }; p.at.x = 5; this.out.push(`${p.at.x} ${p.k}`); }
+        { const p = { ...this.pair, b: "c" }; this.out.push(`${p.a} ${p.b} ${this.pair.b}`); }
+        { const p = { x: 1, y: 2 }; const r = { ...p, x: 5 }; r.y = 3; this.out.push(`${p.x} ${p.y} ${r.x} ${r.y}`); }
+        { const m = new Map<string, { n: i32; at: f32 }>(); m.set("a", { n: 1, at: 0.5 }); this.out.push(`${m.get("a")!.n} ${m.get("a")!.at} ${m.has("b")}`); }
+        { const list: { id: i32; n: i32 }[] = []; for (const v of this.l) list.push({ id: v, n: v * v }); list.sort((a, b) => a.id - b.id); this.out.push(list.map(e => e.n).join()); }
+        { const p = this.n > 1 ? { x: 1, y: 2 } : { x: 3, y: 4 }; this.out.push(`${p.x} ${p.y}`); }
+        { const make = (x: i32) => ({ x, y: x * 2 }); const p = make(3); this.out.push(`${p.x} ${p.y}`); }
+        { const p = { x: 1, y: 2 }; const show = () => { this.out.push(`${p.x}`); }; show(); this.out.push(`${p.y}`); }
+        { const p = { x: 1, y: 2 }; const o = p; o.x = 9; this.out.push(`${p.x} ${o.x}`); }
+        { const p = this.spots[0]!; p.x = 9; this.out.push(`${this.spots[0]!.x}`); }
+        { const p = { kind: "idle", n: 1 }; if (p.kind === "idle") p.kind = "run"; this.out.push(p.kind); }
+        { const p = { who: this, n: 1 }; p.who.n = 5; this.out.push(`${this.n} ${p.n}`); }
+        { const p: { x: number; y: number } = { x: 1, y: 2 }, q: { y: number; x: number } = p; this.out.push(`${q.x + q.y}`); }
+    }
+}
+
+### ObjectsRun
+// Parts that run code, in the order they're written.
+interface ItShop { at: { x: number; y: number }; stock: { id: i32; left: i32 }[]; open?: boolean }
+type ItPack = { id: i32; left: i32 }[];
+function middle(a: { x: number; y: number }, b: { x: number; y: number }) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; f: f32 = 0.5; l: i32[] = [3, 1, 2]; static best: { who: string; score: i32 } = { who: "", score: 0 };
+    shop: ItShop = { at: { x: 1, y: 2 }, stock: [{ id: 1, left: 5 }, { id: 2, left: 0 }] }; pack: ItPack = [{ id: 7, left: 1 }];
+    seen = new Map<string, { at: i32; by: string }>(); last: { at: i32; by: string } | undefined; size = { w: 4, h: 2 };
+    c(): i32 { this.n += 1; return this.n; }
+    s(t: string): string { this.out.push(t); return t; }
+    top(): { who: string; score: i32 } { return { who: "me", score: this.c() }; }
+    maybe(on: boolean): { who: string; score: i32 } | null { if (!on) return null; return { score: this.c(), who: "you" }; }
+    two() { return { a: this.c(), b: this.c() }; }
+    list() { return this.l.map(v => ({ v, twice: v * 2 })); }
+    async later() { const p = { a: this.c(), b: "x" }; await Match.nextTick(); p.a += 10; return p; }
+    @on(Events.Spawned) async run() {
+        { const e = this.shop.stock.find(s => s.left === 0); if (e) e.left = 9; this.out.push(`${this.shop.stock[1]!.left}`); }
+        { const m = middle(this.shop.at, { x: 3, y: 5 }); this.out.push(`${m.x} ${m.y}`); }
+        { It.best = this.top(); this.out.push(`${It.best.who} ${It.best.score}`); }
+        { It.best.score = 4; const b = It.best; this.out.push(`${b.score}`); }
+        { const { a, b } = this.two(); this.out.push(`${a} ${b} ${this.two().a} ${this.n}`); }
+        { this.out.push(this.list().map(e => `${e.v}/${e.twice}`).join()); }
+        { this.seen.set("a", { at: this.c(), by: this.s("x") }); this.seen.get("a")!.at = 8; this.out.push(`${this.seen.get("a")!.at} ${this.seen.size}`); }
+        { const o = { b: this.s("b"), a: this.s("a"), n: this.c() }; this.out.push(`${o.a}${o.b}${o.n}`); }
+        { this.last = { by: this.s("q"), at: this.c() }; this.out.push(`${this.last.at} ${this.last?.by}`); this.last = undefined; this.out.push(`${this.last === undefined}`); }
+        { this.size.w *= 2; this.size.h++; this.out.push(`${this.size.w / 3 > 2} ${this.size.h} ${this.l[this.size.h - 1]}`); }
+        { const o = { n: this.c(), ...this.two(), m: this.c() }; this.out.push(`${o.n} ${o.a} ${o.b} ${o.m}`); }
+        { const all = [...this.pack, { id: 8, left: this.c() }]; this.out.push(`${all.length} ${all[1]!.left}`); }
+        { this.pack = this.pack.filter(e => e.id > 9); this.pack.push({ left: 2, id: this.c() }); this.out.push(`${this.pack.length} ${this.pack[0]!.id}`); }
+        { let o: { x: number } | null = null; if (this.n === 0) o = { x: 0.5 }; this.out.push(`${o?.x ?? "none"}`); }
+        { const o = { x: this.f, y: this.n }; o.y = this.f; o.x++; this.out.push(`${o.x} ${o.y}`); }
+        { const o = { t: 0 }; for (let i = 0; i < 3; i++) o.t += i; this.out.push(`${o.t} ${this.l[o.t - 1]}`); }
+        { const o = { l: [1, 2], s: new Set<i32>() }; o.l.push(3); o.s.add(4); this.out.push(`${o.l.length} ${o.s.has(4)}`); }
+        { const o = { v: Vec3.zero, q: true }; o.v = o.v.add(Vec3.one); this.out.push(`${o.v.x} ${o.q}`); }
+        { const grid = [{ x: 0, on: true }, { x: 1, on: false }]; for (const g of grid) g.on = !g.on; this.out.push(grid.map(g => `${g.on}`).join()); }
+        { const grid = [{ x: 0, on: true }, { x: 1, on: false }]; grid.forEach(g => { g.x += 1; }); this.out.push(grid.map(g => g.x).join()); }
+        { const a = { n: 1 }, b = { n: 2 }; [a.n, b.n] = [b.n, a.n]; this.out.push(`${a.n} ${b.n}`); }
+        { const o = { a: 1, b: { c: 2, d: { e: 3 } } }; o.b.d.e = 7; this.out.push(`${o.a + o.b.c + o.b.d.e}`); }
+        { const o = { "a": 1, 'b': 2 }; this.out.push(`${o.a + o.b}`); }
+        { const o = { a: undefined as i32 | undefined, b: 1 }; if (o.b) o.a = 4; this.out.push(`${o.a}`); }
+        { const o = { cond: this.n > 0 ? "y" : "n", neg: -1, not: !this.n, big: 1e3 }; this.out.push(`${o.cond} ${o.neg} ${o.not} ${o.big}`); }
+        { if (this.l.some(v => { const o = { v, w: v + 1 }; return o.w === 3; })) this.out.push("some"); }
+        { const all = this.l.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v); this.out.push(all.map(e => e.i).join()); }
+        { const totals = this.l.reduce((acc, v) => ({ sum: acc.sum + v, most: Math.max(acc.most, v) }), { sum: 0, most: 0 }); this.out.push(`${totals.sum} ${totals.most}`); }
+        { const totals = this.l.reduce((acc, v) => { acc.sum += v; return acc; }, { sum: 0 }); this.out.push(`${totals.sum}`); }
+        { const o = { x: 1, y: 2 } as const; this.out.push(`${o.x + o.y}`); }
+        { const o = { x: 1, y: 2 } satisfies { x: number; y: number }; this.out.push(`${o.x + o.y}`); }
+        { switch (this.two().b) { case 2: { const o = { z: 1 }; o.z = 2; this.out.push(`${o.z}`); break; } } }
+    }
+}
+
+### ObjectsGiven
+// Given to the game's own types.
+const CFG: { color: Date; speed: number } = { color: new Date(), speed: 3 };
+const LIST: { n: i32; s: string }[] = [{ n: 1, s: "a" }, { n: 2, s: "b" }];
+const FREE = [{ n: 1, s: "a" }, { n: 2, s: "b" }];
+const DEEP: { at: { x: number; y: number }; k: string } = { at: { x: 1, y: 2 }, k: "q" };
+interface ItCell { x: i32; y: i32 }
+interface ItPoint { x: number; y: number }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; cells: ItCell[] = []; points: ItPoint[] = []; l: i32[] = [3, 1, 2];
+    @on(Events.Spawned) run() {
+        { this.out.push(`${CFG.speed}`); }
+        { this.out.push(`${LIST[this.n]!.s} ${LIST.length}`); }
+        { for (const e of LIST) this.out.push(e.s); }
+        { this.out.push(`${FREE[this.n]!.s} ${FREE.length}`); }
+        { for (const e of FREE) this.out.push(e.s); }
+        { this.out.push(`${DEEP.at.x}`); }
+        { const d = { ...DEEP.at }; d.x = 5; this.out.push(`${d.x}`); }
+        { const p = this.n > 0 ? { x: 1, y: 2 } : { x: 3, y: 4 }; this.cells.push(p); this.out.push(`${this.cells[0]!.x}`); }
+        { const p = { x: 1.5, y: 2 }; this.points.push(p); this.out.push(`${this.points[0]!.x}`); }
+        { const all = this.l.map(v => ({ x: v, y: 0 })); this.cells = all; this.out.push(`${this.cells.length}`); }
+        { this.cells = this.l.map(v => ({ x: v, y: 0 })); this.out.push(`${this.cells[2]!.x}`); }
+        { const p = [{ x: 1, y: 2 }]; this.cells = p; this.out.push(`${this.cells[0]!.x}`); }
+        { const p = [{ x: 1, y: 2 }]; for (const c of p) this.cells.push(c); this.out.push(`${this.cells[0]!.x}`); }
+        { const p = [{ x: 1, y: 2 }]; for (const c of p) this.cells.push({ ...c }); this.out.push(`${this.cells[0]!.x}`); }
+    }
+}
+
+### ObjectsForms
+// Whole numbers, conditions, loops, functions and spreads.
+interface ItCell { x: i32; y: i32 }
+interface ItPt { x: number; y: number }
+interface ItOpt { hp?: i32; name: string }
+const FREE = [{ n: 1, s: "a", f: 0.5 }, { n: 2, s: "b", f: 2 }];
+const STATS = { rat: { hp: 3, speed: 2.5 }, orc: { hp: 9, speed: 1 } };
+const CONFIG = { ship: { size: 20 }, waves: [{ n: 3, gap: 0.5 }, { n: 5, gap: 1 }] };
+type ItKind = keyof typeof STATS;
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; cells: ItCell[] = []; pts: ItPt[] = []; l: i32[] = [3, 1, 2]; kind: ItKind = "orc"; f: f32 = 0.5;
+    c(): i32 { this.n += 1; return this.n; }
+    opt(o: { x?: i32; y: i32 }): i32 { return (o.x ?? 7) * 10 + o.y; }
+    def(o: { x: i32; y: i32 } = { x: 4, y: 5 }): i32 { return o.x * 10 + o.y; }
+    tile(px: number, py: number) { return { x: Math.floor(px / 2), y: Math.floor(py / 2) }; }
+    both(on: boolean) { if (on) return { a: 1, b: "x" }; return { a: this.c(), b: "y" }; }
+    none(on: boolean) { return on ? { a: this.c() } : null; }
+    find(id: i32) { for (const v of this.l) if (v === id) return { v, at: this.l.indexOf(v) }; return undefined; }
+    @on(Events.Spawned) run() {
+        { this.out.push(`${FREE[this.n]!.s} ${FREE.length} ${this.l[FREE[0]!.n]}`); }
+        { for (const e of FREE) this.out.push(`${e.s} ${e.f} ${e.n / 2}`); }
+        { const e = FREE[1]!; this.out.push(`${e.s} ${e.f}`); }
+        { const s = STATS[this.kind]; this.out.push(`${s.hp} ${s.speed}`); }
+        { this.out.push(`${STATS[this.kind].hp} ${STATS.rat.speed}`); }
+        { const m = { ...STATS[this.kind] }; m.hp -= 1; this.out.push(`${m.hp} ${STATS.orc.hp}`); }
+        { const w = CONFIG.waves[this.n % 2]!; this.out.push(`${w.n} ${w.gap}`); }
+        { for (const w of CONFIG.waves) this.out.push(`${w.n} ${w.gap} ${CONFIG.ship.size}`); }
+        { this.out.push(`${this.opt({ y: 5 })} ${this.opt({ x: 1, y: 5 })} ${this.opt({ x: undefined, y: 2 })}`); }
+        { this.out.push(`${this.def()} ${this.def({ x: 1, y: 2 })} ${this.def(undefined)}`); }
+        { const f = (o: { x?: i32; y: i32 }) => (o.x ?? 7) * 10 + o.y; this.out.push(`${f({ y: 5 })} ${f({ x: this.c(), y: this.c() })}`); }
+        { const t = this.tile(5, 3); this.out.push(`${this.l[t.x]} ${t.y}`); }
+        { const t = this.tile(5, 3); const mid = { x: 0.5, y: 1.5 }; this.out.push(`${this.l[t.x]} ${t.y + mid.x} ${mid.y}`); }
+        { const p = { x: 1.5, y: 2 }; this.pts.push(p); const q = { x: 1, y: 2 }; this.out.push(`${this.l[q.y]} ${this.pts[0]!.x}`); }
+        { const { x, y } = this.tile(7, 9); this.out.push(`${this.l[x - 2]} ${y}`); }
+        { const r = this.both(this.n > 0); this.out.push(`${r.a}${r.b} ${this.both(true).b}`); }
+        { let best = { v: -1, d: 99 }; for (const v of this.l) { const d = Math.abs(v - 2); if (d < best.d) best = { v, d }; } this.out.push(`${best.v} ${best.d}`); }
+        { let best: { v: i32; d: f32 } | null = null; for (const v of this.l) if (!best || v > best.v) best = { v, d: v / 2 }; this.out.push(`${best!.v} ${best!.d}`); }
+        { const all = this.l.map((v, i) => ({ v, i })).sort((a, b) => a.v - b.v); this.out.push(all.map(e => `${e.v}@${e.i}`).join()); }
+        { const all = this.l.map(v => ({ v })); all.push({ v: 9 }); all[0]!.v = 7; this.out.push(all.map(e => e.v).join()); }
+        { const g = this.l.reduce((a, v) => ({ sum: a.sum + v, n: a.n + 1 }), { sum: 0, n: 0 }); this.out.push(`${g.sum / g.n} ${this.l[g.n - 1]}`); }
+        { const q = [{ x: 0, y: 0, d: 0 }]; let k = 0; while (q.length && k < 5) { const c = q.shift()!; k++; if (c.d < 2) { q.push({ x: c.x + 1, y: c.y, d: c.d + 1 }); q.push({ x: c.x, y: c.y + 1, d: c.d + 1 }); } } this.out.push(`${k} ${q.length} ${this.l[q[0]!.d]}`); }
+        { const o = { a: this.c(), list: [] as i32[], m: new Map<i32, string>() }; o.list.push(o.a); o.m.set(4, "z"); this.out.push(`${o.list.length} ${o.m.get(4)} ${o.a}`); }
+        { const o = { t: this.n === 0 ? "a" : "b", on: !this.n, who: this, k: this.kind }; this.out.push(`${o.t} ${o.on} ${o.who === this} ${o.k}`); }
+        { const a = { x: 1, y: 2 }, b = { ...a, y: this.c() }; b.x = 9; this.out.push(`${a.x} ${a.y} ${b.x} ${b.y} ${this.l[b.y]}`); }
+        { const a = { x: 1, z: { k: 2 } }, b = { ...a, z: { ...a.z } }; b.z.k = 9; this.out.push(`${a.z.k} ${b.z.k}`); }
+        { const opt: ItOpt = { name: "a" }; const o = { ...opt, hp: this.c() }; this.out.push(`${o.hp} ${o.name}`); }
+        { const o = { n: this.f }; o.n += 0.25; this.out.push(`${o.n}`); }
+        { const o = { n: 3 }; o.n /= 2; this.out.push(`${o.n}`); }
+        { const o = { n: 3 }; o.n = o.n * 2 + 1; o.n--; this.out.push(`${this.l[o.n - 4]} ${o.n}`); }
+        { const a = { n: 1 }, b = { n: a.n + 1 }, c = { n: b.n + a.n }; this.out.push(`${this.l[c.n - 1]} ${c.n}`); }
+        { const swap = (p: { x: number; y: number }) => ({ x: p.y, y: p.x }); const s = swap({ x: 1, y: 2.5 }); this.out.push(`${s.x} ${s.y}`); }
+        { const make = (n: i32) => { const o = { n, sq: n * n }; return o; }; this.out.push(`${make(4).sq} ${this.l[make(1).n]}`); }
+    }
+}
+
+### ObjectsReplaced
+// What is written after a spread takes its place.
+interface ItA { x: number; z: { k: number } }
+interface ItK { k: number }
+interface ItB { x: number; z: ItK }
+interface ItR { a: number }
+interface ItO { hp?: i32; name: string }
+interface ItQ { hp: i32; name: string }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; f: f32 = 0;
+    c(): i32 { this.n += 1; return this.n; }
+    none(on: boolean): ItR | null { return on ? { a: this.c() } : null; }
+    @on(Events.Spawned) run() {
+        { const a: ItB = { x: 1, z: { k: 2 } }; const b: ItB = { ...a, z: { ...a.z } }; b.z.k = 9; this.out.push(`${a.z.k} ${b.z.k}`); }
+        { const a: ItB = { x: 1, z: { k: 2 } }; const b: ItB = { ...a, z: { k: 3 } }; b.z.k = 9; this.out.push(`${a.z.k} ${b.z.k}`); }
+        { const opt: ItO = { name: "a" }; const o: ItQ = { ...opt, hp: this.c() }; this.out.push(`${o.hp} ${o.name}`); }
+    }
+}
+
+### ObjectsOutside
+// Constants outside the classes, whole, by a place and by a key.
+interface ItP { x: number; y: number }
+const LIMITS = { low: 1, high: 4 };
+const CONFIG = { ship: { size: 20, at: { x: 1, y: 2.5 } }, waves: [{ n: 3, gap: 0.5 }, { n: 5, gap: 1 }], stats: { rat: { hp: 3 }, orc: { hp: 9 } }, nested: { deep: [{ q: 1 }] } };
+const GEARS = { "R": -4, "0": 0, "1": 5, "2": 9 };
+type ItKind = keyof typeof CONFIG.stats;
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; kind: ItKind = "orc"; pts: ItP[] = []; gear: i32 = 2; cfg = { low: 0, high: 0 };
+    c(): i32 { this.n += 1; return this.n; }
+    mid(l: { low: number; high: number }): number { return (l.low + l.high) / 2; }
+    @on(Events.Spawned) run() {
+        { const l = LIMITS; this.out.push(`${l.low} ${l.high}`); }
+        { this.out.push(`${this.mid(LIMITS)} ${this.mid({ low: 1, high: 2 })}`); }
+        { this.cfg = { ...LIMITS }; this.cfg.high += 1; this.out.push(`${this.cfg.high} ${LIMITS.high}`); }
+        { const m = { ...LIMITS, low: this.c() }; this.out.push(`${m.low} ${m.high}`); }
+        { const s = CONFIG.ship; this.out.push(`${s.size} ${s.at.y}`); }
+        { const s = CONFIG.ship.at; this.out.push(`${s.x} ${s.y}`); }
+        { this.pts.push({ ...CONFIG.ship.at }); this.pts[0]!.x += 1; this.out.push(`${this.pts[0]!.x} ${CONFIG.ship.at.x}`); }
+        { const w = CONFIG.waves[this.n % 2]!; this.out.push(`${w.n} ${w.gap}`); }
+        { for (const w of CONFIG.waves) this.out.push(`${w.n} ${w.gap}`); }
+        { this.out.push(CONFIG.waves.map(w => w.n).join()); }
+        { const s = CONFIG.stats[this.kind]; this.out.push(`${s.hp} ${CONFIG.stats.rat.hp}`); }
+        { this.out.push(`${CONFIG.stats[this.kind].hp + this.c()} ${CONFIG.nested.deep[this.n % 1]!.q}`); }
+        { this.out.push(`${GEARS[this.gear as 0 | 1 | 2]} ${GEARS["R"]}`); }
+        { const { low, high } = LIMITS; this.out.push(`${low} ${high}`); }
+        { const [first] = CONFIG.waves; this.out.push(`${first!.n}`); }
+        { const mine = CONFIG.waves.map(w => ({ ...w, left: w.n })); mine[0]!.left -= 1; this.out.push(`${mine[0]!.left} ${mine[1]!.gap} ${CONFIG.waves[0]!.n}`); }
+        { const mine = [...CONFIG.waves]; mine.push({ n: this.c(), gap: 2 }); this.out.push(`${mine.length} ${mine[2]!.n} ${CONFIG.waves.length}`); }
+        { let best = CONFIG.waves[0]!; for (const w of CONFIG.waves) if (w.n > best.n) best = w; this.out.push(`${best.gap}`); }
+    }
+}
+
+### ObjectsCopied
+// New objects of a constant's.
+interface ItW { n: i32; gap: number }
+const WAVES: ItW[] = [{ n: 3, gap: 0.5 }, { n: 5, gap: 1 }];
+const LOOSE = [{ n: 3, gap: 0.5 }, { n: 5, gap: 1 }];
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; ws: ItW[] = [];
+    @on(Events.Spawned) run() {
+        { this.ws = WAVES.map(w => ({ ...w })); this.ws[0]!.n -= 1; this.out.push(`${this.ws[0]!.n} ${WAVES[0]!.n}`); }
+        { const mine = WAVES.map(w => ({ ...w })); mine[0]!.n -= 1; this.out.push(`${mine[0]!.n} ${WAVES[0]!.n}`); }
+        { const mine = WAVES.map(w => ({ ...w, left: w.n })); mine[0]!.left -= 1; this.out.push(`${mine[0]!.n} ${WAVES[0]!.n}`); }
+        { const mine = LOOSE.map(w => ({ ...w })); mine[0]!.n -= 1; this.out.push(`${mine[0]!.n} ${LOOSE[0]!.n}`); }
+        { for (const w of LOOSE) this.ws.push({ ...w }); this.ws[0]!.n -= 1; this.out.push(`${this.ws[0]!.n} ${LOOSE[0]!.n}`); }
+        { this.ws = LOOSE.map(w => ({ ...w })); this.ws[0]!.n -= 1; this.out.push(`${this.ws[0]!.n} ${LOOSE[0]!.n}`); }
+        { this.ws = LOOSE.map(w => ({ n: w.n, gap: w.gap * 2 })); this.ws[1]!.n -= 1; this.out.push(`${this.ws[1]!.n} ${this.ws[1]!.gap}`); }
+        { const mine = WAVES.map(w => ({ ...w })).filter(w => w.n > 3); mine[0]!.n -= 1; this.out.push(`${mine[0]!.n} ${WAVES[1]!.n}`); }
+    }
+}
+
+### ObjectsSpread
+// A copy of another type with the same fields.
+interface ItW { n: i32; gap: number }
+interface ItV { n: i32; gap: number }
+interface ItL { n: number; gap?: number }
+const LOOSE = [{ n: 3, gap: 0.5 }, { n: 5, gap: 1 }];
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; ws: ItW[] = []; v: ItV = { n: 7, gap: 0.25 }; l: ItL = { n: 1.5 };
+    c(): ItV { this.n += 1; this.out.push("c"); return { n: this.n, gap: 1 }; }
+    maybe(on: boolean): ItV | null { return on ? { n: 2, gap: 3 } : null; }
+    @on(Events.Spawned) run() {
+        { for (const w of LOOSE) this.ws.push({ ...w }); this.ws[0]!.n -= 1; this.out.push(`${this.ws[0]!.n} ${LOOSE[0]!.n}`); }
+        { this.ws = LOOSE.map(w => ({ ...w })); this.ws[0]!.n -= 1; this.out.push(`${this.ws[0]!.n} ${LOOSE[0]!.n}`); }
+        { this.ws.push({ ...this.v }); this.v.n = 1; this.out.push(`${this.ws[0]!.n}`); }
+        { this.ws.push({ ...this.c() }); this.out.push(`${this.ws[0]!.n} ${this.n}`); }
+        { const w: ItW = { ...this.c() }; this.out.push(`${w.n} ${this.n}`); }
+        { const l: ItL = { ...this.v }; this.out.push(`${l.n} ${l.gap}`); }
+        { const l: ItL = { ...this.l }; this.out.push(`${l.n} ${l.gap ?? "none"}`); }
+        { const m = this.maybe(true); if (m) { const w: ItW = { ...m }; this.out.push(`${w.gap}`); } }
+        { const w: ItW = { ...LOOSE[1]! }; this.out.push(`${w.gap}`); }
+        { const p = { x: 1, y: 2 }, q = { ...p }; q.x = 4; this.out.push(`${p.x} ${q.x}`); }
+        { const p = { x: 1, y: 2 }, q: { x: number; y: number } = { ...p }; q.x = 4; this.out.push(`${p.x} ${q.x}`); }
+    }
+}
+
+### ObjectsOutsideKept
+const LIMITS = { low: 1, high: 4 }, CONFIG = { at: { x: 1, y: 2.5 } };
+export class It extends Simulated {
+    pts: { x: number; y: number }[] = [];
+    out: string[] = []; cfg = { low: 0, high: 0 }; all: { low: number; high: number }[] = [];
+    @on(Events.Spawned) run() {
+        this.cfg = LIMITS; this.all.push(LIMITS); this.all.push(this.cfg); this.pts.push(CONFIG.at);
+        this.out.push(`${this.cfg.high} ${this.all.map(l => l.low + l.high).join()} ${this.pts[0]!.y}`);
+    }
+}
+
+### ObjectsOutsideShared: refused PTS0003
+const WAVES = [{ n: 3, gap: 0.5 }, { n: 5, gap: 1 }];
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() { const mine = WAVES.map(w => w.n > 3 ? w : { ...w }); mine[1]!.n -= 1; this.out.push(`${mine[1]!.n} ${WAVES[1]!.n}`); }
+}
+
+### ObjectsSharedTwice: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; spots: { x: number; y: number }[] = [];
+    @on(Events.Spawned) run() { const p = { x: 1, y: 2 }; this.spots.push(p); p.x = 9; this.out.push(`${this.spots[0]!.x} ${p.x}`); }
+}
+
+### ObjectsClasses
+// A member in place of another gives the same type, and one with no name goes through a base class's field
+abstract class ItShape { last = { area: 0, sides: 0 }; abstract size(): { area: number; sides: i32 }; keep() { this.last = this.size(); return this.last; } }
+class ItBox extends ItShape { constructor(readonly w: i32) { super(); } size() { return { sides: 4, area: this.w * this.w }; } }
+class ItDot extends ItShape { size() { return { area: 0.5, sides: 0 }; } }
+export class It extends Simulated {
+    out: string[] = []; shapes: ItShape[] = [new ItBox(3), new ItDot()];
+    @on(Events.Spawned) run() { for (const s of this.shapes) { const { area, sides } = s.keep(); this.out.push(`${area} ${sides} ${s.last.area}`); } }
+}
+
+### ObjectsWaits
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    async later() { const p = { by: this.n, far: 0.5 }; await Match.nextTick(); p.by += 10; p.far *= 3; return p; }
+    @on(Events.Spawned) async run() { this.n = 2; const p = { ...await this.later() }; p.by += 1; this.out.push(`${p.by} ${p.far}`); this.out.push(`${(await this.later()).by}`); }
+}

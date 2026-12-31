@@ -55,6 +55,13 @@ namespace PurrNet.Cheetah.Unity
     {
     }
 
+    // A network that can send what the match wrote after its frame: packets the game's scripts sent (Session.SendPacket),
+    // which run after the runner's Update. Called in the runner's LateUpdate, only where one was sent.
+    internal interface IPurrNetworkFlushes : IPurrNetwork
+    {
+        void Flush(PurrRunner runner);
+    }
+
     // A network that also says when the game starts, and how: PurrNet's connection, on which a machine has no match
     // before it is a server or a client its server let in. A runner whose network is one waits, with no game
     // running (PurrRunner.waiting), and asks each frame.

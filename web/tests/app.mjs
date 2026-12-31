@@ -157,7 +157,7 @@ try {
 }
 check('vite build stops on the game\'s error', refused !== null);
 check('...saying its TypeScript\'s file and line', refused.includes(`src/runner.ts:${brokenLine}:9: error PTS0003`), refused);
-check('...and what to do', refused.includes('View(() => ...)') && refused.includes('@view'), refused);
+check('...and what to do', refused.includes('Use it in View(() => ...).'), refused);
 
 // The dev server: built on start, the error in the overlay, built again once it's fixed
 writeFileSync(gameFile, good);

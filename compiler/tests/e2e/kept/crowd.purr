@@ -20,21 +20,34 @@ event(EarlySpawned) Fill(with Main)
         Spawn(Unit { at = Anywhere(random, 38), goal = Anywhere(random, 38), speed = 0.02 + random.NextFloat() * 0.06, health = 50 });
 }
 
-system Mark(mut Hero hero, query (Hero h, with Far) heroes, query (Unit u, with Far) units, query (Unit u) all, query (Hero h) others, Time time)
+// A rerun can see a newer guess for a ghost. Trace those reads like reads across the prediction boundary.
+system Mark(mut Hero hero,
+#if !ALL
+    query (Hero h, with Far) heroes, query (Unit u, with Far) units,
+#endif
+    query (Unit u) all, query (Hero h) others, Time time)
 {
+#if !ALL
     foreach (var row in heroes) if (Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
     foreach (var row in units) if (Within(row.u.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
-    foreach (var row in all) if (row.u.tainted != 0 && Within(row.u.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
-    foreach (var row in others) if (row.h.tainted != 0 && Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+#endif
+    foreach (var row in all) if ((!Shards.Owns(row.entity) || row.u.tainted != 0) && Within(row.u.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+    foreach (var row in others) if ((!Shards.Owns(row.entity) || row.h.tainted != 0) && Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
 }
 
 [After(Mark)]
-system MarkUnits(mut Unit unit, query (Hero h, with Far) heroes, query (Unit u, with Far) units, query (Unit u) all, query (Hero h) others, Time time)
+system MarkUnits(mut Unit unit,
+#if !ALL
+    query (Hero h, with Far) heroes, query (Unit u, with Far) units,
+#endif
+    query (Unit u) all, query (Hero h) others, Time time)
 {
+#if !ALL
     foreach (var row in heroes) if (Within(row.h.at, unit.at, 5)) unit.tainted = time.tick + 1;
     foreach (var row in units) if (Within(row.u.at, unit.at, 1)) unit.tainted = time.tick + 1;
-    foreach (var row in all) if (row.u.tainted != 0 && Within(row.u.at, unit.at, 1)) unit.tainted = time.tick + 1;
-    foreach (var row in others) if (row.h.tainted != 0 && Within(row.h.at, unit.at, 5)) unit.tainted = time.tick + 1;
+#endif
+    foreach (var row in all) if ((!Shards.Owns(row.entity) || row.u.tainted != 0) && Within(row.u.at, unit.at, 1)) unit.tainted = time.tick + 1;
+    foreach (var row in others) if ((!Shards.Owns(row.entity) || row.h.tainted != 0) && Within(row.h.at, unit.at, 5)) unit.tainted = time.tick + 1;
 }
 
 // Heroes are pushed by who touches them, and hurt

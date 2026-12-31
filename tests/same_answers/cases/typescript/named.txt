@@ -538,3 +538,22 @@ export class It extends Simulated {
         this.bag.maybe = [1, 2]; this.out.push(`${this.maybe(this.bag)}`);
     }
 }
+
+### NamedLoopGrown
+class ItBag { list: i32[] = [1]; add(n: i32) { this.list.push(n); } drop() { this.list = [7]; } }
+export class It extends Simulated {
+    out: string[] = []; bag = new ItBag();
+    @on(Events.Spawned) run() {
+        for (const i of this.bag.list) if (i < 3) this.bag.add(i + 1);
+        const l = this.bag.list; this.bag.add(8); this.out.push(`${this.bag.list.join()} ${l.length}`);
+        for (const i of this.bag.list) { this.out.push(`${i}`); if (i < 3) this.bag.drop(); }
+        this.out.push(this.bag.list.join());
+    }
+}
+
+### NamedLoopBoth: refused PTS0002
+class ItBag { list: i32[] = [1]; both(n: i32) { this.list.push(n); this.list = [8]; } }
+export class It extends Simulated {
+    out: string[] = []; bag = new ItBag();
+    @on(Events.Spawned) run() { for (const i of this.bag.list) { this.out.push(`${i}`); if (i < 3) this.bag.both(i + 1); } }
+}

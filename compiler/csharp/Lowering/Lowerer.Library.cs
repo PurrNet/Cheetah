@@ -218,7 +218,8 @@ namespace PurrNet.Cheetah.CSharp
                 return Refused(call, $"`string.{name}` has no simulated version. Use methods like Contains, IndexOf, Substring, Replace, Split, Trim, ToUpper or `$\"...\"`.");
             }
             // C#'s three-way comparison, of numbers and of `comparable` type parameters: Purr compares with < and >.
-            if (name == "CompareTo" && args.Count == 1 && receiver != null)
+            // (One the game wrote is a method like any other)
+            if (name == "CompareTo" && args.Count == 1 && receiver != null && !IsGames(method))
             {
                 string a = target(), b = Expression(args[0].Expression);
                 return "(" + a + " < " + b + " ? -1 : " + a + " > " + b + " ? 1 : 0)";

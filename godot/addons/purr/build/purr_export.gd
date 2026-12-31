@@ -99,6 +99,10 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	if staged.error != "":
 		_fail(staged.error)
 		return
+	var missing := _loaded_left_out()
+	if not missing.is_empty():
+		_fail("Purr: simulated code can load these files by their paths, and this preset leaves them out: %s. In its Resources tab, export all resources, or select them." % ", ".join(missing))
+		return
 	_built = str(staged.get("built", ""))
 	_replay = staged.get("replay", {})
 	match _export_platform:
@@ -127,6 +131,47 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 					_fail(wrong)
 					return
 				add_shared_object(ProjectSettings.globalize_path(WINDOWS_DATA), PackedStringArray(), "")
+
+
+# The scenes and Resources code may load by a path that the preset leaves out. Godot sees no scene that holds them
+func _loaded_left_out() -> Array:
+	var shown: Variant = JSON.parse_string(FileAccess.get_file_as_string(PurrBuild.OUT.path_join("godot.json")))
+	var preset := get_export_preset()
+	if not shown is Dictionary or preset == null:
+		return []
+	return left_out(loaded_in(shown), preset.get_export_filter(), Array(preset.get_files_to_export()), preset.get_include_filter(), preset.get_exclude_filter())
+
+
+## The files the match's code may load by their paths, as a build's godot.json (`shown`) has them
+static func loaded_in(shown: Dictionary) -> Array:
+	return shown.get("scenes", []).filter(func(s: Dictionary) -> bool: return s.get("found", false) and not s.get("unfit", false)) \
+		.map(func(s: Dictionary) -> String: return s.path) + shown.get("rows_loaded", [])
+
+
+## Those of `scenes` (or Resources) that a preset leaves out: `filter` (EditorExportPreset.ExportFilter), the files chosen in it, and its filters
+## of what's added and left out
+static func left_out(scenes: Array, filter: int, chosen: Array, include: String, exclude: String) -> Array:
+	var within := func(path: String, filters: String) -> bool:
+		return Array(filters.split(",", false)).any(func(f: String) -> bool:
+			return path.matchn(f.strip_edges()) or path.trim_prefix("res://").matchn(f.strip_edges()))
+	var had := {}   # what is exported with the chosen files
+	if filter in [EditorExportPreset.EXPORT_SELECTED_SCENES, EditorExportPreset.EXPORT_SELECTED_RESOURCES]:
+		var left := chosen.duplicate()
+		while not left.is_empty():
+			var path: String = left.pop_back()
+			if not had.has(path):
+				had[path] = true
+				if ResourceLoader.exists(path):
+					left.append_array(Array(ResourceLoader.get_dependencies(path)).map(PurrBuild._path_of))
+	return scenes.filter(func(path: String) -> bool:
+		if within.call(path, exclude):
+			return true
+		match filter:
+			EditorExportPreset.EXPORT_SELECTED_SCENES, EditorExportPreset.EXPORT_SELECTED_RESOURCES:
+				return not had.has(path) and not within.call(path, include)
+			EditorExportPreset.EXCLUDE_SELECTED_RESOURCES:
+				return path in chosen
+		return false)
 
 
 # A preset's Codesign signs every file a plugin brings, and says of the pack or a .json that signtool isn't there. What's in a

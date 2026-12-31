@@ -14,16 +14,20 @@ import {
     type SupportLines,
 } from "./code.js";
 import {
-    heardByEach, isNavKind, isNavSlot, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, viewCallEvent, viewCallRoot,
+    heardByEach, isNavKind, isNavSlot, navSlot, problemAt, purrLocal, purrType, purrTypeName, purrWord, schemaName, shownName, viewCallEvent, viewCallRoot,
     type NavKind, type Problem, type PType, type Shown, type SimClass, type SimEntity, type SimField, type SimMethod, type SimParam,
     type SimPlain, type SimStruct, type SimTreeNode,
 } from "./model.js";
 import { Constants } from "./constants.js";
+import { Errors } from "./errors.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
+import { wasMade } from "./lifted.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
+import { locksOf, type Lock } from "./locks.js";
 import { wasWritten } from "./accessors.js";
-import { rewritten, type Written } from "./rewritten.js";
+import { oneEach } from "./symbols.js";
+import { isReadAs, rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { handedType, handsOf } from "./params.js";
@@ -92,8 +96,8 @@ export type Asked = string | { readonly part: string; readonly of: string };
 /** What the page's bundle keeps of a simulated class or defined entity, and what it's bound to in the game's module. */
 export interface Binding {
     readonly name: string;
-    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. `packet`: one the page sends others' pages. */
-    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain" | "packet";
+    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. `packet`: one the page sends others' pages. `constant`: one of the page's that the match reads. */
+    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain" | "packet" | "constant";
     readonly locals?: { start: number; end: number; body: number; name: string; isStatic: boolean;
         args: { name: string; type: string; values?: Record<string, number | string> }[] }[];
     /** Where the class or entity declaration ends in its file: the binding's call goes after the file. */
@@ -155,6 +159,8 @@ export interface Binding {
     readonly family?: string;
     /** For `kind === "packet"`: its name to other machines and its fields. None for one that others extend. */
     readonly packet?: PacketBinding;
+    /** For `kind === "constant"`: what of it no line may change. */
+    readonly lock?: Lock;
 }
 
 export interface Lowered {
@@ -191,6 +197,11 @@ interface Parsed {
     readonly settled: boolean;
 }
 
+/** `file` as it was parsed: a program that has two copies of a package keeps the second as a stand-in for the first. */
+function parsed(file: (ts.SourceFile & { readonly redirectInfo?: { readonly unredirected: ts.SourceFile } }) | undefined): ts.SourceFile | undefined {
+    return file?.redirectInfo?.unredirected ?? file;
+}
+
 /** Has `host` keep what each import is in `cache`, where another program finds it with no look at the disk. */
 function foundBy(host: ts.CompilerHost, options: ts.CompilerOptions,
                  cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName, options)): ts.ModuleResolutionCache {
@@ -209,6 +220,9 @@ export class Frontend {
     private parsedAs = "";
     /** What the imports of the last program are. */
     private finds: ts.ModuleResolutionCache | undefined;
+    private readonly errors = new Errors();
+    /** The files that were last read as others, as TypeScript parsed what they're read as. */
+    private readonly others = new Map<string, ts.SourceFile>();
 
     /** `root`: the project's folder, where its tsconfig.json is. */
     constructor(root: string) {
@@ -234,7 +248,7 @@ export class Frontend {
         const as = JSON.stringify(options);
         const last = as === this.parsedAs ? this.parsed : new Map<string, Parsed>();
         const now = new Map<string, Parsed>();
-        const host = ts.createCompilerHost(options);
+        const host = ts.createIncrementalCompilerHost(options);
         this.finds = foundBy(host, options);
         const parse = host.getSourceFile;
         host.getSourceFile = (name, how, onError, again) => {
@@ -248,6 +262,7 @@ export class Frontend {
             return file;
         };
         const program = ts.createProgram({ rootNames, options, host });
+        if (as !== this.parsedAs) this.others.clear();
         this.parsed = now;
         this.parsedAs = as;
         return program;
@@ -258,8 +273,12 @@ export class Frontend {
         const options = program.getCompilerOptions(), host = ts.createCompilerHost(options), parse = host.getSourceFile;
         foundBy(host, options, this.finds);
         host.getSourceFile = (name, how, onError, again) => {
-            const as = written.get(name);
-            return as ? ts.createSourceFile(name, as.text, how) : program.getSourceFile(name) ?? parse(name, how, onError, again);
+            const as = written.get(name), last = this.others.get(name);
+            if (!as) return parsed(program.getSourceFile(name)) ?? parse(name, how, onError, again);
+            const file = last?.text === as.text && last.impliedNodeFormat === (typeof how === "object" ? how.impliedNodeFormat : undefined) ? last : ts.createSourceFile(name, as.text, how);
+            this.others.set(name, file);
+            isReadAs(file, as);
+            return file;
         };
         return ts.createProgram({ rootNames: program.getRootFileNames(), options, host, oldProgram: program });
     }
@@ -287,21 +306,19 @@ export class Frontend {
         const sourcesOf = (of: ts.Program) => of.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
         const ownSources = sourcesOf(own), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
         // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
-        const { files: written, said: unread, members } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
+        const { files: written, said: unread } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
         const said = new Places(written, program);
-        const checker = program.getTypeChecker(), sources = written.size ? sourcesOf(program) : ownSources;
+        const checker = oneEach(program.getTypeChecker()), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
         const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
-        addConstructors(checker, classes);
+        addConstructors(classes);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
         const refusals = sources.filter(file => withClasses.has(file) || shared.named(file.text)).flatMap(file => shared.refusals(checker, file));
         for (const { node, message } of refusals) classes.problems.push(problemAt("PTS0099", node, message));
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
-        const typeScripts = new Set<Problem>(), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            // (Of a file read as it is, by what has worked its types out for the lowering: a getter that is read as a method has another)
-            const by = written.has(fileName) || members ? own : program, file = by.getSourceFile(fileName);
-            for (const d of [...by.getSyntacticDiagnostics(file), ...by.getSemanticDiagnostics(file)]) {
+        const typeScripts = new Set<Problem>(), errors = this.errors.in(own), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
+            for (const d of errors(own.getSourceFile(fileName)!)) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said
@@ -338,8 +355,8 @@ export class Frontend {
         // Only of a game that lowered whole: a method refused above may be the one that sets it
         const noResult = problems.length ? null : classes.resultUnset();
         if (noResult) problems.push(noResult);
-        for (const node of [...classes.enums, ...[...classes.structs].filter(([, struct]) => !struct.own).map(([node]) => node)]) {
-            const file = node.getSourceFile();
+        const named = [...classes.enums, ...[...classes.structs].filter(([, struct]) => !struct.own).map(([node]) => node)];
+        for (const file of [...named.map(node => node.getSourceFile()), ...classes.outsideFiles()]) {
             if (!withClasses.has(file)) {
                 withClasses.add(file);
                 addTypeScriptErrors(file);
@@ -399,6 +416,13 @@ export class Frontend {
             const list = bindings.get(file.fileName) ?? [];
             list.push({ name, kind: "packet", end, blank: [], fields: {}, staticFields: {}, commands: [], views: [], staticViews: [],
                 waits: [], workers: [], heard: [], shown: [], called: [], ...(packet ? { packet } : {}) });
+            bindings.set(file.fileName, list);
+        }
+        for (const { file, name, lock } of locksOf(classes.outside)) {
+            texts.set(file.fileName, file.text);
+            const list = bindings.get(file.fileName) ?? [];
+            list.push({ name, kind: "constant", end: lock.end, blank: [], fields: {}, staticFields: {}, commands: [], views: [], staticViews: [],
+                waits: [], workers: [], heard: [], shown: [], called: [], lock });
             bindings.set(file.fileName, list);
         }
         // The library's functions are the match's alone: the page has no JavaScript for them. Only allow them in source
@@ -657,7 +681,7 @@ class Writer {
         private readonly settings: Settings,
     ) {
         this.sharing = new Sharing(checker, classes, helpers, helpers.sources);
-        this.constants = new Constants(checker, classes, problems);
+        this.constants = new Constants(classes, problems, true);
     }
 
     write(): Out {
@@ -1021,7 +1045,7 @@ class Writer {
             },
             usePicked: picked => {
                 called?.push(...picked.cases.map(c => c.variant));
-                const key = `${picked.method.purr}|${picked.cases.map(c => `${c.variant.purr}:${c.kinds.join(",")}`).join("|")}`;
+                const key = `${picked.method.purr}|${picked.cases.map(c => `${c.variant.purr}:${c.kinds.join(",")}`).join("|")}|${picked.fields.join(",")}`;
                 let known = this.picking.get(key);
                 if (!known) {
                     this.picking.set(key, known = { key: this.classes.functions.of(`${picked.method.purr}_any`, `any ${key}`), picked }); // (Another set of classes, or a method of theirs, may have the name)
@@ -1117,7 +1141,7 @@ class Writer {
         } else {
             out.doc(0, method.doc, method.node);
         }
-        out.name(variant.purr, `${cls.name}.${method.name}`, at);
+        out.name(variant.purr, shownName(method), at);
         out.line(0, `${method.isAsync ? "async " : ""}${purrType(method.returns)} ${variant.purr}(${params.join(", ")})${needs.clause(cls, own)}`, at);
         out.line(0, "{", null);
         if (method.makes) {
@@ -1160,7 +1184,7 @@ class Writer {
     /** A call of a family's method: the body of the class the value is of, and none for null. */
     private pickedFunction({ key, picked }: Picking): void {
         this.written.add(key);
-        const { struct, method, changes, cases } = picked, { tag } = struct.family!, out = this.out, origin = method.node.name;
+        const { struct, method, changes, cases, fields } = picked, { tag } = struct.family!, out = this.out, origin = method.node.name;
         for (const c of cases) if (!this.written.has(c.variant.key)) this.pending.push(c.variant);
         const params = method.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) }));
         const gives = method.returns.k !== "void";
@@ -1169,12 +1193,14 @@ class Writer {
         out.name(key, `${method.owner.name}.${method.name}`, origin);
         out.line(0, `${purrType(method.returns)} ${key}(${[`${changes ? "mut " : ""}${struct.name} purrMe`, ...params.map(p => `${p.type} ${p.name}`)].join(", ")})`, origin);
         out.line(0, "{", null);
+        const isOf = (kinds: readonly number[]) => kinds.map(k => `purrMe.${tag} == ${k}`).join(" || ");
         cases.forEach((c, i) => {
-            const body = c.variant.method, tests = c.kinds.map(k => `purrMe.${tag} == ${k}`).join(" || ");
+            const body = c.variant.method, tests = isOf(c.kinds);
             // (One with more than this has takes none of what the call can't give it: its own parameters may be left out)
             const call = `${c.variant.purr}(${["purrMe", ...body.params.map((p, at) => params[at]?.name ?? zeroOf(handedType(p)))].join(", ")})`;
             out.line(1, `${i && !gives ? "else " : ""}if (${tests}) ${gives ? "return " : body.returns.k === "void" ? "" : "_ = "}${call};`, body.node.name);
         });
+        if (fields.length) out.line(1, `if (${isOf(fields)}) return purrMe.${method.name};`, origin);
         if (gives) out.line(1, `return ${zeroOf(method.returns)};`, origin);
         out.line(0, "}", null);
     }
@@ -1497,7 +1523,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
         } else if (ts.isConstructorDeclaration(member)) {
             if (cls.kind === "simulated" && !withViews.has(member)) whole(member); // The match's: the page's object is made of an entity
         } else if (ts.isMethodDeclaration(member)) {
-            if (classes.localCommands.has(member)) continue;
+            if (classes.localCommands.has(member) || wasMade(member)) continue; // (A function in a method, which has it still)
             const method = cls.methods.find(m => m.node === member);
             if (method?.kind === "view" || method?.kind === "local" || method?.kind === "viewCall") decorators.forEach(whole);
             // (a helper that changes nothing of the match is the page's to call too)

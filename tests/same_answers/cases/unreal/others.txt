@@ -37,3 +37,17 @@ for (const FRow& R : Other->Rows) { Other->Rows[2].A = 50; Say(R.A); }
 for (FRow R : Other->Rows) { Other->Rows[2].A = 60; Say(R.A); }
 for (int32 X : Other->Rows[1].Few) { Other->Rows[1].Few[1] = 70; Say(X); }
 for (FRow& R : Other->Rows) { R.A += 1; Say(R.A); Say(Other->Rows[0].A); }
+
+### InsertsMany
+// file
+USTRUCT() struct FCell { GENERATED_BODY() UPROPERTY() int32 A = 4; };
+// class
+UPROPERTY() TArray<int32> Board;
+UPROPERTY() TArray<FCell> Cells;
+int32 Wide() { Board[0]++; return 2; }
+// run
+for (int32 I = 0; I < 6; ++I) Board.Add(I + 1);
+const int32 W = 3; int32 Y = 1;
+Board.RemoveAt(Y * W, W); Board.InsertZeroed(0, W); for (const int32 B : Board) Say(B);
+Board.InsertZeroed(2 * Y, Wide()); for (const int32 B : Board) Say(B);
+Cells.SetNum(1); Cells[0].A = 9; Cells.InsertDefaulted(0, Y + 1); for (const FCell& C : Cells) Say(C.A);
