@@ -2952,6 +2952,10 @@ purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME 
 target_include_directories(purrc_e2e_objects_given PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_objects_given COMMAND purrc_e2e_objects_given)
 purr_e2e_test(objects_parallel) # Parallel loops whose steps look at objects, change them and make some
+purr_add_game(purrc_e2e_objects_parallel_hiding SOURCES e2e/objects_parallel.purr NAME game DEFINES HIDES
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_parallel_test.c") # ...in a game that hides things
+target_include_directories(purrc_e2e_objects_parallel_hiding PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_parallel_hiding COMMAND purrc_e2e_objects_parallel_hiding)
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)

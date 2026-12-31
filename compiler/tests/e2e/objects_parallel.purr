@@ -248,4 +248,9 @@ view Tell(mut Seen seen)
     seen.saidBuilt = "";
     foreach (var one in seen.built) seen.saidBuilt += $"{one} ";
 }
+
+#if HIDES
+// In a game that hides things from players each object says which one it is, and a worker's own say so to nobody
+Audience Everyone() { return Audience.All; }
+#endif
 // plain values:

@@ -22815,6 +22815,8 @@ static void gen_par_nest(gen *g, const decl *sys, const stmt *s, const int base,
     }
     g->code = sys;
     g->routine = sys->is_worker ? sys : NULL;
+    const made_by by = g->by;
+    if (sys->is_worker) gen_by_given(g, by_this_machine); // (As all of its code: gen_method)
     g->frame = NULL;
     g->task = NULL;
     g->par_loop = s;
@@ -22826,6 +22828,7 @@ static void gen_par_nest(gen *g, const decl *sys, const stmt *s, const int base,
     gen_body_stmt(g, s->then_stmt);
     const gen_target done = g->targets.items[--g->targets.count];
     if (done.next_used) line(g, o, "%s:;", done.next);
+    g->by = by;
     g->par_loop = NULL;
     g->list_caches = false;
     g->map_views = false;
