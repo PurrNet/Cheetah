@@ -86,18 +86,18 @@ static void skinned_contract_catalogs(program *prog, decl *mesh, const loc at)
         const field *f = &mesh->skin_contract->fields.items[i];
         const skinned_kind kind = f->type.kind == TY_STRUCT ? f->type.decl->skin_kind : SKIN_NONE;
         if ((kind != SKIN_ANIMATION && kind != SKIN_BONE) || f->is_local || f->default_value) {
-            diag_error(f->at.line ? f->at : at, "a model contract's field must be an Animation or a Bone, with no "
+            diag_error_rule(f->at.line ? f->at : at, "a model contract's field must be an Animation or a Bone, with no "
                        "default");
             continue;
         }
         if (str_eq_c(f->name, "count") || str_eq_c(f->name, "TryGetByName") || str_eq_c(f->name, "TryGetAt")) {
-            diag_error(f->at, "'" STR_FMT "' is a built-in catalog member: rename this field", STR_ARG(f->name));
+            diag_error_rule(f->at, "'" STR_FMT "' is a built-in catalog member: rename this field", STR_ARG(f->name));
             continue;
         }
         bool exact;
         const str source = skinned_alias(f, &exact);
         if (exact && !source.len) {
-            diag_error(f->at, "a Name can't be empty");
+            diag_error_rule(f->at, "a Name can't be empty");
             continue;
         }
         const skinned_member member = {f->name, source, -1, exact, {0}};
@@ -135,7 +135,7 @@ static void skinned_validate_contract(const decl *mesh, const model_metadata *me
             const skinned_member *member = &catalog->skin_catalog.items[i];
             const int found = skinned_source_find(metadata, kind == 1, member);
             if (found < 0) {
-                diag_error(at, "the model has %s %s named '" STR_FMT "'", found == -2 ? "more than one" : "no", kind ?
+                diag_error_rule(at, "the model has %s %s named '" STR_FMT "'", found == -2 ? "more than one" : "no", kind ?
                            "bone" : "animation", STR_ARG(member->source_name));
             }
         }
@@ -245,7 +245,7 @@ static void skinned_animation_asset(checker *c, decl *asset, const expr *path)
         const attribute *attr = &asset->attributes.items[i];
         if (!str_eq_c(attr->name, "Name")) continue;
         if (named || attr->args.count || attr->values.count != 1 || !text_literal(attr->values.items[0])) {
-            diag_error(attr->at, "name one clip with [Name(\"Root|Run\")] before an Animation asset");
+            diag_error_rule(attr->at, "name one clip with [Name(\"Root|Run\")] before an Animation asset");
             return;
         }
         named = true;
@@ -254,7 +254,7 @@ static void skinned_animation_asset(checker *c, decl *asset, const expr *path)
         bool exact;
         selected = skinned_alias(&alias, &exact);
         if (!selected.len) {
-            diag_error(attr->at, "a Name can't be empty");
+            diag_error_rule(attr->at, "a Name can't be empty");
             return;
         }
     }
@@ -274,13 +274,13 @@ static void skinned_animation_asset(checker *c, decl *asset, const expr *path)
         if (!metadata) {
             if (status == MODEL_METADATA_INVALID) {
                 if (!asset_animations_format_diagnostic(item->key, why, path->at))
-                    diag_error(path->at, "can't read the model: %s", why ? why : "invalid model JSON");
+                    diag_error_rule(path->at, "can't read the model: %s", why ? why : "invalid model JSON");
             } else diag_info(path->at, "can't check the model's names yet: %s", why ? why : "no cached model JSON");
             return;
         }
     } else {
         if (!model_metadata_read(item->data, item->size, item->key, &owned, error)) {
-            diag_error(path->at, "can't read the animations of '%s': %s", item->key, error);
+            diag_error_rule(path->at, "can't read the animations of '%s': %s", item->key, error);
             return;
         }
         metadata = &owned;
@@ -289,7 +289,7 @@ static void skinned_animation_asset(checker *c, decl *asset, const expr *path)
     if (!named) {
         if (metadata->animation_count == 1) found = 0;
         else {
-            diag_error(path->at, "an Animation asset needs one clip, and '%s' has %u", item->key,
+            diag_error_rule(path->at, "an Animation asset needs one clip, and '%s' has %u", item->key,
                        metadata->animation_count);
             diag_note("choose one with [Name(\"original clip name\")], or import them all with asset AnimationCatalog");
         }
@@ -299,7 +299,7 @@ static void skinned_animation_asset(checker *c, decl *asset, const expr *path)
             if (found >= 0) { found = -2; break; }
             found = (int)i;
         }
-        if (found < 0) diag_error(path->at, "'%s' has %s animation named '" STR_FMT "'", item->key, found == -2 ?
+        if (found < 0) diag_error_rule(path->at, "'%s' has %s animation named '" STR_FMT "'", item->key, found == -2 ?
                                   "more than one" : "no", STR_ARG(selected));
     }
     asset->asset_animation_index = found;
@@ -353,7 +353,7 @@ static void skinned_asset_catalogs(checker *c, decl *asset, const expr *path)
                     if (result == MODEL_METADATA_INVALID) {
                         status = -2;
                         if (!asset_animations_format_diagnostic(item->key, why, path->at))
-                            diag_error(path->at, "can't read the model: %s", why ? why : "invalid model JSON");
+                            diag_error_rule(path->at, "can't read the model: %s", why ? why : "invalid model JSON");
                     } else {
                         if (status != -2) status = -1;
                         diag_info(path->at, "can't check the model's names yet: %s", why ? why : "no cached model JSON");
@@ -363,7 +363,7 @@ static void skinned_asset_catalogs(checker *c, decl *asset, const expr *path)
             } else {
                 if (!model_metadata_read(item->data, item->size, item->key, &owned, error)) {
                     status = -2;
-                    diag_error(path->at, "can't read the animations of '%s': %s", item->key, error);
+                    diag_error_rule(path->at, "can't read the animations of '%s': %s", item->key, error);
                     continue;
                 }
                 metadata = &owned;
@@ -406,7 +406,7 @@ static void skinned_asset_catalogs(checker *c, decl *asset, const expr *path)
             if (status == MODEL_METADATA_INVALID) {
                 if (!(animations_only ? asset_animations_format_diagnostic(written, why, path->at)
                                       : asset_skinned_format_diagnostic(written, why, path->at))) {
-                    diag_error(path->at, "can't read the model: %s", why ? why : "invalid model JSON");
+                    diag_error_rule(path->at, "can't read the model: %s", why ? why : "invalid model JSON");
                 }
             } else diag_info(path->at, "can't check the model's names yet: %s", why ? why : "no cached model JSON");
             return;

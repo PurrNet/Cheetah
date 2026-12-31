@@ -1724,7 +1724,7 @@ namespace PurrNet.Cheetah.CSharp
                 return refused ?? ThroughCall(at, getter, Known(getter), held, receiver, _ => Enumerable.Empty<string>());
             var d = PropertyDispatcherOf(property, over, held.Previous);
             string entity = SaidToBe(held.Kind == Hold.Reference ? held.Entity : receiver, over, EntityOf(held, receiver));
-            return "(" + DispatchedRead(d) + " at " + entity + ")";
+            return "(" + DispatchedRead(d) + At(entity) + ")";
         }
 
         // Whether a property read of an entity is a function for some class it may be. `refused`: one of them can't be read

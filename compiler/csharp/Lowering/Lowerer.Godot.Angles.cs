@@ -167,10 +167,14 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         static IEnumerable<ExpressionSyntax> OfLine(SyntaxNode line) =>
-            line.DescendantNodesAndSelf(n => !(n is StatementSyntax && n != line) && !(n is AnonymousFunctionExpressionSyntax)).OfType<ExpressionSyntax>();
+            line.DescendantNodesAndSelf(n => !(n is StatementSyntax && n != line) && !(n is AnonymousFunctionExpressionSyntax) && !IsStepOf(line, n)).OfType<ExpressionSyntax>().Where(e => !IsStepOf(line, e));
 
-        // What a line's nodes that are let go of are told, after it: or before it, where it's a test or a `return`
-        List<string> AnglesLetGo(SyntaxNode line)
+        // (a loop writes its steps itself, each with what it lets go of)
+        static bool IsStepOf(SyntaxNode line, SyntaxNode node) => line is ForStatementSyntax loop && node is ExpressionSyntax step && loop.Incrementors.Contains(step);
+
+        // What a line's nodes that are let go of are told, after it: or before it, where it's a test or a `return`. `asked`: whether
+        // there is any, before what the line needs first is written
+        List<string> AnglesLetGo(SyntaxNode line, bool asked = false)
         {
             var lines = new List<string>();
             if (keptAngles.Count == 0 || code == null || line is BlockSyntax)
@@ -179,12 +183,18 @@ namespace PurrNet.Cheetah.CSharp
                 if (LetsGo(e, model, out var node) && !code.SetInSpawn.Contains(e is AssignmentExpressionSyntax set ? set.Left : e) && KeptOf(node, e) is string held)
                 {
                     bool flat = GodotPutFlat(SelfEntity(node, code) ? GodotReceiverType(code, node) : model.GetTypeInfo(Strip(node)).Type);
+                    if (!asked && held != OwnAngles && GodotDoes(node) && !held.Substring(held.LastIndexOf(' ') + 1).All(c => char.IsLetterOrDigit(c) || c == '_'))
+                        Report(node, "PCS0132", $"Store `{node}` in a local before this line, then use the local.");
                     string said = "Godot." + (flat && held != OwnAngles ? "ForgetAngle" : "Forget") + "(" + held + ");";
                     if (!lines.Contains(said))
                         lines.Add(said);
                 }
             return lines;
         }
+
+        // Whether `line` lets go of the angles of `node`, which is named again for that
+        bool LetsAnglesGo(ExpressionSyntax line, ExpressionSyntax node) =>
+            keptAngles.Count > 0 && LetsGo(line, model, out var let) && let != null && Whose(let) == node && KeepsAngles(code, let);
 
         static bool GodotPutFlat(ITypeSymbol type) => IsGodotFlat(type) || HasBody2D(type);
 
@@ -195,7 +205,7 @@ namespace PurrNet.Cheetah.CSharp
             if (keptAngles.Count == 0 || LetsGoAfter(line) != after)
                 return;
             foreach (var said in AnglesLetGo(line))
-                Line(depth, said);
+                Beside(depth, said);
         }
 
         // ---- Whose angles a line has ----
