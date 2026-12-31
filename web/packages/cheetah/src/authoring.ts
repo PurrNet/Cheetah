@@ -101,7 +101,10 @@ export namespace Events {
      * Use it with `@local`: `@on(Events.Shown) @local shown()`.
      */
     export class Shown { private declare readonly shown: never; }
-    /** This machine stopped showing the entity, because it was destroyed or rolled back. Use it with `@local`. */
+    /**
+     * This machine stopped showing the entity, which wasn't destroyed: a rollback took it back, say. One that is destroyed has
+     * `Events.Destroyed` instead, so free in both what `Events.Shown` made. Use it with `@local`.
+     */
     export class Hidden { private declare readonly hidden: never; }
 }
 

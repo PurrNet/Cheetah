@@ -12105,7 +12105,6 @@ static type binary_result(const program *prog, const tok_kind op, const type l, 
             const int dr = type_dim(r);
             const bool is_float = type_is_float_based(l) || type_is_float_based(r);
             if (dl > 1 && dr > 1 && dl != dr) break;
-            if (op == T_PERCENT && is_float) break;
             return vector_type(is_float, dl > dr ? dl : dr);
         }
         break;
@@ -13307,6 +13306,16 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
 
 // `want_list`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
 // and what the sides hold were already (check_untyped_items)
+// A side of `?:` that nothing says the type of: a T? is one as it is, and a failable call's result is unwrapped first.
+static type check_side_any(checker *c, expr *side)
+{
+    const type t = check_expr_any(c, side);
+    if (!is_wrapped(t) || t.kind == TY_OPTIONAL) return t;
+    unwrap_error(side, t);
+    unwrap_fix(c, side, t);
+    return side->type = T_ERR; // Said
+}
+
 static type check_conditional(checker *c, expr *e, const type wanted, const bool checked)
 {
     const type cond = checked ? e->cond->type : check_condition(c, e);
@@ -13315,6 +13324,7 @@ static type check_conditional(checker *c, expr *e, const type wanted, const bool
     c->branch_depth++;
     type a;
     type b;
+    type whole = T_VOID_;
     if (wanted.kind != TY_VOID) { // List<int> steps = ready ? [1, 2] : [], and int? best = ready ? 5 : null
         // (`ready ? default : 5` where an int? goes is 0 or 5, as it is anywhere: only beside a T? is `default` nothing)
         const bool last = e->lhs->kind == E_DEFAULT;
@@ -13329,8 +13339,8 @@ static type check_conditional(checker *c, expr *e, const type wanted, const bool
                          : e->lhs->kind == E_NULL ? e->rhs : e->lhs;
         expr *const other = said == e->lhs ? e->rhs : e->lhs;
         const type of = check_expr_any(c, said); // (null beside null says it has no type)
-        const type whole = of.kind == TY_OPTIONAL ? of : is_wrapped(of) ? check_expr_want(c, said, T_ERR)
-                         : of.kind == TY_ERROR || of.kind == TY_VOID ? of : optional_type(c, of, said->at);
+        whole = of.kind == TY_OPTIONAL ? of : is_wrapped(of) ? check_expr_want(c, said, T_ERR)
+              : of.kind == TY_ERROR || of.kind == TY_VOID ? of : optional_type(c, of, said->at);
         const type taken = check_expr_want(c, other, whole.kind == TY_VOID ? T_ERR : whole);
         a = said == e->lhs ? whole : taken;
         b = said == e->lhs ? taken : whole;
@@ -13351,8 +13361,10 @@ static type check_conditional(checker *c, expr *e, const type wanted, const bool
         b = check_expr(c, e->rhs);
         a = check_expr_want(c, e->lhs, b);
     } else {
-        a = check_expr(c, e->lhs);
-        b = e->rhs->kind == E_DEFAULT || e->rhs->enum_shorthand ? check_expr_want(c, e->rhs, a) : check_expr(c, e->rhs);
+        a = check_side_any(c, e->lhs);
+        b = e->rhs->kind == E_DEFAULT || e->rhs->enum_shorthand ? check_expr_want(c, e->rhs, a) : check_side_any(c, e->rhs);
+        // ready ? 5 : best, and var next = ready ? best : last: what one side may not have, the whole may not
+        if (a.kind == TY_OPTIONAL || b.kind == TY_OPTIONAL) whole = a.kind == TY_OPTIONAL ? a : b;
     }
     c->branch_depth--;
     const bool a_ok = check_side(e->lhs, a);
@@ -13361,6 +13373,7 @@ static type check_conditional(checker *c, expr *e, const type wanted, const bool
     keep_alike(c, e->lhs, &a, e->rhs, &b);
     if (wanted.kind == TY_OPTIONAL && (a.kind == TY_OPTIONAL || b.kind == TY_OPTIONAL)
         && type_assignable(wanted, a) && type_assignable(wanted, b)) return wanted;
+    if (whole.kind == TY_OPTIONAL && type_assignable(whole, a) && type_assignable(whole, b)) return whole;
     if (type_assignable(a, b)) return a;
     if (type_assignable(b, a)) return b;
     if (kept_apart(c, a, b, e->at)) return T_ERR;

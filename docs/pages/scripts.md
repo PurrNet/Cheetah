@@ -249,8 +249,8 @@ export class Garage extends Simulated {
 }
 ```
 
-Every machine's match runs the constructor, and again after a rollback, so what it does for the page (a mesh, a sound)
-goes in `View(() => ...)` or a {{view-method}}. A `@local` field starts where it's declared.
+Every machine's match runs the constructor, and again after a rollback, so it makes nothing of the page's, such as a mesh or
+a sound: [The match's and this machine's](#the-matchs-and-this-machines) shows where those are made.
 
 ### Steering in Three.js
 
@@ -292,6 +292,62 @@ shows +X on the left. For that chase view, subtract from the Y angle to steer ri
   One that calls a `[Simulate]`, `[On<T>]` or `[View]` method is refused (PCS0507): call a `[Command]`.
 - `isOwner` is this machine's answer, read in a `[View]`, an `[On<T>, Local]` and plain C#, and refused in the match's
   code (PCS0587): compare `owner` with a player there (see [Spawning](spawning.md)).
+:::
+
+:::web
+- **A field of one of the page's types** (a `THREE.Mesh`, a `Phaser.GameObjects.Sprite`, an `HTMLElement`, an
+  `AudioBuffer`) is this machine's, with no `@local`: the match never holds it. So is a list, a `Map` or a `Set` of them,
+  and one of a class of yours that extends one. Simulated code that uses it is refused (`PTS0002`), as is one in an event, an
+  input or a type of your own that the match holds (`PTS0001`).
+- **A renderer's vectors, quaternions and colors** are refused in a field with no `@local`. The match's are `Vec2`, `Vec3`
+  and `Quat`.
+- **What such a field holds is made by the page.** What belongs to the model is made with it, in `sim.models`, which has your
+  scene at hand and takes the model away with its object. For anything else, `Events.Shown` comes as this machine starts
+  showing the object, also for one that was there before it joined. What you make there, take away in both `Events.Hidden` (a
+  rollback took the object back) and `Events.Destroyed`.
+
+```ts web project=page-fields file=ship.ts
+import { Events, local, on, simulate, Simulated, view, type i32 } from "@purrnet/cheetah";
+import type { Object3D } from "three";
+
+export class Ship extends Simulated {
+    hp: i32 = 3;                                         // the match's
+    flag: Object3D | null = null;                        // this machine's, by its type
+    engine: HTMLAudioElement | null = null;              // and this one
+
+    @on(Events.Shown) @local shown() {                   // made, or there as this machine joined
+        this.engine = new Audio("engine.ogg");
+        this.engine.loop = true;
+        void this.engine.play();
+    }
+    @on(Events.Hidden) @local hidden() { this.stop(); }  // a rollback took it back
+    @on(Events.Destroyed) @local destroyed() { this.stop(); }
+    private stop() { this.engine?.pause(); }
+
+    @view show() {
+        if (this.flag) this.flag.visible = this.hp > 1;
+    }
+}
+```
+
+The page, which makes the model and gives the ship its flag:
+
+```ts web project=page-fields file=main.ts
+import * as THREE from "three";
+import { Simulation } from "@purrnet/three";
+import { game } from "./game/game.js";
+import { Ship } from "./ship.js";
+
+const scene = new THREE.Scene();
+const sim = await Simulation.load(game, { scene, start: true });
+const hull = new THREE.BoxGeometry(1, 1, 3), cloth = new THREE.PlaneGeometry(1, 0.5), paint = new THREE.MeshStandardMaterial();
+
+sim.models(Ship, ship => {                               // once for each ship, as this machine first shows it
+    ship.flag = new THREE.Mesh(cloth, paint);
+    ship.flag.position.y = 1;
+    return new THREE.Mesh(hull, paint).add(ship.flag);
+});
+```
 :::
 
 :::unreal
@@ -982,8 +1038,8 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
-through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. For a remainder, give the local an
-integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets you use `gate % 2`.
+through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. `%` works on both, with JavaScript's sign: `-5 % 3` is
+`-2`, and `5.5 % 2` is `1.5`.
 
 Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 

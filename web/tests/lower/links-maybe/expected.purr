@@ -131,7 +131,7 @@ system Walker_go(mut Walker purrSelf, mut Navigation.Agent agent, query (with Fl
     {
         Navigation.CompleteLink(agent, this);
     }
-    purrSelf.at = link.valid ? link.startPos : purrSelf.at;
+    purrSelf.at = purrMay<float3>(link.valid ? link.startPos : purrSelf.at);
     foreach (var purrRow1 in purrAllFloor)
     {
         Floor_slow(Entity<Navigation.Agent>(this)) at purrRow1.entity;
@@ -143,6 +143,8 @@ PurrLinkData purrLinkData(Navigation.LinkCrossing by)
 {
     return PurrLinkData { valid = by.any, activated = Navigation.LinkOpen(by), startPos = by.entry, endPos = by.exit, owner = by.link };
 }
+
+T? purrMay<T>(T? x) { return x; }
 
 Navigation.LinkInfo purrLinkFrom_width_endPoint(Navigation.LinkInfo link, float width, float3 endPoint)
 {

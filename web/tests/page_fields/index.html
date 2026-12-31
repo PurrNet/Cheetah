@@ -1,0 +1,12 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <script>
+        window.report = body => fetch("/result", { method: "POST", body: JSON.stringify(body) });
+        onerror = e => report({ error: String(e) });
+        onunhandledrejection = e => report({ error: String(e.reason && e.reason.stack || e.reason) });
+    </script>
+</head>
+<body><script type="module" src="/src/main.ts"></script></body>
+</html>

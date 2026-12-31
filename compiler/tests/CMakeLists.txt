@@ -2819,6 +2819,7 @@ purr_e2e_test(ownership_alone SOURCES e2e/ownership_below.purr e2e/ownership_bel
 purr_e2e_test(ownership_below_many) # ...in a game the children's owners would take past the limit of archetypes
 purr_e2e_test(ownership_events) # Event-time ownership, lifecycle/availability, replay and recipient privacy
 purr_e2e_test(conditional)
+purr_e2e_test(remainder) # a % b of floats, and a ?: whose sides may be nothing
 purr_e2e_test(switch_values)
 purr_e2e_test(input_bounds)
 purr_e2e_test(structs)

@@ -1,6 +1,6 @@
 import { command, Input, onChanged, simulate, Simulated, View, type Devices, type i32, type Sender } from "@purrnet/cheetah";
 import type {
-    Acts, Both, Box, Cell, Crowd, Derived, Egg, Either, Hen, Holder as HolderData, Holds, Indexed, Keyed, Link, Mode as ModeData, Named, Nothing,
+    Acts, Both, Box, Cell, Crowd, Derived, Egg, Either, Hen, Holder as HolderData, Holds, Indexed, Keyed, Link, Mode as ModeData, Named, Nothing, Piece,
     Optional, Point, Seed, Size, Stance, Tagged, Transform as Place, Tree, Twice, Words, component,
 } from "./types.js";
 
@@ -43,7 +43,7 @@ export class Uses extends Simulated {
     stance: Stance = "idle"; // expect: PTS0001 includes: Use an enum: enum Stance { Idle, WallRun }, and Stance.Idle for a value
     size: Size = 1; // expect: PTS0001 includes: Use i32, or an enum
     gait: "walk" | "run" = "walk"; // expect: PTS0001 includes: Use an enum: enum Mode { Walk, Run }
-    both: Both = { x: 0, y: 0, name: "", at: { x: 0, y: 0 } }; // expect: PTS0001
+    both: Both = { x: 0, y: 0 };
     boxed: Box<i32> = { value: 0 }; // expect: PTS0001
     seed: Seed = 0; // expect: PTS0001
     inline: { x: i32 } = { x: 0 }; // expect: PTS0001
@@ -54,7 +54,7 @@ export class Uses extends Simulated {
     static computed: Cell = { x: Uses.one(), y: 0 }; // expect: PTS0002
     static copied: Cell = Uses.origin(); // expect: PTS0002
 
-    home: Cell = { x: 0, y: 0 };
+    home: Cell = { x: 0, y: 0 }; piece: Piece = {};
     spot: Point = { x: 0, y: 0 };
     cells: Cell[] = [];
     names: Named[] = [];
@@ -73,8 +73,8 @@ export class Uses extends Simulated {
         const short = { x: 1 } as Cell; // expect: PTS0002
         const long = { x: 1, y: 2, z: 3 } as Cell; // expect: PTS0002
         const from: Cell = { x: 1, y: 2 };
-        const more = { ...from, x: 2 } as Cell; // expect: PTS0002
-        const point: Point = { ...from }; // expect: PTS0001
+        const more: Cell = { ...from, ...this.piece }; // expect: PTS0002 includes: this.piece.y may be missing. Write y: this.piece.y ?? ... after it.
+        const far: Cell = { ...this.position, x: 1 }; // expect: PTS0002 includes: Can't spread a Vec3 here. Write each field as field: value.
         const fraction: Cell = { x: 0.5, y: 0 }; // expect: PTS0005
         const text = `${from}`; // expect: PTS0002
     }
