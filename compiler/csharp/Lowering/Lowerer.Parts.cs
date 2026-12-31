@@ -177,7 +177,9 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether such a call hands over what is there already and does nothing else, so that it's the same whether it's made or not:
-        // it runs none of the game's code, changes and declares nothing, and each local it names has a value by then
+        // it runs none of the game's code, changes and declares nothing, and each local it names has a value by then. Not one that is
+        // handed an object, `Met(other);`: what that goes as is worked out by the World or the entity itself, which the code around
+        // may have no other use for, and so not have
         bool OnlyHandsOver(InvocationExpressionSyntax call, IMethodSymbol method, CachedModel m)
         {
             if (method.IsGenericMethod || method.Parameters.Any(p => p.RefKind != RefKind.None || p.IsParams)
@@ -188,6 +190,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var type = m.GetTypeInfo(given);
                 if (type.Type != null && !Same(type.Type, type.ConvertedType) && !(type.Type.IsValueType && type.ConvertedType?.IsValueType == true))
+                    return false;
+                if (type.ConvertedType is { IsReferenceType: true } of && of.SpecialType != SpecialType.System_String && !IsShared(of))
                     return false;
                 foreach (var node in given.DescendantNodesAndSelf(within => !(within is InvocationExpressionSyntax named && IsNameOf(named))))
                 {

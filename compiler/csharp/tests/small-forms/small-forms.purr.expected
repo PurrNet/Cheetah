@@ -100,8 +100,9 @@ component Pack
         }
         set
         {
-            _ = loud;
+            int was = loud;
             loud = value;
+            _ = was;
         }
     }
 }
@@ -519,13 +520,13 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
             break;
         }
     }
-    _ = first;
+    int big = first;
     mut int sum2 = 0;
     foreach (var item in pack.needs)
     {
         sum2 += item;
     }
-    _ = sum2;
+    int sum = sum2;
     mut bool any = false;
     foreach (var id in pack.needs)
     {
@@ -535,32 +536,29 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
             break;
         }
     }
-    _ = any;
+    Pack_Heard(any ? big : sum);
     mut List<int> two = [1, 2];
-    _ = two;
     two[0] = pack.loud;
+    Pack_Counted(two);
     var a = pack.needs.count;
-    _ = a;
     var b = 2;
-    _ = b;
-    if (Pack_Give(out _) > 0)
-    {
-    }
+    Pack_Heard(a + b);
+    if (Pack_Give(out int given) > 0) Pack_Heard(given);
     if (pack.bag.TryGet(1, out mut var has))
     {
         has++;
-        _ = has;
+        Pack_Heard(has);
     }
     {
         mut int i = 0;
         mut int n = 5;
-        _ = n;
         mut bool first2 = true;
         while (true)
         {
             if (!first2)
             {
                 i++;
+                Pack_Heard(n);
             }
             first2 = false;
             if (!(i < 2)) break;
@@ -569,11 +567,13 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
     }
     for (int i = 0; pack.loud < 4; i++)
     {
-        _ = i;
+        Pack_Heard(i);
         pack.loud++;
     }
     if (pack.loud > 2)
     {
+        var k = pack.loud;
+        Pack_Heard(k);
     }
     mut int late;
     if (pack.loud > 100) late = pack.loud;
@@ -626,8 +626,9 @@ struct Purse
 
     mut void Pay(int by)
     {
-        _ = gold;
+        int had = gold;
         gold -= by;
+        Changed(had);
         Count();
     }
 
@@ -647,6 +648,10 @@ struct Purse
     Purse Interpolate(Purse from, Purse to, float t)
     {
         return t < 0.5 ? from : to;
+    }
+
+    void Changed(int from)
+    {
     }
 
     mut void Count()
@@ -691,6 +696,14 @@ int Pack_Next() given (mut Pack pack)
 bool Pack_Odd(int v)
 {
     return ValueNamed(v, out int k) && k % 2 == 1;
+}
+
+void Pack_Heard(int from)
+{
+}
+
+void Pack_Counted(List<int> all)
+{
 }
 
 int Pack_Give(out int one) given (mut Pack pack)
