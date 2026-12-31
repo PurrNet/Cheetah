@@ -241,6 +241,27 @@ float3 Project(float3 v, float3 onto)
     return onto * (Math.Dot(v, onto) / Math.LengthSq(onto));
 }
 
+// The squared length of a Vector2i and a Vector3i, and the distance between two: whole numbers in Godot
+int LengthSq(int2 v)
+{
+    return v.x * v.x + v.y * v.y;
+}
+
+int LengthSq(int3 v)
+{
+    return v.x * v.x + v.y * v.y + v.z * v.z;
+}
+
+int DistanceSq(int2 a, int2 b)
+{
+    return LengthSq(b - a);
+}
+
+int DistanceSq(int3 a, int3 b)
+{
+    return LengthSq(b - a);
+}
+
 // Godot's reflect, which is about the line: its bounce is the one that comes off a wall
 float2 MirrorAbout(float2 v, float2 line)
 {
