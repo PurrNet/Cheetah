@@ -1757,15 +1757,22 @@ static void analyze_shared_structs(program *prog)
         if (mask_has(reach[a], a)) {
             da->can_cycle = true;
             prog->uses_cycles = true;
-            int scc = a;
-            for (int b = 0; b < a; b++) {
-                if (mask_has(reach[a], b) && mask_has(reach[b], a)) {
-                    scc = b;
-                    break;
-                }
-            }
-            da->cycle_scc = scc;
         }
+    }
+    // Which types make a ring together, numbered with those that hold others first: the store looks for rings in that order
+    for (int scc = 0, a = 0; a < n; a++) {
+        const decl *da = prog->shared_structs.items[a];
+        bool next = da->can_cycle && da->cycle_scc < 0;
+        for (int b = 0; next && b < n; b++) {
+            const decl *db = prog->shared_structs.items[b];
+            next = !db->can_cycle || db->cycle_scc >= 0 || !mask_has(reach[b], a) || mask_has(reach[a], b);
+        }
+        if (!next) continue;
+        for (int b = 0; b < n; b++) {
+            if (mask_has(reach[a], b) && mask_has(reach[b], a)) prog->shared_structs.items[b]->cycle_scc = scc;
+        }
+        scc++;
+        a = -1; // One before it may only have waited for this
     }
 
     for (int i = 0; i < prog->decls.count; i++) {

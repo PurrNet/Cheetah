@@ -749,11 +749,12 @@ typedef struct purr_store_cycle_hooks {
     const purr_store_desc *desc;
     purr_store_visit_fn visit_same_scc; // Visits outgoing references within the same SCC (NULL if !can_cycle)
     purr_store_drop_fn drop_fields;     // Releases all owned fields of object `id`
-    int32_t scc;                        // SCC id, or -1 if !can_cycle
+    int32_t scc;                        // SCC id from 0 up, lower than that of any other it can hold. -1 if !can_cycle
 } purr_store_cycle_hooks;
 
-// Every object that nothing has any more goes, of the stores `which` has, with what only those had, which is in them too. A
-// system does it as it ends, for the ones it can have let go of: others can be running on other threads, with their own.
+// Every object that nothing has any more goes, of the stores `which` has (NULL: the first `count`), with what only those
+// had, which is in them too. A system does it as it ends, for the ones it can have let go of: others can be running on
+// other threads, with their own.
 void purr_stores_reclaim(purr_store *stores, const purr_store_cycle_hooks *hooks, const uint16_t *which, uint32_t count, void *ctx);
 
 bool purr_store_collect_cycles(purr_store *stores, uint32_t store_count,

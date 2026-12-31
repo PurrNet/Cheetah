@@ -860,7 +860,7 @@ typedef struct decl {
     bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
     int shared_index; // Index in prog->shared_structs, or -1
     bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
-    int cycle_scc;    // Strongly connected component ID among `shared_structs` (-1 if !can_cycle)
+    int cycle_scc;    // Strongly connected component ID among `shared_structs`, from 0 up, what holds another first (-1 if !can_cycle)
     bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
     int made_field;   // 1 + the field that says when each was made, where this machine's state may keep one of the match's; or 0
     int key_field;    // 1 + the field that says which of the match's each is, on every machine (objects_keyed); or 0

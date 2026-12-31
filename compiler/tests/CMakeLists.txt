@@ -2899,6 +2899,7 @@ purr_e2e_test(objects_loops) # A loop goes over an array itself, as over a list,
 purr_e2e_test(objects_waits) # What a task that waits keeps of the objects it had
 purr_e2e_test(objects_functions) # A class with a function in a field, which two places of this machine have
 purr_e2e_test(objects_rings SOURCES e2e/objects_rings.purr e2e/objects_rings_values.purr) # Objects that hold each other, copied and said as values
+purr_e2e_test(objects_kinds) # Rings of one kind of object that hold rings of another
 purr_e2e_test(objects_outside) # ...and what JSON, a function that can fail and rows with nothing in some give
 purr_e2e_test(objects_fails) # ...and an error that is one, and a plain struct's list through a T?
 purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than one place

@@ -374,10 +374,10 @@ void purr_stores_reclaim(purr_store *stores, const purr_store_cycle_hooks *hooks
     for (bool again = true; again;) {
         again = false;
         for (uint32_t i = 0; i < count; i++) {
-            purr_store *const st = &stores[which[i]];
-            if (!st->zct_count) continue;
+            const uint32_t s = which ? which[i] : i;
+            if (!stores[s].zct_count) continue;
             again = true;
-            purr_store_reclaim_slow(st, hooks[which[i]].desc, hooks[which[i]].drop_fields, ctx);
+            purr_store_reclaim_slow(&stores[s], hooks[s].desc, hooks[s].drop_fields, ctx);
         }
     }
 }
@@ -1287,6 +1287,8 @@ bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, con
 // Collection of rings: groups of objects that hold each other and that nothing else holds, which counting alone never
 // frees. One pass over every live object whose type can reach itself: what is left of an object's count once the
 // references from the others are taken off comes from outside them, and everything such an object reaches is in use.
+// It goes by kind of ring (types that reach each other), what holds another kind first: what only its dead ones held is
+// dead by the time the pass comes to it. So each object is still looked at once.
 //
 // When a pass runs is part of the match's state (purr_store.collect_at, in the first of the stores that can hold a ring):
 // once the live objects have grown by half since the last pass. So its cost is a fixed share of what making those objects
@@ -1297,6 +1299,7 @@ typedef struct ring_pass {
     uint32_t *held;       // Each slot's count, less the references from other objects. RING_USED once found in use
     uint64_t *stack;      // Objects in use whose references are still to be followed, as store << 32 | id
     size_t top;
+    uint32_t used;        // Objects found in use, of every kind so far
 } ring_pass;
 
 #define RING_USED UINT32_MAX
@@ -1329,28 +1332,19 @@ uint32_t purr_store_collect_limit(const uint32_t live)
     return limit > UINT32_MAX ? UINT32_MAX : (uint32_t)limit;
 }
 
-bool purr_store_collect_cycles(purr_store *stores, const uint32_t store_count,
-                               const purr_store_cycle_hooks *hooks, void *ctx)
+// One kind of ring: its dead ones go. Whether there were any
+static bool collect_kind(purr_store *stores, const uint32_t store_count, const purr_store_cycle_hooks *hooks, const int32_t kind,
+                         ring_pass *pass, void *ctx)
 {
-    uint32_t *base = purr_alloc((size_t)store_count * sizeof *base);
-    uint32_t slots = 0u, live = 0u, first = store_count;
+    uint32_t live = 0u;
     for (uint32_t s = 0; s < store_count; s++) {
-        base[s] = slots;
-        if (!hooks[s].visit_same_scc) continue;
-        if (first == store_count) first = s;
-        slots = bytes_of((uint64_t)slots + stores[s].count);
-        live += stores[s].live_count;
+        if (hooks[s].scc == kind) live += stores[s].live_count;
     }
-    if (!live) {
-        free(base);
-        if (first < store_count) stores[first].collect_at = purr_store_collect_limit(0u);
-        return false;
-    }
-    ring_pass pass = {base, purr_alloc((size_t)slots * sizeof *pass.held), purr_alloc((size_t)live * sizeof *pass.stack), 0u};
+    if (!live) return false;
 
 #define EACH_LIVE(ID)                                                                                                  \
     for (uint32_t s = 0; s < store_count; s++)                                                                         \
-        if (hooks[s].visit_same_scc)                                                                                   \
+        if (hooks[s].scc == kind)                                                                                      \
             for (uint32_t c = 0; c < stores[s].chunks; c++)                                                            \
                 for (uint32_t word = 0; word << 6 < purr_store_chunk_rows(&stores[s], c); word++)                      \
                     for (uint64_t left = alive_word(&stores[s], hooks[s].desc, c, word); left; left &= left - 1u)      \
@@ -1358,76 +1352,103 @@ bool purr_store_collect_cycles(purr_store *stores, const uint32_t store_count,
                              ID; ID = 0u)
 
     for (uint32_t s = 0; s < store_count; s++) {
-        if (!hooks[s].visit_same_scc) continue;
+        if (hooks[s].scc != kind) continue;
         for (uint32_t c = 0; c < stores[s].chunks; c++) {
-            memcpy(&pass.held[base[s] + (c << PURR_STORE_SHIFT)], stores[s].rcols[hooks[s].desc->data_cols + 1u][c],
-                   (size_t)purr_store_chunk_rows(&stores[s], c) * sizeof *pass.held);
+            memcpy(&pass->held[pass->base[s] + (c << PURR_STORE_SHIFT)], stores[s].rcols[hooks[s].desc->data_cols + 1u][c],
+                   (size_t)purr_store_chunk_rows(&stores[s], c) * sizeof *pass->held);
         }
     }
-    EACH_LIVE(id) hooks[s].visit_same_scc(ctx, id, ring_take_off, &pass);
+    EACH_LIVE(id) hooks[s].visit_same_scc(ctx, id, ring_take_off, pass);
     uint32_t used = 0u;
     EACH_LIVE(id) {
-        const uint32_t held = pass.held[base[s] + (id - 1u)];
+        const uint32_t held = pass->held[pass->base[s] + (id - 1u)];
         if (!held || held == RING_USED) continue;
-        ring_use(&pass, s, id);
-        while (pass.top) {
-            const uint64_t next = pass.stack[--pass.top];
+        ring_use(pass, s, id);
+        while (pass->top) {
+            const uint64_t next = pass->stack[--pass->top];
             used++;
-            hooks[next >> 32].visit_same_scc(ctx, (uint32_t)next, ring_use, &pass);
+            hooks[next >> 32].visit_same_scc(ctx, (uint32_t)next, ring_use, pass);
         }
     }
+    pass->used += used;
+    if (used == live) return false;
 
     // What wasn't found, in the order of the stores and their slots
-    const uint32_t dead_count = live - used;
-    if (dead_count) {
-        uint64_t *dead = pass.stack;
-        uint32_t n = 0u;
-        EACH_LIVE(id) {
-            if (pass.held[base[s] + (id - 1u)] != RING_USED) dead[n++] = ((uint64_t)s << 32) | id;
-        }
-        // All dead with a count of 0 first, so what they release of each other does nothing
-        for (uint32_t i = 0; i < n; i++) {
-            const uint32_t s = (uint32_t)(dead[i] >> 32), idx = (uint32_t)dead[i] - 1u;
-            purr_store *st = &stores[s];
-            const purr_store_desc *desc = hooks[s].desc;
-            const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK, w = in >> 6;
-            uint8_t *alive = st->wcols[desc->data_cols][c];
-            if (!alive) alive = purr_store_own_col(st, desc, desc->data_cols, c);
-            ((uint64_t *)(void *)alive)[w] &= ~(UINT64_C(1) << (in & 63u));
-            st->live_count--;
-            st->chunk_free_mask[c] |= (uint16_t)(1u << w);
-            st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
-            if (c < st->first_free_chunk) st->first_free_chunk = c;
-            uint8_t *refs = st->wcols[desc->data_cols + 1u][c];
-            if (!refs) refs = purr_store_own_col(st, desc, desc->data_cols + 1u, c);
-            if (((uint32_t *)(void *)refs)[in] > 1u) st->twice--;
-            ((uint32_t *)(void *)refs)[in] = 0u;
-        }
-        for (uint32_t i = 0; i < n; i++) {
-            const purr_store_cycle_hooks *h = &hooks[dead[i] >> 32];
-            if (h->drop_fields) h->drop_fields(ctx, (uint32_t)dead[i]);
-        }
-        // A free slot is all zeros, so states hash the same whatever was in it
-        for (uint32_t i = 0; i < n; i++) {
-            const uint32_t s = (uint32_t)(dead[i] >> 32), idx = (uint32_t)dead[i] - 1u;
-            purr_store *st = &stores[s];
-            const purr_store_desc *desc = hooks[s].desc;
-            const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
-            for (uint32_t k = 0; k < desc->data_cols; k++) {
-                const uint32_t size = desc->col_sizes[k];
-                uint8_t *data = st->wcols[k][c];
-                if (!data) data = purr_store_own_col(st, desc, k, c);
-                memset(data + (size_t)in * size, 0, size);
-            }
-        }
-        for (uint32_t s = 0; s < store_count; s++) {
-            if (hooks[s].visit_same_scc) purr_store_trim_slow(&stores[s], hooks[s].desc);
-        }
+    uint64_t *dead = pass->stack;
+    uint32_t n = 0u;
+    EACH_LIVE(id) {
+        if (pass->held[pass->base[s] + (id - 1u)] != RING_USED) dead[n++] = ((uint64_t)s << 32) | id;
     }
 #undef EACH_LIVE
-    stores[first].collect_at = purr_store_collect_limit(used);
-    free(pass.held);
-    free(pass.stack);
+    // All dead with a count of 0 first, so what they release of each other does nothing
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t s = (uint32_t)(dead[i] >> 32), idx = (uint32_t)dead[i] - 1u;
+        purr_store *st = &stores[s];
+        const purr_store_desc *desc = hooks[s].desc;
+        const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK, w = in >> 6;
+        uint8_t *alive = st->wcols[desc->data_cols][c];
+        if (!alive) alive = purr_store_own_col(st, desc, desc->data_cols, c);
+        ((uint64_t *)(void *)alive)[w] &= ~(UINT64_C(1) << (in & 63u));
+        st->live_count--;
+        st->chunk_free_mask[c] |= (uint16_t)(1u << w);
+        st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
+        if (c < st->first_free_chunk) st->first_free_chunk = c;
+        uint8_t *refs = st->wcols[desc->data_cols + 1u][c];
+        if (!refs) refs = purr_store_own_col(st, desc, desc->data_cols + 1u, c);
+        if (((uint32_t *)(void *)refs)[in] > 1u) st->twice--;
+        ((uint32_t *)(void *)refs)[in] = 0u;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+        const purr_store_cycle_hooks *h = &hooks[dead[i] >> 32];
+        if (h->drop_fields) h->drop_fields(ctx, (uint32_t)dead[i]);
+    }
+    // A free slot is all zeros, so states hash the same whatever was in it
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t s = (uint32_t)(dead[i] >> 32), idx = (uint32_t)dead[i] - 1u;
+        purr_store *st = &stores[s];
+        const purr_store_desc *desc = hooks[s].desc;
+        const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
+        for (uint32_t k = 0; k < desc->data_cols; k++) {
+            const uint32_t size = desc->col_sizes[k];
+            uint8_t *data = st->wcols[k][c];
+            if (!data) data = purr_store_own_col(st, desc, k, c);
+            memset(data + (size_t)in * size, 0, size);
+        }
+    }
+    for (uint32_t s = 0; s < store_count; s++) {
+        if (hooks[s].scc == kind) purr_store_trim_slow(&stores[s], hooks[s].desc);
+    }
+    return true;
+}
+
+bool purr_store_collect_cycles(purr_store *stores, const uint32_t store_count,
+                               const purr_store_cycle_hooks *hooks, void *ctx)
+{
+    uint32_t *base = purr_alloc((size_t)store_count * sizeof *base);
+    uint32_t slots = 0u, live = 0u, first = store_count;
+    int32_t kinds = 0;
+    for (uint32_t s = 0; s < store_count; s++) {
+        base[s] = slots;
+        if (hooks[s].scc < 0) continue;
+        if (first == store_count) first = s;
+        if (hooks[s].scc >= kinds) kinds = hooks[s].scc + 1;
+        slots = bytes_of((uint64_t)slots + stores[s].count);
+        live += stores[s].live_count;
+    }
+    bool freed = false;
+    ring_pass pass = {.base = base};
+    if (live) {
+        pass.held = purr_alloc((size_t)slots * sizeof *pass.held);
+        pass.stack = purr_alloc((size_t)live * sizeof *pass.stack);
+        for (int32_t kind = 0; kind < kinds; kind++) {
+            if (!collect_kind(stores, store_count, hooks, kind, &pass, ctx)) continue;
+            freed = true;
+            if (kind + 1 < kinds) purr_stores_reclaim(stores, hooks, NULL, store_count, ctx);
+        }
+        free(pass.held);
+        free(pass.stack);
+    }
     free(base);
-    return dead_count != 0u;
+    if (first < store_count) stores[first].collect_at = purr_store_collect_limit(pass.used);
+    return freed;
 }
