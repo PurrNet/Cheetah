@@ -143,7 +143,7 @@ PURR_TEST(box2d_views_glide_through_a_correction)
     said.angle += 0.5f;
     put(&b, purr_has_Spinner, said);
     const uint64_t hash = purr_world_hash(&b);
-    const purr_view_correction correction = {&a, &previous, &b, &previous, 0, 1.0f, false, false};
+    const purr_view_correction correction = {&a, &previous, &b, &previous, 0, 1.0f, false, false, NULL, 0};
     purr_local_correct(&local, &correction);
     purr_frame(&b, &previous, 1.0f, NULL, NULL, 1.0f, &local, &views);
     printf("    drawn at %g and turned %g, and said to be at %g and %g: a view sees it at %g and %g", (double)drawn.position.x,
