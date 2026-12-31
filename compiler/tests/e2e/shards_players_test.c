@@ -209,6 +209,93 @@ PURR_TEST(shards_a_player_follows_their_avatar_across_borders)
     purr_loopback_destroy(net);
 }
 
+// A host of its own that says each shard's match as it starts it, which a
+// player's machine needs to reach the shard
+static purr_server *matched[16];
+
+static purr_server *matched_start(void *user, const uint32_t shard, const purr_server_desc *desc, uint64_t *match)
+{
+    (void)user;
+    if (shard >= 16u) return NULL;
+    *match = 1000u + shard;
+    return matched[shard] = purr_server_create(desc, now);
+}
+
+static void matched_stop(void *user, const uint32_t shard, const uint64_t match)
+{
+    (void)user;
+    (void)match;
+    purr_server_destroy(matched[shard]);
+    matched[shard] = NULL;
+}
+
+static bool matched_reach(void *user, const uint32_t shard, const uint64_t match, purr_transport *transport, purr_address *server)
+{
+    return match && reach(user, shard, match, transport, server);
+}
+
+static void sample_left(void *user, const uint32_t tick, void *input)
+{
+    (void)user;
+    (void)tick;
+    *(Controls *)input = (Controls){.move = {now < walk_until ? -1.0f : 0.0f, 0.0f}};
+}
+
+static void matched_run(const double until)
+{
+    while (now < until) {
+        now += 1.0 / 120.0;
+        purr_loopback_set_time(net, now);
+        purr_shards_update(shards, now);
+        for (uint32_t i = 0; i < 16u; i++) {
+            if (matched[i]) purr_server_update(matched[i], now);
+        }
+        purr_shard_client_update(player, now);
+    }
+}
+
+// A region splits beside a player who stays where they are: their route names
+// the new shard before its host has said its match, and again once it has
+PURR_TEST(shards_a_player_beside_a_new_border_reaches_the_new_shard)
+{
+    now = 0;
+    walk_until = 0.2; // Just to the left of where they come in, at x = -12
+    net = purr_loopback_create(3);
+    const purr_shards_desc d = {.game = &purr_game_api, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}}, .split = {1, 1, 1},
+                                .most_entities = 3, .transports = transports, .host_start = matched_start, .host_stop = matched_stop};
+    shards = purr_shards_create(&d, now);
+    PURR_REQUIRE(shards != NULL);
+    const purr_shard_client_desc pd = {
+        .client = {.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 100u), .server = purr_loopback_address(10u),
+                   .sample = sample_left, .lead = 2},
+        .reach = matched_reach,
+    };
+    player = purr_shard_client_create(&pd, now);
+    PURR_REQUIRE(player != NULL);
+    matched_run(4.0);
+    const uint32_t before = purr_shards_count(shards);
+    // Two more avatars are one too many for its region, which splits between them and the first
+    purr_client *others[2];
+    for (uint32_t i = 0; i < 2u; i++) {
+        others[i] = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 120u + i),
+                                                           .server = purr_loopback_address(10u), .sample = sample_left, .lead = 2}, now);
+        PURR_REQUIRE(others[i] != NULL);
+    }
+    walk_until = now + 0.4; // Far enough left that a region fits beside them
+    while (now < 8.0) {
+        for (uint32_t i = 0; i < 2u; i++) purr_client_update(others[i], now);
+        matched_run(now + 1.0 / 240.0);
+    }
+    PURR_CHECK(purr_shards_count(shards) == before + 1u);
+    const purr_client *c = purr_shard_client_session(player, before);
+    PURR_CHECK(c != NULL && purr_client_status_of(c).state == PURR_SESSION_CONNECTED);
+
+    for (uint32_t i = 0; i < 2u; i++) purr_client_destroy(others[i]);
+    purr_shard_client_destroy(player);
+    purr_shards_destroy(shards);
+    purr_loopback_destroy(net);
+}
+
 // A machine whose player stays on the left watches an area on the right
 // (Session.Watch): it follows the right region's shard too, and its views draw
 // every marker once, the one near the border from the shard that owns it, not

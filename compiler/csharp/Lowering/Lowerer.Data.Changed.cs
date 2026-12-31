@@ -1074,8 +1074,9 @@ namespace PurrNet.Cheetah.CSharp
             public bool NumberKept; // What the statement runs changes a number the element is found by, which is kept from before it
             public readonly List<DataStep> Steps = new List<DataStep>();    // From what is written to where it is kept
             public readonly List<DataStep> Taken = new List<DataStep>();    // The elements taken out, the innermost first
+            public List<ElementAccessExpressionSyntax> Again = new List<ElementAccessExpressionSyntax>(); // The other times the statement says the one taken out
             public ExpressionSyntax Target;
-            public bool InPlace;                                            // Nothing is: Purr changes what is written where it is
+            public bool InPlace;                                           // Nothing is: Purr changes what is written where it is
             public string Refused;
             public SyntaxNode At;
         }
@@ -1232,19 +1233,37 @@ namespace PurrNet.Cheetah.CSharp
                     return dataPlans[e] = plan;
             }
             if (found != null && !found.InPlace && found.Refused == null)
+            {
+                found.Again = AgainIn(e, found);
                 TakeSound(e, found);
+            }
             return dataPlans[e] = found is { InPlace: true, Refused: null } ? null : found;
         }
 
-        // Whether what `one` takes out is what a local names, and `other` changes that too, and no element of a list in it.
+        // Whether what `one` takes out is the element that `other` changes, and no element of a list in it.
         bool Covers(DataTake one, DataTake other)
         {
-            // The element the code says by the first step's local
+            // The element what is changed is in, and the local the code says it by
             static (ILocalSymbol Local, DataStep Step) of(DataTake plan) =>
-                plan.Steps[0].Each ? (plan.Steps[0].Alias, plan.Steps[0])
-                : plan.Steps[0].Alias != null && plan.Steps.Count > 1 ? (plan.Steps[0].Alias, plan.Steps[1]) : (null, null);
+                plan.Steps[0].IsElement ? (plan.Steps[0].Alias, plan.Steps[0])
+                : plan.Steps.Count > 1 ? (plan.Steps[0].Alias, plan.Steps[1]) : (null, null);
             var (local, step) = of(one);
-            return local != null && !one.InPlace && one.Taken.Count == 1 && one.Taken[0] == step && Same(of(other).Local, local);
+            var (otherLocal, otherStep) = of(other);
+            return step != null && !one.InPlace && one.Taken.Count == 1 && one.Taken[0] == step
+                && (local != null && Same(otherLocal, local) || step.Element != null && otherStep?.Element != null && SamePlace(step.Element, otherStep.Element));
+        }
+
+        // The other times a statement says the element it takes out: `rooms[i].Open()` of `rooms[i].Shut && rooms[i].Open()`.
+        // None where it gives that place another one.
+        List<ElementAccessExpressionSyntax> AgainIn(ExpressionSyntax e, DataTake plan)
+        {
+            var again = new List<ElementAccessExpressionSyntax>();
+            if (plan.Taken.Count != 1 || !(plan.Taken[0].Element is ElementAccessExpressionSyntax taken))
+                return again;
+            foreach (var one in e.DescendantNodesAndSelf(n => !(n is AnonymousFunctionExpressionSyntax)).OfType<ElementAccessExpressionSyntax>())
+                if (one != taken && SamePlace(one, taken))
+                    again.Add(one);
+            return Writes(e).Any(written => again.Contains(Strip(written))) ? new List<ElementAccessExpressionSyntax>() : again;
         }
 
         // Whether taking an element out and putting it back is nothing where it isn't there: a list's or an array's
@@ -1339,7 +1358,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             foreach (var name in e.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {
-                if (target.Span.Contains(name.Span) || Counted(name) || !(model.GetSymbolInfo(name).Symbol is ISymbol symbol))
+                if (target.Span.Contains(name.Span) || Counted(name) || plan.Again.Any(one => one.Span.Contains(name.Span)) || !(model.GetSymbolInfo(name).Symbol is ISymbol symbol))
                     continue; // (`i < foes.Count && foes[i].Hit(1)`: as many with one of them out)
                 bool same = lists.Contains(symbol);
                 if (!same && symbol is ILocalSymbol other && !named.Contains(other) && (dataAliases.ContainsKey(other) || dataLoops.ContainsKey(other)))
@@ -1383,6 +1402,12 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
                 plan.NumberKept |= model.GetSymbolInfo(call).Symbol is IMethodSymbol moves && ReachesEntities(moves) && RunsThrough(moves, renumbered, call) != null;
+            }
+            // (`units[at].Step() && units[at].Alive`, whose method moves `at`: another one the second time)
+            if (plan.NumberKept && plan.Again.Count > 0)
+            {
+                plan.Refused = $"This statement changes `{Brief(plan.Taken[0].Element)}` and what finds it. Store the index in a local first.";
+                plan.At = plan.Again[0];
             }
         }
 
@@ -1446,8 +1471,11 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 else
                 {
-                    dataTaken[step.Element] = name;
-                    nodes.Add(step.Element);
+                    foreach (var said in plan.Again.Prepend(step.Element))
+                    {
+                        dataTaken[said] = name;
+                        nodes.Add(said);
+                    }
                 }
             }
             return () =>
@@ -1552,8 +1580,13 @@ namespace PurrNet.Cheetah.CSharp
         void WorkedOut(DataTake plan, ExpressionSyntax within, SyntaxNode at, string wanted, int depth, Action<int> rest)
         {
             var back = new List<string>();
-            Line(depth, "{");
-            var undo = Take(plan, depth + 1, at, true, back);
+            // What an `if` declares (`if (!grid.TryGetValue(rooms[0].Up(), out int next)) return;`) outlives it: no block
+            bool braced = !(at is IfStatementSyntax && within.Under<SingleVariableDesignationSyntax>().Any());
+            if (braced)
+                Line(depth, "{");
+            else
+                depth--;
+            var undo = Take(plan, depth + 1, at, braced, back);
             var names = dataOpen;
             var first = new List<string>();
             string value = WithAhead(within, first, () => Expression(within));
@@ -1578,7 +1611,8 @@ namespace PurrNet.Cheetah.CSharp
                 dataTaken.Remove(within);
                 kept.ExceptWith(held);
             }
-            Line(depth, "}");
+            if (braced)
+                Line(depth, "}");
         }
 
         // `int Fire() => guns[at].Fire();`, as `return guns[at].Fire();` is
