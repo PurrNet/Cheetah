@@ -1,7 +1,7 @@
-15:3 Write what it gives after its name: `func pick(...) -> int:`
-25:2 This gives `String` where `int` goes
+15:3 `pick` gives `int`, but doesn't say so. Write `func pick(...) -> int:`
+25:2 This gives `String` where `int` goes. Write a value of that type
 30:2 This gives `Vector3` where `int` goes
-33:14 `abs` is worked out with numbers and vectors, and this is `String`
-34:18 `lerp` takes values of one type, and this is `Vector3` beside `int`
-35:21 This gives `Vector3` or `int`, and in the match a value has one type
-36:14 This array has `int` and `String` in it
+33:14 `abs` takes numbers and vectors, not `String`. Convert it first
+34:18 `lerp` takes values of one type, not `Vector3` and `int`. Convert one of them
+35:21 This gives `Vector3` or `int`. Give one type both ways
+36:14 This array has `int` and `String` in it. Keep one type in an array

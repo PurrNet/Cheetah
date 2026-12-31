@@ -1251,7 +1251,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!IsNullable(from))
                     to = ((INamedTypeSymbol)to).TypeArguments[0];
                 else if (!Same(from, to))
-                    return RefuseAt(cast, "PCS0145", $"`{cast}` may have no value to convert. Check first: `if ({cast.Expression} != null)`, then convert `{cast.Expression}.Value`.");
+                    return RefuseAt(cast, "PCS0145", $"`{cast}` may have no value. Check `{cast.Expression} != null` first, and convert `{cast.Expression}.Value`.");
             }
             if (EveryValueArray(cast) is string every)
                 return every;

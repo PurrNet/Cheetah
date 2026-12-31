@@ -820,7 +820,7 @@ void FPurrGraphWriter::Run(const UEdGraphPin* Exec, const FStops& Stops)
 			const UFunction* Function = Calls->GetTargetFunction();
 			if (Function && (Function->HasMetaData(TEXT("ExpandEnumAsExecs")) || Function->HasMetaData(TEXT("ExpandBoolAsExecs"))))
 			{
-				Fail(Node, TEXT("Its white pins are a value it takes or gives (ExpandEnumAsExecs, ExpandBoolAsExecs), which the match can't follow. Take that off the function, and Switch or Branch on the value."));
+				Fail(Node, TEXT("The match can't follow the white pins of ExpandEnumAsExecs or ExpandBoolAsExecs. Take that off the function, and use a Switch or a Branch."));
 				break;
 			}
 			RunCall(Calls);

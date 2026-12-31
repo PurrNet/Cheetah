@@ -745,7 +745,7 @@ func _block(stmts: Array, depth: int) -> Array:
 					if rv[0] == "":
 						continue
 					if ret_type == "void":
-						err(s, "PGD0010", "`%s` gives %s back, and doesn't say so. Write what it gives after its name: `func %s(...) -> %s:`." % [fname, _type_said(rv[1]), fname, _type_said(rv[1]).trim_prefix("`").trim_suffix("`")])
+						err(s, "PGD0010", "`%s` gives %s, but doesn't say so. Write `func %s(...) -> %s:`." % [fname, _type_said(rv[1]), fname, _type_said(rv[1]).trim_prefix("`").trim_suffix("`")])
 						continue
 					if PurrLower.has_player_type(ret_type):
 						note_nobody("ret:%s.%s" % [_scope_cls(), fname], fname, s.value)
@@ -1568,7 +1568,7 @@ func _queries_looped(body: Array) -> void:
 # Whether what the query `q` is asked depends on which lines ran before the cast `v`, said where it's asked
 func _changes_between(q: Dictionary, v: Dictionary, code_: String) -> bool:
 	for what in q.either:
-		err(q.either[what], code_, "The build chooses the cast by the query's `%s`, so it has to be the same each time `%s(%s)` runs. Set it where the query is made, or make a query for each." % [ASKED[what], v.callee.name, v.args[0].id])
+		err(q.either[what], code_, "The query's `%s` may change before `%s(%s)`. Make a query for each." % [ASKED[what], v.callee.name, v.args[0].id])
 	return not q.either.is_empty()
 
 
@@ -2976,7 +2976,7 @@ func _kept_as(r: Array, type: String) -> String:
 	if r[0] == "" or r[1] == type:
 		return r[0]
 	if _unlike(r[1], type) and not _now.is_empty():
-		err(_now, "PGD0008", "This gives %s where %s goes, and in the match a place keeps one type." % [_type_said(r[1]), _type_said(type)])
+		err(_now, "PGD0008", "This gives %s where %s goes. Write a value of that type." % [_type_said(r[1]), _type_said(type)])
 		return r[0]
 	if type in ["int", "float"]:
 		r = _count(r, type)
@@ -3276,7 +3276,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 				a = _number(a)
 				b = _number(b)
 			if _unlike(a[1], b[1]):
-				err(e, "PGD0008", "This gives %s or %s, and in the match a value has one type." % [_type_said(a[1]), _type_said(b[1])])
+				err(e, "PGD0008", "This gives %s or %s. Give one type both ways." % [_type_said(a[1]), _type_said(b[1])])
 				return ["", ""]
 			if (_ahead.size() > from or e.has("data")) and a[0] != "" and b[0] != "" and lower.purr_of_ctx(a[1]) != "":
 				# What a side needs ahead runs only where that side is the one taken
@@ -3363,7 +3363,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 					return ["", ""]
 				items_r.append(r)
 				if _unlike(elem, r[1]):
-					err(e, "PGD0008", "This array has %s and %s in it, and in the match an array holds one type." % [_type_said(elem), _type_said(r[1])])
+					err(e, "PGD0008", "This array has %s and %s in it. Keep one type in an array." % [_type_said(elem), _type_said(r[1])])
 					return ["", ""]
 				if elem == "" or (elem == "int" and r[1] == "float"):   # `[1, 2.5]`: floats
 					elem = r[1]
@@ -5642,10 +5642,10 @@ func _called(e: Dictionary) -> Array:
 			for i in args.size():
 				var of: String = args[i][1]
 				if _sort_of(of) in ["String", "Array[", "Dictionary[", "Entity:"]:
-					err(e.args[i], "PGD0022", "`%s` is worked out with numbers and vectors, and this is %s." % [name, _type_said(of)])
+					err(e.args[i], "PGD0022", "`%s` takes numbers and vectors, not %s. Convert it first." % [name, _type_said(of)])
 					return ["", ""]
 				if _sort_of(type) == "number" and _sort_of(of).begins_with("Vector"):
-					err(e.args[i], "PGD0022", "`%s` takes values of one type, and this is %s beside %s." % [name, _type_said(of), _type_said(type)])
+					err(e.args[i], "PGD0022", "`%s` takes values of one type, not %s and %s. Convert one of them." % [name, _type_said(of), _type_said(type)])
 					return ["", ""]
 			# Math functions such as sqrt always return a float, even for an integer argument.
 			if type == "int" and (name.ends_with("f") or MATH[name] not in ["Abs", "Sign", "Min", "Max", "Clamp"]):

@@ -6,6 +6,6 @@ export class Gate extends Simulated {
     side(by: i32): Vec3 { this.shots = this.shots * 10 + by; return new Vec3(by, 0, 0); }
 
     @simulate looks() {
-        if (this.shots > 1 && Physics3D.sweep(this, this.side(1), { from: this.side(2) }) !== null) this.shots = 0; // expect: PTS0002 includes: TypeScript works out this.side(1) once here, before what is written after it, and the match wouldn't. Keep it in a variable on a line before
+        if (this.shots > 1 && Physics3D.sweep(this, this.side(1), { from: this.side(2) }) !== null) this.shots = 0; // expect: PTS0002 includes: The match can't work out this.side(1) first in this line. Store it on a line before: const kept = this.side(1);
     }
 }

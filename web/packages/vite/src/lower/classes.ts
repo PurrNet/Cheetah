@@ -1760,8 +1760,8 @@ export class Classes {
             const mark = marks[0], names = marks.map(d => this.markOf(d));
             if (!mark || names.includes("command") && names.includes("local") && node.name && ts.isSourceFile(node.parent)) continue; // (scanLocalCommands)
             const name = this.markOf(mark)!, its = member.name?.getText() ?? "it";
-            this.problems.push(problemAt("PTS0004", mark, `@${name} does nothing here: ${node.name?.text ?? "this class"} doesn't extend Simulated. ` +
-                `Move ${its} to a class that does, or remove @${name}.`));
+            this.problems.push(problemAt("PTS0004", mark, `${node.name?.text ?? "This class"} doesn't extend Simulated, so @${name} does nothing here. ` +
+                `Move ${its} to a class that does.`));
         }
     }
 

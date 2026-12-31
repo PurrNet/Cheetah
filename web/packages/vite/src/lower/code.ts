@@ -5385,8 +5385,8 @@ export class Code {
         if (twice < 0 && late < 0) return value;
         const wrong = parts[twice < 0 ? late : twice]!;
         if (own.length || this.statementCall !== node && !this.first(node)) {
-            throw this.refuse("PTS0002", wrong, `TypeScript works out ${wrong.getText()} once here, before what is written after it, and the match wouldn't. ` +
-                `Keep it in a variable on a line before, like const kept = ${wrong.getText()};`);
+            throw this.refuse("PTS0002", wrong, `The match can't work out ${wrong.getText()} first in this line. ` +
+                `Store it on a line before: const kept = ${wrong.getText()};`);
         }
         const { node: line, indent } = this.line!;
         return again((part, i) => {

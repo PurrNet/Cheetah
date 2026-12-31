@@ -815,8 +815,7 @@ static void parse_leaves(parser *p, const tok *t, const bool goes_on)
 {
     if (p->failed || (goes_on ? p->rounds : p->inside)) return;
     p->failed = true;
-    diag_error_rule(t->at, goes_on ? "PUE0001: this `continue` is in no loop" : "PUE0001: this `break` is in no loop and no switch");
-    diag_note("to end the method or the lambda here, write `return`");
+    diag_error_rule(t->at, goes_on ? "PUE0001: this `continue` is in no loop. Use `return` to stop here" : "PUE0001: this `break` is in no loop or switch. Use `return` to stop here");
 }
 
 static stmt *parse_stmt(parser *p)

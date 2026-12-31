@@ -5054,7 +5054,7 @@ static value lower_unary(lowering *l, const expr *e)
     if (op(e, "+")) return number(v.type) && v.type->kind < K_INT ? made(v.s, &t_int) : v;
     if (!signed_only(l, v, e->at)) return lost(l);
     if (op(e, "~") && number(v.type) && !whole(v.type)) {
-        SAY(l, e->at, "PUE0005: ~ is for whole numbers");
+        SAY(l, e->at, "PUE0005: ~ is for whole numbers. Cast this to int32 first");
         return lost(l);
     }
     if (!number(v.type) && !vector(v.type)) {
@@ -5634,7 +5634,7 @@ static void lower_local(lowering *l, const stmt *s)
         return;
     }
     if (t->kind == K_AUTO || (t->kind == K_BAD && str_eq_c(t->name, "auto"))) {
-        if (!s->e) SAY(l, s->at, "PUE0005: auto is the type of what " STR_FMT " starts as, and it starts as nothing. Give it a value, or write its type", STR_ARG(s->name));
+        if (!s->e) SAY(l, s->at, "PUE0005: auto takes its type from a value, and " STR_FMT " has none. Write its type", STR_ARG(s->name));
         if (!s->e || !signed_only(l, v, s->e->at)) return;
         t = v.type->kind == K_NULL ? &bad : v.type;
     }
@@ -6303,7 +6303,7 @@ static void lower_one(lowering *l, const stmt *s)
         const value v = lower_expr(l, s->e);
         if (v.type->kind == K_BAD) return;
         if (!whole(v.type) && v.type->kind != K_ENUM) {
-            SAY(l, s->e->at, "PUE0005: a switch in simulated code is on a whole number or an enum, not " STR_FMT ". Write an if and an else for each case", STR_ARG(said_name(v.type)));
+            SAY(l, s->e->at, "PUE0005: a switch takes a whole number or an enum, not " STR_FMT ". Use if and else", STR_ARG(said_name(v.type)));
             return;
         }
         put(l, s->at, "switch (%s)", v.s);
@@ -6318,11 +6318,11 @@ static void lower_one(lowering *l, const stmt *s)
                 const value is = one->kind == S_CASE ? lower_expr(l, one->e) : (value){.s = "", .type = v.type};
                 const char *const label = one->kind == S_CASE ? as(l, is, v.type, one->at) : is.s;
                 if (is.place || is.local || is.of || (is.type->kind != K_BAD && has_call(one->e)))
-                    SAY(l, one->e->at, "PUE0002: a case in simulated code is a number, an enum's value or a constant of a class or a file. Compare this one in an if");
+                    SAY(l, one->e->at, "PUE0002: the match can't use this as a case. Compare it in an if");
                 long long number;
                 const char *const comes_to = one->kind == S_CASE && enum_sum(l, NULL, one->e, &number, 0) ? text("%lld", number) : label;
                 for (int k = 0; k < cases.count; k++)
-                    if (strcmp(cases.items[k], comes_to) == 0) SAY(l, one->at, one->kind == S_CASE ? "PUE0005: this case is already above" : "PUE0005: this switch already has a default above");
+                    if (strcmp(cases.items[k], comes_to) == 0) SAY(l, one->at, one->kind == S_CASE ? "PUE0005: this case is already above. Remove one" : "PUE0005: this switch already has a default. Remove one");
                 vec_push(cases, comes_to);
                 put(l, one->at, one->kind == S_CASE ? "case %s:" : "default:", label);
             }
@@ -8805,9 +8805,8 @@ static void say_marked(const decl *d)
         for (const tok *q = t + 2; tok_is(t, "COMMAND") && q < cpp_past(t + 1); q++) local |= tok_is(q, "Local");
         if (local && d->kind == D_CLASS) continue;
         if (!d->apart) {
-            diag_error_rule(t->at, "PUE0003: " STR_FMT " isn't simulated, so the match runs nothing of it: " STR_FMT " is for a method of a simulated class", STR_ARG(d->name), STR_ARG(t->s));
-            if (d->kind == D_STRUCT) diag_note("write it in the ASimulatedActor or USimulatedComponent that has the struct, and call the struct's method there");
-            else diag_note("derive " STR_FMT " from ASimulatedActor, or from USimulatedComponent for a component, or move the method to a class that does", STR_ARG(d->name));
+            diag_error_rule(t->at, d->kind == D_STRUCT ? "PUE0003: " STR_FMT " is a struct, so " STR_FMT " does nothing in it. Move the method to the Actor or component that has the struct"
+                : "PUE0003: " STR_FMT " isn't simulated, so " STR_FMT " does nothing in it. Derive it from ASimulatedActor or USimulatedComponent", STR_ARG(d->name), STR_ARG(t->s));
             continue;
         }
         diag_error_rule(t->at, "PUE0003: " STR_FMT " is a %s, which has no code of its own in the match: " STR_FMT " is for a method of its Actor's", STR_ARG(d->name), d->wheel ? "wheel" : d->constraint ? "Physics Constraint" : d->modifier ? "Nav Modifier" : d->scene ? "component of Unreal's" : "collision component", STR_ARG(t->s));

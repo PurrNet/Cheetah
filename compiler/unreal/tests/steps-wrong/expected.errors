@@ -10,27 +10,27 @@ Steps.h:27:6: error: PUE0005: there's no ++ of bool
 Steps.h:28:6: error: PUE0005: there's no ++ of EWay
    28 | 		Way++;
       | 		   ^
-Steps.h:29:11: error: PUE0005: ~ is for whole numbers
+Steps.h:29:11: error: PUE0005: ~ is for whole numbers. Cast this to int32 first
    29 | 		Count = ~Speed;
       | 		        ^
-Steps.h:30:8: error: PUE0005: auto is the type of what Later starts as, and it starts as nothing. Give it a value, or write its type
+Steps.h:30:8: error: PUE0005: auto takes its type from a value, and Later has none. Write its type
    30 | 		auto Later;
       | 		     ^
-Steps.h:37:11: error: PUE0005: a switch in simulated code is on a whole number or an enum, not FString. Write an if and an else for each case
+Steps.h:37:11: error: PUE0005: a switch takes a whole number or an enum, not FString. Use if and else
    37 | 		switch (Text)
       | 		        ^
-Steps.h:44:3: error: PUE0005: this case is already above
+Steps.h:44:3: error: PUE0005: this case is already above. Remove one
    44 | 		case 1: break;
       | 		^
-Steps.h:45:3: error: PUE0005: this case is already above
+Steps.h:45:3: error: PUE0005: this case is already above. Remove one
    45 | 		case 2 - 1: break;
       | 		^
-Steps.h:46:8: error: PUE0002: a case in simulated code is a number, an enum's value or a constant of a class or a file. Compare this one in an if
+Steps.h:46:8: error: PUE0002: the match can't use this as a case. Compare it in an if
    46 | 		case Next(): break;
       | 		     ^
-Steps.h:48:3: error: PUE0005: this switch already has a default above
+Steps.h:48:3: error: PUE0005: this switch already has a default. Remove one
    48 | 		default: break;
       | 		^
-Steps.h:52:8: error: PUE0002: a case in simulated code is a number, an enum's value or a constant of a class or a file. Compare this one in an if
+Steps.h:52:8: error: PUE0002: the match can't use this as a case. Compare it in an if
    52 | 		case Count: break;
       | 		     ^
