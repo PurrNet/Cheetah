@@ -114,6 +114,38 @@ PURR_TEST(predict_visibility)
     finish();
 }
 
+// What is far is left out of the predicted ticks also where a tick came out otherwise than the server's, as something hidden
+// from the client has it, and was the last one predicted: with little latency, and four frames a tick
+PURR_TEST(predict_far_while_waiting_for_a_repair)
+{
+    purr_loopback *net = purr_loopback_create(17);
+    purr_server *server = purr_server_create(
+        &(purr_server_desc){.game = &purr_game_api, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}}, 0);
+    purr_client *client = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 2),
+        .server = purr_loopback_address(1), .lead = 1}, 0);
+    PURR_REQUIRE(server && client);
+    int ahead = 0, untagged = 0;
+    for (int i = 0; i < 720; i++) {
+        const double now = (i + 1) / 240.0;
+        purr_loopback_set_time(net, now);
+        purr_server_update(server, now);
+        purr_client_update(client, now);
+        const purr_client_status status = purr_client_status_of(client);
+        const purr_world *w = purr_client_world(client);
+        if (status.state != PURR_SESSION_CONNECTED || status.predicted_tick <= status.verified_tick) continue;
+        ahead++;
+        for (uint32_t j = 0; j < purr_entity_slots_used(&w->entities); j++) {
+            const purr_entity e = purr_entity_in_slot(&w->entities, j);
+            untagged += purr_has_Body(w, e) && purr_get_Body(w, e).position.x > 50 && !purr_has_purr_far(w, e);
+        }
+    }
+    PURR_CHECK(ahead > 200 && purr_client_status_of(client).repairs > 50);
+    PURR_CHECK(untagged == 0);
+    purr_client_destroy(client);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+}
+
 PURR_TEST(predict_repaired_visibility)
 {
     purr_loopback *net = purr_loopback_create(17);

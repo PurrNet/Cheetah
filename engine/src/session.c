@@ -12105,6 +12105,9 @@ static void play_through(purr_client *c, const uint32_t minimum)
                 c->repair_tick = tick + 1u;
                 keep_own_run(c, world_at(c, tick + 1u), tick + 1u);
                 urgent = true; // The repair is asked for against its predicted ticks too (settle_own_run)
+                // Its attempt stands where the predicted tick was, with nothing in it marked as left out: what's predicted
+                // from there on would run what's far too. Again, from the last tick that came out right
+                if (c->game->predict_far && tick < c->ahead) stale = true;
             } else {
                 drop_frame(f);
                 c->need_snapshot = WORLD_DIFFERS;
