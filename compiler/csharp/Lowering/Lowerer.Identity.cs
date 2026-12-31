@@ -488,6 +488,9 @@ namespace PurrNet.Cheetah.CSharp
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
                 return "unity";
+            // A Resource only this machine's code reads may be of any class, saved or not (ScriptableObjects)
+            if (HoldsGodotAsset(type) && !dataFields.Contains(member))
+                return "unity";
             if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
             return IsLocalMember(member) ? "local" : "state";

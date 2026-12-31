@@ -57,6 +57,10 @@ joining. Then read [Simulated scripts](scripts.md).
 |---|---|
 | [LINQ in a simulated game](linq.md) | LINQ over the match's collections |
 
+| Page | What it answers |
+|---|---|
+| [Read-only data assets](scriptable-objects.md) | Your own `Resource` files (`.tres`) read in simulated code |
+
 ## The world
 
 | Page | What it answers |

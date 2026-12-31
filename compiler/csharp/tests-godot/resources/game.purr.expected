@@ -8,6 +8,17 @@ scene Main { }
 
 namespace Game
 {
+    component Display
+    {
+        int Turns;
+    }
+
+    [Tick]
+    system Display_Step(mut Display display)
+    {
+        display.Turns++;
+    }
+
     component Fighter
     {
         WeaponData Weapon;

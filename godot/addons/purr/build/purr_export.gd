@@ -99,9 +99,9 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 	if staged.error != "":
 		_fail(staged.error)
 		return
-	var missing := _scenes_left_out()
+	var missing := _loaded_left_out()
 	if not missing.is_empty():
-		_fail("Purr: simulated code can load these scenes by their paths, and this preset leaves them out: %s. In its Resources tab, export all resources, or select them." % ", ".join(missing))
+		_fail("Purr: simulated code can load these files by their paths, and this preset leaves them out: %s. In its Resources tab, export all resources, or select them." % ", ".join(missing))
 		return
 	_built = str(staged.get("built", ""))
 	_replay = staged.get("replay", {})
@@ -133,17 +133,22 @@ func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _
 				add_shared_object(ProjectSettings.globalize_path(WINDOWS_DATA), PackedStringArray(), "")
 
 
-# The scenes code may load by a path worked out as the game runs that the preset leaves out. Godot sees no line that names them
-func _scenes_left_out() -> Array:
+# The scenes and Resources code may load by a path that the preset leaves out. Godot sees no scene that holds them
+func _loaded_left_out() -> Array:
 	var shown: Variant = JSON.parse_string(FileAccess.get_file_as_string(PurrBuild.OUT.path_join("godot.json")))
 	var preset := get_export_preset()
 	if not shown is Dictionary or preset == null:
 		return []
-	var found: Array = shown.get("scenes", []).filter(func(s: Dictionary) -> bool: return s.get("found", false) and not s.get("unfit", false)).map(func(s: Dictionary) -> String: return s.path)
-	return left_out(found, preset.get_export_filter(), Array(preset.get_files_to_export()), preset.get_include_filter(), preset.get_exclude_filter())
+	return left_out(loaded_in(shown), preset.get_export_filter(), Array(preset.get_files_to_export()), preset.get_include_filter(), preset.get_exclude_filter())
 
 
-## Those of `scenes` that a preset leaves out: `filter` (EditorExportPreset.ExportFilter), the files chosen in it, and its filters
+## The files the match's code may load by their paths, as a build's godot.json (`shown`) has them
+static func loaded_in(shown: Dictionary) -> Array:
+	return shown.get("scenes", []).filter(func(s: Dictionary) -> bool: return s.get("found", false) and not s.get("unfit", false)) \
+		.map(func(s: Dictionary) -> String: return s.path) + shown.get("rows_loaded", [])
+
+
+## Those of `scenes` (or Resources) that a preset leaves out: `filter` (EditorExportPreset.ExportFilter), the files chosen in it, and its filters
 ## of what's added and left out
 static func left_out(scenes: Array, filter: int, chosen: Array, include: String, exclude: String) -> Array:
 	var within := func(path: String, filters: String) -> bool:

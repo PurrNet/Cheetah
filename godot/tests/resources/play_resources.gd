@@ -34,6 +34,9 @@ func _process(_delta: float) -> bool:
 	var fighter := current_scene.get_node("Fighter")
 	match step:
 		0:
+			var built: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(PurrBuild.OUT.path_join("godot.json")))
+			_check("what an export must have for the code's paths", ", ".join(PurrExport.loaded_in(built)),
+				"%sknife.tres, %smore/axe.tres, %ssword.tres" % [DATA, DATA, DATA])
 			_check("the sword's damage and its upgrade", _of(fighter, "first"), 9)
 			_check("what the shop is worth", _of(fighter, "worth"), 8)
 			_check("the heat of the scene the sword holds", _of(fighter, "heat"), 8)

@@ -1,17 +1,17 @@
 using Godot;
 using PurrNet.Cheetah;
 
-public partial class ItemData : Resource
+public partial class ItemData : RefCounted
 {
-    [Export] public int Damage = 3;
+    public int Damage = 3;
 }
 
-// A Resource of the game's, and Godot's own methods and numbers: what to write instead, each of which compiles
+// An object of the game's that is no node, and Godot's own methods and numbers: what to write instead, each of which compiles
 // (../refusal-fixes)
 public partial class BadTurns : SimulatedRigidBody3D
 {
     [Signal] public delegate void StruckEventHandler(int left);
-    [Export] public ItemData Item; // expect: PCS0910
+    public ItemData Item; // expect: PCS0910
     [Export] public BadTurns Other;
     public int Hp;
 

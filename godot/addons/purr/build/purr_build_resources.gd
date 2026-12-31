@@ -112,10 +112,24 @@ func text(found: Array) -> String:
 	return "\n".join(out) + "\n"
 
 
-## What is wrong with those code loads by a path (`loaded`: {path, of (the class), made (the line), file, line})
-func missing(loaded: Array) -> Array[Dictionary]:
+## The files code may load by a path, which an export must have: those `named` in it (as `missing` has them), and every one of
+## the types in `found`, whose paths are worked out as the game runs
+func loaded(named: Array, found: Array) -> Array:
+	var out := named.map(func(its: Dictionary) -> String: return str(its.path).get_slice("::", 0))
+	for type: String in found:
+		out.append_array(paths.get(type, {}).values().filter(func(path: String) -> bool: return not "::" in path))
+	var once := {}
+	for path: String in out:
+		once[path] = true
+	out = once.keys()
+	out.sort()
+	return out
+
+
+## What is wrong with those code loads by a path (`named`: {path, of (the class), made (the line), file, line})
+func missing(named: Array) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for its: Dictionary in loaded:
+	for its: Dictionary in named:
 		if its.path in paths.get(its.of, {}).values():
 			continue
 		var type: String = str(its.of).get_slice(".", str(its.of).get_slice_count(".") - 1)

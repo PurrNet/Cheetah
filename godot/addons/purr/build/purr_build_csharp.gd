@@ -271,6 +271,7 @@ func _bake(out_dir: String, src_dir: String, data: Dictionary) -> bool:
 		_remove_if_exists(rows_purr)
 	else:
 		godot_json["rows"] = resources.paths
+		godot_json["rows_loaded"] = resources.loaded(manifest.get("rows", []), manifest.get("rowsFound", []))
 		if not _write_out(rows_purr, resources.text(manifest.get("rowsFound", []))):
 			return false
 	if _lower_again:   # with the angles kept that its scenes need (_angles_kept)
@@ -880,6 +881,8 @@ func _scenes_held(root: Node, nodes: Array, levels: Dictionary, made: Dictionary
 
 # ...and those the game's Resources hold, of the ones read so far
 func _resources_hold(levels: Dictionary, made: Dictionary, holds: Dictionary) -> void:
+	if _resources == null:
+		return
 	for key: String in _resources.holds:
 		var level: String = _level_fields.get(key, "")
 		holds.get_or_add(key, []).append_array(_resources.holds[key])

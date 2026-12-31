@@ -35,6 +35,13 @@ namespace PurrNet.Cheetah.CSharp
         // Whether the asset is one of Godot's: a class of the game's that extends `Resource`, whose files are its .tres
         static bool IsGodotAsset(INamedTypeSymbol type) => IsAssetClass(type) && NoNodeOf(type) != null;
 
+        static bool HoldsGodotAsset(ITypeSymbol type) => type switch
+        {
+            IArrayTypeSymbol array => HoldsGodotAsset(array.ElementType),
+            INamedTypeSymbol named => IsGodotAsset(named) || named.TypeArguments.Any(HoldsGodotAsset),
+            _ => false,
+        };
+
         // What Godot saves of a Resource: its exported fields and properties
         AssetField GodotAssetField(ISymbol member)
         {

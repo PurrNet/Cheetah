@@ -14,22 +14,34 @@
   "rowsFound": ["Game.WeaponData"],
   "identities": { "version": 1, "assembly": "Game",
   "identities": [
+    { "name": "Game.Display", "class": "Game.Display", "file": "Display.cs", "line": 12, "transform": false,
+      "fields": [
+        { "name": "Worn", "key": "Worn", "kind": "unity", "serialized": true },
+        { "name": "Paints", "key": "Paints", "kind": "unity", "serialized": true },
+        { "name": "Chosen", "key": "Chosen", "kind": "unity", "serialized": true },
+        { "name": "Tried", "key": "Tried", "kind": "unity", "serialized": true },
+        { "name": "Turns", "key": "Turns", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Display_Step", "method": "Step", "kind": "simulate", "line": 21 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 24 }] },
     { "name": "Game.Fighter", "class": "Game.Fighter", "file": "Fighter.cs", "line": 8, "transform": false,
       "fields": [
-        { "name": "Weapon", "key": "Weapon", "kind": "state", "serialized": true, "shape": 0 },
-        { "name": "Shop", "key": "Shop", "kind": "state", "serialized": true, "shape": 1 },
-        { "name": "Owned", "key": "Owned", "kind": "state", "serialized": true, "shape": 1, "default": "[]" },
-        { "name": "Hurt", "key": "Hurt", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Weapon", "key": "Weapon", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "Shop", "key": "Shop", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Owned", "key": "Owned", "kind": "state", "serialized": true, "shape": 2, "default": "[]" },
+        { "name": "Hurt", "key": "Hurt", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "Reach", "key": "Reach", "kind": "state", "serialized": true, "shape": 3 },
         { "name": "Shown", "key": "Shown", "kind": "state", "serialized": true, "shape": 4, "default": "\"\"" }
       ],
       "requires": [],
       "methods": [{ "purr": "Game.Fighter_Step", "method": "Step", "kind": "simulate", "line": 18 }],
-      "commands": [{ "purr": "Game.Fighter_Pick", "method": "Pick", "payload": [0], "line": 32 }] },
+      "commands": [{ "purr": "Game.Fighter_Pick", "method": "Pick", "payload": [1], "line": 32 }] },
     { "name": "Game.Shot", "class": "Game.Shot", "file": "Shot.cs", "line": 6, "transform": false,
       "fields": [
-        { "name": "From", "key": "From", "kind": "state", "serialized": true, "shape": 0 },
-        { "name": "Odd", "key": "Odd", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "From", "key": "From", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "Odd", "key": "Odd", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "Id", "key": "Id", "kind": "state", "serialized": true, "shape": 4, "default": "\"bow\"" }
       ],
       "requires": [],
@@ -38,14 +50,14 @@
       "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 27 }] }
   ],
   "shapes": [
-    { "form": "data", "type": "Game.WeaponData" },
-    { "form": "list", "type": "List<Game.WeaponData>", "element": 0 },
     { "form": "number", "type": "int" },
+    { "form": "data", "type": "Game.WeaponData" },
+    { "form": "list", "type": "List<Game.WeaponData>", "element": 1 },
     { "form": "number", "type": "float" },
     { "form": "string", "type": "string" },
     { "form": "enum", "type": "Game.Rarity", "enum": "Game.Rarity" },
     { "form": "float3", "type": "float3", "cs": "Godot.Vector3" },
-    { "form": "list", "type": "List<int>", "element": 2 },
+    { "form": "list", "type": "List<int>", "element": 0 },
     { "form": "prefab", "type": "Prefab<Game.Shot>", "of": "Game.Shot" }
   ],
   "enums": [
@@ -54,13 +66,13 @@
   "data": [
     { "name": "Game.WeaponData", "class": "Game.WeaponData", "file": "WeaponData.cs", "line": 9,
       "fields": [
-        { "name": "Damage", "key": "Damage", "shape": 2 },
+        { "name": "Damage", "key": "Damage", "shape": 0 },
         { "name": "Range", "key": "Range", "shape": 3 },
         { "name": "Title", "key": "Title", "shape": 4 },
         { "name": "Rarity", "key": "Rarity", "shape": 5 },
         { "name": "Muzzle", "key": "Muzzle", "shape": 6 },
         { "name": "Upgrades", "key": "Upgrades", "shape": 7 },
-        { "name": "Next", "key": "Next", "shape": 0 },
+        { "name": "Next", "key": "Next", "shape": 1 },
         { "name": "Shot", "key": "Shot", "spawned": { "file": "Shot.cs", "line": 17 }, "shape": 8 }
       ] }
   ],
