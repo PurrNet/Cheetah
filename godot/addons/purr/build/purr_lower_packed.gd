@@ -238,7 +238,7 @@ func _read(node) -> void:
 	if k == "lambda":
 		_scopes.append({})
 		for p in node.params:
-			_name(p.name, p.type) if p.type != "" else _untyped(p.name, p, "")
+			_name(p.name, lower.data._canon(p.type, _cls)) if p.type != "" else _untyped(p.name, p, "")
 		if node.has("value"):
 			_read(node.value)
 			node.value = _given(node.value, node.ret)
@@ -277,11 +277,11 @@ func _function_given(e: Dictionary) -> void:
 				_named_too({"k": "index", "obj": e.callee.obj}, _look(p.name)[0])
 			takes.append(p.type)
 			if p.type != "":
-				_name(p.name, p.type)
+				_name(p.name, lower.data._canon(p.type, _cls))   # (`one: Price`, a class in this script)
 		if fn.has("value"):
 			_read(fn.value)
 			fn.value = _given(fn.value, fn.ret)
-			fn["gives"] = fn.ret if fn.ret != "" else _type(fn.value)
+			fn["gives"] = lower.data._canon(fn.ret, _cls) if fn.ret != "" else _type(fn.value)
 		_scopes.pop_back()
 	elif not named.is_empty():
 		takes = named[1].params.map(func(p: Dictionary) -> String: return p.type)
