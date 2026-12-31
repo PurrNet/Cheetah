@@ -37,10 +37,11 @@ typedef struct b2WorkerContext
 	void* userTask;
 } b2WorkerContext;
 
-// Purr: a spin past the cap is cut to it, and one that isn't a number to none
-static float b2CapSpin( float w, float maxSpeed, uint32_t* flags )
+// Purr: a spin past the cap is cut to it, and one that isn't a number to none, for a body with no joint (../CHANGES.md)
+static float b2CapSpin( float w, float maxSpeed, const b2Body* body, uint32_t* flags )
 {
-	if ( w * w <= maxSpeed * maxSpeed || ( ( *flags & b2_allowFastRotation ) != 0 && b2IsValidFloat( w ) ) )
+	bool fast = ( *flags & b2_allowFastRotation ) != 0 && b2IsValidFloat( w );
+	if ( w * w <= maxSpeed * maxSpeed || fast || body->jointCount != 0 )
 	{
 		return w;
 	}
@@ -57,6 +58,7 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 
 	b2BodyState* states = context->states;
 	b2BodySim* sims = context->sims;
+	const b2Body* bodies = context->world->bodies.data;
 
 	B2_VALIDATE( block.startIndex + block.count <= context->world->solverSets.data[b2_awakeSet].bodyStates.count );
 
@@ -93,8 +95,8 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 		v = b2MulAdd( linearVelocityDelta, linearDamping, v );
 		w = angularVelocityDelta + angularDamping * w;
 
-		// Purr: capped here, before anything is warm started, and not once the body moves (../CHANGES.md)
-		w = b2CapSpin( w, maxAngularSpeed, &state->flags );
+		// Purr: capped before anything is warm started (../CHANGES.md)
+		w = b2CapSpin( w, maxAngularSpeed, bodies + sim->bodyId, &state->flags );
 
 		state->linearVelocity = v;
 		state->angularVelocity = w;
@@ -140,19 +142,23 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 		}
 
 		// Clamp to max angular speed
-		// Purr: only how far the body turns, as its spin may have friction in it that the relax is about to take back whole.
-		// With a joint its spin too: the relax fits the joint to it (../CHANGES.md)
-		float turned = w;
-		if ( !( w * w <= maxAngularSpeedSquared ) )
+		float spin = w;
+		if ( !( w * w <= maxAngularSpeedSquared ) && ( ( state->flags & b2_allowFastRotation ) == 0 || !b2IsValidFloat( w ) ) )
 		{
-			turned = b2CapSpin( w, maxAngularSpeed, &state->flags );
-			w = b2IsValidFloat( w * w ) && bodies[context->sims[i].bodyId].jointCount == 0 ? w : turned;
+			float ratio = maxAngularSpeed / b2AbsFloat( w );
+			w *= ratio;
+			w = b2IsValidFloat( w ) ? w : 0.0f;
+			state->flags |= b2_isSpeedCapped;
+
+			// Purr: a body with no joint turns no further but keeps its spin, which may have friction in it that the relax is
+			// about to take back whole (../CHANGES.md)
+			spin = bodies[context->sims[i].bodyId].jointCount == 0 && b2IsValidFloat( spin * spin ) ? spin : w;
 		}
 
 		state->linearVelocity = v;
-		state->angularVelocity = w;
+		state->angularVelocity = spin;
 		state->deltaPosition = b2MulAdd( state->deltaPosition, h, state->linearVelocity );
-		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * turned );
+		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * w );
 	}
 
 	b2TracyCZoneEnd( integrate_positions );
@@ -829,7 +835,7 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 		}
 
 		// Purr: what the last substep left past the cap
-		state->angularVelocity = b2CapSpin( state->angularVelocity, maxAngularSpeed, &state->flags );
+		state->angularVelocity = b2CapSpin( state->angularVelocity, maxAngularSpeed, bodies + sim->bodyId, &state->flags );
 
 		b2Vec2 v = state->linearVelocity;
 		float w = state->angularVelocity;

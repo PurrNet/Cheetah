@@ -1,7 +1,7 @@
 using Box2D;
 
 // Balls thrown at the ground, and what the hit made them spin (spin_test.c). Beside them one that spins from the start, two put down
-// spinning, and ropes whose ends are thrown.
+// spinning, one that only just reaches the ground, wheels with motors, and ropes whose ends are thrown.
 scene Main { }
 
 component Ball
@@ -18,6 +18,17 @@ component Top { }
 component Rolled
 {
     int ordinal;
+}
+
+// A small ball thrown along the ground, which it reaches in the last substep of the first step
+component Grazed { }
+
+// A heavy body with a motor that turns a wheel past the cap, and so turns the body the other way
+component Driven
+{
+    Entity wheel;
+    float speed; // The motor's
+    float inertia; // The wheel's, over the body's own
 }
 
 component Link
@@ -51,6 +62,16 @@ event(EarlySpawned) Setup(with Main, mut Physics physics, Time time)
         float spin = 0.25 * 3.14159265 / time.dt * (i == 0 ? 1 : 10);
         Spawn(Body { type = BodyType.Static, position = place - float2(0, 0.5) }, Box { size = float2(180, 1), friction = 0.4, bounce = 0.6 });
         Spawn(Body { position = place + float2(0, 0.11), velocity = float2(0, -12), spin = -spin }, Circle { radius = 0.11, friction = 0.4, bounce = 0.6 }, Rolled { ordinal = i });
+    }
+    Spawn(Body { type = BodyType.Static, position = float2(400, 299.5) }, Box { size = float2(180, 1), friction = 1 });
+    Spawn(Body { position = float2(400, 300.02 + 0.93 * time.dt), velocity = float2(28, -1) }, Circle { radius = 0.02, friction = 1 }, Grazed);
+    for (int i = 0; i < 2; i++)
+    {
+        float speed = 0.25 * 3.14159265 / time.dt * (1.25 + 0.75 * i);
+        var wheel = Spawn(Body { position = float2(i * 10, 520), gravityScale = 0 }, Circle { radius = 0.1, density = 60 });
+        var car = Spawn(Body { position = float2(i * 10, 520), gravityScale = 0 }, Circle { radius = 0.5, density = 6000 },
+                        Driven { wheel = wheel, speed = speed, inertia = 60 * 0.1 * 0.1 * 0.1 * 0.1 / (6000 * 0.5 * 0.5 * 0.5 * 0.5) });
+        Spawn(Joint { a = car, b = wheel }, RevoluteJoint { enableMotor = true, motorSpeed = speed, maxMotorTorque = 100000 });
     }
     Rope(float2(0, 400), 5, 0.08, 20);
     Rope(float2(10, 400), 8, 0.1, 20);

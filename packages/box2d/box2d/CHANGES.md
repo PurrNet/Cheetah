@@ -22,12 +22,14 @@ down at 13 m/s and 28 m/s forward, at 60 steps a second, spun backward at 40 rad
   step ends.
 - **`b2IntegratePositionsTask`** turns the body no further than the cap, and leaves its spin to the relax. One that isn't
   a number still stops the body.
-- **A body with a joint** has its spin cut there too, as upstream has it. The relax fits its joints to the spin it finds:
-  one that's cut only later leaves the bodies too fast for each other, and ropes gained energy until they came apart. So
-  a ball on a joint still spins backward from a hit that hard.
+- **A body with a joint** has its spin cut where upstream cuts it, and only there. The relax fits its joints to the spin it
+  finds: one that's cut only later leaves the bodies too fast for each other, and ropes gained energy until they came
+  apart. Cut in the other places too, a wheel that its motor turns past the cap was pushed twice as hard, as the motor
+  makes up for each cut, and cars turned over. So a ball on a joint still spins backward from a hit that hard.
 
 What it must keep: a body that doesn't reach the cap in any substep gives the same bits as before, so the pinned hashes
-of the other tests change only where something in them spins that fast. `purr_box2d_spin` tests the balls and the ropes.
+of the other tests change only where something with no joint spins that fast in them. `purr_box2d_spin` tests the balls,
+the motors and the ropes.
 
 ### Joints torn apart by code (2026-12-30)
 

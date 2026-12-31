@@ -62,16 +62,23 @@ typedef struct b3WorkerContext
 	void* userTask;
 } b3WorkerContext;
 
-// Purr: a spin past the cap is cut to it, and one that isn't a number to none
-static b3Vec3 b3CapSpin( b3Vec3 w, float maxSpeed, uint32_t* flags )
+// Purr: a spin past the cap is cut to it, and one that isn't a number to none, for a body with no joint (../CHANGES.md). What
+// it has about a locked axis doesn't count, as that's taken out before the body turns
+static b3Vec3 b3CapSpin( b3Vec3 w, float maxSpeed, const b3Body* body, uint32_t* flags )
 {
-	if ( b3Dot( w, w ) <= maxSpeed * maxSpeed || ( ( *flags & b3_allowFastRotation ) != 0 && b3IsValidVec3( w ) ) )
+	b3Vec3 turns = {
+		( *flags & b3_lockAngularX ) ? 0.0f : w.x,
+		( *flags & b3_lockAngularY ) ? 0.0f : w.y,
+		( *flags & b3_lockAngularZ ) ? 0.0f : w.z,
+	};
+	bool fast = ( *flags & b3_allowFastRotation ) != 0 && b3IsValidVec3( turns );
+	if ( b3Dot( turns, turns ) <= maxSpeed * maxSpeed || fast || body->jointCount != 0 )
 	{
 		return w;
 	}
 
 	*flags |= b3_isSpeedCapped;
-	w = b3MulSV( maxSpeed / b3Length( w ), w );
+	w = b3MulAdd( b3Sub( w, turns ), maxSpeed / b3Length( turns ), turns );
 	return b3IsValidVec3( w ) ? w : b3Vec3_zero;
 }
 
@@ -84,6 +91,7 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 
 	b3BodyState* states = context->states;
 	b3BodySim* sims = context->sims;
+	const b3Body* bodies = context->world->bodies.data;
 
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
@@ -135,8 +143,8 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
 		w = b3MulAdd( angularVelocityDelta, angularDamping, w );
 
-		// Purr: capped here, before anything is warm started, and not once the body moves (../CHANGES.md)
-		w = b3CapSpin( w, maxAngularSpeed, &state->flags );
+		// Purr: capped before anything is warm started (../CHANGES.md)
+		w = b3CapSpin( w, maxAngularSpeed, bodies + sim->bodyId, &state->flags );
 
 		// Gyroscopic torque by solving this nonlinear equation using Newton-Raphson.
 		// I * (w2 - w1) + h * cross(w2, I * w2) = 0
@@ -246,19 +254,23 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		}
 
 		// Clamp to max angular speed
-		// Purr: only how far the body turns, as its spin may have friction in it that the relax is about to take back whole.
-		// With a joint its spin too: the relax fits the joint to it (../CHANGES.md)
-		b3Vec3 turned = w;
-		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) )
+		b3Vec3 spin = w;
+		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
 		{
-			turned = b3CapSpin( w, maxAngularSpeed, &state->flags );
-			w = b3IsValidFloat( b3Dot( w, w ) ) && bodies[context->sims[i].bodyId].jointCount == 0 ? w : turned;
+			float ratio = maxAngularSpeed / b3Length( w );
+			w = b3MulSV( ratio, w );
+			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
+			state->flags |= b3_isSpeedCapped;
+
+			// Purr: a body with no joint turns no further but keeps its spin, which may have friction in it that the relax is
+			// about to take back whole (../CHANGES.md)
+			spin = bodies[context->sims[i].bodyId].jointCount == 0 && b3IsValidFloat( b3Dot( spin, spin ) ) ? spin : w;
 		}
 
 		state->linearVelocity = v;
-		state->angularVelocity = w;
+		state->angularVelocity = spin;
 		state->deltaPosition = b3MulAdd( state->deltaPosition, h, v );
-		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, turned ) );
+		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, w ) );
 	}
 
 	b3TracyCZoneEnd( integrate_positions );
@@ -988,7 +1000,7 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 		}
 
 		// Purr: what the last substep left past the cap
-		state->angularVelocity = b3CapSpin( state->angularVelocity, maxAngularSpeed, &state->flags );
+		state->angularVelocity = b3CapSpin( state->angularVelocity, maxAngularSpeed, bodies + sim->bodyId, &state->flags );
 
 		b3Vec3 v = state->linearVelocity;
 		b3Vec3 w = state->angularVelocity;

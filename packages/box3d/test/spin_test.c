@@ -1,6 +1,7 @@
 // A ball thrown hard at the ground spins forward from it, by as much as the friction of the hit slowed it, and no faster than an eighth
 // of a turn a step (spin.purr). The cap was put on in the middle of the hit, where friction is counted twice for a moment and then
-// taken back, so the hardest hits spun the ball backward. A body with a joint still has it put on there, as a rope comes apart without.
+// taken back, so the hardest hits spun the ball backward. A body with a joint still has it put on there and only there: a rope comes
+// apart without, and a motor that turns a wheel past the cap pushes as often as it's put on.
 
 #include <math.h>
 #include <stdbool.h>
@@ -34,6 +35,10 @@ static void throw_them(const int rate)
                 PURR_CHECK(fabsf(body.angularVelocity.y - (free ? 400 : cap)) < 0.01f * cap);
             }
             if (purr_has_Rolled(&w, e) && tick == 1) rolled[purr_get_Rolled(&w, e).ordinal] = body;
+            // Also not in the step whose last substep has the hit
+            if (purr_has_Grazed(&w, e)) PURR_CHECK(length(body.angularVelocity) < 1.001f * cap && (tick > 1 || -body.angularVelocity.z > 0.99f * cap));
+            // What the hits push it to turn about the axes that are locked takes nothing from the turn it has about the free one
+            if (purr_has_Upright(&w, e)) PURR_CHECK(fabsf(body.angularVelocity.y - purr_get_Upright(&w, e).spin) < 0.01f * purr_get_Upright(&w, e).spin);
             if (!purr_has_Ball(&w, e)) continue;
             const Ball ball = purr_get_Ball(&w, e);
             // It turns an eighth of a turn at most in any step, the hit's own too
@@ -63,14 +68,39 @@ PURR_TEST(box3d_a_ball_that_hits_the_ground_hard_spins_forward)
     throw_them(100);
 }
 
-// Its links reach the cap many times over as it whips about
+// Every substep cuts the wheel's spin to the cap once, and the motor gives it back, which turns the body that has the motor the other
+// way. (Cut three times a substep, the motor pushed twice as hard, and cars turned over)
+PURR_TEST(box3d_a_motor_past_the_cap_pushes_no_harder)
+{
+    static purr_world w;
+    const int rate = 60, substeps = 4;
+    purr_world_init(&w, 1.0f / (float)rate);
+    for (int tick = 1; tick <= rate; tick++) purr_world_tick(&w);
+    int cars = 0;
+    for (uint32_t i = 0; i < w.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&w.entities, i);
+        if (!purr_has_Driven(&w, e)) continue;
+        const Driven driven = purr_get_Driven(&w, e);
+        const float turned = -purr_get_Box3D_Body(&w, e).angularVelocity.z, wheel = purr_get_Box3D_Body(&w, driven.wheel).angularVelocity.z;
+        // Once to get the wheel going, and then what each cut took from it
+        const float cap = 0.25f * 3.14159265f * (float)rate, want = driven.inertia * (driven.speed + (driven.speed - cap) * (float)(rate * substeps));
+        const bool right = fabsf(turned - want) < 0.02f * want && fabsf(wheel - driven.speed) < 0.01f * driven.speed;
+        if (!right) printf("    a motor of %g turned its body to %g radians a second, not %g, and the wheel to %g\n", (double)driven.speed, (double)turned, (double)want, (double)wheel);
+        PURR_CHECK(right);
+        cars++;
+    }
+    PURR_CHECK(cars == 2);
+    purr_world_free(&w);
+}
+
+// Its links pass the cap many times over as it whips about
 PURR_TEST(box3d_a_rope_whose_end_is_thrown_stays_whole)
 {
     static purr_world w;
     const int rate = 30;
     purr_world_init(&w, 1.0f / (float)rate);
     int links = 0;
-    float fastest = 0, turning = 0, gap = 0;
+    float fastest = 0, gap = 0;
     for (int tick = 1; tick <= 5 * rate; tick++) {
         purr_world_tick(&w);
         links = 0;
@@ -82,12 +112,11 @@ PURR_TEST(box3d_a_rope_whose_end_is_thrown_stays_whole)
             const Box3D_Body body = purr_get_Box3D_Body(&w, e);
             links++;
             fastest = fmaxf(fastest, length(body.velocity) / link.thrown);
-            turning = fmaxf(turning, length(body.angularVelocity));
             gap = fmaxf(gap, link.gap);
         }
     }
-    const bool right = fastest < 1.5f && turning < 1.001f * 0.25f * 3.14159265f * (float)rate && gap < 0.05f;
-    if (!right) printf("    %g times as fast as the end was thrown, %g radians a second at most, %g m apart at the end\n", (double)fastest, (double)turning, (double)gap);
+    const bool right = fastest < 1.5f && gap < 0.05f;
+    if (!right) printf("    %g times as fast as the end was thrown, %g m apart at the end\n", (double)fastest, (double)gap);
     PURR_CHECK(right);
     PURR_CHECK(links == 36);
     purr_world_free(&w);
