@@ -1,16 +1,22 @@
-// Prediction.Owned's conservative, directed data dependency closure. The
-// schedule still orders every selected system; ordering alone is not a root.
-typedef struct owned_uses {
+// What a predicted tick runs, compares and draws. A mut parameter also reads
+// the whole value: if two systems update different fields, both must run.
+typedef struct prediction_uses {
     VEC(const decl *) reads;
     VEC(const decl *) writes;
     VEC(const decl *) visited;
+    VEC(const decl *) observed_tasks;
+    bool observes_all;
     bool writes_all;
-    bool spawns_owned;
     bool reaches_others;
-} owned_uses;
-typedef struct owned_plan { owned_uses *uses; } owned_plan;
+} prediction_uses;
+typedef struct prediction_plan {
+    prediction_uses *uses;
+    prediction_uses outside; // Match code that can run without a system starting it this tick
+    bool *private_tasks;
+    bool skips_globals;
+} prediction_plan;
 
-static void owned_read(owned_uses *u, const decl *d, bool write)
+static void prediction_read(prediction_uses *u, const decl *d, bool write)
 {
     if (!d || d->is_local || (d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON)) return;
     bool found = false;
@@ -21,29 +27,37 @@ static void owned_read(owned_uses *u, const decl *d, bool write)
     for (int i = 0; i < u->writes.count; i++) found |= u->writes.items[i] == d;
     if (!found) vec_push(u->writes, d);
 }
-static void owned_code(const program *p, owned_uses *u, const decl *d);
-static void owned_stmt(const program *p, owned_uses *u, const stmt *s);
-static void owned_event(const program *p, owned_uses *u, const decl *event)
+static void prediction_code(const program *p, prediction_uses *u, const decl *d);
+static void prediction_stmt(const program *p, prediction_uses *u, const stmt *s);
+static void prediction_event(const program *p, prediction_uses *u, const decl *event)
 {
     for (int i = 0; i < p->handlers.count; i++) {
         const decl *h = p->handlers.items[i];
-        if (!h->is_local && h->event == event) owned_code(p, u, h);
+        if (!h->is_local && h->event == event) prediction_code(p, u, h);
     }
 }
-static void owned_expr(const program *p, owned_uses *u, const expr *e)
+static void prediction_expr(const program *p, prediction_uses *u, const expr *e)
 {
     if (!e) return;
     if (!e->local_world) {
-        if (e->call == CALL_SEND || e->call == CALL_SPAWN || (e->method && e->method->is_extern)) u->reaches_others = true;
-        if (e->call == CALL_SEND) owned_event(p, u, e->type_decl);
+        // Match-only sends inherit their handlers' dependencies. Events heard
+        // locally, visibility, snaps and opaque calls are observable themselves.
+        if (e->call == CALL_SPAWN || e->call == CALL_VISIBILITY || e->call == CALL_SNAP
+            || e->call == CALL_TASK || e->call == CALL_TASKS || (e->method && e->method->is_extern)
+            || (e->call == CALL_SEND && (!e->type_decl || e->type_decl->listeners.count))) u->reaches_others = true;
+        if (e->call == CALL_TASKS) {
+            // CancelAll can also end a task waiting for the named one.
+            if (!e->task_fns.count || e->tasks_call == 2) u->observes_all = true;
+            for (int i = 0; i < e->task_fns.count; i++) vec_push(u->observed_tasks, e->task_fns.items[i]);
+        }
+        if (e->call == CALL_SEND) prediction_event(p, u, e->type_decl);
         if (e->call == CALL_SPAWN) {
-            if (p->owner && p->owner->index >= 0 && mask_has(e->spawn_mask, p->owner->index)) u->spawns_owned = true;
-            for (int c = 0; c < p->components.count; c++) if (mask_has(e->spawn_mask, c)) owned_read(u, p->components.items[c], true);
+            for (int c = 0; c < p->components.count; c++) if (mask_has(e->spawn_mask, c)) prediction_read(u, p->components.items[c], true);
             for (int h = 0; h < p->handlers.count; h++) {
                 const decl *handler = p->handlers.items[h];
                 if (!handler->is_local && (handler->event == p->early_spawned || handler->event == p->spawned)
                     && mask_subset(handler->need_mask, e->spawn_mask)
-                    && !mask_intersects(handler->without_mask, e->spawn_mask)) owned_code(p, u, handler);
+                    && !mask_intersects(handler->without_mask, e->spawn_mask)) prediction_code(p, u, handler);
             }
         }
         if (e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_PARENT) {
@@ -52,117 +66,191 @@ static void owned_expr(const program *p, owned_uses *u, const expr *e)
             u->writes_all = true;
             for (int h = 0; h < p->handlers.count; h++) {
                 const decl *handler = p->handlers.items[h];
-                if (!handler->is_local && handler->event->builtin) owned_code(p, u, handler);
+                if (!handler->is_local && handler->event->builtin) prediction_code(p, u, handler);
             }
         }
         if (e->call == CALL_FINISH || e->call == CALL_JOIN_AGAIN || e->call == CALL_KEEP || e->call == CALL_MOVE_SCENE) u->writes_all = true;
         if (e->call == CALL_DESTROY || e->call == CALL_LOAD || e->call == CALL_UNLOAD) {
             u->writes_all = true;
-            owned_event(p, u, p->destroyed);
+            prediction_event(p, u, p->destroyed);
             if (e->call != CALL_DESTROY) {
-                owned_event(p, u, p->early_spawned);
-                owned_event(p, u, p->spawned); // None where nothing names it
+                prediction_event(p, u, p->early_spawned);
+                prediction_event(p, u, p->spawned); // None where nothing names it
             }
         }
     }
-    if (e->method && !e->method->is_extern) owned_code(p, u, e->method);
+    if (e->method && !e->method->is_extern) prediction_code(p, u, e->method);
     const decl *callable = e->object ? e->object->type.decl : NULL;
-    for (int i = 0; callable && i < callable->call_targets.count; i++) owned_code(p, u, callable->call_targets.items[i]);
-    owned_expr(p, u, e->object); owned_expr(p, u, e->lhs); owned_expr(p, u, e->rhs); owned_expr(p, u, e->cond);
-    for (int i = 0; i < e->args.count; i++) owned_expr(p, u, e->args.items[i]);
-    for (int i = 0; i < e->inits.count; i++) owned_expr(p, u, e->inits.items[i].value);
+    for (int i = 0; callable && i < callable->call_targets.count; i++) prediction_code(p, u, callable->call_targets.items[i]);
+    prediction_expr(p, u, e->object); prediction_expr(p, u, e->lhs); prediction_expr(p, u, e->rhs); prediction_expr(p, u, e->cond);
+    for (int i = 0; i < e->args.count; i++) prediction_expr(p, u, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) prediction_expr(p, u, e->inits.items[i].value);
     // A Spawn through a value spawns what the Spawn of any prefab it can name does (check_prefab_choice)
-    for (int i = 0; i < e->prefab_choices.count; i++) owned_expr(p, u, e->prefab_choices.items[i]);
-    owned_stmt(p, u, e->block);
-    owned_expr(p, u, e->lambda_body);
+    for (int i = 0; i < e->prefab_choices.count; i++) prediction_expr(p, u, e->prefab_choices.items[i]);
+    prediction_stmt(p, u, e->block);
+    prediction_expr(p, u, e->lambda_body);
 }
-static void owned_stmt(const program *p, owned_uses *u, const stmt *s)
+static void prediction_stmt(const program *p, prediction_uses *u, const stmt *s)
 {
     if (!s) return;
-    owned_expr(p, u, s->cond); owned_expr(p, u, s->value); owned_expr(p, u, s->target);
-    owned_expr(p, u, s->property_set); owned_expr(p, u, s->by); owned_expr(p, u, s->offset);
-    if (s->operator_decl) owned_code(p, u, s->operator_decl);
-    owned_stmt(p, u, s->init); owned_stmt(p, u, s->step); owned_stmt(p, u, s->then_stmt); owned_stmt(p, u, s->else_stmt);
-    for (int i = 0; i < s->stmts.count; i++) owned_stmt(p, u, s->stmts.items[i]);
+    prediction_expr(p, u, s->cond); prediction_expr(p, u, s->value); prediction_expr(p, u, s->target);
+    prediction_expr(p, u, s->property_set); prediction_expr(p, u, s->by); prediction_expr(p, u, s->offset);
+    if (s->operator_decl) prediction_code(p, u, s->operator_decl);
+    prediction_stmt(p, u, s->init); prediction_stmt(p, u, s->step); prediction_stmt(p, u, s->then_stmt); prediction_stmt(p, u, s->else_stmt);
+    for (int i = 0; i < s->stmts.count; i++) prediction_stmt(p, u, s->stmts.items[i]);
     for (int i = 0; i < s->cases.count; i++) {
-        for (int k = 0; k < s->cases.items[i].labels.count; k++) owned_expr(p, u, s->cases.items[i].labels.items[k]);
-        for (int k = 0; k < s->cases.items[i].body.count; k++) owned_stmt(p, u, s->cases.items[i].body.items[k]);
+        for (int k = 0; k < s->cases.items[i].labels.count; k++) prediction_expr(p, u, s->cases.items[i].labels.items[k]);
+        for (int k = 0; k < s->cases.items[i].body.count; k++) prediction_stmt(p, u, s->cases.items[i].body.items[k]);
     }
 }
-static void owned_code(const program *p, owned_uses *u, const decl *d)
+static void prediction_code(const program *p, prediction_uses *u, const decl *d)
 {
     for (int i = 0; i < u->visited.count; i++) if (u->visited.items[i] == d) return;
     vec_push(u->visited, d);
     if (d->per_entity) {
-        owned_read(u, p->owner, false); // Input routing and predicted membership.
-        owned_read(u, p->hierarchy[0], false);
+        prediction_read(u, p->owner, false); // Input routing and predicted membership.
+        prediction_read(u, p->hierarchy[0], false);
     }
     for (int i = 0; i < d->params.count; i++) {
         const param *a = &d->params.items[i];
-        if (a->mode == PARAM_READ || a->mode == PARAM_MUT) owned_read(u, a->type.decl, a->mode == PARAM_MUT);
+        if (a->mode == PARAM_READ || a->mode == PARAM_MUT) prediction_read(u, a->type.decl, a->mode == PARAM_MUT);
     }
-    for (int i = 0; i < d->world_uses.count; i++) owned_read(u, d->world_uses.items[i].component, d->world_uses.items[i].writes);
+    for (int i = 0; i < d->world_uses.count; i++) prediction_read(u, d->world_uses.items[i].component, d->world_uses.items[i].writes);
     // What a query reads of the tick's start is what the tick before left: its writers are wanted as any read's are
-    for (int i = 0; i < d->previous_reads.count; i++) owned_read(u, d->previous_reads.items[i], false);
+    for (int i = 0; i < d->previous_reads.count; i++) prediction_read(u, d->previous_reads.items[i], false);
     // Task registries are not yet partitioned by causal ownership.
     if (d->starts_tasks || d->task_access[0]) u->writes_all = true;
-    owned_stmt(p, u, d->body);
+    prediction_stmt(p, u, d->body);
 }
-static owned_plan *owned_plan_of(gen *g)
+// Systems on near rows and explicit queries for Far are roots. The latter
+// only run in prediction. A match-wide system can affect any
+// row through World, spawns or lifecycle code, or have effects outside its
+// arguments. Only a pure singleton producer can be left to confirmation.
+// Ordinary presentation reads use the confirmed clock for such singletons.
+// A task that resumes independently still needs all its inputs.
+static bool prediction_root(const decl *s, const prediction_uses *u)
 {
-    if (g->owned_plan) return g->owned_plan;
-    owned_plan *plan = NEW(owned_plan);
-    const size_t count = g->prog->systems.count ? (size_t)g->prog->systems.count : 1u;
-    plan->uses = arena_alloc(sizeof(owned_uses) * count);
-    memset(plan->uses, 0, sizeof(owned_uses) * count);
-    for (int i = 0; i < g->prog->systems.count; i++) owned_code(g->prog, &plan->uses[i], g->prog->systems.items[i]);
-    return g->owned_plan = plan;
+    if (s->per_entity || s->extern_system || u->writes_all || u->reaches_others) return true;
+    for (int i = 0; i < u->writes.count; i++) {
+        const decl *d = u->writes.items[i];
+        if (d->kind == DECL_COMPONENT || d->builtin) return true;
+    }
+    return false;
 }
-static bool owned_produces(const owned_uses *producer, const owned_uses *consumer)
+// An entity's own task is local to it only if its code cannot write
+// elsewhere. Use this same rule when resuming and comparing tasks.
+static bool prediction_private_task(const program *p, const decl *fn)
+{
+    prediction_uses uses = {0};
+    prediction_code(p, &uses, fn);
+    if (uses.writes_all || uses.reaches_others || p->task_slots[0]) return false;
+    for (int i = 0; i < uses.writes.count; i++) if (uses.writes.items[i]->kind == DECL_SINGLETON) return false;
+    for (int i = 0; i < uses.visited.count; i++) {
+        const decl *d = uses.visited.items[i];
+        if (d->world_uses.count || (d != fn && d->event)) return false;
+    }
+    return true;
+}
+
+static bool prediction_observes_task(const prediction_uses *u, const decl *fn)
+{
+    if (u->observes_all) return true;
+    for (int i = 0; i < u->observed_tasks.count; i++) if (u->observed_tasks.items[i] == fn) return true;
+    return false;
+}
+
+static prediction_plan *prediction_plan_of(gen *g)
+{
+    if (g->prediction_plan) return g->prediction_plan;
+    prediction_plan *plan = NEW(prediction_plan);
+    const size_t count = g->prog->systems.count ? (size_t)g->prog->systems.count : 1u;
+    plan->uses = arena_alloc(sizeof(prediction_uses) * count);
+    memset(plan->uses, 0, sizeof(prediction_uses) * count);
+    const program *p = g->prog;
+    for (int i = 0; i < p->systems.count; i++) {
+        const decl *s = p->systems.items[i];
+        prediction_code(p, &plan->uses[i], s);
+        if (!prediction_root(s, &plan->uses[i])) plan->skips_globals = true;
+    }
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *fn = g->tasks.items[i].fn;
+        if (task_table_in(fn, false)) prediction_code(p, &plan->outside, fn);
+    }
+    for (int i = 0; i < p->handlers.count; i++) {
+        const decl *h = p->handlers.items[i];
+        if (!h->is_local && (h->event->is_command || h->event->builtin)) prediction_code(p, &plan->outside, h);
+    }
+    // A view can read a confirmed singleton directly. A Changed listener
+    // needs its transition during the tick, as do match handlers.
+    for (int i = 0; i < p->changed.count; i++) {
+        const decl *event = p->changed.items[i];
+        prediction_read(&plan->outside, event->watches, false);
+        prediction_event(p, &plan->outside, event);
+    }
+    if (g->tasks.count) plan->private_tasks = arena_alloc((size_t)g->tasks.count * sizeof *plan->private_tasks);
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *fn = g->tasks.items[i].fn;
+        bool alone = task_table_in(fn, false) && prediction_private_task(p, fn)
+            && !prediction_observes_task(&plan->outside, fn);
+        for (int k = 0; alone && k < p->systems.count; k++) alone = !prediction_observes_task(&plan->uses[k], fn);
+        plan->private_tasks[i] = alone;
+    }
+    return g->prediction_plan = plan;
+}
+static bool prediction_produces(const prediction_uses *producer, const prediction_uses *consumer)
 {
     if (producer->writes_all && consumer->reads.count) return true;
     for (int i = 0; i < producer->writes.count; i++) for (int j = 0; j < consumer->reads.count; j++)
         if (producer->writes.items[i] == consumer->reads.items[j]) return true;
     return false;
 }
-static void gen_owned_selection(gen *g)
+static void gen_prediction_selection(gen *g)
 {
     const program *p = g->prog;
-    if (!p->owned_prediction || !p->systems.count) return;
-    owned_plan *plan = owned_plan_of(g);
+    if (!predicts_near(g) || !p->systems.count) return;
+    prediction_plan *plan = prediction_plan_of(g);
     sb *o = &g->c;
-    sb_printf(o, "static void purr_owned_select(purr_world *w)\n{\n    bool eligible[%d] = {0};\n    (void)eligible;\n    memset(w->purr_owned_selected, 0, sizeof w->purr_owned_selected);\n", p->systems.count);
-    sb_printf(o, "    bool has_near[%d] = {0}, has_far[%d] = {0};\n    bool any_owned = false;\n    (void)has_near; (void)has_far; (void)any_owned;\n", p->archetypes.count ? p->archetypes.count : 1, p->archetypes.count ? p->archetypes.count : 1);
-    for (int a = 0; a < p->archetypes.count; a++) {
-        if (arch_local(g, a) || !arch_stores(g, a, p->predict_far->index)) continue;
-        sb_printf(o, "    { const purr_table *t = &w->%s;\n        for (uint32_t chunk = 0; !(has_near[%d] && has_far[%d]) && chunk < t->chunks; chunk++) {\n"
-                     "            const uint32_t n = purr_table_rows(t, %d, chunk);\n"
-                     "            const purr_entity *e = purr_table_column(t, %s, chunk, 0);\n"
-                     "            const uint8_t *far = purr_table_column(t, %s, chunk, %d);\n"
-                     "            for (uint32_t row = 0; row < n; row++) if (!purr_row_gone(&e[row])) { if (far[row]) has_far[%d] = true; else has_near[%d] = true; }\n"
-                     "        }\n    }\n", arch_name(g, a), a, a, arch_shift(g, a), arch_columns(g, a), arch_columns(g, a), arch_presence(g, a, p->predict_far->index), a, a);
-        sb_printf(o, "    any_owned |= has_near[%d];\n", a);
+    sb_printf(o, "static void purr_predict_select(purr_world *w)\n{\n    bool eligible[%d] = {0};\n    (void)eligible;\n    memset(w->purr_selected, 0, sizeof w->purr_selected);\n", p->systems.count);
+    bool asks_far = false;
+    for (int i = 0; i < p->systems.count; i++) asks_far |= mask_has(p->systems.items[i]->need_mask, p->predict_far->index);
+    if (p->archetypes.count) {
+        sb_printf(o, "    bool has_near[%d] = {0}, has_far[%d] = {0};\n    (void)has_near; (void)has_far;\n",
+                  p->archetypes.count, p->archetypes.count);
+        sb_put(o, "    for (uint32_t a = 0; a < PURR_MATCH_ARCHETYPES; a++) {\n"
+                  "        const uint32_t arch = purr_match_arches[a];\n"
+                  "        const purr_table *t = purr_arch_table_c(w, arch);\n");
+        if (comp_stored_count(g, p->predict_far->index)) {
+            sb_printf(o, "        const uint16_t col = purr_comp_col_purr_far[arch];\n"
+                      "        if (col == UINT16_MAX) { has_near[arch] = t->count != 0; continue; }\n"
+                      "        const purr_columns *cols = purr_arches[arch].columns;\n"
+                      "        for (uint32_t c = 0; c < t->chunks && !(%s); c++) {\n"
+                      "            const uint32_t n = purr_table_rows(t, cols->shift, c);\n"
+                      "            const purr_entity *e = purr_table_column(t, cols, c, 0);\n"
+                      "            const uint8_t *far = purr_table_column(t, cols, c, col - 1u);\n"
+                      "            for (uint32_t i = 0; i < n; i++) if (!purr_row_gone(&e[i])) {\n"
+                      "                if (far[i]) has_far[arch] = true; else has_near[arch] = true;\n"
+                      "                if (%s) break;\n"
+                      "            }\n        }\n", asks_far ? "has_near[arch] && has_far[arch]" : "has_near[arch]",
+                      asks_far ? "has_near[arch] && has_far[arch]" : "has_near[arch]");
+        } else sb_put(o, "        has_near[arch] = t->count != 0;\n");
+        sb_put(o, "    }\n");
     }
     for (int i = 0; i < p->systems.count; i++) {
         const decl *s = p->systems.items[i];
-        if (!s->per_entity) {
-            sb_printf(o, "    eligible[%d] = true;\n", i);
-            if (s->task_access[0]) sb_printf(o, "    w->purr_owned_selected[%d] = true; // Shared task registry\n", i);
-            if (plan->uses[i].spawns_owned) sb_printf(o, "    w->purr_owned_selected[%d] |= any_owned; // May create an owned entity\n", i);
-            continue;
-        }
         const bool wants_far = mask_has(s->need_mask, p->predict_far->index);
-        for (int a = 0; a < p->archetypes.count; a++) {
+        if (!s->per_entity) sb_printf(o, "    eligible[%d] = true;\n", i);
+        else for (int a = 0; a < p->archetypes.count; a++) {
             if (!runs_on(g, s, a)) continue;
             sb_printf(o, "    eligible[%d] |= has_%s[%d];\n", i, wants_far ? "far" : "near", a);
         }
-        if (!wants_far) sb_printf(o, "    w->purr_owned_selected[%d] = eligible[%d];\n", i, i);
+        if (prediction_root(s, &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside))
+            sb_printf(o, "    w->purr_selected[%d] = eligible[%d];\n", i, i);
     }
     // Keep large dependency graphs as data. Unrolling every edge makes a huge
     // control-flow graph and can exhaust embedded Clang's compilation stack.
     bool edges = false;
     for (int consumer = 0; consumer < p->systems.count; consumer++) for (int producer = 0; producer < p->systems.count; producer++) {
-        if (consumer == producer || !owned_produces(&plan->uses[producer], &plan->uses[consumer])) continue;
+        if (consumer == producer || !prediction_produces(&plan->uses[producer], &plan->uses[consumer])) continue;
         if (!edges) sb_put(o, "    static const uint32_t edges[][2] = {\n");
         edges = true;
         sb_printf(o, "        {%d, %d},\n", consumer, producer);
@@ -171,32 +259,37 @@ static void gen_owned_selection(gen *g)
         sb_put(o, "    };\n    bool changed;\n    do {\n        changed = false;\n"
                   "        for (size_t edge = 0; edge < sizeof edges / sizeof edges[0]; edge++) {\n"
                   "            const uint32_t consumer = edges[edge][0], producer = edges[edge][1];\n"
-                  "            if (w->purr_owned_selected[consumer] && eligible[producer] && !w->purr_owned_selected[producer])\n"
-                  "                w->purr_owned_selected[producer] = changed = true;\n"
+                  "            if (w->purr_selected[consumer] && eligible[producer] && !w->purr_selected[producer])\n"
+                  "                w->purr_selected[producer] = changed = true;\n"
                   "        }\n    } while (changed);\n");
     }
     sb_put(o, "}\n\n");
 }
-static void gen_owned_singleton_users(gen *g, const decl *d, bool writers)
+static void gen_prediction_singleton_users(gen *g, const decl *d, bool writers)
 {
-    owned_plan *plan = owned_plan_of(g);
+    prediction_plan *plan = prediction_plan_of(g);
+    const prediction_uses *outside = &plan->outside;
+    const int count = writers ? outside->writes.count : outside->reads.count;
+    for (int k = 0; k < count; k++) {
+        if ((writers ? outside->writes.items[k] : outside->reads.items[k]) == d) { sb_put(&g->c, "true"); return; }
+    }
     bool first = true;
     for (int i = 0; i < g->prog->systems.count; i++) {
-        const owned_uses *u = &plan->uses[i];
+        const prediction_uses *u = &plan->uses[i];
         bool used = false;
         if (writers) {
             for (int k = 0; k < u->writes.count; k++) used |= u->writes.items[k] == d;
         } else {
             for (int k = 0; k < u->reads.count; k++) used |= u->reads.items[k] == d;
         }
-        if (used) { sb_printf(&g->c, "%sp->purr_owned_selected[%d]", first ? "" : " || ", i); first = false; }
+        if (used) { sb_printf(&g->c, "%sp->purr_selected[%d]", first ? "" : " || ", i); first = false; }
     }
     if (first) sb_put(&g->c, "false");
 }
 
-static void gen_owned_singleton_guard(gen *g, const decl *d)
+static void gen_prediction_singleton_guard(gen *g, const decl *d)
 {
     sb_put(&g->c, "    if (");
-    gen_owned_singleton_users(g, d, false);
+    gen_prediction_singleton_users(g, d, false);
     sb_put(&g->c, ") {\n");
 }

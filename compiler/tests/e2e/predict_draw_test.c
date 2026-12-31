@@ -61,9 +61,21 @@ PURR_TEST(draw_reads)
     PURR_CHECK(local.Drawn.linked == 9);
     PURR_CHECK(local.Drawn.lens == 65);
     PURR_CHECK(local.Drawn.active == 10);
-#if defined(DRAW_owned) || defined(DRAW_spawn)
     PURR_CHECK(local.Drawn.level == 6 && local.Drawn.ticks == 17);
-#endif
+    finish();
+}
+
+// A refresh changes the stale copy of Score. It never moved on screen.
+PURR_TEST(draw_confirmed_correction)
+{
+    start();
+    prev.Score.center.x = 2;
+    p.Score.center.x = 12;
+    q.Score.center.x = 32;
+    purr_local_correct(&local, &(purr_view_correction){.before = &prev, .after = &p, .alpha = 1,
+        .verified = &q, .verified_alpha = 1});
+    purr_frame(&p, NULL, 1, &q, NULL, 1, &local, &views);
+    PURR_CHECK(local.Drawn.center == 32);
     finish();
 }
 
@@ -81,11 +93,7 @@ PURR_TEST(draw_packet)
         if (part.kind == PURR_PACKET_SINGLETON && !strcmp(purr_game_layout.types[part.type].name, "Score"))
             memcpy(&score, part.values, sizeof score);
     }
-#if defined(DRAW_owned) || defined(DRAW_spawn)
     PURR_CHECK(score.level == 6 && score.ticks == 17);
-#else
-    PURR_CHECK(score.level == 1 && score.ticks == 1);
-#endif
     finish();
 }
 
@@ -297,12 +305,14 @@ PURR_TEST(draw_shown)
     purr_world_tick(&q);
     purr_world_copy(&p, &q);
     purr_game_api.predict_far(&p, me, NULL);
+    q.Score.ticks = 321;
     purr_set_Badge(&q, other, (Badge){.number = 90});
     purr_local_free(&local);
     purr_local_init(&local);
     purr_local_set_session(&local, PURR_SESSION_CONNECTED, me, 0, false, false, "");
     PURR_CHECK(drawn_count() == 2);
     PURR_CHECK(local.Drawn.mark == 90 && local.Drawn.shown == 90);
+    PURR_CHECK(local.Drawn.shownScore == 321);
     finish();
 }
 

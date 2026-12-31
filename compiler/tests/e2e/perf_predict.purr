@@ -237,7 +237,7 @@ system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with He
 }
 #endif
 
-#if WALK || CROWD || SHOTS || HUNT
+#if WALK || CROWD || SHOTS || HUNT || CENSUS
 system Walk(mut Transform transform, mut Unit unit, Time time)
 {
     var way = unit.goal - transform.localPosition;

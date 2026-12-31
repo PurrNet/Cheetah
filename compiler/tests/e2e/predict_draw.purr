@@ -16,10 +16,10 @@ settings
 #endif
 component Badge { int number; }
 component Body { [Position] float2 position; int ticks; Entity target; }
-singleton Score { float level; int ticks; }
+singleton Score { float level; int ticks; [Position] float2 center; }
 singleton Active { float level; }
 input Controls { int step; }
-local singleton Drawn { int born; int shown; int mark; int claimed; int other; int mine; int linked; int asked; int count; float lens; float level; int ticks; float active; float x; }
+local singleton Drawn { float center; int born; int shownScore; int shown; int mark; int claimed; int other; int mine; int linked; int asked; int count; float lens; float level; int ticks; float active; float x; }
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
@@ -33,7 +33,11 @@ system Count(mut Score score) { score.level++; score.ticks++; }
 #if spawn
 local event(Spawned) Born(Body body, mut Drawn drawn) { if (body.ticks == 800) drawn.born++; }
 #endif
-local event(Shown) Arrive(Badge badge, mut Drawn drawn) { drawn.shown = badge.number; }
+local event(Shown) Arrive(Badge badge, Score score, mut Drawn drawn)
+{
+    drawn.shown = badge.number;
+    drawn.shownScore = score.ticks;
+}
 view Mark(Badge badge, mut Drawn drawn) { drawn.mark = badge.number; }
 view Claim(Body body, mut Drawn drawn, with ownership)
 {
@@ -50,6 +54,7 @@ view Show(Body body, World world, mut Drawn drawn)
 }
 view Read(Score score, Active active, query (Body body) bodies, mut Drawn drawn)
 {
+    drawn.center = score.center.x;
     drawn.level = score.level;
     drawn.ticks = score.ticks;
     drawn.active = active.level;
