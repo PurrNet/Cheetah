@@ -1,5 +1,6 @@
 // platform/tests/embed_objects_reload.c plays the first build and has another one take over while its match runs: MORE has
-// a field more in a type whose objects two places have, before the others; LESS has another such type no more.
+// a field more in a type whose objects two places have, before the others; LESS has another such type no more; in PLAIN that one
+// is a plain value, so each place has its own; and MANY has one object in more places than a build of plain values takes.
 settings { tickRate = 60; maxPlayers = 2; }
 
 shared struct Box
@@ -18,8 +19,12 @@ shared struct Box
 shared struct Tag { int size; }
 #endif
 
-#if !LESS
+#if PLAIN
+struct Gem { int worth; Box? on; }
+bool Same(Gem a, Gem b) { return a.worth == b.worth; }
+#elif !LESS
 shared struct Gem { int worth; Box? on; }
+bool Same(Gem a, Gem b) { return a == b; }
 #endif
 
 // This machine keeps some of these in the build with a field more alone: what finds one in a map is another thing there
@@ -40,6 +45,9 @@ singleton State
 #if !LESS
     Gem? gem;
     List<Gem> gems;
+#endif
+#if MANY || PLAIN
+    List<Gem> many;
 #endif
     List<Box> boxes;
     Map<Box, int> ranks;
@@ -109,6 +117,9 @@ event(EarlySpawned) Begin(with Main, mut State state)
     state.gems.Add(state.gem!);
     state.gems.Add(Gem { worth = 1 });
 #endif
+#if MANY
+    for (int i = 0; i <= 1048576; i++) state.many.Add(state.gem!);
+#endif
     Spawn(Holder { box = state.boxes[3] });
 }
 
@@ -161,6 +172,8 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
     seen.build = 2;
 #elif LESS
     seen.build = 3;
+#elif PLAIN
+    seen.build = 4;
 #else
     seen.build = 1;
 #endif
@@ -202,7 +215,10 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
     seen.held = 0;
     foreach (var one in holders) if (one.holder.last is Box last && last == one.holder.box && last == state.boxes[3]) seen.held += last.hp;
 #if !LESS
-    if (ui.gem is Gem gem && ui.ours is Gem ours && gem.on! == state.top! && ours.on! == state.top! && gem == state.gem! && state.gems[0] == gem)
-        seen.extra += gem.worth + ours.worth;
+    if (ui.gem is Gem gem && ui.ours is Gem ours && gem.on! == state.top! && ours.on! == state.top!)
+    {
+        seen.extra += gem.worth + ours.worth + state.gems[1].worth * 1000;
+        if (state.gem is Gem theirs && (!Same(gem, theirs) || !Same(state.gems[0], theirs))) seen.extra += 2000;
+    }
 #endif
 }

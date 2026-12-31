@@ -573,11 +573,11 @@ if(NOT PURR_WEB AND NOT PURR_IOS AND NOT PURR_ANDROID)
         "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_work_one_core-run" ${rebuilds})
     set_tests_properties(purr_platform_embed_work_one_core PROPERTIES TIMEOUT 120)
     # Objects two places have, which a new build of the game takes over as its match goes on: one with a field more in
-    # them, one with a type less, and back
+    # them, one with a type less, one where a type is a plain value, and back; and one that can't be
     add_executable(purr_platform_embed_objects_reload tests/embed_objects_reload.c)
     target_link_libraries(purr_platform_embed_objects_reload PRIVATE purr_platform)
     set(rebuilds "")
-    foreach(build first more less)
+    foreach(build first more less plain many)
         set(defines "")
         if(NOT build STREQUAL "first")
             string(TOUPPER "${build}" change)

@@ -3,6 +3,7 @@
 // embed_objects_reload.purr from a folder, as purr's come to an editor.
 //
 //   purr_platform_embed_objects_reload <folder> <the first build> <one with a field more> <one with a type less>
+//       <one where a type is a plain value> <one with more names for an object than plain values can be made of>
 
 #ifndef _WIN32
 #define _DEFAULT_SOURCE // nanosleep under strict C
@@ -50,6 +51,8 @@ static purr_embed *embed;
 static uint32_t taken; // The builds that took the match over
 static char folder[2048];
 static bool gems;      // The match has had them since it began: a build without them came between
+static bool parted;    // ...or one where each place has its own
+static char over[640]; // Why the game started over
 static int32_t took;   // The last tick of the build before
 
 static bool publish(const char *library, const unsigned build)
@@ -75,7 +78,8 @@ static seen step(void)
     for (purr_embed_said line; purr_embed_log_next(embed, &line);) {
         printf("    [%u] %s\n", (unsigned)line.kind, line.text);
         taken += line.kind == PURR_EMBED_LOG_RELOADED;
-        CHECK(line.kind != PURR_EMBED_LOG_PROBLEM && line.kind != PURR_EMBED_LOG_STARTED_OVER);
+        CHECK(line.kind != PURR_EMBED_LOG_PROBLEM);
+        if (line.kind == PURR_EMBED_LOG_STARTED_OVER) snprintf(over, sizeof over, "%s", line.text);
     }
     seen now = {0};
     uint32_t size = 0, bytes = 0;
@@ -109,16 +113,18 @@ static void check(const seen *now, const seen *before)
     CHECK(now->log == (now->tick < 4 ? now->tick + 1 : 5));
     CHECK(now->mine == before->mine + 1);
     CHECK(now->ranks == 1289 && now->nuts == 5678 + (now->build == 2 ? 10000 : 0));
-    CHECK(now->extra == (gems ? 107 : 0) + (now->build != 2 ? 0 : now->tick > took ? 110 : 10));
+    CHECK(now->extra == (gems ? 1107 : 0) + (parted ? 2000 : 0) + (now->build != 2 ? 0 : now->tick > took ? 110 : 10));
     if (failures != had) {
         printf("    build %d tick %d: kept %d gone %d same %d apart %d list %d score %d mine %d (%d) both %d own %d held %d log %d ranks %d nuts %d extra %d\n", now->build, now->tick,
                now->kept, now->gone, now->same, now->apart, now->list, now->score, now->mine, before->mine, now->both, now->own, now->held, now->log, now->ranks, now->nuts, now->extra);
     }
 }
 
-static void reloaded(const char *root, const char *name, const char *first, const char *second, const int build)
+// A match of `first`, up to tick `until`
+static seen begun(const char *root, const char *name, const char *first, const int until)
 {
     printf("%s\n", name);
+    seen now = {0}, was = {0};
     make_folder(root);
     snprintf(folder, sizeof folder, "%s/%s", root, name);
     make_folder(folder);
@@ -132,18 +138,26 @@ static void reloaded(const char *root, const char *name, const char *first, cons
     static char *argv[] = {program, (char *)"--start"};
     embed = purr_embed_create(&(purr_embed_desc){.library_dir = folder, .argc = 2, .argv = argv});
     CHECK(embed != NULL);
-    if (!embed) return;
+    if (!embed) return now;
     taken = 0u;
+    over[0] = 0;
     gems = true;
-    seen now = {0}, was = {0};
+    parted = false;
     // The object that goes at tick 10 is gone when the new build comes, and this machine keeps it still
-    for (int i = 0; i < 2000 && now.tick < 30; i++) {
+    for (int i = 0; i < 2000 && now.tick < until; i++) {
         now = step();
         if (now.tick > 0) check(&now, was.tick ? &was : &(seen){.mine = now.mine - 1});
         was = now;
     }
-    CHECK(now.tick >= 30 && now.build == 1);
-    // To the new build, on in it, and back to the first
+    CHECK(now.tick >= until && now.build == 1);
+    return now;
+}
+
+// To the new build, on in it, and back to the first
+static void reloaded(const char *root, const char *name, const char *first, const char *second, const int build)
+{
+    seen now = begun(root, name, first, 30), was = now;
+    if (!embed) return;
     for (unsigned k = 0; k < 2; k++) {
         CHECK(publish(k ? first : second, 2 + k));
         purr_embed_reload_check(embed);
@@ -153,23 +167,38 @@ static void reloaded(const char *root, const char *name, const char *first, cons
             now = step();
             if (taken != had) took = was.tick;
             gems &= now.build != 3;
+            parted |= k && build == 4 && taken != had; // Back from plain values, no two places have the same one
             check(&now, &was);
             CHECK(now.tick >= was.tick);
             was = now;
         }
-        CHECK(taken == k + 1u && now.build == (k ? 1 : build));
+        CHECK(taken == k + 1u && now.build == (k ? 1 : build) && !over[0]);
     }
+    purr_embed_destroy(embed);
+}
+
+// ...and one that can't be taken over, which says why and starts the game over
+static void refused(const char *root, const char *name, const char *first, const char *second, const int build, const char *why)
+{
+    seen now = begun(root, name, first, 8);
+    if (!embed) return;
+    CHECK(publish(second, 2));
+    purr_embed_reload_check(embed);
+    for (int i = 0; i < 4000 && (!over[0] || now.tick < 2); i++) now = step();
+    CHECK(strstr(over, why) != NULL && taken == 0u && now.build == build && now.tick < 8);
     purr_embed_destroy(embed);
 }
 
 int main(int argc, char **argv)
 {
-    if (argc < 5) {
-        fprintf(stderr, "purr_platform_embed_objects_reload <folder> <the first build> <one with a field more> <one with a type less>\n");
+    if (argc < 7) {
+        fprintf(stderr, "purr_platform_embed_objects_reload <folder> <the first build> <a field more> <a type less> <plain values> <many names>\n");
         return 2;
     }
     reloaded(argv[1], "more", argv[2], argv[3], 2);
     reloaded(argv[1], "less", argv[2], argv[4], 3);
+    reloaded(argv[1], "plain", argv[2], argv[5], 4);
+    refused(argv[1], "many", argv[6], argv[5], 4, "its objects hold each other in too many ways for the plain values this build has");
     printf(failures ? "FAILED: %d check%s\n" : "ok\n", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }
