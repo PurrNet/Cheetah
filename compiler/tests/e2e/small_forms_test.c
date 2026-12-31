@@ -63,6 +63,7 @@ PURR_TEST(small_forms_answer_as_csharp_does)
         PURR_CHECK(p.twice == 2);
         PURR_CHECK(p.near == 111111);
         PURR_CHECK(p.far == 110);
+        PURR_CHECK(p.parted == 25261); // 252 for the purse, 6 and 1 for the sack
     }
     PURR_CHECK(found);
     purr_world_free(&world);

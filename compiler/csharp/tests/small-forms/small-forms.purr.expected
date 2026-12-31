@@ -65,6 +65,7 @@ component Pack
     int twice;
     int near;
     int far;
+    int parted;
     List<Tuple2<int, int>> pairs = [];
     Queue<Tuple2<int, int>> line = Queue<Tuple2<int, int>> { };
     Stack<Tuple2<int, int>> pile = Stack<Tuple2<int, int>> { };
@@ -82,6 +83,7 @@ event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
     Pack_Pairs();
     Pack_Kept();
     Pack_Friends();
+    Pack_Parted();
 }
 
 struct Tool
@@ -397,6 +399,16 @@ void Pack_Friends() given (Transform transform, mut Pack pack, World world, Enti
     if ((pack.aim != null ? pack.goal == null || !UnityVector3Equals(pack.aim!, pack.goal!) : pack.goal != null)) pack.near += 100000;
 }
 
+void Pack_Parted() given (mut Pack pack)
+{
+    mut var purse = Purse_New(40);
+    purse.Pay(5);
+    purse.Pay(10);
+    mut var sack = Sack { };
+    sack.Fill(4);
+    pack.parted = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
+}
+
 int Bag_CountOf<T>(List<T> list)
 {
     return list.count;
@@ -430,6 +442,53 @@ void Board_Threats_Again(mut Threat threat)
 {
     Board_Threats_Wake(threat, 5);
     Board_Threats_Wake(threat, 1);
+}
+
+struct Purse
+{
+    int paid;
+    int gold;
+
+    int Worth
+    {
+        get
+        {
+            return gold * 10 + paid;
+        }
+    }
+
+    mut void Count()
+    {
+        paid += 1;
+    }
+
+    mut void Pay(int by)
+    {
+        gold -= by;
+        Count();
+    }
+}
+
+Purse Purse_New(int gold)
+{
+    return Purse { gold = gold, paid = 0 };
+}
+
+struct Sack
+{
+    int shaken;
+    int weight = 2;
+
+    mut void Shake()
+    {
+        shaken += 1;
+    }
+
+    mut void Fill(int by)
+    {
+        weight += by;
+        Shake();
+    }
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.

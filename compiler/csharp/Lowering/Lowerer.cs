@@ -565,8 +565,18 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is INamedTypeSymbol reached && IsIdentity(reached))
                 return;
             symbol = Import(symbol);
-            if (queued.Add(symbol))
-                pending.Enqueue(symbol);
+            if (!queued.Add(symbol))
+                return;
+            pending.Enqueue(symbol);
+            if (symbol is IMethodSymbol method)
+                Parted(method);
+        }
+
+        // A partial method's body is another symbol than the one that's called, which would do nothing here
+        void Parted(IMethodSymbol method)
+        {
+            if (method.PartialImplementationPart != null)
+                Report(method.Locations[0], "PCS0200", $"Simulated code can't use `{method.Name}`, whose body is in another part of `{method.ContainingType.Name}`. Write the method in one place, without `partial`.");
         }
 
         // A C function two classes each import is one declaration in Purr, which has one a C function: the first

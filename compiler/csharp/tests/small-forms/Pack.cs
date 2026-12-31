@@ -6,7 +6,7 @@ using UnityEngine;
 public class Pack : SimulatedIdentity
 {
     public int ordered, passed, copied, grouped, zipped, lined, piled, nested, found, counted;
-    public int needed, had, missing, twice, near, far;
+    public int needed, had, missing, twice, near, far, parted;
     public List<(int a, int b)> pairs = new List<(int a, int b)>();
     public Queue<(int a, int b)> line = new Queue<(int a, int b)>();
     public Stack<(int a, int b)> pile = new Stack<(int a, int b)>();
@@ -22,6 +22,7 @@ public class Pack : SimulatedIdentity
         Pairs();
         Kept();
         Friends();
+        Parted();
     }
 
     // Pairs taken apart in the loop's own head, from a query as from a list
@@ -93,5 +94,16 @@ public class Pack : SimulatedIdentity
         aim = transform.position;
         if (aim == transform.position) near += 10000;
         if (aim != goal) near += 100000;
+    }
+
+    // Types written in two files
+    void Parted()
+    {
+        var purse = new Purse(40);
+        purse.Pay(5);
+        purse.Pay(10);
+        var sack = new Sack();
+        sack.Fill(4);
+        parted = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
     }
 }

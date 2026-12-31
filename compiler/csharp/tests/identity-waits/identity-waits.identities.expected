@@ -40,6 +40,17 @@
       "requires": [],
       "methods": [{ "purr": "Names_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }],
       "commands": [] },
+    { "name": "Reader", "class": "Reader", "file": "Reader.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "readyAt", "key": "readyAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOn", "key": "wentOn", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnAgain", "key": "wentOnAgain", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Reader_OnTick", "method": "OnTick", "kind": "simulate", "line": 10 }],
+      "commands": [] },
     { "name": "Rounds", "class": "Rounds", "file": "Rounds.cs", "line": 7, "transform": false,
       "fields": [
         { "name": "nulls", "key": "nulls", "kind": "state", "serialized": true, "shape": 0 },
@@ -93,6 +104,8 @@
     { "class": "Names", "method": "Say", "file": "Names.cs", "line": 12 },
     { "class": "Names", "method": "StopsEither", "file": "Names.cs", "line": 57 },
     { "class": "Names", "method": "StopsOuter", "file": "Names.cs", "line": 40 },
+    { "class": "Reader", "method": "Ready", "file": "Reader.cs", "line": 16 },
+    { "class": "Reader", "method": "Waits", "file": "Reader.cs", "line": 23 },
     { "class": "Rounds", "method": "Insides", "file": "Rounds.cs", "line": 41 },
     { "class": "Rounds", "method": "Named", "file": "Rounds.cs", "line": 46 },
     { "class": "Rounds", "method": "NoRealSeconds", "file": "Rounds.cs", "line": 39 },

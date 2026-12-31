@@ -88,6 +88,22 @@ system Names_OnTick(mut Names names)
     if (names.way == 4) Names_Either();
 }
 
+component Reader
+{
+    int age;
+    int readyAt;
+    int asked;
+    int wentOn;
+    int wentOnAgain;
+}
+
+[Tick]
+system Reader_OnTick(mut Reader reader)
+{
+    reader.age += 1;
+    if (reader.age == 2) Reader_Waits();
+}
+
 component Rounds
 {
     int nulls;
@@ -134,6 +150,8 @@ event(EarlySpawned) Support_Setup(with Main)
     for (int i = 1; i <= 6; i++) Spawn(Halts { way = i });
     for (int i = 1; i <= 4; i++) Spawn(Names { way = i });
     for (int i = 1; i <= 2; i++) Spawn(Alls { way = i });
+    Spawn(Reader { readyAt = 2 });
+    Spawn(Reader { readyAt = 5 });
 }
 
 [Coroutine]
@@ -253,6 +271,32 @@ async void Names_Either() given (mut Names names, Entity self)
     Names_Say(1);
     await Names_StopsEither();
     Names_Say(4);
+}
+
+async void Reader_Waits() given (mut Reader reader)
+{
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (Reader_Ready(out int left) && left <= 0) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOn = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (!(!Reader_Ready(out var left) || left > -3)) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnAgain = reader.age;
 }
 
 async void Rounds_Nothing() given (Rounds rounds)
@@ -514,6 +558,13 @@ async void Names_StopsEither() given (mut Names names, Entity self)
     Names_Say(2);
     await Wait.Ticks(1);
     Names_Say(3);
+}
+
+bool Reader_Ready(out int left) given (mut Reader reader)
+{
+    reader.asked += 1;
+    left = reader.readyAt - reader.age;
+    return left <= 0;
 }
 
 [Coroutine]

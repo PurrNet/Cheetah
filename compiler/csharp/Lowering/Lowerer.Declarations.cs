@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.CSharp
                 FamilyData(family);
                 return;
             }
-            if (data && !dataWritten.Add(symbol))
+            if (!dataWritten.Add(symbol))
                 return;
             string kind = Kind(symbol);
             bool local = Has(symbol, "Local");
@@ -98,8 +98,8 @@ namespace PurrNet.Cheetah.CSharp
 
             var fields = symbol.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared).ToList();
             var autoProperties = symbol.GetMembers().OfType<IPropertySymbol>().Where(IsAutoProperty).ToList();
-            // A partial class's members are in every file it is written in
-            var parts = data ? symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>().ToList() : new List<TypeDeclarationSyntax> { syntax };
+            // A partial type's members are in every file it is written in
+            var parts = symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>().ToList();
             foreach (var constructor in parts.SelectMany(part => part.Members).OfType<ConstructorDeclarationSyntax>())
             {
                 // C# 10's parameterless constructor is what lets fields have initializers: those are what `new` starts with.
@@ -108,7 +108,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (constructor.Modifiers.Any(m => m.IsKind(SyntaxKind.StaticKeyword)))
                     continue;
                 // One that only sets fields from what it is handed is a function that makes the value (Lowerer.Small.cs)
-                if (model.GetDeclaredSymbol(constructor) is IMethodSymbol made && MakerOf(made) is MadeBy maker)
+                if (ModelOf(constructor).GetDeclaredSymbol(constructor) is IMethodSymbol made && MakerOf(made) is MadeBy maker)
                 {
                     if (constructor.ParameterList.Parameters.Count == 0)
                         Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` takes no parameters, so it has to be empty in simulated code. Set starting values where the fields are declared: `{StartingValue(constructor)}`.");
@@ -351,6 +351,7 @@ namespace PurrNet.Cheetah.CSharp
                 Reach(symbol);
                 return;
             }
+            Parted(symbol);
             Begin(syntax, "method");
             if (kind == "input" && (symbol.Name == "Sample" || symbol.Name == "Sanitize" || symbol.Name == "Extrapolate"
                     || symbol.Name == "Predict" && symbol.ReturnsVoid && symbol.Parameters.Length == 0)) // Its old name, which purrc refuses with the new one
