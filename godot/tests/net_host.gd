@@ -34,7 +34,7 @@ var result := {}            # the client's, once it said it was done: then it's 
 var left_by := 0
 var relay := []             # relay mode: [node, relay_local.mjs, relay.mjs, port]
 var relay_pid := -1
-var answered := false          # it sent a packet back in the last frame
+var answered := false       # it sent a packet back in the last frame
 var relay_up := false       # it took a connection
 var probe: StreamPeerTCP
 
@@ -62,11 +62,12 @@ func _initialize() -> void:
 	Session.player_joined.connect(func(p: int) -> void: told.append("joined %d of %d" % [p, Session.players.size()]))
 	Session.player_left.connect(func(p: int) -> void: told.append("left %d of %d" % [p, Session.players.size()]))
 	Session.room_changed.connect(func(room: String) -> void: told.append("room " + room))
-	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: answered = Session.send_packet(packet, sender) or answered)
+	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: Session.send_packet(packet, sender))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	Session.start()
+	Session.subscribe(NetPacket, func(_sender: int, _packet: NetPacket) -> void: answered = true)
 
 
 func _process(_delta: float) -> bool:
