@@ -117,6 +117,24 @@ namespace Gauged
             car.drive = CarDrive.All;
         }
 
+        // ...and a 2D character's
+        public PurrCharacterController2D runner;
+        public float groundSpeed, slopeLimit;
+        public bool stands;
+
+        public void Runner()
+        {
+            groundSpeed = runner.groundSpeed;
+            slopeLimit = runner.slopeLimit;
+            stands = runner.isGrounded;
+        }
+
+        public void Run()
+        {
+            runner.SimpleMove(3);
+            runner.slopeLimit = 30;
+        }
+
         public void Push()
         {
             watched.AddForce(Vector3.up);

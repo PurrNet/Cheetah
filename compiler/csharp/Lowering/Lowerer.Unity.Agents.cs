@@ -76,6 +76,22 @@ namespace PurrNet.Cheetah.CSharp
                 },
                 Asks = new[] { "ActivateCurrentOffMeshLink" }, // (it's the link's that it changes)
             },
+            // No agent, and its code reaches it as one: the Box2D package's character, beside the object's PurrRigidbody2D
+            [Controller2D] = new AgentWords
+            {
+                Component = "Box2D.CharacterController", Made = "CharacterController",
+                Fields = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["slopeLimit"] = "slopeLimit", ["stickSpeed"] = "stickSpeed", ["gravityScale"] = "gravityScale", ["layerMask"] = "layerMask",
+                    ["velocity"] = "velocity",
+                },
+                Reads = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["isGrounded"] = "{0}.isGrounded", ["groundNormal"] = "{0}.groundNormal", ["groundSpeed"] = "{0}.groundSpeed",
+                },
+                Sets = new Dictionary<string, string>(StringComparer.Ordinal),
+                Calls = new Dictionary<string, string>(StringComparer.Ordinal) { ["SimpleMove"] = "Box2D.SimpleMove({0}, {2})" },
+            },
             ["NavMeshLink"] = LinkWords(), ["OffMeshLink"] = LinkWords(), // What they go over (Unity.Links)
             // What agents go around: Unity's own component, which has the match's values
             ["NavMeshObstacle"] = new AgentWords
@@ -141,6 +157,10 @@ namespace PurrNet.Cheetah.CSharp
                 Looks = new[] { "GetNextPathPosition", "IsNavigationFinished", "IsTargetReachable", "GetFinalPosition", "GetCurrentNavigationPath", "GetCurrentNavigationPathIndex" },
             },
         };
+
+        const string Controller2D = "PurrCharacterController2D";
+
+        static bool IsController2D(ITypeSymbol type) => type is INamedTypeSymbol { Name: Controller2D } n && IsPurrApi(n);
 
         static AgentWords AgentOf(ITypeSymbol type) => !(type is INamedTypeSymbol n) ? null : IsTiles(n) ? TileMaps[n.Name] : Agents.TryGetValue(n.Name, out var words) && (IsPurrApi(n) || IsUnitysOwn(n)) ? words : null;
 
@@ -221,7 +241,7 @@ namespace PurrNet.Cheetah.CSharp
                 return Expression(receiver);
             if (code == null)
             {
-                RefuseAt(at, "PCS0521", $"{(IsLink(asked) ? "A" : "An")} {KeptNoun(asked)} can't be used here. Use it inside a method, not in a property, operator or constant.");
+                RefuseAt(at, "PCS0521", $"{(IsLink(asked) || IsController2D(asked) ? "A" : "An")} {KeptNoun(asked)} can't be used here. Use it inside a method, not in a property, operator or constant.");
                 return null;
             }
             if (receiver != null && BoundOf(receiver, code) is Bound bound && IsAgent(bound.Type))
@@ -571,7 +591,7 @@ namespace PurrNet.Cheetah.CSharp
                 asksForObstacles = true;
             else if (IsLink(type))
                 asksForLinks = true;
-            else
+            else if (!IsController2D(type))
                 asksForAgents = true;
         }
     }

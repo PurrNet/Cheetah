@@ -6,6 +6,7 @@
 ## Unity's own types and components, simulated: Godot's are its nodes, on the bases below
 PurrAnchoredJoint2D: only Unity's
 PurrCharacterController: only Unity's
+PurrCharacterController2D: only Unity's
 Purr*Joint: only Unity's
 Purr*Joint2D: only Unity's
 PurrPhysics*: only Unity's

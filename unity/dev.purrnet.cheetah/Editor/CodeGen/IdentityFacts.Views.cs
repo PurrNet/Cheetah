@@ -17,7 +17,7 @@ namespace PurrNet.Cheetah.CodeGen
             public bool Verified;  // ...heard once the server confirmed the tick
             // What each parameter is handed, in order: "event", "component" (a struct the entity has), "singleton",
             // "identity" (another class on its object), "own" (its PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar,
-            // PurrCharacterController, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid or PurrAnimator), "entity"; a component or a singleton "verified " where it is the server's confirmed value ([Verified]);
+            // PurrCharacterController, PurrCharacterController2D, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid or PurrAnimator), "entity"; a component or a singleton "verified " where it is the server's confirmed value ([Verified]);
             // each "in " where it is taken `in`
             public readonly List<string> Takes = new List<string>();
             public int Pass; // A [View]'s plain pass: 0 the first, after the frame's own native views
