@@ -1,7 +1,7 @@
 // What became of this machine's session, for code of the other program's that no match reaches: a menu that waits for a
 // join, a lobby that lists who is there (purr/embed.h, purr_embed_session_next). Told by looking at the session as it's
 // asked, so a program that never asks has none of it worked out. The players are the confirmed world's: one a
-// prediction adds or takes away is never told.
+// prediction adds or takes away is never told. Those who came and went since it was last asked are told all the same.
 
 #define ASKS_MOST 8u          // Joins, connects and opens on their way at once: past that the first is over
 #define OPEN_WAIT_SECONDS 20.0 // An open match that has no room by then: the one who asked is told, and the match goes on
@@ -25,6 +25,7 @@ static struct {
     char room[PURR_NETWORK_ADDRESS_BYTES];
     uint32_t *players;  // ...and who is in it, by number, rising
     uint32_t player_count, player_room;
+    purr_session_came came; // ...of those who came and went, how many it was told of
     purr_embed_session_event *events; // To be told, from `next` on
     uint32_t event_count, event_room, next;
     session_ask asks[ASKS_MOST];
@@ -79,7 +80,7 @@ static bool player_told(const uint32_t player)
 static bool look_at_players(void)
 {
     const purr_embed_game *embed = purr_run_game->embed;
-    const void *world = purr_session_view(purr_run_session).verified;
+    const void *world = purr_session_confirmed_world(purr_run_session);
     memset(tells_present.bits, 0, tells_present.words * sizeof *tells_present.bits);
     tells_present.words = 0u;
     if (!world) return false;
@@ -87,9 +88,36 @@ static bool look_at_players(void)
     return true;
 }
 
+// A player who joined or left, told once each
+static void tell_player(const uint32_t player, const bool joined)
+{
+    if (player_told(player) == joined) return;
+    if (!joined) {
+        uint32_t kept = 0u;
+        for (uint32_t i = 0; i < tells.player_count; i++) if (tells.players[i] != player) tells.players[kept++] = tells.players[i];
+        tells.player_count = kept;
+    } else {
+        if (tells.player_count == tells.player_room) {
+            const uint32_t room = tells.player_room ? tells.player_room * 2u : 8u;
+            uint32_t *players = realloc(tells.players, room * sizeof *players);
+            if (!players) return;
+            tells.players = players;
+            tells.player_room = room;
+        }
+        uint32_t at = tells.player_count++;
+        for (; at && tells.players[at - 1u] > player; at--) tells.players[at] = tells.players[at - 1u];
+        tells.players[at] = player;
+    }
+    tell(joined ? PURR_EMBED_SESSION_JOINED : PURR_EMBED_SESSION_LEFT, player, NULL);
+}
+
 // Has `tells.players` be the set's, telling of each that came and went where `telling`
 static void take_players(const bool telling)
 {
+    purr_player_id who;
+    for (bool joined; purr_session_next_player(purr_run_session, &tells.came, &who, &joined);) {
+        if (telling) tell_player(who.id, joined);
+    }
     uint32_t count = 0;
     for (uint32_t w = 0; w < tells_present.words; w++) count += (uint32_t)__builtin_popcountll(tells_present.bits[w]);
     if (telling) {

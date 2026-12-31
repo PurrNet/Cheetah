@@ -229,3 +229,11 @@ namespace Arena
         return (a < b ? -1 : a > b ? 1 : 0) > 0 ? a : b;
     }
 }
+
+// C# of the game hears `Arena.Died` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Arena.Died heard) PurrEmbed_Arena_Died() { }
+
+// C# of the game hears `Arena.Hit` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Arena.Hit heard) PurrEmbed_Arena_Hit() { }

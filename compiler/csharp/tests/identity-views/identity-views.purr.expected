@@ -48,3 +48,7 @@ event Damage
 {
     int amount;
 }
+
+// C# of the game hears `Damage` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Damage heard) PurrEmbed_Damage() { }
