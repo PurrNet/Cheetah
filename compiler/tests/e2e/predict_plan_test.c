@@ -18,7 +18,7 @@ PURR_TEST(prediction_plan)
     PURR_REQUIRE(purr_game_api.predict_far(&p, me, &near));
     for (int i = 0; i < 3; i++) {
         purr_world_tick(&p);
-        purr_game_api.predict_born(&p, me, &near);
+        purr_game_api.predict_born(&p, NULL, me, &near);
         purr_world_tick(&q);
         PURR_CHECK(p.Census.count == count && q.Census.count > count);
         PURR_CHECK(purr_get_Unit(&p, other).runs == ran);

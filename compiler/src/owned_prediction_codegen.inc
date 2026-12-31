@@ -216,22 +216,32 @@ static void gen_prediction_selection(gen *g)
     if (arch_side_count(g, false)) {
         sb_printf(o, "    bool has_near[%d] = {0}, has_far[%d] = {0};\n    (void)has_near; (void)has_far;\n",
                   p->archetypes.count, p->archetypes.count);
+        const bool has_far_col = comp_stored_count(g, p->predict_far->index) > 0;
+        const bool has_cache = has_far_col && rows_cache_count(g) > 0;
+        if (has_cache) {
+            sb_printf(o, "    static const int16_t purr_far_plan[%d] = {", p->archetypes.count);
+            for (int a = 0; a < p->archetypes.count; a++) {
+                const int pid = !arch_local(g, a) && arch_stores(g, a, p->predict_far->index) ? rows_cache_far_plan(g, a) : -1;
+                sb_printf(o, "%s%d", a ? ", " : "", pid);
+            }
+            sb_put(o, "};\n");
+        }
         sb_put(o, "    for (uint32_t a = 0; a < PURR_MATCH_ARCHETYPES; a++) {\n"
                   "        const uint32_t arch = purr_match_arches[a];\n"
                   "        const purr_table *t = purr_arch_table_c(w, arch);\n");
-        if (comp_stored_count(g, p->predict_far->index)) {
-            sb_printf(o, "        const uint16_t col = purr_comp_col_purr_far[arch];\n"
-                      "        if (col == UINT16_MAX) { has_near[arch] = t->count != 0; continue; }\n"
-                      "        const purr_columns *cols = purr_arches[arch].columns;\n"
-                      "        for (uint32_t c = 0; c < t->chunks && !(%s); c++) {\n"
-                      "            const uint32_t n = purr_table_rows(t, cols->shift, c);\n"
-                      "            const purr_entity *e = purr_table_column(t, cols, c, 0);\n"
-                      "            const uint8_t *far = purr_table_column(t, cols, c, col - 1u);\n"
-                      "            for (uint32_t i = 0; i < n; i++) if (!purr_row_gone(&e[i])) {\n"
-                      "                if (far[i]) has_far[arch] = true; else has_near[arch] = true;\n"
-                      "                if (%s) break;\n"
-                      "            }\n        }\n", asks_far ? "has_near[arch] && has_far[arch]" : "has_near[arch]",
-                      asks_far ? "has_near[arch] && has_far[arch]" : "has_near[arch]");
+        if (has_far_col) {
+            sb_put(o, "        const uint16_t col = purr_comp_col_purr_far[arch];\n"
+                      "        if (col == UINT16_MAX) { has_near[arch] = t->count != 0; continue; }\n");
+            if (has_cache) {
+                sb_put(o, "        const int16_t pid = purr_far_plan[arch];\n"
+                          "        if (!t->holes && pid >= 0 && w->purr_rows_cache && w->purr_rows_cache->abi == PURR_ROWS_CACHE_ABI\n"
+                          "            && (uint32_t)pid < w->purr_rows_cache->plans && w->purr_rows_cache->plan[pid].chunks == t->chunks\n"
+                          "            && w->purr_rows_cache->plan[pid].all_ready) {\n"
+                          "            const uint32_t pass = w->purr_rows_cache->plan[pid].total_pass;\n"
+                          "            has_near[arch] = pass > 0u;\n            has_far[arch] = pass < t->count;\n            continue;\n        }\n");
+            }
+            sb_printf(o, "        purr_predict_arch_flags(t, purr_arches[arch].columns, col - 1u, %s, &has_near[arch], &has_far[arch]);\n",
+                      asks_far ? "true" : "false");
         } else sb_put(o, "        has_near[arch] = t->count != 0;\n");
         sb_put(o, "    }\n");
     }
