@@ -328,3 +328,93 @@ func go() -> void:
 	self.cards[t(1)] += t(5)
 	self.cards.erase(t(2))
 	print("own_by_self ", log, " ", cards.size(), " ", cards[0], cards[1], cards[2])
+
+### key_then_default
+var n := 1
+var tags: Dictionary[int, int] = {1: 5, 2: 6}
+var cards: Array[int] = [3, 1, 2]
+func up() -> int:
+	n += 1
+	return n
+func go() -> void:
+	var a: int = tags.get(n + 1, up())
+	var b: int = tags.get(n, cards.pop_back())
+	var c: int = tags.get(cards.size(), cards.pop_back())
+	var d: int = tags.get(up(), up())
+	print("key_then_default ", a, " ", b, " ", c, " ", d, " ", n, " ", cards.size())
+
+### handed_in_turn
+class Box:
+	var cards: Array[int] = [7, 8]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	var n := 1
+	func t(by: int) -> int:
+		n += by
+		return by
+	static func into(a: int, list: Array[int]) -> int:
+		list.append(a)
+		return list.size()
+	func fill() -> int:
+		var sizes := into(n, boxes[t(1)].cards)
+		sizes = sizes * 10 + into(n + 0, boxes[t(1)].cards)
+		return sizes * 10 + into(t(3), boxes[t(0)].cards)
+var shelf := Shelf.new()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var n := 1
+func t(by: int) -> int:
+	n += by
+	return by
+func into(a: int, list: Array[int]) -> void:
+	list.append(a)
+func go() -> void:
+	into(n, boxes[t(1)].cards)
+	into(n + 0, boxes[t(1)].cards)
+	into(t(3), boxes[t(0)].cards)
+	print("handed_in_turn ", shelf.fill(), " ", shelf.boxes[1].cards[2], shelf.boxes[1].cards[3], shelf.boxes[0].cards[2],
+		" ", boxes[1].cards[2], boxes[1].cards[3], boxes[0].cards[2])
+
+### by_a_getter
+class Box:
+	var sum := 0
+	func take(a: int, b: int) -> int:
+		sum += a * 10 + b
+		return sum
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var tags: Dictionary[int, int] = {}
+var n := 1
+var twice: int:
+	get:
+		return n * 2
+func up() -> int:
+	n += 1
+	return n
+func go() -> void:
+	tags[up()] = twice
+	tags[twice] = up()
+	print("by_a_getter ", tags[2], " ", tags[6], " ", boxes[1].take(twice, up()), " ", twice * 100 + up())
+
+### in_a_lambda
+var n := 1
+var list: Array[int] = [5, 6]
+func up() -> int:
+	n += 1
+	return n
+func more(by: int) -> int:
+	n += by
+	return n
+func many() -> int:
+	var all := list.map(func(x: int) -> int: return x + up())
+	return all[0]
+func total(a: int, b: int) -> int:
+	return a * 100 + b
+func go() -> void:
+	print("in_a_lambda ", total(n, many()), " ", total(n + 0, many()), " ", total(n + 0, list.map(more)[0]), " ", total(n, list.map(more)[1]))
+
+### the_list_after
+var cards: Array[int] = [3, 1, 2, 4, 3]
+func go() -> void:
+	var a := cards.slice(cards.pop_back() - 1).size()
+	var b := cards.count(cards.pop_back())
+	var c := cards.find(cards.pop_back())
+	print("the_list_after ", a, " ", b, " ", c, " ", cards.size())

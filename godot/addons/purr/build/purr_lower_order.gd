@@ -62,6 +62,8 @@ func _call(e: Dictionary, inside: String) -> Dictionary:
 			out[name] = SET
 	if c.k == "attr" and fn in PurrLower.MUTATING_METHODS:
 		_mark(c.obj, out)
+	if lower.has_function(handed_function(e)):
+		_merge(out, of(handed_function(e)))
 	if lower.has_function(fn):
 		_merge(out, of(fn))
 		var taken: Dictionary = lower.written_by_name(fn)
@@ -69,6 +71,11 @@ func _call(e: Dictionary, inside: String) -> Dictionary:
 			if i < e.args.size():
 				_mark(e.args[i], out)
 	return out
+
+
+## The function that `map` and its like are handed by its name, which they run there: "" for none
+static func handed_function(e: Dictionary) -> String:
+	return own_name(e.args[0]) if e.callee.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(e.callee.name) and not e.args.is_empty() else ""
 
 
 ## What a call of any function named `fn` may change, and what those it calls may
@@ -142,6 +149,14 @@ func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Arra
 			var c: Dictionary = node.callee
 			var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
 			ask.append(inside if fn == "super" else fn)
+			ask.append(handed_function(node))
+			if c.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(fn):   # (it runs what it's handed there: a lambda's is one `return`)
+				for a in node.args:
+					if a.k == "lambda" and a.has("value"):
+						var given := {}
+						for p in a.params:
+							given[p.name] = {}
+						_in_body(a.value, inside, held.merged(given, true), out, ask)
 			if fn in MOVERS:
 				for name in MOVED:
 					out[name] = SET
@@ -246,6 +261,24 @@ static func names_in(node, out := {}) -> Dictionary:
 	return out
 
 
+## What `node` reads, by name: what it names, and for a property what its getter reads, which Godot runs right there
+func read_in(node) -> Dictionary:
+	var out := names_in(node)
+	var ask := out.keys()
+	while not ask.is_empty():
+		var getter: String = PurrGDParser.GETTER % ask.pop_back()
+		if not lower.has_function(getter):
+			continue
+		of("")   # (_bodies)
+		for fn in _run_by([getter]):
+			for f in _bodies[fn]:
+				for name in names_in(f.body):
+					if not out.has(name):
+						out[name] = true
+						ask.append(name)
+	return out
+
+
 # ---------------------------------------------------------------------------
 # Arrays and dictionaries, which two names can hold as one (PurrLowerAliases)
 
@@ -334,6 +367,11 @@ func _reached(nodes, inside: String) -> Dictionary:
 	of("")   # (_bodies)
 	var ask := []
 	_in_body(nodes, inside, {}, {}, ask)
+	return _run_by(ask)
+
+
+# Those of the functions named in `ask`, and of what they call
+func _run_by(ask: Array) -> Dictionary:
 	var out := {}
 	while not ask.is_empty():
 		var fn: String = ask.pop_back()

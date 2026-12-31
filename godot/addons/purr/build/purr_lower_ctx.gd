@@ -693,7 +693,7 @@ func _in_place(s: Dictionary) -> Dictionary:
 	var plain: bool = target.k == "name" or PurrLowerOrder.own_name(target) != ""
 	var waits: bool = s.value.k == "await"
 	var changes := lower.order.changed_by(s.value, fname) if not waits else {}
-	var moves := func(e: Dictionary) -> bool: return PurrLowerOrder.names_in(e).keys().any(func(n: String) -> bool: return changes.has(n) and not _own_local(n))
+	var moves := func(e: Dictionary) -> bool: return lower.order.read_in(e).keys().any(func(n: String) -> bool: return changes.has(n) and not _own_local(n))
 	if target.k in ["attr", "index"] and not plain:
 		var on: Dictionary = target.obj
 		if not changes.is_empty() or not waits and _runs_code(s.value) or target.k == "index" and _runs_code(target.index):
@@ -707,7 +707,7 @@ func _in_place(s: Dictionary) -> Dictionary:
 		target = target.merged({"obj": on}, true)
 		s = s.merged({"target": target}, true)
 	var last := lower.order.changed_by(target.index, fname) if target.k == "index" and _late(s.value) == "" and not _of_its_class(s.value) else {}
-	var before := PurrLowerOrder.names_in(s.value).keys().any(func(n: String) -> bool: return last.has(n) and not _own_local(n))
+	var before: bool = lower.order.read_in(s.value).keys().any(func(n: String) -> bool: return last.has(n) and not _own_local(n))
 	if not waits and (s.op != "=" or not plain) and (_runs_code(s.value) or not plain and not changes.is_empty() or before):
 		if before or _runs_code(target) or moves.call(target):
 			var v := expr(s.value)
@@ -876,6 +876,8 @@ func _settled_place(e: Dictionary) -> Dictionary:
 			if not index.k in ["num", "str", "data_raw"] and not (index.k == "name" and locals.has(index.id) and not assigned.has(index.id)):
 				var r := expr(index)
 				if r[0] != "":
+					if _may_change(index):
+						_ran += 1
 					index = {"k": "data_raw", "text": _kept_ahead(index, r[0], r[1], "at"), "type": r[1], "line": index.line, "col": index.col, "above": _above_zero(index)}
 			return e.merged({"obj": obj, "index": index}, true)
 	return e
@@ -893,7 +895,7 @@ func _in_turn(given: Array, how := Callable(), places := {}) -> Array:
 	var late_at := {}
 	for i in parts.size():
 		var r: Array = how.call(i) if how.is_valid() else expr(given[i])
-		if i > 0 and r[0] != "" and not _kept.has(r[0]) and lower.purr_of_ctx(r[1]) != "":
+		if i > 0 and not places.has(i) and r[0] != "" and not _kept.has(r[0]) and lower.purr_of_ctx(r[1]) != "":
 			var changes := _changes_by(parts[i])
 			if not changes.is_empty() and range(i).any(func(n: int) -> bool: return _read_after(parts[n], said[n][1], parts[i], changes)):
 				r = [_kept_ahead(parts[i], r[0], r[1], "first"), r[1]]
@@ -916,10 +918,8 @@ func _in_turn(given: Array, how := Callable(), places := {}) -> Array:
 # What a call is given, worked out ahead of the line where what it's called `on` runs code of its own, or is found by what
 # they change: in Godot that comes last. `places`: the ones that are handed over where they are, by number
 func _before_on(on: Dictionary, parts: Array, args: Array, places := {}) -> Array:
-	if not _runs_code(on):
-		var plain := PurrLowerOrder.own_name(PurrLowerLists.written(on)) != ""
-		if plain and not _runs_code(parts) or not _changed_by(on, parts):
-			return args
+	if not _runs_code(on) and not _changed_by(on, parts):
+		return args
 	for i in args.size():
 		if args[i][0] == "" or places.has(i) or _stays(parts[i]) or _late(parts[i]) != "" or _of_its_class(parts[i]) \
 				or PurrLower.by_reference(args[i][1]) and PurrLowerLists.written(parts[i]).k in ["name", "attr", "index"]:
@@ -945,7 +945,7 @@ func _changes_by(node: Variant) -> Dictionary:
 # Whether `e` reads something that `by` changes
 func _changed_by(e: Dictionary, by: Variant) -> bool:
 	var changes := _changes_by(by)
-	return PurrLowerOrder.names_in(e).keys().any(func(n: String) -> bool: return changes.has(n))
+	return not changes.is_empty() and lower.order.read_in(e).keys().any(func(n: String) -> bool: return changes.has(n))
 
 
 # Whether Godot has `e` as `by` leaves it, which comes after it: a field alone, or an array or a dictionary that `by` changes
@@ -1006,10 +1006,10 @@ func _of_its_class(e: Dictionary) -> bool:
 	return at.k == "attr" and at.obj.k == "name" and at.obj.id == "self__" and not at.obj.has("named")
 
 
-# The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else
+# The node's own field that `e` is alone, `hp` or `self.hp`: "" for anything else, and for a property, whose getter runs there
 func _late(e: Dictionary) -> String:
 	var name := PurrLowerOrder.own_name(e)
-	if name == "" or info.is_empty() or (PurrLowerLists.written(e).k == "name" and (locals.has(name) or renamed.has(name))):
+	if name == "" or info.is_empty() or (PurrLowerLists.written(e).k == "name" and (locals.has(name) or renamed.has(name))) or lower.has_property(info.name, name):
 		return ""
 	return name if lower.declaring(info.name, "fields", name) != "" else ""
 
@@ -1120,6 +1120,7 @@ func _kept_before(r: Array, e: Dictionary, from: int, name: String) -> Array:
 		return r
 	var kept := _named_once("%s__%d_%d" % [name, e.line, e.col])
 	_ahead.insert(from, {"text": "%s %s = %s;" % [lower.purr_of_ctx(r[1]), kept, r[0]], "line": e.line})
+	_kept[kept] = e
 	return [kept, r[1]]
 
 
@@ -1197,11 +1198,11 @@ func _counted_loop(s: Dictionary, args: Array, counted: Array, pad: String, out:
 	var from: String = given[0][0] if end_at == 1 else "0"
 	var to: String = given[end_at][0]
 	var names := PurrLower._assigned(s.body)
-	if not _settled(args[end_at], names, s.body):
+	if not _settled(args[end_at], names, s.body) and not _kept.has(to):
 		out.append({"text": "%sint %s__end_%d = %s;" % [pad, s.name, s.line, to], "line": s.line})
 		to = "%s__end_%d" % [s.name, s.line]
 	var step := "1" if given.size() < 3 else str(given[2][0])
-	if not step.is_valid_int() and not _settled(args[2], names, s.body):
+	if not step.is_valid_int() and not _settled(args[2], names, s.body) and not _kept.has(step):
 		out.append({"text": "%sint %s__step_%d = %s;" % [pad, s.name, s.line, step], "line": s.line})
 		step = "%s__step_%d" % [s.name, s.line]
 	if step.is_valid_int() and int(step) == 0:
@@ -1279,12 +1280,17 @@ func _runs_code(node) -> bool:
 	if node.get("k", "") == "call":
 		var c: Dictionary = node.callee
 		var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
-		if fn == "super" or fn == "move_and_slide" or lower.has_function(fn):
+		if fn == "super" or fn == "move_and_slide" or lower.has_function(fn) or lower.has_function(PurrLowerOrder.handed_function(node)):
 			return true
 	for key in node:
 		if (node[key] is Array or node[key] is Dictionary) and _runs_code(node[key]):
 			return true
 	return false
+
+
+# Whether working out `e` may change something: it runs code, or takes from an array (`cards.pop_back()`)
+func _may_change(e: Variant) -> bool:
+	return _runs_code(e) or not _changes_by(e).is_empty()
 
 
 # `for n in [1, 2, 3]:`: the list written there, in a local of its own
@@ -5721,7 +5727,8 @@ func _called(e: Dictionary) -> Array:
 	if PurrLowerTiles.by_rid(self, e):
 		return ["", ""]
 	var args := _in_turn(e.args)
-	if callee.k == "attr":
+	# (a method that changes a field's array, `cards.append(cards.pop_back())`, finds it once those are worked out)
+	if callee.k == "attr" and (not name in PurrLower.MUTATING_METHODS or _runs_code(e.args) or PurrLowerOrder.own_name(callee.obj) == ""):
 		args = _before_on(callee.obj, e.args, args)
 	if args.any(func(a: Array) -> bool: return a[0] == "" and a[1] == ""):
 		return ["", ""]
@@ -7161,7 +7168,7 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 				continue
 			var a: Dictionary = e.args[ai]
 			var changes := lower.order.changed_by(e.args.slice(ai + 1), fname)
-			if _has_script_call(a) or _late(a) == "" and not _of_its_class(a) and not PurrLower.by_reference(given[ai][1]) and PurrLowerOrder.names_in(a).keys().any(func(n: String) -> bool: return changes.has(n)):
+			if _has_script_call(a) or _late(a) == "" and not _of_its_class(a) and not PurrLower.by_reference(given[ai][1]) and lower.order.read_in(a).keys().any(func(n: String) -> bool: return changes.has(n)):
 				given[ai] = [_kept_ahead(a, given[ai][0], given[ai][1], "given"), given[ai][1]]
 	for ai in e.args.size():
 		var p_ctx := lower.param_ctx_type(cls, f.name, ai, f.params[ai].type)
@@ -7214,7 +7221,7 @@ func _handed_itself(a: Dictionary, p_ctx: String, f: Dictionary, given := []) ->
 	var r := expr(a) if given.is_empty() else given
 	if r[0] == "":
 		return r
-	if _runs_code(a):
+	if _may_change(a):
 		_ran += 1
 	return [_kept_ahead(a, r[0], p_ctx, "handed"), r[1]]
 
@@ -8390,7 +8397,9 @@ func _dict_method(e: Dictionary, recv: String, dict_type: String, name: String, 
 				var kc: String = key_arg.call(0)
 				var vc: String = val_arg.call(1)
 				var rt: String = args[1][1] if v_ctx == "?" else v_ctx
-				if e.args.size() == 2 and _runs_code(e.args[1]) and lower.purr_of_ctx(rt) != "":   # (worked out whether it's needed or not)
+				if e.args.size() == 2 and _may_change(e.args[1]) and not _kept.has(vc) and lower.purr_of_ctx(rt) != "":   # (worked out whether it's needed or not, after the key)
+					if not _stays(e.args[0]) and _late(e.args[0]) == "" and not _of_its_class(e.args[0]):
+						kc = _kept_before([kc, args[0][1] if k_ctx == "?" else k_ctx], e.args[0], _ahead.size(), "key")[0]
 					vc = _kept_ahead(e.args[1], vc, rt, "default")
 					_put += 1
 				return ["(%s.Get(%s) ?? %s)" % [recv, kc, vc], rt]
