@@ -256,17 +256,21 @@ namespace PurrNet.Cheetah.CSharp
 
         // What is written of such a call: the names it declares, which the code around it has too, with no value:
         // `Got(Next(out int left)); left = 3;`. And the plain values and the objects it names are read, as for C#, or purrc
-        // would say that `was` is never used: `int was = hp; hp = value; Changed(was);`
+        // would say that `was` is never used: `int was = hp; hp = value; Changed(was);`. Parameters too, which are locals in a
+        // hook or a command: `Entity other = touched.otherPart;`
         void WithoutCall(ExpressionStatementSyntax call, int depth)
         {
             SayLeftOut(call.Expression);
             var function = ((SemanticModel)model).GetEnclosingSymbol(call.SpanStart);
-            var named = call.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol { IsConst: false, IsRef: false } local
-                && (IsPlain(local.Type) || IsEntityByName(name)) && Same(local.ContainingSymbol, function)).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
+            bool read(IdentifierNameSyntax name) =>
+                model.GetSymbolInfo(name).Symbol is ISymbol symbol && Same(symbol.ContainingSymbol, function)
+                && (symbol is ILocalSymbol { IsConst: false, IsRef: false } local ? local.Type : symbol is IParameterSymbol { RefKind: RefKind.None } given ? given.Type : null) is ITypeSymbol type
+                && (IsPlain(type) || IsAnyCollision(type) || IsEntityByName(name));
+            var named = call.DescendantNodes().OfType<IdentifierNameSyntax>().Where(read).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
             if (named.Count > 0)
             {
                 var set = ((SemanticModel)model).AnalyzeDataFlow(call.Expression).DefinitelyAssignedOnEntry;
-                foreach (var name in named.Where(name => set.Contains(model.GetSymbolInfo(name).Symbol)))
+                foreach (var name in named.Where(name => model.GetSymbolInfo(name).Symbol is IParameterSymbol || set.Contains(model.GetSymbolInfo(name).Symbol)))
                     Beside(depth, "_ = " + (IsEntityByName(name) ? EntityText(name) : Expression(name)) + ";");
             }
             foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
