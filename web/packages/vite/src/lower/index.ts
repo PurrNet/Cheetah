@@ -268,10 +268,11 @@ export class Frontend {
         const own = this.programOf(shared.file ? [...new Set([...config.fileNames, shared.file])] : config.fileNames,
                                    { ...config.options, noEmit: true });
         this.program = own;
+        const ownChecker = own.getTypeChecker(); // (Which gives what TypeScript parsed its parents, that conflict asks)
         const conflict = shared.conflict(own);
         if (conflict) return failed(conflict.file, "PTS0001", conflict.message, conflict.line, conflict.column);
         const sourcesOf = (of: ts.Program) => of.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
-        const ownSources = sourcesOf(own), ownChecker = own.getTypeChecker(), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
+        const ownSources = sourcesOf(own), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
         // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
         const { files: written, said: unread } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
         const said = new Places(written, program);
