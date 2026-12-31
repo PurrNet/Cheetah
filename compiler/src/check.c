@@ -12929,8 +12929,6 @@ static type check_switch_value(checker *c, expr *e, type want, const bool checke
     return e->type = cases_ok ? want : T_ERR;
 }
 
-// `want_list`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
-// and what the sides hold were already (check_untyped_items)
 // A side of `?:` that nothing says the type of: a T? is one as it is, and a failable call's result is unwrapped first.
 static type check_side_any(checker *c, expr *side)
 {
@@ -12941,6 +12939,8 @@ static type check_side_any(checker *c, expr *side)
     return side->type = T_ERR; // Said
 }
 
+// `wanted`: the type a list written as a side takes, TY_VOID where nothing around it says one. `checked`: the condition
+// and what the sides hold were already (check_untyped_items)
 static type check_conditional(checker *c, expr *e, const type wanted, const bool checked)
 {
     const type cond = checked ? e->cond->type : check_condition(c, e);

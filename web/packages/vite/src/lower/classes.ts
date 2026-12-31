@@ -26,7 +26,7 @@ import {
     PHYSICS2D_EVENTS, PHYSICS3D_EVENTS, physicsComponentFromOwn, physicsComponentSpec, type PhysicsDim,
 } from "./physics.js";
 import { fieldsOf, onlyHas } from "./joined.js";
-import { instead, madeIn, PageTypes } from "./page-types.js";
+import { bodyOf, instead, madeIn, PageTypes } from "./page-types.js";
 import { isWheel, trackedStruct, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
 import { leftOut, noneIn, noneWritten, nothing, orNone, valueOf, type None } from "./maybe.js";
 import { BUILTIN, ENGINE, WORDS } from "./words.g.js";
@@ -2527,7 +2527,7 @@ export class Classes {
                 "on its own, and Cell here."));
             return null;
         }
-        this.refuseType(node.getText(), at);
+        this.refuseType(node.getText(), at, this.checker.getTypeAtLocation(node));
         return null;
     }
 
@@ -2598,7 +2598,7 @@ export class Classes {
             return null;
         }
         this.refuseType(type.flags & ts.TypeFlags.StringLike ? "string"
-            : this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(type)), at);
+            : this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(type)), at, type);
         return null;
     }
 
@@ -2659,8 +2659,9 @@ export class Classes {
         return { k: "set", of: key };
     }
 
-    private refuseType(written: string, at: ts.Node): void {
-        const fix = /^Record</.test(written) ? "Use Map<K, V>."
+    private refuseType(written: string, at: ts.Node, type: ts.Type): void {
+        const body = bodyOf(this.checker.getNonNullableType(type));
+        const fix = /^Record</.test(written) ? "Use Map<K, V>." : body ? `Use ${body}.`
             : "Use f32, i32, boolean, string, Vec2, Vec3, Quat, PlayerID, an entity reference (Runner | null), a list, Map or Set.";
         this.problems.push(problemAt("PTS0001", at, `${written} isn't supported in simulated code. ${fix}`));
     }

@@ -377,9 +377,6 @@ const MATH: Record<string, { readonly purr: string; readonly args: number; reado
     trunc: { purr: "Math.Trunc", args: 1, whole: true },
 };
 
-/** What to write for a remainder where the match's % has none. */
-
-
 /** A component as a value: one with no option is written `Sphere { }`, as its name alone is only its type. */
 const componentValue = (made: string) => /^[\w.]+$/.test(made) ? `${made} { }` : made;
 
