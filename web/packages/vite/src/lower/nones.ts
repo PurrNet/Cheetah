@@ -27,6 +27,8 @@ export class Nones {
     /** The lines that ask for one of the two alone: `=== undefined`. */
     private readonly asked: { readonly word: Word; readonly of: Flow }[] = [];
     private isRead = false;
+    /** Whether any file has the word `undefined`. */
+    private says: boolean | undefined;
 
     /** `sources`: every file of the project's own. */
     constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[], options: ts.CompilerOptions) {
@@ -43,7 +45,8 @@ export class Nones {
 
     /** Whether the page has to read the field `place` as undefined where it names nothing: some line asks for that, and none for null. */
     onPage(place: ts.Node): boolean {
-        if (!this.sources.some(f => f.text.includes("undefined"))) return false;
+        this.says ??= this.sources.some(f => f.text.includes("undefined"));
+        if (!this.says) return false;
         this.readAll();
         const to = this.at({ place }), asks = new Set(this.asked.filter(({ of }) => behind(of).has(to)).map(({ word }) => word));
         return asks.has("undefined") && !asks.has("null") && this.wordOf(to) === "undefined";
