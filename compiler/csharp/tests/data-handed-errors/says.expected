@@ -5,3 +5,4 @@ PCS0534 `i` was already stored in `items` (by `Take`)
 PCS0534 so it can't also go in `item` (by `new Slot`).
 PCS0534 Each loop iteration stores the same `item` in `items`. Create a new `Item` for each.
 PCS0535 `q` is never `null` in simulated code. Test what `line.TryDequeue` returns: `if (line.TryDequeue(out var q)) ...`.
+PCS0536 `Turn` changes `plant`, and a `Plant` can hold the `Belt` it's called on. Move it to `Plant` with an index: `TurnBelt(int index)`.
