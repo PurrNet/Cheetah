@@ -346,6 +346,7 @@ static const struct {
     {DIAG_HOST_UNITY, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_UNITY, "Navigation.Agent", "PurrNavMeshAgent"},
     {DIAG_HOST_UNITY, "Navigation.Obstacle", "NavMeshObstacle"},
+    {DIAG_HOST_UNITY, "Navigation.Link", "NavMeshLink"},
     // Godot's: a body's node type (the lowering's components for them, by name in whatever namespace it puts them)
     {DIAG_HOST_GODOT, "Godot.Character3D", "SimulatedCharacterBody3D"},
     {DIAG_HOST_GODOT, "Godot.Character2D", "SimulatedCharacterBody2D"},
@@ -372,6 +373,7 @@ static const struct {
     {DIAG_HOST_WEB, "Animator.Animated", "PurrAnimator"},
     {DIAG_HOST_WEB, "Navigation.Agent", "PurrNavMeshAgent"},
     {DIAG_HOST_WEB, "Navigation.Obstacle", "PurrNavMeshObstacle"},
+    {DIAG_HOST_WEB, "Navigation.Link", "PurrNavMeshLink"},
     {DIAG_HOST_UNREAL, "Box3D.Body", "UPurrBodyComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Wheel", "UPurrWheelComponent"},
     {DIAG_HOST_UNREAL, "Box3D.Car", "UPurrCarComponent"},

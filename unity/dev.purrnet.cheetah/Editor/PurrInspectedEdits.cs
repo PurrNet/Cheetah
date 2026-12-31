@@ -123,14 +123,16 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // Changes the field `f` of the match's `type` (a component's, or its local part's) of the entity `view` shows:
-        // `change` puts it in the value the match has now, or says why it can't. `mine`, this machine's own alone
-        internal static bool Write(Component one, PurrEntity view, int type, PurrSchemaField f, bool mine, Func<PurrValue, string> change, out string why)
+        // `change` puts it in the value the match has now, or says why it can't. `mine`, this machine's own alone. `of`: the
+        // entity of the match's that has it, where that isn't the one the object shows
+        internal static bool Write(Component one, PurrEntity view, int type, PurrSchemaField f, bool mine, Func<PurrValue, string> change, out string why, PurrEntityId of = default)
         {
             why = "the match hasn't finished its frame. Change it again";
             var now = PurrInspection.Now();
             if (now == null) return false;
             if (!mine && !PurrInspection.MatchEditable(now.runner, out why)) return false;
-            var place = view.local ? now.PlaceOfLocal(view.entity.localId) : now.PlaceOf(view.entity.id);
+            if (of.IsNull) of = view.entity.id;
+            var place = view.local ? now.PlaceOfLocal(view.entity.localId) : now.PlaceOf(of);
             if (place < 0) return false;
             if (writtenAt != Time.frameCount) written.Clear();
             var key = (one, type, f.offset);
@@ -157,7 +159,7 @@ namespace PurrNet.Cheetah.Editor
             var bytes = value.Write();
             if (bytes.AsSpan().SequenceEqual(had)) return true;
             var done = mine ? now.runner.SetLocalField(type, f.offset, view.local ? view.entity.localId.birth : view.entity.id.birth, view.local ? view.entity.localId.lineage : view.entity.id.lineage, bytes)
-                            : now.runner.SetMatchField(type, f.offset, view.entity.id, bytes);
+                            : now.runner.SetMatchField(type, f.offset, of, bytes);
             why = done ? null : WithNoPlace(now, value) ?? now.runner.Refused();
             if (done)
             {
@@ -177,7 +179,11 @@ namespace PurrNet.Cheetah.Editor
                 if (WithNoPlace(now, item) is string said) return said;
             }
             if (value.type.kind != PurrValueType.Kind.Entity || value.type.name != "Entity") return null;
-            var id = new PurrEntityId { birth = BitConverter.ToUInt64(value.bytes, 0), lineage = BitConverter.ToUInt64(value.bytes, 8) };
+            return WithNoPlace(now, new PurrEntityId { birth = BitConverter.ToUInt64(value.bytes, 0), lineage = BitConverter.ToUInt64(value.bytes, 8) });
+        }
+
+        internal static string WithNoPlace(PurrInspection now, PurrEntityId id)
+        {
             var place = now.PlaceOf(id);
             var transform = now.runner.schema.TypeIndex("Transform");
             if (place < 0 || now.entities[place].Exists(part => part.type == transform)) return null;

@@ -11,7 +11,7 @@ public class Guard : MonoBehaviour
     void Start()
     {
         agent = GetComponent<NavMeshAgent>();
-        agent.autoTraverseOffMeshLink = false;
+        agent.updateUpAxis = false;
     }
 
     void Update()

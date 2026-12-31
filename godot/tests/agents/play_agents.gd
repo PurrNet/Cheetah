@@ -2,12 +2,13 @@
 ## scripts GDScript's or C#'s), then has Godot's own NavigationAgent3D walk the same scene by the same code, and holds each
 ## walk of the match to that one: how long, along what, and what each said on its way. This machine's own code asks one too
 ## (watch.gd). Then who meets whom (passer.gd, flyer.gd): round each other, or through. And what's in the way: a door and a gate
-## that shut and open, a crate, posts and a truck.
+## that shut and open, a crate, posts and a truck. And who goes over a gap: along a link, by a leap, round one that's shut, and by
+## the links of a scene that code makes, which are where Godot has an instance's own.
 extends SceneTree
 
 const TICK := 1.0 / 60.0
 const ENOUGH := 2600   # ticks: each walker is at its last goal
-const OPENED: Array[int] = [501, 701, 1001, 1501]   # when the gate or the door has just changed: whoever has no way to its goal looks again
+const OPENED: Array[int] = [400, 501, 701, 1001, 1501]   # when the gate, the door or the way over the gap has just changed: whoever has no way to its goal looks again
 
 
 class Heard extends Logger:
@@ -28,6 +29,7 @@ class Twin:
 	var trail: Array[Vector3] = []
 	var told: Array[Vector3] = []
 	var corners: Array[Vector3] = []
+	var links: Array[Vector3] = []
 	var ends: Array[Vector3] = []
 	var reachable: Array[bool] = []
 	var done := false
@@ -42,6 +44,10 @@ class Twin:
 		agent.waypoint_reached.connect(func(at: Dictionary) -> void:
 			told.append(Vector3(2, ticks, leg))
 			corners.append(at.position))
+		agent.link_reached.connect(func(at: Dictionary) -> void:
+			told.append(Vector3(5, ticks, leg))
+			links.append(at.link_entry_position)
+			links.append(at.link_exit_position))
 		agent.target_reached.connect(func() -> void: told.append(Vector3(3, ticks, leg)))
 		agent.navigation_finished.connect(func() -> void: told.append(Vector3(4, ticks, leg)))
 		settings.add_child(node)
@@ -74,6 +80,8 @@ var stage := 0
 var held := 0   # the tick the plain code's change was seen refused in
 var shut: Array[bool] = []   # what the door's own node showed, in turn, and the gate's
 var gate: Array[bool] = []
+var way: Array[bool] = []   # ...and that of the way over the gap
+var ways := {"Way": [] as Array[bool], "Arm/Over": [] as Array[bool], "Ferry/Plank": [] as Array[bool]}   # ...and those of the scene code makes
 
 
 func _initialize() -> void:
@@ -97,7 +105,7 @@ func _process(_delta: float) -> bool:
 	if runner == null or current_scene == null:
 		return false
 	if walks.is_empty():
-		for walker: Node3D in current_scene.get_children().filter(func(n: Node) -> bool: return n.name in ["Plain", "Fine", "Ledge", "Stray", "Dry"]):
+		for walker: Node3D in current_scene.get_children().filter(func(n: Node) -> bool: return n.name in ["Plain", "Fine", "Ledge", "Stray", "Dry", "Crosser"]):
 			var agent := walker.get_node("PurrNavigationAgent3D")
 			var its := {"at": walker.position, "goals": _of(walker, "goals"), "speed": _of(walker, "speed"), "strays": _of(walker, "strays"), "narrows": _of(walker, "narrows")}
 			for setting in ["path_desired_distance", "target_desired_distance", "path_max_distance", "path_height_offset", "navigation_layers"]:
@@ -107,6 +115,11 @@ func _process(_delta: float) -> bool:
 		return false
 	_shown(shut, current_scene.get_node("Door/Block").affect_navigation_mesh)
 	_shown(gate, current_scene.get_node("Gate").enabled)
+	_shown(way, current_scene.get_node("Bridge/Way").enabled)
+	for path: String in ways:
+		var link := _span().get_node(path) if _span() != null else null
+		if link != null:
+			_shown(ways[path], link.enabled)
 	var watch := current_scene.get_node("Watch")
 	if stage == 0 and runner.packet.tick > 200:
 		stage = 1
@@ -124,8 +137,10 @@ func _process(_delta: float) -> bool:
 		_bodies()
 		_meetings(watch)
 		_in_the_way()
+		_over_gaps(watch)
 		var beside := Node3D.new()
 		current_scene.add_child(beside)
+		_over_a_made_one(beside)
 		for name: String in walks:
 			twins[name] = Twin.new(walks[name], beside)
 		Engine.physics_ticks_per_second = 2400   # (what a step moves is a tick's, whatever this is)
@@ -149,9 +164,14 @@ func _check(is_so: bool, what: String) -> void:
 
 
 # What each was told but the corners it passed: Godot's path has one at every polygon it goes into, the match's where it turns.
-# (Nor what it was told as a way opened elsewhere, which nothing does beside Godot's)
+# (Nor what it was told as a way opened elsewhere, which nothing does beside Godot's: those of the scene code makes too, as Strider's
+# next leg begins, and as that's freed)
 func _kinds(told: Array) -> Array:
-	return told.filter(func(one: Vector3) -> bool: return int(one.y) not in OPENED).map(func(one: Vector3) -> int: return int(one.x)).filter(func(kind: int) -> bool: return kind != 2)
+	var opened := OPENED + ([_of(current_scene.get_node("Maker"), "freed") + 1] as Array[int])
+	var legs: Array = _of(current_scene.get_node("Strider"), "told")
+	for leg in 4:
+		opened.append(int(legs.filter(func(one: Vector3) -> bool: return one.z == leg)[0].y) + 1)
+	return told.filter(func(one: Vector3) -> bool: return int(one.y) not in opened).map(func(one: Vector3) -> int: return int(one.x)).filter(func(kind: int) -> bool: return kind != 2)
 
 
 func _apart(some: Array, others: Array) -> float:
@@ -173,6 +193,8 @@ func _same(name: String, walker: Node, twin: Twin) -> void:
 	_check(ends.size() == twin.ends.size() and _apart(ends, twin.ends) < 0.01, "%s's paths end at %s, and Godot's agent's at %s" % [name, ends, twin.ends])
 	_check(Array(_of(walker, "reachable")) == Array(twin.reachable), "%s could reach %s, and Godot's agent %s" % [name, _of(walker, "reachable"), twin.reachable])
 	_check(corners.size() >= ends.size() and corners[-1].distance_to(twin.corners[-1]) < 0.01, "%s passed %s, and Godot's agent %s" % [name, corners, twin.corners])
+	var links: Array = _of(walker, "links")
+	_check(links.size() == twin.links.size() and _apart(links, twin.links) < 0.01 and links.is_empty() == (name != "Crosser"), "%s was told of links %s, and Godot's agent of %s" % [name, links, twin.links])
 	# (round the mud they may go two ways of the same cost)
 	_check(apart < (0.001 if name == "Stray" else 2.0), "%s was %.3f m from where Godot's agent was" % [name, apart])
 
@@ -293,6 +315,83 @@ func _in_the_way() -> void:
 		_check(close > 0.45 and close < 1.5 and by.position.distance_to(_of(by, "to")) < 0.05, "By%s came within %.3f m of it, and is at %s" % [name, close, by.position])
 	var said: Vector3 = current_scene.get_node("Truck/KeepOut").velocity
 	_check(said == Vector3(0, 0, 2), "Truck's obstacle showed %s" % said)
+
+
+func _over_gaps(watch: Node) -> void:
+	# A leap begins in the tick after it's told to, goes on in every one, and comes down where the link leads
+	var leaper := current_scene.get_node("Leaper")
+	var trail: Array = _of(leaper, "trail")
+	var starts: Array = _of(leaper, "starts")
+	var leaps := starts.map(func(at: Vector3) -> int: return trail.find(at))
+	var landed: Array = _of(leaper, "landed")
+	var exits: Array = _of(leaper, "exits")
+	print("Leaper leapt in %s, landed in %s at %s, and was to at %s" % [leaps, landed, landed.map(func(i: int) -> Vector3: return trail[i]), exits])
+	_check(leaps.size() == 2 and not -1 in leaps and landed.size() == 2 and leaper.position.distance_to(Vector3(1592, 0, 0)) < 1.1, "Leaper leapt in %s, landed in %s, and is at %s" % [leaps, landed, leaper.position])
+	for i in mini(leaps.size(), landed.size()):
+		var steps := range(leaps[i] - 3, landed[i] + 4).map(func(k: int) -> Vector3: return trail[k + 1] - trail[k])
+		var pace: float = absf(exits[i].x - trail[leaps[i]].x) / 0.8 * TICK
+		_check(steps.all(func(step: Vector3) -> bool: return absf(step.x) > 0.06) and absf(steps[3].y - (9.8 * 0.4 - 9.8 * TICK) * TICK) < 0.001 and absf(absf(steps[3].x) - pace) < 0.001,
+			"Leaper's steps as it leapt were %s" % [steps])
+		_check(absi(landed[i] - leaps[i] - 48) <= 2 and trail[landed[i]].distance_to(exits[i]) < 0.35, "Leaper landed at %s in tick %d, and leapt for %s in tick %d" % [trail[landed[i]], landed[i], exits[i], leaps[i]])
+	var cheers: Array = _of(leaper, "_heard")
+	_check(cheers.size() == 2 and cheers.all(func(one: Array) -> bool: return str(one[0]) == "Pit"), "Leaper's own node heard %s" % [cheers])
+	_check(_of(leaper, "over") == [1, 1], "Leaper went over the pit's link, told by its path, in %s" % [_of(leaper, "over")])
+	# Round by the longer way, as the short one is shut before it's there, and back by that once it's open
+	var turner := current_scene.get_node("Turner")
+	_check(way == [true, false, true], "the way's node showed %s" % [way])
+	var over := []
+	trail = _of(turner, "trail")
+	for i in range(1, trail.size()):
+		if (trail[i].x > 1700) != (trail[i - 1].x > 1700):
+			over.append([i + 10, trail[i].z])
+	print("Turner went over the gap in %s" % [over])
+	_check(over.size() == 2 and absf(over[0][1] - 10) < 0.6 and absf(over[1][1] + 4) < 0.6 and turner.position.distance_to(Vector3(1692, 0, -4)) < 1.1, "Turner went over the gap in %s, and is at %s" % [over, turner.position])
+	var said: Array = _of(watch, "links").map(func(one: Array) -> Array: return [str(one[0]), str(one[1]), one[2].snappedf(0.1), one[3].snappedf(0.1), one[4], one[5]])
+	said.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var wanted := [["Crosser", "Step", Vector3(1497.5, 0, 0), Vector3(1502.5, 2, 0), 1, true], ["Crosser", "Step", Vector3(1502.5, 2, 0), Vector3(1497.5, 0, 0), 1, true],
+		["Turner", "Bridge", Vector3(1697.5, 0, 10), Vector3(1702.5, 0, 10), 1, false], ["Turner", "Way", Vector3(1702.5, 0, -4), Vector3(1697.5, 0, -4), 1, true]]
+	_check(said == wanted, "a plain script heard of links %s" % [said])
+
+
+# What code made of span.tscn, while it's there
+func _span() -> Node:
+	return current_scene.get_children().filter(func(n: Node) -> bool: return n.scene_file_path.ends_with("span.tscn")).pop_back()
+
+
+# By the ways of a scene that code makes, each while it's the only one that's open: where Godot has the ends of one it puts there
+# itself. Round what that has in the way, and up to the gap and no further once the scene is freed
+func _over_a_made_one(beside: Node3D) -> void:
+	_check(_span() == null, "the scene code made is still there")
+	_check(ways["Way"].slice(-4) == [false, true, false, true] and ways["Arm/Over"] == [false, true, false] and ways["Ferry/Plank"] == [false, true, false], "the made ways' nodes showed %s" % ways)
+	var own := load("res://tests/agents/span.tscn").instantiate() as Node3D
+	own.set_script(null)
+	own.get_node("Ferry").set_script(null)
+	own.transform = Transform3D(current_scene.get_node("Maker").basis * own.basis, current_scene.get_node("Maker").position)
+	beside.add_child(own)
+	own.get_node("Ferry").global_position.z += 1
+	var wanted := []
+	for path: String in ways:
+		var ends := [own.get_node(path).get_global_start_position(), own.get_node(path).get_global_end_position()]
+		if path == "Arm/Over":
+			ends.reverse()   # (on its way home)
+		wanted.append_array(ends)
+	var strider := current_scene.get_node("Strider")
+	var links: Array = _of(strider, "links")
+	print("Strider went over the gap by %s" % [links])
+	_check(links.size() == 6 and _apart(links, wanted) < 0.01, "Strider went over the gap by %s, and Godot's own are at %s" % [links, wanted])
+	var block := own.get_node("Arm/Block") as NavigationObstacle3D
+	var within := AABB(block.global_transform * block.vertices[0], Vector3.ZERO)
+	for corner in block.vertices:
+		within = within.expand(block.global_transform * corner)
+	own.free()
+	var trail: Array = _of(strider, "trail")
+	var near := [INF, INF]   # before that, and after
+	for i in trail.size():
+		var after := int(i + 10 > _of(current_scene.get_node("Maker"), "freed"))   # (it starts in tick 10)
+		near[after] = minf(near[after], Vector2(maxf(maxf(within.position.x - trail[i].x, trail[i].x - within.end.x), 0), maxf(maxf(within.position.z - trail[i].z, trail[i].z - within.end.z), 0)).length())
+	print("...within %.3f m of what was in the way, and then %.3f m, and is at %s" % (near + [strider.position]))
+	_check(near[0] > 0.45 and near[0] < 0.8 and near[1] < 0.01, "Strider came within %.3f m of what's at %s, and within %.3f m once that's gone" % [near[0], within, near[1]])
+	_check(strider.position.distance_to(Vector3(1802.5, 0, 0)) < 1.0, "Strider is at %s once its last way is gone" % strider.position)
 
 
 # How far a place is from a square of 2 m about the middle: from its side, or from its corner

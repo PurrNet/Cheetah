@@ -1361,6 +1361,20 @@ if(NOT PURR_TOOLS_ONLY)
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and its NavMeshLink: a ladder over a gap, one who crosses by itself and one who leaps, the ladder pulled up, and the links
+    # code gives objects (compiler/csharp/tests/identity-link)
+    foreach(file identity-link.purr.expected objects.tprefab)
+        string(REPLACE "identity-link.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-link/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_link_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_link_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_link_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_link_run/objects.tprefab" e2e/identity_link_run_scene.purr
+        PACKAGES Navigation "${PROJECT_SOURCE_DIR}/packages/navigation/navigation.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/walker.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/avoidance.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
+        "${PROJECT_SOURCE_DIR}/packages/navigation/link.purr"
+        Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
     # ...and Unity's Tilemap, with the Tiles package: tiles dug from under a crate, a class of tiles of the game's own, blocks and
     # boxes of them, and a cell's own color, matrix and collider (compiler/csharp/tests/identity-tilemap)
     foreach(file identity-tilemap.purr.expected objects.tprefab)

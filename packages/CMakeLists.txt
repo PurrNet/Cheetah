@@ -118,6 +118,45 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_navigation_obstacle COMMAND purr_navigation_obstacle)
 set_tests_properties(purr_navigation_obstacle PROPERTIES TIMEOUT 300)
+# ...and links: jumps, ladders, teleporters and docks, from ground to ground
+purr_add_game(purr_navigation_link SOURCES navigation/test/link.purr navigation/test/levels.purrbake navigation/test/ledge.purrbake NAME link
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr navigation/link.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/link_test.c)
+target_include_directories(purr_navigation_link PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    target_compile_definitions(purr_navigation_link PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_link PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_link COMMAND purr_navigation_link)
+set_tests_properties(purr_navigation_link PROPERTIES TIMEOUT 300)
+# (Its case that starts threads once more by itself, for the thread checker: with all the others it takes that too long)
+if(TARGET purr_platform)
+    add_test(NAME purr_navigation_link_threads COMMAND purr_navigation_link link_the_same_on_threads)
+    set_tests_properties(purr_navigation_link_threads PROPERTIES TIMEOUT 300)
+    purr_threads_test(purr_navigation_link_threads purr_navigation_link)
+endif()
+# ...and links in all the ways that broke them, or might (link_break_test.c)
+purr_add_game(purr_navigation_link_break SOURCES navigation/test/link.purr navigation/test/link_more.purr navigation/test/levels.purrbake navigation/test/ledge.purrbake NAME link
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr navigation/link.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/link_break_test.c)
+target_include_directories(purr_navigation_link_break PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    target_compile_definitions(purr_navigation_link_break PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_link_break PRIVATE purr_platform)
+endif()
+# (By name: link_test.c's own are in there too)
+add_test(NAME purr_navigation_link_break COMMAND purr_navigation_link_break break_)
+set_tests_properties(purr_navigation_link_break PROPERTIES TIMEOUT 300)
+# (Those that play whole games take as long as all the rest, so they run beside them)
+add_test(NAME purr_navigation_link_games COMMAND purr_navigation_link_break games_)
+set_tests_properties(purr_navigation_link_games PROPERTIES TIMEOUT 300)
+foreach(match first second)
+    add_test(NAME purr_navigation_link_${match}_match COMMAND purr_navigation_link_break ${match}_match_at_random)
+    set_tests_properties(purr_navigation_link_${match}_match PROPERTIES TIMEOUT 300)
+    if(TARGET purr_platform)
+        purr_threads_test(purr_navigation_link_${match}_match purr_navigation_link_break)
+    endif()
+endforeach()
 # ...and ground that's closed and opened, in a game with nothing else in the way
 purr_add_game(purr_navigation_layers SOURCES navigation/test/layers.purr navigation/test/rooms.purrbake NAME layers
     PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
@@ -1336,6 +1375,14 @@ purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/
 target_include_directories(purr_godot_obstacles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_godot_obstacles COMMAND purr_godot_obstacles)
 
+# What code asks and sets of a NavigationLink3D
+purr_add_game(purr_godot_links SOURCES godot/test/links.purr NAME links
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr navigation/link.purr Geometry geometry/geometry.purr
+        Godot godot/links.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/links_test.c)
+target_include_directories(purr_godot_links PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_godot_links COMMAND purr_godot_links)
+
 # What 1,000 of its characters cost a tick, in each dimension
 purr_add_game(purr_godot_crowd SOURCES box2d/bridge.c box3d/bridge.c godot/test/crowd.purr NAME crowd
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1960,12 +2007,12 @@ add_test(NAME purr_animator_bones_sized COMMAND purr_animator_bones_sized)
 purr_long_test_games(
     UNOPTIMIZED
         purr_animator_bodies purr_animator_bones_2d purr_animator_bones_moved purr_animator_bones_set
-        purr_box2d_unity_shards purr_box3d_unity_moved purr_box3d_unity_shards purr_godot_obstacles
+        purr_box2d_unity_shards purr_box3d_unity_moved purr_box3d_unity_shards purr_godot_links purr_godot_obstacles
         purr_navigation_agent_bodies purr_navigation_layers purr_unity_added_uses purr_unity_part_prefabs
     NO_POINTER_OVERFLOW
         purr_box2d_shapes purr_godot_package purr_navigation_agent purr_navigation_avoid
-        purr_navigation_obstacle)
+        purr_navigation_link purr_navigation_link_break purr_navigation_obstacle)
 
 # Every test here whose program links the platform layer ticks a game on its pool: the label `threads`, which the
 # tsan preset runs (cmake/ThreadTests.cmake)
-purr_threads_tests_linking_platform()
+purr_threads_tests_linking_platform(EXCEPT purr_navigation_link purr_navigation_link_break)
