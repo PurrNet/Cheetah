@@ -54,6 +54,11 @@ A body's speed and place are the match's like any field: a snapshot, a rollback 
 Move a body by its own members (its place, its speed, a push), not by the object's transform, which the physics writes
 from the body after each step.
 
+In simulated code, `position` and `global_position` of a physics body are both its place in the world, and so are those of a
+`TileMapLayer` whose tiles collide. For a body at x = 2 under a parent that is moved by 10 along x, both are 12. Write
+`global_position` to make that explicit. On a node without a body, `position` is its place on its parent. In `_process` and
+other code of Godot's own, a body's `position` is that too.
+
 ### What the match takes of Godot's nodes
 
 | In Godot | In the match |

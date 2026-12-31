@@ -390,6 +390,11 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         f.Transform = Max(f.Transform, acc);
                         if (nodeType is INamedTypeSymbol plain) godotPlaces.Add((plain, f, node));
+                        if (GodotOnParent(symbol))
+                        {
+                            godotLocals.Add((nodeType, f));
+                            if (OnPlain(nodeType)) Asks(f, acc);
+                        }
                     }
                 }
                 else if (symbol.Name is "LinearVelocity" or "AngularVelocity")
@@ -424,6 +429,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     (godotReferencedTransforms ??= new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default)).Add(other);
                     godotPlaces.Add((other, f, node));
+                    if (GodotOnParent(symbol)) godotLocals.Add((other, f));
                 }
             }
             else if (receiver != null && symbol.Name is "CollisionLayer" or "CollisionMask")
@@ -673,6 +679,21 @@ namespace PurrNet.Cheetah.CSharp
                 return "Math.Rotate(" + GodotRotationExpr(node, basis) + ", " + v + ")";
             if (global)
                 return "Math.Rotate(" + TheWorld(basis) + ".LocalToWorld(" + (self ? OwnEntity(basis) : EntityText(node)) + "), " + v + ")";
+            if (self ? OnPlain(GodotReceiverType(code, node)) : plainParents != null)
+            {
+                string on = Use("GodotBasisOn",
+                    "// Godot's Node3D.Basis of a node that may be on a plain one, times a direction: scaled, then turned\n" +
+                    "float3 GodotBasisOn(World world, Entity e, Transform transform, float3 v)\n" +
+                    "{\n" +
+                    "    return Math.Rotate(PlainParents.GodotTurn(world, e, transform), PlainParents.GodotScale(world, e, transform) * v);\n" +
+                    "}\n");
+                string whose = self ? OwnEntity(basis) : EntityText(node);
+                if (self || !GodotDoes(node))
+                    return on + "(" + TheWorld(basis) + ", " + whose + ", " + (self ? code.TransformName : GodotTransformRead(node, basis, whose)) + ", " + v + ")";
+                return Use("GodotBasisOf", // (asked for once)
+                    "float3 GodotBasisOf(World world, Entity e, float3 v) { return GodotBasisOn(world, e, world.Get<Transform>(e), v); }\n")
+                    + "(" + TheWorld(basis) + ", " + whose + ", " + v + ")";
+            }
             string place = self ? code.TransformName : GodotTransformRead(node, basis, EntityText(node));
             return Use("GodotBasis",
                 "// Godot's Node3D.Basis times a direction: scaled, then turned\n" +
@@ -717,7 +738,7 @@ namespace PurrNet.Cheetah.CSharp
             if (SelfEntity(receiver, code))
             {
                 if (code.GodotBody3D != Access.None) return "body.rotation";
-                if (code.Transform != Access.None) return code.TransformName + ".localRotation";
+                if (code.Transform != Access.None) return GodotOwnPlace(receiver, at, "localRotation");
                 return "quaternion.identity";
             }
             if (receiver != null)
@@ -725,7 +746,7 @@ namespace PurrNet.Cheetah.CSharp
                 var rtype = model.GetTypeInfo(receiver).Type;
                 string ent = EntityText(receiver);
                 if (HasBody3D(rtype)) return GodotRead("Box3D.Body", receiver, at, ent) + ".rotation";
-                return GodotTransformRead(receiver, at, ent) + ".localRotation";
+                return GodotItsPlace(receiver, at, ent, "localRotation");
             }
             return null;
         }
@@ -800,6 +821,8 @@ namespace PurrNet.Cheetah.CSharp
             string turned = held != null ? (flat && body ? "Godot.Faced(" : "Godot.Turned(") + held + ", " + value + ")" : flat && body ? value : (flat ? "Godot.Turn" : "quaternion.Euler") + "(" + value + ")";
             if (world && !body)
                 turned = "Godot.TurnUnder(" + TheWorld(a) + ".ParentToWorld(" + OwnEntity(a) + "), " + (flat ? value : turned) + ")";
+            else if (!body && OnPlain(nodeType))
+                return GodotPlainPut(TheWorld(a), OwnEntity(a), code.TransformName, "localRotation", turned);
             return target + " = " + turned;
         }
 
@@ -837,13 +860,14 @@ namespace PurrNet.Cheetah.CSharp
             string held = KeptOf(node, at);
             if (HasBody2D(type)) return GodotAngles(name, "body.angle", true, true, held);
             if (flat && world) return GodotAngles(name, "Godot.GlobalAngle(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")", true, true, null);
-            return GodotAngles(name, IsGodot3DBody(type) ? "body.rotation" : world ? GodotWorldRotationExpr(null, at) : code.TransformName + ".localRotation", false, flat, held);
+            return GodotAngles(name, IsGodot3DBody(type) ? "body.rotation" : world ? GodotWorldRotationExpr(null, at) : GodotOwnPlace(node, at, "localRotation"), false, flat, held);
         }
 
         string GodotOwnProperty(SyntaxNode at, string name)
         {
             if (code == null) return null;
-            var nodeType = GodotReceiverType(code, (at as MemberAccessExpressionSyntax)?.Expression);
+            var of = (at as MemberAccessExpressionSyntax)?.Expression;
+            var nodeType = GodotReceiverType(code, of);
             if (nodeType == null) return null;
             string kind = GodotBodyKind(nodeType);
             bool is3D = kind is "Dynamic3D" or "Static3D" or "Kinematic3D" or "Character3D" or "Area3D";
@@ -858,10 +882,10 @@ namespace PurrNet.Cheetah.CSharp
                     if (is3D || is2D) return "body.position";
                     // `Position` is the node's place under its parent; `GlobalPosition` its place in the world, which
                     // Purr's Transform reads and sets as `position` (set: worked out again under the parent)
-                    return code.TransformName + (name == "GlobalPosition" ? ".position" : ".localPosition") + (flat ? ".xy" : "");
+                    return (name == "GlobalPosition" ? code.TransformName + ".position" : GodotOwnPlace(of, at, "localPosition")) + (flat ? ".xy" : "");
                 case "Quaternion":
                     if (is3D) return "body.rotation";
-                    return code.TransformName + ".localRotation";
+                    return GodotOwnPlace(of, at, "localRotation");
                 case "Rotation":
                 case "RotationDegrees":
                 case "GlobalRotation":
@@ -872,7 +896,7 @@ namespace PurrNet.Cheetah.CSharp
                         return RefuseAt(at, "PGC0003", "`Scale` of a physics body isn't part of the match. To resize it, " + (kind.StartsWith("Dynamic", StringComparison.Ordinal) || kind.StartsWith("Character", StringComparison.Ordinal)
                             ? "give it a collision shape of each size, and set `Disabled` on all but the one it has now."
                             : "put it under a SimulatedIdentity and scale that: the body goes with it."));
-                    return code.TransformName + ".localScale" + (flat ? ".xy" : "");
+                    return GodotOwnPlace(of, at, "localScale") + (flat ? ".xy" : "");
                 case "LinearVelocity":
                     if (is3D || is2D) return "body.velocity";
                     break;
@@ -955,7 +979,7 @@ namespace PurrNet.Cheetah.CSharp
                             if (b2) return GodotRead("Box2D.Body", ReceiverOf(m), m, ent) + ".position";
                             // Its place in the world: what is above it, times its own (Purr's `position` of a Transform it holds)
                             if (symbol.Name == "GlobalPosition") return TheWorld(m) + ".LocalToWorld(" + ent + ").c3" + (flat ? ".xy" : ".xyz");
-                            return GodotTransformRead(ReceiverOf(m), m, ent) + ".localPosition" + (flat ? ".xy" : "");
+                            return GodotItsPlace(ReceiverOf(m), m, ent, "localPosition") + (flat ? ".xy" : "");
                         case "Rotation":
                         case "RotationDegrees":
                         case "GlobalRotation":
@@ -971,7 +995,7 @@ namespace PurrNet.Cheetah.CSharp
                             return GodotAngles(symbol.Name, AnglesInWorld(symbol.Name) ? GodotWorldRotationExpr(ReceiverOf(m), m) : GodotRotationExpr(ReceiverOf(m), m), false, flat, held);
                         case "Quaternion":
                             if (b3) return GodotRead("Box3D.Body", ReceiverOf(m), m, ent) + ".rotation";
-                            return GodotTransformRead(ReceiverOf(m), m, ent) + ".localRotation";
+                            return GodotItsPlace(ReceiverOf(m), m, ent, "localRotation");
                         case "LinearVelocity":
                             if (b3) return GodotRead("Box3D.Body", ReceiverOf(m), m, ent) + ".velocity";
                             if (b2) return GodotRead("Box2D.Body", ReceiverOf(m), m, ent) + ".velocity";
@@ -1537,6 +1561,8 @@ namespace PurrNet.Cheetah.CSharp
                 receiver = ReceiverOf(parent);
                 to = GodotHierarchyEntity(call, receiver, false);
             }
+            if (to != null && beside)
+                NoteBeside(made, receiver == null || Strip(receiver) is ThisExpressionSyntax ? code.Identity : model.GetTypeInfo(receiver).Type);
             return to == null ? null : new GodotMadeWith { At = at, Name = beside ? "sibling" : "parent", Text = to, Type = () => "Entity", Steady = SelfEntity(receiver, code) || IsGodotSteadyName(receiver), Does = receiver != null && GodotDoes(receiver), By = beside ? "PutBeside" : "PutUnder" };
         }
 
@@ -1771,7 +1797,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     put = flat ? "Godot.Place(" + place.Value + ")" : place.Value;
                     if (placed)
-                        put = GodotPlaceUnder() + "(" + TheWorld(at) + ", " + over + ", " + put + ")";
+                        put = GodotBeside(above, at, "At", GodotPlaceUnder() + "(" + TheWorld(at) + ", " + over + ", " + put + ")");
                     if (onBody)
                         put = keep("Position", "float3", put);
                     bodyPut = flat ? put + ".xy" : put;
@@ -1783,7 +1809,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 else if (turn != null)
                 {
-                    turnedTo = turned ? (flat ? GodotTurnUnder2D() : GodotTurnUnder()) + "(" + TheWorld(at) + ", " + over + ", " + turn.Value + ")" : turn.Value;
+                    turnedTo = turned ? GodotBeside(above, at, "Turn", (flat ? GodotTurnUnder2D() : GodotTurnUnder()) + "(" + TheWorld(at) + ", " + over + ", " + turn.Value + ")") : turn.Value;
                     if (onBody)
                         turnedTo = keep("Rotation", "quaternion", turnedTo);
                     bodyTurned = flat ? "Godot.Angle(" + turnedTo + ")" : turnedTo;
@@ -2169,11 +2195,20 @@ namespace PurrNet.Cheetah.CSharp
                             return true;
                         string ent = EntityText(otherMa.Expression);
                         string ev = Fresh("purrEd");
+                        bool plain = plainParents != null && comp == "Transform" && field != "position" && !under;
+                        if (plain && GodotDoes(otherMa.Expression)) // (asked for once: the calls below name it more than that)
+                        {
+                            string moved = FormLocal(otherMa.Expression, "moved");
+                            From(at);
+                            Line(depth, "var " + moved + " = " + ent + ";");
+                            ent = moved;
+                        }
                         string rhs = GodotEditValue(assign.Right, comp, ent, ev);
                         string op = assign.OperatorToken.Text;
+                        string now = plain ? GodotPlainRead(TheWorld(assign), ent, ev, field) : ev + "." + field;
                         if (angles && op != "=") // The angles it has, with these on them
                         {
-                            rhs = (b3 ? GodotAngles(assignLeftSym.Name, ev + ".rotation", false, false, null) : GodotEditValue(assign.Left, comp, ent, ev)) + " " + op.TrimEnd('=') + " (" + rhs + ")";
+                            rhs = (b3 || plain ? GodotAngles(assignLeftSym.Name, now, false, IsGodotFlat(rtype), null) : GodotEditValue(assign.Left, comp, ent, ev)) + " " + op.TrimEnd('=') + " (" + rhs + ")";
                             op = "=";
                         }
                         if (op is "=" or "+=" or "-=")
@@ -2188,11 +2223,18 @@ namespace PurrNet.Cheetah.CSharp
                         if (comp == "Transform" && field is "position" or "localPosition" && IsGodotFlat(rtype))
                         {
                             if (op != "=")
-                                rhs = $"{ev}.{field}.xy {op.TrimEnd('=')} ({rhs})";
+                                rhs = $"{now}.xy {op.TrimEnd('=')} ({rhs})";
                             rhs = $"Godot.Place({rhs})";
                             op = "=";
                         }
                         From(at);
+                        if (plain)
+                        {
+                            if (op != "=")
+                                rhs = $"{now} {op.TrimEnd('=')} ({rhs})";
+                            Line(depth, $"{TheWorld(assign)}.Edit<{comp}>({ent}, {ev}) {{ {GodotPlainPut(TheWorld(assign), ent, ev, field, rhs)}; }}");
+                            return true;
+                        }
                         Line(depth, $"{TheWorld(assign)}.Edit<{comp}>({ent}, {ev}) {{ {ev}.{field} {op} {rhs}; }}");
                         return true;
                     }

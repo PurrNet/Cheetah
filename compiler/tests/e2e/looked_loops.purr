@@ -1,0 +1,160 @@
+// A foreach over what another entity has, whose own body changes it, or something does while it waits: each round reads
+// what's there by then, as a loop over the code's own does. The entity and the indexes are those it began with, and of
+// an entity that's gone by the next round nothing is left to go through. looked_loops_test.c has what each loop read.
+
+component Pack
+{
+    int[3] few;
+    List<int> all;
+    Map<int, int> by;
+    Set<int> some;
+    List<List<int>> rows;
+    List<string> names;
+    int[3][2] pairs;
+}
+component Told
+{
+    int few;
+    int grown;
+    int shrunk;
+    int cleared;
+    int mapped;
+    int mapGrown;
+    int picked;
+    int nested;
+    int another;
+    int rowed;
+    int paired;
+    int left;
+    int made;
+    int within;
+    int unchanged;
+    int copied;
+    string said;
+    int waited;
+    int waitedGone;
+    int waitedMap;
+    int over;
+    int whole;
+    int handed;
+}
+singleton Board { Entity<Pack> a; Entity<Pack> b; Entity<Pack> c; Entity<Pack> d; Entity<Told> told; int at; List<Entity<Pack>> both; }
+component Pad { List<int> marks; }
+local singleton Desk { int marked; int asked; LocalEntity pad; }
+scene Main { }
+
+Pack Filled()
+{
+    mut var pack = Pack { few = [1, 2, 3], all = [1, 2, 3], rows = [[1, 2, 3], [4, 5, 6]], names = ["ada", "bo"], pairs = [[1, 2], [3, 4], [5, 6]] };
+    pack.by[1] = 10;
+    pack.by[2] = 20;
+    pack.some.Add(3);
+    pack.some.Add(4);
+    return pack;
+}
+
+event(EarlySpawned) Setup(with Main, mut Board b)
+{
+    b.a = Spawn(Filled());
+    b.b = Spawn(Filled());
+    b.c = Spawn(Filled());
+    b.d = Spawn(Filled());
+    b.told = Spawn(Told { });
+    Slow(b.c);
+    Gone(b.d);
+    Mapped(b.c);
+}
+
+void Put(mut World world, Entity<Pack> of, int i, int v)
+{
+    world.Edit<Pack>(of, p) { p.few[i] = v; }
+}
+
+[Tick]
+system Loops(mut Board b, mut World world, Time time)
+{
+    if (time.tick != 1) return;
+    mut Told t = world.Get<Told>(b.told);
+    foreach (var x in world.Get<Pack>(b.a).few) { Put(world, b.a, 2, 50); t.few = t.few * 100 + x; }
+    foreach (var x in world.Get<Pack>(b.a).all) { if (x == 1) { world.Edit<Pack>(b.a, p) { p.all[2] = 50; p.all.Add(7); } } t.grown = t.grown * 100 + x; }
+    foreach (var x in world.Get<Pack>(b.a).all) { world.Edit<Pack>(b.a, p) { p.all.RemoveAt(p.all.count - 1); } t.shrunk = t.shrunk * 100 + x; }
+    foreach (var x in world.Get<Pack>(b.a).all) { world.Edit<Pack>(b.a, p) { p.all.Clear(); } t.cleared = t.cleared * 100 + x; }
+    foreach (var e in world.Get<Pack>(b.a).by) { world.Edit<Pack>(b.a, p) { p.by[2] = 60; } t.mapped = t.mapped * 100 + e.value; }
+    foreach (var e in world.Get<Pack>(b.a).by) { if (e.key == 1) { world.Edit<Pack>(b.a, p) { p.by[9] = 90; } } t.mapGrown = t.mapGrown * 100 + e.value; }
+    foreach (var x in world.Get<Pack>(b.a).some) { world.Edit<Pack>(b.a, p) { p.some.Remove(4); } t.picked = t.picked * 100 + x; }
+    b.both.Add(b.a);
+    b.both.Add(b.b);
+    foreach (var x in world.Get<Pack>(b.both[b.at]).rows[b.at]) { b.at = 1; world.Edit<Pack>(b.a, p) { p.rows[0][2] = 50; } t.nested = t.nested * 100 + x; }
+    mut var one = b.a;
+    foreach (var x in world.Get<Pack>(one).few) { one = b.b; Put(world, b.b, 1, 77); Put(world, b.a, 2, 51); t.another = t.another * 100 + x; }
+    foreach (var row in world.Get<Pack>(b.a).rows) { world.Edit<Pack>(b.a, p) { p.rows[1].Add(100); } t.rowed = t.rowed * 100 + row.count; }
+    foreach (var pair in world.Get<Pack>(b.a).pairs) { world.Edit<Pack>(b.a, p) { p.pairs[2][1] = 9; } t.paired = t.paired * 100 + pair[0] * 10 + pair[1]; }
+    // One it destroys is there until the tick has run, and one it made is as it was made until then
+    foreach (var x in world.Get<Pack>(b.b).all) { if (x == 1) { world.Edit<Pack>(b.b, p) { p.all[1] = 30; } b.b.Destroy(); } t.left = t.left * 100 + x; }
+    var made = Spawn(Filled());
+    foreach (var x in world.Get<Pack>(made).all) { if (x == 1) { world.Edit<Pack>(made, p) { p.all[1] = 30; } made.Destroy(); } t.made = t.made * 100 + x; }
+    // A loop in a loop over the same, both changing it
+    foreach (var x in world.Get<Pack>(b.a).few)
+    {
+        foreach (var y in world.Get<Pack>(b.a).few) { Put(world, b.a, 2, y); t.within = (t.within * 10 + x + y) % 1000003; }
+    }
+    // Nothing changes it, or it goes through a copy
+    foreach (var x in world.Get<Pack>(b.a).few) t.unchanged = t.unchanged * 100 + x;
+    var kept = world.Get<Pack>(b.a).rows[1];
+    foreach (var x in kept) { world.Edit<Pack>(b.a, p) { p.rows[1][2] = 99; } t.copied = t.copied * 10 + x % 10; }
+    // What a round has of a text or a list is its own, whatever becomes of the one it was in
+    foreach (var name in world.Get<Pack>(b.a).names)
+    {
+        world.Edit<Pack>(b.a, p) { p.names.Clear(); p.names.Add("someone longer than that"); p.names.Add($"{name} again"); }
+        t.said = $"{t.said}{name};";
+        if (t.said.length > 60) break;
+    }
+    foreach (var row in world.Get<Pack>(b.a).rows) { world.Edit<Pack>(b.a, p) { p.rows.Clear(); } t.over = t.over * 100 + row[0] * 10 + row.count; }
+    // The component is given another whole, or a function has it to change
+    foreach (var x in world.Get<Pack>(b.a).few) { world.Edit<Pack>(b.a, p) { p = Pack { few = [5, 6, 7], all = [1, 2] }; } t.whole = t.whole * 100 + x; }
+    foreach (var x in world.Get<Pack>(b.a).all) { world.Edit<Pack>(b.a, p) { More(p, x); } t.handed = t.handed * 100 + x; if (x > 3) break; }
+    world.Set<Told>(b.told, t);
+}
+
+void More(mut Pack pack, int x) { pack.all.Add(x + 2); }
+
+// What changes and goes while others wait
+[Tick]
+system Later(mut World world, Board b, Time time)
+{
+    if (time.tick == 2) world.Edit<Pack>(b.c, p) { p.all[1] = 40; p.all.Add(8); p.by[2] = 70; }
+    if (time.tick == 2) b.d.Destroy();
+}
+async void Slow(Entity<Pack> of) given (mut World world, Board b)
+{
+    foreach (var x in world.Get<Pack>(of).all)
+    {
+        await Wait.Ticks(3);
+        world.Edit<Told>(b.told, t) { t.waited = t.waited * 100 + x; }
+    }
+}
+async void Gone(Entity<Pack> of) given (mut World world, Board b)
+{
+    foreach (var x in world.Get<Pack>(of).all)
+    {
+        await Wait.Ticks(3);
+        world.Edit<Told>(b.told, t) { t.waitedGone = t.waitedGone * 100 + x; }
+    }
+}
+async void Mapped(Entity<Pack> of) given (mut World world, Board b)
+{
+    foreach (var e in world.Get<Pack>(of).by)
+    {
+        await Wait.Ticks(3);
+        world.Edit<Told>(b.told, t) { t.waitedMap = t.waitedMap * 100 + e.value; }
+    }
+}
+
+// A local entity's, which a view changes
+view Marked(mut Desk desk, mut World world)
+{
+    desk.asked += 1;
+    if (desk.asked == 1) desk.pad = local Spawn(Pad { marks = [1, 2] });
+    if (desk.asked != 2) return; // (It's there from the next frame)
+    foreach (var x in world.Get<Pad>(desk.pad).marks) { if (x == 1) { world.Edit<Pad>(desk.pad, p) { p.marks[1] = 30; p.marks.Add(4); } } desk.marked = desk.marked * 100 + x; }
+}

@@ -98,10 +98,10 @@ if(DEFINED TYPED_C)
     file(READ "${TYPED_C}" typed)
     calls_as_written(typed)
     foreach(required IN ITEMS
-        # Where another entity is: the matrix once, and its column
-        "tower->at = purr_column_xyz(purr_local_to_world(purr_w, purr_through_Enemy(purr_w, tower->target)).c3);"
+        # Where another entity is: no matrix. Where what is above it is: the matrix once, and its column
+        "tower->at = purr_world_point(purr_w, purr_through_Enemy(purr_w, tower->target));"
         "tower->above = purr_column_xyz(purr_parent_to_world(purr_w, purr_through_Enemy(purr_w, tower->target)).c3);"
-        "hunter->saw = purr_column_xyz(purr_local_to_world(purr_w, purr_through_Enemy(purr_w, hunter->target)).c3);"
+        "hunter->saw = purr_world_point(purr_w, purr_through_Enemy(purr_w, hunter->target));"
         # A hunter's own position is by its row's walk, beside the place of its target
         "hunter->at = purr_property_Transform_get_rowPosition(purr_w, (*transform), purr_this, purr_above);"
         # A leaf moves the branch above it through its World between two asks: each walks up

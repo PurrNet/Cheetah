@@ -16335,6 +16335,382 @@ bool runs_once_a_tick(const decl *d)
         && !d->is_async && !d->is_worker && !d->extern_system;
 }
 
+// Whether the tables a loop over a query's rows reads stay where they are as the code runs, so it can go over them a
+// run of rows at a time (gen_query_walk): nothing in it waits, starts a task, reaches C that could change them, or asks
+// another shard
+bool rows_stay_put(const program *prog, const decl *code)
+{
+    return !code->is_local && !code->is_async && !code->starts_tasks && !code->reaches_extern && !prog->shard_state;
+}
+
+// ---------------------------------------------------------------------------
+// Loops over rows that write grids at a cell each row works out (purr/grid.h, purr_grid_scatter_*)
+//
+// `foreach (var e in enemies) { ... count[x, z] = slot + 1; }` can't share its rows out as they come: those of one cell
+// go by what the ones before them wrote. Rows of two cells don't, where a row changes nothing but a singleton's grids,
+// reads and writes those at one (x, y) alone, and works that out from what no row changes. So a loop like that has its
+// rows shared out by cell. What's looked for here is that, and anything not known to be fine leaves the loop as it is.
+
+typedef struct scatter_scan {
+    const stmt *loop;
+    const stmt *const *prefix;
+    int prefix_count;
+    bool ok;
+    int op_count;
+    grid_scatter gs;
+} scatter_scan;
+
+static bool scatter_plain_cell(const type t, const int depth)
+{
+    if (depth > 16) return false;
+    if (pure_plain_value(t)) return true;
+    if (t.kind == TY_STRUCT && t.decl) {
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            if (t.decl->fields.items[i].is_local || !scatter_plain_cell(t.decl->fields.items[i].type, depth + 1)) return false;
+        }
+        return true;
+    }
+    return false;
+}
+
+static bool scatter_mut_singleton_grid(const expr *e)
+{
+    if (!e || e->type.kind != TY_GRID || !e->type.decl) return false;
+    if (e->type.decl->dims != 2 && e->type.decl->dims != 3) return false;
+    if (!e->type.decl->fields.count || !scatter_plain_cell(e->type.decl->fields.items[0].type, 0)) return false;
+    const expr *at = e;
+    while (at->kind == E_MEMBER && !at->property && !at->local_field) at = at->object;
+    return at && at->kind == E_NAME && at->bind == BIND_PARAM && at->param
+        && at->param->type.kind == TY_SINGLETON && at->param->mode == PARAM_MUT;
+}
+
+static bool scatter_local_declared_in(const stmt *s, const stmt *local)
+{
+    if (!s || !local) return false;
+    if (s == local) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (scatter_local_declared_in(s->stmts.items[i], local)) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) {
+            if (scatter_local_declared_in(s->cases.items[i].body.items[k], local)) return true;
+        }
+    }
+    return scatter_local_declared_in(s->init, local) || scatter_local_declared_in(s->step, local)
+        || scatter_local_declared_in(s->then_stmt, local) || scatter_local_declared_in(s->else_stmt, local);
+}
+
+static bool scatter_in_prefix(const scatter_scan *sc, const stmt *local)
+{
+    for (int i = 0; i < sc->prefix_count; i++) if (sc->prefix[i] == local) return true;
+    return false;
+}
+
+static bool scatter_prefix_expr_ok(const scatter_scan *sc, const expr *e, const int upto_prefix)
+{
+    if (!e) return true;
+    if (e->lambda || e->is_out || e->window || e->io_operation || e->task_start_value) return false;
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_DEFAULT: case E_NULL:
+        return true;
+    case E_NAME:
+        if (e->bind == BIND_CONST || e->bind == BIND_ASSET || e->bind == BIND_TYPE || e->bind == BIND_NAMESPACE || e->bind == BIND_NONE) return true;
+        if (e->bind == BIND_LOCAL && e->local) {
+            if (e->local == sc->loop) return true;
+            for (int i = 0; i < upto_prefix; i++) if (sc->prefix[i] == e->local) return true;
+            return !e->local->is_mut && !e->local->loop_var && !e->local->query && !e->local->out_decl
+                && !scatter_local_declared_in(sc->loop->then_stmt, e->local);
+        }
+        if (e->bind == BIND_PARAM && e->param) {
+            const param *p = e->param;
+            return p->mode == PARAM_READ && !p->is_out && !p->task_ref && !p->verified && !p->placement_local
+                && p->type.kind != TY_WORLD && p->type.kind != TY_QUERY && p->type.kind != TY_ACTION;
+        }
+        return false;
+    case E_MEMBER:
+        if (e->property || e->local_field || e->edge != EDGE_NONE || e->typed_text || e->task_completion || e->mesh_part) return false;
+        if (names_no_value(e->object)) return e->enum_member || e->bind == BIND_CONST || e->bind == BIND_ASSET || (e->object->bind == BIND_NONE && pure_owner_name(e->object->name));
+        return scatter_prefix_expr_ok(sc, e->object, upto_prefix);
+    case E_UNARY:
+        return (!e->method || e->method->pure) && scatter_prefix_expr_ok(sc, e->lhs, upto_prefix);
+    case E_BINARY:
+        return (!e->method || e->method->pure) && scatter_prefix_expr_ok(sc, e->lhs, upto_prefix)
+            && scatter_prefix_expr_ok(sc, e->rhs, upto_prefix);
+    case E_CONDITIONAL:
+        return scatter_prefix_expr_ok(sc, e->cond, upto_prefix) && scatter_prefix_expr_ok(sc, e->lhs, upto_prefix)
+            && scatter_prefix_expr_ok(sc, e->rhs, upto_prefix);
+    case E_LITERAL:
+        for (int i = 0; i < e->inits.count; i++) if (!scatter_prefix_expr_ok(sc, e->inits.items[i].value, upto_prefix)) return false;
+        return true;
+    case E_CALL:
+    case E_METHOD: {
+        if (e->block || e->arg_mut || e->arg_out) return false;
+        const bool ok = e->call == CALL_CONSTRUCT || pure_call(e)
+            || (e->call == CALL_BUILTIN && e->kind == E_METHOD && names_no_value(e->object) && pure_owner_name(e->object->name));
+        if (!ok) return false;
+        if (e->object && !names_no_value(e->object) && !scatter_prefix_expr_ok(sc, e->object, upto_prefix)) return false;
+        for (int i = 0; i < e->args.count; i++) if (!scatter_prefix_expr_ok(sc, e->args.items[i], upto_prefix)) return false;
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+static bool scatter_extract_xy(const expr *idx, const expr **kx, const expr **ky)
+{
+    if (!idx) return false;
+    if (idx->kind == E_CALL && idx->call == CALL_CONSTRUCT && idx->args.count >= 2
+        && idx->args.items[0]->type.kind == TY_INT && idx->args.items[1]->type.kind == TY_INT) {
+        *kx = idx->args.items[0];
+        *ky = idx->args.items[1];
+        return true;
+    }
+    return false;
+}
+
+static int scatter_find_or_add_grid(scatter_scan *sc, const expr *g, const bool add)
+{
+    for (int i = 0; i < sc->gs.grid_count; i++) {
+        if (pure_same_expr(sc->gs.grids[i], g)) return i;
+    }
+    if (!add || sc->gs.grid_count >= 8) return -1;
+    const int idx = sc->gs.grid_count++;
+    sc->gs.grids[idx] = g;
+    return idx;
+}
+
+static bool scatter_check_key(scatter_scan *sc, const expr *idx)
+{
+    const expr *kx = NULL, *ky = NULL;
+    if (!scatter_extract_xy(idx, &kx, &ky)) return false;
+    if (!sc->gs.key[0]) {
+        if (!scatter_prefix_expr_ok(sc, kx, sc->prefix_count) || !scatter_prefix_expr_ok(sc, ky, sc->prefix_count)) return false;
+        sc->gs.key[0] = kx;
+        sc->gs.key[1] = ky;
+        return true;
+    }
+    return pure_same_expr(sc->gs.key[0], kx) && pure_same_expr(sc->gs.key[1], ky);
+}
+
+static void scatter_scan_expr(scatter_scan *sc, const expr *e, const bool check_reads);
+static void scatter_scan_value(scatter_scan *sc, const expr *e, const bool check_reads);
+
+// What a field or a cell is read of, and what a call is made on: a place, so it may be one with grids in it. Not a grid
+// that's another name's for one the loop may write, `var cells = crowd.count;`, which a share would read as the loop
+// found it.
+static void scatter_scan_place(scatter_scan *sc, const expr *e, const bool check_reads)
+{
+    if (!e || !sc->ok) return;
+    if (e->kind == E_NAME && e->bind == BIND_LOCAL && e->type.kind == TY_GRID) sc->ok = false;
+    else if (e->kind == E_NAME || e->kind == E_MEMBER) scatter_scan_value(sc, e, check_reads);
+    else scatter_scan_expr(sc, e, check_reads);
+}
+
+static void scatter_scan_stmt(scatter_scan *sc, stmt *s, const bool check_reads)
+{
+    if (!s || !sc->ok) return;
+    switch (s->kind) {
+    case S_BLOCK:
+        for (int i = 0; i < s->stmts.count && sc->ok; i++) scatter_scan_stmt(sc, s->stmts.items[i], check_reads);
+        return;
+    case S_IF:
+        scatter_scan_expr(sc, s->cond, check_reads);
+        scatter_scan_stmt(sc, s->then_stmt, check_reads);
+        scatter_scan_stmt(sc, s->else_stmt, check_reads);
+        return;
+    case S_VAR:
+        if (s->type.kind == TY_GRID || s->out_decl || s->delayed) { sc->ok = false; return; }
+        scatter_scan_expr(sc, s->value, check_reads);
+        return;
+    case S_EXPR:
+        scatter_scan_expr(sc, s->value, check_reads);
+        return;
+    case S_ASSIGN:
+        if (s->property_set || (s->operator_decl && !s->operator_decl->pure)) { sc->ok = false; return; }
+        if (s->target && s->target->kind == E_INDEX && s->target->object && s->target->object->type.kind == TY_GRID) {
+            if (!scatter_mut_singleton_grid(s->target->object) || !scatter_check_key(sc, s->target->lhs)) {
+                sc->ok = false;
+                return;
+            }
+            if (!check_reads) {
+                if (scatter_find_or_add_grid(sc, s->target->object, true) < 0 || sc->op_count >= 255) {
+                    sc->ok = false;
+                    return;
+                }
+                s->scatter_op = ++sc->op_count;
+            }
+            scatter_scan_expr(sc, s->target->lhs, check_reads);
+            scatter_scan_expr(sc, s->value, check_reads);
+            return;
+        }
+        // Else a variable of the row's own, and not one where its cell is may go by
+        {
+            const expr *root = s->target;
+            while (root && (root->kind == E_MEMBER || root->kind == E_INDEX)) {
+                if (root->kind == E_INDEX && root->object && root->object->type.kind == TY_GRID) { sc->ok = false; return; }
+                root = root->object;
+            }
+            if (!root || root->kind != E_NAME || root->bind != BIND_LOCAL || !root->local
+                || !scatter_local_declared_in(sc->loop->then_stmt, root->local)
+                || scatter_in_prefix(sc, root->local)) {
+                sc->ok = false;
+                return;
+            }
+            for (const expr *p = s->target; p && (p->kind == E_MEMBER || p->kind == E_INDEX); p = p->object) {
+                if (p->kind == E_INDEX) scatter_scan_expr(sc, p->lhs, check_reads);
+            }
+            scatter_scan_expr(sc, s->value, check_reads);
+            return;
+        }
+    case S_CONTINUE:
+        return;
+    default:
+        sc->ok = false;
+        return;
+    }
+}
+
+static void scatter_scan_expr(scatter_scan *sc, const expr *e, const bool check_reads)
+{
+    if (!e || !sc->ok) return;
+    // Handed on whole, what holds a grid is read where this can't see: `Beside(crowd, x, z)` of a cell next to the row's
+    if (holds_grid(e->type)) sc->ok = false;
+    else scatter_scan_value(sc, e, check_reads);
+}
+
+static void scatter_scan_value(scatter_scan *sc, const expr *e, const bool check_reads)
+{
+    if (e->lambda || e->is_out || e->window || e->io_operation || e->task_start_value) { sc->ok = false; return; }
+    switch (e->kind) {
+    case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_DEFAULT: case E_NULL:
+        return;
+    case E_NAME:
+        if (e->bind == BIND_DEVICES || e->bind == BIND_FIELD) { sc->ok = false; return; }
+        if (e->bind == BIND_PARAM && e->param && (e->param->type.kind == TY_WORLD || e->param->type.kind == TY_QUERY || e->param->type.kind == TY_ACTION)) {
+            sc->ok = false;
+        }
+        return;
+    case E_MEMBER:
+        if (e->property || e->local_field || e->edge != EDGE_NONE || e->typed_text || e->task_completion || e->mesh_part) { sc->ok = false; return; }
+        if (check_reads && e->type.kind == TY_GRID && scatter_find_or_add_grid(sc, e, false) >= 0) {
+            sc->ok = false; // (Its size, or all of it)
+            return;
+        }
+        if (!names_no_value(e->object)) scatter_scan_place(sc, e->object, check_reads);
+        return;
+    case E_INDEX:
+        if (e->object && e->object->type.kind == TY_GRID) {
+            if (check_reads && scatter_find_or_add_grid(sc, e->object, false) >= 0) {
+                if (!scatter_check_key(sc, e->lhs)) { sc->ok = false; return; }
+                scatter_scan_expr(sc, e->lhs, check_reads);
+                return;
+            }
+            scatter_scan_place(sc, e->object, check_reads);
+            scatter_scan_expr(sc, e->lhs, check_reads);
+            return;
+        }
+        scatter_scan_expr(sc, e->object, check_reads);
+        scatter_scan_expr(sc, e->lhs, check_reads);
+        return;
+    case E_UNARY:
+        if (e->method && !e->method->pure) { sc->ok = false; return; }
+        scatter_scan_expr(sc, e->lhs, check_reads);
+        return;
+    case E_BINARY:
+        if (e->method && !e->method->pure) { sc->ok = false; return; }
+        scatter_scan_expr(sc, e->lhs, check_reads);
+        scatter_scan_expr(sc, e->rhs, check_reads);
+        return;
+    case E_CONDITIONAL:
+        scatter_scan_expr(sc, e->cond, check_reads);
+        scatter_scan_expr(sc, e->lhs, check_reads);
+        scatter_scan_expr(sc, e->rhs, check_reads);
+        return;
+    case E_LITERAL:
+        for (int i = 0; i < e->inits.count && sc->ok; i++) scatter_scan_expr(sc, e->inits.items[i].value, check_reads);
+        return;
+    case E_CALL:
+    case E_METHOD: {
+        if (e->block || e->arg_mut || e->arg_out) { sc->ok = false; return; }
+        const bool ok = e->call == CALL_CONSTRUCT || pure_call(e)
+            || (e->call == CALL_BUILTIN && e->kind == E_METHOD && names_no_value(e->object) && pure_owner_name(e->object->name));
+        if (!ok) { sc->ok = false; return; }
+        if (e->object && !names_no_value(e->object)) scatter_scan_expr(sc, e->object, check_reads);
+        for (int i = 0; i < e->args.count && sc->ok; i++) scatter_scan_expr(sc, e->args.items[i], check_reads);
+        return;
+    }
+    default:
+        sc->ok = false;
+        return;
+    }
+}
+
+static void settle_grid_scatter_stmt(stmt *s)
+{
+    if (!s) return;
+    if (s->kind == S_FOREACH && s->query && s->row_loop && s->rows_why && !s->index
+        && s->then_stmt && s->then_stmt->kind == S_BLOCK) {
+        const param *q = s->query;
+        bool query_ok = !q->function_param && !q->query_local && !q->query_rows && !q->owner_world;
+        for (int i = 0; query_ok && i < q->query.count; i++) {
+            const param *b = &q->query.items[i];
+            if (b->mode == PARAM_MUT || b->previous || b->verified) query_ok = false;
+        }
+        if (query_ok) {
+            const stmt *block = s->then_stmt;
+            const stmt *prefix[16];
+            int pcount = 0;
+            scatter_scan sc = {.loop = s, .prefix = prefix, .ok = true};
+            while (pcount < block->stmts.count && pcount < 16) {
+                const stmt *st = block->stmts.items[pcount];
+                if (st->kind != S_VAR || st->is_mut || st->out_decl || st->delayed || !st->value || st->type.kind == TY_GRID) break;
+                if (!scatter_prefix_expr_ok(&sc, st->value, pcount)) break;
+                prefix[pcount++] = st;
+            }
+            sc.prefix_count = pcount;
+            sc.gs.prefix_stmts = pcount;
+            // The grids it writes, at which cell, and which write is which
+            for (int i = pcount; i < block->stmts.count && sc.ok; i++) scatter_scan_stmt(&sc, block->stmts.items[i], false);
+            // ...and that it reads those there alone
+            if (sc.ok && sc.gs.grid_count > 0 && sc.gs.key[0] && sc.gs.key[1]) {
+                for (int i = pcount; i < block->stmts.count && sc.ok; i++) scatter_scan_stmt(&sc, block->stmts.items[i], true);
+            } else {
+                sc.ok = false;
+            }
+            if (sc.ok) {
+                int sx = 6, sy = 6;
+                for (int i = 0; i < sc.gs.grid_count; i++) {
+                    int cell = 0, shift[3] = {0};
+                    grid_shape(sc.gs.grids[i]->type.decl, &cell, shift);
+                    if (shift[0] < sx) sx = shift[0];
+                    if (shift[1] < sy) sy = shift[1];
+                }
+                if (sx < 3) sx = 3;
+                if (sy < 3) sy = 3;
+                sc.gs.shift[0] = sx;
+                sc.gs.shift[1] = sy;
+                grid_scatter *gs = NEW(grid_scatter);
+                *gs = sc.gs;
+                s->scatter = gs;
+            }
+        }
+        return; // (A loop in its steps is each row's own)
+    }
+    for (int i = 0; i < s->stmts.count; i++) settle_grid_scatter_stmt(s->stmts.items[i]);
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) settle_grid_scatter_stmt(s->cases.items[i].body.items[k]);
+    }
+    settle_grid_scatter_stmt(s->then_stmt);
+    settle_grid_scatter_stmt(s->else_stmt);
+}
+
+static void settle_grid_scatter_loops(const program *prog)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        decl *d = prog->decls.items[i];
+        if (runs_once_a_tick(d) && rows_stay_put(prog, d)) settle_grid_scatter_stmt(d->body);
+    }
+}
+
 static void settle_row_loops(const program *prog, const decl *code, stmt *s)
 {
     if (!s) return;
@@ -29253,6 +29629,9 @@ bool check(program *prog)
         moved_calls moved = {0};
         merge_repeats(prog, &moved); // Then what's worked out more than once, a look at another entity among it (repeats.c)
         follow_moved(&c, &moved);
+    }
+    if (diag_error_count() == 0 && !prog->asset_metadata_only) {
+        settle_grid_scatter_loops(prog);
     }
     // A singleton something snaps counts its snaps: views blend it between ticks with the same count.
     // So does a field something snaps alone, after the rest.

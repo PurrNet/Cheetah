@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// cart.gd in C#: moves, and RigHop goes under it
+public partial class RigCart : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks <= 30) Position += new Vector3(0, 0.1f, 0);
+    }
+}

@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// ball.gd in C#: RigPull moves and turns it
+public partial class RigBall : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 8) Scale = new Vector3(2, 1, 1);
+    }
+}

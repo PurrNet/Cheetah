@@ -1414,6 +1414,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(MovedKeys(symbol)); // Code moves its objects by their Transforms, or sizes them (Unity.Physics.Moved)
                 json.Append(ChildrenKey(symbol)); // Its code asks what is under its object (Identity.Children)
                 json.Append(FindsKey(symbol)); // ...and finds under it by name (Identity.Names)
+                json.Append(PlainKeys(symbol)); // ...and what the plain GameObjects above it answer (Identity.Plain)
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
                 json.Append(InterfacesKey(symbol));
                 json.Append(KeepsKey(symbol, path)); // ...and whether it keeps its own object across scene loads (Identity.Statics)
@@ -1509,6 +1510,7 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(ColliderPartFacts()); // ...and tells an object's colliders apart by their mark
             json.Append(ActiveFacts()); // Whether it turns objects off (Identity.Active)
             json.Append(ChildrenFacts()); // Whether it asks what is under an object not its own (Identity.Children)
+            json.Append(PlainFacts()); // ...or what the plain GameObjects above any object answer (Identity.Plain)
             json.Append(NameFacts()); // The names and paths it finds objects by (Identity.Names)
             json.Append(JointFacts()); // Whether it measures joints or connects them elsewhere (Unity.Physics.Joints.Code)
             json.Append(ScaleFacts()); // ...and sets a Transform's scale, which a spawned body's shapes take (Unity.Physics.Scales)

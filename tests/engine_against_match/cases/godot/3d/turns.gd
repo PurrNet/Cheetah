@@ -3,12 +3,42 @@ extends "res://harness/cases_3d.gd"
 
 const ANGLES := {"number": {"within": 0.005, "ticks": 0}, "turn": {"within": 0.5, "ticks": 0}, "count": {"ticks": 0}}
 const WAYS := 24   # those of scripts/turner.gd
+const LOOK_AT := 14
+# Plain nodes that others stand on: where one is, how it's turned (degrees) and scaled
+const PLAIN := {
+	"turned": [Vector3(1, 0, 2), Vector3(0, 60, 0), Vector3.ONE],
+	"tilted": [Vector3(1, 0, 2), Vector3(30, 60, 10), Vector3.ONE],
+	"scaled": [Vector3(1, 0, 2), Vector3(0, 60, 0), Vector3(2, 2, 2)],
+	"uneven": [Vector3(1, 0, 2), Vector3.ZERO, Vector3(3, 1, 2)],
+	"mirrored": [Vector3(1, 0, 2), Vector3(0, 60, 0), Vector3(-1, 1, 1)],
+}
 
 
 func _node(name: String, file: String, values := {}, turned := Vector3.ZERO, under: Node = null) -> Node:
 	var node := add(Node3D.new(), name, under) as Node3D
 	node.rotation_degrees = turned
 	return script(node, file, values)
+
+
+func _plain(which: String) -> Node3D:
+	var node := add(Node3D.new(), "Plain") as Node3D
+	node.position = PLAIN[which][0]
+	node.rotation_degrees = PLAIN[which][1]
+	node.scale = PLAIN[which][2]
+	return node
+
+
+# 60 random ways to turn a node, for scripts/turner.gd. `looks`: `look_at` among them
+func _ways(seed_of_it: int, looks := true) -> Dictionary:
+	var random := RandomNumberGenerator.new()
+	random.seed = seed_of_it
+	var ways: Array[int] = []
+	var by: Array[Vector3] = []
+	for tick in 60:
+		var way := random.randi() % WAYS
+		ways.append(way if looks or way != LOOK_AT else 0)
+		by.append(Vector3(random.randf_range(-3, 3), random.randf_range(-7, 7), random.randf_range(-4, 4)))
+	return {"ways": ways, "by": by}
 
 
 func cases() -> void:
@@ -43,14 +73,25 @@ func cases() -> void:
 	# Every way there is to set a node's angles, or to have Godot work them out anew, one a tick
 	for i in 12:
 		scenario("turned_every_way_%d" % (i + 1), 1.0, "A node sets its angles and turns and moves itself, 60 random ways, and reads its angles after each.", ANGLES)
-		var random := RandomNumberGenerator.new()
-		random.seed = i + 20   # (none of these comes to exactly half a turn, whose sign is either)
-		var ways: Array[int] = []
-		var by: Array[Vector3] = []
-		for tick in 60:
-			ways.append(random.randi() % WAYS)
-			by.append(Vector3(random.randf_range(-3, 3), random.randf_range(-7, 7), random.randf_range(-4, 4)))
-		watch(_node("Turner", "turner", {"ways": ways, "by": by}, Vector3(20, 40, 10)), "turn angles")
+		watch(_node("Turner", "turner", _ways(i + 20), Vector3(20, 40, 10)), "turn angles")   # (none of these comes to exactly half a turn, whose sign is either)
+
+	# The same on a plain node: the angles are those on it, as a script set them
+	for plain: String in PLAIN:
+		scenario("wheel_rolls_under_%s" % plain, 3.0, "A wheel under a %s parent rolls by `rotation.x += turn`." % plain, ANGLES)
+		watch(_node("Wheel", "wheel", {}, Vector3(0, 40, 0), _plain(plain)), "turn angles")
+		scenario("door_counts_rounds_under_%s" % plain, 3.5, "A door under a %s parent turns by `rotation_degrees.y += turn`, and counts a round at 360 degrees." % plain, ANGLES)
+		watch(_node("Door", "door", {}, Vector3.ZERO, _plain(plain)), "turn rounds angle")
+		for how: String in ["itself", "through_a_function"]:
+			scenario("turns_one_under_%s_%s" % [plain, how], 3.0, "A node turns another, under a %s parent, by its angles, %s." % [plain, how.replace("_", " ")], ANGLES)
+			var turns := _node("Turns", "turns_others", {"by": Vector3(4, 3, 0), "through": how != "itself"}, Vector3(0, 20, 0))
+			var on := _node("On", "turned", {}, Vector3(0, 40, 0), _plain(plain))
+			turns.set("on", on)
+			watch(turns, "angles")
+			watch(on, "turn")
+		if plain != "uneven":   # (cases/parents.gd has `look_at` and `global_rotation` under one)
+			for i in 3:
+				scenario("turned_every_way_under_%s_%d" % [plain, i + 1], 1.0, "A node under a %s parent sets its angles and turns and moves itself, 60 random ways, and reads its angles after each." % plain, ANGLES)
+				watch(_node("Turner", "turner", _ways(i + 20, plain != "mirrored"), Vector3(20, 40, 10), _plain(plain)), "turn angles")   # (a flipped parent's `look_at` comes to exactly half a turn about z)
 
 	for slides in [false, true]:
 		scenario("character_turned%s" % ("_that_slides" if slides else ""), 0.4, "A CharacterBody3D turns by its angles%s." % (", and calls move_and_slide()" if slides else ""), ANGLES)

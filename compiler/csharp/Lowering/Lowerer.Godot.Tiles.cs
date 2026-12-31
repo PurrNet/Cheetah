@@ -187,6 +187,8 @@ namespace PurrNet.Cheetah.CSharp
             var of = model.GetTypeInfo(receiver).Type;
             if (IsGodotTileSet(symbol.ContainingType))
                 return symbol.Name != "TileSize" || IsWritten(m) ? GodotTileSetUnknown(m, symbol.Name) : "Godot.TileSizeOf(" + TheWorld(m) + ", " + Expression(receiver) + ")";
+            if (GodotPlacesLayer(symbol, of) && GodotOnParent(symbol))
+                NoteGodotLocal(of);
             if (GodotPlacesLayer(symbol, of))
                 return IsWritten(m) ? GodotLayerInLine(m) : !IsAngles(symbol.Name) ? "Godot." + GodotLayerPlaces[symbol.Name] + "(" + TheWorld(m) + ", " + EntityText(receiver) + ")"
                     : KeepsAngles(code, receiver) && GodotDoes(receiver) ? GodotLayerAngleFound(m, symbol.Name, receiver) : GodotLayerAngle(symbol.Name, TheWorld(m) + ", " + EntityText(receiver), KeepsAngles(code, receiver));
@@ -261,6 +263,8 @@ namespace PurrNet.Cheetah.CSharp
         string GodotLayerPlaced(ExpressionSyntax a, MemberAccessExpressionSyntax m, string name, string op, string value)
         {
             bool angles = IsAngles(name), kept = angles && KeepsAngles(code, m.Expression), keeps = kept && !AnglesInWorld(name);
+            if (GodotOnParent(model.GetSymbolInfo(m).Symbol))
+                NoteGodotLocal(model.GetTypeInfo(m.Expression).Type);
             string found = EntityText(m.Expression), layer = found, world = TheWorld(a);
             if ((op != "" || keeps) && GodotDoes(m.Expression)) // (found once)
                 layer = Fresh("purrOf");

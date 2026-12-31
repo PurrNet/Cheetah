@@ -15,6 +15,7 @@ import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import * as loops from "../loops.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // The programs of one executable, and how often a class in the match may be left out before what remains is run
@@ -48,6 +49,8 @@ const write = writer({
     },
 });
 
+// A ranged for says it's an error where what it goes through got longer or shorter
+const LOOPS = { over: ["all", "few", "by", "tags"], sized: "stops", mapSized: "stops", given: "same", ordered: false };
 const types = { int: "int32", float: "float", bool: "bool", text: "FString", ints: "TArray<int32>" };
 const starts = f => (f.type === "text" ? `TEXT("${f.value}")` : f.type === "ints" ? `{${f.value.join(", ")}}` : f.type === "float" ? `${f.value}f` : f.value);
 
@@ -76,7 +79,7 @@ function source(body) {
 function file(name, text) {
     const part = { file: "", class: "", run: "" };
     let at = "run";
-    for (const line of text.split("\n")) {
+    for (const line of text.replace(/\bAIt\b/g, "A" + name).split("\n")) {
         const head = /^\/\/ (file|class|run)$/.exec(line);
         if (head) at = head[1];
         else part[at] += line + "\n";
@@ -229,5 +232,6 @@ export default function unreal(options) {
         return answers;
     }
 
-    return { traits: { wraps: true, shifts: true }, source, host, match };
+    return { traits: { wraps: true, shifts: true }, source, host, match,
+        also: [{ made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.unreal, smaller: body => loops.smaller(body, LOOPS) }] };
 }

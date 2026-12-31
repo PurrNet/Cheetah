@@ -228,7 +228,11 @@ float2 LayerPosition(World world, Entity node)
 #if PACKAGE_BOX2D
     if (world.TryGet<Box2D.Body>(node, out var body)) return body.position;
 #endif
+#if PACKAGE_PLAINPARENTS
+    return PlainParents.GodotPosition(world, node, world.Get<Transform>(node)).xy;
+#else
     return world.Get<Transform>(node).localPosition.xy;
+#endif
 }
 
 float LayerRotation(World world, Entity node)
@@ -236,7 +240,11 @@ float LayerRotation(World world, Entity node)
 #if PACKAGE_BOX2D
     if (world.TryGet<Box2D.Body>(node, out var body)) return body.angle;
 #endif
+#if PACKAGE_PLAINPARENTS
+    return Angle(PlainParents.GodotTurn(world, node, world.Get<Transform>(node)));
+#else
     return Angle(world.Get<Transform>(node).localRotation);
+#endif
 }
 
 void SetLayerPlace(mut World world, Entity node, float2 at)
@@ -252,7 +260,11 @@ void SetLayerPosition(mut World world, Entity node, float2 at)
 #if PACKAGE_BOX2D
     if (world.Has<Box2D.Body>(node)) { world.Edit<Box2D.Body>(node, body) { body.position = at; } return; }
 #endif
+#if PACKAGE_PLAINPARENTS
+    world.Edit<Transform>(node, now) { PlainParents.GodotPutPosition(world, node, now, at); }
+#else
     world.Edit<Transform>(node, now) { now.localPosition = Place(at); }
+#endif
 }
 
 void SetLayerAngle(mut World world, Entity node, float angle)
@@ -269,7 +281,11 @@ void SetLayerRotation(mut World world, Entity node, float angle)
 #if PACKAGE_BOX2D
     if (world.Has<Box2D.Body>(node)) { world.Edit<Box2D.Body>(node, body) { body.angle = angle; } return; }
 #endif
+#if PACKAGE_PLAINPARENTS
+    world.Edit<Transform>(node, now) { PlainParents.GodotPutTurn(world, node, now, Turn(angle)); }
+#else
     world.Edit<Transform>(node, now) { now.localRotation = Turn(angle); }
+#endif
 }
 
 #if PACKAGE_BOX2D

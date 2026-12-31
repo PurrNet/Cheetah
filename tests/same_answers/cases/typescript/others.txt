@@ -1,0 +1,117 @@
+A loop over what another object has goes through it as it is each round, changed by the loop's own body or by what it calls.
+
+### LoopOtherSet
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; all: i32[] = [1, 2, 3];
+    put(i: i32, v: i32) { this.all[i] = v; }
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        for (const x of it.all) { it.all[2] = 50; this.out.push(`a ${x}`); }
+        for (const x of it.all) { it.put(1, x + 1); this.out.push(`b ${x}`); }
+    }
+}
+
+### LoopOtherAdd
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; all: i32[] = [1, 2, 3];
+    more(v: i32) { this.all.push(v); }
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        for (const x of it.all) { if (x === 1) it.all.push(7); if (x === 2) it.more(8); this.out.push(`a ${x}`); }
+        for (const x of it.all) { if (x === 2) it.all.pop(); this.out.push(`b ${x}`); }
+    }
+}
+
+### LoopOtherEachAdd: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; all: i32[] = [1, 2, 3];
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        it.all.forEach(x => { if (x === 1) it.all.push(7); this.out.push(`a ${x}`); });
+        it.all.forEach(x => { if (x === 2) it.all.pop(); this.out.push(`b ${x}`); });
+        it.all.forEach(x => { if (x === 1) it.all.length = 1; this.out.push(`c ${x}`); });
+    }
+}
+
+### LoopOtherGiven
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; all: i32[] = [1, 2, 3];
+    swap() { this.all = [6, 5, 4]; }
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        for (const x of it.all) { it.all = [7, 8, 9]; this.out.push(`a ${x}`); }
+        for (const x of it.all) { it.swap(); this.out.push(`b ${x}`); }
+    }
+}
+
+### LoopOtherMap
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; by: Map<i32, i32> = new Map();
+    put(k: i32, v: i32) { this.by.set(k, v); }
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        it.by.set(1, 10); it.by.set(2, 20); it.by.set(3, 30);
+        for (const [k, v] of it.by) { if (k === 1) it.by.set(3, 90); if (k === 2) it.put(3, 95); this.out.push(`a ${k} ${v}`); }
+        for (const [k, v] of it.by) { if (k === 1) it.by.set(4, 40); this.out.push(`b ${k} ${v}`); }
+        for (const k of it.by.keys()) { if (k === 1) it.by.delete(2); this.out.push(`c ${k}`); }
+        for (const v of it.by.values()) { it.by.set(4, 41); this.out.push(`d ${v}`); }
+    }
+}
+
+### LoopOtherSetOf
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; tags: Set<i32> = new Set([1, 2, 3]);
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        for (const x of it.tags) { if (x === 1) it.tags.add(4); if (x === 2) it.tags.delete(3); this.out.push(`a ${x}`); }
+    }
+}
+
+### LoopOtherRowsSet: refused PTS0002
+type ItRow = { a: i32; few: i32[] };
+export class It extends Simulated {
+    out: string[] = []; other: It | null = null; rows: ItRow[] = [{ a: 0, few: [1, 2] }, { a: 1, few: [3, 4] }, { a: 2, few: [5, 6] }];
+    @on(Events.Spawned) run() {
+        this.other = this;
+        const it = this.other;
+        for (const r of it.rows) { it.rows[2]!.a = 50; this.out.push(`a ${r.a}`); }
+        for (const x of it.rows[1]!.few) { it.rows[1]!.few[1] = 60; this.out.push(`b ${x}`); }
+        for (const r of it.rows) { r.a += 1; this.out.push(`c ${r.a} ${it.rows[0]!.a}`); }
+    }
+}
+
+### LoopWaitChanged
+export class It extends Simulated {
+    out: string[] = []; mine: i32[] = [1, 2, 3];
+    async change() { await Match.nextTick(); this.mine[2] = 50; }
+    async later() { for (const x of this.mine) { this.out.push(`a ${x}`); await Match.nextTick(); } }
+    @on(Events.Spawned) run() { this.change(); this.later(); }
+}
+
+### LoopWaitGiven
+export class It extends Simulated {
+    out: string[] = []; mine: i32[] = [1, 2, 3];
+    async change() { await Match.nextTick(); this.mine = [7, 8, 9]; }
+    async later() { for (const x of this.mine) { this.out.push(`a ${x}`); await Match.nextTick(); } }
+    @on(Events.Spawned) run() { this.change(); this.later(); }
+}
+
+### LoopWaitOther
+export class It extends Simulated {
+    out: string[] = []; mine: i32[] = [1, 2, 3]; other: It | null = null;
+    async change() { await Match.nextTick(); this.mine[2] = 50; }
+    async later() { const it = this.other!; for (const x of it.mine) { this.out.push(`a ${x}`); await Match.nextTick(); } }
+    @on(Events.Spawned) run() { this.other = this; this.change(); this.later(); }
+}
+
+### LoopBothOther: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; mine: i32[] = [1, 2, 3]; other: It | null = null; next: It | null = null;
+    @on(Events.Spawned) run() { this.other = this; for (const x of this.other.mine) { this.mine[2] = 50; this.mine = [7, 8, 9]; this.out.push(`a ${x}`); } }
+}
