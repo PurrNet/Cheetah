@@ -11274,10 +11274,11 @@ static bool foreach_got(const stmt *s)
     return !looked_unchanged(look, s);
 }
 
-// Whether a foreach goes over what it names where that is, rather than over a copy it makes first
+// Whether a foreach goes over what it names where that is, rather than over a copy it makes first. (What an object has is
+// the object's, however the code came to it)
 static bool foreach_in_place(const stmt *s)
 {
-    return !s->value->kept && (is_place(s->value) || (s->of_objects && in_store(s->value)) || foreach_got(s));
+    return !s->value->kept && (is_place(s->value) || in_store(s->value) || foreach_got(s));
 }
 
 // `view`: where a list that stays as it is for the whole loop is, found once (purr_list_loop); left as it was for any other
@@ -11555,7 +11556,7 @@ static bool local_borrows(const gen *g, const stmt *s)
     if (!src || src->kept || src->type.kind != s->type.kind || src->type.decl != s->type.decl) return false;
     if (g->run_at >= g->run_count || g->run[g->run_at] != s) return false; // Written some other way: its block isn't known
     const expr *look = looked_at(g, src);
-    if (look) return looked_lists_stay(look, s, g->run + g->run_at + 1, g->run_count - g->run_at - 1);
+    if (look) return looked_lists_stay(look, src, s, g->run + g->run_at + 1, g->run_count - g->run_at - 1);
     if (!is_place(src) || !borrow_followed(g, src)) return false;
     for (int i = g->run_at + 1; i < g->run_count; i++) {
         if (borrow_disturbed_stmt(g->run[i], src)) return false;
@@ -11574,7 +11575,7 @@ static bool try_borrows(const gen *g, const expr *e)
     const stmt *local = e->args.items[1]->out_local;
     if (!local || local->is_mut || g->task || g->prog->calls_as_written || !type_has_list((type){TY_COMPONENT, e->type_decl})) return false;
     if (g->run_at >= g->run_count || !find_in_stmt(g->run[g->run_at], is_expr, e)) return false;
-    return looked_lists_stay(e, local, g->run + g->run_at, g->run_count - g->run_at);
+    return looked_lists_stay(e, NULL, local, g->run + g->run_at, g->run_count - g->run_at);
 }
 
 // Session.Start(Arena { ... }), Join, Connect, Leave and End, Session.Open and

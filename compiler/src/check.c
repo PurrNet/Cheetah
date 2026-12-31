@@ -18533,7 +18533,6 @@ static void check_stmt(checker *c, stmt *s)
         }
         s->type = element;
         s->lent = lent_here(c, s->value, element);
-        s->of_objects = in_objects(c);
         own_element(c, s, element);
         if (!s->typed) check_reserved(s->name, s->name_at);
         if (name_declared(c, s->name)) {

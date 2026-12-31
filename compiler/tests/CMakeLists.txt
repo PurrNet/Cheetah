@@ -3102,6 +3102,7 @@ purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_
 purr_e2e_test(objects_order)   # Which object a line writes to, where what it runs puts another in its place
 purr_e2e_test(objects_overrides SOURCES e2e/objects_overrides/game.purr PACKAGES Base e2e/objects_overrides/Base/base.purr) # A package's class whose methods the game overrides, held in two places
 purr_e2e_test(objects_loops) # A loop goes over an array itself, as over a list, whoever changes it
+purr_e2e_test(objects_looked) # ...and over an object's, where the code comes to it through another entity or a function
 purr_e2e_test(objects_waits) # What a task that waits keeps of the objects it had
 purr_e2e_test(objects_functions) # A class with a function in a field, which two places of this machine have
 purr_e2e_test(objects_rings SOURCES e2e/objects_rings.purr e2e/objects_rings_values.purr) # Objects that hold each other, copied and said as values
