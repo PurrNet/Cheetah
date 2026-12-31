@@ -19,6 +19,9 @@ static void gen_near_same_value(gen *g, const client_codec *types, const decl *d
     for (int k = 0; k < d->fields.count; k++) {
         const field *f = &d->fields.items[k];
         if (f->native) continue;
+        // Checked separately against the handovers and receipts in purr_near_shard.
+        if (d == g->prog->shard_state && carries_shard(g) && (str_eq_c(f->name, "moves") || str_eq_c(f->name, "heard") || str_eq_c(f->name, "sent")
+                                         || str_eq_c(f->name, "acked") || str_eq_c(f->name, "outbox"))) continue;
         if (d == g->prog->visibility_state && k == 3 && comp_stored_count(g, g->prog->predict_far->index)) {
             sb_put(&g->c, "    if (!purr_near_anchors(p, p, q) || !purr_near_anchors(p, q, p)) return false;\n");
             continue;
@@ -75,6 +78,10 @@ static void gen_near_values(gen *g, const client_codec *types)
             gen_near_field(o, types, et, "a->at[i]", "b->at[i]", "        ");
             sb_put(o, "    }\n");
         } else if (t.kind == TY_LIST) {
+            if (near_plain_bytes(et) > 0) { // With nothing between its fields
+                sb_printf(o, "    return purr_near_same_list_bytes(&p->heap, *a, &q->heap, *b, (uint32_t)sizeof(%s));\n}\n\n", elem_ctype(et));
+                continue;
+            }
             sb_printf(o, "    const int32_t n = purr_list_read_count(&p->heap, *a);\n"
                          "    if (n != purr_list_read_count(&q->heap, *b)) return false;\n"
                          "    for (int32_t i = 0; i < n; i++) {\n"
@@ -120,20 +127,64 @@ static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far)
         if (!task_table_in(fn, false)) continue;
         const char *id = task_id(fn);
         const bool local = stored_far && prediction_plan_of(g)->private_tasks[i];
-        sb_printf(o, "    {\n        const purr_table *x = &p->purr_tasks_%s, *y = &q->purr_tasks_%s;\n"
-                     "        const purr_columns *cols = &purr_columns_tasks_%s;\n"
-                     "        uint32_t i = 0, j = 0;\n"
-                     "        while (i < x->count || j < y->count) {\n"
-                     "            const purr_task_%s *a = i < x->count ? purr_table_get(x, cols, i, 0) : NULL;\n"
-                     "            const purr_task_%s *b = j < y->count ? purr_table_get(y, cols, j, 0) : NULL;\n",
-                  id, id, id, id, id);
-        if (local) {
-            sb_put(o, "            if (a && purr_has_purr_far(p, a->task.owner)) { i++; continue; }\n"
-                      "            if (b && purr_has_purr_far(p, b->task.owner)) { j++; continue; }\n");
+        bool plain_frame = true; // Its fields can be compared as bytes
+        for (int k = 0; k < frame->fields.count; k++)
+            plain_frame &= frame->fields.items[k].native || near_plain_bytes(frame->fields.items[k].type) > 0;
+        sb_printf(o, "    {\n        const purr_table *const x = &p->purr_tasks_%s, *const y = &q->purr_tasks_%s;\n"
+                     "        const purr_columns *const cols = &purr_columns_tasks_%s;\n"
+                     "        const uint32_t shift = cols->shift, mask = (1u << shift) - 1u;\n"
+                     "        uint32_t i = 0u, j = 0u, cx = UINT32_MAX, cy = UINT32_MAX%s;\n"
+                     "        const purr_task_%s *px = NULL, *py = NULL;\n"
+                     "        while (i < x->count || j < y->count) {\n",
+                  id, id, id, local ? ", hint = 0u" : "", id);
+        if (plain_frame) {
+            sb_put(o, "            if (i == j && (i & mask) == 0u && i < x->count && j < y->count) {\n"
+                      "                const uint32_t c = i >> shift;\n"
+                      "                const uint32_t nx = purr_table_rows(x, shift, c), ny = purr_table_rows(y, shift, c);\n"
+                      "                if (nx == ny && x->pages[(size_t)c * cols->count] == y->pages[(size_t)c * cols->count]) { i += nx; j += ny; continue; }\n"
+                      "            }\n");
         }
-        sb_put(o, "            if (!a || !b || memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
-        gen_near_same_value(g, types, frame, "a->frame", "b->frame", "            ");
-        sb_put(o, "            i++; j++;\n        }\n    }\n");
+        sb_printf(o, "            const purr_task_%s *a = NULL, *b = NULL;\n"
+                     "            if (i < x->count) {\n"
+                     "                const uint32_t c = i >> shift;\n"
+                     "                if (c != cx) { cx = c; px = purr_table_column(x, cols, c, 0u); }\n"
+                     "                a = &px[i & mask];\n            }\n"
+                     "            if (j < y->count) {\n"
+                     "                const uint32_t c = j >> shift;\n"
+                     "                if (c != cy) { cy = c; py = purr_table_column(y, cols, c, 0u); }\n"
+                     "                b = &py[j & mask];\n            }\n",
+                  id);
+        if (local) {
+            sb_put(o, "            if (a && b && purr_entity_equal(a->task.owner, b->task.owner)) {\n");
+            if (plain_frame) {
+                sb_put(o, "                bool same = memcmp(&a->task, &b->task, sizeof a->task) == 0;\n");
+                for (int k = 0; k < frame->fields.count; k++) {
+                    const field *f = &frame->fields.items[k];
+                    if (f->native) continue;
+                    const char *fnm = field_cname(f);
+                    sb_printf(o, "                if (same && memcmp(&a->frame.%s, &b->frame.%s, sizeof a->frame.%s) != 0) same = false;\n",
+                              fnm, fnm, fnm);
+                }
+                sb_put(o, "                if (same) { i++; j++; continue; }\n"
+                          "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n"
+                          "                return false;\n"
+                          "            }\n");
+            } else {
+                sb_put(o, "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n"
+                          "                if (memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
+                gen_near_same_value(g, types, frame, "a->frame", "b->frame", "                ");
+                sb_put(o, "                i++; j++; continue;\n"
+                          "            }\n");
+            }
+            sb_put(o, "            if (a && purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; continue; }\n"
+                      "            if (b && purr_has_purr_far_hinted(p, b->task.owner, &hint)) { j++; continue; }\n"
+                      "            return false;\n");
+        } else {
+            sb_put(o, "            if (!a || !b || memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
+            gen_near_same_value(g, types, frame, "a->frame", "b->frame", "            ");
+            sb_put(o, "            i++; j++;\n");
+        }
+        sb_put(o, "        }\n    }\n");
     }
     // A task handle or the order in which tasks resume can be observed.
     if (world_has_tasks(g, false)) sb_put(o, "    if (p->purr_task_order != q->purr_task_order) return false;\n");

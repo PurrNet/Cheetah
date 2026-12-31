@@ -7,7 +7,7 @@
 //
 // It is a guess as any other. Only predicted worlds have it, each tick confirmed runs as the server says, and nothing of
 // it is sent. A handover goes as soon as the shard it left predicts otherwise, or the other's confirmed world has it.
-// Ghosts already here only borrow their owner's values. A later change of mind waits for confirmation.
+// A followed neighbour's predictions can also say which ghosts enter or leave the border.
 #pragma once
 
 #define HAND_OVERS_MOST 4u // Borders one thing crosses in the ticks predicted that one update looks for: the next finds more
@@ -294,7 +294,12 @@ static void ghosts_before(purr_client *c, void *world, uint32_t tick)
             time->world = drawn_world(home, (uint32_t)at);
     }
     bool changed = false;
-    for (uint32_t i = 0; i < a->ghost_count; i++) {
+    if (api->pull_border) {
+        for (uint32_t i = 0; i < c->peer_count; i++) {
+            const void *there = a->times[i].world;
+            if (there && api->pull_border(world, there, i, purr_player_from_index(c->player), &c->near_players)) changed = true;
+        }
+    } else for (uint32_t i = 0; i < a->ghost_count; i++) {
         const held_ghost g = a->ghosts[i];
         const void *there = a->times[g.source].world;
         if (there && api->pull(world, world, there, g.entity, g.source) > 0) changed = true;

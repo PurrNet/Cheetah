@@ -1,0 +1,48 @@
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+    predictionRange = 25;
+}
+
+component Hero { int id; }
+component Mover { float3 goal; float speed; int steps; int out_only; }
+component Tag1 { byte a; bool b; }
+component Bullet { float3 way; int left; }
+
+input Controls { float2 move; }
+singleton Setup { int count; }
+scene Main { }
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Transform { localPosition = float3(0, 0, 0) }, Hero { id = 1 }, Owner { player = PlayerID(0) });
+    for (var i = 0; i < 1100; i++)
+    {
+        Spawn(Transform { localPosition = float3(100, 0, 0) }, Mover { goal = float3(105, 0, 0), speed = 1 }, Tag1 { a = 0, b = false });
+        Spawn(Transform { localPosition = float3(100, 0, 0) }, Bullet { way = float3(0, 0, 0), left = 100 });
+    }
+}
+
+system Step(mut Transform transform, mut Mover mover, mut Tag1 tag, Time time)
+{
+    var way = mover.goal - transform.localPosition;
+    var far = Math.Length(way);
+    if (far < 0.5)
+    {
+        mover.goal = -mover.goal;
+        tag.b = !tag.b;
+        return;
+    }
+    transform.localPosition += way / far * (mover.speed * time.dt);
+    mover.steps += 1;
+    mover.out_only = mover.steps * 3;
+    tag.a = byte((int(tag.a) + 1) & 255);
+}
+
+system Fly(mut Transform transform, mut Bullet bullet)
+{
+    transform.localPosition += bullet.way;
+    bullet.left -= 1;
+    if (bullet.left <= 0) this.Destroy();
+}

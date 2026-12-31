@@ -204,6 +204,9 @@ typedef struct purr_shard_outgoing {
 // false at the end, or where the bytes aren't one.
 bool purr_shard_next_outgoing(purr_reader *r, purr_shard_outgoing *out);
 
+// What a confirmed tick kept of a prediction's messages, plus handovers checked against its rows.
+bool purr_shard_same_outbox(purr_reader predicted, purr_reader confirmed, uint32_t sent, uint32_t through, uint32_t acked);
+
 // What a shard holds for one player: how many of the entities it owns are the
 // player's (Owner), and the box around their positions.
 typedef struct purr_shard_presence {
@@ -289,6 +292,8 @@ typedef struct purr_shard_game {
     uint64_t (*predicted_hash)(const void *world);
     // A handover in a tick with a fixed range: classify just what came across.
     void (*tag_arrivals)(void *world, const void *previous, purr_player_id player, purr_player_set *near);
+    // Predict the border report from the rows the neighbour is running.
+    bool (*pull_border)(void *world, const void *home, uint32_t source, purr_player_id player, purr_player_set *near);
 } purr_shard_game;
 
 

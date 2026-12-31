@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "game.h"
+#include "purr/predict_rows.h"
 #include "purr_test.h"
 
 extern bool purr_test_same_live_fast(const purr_world *p, const purr_world *q, const purr_player_set *near,
@@ -480,4 +481,63 @@ PURR_TEST(local_correct_random_parity)
     }
 
     PURR_CHECK(nonempty_trials > 40u);
+}
+
+PURR_TEST(near_same_list_bytes_cases)
+{
+    purr_heaps a = {0}, b = {0};
+    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];
+    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];
+    purr_text_use(&a, saved_local);
+
+    // Null vs null, and null vs allocated-empty
+    purr_list empty_null = {0};
+    purr_list empty_alloc = {0};
+    *(int32_t *)purr_list_add(&empty_alloc, sizeof(int32_t), PURR_IN_MATCH) = 7;
+    purr_list_clear(&empty_alloc, sizeof(int32_t));
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, empty_null, &a, empty_null, sizeof(int32_t)));
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, empty_null, &a, empty_alloc, sizeof(int32_t)));
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, empty_alloc, &a, empty_null, sizeof(int32_t)));
+
+    // Flat lists: shared, equal after COW, different after COW, different length
+    purr_list flat_a = {0};
+    for (int32_t i = 0; i < 16; i++) *(int32_t *)purr_list_add(&flat_a, sizeof(int32_t), PURR_IN_MATCH) = i;
+    purr_heaps_copy(&b, &a);
+    purr_list flat_b = flat_a;
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, flat_a, &b, flat_b, sizeof(int32_t)));
+
+    purr_text_use(&b, saved_local);
+    *(int32_t *)purr_list_at_mut(flat_b, 5, sizeof(int32_t)) = 5;
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, flat_a, &b, flat_b, sizeof(int32_t)));
+
+    *(int32_t *)purr_list_at_mut(flat_b, 5, sizeof(int32_t)) = 99;
+    PURR_REQUIRE(!purr_near_same_list_bytes(&a, flat_a, &b, flat_b, sizeof(int32_t)));
+
+    *(int32_t *)purr_list_at_mut(flat_b, 5, sizeof(int32_t)) = 5;
+    *(int32_t *)purr_list_add(&flat_b, sizeof(int32_t), PURR_IN_MATCH) = 99;
+    PURR_REQUIRE(!purr_near_same_list_bytes(&a, flat_a, &b, flat_b, sizeof(int32_t)));
+
+    // Chunked lists (> 2500 ints = multiple 4KB chunks): shared, COW equal, COW diff in middle and tail
+    purr_heaps_free(&b);
+    purr_text_use(&a, saved_local);
+    purr_list big_a = {0};
+    for (int32_t i = 0; i < 2500; i++) *(int32_t *)purr_list_add(&big_a, sizeof(int32_t), PURR_IN_MATCH) = i;
+    purr_heaps_copy(&b, &a);
+    purr_list big_b = big_a;
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, big_a, &b, big_b, sizeof(int32_t)));
+
+    purr_text_use(&b, saved_local);
+    *(int32_t *)purr_list_at_mut(big_b, 1234, sizeof(int32_t)) = 1234;
+    PURR_REQUIRE(purr_near_same_list_bytes(&a, big_a, &b, big_b, sizeof(int32_t)));
+
+    *(int32_t *)purr_list_at_mut(big_b, 1234, sizeof(int32_t)) = -1;
+    PURR_REQUIRE(!purr_near_same_list_bytes(&a, big_a, &b, big_b, sizeof(int32_t)));
+
+    *(int32_t *)purr_list_at_mut(big_b, 1234, sizeof(int32_t)) = 1234;
+    *(int32_t *)purr_list_at_mut(big_b, 2499, sizeof(int32_t)) = -2;
+    PURR_REQUIRE(!purr_near_same_list_bytes(&a, big_a, &b, big_b, sizeof(int32_t)));
+
+    purr_text_use(saved_match, saved_local);
+    purr_heaps_free(&b);
+    purr_heaps_free(&a);
 }
