@@ -1884,6 +1884,7 @@ static uint64_t header_stamp(const char *folder)
 }
 
 static bool splits_plumbing(const build *b);
+static bool purr_is_made(const build_options *opts);
 
 // Precompiled header of game.h for debug split builds (splits_plumbing): game.c and its code parts spend most of their
 // compile time re-parsing game.h and the engine/MinGW headers. On body-only edits game.h is unchanged, so a warm
@@ -1899,8 +1900,8 @@ static void prepare_pch(build *b, const char *gen, const char *out_dir)
     b->pch_checked = true;
     b->pch_ready = false;
     b->pch_build = false;
-    // (clang makes no precompiled header for two CPUs at once)
-    if (!splits_plumbing(b) || b->universal || b->opts->web || b->opts->android || b->opts->ios || sys_env("PURR_TEST_BUILD_EVENTS")) return;
+    // (clang makes no precompiled header for two CPUs at once; lowered builds compile all code optimized as plumbing)
+    if (!splits_plumbing(b) || purr_is_made(b->opts) || b->universal || b->opts->web || b->opts->android || b->opts->ios || sys_env("PURR_TEST_BUILD_EVENTS")) return;
     char *header_path = path_join(gen, "game.h");
     char *header = sys_read_file(header_path, NULL);
     const uint64_t written = sys_file_stamp(header_path);
