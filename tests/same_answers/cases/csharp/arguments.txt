@@ -311,3 +311,58 @@ public class It
             Say($"{pair}");
     }
 }
+
+### ReadByInAfterAnArgument
+public struct InAfter { public int count, more; }
+public class It
+{
+    public int hp = 1, at;
+    public int[] row = { 1, 2, 3 };
+    public InAfter held = new InAfter { count = 1 };
+    public List<InAfter> items = new List<InAfter> { new InAfter { count = 5 }, new InAfter { count = 6 } };
+    int Bump() { hp = 10; return 2; }
+    int BumpRow() { row[0] = 50; at = 1; return 7; }
+    int BumpHeld() { held.count += 20; return 100; }
+    int BumpItem() { var one = items[0]; one.count = 70; items[0] = one; return 1000; }
+    static int Out(out int to) { to = 42; return 1; }
+    static int Pair(in int x, int y) => x + y;
+    static int Late(int y, in int x, int z) => x * 100 + y * 10 + z;
+    static int Copied(int x, int y) => x + y;
+    static int Both(in int x, in int y) => x * 10 + y;
+    static int Step(ref int x) { x++; return x; }
+    static int Held(in InAfter x, int y) => x.count + y;
+    static int Never(in int x, int y) => y;
+    public class Unit { public int hp = 4; }
+    public Unit unit = new Unit();
+    public List<Unit> units = new List<Unit> { new Unit() };
+    public int Shown { get; set; } = 6;
+    public Dictionary<int, int> byKey = new Dictionary<int, int> { [4] = 8 };
+    public List<string> names = new List<string> { "a" };
+    public string called = "b";
+    int BumpUnit() { unit.hp++; units[0].hp += 2; return 100; }
+    int BumpShown() { Shown = 60; return 100; }
+    int BumpKey() { byKey[4] = 80; return 100; }
+    int BumpName() { names[0] += "!"; called += "?"; return 1; }
+    static string Text(in string x, int y) => x + y;
+    int OfBody(in int x) { units[0].hp = 30; return x; }
+    int OfItem(in InAfter x) { items[1] = new InAfter { count = 90 }; return x.count; }
+    void Run()
+    {
+        Say($"{Pair(in hp, Bump())} {hp}");
+        hp = 1;
+        Say($"{Pair(hp, Bump())} {hp}");
+        hp = 1;
+        Say($"{Copied(hp, Bump())} {Never(in hp, Bump())}");
+        hp = 1;
+        Say($"{Late(Bump(), in hp, Step(ref hp))} {Late(y: 3, z: Step(ref hp), x: in hp)}");
+        Say($"{Pair(in row[at], BumpRow())} {row[0]} {at}");
+        Say($"{Held(in held, BumpHeld())} {Pair(in held.count, BumpHeld())} {held.count}");
+        int own = 5;
+        Say($"{Pair(in hp, Out(out hp))} {Pair(in own, Out(out own))} {Both(in own, Step(ref own))}");
+        var made = new InAfter { count = 3 };
+        Say($"{Pair(in made.count, Step(ref made.count))} {Pair(in made.more, Step(ref made.count))}");
+        Say($"{Pair(items[0].count, BumpItem())} {items[0].count}");
+        Say($"{Pair(unit.hp, BumpUnit())} {Pair(units[0].hp, BumpUnit())} {Pair(Shown, BumpShown())} {Pair(byKey[4], BumpKey())}");
+        Say($"{Text(names[0], BumpName())} {Text(called, BumpName())} {OfBody(units[0].hp)} {OfItem(items[1])}");
+    }
+}

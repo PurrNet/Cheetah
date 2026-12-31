@@ -1033,9 +1033,26 @@ namespace PurrNet.Cheetah.CSharp
                         list.Add((argument.NameColon != null ? Known(original)?.Aliases[declared].EntityName + ": " : "") + entity);
                 }
                 else
-                    list.Add(Argument(argument));
+                    list.Add(declared?.RefKind == RefKind.In && (IsCopy(argument.Expression) || LeftBefore(argument, original)) ? Copied(argument) : Argument(argument));
             }
             return list;
+        }
+
+        // What an `in` parameter is handed is a copy where it isn't a variable: `items[0].count` of a List, a property. As
+        // Purr it's a place, which that parameter would go on reading (refs.h in the compiler)
+        bool IsCopy(ExpressionSyntax given)
+        {
+            var type = model.GetTypeInfo(given).Type;
+            if (type == null || !type.IsValueType && type.SpecialType != SpecialType.System_String)
+                return false;
+            for (var at = Strip(given); ; at = Strip(((MemberAccessExpressionSyntax)at).Expression))
+            {
+                var symbol = model.GetSymbolInfo(at).Symbol;
+                if (symbol is IPropertySymbol property)
+                    return !property.IsStatic && !property.ReturnsByRef && !property.ReturnsByRefReadonly;
+                if (!(symbol is IFieldSymbol field) || field.IsStatic || field.ContainingType?.IsValueType != true || !(at is MemberAccessExpressionSyntax))
+                    return false;
+            }
         }
 
         string Argument(ArgumentSyntax a)
@@ -1044,6 +1061,12 @@ namespace PurrNet.Cheetah.CSharp
             if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                 return name + "out " + Expression(a.Expression);
             return name + Expression(a.Expression);
+        }
+
+        string Copied(ArgumentSyntax a)
+        {
+            string value = Expression(a.Expression);
+            return (a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "") + (value.EndsWith(")", StringComparison.Ordinal) ? value : ValueOf(new List<string>(), value));
         }
 
         // A call's type arguments name components: `world.Get<Health>(target)`

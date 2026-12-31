@@ -1205,8 +1205,9 @@ namespace PurrNet.Cheetah.CSharp
                     && !(handed != null && call.Span.Contains(handed.Span))
                     && MayMove(ran, holders, counts, none, reachable: true))
                 {
-                    plan.Refused = $"`{Brief(call)}` can move `{Brief(plan.Target)}` while this statement changes it. "
-                        + (call is InvocationExpressionSyntax ? $"Call `{ran.Calls?.Name ?? Brief(call)}` in its own statement first, then use the result." : "Read it into a local first.");
+                    var whole = OutOfLambdas(call, e);
+                    plan.Refused = $"`{Brief(whole)}` can move `{Brief(plan.Target)}` while this statement changes it. "
+                        + (whole is InvocationExpressionSyntax ? $"Call `{(whole == call ? ran.Calls?.Name : null) ?? Brief(whole)}` in its own statement first, then use the result." : "Read it into a local first.");
                     plan.At = call;
                     return;
                 }
