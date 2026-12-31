@@ -4,7 +4,7 @@
 struct Row { int id; int hp; string name; }
 struct Squad { int id; List<int> scores; }
 
-singleton Seen { int checks; int firstFailure; int ran; string said; int places; }
+singleton Seen { int checks; int firstFailure; int ran; string said; int places; int waited; }
 
 scene Main { }
 
@@ -200,6 +200,24 @@ system Rows(mut Seen seen)
     Is(seen, squads.FindLastIndex(s) { return s.scores.count < 3; } == 2);
     int gone = squads.RemoveAll(s) { return s.scores.count % 2 == 0; };
     Is(seen, gone == 3 && squads.count == 3 && squads[1].id == 3 && Same(squads[2].scores, Numbers(5, 5)));
+}
+
+async List<int> Soon(int count)
+{
+    await Wait.Ticks(1);
+    return Numbers(count, 1);
+}
+
+// One on what another gives, over a list that's waited for: each has an answer and a place of its own across the wait
+async event(EarlySpawned) Waited(with Main, mut Seen seen)
+{
+    List<int> now = Numbers(5, 1);
+    List<string> texts = (await Soon(5)).Select<int>(n) { return n * 2; }.Select<string>(n) { return $"{n}"; };
+    Is(seen, texts.count == 5 && texts[0] == $"{now[0] * 2}" && texts[4] == $"{now[4] * 2}");
+    Is(seen, Same((await Soon(5)).Select<int>(n, i) { return n + i; }.Select<int>(n, i) { return n - i; }, now));
+    Is(seen, (await Soon(5)).Where(n) { return n > -9; }.Where(n) { return n > 4; }.count == now.Count(n) { return n > 4; });
+    Is(seen, (await Soon(5)).Select<int>(n) { return n + 1; }.Select<int>(n) { return n + 1; }.Fold(0, sum, n) { return sum + n; } == now.Fold(10, sum, n) { return sum + n; });
+    seen.waited++;
 }
 
 component Bag { List<int> items; }

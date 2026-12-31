@@ -542,7 +542,8 @@ static type check_list_block(checker *c, expr *e, const type list, const int whi
     const bool places = form == LIST_REDUCE || form == LIST_REMOVE_ALL || form == LIST_FIND_INDEX || form == LIST_FIND_LAST || from;
     const bool counts = places || index;
     // (Next().Fold(More(), ...) runs Next first, as its loop, which is below what it starts from, wouldn't)
-    const bool begins = form == LIST_FOLD && !lb_runs_nothing(e->args.items[0]);
+    // (and a list that waits is there before the answer is, whose name a list method in it may have too: a wait keeps one of a name)
+    const bool begins = expr_waits(e->object) || (form == LIST_FOLD && !lb_runs_nothing(e->args.items[0]));
     expr *over = places || begins ? lb_held(e->object, &all, depth, form == LIST_REMOVE_ALL) : e->object;
 
     // The answer, before the first element
