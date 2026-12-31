@@ -245,13 +245,20 @@ static void constants_note(program *prog)
     }
 }
 
-// Whether the value `e` of a constant or of a row has another's object in it, or one from inside another's: `STOCK[0]`
+// Whether the value `e` of a constant or of a row has another's object in it, or one from inside another's: `STOCK[0]`. A copy
+// has those that are in what it's of
 static bool constant_shares(const checker *c, const expr *e)
 {
-    if (!e || e->copied) return false;
+    if (!e) return false;
+    while (e->kind == E_CALL && e->method && e->method->generic_of == c->prog->object_remake && e->args.count == 1) e = e->args.items[0];
     for (const expr *of = e; of; of = of->kind == E_MEMBER || of->kind == E_INDEX ? of->object : NULL) {
-        if (constant_kept(of)) return holds_objects(kept_type(c, whole(c, e->type, e->at), e->at));
+        if (!constant_kept(of)) continue;
+        const type t = kept_type(c, whole(c, e->type, e->at), e->at);
+        if (!e->copied || !is_kept(t)) return holds_objects(t);
+        for (int i = 0; i < t.decl->fields.count; i++) if (holds_objects(t.decl->fields.items[i].type)) return true;
+        return false;
     }
+    if (e->copied) return false;
     for (int i = 0; e->kind == E_LIST && i < e->args.count; i++) if (constant_shares(c, e->args.items[i])) return true;
     for (int i = 0; e->kind == E_LITERAL && i < e->inits.count; i++) if (constant_shares(c, e->inits.items[i].value)) return true;
     return e->kind == E_CONDITIONAL && (constant_shares(c, e->lhs) || constant_shares(c, e->rhs));
@@ -333,7 +340,7 @@ static void constants_settle(const checker *c)
         decl *k = prog->decls.items[i];
         if (k->kind != DECL_CONST || !k->kept_as || !k->value || k->build_fn) continue;
         const expr *v = k->value;
-        while (v->bind == BIND_CONST && v->constant && v->constant != k && v->constant->value && !v->constant->build_fn) {
+        while (v->bind == BIND_CONST && !v->copied && v->constant && v->constant != k && v->constant->value && !v->constant->build_fn) {
             if (v->constant->kept_as) k->kept_as = v->constant->kept_as;
             v = v->constant->value;
         }
@@ -348,7 +355,7 @@ static void constants_rest(checker *c)
     constant_cells cells = {0};
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *k = prog->decls.items[i];
-        if (k->kind != DECL_CONST || !k->kept_as || !k->value || k->build_fn || constant_kept(k->value)) continue; // (The last is another's name)
+        if (k->kind != DECL_CONST || !k->kept_as || !k->value || k->build_fn || (constant_kept(k->value) && !k->value->copied)) continue; // (The last is another's name)
         constant_cell_add(c, &cells, (constant_cell){.kept = k->kept_as, .checked = k->value, .at = k->at});
     }
     for (int i = 0; i < prog->data_types.count; i++) {

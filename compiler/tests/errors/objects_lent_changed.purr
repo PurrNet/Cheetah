@@ -1,0 +1,18 @@
+// expect: the match would have this List<byte> in more than one place, as an object, and an asset can't hold one of those yet
+
+// A local that's changed isn't lent an asset: it would be a copy without a word, where the game's language changes what it names
+asset List<byte> table = "../e2e/assets/table.bin";
+
+singleton W { List<byte> a; List<byte> b; int n; }
+
+[Tick]
+system Go(mut W w)
+{
+    w.b = w.a;
+    mut var mine = table;
+    mine.Add(1);
+    w.n = mine.count;
+}
+
+scene Main;
+// plain values:

@@ -1,5 +1,5 @@
 // A file's contents under a name, where the game's lists of that type are objects: nothing changes those, so each place that
-// takes them has a list of its own
+// keeps them or changes them asks for a copy, and has a list of its own
 asset List<byte> TABLE = "assets/table.bin";
 asset List<string> NOTES = "assets/notes/*.txt";
 
@@ -8,7 +8,7 @@ singleton Saw { int size; int first; int second; int alias; int local; int asset
 
 event(EarlySpawned) Fill(with Main)
 {
-    Spawn(Holder { first = TABLE, notes = NOTES });
+    Spawn(Holder { first = TABLE.Copy(), notes = NOTES.Copy() });
 }
 
 int Grown(mut List<byte> bytes)
@@ -19,13 +19,13 @@ int Grown(mut List<byte> bytes)
 
 system Step(mut Holder holder, mut Saw saw)
 {
-    holder.second = TABLE;
+    holder.second = TABLE.Copy();
     mut var alias = holder.first;
     alias.Add(5);
-    mut var local = TABLE;
+    mut var local = TABLE.Copy();
     local.Add(6);
     local.Add(7);
-    mut var grown = TABLE;
+    mut var grown = TABLE.Copy();
     saw.given = Grown(grown);
     saw.size = TABLE.count;
     saw.first = holder.first.count;

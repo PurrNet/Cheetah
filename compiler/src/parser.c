@@ -1427,6 +1427,7 @@ static bool is_replace_word(const token *word)
 }
 
 static str word_and_space(const token *word);
+static bool at_operator_from(const parser *p, int from);
 static void refuse_replace_word(const token *word, const char *why);
 
 // `virtual` and `override` before a declaration with code, as in C#. Words of
@@ -1452,11 +1453,7 @@ static bool at_replace_word(const parser *p, const bool in_type)
             || after == T_SINGLETON;
     }
     // A type and a name, then '(': a function's or a method's. An operator's is `Type operator`.
-    if (after == T_IDENT && word_is(peek_at(p, 2), "operator")) return true;
-    for (int i = 2; peek_at(p, i)->kind == T_DOT && peek_at(p, i + 1)->kind == T_IDENT; i += 2) {
-        if (peek_at(p, i + 2)->kind == T_IDENT && word_is(peek_at(p, i + 2), "operator")) return true;
-    }
-    return at_method_from(p, 1, true);
+    return at_operator_from(p, 1) || at_method_from(p, 1, true);
 }
 
 // Where recovery can pick up again: a declaration's start. `Type Name(` at
@@ -2589,14 +2586,16 @@ static decl *parse_method(parser *p, decl *owner)
     return m;
 }
 
-// Type operator: an operator of a struct, rather than a field or method.
-static bool at_operator(const parser *p)
+// Type operator, `from` tokens on: an operator of a struct, rather than a field or method. What it gives can be any type,
+// as a method's: Item?, List<int>, Pair<T>.
+static bool at_operator_from(const parser *p, const int from)
 {
-    if (peek(p)->kind != T_IDENT) return false;
-    int i = 1;
-    while (peek_at(p, i)->kind == T_DOT && peek_at(p, i + 1)->kind == T_IDENT) i += 2;
-    return peek_at(p, i)->kind == T_IDENT && word_is(peek_at(p, i), "operator");
+    if (peek_at(p, from)->kind != T_IDENT) return false;
+    const int i = skip_type(p, from);
+    return i > from && peek_at(p, i)->kind == T_IDENT && word_is(peek_at(p, i), "operator");
 }
+
+static bool at_operator(const parser *p) { return at_operator_from(p, 0); }
 
 // The operators a struct can declare, as in C#.
 static bool is_overloadable(const tok_kind kind)

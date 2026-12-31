@@ -27,4 +27,5 @@ PURR_TEST(operators_compare)
     PURR_CHECK(world.Wallet.ordered);
     PURR_CHECK(world.Wallet.calls == 5);
     PURR_CHECK(!world.Wallet.eager);
+    PURR_CHECK(world.Wallet.shared == 107 * 100 + 1 * 10 + 9);
 }

@@ -2529,6 +2529,8 @@ purr_e2e_test(vector_equality) # == and != on vectors and colors, as one bool; l
 purr_e2e_test(float_bits)
 purr_e2e_test(nan_bits) # A PC and a phone make other NaNs: their worlds hash, send and react the same
 purr_e2e_test(words_as_names) # Fields, locals, parameters and members named with the language's own words: '@name'
+purr_e2e_test(names_of_types) # Types named as generated C names its locals, and as C headers name a function
+purr_e2e_test(names_of_components) # Components so, with an object that each has twice
 purr_e2e_test(own_names) # A game's own Shape, Sound, Blend and the other names the engine had for draws and sounds
 purr_e2e_test(value_helpers) # Color's and Rect's helpers and Math's easing, from a system and a view, against purr/color.h, rect.h and math.h
 # clang's mistake it is for shows at -O2, not in a debug build
@@ -3160,6 +3162,14 @@ add_test(NAME purrc_e2e_objects_parallel_hiding COMMAND purrc_e2e_objects_parall
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 purr_e2e_test(objects_sides)   # ...and one made where code runs only at times or more than once: `?:`, `&&`, `||`, `??`, a loop's condition
 purr_e2e_test(objects_named)   # Components named as the store's own functions are
+purr_e2e_test(objects_operators) # A class's own operators, which are handed the objects
+purr_e2e_test(objects_operators_change)
+purr_e2e_test(objects_interpolate) # A class's own Interpolate, which works on plain values
+purr_e2e_test(objects_properties) # Setters used by a stored class's own methods; a list by a `using` name
+purr_e2e_test(objects_cached) # Cached functions, which work on plain values: no object of the match's is one they gave before
+purr_e2e_test(objects_fetch) # Built-in tasks that give a list: one of the game's, as its own tasks' is
+purr_e2e_test(objects_constants_copies) # A constant that is a copy of another, and a field's default that is
+purr_e2e_test(objects_assets_lent) # Assets, which are read where they are, and copied for the match
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)
 purr_test_parallel_work(purrc_e2e_objects_threads 100000u)

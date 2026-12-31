@@ -276,8 +276,11 @@ static const decl *object_code(const checker *c) { return c->signing ? c->signin
 // Whether another program calls `m` with values of its own, and no world
 static bool native_code(const decl *m) { return m && attribute_named(m, "Native"); }
 
-// Whether what `m` is handed, and gives, is a copy by what it is: it runs outside the match
-static bool takes_copies(const decl *m) { return m->is_worker || m->is_extern || native_code(m); }
+// Whether `m` makes no object of the match's: [Native] code has none, and a cached result is found again by what it is
+static bool plain_code(const decl *m) { return m && (m->is_cached || native_code(m)); }
+
+// Whether what `m` is handed, and gives, is a copy by what it is: it runs outside the match, or for more than one call of it
+static bool takes_copies(const decl *m) { return m->is_worker || m->is_extern || plain_code(m); }
 
 // Whether what is being read is of a value that goes into the match or out of it, which has plain values (objects_values.inc):
 // a command's fields, what a worker, C or [Native] code takes and gives
@@ -288,6 +291,19 @@ static bool outside_match(const checker *c)
     return c->signing && takes_copies(c->signing);
 }
 
+// Whether `m` is an Interpolate, which gives a view what's between two ticks: no property of that name
+static bool gives_between(const decl *m) { return !m->accessor && str_eq_c(m->name, "Interpolate"); }
+
+// Whether `m` is code of a class that takes and gives plain values of it: its Interpolate, which gives a view what's between
+// two ticks, and an operator of the plain value, for what the build works out, a constant's value. (The operator that a match
+// uses is the twin's, which is handed the objects)
+static bool value_code(const checker *c, const decl *m)
+{
+    if (!m || !m->owner || (!m->is_operator && !gives_between(m))) return false;
+    const type own = {TY_STRUCT, (decl *)m->owner, NULL};
+    return is_value_of_object(own) && object_stored(c->prog, own);
+}
+
 // Whether a type written at `place` can keep objects
 static bool keeps_objects(const checker *c, const type_place place)
 {
@@ -296,8 +312,8 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     if (c->on_entry || c->keeps_all) return true;
     if (outside_match(c)) return false;
-    const decl *m = object_code(c); // (An operator works on values and gives one)
-    return !m || !(m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m));
+    const decl *m = object_code(c);
+    return !m || !(value_code(c, m) || gives_between(m) || plain_code(m));
 }
 
 // Whether the objects of `t` have to be in a store, by how the game names them (mentions.h), and not for a comparison only: a
@@ -326,7 +342,7 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     const decl *m = object_code(c);
     const char *what = place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
-        : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : "this";
+        : native_code(m) ? "[Native] code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
     diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
     return T_ERR;
@@ -346,9 +362,12 @@ static type kept_part(const checker *c, const type t, const type_place place, co
 {
     if (!is_value_of_object(t) || (outside_match(c) && !c->on_entry) || !(c->keeps_all || objects_unit(c->prog, c->unit))) return t;
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
-    if (place == PLACE_ASSET) return t; // A file's contents, which nothing changes: what takes them has an object of its own
+    if (place == PLACE_ALIAS) return t; // A name of the type: what keeps one is where that's written
+    if (place == PLACE_ASSET) return t; // The build's own, which nothing changes
     if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
+    const decl *m = object_code(c);
+    if (value_code(c, m) || (m && m->is_cached)) return t;
     return must_store(c, t) ? cant_keep(c, t, place, at) : t;
 }
 
@@ -459,18 +478,6 @@ static type plain_again(checker *c, expr *e, type t, type want)
     return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL || !line ? remade(c, e, want) : made_again(c, e, want);
 }
 
-// Whether the class of an object has an operator of its own for `op`. It works on plain values, which its operands are
-// read as: a twin has none (struct_instance)
-static bool class_operator(const type t, const tok_kind op)
-{
-    if (!is_kept(t) || t.decl->is_box) return false;
-    for (int i = 0; i < t.decl->value_of->methods.count; i++) {
-        const decl *m = t.decl->value_of->methods.items[i];
-        if (m->is_operator && m->op == op) return true;
-    }
-    return false;
-}
-
 // The checked expression `e`, a box, as what's in it, in place
 static type open_box(checker *c, expr *e)
 {
@@ -517,12 +524,34 @@ static type open_object(checker *c, expr *e)
     return plain;
 }
 
-// The operands of `op`: where a class's own operator has either, both are read as the plain values it works on
-static void open_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
+static type kept_value(checker *c, expr *e, type t);
+static type kept_operand(checker *c, expr *e, type t);
+
+// Whether a type of the game's has the operator `op`, as a class or as a plain value
+static bool has_operator(const type t, const tok_kind op)
 {
-    if (!class_operator(*l, op) && !class_operator(*r, op)) return;
-    if (is_kept(*l)) *l = open_object(c, lhs);
-    if (is_kept(*r)) *r = open_object(c, rhs);
+    if (t.kind != TY_STRUCT || !t.decl || t.decl->is_box) return false;
+    for (int i = 0; i < t.decl->methods.count; i++) {
+        if (t.decl->methods.items[i]->is_operator && t.decl->methods.items[i]->op == op) return true;
+    }
+    return false;
+}
+
+// The operands of `op` (one of them, without `rhs`), where a type of the game's has it: what's new is an object first, as
+// what a function is handed is. Purr's own code works on values, and so does what the build works out. (A field's default
+// that names an object of the match's is worked out by the match.) Without `lhs`, that one is a place, a struct's, which `op=`
+// changes
+static void keep_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
+{
+    if (!c->prog->objects || (!has_operator(*l, op) && !(rhs && has_operator(*r, op)))) return;
+    if (c->constants_only && !is_kept(*l) && !(rhs && is_kept(*r))) return;
+    if (!objects_unit(c->prog, c->unit)) {
+        if (lhs && is_kept(*l) && !is_box(*l)) *l = open_object(c, lhs);
+        if (rhs && is_kept(*r) && !is_box(*r)) *r = open_object(c, rhs);
+        return;
+    }
+    if (lhs) *l = kept_operand(c, lhs, *l);
+    if (rhs) *r = kept_operand(c, rhs, *r);
 }
 
 static void share_property_place(expr *e);
@@ -532,7 +561,7 @@ static type binary_result(const program *prog, tok_kind op, type l, type r, loc 
 // place `a` is found once. Whether it was one of those
 static bool assign_operator(checker *c, stmt *s, const type target, type value)
 {
-    if (!class_operator(target, compound_op(s->op))) return false;
+    if (!is_kept(target) || !has_operator(target, compound_op(s->op))) return false;
     expr *now = NEW(expr);
     *now = *s->target;
     share_property_place(now->object);
@@ -545,14 +574,14 @@ static bool assign_operator(checker *c, stmt *s, const type target, type value)
     sum->lhs = now;
     sum->rhs = s->value;
     type held = target;
-    open_operands(c, sum->op, sum->lhs, &held, sum->rhs, &value);
+    keep_operands(c, sum->op, sum->lhs, &held, sum->rhs, &value);
     sum->type = binary_result(c->prog, sum->op, held, value, s->at, &sum->method);
     note_operator_call(c, sum->method, sum);
     s->op = T_ASSIGN;
     s->value = sum;
     if (sum->type.kind == TY_ERROR) return true;
     if (same_value(sum->type, unkept(target))) {
-        new_object(c, sum, target);
+        new_object(c, sum, target); // (Purr's own code)
     } else if (!type_assignable(target, sum->type)) {
         diag_error(s->value->at, "can't assign %s to %s", type_name(sum->type), type_name(target));
         note_conversion(target, sum->type);
@@ -568,9 +597,11 @@ static const char *lasting_place(const expr *e)
 {
     for (; e; e = e->object) {
         if (e->kind != E_NAME && e->kind != E_MEMBER && e->kind != E_INDEX) return NULL;
+        if (e->kind == E_NAME && e->bind == BIND_PARAM && e->param->lent) return e->param->lent;
+        if (e->kind == E_NAME && e->bind == BIND_LOCAL && e->local && e->local->lent) return e->local->lent;
         if (e->mesh_part || (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_MESH)) return NULL; // `mesh.vertices` is another list each time
         if (e->bind == BIND_CONST) return "a constant";
-        if (e->bind == BIND_ASSET) return e->constant->kind == DECL_CONST ? "a constant" : NULL; // (An asset is read-only: kept_part)
+        if (e->bind == BIND_ASSET) return e->constant->kind == DECL_CONST ? "a constant" : "an asset";
         if (e->kind == E_MEMBER && e->data_field) return "a data row";
         if (e->property) return NULL;
     }
@@ -603,7 +634,7 @@ static type check_expr_want_object(checker *c, expr *e, const type want, const b
     if (t.kind == TY_OPTIONAL && want.kind == TY_OPTIONAL && !same_value(t, want) && same_but_kept(t, want)) return plain_again(c, e, t, want);
     if (!same_value(t, plain) && !is_kept(t) && t.kind != TY_OPTIONAL && same_but_kept(t, plain)) t = plain_again(c, e, t, plain);
     if (!same_value(t, plain)) return t;
-    return lost_object(c, e) ? T_ERR : new_object(c, e, kept);
+    return lost_object(c, e) ? (e->type = T_ERR) : new_object(c, e, kept);
 }
 
 // Whether two types are the same but for which of their places keep objects: a List<Row> and one of Rows that are kept
@@ -638,15 +669,72 @@ static bool same_but_kept(type a, type b)
 }
 
 static decl *generic_instance(checker *c, decl *g, const type *args, loc at, uint64_t objects);
+static bool names_value(const checker *c, str name);
 static bool untyped_arg(const expr *arg);
+
+// Whether the call of `m` lends its parameter `p` the checked `arg`: a plain value that something has for good, an asset's or a
+// data row's, which code that only reads it reads where it is. So it's not a copy, and a line there that keeps it is an error
+static bool lends(const checker *c, const decl *m, const param *p, const expr *arg)
+{
+    if (!m->body || m->is_virtual || m->is_override || m->is_worker || m->is_async || m->is_cached || m->dispatch.count || m->takes_action) return false;
+    if (p->mode != PARAM_READ || p->is_out || p->names_object || !p->type_ref || local_code(c) || copies_objects(c)) return false;
+    return objects_unit(c->prog, m->unit) && is_kept(p->type) && !is_kept(arg->type) && same_but_kept(p->type, arg->type) && lasting_place(arg);
+}
+
+// Whether `name` is an asset, a constant, a data row or a parameter that's lent, or with a `part` of it named may be where one is
+static bool names_lasting(const checker *c, const str name, const bool part)
+{
+    const param *own = find_param(c, name);
+    const stmt *local = own ? NULL : find_local(c, name);
+    const type t = own ? own->type : local ? local->type : (type){0};
+    if (own || local) return (own && own->lent) || (local && local->lent) || (part && t.decl && t.decl->data_shape);
+    decl *other;
+    if (lookup(c->prog, c->unit, name, NAME_CONST, &other) || lookup(c->prog, c->unit, name, NAME_ASSET, &other)) return true;
+    return part && !names_value(c, name) && !lookup(c->prog, c->unit, name, NAME_TYPE, &other);
+}
+
+// ...of what `e` says, which isn't checked yet
+static bool may_last(const checker *c, const expr *e)
+{
+    const bool part = e->kind == E_MEMBER || e->kind == E_INDEX;
+    while (e && (e->kind == E_MEMBER || e->kind == E_INDEX)) e = e->object;
+    return e && e->kind == E_NAME && names_lasting(c, e->name, part);
+}
+
+// Whether the call `e`, whose arguments aren't checked yet, may lend one
+static bool may_lend(const checker *c, const expr *e, const decl *m)
+{
+    if (!c->prog->objects || !objects_unit(c->prog, m->unit) || !m->body) return false;
+    for (int i = 0; i < e->args.count; i++) if (may_last(c, e->args.items[i])) return true;
+    return false;
+}
+
+// What has the checked `e` for good, a plain `t`, where a local that isn't changed names it: such a local is lent it too
+static const char *lent_here(const checker *c, const expr *e, const type t)
+{
+    if (!c->prog->objects || !t.decl || !objects_unit(c->prog, c->unit) || local_code(c) || copies_objects(c) || holds_objects(t)) return NULL;
+    return lasting_place(e);
+}
 
 // The version of `m` that the call `e` runs. Purr's own code, and a package's, changes the plain value it's handed: where
 // that's an object of the match's, it's changed where it is, by a version of the code that has its number. NULL with the error
 // said where there can't be one
 static decl *version_called(checker *c, const expr *e, decl *m, const int *param_of)
 {
-    if (!m->object_takes) return m;
     uint64_t objects = 0;
+    const char *lent = NULL;
+    for (int i = 0; c->prog->objects && i < e->args.count && param_of[i] < 64; i++) {
+        const expr *arg = e->args.items[i];
+        if (arg->is_out || untyped_arg(arg) || arg->type.kind == TY_ERROR || !lends(c, m, &m->params.items[param_of[i]], arg)) continue;
+        objects |= (uint64_t)1 << param_of[i];
+        lent = lasting_place(arg);
+    }
+    if (objects) {
+        decl *made = generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, objects);
+        for (int k = 0; made && k < made->params.count; k++) if (made->params.items[k].lent) made->params.items[k].lent = lent;
+        return made;
+    }
+    if (!m->object_takes) return m;
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
         const param *p = &m->params.items[param_of[i]];
@@ -675,12 +763,29 @@ static bool object_to_c(const decl *m, const param *p, const expr *arg)
 
 // The type `t` of the checked expression `e`, for a place that takes its type from it (`var x = ...`): an object is kept
 // as one
-static type kept_value(checker *c, expr *e, const type t)
+static type kept_operand(checker *c, expr *e, const type t)
 {
     if (!c->prog->objects) return t;
     const type kept = kept_here(c, whole(c, t, e->at), PLACE_LOCAL, e->at);
     if (kept.kind == TY_ERROR || same_type(kept, t)) return kept;
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
+}
+
+// ...that can change it, unlike an operator's operand: what something has for good would be another object there
+static type kept_value(checker *c, expr *e, const type t)
+{
+    if (c->prog->objects && is_value_of_object(t) && is_kept(kept_here(c, whole(c, t, e->at), PLACE_LOCAL, e->at)) && lost_object(c, e)) return e->type = T_ERR;
+    return kept_operand(c, e, t);
+}
+
+// ...for what a task gives, whose objects are the game's whichever code has the task (task_gives)
+static type task_keeps(checker *c, expr *e, const type t)
+{
+    const bool before = c->keeps_all;
+    c->keeps_all = true;
+    const type kept = kept_value(c, e, t);
+    c->keeps_all = before;
+    return kept;
 }
 
 // Two types that are the same but for which of their places keep objects, where they'd have to be one: said, where they are

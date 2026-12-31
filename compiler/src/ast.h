@@ -463,6 +463,7 @@ typedef struct param {
     bool read;    // The body names it
     bool written; // The body assigns through it
     bool names_object;   // Written `mut`, and the number of an object in a store: what's changed through it is that object's
+    const char *lent;        // ...or in this version of the function (decl.object_params) a plain value that something has for good: what has it
     bool object_changed; // ...or changes an object in a store that it names, which leaves what's here as it is
     bool heap_written; // A function's: its code can change text, lists or grids through it (check.c, settle_heap_passes)
     bool c_passed;     // A function's: its code hands it, whole or in part, to C, itself or through other functions (settle_c_lends)
@@ -1000,7 +1001,7 @@ typedef struct decl {
     struct decl *generic_of;
     bool object_takes;      // It changes a list, a map or a class's value it's handed, which can be an object in a store
     bool makes_entry;       // PurrEntry: a call of it stands for the place `map[key]`, which is found when the place is
-    uint64_t object_params; // ...and which of its parameters are one, a bit each, in this version of the function `generic_of`
+    uint64_t object_params; // ...and which of its parameters are one, a bit each, in this version of the function `generic_of`. Of a language with objects: which are lent
     VEC(type) type_args;
     VEC(struct decl *) type_arg_decls;
     const char *generic_name; // As tools and messages write it: "Max<float>"
@@ -2228,6 +2229,7 @@ struct stmt {
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first
     bool unused;   // Nothing reads it (a local a statement declares): the checker warns
     bool typed;    // One of a list method's loop (list_blocks.inc): its type is known, and its name is checked there
+    const char *lent; // It names a plain value that something has for good: what has it, as `param.lent` (objects_check.inc)
     bool names_same; // ...the checker's own, one more name of what its value is: in Purr's own code too (objects_copied.inc)
     int errors_before; // The errors reported before it was declared: more by its scope's end hide uses
     // A local an `out` argument declares, `out var health`: it has no value of

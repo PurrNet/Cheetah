@@ -413,6 +413,16 @@ static int whose_call(whose_code *c, const expr *e, const int self)
     return whose_has(e->type) ? run->result : 0;
 }
 
+// `l op r` by an operator of the game's, which is a call of it. `-l` has no `r`
+static int whose_operator(whose_code *c, decl *op, const type gives, const loc at, expr *l, expr *r)
+{
+    expr *of[2] = {l, r};
+    expr call = {.kind = E_CALL, .call = CALL_FUNCTION, .method = op, .type = gives, .at = at};
+    call.args.items = of;
+    call.args.count = call.args.cap = r ? 2 : 1;
+    return whose_call(c, &call, 0);
+}
+
 // A list's, map's, set's or grid's own method, or the engine's
 static int whose_builtin(whose_code *c, const expr *e, const int self)
 {
@@ -550,10 +560,15 @@ static int whose_value_of(whose_code *c, const expr *e)
         for (int i = 0; i < e->inits.count; i++) whose_value(c, e->inits.items[i].value);
         for (int i = 0; i < e->args.count; i++) is |= whose_value(c, e->args.items[i]);
         return is;
+    case E_UNARY:
+        if (e->method) return whose_operator(c, e->method, e->type, e->at, e->lhs, NULL);
+        whose_value(c, e->lhs);
+        return whose_has(e->type) ? WHOSE_EITHER : 0;
     case E_BINARY: {
+        if (e->method) return whose_operator(c, e->method, e->type, e->at, e->lhs, e->rhs);
         whose_value(c, e->lhs);
         whose_value(c, e->rhs);
-        if ((e->op == T_EQ || e->op == T_NE) && whose_object(e->lhs->type) && !e->method) whose.same = mask_or(whose.same, shared_type_mask(e->lhs->type));
+        if ((e->op == T_EQ || e->op == T_NE) && whose_object(e->lhs->type)) whose.same = mask_or(whose.same, shared_type_mask(e->lhs->type));
         return whose_has(e->type) ? WHOSE_EITHER : 0;
     }
     case E_COALESCE:
@@ -627,7 +642,7 @@ static void whose_loop(whose_code *c, const stmt *s, const expr *over)
 
 static void whose_assign(whose_code *c, const stmt *s)
 {
-    int is = whose_value(c, s->value);
+    const int is = s->operator_decl ? whose_operator(c, s->operator_decl, s->target->type, s->at, s->target, s->value) : whose_value(c, s->value);
     whose_value(c, s->target);
     if (s->property_set) {
         whose_value(c, s->property_set);
@@ -635,7 +650,6 @@ static void whose_assign(whose_code *c, const stmt *s)
     }
     whose_change(c, s->target);
     if (!whose_has(s->target->type)) return;
-    if (s->operator_decl) is = whose_unknown(s->target->type);
     whose_store(c, s->target, is, true);
 }
 

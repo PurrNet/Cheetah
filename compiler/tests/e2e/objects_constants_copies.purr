@@ -1,0 +1,34 @@
+// A constant, or a field's default, that is a copy of another constant: an object of its own, which shares the objects in it
+struct Mark { int v; }
+struct Item { int n; Mark mark; }
+const List<int> START = [1, 2];
+const List<int> OTHER = START.Copy();
+const List<int> THIRD = OTHER;
+const Item SWORD = Item { n = 5, mark = Mark { v = 7 } };
+const Item BLADE = SWORD.Copy();
+const List<Item> STOCK = [SWORD, SWORD];
+const List<Item> MORE = STOCK.Copy();
+const List<Item> ONE = [SWORD.Copy()];
+const List<Item> MIX = [SWORD.Copy(), SWORD];
+struct Own { int k; Own Copy() { return Own { k = k + 1 }; } }
+const Own BASE = Own { k = 4 };
+struct Bag { Item item = SWORD.Copy(); Item same = SWORD; }
+singleton W { int o; int p; int q; int r; int s; bool did; Bag bag = Bag { }; Item i; List<Item> li; Own own; Own own2; List<int> x = START.Copy(); List<int> y; List<int> z = START; }
+[Tick]
+system Go(mut W w)
+{
+    if (w.did) return; w.did = true;
+    w.y = w.x; w.y.Add(5); w.z.Add(6);
+    w.z.Add(6);
+    w.o = w.x.count * 1000 + w.z.count * 100 + START.count * 10 + OTHER.count; // 3 4 4 2
+    mut var s = STOCK; s.Add(Item { n = 1 }); s[0].n = 9;
+    w.p = STOCK.count * 1000 + MORE.count * 100 + MORE[0].n * 10 + SWORD.n; // 3 2 9 9
+    w.q = BLADE.n * 100 + MIX[0].n * 10 + MIX[1].n;  // 5 5 9
+    mut var m = SWORD; m.mark.v = 8;
+    w.r = BLADE.mark.v * 1000 + MIX[0].mark.v * 100 + w.bag.item.mark.v * 10 + w.bag.same.mark.v; // shallow: 8 8 8 8
+    mut var t = THIRD; t.Add(1);
+    w.s = ONE[0].mark.v * 100 + OTHER.count * 10 + w.bag.item.n; // 3, 5
+    w.own = BASE; w.own2 = w.own; w.i = SWORD; w.li = STOCK;
+}
+scene Main;
+// plain values:

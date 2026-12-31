@@ -668,6 +668,14 @@ static const char *mangle(const str name)
     return out;
 }
 
+// A type whose name starts in lower case can have the name of a local or a parameter that generated code has (row, value, where),
+// or of a function in a C header (free), and is hidden by it or clashes with it: in C such a name has an underscore after it
+static bool is_lower_case_type(const decl *d)
+{
+    if (d->kind != DECL_STRUCT && d->kind != DECL_COMPONENT && d->kind != DECL_SINGLETON && d->kind != DECL_EVENT && d->kind != DECL_ENUM) return false;
+    return !d->builtin && d->name.len > 0 && d->name.ptr[0] >= 'a' && d->name.ptr[0] <= 'z';
+}
+
 static bool task_handle_local(const gen *g, const decl *handle);
 
 // A declaration's name in C: its namespace joined with underscores, then its
@@ -682,6 +690,11 @@ static const char *make_cname(const decl *d)
         for (int i = 0; i < ns.len; i++) sb_putn(&b, ns.ptr[i] == '.' ? "_" : &ns.ptr[i], 1);
         if (ns.len > 0) sb_put(&b, "_");
         sb_printf(&b, STR_FMT "%s", STR_ARG(d->name), d->c_suffix);
+        return b.data;
+    }
+    if (ns.len == 0 && is_lower_case_type(d)) {
+        sb b = {0};
+        sb_printf(&b, STR_FMT "_", STR_ARG(d->name));
         return b.data;
     }
     if (ns.len == 0) return mangle(d->name);
@@ -7205,7 +7218,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     if (m->owner && e->kind == E_CALL) { // IsDead() inside another method: the same value
         const bool have_address = g->routine->is_mut_method || g->routine->c_self_indirect;
         if (copy_self) sb_put(o, element_copy_open(self));
-        sb_put(o, m->is_mut_method ? "purr_self, purr_self_where"
+        if (m->is_mut_method && !g->routine->is_mut_method) { // A setter, for an object that this method only names
+            sb_printf(o, "(%s[1]){%s}, PURR_IN_SCRATCH", type_cname(g->routine->owner), have_address ? "*purr_self" : "purr_self");
+        } else sb_put(o, m->is_mut_method ? "purr_self, purr_self_where"
                   : m->c_self_indirect ? (have_address ? "purr_self" : "&purr_self")
                   : have_address ? "*purr_self" : "purr_self");
         if (copy_self) sb_put(o, ")");

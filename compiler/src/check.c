@@ -6462,7 +6462,7 @@ static decl *generic_instance(checker *c, decl *g, const type *args, const loc a
         sb_put(&suffix, "_takes");
         put_own_c_suffix(&suffix, d);
     }
-    if (objects) sb_printf(&suffix, "_keeps%llx", (unsigned long long)objects);
+    if (objects) sb_printf(&suffix, objects_unit(c->prog, g->unit) ? "_lent%llx" : "_keeps%llx", (unsigned long long)objects);
     d->c_suffix = suffix.data;
     d->signature = g->type_params.count ? d->generic_name : g->signature;
     return d;
@@ -6537,6 +6537,11 @@ static void place_generic_instance(checker *c, decl *d)
     const int errors = diag_error_count();
     check_method_body(&nested, d);
     if (diag_error_count() > errors && d->type_args.count) diag_note_at(d->generic_at, "in '%s', which this call instantiates", d->generic_name);
+    for (int k = 0; diag_error_count() > errors && k < d->params.count; k++) {
+        if (!d->params.items[k].lent) continue;
+        diag_note_at(d->generic_at, "'" STR_FMT "' is %s, handed over on line %d. Hand it a copy there, with '.Copy()'", STR_ARG(d->params.items[k].name),
+                     d->params.items[k].lent, d->generic_at.line);
+    }
     diag_quiet_warnings(quiet);
     merge_nested(c, &nested);
 }
@@ -6666,7 +6671,7 @@ static void check_type_rules(decl *g)
 // Whether a struct's own operator `op` takes two of it.
 static bool struct_has_operator(const type t, const tok_kind op)
 {
-    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
+    if (t.kind != TY_STRUCT) return false;
     for (int i = 0; i < t.decl->methods.count; i++) {
         const decl *m = t.decl->methods.items[i];
         if (m->is_operator && m->op == op && m->params.count == 2 && same_type(m->params.items[0].type, t)
@@ -6914,7 +6919,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     if (values_of) d->methods.count = d->generic_methods.count = d->properties.count = 0; // It's made the other for those (whole_again)
     for (int k = 0; value_of && k < d->methods.count; k++) {
         decl *m = d->methods.items[k];
-        if (m->is_operator || str_eq_c(m->name, "Interpolate")) { // Those work on plain values: the struct's own do (class_operator)
+        if (gives_between(m)) { // It works on plain values: the struct's own does
             memmove(&d->methods.items[k], &d->methods.items[k + 1], sizeof *d->methods.items * (size_t)(d->methods.count - k - 1));
             d->methods.count--;
             k--;
@@ -7262,7 +7267,7 @@ static bool picked_by_args(const decl *m)
 static decl *check_routine_args(checker *c, expr *e, decl *m)
 {
     given_find_picks(c, e);
-    if (picked_by_args(m)) return check_overloaded_args(c, e, m);
+    if (picked_by_args(m) || may_lend(c, e, m)) return check_overloaded_args(c, e, m);
     refuse_type_args(e, m);
     check_method_args(c, e, m);
     return m;
@@ -7386,7 +7391,7 @@ static type builtin_task_start(checker *c, expr *e, const type result, const int
     fn->task_side = side;
     fn->task_side_at = e->at;
     fn->result = result;
-    fn->return_type = result.kind == TY_FAILABLE ? wrapped_value(result) : result;
+    const type plain = result.kind == TY_FAILABLE ? wrapped_value(result) : result;
     fn->fails = result.kind == TY_FAILABLE ? wrapped_error(result) : T_VOID_;
     fn->uses_io = e->storage_flush || e->web_fetch;
     fn->uses_fetch = e->web_fetch;
@@ -7421,7 +7426,11 @@ static type builtin_task_start(checker *c, expr *e, const type result, const int
     wait->kind = E_AWAIT; wait->lhs = operation; wait->type = result; wait->at = e->at;
     expr *value = wait;
     if (result.kind == TY_FAILABLE) {
-        value = NEW(expr); value->kind = E_TRY; value->lhs = wait; value->type = fn->return_type; value->at = e->at;
+        value = NEW(expr); value->kind = E_TRY; value->lhs = wait; value->type = plain; value->at = e->at;
+    }
+    fn->return_type = task_keeps(c, value, plain); // As a game's own function gives it: the tasks of both are of one type
+    if (!same_type(fn->return_type, plain)) {
+        fn->result = result.kind == TY_FAILABLE ? result_of(c->prog, fn->return_type, fn->fails, false) : fn->return_type;
     }
     stmt *body = NEW(stmt), *done = NEW(stmt);
     body->kind = S_BLOCK; body->at = e->at;
@@ -14723,7 +14732,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             t = T_ERR;
             break;
         }
-        open_operands(c, e->op, e->lhs, &l, e->rhs, &r);
+        keep_operands(c, e->op, e->lhs, &l, e->rhs, &r);
         t = binary_result(c->prog, e->op, l, r, e->at, &e->method);
         note_operator_call(c, e->method, e);
         break;
@@ -14795,7 +14804,7 @@ static type check_expr_any_raw(checker *c, expr *e)
         // `Sides open = ~.Left;`: the member takes the flags enum the value goes to
         const bool wanted = flags_want && e->op == T_TILDE && flags_shorthand(e->lhs);
         type operand = wanted ? check_expr_want(c, e->lhs, (type){TY_ENUM, (decl *)flags_want}) : check_expr(c, e->lhs);
-        if (class_operator(operand, e->op)) operand = open_object(c, e->lhs);
+        keep_operands(c, e->op, e->lhs, &operand, NULL, NULL);
         if (operand.kind == TY_ERROR) break;
         if (operand.kind == TY_STRUCT) {
             e->method = find_operator(e->op, operand, T_ERR, true, e->at);
@@ -17391,8 +17400,10 @@ static void check_assign(checker *c, const stmt *s)
         if (method->owner == c->prog->transform && root_position_setter(c->prog)) check_placement_body(c, root_position_setter(c->prog));
         // ...and what it is in a row whose asks of what is above its entity are one walk (settle_position_walks)
         if (method->owner == c->prog->transform && row_position_accessor(c->prog, true)) check_placement_body(c, row_position_accessor(c->prog, true));
-        if (set->object) check_writable(c, set->object, method, NULL);
-        else if (!c->method->is_mut_method) {
+        if (set->object) {
+            check_writable(c, set->object, method, NULL);
+            if (is_kept(set->object->type)) note_object_changed(set->object);
+        } else if (!c->method->is_mut_method && !c->method->changes_object) {
             diag_error(set->at, "setting '" STR_FMT "' changes fields, so this method must be 'mut'",
                        STR_ARG(prop->name));
         }
@@ -17412,11 +17423,11 @@ static void check_assign(checker *c, const stmt *s)
             assigned->rhs = s->value;
             type held = target;
             type other = value;
-            open_operands(c, assigned->op, assigned->lhs, &held, assigned->rhs, &other);
+            keep_operands(c, assigned->op, assigned->lhs, &held, assigned->rhs, &other);
             result = binary_result(c->prog, assigned->op, held, other, s->at, &assigned->method);
             assigned->type = result;
             note_operator_call(c, assigned->method, assigned);
-            if (is_kept(target) && result.kind == TY_STRUCT && same_value(result, unkept(target))) result = new_object(c, assigned, target);
+            if (is_kept(target) && result.kind == TY_STRUCT && same_value(result, unkept(target))) result = new_object(c, assigned, target); // (Purr's own code)
         }
         if (!type_assignable(target, result) && !(target.kind == TY_BYTE && s->op != T_ASSIGN && type_is_integer(result))) {
             diag_error(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
@@ -17523,7 +17534,9 @@ static void check_assign(checker *c, const stmt *s)
     if (s->op != T_ASSIGN && assign_operator(c, (stmt *)s, target, value)) return;
     if (s->op != T_ASSIGN) {
         if (compound_op(s->op) == T_PLUS && target.kind == TY_STRING) check_text_context(c, s->value);
-        result = binary_result(c->prog, compound_op(s->op), target, value, s->at, &((stmt *)s)->operator_decl);
+        type held = target, other = value;
+        keep_operands(c, compound_op(s->op), NULL, &held, s->value, &other);
+        result = binary_result(c->prog, compound_op(s->op), target, other, s->at, &((stmt *)s)->operator_decl);
         note_operator_call(c, s->operator_decl, s->value);
         if (result.kind == TY_ERROR) return;
     }
@@ -18166,7 +18179,8 @@ static void check_var(checker *c, stmt *s)
     } else if (s->type_name.len == 0) {
         // `var` holds a failable call's result, or a T?, as it is
         value = untyped_list_side(s->value) ? check_read(c, s->value, false) : check_expr_any(c, s->value);
-        value = kept_value(c, s->value, value);
+        s->lent = s->is_mut ? NULL : lent_here(c, s->value, value);
+        if (!s->lent) value = kept_value(c, s->value, value);
         if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
     }
 
@@ -18212,6 +18226,11 @@ static void check_var(checker *c, stmt *s)
                 else diag_note("use a list: 'List<int> " STR_FMT " = [1, 2];'", STR_ARG(s->name));
             }
             value = check_list_literal(c, s->value, s->type, false);
+        } else if (!s->is_mut && is_kept(s->type) && may_last(c, s->value)) { // `List<byte> bytes = table;`, as with `var`
+            value = check_expr_any(c, s->value);
+            s->lent = same_but_kept(s->type, value) ? lent_here(c, s->value, value) : NULL;
+            if (s->lent) s->type = value;
+            else value = check_expr_want_checked(c, s->value, s->type, true);
         } else {
             value = check_expr_want(c, s->value, s->type);
             if (s->value->kind == E_NAME && s->value->bind == BIND_TYPE) value = T_ERR;
@@ -18494,7 +18513,7 @@ static void check_stmt(checker *c, stmt *s)
             const type declared = s->query ? T_ERR : local_type(c, s);
             const bool copies = (is_kept(declared) && same_value(unkept(declared), element)) // Of plain values, as a data row's are
                 || (copies_objects(c) && same_but_kept(declared, element));                  // ...or Purr's own code's, which copies
-            if (copies && !copies_objects(c) && must_store(c, element)) {
+            if (copies && !copies_objects(c) && must_store(c, element) && !lent_here(c, s->value, element)) {
                 diag_error(s->type_at, "'" STR_FMT "' is an object the match has in another place too, and this list has plain values", STR_ARG(s->name));
                 diag_note("give it one of its own: 'var mine = " STR_FMT ".Copy();'", STR_ARG(s->name));
             } else if (!copies && declared.kind != TY_ERROR && element.kind != TY_ERROR && !same_type(declared, element)) {
@@ -18503,6 +18522,7 @@ static void check_stmt(checker *c, stmt *s)
             }
         }
         s->type = element;
+        s->lent = lent_here(c, s->value, element);
         s->of_objects = in_objects(c);
         own_element(c, s, element);
         if (!s->typed) check_reserved(s->name, s->name_at);
@@ -18714,6 +18734,7 @@ static bool is_constant(const checker *c, const expr *e)
             && all_constant(c, e);
     case E_METHOD: // Math.Max(...), and Combat.Stance(2)
         if ((str_eq_c(e->name, "Count") || str_eq_c(e->name, "Values")) && named_enum(c, e->object)) return all_constant(c, e);
+        if (in_objects(c) && str_eq_c(e->name, "Copy") && !e->args.count && !e->block) return is_constant(c, e->object); // The value itself (check_method)
         return ((e->object->kind == E_NAME && builtin_owner(e->object->name) && !names_own_member(c, e->object, e->name))
                 || converted_enum(c, e)
                 || constant_alias_call(c, e)) && all_constant(c, e);
@@ -19655,7 +19676,7 @@ static bool asset_type(checker *c, decl *k, asset_kind *kind, bool *many, bool *
     const loc at = k->return_type_qual_at.line ? k->return_type_qual_at : k->return_type_at;
     const type_ref *const written = type_ref_or_text(k->return_type_ref, k->return_type_name);
     *many = *is_map = false;
-    k->return_type = valued(c, resolve_type(c, written, PLACE_ASSET, at), at);
+    k->return_type = valued(c, resolve_type(c, written, PLACE_ASSET, at), at); // The build's own, which nothing changes
     type inner = k->return_type;
     if (inner.kind == TY_ERROR) return false;
     // Classify canonical types, including aliases nested in collections.
@@ -21324,7 +21345,10 @@ static void check_signature(checker *c, decl *m)
         p->type = world ? (type){TY_WORLD, NULL} : method_type(c, type_ref_or_text(p->type_ref, p->type_name), p->type_qual_at, false);
         c->grid_param = false;
         if (outside_match(c)) p->type = valued(c, p->type, p->at);
-        if (k < 64 && (m->object_params >> k & 1)) {
+        if (k < 64 && (m->object_params >> k & 1) && objects_unit(c->prog, m->unit)) {
+            p->type = valued(c, p->type, p->at);
+            p->lent = "an asset";
+        } else if (k < 64 && (m->object_params >> k & 1)) {
             c->keeps_all = true;
             p->type = kept_here(c, p->type, PLACE_FIELD, p->at);
             c->keeps_all = false;
@@ -21496,6 +21520,7 @@ static void check_operator_decl(checker *c, const decl *d, decl *m, const int in
 {
     if (d->kind != DECL_STRUCT) diag_error(m->at, "operators must be declared in a struct");
     if (!m->signed_first) check_signature(c, m);
+    task_names(c, m);
     const bool one = m->op == T_NOT || m->op == T_TILDE;
     const int n = m->params.count;
     if (one && n != 1) {
@@ -21709,7 +21734,7 @@ static const char *c_refuses(const type t)
     case TY_SINGLETON: return "singletons";
     case TY_OPTIONAL: return "T? values";
     case TY_STRUCT:
-    case TY_COMPONENT: return holds_shared(t) ? "shared structs" : decl_holds_text(t.decl) ? "text or lists" : NULL;
+    case TY_COMPONENT: return copies_to_objects(t) ? "a value with an object in it" : holds_shared(t) ? "shared structs" : decl_holds_text(t.decl) ? "text or lists" : NULL;
     default: return NULL;
     }
 }
@@ -29337,6 +29362,14 @@ bool check(program *prog)
     c.declaring = NULL;
     data_resolve_shapes(&c);
     outside_fields(&c);
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (d->kind != DECL_STRUCT) continue;
+        c.unit = d->unit;
+        c.declaring = d;
+        sign_operators(&c, d);
+    }
+    c.declaring = NULL;
     constants_kept(&c);
     check_changed(&c); // Changed<Health.value>'s events, with the fields' types
     // Field references can instantiate a model before a later contract's
@@ -29355,14 +29388,6 @@ bool check(program *prog)
             }
         }
     }
-    for (int i = 0; i < prog->decls.count; i++) {
-        const decl *d = prog->decls.items[i];
-        if (d->kind != DECL_STRUCT) continue;
-        c.unit = d->unit;
-        c.declaring = d;
-        sign_operators(&c, d);
-    }
-    c.declaring = NULL;
     for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_CONST) check_constant(&c, prog->decls.items[i]);
     }
