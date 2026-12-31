@@ -429,7 +429,8 @@ typedef struct purr_game {
     // Whether a confirmed world is the predicted one of the same tick but for
     // what that left out as far. Compare live rows by key, the effects of
     // commands, singletons, tasks, the inputs of the server and of
-    // the players in `near` (predict_far's), and heap, leaving out packages'
+    // the players in `near` (predict_far's), and reachable heap values. Skip
+    // far rows' private tasks and anchors, and packages'
     // [Native] fields, which are C's own. Then the predicted ticks after it
     // can stand (play). Owned also ignores singleton values unused by its
     // selected code. NULL with predict_far.

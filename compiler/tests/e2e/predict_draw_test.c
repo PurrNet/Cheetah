@@ -396,6 +396,32 @@ PURR_TEST(draw_command_brings_near)
     finish();
 }
 
+#if defined(DRAW_range) || defined(DRAW_shards)
+PURR_TEST(draw_command_past_edge)
+{
+    purr_local_init(&local);
+    const purr_player_id me = purr_player_from_index(0);
+    purr_local_set_session(&local, PURR_SESSION_CONNECTED, me, 0, false, false, "");
+    purr_world_init(&q, 1.0f / 60.0f);
+    const purr_entity other = purr_entity_in_slot(&q.entities, 1), mine = purr_entity_in_slot(&q.entities, 2);
+    change(&q, 3, other);
+    purr_world_tick(&q);
+    purr_world_copy(&p, &q);
+    purr_game_api.predict_far(&p, me, NULL);
+    // We passed a stationary far row while predictions stood. An unrelated
+    // command did nothing to that row or anything in the predicted set.
+    purr_set_Body(&q, mine, (Body){.position = {150, 0}});
+    purr_set_Body(&p, mine, (Body){.position = {150, 0}});
+    change(&q, 1, other);
+    purr_world_tick(&p);
+    purr_world_tick(&q);
+    PURR_CHECK(same());
+    purr_set_Body(&q, purr_entity_in_slot(&q.entities, 3), (Body){.position = {149, 0}});
+    PURR_CHECK(!same());
+    finish();
+}
+#endif
+
 PURR_TEST(draw_owner)
 {
     start();

@@ -11340,6 +11340,14 @@ static void ask_again(purr_client *c)
 
 static void adopt_world(purr_client *c, void *world, uint32_t tick);
 
+// A confirmed endpoint can keep only complete, recent predictions after it.
+static bool can_keep_near(const purr_client *c, uint32_t tick)
+{
+    return c->game->near_same && tick > c->far_from && tick < c->ahead && !c->stale_pending
+        && world_kept(c, tick) && !arrivals_in(c, tick)
+        && (double)(tick - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
+}
+
 static void load_snapshot(purr_client *c)
 {
     const purr_game *g = c->game;
@@ -11434,6 +11442,11 @@ static void load_snapshot(purr_client *c)
             c->taken_bytes = kept_bytes;
             c->taken_size = kept_size;
         }
+        // A failed attempt to run the first tick already overwrote its
+        // prediction. A repair frame skipped it, and later ticks are intact.
+        const bool keep = !g->shards && !c->consensus && can_keep_near(c, tick)
+            && (tick > from + 1u || (has_frame && (frame->data[8] & FRAME_REPAIR)))
+            && g->near_same(world_at(c, tick), world, &c->near_players, purr_player_from_index(c->player));
         capture_view_correction(c, from + 1u);
         if (c->correction_pending && tick != from + 1u) capture_view_correction(c, tick);
         for (uint32_t t = from; t < tick; t++) suppress_guessed_lifecycle(c, t);
@@ -11470,7 +11483,13 @@ static void load_snapshot(purr_client *c)
         c->need_snapshot = false;
         if (c->ahead < tick) { c->ahead = tick; skip_inputs(c, tick); }
         if (c->catching_up) c->verified_view = (double)tick;
-        if (!settled_finish(c) && c->ahead > tick) predict_again(c);
+        if (!settled_finish(c) && c->ahead > tick) {
+            if (keep) {
+                c->far_from = tick;
+                c->near_skips++;
+                c->miss_streak = 0u;
+            } else predict_again(c);
+        }
         return;
     }
     if (kept_bytes) {
@@ -11987,10 +12006,8 @@ static void play_through(purr_client *c, const uint32_t minimum)
         // A tick run leaving out what's far: it runs once here, whole, and if what's near comes out as predicted, whatever
         // else went another way, the predicted ticks after it stand, with far entities as of `far_since`, which is no more
         // than FAR_STALE_SECONDS old by then
-        const bool near_kept = !predicted && c->game->near_same && tick >= c->far_from && tick + 1u < c->ahead
-            && !stale && !c->stale_pending && world_kept(c, tick + 1u) && !f->edits_size && !(f->data[8] & FRAME_SHARD)
-            && !arrivals_in(c, tick + 1u)
-            && (double)(tick + 1u - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
+        const bool near_kept = !predicted && !stale && !f->edits_size && !(f->data[8] & FRAME_SHARD)
+            && can_keep_near(c, tick + 1u);
         if (!predicted && c->ran_now >= c->room.most) {
             out_of_room = true;
             break;
