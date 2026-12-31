@@ -1,0 +1,110 @@
+using Box3D;
+
+// What a body of several colliders says of its touches where a match asks for a body's (body_touches_test.c,
+// Physics.touchesPerBody): one for each other body, from the first of its colliders to touch it to the last. Everything
+// the game changes it changes at ticks of its own, so a match played again from a snapshot does the same.
+scene Main { }
+
+singleton Lanes
+{
+    Entity floor;  // Three boxes end to end, 0 to 12 along x, its top at y 0
+    Entity slider; // A ball that crosses them, and leaves the end
+    Entity gate;   // Two sensors end to end, 0 to 8 along x at y -40
+    Entity passer; // ...and what flies through both
+    Entity broken; // A floor, which loses its second box at 60, and is gone at 90
+    Entity second;
+    Entity rider;  // Rests on its first and its second
+    Entity shut;   // A floor that is off from tick 60, and on again from 90
+    Entity waiter;
+    Entity ended;  // A floor under what is destroyed at 60
+    Entity victim;
+    Entity mat;    // A floor two of whose boxes `lander` falls onto
+    Entity lander;
+    Entity post;   // A solid box and a sensor about it: `guest` comes into the one, and then rests on the other
+    Entity guest;
+    int tick;
+}
+
+component Heard
+{
+    int touched;
+    int parted;
+    int entered;
+    int left;
+    int hits;
+    float fastest;
+    Entity from; // What it parted from last
+}
+
+// Each box ends over the start of the next, a centimeter above it (`drop`), so that what crosses is on both there and nothing
+// stops it
+Entity Floor(float3 at, int boxes, bool sensor, float drop = 0.012)
+{
+    var first = Spawn(Body { type = BodyType.Static, position = at }, Box { size = float3(4.5, 1, 4), offset = float3(2.25, -0.5, 0), sensor = sensor }, Heard);
+    for (int i = 1; i < boxes; i++)
+        Spawn(Part { of = first }, Box { size = float3(4.5, 1, 4), offset = float3(2.25 + 4 * i, -0.5 - drop * i, 0), sensor = sensor }, Under { of = first, number = i });
+    return first;
+}
+
+component Under
+{
+    Entity of;
+    int number;
+}
+
+event(EarlySpawned) Setup(with Main, mut Lanes lanes)
+{
+    lanes.floor = Floor(float3(0, 0, 0), 3, false);
+    lanes.slider = Spawn(Body { position = float3(0.5, 0.5, 0), velocity = float3(6, 0, 0) }, Sphere { radius = 0.5, friction = 0 }, Heard);
+    lanes.gate = Floor(float3(0, -40, 0), 2, true);
+    lanes.passer = Spawn(Body { position = float3(-2, -40.5, 0), velocity = float3(8, 0, 0), gravityScale = 0 }, Sphere { radius = 0.3 }, Heard);
+    lanes.broken = Floor(float3(20, 0, 0), 3, false);
+    lanes.rider = Spawn(Body { position = float3(24, 0.5, 0) }, Box { size = float3(3, 1, 1) }, Heard);
+    lanes.shut = Floor(float3(40, 0, 0), 3, false);
+    lanes.waiter = Spawn(Body { position = float3(44, 0.5, 0) }, Box { size = float3(3, 1, 1) }, Heard);
+    lanes.ended = Floor(float3(60, 0, 0), 3, false);
+    lanes.victim = Spawn(Body { position = float3(64, 0.5, 0) }, Box { size = float3(3, 1, 1) }, Heard);
+    lanes.mat = Floor(float3(80, 0, 0), 2, false, 0);
+    lanes.lander = Spawn(Body { position = float3(84, 4, 0) }, Box { size = float3(3, 1, 1) }, Heard);
+    lanes.post = Floor(float3(100, 0, 0), 1, false);
+    Spawn(Part { of = lanes.post }, Box { size = float3(4, 3, 4), offset = float3(2, 1.5, 0), sensor = true });
+    lanes.guest = Spawn(Body { position = float3(102, 5, 0) }, Box, Heard);
+}
+
+[Before(PhysicsStages.Step)]
+system Script(mut Lanes lanes, query (Under under) boxes)
+{
+    lanes.tick += 1;
+    if (lanes.tick == 1) foreach (var row in boxes) if (row.under.of == lanes.broken && row.under.number == 1) lanes.second = row.entity;
+    if (lanes.tick == 60)
+    {
+        lanes.second.Destroy();
+        lanes.shut.Add(Off);
+        lanes.victim.Destroy();
+    }
+    if (lanes.tick == 90)
+    {
+        lanes.shut.Remove(Off);
+        foreach (var row in boxes) if (row.under.of == lanes.broken) row.entity.Destroy();
+        lanes.broken.Destroy();
+    }
+}
+
+event(Touched t) Hear(mut Heard heard)
+{
+    if (t.sensor) heard.entered += 1;
+    else heard.touched += 1;
+}
+
+event(Parted t) Lose(mut Heard heard)
+{
+    if (t.sensor) heard.left += 1;
+    else heard.parted += 1;
+    heard.from = t.other;
+}
+
+event(Hit h) Struck(mut Heard heard)
+{
+    heard.hits += 1;
+    heard.fastest = Math.Max(heard.fastest, h.speed);
+}

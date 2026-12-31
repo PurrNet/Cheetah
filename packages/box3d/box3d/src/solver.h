@@ -244,6 +244,7 @@ typedef struct b3StepContext
 
 	// Purr: bodies are damped once this step (b3World_DampOnce), and the substep it's at, which says when
 	bool dampOnce;
+	bool dampFirst; // ...before its forces and gravity are added, which aren't damped then
 	int subStep;
 
 	// padding to prevent false sharing

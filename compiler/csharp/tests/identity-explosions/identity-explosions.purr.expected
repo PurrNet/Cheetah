@@ -62,7 +62,7 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Charge, Box3D.Body { type = Box3D.BodyType.Static, position = float3(100, 0, 0) }, Box3D.Sphere { radius = 0.25 });
     Spawn(Crate { number = 3 }, Box3D.Body { position = float3(103, 0, 0), gravityScale = 0, mass = 1 }, Box3D.Box);
     Spawn(Spinner, Box3D.Body { position = float3(0, 0, 50), gravityScale = 0, mass = 1 }, Box3D.Box);
-    Spawn(Weigher, Box3D.Body { position = float3(0, 0, -50), gravityScale = 0 }, Box3D.Box, Box3D.Sphere { offset = float3(0, 2, 0) });
+    Spawn(Weigher, Box3D.Body { position = float3(0, 0, -50), gravityScale = 0 }, Box3D.Target, Box3D.Box, Box3D.Sphere { offset = float3(0, 2, 0) });
 }
 
 component Spinner
@@ -95,11 +95,27 @@ component Weigher
     float3 center;
     float3 worldCenter;
     float3 nearest;
+    float3 heldCenter;
+    float3 heldWorldCenter;
+    float3 place;
+    float3 top;
+    int ticks;
 }
 
 [Tick]
-system Weigher_Weigh(mut Weigher weigher, Box3D.Body rb, Box3D.Physics physics)
+system Weigher_Weigh(mut Weigher weigher, mut Box3D.Body rb, mut Box3D.Target target, Box3D.Physics physics)
 {
+    weigher.ticks += 1;
+    if (weigher.ticks == 4) UnityKinematic(rb, true);
+    if (weigher.ticks >= 4)
+    {
+        weigher.heldCenter = physics.LocalCenterOf(rb);
+        weigher.heldWorldCenter = physics.CenterOf(rb);
+        weigher.place = UnityPointVelocity(rb, physics, rb.position);
+        weigher.top = UnityPointVelocity(rb, physics, rb.position + Math.Rotate(rb.rotation, float3(0, 1, 0)));
+        UnityMoveRotation(target, quaternion.AxisAngle(Math.Normalize(float3(0, 0, 1)), ((weigher.ticks - 3) * 2) * 0.017453292));
+        return;
+    }
     weigher.center = physics.LocalCenterOf(rb);
     weigher.worldCenter = physics.CenterOf(rb);
     weigher.nearest = UnityClosestPointOnBounds(rb, physics, rb.position + float3(3, 0.2, 0));
@@ -137,6 +153,31 @@ void UnityExplode(mut Box3D.Body body, Box3D.Physics physics, float force, float
     if (physics.Explosion(body, force, at, radius, upwards, out var push, out var point)) UnityPushAt(body, physics, push, point);
 }
 
+// Unity's Rigidbody.isKinematic as the body's type, a Rigidbody being never static. A body made kinematic
+// stops, as Unity's does, where the package's would go on at the speed it had; one that is already goes on
+// at the speed the code gives it.
+void UnityKinematic(mut Box3D.Body body, bool kinematic)
+{
+    if (!kinematic)
+    {
+        body.type = Box3D.BodyType.Dynamic;
+        return;
+    }
+    if (body.type != Box3D.BodyType.Kinematic)
+    {
+        body.velocity = float3(0, 0, 0);
+        body.angularVelocity = float3(0, 0, 0);
+    }
+    body.type = Box3D.BodyType.Kinematic;
+}
+
+// Unity's Rigidbody.MoveRotation: how the body is to be turned after the next step, the same way
+void UnityMoveRotation(mut Box3D.Target target, quaternion rotation)
+{
+    target.rotation = rotation;
+    target.turns = true;
+}
+
 // Unity's Physics.OverlapSphere: the entities of the colliders in the sphere or touching it (a child collider's own), each
 // once, in the order the package keeps them.
 List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float radius, int layers, bool triggers)
@@ -146,9 +187,13 @@ List<Entity> UnityOverlapSphere(Box3D.Physics physics, float3 position, float ra
 }
 
 // Unity's Rigidbody.GetPointVelocity: how fast a point that turns with the body goes, by the body's speed and its
-// spin about its center of mass.
+// spin about its center of mass. A kinematic one turns about where it is, and its speed is of that.
 float3 UnityPointVelocity(Box3D.Body body, Box3D.Physics physics, float3 point)
 {
+    if (body.type == Box3D.BodyType.Kinematic && body.stepType == Box3D.BodyType.Kinematic)
+    {
+        return body.velocity + Math.Cross(body.angularVelocity, point - body.position);
+    }
     return body.velocity + Math.Cross(body.angularVelocity, point - physics.CenterOf(body));
 }
 

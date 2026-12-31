@@ -38,7 +38,7 @@ public sealed class RunnerPlayer : MonoBehaviour
             if (Time.realtimeSinceStartupAsDouble > ends)
             {
                 var status = PurrRunner.current == null ? default : PurrRunner.current.status;
-                Debug.LogError($"Runner rooms: {Role} timed out. consensus={status.consensus} ticks={LobbyView.ticks} players={LobbyView.players} message={PurrRunner.current?.message}");
+                Debug.LogError($"Runner rooms: {Role} timed out. consensus={status.consensus} region={LobbyView.region} ticks={LobbyView.ticks} players={LobbyView.players} message={PurrRunner.current?.message}");
                 Application.Quit(1);
                 yield break;
             }
@@ -65,6 +65,7 @@ public sealed class RunnerPlayer : MonoBehaviour
         var open = Session.OpenAsync();
         while (!open.IsCompleted) yield return null;
         Check(open.Result.ok && In && open.Result.room == PurrRunner.current.room, $"opening: {open.Result.reason} {open.Result.message}");
+        while (LobbyView.region != "local" || PurrRunner.current.roomRegion != "local") yield return null;
         File.WriteAllText(Code + ".part", open.Result.room);
         File.Move(Code + ".part", Code);
         while (LobbyView.players != 2 || heard == 0) yield return null;
@@ -99,7 +100,7 @@ public sealed class RunnerPlayer : MonoBehaviour
         Check(others == 2 && Session.players.Count == 2, $"{others} were there as it connected");
         var first = Session.players[0];
         while (LobbyView.players != 2) yield return null;
-        while (LobbyView.players != 1 || left == 0) yield return null;
+        while (LobbyView.players != 1 || left == 0 || LobbyView.region != "local" || PurrRunner.current.roomRegion != "local") yield return null; // Its region can come a moment later
         Check(left == 1 && went == first && Session.players.Count == 1, $"{left} left, {went}, not {first}");
         var from = LobbyView.ticks;
         while (LobbyView.ticks < from + 60) yield return null; // Nobody hosted it

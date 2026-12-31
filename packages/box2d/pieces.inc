@@ -183,7 +183,7 @@ void b2t_make_pieces(const purr_entity owner, const int64_t on, const purr_float
     purr_list_out_count(out, (uint32_t)pieces);
 }
 
-// Every shape a body has, for a copy of another shard's that's about to go (box2d.purr, DropCopies)
+// Every shape a body has, for a copy of another shard's whose shapes go (box2d.purr, DropCopyOf and LayCopied)
 void b2t_body_shapes(const int64_t on, purr_list_out *out)
 {
     purr_list_out_count(out, 0);

@@ -1559,6 +1559,11 @@ export class Classes {
                 this.problems.push(problemAt("PTS0006", slot.node, `Rename ${slot.key} using ASCII letters, digits and underscores, like frontLeft`));
             }
         });
+        // A tilemap no code names is one collider of several boxes, by the entity itself where that has no other of its own
+        const own = slots.filter(s => s.kind === "physics" && s.tsName !== "Body" && s.tsName !== "Car" && !s.part);
+        slots.forEach((slot, i) => {
+            if (slot.kind === "physics" && slot.tsName === "TilemapCollider" && !slot.part && own.length > 1) slots[i] = { ...slot, part: { kept: null } };
+        });
         const wheels = slots.filter(isWheel);
         const body = slots.find((s): s is PhysicsSlot => s.kind === "physics" && s.tsName === "Body");
         const [car, second] = slots.filter(s => s.kind === "physics" && s.tsName === "Car");

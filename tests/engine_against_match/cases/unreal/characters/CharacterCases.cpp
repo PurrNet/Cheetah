@@ -162,6 +162,9 @@ CASES(characters)
 	Along(TEXT("round/pebble"), 1.5, TEXT("It walks over a round stone of 30 cm."), [] { Floor(nullptr, 6000); Block(TEXT("Sphere"), V(0, 0, 0), V(120, 120, 60)); });
 	Along(TEXT("round/falls_on_a_ball"), 2, TEXT("It falls on a large ball, off its middle."), [] { Floor(nullptr, 6000); Block(TEXT("Sphere"), V(0, 0, 100), V(300, 300, 300)); }, V(40, 0, 400), {}, V(0, 0, 0));
 	Along(TEXT("round/pipe"), 2, TEXT("It walks over a pipe that lies."), [] { Floor(nullptr, 6000); Block(TEXT("Cylinder"), V(50, 0, 0), V(80, 80, 800), FRotator(0, 0, 90)); });
+	Along(TEXT("round/pipe_of_60"), 2, TEXT("It walks at a pipe that lies, its top 60 cm up."), [] { Floor(nullptr, 6000); Block(TEXT("Cylinder"), V(50, 0, 20), V(80, 80, 800), FRotator(0, 0, 90)); }, V(-300, 0, 0), [](AWalker&) { Loose(6, 30); });
+	Along(TEXT("round/pipe_short"), 2, TEXT("It walks over a shorter pipe that lies."), [] { Floor(nullptr, 6000); Block(TEXT("Cylinder"), V(50, 0, 0), V(80, 80, 240), FRotator(0, 0, 90)); });
+	Along(TEXT("round/pipe_short_of_45"), 2, TEXT("It walks at a shorter pipe that lies, its top 45 cm up."), [] { Floor(nullptr, 6000); Block(TEXT("Cylinder"), V(50, 0, 5), V(80, 80, 240), FRotator(0, 0, 90)); });
 
 	// Crouching
 	OnAFloor(TEXT("crouches/and_stands"), 1.8, TEXT("It crouches as it walks, and stands up again."), EDoes::Crouches);

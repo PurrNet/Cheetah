@@ -165,9 +165,10 @@ public class Lobby : MonoBehaviour
 
 The room is empty until the match is open: show it as it changes, not on the line after the call. Or await the call, below.
 
-`PurrRunner.current.room` is the room in plain C#. A `[View]` method or an `[On<T>, Local]` handler reads it as
-`Session.room`. The package's **Host and Join** sample (Package Manager > PurrNet Cheetah > Samples) is a menu of
-these calls.
+`PurrRunner.current.room` is the room in plain C#, and `PurrRunner.current.roomRegion` is
+[where a Consensus room is](consensus.md#show-the-rooms-region). A `[View]` method or an `[On<T>, Local]` handler reads
+them as `Session.room` and `Session.region`. The package's **Host and Join** sample (Package Manager > PurrNet Cheetah >
+Samples) is a menu of these calls.
 
 ### Know how a join went
 

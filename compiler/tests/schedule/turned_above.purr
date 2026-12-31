@@ -1,0 +1,42 @@
+// world.ParentFlips(this) reads only which ways the Transforms above an entity are flipped, so a system that turns
+// its entities and leaves their scales alone runs across threads, also where one of them is under another. Where the
+// system writes a scale, or reads the turn above too, the ones below read what it writes: one thread.
+
+component Spin { float speed = 1; }
+component Grow { float speed = 1; }
+component Aim { quaternion wanted; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var spin = Spawn(Transform, Spin { });
+    var under = Spawn(Transform, Spin { });
+    under.SetParent(spin);
+    var grow = Spawn(Transform, Grow { });
+    var small = Spawn(Transform, Grow { });
+    small.SetParent(grow);
+    var aim = Spawn(Transform, Aim { });
+    var held = Spawn(Transform, Aim { });
+    held.SetParent(aim);
+}
+
+quaternion Seen(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
+system Turns(mut Transform transform, Spin spin, World world, Time time)
+{
+    transform.localRotation = Math.Mul(transform.localRotation, Seen(world.ParentFlips(this), quaternion.AxisAngle(float3(0, 1, 0), spin.speed * time.dt)));
+}
+
+system Grows(mut Transform transform, Grow grow, World world, Time time)
+{
+    transform.localScale += world.ParentFlips(this) * grow.speed * time.dt;
+}
+
+system Aims(mut Transform transform, Aim aim, World world)
+{
+    transform.localRotation = Math.Mul(Math.Inverse(world.ParentTurn(this)), aim.wanted);
+}

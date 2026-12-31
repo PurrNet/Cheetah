@@ -531,7 +531,7 @@ static const purr_layout old_layout = {
     {sizeof(old_world), 1, old_singletons, 4, old_archetypes, OLD_IN, offsetof(old_world, inputs),
      offsetof(old_world, previous), 3, false, 0, NULL, 0, 0, 0, NULL, 0, NULL, 0, 0, 0, 0, false, false, {NULL}},
     {0},
-    0, NULL,
+    0, NULL, 0, NULL,
 };
 
 // ---------------------------------------------------------------------------
@@ -634,10 +634,10 @@ static const purr_layout_place new_singletons[] = {{NEW_RULES, offsetof(new_worl
     {sizeof(new_world), 1, new_singletons, count, archetypes, NEW_IN, offsetof(new_world, inputs),                  \
      offsetof(new_world, previous), 3, false, 0, NULL, 0, 0, 0, NULL, 0, NULL, 0, 0, 0, 0, false, false, {NULL}}
 
-static const purr_layout new_layout = {4, new_types, 1, new_enums, NEW_MATCH(new_archetypes, 2), {0}, 0, NULL};
+static const purr_layout new_layout = {4, new_types, 1, new_enums, NEW_MATCH(new_archetypes, 2), {0}, 0, NULL, 0, NULL};
 
 // The same, but the scene Arena is gone: its type and its storage.
-static const purr_layout no_arena_layout = {4, new_types, 1, new_enums, NEW_MATCH(new_archetypes + 1, 1), {0}, 0, NULL};
+static const purr_layout no_arena_layout = {4, new_types, 1, new_enums, NEW_MATCH(new_archetypes + 1, 1), {0}, 0, NULL, 0, NULL};
 
 // ---------------------------------------------------------------------------
 

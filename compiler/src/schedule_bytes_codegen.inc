@@ -174,12 +174,54 @@ static void schedule_row_loops(const stmt *s, schedule_rows *w)
     schedule_row_loops(s->else_stmt, w);
 }
 
+// The first of the three lanes of Transform's localScale, which can be loaded without the rest of it (purr_load_scale),
+// or -1 where they can't
+static int scale_lane(const program *prog)
+{
+    const decl *d = prog->transform;
+    if (!d || d->index < 0 || mask_has(prog->sparse_mask, d->index)) return -1;
+    for (int i = 0; i < d->fields.count; i++) {
+        int at = 0, size = 0;
+        if (!str_eq_c(d->fields.items[i].name, "localScale")) continue;
+        const int width = comp_width(d);
+        return field_bytes(d, &d->fields.items[i], &at, &size) && width == 4 && at % width == 0 && size == 12 ? at / width : -1;
+    }
+    return -1;
+}
+
+static const uint8_t *scale_bytes(const program *prog)
+{
+    const decl *d = prog->transform;
+    uint8_t *bytes = schedule_none(comp_lanes(d) * comp_width(d));
+    memset(bytes + scale_lane(prog) * comp_width(d), 1, 12);
+    return bytes;
+}
+
+bool system_writes_scales(const program *prog, const decl *sys)
+{
+    if (scale_lane(prog) < 0) return true;
+    const uint8_t *in = scale_bytes(prog);
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind != TY_COMPONENT || p->type.decl != prog->transform || p->mode != PARAM_MUT) continue;
+        const data_bytes bytes = system_param_bytes(prog, sys, i);
+        if (bytes.size <= 0) return true;
+        for (int k = 0; k < bytes.size; k++) if (in[k] && bytes.writes[k]) return true;
+    }
+    return false;
+}
+
 data_bytes system_query_bytes(const program *prog, const decl *sys, const decl *component)
 {
     const data_bytes all = {0, NULL, NULL};
     const world_use *use = NULL;
     for (int i = 0; i < sys->world_uses.count; i++) {
         if (sys->world_uses.items[i].component == component) use = &sys->world_uses.items[i];
+    }
+    // Of the Transforms above its entities it loads the scales alone (decl.row_scales)
+    if (use && component == prog->transform && sys->row_scales) {
+        const int size = comp_lanes(component) * comp_width(component);
+        return (data_bytes){size, scale_bytes(prog), schedule_none(size)};
     }
     // Through its World it's any entity's, whole (a Get's copy); and code that isn't a system's own goes its own way
     if (!use || use->writes || use->through_world || !use->query_read || sys->preparation_reads || !sys->body || sys->is_view

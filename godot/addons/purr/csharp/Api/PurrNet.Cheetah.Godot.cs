@@ -315,6 +315,11 @@ namespace PurrNet.Cheetah
     public static class Session
     {
         public static string Room => PurrGodotBridge.SessionRoom();
+        /// <summary>
+        /// Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After
+        /// a join it can take a moment to be known.
+        /// </summary>
+        public static string Region => PurrGodotBridge.SessionRegion();
         /// <summary>Starts a match of this machine's own, leaving any current one. <c>Open</c> lets others join it.</summary>
         public static bool Start() => PurrGodotBridge.SessionRequest(1);
         public static bool Join(string code) => PurrGodotBridge.SessionRequest(2, code);

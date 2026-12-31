@@ -180,7 +180,7 @@ namespace PurrNet.Cheetah.Unity
         // went with its scene, as the match was never told: said, as nothing in Unity says why it is gone
         void SayKeptAlone(PurrEntity view)
         {
-            if (map?.Of(view.SourceAsset) is not { scene: true } a) return;
+            if (SourceIn(view) is not { scene: true } a) return;
             var top = view.transform.root;
             var by = top == view.transform ? "it" : $"\"{top.name}\", which it is under,";
             Debug.LogWarning($"Purr: \"{view.Path}\" went with {a.path}, though plain C# kept {by} across scene loads: the match doesn't hear of that. " +

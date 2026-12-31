@@ -1,0 +1,134 @@
+// Bodies under objects that a Unity project's code moves by their Transforms: every kind of body, under everything code can
+// do to what is above it, with what the package's unity.json adds to such a game (packages/test/unity_carried_test.c has
+// where Unity has each of them then)
+
+using Box2D;
+
+scene Main { }
+
+enum Way { Place, Turn, Scale, Above, Under, UnderStays, Speed, Own, Given, Put }
+enum Kind { Awake, Kinematic, Static, Off, Asleep, Joined, Moving, Deep, UnderBody }
+
+const int ActsAt = 60;
+
+struct Family
+{
+    Way way;
+    Kind kind;
+    bool body; // Whether what's moved is a body too
+    float2 from; // Where it is as made
+    Entity top;
+    Entity parent;
+    Entity above; // What the child is right under: the parent, or one between
+    Entity other;
+    Entity child;
+    bool met; // Whether a ray meets the child's shape where its Transform says it is
+}
+
+singleton Families { List<Family> all; }
+
+event(EarlySpawned) Build(with Main, mut Families families)
+{
+    for (int w = 0; w < 10; w++)
+    {
+        for (int k = 0; k < 9; k++)
+        {
+            for (int b = 0; b < 2; b++)
+            {
+                mut var f = Family { way = Way(w), kind = Kind(k), body = b == 1, from = float2(100 * w + 50 * b, 200 * k) };
+                if (!f.body && (f.kind == Kind.Joined || f.way == Way.Speed)) continue;
+                f.top = Spawn(Transform { localPosition = float3(f.from, 0) });
+                f.other = Spawn(Transform { localPosition = float3(f.from + float2(0, 50), 0) });
+                f.parent = Spawn(Transform { localPosition = float3(f.from, 0) });
+                if (f.body)
+                {
+                    f.parent.Add(Body { gravityScale = 0 });
+                    f.parent.Add(Box);
+                }
+                f.above = f.parent;
+                if (f.kind == Kind.Deep) f.above = Spawn(Transform { localPosition = float3(f.from, 0) });
+                if (f.kind == Kind.UnderBody) f.above = Spawn(Transform { localPosition = float3(f.from, 0) }, Body { gravityScale = 0 }, Circle { radius = 0.1 }, CollisionFilter { mask = 0 });
+                // 3 meters out, but for the one that's put under what's moved in that same tick: that is 3 meters from the world's
+                f.child = Spawn(Transform { localPosition = f.way == Way.Put ? float3(3, -50 * k - 50 - 25 * b, 0) : float3(f.from + float2(3, 0), 0) },
+                    Body { gravityScale = 0, type = f.kind == Kind.Kinematic ? BodyType.Kinematic : f.kind == Kind.Static ? BodyType.Static : BodyType.Dynamic,
+                           velocity = f.kind == Kind.Moving ? float2(0, 1) : float2(0), spin = f.kind == Kind.Moving ? 1.5 : 0, sleepSpeed = f.kind == Kind.Asleep ? 0.05 : 0 }, Box);
+                if (f.kind == Kind.Off) f.child.Add(Off);
+                if (f.kind == Kind.Joined) Spawn(Joint { a = f.parent, b = f.child, anchorA = float2(3, 0) }, RevoluteJoint);
+                f.parent.SetParent(f.top);
+                if (f.above != f.parent) f.above.SetParent(f.parent);
+                if (f.way != Way.Put && f.way != Way.Given) f.child.SetParent(f.above);
+                families.all.Add(f);
+            }
+        }
+    }
+}
+
+// Code gives half of them their parent as the match goes, as an Instantiate or a SetParent does
+[Before(PhysicsStages.Step)] system Give(Families families, Time time)
+{
+    if (time.tick != ActsAt - 20) return;
+    foreach (var f in families.all) if (f.way == Way.Given) f.child.SetParent(f.above);
+}
+
+[Before(PhysicsStages.Step)] system Act(mut World world, Families families, Time time)
+{
+    if (time.tick != ActsAt) return;
+    foreach (var f in families.all)
+    {
+        world.Edit<Transform>(f.parent, t)
+        {
+            if (f.way == Way.Place || f.way == Way.Own || f.way == Way.Given) t.position = t.position + float3(10, 0, 0);
+            if (f.way == Way.Turn) t.localRotation = quaternion.Euler(float3(0, 0, 1.5707964));
+            if (f.way == Way.Scale) t.localScale = float3(2, 2, 2);
+        }
+        if (f.way == Way.Above) world.Edit<Transform>(f.top, t) { t.localPosition = t.localPosition + float3(0, 7, 0); }
+        if (f.way == Way.Under) f.parent.SetParent(f.other, false);
+        if (f.way == Way.UnderStays) f.parent.SetParent(f.other);
+        if (f.way == Way.Speed) world.Edit<Body>(f.parent, body) { body.velocity = float2(10, 0); }
+        if (f.way == Way.Own) world.Edit<Body>(f.child, body) { body.position = f.from + float2(3, 9); }
+        if (f.way == Way.Put) f.child.SetParent(f.parent, false);
+    }
+}
+
+[After(PhysicsStages.Step)] system Look(mut Families families, World world, Physics physics, Time time)
+{
+    if (time.tick != ActsAt + 1) return;
+    for (int i = 0; i < families.all.count; i++)
+    {
+        var at = world.LocalToWorld(families.all[i].child).c3.xy;
+        families.all[i].met = physics.Raycast(at + float2(2, 0.1), at + float2(0, 0.1), out RayHit hit) && hit.entity == families.all[i].child;
+    }
+}
+
+// Bodies that nothing but their parent moves, on a cart that's turned and sized and goes and turns a little every tick: each
+// stays where it is on it to the bit, or it would creep
+component Cart { }
+component Rides { float3 at; float furthest; }
+
+event(EarlySpawned) BuildCart(with Main)
+{
+    var cart = Spawn(Transform { localPosition = float3(0, -500, 0), localRotation = quaternion.Euler(float3(0, 0, 0.7)), localScale = float3(2, 2, 2) }, Cart);
+    for (int i = 0; i < 3; i++)
+    {
+        var at = float3(3 + 2 * i, 1, 0);
+        Body body = Body { type = i == 1 ? BodyType.Dynamic : BodyType.Kinematic, gravityScale = 0 };
+        mut var under = cart;
+        if (i == 2) // (under a body that goes with it)
+        {
+            under = Spawn(Transform { localPosition = float3(0, 5, 0), localRotation = quaternion.Euler(float3(0, 0, 0.3)) }, Body { type = BodyType.Kinematic });
+            under.SetParent(cart, false);
+        }
+        Spawn(Transform { localPosition = at }, body, Circle { radius = 0.1 }, Rides { at = at }).SetParent(under, false);
+    }
+}
+
+[Before(PhysicsStages.Step)] system MoveCart(mut Transform t, with Cart)
+{
+    t.localPosition = t.localPosition + float3(0.02, 0, 0);
+    t.localRotation = t.localRotation * quaternion.AxisAngle(float3(0, 0, 1), 0.01);
+}
+
+[After(PhysicsStages.Step)] system SeeRides(Transform t, mut Rides rides)
+{
+    rides.furthest = Math.Max(rides.furthest, Math.Length(t.localPosition - rides.at));
+}

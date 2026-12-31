@@ -235,7 +235,7 @@ test('the page has the program that runs, whichever it is by now', () => {
     const host = pageHost(() => program);
     assert.deepEqual([host.ready(), host.status(), host.view(), host.frame(0, 1, 1), host.has('request')], [false, null, null, true, false]);
     program = pageProgram({ purr_page_view: () => 0, purr_page_view_size: () => 0 });
-    assert.deepEqual([host.ready(), host.status().length, host.view(), host.travel()], [true, 416, null, null]);
+    assert.deepEqual([host.ready(), host.status().length, host.view(), host.travel()], [true, 480, null, null]);
 });
 
 const utf8 = bytes => bytes && new TextDecoder().decode(bytes);

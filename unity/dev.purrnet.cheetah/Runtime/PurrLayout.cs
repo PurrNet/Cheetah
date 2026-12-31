@@ -1126,6 +1126,13 @@ namespace PurrNet.Cheetah.Unity
         internal T Value;
     }
 
+    // What a singleton's struct has that the match doesn't hold, put into the value just read: a Session's room and region
+    // (PurrCSharpRuntime, which knows the type). Null for any other
+    internal static class PurrTold<T>
+    {
+        internal static Func<PurrRunner, T, T> Tell;
+    }
+
     // What reads a data struct of dev.purrnet.cheetah.generated's (PurrNet.Cheetah.Game.Ball) from the schema's bytes, as purr writes it
     public unsafe delegate T PurrDataReader<T>(byte* bytes, PurrPacket packet, PurrRunner runner, T had);
 

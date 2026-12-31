@@ -16,7 +16,7 @@
 #define TICKS 12
 
 // The world's hash once TICKS ticks have run, on every platform
-#define HASH UINT64_C(0x3507e2af8ede42d2)
+#define HASH UINT64_C(0x580ac1962ed77ed7)
 
 // A pool that's one thread saying it has eight: a round runs its work as
 // thread 1 first, which takes every task there is, and then as the caller's.

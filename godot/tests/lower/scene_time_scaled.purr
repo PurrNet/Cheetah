@@ -1,8 +1,8 @@
 // Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
 settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
 scene Main { }
-component GodotSource { int node; } // Which node of the main scene an entity stands for
-component GodotScene { int scene; } // Which scene an entity code instantiated stands for
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
 
 component Level
 {
@@ -35,8 +35,9 @@ event(EarlySpawned) FillMain(with Main)
     this.Add(GodotSource { node = -2 }); // the runner shows the scene this stands for
 }
 
-[SceneNumber(1)] scene GodotLevel1 { } // res://level_2.tscn, which simulated code changes to
+[SceneNumber(1, "res://level_2.tscn", "res://level_2.tscn")] scene GodotLevel1 { } // res://level_2.tscn, which simulated code changes to
 
+[Numbered("GodotSource", -3, "res://level_2.tscn", "res://level_2.tscn")]
 event(EarlySpawned) FillGodotLevel1(with GodotLevel1)
 {
     this.Add(GodotSource { node = -3 }); // the runner shows the scene this stands for

@@ -1,8 +1,8 @@
 // Objects with physics on them that the game's code moves or sizes by their Transforms (the facts' "movesTransforms" and
 // its like: Lowerer.Unity.Physics.Moved.cs). Included by unity_assets.c.
 //
-// - A Rigidbody's object takes its body along: the package's "movedSource" does it, in a game whose code moves any. A body
-//   under another entity's object has the package's LeftAt, by which it tells its own object's move from one above it.
+// - A Rigidbody's object takes its body along, and so does an object above it: the package's "movedSource" does it, in a
+//   game where any may go. A body under another entity's object has the package's LeftAt, where that left it.
 // - A collider under a Rigidbody's goes where its object goes on the body, and any is as large as its object is: its shape
 //   is baked where and as the scene or the prefab has it (physics_place_on), and beside it where that is on its own object,
 //   and how large before any scale (the package's BoxAt, SphereAt...), from which "partsMovedSource" works the shape out
@@ -126,6 +126,33 @@ static bool part_moves(const node *n, const node *body)
     return resizes(n);
 }
 
+// The entity an entity's object is under, or NULL: a prefab's root is one whatever it has, and a scene's own entity isn't one
+static const node *entity_above(const emitter *e, const node *n)
+{
+    const node *above = moved_above(n, NULL);
+    if (above || e->scene) return above;
+    const node *root = n;
+    while (root->parent) root = root->parent;
+    return root == n ? NULL : root;
+}
+
+// Whether an entity's object is under one scaled unevenly, or that code may scale so: a turn there makes other shapes of its
+// colliders
+static bool under_uneven(const emitter *e, const node *n)
+{
+    for (const node *at = entity_above(e, n); at; at = at->parent) {
+        const double x = fabs(physics_own_scale(at, 0)), y = fabs(physics_own_scale(at, 1)), z = fabs(physics_own_scale(at, 2));
+        if (x != y || y != z || moved_by_code(at, true)) return true;
+    }
+    return false;
+}
+
+// Whether code may turn the object of `body`, a collider's own or the one it's on, where that makes other shapes of it
+static bool body_tilts(const emitter *e, const node *body)
+{
+    return body && moved_by_code(body, false) && under_uneven(e, body);
+}
+
 // Whether the animator's object of the bone a collider of `n`'s is on may go on that collider's body, or be sized
 static bool bone_goes(const node *n)
 {
@@ -194,6 +221,7 @@ static void part_sized(const node *body, double v[3])
     for (const node *at = body; at; at = at->parent) {
         for (int i = 0; i < 3; i++) out[i] = physics_own_scale(at, i) * v[i];
         rotate(at->rot, out, v);
+        mirrored(at->scale, turned);
         anim_mul(at->rot, turned, turned);
     }
     physics_unit(turned);
@@ -220,7 +248,7 @@ static bool part_mapped(const node *n, const node *body, part_map *to)
         part_sized(body, v);
         for (int i = 0; i < 3; i++) to->m[i][j] = v[i] - to->at[i];
     }
-    mirrored(body->scale, to->turn);
+    for (const node *up = body; up; up = up->parent) mirrored(up->scale, to->turn);
     const double (*m)[3] = (const double (*)[3])to->m;
     const double size = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
                         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
@@ -276,7 +304,7 @@ static void part_at(emitter *e, const node *n, const node *body, const char *sha
 {
     part_map to;
     const bool sized = resizes(n);
-    if ((!sized && !part_moves(n, body)) || !part_mapped(n, body, &to)) return;
+    if ((!sized && !part_moves(n, body) && !body_tilts(e, body)) || !part_mapped(n, body, &to)) return;
     e->p->parts_moved_3d = true;
     text values = {0};
     puts_(&values, "");
@@ -406,19 +434,50 @@ static void wheel_resizes(emitter *e, const node *n, const node *body, const int
     part_at_put(e, "Box3D.WheelAt", &values, depth);
 }
 
-// Whether an entity's body tells its own object's moves from those of what is above it (the package's LeftAt): it's
-// under another entity's object, which a scene's own entity isn't, and the code moves some
+// Whether an object above a body's may go with no line of the code's that writes its place or its turn: it's a
+// CharacterController's (Move), an animator's (root motion), or sized
+static bool body_carried(const node *n)
+{
+    for (const node *at = n->parent; at; at = at->parent) {
+        if (physics_owned(at, PHYSICS_CONTROLLER) || animator_owned(at) || (moves.scales_any && moved_by_code(at, true))) return true;
+    }
+    return false;
+}
+
+// A body under another entity's object, which a scene's own entity isn't, goes where that does (the package's LeftAt), in a
+// game where one may
 static void body_left_at(emitter *e, const node *n, const char *package, const int depth)
 {
-    if (!moves.any) return;
-    const node *above = moved_above(n, NULL);
-    if (!above) {
-        const node *root = n;
-        while (root->parent) root = root->parent;
-        if (root == n || e->scene) return; // (a prefab's root is an entity whatever it has)
-    }
+    const bool carried = body_carried(n);
+    if ((!moves.any && !moves.parents && !carried) || !entity_above(e, n)) return;
+    if (carried) *(strcmp(package, "Box3D") == 0 ? &e->p->bodies_carried_3d : &e->p->bodies_carried_2d) = true;
     indent(&e->out, depth);
     putf(&e->out, "%s.LeftAt;\n", package);
+}
+
+static bool physics2d_sizes(const node *n);
+
+// Whether a collider on `body`, `n`'s or one's under it, is made again as code moves or sizes objects
+static bool shapes_go(const node *n, const node *body, const bool three)
+{
+    if (n != body && physics_owned(n, three ? PHYSICS_RIGIDBODY : PHYSICS_RIGIDBODY_2D)) return false;
+    if (part_moves(n, body) || (three ? resizes(n) || codes_size(n) : physics2d_sizes(n) || codes_size_2d(n))) return true;
+    for (int i = 0; i < n->child_count; i++) {
+        if (shapes_go(n->children[i], body, three)) return true;
+    }
+    return false;
+}
+
+// Where a body's object is under one scaled unevenly and its colliders are made again: how it was turned as they were (the
+// package's ShapedAt), as they stay as they are while the physics turns it. 3D scenery's (`still`) keep their size too
+static void body_shaped_at(emitter *e, const node *n, const char *package, const bool still, const int depth)
+{
+    const bool three = strcmp(package, "Box3D") == 0;
+    if (!under_uneven(e, n) || !(still ? resizes(n) || codes_size(n) : body_tilts(e, n) || shapes_go(n, n, three))) return;
+    if (three) e->p->parts_moved_3d = true;
+    else e->p->parts_moved_2d = true;
+    indent(&e->out, depth);
+    putf(&e->out, "%s.ShapedAt;\n", package);
 }
 
 // Whether a body is on a bone of a PurrAnimator's above it, or under one: it goes with its Transform while it's kinematic

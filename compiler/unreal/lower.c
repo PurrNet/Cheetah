@@ -191,10 +191,11 @@ typedef struct lowering {
     VEC(const char *) taps; // ...and each field one of this machine's methods watches (changed.inc)
     unreal_sums sums; // Unreal's own math it calls (sums.h)
     bool uses_rotation, uses_owner, uses_capsule, uses_wheel;
+    bool uses_rides, asks_floor; // The character movement's Purr::FloorMotion, and Match::FloorMotion
     int uses_square; // A bit a kind of number
     bool finds_rows, table_names; // tables.inc
     bool runs_own; // What's written is a system, a handler or a command, whose `this` the Actor is, and no function
-    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks; // places.inc
+    bool attaches, uses_jump, uses_on, uses_under, uses_attached, uses_off, keeps_scale, relinks, carries; // places.inc
     bool uses_answer, uses_become; // filters.inc
     bool uses_push_at, uses_push_away, uses_speed_at, uses_center, uses_shoves, uses_simulate, uses_gravity; // forces.inc
     const stmt *block; // The lines the one being written is among
@@ -2062,7 +2063,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
     if (filter_call(l, call, n, e, whose, &filtered) || force_call(l, call, n, e, whose, &filtered)) return filtered;
     if (str_eq_c(n, "GetMass") && takes(l, call, 0, 0)) {
         reach(l, N_PHYSICS);
-        return made(text("purrPhysics.MassOf(%s)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
+        return made(text("purrPhysics.MassOf(%s, true)", e ? text("%s.Get<Box3D.Body>(%s)", world(l, false), e) : body(l, false)), &t_float);
     }
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(n, reads[i].name)) continue;
@@ -2974,6 +2975,7 @@ static bool op(const expr *e, const char *what);
 static void write_to(lowering *l, value to);
 static char *settled(lowering *l, value to, char *s, const type *t, bool sets, loc at);
 static void put_code(lowering *l, const char *all);
+static void put_rides(lowering *l);
 
 static bool can_change(lowering *l, const expr *e, value v);
 static void screens(lowering *l, unsigned bits);
@@ -3026,17 +3028,19 @@ static value capsule_size_call(lowering *l, const expr *call, const bool sets)
 }
 
 // Match::FloorMotion(): how far what this Actor's capsule stands on goes this tick, and the character movement's
-// Purr::FloorMotion(Weight), which also presses down on it
-static value floor_call(lowering *l, const expr *call, const bool presses)
+// Purr::FloorMotion(Weight, Across, bLands), which also presses down on it, and is carried on by what moves it later in the tick
+static value floor_call(lowering *l, const expr *call, const bool rides)
 {
-    if (!takes(l, call, presses, presses)) return lost(l);
-    if (presses) l->uses_shoves = l->uses_push_at = true;
+    if (!takes(l, call, rides ? 3 : 0, rides ? 3 : 0)) return lost(l);
+    if (rides) l->uses_shoves = l->uses_push_at = l->uses_rides = true;
+    else l->asks_floor = true;
     l->physics = l->uses_capsule = true;
     use(l, cpp_find(&l->prog, str_from("FCapsuleMove")));
     reach(l, N_PHYSICS | N_TIME);
     // Under a time scale a floor goes its whole way in the ticks that have the physics step (clock.inc)
-    const char *weight = presses ? text(", %s", arg(l, call, 0, &t_float)) : "";
-    return made(text("UnrealFloorMotion(purrPhysics, %s, %s, %s, purrTime.stepping ? purrTime.dt : 0%s)", world(l, false), me(l), place(l, false), weight), &t_vec3);
+    if (!rides) return made(text("UnrealFloorGoes(purrPhysics, %s, %s, %s, purrTime)", world(l, false), me(l), place(l, false)), &t_vec3);
+    const char *weight = arg(l, call, 0, &t_float), *across = arg(l, call, 1, &t_vec3), *lands = arg(l, call, 2, &t_bool);
+    return made(text("UnrealRides(purrPhysics, %s, %s, %s, purrTime, %s, %s, %s)", world(l, true), me(l), place(l, false), weight, across, lands), &t_vec3);
 }
 
 // The character movement's Purr::PushBeside(Way, bGoes, First, On, bByMass, bAtHeight, Height): what its capsule stands beside, that way
@@ -6868,21 +6872,21 @@ static void put_wheels_rescale(lowering *l)
     if (l->resizes) PUT_LINES(l, follows);
 }
 
+// Whether the match's code hears an event of its physics
+static bool said_of_touch(lowering *l, const char *event)
+{
+    const decl *d = cpp_find(&l->prog, str_from(event));
+    return d && d->used;
+}
+
 // A match with bodies: Box3D in Unreal's centimeters, each Actor's body where its Actor is put, and the Actor where the
 // step leaves its body
 static void put_physics(lowering *l)
 {
     static const char *const twins[] = {
         "// A component that stops some kinds of object and lets others come into it has a sensor beside its shape (PurrBodies.cpp):",
-        "// on that sensor what kind of object it is, and on the shape which come into it",
-        "component UnrealTwin { long kind; }",
-        "component UnrealSees { long kinds; }",
-        "",
-        "// Two of those, each in the other's sensor, are told of it by both. Each takes it from its own",
-        "bool UnrealSaysTwice(World world, Entity part, Entity otherPart)",
-        "{",
-        "    return world.TryGet<UnrealTwin>(otherPart, out var its) && world.TryGet<UnrealSees>(part, out var ours) && (ours.kinds & its.kind) != 0;",
-        "}",
+        "// on that sensor",
+        "component UnrealTwin { }",
         "",
     };
     static const char *const breaks[] = {
@@ -6916,8 +6920,8 @@ static void put_physics(lowering *l)
         "$[FixedStep, Before(Box3D.PhysicsStages.Step)]", // (One that asks which tick it is can't be)
         "system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at$W$T)",
         "{",
-        "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(Math.Mul(UnrealRotationOf(world.ParentToWorld(this)), at.localRotation));",
-        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
+        "&    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));",
+        "$    if ((at.$P != body.position || turn.value != body.rotation.value) && UnrealRelinks(world, this, time)) return;",
         "    if (at.$P != body.position)",
         "    {",
         "        target.position = at.$P;",
@@ -6953,7 +6957,7 @@ static void put_physics(lowering *l)
         "&    if (world.Parent(this) == default) return;",
         "$    if (world.TryGet<ASimulatedActor>(this, out var its) && its.Relinked == time.tick) return;",
         "&    at.position = body.position;",
-        "&    at.localRotation = Math.Mul(Math.Inverse(UnrealRotationOf(world.ParentToWorld(this))), body.rotation);",
+        "&    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);",
         "&}",
         "&",
     };
@@ -6976,12 +6980,37 @@ static void put_physics(lowering *l)
         "    return FCapsuleMove { bSide = (mover.collisionFlags & 1) != 0, bCeiling = (mover.collisionFlags & 2) != 0, bFloor = (mover.collisionFlags & 4) != 0, bSimulatingPhysics = (mover.collisionFlags & 8) != 0 };",
         "}",
         "",
-        "// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going",
-        "-float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt)",
-        "+// `weight`: how heavy it presses down on a body there",
-        "+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, Transform at, float dt, float weight = 0)",
+        "// Where a capsule touches what it stands on: `arm` in that one's own frame, `at` where code had moved that to, and how far it's",
+        "// to go `ahead` by a speed of its own",
+        "struct UnrealTouched { Entity on; float3 arm; float3 at; float3 ahead; }",
+        "",
+        "// Where code has moved `e` by now, whose Transform is `there`",
+        "$// One that's attached to something else from the tick's end on isn't where its Transform says until then: its body is, or is sent there",
+        "float3 UnrealPlaceNow(World world, Entity e, Transform there, Box3D.Body body, Time time, out quaternion turn)",
         "{",
-        "    if (dt == 0) return float3(0, 0, 0);",
+        "$    if (UnrealRelinks(world, e, time))",
+        "$    {",
+        "$        bool sent = world.TryGet<Box3D.Target>(e, out var to) && to.moves;",
+        "$        turn = sent ? to.rotation : body.rotation;",
+        "$        return sent ? to.position : body.position;",
+        "$    }",
+        "|    turn = there.localRotation;",
+        "|    return there.localPosition;",
+        "&    turn = UnrealTurnOf(world, e, there);",
+        "&    return world.LocalToWorld(e).c3.xyz;",
+        "}",
+        "",
+        "// Whether code put it elsewhere since the last step, which queries find it by",
+        "bool UnrealJumped(Box3D.Body body) { return body.position != body.stepPosition || body.rotation.value != body.stepRotation.value; }",
+        "",
+        "// How far what its capsule stands on goes this tick, where it touches it: as code moved it, or else as it's going. One that's put",
+        "// elsewhere in this tick goes nowhere yet: whoever stands on it is taken there when the methods are through",
+        "-float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched)",
+        "+// `weight`: how heavy it presses down on a body there",
+        "+float3 UnrealFloorMotion(Box3D.Physics physics, World world, Entity e, float3 at, Time time, out UnrealTouched touched, float weight = 0)",
+        "{",
+        "    touched = UnrealTouched { };",
+        "    if (!time.stepping || time.dt == 0) return float3(0, 0, 0);",
         "    if (!world.TryGet<Box3D.Capsule>(e, out var capsule)) return float3(0, 0, 0);",
         "    mut var filter = Box3D.QueryFilter { };",
         "    if (world.TryGet<Box3D.CollisionFilter>(e, out var its)) filter = Box3D.QueryFilter { category = its.category, mask = its.mask };",
@@ -6990,29 +7019,29 @@ static void put_physics(lowering *l)
         "    if (world.TryGet<Box3D.Body>(e, out var body)) ignore = body;",
         "    // It touches what's within 4 of its round bottom. A rim beside that is further down, or a little too far aside to meet",
         "    // on the way there, and then it's looked for as much wider as UnrealMoveCapsule keeps it from things, and the half that a cast goes in",
-        "    float3 low = $A + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
+        "    float3 low = at + capsule.offset - float3(0, 0, Math.Max(capsule.height * 0.5 - capsule.radius, 0));",
         "    float3 far = float3(0, 0, Math.Sqrt(capsule.radius * 8 + 16));",
-        "    mut bool found = physics.Cast(capsule, $A, quaternion.identity, $A - far, out mut var met, ignore, filter);",
+        "    mut bool found = physics.Cast(capsule, at, quaternion.identity, at - far, out mut var met, ignore, filter);",
         "    if (!found || Math.Distance(met.point, low) > capsule.radius + 4)",
         "    {",
         "        Box3D.Capsule wide = Box3D.Capsule { radius = capsule.radius + 3, height = capsule.height + 6, offset = capsule.offset, rotation = capsule.rotation };",
-        "        found = physics.Cast(wide, $A + far, quaternion.identity, $A - far, out met, ignore, filter);",
+        "        found = physics.Cast(wide, at + far, quaternion.identity, at - far, out met, ignore, filter);",
         "        if (!found || Math.Distance(met.point, low) > capsule.radius + 4) return float3(0, 0, 0);",
         "    }",
         "    if (!world.TryGet<Box3D.Body>(met.entity, out var floor) || floor.type == Box3D.BodyType.Static) return float3(0, 0, 0);",
-        "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * dt), at = met.point });",
-        "    float3 arm = met.point - floor.position;",
-        "|    if (world.TryGet<Transform>(met.entity, out var to) && (to.localPosition != floor.position || to.localRotation.value != floor.rotation.value))",
-        "|    {",
-        "|        return to.localPosition + Math.Rotate(to.localRotation, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
-        "|    }",
-        "&    if (world.TryGet<Transform>(met.entity, out var there))",
-        "&    {",
-        "&        float3 to = world.LocalToWorld(met.entity).c3.xyz;",
-        "&        quaternion turn = UnrealTurnOf(world, met.entity, there);",
-        "&        if (to != floor.position || turn.value != floor.rotation.value) return to + Math.Rotate(turn, Math.Rotate(Math.Inverse(floor.rotation), arm)) - met.point;",
-        "&    }",
-        "    return (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * dt;",
+        "+    if (weight > 0 && floor.type == Box3D.BodyType.Dynamic) met.entity.Send(UnrealShoved { push = float3(0, 0, physics.gravity.z * weight * time.dt), at = met.point });",
+        "    float3 arm = met.point - floor.stepPosition;",
+        "    touched = UnrealTouched { on = met.entity, arm = Math.Rotate(Math.Inverse(floor.stepRotation), arm), at = met.point };",
+        "    if (UnrealJumped(floor)) return float3(0, 0, 0);",
+        "$    if (UnrealRelinks(world, met.entity, time)) return float3(0, 0, 0);",
+        "    if (world.TryGet<Transform>(met.entity, out var there))",
+        "    {",
+        "        float3 to = UnrealPlaceNow(world, met.entity, there, floor, time, out var turn);",
+        "        touched.at = to + Math.Rotate(turn, touched.arm);",
+        "        if (to != floor.position || turn.value != floor.rotation.value) return touched.at - met.point;",
+        "    }",
+        "    touched.ahead = (Box3D.OwnVelocity(floor) + Math.Cross(Box3D.OwnAngularVelocity(floor), arm)) * time.dt;",
+        "    return touched.ahead;",
         "}",
         "",
         "float UnrealCapsuleHalfHeight(World world, Entity e)",
@@ -7166,27 +7195,28 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
+    // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
+    if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
+    put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
+    put_rides(l);
     PUT_LINES(l, always);
     PUT_LINES(l, wheel);
     bool touches = false;
     for (int i = 0; i < 2; i++) {
         const char *name = i ? "Parted" : "Touched";
-        const decl *d = cpp_find(&l->prog, str_from(text("F%s", name)));
-        if (!d || !d->used) continue;
+        if (!said_of_touch(l, text("F%s", name))) continue;
         if (!touches) PUT_LINES(l, twins);
         if (!touches && l->said) sb_put(&l->held, "touches\n");
         touches = true;
         put(l, (loc){0}, "event(Box3D.%s heard) Unreal%s(World world, with ASimulatedActor)", name, name);
         put(l, (loc){0}, "{");
-        put(l, (loc){0}, "    if (UnrealSaysTwice(world, heard.part, heard.otherPart)) return;");
         put(l, (loc){0}, "    this.Send(F%s { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, bSensor = heard.sensor });", name);
         put(l, (loc){0}, "}");
         put(l, (loc){0}, "");
     }
-    const decl *hit = cpp_find(&l->prog, str_from("FHit"));
-    if (hit && hit->used) {
+    if (said_of_touch(l, "FHit")) {
         put(l, (loc){0}, "event(Box3D.Hit heard) UnrealHit(World world, with ASimulatedActor)");
         put(l, (loc){0}, "{");
         put(l, (loc){0}, "    this.Send(FHit { Other = world.Has<ASimulatedActor>(heard.other) ? heard.other : default, ImpactPoint = heard.point,");
@@ -7207,6 +7237,104 @@ static void put_physics(lowering *l)
     put_colliders(l, touches);
 }
 
+// Whoever stands on what code moves goes with it, whichever of the two the tick has first
+static void put_rides(lowering *l)
+{
+    static const char *const rides[] = {
+        "// What a character stands on, from its own move to the end of the tick's methods",
+        "component UnrealFloor { UnrealTouched touched; float3 across; bool lands; }",
+        "",
+        "event(EarlySpawned) UnrealStands(with UPurrCharacterMovement) { this.Add(UnrealFloor { }); }",
+        "",
+        "// How far what it stands on goes this tick, as far as that has been moved by now: UnrealCarry has the rest",
+        "float3 UnrealRides(Box3D.Physics physics, mut World world, Entity e, Transform at, Time time, float weight, float3 across, bool lands)",
+        "{",
+        "    float3 goes = UnrealFloorMotion(physics, world, e, $A, time, out var touched, weight);",
+        "    if (touched.on != default && world.Has<UnrealFloor>(e)) world.Edit<UnrealFloor>(e, its) { its = UnrealFloor { touched = touched, across = across, lands = lands }; }",
+        "    return goes;",
+        "}",
+        "",
+        "// The rest of the way of what it stands on, which a later method moved. One that just landed has it as that one's speed. What",
+        "// that's put elsewhere takes it along, and gives it none",
+        "void UnrealRide(Box3D.Physics physics, mut World world, Entity e, Time time)",
+        "{",
+        "    UnrealFloor floor = world.Get<UnrealFloor>(e);",
+        "    world.Edit<UnrealFloor>(e, its) { its = UnrealFloor { }; }",
+        "    Entity on = floor.touched.on;",
+        "    if (!world.TryGet<Transform>(on, out var there) || !world.TryGet<Transform>(e, out var at) || !world.TryGet<Box3D.Body>(on, out var body)) return;",
+        "    float3 goes = UnrealPlaceNow(world, on, there, body, time, out var turn) + Math.Rotate(turn, floor.touched.arm) - floor.touched.at;",
+        "    bool jumped = UnrealJumped(body);",
+        "    if (goes == default) return;",
+        "    if (world.TryGet<Box3D.Capsule>(e, out var capsule) && Math.Distance($A, floor.touched.at) > capsule.height) return; // Put elsewhere since",
+        "    var its = world.Get<UPurrCharacterMovement>(e);",
+        "    mut var rides = goes - floor.touched.ahead;",
+        "    rides -= floor.across * Math.Dot(rides, floor.across);",
+        "    if (floor.lands && !jumped)",
+        "    {",
+        "        world.Edit<UPurrCharacterMovement>(e, lands) { lands.FloorVelocity += rides / time.dt; lands.Velocity -= float3(rides.x, rides.y, 0) / time.dt; }",
+        "        return;",
+        "    }",
+        "    world.Edit<Transform>(e, to)",
+        "    {",
+        "        UnrealMoveCapsule(physics, world, e, to, float3(rides.x, rides.y, Math.Max(rides.z, 0)), 0, its.WalkableFloorAngle, time.delta, floor.across);",
+        "        if (rides.z < 0) to.$P += float3(0, 0, rides.z);",
+        "    }",
+        "    if (jumped) e.Snap();",
+        "    else world.Edit<UPurrCharacterMovement>(e, rider) { rider.FloorVelocity += rides / time.dt; }",
+        "}",
+        "",
+        "// Every method has moved what it moves by now. What it stands on goes first, where that's carried too",
+        "~[After(Animator.AnimatorStages.Step)]",
+        "[FixedStep, Before(Box3D.PhysicsStages.Step)]",
+        "system UnrealCarry(with UnrealFloor, Box3D.Physics physics, Time time, mut World world)",
+        "{",
+        "    while (world.Get<UnrealFloor>(this).touched.on != default)",
+        "    {",
+        "        mut var next = this;",
+        "        for (int under = 0; under < 16; under++)",
+        "        {",
+        "            Entity on = world.Get<UnrealFloor>(next).touched.on;",
+        "            if (!world.TryGet<UnrealFloor>(on, out var its) || its.touched.on == default) break;",
+        "            next = on;",
+        "        }",
+        "        UnrealRide(physics, world, next, time);",
+        "    }",
+        "}",
+        "",
+    };
+    static const char *const asks[] = {
+        "// Where its capsule stood in the tick before, on what code hadn't moved by then",
+        "component UnrealAsked { UnrealTouched touched; long tick; }",
+        "",
+        "// How far what its capsule stands on goes this tick, and went in the last one after it was asked that",
+        "float3 UnrealFloorGoes(Box3D.Physics physics, World world, Entity e, Transform at, Time time)",
+        "{",
+        "    float dt = time.stepping ? time.dt : 0;",
+        "    bool stood = world.TryGet<UnrealAsked>(e, out var asked) && asked.tick == time.tick - 1;",
+        "    if (stood && dt == 0) e.Add(UnrealAsked { touched = asked.touched, tick = time.tick }); // No step has moved that since",
+        "    if (stood && dt != 0 && world.TryGet<Box3D.Body>(asked.touched.on, out var under))",
+        "    {",
+        "        float3 went = under.position + Math.Rotate(under.rotation, asked.touched.arm) - asked.touched.at;",
+        "        if (went != default)",
+        "        {",
+        "            float3 goes = UnrealFloorMotion(physics, world, e, $A + went, time, out var there);",
+        "            if (there.on == asked.touched.on)",
+        "            {",
+        "                if (goes == default) e.Add(UnrealAsked { touched = there, tick = time.tick });",
+        "                return went + goes;",
+        "            }",
+        "        }",
+        "    }",
+        "    float3 now = UnrealFloorMotion(physics, world, e, $A, time, out var touched);",
+        "    if (now == default && world.TryGet<Box3D.Body>(touched.on, out var floor) && floor.type == Box3D.BodyType.Kinematic) e.Add(UnrealAsked { touched = touched, tick = time.tick });",
+        "    return now;",
+        "}",
+        "",
+    };
+    if (l->uses_rides) PUT_LINES(l, rides);
+    if (l->asks_floor) PUT_LINES(l, asks);
+}
+
 // `all`, a line each, which the map of lines counts
 static void put_code(lowering *l, const char *all)
 {
@@ -7220,7 +7348,22 @@ static void put_code(lowering *l, const char *all)
 
 static void put_helpers(lowering *l)
 {
-    if (l->uses_rotation) put(l, (loc){0}, "quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }");
+    static const char *const turns[] = {
+        "// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)",
+        "float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }",
+        "",
+        "quaternion UnrealMirrored(float3 signs, quaternion turn)",
+        "{",
+        "    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);",
+        "}",
+        "",
+        "// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around",
+        "quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }",
+        "",
+        "quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }",
+        "",
+    };
+    if (l->uses_rotation) PUT_LINES(l, turns);
     static const char *const squares[][2] = {{"float", ""}, {"int", "OfInt"}, {"long", "OfLong"}, {"double", "OfDouble"}};
     for (int i = 0; i < 4; i++)
         if (l->uses_square & 1 << i) put(l, (loc){0}, "%s UnrealSquare%s(%s x) { return x * x; }", squares[i][0], squares[i][1], squares[i][0]);
@@ -7249,14 +7392,16 @@ static void put_streams(lowering *l)
     if (!l->streams.count) return;
     const char *scene = l->levels.count ? text("%d + ", l->levels.count) : ""; // What each one's number comes after
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "component UnrealStream { int which; } // A streamed level's scene, by its number in Unreal.Streams");
+    put(l, (loc){0}, "component UnrealStream { [Number(\"Unreal.Streams\")] int which; } // A streamed level's scene, by its number in Unreal.Streams");
     for (int i = 0; i < l->streams.count; i++) {
-        put(l, (loc){0}, "[SceneNumber(%d)] scene UnrealStream%d { } // %s", l->levels.count + i + 1, i + 1, l->streams.items[i]);
+        const char *name = l->streams.items[i]; // A match goes on by it in a build that numbers its levels otherwise (numberings.c)
+        put(l, (loc){0}, "[SceneNumber(%d, \"%s\")] [Numbered(\"Unreal.Streams\", %d, \"%s\", \"%s\")] scene UnrealStream%d { }",
+            l->levels.count + i + 1, name, i + 1, name, name, i + 1);
         put(l, (loc){0}, "event(EarlySpawned) UnrealStream%dShown(with UnrealStream%d) { this.Add(UnrealStream { which = %d }); }", i + 1, i + 1, i + 1);
         if (l->said) sb_printf(&l->held, "stream\t%d\t%s\n", i + 1, l->streams.items[i]);
     }
     const bool later = l->levels_open && l->levels.count; // An opening's go with the level it opens
-    if (later) put(l, (loc){0}, "singleton UnrealStreamsBegin { List<int> levels; } // Those its opening says, until the level it says is open");
+    if (later) put(l, (loc){0}, "singleton UnrealStreamsBegin { [Number(\"Unreal.Streams\")] List<int> levels; } // Those its opening says, until the level it says is open");
     put(l, (loc){0}, "namespace Unreal.Streams");
     put(l, (loc){0}, "{");
     put(l, (loc){0}, "    event Stream { int level; bool load; }");
@@ -7330,12 +7475,12 @@ static void put_levels(lowering *l)
     }
     if (!l->levels_open) return;
     put(l, (loc){0}, "");
-    put(l, (loc){0}, "component UnrealLevel { int which; } // The level a scene of the match is, by its number in SceneLoads");
+    put(l, (loc){0}, "component UnrealLevel { [Number(\"SceneLoads\")] int which; } // The level a scene of the match is, by its number in SceneLoads");
     if (!l->levels.count) put(l, (loc){0}, "event(EarlySpawned) UnrealLevel0(with Main) { this.Add(UnrealLevel { which = 0 }); }");
     else {
         put(l, (loc){0}, "singleton UnrealOpening");
         put(l, (loc){0}, "{");
-        put(l, (loc){0}, "    int level; // The one its opening says, until it's open");
+        put(l, (loc){0}, "    [Number(\"SceneLoads\")] int level; // The one its opening says, until it's open");
         put(l, (loc){0}, "    bool began;");
         put(l, (loc){0}, "    bool opened;");
         put(l, (loc){0}, "}");
@@ -7347,7 +7492,7 @@ static void put_levels(lowering *l)
         put(l, (loc){0}, "}");
     }
     for (int i = 0; i < l->levels.count; i++) {
-        put(l, (loc){0}, "[SceneNumber(%d)] scene UnrealLevel%d { } // %s", i + 1, i + 1, l->levels.items[i]);
+        put(l, (loc){0}, "[SceneNumber(%d, \"%s\")] scene UnrealLevel%d { }", i + 1, l->levels.items[i], i + 1);
         put(l, (loc){0}, "event(EarlySpawned) UnrealLevel%dShown(with UnrealLevel%d) { this.Add(UnrealLevel { which = %d }); }", i + 1, i + 1, i + 1);
         if (l->said) sb_printf(&l->held, "level\t%d\t%s\n", i + 1, l->levels.items[i]);
     }

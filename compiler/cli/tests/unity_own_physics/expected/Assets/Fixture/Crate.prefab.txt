@@ -1,6 +1,7 @@
 // From Assets/Fixture/Crate.prefab, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.Prefabs.Fixture;
 
+[Numbered("UnityEngine.Source", 1, "45ac089cca7582f438deea3db40c08bb", "Assets/Fixture/Crate.prefab", "6772621597971088231", "")]
 prefab Crate
 {
     UnityEngine.Source { asset = 1, node = 0 };

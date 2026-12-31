@@ -1,0 +1,6 @@
+event(EarlySpawned) Rig(with Main)
+{
+    var lorry = Spawn(ASimulatedActor, ALorry, Transform { localPosition = float3(100, 0, 0), localRotation = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(90)), localScale = float3(-1, 1, 1) });
+    var crane = Spawn(ASimulatedActor, ACrane { Lorry = lorry }, Transform);
+    Spawn(ASimulatedActor, AWatcher { Crane = crane }, Transform);
+}

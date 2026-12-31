@@ -2,6 +2,7 @@
 // with PURR_UNITY_EXPECTED_UPDATE set.
 // From Assets/Yard.prefab, as Purr's package for Unity writes it (PurrEntity)
 
+[Numbered("UnityEngine.Source", 0, "7e5700000000000000000000000e0010", "Assets/Yard.prefab", "100", "", "200", "Player", "300", "Bubble", "400", "Cart", "500", "Cart/Pill", "600", "Boxes", "700", "Boxes/Twin")]
 prefab Yard
 {
     offered Transform { localPosition = float3(0, 0, 0), localRotation = quaternion(0, 0, 0, 1), localScale = float3(1, 1, 1) };
