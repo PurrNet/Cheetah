@@ -1774,9 +1774,13 @@ func _queries_now() -> Dictionary:
 
 
 # A block is over that began with the queries asked so (`was`): what it asked of one otherwise is asked or isn't after it, by
-# whether it ran. `left`: nothing comes after it
+# whether it ran, and a query declared in it ends with it: the next block may have one of the same name. `left`: nothing
+# comes after it
 func _queries_after(was: Dictionary, left: bool) -> void:
 	for all: Dictionary in [_queries, _shape_queries]:
+		for name in all.keys():
+			if not was.has(name):
+				all.erase(name)
 		for name in was:
 			if not all.has(name):
 				continue
