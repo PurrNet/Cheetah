@@ -403,7 +403,7 @@ func _build_local_server() -> bool:
 	if not _needs_server():
 		return true
 	var program := LocalServer.next()
-	if not _run(true, program):
+	if not _run(true, program, false, "", false):
 		return false
 	LocalServer.made(program)
 	return true
@@ -722,7 +722,8 @@ func _run_queued() -> void:
 		_run_async(full)
 
 
-func _run(full: bool, server := "", release := false, system := "") -> bool:
+# `said` false: the panel goes on with what it says of the game, unless this fails
+func _run(full: bool, server := "", release := false, system := "", said := true) -> bool:
 	# The build of a save that a playing game waits for is done again after this one, where this isn't the same
 	var cut_short := (_bg_queued_full or _bg_full and _bg_thread != null) and (not full or server != "")
 	_join_bg()
@@ -739,7 +740,8 @@ func _run(full: bool, server := "", release := false, system := "") -> bool:
 		return false
 	if ok and full and server == "" and not release:
 		_built(build)
-	_present_result(build, full, ok)
+	if said or not ok:
+		_present_result(build, full, ok)
 	if cut_short:
 		_run_async(EditorInterface.is_playing_scene())
 	return ok
