@@ -289,6 +289,9 @@ typedef struct b2World
 	// Purr: some sleeping sets are held (b2World_HoldBodies), until the world is restored. Neither this nor a
 	// set's held is in an image: an image holds nothing
 	bool holding;
+
+	// Purr: ...and one of them woke since: what's to be held is held again (b2World_IsHolding)
+	bool heldWoke;
 } b2World;
 
 // Purr: a body, a shape or a contact may be another than the world's last image has it (b2SnapTrack). Said

@@ -2122,9 +2122,9 @@ typedef struct tuning {
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
 // predictionRange), which HoldFar gives the step to hold where they are
-// (b3World_HoldBodies): each island or sleeping set of them alone doesn't move,
-// and a near body meets it as a static one. Only predicted worlds are tagged,
-// so a server's tick and a confirmed one give none. Each run of predicted ticks
+// (b3World_HoldBodies): they don't move, but for the ones a near body moves, and
+// a near body meets them as static ones. Only predicted worlds are tagged, so a
+// server's tick and a confirmed one give none. Each run of predicted ticks
 // starts from a confirmed world, whose restore lets them go, and holds them
 // once: the ticks after it find the world holding, and give none either.
 static b3BodyId *far_bodies;

@@ -295,19 +295,31 @@ writer still goes by `setsTouched`.
 Held bodies (2026-11-04): `b3World_HoldBodies` and `b3World_IsHolding`
 (`box3d.h`, `solver_set.c`) hold bodies where they are for a client's predicted
 ticks under `predictionRange`, which leave out what's far from its player. Each
-awake island of given bodies alone is put to sleep (`b3TrySleepIsland`, which
-says what it writes), and it and each sleeping set of given bodies alone is
-marked `held` (`b3SolverSet`, in the solver sets' array, which every resident
-commit marks). `b3World.holding` says the world has any, until its resident
-pages or an image (`world_snapshot.c`) restore one that holds nothing; neither
-flag is in an image. While the world holds bodies, `b3LinkContact`
-(`island.c`) takes a contact that starts touching a held body as one with a
-static body, without waking its set or merging its island, in the awake body's
-island alone: the solver already takes a body that isn't awake as one with no
-mass (`b3DecodeAwakeIndex`). `b3TrySleepIsland` leaves an island that touches a
-held body awake. `b3SplitIsland` connects only the base island's own bodies,
-and gives a contact the awake body's island, where upstream took any body with
-an island: the same for a world that holds nothing.
+given body falls asleep in a set marked `held` (`b3SolverSet`), whatever it
+touches: a sleeping set of given bodies alone is marked, an awake island of
+them alone is put to sleep as it is, with a split pending too (`b3SleepIsland`,
+what `b3TrySleepIsland` does past its checks), and the given bodies of any
+other island are first parted from it into one of their own (`b3PartHeld`).
+Which are left awake for what they do to the others is `b3KeepReached`: all
+that's joined to a dynamic body that stays awake, and the nearest of what
+touches one, by `B3_REACH_LEAST` and `B3_REACH_SHARE`. (Until 2026-12-31 an
+island with one body that wasn't given stayed awake whole, and so did one with
+a split pending, which is most of them where bodies roll about.) Neither flag
+is in an image, and `b3World.holding` says the world has any, until its
+resident pages or an image (`world_snapshot.c`) restore one that holds nothing.
+Waking a set (`b3WakeSolverSet`) links anew the contacts its bodies have with
+ones that were awake, which are in the awake one's island alone and in a color
+that took this one as static; and `heldWoke` then says there's something to
+hold again, before which the sets that awake islands touch are woken
+(`b3WakeTouched`), so a contact is never between two sleeping sets. While the
+world holds bodies, `b3LinkContact` (`island.c`) takes a contact that starts
+touching a held body as one with a static body, without waking its set or
+merging its island, in the awake body's island alone: the solver already takes
+a body that isn't awake as one with no mass (`b3DecodeAwakeIndex`).
+`b3TrySleepIsland` leaves an island that touches a held body awake.
+`b3SplitIsland` connects only the base island's own bodies, and gives a contact
+the awake body's island, where upstream took any body with an island: the same
+for a world that holds nothing.
 
 Hull limits (2026-10-25): `b3CreateHull` (`hull.c`) builds a hull again with a
 smaller vertex budget when the one it built has more faces or half edges than

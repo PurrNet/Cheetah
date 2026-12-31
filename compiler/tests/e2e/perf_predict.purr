@@ -3,6 +3,9 @@
 #if PHYSICS || LOOT
 using Box3D;
 #endif
+#if PHYSICS2D
+using Box2D;
+#endif
 settings
 {
     tickRate = 60;
@@ -62,6 +65,34 @@ system Expire(mut Shot shot) { shot.left -= 1; if (shot.left == 0) this.Destroy(
 system Roll(mut Body body, mut Unit unit, Time time)
 {
     body.velocity -= Math.Normalize(float3(body.position.x, 0, body.position.z)) * (unit.speed * time.dt);
+    unit.walked += 1;
+}
+#elif PHYSICS2D
+// The same seen from above: nothing pulls the balls down
+event(EarlySpawned) Flat(with Main, mut Physics physics) { physics.gravity = float2(0, 0); }
+system Fill(mut Field field)
+{
+    while (field.made < field.wanted)
+    {
+        var at = Place(field.random, field.side);
+        var way = Place(field.random, 3);
+        Spawn(Body { position = float2(at.x, at.z), velocity = float2(way.x, way.z) }, Circle { radius = 0.5 }, Unit { speed = 1 });
+        field.made += 1;
+    }
+}
+event(PlayerJoined joined) Join(mut Field field)
+{
+    Spawn(Body { type = BodyType.Kinematic, position = float2(field.joined * field.apart, 0) }, Box { size = float2(1) }, Hero { }, Owner { player = joined.player });
+    field.joined += 1;
+}
+system Drive(Controls input, mut Body body, mut Hero hero, with Owner)
+{
+    body.velocity = input.move * 6;
+    hero.steps += 1;
+}
+system Roll(mut Body body, mut Unit unit, Time time)
+{
+    body.velocity -= Math.Normalize(body.position) * (unit.speed * time.dt);
     unit.walked += 1;
 }
 #else
@@ -243,7 +274,7 @@ system Fly(mut Transform transform, mut Shot shot)
 
 // What a game draws of it: where each thing is
 local singleton Drawn { float x; int things; }
-#if PHYSICS || LOOT
+#if PHYSICS || PHYSICS2D || LOOT
 view Look(Body body, mut Drawn drawn) { drawn.x += body.position.x; drawn.things += 1; }
 #else
 view Look(Transform transform, mut Drawn drawn) { drawn.x += transform.localPosition.x; drawn.things += 1; }

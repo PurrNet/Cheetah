@@ -1633,8 +1633,9 @@ extern system Leave(mut Body body, Physics physics, without Far);
 
 // What's far from this client's player, in its predicted ticks under
 // predictionRange, is held where it is for the step (b3World_HoldBodies): a
-// near body meets it as a static one, and Leave writes nothing of it, so its
-// component stays as last confirmed. A server's tick and a confirmed one have
+// near body meets it as a static one, or moves it in the physics world alone
+// where they touch, and Leave writes nothing of it, so its component stays as
+// last confirmed. A server's tick and a confirmed one have
 // nothing Far.
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b3t_hold_far")]

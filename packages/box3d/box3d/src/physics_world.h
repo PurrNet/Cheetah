@@ -396,6 +396,9 @@ typedef struct b3World
 
 	// Purr: some sleeping sets are held (b3World_HoldBodies), until the world is restored
 	bool holding;
+
+	// Purr: ...and one of them woke since: what's to be held is held again (b3World_IsHolding)
+	bool heldWoke;
 } b3World;
 
 // Purr: a body, a shape or a contact may be another than the world's last image has it (b3SnapTrack). Said

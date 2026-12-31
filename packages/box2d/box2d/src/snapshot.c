@@ -1542,6 +1542,7 @@ bool b2World_Restore( b2WorldId worldId, const uint8_t* image, int size )
 	// unusable and the caller must destroy it.
 	b2FreeLiveSimElements( world );
 	world->holding = false; // Purr: an image holds no bodies (b2World_HoldBodies)
+	world->heldWoke = false;
 
 	return b2DeserializeIntoShell( r, world );
 }
