@@ -11442,11 +11442,17 @@ static bool can_keep_near(const purr_client *c, uint32_t tick)
         && (double)(tick - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
 }
 
-// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed
+// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed.
+// Those that do are given what no code of the match reads of the others' inputs (give_unread)
 static bool keep_near(purr_client *c, const void *predicted, const void *confirmed, const uint32_t tick)
 {
     const purr_game *g = c->game;
     if (!g->near_same(predicted, confirmed, &c->near_players, purr_player_from_index(c->player))) return false;
+    for (uint32_t slot = 0; g->give_unread && g->world_input && slot < c->players; slot++) {
+        if (slot == (uint32_t)c->player || !purr_players_has(&c->near_players, slot)) continue;
+        g->world_input(confirmed, slot, c->scratch);
+        give_unread(c, tick - 1u, slot, c->scratch); // The input of the tick that came out as `confirmed`
+    }
     for (uint32_t t = tick + 1u; g->near_carry && t <= c->ahead; t++) {
         if (world_kept(c, t) && !g->near_carry(world_at(c, t), predicted, confirmed)) return false;
     }

@@ -19008,18 +19008,19 @@ static bool camera_unread(const program *prog)
     return carried && prog->camera_sent && prog->camera_goes_by != CAMERA_WHOLE;
 }
 
+static const struct { int part; const char *name; } camera_parts[] = {
+    {CAMERA_PLACE, "position"}, {CAMERA_TURN, "angles"}, {CAMERA_LENS, "lens"}};
+
 // purr_game.give_unread: those parts of it, in the world's input of a slot. A tick ends with its inputs as the last ones.
 static void gen_give_unread(const program *prog, sb *o)
 {
-    static const struct { int part; const char *name; } parts[] = {
-        {CAMERA_PLACE, "position"}, {CAMERA_TURN, "angles"}, {CAMERA_LENS, "lens"}};
     const char *camera = camera_field(prog->input, "purrCamera");
     sb_printf(o, "static void purr_game_give_unread(void *world, uint32_t slot, const void *input)\n{\n"
                  "    purr_world *w = world;\n    const %s *in = input;\n    if (slot > PURR_SERVER_INPUT) slot = PURR_SERVER_INPUT;\n",
               type_cname(prog->input));
-    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
-        if (prog->camera_goes_by & parts[i].part) continue;
-        const char *part = camera_field(prog->camera_sent, parts[i].name);
+    for (size_t i = 0; i < sizeof camera_parts / sizeof camera_parts[0]; i++) {
+        if (prog->camera_goes_by & camera_parts[i].part) continue;
+        const char *part = camera_field(prog->camera_sent, camera_parts[i].name);
         sb_printf(o, "    w->inputs[slot].%s.%s = w->previous_inputs[slot].%s.%s = in->%s.%s;\n", camera, part, camera, part, camera, part);
     }
     sb_put(o, "}\n\n");

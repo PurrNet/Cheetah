@@ -321,6 +321,28 @@ static void gen_near_carry(gen *g, const client_codec *types)
 // predicted world left out but for who owns them: one given to this player is near from then on. Command receipts are
 // transport bookkeeping. What a command did, like what any other code did, counts, and so does something near owned by a
 // player not in `near`: what they press counts from now on.
+static void gen_near_input_same(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (!prog->input) return;
+    sb_printf(o, "// Two inputs of a player, but for what no code of the match reads of them: that the predicted ticks are given\n"
+                 "// (purr_game.give_unread), so that a player who only looks about has none of them run again.\n"
+                 "PURR_HELPER bool purr_near_input_same(const %s *was, const %s *is)\n{\n"
+                 "    if (memcmp(was, is, sizeof *is) == 0) return true;\n",
+              type_cname(prog->input), type_cname(prog->input));
+    if (camera_unread(prog)) {
+        const char *camera = camera_field(prog->input, "purrCamera");
+        sb_printf(o, "    %s given;\n    memcpy(&given, was, sizeof given);\n", type_cname(prog->input));
+        for (size_t i = 0; i < sizeof camera_parts / sizeof camera_parts[0]; i++) {
+            if (prog->camera_goes_by & camera_parts[i].part) continue;
+            const char *part = camera_field(prog->camera_sent, camera_parts[i].name);
+            sb_printf(o, "    given.%s.%s = is->%s.%s;\n", camera, part, camera, part);
+        }
+        sb_put(o, "    return memcmp(&given, is, sizeof given) == 0;\n}\n\n");
+    } else sb_put(o, "    return false;\n}\n\n");
+}
+
 static void gen_near_same(gen *g)
 {
     const program *prog = g->prog;
@@ -340,6 +362,7 @@ static void gen_near_same(gen *g)
         if (task_table_in(g->tasks.items[i].fn, false)) near_types(&types, g->tasks.items[i].frame);
     }
     gen_near_values(g, &types);
+    gen_near_input_same(g);
     if (stored_far) gen_same_live(g, &types);
     // Emit per-component row comparator for Owner (which also checks far rows given to player
     // and near rows owned outside `near`), and for components that cannot be compared raw
@@ -390,8 +413,7 @@ static void gen_near_same(gen *g)
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                   "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"
-                  "        if (memcmp(&p->inputs[i], &q->inputs[i], sizeof p->inputs[i]) != 0) return false;\n"
-                  "        if (memcmp(&p->previous_inputs[i], &q->previous_inputs[i], sizeof p->previous_inputs[i]) != 0) return false;\n    }\n");
+                  "        if (!purr_near_input_same(&p->inputs[i], &q->inputs[i]) || !purr_near_input_same(&p->previous_inputs[i], &q->previous_inputs[i])) return false;\n    }\n");
     }
     sb_put(o, "    if (p->purr_identity_clock != q->purr_identity_clock) return false;\n    if (memcmp(p->purr_lifecycle_occurrences, q->purr_lifecycle_occurrences, sizeof p->purr_lifecycle_occurrences) != 0) return false;\n"
               "    if (memcmp(&p->purr_main_occurrence, &q->purr_main_occurrence, sizeof p->purr_main_occurrence) != 0) return false;\n");
