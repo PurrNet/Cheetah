@@ -1188,7 +1188,7 @@ function isAsked(node: ts.Expression): boolean {
 }
 
 /** `??=`, `||=` or `&&=`, which may set nothing. */
-function isShort(node: ts.Node): boolean {
+export function isShort(node: ts.Node): boolean {
     return ts.isBinaryExpression(node) && [ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.BarBarEqualsToken, ts.SyntaxKind.AmpersandAmpersandEqualsToken].includes(node.operatorToken.kind);
 }
 

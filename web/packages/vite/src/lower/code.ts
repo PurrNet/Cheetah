@@ -22,7 +22,7 @@ import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
 import { does, doIt, isCalmRead, isRead, runsAsRead } from "./accessors.js";
-import { goesNoFurther, lineOf } from "./rewritten.js";
+import { goesNoFurther, isShort, lineOf } from "./rewritten.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
@@ -2381,6 +2381,14 @@ export class Code {
         }
     }
 
+    /** `left = right` in a block, which runs where `left ||= right` sets it: all that `right` does is on lines there. */
+    private setWithin(left: ts.Expression, right: ts.Expression, node: ts.Node, indent: number): void {
+        this.out.line(indent, "{", null);
+        if (!callsIn(left)) this.ownLines.add(right);
+        this.assignment(left, "=", right, node, indent + 1);
+        this.out.line(indent, "}", null);
+    }
+
     private assignment(left: ts.Expression, operator: string, right: ts.Expression, node: ts.Node, indent: number): void {
         // (Read, and then written: Purr's own += finds its place once)
         if (["??=", "||=", "&&=", "**="].includes(operator) || operator !== "=" && this.declaredNone(left)) this.placeOnce(left, indent, node);
@@ -2395,16 +2403,12 @@ export class Code {
             }
             const none = value.optional ? this.isNone(value, true) : family ? this.isThere(value, family, false) : this.namesOne(left, value, false);
             this.out.line(indent, `if (${none.code})`, node);
-            this.out.line(indent, "{", null);
-            this.assignment(left, "=", right, node, indent + 1);
-            this.out.line(indent, "}", null);
+            this.setWithin(left, right, node, indent);
             return;
         }
         if (operator === "||=" || operator === "&&=") {
             this.out.line(indent, `if (${this.truth(left, this.asItIs(left), operator === "&&=").code})`, node);
-            this.out.line(indent, "{", null);
-            this.assignment(left, "=", right, node, indent + 1);
-            this.out.line(indent, "}", null);
+            this.setWithin(left, right, node, indent);
             return;
         }
         if (!["=", "+=", "-=", "*=", "/=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>="].includes(operator)) {
@@ -7085,7 +7089,8 @@ export class Code {
                 if (this.stays(on) || !callsIn(on) && this.isList(on) && !naming.movesIn(at, on) && !naming.shifts(at, on)) continue;
             }
             if (ts.isBinaryExpression(up)) {
-                if (isAssignment(up.operatorToken.kind) ? up.right === at && !callsIn(up.left) : up.left === at) continue;
+                // (What is after ||=, &&= and ??= may not be worked out)
+                if (isAssignment(up.operatorToken.kind) ? up.right === at && !isShort(up) && !callsIn(up.left) : up.left === at) continue;
                 return false;
             }
             if (ts.isConditionalExpression(up) && up.condition === at) continue;
