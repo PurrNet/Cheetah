@@ -498,6 +498,20 @@ export class Helpers {
         return this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(left) ? left.name : left) === kept;
     }
 
+    /** What `changers` has by what it changes, of every file. */
+    private changersBy(): ReadonlyMap<ts.Symbol, readonly ts.Node[]> {
+        if (this.changedBy) return this.changedBy;
+        const all = this.changedBy = new Map<ts.Symbol, ts.Node[]>();
+        for (const file of this.sources) for (const [kept, by] of this.changers(file).by) {
+            const those = all.get(kept);
+            if (those) those.push(...by);
+            else all.set(kept, [...by]);
+        }
+        return all;
+    }
+
+    private changedBy: Map<ts.Symbol, ts.Node[]> | undefined;
+
     private readonly changing = new Map<ts.Symbol, { readonly at: ts.Node; readonly deep: number; readonly setsUp: boolean }[]>();
 
     /** Every change in the game's code of what `kept` holds, and each `kept = ...` (0 deep). */
@@ -505,7 +519,7 @@ export class Helpers {
         let all = this.changing.get(kept);
         if (all) return all;
         this.changing.set(kept, all = []);
-        for (const file of this.sources) for (const n of file.text.includes(kept.name) ? this.changers(file).by.get(kept) ?? [] : []) {
+        for (const n of this.changersBy().get(kept) ?? []) {
             const place = this.gives(n, kept) ? null : this.classes.changed(n, () => false); // this.gold += 1
             const itself = !!place && ts.isPropertyAccessExpression(place) && !ts.isCallExpression(n) && this.checker.getSymbolAtLocation(place.name) === kept;
             const deep = itself || this.gives(n, kept) ? 0 : this.changedIn(n, kept) || -1;
