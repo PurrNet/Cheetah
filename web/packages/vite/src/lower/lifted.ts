@@ -111,8 +111,9 @@ export class LocalFunctions {
         if (!ts.isArrowFunction(runs) && !ts.isFunctionExpression(runs) && !ts.isFunctionDeclaration(runs) && !ts.isMethodDeclaration(runs) || runs.type && !this.isPlain(runs.type)) return null;
         const all = returnsOf(runs);
         if (!this.usesOf(runs) || !all.length) return null;
-        const type = this.checker.getSignatureFromDeclaration(runs)!.getReturnType();
-        return (type.isUnion() ? type.types : [type]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null;
+        const type = this.checker.getNonNullableType(this.checker.getSignatureFromDeclaration(runs)!.getReturnType());
+        const of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
+        return (of.isUnion() ? of.types : [of]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null;
     }
 
     /** `this.list.filter(odd)`, whose method gives the function that `use` names all that it takes. */
@@ -390,7 +391,8 @@ export class LocalFunctions {
         const made = symbol.valueDeclaration!, said = ts.isVariableDeclaration(made) || ts.isParameter(made) ? made.type : undefined;
         const list = this.checker.isArrayType(this.checker.getTypeOfSymbolAtLocation(symbol, at));
         if (said) return `${flat(said.getText())}${ts.isParameter(made) && made.questionToken ? " | undefined" : ""}${this.isPlain(said) && this.whole.isVariable(symbol, list) ? WHOLE : ""}`;
-        if (this.whole.isVariable(symbol, list)) return `${this.whole.isI32Variable(symbol) ? I32 : "number"}${list ? "[]" : ""}${this.whole.isI32Variable(symbol) ? "" : WHOLE}`;
+        const none = this.none(this.checker.getTypeOfSymbolAtLocation(symbol, made)), whole = this.whole.isVariable(symbol, list) ? this.wholeText(this.whole.isI32Variable(symbol), list, none) : null;
+        if (whole) return whole;
         const first = ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : null, copied = first && this.copied(first);
         return copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
     }
@@ -440,6 +442,17 @@ export class LocalFunctions {
         return flat(ts.createPrinter({ removeComments: true }).printNode(ts.EmitHint.Unspecified, node, at.getSourceFile()));
     }
 
+    /** What `type` may be instead of a value. */
+    private none(type: ts.Type): string {
+        const has = (flag: ts.TypeFlags): boolean => type.isUnion() && type.types.some(t => t.flags & flag);
+        return `${has(ts.TypeFlags.Null) ? " | null" : ""}${has(ts.TypeFlags.Undefined) ? " | undefined" : ""}`;
+    }
+
+    /** The type of a whole number, or of a list of them. Null for one that may be missing and is no i32, which only its value says. */
+    private wholeText(isI32: boolean, list: boolean, none: string): string | null {
+        return isI32 ? `${I32}${list ? "[]" : ""}${none}` : none ? null : `number${list ? "[]" : ""}${WHOLE}`;
+    }
+
     /** What `f` gives back: null for nothing, and undefined where its type can't be written. */
     private gives(f: Outer, uses: readonly ts.Expression[]): string | null | undefined {
         const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
@@ -450,7 +463,8 @@ export class LocalFunctions {
             return ts.isExpressionStatement(u.parent.parent) && (!list || (list.expression as ts.PropertyAccessExpression).name.text === "forEach");
         };
         if (!ts.isBlock(f.body!) && uses.every(isNobodys)) return null;
-        if (this.givesWhole(f)) return returnsOf(f).some(e => this.whole.hasI32(e)) ? I32 : `number${WHOLE}`;
+        const list = this.checker.isArrayType(this.checker.getNonNullableType(type)), whole = this.whole.isGiven(f, list) ? this.wholeText(returnsOf(f).some(e => this.whole.hasI32(e)), list, this.none(type)) : null;
+        if (whole) return whole;
         const copies = returnsOf(f).map(e => this.copied(e));
         return this.written(copies[0] && copies.every(t => t === copies[0]) ? copies[0] : type, f) ?? undefined;
     }
