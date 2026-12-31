@@ -8,7 +8,7 @@
 // others. The mean of an update is what a game pays, and the 95th in a hundred says how even it is. `run` and `again` are ticks
 // for each confirmed one. `match` is the server's last hash and `sure` that of each confirmed world the client had: they are
 // the same before and after a change that only makes this faster, and so is `guess`, of each predicted one, unless it changes
-// how old what isn't predicted may be.
+// how old what isn't predicted may be. `drawn` is the mean of what a view that reads every unit costs a frame, on top.
 //
 // `threads`, but for 0: the client's ticks run on the machine's threads, as an engine's do. `check`, but for 0: with no clock,
 // so nothing goes by the machine's speed. Only then are the hashes the same each time, and the times are not to be read.
@@ -34,16 +34,27 @@
 enum { WARMUP = 200, CASES = 4 };
 
 typedef struct cost {
-    double mean, median, late, run, again, kept;
+    double mean, median, late, drawn, run, again, kept;
     uint64_t match, sure, guess;
 } cost;
+
+typedef struct machine {
+    purr_local local;
+    purr_views views;
+    bool other; // The other player's
+} machine;
 
 static bool restless;
 
 static void sample(void *user, const uint32_t tick, void *input)
 {
     const float way = (tick / 40u) & 1u ? 1.0f : -1.0f;
-    *(Controls *)input = (Controls){.move = user ? purr_f2(restless && tick & 1u ? 1.0f : 0.0f, 0.0f) : purr_f2(way, 0.0f)};
+    *(Controls *)input = (Controls){.move = ((const machine *)user)->other ? purr_f2(restless && tick & 1u ? 1.0f : 0.0f, 0.0f) : purr_f2(way, 0.0f)};
+}
+
+static void correct(void *user, const purr_view_correction *correction)
+{
+    purr_local_correct(&((machine *)user)->local, correction);
 }
 
 static int by_size(const void *a, const void *b)
@@ -69,6 +80,11 @@ static cost play(const int32_t units, const float apart, const int frames, const
     world->Field.side = side;
     world->Field.apart = apart;
     purr_client *clients[2] = {0};
+    static machine machines[2];
+    for (uint32_t i = 0; i < 2u; i++) {
+        purr_local_init(&machines[i].local);
+        machines[i].other = i != 0;
+    }
     purr_client_status from = {0};
     cost out = {0};
     for (int f = -WARMUP; f < frames; f++) {
@@ -78,7 +94,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
         for (uint32_t i = 0; i < 2u; i++) {
             if (clients[i] || f < -WARMUP + (int)i * 40) continue; // One after the other: the first is the first player
             clients[i] = purr_client_create(&(purr_client_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 2u + i),
-                .server = purr_loopback_address(1), .sample = sample, .user = i ? server : NULL, .lead = 2,
+                .server = purr_loopback_address(1), .sample = sample, .user = &machines[i], .lead = 2, .correct_views = i ? NULL : correct,
                 .now_ns = check ? NULL : purr_time_now_ns, .jobs = i ? NULL : jobs}, now);
             MUST(clients[i]);
         }
@@ -86,9 +102,15 @@ static cost play(const int32_t units, const float apart, const int frames, const
         if (!f) from = purr_client_status_of(clients[0]);
         const uint64_t began = purr_time_now_ns();
         purr_client_update(clients[0], now);
+        const uint64_t updated = purr_time_now_ns();
+        const purr_view_worlds v = purr_client_view(clients[0]);
+        purr_local_frame_time(&machines[0].local, 1.0f / 60.0f);
+        purr_frame(v.current, v.previous, v.alpha, v.verified, v.verified_previous, v.verified_alpha, &machines[0].local, &machines[0].views);
+        purr_client_mark_presented(clients[0]);
         if (f < 0) continue;
-        times[f] = purr_time_now_ns() - began;
+        times[f] = updated - began;
         out.mean += (double)times[f];
+        out.drawn += (double)(purr_time_now_ns() - updated);
         if (!check) continue;
         out.guess = out.guess * 0x9e3779b97f4a7c15u + purr_world_hash(purr_client_world(clients[0]));
         out.sure = out.sure * 0x9e3779b97f4a7c15u + purr_world_hash(purr_client_verified_world(clients[0]));
@@ -99,13 +121,17 @@ static cost play(const int32_t units, const float apart, const int frames, const
     qsort(times, (size_t)frames, sizeof *times, by_size);
     const double ticks = to.verified_tick - from.verified_tick;
     out.mean *= 1e-6 / frames;
+    out.drawn *= 1e-6 / frames;
     out.median = (double)times[frames / 2] * 1e-6;
     out.late = (double)times[frames * 95 / 100] * 1e-6;
     out.run = (to.run_ticks - from.run_ticks) / ticks;
     out.again = (to.again_ticks - from.again_ticks) / ticks;
     out.kept = (to.near_kept - from.near_kept) / ticks;
     out.match = purr_world_hash(purr_server_world(server));
-    for (uint32_t i = 0; i < 2u; i++) purr_client_destroy(clients[i]);
+    for (uint32_t i = 0; i < 2u; i++) {
+        purr_client_destroy(clients[i]);
+        purr_local_free(&machines[i].local);
+    }
     purr_server_destroy(server);
     purr_loopback_destroy(net);
     free(times);
@@ -133,8 +159,8 @@ int main(const int argc, char **argv)
     }
     for (int k = 0; k < CASES; k++) {
         const cost *c = &best[k];
-        printf("%-8s %-5s %-6s %-5s %7.3f ms mean %7.3f median %7.3f p95 | run %5.2f again %5.2f kept %4.2f", KIND, MODE,
-               k & 2 ? "beside" : "far", k & 1 ? "wrong" : "right", c->mean, c->median, c->late, c->run, c->again, c->kept);
+        printf("%-8s %-5s %-6s %-5s %7.3f ms mean %7.3f median %7.3f p95 %7.3f drawn | run %5.2f again %5.2f kept %4.2f", KIND, MODE,
+               k & 2 ? "beside" : "far", k & 1 ? "wrong" : "right", c->mean, c->median, c->late, c->drawn, c->run, c->again, c->kept);
         if (check) printf(" | match %016" PRIx64 " sure %016" PRIx64 " guess %016" PRIx64, c->match, c->sure, c->guess);
         printf("\n");
     }

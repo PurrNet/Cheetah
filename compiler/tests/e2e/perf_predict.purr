@@ -195,3 +195,11 @@ system Fly(mut Transform transform, mut Shot shot)
     if (shot.left <= 0) this.Destroy();
 }
 #endif
+
+// What a game draws of it: where each thing is
+local singleton Drawn { float x; int things; }
+#if PHYSICS
+view Look(Body body, mut Drawn drawn) { drawn.x += body.position.x; drawn.things += 1; }
+#else
+view Look(Transform transform, mut Drawn drawn) { drawn.x += transform.localPosition.x; drawn.things += 1; }
+#endif
