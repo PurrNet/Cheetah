@@ -197,13 +197,15 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && IsGodotHost && Strip(b.Left) is InvocationExpressionSyntax sought && GodotSought(sought, model) != null:
                     return Expression(b.Left);
                 // `Scene.Instantiate() as Box`: the node is said to be one where it's made (Godot.Prefabs, GodotMadeValue)
+                case ExpressionSyntax cast when IsGodotHost && (cast is CastExpressionSyntax || cast.IsKind(SyntaxKind.AsExpression)) && GodotRowText(cast) is string row: // (Godot.Resources)
+                    return row;
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.AsExpression) && IsGodotInstantiate(Uncast(b.Left), model):
                     return Expression(b.Left);
                 // `Rare is PackedScene`: whether there is one (Godot.Prefabs)
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.IsExpression) && IsPrefabValue(b.Left, model) && IsGodotPackedScene(model.GetTypeInfo(b.Right).Type):
                     return PrefabSide(b.Left, null) + " != default";
                 // Between classes, one under the other (Identity.Inherit)
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (LinkAs(b) ?? TileAs(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (LinkAs(b) ?? TileAs(b) ?? AssetAsked(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
                 // `n is int` of a value, `best is int` of a `T?` (Lowerer.Forms.Patterns.cs)
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.IsExpression) && TypeAsked(b) is string asked:
@@ -857,7 +859,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(call, "PCS0123", "A call that takes a block must be its own statement. Move it to its own line.");
                 return "default";
             }
-            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call)) is string tree)
+            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call) ?? GodotRowText(call)) is string tree)
                 return tree;
             // A Func's or an Action's value called: `content()`, `pick(a, b)`.
             if (method.MethodKind == MethodKind.DelegateInvoke)
@@ -978,8 +980,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
-                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
-                if (says)
+                // (Lowerer.Text.Own.cs, Lowerer.Parts.cs)
+                if (IsMember(original) && (Same(OwnToString(original.ContainingType), original) || IsHalf(original)))
                     Reach(original);
                 if (IsMember(original))
                     return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";
@@ -1100,6 +1102,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             }
             var args = creation.ArgumentList?.Arguments ?? default;
+            if (IsGodotAsset(type)) // (its values are the build's: Lowerer.ScriptableObjects.cs)
+                return RefuseAt(creation, "PCS0560", $"`new {type.Name}` can't make a Resource in simulated code. Save it as a .tres file and use it through a field, `[Export] public {type.Name} {Lower(type.Name)};`, or by its path, `GD.Load<{type.Name}>(\"res://...\")`.");
             if (IsIdentity(type))
             {
                 // Unity makes the object and the simulation the component: an identity is made where its entity is
@@ -1290,6 +1294,8 @@ namespace PurrNet.Cheetah.CSharp
             // What the cast holds is written once, whichever way the cast goes: written again for each way tried, a
             // refusal under a cast was said twice (`(float)(aim?.magnitude ?? 0f)`)
             var held = Expression(cast.Expression);
+            if (AssetsAlike(from, to))
+                return AssetAs(from, (INamedTypeSymbol)to, held);
             if (to == null || IsPhysicsMaterial2D(to))
                 return held;
             // `(int)CollisionLayer`, `(int)(CollisionMask & 2)`: Godot's layers, a `uint` in C#, are written as the int whose
@@ -1407,6 +1413,8 @@ namespace PurrNet.Cheetah.CSharp
                 return shaped;
             if (GodotIsPattern(pattern) is string godotPat)
                 return godotPat;
+            if (AssetPattern(pattern) is string kind) // `held is Sword sword` (ScriptableObjects.Families)
+                return kind;
             if (TilePattern(pattern) is string tile) // `map.GetTile(cell) is OreTile ore` (Unity.Tilemaps)
                 return tile;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)

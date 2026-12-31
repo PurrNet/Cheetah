@@ -7,6 +7,7 @@
 import ts from "@typescript/typescript6";
 import { writes } from "./effects.js";
 import { type ModuleFunctions, type Outer } from "./modules.js";
+import { type Objects } from "./objects.js";
 import { saysThis } from "./outside.js";
 import { returnsOf } from "./sharing.js";
 import { Whole, WHOLE, type Given } from "./whole.js";
@@ -78,7 +79,7 @@ export class LocalFunctions {
 
     /** `isTaken`: whether a method can't be named so. `modules`: the functions outside the classes, and `reached` those that simulated code calls. */
     constructor(private readonly checker: ts.TypeChecker, private readonly isTaken: (name: string) => boolean = () => false,
-                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set()) {
+                readonly modules: ModuleFunctions | null = null, readonly reached: ReadonlySet<Outer> = new Set(), private readonly objects: Objects | null = null) {
         this.whole = new Whole(checker, undefined, p => this.givenTo(p), runs => this.givenBack(runs));
     }
 
@@ -110,8 +111,9 @@ export class LocalFunctions {
         if (!ts.isArrowFunction(runs) && !ts.isFunctionExpression(runs) && !ts.isFunctionDeclaration(runs) && !ts.isMethodDeclaration(runs) || runs.type && !this.isPlain(runs.type)) return null;
         const all = returnsOf(runs);
         if (!this.usesOf(runs) || !all.length) return null;
-        const type = this.checker.getSignatureFromDeclaration(runs)!.getReturnType();
-        return (type.isUnion() ? type.types : [type]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null;
+        const type = this.checker.getNonNullableType(this.checker.getSignatureFromDeclaration(runs)!.getReturnType());
+        const of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
+        return (of.isUnion() ? of.types : [of]).every(t => t.flags & ts.TypeFlags.NumberLike) ? all : null;
     }
 
     /** `this.list.filter(odd)`, whose method gives the function that `use` names all that it takes. */
@@ -120,8 +122,8 @@ export class LocalFunctions {
         if (!ts.isCallExpression(call) || call.arguments[0] !== use || !ts.isPropertyAccessExpression(call.expression)) return null;
         const { name: { text }, expression } = call.expression, { length } = f.parameters;
         if (length > (HANDS.get(text) ?? -1)) return null;
-        const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression));
-        return this.checker.isArrayType(of) || text === "forEach" && (of.getSymbol()?.getName() === "Map" || of.getSymbol()?.getName() === "Set" && length < 2) ? call : null;
+        const of = this.checker.getNonNullableType(this.checker.getTypeAtLocation(expression)), kind = of.getSymbol()?.getName().replace(/^Readonly/, "");
+        return this.checker.isArrayType(of) || text === "forEach" && (kind === "Map" || kind === "Set" && length < 2) ? call : null;
     }
 
     /** The function that `node` gives a list's method by its name. */
@@ -335,7 +337,7 @@ export class LocalFunctions {
         let type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(e));
         if (type.isTypeParameter()) type = this.checker.getBaseConstraintOfType(type) ?? type; // `this`
         const made = type.getSymbol()?.declarations?.[0];
-        if (this.checker.isArrayType(type) || /^(Map|Set)$/.test(type.getSymbol()?.getName() ?? "")) return true;
+        if (this.checker.isArrayType(type) || /^(Readonly)?(Map|Set)$/.test(type.getSymbol()?.getName() ?? "")) return true;
         // (An entity is itself wherever it's named, and so is a component)
         const isEntity = (t: ts.Type): boolean => t.getSymbol()?.getName() === "Simulated" || !!t.getBaseTypes?.()?.some(isEntity);
         return !!made && !made.getSourceFile().isDeclarationFile && !isEntity(type);
@@ -389,7 +391,8 @@ export class LocalFunctions {
         const made = symbol.valueDeclaration!, said = ts.isVariableDeclaration(made) || ts.isParameter(made) ? made.type : undefined;
         const list = this.checker.isArrayType(this.checker.getTypeOfSymbolAtLocation(symbol, at));
         if (said) return `${flat(said.getText())}${ts.isParameter(made) && made.questionToken ? " | undefined" : ""}${this.isPlain(said) && this.whole.isVariable(symbol, list) ? WHOLE : ""}`;
-        if (this.whole.isVariable(symbol, list)) return `${this.whole.isI32Variable(symbol) ? I32 : "number"}${list ? "[]" : ""}${this.whole.isI32Variable(symbol) ? "" : WHOLE}`;
+        const none = this.none(this.checker.getTypeOfSymbolAtLocation(symbol, made)), whole = this.whole.isVariable(symbol, list) ? this.wholeText(this.whole.isI32Variable(symbol), list, none) : null;
+        if (whole) return whole;
         const first = ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : null, copied = first && this.copied(first);
         return copied ? this.written(copied, at) : (first && this.said(first, at)) ?? this.written(this.checker.getTypeOfSymbolAtLocation(symbol, made), at);
     }
@@ -434,8 +437,20 @@ export class LocalFunctions {
         }
         type = type.isLiteral() ? this.checker.getBaseTypeOfLiteralType(type) : type.isTypeParameter() ? this.checker.getBaseConstraintOfType(type) ?? type : type; // (const me = this;)
         const node = this.checker.typeToTypeNode(type, at, ts.NodeBuilderFlags.NoTruncation);
-        if (!node || ts.isTypeLiteralNode(node)) return null;
+        const has = (n: ts.Node): boolean => ts.isTypeLiteralNode(n) || !!ts.forEachChild(n, has);
+        if (!node || has(node)) return node && this.objects?.text(type, at) || null;
         return flat(ts.createPrinter({ removeComments: true }).printNode(ts.EmitHint.Unspecified, node, at.getSourceFile()));
+    }
+
+    /** What `type` may be instead of a value. */
+    private none(type: ts.Type): string {
+        const has = (flag: ts.TypeFlags): boolean => type.isUnion() && type.types.some(t => t.flags & flag);
+        return `${has(ts.TypeFlags.Null) ? " | null" : ""}${has(ts.TypeFlags.Undefined) ? " | undefined" : ""}`;
+    }
+
+    /** The type of a whole number, or of a list of them. Null for one that may be missing and is no i32, which only its value says. */
+    private wholeText(isI32: boolean, list: boolean, none: string): string | null {
+        return isI32 ? `${I32}${list ? "[]" : ""}${none}` : none ? null : `number${list ? "[]" : ""}${WHOLE}`;
     }
 
     /** What `f` gives back: null for nothing, and undefined where its type can't be written. */
@@ -448,7 +463,8 @@ export class LocalFunctions {
             return ts.isExpressionStatement(u.parent.parent) && (!list || (list.expression as ts.PropertyAccessExpression).name.text === "forEach");
         };
         if (!ts.isBlock(f.body!) && uses.every(isNobodys)) return null;
-        if (this.givesWhole(f)) return returnsOf(f).some(e => this.whole.hasI32(e)) ? I32 : `number${WHOLE}`;
+        const list = this.checker.isArrayType(this.checker.getNonNullableType(type)), whole = this.whole.isGiven(f, list) ? this.wholeText(returnsOf(f).some(e => this.whole.hasI32(e)), list, this.none(type)) : null;
+        if (whole) return whole;
         const copies = returnsOf(f).map(e => this.copied(e));
         return this.written(copies[0] && copies.every(t => t === copies[0]) ? copies[0] : type, f) ?? undefined;
     }

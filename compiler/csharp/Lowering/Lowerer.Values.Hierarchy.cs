@@ -103,13 +103,8 @@ namespace PurrNet.Cheetah.CSharp
         // hierarchy's classes are one value, its root.
         static INamedTypeSymbol DataKey(INamedTypeSymbol type) => KeptFamily(type) is Family family ? family.Root.OriginalDefinition : type.OriginalDefinition;
 
-        static int SourceOrder(INamedTypeSymbol a, INamedTypeSymbol b)
-        {
-            var x = a.DeclaringSyntaxReferences[0];
-            var y = b.DeclaringSyntaxReferences[0];
-            int path = string.CompareOrdinal(x.SyntaxTree.FilePath, y.SyntaxTree.FilePath);
-            return path != 0 ? path : x.Span.Start.CompareTo(y.Span.Start);
-        }
+        // (Lowerer.Parts.cs)
+        static int SourceOrder(INamedTypeSymbol a, INamedTypeSymbol b) => ByPlace.Compare(PartsByPlace(a).First(), PartsByPlace(b).First());
 
         // The classes joined by what they derive from and the interfaces of the game's they implement. A group is a
         // family where it is more than one class, or has an interface or an abstract class; it is none where an interface
@@ -224,7 +219,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var type in family.Members.Where(t => t.TypeKind == TypeKind.Class))
-                foreach (var member in type.GetMembers())
+                foreach (var member in MembersByPlace(type))
                     if (!member.IsStatic && !member.IsImplicitlyDeclared && (member is IFieldSymbol field && !field.IsConst || member is IPropertySymbol property && IsAutoProperty(property))
                         && names.Add(member.Name))
                         family.Fields.Add(member);
@@ -246,7 +241,7 @@ namespace PurrNet.Cheetah.CSharp
                             fills[top] = declared.OriginalDefinition;
                     }
             foreach (var type in family.Members)
-                foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
+                foreach (var method in MembersByPlace(type).OfType<IMethodSymbol>())
                 {
                     if (method.IsStatic || method.MethodKind != MethodKind.Ordinary && method.MethodKind != MethodKind.ExplicitInterfaceImplementation)
                         continue;
@@ -337,7 +332,7 @@ namespace PurrNet.Cheetah.CSharp
         // What a call of a family's method can run: the bodies of its slot (Identity.Objects, Reached). Empty for a
         // method of no family's.
         static IEnumerable<IMethodSymbol> FamilyFilling(IMethodSymbol method) =>
-            KeptFamily(method.ContainingType) is Family family && family.SlotOf.TryGetValue(method.OriginalDefinition, out var slot)
+            RunFamily(method.ContainingType) is Family family && family.SlotOf.TryGetValue(method.OriginalDefinition, out var slot)
                 ? SlotGroup(family, slot)
                 : Enumerable.Empty<IMethodSymbol>();
 
@@ -432,7 +427,7 @@ namespace PurrNet.Cheetah.CSharp
         // entity where any body uses it as one, `mut` where any changes it)
         static List<IParameterSymbol> FamilyParameters(IParameterSymbol p)
         {
-            if (!(p?.ContainingSymbol is IMethodSymbol method) || !(KeptFamily(method.ContainingType) is Family family)
+            if (!(p?.ContainingSymbol is IMethodSymbol method) || !(RunFamily(method.ContainingType) is Family family)
                 || !family.SlotOf.TryGetValue(method.OriginalDefinition, out var slot))
                 return null;
             return SlotGroup(family, slot).Where(m => p.Ordinal < m.Parameters.Length).Select(m => m.Parameters[p.Ordinal].OriginalDefinition).ToList();
@@ -441,13 +436,13 @@ namespace PurrNet.Cheetah.CSharp
         // The slot's facts are those of a method that calls each body it may run, handing each what it is handed
         // (Identity.Facts, Learn): its declaration, where it has no body of its own
         static SyntaxNode FamilySlotDeclaration(IMethodSymbol method) =>
-            KeptFamily(method.ContainingType) is Family family && family.Slots.Contains(method, SymbolEqualityComparer.Default)
+            RunFamily(method.ContainingType) is Family family && family.Slots.Contains(method, SymbolEqualityComparer.Default)
                 ? method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault()
                 : null;
 
         void FamilyBodies(Facts f)
         {
-            if (!(KeptFamily(f.Method.ContainingType) is Family family) || !family.Slots.Contains(f.Method, SymbolEqualityComparer.Default))
+            if (!(RunFamily(f.Method.ContainingType) is Family family) || !family.Slots.Contains(f.Method, SymbolEqualityComparer.Default))
                 return;
             foreach (var (body, _) in BodiesOf(family, f.Method))
             {
@@ -465,7 +460,7 @@ namespace PurrNet.Cheetah.CSharp
         // the body it names (Identity.Facts, Call)
         static void FamilySite(CallSite site, ExpressionSyntax receiver)
         {
-            if (site.Callee.IsStatic || !(KeptFamily(site.Callee.ContainingType) is Family family) || receiver != null && Strip(receiver) is BaseExpressionSyntax
+            if (site.Callee.IsStatic || !(RunFamily(site.Callee.ContainingType) is Family family) || receiver != null && Strip(receiver) is BaseExpressionSyntax
                 || !family.SlotOf.TryGetValue(site.Callee.OriginalDefinition, out var slot) || Same(slot, site.Callee))
                 return;
             site.Callee = slot;
@@ -508,13 +503,19 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether a body writes the value's fields: one of any class of the family, or through a method of its own
-        bool FamilyBodyWrites(Family family, SyntaxNode syntax) =>
-            Writes(syntax).Any(target => Root(target) is ThisExpressionSyntax
-                || model.GetSymbolInfo(Root(target)).Symbol is ISymbol s && (s is IFieldSymbol || s is IPropertySymbol) && !s.IsStatic && family.Has(s.ContainingType))
-            || syntax.Under<InvocationExpressionSyntax>().Any(call =>
-                model.GetSymbolInfo(call).Symbol is IMethodSymbol m && !m.IsStatic && family.Has(m.ContainingType)
-                && (call.Expression is IdentifierNameSyntax || call.Expression is MemberAccessExpressionSyntax on && (Strip(on.Expression) is ThisExpressionSyntax || Strip(on.Expression) is BaseExpressionSyntax))
-                && FamilyMethodWrites(family, m, call.Expression is MemberAccessExpressionSyntax through && Strip(through.Expression) is BaseExpressionSyntax));
+        bool FamilyBodyWrites(Family family, SyntaxNode syntax)
+        {
+            bool Field(ExpressionSyntax place) =>
+                model.GetSymbolInfo(Root(place)).Symbol is ISymbol s && (s is IFieldSymbol || s is IPropertySymbol) && !s.IsStatic && family.Has(s.ContainingType);
+            return Writes(syntax).Any(target => Root(target) is ThisExpressionSyntax || Field(target))
+                || syntax.Under<InvocationExpressionSyntax>().Any(call =>
+                    model.GetSymbolInfo(call).Symbol is IMethodSymbol m && !m.IsStatic
+                    && (family.Has(m.ContainingType)
+                        && (call.Expression is IdentifierNameSyntax || call.Expression is MemberAccessExpressionSyntax on && (Strip(on.Expression) is ThisExpressionSyntax || Strip(on.Expression) is BaseExpressionSyntax))
+                        && FamilyMethodWrites(family, m, call.Expression is MemberAccessExpressionSyntax through && Strip(through.Expression) is BaseExpressionSyntax)
+                        // What a field holds, changed by a method of its own: `Items.Enqueue(item)`, `clock.Step()`
+                        || call.Expression is MemberAccessExpressionSyntax held && (Field(held.Expression) || Root(held.Expression) is ThisExpressionSyntax && Strip(held.Expression) is not ThisExpressionSyntax) && Changes(m, held.Expression)));
+        }
 
         // ---- The struct ----
 
@@ -543,7 +544,7 @@ namespace PurrNet.Cheetah.CSharp
                 FamilyField(field);
             }
             foreach (var type in family.Members.Where(t => t.TypeKind == TypeKind.Class))
-                foreach (var part in type.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>())
+                foreach (var part in PartsByPlace(type).Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>())
                     foreach (var member in part.Members)
                     {
                         model = ModelOf(member.SyntaxTree);
@@ -726,13 +727,14 @@ namespace PurrNet.Cheetah.CSharp
             var saved = model;
             try
             {
-                foreach (var member in type.GetMembers().Where(m => !m.IsStatic && (m is IFieldSymbol f && !f.IsConst && !f.IsImplicitlyDeclared || m is IPropertySymbol p && IsAutoProperty(p))))
+                foreach (var member in MembersInOrder(type).Where(m => !m.IsStatic && (m is IFieldSymbol f && !f.IsConst && !f.IsImplicitlyDeclared || m is IPropertySymbol p && IsAutoProperty(p))))
                 {
                     var syntax = member.DeclaringSyntaxReferences[0].GetSyntax();
                     var value = (syntax as VariableDeclaratorSyntax)?.Initializer?.Value ?? (syntax as PropertyDeclarationSyntax)?.Initializer?.Value;
                     if (value == null)
                         continue;
                     model = ModelOf(syntax);
+                    ReachParts(value);
                     sets.Add(new KeyValuePair<string, string>(member.Name, Expression(value)));
                 }
             }
@@ -757,7 +759,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             var type = constructor.ContainingType;
             var others = type.InstanceConstructors.Where(c => c.DeclaringSyntaxReferences.Length > 0)
-                .OrderBy(c => c.DeclaringSyntaxReferences[0].SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(c => c.DeclaringSyntaxReferences[0].Span.Start).ToList();
+                .OrderBy(c => c.DeclaringSyntaxReferences[0], ByPlace).ToList();
             int index = others.FindIndex(c => Same(c, constructor.OriginalDefinition));
             return type.Name + "_New" + (index <= 0 ? "" : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
@@ -985,6 +987,15 @@ namespace PurrNet.Cheetah.CSharp
                     return KindTest(tested, asked, family, at);
                 case ConstantPatternSyntax constant when model.GetSymbolInfo(constant.Expression).Symbol is INamedTypeSymbol asked:
                     return KindTest(tested, asked, family, at);
+                case ParenthesizedPatternSyntax inside:
+                    return PatternTest(tested, inside.Pattern, family, at);
+                // `m is Crafter or Chest`, `m is not (Crafter or Chest)`: each test of the one value
+                case BinaryPatternSyntax _ when !TestedPlace(Strip(tested)):
+                    return RefuseAt(at, "PCS0130", $"Store `{tested}` in a local before testing it: `var value = {tested};`");
+                case BinaryPatternSyntax two:
+                    return "((" + PatternTest(tested, two.Left, family, at) + (two.IsKind(SyntaxKind.AndPattern) ? ") && (" : ") || (") + PatternTest(tested, two.Right, family, at) + "))";
+                case UnaryPatternSyntax not when not.OperatorToken.IsKind(SyntaxKind.NotKeyword) && not.Pattern is ParenthesizedPatternSyntax or ConstantPatternSyntax:
+                    return "!(" + PatternTest(tested, not.Pattern, family, at) + ")";
                 case DeclarationPatternSyntax declared:
                     return RefuseAt(at, "PCS0130", $"`{Brief(at)}` would make a copy. Use `is {declared.Type}` and read `(({declared.Type}){tested}).field`.");
             }

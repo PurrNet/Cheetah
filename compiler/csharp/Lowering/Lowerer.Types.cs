@@ -43,6 +43,8 @@ namespace PurrNet.Cheetah.CSharp
             if (IsUnityBuffer(type) && at.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax entry &&
                 model.GetDeclaredSymbol(entry) is IMethodSymbol method && IsNativeEntry(method))
                 return "List<" + TypeName(NativeElement(type), at) + ">";
+            if (HoldsNull(type) is string held)
+                return TypeRefused(type, at, held);
             if (type is IArrayTypeSymbol array)
                 return array.Rank == 1
                     ? "List<" + TypeName(array.ElementType, at) + ">"
@@ -169,6 +171,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsRow(named))
                     return TypeRefused(type, at, $"`{named.Name}` is a query row. Use `Query<{named.Name}>` as a parameter and loop over it with `foreach`.");
                 Reach(named);
+                ReachCompared(named.TypeParameters, named.TypeArguments); // (Lowerer.Parts.cs)
                 return Reference(named) + Generic(named, at);
             }
             // A ScriptableObject of the game's names one of its assets, a row of the build's data (ScriptableObjects)
@@ -256,6 +259,22 @@ namespace PurrNet.Cheetah.CSharp
                 };
             }
             return $"A dictionary's entry can't be kept in simulated code. Go through the keys: `{map}.Keys.OrderByDescending(key => {map}[key])`, then `First()`, `Take(3)` or `ToList()`.";
+        }
+
+        // What to write instead of a collection whose items may be null (`List<int?>`, `float?[]`), which none of the
+        // simulation's hold: null for any other type
+        static string HoldsNull(ITypeSymbol type)
+        {
+            var held = type is IArrayTypeSymbol array ? array.ElementType
+                : type is INamedTypeSymbol { TypeArguments: { Length: > 0 } of } named
+                    && (IsCollection(named, "List") || IsCollection(named, "Dictionary") || IsQueue(named) || IsStack(named)) ? of[of.Length - 1] : null;
+            if (!(held is INamedTypeSymbol one) || one.OriginalDefinition.SpecialType != SpecialType.System_Nullable_T)
+                return null;
+            string value = one.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            string kind = type is IArrayTypeSymbol ? "An array" : "A " + type.Name;
+            string instead = type is IArrayTypeSymbol many ? "Slot[" + new string(',', many.Rank - 1) + "]"
+                : type.Name == "Dictionary" ? $"Dictionary<{((INamedTypeSymbol)type).TypeArguments[0].ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}, Slot>" : type.Name + "<Slot>";
+            return $"{kind} can't hold null. Put the value in a struct, `public struct Slot {{ public {value} value; }}`, and use `{instead}`.";
         }
 
         string TypeRefused(ITypeSymbol type, SyntaxNode at, string why)

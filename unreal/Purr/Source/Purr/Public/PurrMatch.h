@@ -523,14 +523,14 @@ public:
 	 */
 	template <typename TPacket>
 	bool SendPacket(const TPacket& Packet) { return SendPacketOf(PacketType<TPacket>(), &Packet, nullptr); }
-	/** ...to that player's alone. */
+	/** Sends a packet to one player's machine, whose Subscribe hears it. */
 	template <typename TPacket>
 	bool SendPacket(const TPacket& Packet, FPlayerID Player)
 	{
 		const TConstArrayView<FPlayerID> To = MakeArrayView(&Player, 1);
 		return SendPacketOf(PacketType<TPacket>(), &Packet, &To);
 	}
-	/** ...to those players', a team's: none of them is nobody. */
+	/** Sends a packet to these players' machines, such as a team's. An empty list sends it to nobody. */
 	template <typename TPacket>
 	bool SendPacket(const TPacket& Packet, TConstArrayView<FPlayerID> Players) { return SendPacketOf(PacketType<TPacket>(), &Packet, &Players); }
 
@@ -596,7 +596,7 @@ public:
 
 	/** Match::Result's, for this game instance's match: as its last frame shows it, or as one starts where there's none. */
 	void* Result(const UScriptStruct& Struct);
-	/** ...into a struct of that type. False where the match has none of it, as one starts, and Why where it never will. */
+	/** Copies the match's result into a struct of its type. False where the match has none of it, as one starts, and Why where it never will. */
 	bool CopyResult(const UScriptStruct& Struct, void* Into, FString& Why) const;
 
 	/** Whose devices the match reads: null for the game instance's first local player. */
@@ -611,7 +611,7 @@ public:
 
 	/** The Actor that shows an entity of a simulated class. Null where none does. */
 	ASimulatedActor* GetActor(const FPurrEntity& Entity) const;
-	/** ...or the one a part of whose body the entity is: a second shape of it, or a wheel. */
+	/** The Actor that shows an entity, or the one the entity is a part of the body of: a second shape of it, or a wheel. Null where none does. */
 	ASimulatedActor* GetActorWith(const FPurrEntity& Entity) const;
 	/** The entity a level's Actor shows, a simulated one or one simulated code points at. None: the match hasn't it. */
 	FPurrEntity GetEntityOf(const AActor* Actor) const;

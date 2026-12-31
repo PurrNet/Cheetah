@@ -88,6 +88,32 @@ system Names_OnTick(mut Names names)
     if (names.way == 4) Names_Either();
 }
 
+component Reader
+{
+    int age;
+    int readyAt;
+    int asked;
+    int wentOn;
+    int wentOnAgain;
+    int wentOnPast;
+    int wentOnLast;
+    int wentOnOther;
+    int wentOnEither;
+    int wentOnBeats;
+    int wentOnTimeout;
+    int timeout;
+    int wentOnTold;
+    string word = "out of time";
+    Entity<Reader> other;
+}
+
+[Tick]
+system Reader_OnTick(mut Reader reader, World world)
+{
+    reader.age += 1;
+    if (reader.age == 2) Reader_Waits();
+}
+
 component Rounds
 {
     int nulls;
@@ -134,6 +160,8 @@ event(EarlySpawned) Support_Setup(with Main)
     for (int i = 1; i <= 6; i++) Spawn(Halts { way = i });
     for (int i = 1; i <= 4; i++) Spawn(Names { way = i });
     for (int i = 1; i <= 2; i++) Spawn(Alls { way = i });
+    Spawn(Reader { readyAt = 2 });
+    Spawn(Reader { readyAt = 5 });
 }
 
 [Coroutine]
@@ -253,6 +281,91 @@ async void Names_Either() given (mut Names names, Entity self)
     Names_Say(1);
     await Names_StopsEither();
     Names_Say(4);
+}
+
+async void Reader_Waits() given (mut Reader reader, World world, Entity self)
+{
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (Reader_Ready(out int left) && left <= 0) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOn = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (!(!Reader_Ready(out var left) || left > -3)) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnAgain = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (ValueNamed(reader.age - reader.wentOnAgain, out int past) && past >= 2) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnPast = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (!(ValueNamed(reader.age, out int now) && now < reader.wentOnPast + 2)) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnLast = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (world.Get<Reader>((UnityKept(Reader_Other(), out var reader2) && world.Has<Reader>(reader2) ? reader2 : Entity<Reader>(self))).age > reader.wentOnLast + 1 && !((UnityKept(Reader_Other(), out var reader3) && world.Has<Reader>(reader3) && world.Get<Reader>(reader3).age > 0))) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnOther = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (ValueNamed(Reader_Past(), out int value) && (value == 2 || value == 3)) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnEither = reader.age;
+    await Wait.Seconds(0.1);
+    await Wait.Seconds(0.2);
+    reader.wentOnBeats = reader.age;
+    reader.timeout = reader.age + 2;
+    if (reader.age >= reader.timeout && reader.word == "out of time") await Wait.Ticks(1);
+    else while (true)
+    {
+        await Wait.Ticks(1);
+        if (reader.age >= reader.timeout && reader.word == "out of time") break;
+    }
+    reader.wentOnTimeout = reader.age;
+    int told = reader.age * 10;
+    Reader_Told(told);
+    await Wait.Ticks(1);
+    reader.wentOnTold = reader.age;
 }
 
 async void Rounds_Nothing() given (Rounds rounds)
@@ -516,6 +629,27 @@ async void Names_StopsEither() given (mut Names names, Entity self)
     Names_Say(3);
 }
 
+bool Reader_Ready(out int left) given (mut Reader reader)
+{
+    reader.asked += 1;
+    left = reader.readyAt - reader.age;
+    return left <= 0;
+}
+
+Entity<Reader> Reader_Other() given (Reader reader)
+{
+    return reader.other;
+}
+
+int Reader_Past() given (Reader reader)
+{
+    return reader.age - reader.wentOnOther;
+}
+
+void Reader_Told(int what)
+{
+}
+
 [Coroutine]
 async void Rounds_NothingInside() given (Rounds rounds)
 {
@@ -540,4 +674,18 @@ void Alls_StopAllCoroutines(mut Alls of)
 async void Names_EitherByName()
 {
     await Names_Either();
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// `x is int k` of a plain value, which always is one: `k` is what it was there.
+bool ValueNamed<T>(T value, out T named)
+{
+    named = value;
+    return true;
 }

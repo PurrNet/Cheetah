@@ -53,6 +53,12 @@ system Pilot_Point(mut Pilot pilot, UnityInput playerInput, with Owner)
     pilot.aim = UnityAnglesForward(playerInput.screen0);
 }
 
+[Tick]
+system Pilot_Steer(mut Pilot pilot, MovementInput movement, with Owner)
+{
+    pilot.yaw += 1;
+}
+
 bool Pilot_Pressed(bool held)
 {
     return held;

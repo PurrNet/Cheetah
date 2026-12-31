@@ -107,6 +107,7 @@ namespace PurrNet.Cheetah.Unity
 #endif
 #if PURR_UNITY_PHYSICS2D
             || typeof(T) == typeof(PurrRigidbody2D)
+            || typeof(T) == typeof(PurrCharacterController2D)
 #endif
 #if PURR_UNITY_PHYSICS && PURR_UNITY_VEHICLES
             || typeof(T) == typeof(PurrWheelCollider)

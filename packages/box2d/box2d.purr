@@ -4265,6 +4265,231 @@ system SpendTargets(mut Target target)
     target.turns = false;
 }
 
+// ---------------------------------------------------------------------------
+// A character that runs along the ground by its own code (Unity's PurrCharacterController2D): beside a kinematic Body, its
+// shapes and a Target, SimpleMove(character, speed) runs it at `speed` along whatever ground it's on, to the right above 0,
+// in this tick's step. It follows ground that turns under it up to `slopeLimit` at a time, so one that runs fast enough
+// goes up a wall and around a loop, and what turns more sharply than that is a wall. Off the ground it falls. A tick that
+// doesn't call it leaves it where it is.
+// ---------------------------------------------------------------------------
+[Before(PhysicsStages.Step)]
+component CharacterController
+{
+    float slopeLimit = 45; // In degrees: the steepest ground it stands on, and the sharpest corner it runs over
+    float stickSpeed = 5; // Slower than this, it falls off ground steeper than slopeLimit
+    float gravityScale = 1;
+    int layerMask = -1; // The layers it walks on and is stopped by, of those its CollisionFilter meets
+    float2 velocity; // Set to go off the ground, it does (a jump)
+    float2 groundNormal = float2(0, 1); // The way out of the ground it's on, or up
+    float groundSpeed; // How fast it goes along the ground, to the right above 0; in the air, along x
+    bool isGrounded;
+    float asked; // The package's own: the speed SimpleMove was given, until the step has taken it
+    bool moves;
+}
+
+void SimpleMove(mut CharacterController character, float speed)
+{
+    character.asked = speed;
+    character.moves = true;
+}
+
+const float CharacterSkin = 0.015; // How far it's kept from what it touches: over Box2D's slop, so that no cast starts in it
+const float CharacterPiece = 0.15; // How far it goes along the ground before it looks for it again
+const float CharacterLeaves = 0.01; // A velocity off the ground faster than this takes it off
+
+// One on its way through a step
+struct Walk
+{
+    float2 at;
+    float angle;
+    float2 normal;
+    float2 velocity;
+    float time; // Of the step, left
+    bool grounded;
+}
+
+float2 AlongGround(float2 normal) { return float2(normal.y, -normal.x); }
+
+// The first of what its body meets on `way`, turned as it is: what it touches and goes along or away from isn't in it
+bool CharacterMeets(Physics physics, Body body, QueryFilter filter, float2 at, float angle, float2 way, out RayHit hit)
+{
+    physics.CastAll(body, at, angle, way, out var hits, filter);
+    foreach (var each in hits)
+    {
+        if (Math.Dot(each.normal, way) >= -0.00001) continue;
+        hit = each;
+        return true;
+    }
+    hit = default;
+    return false;
+}
+
+// Out of what it starts in: a floor that rose, or a wall it was put in or turned into
+void TakeOut(Physics physics, Body body, QueryFilter filter, mut Walk walk)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        physics.CastAll(body, walk.at, walk.angle, walk.normal * -0.001, out var hits, filter);
+        mut float2 most = float2(0);
+        foreach (var each in hits)
+        {
+            if (Math.LengthSq(each.normal) > 0.5) continue; // (it's beside it, not in it)
+            var apart = physics.Distance(body, walk.at, walk.angle, each.part);
+            if (!apart.valid) continue;
+            float2 out_ = (apart.overlapped ? -apart.normal : apart.normal) * (CharacterSkin - apart.distance);
+            if (apart.distance < CharacterSkin && Math.LengthSq(out_) > Math.LengthSq(most)) most = out_;
+        }
+        if (Math.LengthSq(most) < 0.0000001) return;
+        walk.at += most;
+    }
+}
+
+// Whether one at `at`, on its way over `corner`, has ground past it that doesn't turn away too sharply: a round shape touches a
+// corner at every angle in turn, so what's asked is the ground past it, under the body's middle. At an edge there is none.
+bool OverCorner(Physics physics, Body body, QueryFilter filter, float level, bool sticks, float2 at, float2 corner, float2 normal)
+{
+    float2 from = at - normal * (Math.Dot(at - corner, normal) - CharacterPiece);
+    float2 to = from - normal * (CharacterPiece * (1.2 + Math.Min(1 / level, 6)));
+    return physics.Raycast(from, to, out var past, body, filter) && (!sticks || Math.Dot(past.normal, normal) >= level);
+}
+
+// Down onto the ground from a little over it, turned with it: false where there is none as near, or it turns away too sharply
+bool OntoGround(Physics physics, Body body, QueryFilter filter, float level, float speed, bool sticks, mut Walk walk)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        mut float lift = CharacterPiece;
+        if (CharacterMeets(physics, body, filter, walk.at, walk.angle, walk.normal * lift, out var above)) lift = Math.Max(lift * above.fraction - CharacterSkin, 0);
+        float2 from = walk.at + walk.normal * lift;
+        float2 down = walk.normal * -(lift + CharacterPiece + CharacterSkin);
+        if (!CharacterMeets(physics, body, filter, from, walk.angle, down, out var ground) || Math.Dot(ground.normal, walk.normal) < level) return false;
+        float2 at = from + down * ground.fraction;
+        if (Math.Dot(ground.normal, AlongGround(walk.normal)) * speed > 0.001
+            && !OverCorner(physics, body, filter, level, sticks, at, ground.point, walk.normal)) return false;
+        walk.at = at + ground.normal * CharacterSkin;
+        bool turned = Math.Dot(ground.normal, walk.normal) < 0.99999;
+        walk.normal = ground.normal;
+        if (!body.fixedRotation) walk.angle = Math.Atan2(-walk.normal.x, walk.normal.y);
+        if (!turned || body.fixedRotation) return true;
+    }
+    return true;
+}
+
+void RunAlong(Physics physics, Body body, QueryFilter filter, float level, float stickSpeed, mut Walk walk)
+{
+    mut float speed = Math.Dot(walk.velocity, AlongGround(walk.normal));
+    for (int i = 0; i < 256; i++)
+    {
+        bool sticks = Math.Abs(speed) >= stickSpeed;
+        if (!OntoGround(physics, body, filter, level, speed, sticks, walk) || !sticks && walk.normal.y < level)
+        {
+            walk.grounded = false;
+            walk.velocity = AlongGround(walk.normal) * speed;
+            return;
+        }
+        walk.velocity = AlongGround(walk.normal) * speed;
+        float left = Math.Abs(speed) * walk.time;
+        if (left < 0.00001) break;
+        float piece = Math.Min(left, CharacterPiece);
+        float2 along = AlongGround(walk.normal) * (speed > 0 ? 1.0 : -1.0);
+        mut float goes = piece;
+        if (CharacterMeets(physics, body, filter, walk.at, walk.angle, along * (piece + CharacterSkin * 4), out var hit))
+        {
+            float into = -Math.Dot(hit.normal, along);
+            goes = Math.Clamp(hit.fraction * (piece + CharacterSkin * 4) - CharacterSkin / Math.Max(into, 0.25), 0, piece);
+            if (goes < piece)
+            {
+                // Ground that rises ahead of it is the ground it goes on along, and any other a wall
+                bool rises = Math.Dot(hit.normal, walk.normal) >= level && (sticks || hit.normal.y >= level);
+                if (rises) walk.normal = hit.normal;
+                else speed = 0;
+            }
+        }
+        walk.at += along * goes;
+        walk.time -= speed == 0 ? walk.time : goes / Math.Abs(speed);
+    }
+    walk.velocity = AlongGround(walk.normal) * speed;
+    walk.time = 0;
+}
+
+void FlyOn(Physics physics, Body body, QueryFilter filter, float level, mut Walk walk)
+{
+    for (int i = 0; i < 6; i++)
+    {
+        float2 way = walk.velocity * walk.time;
+        float length = Math.Length(way);
+        if (length < 0.00001) break;
+        float2 looks = way * (1 + CharacterSkin * 4 / length);
+        if (!CharacterMeets(physics, body, filter, walk.at, walk.angle, looks, out var hit))
+        {
+            walk.at += way;
+            break;
+        }
+        float into = -Math.Dot(hit.normal, looks) / Math.Length(looks);
+        float share = Math.Saturate((hit.fraction * Math.Length(looks) - CharacterSkin / Math.Max(into, 0.25)) / length);
+        walk.at += way * share;
+        if (share >= 1) break;
+        walk.time *= 1 - share;
+        if (hit.normal.y >= level)
+        {
+            walk.grounded = true;
+            walk.normal = hit.normal;
+            walk.velocity = AlongGround(hit.normal) * Math.Dot(walk.velocity, AlongGround(hit.normal));
+            return;
+        }
+        // Too steep to stand on: a wall, so what takes it into that takes it no higher
+        if (hit.normal.y > 0 && walk.velocity.x * hit.normal.x < 0) walk.velocity.x = 0;
+        walk.velocity -= hit.normal * Math.Min(Math.Dot(walk.velocity, hit.normal), 0);
+    }
+    walk.time = 0;
+}
+
+// Each character that was told to move, sent where it gets to (its Target), ahead of the step: through the world as the
+// last one left it
+[Stage(PhysicsStages.Step, 1)]
+system MoveCharacters(Time time, Physics physics, World world, Body body, mut CharacterController character, mut Target target, without Off)
+{
+    if (!character.moves || body.id == 0) return;
+    character.moves = false;
+    if (body.paused) return;
+    mut QueryFilter filter = QueryFilter { mask = character.layerMask, oneWay = true, pieces = true };
+    if (world.TryGet<CollisionFilter>(this, out var own))
+    {
+        filter.category = own.category;
+        filter.mask = own.mask & character.layerMask;
+    }
+    float level = Math.Cos(Math.Radians(Math.Clamp(character.slopeLimit, 0, 89) + 0.1));
+    mut Walk walk = Walk { at = target.moves ? target.position : body.position, angle = body.angle, normal = character.groundNormal,
+                           velocity = character.velocity, time = time.dt, grounded = character.isGrounded };
+    if (walk.grounded && Math.Dot(walk.velocity, walk.normal) > CharacterLeaves) walk.grounded = false; // It jumps, as fast along as it went
+    else if (walk.grounded) walk.velocity = AlongGround(walk.normal) * character.asked;
+    else walk.velocity.x = character.asked;
+    bool fell = !walk.grounded;
+    if (fell) walk.velocity += physics.gravity * (character.gravityScale * time.dt);
+    TakeOut(physics, body, filter, walk);
+    for (int i = 0; i < 4 && (walk.time > 0 || i == 0); i++)
+    {
+        if (walk.grounded) RunAlong(physics, body, filter, level, character.stickSpeed, walk);
+        else
+        {
+            walk.normal = float2(0, 1);
+            if (!body.fixedRotation) walk.angle = 0;
+            FlyOn(physics, body, filter, level, walk);
+        }
+    }
+    character.isGrounded = walk.grounded;
+    character.groundNormal = walk.grounded ? walk.normal : float2(0, 1);
+    character.velocity = walk.velocity;
+    character.groundSpeed = walk.grounded ? Math.Dot(walk.velocity, AlongGround(walk.normal)) : walk.velocity.x;
+    target.position = walk.at;
+    target.moves = true;
+    if (!body.fixedRotation)
+    {
+        target.angle = walk.angle;
+        target.turns = true;
+    }
+}
+
 // `turn` under what is scaled by `scale`, as Unity has it (Transform.rotation): an axis that's flipped mirrors it
 quaternion Mirrored(quaternion turn, float3 scale)
 {

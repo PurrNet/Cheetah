@@ -4770,6 +4770,23 @@ static bool check_component_side(const checker *c, const expr *arg, const decl *
     return false;
 }
 
+// The same for a Spawn with no components, which has none to go by: its world is the match's, or this machine's where
+// it's written `local Spawn()`.
+static bool check_empty_spawn_side(const checker *c, const expr *e)
+{
+    const bool local = e->placement_local;
+    if (in_async_function(c)) return note_task_side(c, local ? TASK_LOCAL : TASK_MATCH, e->at);
+    if (inherits(c) || local == local_code(c)) return true;
+    if (local) {
+        diag_error_rule(e->at, "the match can't spawn a local entity");
+        diag_note_purr("write 'Spawn()' for an entity of the match");
+    } else {
+        diag_error_rule(e->at, "%s can't change the match. Use 'local Spawn()' for a local entity", local_code_what(c->system));
+        diag_note_host(e->at, HW_CHANGES_MATCH_NOTE);
+    }
+    return false;
+}
+
 static const char *routines(const checker *c);
 
 // Code that never sends, spawns or changes entities, whoever calls it: a
@@ -7774,6 +7791,7 @@ static type check_call(checker *c, expr *e)
         e->local_world = e->placement_local;
         note_edit_call(c, NULL);
         e->spawn_mask = check_component_list(c, e, "Spawn");
+        if (!e->args.count && !check_empty_spawn_side(c, e)) return T_ERR;
         if (inherits(c)) {
             // Its world is its components': a local one makes it this machine's, and with none it's the match's
             for (int i = 0; i < e->args.count && !e->local_world; i++) {
@@ -13487,8 +13505,7 @@ static type check_sort(checker *c, expr *e, const type list)
         if (e->block) check_stmt(c, e->block);
         return T_ERR;
     }
-    const char *refused = c->method && c->method->owner        ? "a struct's or component's method"
-                        : c->method && c->method->takes_action ? "a function that takes an Action"
+    const char *refused = c->method && c->method->takes_action ? "a function that takes an Action"
                         : c->block_depth > 0                   ? "a block written after a call"
                         : c->in_input                          ? input_code(c)
                                                                : NULL;

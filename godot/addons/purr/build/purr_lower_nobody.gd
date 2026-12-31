@@ -217,7 +217,7 @@ func settle(lower: PurrLower) -> void:
 			for name: String in c[table]:
 				var type := _typed(lower.field_ctx_type(c[table][name], cls), "%s:%s.%s" % [table.trim_suffix("s"), cls, name])
 				_hold(PurrSchema.NODES.path_join(cls + ".gd") if c.has("purr") else c.file, name, type)
-				if type.begins_with("Player:") or type.begins_with("Entity:"):
+				if type.begins_with("Player:") or type.begins_with("Entity:") or lower.resources.is_one(type):
 					signals["Changed<%s%s.%s>" % [cls, "Statics" if table == "statics" else "", name]] = {"0": type, "1": type}
 	for type: String in lower.data.types:   # a data class's own
 		for name: String in lower.data.types[type].fields:

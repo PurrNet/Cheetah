@@ -309,7 +309,7 @@ namespace PurrNet.Cheetah.CSharp
             var e = statement is ExpressionStatementSyntax s ? s.Expression : statement as ExpressionSyntax;
             var place = e is AssignmentExpressionSyntax set ? set.Left : e is InvocationExpressionSyntax call ? call.Expression
                 : e is PostfixUnaryExpressionSyntax post ? post.Operand : (e as PrefixUnaryExpressionSyntax)?.Operand;
-            if (code == null || !(place is MemberAccessExpressionSyntax || place is ElementAccessExpressionSyntax))
+            if (code == null || !(place is MemberAccessExpressionSyntax || place is ElementAccessExpressionSyntax) || IsLeftOut(e)) // (Lowerer.Parts.cs)
                 return null;
             if (statement is StatementSyntax line ? IsGodotSpawnLine(line) : IsGodotHost && GodotAddsNew(e, out _, out _) != null) // (which has an order of its own, with the lines before it)
                 return null;

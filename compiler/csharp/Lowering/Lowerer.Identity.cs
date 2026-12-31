@@ -195,7 +195,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsScriptable(INamedTypeSymbol type)
         {
             for (var b = type.BaseType; b != null; b = b.BaseType)
-                if (b.Name == "ScriptableObject" && IsUnity(b))
+                if (b.Name == "ScriptableObject" && IsUnity(b) || b.Name == "Resource" && IsGodot(b))
                     return true;
             return false;
         }
@@ -351,7 +351,7 @@ namespace PurrNet.Cheetah.CSharp
             // for the class (Identity.Statics).
             var record = new IdentityRecord { Type = symbol, Syntax = syntax };
             var written = new List<FieldRecord>();
-            foreach (var member in symbol.GetMembers())
+            foreach (var member in MembersInOrder(symbol))
             {
                 // What the generated part keeps for the class's shown lines is no field of the game's
                 if (InShownPart(member))
@@ -488,6 +488,9 @@ namespace PurrNet.Cheetah.CSharp
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
                 return "unity";
+            // A Resource only this machine's code reads may be of any class, saved or not (ScriptableObjects)
+            if (HoldsGodotAsset(type) && !dataFields.Contains(member))
+                return "unity";
             if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
             return IsLocalMember(member) ? "local" : "state";
@@ -550,6 +553,8 @@ namespace PurrNet.Cheetah.CSharp
         void EntryMethod(MethodDeclarationSyntax method, bool identity)
         {
             var m = model.GetDeclaredSymbol(method);
+            if (IsHalf(m)) // (the one with the body has its attributes too)
+                return;
             var kinds = Entries.Where(k => Has(m, k)).ToList();
             if (kinds.Contains("Command") && Has(m, "Local"))
             {
@@ -1777,7 +1782,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // An asset of a ScriptableObject of the game's: which row of the build's data (Lowerer.ScriptableObjects.cs)
                 shape.Form = "data";
-                shape.Type = Qualified(asset);
+                shape.Type = Qualified(AssetRoot(asset));
                 string cs = MetadataName(asset);
                 shape.Cs = cs == shape.Type ? null : cs;
             }
@@ -1866,7 +1871,7 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Formerly = new List<List<string>>();
                 shape.Starts = new List<string>();
                 // (code, which Unity saves none of, is the match's alone: Identity.Events.Code)
-                foreach (var field in ((INamedTypeSymbol)type).GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
+                foreach (var field in MembersInOrder((INamedTypeSymbol)type).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
                 {
                     shape.Fields.Add(new KeyValuePair<string, int>(field.Name, ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)));
                     shape.Keys.Add(field.Name);

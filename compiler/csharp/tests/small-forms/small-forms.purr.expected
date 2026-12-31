@@ -47,6 +47,12 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Pack, Transform { localPosition = float3(3, 0, 0) });
 }
 
+[Tick]
+system Rules_Charge(mut Toll toll)
+{
+    toll.paid += 2;
+}
+
 component Pack
 {
     int ordered;
@@ -65,6 +71,7 @@ component Pack
     int twice;
     int near;
     int far;
+    int halved;
     List<Tuple2<int, int>> pairs = [];
     Queue<Tuple2<int, int>> line = Queue<Tuple2<int, int>> { };
     Stack<Tuple2<int, int>> pile = Stack<Tuple2<int, int>> { };
@@ -79,17 +86,35 @@ component Pack
     int named;
     int parted;
     int unnamed;
+    int loud;
+    int last;
     int? best;
     Side side;
     Slot slot;
+
+    int Loud
+    {
+        get
+        {
+            return loud;
+        }
+        set
+        {
+            int was = loud;
+            loud = value;
+            _ = was;
+        }
+    }
 }
 
-event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
+event(Spawned) Pack_OnSpawned(mut Transform transform, mut Pack pack, World world)
 {
     Pack_Pairs();
     Pack_Kept();
     Pack_Friends();
+    Pack_Halves();
     Pack_Asked();
+    Pack_Unheard();
 }
 
 struct Tool
@@ -212,6 +237,11 @@ void Board_Threats() given (mut Board board)
     Board_Threats_Wake(board.foe, 50);
     Board_Threats_Again(board.foe);
     board.woken = board.foe.anger;
+}
+
+singleton Toll
+{
+    int paid;
 }
 
 enum Side
@@ -417,6 +447,18 @@ void Pack_Friends() given (Transform transform, mut Pack pack, World world, Enti
     if ((pack.aim != null ? pack.goal == null || !UnityVector3Equals(pack.aim!, pack.goal!) : pack.goal != null)) pack.near += 100000;
 }
 
+void Pack_Halves() given (mut Pack pack)
+{
+    mut var purse = Purse_New(40);
+    purse.Pay(5);
+    purse.Pay(10);
+    purse.Skip();
+    mut var sack = Sack { };
+    sack.Fill(4);
+    sack.Jolt();
+    pack.halved = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
+}
+
 void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity self)
 {
     if (ValueNamed(Pack_Next(), out int first) && first < 5) pack.named += first;
@@ -467,6 +509,83 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
     if (pack.best != null && pack.best != null && ValueNamed(pack.best!, out int got)) pack.unnamed += got * 10000;
 }
 
+void Pack_Unheard() given (mut Transform transform, mut Pack pack)
+{
+    mut int first = default;
+    foreach (var id in pack.needs)
+    {
+        if (id > 1)
+        {
+            first = id;
+            break;
+        }
+    }
+    int big = first;
+    mut int sum2 = 0;
+    foreach (var item in pack.needs)
+    {
+        sum2 += item;
+    }
+    int sum = sum2;
+    mut bool any = false;
+    foreach (var id in pack.needs)
+    {
+        if (id > 5)
+        {
+            any = true;
+            break;
+        }
+    }
+    Pack_Heard(any ? big : sum);
+    mut List<int> two = [1, 2];
+    two[0] = pack.loud;
+    Pack_Counted(two);
+    var a = pack.needs.count;
+    var b = 2;
+    Pack_Heard(a + b);
+    if (Pack_Give(out int given) > 0) Pack_Heard(given);
+    if (pack.bag.TryGet(1, out mut var has))
+    {
+        has++;
+        Pack_Heard(has);
+    }
+    {
+        mut int i = 0;
+        mut int n = 5;
+        mut bool first2 = true;
+        while (true)
+        {
+            if (!first2)
+            {
+                i++;
+                Pack_Heard(n);
+            }
+            first2 = false;
+            if (!(i < 2)) break;
+            n--;
+        }
+    }
+    for (int i = 0; pack.loud < 4; i++)
+    {
+        Pack_Heard(i);
+        pack.loud++;
+    }
+    if (pack.loud > 2)
+    {
+        var k = pack.loud;
+        Pack_Heard(k);
+    }
+    mut int late;
+    if (pack.loud > 100) late = pack.loud;
+    mut int later;
+    later = 3;
+    _ = later;
+    pack.Loud += later;
+    Pack_Louder(10);
+    Pack_Handed();
+    Pack_Hushed(1);
+}
+
 int Bag_CountOf<T>(List<T> list)
 {
     return list.count;
@@ -502,6 +621,74 @@ void Board_Threats_Again(mut Threat threat)
     Board_Threats_Wake(threat, 1);
 }
 
+struct Purse
+{
+    int gold;
+    int paid;
+
+    mut void Pay(int by)
+    {
+        int had = gold;
+        gold -= by;
+        Changed(had);
+        Count();
+    }
+
+    mut void Skip()
+    {
+        Count();
+    }
+
+    int Worth
+    {
+        get
+        {
+            return gold * 10 + paid;
+        }
+    }
+
+    Purse Interpolate(Purse from, Purse to, float t)
+    {
+        return t < 0.5 ? from : to;
+    }
+
+    void Changed(int from)
+    {
+    }
+
+    mut void Count()
+    {
+        paid += 1;
+    }
+}
+
+Purse Purse_New(int gold)
+{
+    return Purse { gold = gold, paid = 0 };
+}
+
+struct Sack
+{
+    int weight = 2;
+    int shaken;
+
+    mut void Fill(int by)
+    {
+        weight += by;
+        Shake();
+    }
+
+    mut void Jolt()
+    {
+        Shake();
+    }
+
+    mut void Shake()
+    {
+        shaken += 1;
+    }
+}
+
 int Pack_Next() given (mut Pack pack)
 {
     pack.asked++;
@@ -511,6 +698,49 @@ int Pack_Next() given (mut Pack pack)
 bool Pack_Odd(int v)
 {
     return ValueNamed(v, out int k) && k % 2 == 1;
+}
+
+void Pack_Heard(int from)
+{
+}
+
+void Pack_Counted(List<int> all)
+{
+}
+
+int Pack_Give(out int one) given (mut Pack pack)
+{
+    one = ++pack.loud;
+    return one;
+}
+
+void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
+{
+    own.Loud += by;
+    transform.localPosition += float3(0, by, 0);
+    own.last = int(transform.localPosition.y);
+    var mate = own.friend;
+    _ = mate;
+    var spot = own.friend;
+    _ = spot;
+}
+
+void Pack_Handed() given (Pack pack)
+{
+    List<Slot> slots = [Slot { count = pack.loud }];
+    var sack = Sack { };
+    int? most = pack.loud;
+    List<int> all = [pack.loud];
+    _ = slots.count;
+    _ = sack;
+    _ = most;
+    _ = all.count;
+}
+
+void Pack_Hushed(int by)
+{
+    mut int by2 = by;
+    _ = by2;
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.

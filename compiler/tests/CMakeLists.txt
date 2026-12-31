@@ -1347,6 +1347,13 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
+    # ...and 2D characters run through PurrCharacterController2D (compiler/csharp/tests/identity-character2d)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-character2d/identity-character2d.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_character2d_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_character2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_character2d_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_identity_character2d_run PRIVATE purr_box2d)
     # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, three another
     # object sends through its references, and one whose maker keeps it in the tick that makes it, on ground the game's code makes (compiler/csharp/tests/identity-agent)
     foreach(file identity-agent.purr.expected objects.tprefab)

@@ -216,6 +216,7 @@ export class Changes {
         }
         const each = EACH[name], by = each === undefined ? null : this.functionOf(call.arguments[0]), one = stepIn(way, null)!;
         for (const [param, to] of by ? [[by.parameters[each!], one], [by.parameters[each! + 2], way]] as const : []) if (param) this.named(param.name, to);
+        if (/^(?:map|flatMap)$/.test(name) && by && bare(call.arguments[0]!) === by) return null; // (What its function gives: `result`)
         return NEW.has(name) ? copied(way) : name === "entries" ? within(copied(way), null) : SAME.has(name) ? way : one;
     }
 
@@ -346,7 +347,8 @@ export class Changes {
         if (!f || !up) return;
         if (ts.isGetAccessor(f)) return this.by(this.checker.getSymbolAtLocation(f.name), way);
         const given = ts.isCallExpression(up) && ts.isPropertyAccessExpression(up.expression) && up.arguments[0] === f ? up.expression.name.text : null;
-        if (given && !this.inMatch(e)) return given === "map" || given === "flatMap" ? this.at(up as ts.CallExpression, given === "map" ? within(way, null) : way) : undefined;
+        if (given === "map" || given === "flatMap") return this.at(up as ts.CallExpression, given === "map" ? within(way, null) : way);
+        if (given && !this.inMatch(e)) return;
         const name = "name" in f && f.name ? f.name as ts.Node : (ts.isVariableDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isPropertyAssignment(up)) ? up.name : undefined;
         if (!name || !ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return;
         const symbol = this.checker.getSymbolAtLocation(name)!, seen = this.seen.get(symbol) ?? new Set(), key = `() ${JSON.stringify(way)}`;

@@ -568,6 +568,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (e == null)
                 return f.Identity != null;
+            // (A comparer's, which a sort writes in its own place: InlineCompare)
+            if (e.SyntaxTree != f.Model.SyntaxTree)
+                return false;
             e = Strip(e);
             if (e is ThisExpressionSyntax || e is BaseExpressionSyntax)
                 return f.Identity != null;
@@ -733,6 +736,7 @@ namespace PurrNet.Cheetah.CSharp
             // Run reaches leaves through the field initializer. Both the generator and full lowering
             // need those call edges before Learn visits a caller, including helpers below each leaf.
             DiscoverBehaviorTrees();
+            lambdasApart.UnionWith(CallsLeftOut()); // (Lowerer.Parts.cs)
             helpersKnown = !porting; // (Identity.Helpers)
             var entries = new List<Facts>();
             foreach (var tree in GameTrees())

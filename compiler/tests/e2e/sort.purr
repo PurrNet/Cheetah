@@ -23,6 +23,40 @@ component Wide
     int target = 5;
 }
 
+// Methods that sort: one its own list by its own field, and two that only read what they belong to
+struct Bag
+{
+    List<int> held;
+    int near;
+
+    mut void Tidy(int turn)
+    {
+        held.Sort(a, b) { return Apart(a, near) * turn < Apart(b, near) * turn; }
+        near = held[0];
+    }
+
+    string Told(int most)
+    {
+        mut var order = held;
+        order.Sort(a, b) { return a % most < b % most; }
+        return Joined(order);
+    }
+}
+
+struct Crate
+{
+    float3 a; float3 b; float3 c; float3 d; float3 e; float3 f; float3 g; float3 h; float3 i; float3 j; float3 k;
+    List<int> held;
+    int near;
+
+    string Told()
+    {
+        mut var order = held;
+        order.Sort(a, b) { return Apart(a, near) < Apart(b, near); }
+        return Joined(order);
+    }
+}
+
 component Results
 {
     int checks;
@@ -57,6 +91,13 @@ List<int> Descending(List<int> values, int atLeast)
         return a > b;
     }
     return sorted;
+}
+
+string Joined(List<int> values)
+{
+    mut string text = "";
+    foreach (var value in values) text = $"{text}{value} ";
+    return text;
 }
 
 int Apart(int a, int b) { return a < b ? b - a : a - b; }
@@ -145,4 +186,12 @@ system Use(mut Board board, Wide wide, mut Results t)
     Expect(t, Best(wide) == 9);
     Expect(t, Nearest(wide, 1) == 4 && Nearest(wide, -1) == 9);
     Expect(t, Listed(wide) == "4 3 9" && wide.scores[0] == 3);
+
+    mut var bag = Bag { held = [9, 2, 6, 5], near = 5 };
+    Expect(t, bag.Told(5) == "5 6 2 9 " && bag.held[0] == 9);
+    bag.Tidy(1);
+    Expect(t, Joined(bag.held) == "5 6 2 9 " && bag.near == 5);
+    bag.Tidy(-1);
+    Expect(t, Joined(bag.held) == "9 2 6 5 " && bag.near == 9);
+    Expect(t, Crate { held = [9, 2, 6, 5], near = 8 }.Told() == "9 6 5 2 ");
 }

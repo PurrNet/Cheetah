@@ -35,7 +35,8 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         readonly Dictionary<IMethodSymbol, HeardLambda> heardLambdas = new Dictionary<IMethodSymbol, HeardLambda>(SymbolEqualityComparer.Default);
-        // Every lambda handed to such an event (by `+=`, `-=`, AddListener, RemoveListener): no code of its method's
+        // Every lambda handed to such an event (by `+=`, `-=`, AddListener, RemoveListener): no code of its method's. So is a
+        // call that C# leaves out (Lowerer.Parts.cs)
         readonly HashSet<SyntaxNode> lambdasApart = new HashSet<SyntaxNode>();
         readonly Dictionary<string, int> lambdaCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 

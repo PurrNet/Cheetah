@@ -52,10 +52,10 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
         // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
-        // text of a value whose own `ToString` the match can't run: Text.Own)
+        // text of a value whose own `ToString` the match can't run: Text.Own; a callback Godot never calls here: Godot)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or Lowerer.UnshownId;
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or "PCS0947" or Lowerer.UnshownId;
 
         public override string ToString()
         {
@@ -392,7 +392,16 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                         // What a value of the game's says of itself, a method of its type (Lowerer.Text.Own.cs)
                         case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
-                            Says(s, says);
+                            Late(s, says);
+                            break;
+                        // ...and what a struct in parts does (Lowerer.Parts.cs)
+                        case ISymbol member when syntax is MemberDeclarationSyntax m && IsOnDemand(member):
+                            Late(m, member);
+                            if (member is IMethodSymbol does && PairOf(does) is IMethodSymbol pair)
+                                Reach(pair);
+                            break;
+                        case IMethodSymbol method when syntax is MethodDeclarationSyntax m && !method.IsStatic && IsAssetClass(method.ContainingType):
+                            AssetMethod(m, method);
                             break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
@@ -540,7 +549,7 @@ namespace PurrNet.Cheetah.CSharp
                 return symbol.Name;
             if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
                 return component;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol); // (one type with the classes it extends)
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
         }
@@ -586,8 +595,12 @@ namespace PurrNet.Cheetah.CSharp
             // An identity is lowered where its class is, whatever reaches it
             if (symbol is INamedTypeSymbol reached && IsIdentity(reached))
                 return;
-            symbol = Import(symbol);
-            if (queued.Add(symbol))
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol);
+            if (!queued.Add(symbol))
+                return;
+            if (symbol is IMethodSymbol method && IsHalf(method))
+                HalfRefused(method);
+            else
                 pending.Enqueue(symbol);
         }
 
@@ -688,8 +701,8 @@ namespace PurrNet.Cheetah.CSharp
             if (added != 0 && lineSources.TryGetValue(space, out var list))
                 for (int i = list.Count - 1; i >= 0 && list[i].Key >= after; i--)
                     list[i] = new KeyValuePair<int, Location>(list[i].Key + added, list[i].Value);
-            foreach (var says in textRooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
-                textRooms[says] = (output, textRooms[says].At + with.Length - length);
+            foreach (var member in rooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
+                rooms[member] = (output, rooms[member].At + with.Length - length);
         }
 
         // What was written last, from `from` on, put further up instead, with the C# each of its lines came from

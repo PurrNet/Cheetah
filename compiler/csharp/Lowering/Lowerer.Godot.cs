@@ -150,7 +150,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IArrayTypeSymbol array:
                     return IsGodotOwn(array.ElementType);
                 case INamedTypeSymbol named:
-                    if (IsIdentity(named) || IsIdentityBase(named))
+                    if (IsIdentity(named) || IsIdentityBase(named) || IsAssetClass(named))
                         return false;
                     if (named.TypeKind == TypeKind.Class && (NamespaceUnder(named.ContainingNamespace, "Godot") || IsGodotObject(named)))
                         return true;
@@ -284,7 +284,8 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // Scans simulated classes in Godot host mode for 2D/3D physics mix (PGC0002) and [Rpc] misuse (PGC0005).
+        // Scans simulated classes in Godot host mode for 2D/3D physics mix (PGC0002), [Rpc] misuse (PGC0005) and a callback
+        // that Godot never calls here (PCS0947).
         void GodotPrescan()
         {
             if (!IsGodotHost) return;
@@ -314,6 +315,11 @@ namespace PurrNet.Cheetah.CSharp
                             Report(method.Identifier, "PGC0005",
                                 $"`[Rpc]` isn't supported on `{sym.Name}.{ms.Name}`. Use `[Command] public void {ms.Name}([Sender] PlayerID sender = default)`, or `[Command, WithOwnership]`.");
                         }
+                        if (ms.IsOverride && ms.Name == "_IntegrateForces" && GodotBodyKind(sym) is "Dynamic3D" or "Dynamic2D" && !Entries.Any(k => Has(ms, k)) && !ForcesMayRun(ms))
+                        {
+                            Report(method.Identifier, "PCS0947",
+                                "`_IntegrateForces` is never called: the match moves this body, not Godot. Put its forces in a method that runs every tick, `[Simulate] void Push()`, and call `ApplyCentralForce()` there.");
+                        }
                     }
                 }
             }
@@ -322,6 +328,32 @@ namespace PurrNet.Cheetah.CSharp
                 Report(first2D.Identifier, "PGC0002",
                     $"A match can't mix 2D and 3D physics. `{first2D.Identifier.ValueText}` uses 2D and `{first3D.Identifier.ValueText}` uses 3D.");
             }
+        }
+
+        // Whether the game's own code may run a body's `_IntegrateForces`: it names it, or one that it overrides, or one that may
+        // run hands on to it (`base._IntegrateForces(state)`)
+        bool ForcesMayRun(IMethodSymbol forces)
+        {
+            foreach (var tree in GameTrees(forces.Name))
+            {
+                if (tree.All<LiteralExpressionSyntax>().Any(text => text.Token.ValueText == forces.Name)) // `body.Call("_IntegrateForces", state)`
+                    return true;
+                var m = ModelOf(tree);
+                foreach (var name in m.Named(forces.Name))
+                {
+                    var named = Definition(m.GetSymbolInfo(name).Symbol);
+                    bool runs = !(named is IMethodSymbol { ContainingType.TypeKind: TypeKind.Class }); // `MethodName._IntegrateForces`, or an interface's: any body's
+                    if (name.Parent is MemberAccessExpressionSyntax { Expression: BaseExpressionSyntax })
+                        runs = Same(named, forces) && !(name.FirstAncestorOrSelf<MethodDeclarationSyntax>() is MethodDeclarationSyntax by && by.Identifier.ValueText == forces.Name
+                            && m.GetDeclaredSymbol(by) is IMethodSymbol from && !ForcesMayRun(from));
+                    else
+                        for (var at = forces; at != null && !runs; at = at.OverriddenMethod?.OriginalDefinition)
+                            runs = Same(at, named);
+                    if (runs)
+                        return true;
+                }
+            }
+            return false;
         }
 
         // Whether the engine itself calls the method, on this machine alone: one of Unity's messages, or Godot's callbacks

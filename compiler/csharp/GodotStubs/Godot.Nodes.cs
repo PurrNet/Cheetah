@@ -43,12 +43,18 @@ namespace Godot
     public sealed class RpcAttribute : Attribute
     {
         public RpcAttribute(MultiplayerApi.RpcMode mode = MultiplayerApi.RpcMode.Authority) { }
+        public bool CallLocal { get; set; }
     }
 
     public class MultiplayerApi
     {
         public enum RpcMode { Disabled = 0, AnyPeer = 1, Authority = 2 }
+        public MultiplayerPeer MultiplayerPeer { get; set; }
+        public int GetRemoteSenderId() => 0;
+        public bool IsServer() => true;
     }
+
+    public class MultiplayerPeer : RefCounted { }
 
     public sealed class StringName
     {
@@ -135,14 +141,15 @@ namespace Godot
         public StringName AsStringName() => AsString();
         public T As<T>() => value is T t ? t : default;
         public object Obj => value;
-        // Godot's numbers of the packed arrays, a Projection and a Dictionary, and Nil for all the others
+        // Godot's numbers of an int, the packed arrays, a Projection and a Dictionary, and Nil for all the others
         public enum Type : long
         {
-            Nil, Projection = 19, Dictionary = 27, PackedByteArray = 29, PackedInt32Array, PackedInt64Array, PackedFloat32Array, PackedFloat64Array,
+            Nil, Int = 2, Projection = 19, Dictionary = 27, PackedByteArray = 29, PackedInt32Array, PackedInt64Array, PackedFloat32Array, PackedFloat64Array,
             PackedStringArray, PackedVector2Array, PackedVector3Array, PackedColorArray, PackedVector4Array, Max,
         }
         public Type VariantType => value switch
         {
+            int or long => Type.Int,
             Projection => Type.Projection,
             Collections.Dictionary => Type.Dictionary,
             byte[] => Type.PackedByteArray,
@@ -247,6 +254,7 @@ namespace Godot
     }
 
     public class Script : Resource { }
+    public class Texture2D : Resource { }
 
     public class PackedScene : Resource
     {
@@ -425,6 +433,9 @@ namespace Godot
         public void QueueFree() { }
         public void SetMultiplayerAuthority(int id, bool recursive = true) { }
         public int GetMultiplayerAuthority() => 1;
+        public MultiplayerApi Multiplayer => null;
+        public Error Rpc(StringName method, params Variant[] args) => Error.Ok;
+        public Error RpcId(long peerId, StringName method, params Variant[] args) => Error.Ok;
         public bool IsMultiplayerAuthority() => true;
     }
 
@@ -802,6 +813,12 @@ namespace Godot
         public void ApplyForce(Vector3 force, Vector3? position = null) { }
         public void ApplyTorque(Vector3 torque) { }
         public void ApplyTorqueImpulse(Vector3 impulse) { }
+        public virtual void _IntegrateForces(PhysicsDirectBodyState3D state) { }
+    }
+
+    public class PhysicsDirectBodyState3D : GodotObject
+    {
+        public void ApplyCentralForce(Vector3? force = null) { }
     }
 
     public class VehicleBody3D : RigidBody3D
@@ -1030,6 +1047,12 @@ namespace Godot
         public void ApplyForce(Vector2 force, Vector2? position = null) { }
         public void ApplyTorque(float torque) { }
         public void ApplyTorqueImpulse(float impulse) { }
+        public virtual void _IntegrateForces(PhysicsDirectBodyState2D state) { }
+    }
+
+    public class PhysicsDirectBodyState2D : GodotObject
+    {
+        public void ApplyCentralForce(Vector2? force = null) { }
     }
 
     public class AnimatableBody2D : StaticBody2D { }

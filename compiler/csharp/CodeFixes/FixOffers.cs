@@ -258,7 +258,7 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
         // What has `.Previous()`: a simulated script, and a body or a wheel another entity has (PurrRigidbody, PurrWheelCollider);
         // not a Transform or a GameObject held as itself
         static bool HasPrevious(ITypeSymbol type) =>
-            IsIdentity(type) || type is INamedTypeSymbol { Name: "PurrRigidbody" or "PurrRigidbody2D" or "PurrWheelCollider" or "PurrCar" or "PurrNavMeshAgent" } body && InApi(body.ContainingNamespace);
+            IsIdentity(type) || type is INamedTypeSymbol { Name: "PurrRigidbody" or "PurrRigidbody2D" or "PurrWheelCollider" or "PurrCar" or "PurrCharacterController2D" or "PurrNavMeshAgent" } body && InApi(body.ContainingNamespace);
 
         static bool IsIdentity(ITypeSymbol type)
         {

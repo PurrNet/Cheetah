@@ -180,7 +180,7 @@ namespace PurrNet.Cheetah.CSharp
             if (keptAngles.Count == 0 || code == null || line is BlockSyntax)
                 return lines;
             foreach (var e in OfLine(line))
-                if (LetsGo(e, model, out var node) && !code.SetInSpawn.Contains(e is AssignmentExpressionSyntax set ? set.Left : e) && KeptOf(node, e) is string held)
+                if (LetsGo(e, model, out var node) && !InCallLeftOut(e) && !code.SetInSpawn.Contains(e is AssignmentExpressionSyntax set ? set.Left : e) && KeptOf(node, e) is string held)
                 {
                     bool flat = GodotPutFlat(SelfEntity(node, code) ? GodotReceiverType(code, node) : model.GetTypeInfo(Strip(node)).Type);
                     if (!asked && held != OwnAngles && GodotDoes(node) && !held.Substring(held.LastIndexOf(' ') + 1).All(c => char.IsLetterOrDigit(c) || c == '_'))

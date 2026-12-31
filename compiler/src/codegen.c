@@ -8147,11 +8147,13 @@ static const char *task_slot_for(gen *g, const char *local, const type t)
         const task_slot *s = &ti->slots.items[i];
         if (strcmp(s->local, local) == 0 && s->type.kind == t.kind && s->type.decl == t.decl) return s->name;
     }
+    // (a field whose name starts with `_` gets another at its end where the frame is declared: `_ = Give();`, `int _step`)
+    const char *before = local[0] == '_' ? "its" : "";
     sb name = {0};
-    sb_put(&name, local);
+    sb_printf(&name, "%s%s", before, local);
     for (int n = 2; frame_has(ti->frame, name.data); n++) {
         name = (sb){0};
-        sb_printf(&name, "%s_%d", local, n);
+        sb_printf(&name, "%s%s_%d", before, local, n);
     }
     frame_fields_for(ti->frame, name.data, t);
     const task_slot s = {local, t, name.data};
@@ -21660,6 +21662,11 @@ static capture_list sort_captures(gen *g, const expr *sort)
             capture(&out, "purr_views *", "purr_vs");
         }
         if (fn->uses_this) capture(&out, "purr_entity", "purr_this");
+        if (fn->owner && !fn->is_operator && !fn->is_interpolate) { // The value whose method it is (gen_routine_signature)
+            const char *owner = type_cname(fn->owner);
+            capture(&out, fn->is_mut_method ? ptr_type("", owner) : fn->c_self_indirect ? ptr_type("const ", owner) : owner, "purr_self");
+            if (fn->is_mut_method) capture(&out, "uint32_t", "purr_self_where");
+        }
         for (int i = 0; i < fn->params.count; i++) {
             const param *p = &fn->params.items[i];
             if (p->type.kind == TY_WORLD || p->type.kind == TY_QUERY) continue;

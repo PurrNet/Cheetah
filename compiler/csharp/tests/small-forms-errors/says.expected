@@ -32,3 +32,7 @@ PCS0550 The result of `scores.Where(s => s > 2)` is never used
 PCS0504 No class implements `IDamageable`, so simulated code can't use it. Add it to a class: `public class Crate : SimulatedIdentity, IDamageable`
 PCS0132 Check first with `if (hit != null)`, then read `hit.isTrigger`
 PCS0588 For match time, call `Burn` from a [Simulate] method
+
+# Halves.cs
+PCS0200 Simulated code can't use `Add`, which is a `partial` method. Write it in one place, without `partial`.
+PCS0200 Simulated code can't use `Fold`, which is a `partial` method.

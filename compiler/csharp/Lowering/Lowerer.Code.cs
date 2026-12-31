@@ -72,6 +72,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and so is a constructor that makes a value (Lowerer.Small.cs)
             else if (node is ConstructorDeclarationSyntax making && model.GetDeclaredSymbol(making) is IMethodSymbol maker)
                 code = Known(maker);
+            ReachParts(node);
         }
 
         void Code(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
@@ -326,6 +327,8 @@ namespace PurrNet.Cheetah.CSharp
             for (var t = type.BaseType; t != null; t = t.BaseType)
                 if (t.Name == "Component" && IsUnity(t))
                     return $"`{type.Name}` belongs to Unity. Access it in [View] or `View(() => ...)`.";
+            if (kind == "system" && type.SpecialType is SpecialType.System_Single or SpecialType.System_Double && (p.Name == "dt" || p.Name.StartsWith("delta", StringComparison.OrdinalIgnoreCase)))
+                return $"Remove `{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}`. Use `Match.{(IsGodotHost ? "DeltaTime" : "deltaTime")}` inside the method, which is the tick's length.";
             return $"`{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}` is invalid for {Attributed(kind)}. Store the value in an IComponent or ISingleton struct and pass that.";
         }
 
@@ -339,7 +342,7 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             }
             var bindings = new List<string>();
-            foreach (var field in row.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsImplicitlyDeclared))
+            foreach (var field in MembersInOrder(row).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsImplicitlyDeclared))
             {
                 if (IsPurr(field.Type, "Entity") || IsPurr(field.Type, "LocalEntity"))
                 {
@@ -776,6 +779,8 @@ namespace PurrNet.Cheetah.CSharp
         void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
         {
             From(expression);
+            if (returns && DataReturned(expression, depth)) // (Lowerer.Data.Changed.cs)
+                return;
             if (returns)
                 foreach (var said in AnglesLetGo(expression))
                     Beside(depth, said);
