@@ -85,6 +85,9 @@ func _lower(list: Array) -> Dictionary:
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong
-	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(out.order.map(func(name: String) -> String: return "    Spawn(%s { });\n" % name))
+	# Each has what a node has: a place, and its angles where the build keeps them
+	var nodes: Array = out.order.map(func(name: String) -> String:
+		return "    Spawn(%s { }, Transform { }%s);\n" % [name, ", Godot.KeptAngles { }" if game.angles.kept.has(name) else ""])
+	out.purr = game.text + "\nevent(EarlySpawned) Same_answers(with Main)\n{\n%s}\n" % "".join(nodes)
 	out.map = PurrLineMap.text(game.lines, game.host_names())
 	return out

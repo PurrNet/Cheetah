@@ -418,3 +418,17 @@ func go() -> void:
 	var b := cards.count(cards.pop_back())
 	var c := cards.find(cards.pop_back())
 	print("the_list_after ", a, " ", b, " ", c, " ", cards.size())
+
+### angles_in_turn
+var n := 1
+func up() -> int:
+	n += 1
+	return n
+func who(by: int) -> Node3D:
+	n += by
+	return self
+func go() -> void:
+	who(up()).rotation_degrees = Vector3(up() * 10.0, 5.0, 6.0)
+	print("angles_in_turn ", n, " ", int(round(quaternion.x * 1000.0)))
+	who(up()).rotation.y += up() * 0.05
+	print("angles_in_turn ", n, " ", int(round(rotation.y * 1000.0)))

@@ -4754,7 +4754,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var other := ""
 	var type := ""
 	if holder.k != "name":   # `self.wheel`, `wheels[i]`, `(body as Wheel)`
-		if not (holder.k in ["attr", "index", "call"] or holder.k == "binary" and holder.op == "as"):
+		if not (holder.k in ["attr", "index", "call", "data_raw"] or holder.k == "binary" and holder.op == "as"):
 			return false
 		type = _quietly(holder)[1]
 		if not type.begins_with("Entity") or _flat_node(type) or lower.declaring(type.substr(7), "fields", id) != "":
@@ -4782,7 +4782,7 @@ func _angles_assign(s: Dictionary, pad: String, out: Array) -> bool:
 	var reads := "GlobalRotationOf" if ANGLES[id][0] else "RotationOf"
 	var in_world := true
 	if other != "":
-		if _reparented_keep.has(other):
+		if _reparented_keep.has(other) or _kept.has(other) and _reparented_keep.has(_quietly(_kept[other])[0]):
 			err(t, "PGD0105", "Reparenting overwrites `%s.%s`. Use `%s.reparent(parent, false)` to keep local coordinates." % [of, id, of])
 			return true
 		q = ["Godot.%s(world, %s)" % [reads, other], "Quaternion"]
