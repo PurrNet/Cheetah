@@ -60,7 +60,7 @@ export class Ship extends Base {
     @on(Events.Spawned) made() { const mesh = this.mesh; } // expect: PTS0002 includes: made can't use mesh, it's this machine's. Use it in a @view.
     @simulate takesApart() { const { mesh, hp } = this; this.n = hp; } // expect: PTS0002 includes: takesApart can't use mesh, it's this machine's. Use it in a @view.
     @simulate takesApartUnder() { const { mesh: { visible } } = this; this.n = 1; } // expect: PTS0002 includes: takesApartUnder can't use mesh, it's this machine's. Use it in a @view.
-    @simulate lists() { const all = [this.mesh]; this.n = all.length; } // expect: PTS0001 includes: Give this list a type, like const scores: i32[] = [1, 2]
+    @simulate lists() { const all = [this.mesh]; this.n = all.length; } // expect: PTS0002 includes: lists can't use mesh, it's this machine's. Use it in a @view.
 
     // One of the game's own
     @simulate chases() { if (this.foe && this.foe.hp > 1) this.n = 1; } // expect: PTS0002 includes: chases can't use foe, it's this machine's. Make Foe extend Simulated.

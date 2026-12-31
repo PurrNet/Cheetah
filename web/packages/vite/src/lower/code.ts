@@ -1159,6 +1159,7 @@ export class Code {
             const container = this.classes.containerFromInit(d.initializer, d.name, false);
             if (container === null) throw new Refused();
             if (container) type = container;
+            else if (isEmptyList(d.initializer)) type = this.putIn(d.name);
         }
         const init = skipOuter(d.initializer);
         if (ts.isCallExpression(init) && ts.isPropertyAccessExpression(init.expression)
@@ -1174,7 +1175,7 @@ export class Code {
             }
             // (undefined from an empty list, which TypeScript has it asked for where it isn't written `items.pop()!`)
             const may = type?.k === "maybe" ? type : this.absentToo(d.name) && orNone(element, "undefined") || element;
-            const purr = this.declare(d.name.text, may, d.name), { name } = d;
+            const purr = this.declare(d.name.text, may, d.name, valueOf(may).k === "float" && !!list.rounded && (!this.assigned(d.name) || this.writesWhole(d.name))), { name } = d;
             this.notHalved(element, () => this.ctx.sharing.halvedIn(name as ts.Identifier, init));
             this.notHadStill(init);
             this.out.line(indent, `mut ${purrType(may)} ${purr} = ${zeroOf(may)};`, d);
@@ -1202,7 +1203,7 @@ export class Code {
                         `Use ${d.initializer.getText()} ?? fallback before reassigning it.`);
                 }
                 if (value.type.k === "struct") this.unchangedFrom(d.name, this.holdersOf(d.initializer), blockOf(d));
-                const purr = this.declare(d.name.text, value.type, d.name, false, value.type.k === "struct", undefined, value.optional);
+                const purr = this.declare(d.name.text, value.type, d.name, value.type.k === "float" && value.rounded && !this.assigned(d.name), value.type.k === "struct", undefined, value.optional);
                 this.out.line(indent, `var ${purr} = ${value.there ? `${value.there} ? ${value.code} : null` : value.code};`, d);
                 return;
             }
@@ -1217,7 +1218,8 @@ export class Code {
         // A const list, map, set, Geometry.Mesh, Navigation.NavMesh or Audience changed in place is mut in Purr too
         const mutable = !!sorted || (!isConst || type.k === "maybe" || type.k === "shared" || type.k === "struct" || type.k === "list" || type.k === "map" || type.k === "set" || type.k === "geoMesh" || type.k === "navMesh" || type.k === "audience") && this.assigned(d.name);
         // A whole number kept whole (`let i = 0` counted up, `let cell = Math.floor(x)`): an i32's place takes it as it is
-        const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && (!mutable || this.writesWhole(d.name));
+        const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && (!mutable || this.writesWhole(d.name))
+            || type.k === "list" && type.of.k === "float" && (!!value.rounded || isEmptyList(d.initializer)) && this.putsWhole(d.name);
         // A Map's struct named here is the Map's own in TypeScript and a copy in the match: read, never changed
         // (One picked with ?? or ? :, and put back once it's changed, is one of its own till then)
         const held = type.k === "struct" && (named && !mutable || this.holdsMapValue(d.initializer) && (named || !mutable || !!this.ctx.helpers.naming.apart(d, this.picksOf(d.initializer))));
@@ -1344,6 +1346,73 @@ export class Code {
         return whole;
     }
 
+    /** Whether all that is put in the list `name` is whole, whatever changes it: `own[0] = 1`, `own.push(this.level)`. */
+    private putsWhole(name: ts.Identifier): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name), kept = [ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken];
+        const puts = (list: ts.Expression): boolean => {
+            while (ts.isParenthesizedExpression(list.parent) || ts.isNonNullExpression(list.parent)) list = list.parent;
+            let by = list.parent;
+            if (ts.isVariableDeclaration(by)) return by.name === name; // (Another name for it, which may put more in it)
+            if (ts.isBinaryExpression(by) && by.left === list && isAssignment(by.operatorToken.kind)) return this.wholeList(by.right, symbol);
+            if (ts.isPropertyAccessExpression(by) && ts.isCallExpression(by.parent) && by.parent.expression === by) {
+                const { name: { text }, parent } = by, given = (parent as ts.CallExpression).arguments;
+                const put = text === "push" || text === "unshift" ? given : text === "splice" ? given.slice(2) : text === "fill" ? given.slice(0, 1) : [];
+                return put.every(e => ts.isSpreadElement(e) ? this.wholeList(e.expression, symbol) : this.wholeText(e, symbol));
+            }
+            if (!ts.isElementAccessExpression(by) || by.expression !== list) return true;
+            let place: ts.Node = by;
+            while (ts.isParenthesizedExpression(place.parent) || ts.isNonNullExpression(place.parent)) place = place.parent;
+            by = place.parent;
+            return !(ts.isBinaryExpression(by) && by.left === place && isAssignment(by.operatorToken.kind)) || kept.includes(by.operatorToken.kind) && this.wholeText(by.right, symbol);
+        };
+        const visit = (n: ts.Node): boolean => (!ts.isIdentifier(n) || n === name || this.checker.getSymbolAtLocation(n) !== symbol || puts(n)) && !ts.forEachChild(n, c => !visit(c));
+        return visit(this.root);
+    }
+
+    /** Whether each item of the list `e` is a whole number by what it says, as `self`'s are. */
+    private wholeList(e: ts.Expression, self: ts.Symbol | undefined): boolean {
+        e = skipOuter(e);
+        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? this.wholeList(x.expression, self) : this.wholeText(x, self));
+        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
+            return ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.wholeList(e.expression.expression, self);
+        }
+        if (ts.isIdentifier(e)) {
+            if (self && this.checker.getSymbolAtLocation(e) === self) return true;
+            const local = this.find(e.text);
+            return local?.type.k === "list" && (local.type.of.k === "int" || !!local.rounded);
+        }
+        const type = ts.isPropertyAccessExpression(e) ? this.fieldAt(e)?.type : undefined;
+        return type?.k === "list" && type.of.k === "int";
+    }
+
+    /** The game's own field that `e` reads, whatever is in scope here. */
+    private fieldAt(e: ts.PropertyAccessExpression): SimField | undefined {
+        const field = this.checker.getSymbolAtLocation(e.name)?.valueDeclaration, cls = field && this.classes.byNode.get(classOfField(field)!);
+        return cls && (ts.getCombinedModifierFlags(field!) & ts.ModifierFlags.Static ? cls.statics : cls.fields).find(f => f.node === field);
+    }
+
+    /** What `const own = [];` holds, by what is put in it: `own.push(this.name)`, `own[0] = 1`. */
+    private putIn(name: ts.Identifier): PType {
+        const symbol = this.checker.getSymbolAtLocation(name), found: PType[] = [];
+        const put = (e: ts.Expression): void => {
+            const type = this.checker.getTypeAtLocation(ts.isSpreadElement(e) ? e.expression : e), of = ts.isSpreadElement(e) ? this.checker.getIndexTypeOfType(type, ts.IndexKind.Number) : type;
+            const held = of && this.classes.typeOfType(this.checker.getBaseTypeOfLiteralType(of), e);
+            if (!held) throw new Refused();
+            if (!found.some(t => sameType(t, held))) found.push(held);
+        };
+        const visit = (n: ts.Node): void => {
+            const by = ts.isIdentifier(n) && n !== name && this.checker.getSymbolAtLocation(n) === symbol ? n.parent : undefined, up = by?.parent;
+            if (by && ts.isPropertyAccessExpression(by) && ["push", "unshift"].includes(by.name.text) && ts.isCallExpression(up!)) up.arguments.forEach(put);
+            else if (by && ts.isElementAccessExpression(by) && by.expression === n && ts.isBinaryExpression(up!) && up.left === by && up.operatorToken.kind === ts.SyntaxKind.EqualsToken) put(up.right);
+            ts.forEachChild(n, visit);
+        };
+        visit(this.root);
+        const list = found.length === 1 ? this.classes.listOf(found[0]!, name, name) : undefined;
+        if (list) return list;
+        if (list === null) throw new Refused();
+        throw this.refuse("PTS0001", name, `Give this list a type, like const ${name.text}: i32[] = [];`);
+    }
+
     /** An expression that is a whole number by what it says: a whole literal, Math.floor/trunc/round/ceil, a length, a
      *  whole local (or `self`, the variable being asked about), and +, -, *, % or ?: of those. */
     private wholeText(e: ts.Expression, self: ts.Symbol | undefined): boolean {
@@ -1360,23 +1429,37 @@ export class Code {
         if (ts.isConditionalExpression(e)) return this.wholeText(e.whenTrue, self) && this.wholeText(e.whenFalse, self);
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ts.isIdentifier(e.expression.expression)
             && e.expression.expression.text === "Math" && ["floor", "trunc", "round", "ceil"].includes(e.expression.name.text)) return true;
+        // `this.next()`, which says it gives an i32
+        if (ts.isCallExpression(e)) return this.checker.getResolvedSignature(e)?.declaration?.type?.getText() === "i32";
         if (ts.isPropertyAccessExpression(e)) {
             // A list's or text's, and not a field of the game's own by the name
             if (e.name.text === "length" && (this.isList(e.expression) || isAll(this.checker.getTypeAtLocation(e.expression), ts.TypeFlags.StringLike))) return true;
             // This scan runs before the loop variable is in scope. Resolve the actual field declaration:
             // TypeScript's number alone no longer distinguishes a simulated i32 from a float.
-            const field = this.checker.getSymbolAtLocation(e.name)?.valueDeclaration;
-            const cls = this.classes.byNode.get(classOfField(field)!);
-            if (!cls) return false;
-            const fields = ts.getCombinedModifierFlags(field!) & ts.ModifierFlags.Static ? cls.statics : cls.fields;
-            return fields.some(f => f.node === field && f.type.k === "int");
+            return this.fieldAt(e)?.type.k === "int";
         }
+        if (ts.isElementAccessExpression(e)) return this.wholeList(e.expression, self);
         if (ts.isIdentifier(e)) {
-            if (self && this.checker.getSymbolAtLocation(e) === self) return true;
+            const symbol = this.checker.getSymbolAtLocation(e);
+            if (self && symbol === self) return true;
             const local = this.find(e.text);
-            return !!local && (local.type.k === "int" || !!local.rounded);
+            return local ? local.type.k === "int" || local.type.k === "float" && !!local.rounded : this.wholeLater(symbol);
         }
         return false;
+    }
+
+    private readonly laters = new Map<ts.Symbol, boolean>();
+    /** ...the variable `symbol`, which is declared further on than what asks. */
+    private wholeLater(symbol: ts.Symbol | undefined): boolean {
+        const made = symbol?.valueDeclaration;
+        if (!symbol || !made || !ts.isVariableDeclaration(made) || !ts.isIdentifier(made.name) || !ts.findAncestor(made, n => n === this.root)) return false;
+        const known = this.laters.get(symbol), said = made.type?.getText();
+        if (known !== undefined || said && !/^(number|f32)$/.test(said)) return known ?? said === "i32";
+        this.laters.set(symbol, true); // (One whose own writes read it is whole where all else is)
+        const of = made.parent.parent, whole = ts.isForOfStatement(of) ? this.wholeList(of.expression, undefined)
+            : !!made.initializer && this.wholeText(made.initializer, undefined) && this.writesWhole(made.name);
+        this.laters.set(symbol, whole);
+        return whole;
     }
 
     private changes(body: ts.Node, name: ts.Identifier): boolean {
@@ -1452,7 +1535,7 @@ export class Code {
                 return;
             }
         }
-        if (!cls && this.isList(iterated)) {
+        if (!cls && (this.isList(iterated) || this.isText(iterated))) {
             // A list's elements, each a copy, in order
             if (!ts.isVariableDeclarationList(node.initializer) || node.initializer.declarations.length !== 1
                 || !ts.isIdentifier(node.initializer.declarations[0]!.name)) {
@@ -1466,7 +1549,7 @@ export class Code {
             if (this.assigned(name)) throw this.refuse("PTS0002", name, `${name.text} can't be changed. Copy it to a new variable first.`);
             // (By the number it had as the loop began, which is worked out once: `this.rows[this.next()]!.items.forEach(...)`)
             if (this.keeps(iterated) && (callsIn(iterated) || this.ctx.helpers.naming.shifts(node.statement, iterated))) this.holdStill(iterated);
-            const list = this.iterated(this.expression(iterated), iterated, node, indent);
+            const list = this.iterated(this.eachOf(this.expression(iterated)), iterated, node, indent);
             if (list.type.k !== "list") throw this.refuse("PTS0002", iterated, "for ... of only works on a list, Map, Set or Runner.findAll()");
             const of = list.type.of;
             if (of.k === "struct") this.unchangedFrom(name, this.listsOf(iterated), node.statement);
@@ -3961,7 +4044,7 @@ export class Code {
                 }
             }
             const inner = this.expression(node.expression, want);
-            if (inner.optional) return { code: `${held(inner, STRENGTH["."])}!`, type: inner.type };
+            if (inner.optional) return { code: `${held(inner, STRENGTH["."])}!`, type: inner.type, ...(inner.rounded ? { rounded: true } : {}) };
             return this.settled(inner, node.expression);
         }
         if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
@@ -4096,7 +4179,21 @@ export class Code {
     /** Whether TypeScript says `node` is an array: a list, where the match has one. */
     private isList(node: ts.Expression): boolean {
         const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
-        return this.checker.isArrayType(type) || this.checker.isTupleType(type) && (ts.isArrayLiteralExpression(skipOuter(ts.isAsExpression(node) ? node.expression : node)) || !!this.classes.outside.root(node)); // ([4, 6, 9] as const)
+        return this.checker.isArrayType(type) || this.checker.isTupleType(type) && (this.isWrittenList(node) || !!this.classes.outside.root(node));
+    }
+
+    /** Whether `node` is `[4, 6, 9] as const`, or a variable made with one. */
+    private isWrittenList(node: ts.Expression): boolean {
+        let e = skipOuter(node);
+        while (ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = skipOuter(e.expression);
+        if (ts.isArrayLiteralExpression(e)) return true;
+        const made = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
+        return !!made && ts.isVariableDeclaration(made) && !made.type && !!made.initializer && this.isWrittenList(made.initializer);
+    }
+
+    /** ...a text. */
+    private isText(node: ts.Expression): boolean {
+        return isAll(this.checker.getTypeAtLocation(node), ts.TypeFlags.StringLike);
     }
 
     /** Whether TypeScript says `node` is a Map (or ReadonlyMap). */
@@ -4192,11 +4289,11 @@ export class Code {
     private listLiteral(node: ts.ArrayLiteralExpression, want?: PType): Value {
         const only = node.elements.length === 1 ? node.elements[0]! : null;
         if (only && ts.isSpreadElement(only)) {
-            const copied = this.expression(only.expression, want);
+            const copied = this.eachOf(this.expression(only.expression, want));
             if (copied.type.k !== "list") {
                 throw this.refuse("PTS0002", only, `[...] can only copy a list, and this is ${spoken(copied.type)}. Loop over it, and push what it has.`);
             }
-            return { code: copied.code, type: copied.type }; // The match copies a list wherever it's put
+            return { code: copied.code, type: copied.type, ...(copied.rounded ? { rounded: true } : {}) }; // The match copies a list wherever it's put
         }
         for (const e of node.elements) {
             if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
@@ -4206,6 +4303,7 @@ export class Code {
         if (by) return this.listRead(node, by, want?.k === "list" ? want.of : undefined);
         const type = want?.k === "list" ? want : null;
         if (!type) {
+            if (node.elements.length) return this.listRead(node, null);
             throw this.refuse("PTS0001", node, "Give this list a type, like const scores: i32[] = [1, 2]");
         }
         return { code: `[${node.elements.map(e => this.stored(e, type.of)).join(", ")}]`, type };
@@ -4224,7 +4322,7 @@ export class Code {
             if (ts.isSpreadElement(e)) {
                 const value = this.spreadList(e, want);
                 ended();
-                parts.push(this.listAs(value, type, e.expression));
+                parts.push(this.coerce(value, type, e.expression));
             } else run.push(this.stored(e, type.of));
         }
         ended();
@@ -4243,11 +4341,12 @@ export class Code {
     }
 
     /**
-     * A list read where it's written, by `by`. No place says its type, so its items do, unless `[1, 2] as i32[]` said it
-     * (`of`). Whole numbers beside no fraction are i32s where one is looked for, and take any i32's place as they are.
+     * A list that no place says the type of: one read where it's written, by `by`, and one a variable is made with (null).
+     * Its items say it, unless `[1, 2] as i32[]` did (`of`). Whole numbers beside no fraction are i32s where one is looked for, and take any i32's place as they are.
      */
-    private listRead(node: ts.ArrayLiteralExpression, by: ts.Node, of?: PType): Value {
+    private listRead(node: ts.ArrayLiteralExpression, by: ts.Node | null, of?: PType): Value {
         const items = node.elements.map(e => this.expression(e, of)), whole = items.every(isWhole);
+        if (!by) items.forEach((item, i) => { if (item.type.k === "struct") this.notShared(node.elements[i]!, item); });
         if (!of) {
             const all = items.reduce((a, b, i) => ({
                 code: a.code === "default" ? b.code : a.code, type: this.common(a, b, node.elements[i]!),
@@ -4255,7 +4354,7 @@ export class Code {
             }));
             of = all.type;
             // `["dynamic", "static"].includes(body.type)`: the words are what's looked for has
-            const search = ts.isPropertyAccessExpression(by) && ["includes", "indexOf"].includes(by.name.text)
+            const search = by && ts.isPropertyAccessExpression(by) && ["includes", "indexOf"].includes(by.name.text)
                 && ts.isCallExpression(by.parent) && by.parent.arguments.length === 1 ? by.parent.arguments[0]! : null;
             if (search && (whole || of.k === "text")) {
                 const sought = this.expression(search).type;
@@ -4263,6 +4362,7 @@ export class Code {
             }
         }
         const type = of, codes = items.map((item, i) => this.coerce(item, type, node.elements[i]!));
+        if (!this.classes.listOf(type, node, node)) throw new Refused();
         // An f32 list of i32s alone: Purr has what its items are
         if (type.k === "float" && items.every(item => item.type.k === "int")) codes[0] = `float(${codes[0]})`;
         return { code: `[${codes.join(", ")}]`, type: { k: "list", of: type }, ...(type.k === "float" && whole ? { rounded: true } : {}) };
@@ -4275,9 +4375,7 @@ export class Code {
         const row = this.row(node, want);
         if (row) return row;
         const list = this.receiver(node.expression);
-        if (list.type.k === "text") {
-            throw this.refuse("PTS0002", node, `Use ${node.expression.getText()}.charAt(i) to read a character`);
-        }
+        if (list.type.k === "text") return this.letter(list, node);
         if (list.type.k !== "list") {
             throw this.refuse("PTS0002", node, `${spoken(list.type)} can't be indexed. [i] only works on lists.`);
         }
@@ -4293,6 +4391,41 @@ export class Code {
             return { ...value, code: `${find}<${purrType(type)}>(${alone ? `${at}, ${list.code}` : `${list.code}, ${at}`})`, optional: true };
         }
         return { ...value, optional: true, there: inList(list, at) };
+    }
+
+    /** `text[i]`: the character at a place in it, and "" past its end, where TypeScript has nothing. */
+    private letter(text: Value, node: ts.ElementAccessExpression): Value {
+        const at = this.index(node.argumentExpression), code = text.strength === undefined ? text.code : `(${text.code})`;
+        if (!this.unsure.has(node) && !this.absentToo(node)) return { code: `("" + ${code}[${at}])`, type: TEXT };
+        if (this.steadily(node)) return { code: `("" + ${code}[${at}])`, type: TEXT, optional: "undefined", there: inList({ code, count: `${code}.length` }, at) };
+        this.support.add("purrLetter");
+        return { code: `purrLetter(${text.code}, ${at})`, type: TEXT, optional: "undefined" };
+    }
+
+    /** A text as the list of its characters, as a loop and `[...text]` go over it. */
+    private eachOf(value: Value): Value {
+        if (value.type.k !== "text" || value.optional || value.missing) return value;
+        this.support.add("purrLetters");
+        return { code: `purrLetters(${value.code})`, type: { k: "list", of: TEXT } };
+    }
+
+    /** What `list.slice(...)` and `list.join(...)` are given goes ahead of the list, which TypeScript looks into once that is worked out. */
+    private listLast(list: Value, given: readonly ts.Expression[], node: ts.CallExpression, of: (arg: ts.Expression) => string): string[] {
+        const { expression: from } = node.expression as ts.PropertyAccessExpression;
+        if (!this.steadily(from) && !given.every(arg => this.steadily(arg))) throw this.inConstFirst(from);
+        return [...given.map(of), list.code];
+    }
+
+    /** `names.join(", ")`: the text of each item, with what is given between them. */
+    private joinedText(list: Value, node: ts.CallExpression): Value {
+        const { of } = list.type as { k: "list"; of: PType }, given = this.args(node, [0, 1]), from = (node.expression as ts.PropertyAccessExpression).expression.getText();
+        if (of.k !== "text" && of.k !== "bool" && !isNumber(of) && !isEnum(of)) {
+            throw this.refuse("PTS0002", node, `join can't write ${spoken(list.type)} as text. Loop over ${from} and add the text of each.`);
+        }
+        const [between, all] = this.listLast(list, given, node, arg => this.coerce(this.expression(arg, TEXT), TEXT, arg)) as [string, string];
+        const texts = of.k === "text" ? "" : `.Select<string>(purrItem) { return "" + (${this.textOfValue({ code: "purrItem", type: of }, node).code}); }`;
+        this.support.add("purrJoinText");
+        return { code: `purrJoinText(${given.length ? between : '","'}, ${given.length ? all : list.code}${texts})`, type: TEXT };
     }
 
     /** `STATS[this.kind]`, `DAMAGE[this.kind].rat`: what a constant object has by a key that is worked out. Null for anything else. */
@@ -4376,9 +4509,15 @@ export class Code {
             const item = this.coerce(this.expression(node.arguments[0]!, type.of), type.of, node.arguments[0]!);
             return { code: `${list.code}.${name === "includes" ? "Contains" : "IndexOf"}(${item})`, type: name === "includes" ? BOOL : INT };
         }
-        case "slice":
-            if (node.arguments.length) throw this.refuse("PTS0002", node, "slice can only copy a whole list here. Use [...items] or a loop.");
-            return { code: list.code, type };
+        case "slice": {
+            const given = this.args(node, [0, 2]), rounded = list.rounded ? { rounded: true } : {};
+            if (!given.length) return { code: list.code, type, ...rounded };
+            const [start, end, all] = this.listLast(list, given, node, arg => this.index(arg)).flatMap((code, i) => i === 1 && given.length === 1 ? ["2147483647", code] : [code]);
+            this.support.add("purrSlice");
+            return { code: `purrSlice<${purrType(type.of)}>(${start}, ${end}, ${all})`, type, ...rounded };
+        }
+        case "join":
+            return this.joinedText(list, node);
         case "filter": case "some": case "every": case "find": case "findIndex": case "map": case "reduce":
             return this.listFunction(list, name, node, want);
         case "sort": case "toSorted": {
@@ -4401,7 +4540,7 @@ export class Code {
             this.notHadStill(node);
             const none = namesNone(type.of), by = `${name === "pop" ? "purrPop" : "purrShift"}${none ? "Or" : ""}`;
             this.support.add(by);
-            return { code: `${by}<${purrType(type.of)}>(${target.code})`, type: type.of, ...(none ? {} : { optional: "undefined" }) };
+            return { code: `${by}<${purrType(type.of)}>(${target.code})`, type: type.of, ...(none ? {} : { optional: "undefined" }), ...(list.rounded ? { rounded: true } : {}) };
         }
         case "push": case "splice":
             throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the list`);
@@ -4423,12 +4562,12 @@ export class Code {
      */
     private listFunction(list: Value, name: string, node: ts.CallExpression, want?: PType): Value {
         const type = list.type as { k: "list"; of: PType };
-        const item = { type: type.of, given: true };
+        const item = { type: type.of, given: true, ...(list.rounded ? { rounded: true } : {}) };
         const yes = (e: ts.Expression) => this.condition(e).code;
         const [written, start] = this.args(node, name === "reduce" ? [1, 2] : 1);
         switch (name) {
         case "filter":
-            return { code: `${list.code}.Where${this.listBlock(written!, name, [item], yes)}`, type };
+            return { code: `${list.code}.Where${this.listBlock(written!, name, [item], yes)}`, type, ...(list.rounded ? { rounded: true } : {}) };
         case "some":
             return { code: `${list.code}.Any${this.listBlock(written!, name, [item], yes)}`, type: BOOL };
         case "every":
@@ -4437,7 +4576,7 @@ export class Code {
             return { code: `${list.code}.FindIndex${this.listBlock(written!, name, [item], yes)}`, type: INT };
         case "find":
             if (type.of.k === "struct") this.ownStructs.add(node);
-            return { code: `${list.code}.First${this.listBlock(written!, name, [item], yes)}`, type: type.of, optional: true };
+            return { code: `${list.code}.First${this.listBlock(written!, name, [item], yes)}`, type: type.of, optional: true, ...(list.rounded ? { rounded: true } : {}) };
         case "map": {
             const said = node.typeArguments?.[0];
             let of = said ? this.classes.typeOfNode(said, said) : null;
@@ -6827,7 +6966,7 @@ export class Code {
             const a = args[i]!;
             if (v.type.k !== "list") return this.operand(v, type, a);
             if (!isNumber(v.type.of)) throw this.refuse("PTS0002", a, `Expected numbers, got ${spoken(v.type)}`);
-            return this.listAs(v, { k: "list", of: type }, a);
+            return this.coerce(v, { k: "list", of: type }, a);
         });
         // In the order they're written: a call among them may change a list after it
         const parts = codes.map((code, i) => values[i]!.type.k === "list" ? code : `[${code}]`), rounded = type.k === "float" && values.every(isWhole);
@@ -6840,17 +6979,10 @@ export class Code {
 
     /** The list that `...items` spreads. */
     private spreadList(e: ts.SpreadElement, want?: PType): Value & { type: { k: "list" } } {
-        const value = this.expression(e.expression, want);
+        const value = this.eachOf(this.expression(e.expression, want));
         if (value.optional) throw this.mayBeMissing(value, e.expression);
         if (value.type.k === "list") return value as Value & { type: { k: "list" } };
         throw this.refuse("PTS0002", e, `[...] can only copy a list, and this is ${spoken(value.type)}. Loop over it, and push what it has.`);
-    }
-
-    /** The items of `value` in a list of `type`: i32s are f32s where those are looked for. */
-    private listAs(value: Value, type: PType & { k: "list" }, node: ts.Node): string {
-        if (type.of.k !== "float" || value.type.k !== "list" || value.type.of.k !== "int") return this.coerce(value, type, node);
-        this.support.add("purrFloats");
-        return `purrFloats(${value.code})`;
     }
 
     private numeric(node: ts.Expression, want?: PType): Value {
@@ -9192,7 +9324,7 @@ export class Code {
             this.support.add("purrFloat");
             return { code: `(purrFloat(${left.code}) ?? ${this.coerce(right, FLOAT, node.right, STRENGTH["??"])})`, type: FLOAT };
         }
-        return { code: `(${held(left, STRENGTH["??"] + 1)} ?? ${this.coerce(right, left.type, node.right, STRENGTH["??"])})`, type: left.type };
+        return { code: `(${held(left, STRENGTH["??"] + 1)} ?? ${this.coerce(right, left.type, node.right, STRENGTH["??"])})`, type: left.type, ...(left.rounded && isWhole(right) ? { rounded: true } : {}) };
     }
 
     /** `this.name || "none"`, `this.target && this.target.hp`: the one of the two that JavaScript's truth of the first picks, as it is. */
@@ -9748,6 +9880,12 @@ export class Code {
             }
         }
         if (type.k === "float" && isNumber(value.type)) return value.whole !== undefined ? floatText(value.whole) : value.code;
+        // A list of i32s where one of f32s goes, and one of f32s that are all whole where one of i32s does
+        if (type.k === "list" && value.type.k === "list" && (type.of.k === "float" && value.type.of.k === "int" || type.of.k === "int" && value.type.of.k === "float" && value.rounded)) {
+            const as = type.of.k === "float" ? "purrFloats" : "purrInts";
+            this.support.add(as);
+            return `${as}(${value.code})`;
+        }
         if (type.k === "entity" && value.type.k === "defined") {
             if (!type.of) return value.code;
             if (value.type.of.slots.some(s => s.kind === "simulated" && this.tree.isUnder(s.cls, type.of!))) {
@@ -10202,6 +10340,37 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return text.Substring(from, Math.Max(to - from, 0));",
         "}",
     ],
+    purrLetter: ['string? purrLetter(string text, int at) { return at >= 0 && at < text.length ? "" + text[at] : null; }'],
+    purrLetters: [
+        "/// The characters that TypeScript's for (const c of text) goes over.",
+        "List<string> purrLetters(string text)",
+        "{",
+        "    mut List<string> all = [];",
+        '    for (mut int i = 0; i < text.length; i++) all.Add("" + text[i]);',
+        "    return all;",
+        "}",
+    ],
+    purrSlice: [
+        "/// TypeScript's all.slice(start, end): a start or an end under 0 counts from the end.",
+        "List<purrItem> purrSlice<purrItem>(int start, int end, List<purrItem> all)",
+        "{",
+        "    int count = all.count;",
+        "    int from = start < 0 ? Math.Max(count + start, 0) : start;",
+        "    int to = end < 0 ? count + end : Math.Min(end, count);",
+        "    mut List<purrItem> some = [];",
+        "    for (mut int i = from; i < to; i++) some.Add(all[i]);",
+        "    return some;",
+        "}",
+    ],
+    purrJoinText: [
+        "/// TypeScript's all.join(between).",
+        "string purrJoinText(string between, List<string> all)",
+        "{",
+        '    mut string text = "";',
+        "    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];",
+        "    return text;",
+        "}",
+    ],
     purrJoined: [
         "/// TypeScript's [...all, ...more].",
         "List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)",
@@ -10217,6 +10386,15 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    mut List<float> floats = [];",
         "    foreach (var item in all) floats.Add(float(item));",
         "    return floats;",
+        "}",
+    ],
+    purrInts: [
+        "/// A list of numbers that are all whole.",
+        "List<int> purrInts(List<float> all)",
+        "{",
+        "    mut List<int> ints = [];",
+        "    foreach (var item in all) ints.Add(int(item));",
+        "    return ints;",
         "}",
     ],
     purrMostOf: [
@@ -10615,6 +10793,12 @@ function lineOf(node: ts.Node): number {
 /** "Hero.ts:12" */
 function fileLine(node: ts.Node): string {
     return `${node.getSourceFile().fileName.replace(/^.*[\\/]/, "")}:${lineOf(node)}`;
+}
+
+/** `[]`, which says nothing of what it holds. */
+function isEmptyList(node: ts.Expression): boolean {
+    const e = skipOuter(node);
+    return ts.isArrayLiteralExpression(e) && !e.elements.length;
 }
 
 function skipOuter(node: ts.Expression): ts.Expression {

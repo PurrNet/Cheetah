@@ -149,7 +149,7 @@ export class Shelf extends Simulated {
         this.items.sort(); // expect: PTS0002
         // @ts-expect-error Exercise the simulation diagnostic alongside TypeScript's array check.
         this.items.clear(); // expect: PTS0002 includes: this.items.length = 0
-        const first = this.label[0]; // expect: PTS0002
+        const first = this.label[0];
         if (this.items === copy) return; // expect: PTS0002
         this.label = this.label.toUpperCase(); // expect: PTS0002
         const loose = []; // expect: PTS0001

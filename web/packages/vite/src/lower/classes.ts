@@ -2579,7 +2579,7 @@ export class Classes {
     }
 
     /** A type TypeScript worked out (a field's initializer's). */
-    private typeOfType(type: ts.Type, at: ts.Node): PType | null {
+    typeOfType(type: ts.Type, at: ts.Node): PType | null {
         const none = type.isUnion() ? noneIn(type) : null;
         if (none) return this.orNone(this.typeOfType(this.checker.getNonNullableType(type), at), none, at);
         const shared = this.shared.typeOf(this.checker, type);
@@ -2664,7 +2664,7 @@ export class Classes {
     }
 
     /** A list of `element`: of a value, not of another list. */
-    private listOf(element: PType | null, node: ts.Node, at: ts.Node): PType | null {
+    listOf(element: PType | null, node: ts.Node, at: ts.Node): PType | null {
         if (!element) return null;
         if (element.k === "list" || element.k === "map" || element.k === "set" || element.k === "event" || element.k === "input" || element.k === "devices"
             || element.k === "void" || element.k === "physicsComp" || element.k === "obstacleSettings" || element.k === "maybe") {
