@@ -1782,7 +1782,7 @@ func _queries_after(was: Dictionary, left: bool) -> void:
 				continue
 			for what in ASKED:
 				if all[name].get(what) != was[name].get(what):
-					if not left:
+					if not left and all[name].at_line.has(what):   # (none: another query, of the name one had in a block before)
 						all[name].either[what] = all[name].at_line[what]
 					all[name][what] = was[name][what]
 
