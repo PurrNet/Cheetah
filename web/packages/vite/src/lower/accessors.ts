@@ -8,11 +8,11 @@ import { ownName } from "./classes.js";
 import { writesIn } from "./effects.js";
 
 /** Before a name that was a getter's, a setter's or a `#` one: the name the page has it by. */
-const MARK = /\/\*(get|set|#) ([\w$]+)\*\/\s*$/;
+const MARK = /\/\*purr:(get|set|#) ([\w$]+)\*\/\s*$/;
 /** After the name where a simulated class's getter was read: `calm`, one that only reads, so reading it twice is as once. */
-const READ = "/*get*/()", CALM = "/*calm*/()";
+const READ = "/*purr:get*/()", CALM = "/*purr:calm*/()";
 /** ...and after a plain class's that is no calm one, which a line that reads it twice would run twice. */
-const RUNS = "/*runs*/";
+const RUNS = "/*purr:runs*/";
 
 /** Whether `node` is what a calm getter was read as. */
 export function isCalmRead(node: ts.CallExpression): boolean {
@@ -31,7 +31,7 @@ export function runsAsRead(node: ts.PropertyAccessExpression): boolean {
 
 /** `said` without what only the lowering reads. */
 export function unmarked(said: string): string {
-    return said.includes("/*") ? said.replaceAll(READ, "").replaceAll(CALM, "").replaceAll(RUNS, "") : said;
+    return said.includes("/*purr:") ? said.replaceAll(READ, "").replaceAll(CALM, "").replaceAll(RUNS, "") : said;
 }
 
 /** What a member of a class was in the developer's file, where it's read as another here. */
@@ -60,7 +60,7 @@ export function doIt(method: { readonly node: ts.Node; readonly name: string }):
 }
 
 export function marked(as: "get" | "set" | "#", name: string): string {
-    return `/*${as} ${name}*/`;
+    return `/*purr:${as} ${name}*/`;
 }
 
 /** What a name reads or sets, where it's a getter's or a setter's. */

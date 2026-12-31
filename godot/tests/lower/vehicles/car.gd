@@ -56,3 +56,20 @@ func stop(wheel: VehicleWheel3D) -> void:
 func _let_go(_player: int) -> void:
 	engine_force = 0.0
 	front_left.engine_force = 5.0
+
+
+# A wheel that code picks, told what more code works out
+#@on(Simulated.player_joined)
+func _braced(_player: int) -> void:
+	rear[other_one()].brake = harder()
+	rear[other_one()].engine_force += harder()
+
+
+func other_one() -> int:
+	turns += 1.0
+	return int(turns) % 2
+
+
+func harder() -> float:
+	told += 1.0
+	return told

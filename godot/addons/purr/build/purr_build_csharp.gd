@@ -1474,6 +1474,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_fields.clear()
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
+	_rigid = _rigid_asked(game_text)
 	_links = PurrLower.new()
 	_keeps_beside_owner = game_text.contains("Godot.KeepBesideOwner(")
 	_asks_owner = _keeps_beside_owner or ["PutOwned", "OwnerOf", "PutBesideOwner", "AboveOwner"].any(func(does: String) -> bool: return game_text.contains("Godot.%s(" % does))
@@ -1755,6 +1756,17 @@ static var _mesh_fields := {}
 static var _mesh_files := {}
 static var _navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the match's scenes
 static var _tiles := PurrBuildTiles.new()   # ...and their TileMapLayers, where simulated code uses one
+static var _rigid := {}   # _rigid_asked of the game's code
+
+
+# What a rigid body has where the code asks `is RigidBody3D` or `is RigidBody2D` (Lowerer.Godot.Nodes.cs, GodotRigid),
+# for PurrLower._place
+static func _rigid_asked(game_text: String) -> Dictionary:
+	var asked := {}
+	for cls in ["RigidBody3D", "RigidBody2D"]:
+		if game_text.contains("    component %s { }" % cls):
+			asked[cls] = cls
+	return asked
 
 
 static func _writer() -> PurrLower:
@@ -1764,6 +1776,7 @@ static func _writer() -> PurrLower:
 	lower.navigation = _navigation
 	lower.tiles = _tiles
 	lower.shapes_sized = _shapes_sized
+	lower._body_tags = _rigid
 	lower.turns = _turns
 	lower.sharded = _sharded
 	lower.asks_owner = _asks_owner
