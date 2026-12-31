@@ -2,23 +2,25 @@
 
 namespace UnityEngine
 {
-    // Gravity and Bounce Threshold (ProjectSettings/DynamicsManager.asset), as the match starts: code that
-    // sets Physics.gravity goes over it. And Linear and Angular Damping slow a body once a step, as in Unity
+    // Gravity, Bounce Threshold and Default Max Angular Speed (ProjectSettings/DynamicsManager.asset), as the match starts:
+    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, as in Unity
     event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)
     {
         physics.gravity = float3(0, -20, 0);
         physics.bounceSpeed = 3;
+        physics.engineSpinLimit = 50;
         physics.dampOnce = true;
     }
 }
 
 namespace UnityEngine
 {
-    // Physics 2D's Gravity and Bounce Threshold (ProjectSettings/Physics2DSettings.asset), as the match
-    // starts: code that sets Physics2D.gravity goes over it
+    // Physics 2D's Gravity, Bounce Threshold and Max Rotation Speed (ProjectSettings/Physics2DSettings.asset), as the
+    // match starts: code that sets one goes over it
     event(EarlySpawned) ProjectPhysics2D(with Main, mut Box2D.Physics physics)
     {
         physics.gravity = float2(0, -9.81);
         physics.bounceSpeed = 1;
+        physics.engineTurnLimit = 360;
     }
 }

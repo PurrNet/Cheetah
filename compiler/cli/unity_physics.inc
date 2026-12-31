@@ -1912,6 +1912,7 @@ static bool physics_settings_unread(const project *p, const char *file, const ch
 
 #define LAYER_MATRIX_KEY "m_LayerCollisionMatrix"
 #define PHYSICS_DEFAULTS "settings, where every layer collides with every other" // ...of a file with a matrix
+#define NO_TOP_SPIN 1e9 // The most either's top spin is written as: Unity's may be infinite, and Purr has no number that is
 
 // A settings file's Layer Collision Matrix (LAYER_MATRIX_KEY in ProjectSettings/<file>) into `rows`: for each layer, a bit
 // for each layer its colliders meet. Unity writes the rows as an array of 32-bit numbers (yaml_packed_count). A file, or a
@@ -2217,7 +2218,7 @@ static char *physics_project_source(const project *p)
         const yaml_node *gravity = yaml_get(dynamics, "m_Gravity");
         const double g[3] = {yaml_number(gravity, "x", 0), yaml_number(gravity, "y", -9.81), yaml_number(gravity, "z", 0)};
         const double bounce = yaml_number(dynamics, "m_BounceThreshold", 2);
-        const double top_spin = yaml_number(dynamics, "m_DefaultMaxAngularSpeed", 50);
+        const double top_spin = fabs(yaml_number(dynamics, "m_DefaultMaxAngularSpeed", 50));
         // The simulation's queries meet triggers unless a query says QueryTriggerInteraction.Ignore, as Unity's do by
         // its default setting: a project that turned it off is told, where its simulated code asks
         const bool hit_triggers = yaml_number(dynamics, "m_QueriesHitTriggers", 1) != 0;
@@ -2236,7 +2237,7 @@ static char *physics_project_source(const project *p)
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
         puts_(&t, ";\n        physics.engineSpinLimit = ");
-        number(&t, top_spin);
+        number(&t, top_spin <= NO_TOP_SPIN ? top_spin : NO_TOP_SPIN);
         puts_(&t, ";\n        physics.dampOnce = true;\n    }\n}\n");
     }
     physics2d_settings(p, &t);

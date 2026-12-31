@@ -2560,7 +2560,7 @@ static void physics2d_settings(const project *p, text *t)
     puts_(t, ";\n        physics.bounceSpeed = ");
     number(t, bounce);
     puts_(t, ";\n        physics.engineTurnLimit = ");
-    number(t, turns);
+    number(t, turns <= 0.0001 ? 0.0001 : turns <= NO_TOP_SPIN ? turns : NO_TOP_SPIN); // (as Unity takes it)
     puts_(t, ";\n    }\n}\n");
 }
 
