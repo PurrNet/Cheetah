@@ -60,89 +60,113 @@ static func scaled_how(base: String) -> String:
 	return " To resize it, give it a collision shape of each size, and set `disabled` on all but the one it has now."
 
 
-## What a game's own code moves or takes away, read from the Purr it became: {names: the words of every signature that
-## changes a place or ends its own (its class's among them), others: whether any changes another node's, gives:
-## whether any puts a node there is under another, ends: whether any frees another, under: whether any puts a node under
-## another, scales: whether any scales a node, itself: those of `names` that surely change their own, leaves: those that free
-## their own node or keep it when the scene changes, keeps: whether any keeps another}. One the same code has just made is no
-## other, in a variable or in a field: it's where it begins that is changed
-static func moves(code: String) -> Dictionary:
-	var out := {"names": {}, "others": false, "gives": false, "ends": false, "under": false, "scales": false, "itself": {}, "leaves": {}, "keeps": false}
-	var word := RegEx.create_from_string("[A-Za-z_][\\w.]*")
-	var given := RegEx.create_from_string("\\b([A-Za-z_][\\w.]*) = (Spawn\\()?|\\bvar (\\w+)")
-	var placed := RegEx.create_from_string("world\\.Edit<(?:Transform|Box[23]D\\.Body)>\\(([^,]*),|Godot\\.Set\\w*(?:Position|Rotation|Angle)Of\\w*\\(world, ([^,]*),|(\\S*)\\.SetParent\\(|Godot\\.Put(?:Under|Beside)\\(world, ([^,]*),")
-	var of := ""   # the signature a line is under
-	var made := {}   # the variables and fields of what the code under it has made, in a C# game's, and how far in the line is
-	var began := false   # whether it has said where one of those begins
-	var put_own := false   # ...by putting it under another
-	var waits := false   # whether it has waited since: what it made is a node like any other
-	for line in code.split("\n"):
-		if line.contains("(") and not line[0] in [" ", "\t", "[", "/"]:
-			of = line
-			made.clear()
-			began = false
-			put_own = false
-			waits = false
-		var deep := line.length() - line.lstrip(" \t").length()
-		for one: String in made.keys():   # A field may have an old one past the block that sets it, and past a call that changes it
-			var its := one.get_slice(".", 0)
-			if one.contains(".") and (deep < made[one] and deep < line.length() or line.contains(its + ",") or line.contains(its + ")")):
-				made.erase(one)
-		var ends := line.contains(".Destroy(")
-		out.ends = out.ends or ends and not line.contains("this.Destroy(")
-		var keeps := line.contains("Godot.KeepParts(")
-		out.keeps = out.keeps or keeps and not line.contains("Godot.KeepParts(this)")
-		if line.contains("this.Destroy(") or keeps:
-			for m in word.search_all(of):
-				out.leaves[m.get_string()] = true
-		if line.contains("mut Transform ") or line.contains("mut Box3D.Body ") or line.contains("mut Box2D.Body ") or ends:
-			for m in word.search_all(of if ends else line):
-				out.names[m.get_string()] = true
-				if not ends or line.contains("this.Destroy("):
-					out.itself[m.get_string()] = true
-		if line.contains(".SetParent(") or line.contains("Godot.PutUnder(") or line.contains("Godot.PutBeside("):
-			out.under = true
-		for gets in given.search_all(line):
-			if gets.get_string(2) != "" and (not gets.get_string(1).contains(".") or gets.get_start() == deep):
-				made[gets.get_string(1)] = deep
-			else:
-				made.erase(gets.get_string(1) + gets.get_string(3))
-		for one in placed.search_all(line):
-			if one.get_string(4).ends_with("__ent"):   # (GDScript's, put under a node as it's made)
-				continue
-			var its_own := made.has(one.get_string(1) + one.get_string(2) + one.get_string(3) + one.get_string(4)) and not waits
-			var put := one.get_string(3) + one.get_string(4) != ""
-			if its_own:
-				began = true
-				put_own = put_own or put
-			else:
-				out.gives = out.gives or put
-				if not one.get_string(3).ends_with("__ent"):   # (GDScript's own)
-					out.others = true
-		if line.contains("await "):
-			waits = true
-			out.others = out.others or began   # (the line before the wait may be in a loop, and come again after it)
-			out.gives = out.gives or put_own
+## What a game's own code moves or takes away, read from the Purr it became: {names: the classes whose code changes the place of
+## their own node, moved: which others some code changes the place of (nobody), freed: which nodes some frees, their own too,
+## gives: whether any puts a node there is under another, under: whether any puts a node under another, scales: whether any
+## scales a node, itself: the classes whose code surely moves or frees their own, leaves: those whose code frees their own node or
+## keeps it when the scene changes, keeps: whether any keeps another}. One the same code has just made is no other, in a variable
+## or in a field: it's where it begins that is changed. `typed`: PurrLowerWho's
+static func moves(code: String, typed := {}) -> Dictionary:
+	var out := {"names": {}, "moved": nobody(), "freed": nobody(), "gives": false, "under": false, "scales": false, "itself": {}, "leaves": {}, "keeps": false}
+	var given := RegEx.create_from_string("\\b(?:var )?([A-Za-z_][\\w.]*) = (Spawn\\(|GodotScenes\\.Spawn\\w+\\()?|\\bvar (\\w+)")
+	var sites := RegEx.create_from_string("world\\.Edit<(?:Transform|(Box[23]D\\.Body))>\\(|Godot\\.(?:Set\\w*(?:Position|Rotation|Angle)Of\\w*|(Put(?:Under|Beside)))\\(world, |\\.(?:(SetParent)|(Destroy))\\(")
+	var places := RegEx.create_from_string("\\bmut (?:Transform|Box[23]D\\.Body)\\b")
+	var who := PurrLowerWho.new(code, typed)
+	for piece: Array in who.pieces():
+		who.enter(piece[0], piece[1][0])
+		if places.search(piece[1][0]) != null:
+			for name in who.own:
+				out.names[name] = true
+				out.itself[name] = true
+		var made := {}   # the variables and fields of what it has made, and how far in the line is
+		var began := []   # whom it has said the place of as those begin
+		var put_own := false   # ...by putting it under another
+		var waits := false   # whether it has waited since: what it made is a node like any other
+		for i: int in piece[1].size():
+			var line: String = piece[1][i]
+			var deep := line.length() - line.lstrip(" \t").length()
+			if i > 0:
+				who.read(line, deep)
+			for one: String in made.keys():   # A field may have an old one past the block that sets it, and past a call that changes it
+				var its := one.get_slice(".", 0)
+				if one.contains(".") and (deep < made[one] or line.contains(its + ",") or line.contains(its + ")")):
+					made.erase(one)
+			var keeps := line.contains("Godot.KeepParts(")
+			out.keeps = out.keeps or keeps and not line.contains("Godot.KeepParts(this)")
+			for name in who.own if keeps else PackedStringArray():
+				out.leaves[name] = true
+			for gets in given.search_all(line):
+				if gets.get_string(2) != "" and (not gets.get_string(1).contains(".") or gets.get_start() == deep):
+					made[gets.get_string(1)] = deep
+				else:
+					made.erase(gets.get_string(1) + gets.get_string(3))
+			for at in sites.search_all(line):
+				var frees := at.get_string(4) != ""
+				var put := at.get_string(2) + at.get_string(3) != ""
+				var one := PurrLowerWho.before(line, at.get_start()) if frees or at.get_string(3) != "" else PurrLowerWho.first(line, at.get_end())
+				var its := who.who(one, at.get_string(1) != "")
+				out.under = out.under or put
+				if frees:
+					_adds(out.freed, its)
+					for name in who.own if who.is_own(one) else PackedStringArray():
+						out.itself[name] = true
+						out.leaves[name] = true
+					continue
+				if one.ends_with("__ent") and at.get_string(2) != "":   # (GDScript's, put under a node as it's made)
+					continue
+				if made.has(one) and not waits:
+					began.append(its)
+					put_own = put_own or put
+				else:
+					out.gives = out.gives or put
+					if not one.ends_with("__ent") or at.get_string(3) == "":   # (GDScript's own)
+						_adds(out.moved, its)
+			if line.contains("await "):
+				waits = true
+				out.gives = out.gives or put_own
+				for its: Dictionary in began:   # (the line before the wait may be in a loop, and come again after it)
+					_adds(out.moved, its)
 	out.scales = RegEx.create_from_string("\\.localScale(\\.\\w+)?\\s*[-+*/]?=[^=]").search(code) != null
 	return out
+
+
+## Which nodes something is done to, none yet: {any: whether any at all may be one, body: whether any that has a body may, of: the
+## classes of those that may, fields: the "<Class>.<field>" whose nodes may, paths: those in the scene that is settled}
+static func nobody() -> Dictionary:
+	return {"any": false, "body": false, "of": {}, "fields": {}, "paths": {}}
+
+
+# ...and those PurrLowerWho.who says too
+static func _adds(all: Dictionary, its: Dictionary) -> void:
+	all.any = all.any or its.get("any", false)
+	all.body = all.body or its.get("body", false)
+	for one: String in its.get("of", []):
+		all.of[one] = true
+	for one: String in its.get("fields", []):
+		all.fields[one] = true
+
+
+# Whether a node may be one of them
+static func _among(n: Dictionary, all: Dictionary, classes: Callable) -> bool:
+	return all.any or all.body and not n.get("body", {}).is_empty() or all.paths.has(n.path) \
+		or not all.of.is_empty() and classes.call(n).any(func(c: String) -> bool: return all.of.has(c))
 
 
 ## Leaves `carried` on those of a scene's nodes alone that go with a node that moves, `grows` with it where code scales any,
 ## marks `moved` the static bodies code moves by a field, `goes` the nodes that may move in the match or leave it, `stands` those
 ## of them that code may only free, `leaves` those code may free or keep when the scene changes, by themselves or with what they're under,
 ## and `rigid` the 2D bodies on an animator's bone that none moves on it. `moves`: as above. `root`: a made scene's, {} for one the match opens. `classes(n)`: the names of
-## a node's components of the game's own; `fields(n)`: the paths of the nodes in its fields. Returns what to warn of
-static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: Callable, fields: Callable) -> PackedStringArray:
+## a node's components of the game's own; `links(n)`: the paths of the nodes each
+## of its fields is set to, by "<Class>.<field>". Returns what to warn of
+static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: Callable, links: Callable) -> PackedStringArray:
 	var by := {}
-	var held := {}
 	for n: Dictionary in nodes + ([root] if not root.is_empty() else []):
-		if n.has("joint") or n.has("wheel"):
-			continue
-		by[n.path] = n
-		for path: String in fields.call(n):
-			held[path] = true
+		if not n.has("joint") and not n.has("wheel"):
+			by[n.path] = n
+	moves = _here(by.values(), moves, links)
+	var held: Dictionary = moves.held
 	for n: Dictionary in by.values():
-		if moves.others and held.has(n.path) and n.get("body", {}).get("type", "") == "Static":
+		if held.has(n.path) and n.get("body", {}).get("type", "") == "Static" and _among(n, moves.moved, classes):
 			n["moved"] = true
 	var still := []
 	for n: Dictionary in by.values():
@@ -150,7 +174,7 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 			still.append(n)
 	for n: Dictionary in still:
 		n.erase("carried")
-	var kept := moves.merged({"ends": false}, true)
+	var kept := moves.merged({"freed": nobody()}, true)
 	for n: Dictionary in by.values():
 		if not _scenery(n) and _goes(by, n.path, root, moves, classes):
 			n["goes"] = true
@@ -165,7 +189,7 @@ static func settle(nodes: Array, root: Dictionary, moves: Dictionary, classes: C
 	for n: Dictionary in by.values():
 		if moves.scales and n.get("carried", "") != "":
 			n["grows"] = true
-		if n.get("flat", false) and n.get("carried", "") != "" and classes.call(n).is_empty() and not (moves.others and held.has(n.path)):
+		if n.get("flat", false) and n.get("carried", "") != "" and classes.call(n).is_empty() and not (held.has(n.path) and _among(n, moves.moved, classes)):
 			n["rigid"] = _on_rig(by, n.carried)
 	return _apart(by, root)
 
@@ -183,6 +207,39 @@ static func broken(root: Node, node: Node, up: String) -> Dictionary:
 		if at != until and not (at is Node3D or at is Node2D):
 			return {"by": str(root.get_path_to(at))}
 	return {}
+
+
+## The paths of a scene's nodes that may leave the match with one above them, which some code may free; the rest as `settle` has it
+static func freed(nodes: Array, moves: Dictionary, classes: Callable, links: Callable) -> Dictionary:
+	var out := {}
+	if moves.freed == nobody():
+		return out
+	moves = _here(nodes, moves, links)
+	var by := {}
+	for n: Dictionary in nodes:
+		by[n.path] = n
+	for n: Dictionary in nodes:
+		var at := up(n)
+		while by.has(at) and not out.has(n.path):
+			if _among(by[at], moves.freed, classes):
+				out[n.path] = true
+			at = up(by[at])
+	return out
+
+
+# What code moves and frees, with the paths of whom that is of these nodes: `held` of any in a field
+static func _here(nodes: Array, moves: Dictionary, links: Callable) -> Dictionary:
+	var held := {}
+	moves = moves.merged({"moved": moves.moved.merged({"paths": {}}, true), "freed": moves.freed.merged({"paths": {}}, true), "held": held}, true)
+	for n: Dictionary in nodes:
+		var its: Dictionary = links.call(n)
+		for field: String in its:
+			for path: String in its[field]:
+				held[path] = true
+				for all: Dictionary in [moves.moved, moves.freed]:
+					if all.fields.has(field):
+						all.paths[path] = true
+	return moves
 
 
 # What stays where it is in Godot as the node it's under goes, and goes along in the match: of a scene code makes everything
@@ -223,13 +280,13 @@ static func _goes(by: Dictionary, path: String, root: Dictionary, moves: Diction
 	while by.has(path):
 		var n: Dictionary = by[path]
 		var type: String = n.get("body", {}).get("type", "")
-		if moves.ends or n.has("moved") or n.has("posed") or n.has("bone") or not type in ["", "Static"]:
+		if n.has("moved") or n.has("posed") or n.has("bone") or not type in ["", "Static"] or _among(n, moves.freed, classes):
 			return true
-		if type == "" and (moves.others or n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false)):
+		if type == "" and (_among(n, moves.moved, classes) or n.get("animator_desc", n.get("animator", {})).get("apply_root_motion", false)):
 			return true
 		if moves.under and not root.is_empty() and path == root.path:
 			return true
-		if classes.call(n).any(func(c: String) -> bool: return moves.names.has(c)):
+		if classes.call(n).any(func(c: String) -> bool: return moves.names.has(c) or moves.moved.of.has(c)):
 			return true
 		path = up(n)
 	return false
@@ -237,11 +294,11 @@ static func _goes(by: Dictionary, path: String, root: Dictionary, moves: Diction
 
 # Whether code may free the node at a path, or keep it when the scene changes, or do so to one above it
 static func _leaves(by: Dictionary, path: String, moves: Dictionary, classes: Callable) -> bool:
-	if moves.ends or moves.keeps or moves.gives and not moves.leaves.is_empty():
+	if moves.keeps or moves.gives and not moves.leaves.is_empty():
 		return by.has(path)
 	while by.has(path):
 		var n: Dictionary = by[path]
-		if classes.call(n).any(func(c: String) -> bool: return moves.leaves.has(c)):
+		if _among(n, moves.freed, classes) or classes.call(n).any(func(c: String) -> bool: return moves.leaves.has(c)):
 			return true
 		path = up(n) if up(n) != "" else n.get("above", "")
 	return false

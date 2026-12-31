@@ -125,6 +125,22 @@ PURR_TEST(box2d_pieces_go_with_their_entity)
     order(Orders_Raze, 0);
     ticks(20);
     PURR_CHECK(w.Lab.found == 0 && heard(crate(2)).parted == 1 && heard(crate(2)).nobody == 1 && body(crate(2)).position.y < 0.3f);
+    // Nothing is kept of one that goes once it has no shape: one that's off, and one all of whose pieces went before it
+    for (int way = 0; way < 2; way++) {
+        start();
+        ticks(5);
+        const int all = purr_map_count(w.Box2D_Physics.piecesMade);
+        for (int group = 0; way && group < 10; group++) {
+            order(Orders_Dig, group);
+            ticks(1);
+        }
+        if (!way) order(Orders_Off, 0);
+        ticks(3);
+        PURR_CHECK(w.Lab.found == 0 && all > 1 && purr_map_count(w.Box2D_Physics.piecesMade) == all);
+        order(Orders_Raze, 0);
+        ticks(3);
+        PURR_CHECK(purr_map_count(w.Box2D_Physics.piecesMade) == all - 1 && purr_map_count(w.Box2D_Physics.piecesKept) == all - 1);
+    }
     // An edge has no inside: on a body that's Dynamic there's none, and it's back once that's Static
     start();
     ticks(60);
