@@ -258,6 +258,8 @@ func _declare_fields(c: Dictionary, d: Dictionary) -> void:
 	for f in d.fields:
 		if f.type == "" and f.value != null:
 			f.type = _made_type(f.value)
+			if f.type == "":
+				f.type = PurrLower._packed_array(f.value)
 		f.type = _canon(f.type, c.name)
 		types[type].fields[f.name] = f
 

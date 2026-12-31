@@ -2400,6 +2400,16 @@ if(PURR_PLATFORM)
     target_compile_definitions(purrc_e2e_kept_rows PRIVATE PURR_KEPT_THREADS=1)
 endif()
 purr_test_parallel_work(purrc_e2e_kept_rows 1)
+# What a loop over a cached list reads of each entry, read once for many rows, beside the same loop over the query
+purr_e2e_test(loop_reads)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_loop_reads PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_loop_reads PRIVATE PURR_LOOP_THREADS=1)
+endif()
+purr_test_parallel_work(purrc_e2e_loop_reads 1)
+add_test(NAME purrc_loop_reads_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_reads/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/loop_reads_codegen.cmake")
 string(REPLACE ";" "|" PURR_IX_EMULATOR "${CMAKE_CROSSCOMPILING_EMULATOR}")
 add_test(NAME purrc_indexed_loops_same
     COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_indexed_loops>"

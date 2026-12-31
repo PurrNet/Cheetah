@@ -524,6 +524,18 @@ typedef struct gen {
     // which each call of the system's code is handed (gen_rows_function, gen_system_args)
     bool row_run;
     bool row_ix; // Rows/chunk loop holds purr_xq_c for per-entity indexed query caching
+    bool row_gc; // Rows/chunk loop holds purr_gc for per-entity grid chunk caching
+    bool row_hoist; // Rows/chunk loop holds purr_hoist for task-hoisted read-only kept loops
+    bool grid_ro; // Current system writes no world heaps: grid cache reads skip atomic moves check
+    VEC(struct sys_hoist *) sys_hoists;
+    const decl *hoist_asked, *grids_asked; // The last system asked about (system_hoist, system_grid_caches), as each is for
+    const struct sys_hoist *hoist_said;    // every archetype it runs on, and what was said
+    bool grids_said;
+    const struct sys_hoist *hoist_sys;
+    int hoist_loop_idx;
+    const char *hoist_index_name;
+    const char *hoist_fast_name;
+    bool hoist_suppress;
     bool row_copied; // A row's call is handed copies of its components (purr_c<i>, gen_row_call)
     bool direct_lanes; // System body accesses component fields directly from chunk lane arrays
     bool row_direct;   // Rows function invokes a direct-lane system body in place without gather/scatter
@@ -613,6 +625,11 @@ static const char *scene_expr(const gen *g) { return g->direct_lanes ? "purr_scn
 static void find_held_rows(gen *g);
 static bool held_put_direct(const decl *sys, const param *p);
 static bool system_has_direct_put(const decl *sys);
+typedef struct sys_hoist sys_hoist;
+static const sys_hoist *system_hoist(gen *g, const decl *sys);
+static int hoist_match_point(const gen *g, const expr *e);
+static int hoist_match_get(const gen *g, const expr *e);
+static bool gen_hoisted_foreach(gen *g, const stmt *s);
 static void gen_held_puts(gen *g);
 static void gen_held_rows_put(gen *g, const stmt *s);
 static struct held_copy *gen_held_rows_begin(gen *g, const stmt *s, const bool *before, bool gather);
@@ -7804,7 +7821,8 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             }
             // Through the function's cache, or one of its own where there's no function: a field's default that
             // reads an asset's cell, `Color tint = picture[0, 0];`, is written where the value is made
-            if (g->grid_caches) sb_printf(o, "purr_grid%d_get(&purr_gc[%d], ", e->object->type.decl->index, e->object->type.decl->index);
+            if (g->grid_caches) sb_printf(o, "purr_grid%d_get%s(&purr_gc[%d], ", e->object->type.decl->index,
+                                          g->grid_ro ? "_ro" : "", e->object->type.decl->index);
             else sb_printf(o, "purr_grid%d_get(&(purr_grid_cache){0}, ", e->object->type.decl->index);
             gen_expr(g, o, e->object);
             sb_put(o, ", ");
@@ -8116,6 +8134,16 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         }
         if (column_of_walk(e)) { // The matrix is worked out once
             if (point_of_walk(g, e)) { // ...and isn't, where all that's asked is where the entity is
+                const int hri = (!g->hoist_suppress && g->hoist_sys && g->hoist_loop_idx >= 0) ? hoist_match_point(g, e) : -1;
+                if (hri >= 0) {
+                    sb_printf(o, "(__builtin_expect(%s, 1) ? purr_hoist->l%d_r%d[%s] : (",
+                              g->hoist_fast_name, g->hoist_loop_idx, hri, g->hoist_index_name);
+                    g->hoist_suppress = true;
+                    gen_world_point(g, o, e->object->object);
+                    g->hoist_suppress = false;
+                    sb_put(o, "))");
+                    break;
+                }
                 gen_world_point(g, o, e->object->object);
                 break;
             }
@@ -8515,6 +8543,18 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             // world.Get<Health>(e): that entity's, or its zero when it has none; Has: whether it has one;
             // Set: puts one back, and nothing when it has none
             if (str_eq_c(e->name, "Get") && gen_qrow_get_expr(g, o, e, ~UINT64_C(0), false)) return;
+            if (str_eq_c(e->name, "Get") && !g->hoist_suppress && g->hoist_sys && g->hoist_loop_idx >= 0) {
+                const int hri = hoist_match_get(g, e);
+                if (hri >= 0) {
+                    sb_printf(o, "(__builtin_expect(%s, 1) ? purr_hoist->l%d_r%d[%s] : (",
+                              g->hoist_fast_name, g->hoist_loop_idx, hri, g->hoist_index_name);
+                    g->hoist_suppress = true;
+                    gen_expr(g, o, e);
+                    g->hoist_suppress = false;
+                    sb_put(o, "))");
+                    return;
+                }
+            }
             const bool set = str_eq_c(e->name, "Set");
             const bool own = through_own(g, e); // Its own helper tests for an Entity<T>'s T with the lookup it makes
             if (e->expected.len && str_eq_c(e->name, "Get")) {
@@ -12942,6 +12982,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_data_foreach(g, s);
             break;
         }
+        if (g->hoist_sys && !g->task && gen_hoisted_foreach(g, s)) break;
         // The list's count is read each round, so changes to it while it's gone
         // through count.
         const bool borrows = foreach_borrows(g, s, s->type);
@@ -15236,13 +15277,13 @@ static void gen_list_helpers(gen *g, const bool bodies)
         }
         const char *sz = elem_ctype(e);
         sb_printf(o, "// List<%s>: `where` is where the list is (see purr/text.h)\n", type_name(e));
-        sb_printf(o, "PURR_HELPER %s purr_list%d_get(const purr_list l, const int32_t i)\n{\n", vc, k);
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_get(const purr_list l, const int32_t i)\n{\n", vc, k);
         sb_printf(o, "    const %s *p = purr_list_at(l, i, sizeof(%s));\n", ec, sz);
         if (e.kind == TY_STRING) sb_put(o, "    return p ? purr_text_view(*p) : PURR_STR_EMPTY;\n}\n\n");
         else sb_printf(o, "    return p ? *p : (%s){0};\n}\n\n", ec);
         // The same through the function's cache for this list type (purr_lc), so
         // a loop over its elements finds each chunk once
-        sb_printf(o, "PURR_HELPER %s purr_list%d_cget(purr_list_cache *cache, const purr_list l, const int32_t i)\n{\n", vc, k);
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_list%d_cget(purr_list_cache *cache, const purr_list l, const int32_t i)\n{\n", vc, k);
         sb_printf(o, "    const %s *p = purr_list_cached_at(cache, l, i, sizeof(%s));\n", ec, sz);
         if (e.kind == TY_STRING) sb_put(o, "    return p ? purr_text_view(*p) : PURR_STR_EMPTY;\n}\n\n");
         else sb_printf(o, "    return p ? *p : (%s){0};\n}\n\n", ec);
@@ -16051,29 +16092,37 @@ static void gen_grid_helpers(gen *g)
         sb_printf(o, " cells\nconst purr_grid_shape %s = {%du, %du, {%du, %du, %du}};\n\n", shape, size, grid->dims, shift[0],
                   shift[1], shift[2]);
         // Through the function's cache for this grid type (purr_gc), so a loop
-        // looks each chunk up once
-        sb_printf(o, "PURR_HELPER %s purr_grid%d_get(purr_grid_cache *cache, const purr_grid g, const %s p)\n{\n", cell, k, at);
-        sb_printf(o, "    const %s *c = purr_grid_cached_peek(cache, g, p.x, p.y, %s, &%s);\n", cell, z, shape);
+        // looks each chunk up once. Kept inline across split builds with compile-time
+        // chunk shifts and cell size so hot cell reads avoid cross-TU calls and runtime shifts.
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_grid%d_get(purr_grid_cache *cache, const purr_grid g, const %s p)\n{\n", cell, k, at);
+        sb_printf(o, "    const %s *c = purr_grid_cached_peek_shape(cache, g, p.x, p.y, %s, &%s, %du, %du, %du, %du, true);\n",
+                  cell, z, shape, shift[0], shift[1], shift[2], size);
         sb_printf(o, "    return c ? *c : (%s){0};\n}\n\n", cell);
-        sb_printf(o, "PURR_HELPER void purr_grid%d_set(purr_grid_cache *cache, purr_grid *g, const %s p, const %s v, const uint32_t where)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_grid%d_get_ro(purr_grid_cache *cache, const purr_grid g, const %s p)\n{\n", cell, k, at);
+        sb_printf(o, "    const %s *c = purr_grid_cached_peek_shape(cache, g, p.x, p.y, %s, &%s, %du, %du, %du, %du, false);\n",
+                  cell, z, shape, shift[0], shift[1], shift[2], size);
+        sb_printf(o, "    return c ? *c : (%s){0};\n}\n\n", cell);
+        sb_printf(o, "PURR_INLINE_HELPER void purr_grid%d_set(purr_grid_cache *cache, purr_grid *g, const %s p, const %s v, const uint32_t where)\n{\n",
                   k, at, cell);
         sb_printf(o, "    static const %s zero;\n", cell);
-        sb_printf(o, "    %s *c = purr_grid_cached_poke(cache, g, p.x, p.y, %s, &%s, memcmp(&v, &zero, sizeof v) != 0, where);\n",
-                  cell, z, shape);
+        sb_printf(o, "    %s *c = purr_grid_cached_poke_shape(cache, g, p.x, p.y, %s, &%s, %du, %du, %du, %du, memcmp(&v, &zero, sizeof v) != 0, where);\n",
+                  cell, z, shape, shift[0], shift[1], shift[2], size);
         sb_put(o, "    if (c) *c = v;\n}\n\n");
         // A parallel loop's step writes into its chunk's buffer (purr_par_cell)
-        sb_printf(o, "PURR_HELPER void purr_grid%d_pset(purr_par_loop *l, purr_par_cache *cache, const %s p, const %s v)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER void purr_grid%d_pset(purr_par_loop *l, purr_par_cache *cache, const %s p, const %s v)\n{\n",
                   k, at, cell);
         sb_printf(o, "    *(%s *)purr_par_cell(l, cache, p.x, p.y, %s) = v;\n}\n\n", cell, z);
         // ...in a loop whose rows are shared out by their cells (purr/grid.h, purr_grid_scatter_*)
-        sb_printf(o, "PURR_HELPER %s purr_grid%d_sget(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER %s purr_grid%d_sget(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p)\n{\n",
                   cell, k, at);
-        sb_printf(o, "    const %s *c = purr_grid_scatter_peek(cache, t, p.x, p.y, %s);\n", cell, z);
+        sb_printf(o, "    const %s *c = purr_grid_scatter_peek_shape(cache, t, p.x, p.y, %s, %du, %du, %du, %du);\n",
+                  cell, z, shift[0], shift[1], shift[2], size);
         sb_printf(o, "    return c ? *c : (%s){0};\n}\n\n", cell);
-        sb_printf(o, "PURR_HELPER void purr_grid%d_sset(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p, const %s v, const uint64_t op)\n{\n",
+        sb_printf(o, "PURR_INLINE_HELPER void purr_grid%d_sset(purr_grid_scatter_cache *cache, purr_grid_scatter_table *t, const %s p, const %s v, const uint64_t op)\n{\n",
                   k, at, cell);
         sb_printf(o, "    static const %s zero;\n", cell);
-        sb_printf(o, "    %s *c = purr_grid_scatter_poke(cache, t, p.x, p.y, %s, memcmp(&v, &zero, sizeof v) != 0, op);\n", cell, z);
+        sb_printf(o, "    %s *c = purr_grid_scatter_poke_shape(cache, t, p.x, p.y, %s, %du, %du, %du, %du, memcmp(&v, &zero, sizeof v) != 0, op);\n",
+                  cell, z, shift[0], shift[1], shift[2], size);
         sb_put(o, "    if (c) *c = v;\n}\n\n");
         sb_printf(o, "PURR_HELPER %s purr_grid%d_size(const purr_grid g)\n{\n    int32_t s[3];\n    purr_grid_size(g, s);\n", at, k);
         sb_printf(o, "    return (%s){s[0], s[1]%s};\n}\n\n", at, three ? ", s[2]" : "");
@@ -26705,6 +26754,422 @@ static int system_ix_caches(const gen *g, const decl *sys)
     return ix_stmt_count(sys->body);
 }
 
+// Task-level hoisting of read-only cached (`kept`) list foreach loops and pure per-element world reads
+// (world_point and world.Get<T>) for per-entity match systems. Populates a small per-task stack buffer lazily
+// on the first row so subsequent rows read directly from L1 without cross-TU calls or scratch allocations, and
+// falls back seamlessly to the unhoisted loop if the list exceeds the stack cap.
+#define PURR_HOIST_LOOPS_MAX 2
+#define PURR_HOIST_READS_MAX 8
+#define PURR_HOIST_ITEMS_MAX 64
+#define PURR_HOIST_STACK_BUDGET 8192u
+
+typedef enum hoist_read_kind { HOIST_WORLD_POINT, HOIST_WORLD_GET } hoist_read_kind;
+
+typedef struct hoist_read {
+    hoist_read_kind kind;
+    decl *comp;          // HOIST_WORLD_GET component, NULL for HOIST_WORLD_POINT
+    const decl *through; // matrix->through for POINT; e->through for GET
+    const expr *sample;  // Representative AST expr (for through_own/through_tested)
+} hoist_read;
+
+typedef struct hoist_loop {
+    const stmt *loop;
+    const borrow_variant *variant;
+    type elem_type;
+    int max_items;
+    int read_count;
+    hoist_read reads[PURR_HOIST_READS_MAX];
+} hoist_loop;
+
+struct sys_hoist {
+    const decl *sys;
+    int loop_count;
+    hoist_loop loops[PURR_HOIST_LOOPS_MAX];
+};
+
+static bool hoist_pod_type(const type t)
+{
+    switch (t.kind) {
+    case TY_BOOL: case TY_BYTE: case TY_CHAR: case TY_INT: case TY_LONG:
+    case TY_FLOAT: case TY_DOUBLE: case TY_INT2: case TY_INT3: case TY_INT4:
+    case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4: case TY_QUATERNION:
+    case TY_FLOAT2X2: case TY_FLOAT3X3: case TY_FLOAT4X4:
+    case TY_DOUBLE2: case TY_DOUBLE3: case TY_DOUBLE4:
+    case TY_DOUBLE2X2: case TY_DOUBLE3X3: case TY_DOUBLE4X4:
+    case TY_ENTITY: case TY_PLAYER: case TY_COLOR: case TY_RECT: case TY_ENUM:
+        return true;
+    case TY_STRUCT: case TY_COMPONENT:
+        if (!t.decl) return false;
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            if (!hoist_pod_type(t.decl->fields.items[i].type)) return false;
+        }
+        return true;
+    default:
+        return false;
+    }
+}
+
+static size_t hoist_type_bytes(const type t)
+{
+    switch (t.kind) {
+    case TY_BOOL: case TY_BYTE: return 1u;
+    case TY_CHAR: case TY_INT: case TY_FLOAT: case TY_ENUM: return 4u;
+    case TY_LONG: case TY_DOUBLE: case TY_INT2: case TY_FLOAT2: case TY_ENTITY: case TY_PLAYER: return 8u;
+    case TY_INT3: case TY_FLOAT3: return 12u;
+    case TY_INT4: case TY_FLOAT4: case TY_QUATERNION: case TY_COLOR: case TY_RECT:
+    case TY_FLOAT2X2: case TY_DOUBLE2: return 16u;
+    case TY_DOUBLE3: return 24u;
+    case TY_DOUBLE4: case TY_DOUBLE2X2: return 32u;
+    case TY_FLOAT3X3: return 36u;
+    case TY_FLOAT4X4: return 64u;
+    case TY_DOUBLE3X3: return 72u;
+    case TY_DOUBLE4X4: return 128u;
+    case TY_STRUCT: case TY_COMPONENT: {
+        size_t sum = 0u;
+        for (int i = 0; t.decl && i < t.decl->fields.count; i++) {
+            const size_t fb = hoist_type_bytes(t.decl->fields.items[i].type);
+            sum = (sum + 7u) & ~(size_t)7u;
+            sum += fb;
+            if (sum > 512u) return 1024u;
+        }
+        return sum ? ((sum + 7u) & ~(size_t)7u) : 8u;
+    }
+    default:
+        return 1024u;
+    }
+}
+
+static void hoist_add_read(hoist_loop *hl, const hoist_read_kind kind, decl *comp, const decl *through, const expr *sample)
+{
+    for (int i = 0; i < hl->read_count; i++) {
+        if (hl->reads[i].kind == kind && hl->reads[i].comp == comp && hl->reads[i].through == through) return;
+    }
+    if (hl->read_count >= PURR_HOIST_READS_MAX) return;
+    hl->reads[hl->read_count++] = (hoist_read){.kind = kind, .comp = comp, .through = through, .sample = sample};
+}
+
+static bool hoist_is_loop_var(const expr *e, const stmt *loop)
+{
+    return e && e->kind == E_NAME && e->bind == BIND_LOCAL && e->local == loop && !e->expected.len;
+}
+
+static void hoist_scan_expr(gen *g, const decl *sys, hoist_loop *hl, const expr *e);
+static void hoist_scan_stmt(gen *g, const decl *sys, hoist_loop *hl, const stmt *s);
+
+static void hoist_scan_expr(gen *g, const decl *sys, hoist_loop *hl, const expr *e)
+{
+    if (!e) return;
+    if (column_of_walk(e)) {
+        const expr *matrix = e->object->object;
+        if (str_eq_c(e->object->member, "c3") && str_eq_c(matrix->name, "LocalToWorld")
+            && !matrix->local_world && !matrix->made && !matrix->added && !matrix->row_walk
+            && matrix->args.count == 1 && hoist_is_loop_var(matrix->args.items[0], hl->loop)
+            && g->prog->transform && !borrow_owner_writes(sys, g->prog->transform)
+            && (!matrix->type_decl->above_read || !world_reads_held(sys, g->prog->transform))
+            && (!matrix->through || (!matrix->through->is_local && !borrow_owner_writes(sys, matrix->through)))) {
+            hoist_add_read(hl, HOIST_WORLD_POINT, NULL, matrix->through, matrix);
+            return;
+        }
+    }
+    if (e->kind == E_METHOD && e->call == CALL_WORLD && str_eq_c(e->name, "Get")
+        && !e->expected.len && !e->world_previous && !e->made && !e->added
+        && e->type_decl && !e->type_decl->is_local
+        && e->args.count == 1 && hoist_is_loop_var(e->args.items[0], hl->loop)
+        && hoist_pod_type((type){TY_COMPONENT, e->type_decl}) && hoist_type_bytes((type){TY_COMPONENT, e->type_decl}) <= 256u
+        && !borrow_owner_writes(sys, e->type_decl) && !world_reads_held(sys, e->type_decl)
+        && (!e->through || (!e->through->is_local && !borrow_owner_writes(sys, e->through)))) {
+        hoist_add_read(hl, HOIST_WORLD_GET, e->type_decl, e->through, e);
+        return;
+    }
+    hoist_scan_expr(g, sys, hl, e->object);
+    hoist_scan_expr(g, sys, hl, e->lhs);
+    hoist_scan_expr(g, sys, hl, e->rhs);
+    hoist_scan_expr(g, sys, hl, e->cond);
+    for (int i = 0; i < e->args.count; i++) hoist_scan_expr(g, sys, hl, e->args.items[i]);
+    for (int i = 0; i < e->inits.count; i++) hoist_scan_expr(g, sys, hl, e->inits.items[i].value);
+    if (e->block) hoist_scan_stmt(g, sys, hl, e->block);
+}
+
+static void hoist_scan_stmt(gen *g, const decl *sys, hoist_loop *hl, const stmt *s)
+{
+    if (!s || s->kind == S_PARALLEL) return;
+    hoist_scan_expr(g, sys, hl, s->value);
+    hoist_scan_expr(g, sys, hl, s->target);
+    hoist_scan_expr(g, sys, hl, s->cond);
+    hoist_scan_stmt(g, sys, hl, s->init);
+    hoist_scan_stmt(g, sys, hl, s->step);
+    hoist_scan_stmt(g, sys, hl, s->then_stmt);
+    hoist_scan_stmt(g, sys, hl, s->else_stmt);
+    for (int i = 0; i < s->stmts.count; i++) hoist_scan_stmt(g, sys, hl, s->stmts.items[i]);
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) hoist_scan_stmt(g, sys, hl, s->cases.items[i].body.items[k]);
+    }
+}
+
+static void hoist_find_loops(gen *g, const decl *sys, sys_hoist *sh, const stmt *s)
+{
+    if (!s || s->kind == S_PARALLEL || sh->loop_count >= PURR_HOIST_LOOPS_MAX) return;
+    if (s->kind == S_FOREACH && !s->query && s->value && s->value->type.kind == TY_LIST
+        && s->value->kind == E_CALL && s->value->method && s->value->method->borrows_queries
+        && !s->value->method->owner && !takes_world_bindings(s->value->method)
+        && hoist_pod_type(s->type) && strcmp(elem_ctype(s->type), elem_vtype(s->type)) == 0) {
+        const decl *m = s->value->method;
+        bool queries_only = m->params.count > 0 && s->value->args.count == m->params.count;
+        for (int i = 0; queries_only && i < m->params.count; i++) {
+            queries_only &= m->params.items[i].mode == PARAM_QUERY;
+        }
+        const borrow_variant *v = queries_only ? borrow_call(g, sys, NULL, s->value) : NULL;
+        if (v && kept_variant(g, v)) {
+            hoist_loop *hl = &sh->loops[sh->loop_count];
+            *hl = (hoist_loop){.loop = s, .variant = v, .elem_type = s->type};
+            if (s->type.kind == TY_ENTITY) hoist_scan_stmt(g, sys, hl, s->then_stmt);
+            size_t stride = hoist_type_bytes(s->type);
+            for (int r = 0; r < hl->read_count; r++) {
+                stride += hl->reads[r].kind == HOIST_WORLD_POINT ? 12u : hoist_type_bytes((type){TY_COMPONENT, hl->reads[r].comp});
+            }
+            if (stride == 0u) stride = 8u;
+            int cap = (int)(PURR_HOIST_STACK_BUDGET / stride);
+            if (cap > PURR_HOIST_ITEMS_MAX) cap = PURR_HOIST_ITEMS_MAX;
+            if (cap >= 8) {
+                hl->max_items = cap;
+                sh->loop_count++;
+                return; // Do not hoist nested loops inside an already-hoisted loop
+            }
+        }
+    }
+    hoist_find_loops(g, sys, sh, s->then_stmt);
+    hoist_find_loops(g, sys, sh, s->else_stmt);
+    for (int i = 0; i < s->stmts.count; i++) hoist_find_loops(g, sys, sh, s->stmts.items[i]);
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) hoist_find_loops(g, sys, sh, s->cases.items[i].body.items[k]);
+    }
+}
+
+static const sys_hoist *find_system_hoist(gen *g, const decl *sys)
+{
+    if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_local
+        || sys->extern_system || sys->reaches_extern || sys->calls_c || sys->gathers || sys->starts_tasks
+        || sharded(g) || !rows_alone(sys)) return NULL;
+    for (int i = 0; i < g->sys_hoists.count; i++) {
+        if (g->sys_hoists.items[i]->sys == sys) return g->sys_hoists.items[i]->loop_count ? g->sys_hoists.items[i] : NULL;
+    }
+    sys_hoist *sh = arena_alloc(sizeof *sh);
+    *sh = (sys_hoist){.sys = sys};
+    hoist_find_loops(g, sys, sh, sys->body);
+    vec_push(g->sys_hoists, sh);
+    return sh->loop_count ? sh : NULL;
+}
+
+static const sys_hoist *system_hoist(gen *g, const decl *sys)
+{
+    if (!sys || g->hoist_asked != sys) {
+        g->hoist_said = find_system_hoist(g, sys);
+        g->hoist_asked = sys;
+    }
+    return g->hoist_said;
+}
+
+static void gen_hoist_types(gen *g, const sys_hoist *sh)
+{
+    sb *o = &g->c;
+    const char *name = decl_cname(sh->sys);
+    sb_printf(o, "typedef struct purr_hoist_%s {\n", name);
+    for (int li = 0; li < sh->loop_count; li++) {
+        const hoist_loop *hl = &sh->loops[li];
+        sb_printf(o, "    uint8_t l%d_state;\n    int32_t l%d_count;\n    %s l%d_items[%d];\n",
+                  li, li, elem_ctype(hl->elem_type), li, hl->max_items);
+        for (int ri = 0; ri < hl->read_count; ri++) {
+            const hoist_read *hr = &hl->reads[ri];
+            sb_printf(o, "    %s l%d_r%d[%d];\n",
+                      hr->kind == HOIST_WORLD_POINT ? "purr_float3" : type_cname(hr->comp), li, ri, hl->max_items);
+        }
+    }
+    sb_printf(o, "} purr_hoist_%s;\n\n", name);
+}
+
+static int hoist_match_point(const gen *g, const expr *e)
+{
+    const hoist_loop *hl = &g->hoist_sys->loops[g->hoist_loop_idx];
+    const expr *matrix = e->object->object;
+    if (matrix->args.count != 1 || !hoist_is_loop_var(matrix->args.items[0], hl->loop)) return -1;
+    for (int ri = 0; ri < hl->read_count; ri++) {
+        if (hl->reads[ri].kind == HOIST_WORLD_POINT && hl->reads[ri].through == matrix->through) return ri;
+    }
+    return -1;
+}
+
+static int hoist_match_get(const gen *g, const expr *e)
+{
+    const hoist_loop *hl = &g->hoist_sys->loops[g->hoist_loop_idx];
+    if (e->expected.len || e->world_previous || e->made || e->added || e->args.count != 1
+        || !hoist_is_loop_var(e->args.items[0], hl->loop)) return -1;
+    for (int ri = 0; ri < hl->read_count; ri++) {
+        if (hl->reads[ri].kind == HOIST_WORLD_GET && hl->reads[ri].comp == e->type_decl
+            && hl->reads[ri].through == e->through) return ri;
+    }
+    return -1;
+}
+
+static bool gen_hoisted_foreach(gen *g, const stmt *s)
+{
+    int li = -1;
+    for (int i = 0; i < g->hoist_sys->loop_count; i++) {
+        if (g->hoist_sys->loops[i].loop == s) { li = i; break; }
+    }
+    if (li < 0) return false;
+    const hoist_loop *hl = &g->hoist_sys->loops[li];
+    sb *o = &g->c;
+    const int k = s->value->type.decl->index;
+    const char *ec = elem_ctype(hl->elem_type);
+    const char *callee = borrow_cname(hl->variant);
+    const int nargs = hl->variant->routine->params.count;
+    sb call = {0};
+    sb_printf(&call, "%s(", callee);
+    for (int i = 0; i < nargs; i++) sb_printf(&call, "%spurr_w", i ? ", " : "");
+    sb_put(&call, ")");
+
+    const char *index = made_up(g, "i");
+    const char *fast = made_up(g, "hfast");
+    const char *fall = made_up(g, "hfall");
+    const char *hlen = made_up(g, "hlen");
+    const char *hmark = made_up(g, "hmark");
+    const char *hlist = made_up(g, "hlist");
+    const char *hn = made_up(g, "hn");
+    const char *hcopied = made_up(g, "hcopied");
+    const char *hflat = made_up(g, "hflat");
+    const char *hk = made_up(g, "hk");
+
+    line(g, o, "{");
+    g->indent++;
+    line(g, o, "if (__builtin_expect(purr_hoist->l%d_state == 0u, 0)) {", li);
+    g->indent++;
+    line(g, o, "const uint64_t %s = purr_scratch_mark();", hmark);
+    line(g, o, "const purr_list %s = %s;", hlist, call.data);
+    line(g, o, "const int32_t %s = purr_list_count(%s);", hn, hlist);
+    line(g, o, "if (%s <= %d) {", hn, hl->max_items);
+    g->indent++;
+    line(g, o, "purr_hoist->l%d_count = %s;", li, hn);
+    line(g, o, "if (%s > 0) {", hn);
+    g->indent++;
+    line(g, o, "bool %s = false;", hcopied);
+    line(g, o, "const %s *%s = purr_list_flatten(%s, sizeof(%s), false, &%s);", ec, hflat, hlist, ec, hcopied);
+    line(g, o, "memcpy(purr_hoist->l%d_items, %s, (size_t)%s * sizeof(%s));", li, hflat, hn, ec);
+    line(g, o, "purr_list_unflatten(%s, (void *)%s, sizeof(%s), false, %s);", hlist, hflat, ec, hcopied);
+    if (hl->read_count > 0) {
+        line(g, o, "for (int32_t %s = 0; %s < %s; %s++) {", hk, hk, hn, hk);
+        g->indent++;
+        line(g, o, "const purr_entity purr_he = purr_hoist->l%d_items[%s];", li, hk);
+        for (int ri = 0; ri < hl->read_count; ri++) {
+            const hoist_read *hr = &hl->reads[ri];
+            if (hr->kind == HOIST_WORLD_POINT) {
+                if (hr->through) {
+                    line(g, o, "purr_hoist->l%d_r%d[%s] = purr_world_point(purr_w, purr_through_%s(purr_w, purr_he));",
+                         li, ri, hk, type_cname(hr->through));
+                } else {
+                    line(g, o, "purr_hoist->l%d_r%d[%s] = purr_world_point(purr_w, purr_he);", li, ri, hk);
+                }
+            } else {
+                const bool own = through_own(g, hr->sample);
+                const bool held = own && hr->comp->world_held;
+                if (own) {
+                    line(g, o, "purr_hoist->l%d_r%d[%s] = purr_%s_%s_through_%s(purr_w, %spurr_he);",
+                         li, ri, hk, held ? "world_get" : "get", type_cname(hr->comp), type_cname(hr->through),
+                         held ? "NULL, " : "");
+                } else {
+                    line(g, o, "purr_hoist->l%d_r%d[%s] = purr_get_%s(purr_w, purr_he);", li, ri, hk, type_cname(hr->comp));
+                }
+            }
+        }
+        g->indent--;
+        line(g, o, "}");
+    }
+    g->indent--;
+    line(g, o, "}");
+    line(g, o, "purr_hoist->l%d_state = 1u;", li);
+    g->indent--;
+    line(g, o, "} else {");
+    g->indent++;
+    line(g, o, "purr_hoist->l%d_state = 2u;", li);
+    g->indent--;
+    line(g, o, "}");
+    line(g, o, "purr_scratch_reset(%s);", hmark);
+    g->indent--;
+    line(g, o, "}");
+    line(g, o, "const bool %s = purr_hoist->l%d_state == 1u;", fast, li);
+    line(g, o, "const purr_list %s = __builtin_expect(%s, 1) ? (purr_list){0} : %s;", fall, fast, call.data);
+    line(g, o, "const int32_t %s = __builtin_expect(%s, 1) ? purr_hoist->l%d_count : purr_list_count(%s);", hlen, fast, li, fall);
+    line(g, o, "int32_t %s = 0;", index);
+    line(g, o, "for (; %s < %s; %s++) {", index, hlen, index);
+    g->indent++;
+    line(g, o, "const %s %s = __builtin_expect(%s, 1) ? purr_hoist->l%d_items[%s] : purr_list%d_get(%s, %s);",
+         elem_vtype(s->type), local_cname(g, s->name), fast, li, index, k, fall, index);
+    line(g, o, "(void)%s;", local_cname(g, s->name));
+    const gen_target loop = {g->frame, g->containers.count, true, true, made_up(g, "loop_end"), false, made_up(g, "next"), false, false};
+    vec_push(g->targets, loop);
+    const int saved_idx = g->hoist_loop_idx;
+    const char *saved_index = g->hoist_index_name;
+    const char *saved_fast = g->hoist_fast_name;
+    g->hoist_loop_idx = li;
+    g->hoist_index_name = index;
+    g->hoist_fast_name = fast;
+    gen_body_stmt(g, s->then_stmt);
+    g->hoist_loop_idx = saved_idx;
+    g->hoist_index_name = saved_index;
+    g->hoist_fast_name = saved_fast;
+    const gen_target done = g->targets.items[--g->targets.count];
+    if (done.next_used) line(g, o, "%s:;", done.next);
+    g->indent--;
+    line(g, o, "}");
+    if (done.end_used) line(g, o, "%s:;", done.end);
+    g->indent--;
+    line(g, o, "}");
+    return true;
+}
+
+// Whether code has a grid in it, as it's written: what copied code brings (an Action's function) isn't seen
+static bool grid_in_stmt(const stmt *s);
+static bool grid_in_expr(const expr *e)
+{
+    if (!e) return false;
+    if (e->type.kind == TY_GRID || grid_in_expr(e->object) || grid_in_expr(e->lhs) || grid_in_expr(e->rhs) || grid_in_expr(e->cond)) return true;
+    for (int i = 0; i < e->args.count; i++) if (grid_in_expr(e->args.items[i])) return true;
+    for (int i = 0; i < e->inits.count; i++) if (grid_in_expr(e->inits.items[i].value)) return true;
+    return grid_in_stmt(e->block);
+}
+
+static bool grid_in_stmt(const stmt *s)
+{
+    if (!s) return false;
+    if (grid_in_expr(s->value) || grid_in_expr(s->target) || grid_in_expr(s->cond) || grid_in_stmt(s->init) || grid_in_stmt(s->step)
+        || grid_in_stmt(s->then_stmt) || grid_in_stmt(s->else_stmt)) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (grid_in_stmt(s->stmts.items[i])) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) if (grid_in_stmt(s->cases.items[i].body.items[k])) return true;
+    }
+    return false;
+}
+
+// Whether a system of the match has one set of grid caches (purr_gc) for all the rows a task runs, as what's near one is
+// often near the next. One with no grid in it is handed none, and has its own where copied code reads one after all.
+static bool system_grid_caches(gen *g, const decl *sys)
+{
+    if (g->prog->grids.count == 0 || !sys) return false;
+    if (g->grids_asked != sys) {
+        g->grids_said = sys->kind == DECL_SYSTEM && sys->per_entity && !sys->is_handler && !sys->is_view && !sys->is_local
+            && !sys->extern_system && grid_in_stmt(sys->body);
+        g->grids_asked = sys;
+    }
+    return g->grids_said;
+}
+
+// Match systems that write no world heaps cannot invalidate cached world-heap grid chunks while running.
+static bool system_grid_ro(const gen *g, const decl *sys)
+{
+    return g->prog->grids.count > 0 && sys && sys->kind == DECL_SYSTEM
+        && !sys->is_handler && !sys->is_view && !sys->is_local
+        && !sys->starts_tasks && sys->heap_owners.count == 0;
+}
+
 // The caches (purr_xq_c) a system's quick form goes by, a bit each, or 0 for a system with none (gen_system_body)
 static uint64_t system_quick_caches(const gen *g, const decl *sys)
 {
@@ -26718,6 +27183,16 @@ static void gen_ix_caches_local(gen *g, const decl *sys)
 {
     const int n = sys->per_entity ? system_ix_caches(g, sys) : 0;
     if (n > 0) sb_printf(&g->c, "    purr_ix_quick purr_xq_c[%d] = {0};\n    (void)purr_xq_c;\n", n);
+    if (system_grid_caches(g, sys)) {
+        sb_printf(&g->c, "    purr_grid_cache purr_gc[%d];\n    purr_grid_caches_none(purr_gc, %du);\n    (void)purr_gc;\n",
+                  g->prog->grids.count, g->prog->grids.count);
+    }
+    const sys_hoist *sh = system_hoist(g, sys);
+    if (sh) {
+        sb_printf(&g->c, "    purr_hoist_%s purr_hoist_buf;\n", decl_cname(sys));
+        for (int i = 0; i < sh->loop_count; i++) sb_printf(&g->c, "    purr_hoist_buf.l%d_state = 0u;\n", i);
+        sb_printf(&g->c, "    purr_hoist_%s *const purr_hoist = &purr_hoist_buf;\n    (void)purr_hoist;\n", decl_cname(sys));
+    }
 }
 
 // A system's, view's or handler's code as a C function. BODY_DESTROYING: purr_update_<System>, which returns
@@ -26741,6 +27216,8 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     if (gathering && variant == BODY_SYSTEM) gen_gather_types(g, gathering);
     if (!guard && sys->gathers_shared_store && variant == BODY_SYSTEM) gen_shared_gather_types(g, sys);
     if (!guard && sys->gathers_shared_alloc && variant == BODY_SYSTEM) gen_shared_alloc_gather_types(g, sys);
+    const sys_hoist *hoist = !guard ? system_hoist(g, sys) : NULL;
+    if (hoist && variant == BODY_SYSTEM) gen_hoist_types(g, hoist);
     if (!guard && !quick) {
         gen_par_heads(g, sys);
         gen_sort_heads(g, sys, NULL, sys->body);
@@ -26831,6 +27308,9 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     if (logs) sb_put(o, ", purr_gather *const purr_log");
     const int ix_n = !guard ? system_ix_caches(g, sys) : 0;
     if (ix_n > 0 && sys->per_entity) sb_put(o, ", purr_ix_quick *restrict purr_xq_c");
+    const bool has_gc = !guard && system_grid_caches(g, sys);
+    if (has_gc) sb_put(o, ", purr_grid_cache *restrict purr_gc");
+    if (hoist) sb_printf(o, ", purr_hoist_%s *restrict purr_hoist", name);
     const bool direct_put = !guard && system_has_direct_put(sys);
     if (direct_put) {
         sb_put(o, ", const uint32_t purr_put_row");
@@ -26936,7 +27416,17 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "(void)purr_dice;");
     }
     gen_shard_system_entry(g, sys); // A sharded game's: what its shard owns, and what waits on the border
-    gen_grid_caches(g);
+    if (has_gc) {
+        declare_list_caches(g, &g->c);
+        line(g, o, "(void)purr_gc;");
+        g->grid_caches = true;
+    } else {
+        gen_grid_caches(g);
+    }
+    if (hoist) line(g, o, "(void)purr_hoist;");
+    g->hoist_sys = hoist;
+    g->hoist_loop_idx = -1;
+    g->grid_ro = !guard && system_grid_ro(g, sys);
     g->ix_fn_caches = ix_n;
     g->ix_fn_slot = 0;
     g->ix_quick_mask = 0u;
@@ -27012,6 +27502,9 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     }
     g->gather = NULL;
     g->gather_of = NULL;
+    g->hoist_sys = NULL;
+    g->hoist_loop_idx = -1;
+    g->grid_ro = false;
     g->row_above = false; // (Its loops' steps and its sorts' functions, below, are functions of their own)
     close_list_caches(g);
     g->indent = 0;
@@ -28089,6 +28582,12 @@ static void gen_system_args(gen *g, const decl *sys, const int a)
     if ((sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc) && !g->guard_call) sb_put(o, ", purr_log"); // Its task's log (gen_log_local); never beside a run
     if (!g->guard_call && sys->per_entity && system_ix_caches(g, sys) > 0) {
         sb_put(o, g->row_ix ? ", purr_xq_c" : ", NULL");
+    }
+    if (!g->guard_call && system_grid_caches(g, sys)) {
+        sb_put(o, g->row_gc ? ", purr_gc" : ", NULL");
+    }
+    if (!g->guard_call && system_hoist(g, sys)) {
+        sb_put(o, g->row_hoist ? ", purr_hoist" : ", NULL");
     }
     if (!g->guard_call && a >= 0 && system_has_direct_put(sys)) {
         sb_put(o, ", purr_i");
@@ -31914,6 +32413,8 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     if (staged) gen_lanes_places(g, sys, a, pad, read_only, false, -1);
     const int ix_n = sys->per_entity ? system_ix_caches(g, sys) : 0;
     g->row_ix = ix_n > 0;
+    g->row_gc = system_grid_caches(g, sys);
+    g->row_hoist = system_hoist(g, sys) != NULL;
     if (rows_batched(g, sys, a)) {
         const char *event = type_cname(batch_event(sys)->type_decl);
         sb_printf(o, "%spurr_queue *restrict const purr_queue_out = purr_recording(&purr_w->commands);\n", pad);
@@ -31940,6 +32441,8 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
         sb_printf(o, ");%s\n", clear);
         sb_printf(o, "%s    }\n%s}\n%s}\n", pad, pad, pad);
         g->row_ix = false;
+        g->row_gc = false;
+        g->row_hoist = false;
         return;
     }
     g->lanes_in = staged && !read_only;
@@ -31994,6 +32497,8 @@ static void gen_chunk(gen *g, const decl *sys, const int a, const char *call, co
     sb_printf(o, "%s}\n", pad);
     g->lanes_in = false;
     g->row_ix = false;
+    g->row_gc = false;
+    g->row_hoist = false;
     gen_chunk_lanes_end(g, sys, a, pad, read_only, staged);
 }
 
@@ -32117,9 +32622,9 @@ static int rows_arrays(const decl *sys, const int c, const bool apart)
 // way (MAX_SYSTEM_PARAMS).
 static int rows_parameters(const gen *g, const decl *sys, const int a, const bool apart)
 {
-    // purr_w, purr_from, purr_to and purr_ent, then what a variant can have: purr_xq_c, purr_xo, purr_selection and the
+    // purr_w, purr_from, purr_to and purr_ent, then what a variant can have: purr_xq_c, purr_gc, purr_hoist, purr_xo, purr_selection and the
     // live one's two
-    int count = 9 + (g->prog->uses_text ? 1 : 0) + (arch_scene_column(g, a) ? 1 : 0);
+    int count = 12 + (g->prog->uses_text ? 1 : 0) + (arch_scene_column(g, a) ? 1 : 0);
     for (int c = 0; c < g->prog->components.count; c++) {
         if (comp_sparse(g, c) && arch_stores(g, a, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c))) count++;
         if (rows_take(g, sys, a, c)) count += rows_arrays(sys, c, apart);
@@ -32177,6 +32682,13 @@ static void gen_rows_columns(gen *g, const decl *sys, const int a, const bool ap
     }
     if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && sys->per_entity && system_ix_caches(g, sys) > 0) {
         sb_put(o, kind == ROWS_PARAMS ? ", purr_ix_quick *const restrict purr_xq_c" : ", purr_xq_c");
+    }
+    if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && system_grid_caches(g, sys)) {
+        sb_put(o, kind == ROWS_PARAMS ? ", purr_grid_cache *const restrict purr_gc" : ", purr_gc");
+    }
+    if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && system_hoist(g, sys)) {
+        if (kind == ROWS_PARAMS) sb_printf(o, ", purr_hoist_%s *const restrict purr_hoist", decl_cname(sys));
+        else sb_put(o, ", purr_hoist");
     }
     if (kind != ROWS_PLACES && !generating_rows_live && !g->rows_live_call && rows_queue_sorted(g, sys)) {
         sb_put(o, kind == ROWS_PARAMS ? ", purr_row_order *const purr_xo" : ", purr_xo");
@@ -32469,6 +32981,10 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     const int ix_n = !live && sys->per_entity ? system_ix_caches(g, sys) : 0;
     g->row_ix = ix_n > 0;
     if (ix_n > 0) sb_put(o, "    (void)purr_xq_c;\n");
+    g->row_gc = !live && system_grid_caches(g, sys);
+    if (g->row_gc) sb_put(o, "    (void)purr_gc;\n");
+    g->row_hoist = !live && system_hoist(g, sys) != NULL;
+    if (g->row_hoist) sb_put(o, "    (void)purr_hoist;\n");
     if (g->row_ix && !uses_root_rows(g, sys, a) && system_quick_caches(g, sys) && system_flat_count(g, sys) > 0) {
         gen_ix_flat_init(g, sys);
     }
@@ -32587,6 +33103,8 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     g->lanes_in = false;
     g->row_run = false;
     g->row_ix = false;
+    g->row_gc = false;
+    g->row_hoist = false;
     g->row_guarded = false;
     g->row_apart = false;
     g->row_direct = false;
