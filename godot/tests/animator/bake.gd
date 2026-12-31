@@ -99,7 +99,7 @@ class Heard extends Node3D:
 
 
 # Where a clip as baked has the bone, and which of its events it passes, against Godot's own AnimationTree, a tick at a time
-func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, length := 1.0, motion_scale := 1.0) -> void:
+func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, length := 1.0, rig := {}) -> void:
 	var a := animation(length)
 	a.loop_mode = loop as Animation.LoopMode
 	a.track_set_enabled(0, enabled)
@@ -112,7 +112,8 @@ func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, le
 		state.set(s, settings[s])
 	var guard := object({"Walk": state}, {"walk": a}, {}, Heard.new())
 	connect_(guard, "Start", "Walk", {"advance_mode": 2})
-	(guard.get_child(0) as Skeleton3D).motion_scale = motion_scale
+	for s: String in rig:
+		guard.get_child(0).set(s, rig[s])
 	var d := PurrBuildAnimator.describe(guard)
 	check(d.faults.is_empty() and d.clips.size() == 1, "%s: no fault: %s" % [what, d.faults])
 	var clip: Dictionary = d.clips[0]
@@ -127,7 +128,7 @@ func as_godot(what: String, loop: int, settings: Dictionary, enabled := true, le
 		guard.at = tick
 		tree.advance(1.0 / 60.0)   # The first is where it starts
 		var time := tick / 60.0
-		var godot: float = (guard.get_child(0) as Skeleton3D).get_bone_pose_position(0).x
+		var godot: float = (guard.get_child(0) as Skeleton3D).get_bone_global_pose(0).origin.x
 		var here := time
 		if clip.loop:
 			here = fposmod(time, clip.length)
@@ -164,7 +165,9 @@ func played() -> void:
 						more.merged({"use_custom_timeline": true, "timeline_length": timeline, "start_offset": offset, "loop_mode": loop}))
 	as_godot("back and forth, of no whole frames", 2, {}, true, LENGTH)
 	as_godot("tracks switched off", 1, {}, false)
-	as_godot("a skeleton with a Motion Scale, as a retargeted model has", 0, {}, true, 1.0, 0.4)
+	as_godot("a skeleton with a Motion Scale, as a retargeted model has", 0, {}, true, 1.0, {"motion_scale": 0.4})
+	as_godot("a bone that's off", 0, {}, true, 1.0, {"bones/0/enabled": false})
+	as_godot("a skeleton with Show Rest Only", 0, {}, true, 1.0, {"show_rest_only": true})
 	root_as_godot()
 
 

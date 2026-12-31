@@ -56,7 +56,9 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	var raw_id := node_key if node_key != "" else name_
 	if tree.tree_root.resource_path != "":
 		raw_id = tree.tree_root.resource_path.get_file().get_basename()
-	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_ + ("" if rig.is_empty() else str(rig))))
+	var far := skeleton.motion_scale if skeleton != null else 1.0
+	var still := _still_bones(skeleton)
+	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_ + ("" if rig.is_empty() else str(rig)) + ("" if far == 1.0 and still.is_empty() else str(far, still))))
 	d["purr_name"] = "K_" + d.id
 	d["player"] = player
 	d["blend"] = _blend_parameters(_read_prop(purr_anim, "blend_parameters", "BlendParameters", {}))
@@ -71,7 +73,8 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		_rig_2d(d, node as Node2D, sm)
 	else:
 		d["bones"] = _extract_skeleton(skeleton)
-		d["motion_scale"] = skeleton.motion_scale if skeleton != null else 1.0
+		d["motion_scale"] = far
+		d["still"] = still
 		for i: int in d.bones.size():
 			d.bone_of[d.bones[i].name] = i
 	d["root"] = {} if d.flat else _root_motion(d, node, tree, skeleton)
@@ -432,7 +435,7 @@ static func _bake_clip(d: Dictionary, anim: Animation, anim_name: String, node: 
 	var length: float = pieces[-1][1]
 	var loops := (node.loop_mode if node.use_custom_timeline else anim.loop_mode) != Animation.LOOP_NONE
 	var clip := {"name": row, "called": anim_name, "length": length, "loop": loops, "events": _extract_clip_events(anim, pieces, loops)}
-	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root, d.motion_scale), d.root))
+	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d, d.root), d.root))
 	if clip.has("bytes"):
 		clip["file"] = "clips/%s.clip" % row
 	d.clips.append(clip)
@@ -530,6 +533,12 @@ static func _extract_skeleton(skel: Skeleton3D) -> Array:
 			break
 		remaining = later
 	return bones
+
+
+# The bones no animation moves, by name: those that are off, or all of them with Show Rest Only
+static func _still_bones(skeleton: Skeleton3D) -> Array:
+	var bones := range(skeleton.get_bone_count()) if skeleton != null else []
+	return bones.filter(func(i: int) -> bool: return skeleton.show_rest_only or not skeleton.is_bone_enabled(i)).map(func(i: int) -> String: return skeleton.get_bone_name(i))
 
 
 # What the AnimationTree's Root Motion Track says: {path, above (where that bone's or node's parent is, in the object), rest
@@ -907,15 +916,18 @@ static func _fmt_turn(q: Quaternion) -> String:
 
 
 # The bones an animation moves in 3D: {bone: how it's placed at a time, a Callable that gives [position, rotation, scale]}, as it
-# rests where no track says. The root motion's track moves no bone. `far`: the skeleton's Motion Scale, by which Godot takes
-# the positions of its bones' tracks
-static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: Dictionary, far: float) -> Dictionary:
+# rests where no track says. The root motion's track moves no bone, and none moves one that's off. Godot takes the positions of
+# the bones' tracks by the skeleton's Motion Scale
+static func _moves_3d(anim: Animation, d: Dictionary, root: Dictionary) -> Dictionary:
+	var bones: Array = d.bones
+	var bone_of: Dictionary = d.bone_of
+	var far: float = d.motion_scale
 	var by := {}   # bone: {type: track}
 	for t in anim.get_track_count():
 		var path := anim.track_get_path(t)
 		var type := anim.track_get_type(t)
 		if anim.track_is_enabled(t) and type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() > 0 \
-				and bone_of.has(str(path.get_subname(0))) and (root.is_empty() or path != root.path):
+				and bone_of.has(str(path.get_subname(0))) and not d.still.has(str(path.get_subname(0))) and (root.is_empty() or path != root.path):
 			by.get_or_add(bone_of[str(path.get_subname(0))], {})[type] = t
 	var out := {}
 	for bi: int in by:
