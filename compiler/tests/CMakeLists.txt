@@ -3754,7 +3754,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
-        if(kind MATCHES "^(crowd|owners|balls)$") # Run again for their age a few an update, with seeds where that once went wrong
+        if(kind MATCHES "^(crowd|owners|balls|shards)$") # Run again for their age a few an update, with seeds where that once went wrong
             add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
         endif()
         foreach(drawn guess late frame) # Drawn from the wrong worlds
@@ -3811,8 +3811,13 @@ endforeach()
 # ...and near ticks stand through it too, and are given it, whatever someone far off pressed
 purr_add_game(purrc_e2e_predict_camera EMBED SOURCES e2e/predict_camera.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
-target_include_directories(purrc_e2e_predict_camera PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-add_test(NAME purrc_e2e_predict_camera COMMAND purrc_e2e_predict_camera)
+purr_add_game(purrc_e2e_predict_camera_early EMBED SOURCES e2e/predict_camera.purr NAME game DEFINES EARLY
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
+target_compile_definitions(purrc_e2e_predict_camera_early PRIVATE EARLY)
+foreach(game predict_camera predict_camera_early)
+    target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
+endforeach()
 purr_e2e_test(big_world)
 purr_e2e_test(crlf) # Windows line endings, kept by .gitattributes
 purr_e2e_test(directives) # #if and the rest: what other versions of purr read is left out

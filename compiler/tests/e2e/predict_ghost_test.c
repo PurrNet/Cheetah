@@ -94,7 +94,9 @@ static int clocked(void *to, const void *here, const void *home, purr_entity e, 
 }
 #endif
 
-PURR_TEST(predicted_wall)
+// `spreads`: the ticks near the player run again for their age a few a frame, beside those in use (session_anew.h),
+// and it draws three frames a tick, so in most of them no tick in use has asked where the ghosts are before those beside do
+static void play(const bool spreads)
 {
     purr_loopback *net = purr_loopback_create(42);
     purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.04});
@@ -107,9 +109,11 @@ PURR_TEST(predicted_wall)
     game.shards = &api;
 #endif
     purr_shard_client *client = purr_shard_client_create(&(purr_shard_client_desc){.client = {.game = &game,
-        .transport = purr_loopback_endpoint(net, 100), .server = purr_loopback_address(1), .lead = 2, .correct_views = corrected},
+        .transport = purr_loopback_endpoint(net, 100), .server = purr_loopback_address(1), .lead = 2, .correct_views = corrected,
+        .resim_budget = spreads ? -1.0 : 0.0},
         .reach = reach, .user = net}, 0);
     purr_client_status before = {0};
+    walker = (purr_entity){0};
     int checked = 0, right = 0;
     for (int i = 1; i <= 420; i++) {
         const double now = (double)i / 60.0;
@@ -118,6 +122,7 @@ PURR_TEST(predicted_wall)
 #ifdef GHOST_ALL
         phase = i < 50 ? 1 : i < 65 ? 2 : 0;
 #endif
+        for (int early = spreads ? 2 : 0; early; early--) purr_shard_client_update(client, now - (double)early / 180.0);
         purr_shard_client_update(client, now);
         purr_client *home = purr_shard_client_home(client);
         purr_client_mark_presented(home);
@@ -161,3 +166,16 @@ PURR_TEST(predicted_wall)
     purr_shards_destroy(server);
     purr_loopback_destroy(net);
 }
+
+PURR_TEST(predicted_wall)
+{
+    play(false);
+}
+
+#ifdef GHOST_RANGE
+// Those beside pull the wall as those in use do, so nobody sees them take their place
+PURR_TEST(predicted_wall_while_ticks_run_beside)
+{
+    play(true);
+}
+#endif
