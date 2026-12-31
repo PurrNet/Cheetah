@@ -7,6 +7,7 @@ var ticks := 0
 var made: Array[FoundItem]
 var hurt := 0
 var none := false
+var more := false
 
 
 #@simulate
@@ -18,6 +19,11 @@ func _step(_delta: float) -> void:
 	if ticks == 10:
 		var gone: PackedScene = load("res://tests/found/items/%s.tscn" % "nothing")
 		none = gone == null
+	if not more and ticks % 30 == 0:   # an item that only a build made as the match plays has (play_found.gd)
+		var added: PackedScene = load("res://tests/found/items/%s.tscn" % "added")
+		if added != null:
+			more = true
+			make("added", 3.0)
 
 
 func make(id: String, x: float) -> void:
