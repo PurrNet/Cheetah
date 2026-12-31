@@ -225,3 +225,28 @@ public class It
         string s = ""; foreach (int v in pile.ToArray()) { pile.Pop(); s += v + ","; } Say($"{s}");
     }
 }
+
+### MadeBySwitch
+public class ItPiece : object { public int Id; public int[] Cells; public ItPiece(int id, int[] cells) { Id = id; Cells = cells; } }
+public class It
+{
+    ItPiece now; List<ItPiece> all = new List<ItPiece>();
+    ItPiece Make(int id) => id switch { 0 => new ItPiece(1, new int[] { 1, 2 }), 1 => new ItPiece(2, new int[] { 3 }), _ => new ItPiece(3, new int[0]) };
+    void Run()
+    {
+        now = Make(1); now.Id += 5; Say($"{now.Id} {now.Cells.Length}");
+        all.Add(Make(0)); all.Add(Make(7)); all[0].Cells[1] = 9; all[1].Id = 8; Say($"{all[0].Cells[1]} {all[1].Id}");
+        for (int i = 0; i < 3; i++) { var p = i switch { 0 => new ItPiece(4, new int[] { 4 }), 1 => Make(0), _ => new ItPiece(6, new int[2]) }; p.Id += i; all.Add(p); }
+        Say($"{string.Join(",", all.Select(a => a.Id * 10 + a.Cells.Length))}");
+        now = all.Count switch { 5 => new ItPiece(50, new int[1]), _ => new ItPiece(60, new int[2]) }; now.Id++; Say($"{now.Id}");
+    }
+}
+
+### KeptBySwitch: refused PCS0536
+public class ItPiece : object { public int Id; }
+public class It
+{
+    ItPiece one = new ItPiece { Id = 1 };
+    ItPiece Pick(int id) => id switch { 0 => one, _ => new ItPiece { Id = 3 } };
+    void Run() { var p = Pick(0); p.Id += 5; Say($"{one.Id}"); }
+}
