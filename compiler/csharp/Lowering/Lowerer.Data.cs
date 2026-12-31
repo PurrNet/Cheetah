@@ -280,6 +280,19 @@ namespace PurrNet.Cheetah.CSharp
         string AskedOfHanded(ExpressionSyntax e) =>
             Strip(e) is IdentifierNameSyntax id && IsHandedOver(model.GetSymbolInfo(id).Symbol) && NoneTested(e, out bool holds) ? holds ? "true" : "false" : null;
 
+        // The `map.Values` a search goes through, where that is what is tested, or what the local tested was given
+        ExpressionSyntax SearchedValues(ExpressionSyntax tested)
+        {
+            var e = Strip(tested is ConditionalAccessExpressionSyntax asked ? asked.Expression : tested);
+            if (e is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local)
+                e = BoundTo(local);
+            if (!(e is InvocationExpressionSyntax))
+                return null;
+            while (e is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call && IsLinq(model.GetSymbolInfo(call).Symbol as IMethodSymbol))
+                e = Strip(on.Expression);
+            return e is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Values" } } } values && IsCollection(model.GetTypeInfo(values.Expression).Type, "Dictionary") ? values : null;
+        }
+
         string NoNull(SyntaxNode at, INamedTypeSymbol type)
         {
             // (A local a search gives that is then given what can't be named: said where it is, DataAssigned)
@@ -290,6 +303,9 @@ namespace PurrNet.Cheetah.CSharp
             if (tested != null && Strip(tested) is IdentifierNameSyntax taken && model.GetSymbolInfo(taken).Symbol is ILocalSymbol own && Strip(BoundTo(own)) is IdentifierNameSyntax was && model.GetSymbolInfo(was).Symbol is ILocalSymbol named
                 && FoundList(named, model) is ExpressionSyntax list && own.DeclaringSyntaxReferences[0].GetSyntax().FirstAncestorOrSelf<StatementSyntax>() is StatementSyntax line && NextLine(line) is StatementSyntax removes)
                 return RefuseAt(at, "PCS0535", $"Check `{named.Name}` for `null` before it is taken out of `{list}`: `if ({named.Name} != null) {{ {Brief(removes)}; ... }}`.");
+            // `var best = scores.Values.OrderBy(...).FirstOrDefault(); if (best == null) ...`: a list's search has a "none", and a dictionary's doesn't
+            if (SearchedValues(tested) is ExpressionSyntax values)
+                return RefuseAt(at, "PCS0535", $"A search of `{values}` can't give `null` in simulated code. Search a list of them: `var all = {values}.ToList();`, then use `all` where this search has `{values}`. To change the one it finds, search `{((MemberAccessExpressionSyntax)values).Expression}.Keys` instead, and change `{((MemberAccessExpressionSyntax)values).Expression}[key]`.");
             // `byRank[3] = null;` means the entry is gone, which a collection of values says by removing it
             if (at.Parent is AssignmentExpressionSyntax set && set.Right == at && set.IsKind(SyntaxKind.SimpleAssignmentExpression) && Strip(set.Left) is ElementAccessExpressionSyntax place
                 && place.ArgumentList.Arguments.Count == 1 && model.GetTypeInfo(place.Expression).Type is INamedTypeSymbol held && (IsCollection(held, "Dictionary") || IsCollection(held, "List")))

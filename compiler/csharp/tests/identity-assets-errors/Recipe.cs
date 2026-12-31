@@ -1,6 +1,6 @@
 // What the simulation's code can't do with a ScriptableObject of the game's (identity-assets has what it can), and
 // what each message says to write instead (says.expected holds the advice): change an asset, read what the build
-// doesn't hold of one, make, copy or load one while the game runs, or name one of a class another derives from.
+// doesn't hold of one, make, copy or load one while the game runs, or name one of a class no asset can be of.
 
 using System.Collections.Generic;
 using PurrNet.Cheetah;
@@ -38,9 +38,14 @@ public class Recipe : ScriptableObject
     }
 }
 
-public abstract class Card : ScriptableObject
+public abstract class Card<T> : ScriptableObject
 {
     public int power;
 }
 
-public class Spell : Card { } // expect: PCS0565
+public class Spell : Card<int> { } // expect: PCS0565
+
+public abstract class Charm : ScriptableObject // expect: PCS0565
+{
+    public int power;
+}

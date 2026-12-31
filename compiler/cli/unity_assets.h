@@ -143,7 +143,9 @@ void unity_assets_walk_end(void);
 // in a source of its own, UNITY_DATA_PATH, in the order of the files' GUIDs and then the objects' IDs in the file,
 // with the values Unity saved, read as a simulated class's are. A row's name is its asset's (m_Name) made a Purr name,
 // with _2, _3 and on after it where an earlier row of the type has it. A field that names an asset of a data type, a
-// simulated class's, a struct's or a row's own, is the asset's row, `Game.Item.Sword`, or `default` for none. The map's
+// simulated class's, a struct's or a row's own, is the asset's row, `Game.Item.Sword`, or `default` for none.
+// Classes that extend one another are one data type, the root's: a class's facts say it ("row") and its number and the last of
+// those under it, a row its class's number (`purrClass`), and a field of a class under the root its name there ("said"). The map's
 // "data" lists each type's rows in that order, a value being its row's place from 1 (0 is none), for Unity's side to
 // find the asset a value names. The class has to be the one its file is named after, as Unity makes an asset of no other.
 #define UNITY_DATA_PATH "Library/Purr/Data.purr"

@@ -192,6 +192,8 @@ public:
 :::unity
 - **Field types**: numbers and `bool`, `string`, Unity's vectors, quaternions and colors, enums, nested `[Serializable]`
   structs, arrays (`float[]`, `int[]`), prefabs, and references to other `ScriptableObject` assets.
+- **A class may extend another of yours**: a `Weapon` field can hold a `Sword`, `weapon.Hit()` runs the sword's own `Hit`, and
+  `weapon is Sword sword`, `weapon as Sword` and `base.Hit()` work as in any C#. A generic class can't be read by simulated code.
 - **Null checks**: you can check whether the asset reference itself is set (`if (spec == null) return;`). An array field of a
   baked asset is never null: read `spec.tierMultipliers.Length` directly instead of checking `spec.tierMultipliers != null`.
 :::
