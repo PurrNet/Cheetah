@@ -17,9 +17,9 @@ func slide(_delta: float) -> void:
 		var wall := get_slide_collision(i).get_collider()
 		if wall:
 			met += 1
-		var layer := get_slide_collision(i).get_collider() as TileMapLayer
-		if layer:
-			layer.clear()
+		var one := get_slide_collision(i).get_collider() as Slider
+		if one:
+			one.met += 1
 	if get_last_slide_collision():
 		at = get_last_slide_collision().get_position()
 	met += int(get_last_slide_collision().get_angle() * 2.0)
