@@ -327,6 +327,8 @@ namespace PurrNet.Cheetah.CSharp
             for (var t = type.BaseType; t != null; t = t.BaseType)
                 if (t.Name == "Component" && IsUnity(t))
                     return $"`{type.Name}` belongs to Unity. Access it in [View] or `View(() => ...)`.";
+            if (kind == "system" && type.SpecialType is SpecialType.System_Single or SpecialType.System_Double && (p.Name == "dt" || p.Name.StartsWith("delta", StringComparison.OrdinalIgnoreCase)))
+                return $"Remove `{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}`. Use `Match.{(IsGodotHost ? "DeltaTime" : "deltaTime")}` inside the method, which is the tick's length.";
             return $"`{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}` is invalid for {Attributed(kind)}. Store the value in an IComponent or ISingleton struct and pass that.";
         }
 

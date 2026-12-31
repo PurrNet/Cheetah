@@ -64,6 +64,10 @@ public static class Mistakes
     [Simulate]
     static void TakesAStruct(ref Stats stats) { } // expect: PCS0017
 
+    // The tick's length, as an engine's own method is handed it
+    [Simulate]
+    static void TakesTheDelta(ref Health health, float delta) { } // expect: PCS0017
+
     [Simulate]
     static void TakesUnitysTransform(ref Transform transform) { } // expect: PCS0017
 
