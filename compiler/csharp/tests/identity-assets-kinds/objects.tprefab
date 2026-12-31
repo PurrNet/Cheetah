@@ -1,0 +1,5 @@
+// What a Fighter's prefab bakes to
+prefab Knight
+{
+    Fighter { held = Weapon.Long, spare = Weapon.Short, rack = [Weapon.Long, Weapon.Yew, Weapon.Short] };
+}

@@ -44,7 +44,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (!(member is INamedTypeSymbol type))
                         continue;
                     walk(type);
-                    if (!IsGodotAsset(type) || GenericAsset(type) != null) // (Unity's bake writes a row by one class's fields)
+                    if (!IsAssetClass(type) || IsTileAsset(type) || GenericAsset(type) != null) // (a tile's row is the package's too: Unity.Tilemaps)
                         continue;
                     if (type.BaseType is INamedTypeSymbol above && IsAssetClass(above))
                     {
