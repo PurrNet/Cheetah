@@ -36134,7 +36134,7 @@ static void gen_assets(gen *g)
             const expr *const kept = mesh_fills(f) == FILL_NONE ? find_in_expr(f->default_value, gives_object, NULL) : NULL;
             if (!kept) continue;
             diag_error(kept->at, "a mesh can't start with an object's value");
-            diag_note("write the number the vertex starts with, or a constant that is one");
+            diag_note("write the number, or a constant");
             defaults = false;
             break;
         }

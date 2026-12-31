@@ -1,0 +1,15 @@
+// expect: 'Changed' can't watch 'bag', because it's an object
+// expect: watch one of its fields
+struct Bag { int gold; }
+
+component Hero { Bag bag; Bag worn; int hp; }
+
+local singleton Seen { int count; }
+
+system Wear(mut Hero hero) { hero.worn = hero.bag; }
+
+local event(Changed<Hero.hp>) Hurt(mut Seen seen) { seen.count += 1; }
+local event(Changed<Hero.bag>) Filled(mut Seen seen) { seen.count += 1; }
+
+scene Main { }
+// plain values:

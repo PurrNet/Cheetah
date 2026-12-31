@@ -22260,8 +22260,7 @@ static void check_changed(checker *c)
         if (last->type.kind == TY_ERROR) continue;
         if (holds_shared(last->type) && !(last->type.kind == TY_STRUCT && last->type.decl->is_box)) {
             diag_error(p->type_at, "'Changed' can't watch '" STR_FMT "', because it's an object", STR_ARG(last->name));
-            diag_note("watch one of its fields, like 'Changed<" STR_FMT "." STR_FMT ">'", STR_ARG(path),
-                      STR_ARG(last->type.decl->fields.count ? last->type.decl->fields.items[0].name : str_from("value")));
+            diag_note("watch one of its fields");
             continue;
         }
         if (holds_heap(last->type) || (last->type.kind == TY_STRUCT && last->type.decl->is_box) || last->type.kind == TY_RESIDENT) {
