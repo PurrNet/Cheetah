@@ -1599,7 +1599,7 @@ static func _literal_type(e: Dictionary) -> String:
 				return "String" if e.callee.id == "str" else e.callee.id
 		"attr":
 			if e.obj.k == "name" and e.obj.id in ["Vector2", "Vector3"]:
-				return e.obj.id
+				return "int" if e.name.begins_with("AXIS_") else e.obj.id
 			if e.obj.k == "name" and e.obj.id == "Quaternion":
 				return "Quaternion"
 	return ""
