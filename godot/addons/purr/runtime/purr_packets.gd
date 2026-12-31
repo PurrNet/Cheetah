@@ -115,6 +115,7 @@ func send(packet: MatchPacket, to: Variant) -> bool:
 	if _out.wrong != "":
 		kind.refused(&"value", "Session.send_packet: %s %s, so it wasn't sent." % [kind.name, _out.wrong])
 		return false
+	_runner._flush_soon()
 	return _runner.simulation.send_packet(kind.type, everyone, players, _out.stream.data_array)
 
 
@@ -175,6 +176,7 @@ func csharp_hears(types: PackedInt32Array) -> bool:
 
 
 func csharp_send(type: int, everyone: bool, players: PackedInt32Array, bytes: PackedByteArray) -> bool:
+	_runner._flush_soon()
 	return _runner.simulation.send_packet(type, everyone, players, bytes)
 
 

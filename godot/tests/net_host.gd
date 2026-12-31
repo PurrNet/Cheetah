@@ -34,6 +34,7 @@ var result := {}            # the client's, once it said it was done: then it's 
 var left_by := 0
 var relay := []             # relay mode: [node, relay_local.mjs, relay.mjs, port]
 var relay_pid := -1
+var answered := false          # it sent a packet back in the last frame
 var relay_up := false       # it took a connection
 var probe: StreamPeerTCP
 
@@ -61,7 +62,7 @@ func _initialize() -> void:
 	Session.player_joined.connect(func(p: int) -> void: told.append("joined %d of %d" % [p, Session.players.size()]))
 	Session.player_left.connect(func(p: int) -> void: told.append("left %d of %d" % [p, Session.players.size()]))
 	Session.room_changed.connect(func(room: String) -> void: told.append("room " + room))
-	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: Session.send_packet(packet, sender))
+	Session.subscribe(NetPacket, func(sender: int, packet: NetPacket) -> void: answered = Session.send_packet(packet, sender) or answered)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -73,6 +74,10 @@ func _process(_delta: float) -> bool:
 	var runner := root.get_node_or_null("Purr") as PurrRunner
 	if runner == null or current_scene == null:
 		return false
+	# An answer on Godot's UDP goes in the frame it's said in, though the match's own datagrams went before it
+	if answered and relay.is_empty() and not runner.simulation.network_out().is_empty():
+		return _finish(["host: a packet sent after the match's frame waited for the next one"])
+	answered = false
 	if runner.error != "":
 		return _finish(["the host's runner failed: " + runner.error])
 	# Relay mode: the relay is up once it takes a connection on its port
