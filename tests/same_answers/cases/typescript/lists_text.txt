@@ -161,8 +161,8 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.go(); this.l.push(2); }
 }
 
-### ListJoinedOfASet: refused PTS0002
+### ListJoinedOfASet
 export class It extends Simulated {
-    out: string[] = []; s: Set<i32> = new Set<i32>([1, 2]);
-    @on(Events.Spawned) run() { const all: i32[] = [...this.s, 3]; this.out.push(`${all.length}`); }
+    out: string[] = []; s: Set<i32> = new Set<i32>([2, 1]);
+    @on(Events.Spawned) run() { const all: i32[] = [...this.s, 3]; this.out.push(`${all.length} ${all.join()}`); }
 }

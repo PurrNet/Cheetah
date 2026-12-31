@@ -18,6 +18,40 @@ export class It extends Simulated {
     }
 }
 
+### SpreadsChangedByALaterItem
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; m = new Map<string, i32>(); s = new Set<i32>([2, 1]);
+    add(): i32 { this.n += 1; this.s.add(5 + this.n); this.l.push(6); this.m.set("z", 4); return this.n; }
+    drop(): i32 { this.n += 1; this.s.delete(2); this.l.pop(); this.m.delete("b"); return this.n; }
+    @on(Events.Spawned) run() {
+        this.m.set("b", 2); this.m.set("a", 1);
+        this.out.push([...this.s, 3].join());
+        this.out.push([...this.s, this.add()].join());
+        this.out.push([this.add(), ...this.s].join());
+        this.out.push([this.drop(), ...this.s, this.add(), ...this.s].join());
+        const all: i32[] = [...this.s, this.drop(), ...this.m.values()]; this.out.push(all.join());
+        this.out.push([...this.m.values(), this.add()].join());
+        this.out.push([...this.m.values(), this.drop(), ...this.m.values()].join());
+        this.out.push([...this.m.keys(), `${this.add()}`, ...this.m.keys()].join());
+        this.out.push([...this.l, this.add(), ...this.l].join());
+        const t = new Set<i32>([...this.s, this.drop(), ...this.s]); this.out.push([...t].join());
+        this.l.push(...this.s, this.add()); this.out.push(this.l.join());
+        this.l = [...this.s, this.drop()]; this.out.push(this.l.join());
+        this.out.push(`${Math.max(...this.s, this.drop())}`);
+        this.out.push(`${[...this.s, this.add()].length} ${this.n}`);
+        this.out.push([...this.s].concat(this.add()).join());
+        this.out.push(`${[...this.s].length + this.add() + [...this.s].length}`);
+    }
+}
+
+### SpreadSetAfterWait: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; s = new Set<i32>([2, 1]);
+    async one(): Promise<i32> { await Match.nextTick(); return 5; }
+    async go() { const all: i32[] = [...this.s, await this.one()]; this.out.push(`${all.length}`); }
+    @on(Events.Spawned) run() { this.go(); this.s.add(4); }
+}
+
 ### SetOfAList
 export class It extends Simulated {
     out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 8, 9]; ts: string[] = ["b", "a", "b"]; m = new Map<string, i32>(); s = new Set<i32>([3, 1, 2]);
