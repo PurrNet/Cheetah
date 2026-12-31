@@ -105,15 +105,23 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (callee == null || callee.Entry || !callee.Hidden)
                 return;
+            if (localCode && code != null && !Has(code.Method, "View"))
+                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match."), f => f.World != Access.None);
             if (code == null)
             {
+                int before = diagnostics.Count;
                 Report(at, "PCS0521", $"`{callee.Said}` needs the tick's clock or its entity's components, which this code doesn't have. Call it from a method instead.");
+                if (diagnostics.Count > before)
+                    CantSayBelow(callee, diagnostics[before], f => f.Hidden);
                 return;
             }
+            int said = diagnostics.Count;
             if (callee.Devices && callee.DevicesParameter == null)
                 DevicesPassed(callee, at);
             if (ScreenHanded(callee))
                 ScreenPassed(callee, at);
+            if (diagnostics.Skip(said).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic refused)
+                CantSayBelow(callee, refused, f => f.Devices || f.Screen);
             LentAtOnce(callee, at);
         }
 

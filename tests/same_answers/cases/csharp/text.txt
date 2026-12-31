@@ -1,0 +1,227 @@
+A struct that says itself: C# calls its own `ToString` wherever its value becomes text. (With none of its own C# says its
+type's name, and the match its fields.)
+
+### Says
+public struct ItPrice { public int coins; public override string ToString() => coins + " gold"; }
+public class It
+{
+    ItPrice price;
+    List<ItPrice> all = new List<ItPrice>();
+    ItPrice Made(int n) => new ItPrice { coins = n };
+    void Run()
+    {
+        price.coins = 5;
+        all.Add(price); all.Add(Made(7));
+        string a = "costs " + price, b = price + " each", c = price.ToString(), d = "a" + all[0] + all[1] + 1 + Made(2), e = all[0].ToString() + price.ToString().Length;
+        Say($"costs {price}"); Say($"{a}|{b}|{c}|{d}|{e}"); Say($"{price.ToString()} {this.price} {Made(9).ToString()} {all[1]} {Made(3)} {(price)}");
+        var held = price; held.coins = 6; Say($"{held} {price}");
+        var dear = new ItPrice { coins = 4 }; var best = price.coins > 4 ? price : all[1]; Say($"{dear} {best}");
+        string f = "x" + (price.coins > 9 ? price : dear) + new ItPrice { coins = 1 }; Say($"{f}");
+        string line = "to pay: "; line += price; line += held.ToString(); Say($"{line}");
+        foreach (var one in all) Say($"{one}");
+    }
+}
+
+### SaysInText
+public struct ItPrice { public int coins; public override string ToString() => coins + " gold"; }
+public class It
+{
+    ItPrice price;
+    void Run()
+    {
+        price.coins = 5;
+        var other = new ItPrice { coins = 8 };
+        string a = string.Format("{0} or {1}, {0}", price, other), b = string.Concat(price, " and ", other), c = string.Join(", ", price, other, 3); Say($"{a}|{b}|{c}");
+        var text = new System.Text.StringBuilder(); text.Append(price).Append('/').Append(other); text.AppendFormat(" {0}", price); Say($"{text.ToString()}");
+        var all = new List<ItPrice> { price, other }; var row = new ItPrice[2]; row[1] = price;
+        string d = string.Join(" ", all), e = string.Join("+", all.Where(p => p.coins > 5)), f = string.Join(";", row), g = string.Join("/", new[] { price, other }), h = string.Join("", new[] { 1, price.coins }); Say($"{d}|{e}|{f}|{g}|{h}");
+    }
+}
+
+### SaysMaybe
+public struct ItPrice { public int coins; public override string ToString() => coins + " gold"; }
+public class It
+{
+    ItPrice price;
+    ItPrice? Best(int least) => price.coins >= least ? price : null;
+    void Run()
+    {
+        price.coins = 5;
+        ItPrice? some = price, none = null, one = Best(1), nine = Best(9);
+        Say($"{some}|{none}|{one}|{nine}|{(some)}");
+        string a = "a" + some + "|" + none, b = some.ToString() + "|" + none.ToString(), c = some.Value + "|" + (none ?? price); Say($"{a}|{b}|{c}");
+        string d = string.Format("{0}, {1}", some, none), e = string.Join("+", some, 2); Say($"{d}|{e}");
+        if (some is ItPrice it) Say($"{it}"); if (some != null) Say($"{some.Value}");
+    }
+}
+
+### SaysOfParts
+public enum ItKind { Sword, Bow }
+public struct ItPrice
+{
+    public int coins; public bool sale;
+    const int Least = 1;
+    public int Worth => sale ? coins / 2 : coins;
+    string Word() => Worth <= Least ? "coin" : "coins";
+    public override string ToString() { if (coins == 0) return "free"; string text = $"{Worth} {Word()}"; return sale ? text + "!" : text; }
+}
+public struct ItWare
+{
+    public ItKind kind; public ItPrice price; public int left;
+    public override string ToString() { string stars = ""; for (int i = 0; i < left; i++) stars += "*"; return $"{kind} {price}{stars}"; }
+}
+public class It
+{
+    ItWare ware;
+    void Run()
+    {
+        ware = new ItWare { kind = ItKind.Bow, price = new ItPrice { coins = 7 }, left = 2 };
+        Say($"{ware}"); ware.price.sale = true; Say($"{ware} {ware.price}"); ware.price.coins = 0; Say($"{ware}"); ware.price.coins = 2; Say($"{ware.ToString()}");
+    }
+}
+
+### SaysAnother
+public struct ItPrice { public int coins; public override string ToString() => ToString("gold"); public string ToString(string unit) => $"{coins} {unit}"; }
+public readonly struct ItSpot { public readonly int x, y; public ItSpot(int x, int y) { this.x = x; this.y = y; } public override string ToString() => $"({x}, {y})"; }
+public class It
+{
+    ItPrice price;
+    string Label => $"[{price}]";
+    static string Tell(ItPrice one, ItSpot at) => one + " at " + at;
+    void Run() { price.coins = 5; Say($"{price} {price.ToString("silver")} {Label}"); Say($"{Tell(price, new ItSpot(2, 3))}"); }
+}
+
+### SaysPairs
+public struct ItPrice { public int coins; public override string ToString() => coins + " gold"; }
+public struct ItPair<T> { public T a, b; public override string ToString() => $"{a} & {b}"; }
+public class It
+{
+    ItPair<ItPrice> prices;
+    void Run() { var n = new ItPair<int> { a = 1, b = 2 }; Say($"{n}"); prices.b.coins = 3; Say($"{prices.b} {prices.b.ToString()}"); }
+}
+
+### SaysSurely
+public struct ItPrice { public int coins; public override string ToString() => coins + " gold"; }
+public struct ItTag { public int number; public new string ToString() => "#" + number; }
+public class It
+{
+    ItPrice price; ItTag tag;
+    ItPrice? Best(int least) => price.coins >= least ? price : null;
+    void Run()
+    {
+        price.coins = 5; tag.number = 3;
+        ItPrice? some = Best(1), none = Best(9);
+        Say($"{some!}|{none!}|{price!}|{(some!)}|{some!.ToString()}|{some!.Value}");
+        string a = "a" + some! + "|" + none! + price!, b = tag.ToString() + this.tag.ToString() + new ItTag { number = 4 }.ToString(), c = string.Format("{0} {1}", some!, price!); Say($"{a}|{b}|{c}");
+    }
+}
+
+### SaysWithTables
+public readonly struct ItSpot { public readonly int x, y; public ItSpot(int x, int y) { this.x = x; this.y = y; } public override string ToString() => $"({x}, {y})"; }
+public struct ItGrade
+{
+    static readonly int[] Steps = { 10, 50, 90 }; static readonly string Unit = " points"; static readonly ItSpot Home = new ItSpot(2, 3);
+    public int points;
+    public override string ToString() { int at = 0; while (at < Steps.Length && points >= Steps[at]) at++; return $"{points}{Unit}, grade {at}, from {Home}"; }
+}
+public struct ItKept { public int coins; public override string ToString() => $"{ItSafe.Words[coins]} of {ItSafe.Most}"; }
+public struct ItWare { public int at; public override string ToString() => $"{ItSafe.Wares[at].name} for {ItSafe.Wares[at].cost}, {ItSafe.Signs[at].Item1}{ItSafe.Rows[at].left}"; }
+public static class ItSafe
+{
+    public static readonly Dictionary<int, string> Words = new Dictionary<int, string> { { 3, "three" }, { 4, "four" } }; public const int Most = 9;
+    public static readonly (string name, int cost)[] Wares = { ("Sword", 5), ("Bow", 8) }; public static readonly List<(char, bool)> Signs = new List<(char, bool)> { ('s', true), ('b', false) };
+    public static readonly Dictionary<int, (string row, int left)> Rows = new Dictionary<int, (string, int)> { [0] = ("a", 4), [1] = ("b", 6) };
+    public static ItKept Held => new ItKept { coins = 3 }; public static string Said => $"{Held}";
+}
+public class It
+{
+    ItGrade grade;
+    void Run()
+    {
+        grade.points = 60; Say($"{grade} {new ItGrade { points = 95 }} {new ItGrade()}");
+        string a = ItSafe.Said; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}, {new ItKept { coins = 4 }}"); Say($"{new ItWare()}|{new ItWare { at = 1 }}");
+    }
+}
+
+### SaysOfStatics
+public struct ItKept
+{
+    public int coins;
+    public override string ToString() => $"{coins} of {It.most}";
+    public int Left() => It.most - coins; public ItKept With(int more) => new ItKept { coins = coins + more + It.most };
+}
+public static class ItSafe { static ItKept Held => new ItKept { coins = 3 }; public static string Said => Held.ToString(); public static int Left => Held.Left(); public static string More => Held.With(2).ToString(); }
+public class It
+{
+    public static int most;
+    void Grow(int by) { most += by; }
+    string Tell() => ItSafe.Said; string More() => ItSafe.More; int Left() => ItSafe.Left;
+    void Run() { Grow(9); Say($"{Tell()} {Left()} {More()}"); Grow(11); string a = Tell(), b = More(); Say($"{a} {b} {Left()}"); }
+}
+
+### SaysOfData
+public class ItWare : object { public int left; public override string ToString() => "ware " + left; }
+public class It
+{
+    List<ItWare> wares = new List<ItWare>();
+    void Run() { wares.Add(new ItWare { left = 3 }); Say($"{wares[0]}"); string a = "a " + wares[0]; Say($"{a} {wares[0].ToString()}"); foreach (var ware in wares) Say($"{ware}"); }
+}
+
+### SaysOfMade
+public enum ItMetal { Tin, Gold }
+public struct ItWare
+{
+    public string name, icon, sign; public int cost; public float heavy;
+    public ItWare(string name, int cost, float heavy, ItMetal metal, char mark) { this.name = name; this.cost = cost * 2 + 1; this.heavy = heavy; icon = "Icons/" + name; sign = cost + " " + metal + mark + " at " + heavy; }
+}
+public static class ItShop { public static readonly ItWare[] Wares = { new ItWare("sword", 5, 2.5f, ItMetal.Gold, '!'), new ItWare("bow", -1, 0.1f, ItMetal.Tin, '?') }; }
+public struct ItBag
+{
+    static readonly ItWare Best = new ItWare("axe", 9, 1, ItMetal.Gold, '.'); public int at;
+    public override string ToString() => $"{ItShop.Wares[at].icon} {ItShop.Wares[at].cost} {ItShop.Wares[at].sign} under {Best.icon}, {Best.sign}";
+}
+public class It { ItBag bag; void Run() { Say($"{bag}"); bag.at = 1; Say($"{bag} {new ItBag()}"); } }
+
+### SaysOfHanded
+public enum ItMetal { Tin, Gold }
+public struct ItCost { public int coins; public string unit; public ItCost(int coins, string unit) { this.coins = coins; this.unit = unit; } }
+public struct ItWare
+{
+    public string sign; public int twice;
+    public ItWare(string name, ItCost cost, ItMetal metal = default, string end = default) { twice = cost.coins * 2; sign = name + ": " + cost.coins + cost.unit + " " + metal + end; }
+}
+public static class ItShop { public static readonly ItCost Low = new ItCost(3, "g"); public static readonly ItWare[] Wares = { new ItWare("Sword", new ItCost(5, "t")), new ItWare("Bow", default, ItMetal.Gold, "!"), new ItWare("Hat", Low) }; }
+public struct ItBag
+{
+    static readonly ItWare Best = new ItWare("Axe", default(ItCost), default, default); public int at;
+    public override string ToString() => $"{ItShop.Wares[at].sign} {ItShop.Wares[at].twice} under {Best.sign} {Best.twice}";
+}
+public class It { ItBag bag; ItWare mine = new ItWare("Cap", default, end: "?"); void Run() { Say($"{bag} {mine.sign} {mine.twice}"); bag.at = 1; Say($"{bag}"); bag.at = 2; Say($"{bag}"); } }
+
+### SaysAtFirst
+public struct ItPrice { public int coins; public ItPrice(int coins) { this.coins = coins; } public override string ToString() => coins + " gold"; }
+public struct ItWare { public string name, label; public ItPrice price; public ItWare(string name, ItPrice price) { this.name = name; this.price = price; label = name + ": " + price; } }
+public static class ItShop
+{
+    public static readonly ItPrice Low = new ItPrice(3); public static readonly string Sign = "From " + Low; public static readonly string[] Signs = { "For " + Low, "Sold" };
+    public static readonly ItWare[] Wares = { new ItWare("Sword", new ItPrice(10)), new ItWare("Bow", new ItPrice(7)) };
+}
+public class It
+{
+    static readonly ItWare Best = new ItWare("Axe", new ItPrice(12)); public string label = "Costs " + new ItPrice(10);
+    void Run() { Say($"{ItShop.Sign.Substring(0, 4)} {ItShop.Signs[1]} {label.Substring(0, 5)}"); Say($"{ItShop.Wares[1].name} {ItShop.Wares[1].price} {Best.name} {Best.price} {new ItWare("Hat", ItShop.Low).label}"); }
+}
+
+### NoneInText
+public class It
+{
+    int hp = 3;
+    int? Over(int least) => hp > least ? hp : null;
+    void Run()
+    {
+        int? some = Over(1), none = Over(5); float? half = 0.5f;
+        string a = string.Format("{0}|{1}|{2:F2}", some, none, half), b = string.Join(",", some, none, "x"), c = string.Concat(some, none, "y"); Say($"{a} {b} {c}");
+        var text = new System.Text.StringBuilder(); text.Append(some).Append(none).Append(half); Say($"{text.ToString()}");
+        string d = $"{some}{none}" + some + none + some.ToString() + none.ToString(); Say($"{d} {half:F1}|{none:D3}|{some:D3}");
+    }
+}
