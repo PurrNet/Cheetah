@@ -368,9 +368,11 @@ bool Skips(Route route, NavMesh mesh, float3 at, int mask, int last)
     float3 next = route.corners[route.next];
     float3 after = route.corners[route.next + 1];
     if (!route.priced) return mesh.Clear(at, after, mask, last);
-    if (mesh.Walk(at, after, mask, true, out var there, out var straight, last) || Math.Abs(there.y - after.y) > mesh.climb + 0.01) return false;
-    mesh.Walk(at, next, mask, true, out _, out var before, last);
-    mesh.Walk(next, after, mask, true, out _, out var on);
+    mut int over = last; // (where it stands: at an area's edge, it isn't in that)
+    if (mesh.Walk(at, after, mask, true, out var there, out var straight, last, over) || Math.Abs(there.y - after.y) > mesh.climb + 0.01) return false;
+    over = last;
+    mesh.Walk(at, next, mask, true, out _, out var before, last, over);
+    mesh.Walk(next, after, mask, true, out _, out var on, -1, over);
     return straight <= (before + on) * 1.0001;
 }
 
