@@ -403,6 +403,7 @@ static void gen_client_waits(gen *g)
     }
     sb_put(o, "// ---------------------------------------------------------------------------\n"
               "// The waits a player is told\n\n#include \"purr/client_waits.h\"\n\n");
+    gen_client_grid_order(o, codec, first);
     for (int i = first; i < codec->count; i++) {
         const char *ct = elem_ctype(codec->items[i]);
         sb_printf(o, "PURR_HELPER void purr_client_put%d(purr_writer *, const %s *, uint32_t);\n", i, ct);

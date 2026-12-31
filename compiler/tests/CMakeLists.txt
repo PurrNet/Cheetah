@@ -2610,6 +2610,10 @@ endif()
 target_compile_definitions(purrc_e2e_skinned PRIVATE SKINNED_HASH=5970367692338447994ull)
 purr_e2e_test(stages) # Enum phases, local offsets and whole-phase ordering in every schedule
 purr_e2e_test(task_grids) # Grids a task keeps across its waits, local and match tasks', a read's and the pack's among them
+purr_add_game(purrc_e2e_task_grids_hiding SOURCES e2e/task_grids.purr NAME game DEFINES HIDES
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/task_grids_test.c") # ...told to players
+target_include_directories(purrc_e2e_task_grids_hiding PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_task_grids_hiding COMMAND purrc_e2e_task_grids_hiding)
 # Grids an async function takes: copies of its own made at the call, kept across waits, packed, migrated; and a view
 # that hands its chunk to a local task as mut, indexing its chunks by place
 purr_e2e_test(task_grid_params LAYOUT)

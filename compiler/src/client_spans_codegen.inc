@@ -1049,15 +1049,18 @@ static void gen_client_rows_chunk(gen *g, const int a, int *deniable, int *parts
         }
         // What says which entity a row is is hashed again where its entity's or its scene's column changed in the row, or
         // a slot's page of the piece's changed and the row's slot says another entity, or other snaps
+        sb term = {0};
+        sb_put(&term, "");
+        if (m) sb_printf(&term, "                uint64_t *const term = &terms%d[(size_t)row * %du];\n", a, (unsigned)m);
         sb_printf(o, "                const bool all = again || !(kept%d->flags[row] & PURR_CLIENT_HASHED);\n"
-                     "                uint64_t *const term = &terms%d[(size_t)row * %du];\n"
+                     "%s"
                      "                bool fresh = all;\n"
                      "                uint64_t moved_by = 0; // What the terms worked out again add to its sum\n"
                      "                const bool ids_again = all || (ids_rows >> bit & 1u) || (slots_moved && !purr_client_row_slot_same(kept%d, w, row, e));\n"
                      "                // For the repairs: whether anything of it every recipient's part goes by came out another, and\n"
                      "                // which of the components that can be denied had their terms move\n"
                      "                bool whole_moved = ids_again;\n                uint64_t parts_moved = 0;\n",
-                  a, a, (unsigned)(m ? m : 1), a);
+                  a, term.data, a);
         if (root) sb_put(o, "                if (all) roots_fresh = true;\n");
         // Each component: whether a lane of it (or its presence byte, for a sparse one) changed in the row
         bool any_heapy = false;

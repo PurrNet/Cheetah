@@ -523,6 +523,21 @@ static void gen_client_codec_objects(gen *g, const client_codec *codec)
     }
 }
 
+// The order a grid's chunks are written in, before the first of the codec's types that is one: of those from `first` on, where
+// the ones before have their code already
+static void gen_client_grid_order(sb *o, const client_codec *codec, const int first)
+{
+    int at = 0;
+    while (at < codec->count && codec->items[at].kind != TY_GRID) at++;
+    if (at < first || at == codec->count) return;
+    sb_put(o, "PURR_HELPER int purr_client_grid_position_compare(const int32_t a[3], const int32_t b[3])\n{\n"
+              "    for (int k = 2; k >= 0; k--) { if (a[k] < b[k]) return -1; if (a[k] > b[k]) return 1; }\n"
+              "    return 0;\n}\n\n"
+              "static int purr_client_grid_compare(const void *left, const void *right)\n{\n"
+              "    const purr_grid_record *a = left, *b = right;\n"
+              "    return purr_client_grid_position_compare(a->chunk, b->chunk);\n}\n\n");
+}
+
 static void gen_client_codecs(gen *g, client_codec *codec)
 {
     sb *o = &g->c;
@@ -568,16 +583,7 @@ static void gen_client_codecs(gen *g, client_codec *codec)
               "        if ((uint32_t)purr_list_count(*v) != to) return false;\n"
               "        count = to;\n"
               "    }\n    return true;\n}\n\n");
-    for (int i = 0; i < codec->count; i++) {
-        if (codec->items[i].kind != TY_GRID) continue;
-        sb_put(o, "PURR_HELPER int purr_client_grid_position_compare(const int32_t a[3], const int32_t b[3])\n{\n"
-                  "    for (int k = 2; k >= 0; k--) { if (a[k] < b[k]) return -1; if (a[k] > b[k]) return 1; }\n"
-                  "    return 0;\n}\n\n"
-                  "static int purr_client_grid_compare(const void *left, const void *right)\n{\n"
-                  "    const purr_grid_record *a = left, *b = right;\n"
-                  "    return purr_client_grid_position_compare(a->chunk, b->chunk);\n}\n\n");
-        break;
-    }
+    gen_client_grid_order(o, codec, 0);
     if (g->prog->visibility_state && g->prog->task_slots[0])
         sb_put(o, "#include \"purr/client_waits.h\"\n\n"
                   "// Where the handles of tasks in the values being written are noted, for what a player is told of them after\n"
