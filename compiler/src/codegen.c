@@ -18813,16 +18813,172 @@ static void gen_apply(gen *g, const bool local)
 
     // Spawn
     // A program may have no spawns at all, leaving `w` unused.
-    // More kinds than SPAWN_KINDS are a function each so many: one of 760 kinds is a megabyte of C, which one thread
-    // compiles while the build waits.
-    const bool ranges = cuts_functions(g) && prog->archetypes.count > SPAWN_KINDS;
+    // Plain spawns (no text release on unloaded scenes, no prepared-scene init, no RNG seeding, no shard anchor)
+    // share one table-driven helper instead of repeating the same boilerplate for every archetype.
+    if (!local && prog->archetypes.count > 0) {
+        sb_put(o, "typedef struct purr_spawn_field {\n    uint32_t value_offset;\n    uint32_t has_offset;\n"
+                  "    uint16_t col;\n    uint16_t lanes;\n    uint16_t width;\n} purr_spawn_field;\n"
+                  "typedef struct purr_spawn_desc {\n    uint32_t first;\n    uint16_t count;\n    uint16_t flags;\n} purr_spawn_desc;\n\n");
+    }
     const bool spawn_scenes = has_scenes(prog, local);
-    bool *const ranged = arena_alloc((size_t)(prog->archetypes.count / SPAWN_KINDS + 1)); // Whether it makes any of a range
-    int range = -1; // The one being written
-    if (!ranges) sb_printf(o, "PURR_HELPER void %sapply_spawn(%s *w, purr_command *c%s)\n{\n    (void)w;\n%s    switch (c->id) {\n", p, world,
-                           spawn_scenes ? ", purr_entity *purr_live_scene" : "", spawn_scenes ? "    (void)purr_live_scene;\n" : "");
+    bool *const plain_spawn = arena_alloc((size_t)(prog->archetypes.count + 1));
+    int plain_count = 0, special_count = 0, plain_fields = 0;
+    bool any_early_spawned = false, any_hear_early = false, any_hear_shown = false;
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!g->prog->spawn_target.items[a] || arch_local(g, a) != local) continue;
+        bool placed = false;
+        for (int k = -1; k < prog->positions.count; k++) {
+            const decl *placing = k == -1 ? prog->transform : prog->positions.items[k].component;
+            placed |= placing && placing->index >= 0 && placing->index < prog->components.count
+                   && prog->components.items[placing->index] == placing && arch_stores(g, a, placing->index);
+        }
+        bool plain = !(spawn_scenes && spawn_has_text(g, a)) && !(!local && sharded(g) && !placed && !arch_scene(g, a));
+        int comps = 0;
+        for (int i = 0; i < prog->components.count && plain; i++) {
+            if (!arch_stores(g, a, i)) continue;
+            const decl *component = prog->components.items[i];
+            if (prog->uses_prepared && component->is_scene && !local) {
+                plain = false;
+                break;
+            }
+            path_list paths = {0};
+            random_paths(prog, component, "", &paths);
+            if (paths.count > 0) {
+                plain = false;
+                break;
+            }
+            comps++;
+        }
+        if (plain) {
+            plain_spawn[a] = true;
+            plain_count++;
+            plain_fields += comps;
+            if (handled_for(prog, prog->early_spawned, a)) any_early_spawned = true;
+            if (!local && lifecycle_heard_for(prog, prog->early_spawned, a)) any_hear_early = true;
+            if (!local && heard_for(prog, prog->shown, a)) any_hear_shown = true;
+        } else {
+            special_count++;
+        }
+    }
+    const bool use_plain_table = plain_count >= 2;
+    if (!use_plain_table) {
+        special_count += plain_count;
+        plain_count = 0;
+    }
+    if (use_plain_table) {
+        if (plain_fields > 0) {
+            sb_printf(o, "static const purr_spawn_field %sspawn_fields[%d] = {\n", p, plain_fields);
+            for (int a = 0; a < prog->archetypes.count; a++) {
+                if (!plain_spawn[a]) continue;
+                for (int i = 0; i < prog->components.count; i++) {
+                    if (!arch_stores(g, a, i)) continue;
+                    const decl *d = prog->components.items[i];
+                    const char *comp = type_cname(d);
+                    if (comp_sparse(g, i)) {
+                        sb_printf(o, "    {(uint32_t)offsetof(purr_command, data.spawn%d.values.%s), "
+                                     "(uint32_t)offsetof(purr_command, data.spawn%d.values.purr_has_%s), %du, %du, %du},\n",
+                                  a, comp, a, comp, arch_column(g, a, i), comp_lanes(d), comp_width(d));
+                    } else {
+                        sb_printf(o, "    {(uint32_t)offsetof(purr_command, data.spawn%d.values.%s), UINT32_MAX, %du, %du, %du},\n",
+                                  a, comp, arch_column(g, a, i), comp_lanes(d), comp_width(d));
+                    }
+                }
+            }
+            sb_put(o, "};\n");
+        }
+        sb_printf(o, "static const purr_spawn_desc %sspawn_descs[PURR_ARCHETYPE_COUNT] = {\n", p);
+        uint32_t field_at = 0;
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (!plain_spawn[a]) {
+                sb_put(o, "    {0u, 0u, 0u},\n");
+                continue;
+            }
+            bool arch_has_sparse = false;
+            uint16_t comps = 0;
+            for (int i = 0; i < prog->components.count; i++) {
+                if (!arch_stores(g, a, i)) continue;
+                if (comp_sparse(g, i)) arch_has_sparse = true;
+                comps++;
+            }
+            unsigned flags = 1u | (arch_has_sparse ? 2u : 0u)
+                | (handled_for(prog, prog->early_spawned, a) ? 4u : 0u)
+                | (!local && lifecycle_heard_for(prog, prog->early_spawned, a) ? 8u : 0u)
+                | (!local && heard_for(prog, prog->shown, a) ? 16u : 0u)
+                | (!local && prog->preparing && handled_for(prog, prog->preparing, a) ? 32u : 0u);
+            sb_printf(o, "    {%uu, %uu, %uu},\n", field_at, (unsigned)comps, flags);
+            field_at += comps;
+        }
+        sb_put(o, "};\n\n");
+        sb_printf(o, "static __attribute__((noinline)) void %sapply_spawn_plain(%s *w, purr_command *c%s)\n{\n", p, world,
+                  spawn_scenes ? ", purr_entity *purr_live_scene" : "");
+        sb_printf(o, "    const purr_spawn_desc *const purr_sd = &%sspawn_descs[c->id];\n", p);
+        if (spawn_scenes) {
+            sb_put(o, "    if (!purr_entity_is_null(c->data.scene) && !purr_entity_equal(c->data.scene, *purr_live_scene)) {\n"
+                      "        if (!purr_entity_alive(&w->entities, c->data.scene)) {\n"
+                      "            purr_entity_destroy(&w->entities, c->entity);\n            return;\n        }\n"
+                      "        *purr_live_scene = c->data.scene;\n    }\n");
+        }
+        sb_put(o, "    const purr_arch_desc *const purr_ad = &purr_arches[c->id];\n"
+                  "    purr_table *const purr_t = (purr_table *)(void *)((uint8_t *)w + purr_ad->table_offset);\n"
+                  "    const bool purr_has_sparse = (purr_sd->flags & 2u) != 0u;\n"
+                  "    const uint32_t row = purr_has_sparse ? purr_table_add(purr_t, purr_ad->columns) : purr_table_add_raw(purr_t, purr_ad->columns);\n"
+                  "    *(purr_entity *)purr_table_cell(purr_t, purr_ad->columns, row, 0) = c->entity;\n");
+        if (spawn_scenes) sb_put(o, "    purr_table_set_entity(purr_t, purr_ad->columns, row, 1u, c->data.scene);\n");
+        if (plain_fields > 0) {
+            sb_printf(o, "    const uint8_t *const purr_cmd = (const uint8_t *)c;\n"
+                         "    for (uint32_t purr_i = 0; purr_i < purr_sd->count; purr_i++) {\n"
+                         "        const purr_spawn_field *const purr_f = &%sspawn_fields[purr_sd->first + purr_i];\n"
+                         "        if (purr_f->has_offset != UINT32_MAX) {\n"
+                         "            if (purr_cmd[purr_f->has_offset]) {\n"
+                         "                *(uint8_t *)purr_table_cell(purr_t, purr_ad->columns, row, (int)(purr_f->col - 1u)) = 1;\n"
+                         "                purr_table_scatter(purr_t, purr_ad->columns, row, purr_f->col, purr_f->lanes, purr_f->width, purr_cmd + purr_f->value_offset);\n"
+                         "            }\n"
+                         "        } else if (purr_has_sparse) {\n"
+                         "            purr_table_scatter(purr_t, purr_ad->columns, row, purr_f->col, purr_f->lanes, purr_f->width, purr_cmd + purr_f->value_offset);\n"
+                         "        } else {\n"
+                         "            purr_table_scatter_raw(purr_t, purr_ad->columns, row, purr_f->col, purr_f->lanes, purr_f->width, purr_cmd + purr_f->value_offset);\n"
+                         "        }\n    }\n", p);
+        }
+        sb_put(o, "    purr_entity_set_location_direct(&w->entities, c->entity, (purr_location){c->id, row});\n");
+        if (prog->prefab_sites.count) sb_put(o, "    if (c->prefab_pending) return;\n");
+        if (!local && prog->preparing) {
+            sb_put(o, "    if (purr_sd->flags & 32u) return;\n"
+                      "    if (purr_preparation_births) {\n"
+                      "        purr_preparation_birth *birth = purr_queue_push(purr_preparation_births, sizeof *birth);\n"
+                      "        birth->entity = c->entity;\n        return;\n    }\n");
+        }
+        if (any_early_spawned) {
+            sb_printf(o, "    if (purr_sd->flags & 4u) {\n"
+                         "        purr_event_cause = purr_causal_entity(UINT64_C(0x535041574e4544), c->entity);\n"
+                         "        %sdispatch_%s(w, c->entity, &(%s){0});\n    }\n", p, spawned, spawned);
+        }
+        if (any_hear_early) {
+            sb_printf(o, "    if ((purr_sd->flags & 8u) && purr_listening) purr_hear_%s(w, c->entity, &(%s){0});\n", spawned, spawned);
+        }
+        if (any_hear_shown) {
+            sb_printf(o, "    if ((purr_sd->flags & 16u) && purr_listening) purr_hear_%s(w, c->entity, &(%s){0}, UINT64_MAX);\n",
+                      type_cname(prog->shown), type_cname(prog->shown));
+        }
+        if (sends_spawned(prog, local)) sb_printf(o, "    purr_spawned_note(%sspawned_births, w->purr_chain, c->entity);\n", p);
+        sb_put(o, "}\n\n");
+    }
+    // More kinds than SPAWN_KINDS are a function each so many: one of 760 kinds is a megabyte of C, which one thread
+    // compiles while the build waits.
+    const bool ranges = cuts_functions(g) && special_count > SPAWN_KINDS;
+    bool *const ranged = arena_alloc((size_t)(prog->archetypes.count / SPAWN_KINDS + 1)); // Whether it makes any of a range
+    int range = -1; // The one being written
+    if (!ranges) {
+        sb_printf(o, "PURR_HELPER void %sapply_spawn(%s *w, purr_command *c%s)\n{\n    (void)w;\n    (void)c;\n%s", p, world,
+                  spawn_scenes ? ", purr_entity *purr_live_scene" : "", spawn_scenes ? "    (void)purr_live_scene;\n" : "");
+        if (use_plain_table) {
+            sb_printf(o, "    if (c->id < PURR_ARCHETYPE_COUNT && (%sspawn_descs[c->id].flags & 1u)) {\n"
+                         "        %sapply_spawn_plain(w, c%s);\n        return;\n    }\n",
+                      p, p, spawn_scenes ? ", purr_live_scene" : "");
+        }
+        if (special_count > 0) sb_put(o, "    switch (c->id) {\n");
+    }
+    for (int a = 0; a < prog->archetypes.count; a++) {
+        if (!g->prog->spawn_target.items[a] || arch_local(g, a) != local || (use_plain_table && plain_spawn[a])) continue;
         if (ranges && a / SPAWN_KINDS != range) {
             if (range >= 0) sb_put(o, "    default: break;\n    }\n}\n\n");
             range = a / SPAWN_KINDS;
@@ -18911,14 +19067,24 @@ static void gen_apply(gen *g, const bool local)
     }
     if (ranges) {
         if (range >= 0) sb_put(o, "    default: break;\n    }\n}\n\n");
-        sb_printf(o, "PURR_HELPER void %sapply_spawn(%s *w, purr_command *c%s)\n{\n    (void)w;\n%s    switch (c->id / %du) {\n", p, world,
-                  spawn_scenes ? ", purr_entity *purr_live_scene" : "", spawn_scenes ? "    (void)purr_live_scene;\n" : "", SPAWN_KINDS);
+        sb_printf(o, "PURR_HELPER void %sapply_spawn(%s *w, purr_command *c%s)\n{\n    (void)w;\n    (void)c;\n%s", p, world,
+                  spawn_scenes ? ", purr_entity *purr_live_scene" : "", spawn_scenes ? "    (void)purr_live_scene;\n" : "");
+        if (use_plain_table) {
+            sb_printf(o, "    if (c->id < PURR_ARCHETYPE_COUNT && (%sspawn_descs[c->id].flags & 1u)) {\n"
+                         "        %sapply_spawn_plain(w, c%s);\n        return;\n    }\n",
+                      p, p, spawn_scenes ? ", purr_live_scene" : "");
+        }
+        sb_printf(o, "    switch (c->id / %du) {\n", SPAWN_KINDS);
         for (int i = 0; i <= range; i++) {
             if (ranged[i]) sb_printf(o, "    case %d: %sapply_spawn_%d(w, c%s); break;\n", i, p, i,
                                      spawn_scenes ? ", purr_live_scene" : "");
         }
+        sb_put(o, "    default: break;\n    }\n}\n\n");
+    } else if (special_count > 0) {
+        sb_put(o, "    default: break;\n    }\n}\n\n");
+    } else {
+        sb_put(o, "}\n\n");
     }
-    sb_put(o, "    default: break;\n    }\n}\n\n");
 
     // Add: replace the value if the entity already has the component, otherwise move. Each component's
     // cases are a function of their own, parameterized by O(1) archetype tables instead of a per-archetype switch.
