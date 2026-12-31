@@ -2983,6 +2983,7 @@ bool b3World_Restore( b3WorldId worldId, const uint8_t* image, int size, const u
 	b3FreeLiveSimElements( world );
 	b3SnapGeometryLoad( world, geometry, geometrySize );
 	world->holding = false; // Purr: an image holds no bodies (b3World_HoldBodies)
+	world->heldWoke = false;
 
 	if ( b3DeserializeIntoShell( image, size, world, NULL ) == false )
 	{

@@ -231,13 +231,14 @@ B3_API void b3World_EnableSSE2Fallback( b3WorldId worldId, bool flag );
 B3_API int b3World_GetAwakeBodyCount( b3WorldId worldId );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
-/// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
-/// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking
-/// it. An island with any other body in it isn't held. Only a restore of the world (its resident pages, or an
-/// image) lets them go; calls while the world holds bodies do nothing.
+/// out what's far from its player. A body touching a held one meets it as a static body, without waking it. Those
+/// that move what isn't given stay awake: all that's joined to a dynamic body that isn't held, and the nearest of
+/// what touches one, up to 64 and one more for every four that weren't given. So do the bodies of a sleeping set
+/// any of whose bodies wasn't given, which sleep on, and may wake. A restore of the world (its resident pages, or an
+/// image) lets them go. Calls while the world holds bodies do nothing, unless one woke since: then it's held again.
 B3_API void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count );
 
-/// Purr: whether the world holds bodies (b3World_HoldBodies)
+/// Purr: whether the world holds bodies (b3World_HoldBodies), and none of them woke since
 B3_API bool b3World_IsHolding( b3WorldId worldId );
 
 /// Purr: the joints the next step measures (b3JointMeasures), which that step takes and no other: the request is
