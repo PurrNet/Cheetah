@@ -51,6 +51,24 @@ PURR_TEST(build_code_values_read_as_the_code_left_them)
     purr_world_free(&world);
 }
 
+// The texts in a struct build code made, read one at a time, kept whole, and as what a field starts with
+PURR_TEST(build_code_structs_keep_their_texts)
+{
+    PURR_REQUIRE(purr_assets_load(purr_game_pack, purr_game_pack_size));
+    purr_world_init(&world, 1.0f / 60.0f);
+    const Probe *p = &world.Probe;
+    PURR_CHECK(text_is(&world, p->first.name, "north sign!"));
+    PURR_CHECK(text_is(&world, p->first.lines.at[0], "to the") && text_is(&world, p->first.lines.at[1], "north"));
+    purr_world_tick(&world);
+    PURR_CHECK(text_is(&world, p->sign.name, "north sign"));
+    PURR_CHECK(p->sign.size == 3 && p->sign.pair.count == 3 && p->sign.pair.scale == 1.5f);
+    PURR_CHECK(text_is(&world, p->signs, "to the north, nothing, north sign! \xc3\xa4r \xc3\xb6ppen"));
+    PURR_CHECK(p->signNumbers == 3 + 30 + 500);
+    PURR_CHECK(text_is(&world, p->signPrices, "gold, silver, tin, half a gold"));
+    PURR_CHECK(p->signAmounts == 3 + 20 + 400 + 500);
+    purr_world_free(&world);
+}
+
 // A file's bytes, a source asset match code reads too, and what build code made of them
 PURR_TEST(build_code_bytes_are_the_files_and_the_codes)
 {
