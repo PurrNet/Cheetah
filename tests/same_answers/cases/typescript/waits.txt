@@ -241,3 +241,15 @@ export class It extends Simulated {
     async go() { let c = this.by.get(1); if (!c) { c = { hp: 1 }; await Match.nextTick(); this.by.set(1, c); } c.hp += 1; this.out.push(`${this.by.get(1)!.hp}`); }
     @on(Events.Spawned) run() { this.go(); this.out.push(`${this.by.size}`); }
 }
+
+### OneNameInsideAnotherAcrossAWait
+export class It extends Simulated {
+    out: string[] = []; l: i32[] = [1, 2];
+    async go(by: i32) {
+        const n: i32 = by + 1;
+        { const by: i32 = 20; let n: i32 = by + 1; await Match.nextTick(); n += 1; this.out.push(`${by} ${n}`); }
+        for (const by of [5]) { await Match.nextTick(); this.out.push(`${by} ${n}`); }
+        this.out.push(`${by} ${n}`);
+    }
+    @on(Events.Spawned) run() { this.go(1); }
+}

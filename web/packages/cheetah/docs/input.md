@@ -71,6 +71,8 @@ export class Mover extends Simulated {
 }
 ```
 
+A method of yours that `move` calls takes `controls` as a parameter too: `this.steer(controls)`.
+
 In a game of one player that is the player's. In a game of several, give each player's object its owner where you
 make it. Its children get the same owner ([Owners](spawning.md#its-children-get-the-owner-too)), so a hand or a weapon
 under it reads that player's input too:

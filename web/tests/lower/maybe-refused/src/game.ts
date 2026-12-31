@@ -41,7 +41,7 @@ export class Bag extends Simulated {
         if (this.best === null) return; // expect: PTS0002 includes: this.best is undefined when empty, never null. Use === undefined.
         if (this.last === undefined) return; // expect: PTS0002 includes: this.last is null when empty, never undefined. Use === null.
         if (this.any === null) return; // expect: PTS0002 includes: this.any can be null or undefined, and the match can't tell which. Use == null.
-        this.hp = this.best || 3; // expect: PTS0002 includes: this.best can be undefined. Use ?? instead of ||.
+        this.hp = this.best || "none"; // expect: PTS0001 PTS0010
         this.hp = this.best; // expect: PTS0002 PTS0010
         this.slot = this.other();
         let later; // expect: PTS0002 includes: later needs a type or a value, like let later: f32.
