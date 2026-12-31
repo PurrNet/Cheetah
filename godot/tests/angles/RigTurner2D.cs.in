@@ -1,0 +1,59 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// turner2d.gd in C#: turns itself in another way each tick, its arm by a function, and a bolt it makes, and says their angles
+public partial class RigTurner2D : SimulatedIdentity2D
+{
+    [Export] public Node2D Arm;
+    [Export] public PackedScene Bolt;
+    [Export] public int First;
+    public int Ticks;
+    public float Angles;
+    public float ArmAngles;
+    public float BoltAngles;
+    public RigBolt2D Made;
+
+    [Simulate]
+    void Step()
+    {
+        float v = Mathf.Cos(Ticks * 2.3f + First) * 7f;
+        switch ((Ticks * 5 + First) % 11)
+        {
+            case 0: Rotation = v; break;
+            case 1: Rotation += v; break;
+            case 2: RotationDegrees += v * 50f; break;
+            case 3: RotationDegrees = v * 50f; break;
+            case 4: GlobalRotation = v; break;
+            case 5: GlobalRotationDegrees = v * 50f; break;
+            case 6: Position += new Vector2(v, v); break;
+            case 7: Rotation *= 0.5f; break;
+            case 8: RotationDegrees /= 2f; break;
+            case 9: Rotation -= v; break;
+            case 10: GlobalPosition += new Vector2(v, v); break;
+        }
+        if (Arm != null)
+        {
+            Turn(Arm, v);
+            ArmAngles = Arm.Rotation;
+        }
+        if (Ticks == 20)
+        {
+            var made = Bolt.Instantiate<RigBolt2D>();
+            made.Rotation = 7f;
+            AddChild(made);
+            Made = made;
+        }
+        else if (Made != null)
+        {
+            Made.Rotation += 0.1f;
+            BoltAngles = Made.Rotation;
+        }
+        Ticks++;
+        Angles = Rotation;
+    }
+
+    static void Turn(Node2D what, float by)
+    {
+        if (what != null) what.RotationDegrees += by;
+    }
+}

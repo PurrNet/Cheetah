@@ -94,11 +94,13 @@ class AThrownBall : public ABall
 public:
 	UPROPERTY(EditAnywhere) FVector Speed = FVector(0, 0, 0);
 	UPROPERTY(EditAnywhere) FVector Spin = FVector(0, 0, 0);
+	UPROPERTY() FVector Turns = FVector(0, 0, 0);
 	ON(Spawned) void Throw()
 	{
 		Body->SetPhysicsLinearVelocity(Speed);
 		Body->SetPhysicsAngularVelocityInDegrees(Spin);
 	}
+	SIMULATE() void Look() { Turns = Body->GetPhysicsAngularVelocityInDegrees(); }
 };
 
 // Pushes another

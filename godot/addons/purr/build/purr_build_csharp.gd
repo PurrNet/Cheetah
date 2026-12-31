@@ -9,6 +9,9 @@ const CS_SIMULATED := "(?m):\\s*(SimulatedIdentity|SimulatedIdentity2D|Simulated
 
 var diagnostics: Array[Dictionary] = []
 var output := ""
+var _compiled := []   # what compile_scripts was called with
+var _kept: Variant = null   # whose angles the bake found the match keeps, null before it has
+var _lower_again := false   # ...which isn't what the C# was lowered with
 var _unmet := {}   # [class, field]: what's said of a `GetNodeOrNull` that finds none in the scenes so far; {} once one has
 
 
@@ -127,6 +130,7 @@ func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_di
 		diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "",
 			"message": missing_purr_cs(purr_path), "notes": []})
 		return false
+	_compiled = [purr_cs, purr_path, out_dir, src_dir]
 	var root := ProjectSettings.globalize_path("res://")
 	var src_abs := ProjectSettings.globalize_path(src_dir)
 	var out_abs := ProjectSettings.globalize_path(out_dir)
@@ -147,6 +151,10 @@ func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_di
 		"--line-map", line_map,
 		"--godot-manifest", manifest_path,
 	]))
+	# Whose angles the match keeps, as this build found, or the last one: the bake lowers them again where it finds others
+	var kept: Array = _kept if _kept != null else _manifest(out_dir).get("angles", {}).get("kept", [])
+	if not kept.is_empty():
+		args.append_array(PackedStringArray(["--godot-angles", ",".join(kept)]))
 	# The scripts are lowered as the assembly Godot loads: a [ViewCall]'s number says its assembly, its class and its
 	# name, and the part the C# build writes of the class has the same only when the two are one assembly
 	var assembly := assembly_name(root)
@@ -189,19 +197,21 @@ func _compiler_result(res: Dictionary, cmd: String) -> bool:
 	return true
 
 
+# What purr-cs said of the game beside its Purr, {} before there is any
+static func _manifest(out_dir: String) -> Dictionary:
+	var path := out_dir.path_join("godot_csharp.json")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return parsed if parsed is Dictionary else {}
+
+
 # `data`: the objects that GDScript is given of the match's values, by the .purr files' types (PurrData)
 func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	var game_purr := src_dir.path_join("game.purr")
 	var scene_purr := src_dir.path_join("scene.purr")
-	var manifest_path := out_dir.path_join("godot_csharp.json")
 	# purr adds the built-in packages the match names; an older version of the addon listed them here
 	if FileAccess.file_exists(src_dir.path_join("purr.packages")):
 		DirAccess.remove_absolute(src_dir.path_join("purr.packages"))
-	var manifest: Dictionary = {}
-	if FileAccess.file_exists(manifest_path):
-		var parsed = JSON.parse_string(FileAccess.get_file_as_string(manifest_path))
-		if typeof(parsed) == TYPE_DICTIONARY:
-			manifest = parsed
+	var manifest := _manifest(out_dir)
 	var game_text := FileAccess.get_file_as_string(game_purr) if FileAccess.file_exists(game_purr) else ""
 	_level_text = ""
 	_turns = false
@@ -214,6 +224,9 @@ func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	var godot_json := _bake_scenes(manifest, game_text, scene_purr)
 	if _errors() > said:
 		return false
+	if _lower_again:   # with the angles kept that its scenes need (_angles_kept)
+		_lower_again = false
+		return compile_scripts.callv(_compiled) and bake(out_dir, src_dir, data)
 	# A project containing only native methods has no simulation scene to bake.
 	if (game_text.contains("[Native]") or game_text.contains("local worker ")) and not FileAccess.file_exists(scene_purr) and not RegEx.create_from_string("(?m)^scene\\s+").search(game_text):
 		if not _write_out(scene_purr, "scene Main { }\n"):
@@ -523,9 +536,12 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	_settle(scene_nodes, fixed_nodes, {}, moves, main_path)
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
 
+	var in_scenes: Array[Array] = [scene_nodes + fixed_nodes]
 	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
 	# unless simulated code changes the scene, which the scenes it changes to are declared for
 	if scene_nodes.is_empty() and not _names_scenes(game_text):
+		if not _angles_kept(manifest, by_name, in_scenes, []):
+			return godot_json
 		_remove_if_exists(scene_purr_path)
 		# A menu with nothing of the match in it, and the match's nodes in a scene only plain code opens
 		if RegEx.create_from_string("\\bscene\\s+Main\\b").search(game_text) == null:
@@ -599,6 +615,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	for k in range(1, levels.size()):
 		_settle(levels[k].nodes, levels[k].fixed, {}, moves, levels[k].path)
 		_navigation.settle(levels[k].path, levels[k].nodes + levels[k].fixed)
+		in_scenes.append(levels[k].nodes + levels[k].fixed)
+	if not _angles_kept(manifest, by_name, in_scenes, resolved_scenes):
+		return godot_json
 
 	var spawned := _spawners(scene_nodes, main_path, resolved_scenes)
 	for k in range(1, levels.size()):
@@ -698,6 +717,42 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": unwritten, "notes": []})
 	_mesh_files.clear()
 	return godot_json
+
+
+# Marks the nodes of the match's scenes that keep the angles code sets on them (PurrLowerAngles.settle, with what purr-cs found
+# the code does with each's), and says whether the C# is lowered as those need: where not, it's lowered again first
+func _angles_kept(manifest: Dictionary, by_name: Dictionary, in_scenes: Array[Array], made: Array) -> bool:
+	var angles: Dictionary = manifest.get("angles", {})
+	if angles.is_empty():
+		return true
+	var nodes := []
+	var add := func(n: Dictionary, scene: int, path: String, of: Dictionary) -> void:
+		if not n.has("wheel"):
+			nodes.append({"n": n, "scene": scene, "path": path, "classes": _classes_on(n), "links": _links_on(n), "native": of.get("body", {}).get("native_class", ""), "flat": of.get("flat", false)})
+	for i in in_scenes.size():
+		for n: Dictionary in in_scenes[i]:
+			add.call(n, i, n.path, n)
+	for i in made.size():
+		add.call(made[i].root, in_scenes.size() + i, ".", made[i])
+		for n: Dictionary in made[i].nodes + made[i].fixed:
+			add.call(n, in_scenes.size() + i, n.path, n)
+	for cls: String in angles.classes:   # one that code makes with no scene
+		var native: String = angles.classes[cls]
+		var chain := []
+		var of := cls
+		while by_name.has(of) and not chain.has(of):
+			chain.append(of)
+			of = str(by_name[of].get("base", ""))
+		nodes.append({"n": {}, "scene": -1, "path": cls, "classes": chain, "links": {}, "native": "" if native in ["Node2D", "Node3D"] else native, "flat": native.ends_with("2D")})
+	var kept := PurrLowerAngles.settle(angles.found, angles.given, nodes).keys()
+	kept.sort()
+	var lowered: Array = angles.kept.duplicate()
+	lowered.sort()
+	if kept == lowered or _compiled.is_empty() or _kept != null and kept == _kept:
+		return true
+	_kept = kept
+	_lower_again = true
+	return false
 
 
 # What the game's code says of how an agent's node goes (Lowerer.Unity.Agents), with its files as the project has them

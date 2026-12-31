@@ -1,0 +1,26 @@
+using Godot;
+using PurrNet.Cheetah;
+
+namespace Rigs;
+
+// roller.gd in C#: a wheel that rolls by an angle of its own, or a door that counts its rounds
+public partial class RigRoller : SimulatedIdentity
+{
+    [Export] public Vector3 By;
+    public int Ticks;
+    public int Rounds;
+    public Vector3 Angles;
+
+    [Simulate]
+    void Roll()
+    {
+        Rotation += By * Match.DeltaTime;
+        if (RotationDegrees.Y >= 360f)
+        {
+            RotationDegrees -= new Vector3(0, 360f, 0);
+            Rounds++;
+        }
+        Ticks++;
+        Angles = Rotation;
+    }
+}

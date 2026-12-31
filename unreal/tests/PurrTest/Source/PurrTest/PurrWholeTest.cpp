@@ -117,7 +117,9 @@ namespace
 		double First = 0;
 	};
 
-	// Whether the match of the level that plays has each stander where it's to be, shown by the level's own Actor
+	// Whether the match of the level that plays has each stander where it's to be, shown by the level's own Actor. What
+	// it asks is that the ground is there, so the height is to 5 cm: one that fell through isn't near it. Sideways it's to
+	// 20 cm, as a box dropped flat slides while it lands: up to 12 cm, over falls of 10 cm to 3 m.
 	bool Stands(FAutomationTestBase* Test, const TSharedRef<FStanding>& Its)
 	{
 		UWorld* World = GEditor->PlayWorld;
@@ -143,7 +145,11 @@ namespace
 		bool bAll = Found.Num() == Its->Wanted.Num();
 		for (const TPair<int32, FVector>& Want : Its->Wanted)
 		{
-			bAll &= Found.ContainsByPredicate([&](const AStander* One) { return One->Which == Want.Key && One->IsNetStartupActor() && FVector::Dist(One->GetActorLocation(), Want.Value) < 5; });
+			bAll &= Found.ContainsByPredicate([&](const AStander* One)
+			{
+				const FVector At = One->GetActorLocation();
+				return One->Which == Want.Key && One->IsNetStartupActor() && FMath::Abs(At.Z - Want.Value.Z) < 5 && FVector::Dist2D(At, Want.Value) < 20;
+			});
 		}
 		Test->TestTrue(FString::Printf(TEXT("%s:%s"), *Its->What, *Said), bAll);
 		return true;
