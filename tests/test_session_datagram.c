@@ -998,7 +998,7 @@ static uint32_t dg_hello(uint8_t *out, const uint32_t nonce, const uint16_t carr
     purr_writer w = {out, 128u, 0, false, false};
     const uint8_t zero[32] = {0};
     purr_write_u16(&w, 0x5449u);
-    purr_write_u8(&w, 43u); // PROTOCOL
+    purr_write_u8(&w, 44u); // PROTOCOL
     purr_write_u8(&w, MSG_HELLO);
     purr_write_u64(&w, dg_game.hash);
     purr_write_bytes(&w, zero, sizeof zero);
@@ -1067,7 +1067,7 @@ static uint32_t dg_welcome(uint8_t *out, const uint32_t nonce, const uint16_t li
 {
     purr_writer w = {out, 128u, 0, false, false};
     purr_write_u16(&w, 0x5449u);
-    purr_write_u8(&w, 43u); // PROTOCOL
+    purr_write_u8(&w, 44u); // PROTOCOL
     purr_write_u8(&w, MSG_WELCOME);
     purr_write_u32(&w, nonce);
     purr_write_varint(&w, 1);  // The player

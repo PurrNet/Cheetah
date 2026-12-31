@@ -33,6 +33,7 @@ public:
 	TArray<FPurrPacketHandler> Handlers;
 };
 
+/** Packets between the players' machines, outside the match, as nodes. */
 UCLASS()
 class PURR_API UPurrPacketNodes : public UBlueprintFunctionLibrary
 {

@@ -64,6 +64,10 @@ singleton FighterStatics
 [Embed]
 local event(Changed<Fighter.Hp> heard) PurrEmbed_Changed_Fighter_Hp__Fighter(with Fighter) { }
 
+// C# of the game hears `Damaged` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Damaged heard) PurrEmbed_Damaged() { }
+
 [Shown]
 event PurrShownVerified_Game_int
 {

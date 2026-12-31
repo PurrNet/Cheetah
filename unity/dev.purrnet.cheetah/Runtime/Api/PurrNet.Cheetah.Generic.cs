@@ -38,6 +38,7 @@ namespace PurrNet.Cheetah
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Struct | AttributeTargets.Parameter, AllowMultiple = true)]
     public sealed class WithAttribute<T> : Attribute
     {
+        /// <summary>Looks for a component of this machine's own: <c>[With&lt;Sun&gt;(Local = true)]</c>.</summary>
         public bool Local;
     }
 
@@ -45,6 +46,7 @@ namespace PurrNet.Cheetah
     [AttributeUsage(AttributeTargets.Method | AttributeTargets.Struct | AttributeTargets.Parameter, AllowMultiple = true)]
     public sealed class WithoutAttribute<T> : Attribute
     {
+        /// <summary>Looks for a component of this machine's own: <c>[With&lt;Sun&gt;(Local = true)]</c>.</summary>
         public bool Local;
     }
 }

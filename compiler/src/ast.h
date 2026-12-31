@@ -1156,6 +1156,7 @@ typedef struct decl {
     bool listens;
     bool listens_verified; // ...once the server confirmed the tick: `local event(verified Hit hit)`
     bool embed_tap;        // ...made by purrc --embed, not written: what it hears goes to another program (purr/embed.h)
+    bool embed_hears;      // An event of the game's own that the other program's code hears: an [Embed] handler says so
     bool embed_own;        // Made by purrc --embed, not written, and part of the match (add_embed_players): in no outline
     bool tracked;          // TrackedTransform, which inputs and commands send in steps (purr/tracked.h, add_tracked)
     bool delta_group;      // A struct an input delta sends with one bit first for "none of it changed" (add_player_camera)

@@ -16,6 +16,7 @@ export { readWebhook } from "./webhook.js";
  * played is null before that.
  */
 export interface ConsensusMatch {
+    /** purrnet.dev's ID of the match. */
     id: string;
     /** Your name for a match you made. Null for a room anyone could join. */
     name: string | null;
@@ -32,12 +33,19 @@ export interface ConsensusMatch {
     ending: "farewell" | "lost" | "limit" | "stopped" | null;
     /** The simulation's ID. Null before a match you made for any build is played. */
     build: string | null;
+    /** How many players it has room for. */
     seats: number | null;
+    /** The number its randomness starts from. */
     seed: number | null;
+    /** When its first tick ran, like `2026-12-31T20:15:00.000Z`. */
     startedAt: string | null;
+    /** When its last tick ran. */
     endedAt: string | null;
+    /** How many ticks were played. */
     ticks: number | null;
+    /** Ticks a second. */
     tickRate: number | null;
+    /** What purrnet.dev keeps of the players' inputs: how many parts, how big, and their hash. */
     inputs: { format: number; parts: number; bytes: number; sha256: string } | null;
     /** Whether purrnet.dev has the replay file its build sent. */
     replayFile: boolean;
@@ -68,9 +76,13 @@ export interface Check {
 
 /** A check of purrnet.dev's. It's `waiting` until a machine there ran it, and has no `ticks`, `checkedAt` or `seconds` before. */
 export interface HostedCheck extends Omit<Check, "status" | "ticks"> {
+    /** What the match came to, or `waiting`. */
     status: "waiting" | Check["status"];
+    /** How many ticks ran. */
     ticks: number | null;
+    /** When the check was asked for. */
     askedAt: string;
+    /** When it was done. */
     checkedAt: string | null;
     /** How long it kept a processor busy. */
     seconds: number | null;
@@ -80,7 +92,9 @@ export interface HostedCheck extends Omit<Check, "status" | "ticks"> {
 export interface CheckUsage {
     /** Like `2026-12`. */
     month: string;
+    /** How many matches were checked. */
     checks: number;
+    /** How many seconds they kept a processor busy. */
     seconds: number;
     /** The most seconds the project has a month, or null for no limit. */
     limit: number | null;
@@ -102,6 +116,7 @@ export interface NewMatch {
     expiresIn?: number;
 }
 
+/** A match you made, with the passes its players join with. */
 export interface MadeMatch extends ConsensusMatch {
     /**
      * Each player's pass by their ID. It's the code their game joins with, and whoever has it is that player: send it to
@@ -112,15 +127,19 @@ export interface MadeMatch extends ConsensusMatch {
 
 /** The address of yours that purrnet.dev tells of each match once it's over, and once it's checked. */
 export interface Webhook {
+    /** The address purrnet.dev sends to. */
     url: string;
     /** For `readWebhook`. It starts with `whsec_`, and stays the same when the address changes. */
     secret: string;
     /** How many messages the address hasn't taken yet. */
     waiting: number;
+    /** When the address last took a message, or null for never. */
     lastDeliveredAt: string | null;
+    /** The last message it didn't take: when, and why. Null for none. */
     lastFailure: { at: string; reason: string } | null;
 }
 
+/** What `new ConsensusServer()` takes. */
 export interface ConsensusServerOptions {
     /** The project's secret key (`sk_`), from its API keys page. On your own servers only. */
     secretKey: string;
@@ -141,6 +160,7 @@ export class ConsensusError extends Error {
         super(message);
         this.name = "ConsensusError";
     }
+    /** Whether the same request may work later. */
     get again(): boolean {
         return this.status === 0 || this.status === 429 || this.status >= 500;
     }
@@ -157,6 +177,10 @@ const REPLAYS = 8;
 /** Parts of a match's inputs read at once. */
 const READS = 6;
 
+/**
+ * Consensus from your own servers: makes matches for your players, reads the project's matches, and finds out what each
+ * one came to.
+ */
 export class ConsensusServer {
     private readonly site: string;
     private readonly replays = new Map<string, Promise<Replay | null>>();
@@ -230,6 +254,7 @@ export class ConsensusServer {
         }
     }
 
+    /** Stops telling your address of matches. */
     async removeWebhook(): Promise<void> {
         await this.ask("DELETE", "webhook");
     }

@@ -30,30 +30,64 @@ export namespace Physics3D {
     /** Whether resting bodies fall asleep (default `true`). Read or write in simulated code. */
     export let sleeping = true;
 
+    /** What `new Physics3D.Body()` takes. */
     export interface BodyOptions {
+        /**
+         * `"dynamic"` is moved by physics, `"kinematic"` only by code, and `"static"` never moves (default
+         * `"dynamic"`).
+         */
         readonly type?: BodyType;
+        /** Where it is in the world (default `Vec3.zero`). */
         readonly position?: Vec3;
+        /** How it is turned in the world (default `Quat.identity`). */
         readonly rotation?: Quat;
+        /** How fast it moves, in meters/second (default `Vec3.zero`). */
         readonly velocity?: Vec3;
+        /** How fast it turns around each axis, in radians/second (default `Vec3.zero`). */
         readonly angularVelocity?: Vec3;
+        /** How much of the gravity pulls it (default `1`): 0 is none, 2 is twice as much. */
         readonly gravityScale?: f32;
+        /** How quickly it slows down by itself (default `0`): 0 is not at all. */
         readonly linearDamping?: f32;
+        /** How quickly its turning slows down by itself (default `0`): 0 is not at all. */
         readonly angularDamping?: f32;
+        /** Keeps something small and fast from passing through a thin body between two ticks (default `false`). */
         readonly bullet?: boolean;
+        /** Whether it is at rest, and left out of the physics until something wakes it (default `false`). */
         readonly asleep?: boolean;
+        /**
+         * Keeps where it was, so a query with `rewind` can hit it where a player saw it (default `false`). Needs
+         * `purr({ maxRewind })`.
+         */
         readonly rewind?: boolean;
+        /** Its mass in kilograms (default `0`): 0 is what its colliders' sizes and densities make it. */
         readonly mass?: f32;
+        /** The layers it's on, as bits (default `1`). */
         readonly layer?: i32;
+        /** The layers it collides with, as bits (default `-1`): `-1` is all of them. */
         readonly mask?: i32;
+        /**
+         * Bodies of the same group above 0 always collide, and those of the same group below 0 never do, whatever their
+         * layers (default `0`). 0 is no group.
+         */
         readonly group?: i32;
+        /** It falls asleep once it's slower than this for a while, in meters/second (default `0.05`). */
         readonly sleepSpeed?: f32;
+        /** Off, it is out of the physics (default `true`): nothing collides with it and nothing moves it. */
         readonly enabled?: boolean;
+        /** Whether it may fall asleep at rest (default `true`). */
         readonly sleeping?: boolean;
+        /** Whether it never moves along x (default `false`). */
         readonly lockPositionX?: boolean;
+        /** Whether it never moves along y (default `false`). */
         readonly lockPositionY?: boolean;
+        /** Whether it never moves along z (default `false`). */
         readonly lockPositionZ?: boolean;
+        /** Whether it never turns around x (default `false`). */
         readonly lockRotationX?: boolean;
+        /** Whether it never turns around y (default `false`). */
         readonly lockRotationY?: boolean;
+        /** Whether it never turns around z (default `false`). */
         readonly lockRotationZ?: boolean;
     }
 
@@ -61,33 +95,66 @@ export namespace Physics3D {
     export class Body implements PhysicsComponent<BodyOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.Body";
         declare readonly __override?: BodyOptions;
+        /** `"dynamic"` is moved by physics, `"kinematic"` only by code, and `"static"` never moves. */
         type: BodyType;
+        /** Where it is in the world. */
         position: Vec3;
+        /** How it is turned in the world. */
         rotation: Quat;
+        /** How fast it moves, in meters/second. */
         velocity: Vec3;
+        /** How fast it turns around each axis, in radians/second. */
         angularVelocity: Vec3;
+        /** A push given once, in the next step, in newton seconds. Add to it. */
         impulse: Vec3;
+        /** A push that turns it, given once, in the next step. Add to it. */
         angularImpulse: Vec3;
+        /** How much of the gravity pulls it: 0 is none, 2 is twice as much. */
         gravityScale: f32;
+        /** How quickly it slows down by itself: 0 is not at all. */
         linearDamping: f32;
+        /** How quickly its turning slows down by itself: 0 is not at all. */
         angularDamping: f32;
+        /** Keeps something small and fast from passing through a thin body between two ticks. */
         bullet: boolean;
+        /** Whether it is at rest, and left out of the physics until something wakes it. */
         asleep: boolean;
+        /**
+         * Keeps where it was, so a query with `rewind` can hit it where a player saw it. Needs `purr({ maxRewind })`.
+         */
         rewind: boolean;
+        /** Its mass in kilograms. 0 is what its colliders' sizes and densities make it. */
         mass: f32;
+        /** The layers it's on, as bits. */
         layer: i32;
+        /** The layers it collides with, as bits. `-1` is all of them. */
         mask: i32;
+        /**
+         * Bodies of the same group above 0 always collide, and those of the same group below 0 never do, whatever their
+         * layers. 0 is no group.
+         */
         group: i32;
+        /** A push over the next step, in newtons. Set it each tick it pushes. */
         force: Vec3;
+        /** A push that turns it over the next step, in newton meters. Set it each tick it pushes. */
         torque: Vec3;
+        /** It falls asleep once it's slower than this for a while, in meters/second. */
         sleepSpeed: f32;
+        /** Off, it is out of the physics: nothing collides with it and nothing moves it. */
         enabled: boolean;
+        /** Whether it may fall asleep at rest. */
         sleeping: boolean;
+        /** Whether it never moves along x. */
         lockPositionX: boolean;
+        /** Whether it never moves along y. */
         lockPositionY: boolean;
+        /** Whether it never moves along z. */
         lockPositionZ: boolean;
+        /** Whether it never turns around x. */
         lockRotationX: boolean;
+        /** Whether it never turns around y. */
         lockRotationY: boolean;
+        /** Whether it never turns around z. */
         lockRotationZ: boolean;
 
         constructor(options: BodyOptions = {}) {
@@ -122,14 +189,21 @@ export namespace Physics3D {
         }
     }
 
+    /** What `new Physics3D.BoxCollider()` takes. */
     export interface BoxColliderOptions {
         /** Full width, height, and depth in meters (not half-extents). */
         readonly size?: Vec3;
+        /** Its center, from the entity's position (default `Vec3.zero`). */
         readonly offset?: Vec3;
+        /** How it is turned on the entity (default `Quat.identity`). */
         readonly rotation?: Quat;
+        /** How heavy it is for its size, in kilograms per cubic meter (default `1000`). Water is 1000. */
         readonly density?: f32;
+        /** How much it holds what slides on it (default `0.6`): 0 is ice. */
         readonly friction?: f32;
+        /** How much it bounces (default `0`): 0 is not at all, 1 is as high as it fell from. */
         readonly bounce?: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it (default `false`). */
         readonly trigger?: boolean;
         /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight (default `true`). */
         readonly enabled?: boolean;
@@ -139,13 +213,21 @@ export namespace Physics3D {
     export class BoxCollider implements PhysicsComponent<BoxColliderOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.Box";
         declare readonly __override?: BoxColliderOptions;
+        /** Full width, height, and depth in meters (not half-extents). */
         size: Vec3;
+        /** Its center, from the entity's position. */
         offset: Vec3;
+        /** How it is turned on the entity. */
         rotation: Quat;
+        /** How heavy it is for its size, in kilograms per cubic meter. Water is 1000. */
         density: f32;
+        /** How much it holds what slides on it: 0 is ice. */
         friction: f32;
+        /** How much it bounces: 0 is not at all, 1 is as high as it fell from. */
         bounce: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it. */
         trigger: boolean;
+        /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight. */
         enabled: boolean;
 
         constructor(options: BoxColliderOptions = {}) {
@@ -160,12 +242,19 @@ export namespace Physics3D {
         }
     }
 
+    /** What `new Physics3D.SphereCollider()` takes. */
     export interface SphereColliderOptions {
+        /** Radius in meters (default `0.5`). */
         readonly radius?: f32;
+        /** Its center, from the entity's position (default `Vec3.zero`). */
         readonly offset?: Vec3;
+        /** How heavy it is for its size, in kilograms per cubic meter (default `1000`). Water is 1000. */
         readonly density?: f32;
+        /** How much it holds what slides on it (default `0.6`): 0 is ice. */
         readonly friction?: f32;
+        /** How much it bounces (default `0`): 0 is not at all, 1 is as high as it fell from. */
         readonly bounce?: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it (default `false`). */
         readonly trigger?: boolean;
         /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight (default `true`). */
         readonly enabled?: boolean;
@@ -175,12 +264,19 @@ export namespace Physics3D {
     export class SphereCollider implements PhysicsComponent<SphereColliderOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.Sphere";
         declare readonly __override?: SphereColliderOptions;
+        /** Radius in meters. */
         radius: f32;
+        /** Its center, from the entity's position. */
         offset: Vec3;
+        /** How heavy it is for its size, in kilograms per cubic meter. Water is 1000. */
         density: f32;
+        /** How much it holds what slides on it: 0 is ice. */
         friction: f32;
+        /** How much it bounces: 0 is not at all, 1 is as high as it fell from. */
         bounce: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it. */
         trigger: boolean;
+        /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight. */
         enabled: boolean;
 
         constructor(options: SphereColliderOptions = {}) {
@@ -194,14 +290,23 @@ export namespace Physics3D {
         }
     }
 
+    /** What `new Physics3D.CapsuleCollider()` takes. */
     export interface CapsuleColliderOptions {
+        /** Radius in meters (default `0.5`). */
         readonly radius?: f32;
+        /** Total height in meters, round ends included (default `2`). */
         readonly height?: f32;
+        /** Its center, from the entity's position (default `Vec3.zero`). */
         readonly offset?: Vec3;
+        /** How it is turned on the entity (default `Quat.identity`). */
         readonly rotation?: Quat;
+        /** How heavy it is for its size, in kilograms per cubic meter (default `1000`). Water is 1000. */
         readonly density?: f32;
+        /** How much it holds what slides on it (default `0.6`): 0 is ice. */
         readonly friction?: f32;
+        /** How much it bounces (default `0`): 0 is not at all, 1 is as high as it fell from. */
         readonly bounce?: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it (default `false`). */
         readonly trigger?: boolean;
         /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight (default `true`). */
         readonly enabled?: boolean;
@@ -211,14 +316,23 @@ export namespace Physics3D {
     export class CapsuleCollider implements PhysicsComponent<CapsuleColliderOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.Capsule";
         declare readonly __override?: CapsuleColliderOptions;
+        /** Radius in meters. */
         radius: f32;
+        /** Total height in meters, round ends included. */
         height: f32;
+        /** Its center, from the entity's position. */
         offset: Vec3;
+        /** How it is turned on the entity. */
         rotation: Quat;
+        /** How heavy it is for its size, in kilograms per cubic meter. Water is 1000. */
         density: f32;
+        /** How much it holds what slides on it: 0 is ice. */
         friction: f32;
+        /** How much it bounces: 0 is not at all, 1 is as high as it fell from. */
         bounce: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it. */
         trigger: boolean;
+        /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight. */
         enabled: boolean;
 
         constructor(options: CapsuleColliderOptions = {}) {
@@ -234,14 +348,23 @@ export namespace Physics3D {
         }
     }
 
+    /** What `new Physics3D.HullCollider()` takes. */
     export interface HullColliderOptions {
+        /** The points it is wrapped around, like shrink wrap. */
         readonly vertices?: readonly Vec3[];
+        /** Its size (default `Vec3.one`): what its points are multiplied by. */
         readonly scale?: Vec3;
+        /** Where its points start from, from the entity's position (default `Vec3.zero`). */
         readonly offset?: Vec3;
+        /** How it is turned on the entity (default `Quat.identity`). */
         readonly rotation?: Quat;
+        /** How heavy it is for its size, in kilograms per cubic meter (default `1000`). Water is 1000. */
         readonly density?: f32;
+        /** How much it holds what slides on it (default `0.6`): 0 is ice. */
         readonly friction?: f32;
+        /** How much it bounces (default `0`): 0 is not at all, 1 is as high as it fell from. */
         readonly bounce?: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it (default `false`). */
         readonly trigger?: boolean;
         /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight (default `true`). */
         readonly enabled?: boolean;
@@ -251,14 +374,23 @@ export namespace Physics3D {
     export class HullCollider implements PhysicsComponent<HullColliderOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.HullCollider";
         declare readonly __override?: HullColliderOptions;
+        /** The points it is wrapped around, like shrink wrap. */
         vertices: Vec3[];
+        /** Its size: what its points are multiplied by. */
         scale: Vec3;
+        /** Where its points start from, from the entity's position. */
         offset: Vec3;
+        /** How it is turned on the entity. */
         rotation: Quat;
+        /** How heavy it is for its size, in kilograms per cubic meter. Water is 1000. */
         density: f32;
+        /** How much it holds what slides on it: 0 is ice. */
         friction: f32;
+        /** How much it bounces: 0 is not at all, 1 is as high as it fell from. */
         bounce: f32;
+        /** Bodies pass through it, and `Touched` and `Parted` say which are in it. */
         trigger: boolean;
+        /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight. */
         enabled: boolean;
 
         constructor(options: HullColliderOptions = {}) {
@@ -274,13 +406,21 @@ export namespace Physics3D {
         }
     }
 
+    /** What `new Physics3D.MeshCollider()` takes. */
     export interface MeshColliderOptions {
+        /** The points of the mesh. */
         readonly vertices?: readonly Vec3[];
+        /** The triangles, as three indices into `vertices` each. */
         readonly indices?: readonly i32[];
+        /** Its size (default `Vec3.one`): what its points are multiplied by. */
         readonly scale?: Vec3;
+        /** Where its points start from, from the entity's position (default `Vec3.zero`). */
         readonly offset?: Vec3;
+        /** How it is turned on the entity (default `Quat.identity`). */
         readonly rotation?: Quat;
+        /** How much it holds what slides on it (default `0.6`): 0 is ice. */
         readonly friction?: f32;
+        /** How much it bounces (default `0`): 0 is not at all, 1 is as high as it fell from. */
         readonly bounce?: f32;
         /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight (default `true`). */
         readonly enabled?: boolean;
@@ -290,13 +430,21 @@ export namespace Physics3D {
     export class MeshCollider implements PhysicsComponent<MeshColliderOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.MeshCollider";
         declare readonly __override?: MeshColliderOptions;
+        /** The points of the mesh. */
         vertices: Vec3[];
+        /** The triangles, as three indices into `vertices` each. */
         indices: i32[];
+        /** Its size: what its points are multiplied by. */
         scale: Vec3;
+        /** Where its points start from, from the entity's position. */
         offset: Vec3;
+        /** How it is turned on the entity. */
         rotation: Quat;
+        /** How much it holds what slides on it: 0 is ice. */
         friction: f32;
+        /** How much it bounces: 0 is not at all, 1 is as high as it fell from. */
         bounce: f32;
+        /** False: nothing collides with it, no query finds it and it adds nothing to its body's weight. */
         enabled: boolean;
 
         constructor(options: MeshColliderOptions = {}) {
@@ -311,6 +459,7 @@ export namespace Physics3D {
         }
     }
 
+    /** What `new Physics3D.CharacterController()` takes. */
     export interface CharacterControllerOptions {
         /** Capsule radius in meters (default `0.5`). */
         readonly radius?: f32;
@@ -336,16 +485,27 @@ export namespace Physics3D {
     export class CharacterController implements PhysicsComponent<CharacterControllerOptions> {
         readonly [PHYSICS_COMPONENT] = "Box3D.CharacterController";
         declare readonly __override?: CharacterControllerOptions;
+        /** Radius in meters. */
         radius: f32;
+        /** Total height in meters, round ends included. */
         height: f32;
+        /** Its capsule's center, from the entity's position. */
         offset: Vec3;
+        /** Maximum walkable slope angle in degrees. */
         slopeLimit: f32;
+        /** Maximum step height climbed automatically in meters. */
         stepOffset: f32;
+        /** Distance kept from surfaces in meters. */
         skinWidth: f32;
+        /** Motions shorter than this, in meters, are ignored. */
         minMoveDistance: f32;
+        /** How fast the last `move` or `simpleMove` moved it, in meters/second. */
         readonly velocity: Vec3;
+        /** What the last move touched, as bits: 1 at its sides, 2 above, 4 below. */
         readonly collisionFlags: i32;
+        /** When off, `move` and `simpleMove` do nothing and nothing collides with it. */
         enabled: boolean;
+        /** When off, other bodies pass through it, but its own moves still collide. */
         detectCollisions: boolean;
 
         constructor(options: CharacterControllerOptions = {}) {
@@ -407,7 +567,9 @@ export namespace Physics3D {
 
     /** Where a wheel is in the world, for something placed by hand: `wheel.worldPose()`. */
     export interface WheelPose {
+        /** Its middle in the world. */
         position: Vec3;
+        /** How it is turned in the world, its steering and its roll included. */
         rotation: Quat;
     }
 
@@ -417,7 +579,9 @@ export namespace Physics3D {
         readonly entity: Simulated | null;
         /** Where the object has several colliders, the one it stands on. */
         readonly part: Simulated | null;
+        /** Where it stands, in the world. */
         readonly point: Vec3;
+        /** The way the ground faces there. */
         readonly normal: Vec3;
         /** The way the wheel rolls, along the ground. */
         readonly forwardDir: Vec3;
@@ -431,6 +595,7 @@ export namespace Physics3D {
         readonly sidewaysSlip: f32;
     }
 
+    /** What `new Physics3D.WheelCollider()` takes. */
     export interface WheelColliderOptions {
         /** Top of the suspension from the entity's position, where the wheel is at its highest (default `Vec3.zero`). */
         readonly center?: Vec3;
@@ -484,18 +649,29 @@ export namespace Physics3D {
     export class WheelCollider implements PhysicsComponent<Omit<WheelColliderOptions, "mesh">> {
         readonly [PHYSICS_COMPONENT] = "Box3D.Wheel";
         declare readonly __override?: Omit<WheelColliderOptions, "mesh">;
+        /** Top of the suspension from the entity's position, where the wheel is at its highest. */
         center: Vec3;
+        /** Turns the wheel and its suspension on the car: forward is +Z, up is +Y. */
         rotation: Quat;
+        /** Radius in meters. */
         radius: f32;
         /** The child of the model it moves. The page's: simulated code can't use it. */
         readonly mesh: string | undefined;
+        /** Mass in kilograms: how hard the wheel is to spin. The car weighs what its Body weighs. */
         mass: f32;
+        /** How fast a wheel left alone stops spinning. */
         wheelDampingRate: f32;
+        /** How far the wheel travels down from `center`, in meters. */
         suspensionDistance: f32;
+        /** The suspension's spring. */
         suspensionSpring: WheelSpring;
+        /** Height over the wheel's bottom at which the tire's forces push the car, in meters. */
         forceAppPointDistance: f32;
+        /** Grip along the wheel's roll. */
         forwardFriction: WheelFrictionCurve;
+        /** Grip to the wheel's side. */
         sidewaysFriction: WheelFrictionCurve;
+        /** The suspension never pushes the wheel down faster than its spring can. */
         suspensionExpansionLimited: boolean;
         /** Torque that drives the wheel, in newton meters. Stays until it's set again. */
         motorTorque: f32;
@@ -503,8 +679,11 @@ export namespace Physics3D {
         brakeTorque: f32;
         /** Steering in degrees about the wheel's up. Positive turns it to +x, the left of a car that faces +z. */
         steerAngle: f32;
+        /** When off, the wheel holds nothing up and pushes nothing. */
         enabled: boolean;
+        /** The wheel's layer bits. */
         layer: i32;
+        /** Layer bits the wheel stands on. */
         mask: i32;
         /** Mass the suspension holds up, in kilograms: the wheel's share of the Body's, or what it was set to. */
         sprungMass: f32;
@@ -574,6 +753,7 @@ export namespace Physics3D {
     /** Which of a car's wheels its engine turns. */
     export type CarDrive = "rear" | "front" | "all";
 
+    /** What `new Physics3D.Car()` takes. */
     export interface CarOptions {
         /** Throttle from the start: 1 forward, -1 backward (default `0`). */
         readonly throttle?: f32;
@@ -620,15 +800,25 @@ export namespace Physics3D {
         brake: f32;
         /** Locks the rear wheels, so the tail slides out. */
         handbrake: boolean;
+        /** Which wheels the motor turns. */
         drive: CarDrive;
+        /** Top speed forward, in meters/second. */
         topSpeed: f32;
+        /** Top speed backward, in meters/second. */
         reverseSpeed: f32;
+        /** How much speed it gains each second, in meters/second. The tires still have to hold. */
         acceleration: f32;
+        /** How much speed full brakes take each second, in meters/second. */
         brakeForce: f32;
+        /** How far the front wheels turn standing still, in degrees. */
         steerAngle: f32;
+        /** How far the front wheels turn at top speed, in degrees. */
         steerAngleAtTopSpeed: f32;
+        /** How quickly they turn there, in degrees/second. */
         steerSpeed: f32;
+        /** How much the car resists leaning in a turn. `0` leaves it to the springs. */
         antiRoll: f32;
+        /** What presses the car on the road at top speed. `1` is its own weight again. */
         downforce: f32;
         /** How fast it goes forward, in meters/second, as the last step left it. Below 0 is backward. */
         readonly speed: f32;
@@ -657,47 +847,71 @@ export namespace Physics3D {
 
     /** Two 3D bodies started touching (or entered a trigger). Heard with `@on(Physics3D.Touched)`. */
     export class Touched {
+        /** The other entity, or `null` if it is gone. */
         declare readonly other: Simulated | null;
+        /** Which of this entity's colliders touched, where it has several. */
         declare readonly part: Simulated | null;
+        /** Which of the other's colliders touched, where it has several. */
         declare readonly otherPart: Simulated | null;
+        /** Whether one of the two is a trigger. */
         declare readonly trigger: boolean;
     }
 
     /** Two 3D bodies stopped touching (or left a trigger). Heard with `@on(Physics3D.Parted)`. */
     export class Parted {
+        /** The other entity, or `null` if it is gone. */
         declare readonly other: Simulated | null;
+        /** Which of this entity's colliders touched, where it has several. */
         declare readonly part: Simulated | null;
+        /** Which of the other's colliders touched, where it has several. */
         declare readonly otherPart: Simulated | null;
+        /** Whether one of the two is a trigger. */
         declare readonly trigger: boolean;
     }
 
     /** Two 3D bodies collided faster than `Physics3D.hitSpeed`. Heard with `@on(Physics3D.Hit)`. */
     export class Hit {
+        /** The other entity, or `null` if it is gone. */
         declare readonly other: Simulated | null;
+        /** Where they met, in the world. */
         declare readonly point: Vec3;
+        /** The way this entity was pushed: from the other towards it. */
         declare readonly normal: Vec3;
+        /** How fast they came together, in meters/second. */
         declare readonly speed: f32;
     }
 
     /** A breakable 3D joint broke, told to both bodies it held. Heard with `@on(Physics3D.JointBroke)`. */
     export class JointBroke {
+        /** The joint that broke. */
         declare readonly joint: Simulated | null;
+        /** The entity it was joined to. */
         declare readonly other: Simulated | null;
+        /** The force it broke at, in newtons. */
         declare readonly force: Vec3;
+        /** The torque it broke at, in newton meters. */
         declare readonly torque: Vec3;
     }
 
     /** Result of a 3D raycast or shape cast (`Box3D.RayHit`). */
     export interface RayHit {
+        /** The entity that was hit. */
         readonly entity: Simulated | null;
+        /** Which of its colliders was hit, where it has several. */
         readonly part: Simulated | null;
+        /** Where it was hit, in the world. */
         readonly point: Vec3;
+        /** The way the surface faces there. */
         readonly normal: Vec3;
+        /** How far along the way it was hit: 0 is at the start, 1 at the end. */
         readonly fraction: f32;
     }
 
+    /** What a raycast may hit. */
     export interface QueryOptions {
+        /** An entity to pass through, like the one that shoots. */
         readonly ignore?: EntityTarget | null;
+        /** Also hit triggers (default `false`). */
         readonly includeSensors?: boolean;
         /** The layers the query is on, which a body's `mask` must have one of (default `-1`: a body's `mask` isn't asked). */
         readonly category?: i32;
@@ -707,26 +921,35 @@ export namespace Physics3D {
         readonly rewind?: boolean;
     }
 
+    /** What a shape that is cast may hit, and how it is turned. */
     export interface CastOptions extends QueryOptions {
+        /** How the shape is turned. */
         readonly rotation?: Quat;
+        /** Also hit what the shape overlaps where it starts (default `true`). */
         readonly includeStart?: boolean;
     }
 
+    /** Where a body is swept from, and what it may hit. */
     export interface SweepOptions {
         /** Where the body starts: where it is, if left out. */
         readonly from?: Vec3;
         /** ...and how it's turned there. */
         readonly rotation?: Quat;
+        /** Also hit triggers (default `false`). */
         readonly includeSensors?: boolean;
         /** Also hit what the body overlaps or touches where it starts, with a `fraction` of 0 and no normal. */
         readonly includeStart?: boolean;
         /** With `category` or `mask`, every shape uses this filter in place of its own layers. */
         readonly category?: i32;
+        /** Body `layer` bits this sweep can hit. */
         readonly mask?: i32;
     }
 
+    /** How the shape is turned, and what it may find. */
     export interface OverlapOptions {
+        /** How the shape is turned. */
         readonly rotation?: Quat;
+        /** Also hit triggers (default `false`). */
         readonly includeSensors?: boolean;
         /** The layers the query is on, which a body's `mask` must have one of (default `-1`: a body's `mask` isn't asked). */
         readonly category?: i32;
@@ -779,14 +1002,29 @@ export namespace Physics3D {
         throw simulatedOnly("Physics3D.inside(...)");
     }
 
+    /** What every joint takes. */
     export interface JointOptions {
+        /** Where the joint holds `a`, in that body's own space (default `Vec3.zero`). */
         readonly anchorA?: Vec3;
+        /** Where the joint holds `b`, in that body's own space (default `Vec3.zero`). */
         readonly anchorB?: Vec3;
+        /**
+         * How the joint is turned on `a` (default `Quat.identity`): a hinge turns around its z, and a slider slides
+         * along its x.
+         */
         readonly rotationA?: Quat;
+        /**
+         * How the joint is turned on `b` (default `Quat.identity`): a hinge turns around its z, and a slider slides
+         * along its x.
+         */
         readonly rotationB?: Quat;
+        /** How stiffly the joint holds, in hertz (default `60`). Rarely needs a change. */
         readonly constraintHertz?: f32;
+        /** How quickly the joint settles after a pull (default `2`). Rarely needs a change. */
         readonly constraintDampingRatio?: f32;
+        /** Off, the joint holds nothing (default `true`). */
         readonly enabled?: boolean;
+        /** Whether the two bodies collide with each other (default `false`). */
         readonly collideConnected?: boolean;
         /** Force in N that breaks the joint and fires `@on(Physics3D.JointBroke)`. 0 means unbreakable. */
         readonly breakForce?: f32;
@@ -794,89 +1032,171 @@ export namespace Physics3D {
         readonly breakTorque?: f32;
     }
 
+    /** What `distanceJoint` takes. */
     export interface DistanceJointOptions extends JointOptions {
+        /** How far apart the two anchors are kept, in meters (default `1`). */
         readonly length?: f32;
+        /**
+         * The most the spring pulls the bodies together with, in newtons, as a number below 0. No limit if left out.
+         */
         readonly lowerSpringForce?: f32;
+        /** The most the spring pushes the bodies apart with, in newtons. No limit if left out. */
         readonly upperSpringForce?: f32;
+        /** How stiff the spring is, in hertz (default `0`). Turns the spring on unless `enableSpring` is `false`. */
         readonly hertz?: f32;
+        /** How quickly the spring stops swinging (default `0`): 0 is never, 1 is without swinging back. */
         readonly dampingRatio?: f32;
+        /** The nearest the anchors may come, in meters, with `enableLimit` (default `0`). */
         readonly minLength?: f32;
+        /** The farthest the anchors may go, in meters, with `enableLimit`. No limit if left out. */
         readonly maxLength?: f32;
+        /** The most the motor pushes with, in newtons (default `0`). */
         readonly maxMotorForce?: f32;
+        /** How fast the motor moves the anchors apart, in meters/second (default `0`). */
         readonly motorSpeed?: f32;
+        /** Turns the spring on. Default: `true` when `hertz` is set. */
         readonly enableSpring?: boolean;
+        /** Turns the limits on (default `false`). */
         readonly enableLimit?: boolean;
+        /** Turns the motor on (default `false`). */
         readonly enableMotor?: boolean;
     }
 
+    /** What `hingeJoint` takes. */
     export interface HingeJointOptions extends JointOptions {
+        /** The angle the spring turns to, in radians (default `0`). */
         readonly targetAngle?: f32;
+        /** How stiff the spring is, in hertz (default `0`). Turns the spring on unless `enableSpring` is `false`. */
         readonly hertz?: f32;
+        /** How quickly the spring stops swinging (default `0`): 0 is never, 1 is without swinging back. */
         readonly dampingRatio?: f32;
+        /** The lowest angle, in radians, with `enableLimit` (default `0`). */
         readonly lowerAngle?: f32;
+        /** The highest angle, in radians, with `enableLimit` (default `0`). */
         readonly upperAngle?: f32;
+        /** The most the motor turns with, in newton meters (default `0`). */
         readonly maxMotorTorque?: f32;
+        /** How fast the motor turns `b`, in radians/second (default `0`). */
         readonly motorSpeed?: f32;
+        /** Turns the spring on. Default: `true` when `hertz` is set. */
         readonly enableSpring?: boolean;
+        /** Turns the limits on (default `false`). */
         readonly enableLimit?: boolean;
+        /** Turns the motor on (default `false`). */
         readonly enableMotor?: boolean;
     }
 
+    /** What `sliderJoint` takes. */
     export interface SliderJointOptions extends JointOptions {
+        /** How stiff the spring is, in hertz (default `0`). Turns the spring on unless `enableSpring` is `false`. */
         readonly hertz?: f32;
+        /** How quickly the spring stops swinging (default `0`): 0 is never, 1 is without swinging back. */
         readonly dampingRatio?: f32;
+        /** Where along its way the spring moves `b` to, in meters (default `0`). */
         readonly targetTranslation?: f32;
+        /** The farthest back `b` may slide, in meters, with `enableLimit` (default `0`). */
         readonly lowerTranslation?: f32;
+        /** The farthest on `b` may slide, in meters, with `enableLimit` (default `0`). */
         readonly upperTranslation?: f32;
+        /** The most the motor pushes with, in newtons (default `0`). */
         readonly maxMotorForce?: f32;
+        /** How fast the motor slides `b` along, in meters/second (default `0`). */
         readonly motorSpeed?: f32;
+        /** Turns the spring on. Default: `true` when `hertz` is set. */
         readonly enableSpring?: boolean;
+        /** Turns the limits on (default `false`). */
         readonly enableLimit?: boolean;
+        /** Turns the motor on (default `false`). */
         readonly enableMotor?: boolean;
     }
 
+    /** What `ballJoint` takes. */
     export interface BallJointOptions extends JointOptions {
+        /** How stiff the spring is, in hertz (default `0`). Turns the spring on unless `enableSpring` is `false`. */
         readonly hertz?: f32;
+        /** How quickly the spring stops swinging (default `0`): 0 is never, 1 is without swinging back. */
         readonly dampingRatio?: f32;
+        /** The rotation the spring turns `b` to, seen from `a` (default `Quat.identity`). */
         readonly targetRotation?: Quat;
+        /** How far `b` may lean away from the joint's z, in radians, with `enableConeLimit` (default `0`). */
         readonly coneAngle?: f32;
+        /**
+         * How far `b` may twist around the joint's z one way, in radians and below 0, with `enableTwistLimit` (default
+         * `0`).
+         */
         readonly lowerTwistAngle?: f32;
+        /**
+         * How far `b` may twist around the joint's z the other way, in radians, with `enableTwistLimit` (default `0`).
+         */
         readonly upperTwistAngle?: f32;
+        /** The most the motor turns with, in newton meters (default `0`). */
         readonly maxMotorTorque?: f32;
+        /**
+         * How fast the motor turns `b` against `a` around each axis of the world, in radians/second (default
+         * `Vec3.zero`).
+         */
         readonly motorVelocity?: Vec3;
+        /** Turns the spring on. Default: `true` when `hertz` is set. */
         readonly enableSpring?: boolean;
+        /** Turns the limit on leaning on (default `false`). */
         readonly enableConeLimit?: boolean;
+        /** Turns the limits on twisting on (default `false`). */
         readonly enableTwistLimit?: boolean;
+        /** Turns the motor on (default `false`). */
         readonly enableMotor?: boolean;
     }
 
+    /** What `fixedJoint` takes. */
     export interface FixedJointOptions extends JointOptions {
+        /** How stiffly it holds the two in place, in hertz (default `0`): 0 is as stiffly as it can. */
         readonly linearHertz?: f32;
+        /** How stiffly it keeps the two from turning, in hertz (default `0`): 0 is as stiffly as it can. */
         readonly angularHertz?: f32;
+        /** How quickly it settles after a push (default `0`): 1 is without swinging back. */
         readonly linearDampingRatio?: f32;
+        /** How quickly it settles after a turn (default `0`): 1 is without swinging back. */
         readonly angularDampingRatio?: f32;
     }
 
+    /** What `wheelJoint` takes. */
     export interface WheelJointOptions extends JointOptions {
+        /** How stiff the suspension is, in hertz (default `1`). */
         readonly suspensionHertz?: f32;
+        /** How quickly the suspension stops swinging (default `0.7`): 0 is never, 1 is without swinging back. */
         readonly suspensionDampingRatio?: f32;
+        /** The lowest the wheel may go, in meters, with `enableSuspensionLimit` (default `0`). */
         readonly lowerSuspensionLimit?: f32;
+        /** The highest the wheel may go, in meters, with `enableSuspensionLimit` (default `0`). */
         readonly upperSuspensionLimit?: f32;
+        /** The most the motor turns the wheel with, in newton meters (default `0`). */
         readonly maxSpinTorque?: f32;
+        /** How fast the motor turns the wheel, in radians/second (default `0`). */
         readonly spinSpeed?: f32;
+        /** How stiffly the wheel is held to its steering angle, in hertz (default `1`). */
         readonly steeringHertz?: f32;
+        /** How quickly the steering stops swinging (default `0.7`): 0 is never, 1 is without swinging back. */
         readonly steeringDampingRatio?: f32;
+        /** The angle the wheel is steered to, in radians, with `enableSteering` (default `0`). */
         readonly targetSteeringAngle?: f32;
+        /** The most the steering turns the wheel with, in newton meters (default `0`). */
         readonly maxSteeringTorque?: f32;
+        /** The lowest steering angle, in radians, with `enableSteeringLimit` (default `0`). */
         readonly lowerSteeringLimit?: f32;
+        /** The highest steering angle, in radians, with `enableSteeringLimit` (default `0`). */
         readonly upperSteeringLimit?: f32;
+        /** Turns the suspension on (default `true`). */
         readonly enableSuspensionSpring?: boolean;
+        /** Turns the limits of the suspension on (default `false`). */
         readonly enableSuspensionLimit?: boolean;
+        /** Turns the motor on (default `false`). */
         readonly enableSpinMotor?: boolean;
+        /** Lets the wheel steer (default `false`). Otherwise it always points forward. */
         readonly enableSteering?: boolean;
+        /** Turns the limits of the steering on (default `false`). */
         readonly enableSteeringLimit?: boolean;
     }
 
+    /** What `ignoreCollision` takes. */
     export interface IgnoreCollisionOptions extends JointOptions {}
 
     /** Spawns a 3D distance joint between bodies `a` and `b`. Only in simulated code. */

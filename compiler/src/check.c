@@ -4306,8 +4306,10 @@ static void ensure_shards(program *prog)
     state->c_name = "purr_shard_state";
     state->index = prog->singletons.count;
     // into: the id + 1 of the shard a retiring one gives what has no position to, 0 for none
-    static const char *const ints[] = {"shard", "role", "sent", "acked", "into"};
-    for (int i = 0; i < 5; i++) {
+    // tells: how many events local handlers hear on every machine it sent, each one's number (purr_shard_told_id)
+    // due: the tick from which `pack` may go, packed: the one its last event was sent in, and came: the one a machine last came in
+    static const char *const ints[] = {"shard", "role", "sent", "acked", "into", "tells", "due", "packed", "came"};
+    for (int i = 0; i < 9; i++) {
         f.name = str_from(ints[i]); // shard is the id + 1: 0 is a world that's no shard
         f.type = T_INT_;
         vec_push(state->fields, f);
@@ -4342,18 +4344,20 @@ static void ensure_shards(program *prog)
     }
     vec_push(prog->structs, word);
     static const char *const long_lists[] = {"heard", "pins", "asked", "gone", "held", "routes", "matches", "touching",
-                                             "spanned", "members", "early", "late"};
+                                             "spanned", "members", "early", "late", "spent"};
     // early and late: what came with an entity since the last tick (purr_shard_take_heard), its key, a shard and that
     // shard's message: something told every shard that it heard already where it was, or that it missed on its way
-    for (int i = 0; i < 12; i++) {
+    // spent: what it told the others of events only local handlers hear, against what it may (purr_shard_pack_room)
+    for (int i = 0; i < 13; i++) {
         f.name = str_from(long_lists[i]);
         f.type = list_of(prog, (type){TY_STRUCT, word});
         vec_push(state->fields, f);
     }
     // shared: the root's fields of singletons with [Native] state, as they last came (purr_shard_apply_shared)
     // told: what was sent to the match and told every shard, kept until nothing on its way can have missed it
-    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told"};
-    for (int i = 0; i < 4; i++) {
+    // pack: the events only local handlers hear, which go to every shard as one message (PURR_SHARD_HEARD)
+    static const char *const byte_lists[] = {"outbox", "waits", "shared", "told", "pack"};
+    for (int i = 0; i < 5; i++) {
         f.name = str_from(byte_lists[i]);
         f.type = list_of(prog, (type){TY_BYTE, NULL});
         vec_push(state->fields, f);
@@ -26441,7 +26445,8 @@ static void check_shown_attribute(decl *d, const attribute *attr)
 // event as it hears the game's own; in any other build it is an empty local handler. The game's own events are tapped
 // already, and Spawned, EarlySpawned and Destroyed with nothing of the match are the local world's: a `with` filter of a
 // match component makes them the match's, `[Embed] local event(Spawned heard) PurrEmbed_Spawned(with Ball) { }`, as
-// Godot's lowering writes them.
+// Godot's lowering writes them. Of an event of the game's own it's a note alone, which the lowering writes as well: the
+// other program's code hears that one, so a split world's regions tell each other of it (decl.embed_hears).
 static void check_embed_attribute(const program *prog, decl *d, const attribute *attr)
 {
     // On a view: the other program runs it after its own views of the frame (purr_embed_late_views), and purr_frame
@@ -26489,8 +26494,9 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
         const param *p = &d->params.items[i];
         filters_only = (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) && p->type.kind == TY_COMPONENT;
     }
-    if (d->kind != DECL_SYSTEM || !d->is_handler || !d->listens || !filters_only || !d->event || !d->event->builtin) {
-        diag_error(attr->at, "Embed only works on views, local workers and local handlers of built-in match events, not '" STR_FMT
+    const bool own = d->event && !d->event->builtin;
+    if (d->kind != DECL_SYSTEM || !d->is_handler || !d->listens || !filters_only || !d->event || (own && d->params.count > 1)) {
+        diag_error(attr->at, "Embed only works on views, local workers and local handlers of match events, not '" STR_FMT
                    "'", STR_ARG(d->name));
         diag_note("a handler with it can only take the event and 'with'/'without' filters: '[Embed] local event(Hit "
                   "heard) PurrEmbed_Hit() { }'");
@@ -26500,7 +26506,20 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
         diag_error(attr->at, "Embed takes no arguments here: '[Embed]'");
         return;
     }
+    if (own) d->event->embed_hears = true;
     if (prog->embedding) d->embed_tap = true;
+}
+
+// An [Embed] handler of an event of the game's own has said what it says, and runs nowhere
+static void drop_embed_notes(program *prog)
+{
+    int kept = 0;
+    for (int i = 0; i < prog->handlers.count; i++) {
+        decl *h = prog->handlers.items[i];
+        if (h->event && h->event->embed_hears && attribute_named(h, "Embed")) continue;
+        prog->handlers.items[kept++] = h;
+    }
+    prog->handlers.count = kept;
 }
 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
@@ -29658,6 +29677,7 @@ bool check(program *prog)
     }
 
     check_attributes(&c);
+    drop_embed_notes(prog);
     settle_client_runs(&c); // Once [Secret] is read, and what every piece of code does is known
     if (!diag_error_count()) check_native_entries(prog);
     check_embed_workers(&c);

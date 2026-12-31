@@ -226,15 +226,19 @@ struct FPlayerCamera
 {
 	GENERATED_BODY()
 
+	/** Where it is in the world. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") FVector Location = FVector::ZeroVector;
+	/** The way it looks. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") FRotator Rotation = FRotator::ZeroRotator;
 	/** Across, in degrees. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") float FOV = 0;
 	/** Its width over its height. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") float AspectRatio = 0;
+	/** How far ahead of it what it sees begins. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") float NearClipPlane = 0;
 	/** Of one with perspective, which has none in Unreal, as far as can be said: 2000 km. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") float FarClipPlane = 0;
+	/** Whether it has no perspective. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") bool bOrthographic = false;
 	/** What one with no perspective sees across. */
 	UPROPERTY(BlueprintReadOnly, Category = "Cheetah") float OrthoWidth = 0;
@@ -255,7 +259,9 @@ struct FTrackedTransform
 {
 	GENERATED_BODY()
 
+	/** Where it is, from the middle of the play area. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FVector Location = FVector::ZeroVector;
+	/** How it's turned in the play area. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FQuat Rotation = FQuat::Identity;
 
 	FTrackedTransform() {}
@@ -328,6 +334,7 @@ struct FMatchMesh
 {
 	GENERATED_BODY()
 
+	/** The points its triangles are made of. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") TArray<FVector> Vertices;
 	/** Its triangles, three a triangle, as the match has them: each faces the way of the cross product of its first side and its second. GetTriangles() is Unreal's order. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") TArray<int32> Indices;
@@ -427,11 +434,15 @@ struct FMatchNavObstacle
 {
 	GENERATED_BODY()
 
+	/** What is blocked: a box, a ball or a capsule. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") EMatchNavShape Shape = EMatchNavShape::Box;
 	/** Half of a Box's size. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Box")) FVector BoxExtent = FVector(32);
+	/** Of a Sphere. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Sphere")) float SphereRadius = 32;
+	/** Of a Capsule. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Capsule")) float CapsuleRadius = 22;
+	/** Half of a Capsule's height, its round ends too. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah", meta = (EditCondition = "Shape == EMatchNavShape::Capsule")) float CapsuleHalfHeight = 44;
 	/** Its middle, from where the Actor is. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cheetah") FVector Center = FVector::ZeroVector;
@@ -583,6 +594,7 @@ struct FChunkLoading : public FMatchEvent
 {
 	GENERATED_BODY()
 
+	/** The chunk to fill. */
 	UPROPERTY(BlueprintReadOnly, Category = "Chunks")
 	FMatchChunk Chunk;
 };
@@ -593,6 +605,7 @@ struct FChunkUnloading : public FMatchEvent
 {
 	GENERATED_BODY()
 
+	/** The chunk that goes. */
 	UPROPERTY(BlueprintReadOnly, Category = "Chunks")
 	FMatchChunk Chunk;
 };
@@ -622,6 +635,7 @@ struct FParted : public FMatchEvent
 	UPROPERTY(BlueprintReadOnly, Category = "Parted")
 	TObjectPtr<ASimulatedActor> Other;
 
+	/** One of the two overlaps, and stopped nothing. */
 	UPROPERTY(BlueprintReadOnly, Category = "Parted")
 	bool bSensor = false;
 };
@@ -636,6 +650,7 @@ struct FHit : public FMatchEvent
 	UPROPERTY(BlueprintReadOnly, Category = "Hit")
 	TObjectPtr<ASimulatedActor> Other;
 
+	/** Where they met, in the world. */
 	UPROPERTY(BlueprintReadOnly, Category = "Hit")
 	FVector ImpactPoint = FVector::ZeroVector;
 
@@ -958,12 +973,14 @@ public:
 	{
 		return Cast<T>(K2_TryGetComponent(T::StaticClass()));
 	}
+	/** Its simulated component of a class, or nothing where it has none or this machine isn't shown it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah", meta = (DisplayName = "Try Get Component", DeterminesOutputType = "ComponentClass"))
 	USimulatedComponent* K2_TryGetComponent(TSubclassOf<USimulatedComponent> ComponentClass) const;
 
 	/** Gives it to a player, with the simulated Actors attached to it. Simulated code only. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")
 	void GiveOwnership(FPlayerID Player) { Purr::OnlySimulated(TEXT("GiveOwnership")); }
+	/** Makes it nobody's. Simulated code only. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")
 	void RemoveOwnership() { Purr::OnlySimulated(TEXT("RemoveOwnership")); }
 
@@ -1021,6 +1038,7 @@ public:
 	/** A player joined the match: ON(PlayerJoined). Rejoined: they were in this match before, and what it keeps of theirs is theirs still. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "On Player Joined (Simulated)"))
 	void OnPlayerJoined(FPlayerID Player, bool bRejoined);
+	/** A player left the match: ON(PlayerLeft). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "On Player Left (Simulated)"))
 	void OnPlayerLeft(FPlayerID Player);
 
@@ -1104,6 +1122,7 @@ public:
 	/** A player joined the match: ON(PlayerJoined). Rejoined: they were in this match before, and what it keeps of theirs is theirs still. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "On Player Joined (Simulated)"))
 	void OnPlayerJoined(FPlayerID Player, bool bRejoined);
+	/** A player left the match: ON(PlayerLeft). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "On Player Left (Simulated)"))
 	void OnPlayerLeft(FPlayerID Player);
 
@@ -1218,8 +1237,11 @@ public:
 UENUM(BlueprintType)
 enum class EBehaviorStatus : uint8
 {
-	Running, // Not done: it's asked again next tick
+	/** Not done: it's asked again next tick. */
+	Running,
+	/** It did what it's for. */
 	Success,
+	/** It couldn't: a Selector tries its next, and a Sequence gives up. */
 	Failure
 };
 

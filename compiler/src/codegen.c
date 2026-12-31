@@ -37,6 +37,7 @@
 
 #include "indexing.h"
 #include "lexer.h"
+#include "lines_map.h"
 #include "looked.h"
 #include "skinned_language.h"
 #include "types.h"
@@ -1337,7 +1338,6 @@ static bool sharded(const gen *g)
 // What's sent to the match of an event goes to every shard (shard_codegen.inc)
 static bool shard_tells(const program *prog, const decl *event);
 static bool shard_tells_any(const program *prog);
-static const char *shard_heard_here(const program *prog, const decl *event);
 static bool shard_each(const program *prog, const decl *h);
 static bool shard_has_each(const program *prog, const decl *event);
 static void gen_shard_told_prototypes(gen *g);
@@ -20556,10 +20556,20 @@ static void gen_hear(gen *g)
         else sb_put(o, "    r->same = purr_hash(&v.event, sizeof v.event);\n");
         if (!event->shown_line && heard_value_heap(g, event, event)) sb_put(o, "    r->same ^= purr_hash(purr_captured.data, purr_event_bytes);\n");
         if (shard_tells(prog, event)) {
-            sb_printf(o, "    if (purr_shard_told_now) { // Another shard told this one: which of its messages did is what it is\n"
-                         "        r->wants |= PURR_HEARD_TOLD;\n        r->same = purr_shard_told_now;\n"
-                         "    } else if (purr_entity_is_null(target) && w->purr_shard_state.shard && %s) r->wants |= PURR_HEARD_TELLS;\n",
-                      shard_heard_here(prog, event));
+            // Its number says which it is on every machine, and what a region's code sent is heard at once by those that
+            // follow it (purr/shard_client.h). Heard as confirmed in any case, as that is what settles it
+            const char *near = event->builtin ? "0u" : "PURR_HEARD_NEAR";
+            char room[64] = ""; // One the others aren't told of, being too many, is as any other of this shard's
+            if (shard_packs(prog, event)) snprintf(room, sizeof room, " && purr_shard_pack_room(w, %d)", shard_pack_kind(prog, event));
+            sb_printf(o, "    if (purr_shard_told_now) { // Another shard told this one\n"
+                         "        r->wants |= PURR_HEARD_TOLD | PURR_HEARD_VERIFIED;\n"
+                         "        r->purr_pad = purr_heard_fold(r->same) | (purr_shard_told_now >> 44 == PURR_SHARD_ROOT ? 0u : %s);\n"
+                         "        r->same = purr_shard_told_now;\n"
+                         "    } else if (%spurr_entity_is_null(target) && w->purr_shard_state.shard%s) { // This one tells the others next\n"
+                         "        r->wants |= PURR_HEARD_TELLS | PURR_HEARD_VERIFIED;\n"
+                         "        r->purr_pad = (((uint32_t)w->purr_shard_state.tells + 1u) & PURR_HEARD_NUMBER) | (purr_shard_self(w) == (int32_t)PURR_SHARD_ROOT ? 0u : %s);\n"
+                         "    }\n",
+                      near, shard_heard_by_all(prog, event) ? "" : "false && ", room, near);
         }
         sb_put(o, "    memcpy(r + 1, &v, sizeof v);\n");
         if (heap) gen_heard_tail_copy(o, "(sizeof *r + sizeof v)");
@@ -36759,6 +36769,10 @@ static void gen_api(gen *g)
     // world's borders: the world's PlayerJoined and PlayerLeft are the root's
     // to send, which the orchestrator tells it (PURR_SHARD_PLAYER)
     const char *shard_players = sharded(g) ? "    if (w->purr_shard_state.shard) return;\n" : "";
+    // Its machine hears what this shard sends from here on. What it sent before and has yet to tell the others, that
+    // machine's last shard may be told only once it left that: it hears it here (purr_shard_pack_go)
+    const char *shard_joined = !sharded(g) || !shard_pack_kind(prog, NULL) ? shard_players :
+        "    if (w->purr_shard_state.shard) {\n        w->purr_shard_state.came = w->Time.tick;\n        return;\n    }\n";
     // Scene.JoinAgain's players: who is in the match, marked as the join or the leave goes in the queue, so a snapshot
     // has both or neither
     if (prog->joins_again) {
@@ -36781,7 +36795,7 @@ static void gen_api(gen *g)
     }
     sb_printf(o, "%s%s"
                  "    purr_cmd_send_%s(w, (purr_entity){0}, (%s){.player = player, .rejoined = purr_player_before(w, player)});\n}\n\n",
-              shard_players, prog->joins_again ? "    purr_match_players_mark(w, player, true);\n" : "", joined, joined);
+              shard_joined, prog->joins_again ? "    purr_match_players_mark(w, player, true);\n" : "", joined, joined);
     // A player who left let go, on the tick they leave and on every machine: a button they held goes up in it, as the
     // input of the tick before is kept, and their [Absolute] fields stay but for buttons. A shard's too, which has the player until
     // they cross its border.
@@ -38899,7 +38913,9 @@ static void gen_client_event_check(gen *g)
               "    while (at < size) {\n"
               "        if (size - at < sizeof(purr_heard)) return false;\n"
               "        purr_heard h;\n        memcpy(&h, data + at, sizeof h);\n"
-              "        if (h.size < sizeof h || h.size > size - at || (h.size & 7u) || h.as || h.purr_pad) return false;\n"
+              "        if (h.size < sizeof h || h.size > size - at || (h.size & 7u) || h.as || ");
+    sb_put(o, sharded(g) ? "(h.purr_pad && !(h.wants & (PURR_HEARD_TOLD | PURR_HEARD_TELLS)))" : "h.purr_pad");
+    sb_put(o, ") return false;\n"
               "        switch (h.event) {\n"
               "        case PURR_HEARD_DESTROYED_CAUSE:\n"
               "            if (h.size != sizeof h || purr_entity_is_null(h.target)\n"
@@ -38924,7 +38940,9 @@ static void gen_client_event_check(gen *g)
                      "                || !!(h.wants & PURR_HEARD_READS_ROWS) != !!(h.handlers & UINT64_C(0x%llX))",
                   event->index, heard_event_heap(g, event) ? "<" : "!=", type_cname(event),
                   lifecycle ? "purr_entity_is_null(h.target) || " : "",
-                  (unsigned long long)handlers, shard_tells(prog, event) ? "(PURR_HEARD_READS_ROWS | PURR_HEARD_TOLD | PURR_HEARD_TELLS)" : "PURR_HEARD_READS_ROWS", heard_wants(event), tag,
+                  (unsigned long long)handlers, !shard_tells(prog, event) ? "PURR_HEARD_READS_ROWS"
+                      : !strcmp(heard_wants(event), "PURR_HEARD_PREDICTED") ? "(PURR_HEARD_READS_ROWS | PURR_HEARD_TOLD | PURR_HEARD_TELLS | PURR_HEARD_VERIFIED)"
+                      : "(PURR_HEARD_READS_ROWS | PURR_HEARD_TOLD | PURR_HEARD_TELLS)", heard_wants(event), tag,
                   (unsigned long long)row_readers);
         if (lifecycle) sb_printf(o, "\n                || h.same != purr_hash(&(%s){0}, sizeof(%s))", type_cname(event), type_cname(event));
         sb_put(o, ") return false;\n");

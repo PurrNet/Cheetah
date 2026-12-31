@@ -132,32 +132,51 @@ public:
 UENUM(BlueprintType)
 enum class EPurrSessionState : uint8
 {
-	Offline,    // In no match
-	Connecting, // Waiting for the server, then for its world
-	Connected,  // Playing
+	/** In no match. */
+	Offline,
+	/** Waiting for the server, then for its world. */
+	Connecting,
+	/** Playing. */
+	Connected,
 };
 
 /** Why a machine left a match, with the values of purr's DisconnectReason. */
 UENUM(BlueprintType)
 enum class EPurrDisconnectReason : uint8
 {
-	Left, // This machine left
-	TimedOut, // The server stopped answering, or never did
-	WrongBuild, // The server runs another build of the game: the message says what differs
-	ServerLeft, // The server's machine left, which ended the match
-	Failed, // It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
-	Ended, // The match ended: its last scene unloaded
-	Kicked, // The server sent it away, with a message
-	Banned, // ...and keeps it out for the rest of the match, with a message
-	Full, // The match, or the server, has no room left
-	Closed, // The match takes no new players
-	Denied, // Who this player is wasn't accepted
+	/** This machine left. */
+	Left,
+	/** The server stopped answering, or never did. */
+	TimedOut,
+	/** The server runs another build of the game: the message says what differs. */
+	WrongBuild,
+	/** The server's machine left, which ended the match. */
+	ServerLeft,
+	/** It couldn't start: no network, a port in use, an address that isn't one, a room nobody has. */
+	Failed,
+	/** The match ended: its last scene unloaded. */
+	Ended,
+	/** The server sent it away, with a message. */
+	Kicked,
+	/** The server sent it away, with a message, and keeps it out for the rest of the match. */
+	Banned,
+	/** The match, or the server, has no room left. */
+	Full,
+	/** The match takes no new players. */
+	Closed,
+	/** Who this player is wasn't accepted. */
+	Denied,
 };
 
+/** This machine left a match, was sent out of it, or failed to join one: why, and a message in words to show the player. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FPurrDisconnected, EPurrDisconnectReason, Reason, const FString&, Message);
+/** This machine is in a match. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FPurrConnected);
+/** The code others join the match with, or empty where they can't. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPurrRoomChanged, const FString&, Room);
+/** A player came or left. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPurrPlayerChanged, FPlayerID, Player);
+/** Another machine hosts the match now: bServer says if that is this one. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FPurrHostChanged, bool, bServer);
 
 /** How Open, Join or ConnectTo went. */
@@ -369,6 +388,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	FString GetRegion() const;
 
+	/** Whether this machine is in a match, or on its way into one. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	EPurrSessionState GetState() const;
 
@@ -392,6 +412,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Session")
 	void SetLateJoiners(EPurrLateJoiners LateJoiners);
 
+	/** Where a player who joins late gets the match from: SetLateJoiners changes it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	EPurrLateJoiners GetLateJoiners() const;
 
@@ -399,6 +420,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Session")
 	void SetLateJoinLimit(int32 Seconds);
 
+	/** How many seconds this machine may take to play the match from its start: SetLateJoinLimit changes it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	int32 GetLateJoinLimit() const;
 
@@ -406,6 +428,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")
 	void SetCorrectionSmoothing(float Smoothing);
 
+	/** How softly Actors move to their right place after a wrong prediction: SetCorrectionSmoothing changes it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match")
 	float GetCorrectionSmoothing() const;
 
@@ -413,6 +436,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match")
 	void SetSeparateThread(bool bOn);
 
+	/** Whether the simulation runs on its own thread: SetSeparateThread changes it. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match")
 	bool GetSeparateThread() const;
 

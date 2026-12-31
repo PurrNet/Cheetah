@@ -4,17 +4,18 @@
 
 // What was sent to the match and told every shard (PURR_SHARD_TOLD), as each keeps it: a record's size, the shard that
 // told it and that message's number (its own, on the shard it was sent on), its marks (1: the coming tick is to take it,
-// 2: ...and is the last to need it) and what the message says. An entity on its way may leave before its shard is told
-// and come after this one was: it comes with the messages its shard had taken by then (purr_shard_take_heard), and hears
-// what it missed here. A record is kept until nothing can be on its way that long (PURR_SHARD_SETTLED).
+// 2: ...and is the last to need it, 4: it's a PURR_SHARD_HEARD, which no entity hears) and what the message says. An
+// entity on its way may leave before its shard is told and come after this one was: it comes with the messages its shard
+// had taken by then (purr_shard_take_heard), and hears what it missed here. A record is kept until nothing can be on its
+// way that long (PURR_SHARD_SETTLED).
 static void gen_shard_told_log(sb *o)
 {
     sb_put(o, "#define PURR_SHARD_TOLD_AT 13u // A record's bytes before what its message says\n\n"
-              "PURR_HELPER void purr_shard_keep_told(purr_world *w, const uint32_t from, const uint32_t number, const bool coming,\n"
+              "PURR_HELPER void purr_shard_keep_told(purr_world *w, const uint32_t from, const uint32_t number, const uint8_t marks,\n"
               "                                      const uint8_t *data, const uint32_t size)\n{\n"
               "    purr_writer r = {.grows = true};\n"
               "    purr_write_u32(&r, size + PURR_SHARD_TOLD_AT);\n    purr_write_u32(&r, from);\n    purr_write_u32(&r, number);\n"
-              "    purr_write_u8(&r, coming ? 1u : 0u);\n    purr_write_bytes(&r, data, size);\n"
+              "    purr_write_u8(&r, marks);\n    purr_write_bytes(&r, data, size);\n"
               "    if (r.overflow) purr_out_of_memory();\n"
               "    purr_shard_bytes_append(&w->purr_shard_state.told, r.data, r.size, PURR_IN_MATCH);\n    free(r.data);\n}\n\n"
               // Its bytes to free(), as what it takes from them changes the world
@@ -816,6 +817,80 @@ static void gen_shard_events(gen *g)
     gen_shard_tells(g);
 }
 
+// The events the match has no part in, which only local handlers hear: a shard gathers those of a few ticks and tells them
+// all the others as one message (PURR_SHARD_HEARD), so however many a game sends, what the match is played by doesn't wait
+// behind them. What may go is counted (`spent`): the first is what every kind of event has together, then what each has of
+// its own once that is used up, each as the tick, in bytes, it's used up to.
+static void gen_shard_pack(gen *g, const int kinds)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const client_codec *codec = &g->value_codec;
+    sb_printf(o, "#define PURR_SHARD_PACK_KINDS %d\n\n", kinds);
+    sb_put(o, "PURR_SHARD_FN void purr_shard_hear_pack(purr_world *w, purr_reader *in, const uint32_t from)\n{\n"
+              "    uint32_t nth = purr_read_varint(in), tick = purr_read_varint(in);\n    uint64_t budget = SIZE_MAX;\n    (void)budget;\n"
+              "    while (in->at < in->size && !in->failed) {\n"
+              "        const uint32_t what = purr_read_varint(in);\n"
+              "        if (!what) { tick++; continue; }\n"
+              "        const uint32_t number = nth++;\n"
+              "        switch (what) {\n        case 1u: break;\n");
+    for (int i = 0; i < prog->events.count; i++) {
+        const decl *d = prog->events.items[i];
+        if (!shard_packs(prog, d)) continue;
+        const char *name = type_cname(d);
+        sb_printf(o, "        case %du: {\n            %s value;\n            memset(&value, 0, sizeof value);\n"
+                     "            if (purr_client_get%d(in, &value, PURR_IN_MATCH, 0, &budget)) purr_shard_told_%s(w, (purr_entity){0}, &value, from, 0u, tick, number);\n"
+                     "            else in->failed = true;\n",
+                  shard_pack_kind(prog, d) + 2, name, client_codec_id(codec, (type){TY_EVENT, (decl *)d}), name);
+        if (decl_has_text(d)) sb_printf(o, "            purr_release_%s(&value, PURR_IN_MATCH);\n", name);
+        sb_put(o, "            break;\n        }\n");
+    }
+    sb_put(o, "        default: in->failed = true; break;\n        }\n    }\n}\n\n");
+    sb_put(o, "PURR_HELPER bool purr_shard_pack_room(const purr_world *w, const int32_t kind)\n{\n"
+              "    const purr_list spent = w->purr_shard_state.spent;\n    if (!purr_list_count(spent)) return true;\n"
+              "    const int64_t until = (int64_t)w->Time.tick + PURR_SHARD_HEARD_BURST;\n"
+              "    return purr_shard_long(spent, 0) < until * PURR_SHARD_HEARD_BYTES || purr_shard_long(spent, kind + 1) < until * PURR_SHARD_HEARD_SPARE;\n}\n\n"
+              // The others' it shares what goes to a machine with: the root shares with nobody
+              "PURR_HELPER int32_t purr_shard_pack_others(const purr_world *w)\n{\n"
+              "    const int32_t others = purr_shard_root(w) ? 1 : purr_list_count(w->purr_shard_state.regions) / 7 - 1;\n"
+              "    return others > 1 ? others : 1;\n}\n\n"
+              "PURR_SHARD_FN void purr_shard_pack_go(purr_world *w)\n{\n"
+              "    purr_shard_state *s = &w->purr_shard_state;\n    if (!purr_list_count(s->pack)) return;\n"
+              "    uint32_t size;\n    bool copied;\n"
+              "    const uint8_t *flat = purr_shard_bytes_flat(s->pack, &size, &copied);\n"
+              "    purr_writer m = purr_shard_begin(w, PURR_SHARD_HEARD, true);\n    purr_write_bytes(&m, flat, size);\n"
+              "    purr_shard_bytes_done(s->pack, flat, copied);\n    if (m.overflow) purr_out_of_memory();\n"
+              "    if (purr_sub_i(w->Time.tick, s->came) < PURR_SHARD_HEARD_CAME && !purr_shard_root(w)) {\n"
+              "        purr_reader own = {m.data + 9u, m.size - 9u, 0, false};\n"
+              "        purr_shard_hear_pack(w, &own, (uint32_t)purr_shard_self(w)); // Those that heard it as it was sent know its number\n    }\n"
+              "    purr_list_clear(&s->pack, 1u);\n"
+              "    int32_t every = purr_shard_pack_others(w) / 8;\n"
+              "    every = every < PURR_SHARD_HEARD_EVERY ? PURR_SHARD_HEARD_EVERY : every > PURR_SHARD_HEARD_SELDOM ? PURR_SHARD_HEARD_SELDOM : every;\n"
+              "    s->due = purr_add_i(w->Time.tick, every);\n"
+              "    purr_shard_post(w, PURR_SHARD_TO_ALL, 0u, (purr_entity){0}, &m);\n}\n\n"
+              // One of a kind the match has a part in goes by itself, its number between theirs
+              "PURR_SHARD_FN void purr_shard_pack_pass(purr_world *w)\n{\n"
+              "    static const uint8_t passed = 1u;\n"
+              "    if (purr_list_count(w->purr_shard_state.pack)) purr_shard_bytes_append(&w->purr_shard_state.pack, &passed, 1u, PURR_IN_MATCH);\n}\n\n"
+              // `ordered`: it goes with this tick's messages, ahead of what is sent after it
+              "PURR_SHARD_FN void purr_shard_pack_add(purr_world *w, const int32_t kind, purr_writer *event, const bool ordered)\n{\n"
+              "    purr_shard_state *s = &w->purr_shard_state;\n    const int32_t tick = w->Time.tick;\n"
+              "    if (!purr_list_count(s->spent)) purr_list_resize(&s->spent, PURR_SHARD_PACK_KINDS + 1, 24u, PURR_IN_MATCH);\n"
+              "    const bool own = purr_shard_long(s->spent, 0) >= ((int64_t)tick + PURR_SHARD_HEARD_BURST) * PURR_SHARD_HEARD_BYTES;\n"
+              "    int64_t *spent = purr_list_at_mut(s->spent, own ? kind + 1 : 0, 24u);\n"
+              "    const int64_t now = (int64_t)tick * (own ? PURR_SHARD_HEARD_SPARE : PURR_SHARD_HEARD_BYTES);\n"
+              "    *spent = (*spent > now ? *spent : now) + (int64_t)event->size * purr_shard_pack_others(w) * (own ? PURR_SHARD_PACK_KINDS : 1);\n"
+              "    purr_writer m = {.grows = true};\n"
+              "    s->tells = (int32_t)((uint32_t)s->tells + 1u);\n"
+              "    if (!purr_list_count(s->pack)) {\n"
+              "        purr_write_varint(&m, (uint32_t)s->tells);\n        purr_write_varint(&m, (uint32_t)tick);\n        s->packed = tick;\n    }\n"
+              "    for (; s->packed < tick; s->packed++) purr_write_varint(&m, 0u);\n"
+              "    purr_write_bytes(&m, event->data, event->size);\n    if (m.overflow) purr_out_of_memory();\n"
+              "    purr_shard_bytes_append(&s->pack, m.data, m.size, PURR_IN_MATCH);\n"
+              "    free(m.data);\n    free(event->data);\n"
+              "    if (ordered && s->due > tick) s->due = tick;\n}\n\n");
+}
+
 // Telling every other shard what was sent to the match, after this one's own handlers took it, and what this shard was
 // told, as its tick's changes start: for each entity here but those that heard it before they came, and what came here
 // without having heard it
@@ -825,20 +900,37 @@ static void gen_shard_tells(gen *g)
     if (!shard_tells_any(prog)) return;
     sb *o = &g->c;
     const client_codec *codec = &g->value_codec;
+    const int packs = shard_pack_kind(prog, NULL);
+    if (packs) gen_shard_pack(g, packs);
     for (int i = 0; i < prog->events.count; i++) {
         const decl *d = prog->events.items[i];
         if (!shard_tells(prog, d)) continue;
         const char *name = type_cname(d);
-        sb_printf(o, "PURR_SHARD_FN void purr_shard_tell_%s(purr_world *w, const %s *value)\n{\n"
-                     "    if (!w->purr_shard_state.shard) return;\n", name, name);
-        sb_printf(o, "    const bool heard = %s; // By every machine's local handlers\n", shard_heard_here(prog, d));
-        if (!shard_has_each(prog, d)) sb_put(o, "    if (!heard) return;\n");
+        const int put = client_codec_id(codec, (type){TY_EVENT, (decl *)d});
+        // What local handlers hear in the order it happened in, whichever shard sent it (purr/shard_client.h): it goes in that order
+        const char *ordered = d->builtin ? "true" : "purr_shard_root(w)";
+        sb_printf(o, "PURR_SHARD_FN void purr_shard_tell_%s(purr_world *w, const %s *value)\n{\n", name, name);
+        if (shard_packs(prog, d)) {
+            const int kind = shard_pack_kind(prog, d);
+            sb_printf(o, "    if (!w->purr_shard_state.shard || !purr_shard_pack_room(w, %d)) return;\n"
+                         "    purr_writer m = {.grows = true};\n    purr_write_varint(&m, %du);\n"
+                         "    purr_client_put%d(&m, value, 0);\n    if (m.overflow) purr_out_of_memory();\n"
+                         "    purr_shard_pack_add(w, %d, &m, %s);\n}\n\n",
+                      kind, kind + 2, put, kind, ordered);
+            continue;
+        }
+        sb_put(o, "    if (!w->purr_shard_state.shard) return;\n    uint32_t nth = 0u;\n");
+        if (shard_heard_by_all(prog, d)) {
+            if (packs) sb_printf(o, "    if (%s) purr_shard_pack_go(w);\n    else purr_shard_pack_pass(w);\n", ordered);
+            sb_put(o, "    nth = (uint32_t)w->purr_shard_state.tells + 1u;\n    w->purr_shard_state.tells = (int32_t)nth;\n");
+        }
         sb_printf(o, "    purr_writer m = purr_shard_begin(w, PURR_SHARD_TOLD, true);\n"
-                     "    purr_write_u32(&m, %du);\n    purr_write_u64(&m, purr_event_cause);\n    purr_write_u32(&m, (uint32_t)w->Time.tick);\n    purr_write_u8(&m, heard ? 1u : 0u);\n"
+                     "    purr_write_u32(&m, %du);\n    purr_write_u64(&m, purr_event_cause);\n    purr_write_u32(&m, (uint32_t)w->Time.tick);\n"
+                     "    purr_write_u32(&m, nth); // Whether every machine's local handlers hear it\n"
                      "    purr_client_put%d(&m, value, 0);\n    if (m.overflow) purr_out_of_memory();\n"
-                     "    purr_shard_keep_told(w, (uint32_t)purr_shard_self(w), (uint32_t)w->purr_shard_state.sent, false, m.data + 9u, m.size - 9u);\n"
+                     "    purr_shard_keep_told(w, (uint32_t)purr_shard_self(w), (uint32_t)w->purr_shard_state.sent, 0u, m.data + 9u, m.size - 9u);\n"
                      "    purr_shard_post(w, PURR_SHARD_TO_ALL, 0u, (purr_entity){0}, &m);\n}\n\n",
-                  d->index, client_codec_id(codec, (type){TY_EVENT, (decl *)d}));
+                  d->index, put);
     }
     sb_put(o, "PURR_SHARD_FN void purr_shard_hear_told(purr_world *w)\n{\n"
               "    purr_shard_state *s = &w->purr_shard_state;\n"
@@ -851,23 +943,25 @@ static void gen_shard_tells(gen *g)
               "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
               "        r.size = record;\n"
               "        const uint32_t from = purr_read_u32(&r), number = purr_read_u32(&r);\n"
-              "        const bool coming = (purr_read_u8(&r) & 1u) != 0;\n"
+              "        const uint8_t marks = purr_read_u8(&r);\n        const bool coming = (marks & 1u) != 0;\n"
               "        if (!coming && !purr_list_count(s->late)) continue;\n"
-              "        const uint32_t event = purr_read_u32(&r);\n        purr_event_cause = purr_read_u64(&r);\n"
-              "        const uint32_t tick = purr_read_u32(&r);\n        const bool heard = purr_read_u8(&r) != 0;\n        uint64_t budget = SIZE_MAX;\n        (void)budget;\n"
+              "        any = true;\n");
+    if (packs) sb_put(o, "        if (marks & 4u) {\n            purr_shard_hear_pack(w, &r, from);\n            continue;\n        }\n");
+    sb_put(o, "        const uint32_t event = purr_read_u32(&r);\n        purr_event_cause = purr_read_u64(&r);\n"
+              "        const uint32_t tick = purr_read_u32(&r), nth = purr_read_u32(&r);\n        uint64_t budget = SIZE_MAX;\n"
+              "        (void)number;\n        (void)tick;\n        (void)nth;\n        (void)budget;\n"
               "        if (r.failed) break;\n"
-              "        any = true;\n"
               "        switch (event) {\n");
     for (int i = 0; i < prog->events.count; i++) {
         const decl *d = prog->events.items[i];
-        if (!shard_tells(prog, d)) continue;
+        if (!shard_tells(prog, d) || shard_packs(prog, d)) continue;
         const char *name = type_cname(d);
         sb_printf(o, "        case %du: {\n            %s value;\n            memset(&value, 0, sizeof value);\n"
                      "            if (purr_client_get%d(&r, &value, PURR_IN_MATCH, 0, &budget)) {\n"
-                     "                if (coming) purr_shard_told_%s(w, (purr_entity){0}, &value, from, number, tick, heard);\n"
+                     "                if (coming) purr_shard_told_%s(w, (purr_entity){0}, &value, from, number, tick, nth);\n"
                      "                for (int32_t k = 0; !coming && k + 3 <= purr_list_count(s->late); k += 3) {\n"
                      "                    if (purr_shard_long(s->late, k + 1) != (int64_t)from || purr_shard_long(s->late, k + 2) != (int64_t)number) continue;\n"
-                     "                    purr_shard_told_%s(w, purr_shard_unkey(purr_shard_ref_at(s->late, k)), &value, 0u, 0u, 0u, false);\n"
+                     "                    purr_shard_told_%s(w, purr_shard_unkey(purr_shard_ref_at(s->late, k)), &value, 0u, 0u, 0u, 0u);\n"
                      "                }\n            }\n",
                   d->index, name, client_codec_id(codec, (type){TY_EVENT, (decl *)d}), name, name);
         if (decl_has_text(d)) sb_printf(o, "            purr_release_%s(&value, PURR_IN_MATCH);\n", name);
@@ -880,9 +974,9 @@ static void gen_shard_tells(gen *g)
               "        purr_reader r = {all + at, size - at, 0, false};\n"
               "        record = purr_read_u32(&r);\n"
               "        if (record < PURR_SHARD_TOLD_AT || record > size - at) break;\n"
-              "        uint8_t *const state = &all[at + PURR_SHARD_TOLD_AT - 1u];\n"
-              "        if (*state & 2u) continue;\n"
-              "        *state = 0u; // Taken, from now on\n"
+              "        uint8_t *const marks = &all[at + PURR_SHARD_TOLD_AT - 1u];\n"
+              "        if (*marks & 6u) continue;\n"
+              "        *marks = 0u; // Taken, from now on\n"
               "        memmove(all + kept, all + at, record);\n        kept += record;\n    }\n"
               "    if (any) purr_shard_bytes_set(&s->told, all, kept, PURR_IN_MATCH);\n"
               "    free(all);\n"
