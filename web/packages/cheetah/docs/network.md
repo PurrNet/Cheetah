@@ -29,8 +29,9 @@ After 60 ticks without sending input, it sends the current input again and repea
 replaced. Every input transmission resets the timer, including retries.
 
 - In [Consensus](consensus.md#sending-fewer-inputs), the page also sends the current input once with each
-  300-tick match hash. This resets the timer. The checkpoint alone needs no retry. While uploading a
-  copy of the world to a joining player, the page sends input every tick to pace the upload.
+  300-tick match hash. This resets the timer. The checkpoint alone needs no retry. At 30 ticks a
+  second or less, the page refreshes after one second to avoid timing out. While uploading a copy
+  of the world to a joining player, the page sends input every tick to pace the upload.
 - In Player Hosted (including direct connections) and Dedicated Server, joining players still acknowledge
   frames while idle. One packet can acknowledge two ticks. If the server echoes an acknowledgment too
   late for the input it could have carried, the client can start sending inputs earlier. It still needs

@@ -11622,7 +11622,10 @@ static bool input_can_hold(purr_client *c, input_changes *changes, uint32_t tick
     if (!previous || size != n || memcmp(previous, input, n)) changes->since = tick;
     if (changes->taken <= changes->since) return false;
     // A refresh needs confirmation just like a change. Only sending input restarts the timer.
-    if (changes->last_send && tick + 1u - changes->last_send >= INPUT_REFRESH_INTERVAL) {
+    // The opener sets the room's timeout. Where 60 ticks could reach it, refresh once a second.
+    const bool slow_room = c->consensus && c->tick_rate * PURR_TIMEOUT_LEAST <= INPUT_REFRESH_INTERVAL;
+    const uint32_t interval = slow_room ? c->tick_rate : INPUT_REFRESH_INTERVAL;
+    if (changes->last_send && tick + 1u - changes->last_send >= interval) {
         changes->since = tick;
         return false;
     }
@@ -14255,7 +14258,8 @@ static void join_session(purr_session *s, purr_transport network, const purr_add
     }
     // A world it had in the room it lost, if this is that room: the relay says
     if (consensus && s->client) {
-        s->client->consensus->changes_only = s->desc.changes_only;
+        // Without sampled inputs the reports are what keep this player in the room.
+        s->client->consensus->changes_only = client.changes_only && client.sample && client.game->set_input;
         s->client->consensus->claim = s->kept;
         s->kept = (consensus_world){0};
     } else {

@@ -37,12 +37,13 @@ Session.leave();
 ## Sending fewer inputs
 
 By default, each page sends an input and reports the match hash every tick. With
-`await Simulation.load(game, { changesOnly: true })`, this page follows three rules.
+`await Simulation.load(game, { changesOnly: true })`, this page follows three rules when it samples input.
 
 1. Send the first input and each change immediately. Repeat the current input each tick until a closed tick
    confirms it or a newer change takes its place.
 2. After 60 ticks without sending input, send the current input and repeat it until confirmed or replaced.
-   Every input sent resets this timer, including retries and checkpoint sends.
+   In rooms running at 30 ticks a second or less, refresh after one second instead so the relay
+   knows the player is still here. Every input sent resets this timer, including retries and checkpoint sends.
 3. At each checkpoint (every 300 ticks), send the current input and match hash once, together when the relay
    accepts batches. A late checkpoint alone causes no retry. A change or idle refresh due at the same time
    shares that send and still needs confirmation. Only the input repeats.

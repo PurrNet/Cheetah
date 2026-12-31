@@ -157,7 +157,7 @@ export interface LoadOptions {
     /**
      * Send changes until confirmed. After 60 ticks without sending input, repeat the current input
      * until confirmed. Consensus also sends input with each checkpoint hash and every tick while
-     * uploading a copy of the world. Default: false.
+     * uploading a copy of the world. At 30 Hz or less, Consensus refreshes after one second. Default: false.
      */
     readonly changesOnly?: boolean;
     /**
