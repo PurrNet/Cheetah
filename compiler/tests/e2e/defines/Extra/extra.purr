@@ -8,10 +8,13 @@ const int BONUS = 7;
 #if PACKAGE_NAMED_ASKED_FOR
 const int ASKED_FOR = 9;
 #endif
-#if PACKAGE_NAMED_ASKED || PACKAGE_NAMED_FAST_THERE_TOO || PACKAGE_NAMED_LOCAL_
+#if PACKAGE_NAMED_SAID_WITH && PACKAGE_NAMED_SAID_ELSE
+const int ASKED_WITH = 3;
+#endif
+#if PACKAGE_NAMED_ASKED || PACKAGE_NAMED_FAST_THERE_TOO || PACKAGE_NAMED_LOCAL_ || PACKAGE_NAMED_SAID_AWAY
 const int PARTS = 1;
 #else
-const int PARTS = 0; // Named by no file of the game: a longer name, and this package's own words, aren't it
+const int PARTS = 0; // Named by no file of the game: a longer name, this package's own words, and what's for a package that isn't here, aren't it
 #endif
 
 #if FAST

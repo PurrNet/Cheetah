@@ -217,9 +217,40 @@ Two more have no node of their own: `SimulatedSystem` (in place of `RefCounted`)
 :::
 
 :::web
-Extend `Simulated`. Each class is an entity of the match, made by the match (`Enemy.spawn({ ... })`, see
-[Spawning](spawning.md)): `new Enemy()` is refused. A body or a collider is a part you give it (see
-[Physics](physics.md)).
+Extend `Simulated`. Each class is an entity of the match, and the match's code makes one: `new Enemy(3)`, or
+`Enemy.spawn({ ... })`, which says where it is too (see [Spawning](spawning.md)). The page can't make one. A body or a
+collider is a part you give it (see [Physics](physics.md)).
+
+### Constructors
+
+A class can have a constructor, and a field can start at what you work out. The match runs them as JavaScript does: the
+class above first, then the fields in the order you wrote them, then the constructor's own lines.
+
+```ts web project=constructors file=tank.ts
+import { Events, on, Simulated, type f32, type i32 } from "@purrnet/cheetah";
+
+export class Tank extends Simulated {
+    hp: i32 = 10;
+    most: i32 = this.hp * 2;                       // 20
+
+    constructor(public speed: f32, armor: i32 = 0) {
+        super();
+        this.hp += armor;
+    }
+}
+
+export class Garage extends Simulated {
+    last: Tank | null = null;
+
+    @on(Events.Started) static open() { new Garage(); }
+    @on(Events.Spawned) begin() {
+        this.last = new Tank(2.5, 5);              // hp 15, at once
+    }
+}
+```
+
+Every machine's match runs the constructor, and again after a rollback, so what it does for the page (a mesh, a sound)
+goes in `View(() => ...)` or a {{view-method}}. A `@local` field starts where it's declared.
 
 ### Steering in Three.js
 
@@ -963,8 +994,9 @@ Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 | `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
 | `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
 
-`this.target?.hp` is `undefined` where there is no target, which the match can't keep or show. Compare it where you
-read it (`if (this.target?.hp === 0)` is false where there is none), or say what it is then: `this.target?.hp ?? 0`.
+A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: Vec3 | null = null`,
+`hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:
+`this.target?.hp ?? 0`. A list's items and a `Map`'s values always have one.
 :::
 
 :::unreal

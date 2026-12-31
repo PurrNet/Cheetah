@@ -664,8 +664,10 @@ namespace PurrNet.Cheetah.CSharp
         static string CollectionKind(ITypeSymbol type) =>
             type is IArrayTypeSymbol ? "array" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
 
+        // (Godot's own `Array<T>`, which its nodes give, is a List in the match; of scenes it stays refused, with what to write)
         static bool IsCollection(ITypeSymbol type, string name) =>
-            type is INamedTypeSymbol n && n.Name == name && NamespaceEquals(n.ContainingNamespace, "System.Collections.Generic");
+            type is INamedTypeSymbol n && (n.Name == name && NamespaceEquals(n.ContainingNamespace, "System.Collections.Generic")
+                || name == "List" && n.Name == "Array" && n.TypeArguments.Length == 1 && IsGodotCollections(n) && !IsGodotPackedScene(n.TypeArguments[0]));
 
         // ---- Calls that take a block ----
 

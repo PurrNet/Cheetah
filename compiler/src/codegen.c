@@ -4674,7 +4674,7 @@ static bool is_fresh(const expr *e)
     if (e->kind == E_CONDITIONAL) return is_fresh(e->lhs) && is_fresh(e->rhs);
     if (e->kind == E_METHOD && e->call == CALL_WORLD) return false; // world.Get<Health>(e): out of that entity's row
     if (e->kind == E_MEMBER && e->data_field) return true;          // A data row's field, made as it's read
-    return e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_DEFAULT;
+    return e->kind == E_CALL || e->kind == E_METHOD || e->kind == E_LIST || e->kind == E_LITERAL || e->kind == E_DEFAULT || e->kind == E_NULL;
 }
 
 // A list constant written out (`const List<int> QUAD = [0, 1, 2];`), when `e` names one: the constant, whose
@@ -32646,6 +32646,7 @@ static void gen_system_cached_task(gen *g, const decl *sys, const rows_set *rows
                  "    purr_world *purr_w = purr_world_v;\n", name);
     if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
     if (on_step_side(g, sys)) sb_put(o, "    if (!purr_w->Time.stepping) return;\n");
+    gen_ix_caches_local(g, sys);
     sb_put(o, "    if (purr_pieces != 1u) goto purr_fallback;\n"
               "    uint32_t purr_chunk = purr_task;\n");
     if (sat) {

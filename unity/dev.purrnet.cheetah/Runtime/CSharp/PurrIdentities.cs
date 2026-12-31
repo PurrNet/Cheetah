@@ -628,7 +628,7 @@ namespace PurrNet.Cheetah.Unity
             // player's build's links to them, or in the editor the project's own. Asked once a class for each map.
             internal override global::UnityEngine.Object[] Assets(Type type)
             {
-                var rows = Runner != null ? Runner.map?.DataOf(type.FullName)?.rows : null;
+                var rows = Runner != null ? Runner.map?.DataOf(type)?.rows : null;
                 if (rows == null) return null;
                 var assets = new global::UnityEngine.Object[rows.Length + 1];
                 string lacking = null;

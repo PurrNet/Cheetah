@@ -1,0 +1,285 @@
+// A TileMapLayer that simulated code reads and changes, for both of Godot's languages: its cells, by what their tiles are in
+// the TileSet, over the tiles package, which has the cells and makes their colliders. The build writes a row of each TileSet,
+// and one of each of its tiles
+#if PACKAGE_TILES
+namespace Godot;
+
+// What the number of an alternative has besides, where the cell turns its tile over (TileSetAtlasSource.TRANSFORM_FLIP_H,
+// TRANSFORM_FLIP_V and TRANSFORM_TRANSPOSE)
+const int FLIP_H = 4096;
+const int FLIP_V = 8192;
+const int TRANSPOSE = 16384;
+const int FLIPS = FLIP_H | FLIP_V | TRANSPOSE;
+
+data TileSet
+{
+    int2 size; // tile_size
+    List<Tiles.Tile> tiles; // In order of source, then y and x in its atlas, then alternative
+    List<int2> beside; // How far each of the 16 CellNeighbors is from a cell of an even x and y, then from one of an odd x, of an odd y, and of both. 0 for one the tiles' shape hasn't got
+    List<int> around; // Those of them that get_surrounding_cells gives, in its order
+}
+
+component TileMapLayer
+{
+    bool enabled = true;
+    bool collision_enabled = true;
+    TileSet tile_set;
+    float4 turn = float4(1, 0, 0, 1); // Where the node's scale takes its x (xy) and its y (zw), which a body has none of
+}
+
+TileMapLayer LayerOf(World world, Entity node)
+{
+    return world.Get<TileMapLayer>(Expected(world.Has<TileMapLayer>(node) ? node : default, "This TileMapLayer is null or was freed. Check that it isn't null before you use it."));
+}
+
+Tiles.Tilemap CellsOf(World world, Entity node)
+{
+    return world.Get<Tiles.Tilemap>(Expected(world.Has<Tiles.Tilemap>(node) ? node : default, "This TileMapLayer is null or was freed. Check that it isn't null before you use it."));
+}
+
+int2 TileSizeOf(World world, Entity node) { return LayerOf(world, node).tile_set.size; }
+
+// ---------------------------------------------------------------------------
+// Which tile a cell has
+// ---------------------------------------------------------------------------
+
+// A TileSet's tile, `default` for one it hasn't got
+Tiles.Tile TileWith(TileSet from, int source, int2 atlas, int alternative)
+{
+    mut int low = 0;
+    mut int high = from.tiles.count - 1;
+    while (low <= high)
+    {
+        int middle = low + high >> 1;
+        Tiles.Tile it = from.tiles[middle];
+        if (it.source == source && it.atlas == atlas && it.alternative == alternative) return it;
+        if (it.source != source ? it.source < source : it.atlas.y != atlas.y ? it.atlas.y < atlas.y : it.atlas.x != atlas.x ? it.atlas.x < atlas.x : it.alternative < alternative) low = middle + 1;
+        else high = middle - 1;
+    }
+    return default;
+}
+
+// ...as it lies in a cell that turns it over: across its diagonal first, and then over either way
+Tiles.CellKind Turned(Tiles.Tile tile, int flips)
+{
+    if (tile == default || flips == 0) return Tiles.CellKind { tile = tile };
+    mut float4 turn = (flips & TRANSPOSE) != 0 ? float4(0, 1, 1, 0) : float4(1, 0, 0, 1);
+    if ((flips & FLIP_H) != 0) turn = float4(-turn.x, turn.y, -turn.z, turn.w);
+    if ((flips & FLIP_V) != 0) turn = float4(turn.x, -turn.y, turn.z, -turn.w);
+    return Tiles.CellKind { tile = tile, own = int(Tiles.Looks.Turn) | int(Tiles.Looks.Flags), turn = turn, flags = flips };
+}
+
+int FlipsOf(Tiles.CellKind kind) { return (kind.own & int(Tiles.Looks.Flags)) != 0 ? kind.flags : 0; }
+int AlternativeOf(Tiles.CellKind kind) { return kind.tile == default ? -1 : kind.tile.alternative | FlipsOf(kind); }
+bool SameTile(Tiles.CellKind a, Tiles.CellKind b) { return a.tile == b.tile && FlipsOf(a) == FlipsOf(b); }
+
+// An id of -1, or an atlas coordinate of it, empties the cell, as Godot's does
+void SetCell(mut World world, Entity node, int2 cell, int source, int2 atlas, int alternative)
+{
+    TileSet from = LayerOf(world, node).tile_set;
+    int3 at = int3(cell, 0);
+    bool none = source == -1 || atlas == int2(-1, -1) || alternative == -1;
+    Tiles.Tile tile = none ? default : TileWith(from, source, atlas, alternative & ~FLIPS);
+    if (!none && tile == default) Debug.Log($"Error: set_cell({cell}, {source}, {atlas}, {alternative}) names a tile that the layer's TileSet hasn't got, so the cell is empty. The TileSet panel says a tile's source ID, its atlas coordinates and its alternative's ID");
+    var kind = Turned(tile, alternative & FLIPS);
+    if (SameTile(Tiles.KindAt(CellsOf(world, node), at), kind)) return;
+    world.Edit<Tiles.Tilemap>(node, map) { Tiles.SetKind(map, at, kind); }
+}
+
+// What C# gives for a place in an atlas, a `Vector2I?`
+int2 AtlasOr(int2? atlas) { return atlas != null ? atlas! : int2(-1, -1); }
+
+void EraseCell(mut World world, Entity node, int2 cell) { SetCell(world, node, cell, -1, int2(-1, -1), -1); }
+
+void ClearCells(mut World world, Entity node)
+{
+    if (CellsOf(world, node).least != CellsOf(world, node).most) world.Edit<Tiles.Tilemap>(node, map) { Tiles.Clear(map); }
+}
+
+Tiles.CellKind CellAt(World world, Entity node, int2 cell) { return Tiles.KindAt(CellsOf(world, node), int3(cell, 0)); }
+int CellSource(World world, Entity node, int2 cell) { return SourceOf(CellAt(world, node, cell).tile); }
+int2 CellAtlas(World world, Entity node, int2 cell) { return AtlasOf(CellAt(world, node, cell).tile); }
+int CellAlternative(World world, Entity node, int2 cell) { return AlternativeOf(CellAt(world, node, cell)); }
+bool CellHas(World world, Entity node, int2 cell, int flip) { return (FlipsOf(CellAt(world, node, cell)) & flip) != 0; }
+int SourceOf(Tiles.Tile tile) { return tile == default ? -1 : tile.source; }
+int2 AtlasOf(Tiles.Tile tile) { return tile == default ? int2(-1, -1) : tile.atlas; }
+
+// Its TileData, which a tile that's a scene has none of
+Tiles.Tile CellTile(World world, Entity node, int2 cell)
+{
+    Tiles.Tile tile = CellAt(world, node, cell).tile;
+    return IsScene(tile) ? default : tile;
+}
+
+bool IsScene(Tiles.Tile tile) { return tile.classes.count > 0; }
+
+// The cells with a tile, or with one of a source, at a place in its atlas, and of an alternative: -1 asks nothing of any of
+// them. By the chunks they're in, where Godot's are in the order they were set
+List<int2> UsedCells(World world, Entity node, int source = -1, int2 atlas = int2(-1, -1), int alternative = -1)
+{
+    var map = CellsOf(world, node);
+    bool any = source == -1 && atlas == int2(-1, -1) && alternative == -1;
+    mut List<int2> all = [];
+    foreach (int3 at in Tiles.ChunksOf(map))
+        for (int i = 0; i < Tiles.CELLS; i++)
+        {
+            int3 cell = int3(at.x * Tiles.SIDE + i % Tiles.SIDE, at.y * Tiles.SIDE + i / Tiles.SIDE, 0);
+            int number = Tiles.NumberAt(map, cell);
+            if (number == 0) continue;
+            if (!any)
+            {
+                var kind = Tiles.KindOf(map, number);
+                if (source != -1 && kind.tile.source != source || atlas != int2(-1, -1) && kind.tile.atlas != atlas || alternative != -1 && AlternativeOf(kind) != alternative) continue;
+            }
+            all.Add(cell.xy);
+        }
+    return all;
+}
+
+// The least that has all of them in it
+Rect2i UsedRect(World world, Entity node)
+{
+    var map = CellsOf(world, node);
+    mut int2 least = map.least.xy;
+    mut int2 most = map.most.xy;
+    while (least.y < most.y && EmptyRow(map, least.x, most.x, least.y)) least.y++;
+    while (least.y < most.y && EmptyRow(map, least.x, most.x, most.y - 1)) most.y--;
+    while (least.x < most.x && EmptyColumn(map, least.y, most.y, least.x)) least.x++;
+    while (least.x < most.x && EmptyColumn(map, least.y, most.y, most.x - 1)) most.x--;
+    return least.x >= most.x || least.y >= most.y ? default : RectIntOf(least, most - least);
+}
+
+bool EmptyRow(Tiles.Tilemap map, int from, int to, int y)
+{
+    for (int x = from; x < to; x++) if (Tiles.HasTile(map, int3(x, y, 0))) return false;
+    return true;
+}
+
+bool EmptyColumn(Tiles.Tilemap map, int from, int to, int x)
+{
+    for (int y = from; y < to; y++) if (Tiles.HasTile(map, int3(x, y, 0))) return false;
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Where a cell is
+// ---------------------------------------------------------------------------
+
+float2 MapToLocal(World world, Entity node, int2 cell) { return Tiles.MiddleOf(CellsOf(world, node).layout, int3(cell, 0)); }
+int2 LocalToMap(World world, Entity node, float2 place) { return Tiles.CellOf(CellsOf(world, node).layout, place).xy; }
+
+// A cell itself where the tiles' shape has no such neighbor
+int2 NeighborCell(World world, Entity node, int2 cell, int neighbor)
+{
+    TileSet of = LayerOf(world, node).tile_set;
+    return neighbor < 0 || neighbor > 15 ? cell : cell + of.beside[OddOf(cell) * 16 + neighbor];
+}
+
+List<int2> SurroundingCells(World world, Entity node, int2 cell)
+{
+    TileSet of = LayerOf(world, node).tile_set;
+    mut List<int2> all = [];
+    foreach (int neighbor in of.around) all.Add(cell + of.beside[OddOf(cell) * 16 + neighbor]);
+    return all;
+}
+
+int OddOf(int2 cell) { return (cell.x & 1) + (cell.y & 1) * 2; }
+
+// A place in the world from one in the layer, and back (`to_global` and `to_local`), with the node's scale. `angle` and
+// `at` are the node's own in the world
+float2 OutOfLayer(World world, Entity node, float2 place, float2 at, float angle)
+{
+    float4 turn = LayerOf(world, node).turn;
+    return at + Rotated(turn.xy * place.x + turn.zw * place.y, angle);
+}
+
+float2 IntoLayer(World world, Entity node, float2 place, float2 at, float angle)
+{
+    float4 turn = LayerOf(world, node).turn;
+    float2 its = Rotated(place - at, -angle);
+    float across = turn.x * turn.w - turn.y * turn.z;
+    return across == 0 ? float2(0) : float2(its.x * turn.w - its.y * turn.z, its.y * turn.x - its.x * turn.y) / across;
+}
+
+// ...with those, as C# asks
+float2 OutOfLayer(World world, Entity node, float2 place) { return OutOfLayer(world, node, place, LayerPlace(world, node), LayerAngle(world, node)); }
+float2 IntoLayer(World world, Entity node, float2 place) { return IntoLayer(world, node, place, LayerPlace(world, node), LayerAngle(world, node)); }
+
+// Where a layer is, in the world and under its parent. One that collides is a body, whose place is the world's by both, as any
+// body's is
+float2 LayerPlace(World world, Entity node)
+{
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(node, out var body)) return body.position;
+#endif
+    return world.LocalToWorld(node).c3.xy;
+}
+
+float LayerAngle(World world, Entity node)
+{
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(node, out var body)) return body.angle;
+#endif
+    return GlobalAngle(world.ParentToWorld(node), world.Get<Transform>(node));
+}
+
+float2 LayerPosition(World world, Entity node)
+{
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(node, out var body)) return body.position;
+#endif
+    return world.Get<Transform>(node).localPosition.xy;
+}
+
+float LayerRotation(World world, Entity node)
+{
+#if PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(node, out var body)) return body.angle;
+#endif
+    return Angle(world.Get<Transform>(node).localRotation);
+}
+
+void SetLayerPlace(mut World world, Entity node, float2 at)
+{
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) { world.Edit<Box2D.Body>(node, body) { body.position = at; } return; }
+#endif
+    world.Edit<Transform>(node, now) { now.position = Place(at); }
+}
+
+void SetLayerPosition(mut World world, Entity node, float2 at)
+{
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) { world.Edit<Box2D.Body>(node, body) { body.position = at; } return; }
+#endif
+    world.Edit<Transform>(node, now) { now.localPosition = Place(at); }
+}
+
+void SetLayerAngle(mut World world, Entity node, float angle)
+{
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) { world.Edit<Box2D.Body>(node, body) { body.angle = angle; } return; }
+#endif
+    var above = world.ParentToWorld(node);
+    world.Edit<Transform>(node, now) { now.localRotation = TurnUnder(above, angle); }
+}
+
+void SetLayerRotation(mut World world, Entity node, float angle)
+{
+#if PACKAGE_BOX2D
+    if (world.Has<Box2D.Body>(node)) { world.Edit<Box2D.Body>(node, body) { body.angle = angle; } return; }
+#endif
+    world.Edit<Transform>(node, now) { now.localRotation = Turn(angle); }
+}
+
+#if PACKAGE_BOX2D
+// Its colliders are off with it
+[Before(Box2D.PhysicsStages.Step)]
+system SwitchTiles(Tiles.TileColliders tiles, Box2D.Pieces pieces, mut World world)
+{
+    if (tiles.all.count == 0 || !world.TryGet<TileMapLayer>(Tiles.MapOf(tiles.all[0], this), out var layer)) return;
+    bool off = !layer.enabled || !layer.collision_enabled;
+    if (pieces.off != off) world.Edit<Box2D.Pieces>(this, now) { now.off = off; }
+}
+#endif
+#endif

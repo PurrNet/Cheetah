@@ -60,6 +60,7 @@ func _initialize() -> void:
 			var build := PurrBuild.new()
 			var paths := PurrBuild._simulated_paths(simulated)
 			lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, paths)
+			lower.tile_sets_finder = PurrBuild.tile_sets
 			if "main.tscn" in scenes:
 				var root := (load("res://main.tscn") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 				build._walk(root, root, paths, main)

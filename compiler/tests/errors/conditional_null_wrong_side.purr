@@ -1,0 +1,6 @@
+// expect: the two sides of '?:' have different types: string and int?
+scene Main { }
+int? Next(bool ready)
+{
+    return ready ? "five" : null;
+}

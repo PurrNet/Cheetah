@@ -165,7 +165,7 @@ namespace PurrNet.Cheetah.CSharp
                     return RefuseAt(at, "PCS0510", actions);
                 if (PlainHeld(type) is INamedTypeSymbol plain)
                     return RefuseAt(at, "PCS0510", $"`{symbol.Name}` is a {Describe(type)}, which isn't available in simulated code. {PlainAdvice(plain)}");
-                return RefuseAt(at, "PCS0510", NavigationWords(type, $"`{symbol.Name}`, a {Describe(type)},")
+                return RefuseAt(at, "PCS0510", GodotKeptWords(symbol, type) ?? NavigationWords(type, $"`{symbol.Name}`, a {Describe(type)},")
                         ?? $"`{symbol.Name}` is a {Describe(type)}, which isn't available in simulated code. {PlainInstead}");
             }
             return on + "." + symbol.Name;

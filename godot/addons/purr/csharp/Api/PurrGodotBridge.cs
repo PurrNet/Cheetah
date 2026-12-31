@@ -835,10 +835,10 @@ namespace PurrNet.Cheetah
         // Nor is any other node with no script, such as a RigidBody3D: it's shown its `ProcessMode` alone
         static readonly NodeDispatchInfo Plain = new NodeDispatchInfo { Setters = { ["process_mode"] = TurnNode } };
 
-        // ...and an obstacle or a region of the ground what the match has of it, by the runner
+        // ...and an obstacle, a region of the ground or a layer of tiles what the match has of it, by the runner
         static readonly NodeDispatchInfo Ground = new NodeDispatchInfo
         {
-            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
+            Setters = { ["shape"] = ShowGround("shape"), ["enabled"] = ShowGround("enabled"), ["collision_enabled"] = ShowGround("collision_enabled"), ["navigation_layers"] = ShowGround("navigation_layers"), ["process_mode"] = TurnNode }
         };
 
         const string Obstacle = "Godot.NavigationObstacle"; // The component
@@ -1049,7 +1049,7 @@ namespace PurrNet.Cheetah
                         cnodes[i] = compNodes[i].AsGodotObject() as Node;
                 }
 
-                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D ? Ground : Plain;
+                var nodeInfo = node is ISimulatedNode ? InfoFor(node.GetType()) : IsShape(node) ? Shape : node is NavigationObstacle3D or NavigationRegion3D or TileMapLayer ? Ground : Plain;
                 ulong ub = unchecked((ulong)birth);
                 ulong ul = unchecked((ulong)lineage);
                 Slots[slot] = new SlotEntry

@@ -303,7 +303,8 @@ export namespace Physics2D {
         readonly columns: i32;
         readonly rows: i32;
         readonly tileSize: Vec2;
-        readonly solid: readonly (boolean | number)[];
+        /** Left out where the match's own code builds every tile, with `setSolid`. */
+        readonly solid?: readonly (boolean | number)[];
         readonly offset?: Vec2;
         readonly friction?: f32;
         readonly bounce?: f32;
@@ -313,8 +314,8 @@ export namespace Physics2D {
 
     /**
      * A grid of solid tiles, merged at build time: a body slides over them with no seam to catch on. Cell `(col, row)` is at index
-     * `row * columns + col`, with its lowest corner at `offset + (col, row) * tileSize`. The tiles are the same for as long
-     * as the entity is there; `enabled` turns them all off and on.
+     * `row * columns + col`, with its lowest corner at `offset + (col, row) * tileSize`. `setSolid` changes one as the match
+     * runs, and `enabled` turns them all off and on.
      */
     export class TilemapCollider implements PhysicsComponent<Pick<TilemapColliderOptions, "enabled">> {
         readonly [PHYSICS_COMPONENT] = "Box2D.Tilemap";
@@ -322,6 +323,7 @@ export namespace Physics2D {
         readonly columns: i32;
         readonly rows: i32;
         readonly tileSize: Vec2;
+        /** Its tiles as `defineEntity` has them. `isSolid` says what's there now. */
         readonly solid: readonly (boolean | number)[];
         readonly offset: Vec2;
         readonly friction: f32;
@@ -334,12 +336,22 @@ export namespace Physics2D {
             this.columns = options.columns;
             this.rows = options.rows;
             this.tileSize = options.tileSize;
-            this.solid = [...options.solid];
+            this.solid = [...options.solid ?? []];
             this.offset = options.offset ?? Vec2.zero;
             this.friction = options.friction ?? 0.6;
             this.bounce = options.bounce ?? 0;
             this.trigger = options.trigger ?? false;
             this.enabled = options.enabled ?? true;
+        }
+
+        /** Whether the tile at a cell is solid now: in simulated code, a `@view` or the page. False outside the grid. */
+        isSolid(col: i32, row: i32): boolean {
+            return col >= 0 && row >= 0 && col < this.columns && row < this.rows && !!this.solid[row * this.columns + col];
+        }
+
+        /** Makes the tile at a cell solid, or takes it away, for every player: in simulated code. What's outside the grid stays empty. */
+        setSolid(_col: i32, _row: i32, _solid: boolean): void {
+            throw simulatedOnly("tiles.setSolid(...)");
         }
     }
 

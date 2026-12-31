@@ -1,0 +1,70 @@
+A value that always has one, asked whether it has (`this.hp ?? 100`), which JavaScript answers too; one that only says it has; and
+a `??` or a `?:` of two kinds where its text is taken.
+
+### AlwaysAsked
+type ItCell = { x: i32; y: i32 };
+enum ItMode { Off, On }
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 5; speed: f32 = 1.5; name: string = ""; on: boolean = false; mode: ItMode = ItMode.Off; at: Vec3 = new Vec3(1, 2, 3); turn: Quat = new Quat(0, 0, 0, 1);
+    cell: ItCell = { x: 0, y: 0 }; list: i32[] = []; map: Map<i32, i32> = new Map(); set: Set<i32> = new Set(); calls: i32 = 0;
+    bump(n: i32): i32 { this.calls += n; return this.calls; }
+    say(t: string): string { this.calls += 100; return t; }
+    pick(): It { this.calls += 1000; return this; }
+    @on(Events.Spawned) run() {
+        const hp = this.hp ?? 100; this.out.push(`${hp} ${this.speed ?? 2} ${this.name ?? "none"} ${this.on ?? true} ${this.mode ?? ItMode.On} ${(this.at ?? Vec3.zero).y} ${(this.cell ?? { x: 9, y: 9 }).x}`);
+        this.hp = 0; this.hp ??= 5; this.name ??= "x"; this.on ??= true; this.at ??= Vec3.zero; this.list ??= [1]; this.cell ??= { x: 5, y: 5 };
+        this.out.push(`${this.hp} ${this.name} ${this.on} ${this.at.x} ${this.list.length} ${this.cell.x}`);
+        this.out.push(`${this.hp !== undefined} ${this.hp != null} ${this.hp === undefined} ${this.hp === null} ${null == this.hp} ${undefined !== this.hp}`);
+        this.out.push(`${this.name === null} ${this.on === undefined} ${this.mode !== null} ${this.at === null} ${this.turn != null} ${this.cell !== undefined} ${this.list === null} ${this.map != undefined} ${this.set === null}`);
+        if (this.hp === undefined) { this.hp = 9; this.out.push("never"); } else this.out.push("has one");
+        if (this.hp != null && this.name !== undefined) this.out.push("both");
+        this.out.push(`${this.bump(1) ?? this.bump(100)} ${this.bump(2) !== undefined} ${this.bump(3) == null} ${this.say("t") !== null} ${this.calls}`);
+        this.pick().hp ??= this.bump(50); this.out.push(`${this.hp} ${this.calls}`);
+        if (this.pick().name === undefined) this.out.push("never"); this.out.push(`${this.calls}`);
+        const f: f32 = this.hp ?? 2.5, half = (this.speed ?? 1) / 2; this.out.push(`${f} ${half}`);
+        for (const n of this.list ?? [1, 2]) this.out.push(`item ${n}`);
+        this.list.push(4); this.out.push(`${this.list.map(n => n ?? 7)[0]} ${this.list.filter(n => n !== undefined).length}`);
+        while (this.hp !== undefined) { this.hp += 1; if (this.hp > 3) break; }
+        this.out.push(`${this.hp}`);
+        let n: i32 = 3; n ??= 4; const t = n ?? 5; this.asked(t); this.asked(0);
+    }
+    asked(n: i32, m: i32 = 2): void { if (n === undefined || m === null) return; this.out.push(`${n ?? 1} ${m ?? 1}`); }
+}
+
+### OnlySaysSo
+export class It extends Simulated {
+    out: string[] = []; best?: i32; other: It | null = null; arm = false; items: i32[] = [7]; m: Map<i32, i32> = new Map();
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.best! ?? 3} ${this.best! === undefined} ${(this.best)! !== undefined}`);
+        const none = this.items[4]!, had = this.items[0]!; if (none === undefined) this.out.push("no item"); if (had !== undefined) this.out.push(`${had + 1}`);
+        const got = this.m.get(3)!; this.out.push(`${got ?? "none"}`);
+        const armed = this.other?.arm; this.out.push(`${armed ?? true} ${armed === undefined} ${armed === false} ${armed == null}`); if (!armed) this.out.push("not armed");
+        this.other = this;
+        const now = this.other?.arm; this.out.push(`${now ?? true} ${now === undefined} ${now === false} ${now == null}`); if (!now) this.out.push("not armed");
+        this.best = 0; this.out.push(`${this.best! ?? 3} ${this.best! === undefined}`);
+    }
+}
+
+### ShownEither
+enum ItMode { Off, On }
+type ItCell = { hit?: boolean; n: i32; label?: string };
+export class It extends Simulated {
+    out: string[] = []; best?: i32; last: f32 | null = null; any?: i32 | null; nick?: string; on?: boolean; mode?: ItMode; hp: i32 = 5; other: It | null = null; items: i32[] = [7]; names: Map<string, i32> = new Map(); cell?: ItCell; asks: i32 = 0;
+    pick(): i32 | undefined { this.asks += 1; return this.best; }
+    tell(k?: i32): string { return `${k ?? "none"}`; }
+    say(t: string): string { this.asks += 100; return t; }
+    show() {
+        this.out.push(`${this.best ?? "none"} ${this.last ?? "none"} ${this.any ?? "none"} ${this.on ?? "none"} ${this.on ?? 0} ${this.mode ?? "none"} ${this.nick ?? 7} ${this.nick ?? false}`);
+        this.out.push(`${this.hp > 3 ? this.hp : "low"} ${this.hp > 9 ? this.hp : "low"} ${this.hp > 9 ? "high" : this.hp > 3 ? this.hp : false} ${this.hp > 9 ? "high" : this.best ?? "none"} ${this.hp > 3 ? this.best : "x"}`);
+        this.out.push(`${this.other?.hp ?? "nobody"} ${this.other?.best ?? "nobody"} ${this.other?.on ?? "nobody"} ${this.items[0] ?? "none"} ${this.items[9] ?? "none"} ${this.names.get("a") ?? "none"} ${this.cell?.hit ?? "none"} ${this.cell?.n ?? "none"}`);
+        this.out.push(`${this.pick() ?? "none"} ${this.asks} ${this.best ?? this.hp ?? "none"} ${this.best ?? this.say("said")} ${this.asks} ${this.hp ?? "never"}`);
+        this.out.push("best: " + (this.best ?? "none") + "!", (this.on ?? "none") + " is on", String(this.best ?? "none"), this.tell(), this.tell(0), this.tell(this.best));
+        let t = "t"; t += this.best ?? "none"; t += this.hp > 3 ? 1.5 : "x"; t += `${this.best ?? "none"}`; this.out.push(t);
+        const best = this.best; this.out.push(`${best ?? "none"} ${best === undefined ? "none" : best + 1}`);
+    }
+    @on(Events.Spawned) run() {
+        this.show();
+        this.best = 0; this.last = 2.5; this.any = 3; this.on = false; this.mode = ItMode.On; this.nick = ""; this.other = this; this.names.set("a", 0); this.cell = { n: 4 };
+        this.show(); this.cell.hit = false; this.best = undefined; this.show();
+    }
+}

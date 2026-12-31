@@ -1,0 +1,385 @@
+settings
+{
+    title = "Digging";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Digger
+{
+    Entity<Tiles.Tilemap> map;
+    Entity<Tiles.CellGrid> grid;
+    Tiles.Tile rubble;
+    Tiles.Tile wall;
+    Tiles.Tile gold;
+    List<Tiles.Tile> floors;
+    List<Tiles.Tile> found;
+    Tiles.Block room = Tiles.Block { position = int3(0, 0, 0), size = int3(4, 3, 1) };
+    int asks;
+    int power = 3;
+    int dug;
+    int score;
+    Tiles.Block last;
+    float3 middle;
+    float3 corner;
+    Prefab minerPrefab;
+    Tiles.Tile carried;
+}
+
+[Tick]
+system Digger_Tick(mut Transform transform, mut Digger digger, mut World world)
+{
+    if (!world.Has<Tiles.Tilemap>(digger.map) || !world.Has<Tiles.CellGrid>(digger.grid)) return;
+    int asked = digger.asks;
+    digger.asks = 0;
+    var cell = Tiles.WorldToCell(world.Get<Tiles.Tilemap>(digger.map).layout, digger.map, transform.position);
+    if (asked == 1) Digger_Dig(cell);
+    else if (asked == 2) Digger_Areas();
+    else if (asked == 3) Digger_Looks(cell);
+    else if (asked == 4) Digger_Places(cell);
+    else if (asked == 5) Digger_Fills();
+    else if (asked == 6)
+    {
+        world.Edit<Tiles.Tilemap>(Spawn(digger.minerPrefab), tilemap)
+        {
+            Tiles.SetTile(tilemap, int3(0, 0, 0), digger.gold);
+        }
+    }
+}
+
+component Miner
+{
+    Tiles.Tile tile;
+    Tiles.Tile spare;
+    Entity<Digger> digger;
+    Tiles.Tile ore;
+    List<Tiles.Tile> ores;
+    int count;
+    int found;
+    int kind;
+    int ticks;
+    Entity<Tiles.Tilemap> other;
+}
+
+event(Spawned) Miner_Finds(mut Miner miner, query (with Tiles.Tilemap) everyTilemap, World world, with Tiles.Tilemap)
+{
+    foreach (var each in AllOfTilesTilemap(everyTilemap))
+    {
+        if (each != Entity<Tiles.Tilemap>(this)) miner.other = each;
+    }
+    if (world.Has<Tiles.Tilemap>(this) && Tiles.HasTile(world.Get<Tiles.Tilemap>(this), int3(0, 0, 0))) miner.found += 1;
+}
+
+[Tick]
+system Miner_Tick(mut Miner miner, mut Tiles.Tilemap ground, mut World world)
+{
+    miner.ticks += 1;
+    if (miner.ticks > 1) return;
+    miner.kind = Miner_Kind(Tiles.TileAt(ground, int3(0, 0, 0))) * 10 + Miner_Kind(miner.tile);
+    Tiles.SetTile(ground, int3(1, 0, 0), miner.tile);
+    if (world.Has<Tiles.Tilemap>(miner.other) && miner.other != Entity<Tiles.Tilemap>(this))
+    {
+        world.Edit<Tiles.Tilemap>(miner.other, other)
+        {
+            Tiles.SetTile(other, int3(0, 0, 0), default);
+        }
+    }
+    if (world.Has<Digger>(miner.digger) && world.Has<Tiles.Tilemap>(world.Get<Digger>(miner.digger).map)) Miner_Fills(world.Get<Digger>(miner.digger).map, int3(1, 1, 1));
+    foreach (var each in miner.ores)
+    {
+        if ((Tiles.CountOf(ground, each) > 0) && TileRow_OreTile(each).hardness == 2) miner.count += Miner_Worth(each);
+    }
+    miner.ore = Tiles.As(Tiles.TileAt(ground, int3(0, 0, 0)), "OreTile");
+    miner.count += ((Tiles.As(Tiles.TileAt(ground, int3(1, 0, 0)), "OreTile")) != default ? TileRow_OreTile((Tiles.As(Tiles.TileAt(ground, int3(1, 0, 0)), "OreTile"))).hardness : 100);
+    miner.count += (miner.ore != default ? TileRow_OreTile(miner.ore).hardness : -1);
+    if (miner.spare == default) miner.spare = miner.ore;
+    Tiles.SetTile(ground, int3(0, 1, 0), (Tiles.TileAt(ground, int3(0, 1, 0)) != default ? Tiles.TileAt(ground, int3(0, 1, 0)) : miner.spare));
+    if (Tiles.Is(miner.spare, "OreTile") && TileRow_OreTile(miner.spare).hardness == 2 && miner.tile != default && miner.tile.name == "Wall" && miner.ore != default) miner.count += 1000;
+    mut int flags = 1 | 2;
+    flags &= ~1;
+    Tiles.SetFlags(ground, int3(1, 0, 0), flags);
+    Miner_Rect2(Tiles.BoundsOf(ground));
+}
+
+[Tick]
+system Weather_Rains(mut Tiles.Tilemap map, Miner miner)
+{
+    if (Tiles.HasTile(map, int3(0, 0, 0))) Tiles.SetTile(map, int3(0, 0, 0), miner.tile);
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Digger, Transform { localPosition = float3(2.5, 2.5, 0) });
+}
+
+void Digger_Dig(int3 cell) given (mut Digger digger, mut World world, Entity self)
+{
+    var tile = Tiles.TileAt(world.Get<Tiles.Tilemap>(digger.map), cell);
+    if (tile == default) return;
+    digger.dug += 1;
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetTile(map, cell, default);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetTile(map, cell + int3(0, 1, 0), digger.rubble);
+    }
+    if (tile == digger.rubble && tile != digger.wall) digger.score += 1;
+    if (Tiles.If(tile, "OreTile") is Tiles.Tile ore && OreTile_Breaks(TileRow_OreTile(ore), digger.power))
+    {
+        digger.score += OreTile_Worth(TileRow_OreTile(ore)) + TileRow_OreTile(ore).hardness;
+        world.Edit<Tiles.Tilemap>(digger.map, map)
+        {
+            Tiles.SetTile(map, cell, TileRow_OreTile(ore).leaves);
+        }
+    }
+    var above = Tiles.As(Tiles.TileAt(world.Get<Tiles.Tilemap>(digger.map), cell + int3(0, 1, 0)), "OreTile");
+    if (above != default) digger.score += 1000 * TileRow_OreTile(above).hardness;
+    if ((Tiles.As(tile, "OreTile") != default)) digger.score += 100;
+    if (Tiles.Is(tile, "UnityEngine.Tilemaps.Tile")) digger.score += 200;
+    if (!(Tiles.Is(tile, "OreTile"))) digger.score += 400;
+    digger.carried = tile;
+    if (digger.carried != default) digger.found.Add(digger.carried);
+    if (tile.name == "Gold" && int(digger.wall.collider) == 2) digger.score += 2000;
+    Send(PurrShown_Game_int { self = self, line = 1445021418, a0 = digger.dug });
+    Send(PurrShown_Game_int3 { self = self, line = 1811866134, a0 = cell });
+    Send(PurrShown_Game_Tiles_Tile { self = self, line = 1717299526, a0 = tile });
+}
+
+void Digger_Areas() given (mut Digger digger, mut World world)
+{
+    var bounds = Tiles.BoundsOf(world.Get<Tiles.Tilemap>(digger.map));
+    foreach (var at in Tiles.CellsIn(bounds))
+    {
+        if (Tiles.HasTile(world.Get<Tiles.Tilemap>(digger.map), at)) digger.score += 1;
+    }
+    for (int x = Tiles.Least(bounds).x; x < Tiles.Most(bounds).x; x++)
+    {
+        for (int y = Tiles.Least(bounds).y; y < Tiles.Most(bounds).y; y++)
+        {
+            if (Tiles.TileAt(world.Get<Tiles.Tilemap>(digger.map), int3(x, y, 0)) == digger.gold)
+            {
+                world.Edit<Tiles.Tilemap>(digger.map, map)
+                {
+                    Tiles.SetTile(map, int3(x, y, 0), digger.floors[0]);
+                }
+            }
+        }
+    }
+    mut var area = Tiles.Block { position = int3(0, 0, 0), size = int3(2, 2, 1) };
+    area = Tiles.BlockUpTo(area, Tiles.WithX(Tiles.Most(area), 5));
+    area = Tiles.BlockFrom(area, Tiles.Least(area) - int3(1, 1, 1));
+    area.position += int3(1, 0, 0);
+    area = Tiles.BlockBetween(Tiles.Least(area), Tiles.Most(area) + int3(0, 1, 0));
+    if (Tiles.Holds(area, int3(0, 0, 0)) && !Tiles.Same(area, digger.room)) digger.last = area;
+}
+
+void Digger_Looks(int3 cell) given (mut Digger digger, mut World world)
+{
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetTile(map, Tiles.TileChange { at = cell, tile = digger.wall, color = Color(1, 0, 0, 1), matrix = float4x4.identity }, true);
+    }
+    mut var change = Tiles.TileChange { at = cell + int3(1, 0, 0), tile = digger.gold, color = Color(1, 1, 1, 1), matrix = float4x4.TRS(float3(0, 0, 0), quaternion.Euler(float3(0, 0, 90) * 0.017453292), float3(1, 1, 1)) };
+    change.tile = digger.wall;
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetTile(map, change, false);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetFlags(map, cell, 0);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.Paint(map, cell, UnityColorLerpUnclamped(Tiles.ColorAt(map, cell), Color(0, 0, 0, 1), UnityMathfClamp(0.5, 0, 1)));
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.Lay(map, cell, Math.Mul(Tiles.MatrixAt(map, cell), float4x4.Scale(float3(-1, 1, 1))));
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetCollider(map, cell, Tiles.TileCollider(0));
+    }
+    if ((Tiles.FlagsAt(world.Get<Tiles.Tilemap>(digger.map), cell) & 1) == 0 && !((Tiles.FlagsAt(world.Get<Tiles.Tilemap>(digger.map), cell) & (2)) == (2)) && Tiles.ColliderAt(world.Get<Tiles.Tilemap>(digger.map), cell) == 0) digger.score += 1;
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.Refresh(map, cell + int3(1, 0, 0));
+    }
+}
+
+void Digger_Places(int3 cell) given (mut Transform transform, mut Digger digger, World world)
+{
+    digger.middle = Tiles.MiddleInWorld(world.Get<Tiles.Tilemap>(digger.map).layout, digger.map, cell);
+    digger.corner = Tiles.CellToWorld(world.Get<Tiles.CellGrid>(digger.grid).layout, digger.grid, Tiles.WorldToCell(world.Get<Tiles.CellGrid>(digger.grid).layout, digger.grid, digger.middle)) + world.Get<Tiles.CellGrid>(digger.grid).layout.size;
+    transform.position = (digger.middle + (digger.corner - digger.middle) * UnityMathfClamp(0.5, 0, 1));
+}
+
+void Digger_Fills() given (mut Digger digger, mut World world)
+{
+    List<Tiles.Tile> taken = Tiles.GetBlock(world.Get<Tiles.Tilemap>(digger.map), digger.room);
+    mut var beside = digger.room;
+    beside.position.x += 20;
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetBlock(map, beside, taken);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.FillBox(map, int3(-10, 10, 0), digger.wall, int2(-10, 10), int2(-8, 12));
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.Flood(map, int3(-9, 11, 0), digger.rubble);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.Swap(map, digger.rubble, digger.floors[1]);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetTiles(map, [int3(30, 0, 0), int3(31, 0, 0)], [digger.rubble, default]);
+    }
+    if ((Tiles.CountOf(world.Get<Tiles.Tilemap>(digger.map), digger.rubble) > 0)) digger.score += Tiles.TilesOf(world.Get<Tiles.Tilemap>(digger.map)).count;
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.Clear(map);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.CompressBounds(map);
+    }
+    world.Edit<Tiles.Tilemap>(digger.map, map)
+    {
+        Tiles.SetTile(map, int3(0, 0, 0), digger.floors[1]);
+    }
+}
+
+int Miner_Kind(Tiles.Tile tile)
+{
+    if (Tiles.Is(tile, "OreTile") && TileRow_OreTile(tile).hardness < 3)
+    {
+        return 3;
+    }
+    else if (Tiles.Is(tile, "OreTile"))
+    {
+        return 2;
+    }
+    else if (tile == default)
+    {
+        return 0;
+    }
+    else
+    {
+        return 1;
+    }
+}
+
+void Miner_Fills(Entity<Tiles.Tilemap> map, int3 at) given (Miner miner, mut World world)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        world.Edit<Tiles.Tilemap>(map, tilemap)
+        {
+            Tiles.SetTile(tilemap, at + int3(i, 0, 0), i == 1 ? miner.tile : default);
+        }
+    }
+}
+
+data OreTile
+{
+    string name;
+    Tiles.Tile tileItIs;
+    int hardness = 3;
+    Tiles.Tile leaves;
+    int worth;
+}
+data OreTile OreTile_None { }
+
+int Miner_Worth(Tiles.Tile ore)
+{
+    return OreTile_Worth(TileRow_OreTile(ore));
+}
+
+void Miner_Rect2(Tiles.Block area) given (mut Miner miner, Tiles.Tilemap ground)
+{
+    mut Tiles.Block area2 = area;
+    miner.found += 10 * (area2.size.x * area2.size.y + area2.position.x + Tiles.Most(area2).z);
+    area2 = Tiles.HeldIn(area2, Tiles.Block { position = int3(0, 0, 0), size = int3(1, 1, 1) });
+    if (!Tiles.Same(area2, default) && !Tiles.Same(area2, Tiles.BoundsOf(ground))) miner.found += 1000 * area2.size.x;
+}
+
+bool OreTile_Breaks(OreTile self, int power)
+{
+    return power >= self.hardness && self.tileItIs != default;
+}
+
+int OreTile_Worth(OreTile self)
+{
+    return self.worth * self.hardness;
+}
+
+// Unity's FindObjectsOfType<Tilemap>(): every entity that has a tilemap, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Tiles.Tilemap>> AllOfTilesTilemap(query (with Tiles.Tilemap) rows)
+{
+    mut List<Entity<Tiles.Tilemap>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// What the OreTile a tile is says of itself
+OreTile TileRow_OreTile(Tiles.Tile tile)
+{
+    foreach (var row in OreTile.Values()) if (row.tileItIs == tile) return row;
+    return default;
+}
+
+// Unity's Color.LerpUnclamped, for an `a` that is worked out: once.
+Color UnityColorLerpUnclamped(Color a, Color b, float t)
+{
+    return a + (b - a) * t;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Unity's Vector3.LerpUnclamped, for an `a` that is worked out: once.
+float3 UnityVector3LerpUnclamped(float3 a, float3 b, float t)
+{
+    return a + (b - a) * t;
+}
+
+[Shown]
+event PurrShown_Game_Tiles_Tile
+{
+    Entity self;
+    int line;
+    Tiles.Tile a0;
+}
+
+[Shown]
+event PurrShown_Game_int
+{
+    Entity self;
+    int line;
+    int a0;
+}
+
+[Shown]
+event PurrShown_Game_int3
+{
+    Entity self;
+    int line;
+    int3 a0;
+}

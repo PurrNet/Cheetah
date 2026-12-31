@@ -94,42 +94,40 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
     {
         purrSelf.slots[at].weight += 1.0;
     }
-    bool purrThere4 = purrSelf.scores.count > 0;
-    mut int last = 0;
-    last = purrSelf.scores[purrSelf.scores.count - 1];
+    mut int? last = null;
+    if (purrSelf.scores.count > 0) last = purrSelf.scores[purrSelf.scores.count - 1];
     purrSelf.scores.RemoveAt(purrSelf.scores.count - 1);
-    if (!purrThere4)
+    if (last == null)
     {
         return;
     }
-    purrSelf.average += last;
-    bool purrThere6 = purrSelf.times.count > 0;
-    mut float waited = 0.0;
-    waited = purrSelf.times[0];
+    purrSelf.average += last!;
+    mut float? waited = null;
+    if (purrSelf.times.count > 0) waited = purrSelf.times[0];
     purrSelf.times.RemoveAt(0);
-    if (purrThere6 && waited > 3.0)
+    if (waited != null && waited! > 3.0)
     {
-        purrSelf.average += waited;
+        purrSelf.average += waited!;
     }
-    bool purrThere8 = purrSelf.slots.count > 0;
-    mut Slot spent = default;
-    spent = purrSelf.slots[0];
+    mut Slot? spent = null;
+    if (purrSelf.slots.count > 0) spent = purrSelf.slots[0];
     purrSelf.slots.RemoveAt(0);
-    if (purrThere8)
+    if (spent != null)
     {
-        spent.weight -= 1.0;
-        purrSelf.slots.Add(spent);
+        if (spent != null)
+        {
+            spent!.weight -= 1.0;
+        }
+        purrSelf.slots.Add(spent!);
     }
-    bool purrThere11 = purrSelf.times.count > 0;
-    mut float longest = 0.0;
-    longest = purrSelf.times[purrSelf.times.count - 1];
+    mut float? longest = null;
+    if (purrSelf.times.count > 0) longest = purrSelf.times[purrSelf.times.count - 1];
     purrSelf.times.RemoveAt(purrSelf.times.count - 1);
-    purrSelf.average += (purrThere11 ? longest : 5.0);
-    bool purrThere13 = purrSelf.names.count > 0;
-    mut string named = "";
-    named = purrSelf.names[purrSelf.names.count - 1];
+    purrSelf.average += (longest ?? 5.0);
+    mut string? named = null;
+    if (purrSelf.names.count > 0) named = purrSelf.names[purrSelf.names.count - 1];
     purrSelf.names.RemoveAt(purrSelf.names.count - 1);
-    purrSelf.said = (purrThere13 ? named : "none");
+    purrSelf.said = (named ?? "none");
     purrSelf.best = purrSelf.slots.Reduce(a, b) { return a.weight > b.weight ? a : b; };
     List<int> odd = purrSelf.scores.Where(s) { if (s < 0) { return false; } int rest = s % 2; foreach (var other in purrSelf.scores) { if (other == s * 2) { return false; } } return rest == 1; };
     purrSelf.total += odd.count;

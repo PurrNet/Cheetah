@@ -150,6 +150,10 @@ typedef bool lex_game_names(str word, const void *context);
 void lex_define_named(lex_game_names *names, const void *context);
 // Whether a text has a word by itself, in a comment or a string too
 bool lex_text_names(const char *text, size_t len, str word);
+// ...and not only under an `#if PACKAGE_<NAME>` of a package the build hasn't: what a file of the game's names for
+// PACKAGE_NAMED_<word>, once the build's packages are defined. A front end's own code says so what it does with a package's
+// part only where that package is there
+bool lex_game_text_names(const char *text, size_t len, str word);
 
 // Whether a name can be defined: an identifier that isn't a condition's own
 // word or purr's to say (PURR_..., PACKAGE_...).

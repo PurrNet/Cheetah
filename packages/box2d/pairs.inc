@@ -4,8 +4,8 @@
 // sensors, each with a shape that came into it or left it. They're the step's own, read in the tick that stepped, and a
 // world made from its image has the same ones to say after its next step: what each sensor has in it is in the image.
 //
-// A match hears them for each pair of colliders. A collider that is several shapes, a chain by its segments or one a host
-// cut into pieces (PieceOf), starts touching another as the first pair of their shapes does and stops as the last one
+// A match hears them for each pair of colliders. A collider that is several shapes, a chain by its segments, one a host
+// cut into pieces (PieceOf) or one of many (Pieces), starts touching another as the first pair of their shapes does and stops as the last one
 // does: what rolls from one piece onto the next goes on touching it, and one destroyed while two pieces touch says so
 // once. With Physics.touchesPerBody it's each pair of bodies, whatever they're made of. Which pairs touch after the step
 // is in Box2D's world, so nothing is kept to tell the first and the last by, and a rollback has nothing to put back.

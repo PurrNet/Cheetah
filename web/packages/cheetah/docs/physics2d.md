@@ -61,7 +61,8 @@ rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `lo
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
 are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
 flat; a trigger's tiles, and a dynamic body's, are boxes side by side. All of them are one collider to your code: a query
-gives the tilemap once, and a touch of it starts at its first tile and ends as the last lets go.
+gives the tilemap once, and a touch of it starts at its first tile and ends as the last lets go. Simulated code can change
+its tiles ([Tilemaps](tilemaps.md)).
 
 ## One-way platforms
 

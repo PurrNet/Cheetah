@@ -1,0 +1,110 @@
+[gd_scene format=4]
+
+[ext_resource type="TileSet" path="res://tests/tiles/square2d.tres" id="1_ic37g"]
+[ext_resource type="TileSet" path="res://tests/tiles/iso2d.tres" id="2_ohl3l"]
+[ext_resource type="TileSet" path="res://tests/tiles/hex2d.tres" id="3_78xsw"]
+[ext_resource type="TileSet" path="res://tests/tiles/half2d.tres" id="4_1vybe"]
+[ext_resource type="Script" path="res://tests/tiles/raft2d.gd" id="5_e3avp"]
+[ext_resource type="Script" path="res://tests/tiles/digger2d.gd" id="6_setja"]
+[ext_resource type="PackedScene" path="res://tests/tiles/chest2d.tscn" id="7_2j35i"]
+[ext_resource type="Script" path="res://tests/tiles/hero2d.gd" id="8_66boo"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_0xdfr"]
+size = Vector2(10, 10)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_1h3bi"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_jor84"]
+size = Vector2(20, 40)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bux7e"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ip0vo"]
+
+[node name="Rig2D" type="Node2D"]
+
+[node name="Square" type="TileMapLayer" parent="."]
+tile_map_data = PackedByteArray("AAD/////AwAAAAAAAAAGAAQAAwABAAAAAAAFAAAAAwACAAAAAAAEAAUAAwADAAAAAAADAAEAAwAEAAAAAAACAAYAAwAFAAAAAAABAAIAAwAGAAAAAAAAAAcAAwAAAAAAAAD//wMAAwABAAAAAAAGAP//AwACAAAAAAAFAAQAAwADAAAAAAAEAAAAAwAEAAAAAAADAAUAAwAFAAAAAAACAAEAAwAGAAAAAAABAAYAAwAAAAAAAAAAAAIAAwABAAAAAAD//wcAAwACAAAAAAAGAAMAAwADAAAAAAAFAP//AwAEAAAAAAAEAAQAAwAFAAAAAAADAAAAAwAGAAAAAAACAAUAAwAAAAAAAAABAAEAAwABAAAAAAAAAAYAAwACAAAAAAD//wIAAwADAAAAAAAGAAcAAwAEAAAAAAAFAAMAAwAFAAAAAAAEAP//AwAGAAAAAAADAAQAAwAAAAAAAAACAAAAAwABAAAAAAA=")
+tile_set = ExtResource("1_ic37g")
+
+[node name="Iso" type="TileMapLayer" parent="."]
+position = Vector2(5000, 0)
+tile_map_data = PackedByteArray("AAD/////AwAAAAAAAAAGAAQAAwABAAAAAAAFAAAAAwACAAAAAAAEAAUAAwADAAAAAAADAAEAAwAEAAAAAAACAAYAAwAFAAAAAAABAAIAAwAGAAAAAAAAAAcAAwAAAAAAAAD//wMAAwABAAAAAAAGAP//AwACAAAAAAAFAAQAAwADAAAAAAAEAAAAAwAEAAAAAAADAAUAAwAFAAAAAAACAAEAAwAGAAAAAAABAAYAAwAAAAAAAAAAAAIAAwABAAAAAAD//wcAAwACAAAAAAAGAAMAAwADAAAAAAAFAP//AwAEAAAAAAAEAAQAAwAFAAAAAAADAAAAAwAGAAAAAAACAAUAAwAAAAAAAAABAAEAAwABAAAAAAAAAAYAAwACAAAAAAD//wIAAwADAAAAAAAGAAcAAwAEAAAAAAAFAAMAAwAFAAAAAAAEAP//AwAGAAAAAAADAAQAAwAAAAAAAAACAAAAAwABAAAAAAA=")
+tile_set = ExtResource("2_ohl3l")
+
+[node name="Hex" type="TileMapLayer" parent="."]
+position = Vector2(10000, 0)
+tile_map_data = PackedByteArray("AAD/////AwAAAAAAAAAGAAQAAwABAAAAAAAFAAAAAwACAAAAAAAEAAUAAwADAAAAAAADAAEAAwAEAAAAAAACAAYAAwAFAAAAAAABAAIAAwAGAAAAAAAAAAcAAwAAAAAAAAD//wMAAwABAAAAAAAGAP//AwACAAAAAAAFAAQAAwADAAAAAAAEAAAAAwAEAAAAAAADAAUAAwAFAAAAAAACAAEAAwAGAAAAAAABAAYAAwAAAAAAAAAAAAIAAwABAAAAAAD//wcAAwACAAAAAAAGAAMAAwADAAAAAAAFAP//AwAEAAAAAAAEAAQAAwAFAAAAAAADAAAAAwAGAAAAAAACAAUAAwAAAAAAAAABAAEAAwABAAAAAAAAAAYAAwACAAAAAAD//wIAAwADAAAAAAAGAAcAAwAEAAAAAAAFAAMAAwAFAAAAAAAEAP//AwAGAAAAAAADAAQAAwAAAAAAAAACAAAAAwABAAAAAAA=")
+tile_set = ExtResource("3_78xsw")
+
+[node name="Half" type="TileMapLayer" parent="."]
+position = Vector2(15000, 0)
+tile_map_data = PackedByteArray("AAD/////AwAAAAAAAAAGAAQAAwABAAAAAAAFAAAAAwACAAAAAAAEAAUAAwADAAAAAAADAAEAAwAEAAAAAAACAAYAAwAFAAAAAAABAAIAAwAGAAAAAAAAAAcAAwAAAAAAAAD//wMAAwABAAAAAAAGAP//AwACAAAAAAAFAAQAAwADAAAAAAAEAAAAAwAEAAAAAAADAAUAAwAFAAAAAAACAAEAAwAGAAAAAAABAAYAAwAAAAAAAAAAAAIAAwABAAAAAAD//wcAAwACAAAAAAAGAAMAAwADAAAAAAAFAP//AwAEAAAAAAAEAAQAAwAFAAAAAAADAAAAAwAGAAAAAAACAAUAAwAAAAAAAAABAAEAAwABAAAAAAAAAAYAAwACAAAAAAD//wIAAwADAAAAAAAGAAcAAwAEAAAAAAAFAAMAAwAFAAAAAAAEAP//AwAGAAAAAAADAAQAAwAAAAAAAAACAAAAAwABAAAAAAA=")
+tile_set = ExtResource("4_1vybe")
+
+[node name="Turned" type="TileMapLayer" parent="."]
+position = Vector2(20000, 0)
+rotation = 0.5
+scale = Vector2(1.5, -1)
+tile_map_data = PackedByteArray("AAD/////AwAAAAAAAAAGAAQAAwABAAAAAAAFAAAAAwACAAAAAAAEAAUAAwADAAAAAAADAAEAAwAEAAAAAAACAAYAAwAFAAAAAAABAAIAAwAGAAAAAAAAAAcAAwAAAAAAAAD//wMAAwABAAAAAAAGAP//AwACAAAAAAAFAAQAAwADAAAAAAAEAAAAAwAEAAAAAAADAAUAAwAFAAAAAAACAAEAAwAGAAAAAAABAAYAAwAAAAAAAAAAAAIAAwABAAAAAAD//wcAAwACAAAAAAAGAAMAAwADAAAAAAAFAP//AwAEAAAAAAAEAAQAAwAFAAAAAAADAAAAAwAGAAAAAAACAAUAAwAAAAAAAAABAAEAAwABAAAAAAAAAAYAAwACAAAAAAD//wIAAwADAAAAAAAGAAcAAwAEAAAAAAAFAAMAAwAFAAAAAAAEAP//AwAGAAAAAAADAAQAAwAAAAAAAAACAAAAAwABAAAAAAA=")
+tile_set = ExtResource("1_ic37g")
+
+[node name="Raft" type="AnimatableBody2D" parent="."]
+position = Vector2(25000, 0)
+collision_layer = 8
+script = ExtResource("5_e3avp")
+
+[node name="Shape" type="CollisionShape2D" parent="Raft"]
+shape = SubResource("RectangleShape2D_0xdfr")
+
+[node name="Deck" type="TileMapLayer" parent="Raft"]
+position = Vector2(-100, 20)
+tile_map_data = PackedByteArray("AAD/////AwAAAAAAAAAGAAQAAwABAAAAAAAFAAAAAwACAAAAAAAEAAUAAwADAAAAAAADAAEAAwAEAAAAAAACAAYAAwAFAAAAAAABAAIAAwAGAAAAAAAAAAcAAwAAAAAAAAD//wMAAwABAAAAAAAGAP//AwACAAAAAAAFAAQAAwADAAAAAAAEAAAAAwAEAAAAAAADAAUAAwAFAAAAAAACAAEAAwAGAAAAAAABAAYAAwAAAAAAAAAAAAIAAwABAAAAAAD//wcAAwACAAAAAAAGAAMAAwADAAAAAAAFAP//AwAEAAAAAAAEAAQAAwAFAAAAAAADAAAAAwAGAAAAAAACAAUAAwAAAAAAAAABAAEAAwABAAAAAAAAAAYAAwACAAAAAAD//wIAAwADAAAAAAAGAAcAAwAEAAAAAAAFAAMAAwAFAAAAAAAEAP//AwAGAAAAAAADAAQAAwAAAAAAAAACAAAAAwABAAAAAAA=")
+tile_set = ExtResource("1_ic37g")
+
+[node name="Digger" type="Node2D" parent="." node_paths=PackedStringArray("layers", "shaft")]
+script = ExtResource("6_setja")
+layers = [NodePath("../Square"), NodePath("../Iso"), NodePath("../Hex"), NodePath("../Half"), NodePath("../Turned"), NodePath("../Raft/Deck")]
+shaft = NodePath("../Shaft")
+chest = ExtResource("7_2j35i")
+
+[node name="Shaft" type="TileMapLayer" parent="."]
+position = Vector2(-1000, 0)
+tile_map_data = PackedByteArray("AAAAAAAAAwAAAAAAAAAAAAEAAwAAAAAAAAAAAAIAAwAAAAAAAAAAAAMAAwAAAAAAAAAAAAQAAwAAAAAAAAAAAAUAAwAAAAAAAAA=")
+tile_set = ExtResource("1_ic37g")
+
+[node name="Crate" type="RigidBody2D" parent="."]
+position = Vector2(-984, -20)
+
+[node name="Shape" type="CollisionShape2D" parent="Crate"]
+shape = SubResource("RectangleShape2D_1h3bi")
+
+[node name="Wall" type="TileMapLayer" parent="."]
+position = Vector2(-2000, 0)
+tile_map_data = PackedByteArray("AAAAAAIAAwAAAAAAAAABAAIAAwAAAAAAAAACAAIAAwAAAAAAAAADAAIAAwAAAAAAAAAEAAIAAwAAAAAAAAAFAAIAAwAAAAAAAAAGAAIAAwAAAAAAAAAHAAIAAwAAAAAAAAAIAAIAAwAAAAAAAAAJAAIAAwAAAAAAAAAKAAIAAwAAAAAAAAALAAIAAwAAAAAAAAAEAAAAAwAAAAAAAAAFAAAAAwAAAAAAAAAGAAAAAwAAAAAAAAAHAAAAAwAAAAAAAAAIAAAAAwAAAAAAAAAJAAAAAwAFAAAAAAAKAAAAAwAAAAAAAAALAAAAAwAAAAAAAAAEAAEAAwAAAAAAAAAFAAEAAwAAAAAAAAAGAAEAAwAAAAAAAAAHAAEAAwAAAAAAAAAIAAEAAwAAAAAAAAAJAAEAAwAFAAAAAAAKAAEAAwAAAAAAAAALAAEAAwAAAAAAAAA=")
+tile_set = ExtResource("1_ic37g")
+
+[node name="Hero" type="CharacterBody2D" parent="."]
+position = Vector2(-1970, 40)
+script = ExtResource("8_66boo")
+
+[node name="Shape" type="CollisionShape2D" parent="Hero"]
+shape = SubResource("RectangleShape2D_jor84")
+
+[node name="Ledges" type="TileMapLayer" parent="."]
+position = Vector2(-3000, 0)
+tile_map_data = PackedByteArray("AAAAAAAAAwADAAAAAAAAAAMAAwAEAAAAAAABAAAAAwADAAAAAAABAAMAAwAEAAAAAAACAAAAAwADAAAAAAACAAMAAwAEAAAAAAADAAAAAwADAAAAAAADAAMAAwAEAAAAAAA=")
+tile_set = ExtResource("1_ic37g")
+
+[node name="Stands" type="RigidBody2D" parent="."]
+position = Vector2(-2970, -20)
+
+[node name="Shape" type="CollisionShape2D" parent="Stands"]
+shape = SubResource("RectangleShape2D_bux7e")
+
+[node name="Passes" type="RigidBody2D" parent="."]
+position = Vector2(-2910, -20)
+collision_mask = 2
+
+[node name="Shape" type="CollisionShape2D" parent="Passes"]
+shape = SubResource("RectangleShape2D_ip0vo")

@@ -344,9 +344,11 @@ namespace PurrNet.Cheetah.CSharp
                 "        }\n" +
                 "    }\n");
             foreach (var shape in Shapes2DBaked)
-                text.Append("    if (world.TryGet<Box2D.").Append(shape).Append(">(collider, out var ").Append(shape.ToLowerInvariant())
-                    .Append(") && (").Append(shape.ToLowerInvariant()).Append(".friction != friction || ").Append(shape.ToLowerInvariant()).Append(".bounce != bounce))\n    {\n        world.Edit<Box2D.")
-                    .Append(shape).Append(">(collider, made)\n        {\n            made.friction = friction;\n            made.bounce = bounce;\n        }\n    }\n");
+            {
+                string name = shape.ToLowerInvariant();
+                text.Append(OfShape2D(shape, "    if (world.TryGet<Box2D." + shape + ">(collider, out var " + name + ") && (" + name + ".friction != friction || " + name + ".bounce != bounce))\n" +
+                    "    {\n        world.Edit<Box2D." + shape + ">(collider, made)\n        {\n            made.friction = friction;\n            made.bounce = bounce;\n        }\n    }\n"));
+            }
             return EachColliderShape("UnityCollider2DSetMaterial", "Collider2D.sharedMaterial",
                 "// Unity's Collider2D.sharedMaterial set: the collider's shape meets others with the material's friction and\n" +
                 "// bounciness from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that\n" +
@@ -450,7 +452,26 @@ namespace PurrNet.Cheetah.CSharp
                 "            segment.a += by;\n" +
                 "            segment.b += by;\n" +
                 "        }\n" +
-                "    }\n");
+                "    }\n" +
+                // (where its tiles are on it, by which the package makes their pieces again, and those of what a composite merges besides)
+                OfShape2D("Pieces",
+                    "    if (world.Has<Tiles.TileColliders>(collider))\n" +
+                    "    {\n" +
+                    "        world.Edit<Tiles.TileColliders>(collider, tiles)\n" +
+                    "        {\n" +
+                    "            for (int i = 0; i < tiles.all.count; i++) tiles.all[i].move += by;\n" +
+                    "            tiles.made = 0;\n" +
+                    "        }\n" +
+                    "        world.Edit<Box2D.Pieces>(collider, pieces)\n" +
+                    "        {\n" +
+                    "            if (pieces.groups.count > 0)\n" +
+                    "            {\n" +
+                    "                mut var rest = pieces.groups[0];\n" +
+                    "                for (int i = 0; i < rest.points.count; i++) rest.points[i] += by;\n" +
+                    "                Box2D.SetPieces(pieces, 0, rest);\n" +
+                    "            }\n" +
+                    "        }\n" +
+                    "    }\n"));
         }
     }
 }

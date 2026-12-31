@@ -68,6 +68,8 @@ add_test(NAME purrc_sparse_masks_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_masks/game.c"
         "-DSCENE_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_rows/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_masks_codegen.cmake")
+purr_e2e_test(sparse_search) # A search for each entity of a system that keeps which of them pass its filter
+purr_test_parallel_work(purrc_e2e_sparse_search 1u)
 purr_e2e_test(sparse_cache) # Cached sparse selections invalidate after deferred structural changes and world restores
 set(PURR_SPARSE_CACHE_DIR "${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_sparse_cache")
 # The private tests include generated game.c in their one test translation
@@ -1112,6 +1114,11 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_made_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_web_made_run PRIVATE purr_box3d)
+    # ...what the constructors of its classes do as it's made (web/tests/lower/constructors)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/constructors/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_constructors_run/game.purr" COPYONLY)
+    purr_e2e_test(web_constructors_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_constructors_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_constructors_run PRIVATE purr_box3d)
     # ...and a class whose objects have a body, all or some of them (web/tests/lower/body-under-base, body-on-some)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-under-base/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr" COPYONLY)
     purr_e2e_test(web_body_under_base_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr"
@@ -1142,6 +1149,13 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_once_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_once_run PRIVATE purr_box2d)
+    # ...and one whose tiles the match changes, with the Tiles package (web/tests/lower/tilemap-dug)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-dug/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_dug_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Tiles "${PROJECT_SOURCE_DIR}/packages/tiles/tiles.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/layout.purr" "${PROJECT_SOURCE_DIR}/packages/tiles/places.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/colliders.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_dug_run PRIVATE purr_box2d)
     # Physics2D.IgnoreCollision from code, in Unity: a pair ignored falls through, and one said to meet again is pushed out
     # (compiler/csharp/tests/identity-ignore2d)
     configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-ignore2d/identity-ignore2d.purr.expected"
@@ -1347,6 +1361,18 @@ if(NOT PURR_TOOLS_ONLY)
         "${PROJECT_SOURCE_DIR}/packages/navigation/agent.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/follower.purr"
         "${PROJECT_SOURCE_DIR}/packages/navigation/cut.purr" "${PROJECT_SOURCE_DIR}/packages/navigation/obstacle.purr"
         Geometry "${PROJECT_SOURCE_DIR}/packages/geometry/geometry.purr")
+    # ...and Unity's Tilemap, with the Tiles package: tiles dug from under a crate, a class of tiles of the game's own, blocks and
+    # boxes of them, and a cell's own color, matrix and collider (compiler/csharp/tests/identity-tilemap)
+    foreach(file identity-tilemap.purr.expected objects.tprefab)
+        string(REPLACE "identity-tilemap.purr.expected" "game.purr" to "${file}")
+        configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-tilemap/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/${to}" COPYONLY)
+    endforeach()
+    purr_e2e_test(identity_tilemap_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/game.purr"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_tilemap_run/objects.tprefab" e2e/identity_tilemap_run_scene.purr
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr" Tiles "${PROJECT_SOURCE_DIR}/packages/tiles/tiles.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/layout.purr" "${PROJECT_SOURCE_DIR}/packages/tiles/places.purr"
+        "${PROJECT_SOURCE_DIR}/packages/tiles/colliders.purr")
+    target_link_libraries(purrc_e2e_identity_tilemap_run PRIVATE purr_box2d)
     # ...and Unity's NonAlloc queries into an array the class keeps: the corpus's separation, read to the count the call
     # returns, a ray into an array as long as what it meets and one shorter, and the other forms
     # (compiler/csharp/tests/identity-query-buffers)
@@ -2593,6 +2619,7 @@ foreach(fixture crossplatform nested tasks)
 endforeach()
 
 purr_e2e_test(evaluation_order SOURCES e2e/evaluation_order.purr e2e/evaluation_order_c.c) # Left to right, whatever order C would pick
+purr_e2e_test(spawn_sometimes) # A Spawn in a side of ?:, after &&, || and ??, and in a loop's condition: made only when that side runs
 purr_e2e_test(prototype_codegen) # Nested foreach receivers, stored vector writes and numeric literals widened into a struct for C
 purr_e2e_test(increments) # ++i and i++ as values, in their turn
 purr_e2e_test(random) # Random's state in the world, and the match's seed: the same bits on every platform
@@ -3058,7 +3085,7 @@ target_compile_definitions(purrc_e2e_json PRIVATE JSON_HASH=9747776051619718582u
 purr_e2e_test(json_vectors) # ...vectors, quaternions and colors as arrays, sets as arrays, and maps by a number or an enum
 target_compile_definitions(purrc_e2e_json_vectors PRIVATE JSON_VECTORS_CHECKS=46 JSON_VECTORS_HASH=3213805059950208566ull)
 purr_e2e_test(optional_fields) # T? fields: in structs, components, singletons, scenes, events, commands, the input and data rows
-target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=15522944294881089236ull)
+target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=10100370631331219831ull)
 purr_e2e_test(grids SOURCES e2e/grids.purr e2e/grids_c.c) # Grids
 purr_e2e_test(grid_values) # Grids code owns: locals, mut parameters, returns and Copy
 purr_e2e_test(grid_bytes) # cells.ToBytes() and Grid3<T>.FromBytes(bytes): round trips, repairs, refusals, the bytes pinned
@@ -3825,6 +3852,11 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS AND CMAKE_GENERATOR MATCHE
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_quick_forms" -P "${CMAKE_CURRENT_SOURCE_DIR}/quick_forms_codegen.cmake")
     set_tests_properties(purrc_quick_forms_codegen PROPERTIES TIMEOUT 120)
+    # A system whose sparse filter few entities pass has its short task, which can search (sparse_search_codegen.cmake)
+    add_test(NAME purrc_sparse_search_codegen
+        COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DE2E=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_sparse_search" -P "${CMAKE_CURRENT_SOURCE_DIR}/sparse_search_codegen.cmake")
+    set_tests_properties(purrc_sparse_search_codegen PROPERTIES TIMEOUT 120)
     # A system that queues changes goes through its tables, its queue sorted after (rows_queue_codegen.cmake)
     add_test(NAME purrc_rows_queue_codegen
         COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purrc_rows_queue"

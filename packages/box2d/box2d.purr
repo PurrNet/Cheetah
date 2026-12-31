@@ -10,6 +10,9 @@
 // wants a body to move writes its component. What code asks of the world
 // (Raycast, Cast, Overlap, Inside) changes nothing of it.
 
+#if PACKAGE_NAMED_Pieces || PACKAGE_TILES || PACKAGE_DECLARED
+#define PIECES
+#endif
 namespace Box2D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -339,7 +342,12 @@ singleton Physics
     [Native] Map<Entity, Copy> copies;
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
-    [Native] Map<Entity, Pieces> pieces; // Each collider of several shapes (PieceOf), by its entity
+    [Native] Map<Entity, PieceShapes> pieces; // Each collider of several shapes (PieceOf, Pieces), by its entity
+#if PIECES
+    // Colliders of many pieces (Pieces, at the end): what each one's shapes were made of, and what they were made as
+    [Native] Map<Entity, PiecesKey> piecesKept;
+    [Native] Map<Entity, PiecesMade> piecesMade;
+#endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
     // all other geometry at the current physics step. Invalid times fail.
@@ -370,7 +378,7 @@ singleton Physics
                 if (shed.Contains(collider.shape)) continue;
                 collider.entity = owner.value;
                 collider.part = PartOf(parts, collider.shape, owner.value);
-                collider.several = pieces.count > 0 && pieces.Has(collider.part);
+                collider.several = IsSeveral(collider.part);
                 scene.Add(collider);
             }
         }
@@ -422,6 +430,12 @@ singleton Physics
         return true;
     }
 
+    // Whether a collider is more shapes than one: a piece of it is another entity's (PieceOf), or it's a Pieces
+    bool IsSeveral(Entity collider)
+    {
+        return pieces.count > 0 && pieces.Has(collider);
+    }
+
     // All-hit queries return each collider's first hit, nearest first, a Chain
     // being one whichever of its segments is met, but for a filter that asks
     // for `pieces`. Sensors are optional; the ignored body includes every shape
@@ -432,7 +446,7 @@ singleton Physics
         foreach (var met in found)
         {
             Told(met, out var hit);
-            if (pieces.count > 0 && !filter.pieces && pieces.Has(hit.part) && HasPart(hits, hit.part)) continue;
+            if (!filter.pieces && IsSeveral(hit.part) && HasPart(hits, hit.part)) continue;
             hits.Add(hit);
         }
         return hits.count > 0;
@@ -451,8 +465,8 @@ singleton Physics
             Told(found[i], out var hit);
             Entity caster = PartOf(parts, casters[i], own);
             mut var pairing = Pairing { shape = casters[i], otherShape = found[i].shape };
-            if (pieces.Has(caster)) { pairing.collider = caster; pairing.shape = 0; }
-            if (pieces.Has(hit.part)) { pairing.other = hit.part; pairing.otherShape = 0; }
+            if (IsSeveral(caster)) { pairing.collider = caster; pairing.shape = 0; }
+            if (IsSeveral(hit.part)) { pairing.other = hit.part; pairing.otherShape = 0; }
             if (HasPairing(met, pairing)) continue;
             met.Add(pairing);
             hits.Add(hit);
@@ -1079,7 +1093,7 @@ singleton Physics
             TouchedShape each = touched[i];
             Entity other = OwnerOf(each.other);
             Entity otherPart = PartOf(parts, each.otherShape, other);
-            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
+            if (IsSeveral(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
             touches.Add(Touch { other = other, part = collider, otherPart = otherPart, layers = each.layers, sensor = each.sensor });
         }
         return touches.count > 0;
@@ -1101,7 +1115,7 @@ singleton Physics
             TouchedShape each = touched[i];
             Entity other = OwnerOf(each.other);
             Entity otherPart = PartOf(parts, each.otherShape, other);
-            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue;
+            if (IsSeveral(otherPart) && HasTouch(touches, otherPart)) continue;
             touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = otherPart, layers = each.layers,
                                 sensor = each.sensor });
         }
@@ -1127,7 +1141,7 @@ singleton Physics
             TouchedShape each = found[i];
             Entity other = OwnerOf(each.other);
             Entity otherPart = PartOf(parts, each.otherShape, other);
-            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
+            if (IsSeveral(otherPart) && HasTouch(touches, otherPart)) continue; // By another of its pieces
             touches.Add(Touch { other = other, part = collider, otherPart = otherPart, layers = each.layers, sensor = each.sensor });
         }
         return touches.count > 0;
@@ -1148,7 +1162,7 @@ singleton Physics
             TouchedShape each = found[i];
             Entity other = OwnerOf(each.other);
             Entity otherPart = PartOf(parts, each.otherShape, other);
-            if (pieces.count > 0 && pieces.Has(otherPart) && HasTouch(touches, otherPart)) continue;
+            if (IsSeveral(otherPart) && HasTouch(touches, otherPart)) continue;
             touches.Add(Touch { other = other, part = PartOf(parts, each.shape, entity), otherPart = otherPart, layers = each.layers,
                                 sensor = each.sensor });
         }
@@ -1409,8 +1423,8 @@ struct Sensors
     List<long> shapes;
 }
 
-// The shapes of a collider that is several, but its own entity's (PieceOf): Box2D's handle to each
-struct Pieces
+// The shapes of a collider that is several, but its own entity's (PieceOf): Box2D's handle to each. One of a Pieces has none here
+struct PieceShapes
 {
     List<long> shapes;
 }
@@ -1439,7 +1453,7 @@ struct Contact
     long b;
     long shapeA;
     long shapeB;
-    Entity wholeA; // The collider of several shapes (PieceOf) the shape is a piece of, or none
+    Entity wholeA; // The collider of several shapes (PieceOf, Pieces) the shape is a piece of, or none
     Entity wholeB;
     bool began;
     bool sensor;
@@ -1715,7 +1729,7 @@ system Begin(Time time, mut Physics physics, World world)
         mut var held = entry.value;
         mut bool changed = false;
         mut bool any = false;
-        for (int kind = 0; kind < 6; kind++)
+        for (int kind = 0; kind < held.shapes.count; kind++)
         {
             var fixture = held.shapes[kind];
             if (fixture.state.id == 0) continue;
@@ -1723,7 +1737,7 @@ system Begin(Time time, mut Physics physics, World world)
                 !world.TryGet<Body>(FixtureOwner(world, entry.key), out var body) || body.id != fixture.state.body)
             {
                 ForgetFixture(fixture, entry.key, physics);
-                DropFixture(fixture.state);
+                DropShapes(fixture, entry.key, physics);
                 held.shapes[kind] = default;
                 changed = true;
             }
@@ -1740,7 +1754,7 @@ system Begin(Time time, mut Physics physics, World world)
         mut var held = value;
         mut bool changed = false;
         mut bool any = false;
-        for (int kind = 0; kind < 6; kind++)
+        for (int kind = 0; kind < held.shapes.count; kind++)
         {
             var fixture = held.shapes[kind];
             if (fixture.state.id == 0) continue;
@@ -1748,7 +1762,7 @@ system Begin(Time time, mut Physics physics, World world)
                 !world.TryGet<Body>(FixtureOwner(world, entity), out var body) || body.id != fixture.state.body)
             {
                 ForgetFixture(fixture, entity, physics);
-                DropFixture(fixture.state);
+                DropShapes(fixture, entity, physics);
                 held.shapes[kind] = default;
                 changed = true;
             }
@@ -1772,6 +1786,9 @@ struct Copy
 {
     long body;
     int tick;
+#if PIECES
+    long pieces; // Its Pieces' hash, when it was made
+#endif
 }
 
 [NativeName("b2t_copy")]
@@ -1822,6 +1839,9 @@ struct CopyPart
     long body;
     int tick;
     List<long> shapes;
+#if PIECES
+    long pieces;
+#endif
 }
 
 // The shapes an entity has, on a copy
@@ -1833,7 +1853,58 @@ void CopyShapes(World world, Entity entity, long body)
     if (world.TryGet<Polygon>(entity, out var polygon) && !polygon.off) CopyPolygon(body, PolygonShape(polygon));
     if (world.TryGet<Segment>(entity, out var segment) && !segment.off) CopySegment(body, segment);
     if (world.TryGet<Chain>(entity, out var chain) && !chain.off) CopyChain(body, chain.points, chain.points.count, chain.friction, chain.bounce, chain.loop);
+#if PIECES
+    if (world.TryGet<Pieces>(entity, out var pieces) && !pieces.off) foreach (var group in pieces.groups)
+    {
+        List<long> none = [default; group.all.count];
+        CollisionFilter open = default;
+        MakePieces(default, body, group.points, group.points.count, group.all, group.all.count, none, LikeOf(pieces), open, false, out _);
+    }
+#endif
 }
+
+// Box2D's handle to every shape a body has
+[NativeName("b2t_body_shapes")]
+extern void BodyShapes(long body, out List<long> shapes);
+
+// A copy goes. What a collider of it that is several touched is said once: whose each shape was, C is told
+void DropCopyOf(Entity entity, long body, mut Physics physics)
+{
+    if (physics.pieces.count > 0)
+    {
+        BodyShapes(body, out var shapes);
+        foreach (long shape in shapes)
+        {
+            Entity collider = PartOf(physics.parts, shape, entity);
+            if (physics.pieces.Has(collider)) PieceGone(shape, collider);
+        }
+    }
+    DropCopy(body);
+}
+
+#if PIECES
+// What an entity's Pieces are, 0 for one that has none
+long PiecesOf(World world, Entity entity)
+{
+    return world.TryGet<Pieces>(entity, out var pieces) ? pieces.hash : 0L;
+}
+
+// The shapes a copied body's own entity has are laid on it again, for its Pieces are others now. The copy is the body it
+// was, so what goes on touching it doesn't part from it
+void LayCopied(World world, Entity entity, long body, mut Physics physics)
+{
+    BodyShapes(body, out var shapes);
+    mut List<long> own = [];
+    foreach (long shape in shapes)
+    {
+        if (physics.parts.Has(shape)) continue; // A part's, laid by CopyParts
+        own.Add(shape);
+        PieceGone(shape, entity);
+    }
+    RemoveShapes(own, own.count);
+    CopyShapes(world, entity, body);
+}
+#endif
 
 // In a sharded world, the bodies other shards own near this one's border are
 // here as copies, and Box2D has each as a copy this shard's bodies run into:
@@ -1850,6 +1921,17 @@ system CopyBodies(World world, Time time, mut Physics physics, query (Body body)
     // anything, and going through the bodies to find that out is what a world at rest paid for every tick
     if (!Shards.on) return;
     CopyPass(); // Counted: the cost tests hold a world that isn't sharded to none
+#if PIECES
+    foreach (var entry in physics.copies)
+    {
+        if (entry.value.body == 0 || Shards.Owns(entry.key) || !world.Has<Body>(entry.key)) continue; // DropCopies'
+        long hash = PiecesOf(world, entry.key);
+        if (hash == entry.value.pieces) continue;
+        if (hash != 0) IsMany(entry.key, physics);
+        LayCopied(world, entry.key, entry.value.body, physics);
+        physics.copies[entry.key].pieces = hash;
+    }
+#endif
     foreach (var row in bodies)
     {
         if (Shards.Owns(row.entity))
@@ -1871,6 +1953,11 @@ system CopyBodies(World world, Time time, mut Physics physics, query (Body body)
             physics.copyOf[made] = row.entity;
         }
         physics.copies[row.entity] = Copy { body = made, tick = time.tick };
+#if PIECES
+        long hash = PiecesOf(world, row.entity);
+        physics.copies[row.entity].pieces = hash;
+        if (hash != 0) IsMany(row.entity, physics);
+#endif
     }
 }
 
@@ -1882,21 +1969,33 @@ system CopyParts(World world, Time time, mut Physics physics, query (Part part) 
     foreach (var row in parts)
     {
         if (Shards.Owns(row.entity) || !physics.copies.TryGet(row.part.of, out var copy) || copy.body == 0) continue;
+#if PIECES
+        long hash = PiecesOf(world, row.entity);
+        if (hash != 0) IsMany(row.entity, physics);
+#endif
         if (physics.copiedParts.TryGet(row.entity, out var on))
         {
+#if PIECES
+            if (on.body == copy.body && on.pieces == hash)
+#else
             if (on.body == copy.body)
+#endif
             {
-                if (on.of == row.part.of) physics.copiedParts[row.entity].tick = time.tick;
-                else physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = on.body, tick = time.tick, shapes = on.shapes };
+                physics.copiedParts[row.entity].tick = time.tick;
+                if (on.of != row.part.of) physics.copiedParts[row.entity].of = row.part.of;
                 continue;
             }
             LoseCopied(row.entity, on, physics);
+            if (on.body == copy.body) RemoveShapes(on.shapes, on.shapes.count);
         }
         int had = CountCopied(copy.body);
         CopyShapes(world, row.entity, copy.body);
         CopiedShapes(copy.body, had, out var shapes);
         AddParts(shapes, row.entity, world, physics);
         physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick, shapes = shapes };
+#if PIECES
+        physics.copiedParts[row.entity].pieces = hash;
+#endif
     }
 }
 
@@ -1919,7 +2018,7 @@ system DropCopies(Time time, mut Physics physics)
         if (entry.value.tick >= time.tick - 1 && !Shards.Owns(entry.key)) continue;
         if (physics.copies.TryGet(entry.value.of, out var copy) && copy.body == entry.value.body)
         {
-            DropCopy(copy.body);
+            DropCopyOf(entry.value.of, copy.body, physics);
             physics.copyOf.Remove(copy.body);
             physics.copies.Remove(entry.value.of);
         }
@@ -1929,7 +2028,7 @@ system DropCopies(Time time, mut Physics physics)
     foreach (var entry in physics.copies)
     {
         if (entry.value.tick >= time.tick - 1 && !Shards.Owns(entry.key)) continue;
-        DropCopy(entry.value.body);
+        DropCopyOf(entry.key, entry.value.body, physics);
         physics.copyOf.Remove(entry.value.body);
         physics.copies.Remove(entry.key);
     }
@@ -2006,6 +2105,13 @@ system TakePartsOff(Part part, with Off, without PartOff, mut World world)
         turned |= 32;
         world.Edit<Chain>(this, shape) { shape.off = true; }
     }
+#if PIECES
+    if (world.TryGet<Pieces>(this, out var pieces) && !pieces.off)
+    {
+        turned |= 64;
+        world.Edit<Pieces>(this, shape) { shape.off = true; }
+    }
+#endif
     this.Add(PartOff { shapes = turned });
 }
 
@@ -2018,6 +2124,9 @@ system PutPartsBack(PartOff taken, without Off, mut World world)
     if ((taken.shapes & 8) != 0 && world.Has<Polygon>(this)) world.Edit<Polygon>(this, shape) { shape.off = false; }
     if ((taken.shapes & 16) != 0 && world.Has<Segment>(this)) world.Edit<Segment>(this, shape) { shape.off = false; }
     if ((taken.shapes & 32) != 0 && world.Has<Chain>(this)) world.Edit<Chain>(this, shape) { shape.off = false; }
+#if PIECES
+    if ((taken.shapes & 64) != 0 && world.Has<Pieces>(this)) world.Edit<Pieces>(this, shape) { shape.off = false; }
+#endif
     this.Remove(PartOff);
 }
 
@@ -2393,6 +2502,9 @@ void DropPieces(mut Physics physics)
     foreach (var entry in physics.pieces)
     {
         if (entry.value.shapes.count > 0) continue;
+#if PIECES
+        if (HasPieces(physics, entry.key)) continue;
+#endif
         mut bool waits = false;
         foreach (long shape in physics.shed) waits = waits || PartOf(physics.parts, shape, default) == entry.key;
         if (!waits) physics.pieces.Remove(entry.key);
@@ -2402,7 +2514,8 @@ void DropPieces(mut Physics physics)
 // Whose a touch was, as it's told: a piece that went names its collider, while that has a shape
 Entity TouchPart(Physics physics, long shape, Entity whole, Entity body)
 {
-    if (shape == 0 && whole != default && body != default && physics.fixtures.Has(whole)) return whole;
+    if (shape == 0 && whole != default && body != default &&
+        (physics.fixtures.Has(whole) || physics.copies.Has(whole) || physics.copiedParts.Has(whole))) return whole;
     return PartOf(physics.parts, shape, body);
 }
 
@@ -2515,7 +2628,7 @@ event(Destroyed) Shed(with Part, mut Physics physics)
 void ShedShapes(Entity entity, mut Physics physics)
 {
     if (!physics.fixtures.TryGet(entity, out var held)) return;
-    for (int kind = 0; kind < 6; kind++)
+    for (int kind = 0; kind < held.shapes.count; kind++)
     {
         foreach (long shape in held.shapes[kind].shapes)
         {
@@ -3274,7 +3387,7 @@ system EndHistory(mut Physics physics)
     {
         mut var collider = physics.pending[i];
         collider.part = PartOf(physics.parts, collider.shape, collider.entity);
-        collider.several = physics.pieces.count > 0 && physics.pieces.Has(collider.part);
+        collider.several = physics.IsSeveral(collider.part);
         physics.pending[i] = collider;
         physics.selected[collider.body] = true;
     }
@@ -3656,14 +3769,32 @@ bool HasFixture(World world, FixtureKey key)
     if (key.kind == 3) return world.Has<Polygon>(key.entity);
     if (key.kind == 4) return world.Has<Segment>(key.entity);
     if (key.kind == 5) return world.Has<Chain>(key.entity);
+#if PIECES
+    if (key.kind == 6) return world.Has<Pieces>(key.entity);
+#endif
     return false;
 }
 void ForgetFixture(Fixture fixture, Entity entity, mut Physics physics)
 {
     foreach (long shape in fixture.shapes)
     {
-        RemoveSensor(shape, RemovePart(shape, entity, physics), physics);
+        Entity collider = RemovePart(shape, entity, physics);
+        RemoveSensor(shape, collider, physics);
     }
+}
+// Its shapes off its body
+void DropShapes(Fixture fixture, Entity entity, mut Physics physics)
+{
+#if PIECES
+    if (fixture.state.kind == 6)
+    {
+        RemoveShapes(fixture.shapes, fixture.shapes.count);
+        physics.piecesKept.Remove(entity);
+        physics.piecesMade.Remove(entity);
+        return;
+    }
+#endif
+    DropFixture(fixture.state);
 }
 void RemoveSensor(long shape, Entity of, mut Physics physics)
 {
@@ -4270,6 +4401,9 @@ void FollowScaleTo(mut World world, Entity entity, mut FollowsScale follows)
     }
     if (world.Has<Polygon>(entity)) world.Edit<Polygon>(entity, polygon) { SizePolygon(polygon, now, was); }
     if (world.Has<Segment>(entity)) world.Edit<Segment>(entity, segment) { SizeSegment(segment, now, was); }
+#if PIECES
+    if (world.Has<Pieces>(entity)) world.Edit<Pieces>(entity, pieces) { SizePieces(pieces, now, was); }
+#endif
 }
 
 // But for what turning under another costs a float
@@ -4277,4 +4411,333 @@ bool SameScale(float3 now, float3 was)
 {
     return now == was || Math.LengthSq(now - was) <= 1e-10 * Math.LengthSq(was);
 }
+#endif
+
+// ---------------------------------------------------------------------------
+// A collider made of many pieces, as a level's tiles or a composite's outline are: `Pieces`, one more shape of its entity's,
+// beside its Box, its Circle and the rest, and on a Part as those are. However many pieces it has it's one collider: a touch
+// starts with the first of them that meets something and ends with the last (Touched and Parted come once for it, where two
+// shapes on two entities send one each), it's turned off by its `off`, and a query gives its entity.
+//
+// Its pieces are in groups, and one that's changed leaves the others as they are: only the pieces that differ are made
+// again, and what rests on the rest rests on.
+//
+//     mut var made = PieceGroup { };
+//     made.AddPolygon([float2(0, 0), float2(2, 0), float2(2, 1), float2(0, 1)]);
+//     SetPieces(pieces, 0, made);
+//
+// An Edge is for a surface of many: it's solid from its front alone, the right of the way it goes, and knows the point
+// before it and the one after, so that what slides over a row of them catches on none. A level's outline goes round it
+// counterclockwise, with its front out.
+// ---------------------------------------------------------------------------
+#if PIECES
+enum PieceKind
+{
+    Polygon, // 3 to 8 corners, the convex shape around them, rounded by `radius`
+    Edge, // Four points: the one before it, where it starts, where it ends, and the one after. None on a Dynamic body or a sensor
+    Segment, // Two points: solid from both sides, and it weighs nothing
+    Capsule // Two points, `radius` around them
+}
+
+struct Piece
+{
+    PieceKind kind;
+    int end; // Its points in the group's: from where the one before it ends up to here
+    float radius;
+}
+
+struct PieceGroup
+{
+    List<float2> points;
+    List<Piece> all;
+    long hash; // SetPieces' own: what's in it, by which one that's as it was is left alone
+
+    mut void AddPolygon(List<float2> corners, float radius = 0)
+    {
+        foreach (var corner in corners) points.Add(corner);
+        all.Add(Piece { kind = PieceKind.Polygon, end = points.count, radius = radius });
+    }
+
+    mut void AddEdge(float2 before, float2 a, float2 b, float2 after)
+    {
+        points.Add(before);
+        points.Add(a);
+        points.Add(b);
+        points.Add(after);
+        all.Add(Piece { kind = PieceKind.Edge, end = points.count });
+    }
+
+    mut void AddSegment(float2 a, float2 b)
+    {
+        points.Add(a);
+        points.Add(b);
+        all.Add(Piece { kind = PieceKind.Segment, end = points.count });
+    }
+
+    mut void AddCapsule(float2 a, float2 b, float radius)
+    {
+        points.Add(a);
+        points.Add(b);
+        all.Add(Piece { kind = PieceKind.Capsule, end = points.count, radius = radius });
+    }
+}
+
+[Before(PhysicsStages.Step)]
+component Pieces
+{
+    List<PieceGroup> groups; // SetPieces changes one: a group that's written into otherwise is seen once `hash` is another
+    long hash; // SetPieces' own: every group's
+    float density = 1;
+    float friction = 0.6;
+    float bounce;
+    bool sensor;
+    bool off;
+}
+
+// A group's place in what `hash` is of all of them, whichever was set last
+long HashAt(int group, long hash)
+{
+    return hash == 0 ? 0L : (hash ^ (long(group) + 1) * -7046029254386353131L) * -4417276706812531889L;
+}
+
+long HashGroup(PieceGroup group)
+{
+    if (group.all.count == 0) return 0;
+    HashPieces(group.points, group.points.count, group.all, group.all.count, out var each);
+    mut long hash = 1;
+    foreach (long piece in each) hash = (hash ^ piece) * -4417276706812531889L + 1;
+    return hash == 0 ? 1 : hash;
+}
+
+// Gives a collider's group the pieces it's to have from the next step on, none for one with none
+void SetPieces(mut Pieces pieces, int group, PieceGroup made)
+{
+    if (group < 0) return;
+    while (pieces.groups.count <= group) pieces.groups.Add(PieceGroup { });
+    long hash = HashGroup(made);
+    long was = pieces.groups[group].hash;
+    if (hash == was) return;
+    pieces.hash = pieces.hash ^ HashAt(group, was) ^ HashAt(group, hash);
+    pieces.groups[group] = made;
+    pieces.groups[group].hash = hash;
+}
+
+// ...and all of them again, for groups that were written otherwise: an engine's bake writes them as they are
+void HashAll(mut Pieces pieces)
+{
+    mut long all = 0;
+    for (int i = 0; i < pieces.groups.count; i++)
+    {
+        long hash = HashGroup(pieces.groups[i]);
+        pieces.groups[i].hash = hash;
+        all = all ^ HashAt(i, hash);
+    }
+    pieces.hash = all;
+}
+
+event(EarlySpawned) HashSpawned(mut Pieces pieces)
+{
+    if (pieces.hash == 0) HashAll(pieces);
+}
+
+// ---------------------------------------------------------------------------
+// Its shapes on its body
+// ---------------------------------------------------------------------------
+
+// What an entity's pieces were made as: which ones, how they are, and each group's shapes
+struct PiecesMade
+{
+    List<GroupMade> groups;
+}
+
+struct GroupMade
+{
+    long hash;
+    List<long> each; // What each piece is, by its hash,
+    List<long> shapes; // ...and its shape, 0 for one Box2D made nothing of
+}
+
+struct PiecesKey
+{
+    long hash;
+    long settings;
+}
+
+struct PiecesLike
+{
+    float density;
+    float friction;
+    float bounce;
+    bool sensor;
+    bool off;
+}
+
+[NativeName("b2t_hash_pieces")]
+extern void HashPieces(List<float2> points, int count, List<Piece> all, int pieces, out List<long> each);
+[NativeName("b2t_hash_pieces_like")]
+extern long HashPiecesLike(long body, in PiecesLike like, in CollisionFilter filter, bool filtered, bool dynamic);
+[NativeName("b2t_make_pieces")]
+extern void MakePieces(Entity owner, long body, List<float2> points, int count, List<Piece> all, int pieces, List<long> had,
+                       in PiecesLike like, in CollisionFilter filter, bool filtered, out List<long> shapes);
+PiecesLike LikeOf(Pieces pieces)
+{
+    return PiecesLike { density = pieces.density, friction = pieces.friction, bounce = pieces.bounce, sensor = pieces.sensor, off = pieces.off };
+}
+
+// A Pieces' shapes are the match's as the other shapes are (Physics.fixtures), the seventh of them: all of its pieces' in one
+[Stage(PhysicsStages.Step, 16)]
+system AttachPieces(Pieces pieces, World world, mut Physics physics)
+{
+    Entity owner = FixtureOwner(world, this);
+    if (owner == default || !world.TryGet<Body>(owner, out var body) || body.id == 0) return;
+    bool filtered = world.TryGet<CollisionFilter>(this, out var filter);
+    var like = LikeOf(pieces);
+    long settings = HashPiecesLike(body.id, like, filter, filtered, body.type == BodyType.Dynamic);
+    bool known = physics.piecesKept.TryGet(this, out var key);
+    if (known ? key.hash == pieces.hash && key.settings == settings : pieces.hash == 0) return;
+
+    mut var made = physics.piecesMade[this];
+    bool again = known && key.settings != settings; // Every piece is another shape
+    mut List<long> gone = [];
+    mut List<long> now = [];
+    for (int g = 0; g < Math.Max(pieces.groups.count, made.groups.count); g++)
+    {
+        if (g >= made.groups.count) made.groups.Add(GroupMade { });
+        long hash = g < pieces.groups.count ? pieces.groups[g].hash : 0L;
+        if (again || made.groups[g].hash != hash)
+        {
+            mut var was = made.groups[g];
+            mut var group = GroupMade { hash = hash };
+            if (hash != 0)
+            {
+                HashPieces(pieces.groups[g].points, pieces.groups[g].points.count, pieces.groups[g].all, pieces.groups[g].all.count, out group.each);
+                mut List<long> had = [];
+                mut int from = 0; // Pieces mostly keep their order: each is looked for from where the last was
+                for (int i = 0; i < group.each.count; i++)
+                {
+                    mut long shape = 0;
+                    for (int k = 0; !again && k < was.each.count; k++)
+                    {
+                        int at = from + k < was.each.count ? from + k : from + k - was.each.count;
+                        if (was.shapes[at] == 0 || was.each[at] != group.each[i]) continue;
+                        shape = was.shapes[at];
+                        was.shapes[at] = 0;
+                        from = at + 1 < was.each.count ? at + 1 : 0;
+                        break;
+                    }
+                    had.Add(shape);
+                }
+                MakePieces(this, body.id, pieces.groups[g].points, pieces.groups[g].points.count, pieces.groups[g].all, pieces.groups[g].all.count,
+                           had, like, filter, filtered, out group.shapes);
+                for (int i = 0; i < group.shapes.count; i++) if (group.shapes[i] != 0 && had[i] == 0) now.Add(group.shapes[i]);
+            }
+            foreach (long shape in was.shapes) if (shape != 0) gone.Add(shape);
+            made.groups[g] = group;
+        }
+    }
+    ForgetShapes(gone, this, physics);
+    RemoveShapes(gone, gone.count);
+
+    mut List<long> all = [];
+    foreach (var group in made.groups) foreach (long shape in group.shapes) if (shape != 0) all.Add(shape);
+    foreach (long shape in now)
+    {
+        if (owner != this) physics.parts[shape] = this;
+        physics.shapes += 1;
+    }
+    if (pieces.sensor && now.count > 0)
+    {
+        mut var sensors = physics.sensors[this];
+        foreach (long shape in now) sensors.shapes.Add(shape);
+        physics.sensors[this] = sensors;
+    }
+    mut var held = physics.fixtures[this];
+    while (held.shapes.count < 7) held.shapes.Add(default);
+    held.shapes[6] = all.count > 0 ? Fixture { state = FixtureState { id = all[0], body = body.id, signature = pieces.hash, kind = 6 }, shapes = all } : default;
+    physics.fixtures[this] = held;
+    if (all.count > 0) IsMany(this, physics);
+    physics.piecesMade[this] = made;
+    physics.piecesKept[this] = PiecesKey { hash = pieces.hash, settings = settings };
+    PiecesRecorded(this);
+}
+
+// The row of a Pieces whose shapes were recorded says so (changed.inc), as the other shapes' do: of its body's id, or of whose
+// body its part is on. A write in Purr wouldn't, as one that changes nothing isn't made
+[NativeName("b2t_pieces_recorded")]
+extern void PiecesRecorded(Entity entity);
+[Stage(PhysicsStages.Step, 16)]
+[After(AttachPieces)]
+[ByChunk]
+[NativeName("b2t_touch_pieces")]
+extern system TouchPieces(mut Body body, Pieces pieces, mut Physics physics);
+[Stage(PhysicsStages.Step, 16)]
+[After(AttachPieces)]
+[ByChunk]
+[NativeName("b2t_touch_part_pieces")]
+extern system TouchPartPieces(mut Part part, Pieces pieces, mut Physics physics, without Body);
+
+// The shapes of an entity's that are no more: C is told whose each was, which the step still says a touch of
+void ForgetShapes(List<long> shapes, Entity entity, mut Physics physics)
+{
+    bool parts = physics.parts.count > 0;
+    foreach (long shape in shapes)
+    {
+        if (parts) physics.parts.Remove(shape);
+        PieceGone(shape, entity);
+    }
+    if (shapes.count == 0 || !physics.sensors.TryGet(entity, out var sensing)) return;
+    mut var sensors = sensing;
+    foreach (long shape in shapes) sensors.shapes.Remove(shape);
+    if (sensors.shapes.count > 0) physics.sensors[entity] = sensors;
+    else physics.sensors.Remove(entity);
+}
+
+// An entity's Pieces make it one collider of several shapes, as one others are a PieceOf is (Physics.pieces): it's told of
+// once however many of them touch (pairs.inc), and a query meets it once
+void IsMany(Entity collider, mut Physics physics)
+{
+    if (!physics.pieces.Has(collider)) physics.pieces[collider] = PieceShapes { };
+}
+
+// ...for as long as a piece of it is on its body, or on a copy of it
+bool HasPieces(Physics physics, Entity collider)
+{
+    if (physics.fixtures.TryGet(collider, out var held) && held.shapes.count > 6 && held.shapes[6].state.id != 0) return true;
+    if (physics.copies.TryGet(collider, out var copy) && copy.pieces != 0) return true;
+    return physics.copiedParts.TryGet(collider, out var part) && part.pieces != 0;
+}
+
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale
+// Sized as the other shapes are: what rounds its corners stays. One that's turned over by it goes round the other way
+void SizePieces(mut Pieces pieces, float3 now, float3 was)
+{
+    bool over = (now.x < 0) != (was.x < 0) != ((now.y < 0) != (was.y < 0));
+    for (int g = 0; g < pieces.groups.count; g++)
+    {
+        for (int i = 0; i < pieces.groups[g].points.count; i++) pieces.groups[g].points[i] = RescaledPlace(pieces.groups[g].points[i], now, was);
+        if (over)
+        {
+            mut int from = 0;
+            for (int i = 0; i < pieces.groups[g].all.count; i++)
+            {
+                int end = pieces.groups[g].all[i].end;
+                for (int k = 0; from + k < end - 1 - k; k++)
+                {
+                    float2 point = pieces.groups[g].points[from + k];
+                    pieces.groups[g].points[from + k] = pieces.groups[g].points[end - 1 - k];
+                    pieces.groups[g].points[end - 1 - k] = point;
+                }
+                from = end;
+            }
+        }
+    }
+    HashAll(pieces);
+}
+
+event(EarlySpawned) RescalePieces(mut Pieces pieces, MadeAt made, Transform transform, World world)
+{
+    float3 now = ScaleOf(world, this, transform);
+    if (now != made.scale) SizePieces(pieces, now, made.scale);
+}
+#endif
 #endif

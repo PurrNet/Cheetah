@@ -600,6 +600,21 @@ target_include_directories(purr_box2d_shapes_off PRIVATE "${PROJECT_SOURCE_DIR}/
 target_link_libraries(purr_box2d_shapes_off PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shapes_off COMMAND purr_box2d_shapes_off)
 
+# ...and a collider of many pieces: slid over, dug and filled in, on a part and on a body that moves
+purr_add_game(purr_box2d_many_pieces SOURCES box2d/bridge.c box2d/test/many_pieces.purr NAME many_pieces PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/many_pieces_test.c)
+target_include_directories(purr_box2d_many_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_many_pieces PRIVATE purr_box2d)
+add_test(NAME purr_box2d_many_pieces COMMAND purr_box2d_many_pieces)
+
+# Tilemaps the match changes, and their colliders
+purr_add_game(purr_tiles SOURCES box2d/bridge.c tiles/test/tiles.purr tiles/test/rules.purr NAME tiles
+    PACKAGES Box2D box2d/box2d.purr Tiles tiles/tiles.purr tiles/layout.purr tiles/places.purr tiles/colliders.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" tiles/test/tiles_test.c)
+target_include_directories(purr_tiles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_tiles PRIVATE purr_box2d)
+add_test(NAME purr_tiles COMMAND purr_tiles)
+
 # ...and a speed a game's system sets on a body with a Weight, the body's from then on as on one without: the package's
 # own Weigh orders nothing of the game's inside the stage, where Leave would write over it
 purr_add_game(purr_box2d_weight_speeds SOURCES box2d/bridge.c box2d/test/weight_speeds.purr NAME weight_speeds PACKAGES Box2D box2d/box2d.purr
@@ -681,6 +696,11 @@ purr_add_game(purr_box2d_shards SOURCES box2d/bridge.c box2d/test/shards.purr NA
 target_include_directories(purr_box2d_shards PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_shards PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shards COMMAND purr_box2d_shards)
+purr_add_game(purr_box2d_dug_shards SOURCES box2d/bridge.c box2d/test/dug_shards.purr NAME game PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/dug_shards_test.c)
+target_include_directories(purr_box2d_dug_shards PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_dug_shards PRIVATE purr_box2d)
+add_test(NAME purr_box2d_dug_shards COMMAND purr_box2d_dug_shards)
 
 # Box3D's, the same way, and with the same flags for the same reason. Its tests'
 # games are each built with the package as purr builds a game that lists it,
@@ -1229,6 +1249,15 @@ target_include_directories(purr_godot_slopes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
+
+# Its TileMapLayers whose tiles code changes
+purr_add_game(purr_godot_tile_layers SOURCES box2d/bridge.c godot/test/tile_layers.purr NAME tile_layers
+    PACKAGES Box2D box2d/box2d.purr Tiles tiles/tiles.purr tiles/layout.purr tiles/places.purr tiles/colliders.purr Godot godot/tiles.purr godot/rects.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/tile_layers_test.c)
+target_include_directories(purr_godot_tile_layers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_tile_layers PRIVATE purr_box2d)
+add_test(NAME purr_godot_tile_layers COMMAND purr_godot_tile_layers)
+set_tests_properties(purr_godot_tile_layers PROPERTIES TIMEOUT 120)
 
 # ...and pressed against walls, into corners and into each other
 purr_add_game(purr_godot_steady SOURCES box2d/bridge.c box3d/bridge.c godot/test/steady.purr NAME steady

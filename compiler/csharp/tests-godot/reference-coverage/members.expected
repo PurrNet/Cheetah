@@ -253,6 +253,7 @@ MyAnimatableBody2D: 8 members, 46 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 MyArea2D: 7 members, 42 cases
   CollisionLayer: 6
   CollisionMask: 6
@@ -264,6 +265,7 @@ MyArea2D: 7 members, 42 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 MyCharacterBody2D: 9 members, 58 cases
   CollisionLayer: 6
   CollisionMask: 6
@@ -277,6 +279,7 @@ MyCharacterBody2D: 9 members, 58 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 MyIdentity2D: 5 members, 30 cases
   GlobalPosition: 6
   GlobalRotation: 6
@@ -288,6 +291,7 @@ MyIdentity2D: 5 members, 30 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 MyRigidBody2D: 10 members, 71 cases
   AngularVelocity: 9
   CollisionLayer: 6
@@ -308,6 +312,7 @@ MyRigidBody2D: 10 members, 71 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 MyStaticBody2D: 8 members, 46 cases
   CollisionLayer: 6
   CollisionMask: 6
@@ -320,6 +325,7 @@ MyStaticBody2D: 8 members, 46 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 RayCast2D: 12 members, 106 cases
   CollideWithAreas: 12
   CollideWithBodies: 12
@@ -338,3 +344,20 @@ RayCast2D: 12 members, 106 cases
   RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+TileMapLayer: 7 members, 42 cases
+  CollisionEnabled: 6
+  Enabled: 6
+  GlobalPosition: 6
+  GlobalRotation: 7
+  Position: 6
+  ProcessMode: 4
+  Rotation: 7
+  NavigationEnabled left out: PGC0207: `NavigationEnabled` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
+  OcclusionEnabled left out: PGC0207: `OcclusionEnabled` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
+  RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  UseKinematicBodies left out: PGC0207: `UseKinematicBodies` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
+  Visible left out: PGC0207: `Visible` of a TileMapLayer isn't part of the match. It's how the layer looks on each machine: set it in `_Process`, from what simulated code keeps in a field. For a layer that's out of play, set its `Enabled` here.
+  YSortOrigin left out: PGC0207: `YSortOrigin` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
+  ZIndex left out: PGC0207: `ZIndex` of a TileMapLayer isn't part of the match. It's how the layer looks on each machine: set it in `_Process`, from what simulated code keeps in a field. For a layer that's out of play, set its `Enabled` here.

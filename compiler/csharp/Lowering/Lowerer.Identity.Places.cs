@@ -465,6 +465,8 @@ namespace PurrNet.Cheetah.CSharp
                 return controller;
             if (AgentAssignment(a) is string sent)
                 return sent;
+            if (BlockAssignment(a) is string block) // (Unity.Tilemaps)
+                return block;
             if (WheelAssignment(a) is string wheel)
                 return wheel;
             if (Rigidbody2DAssignment(a) is string rigidbody2d)

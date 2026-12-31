@@ -41,7 +41,7 @@ static partial class Program
 
     // The engine's own components whose members the simulation keeps
     static readonly string[] ReferenceEngines = { "Transform", "BoxCollider", "SphereCollider", "CapsuleCollider", "BoxCollider2D", "CircleCollider2D", "CapsuleCollider2D", "AI.NavMeshObstacle" };
-    static readonly string[] ReferenceGodots = { "RayCast3D", "RayCast2D", "NavigationObstacle3D", "NavigationRegion3D" };
+    static readonly string[] ReferenceGodots = { "RayCast3D", "RayCast2D", "TileMapLayer", "NavigationObstacle3D", "NavigationRegion3D" };
 
     static int ReferenceCoverage(string folder, string purrc, bool update)
     {
@@ -129,7 +129,7 @@ static partial class Program
         var found = new List<ReferenceClass>();
         void add(INamedTypeSymbol type, string name)
         {
-            var c = new ReferenceClass { Name = name, Asked = !godotHost && type.Name.Contains("Joint"), Alive = name != type.Name, Flat = type.Name.Contains("2D") };
+            var c = new ReferenceClass { Name = name, Asked = !godotHost && type.Name.Contains("Joint"), Alive = name != type.Name, Flat = type.Name.Contains("2D") || type.Name == "TileMapLayer" };
             var seen = new HashSet<string>(StringComparer.Ordinal);
             for (var t = type; t != null; t = t.BaseType)
                 foreach (var member in t.GetMembers())
