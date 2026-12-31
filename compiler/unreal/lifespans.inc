@@ -60,7 +60,7 @@ static void find_life_spans(lowering *l)
         method *calls = NEW(method);
         *calls = (method){.name = str_from("purrLifeSpan"), .at = own->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = own->at, .from = &none,
             .parsed = true, .reached = true, .ends = true};
-        vec_push(d->methods, calls);
+        cpp_add_method(&l->prog, d, calls);
     }
 }
 

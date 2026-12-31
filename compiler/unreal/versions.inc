@@ -14,7 +14,7 @@ static void calls(lowering *l, method *to, const bool here, const bool by_class)
         if (had.to == to && had.here == here && had.by_class == by_class) return;
     }
     vec_push(l->m->calls, ((call_made){to, here, by_class}));
-    l->grew = true;
+    gains(l);
 }
 
 // `m` as an Actor of `d` has it: the nearest that stands in for it, going up from there

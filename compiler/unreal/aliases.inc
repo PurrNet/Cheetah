@@ -47,12 +47,10 @@ static bool never_past(const stmt *s);
 // The methods named as `call` has it, that code of the project's has. NULL after the last
 static method *next_named(const lowering *l, const expr *call, int *d, int *k)
 {
-    for (; *d < l->prog.decls.count; ++*d, *k = 0)
-        for (const decl *of = l->prog.decls.items[*d]; *k < of->methods.count;) {
-            method *const m = of->methods.items[(*k)++];
-            if (!m->purr && m->parsed && m->body && str_eq(m->name, call->a->name)) return m;
-        }
-    return NULL;
+    method *m;
+    do m = cpp_next(&l->prog, call->a->name, d, k);
+    while (m && (m->purr || !m->parsed || !m->body));
+    return m;
 }
 
 static bool gives_it(const watch *w, const stmt *s);
@@ -139,7 +137,7 @@ static void has_place(const watch *w)
         if (!loose(m)) vec_push(m->needs.sets, (decl *)(uintptr_t)w->place);
         else if (m->changed.count) m->changed.items[0] = true;
         else vec_push(m->changed, true);
-        w->l->grew = true;
+        gains(w->l);
     }
 }
 
