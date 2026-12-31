@@ -130,7 +130,7 @@ static void gen_far_rows(gen *g, const int a, const char *pad, const bool places
 static int near_plain_bytes(const type t)
 {
     switch (t.kind) {
-    case TY_BOOL: case TY_BYTE: case TY_INT: case TY_FLOAT: case TY_DOUBLE: case TY_CHAR:
+    case TY_BOOL: case TY_BYTE: case TY_INT: case TY_LONG: case TY_FLOAT: case TY_DOUBLE: case TY_CHAR:
     case TY_ENUM: case TY_PLAYER: case TY_ENTITY: case TY_LOCAL_ENTITY:
     case TY_FLOAT2: case TY_FLOAT3: case TY_FLOAT4:
     case TY_DOUBLE2: case TY_DOUBLE3: case TY_DOUBLE4:
