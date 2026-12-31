@@ -2261,3 +2261,62 @@ func go() -> void:
 	nums.append(1)
 	print("arr_let ", t.size())
 	print("arr_let ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
+
+### packed_in_array
+var outer: Array[PackedInt32Array] = [PackedInt32Array([1, 2]), PackedInt32Array([3]), PackedInt32Array([1, 2]), PackedInt32Array()]
+var fl: Array[PackedFloat32Array] = [PackedFloat32Array([0.5]), PackedFloat32Array([0.5, 1.5])]
+var vs: Array[PackedVector2Array] = [PackedVector2Array([Vector2(1, 2)]), PackedVector2Array()]
+var by: Dictionary[int, PackedInt32Array] = {1: PackedInt32Array([1, 2]), 2: PackedInt32Array([3])}
+var n := 0
+func made(k: int) -> PackedInt32Array:
+	n = n * 10 + k
+	return PackedInt32Array([1, k])
+func go() -> void:
+	var p := PackedInt32Array([1, 2])
+	print("in ", p in outer, " ", not (p in outer), " ", PackedInt32Array([2, 1]) in outer, " ", made(2) in outer, " ", PackedInt32Array() in outer)
+	print("has ", outer.has(p), " ", outer.has(PackedInt32Array([3, 3])), " ", outer.has(made(3)), " ", n)
+	print("find ", outer.find(p), " ", outer.find(p, 1), " ", outer.find(PackedInt32Array([9])), " ", outer.rfind(p), " ", outer.find(made(2)))
+	print("count ", outer.count(p), " ", outer.count(PackedInt32Array([9])), " ", outer.count(PackedInt32Array()))
+	print("floats ", PackedFloat32Array([0.5]) in fl, " ", fl.find(PackedFloat32Array([0.5, 1.5])), " ", fl.count(PackedFloat32Array([1.5])))
+	print("vectors ", PackedVector2Array([Vector2(1, 2)]) in vs, " ", vs.has(PackedVector2Array([Vector2(1, 3)])), " ", vs.find(PackedVector2Array()))
+	outer.erase(p)
+	print("erase ", outer.size(), " ", outer.count(p), " ", outer[0].size())
+	outer.erase(PackedInt32Array([9]))
+	outer.erase(made(2))
+	print("erase ", outer.size(), " ", outer.count(p), " ", outer[0].size())
+	var there: Array[PackedInt32Array] = [p, PackedInt32Array([4])]
+	print("local ", p in there, " ", there.find(PackedInt32Array([4])))
+	print("dict ", p in by.values())
+	print("same ", p == outer[0], " ", PackedInt32Array([3]) == outer[0], " ", n)
+
+### packed_in_array_more
+class Row:
+	var lines: Array[PackedInt32Array] = [PackedInt32Array([5]), PackedInt32Array([6, 7])]
+	func at(p: PackedInt32Array) -> int:
+		return lines.find(p)
+var outer: Array[PackedInt32Array] = [PackedInt32Array([1, 2]), PackedInt32Array([3])]
+var row := Row.new()
+var n := 0
+func take(k: int) -> PackedInt32Array:
+	n = n * 10 + k
+	outer.append(PackedInt32Array([k]))
+	return PackedInt32Array([k])
+func all_of() -> Array[PackedInt32Array]:
+	n = n * 10 + 9
+	return outer
+func go() -> void:
+	print(take(4) in outer, " ", outer.has(take(5)), " ", outer.find(take(6)), " ", outer.count(take(4)), " ", n, " ", outer.size())
+	n = 0
+	print(take(7) in all_of(), " ", all_of().find(take(8)), " ", n)
+	outer.erase(outer[0])
+	outer.erase(take(4))
+	print(outer.size(), " ", outer[0], " ", outer.rfind(PackedInt32Array([4])), " ", outer.find(PackedInt32Array([4]), 2))
+	print(row.at(PackedInt32Array([6, 7])), " ", row.lines.has(PackedInt32Array([5])), " ", PackedInt32Array([5, 6]) in row.lines)
+	row.lines.erase(PackedInt32Array([5]))
+	print(row.lines.size(), " ", row.at(PackedInt32Array([6, 7])))
+	if PackedInt32Array([6, 7]) in row.lines and not PackedInt32Array([5]) in row.lines:
+		print("both")
+	for p in outer:
+		if row.lines.has(p) or p in outer:
+			n += 1
+	print(n, " ", outer.any(func(p: PackedInt32Array) -> bool: return p in outer))

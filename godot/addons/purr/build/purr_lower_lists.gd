@@ -231,6 +231,9 @@ static func _need(ctx: PurrLowerCtx, name: String, purr: String, may := false) -
 	var text: bool = purr == "string"
 	ctx.lower._extra_helpers[fn] = WRITTEN[name].replace("\r", "").format({"T": "int" if scenes else purr, "N": of, "R": "int" if scenes else purr + ("?" if may else ""), "none": "-1" if scenes else "null" if may else "default",
 		"less": "a.CompareTo(b) < 0" if text else "a < b", "more": "a.CompareTo(b) > 0" if text else "a > b"})
+	if purr.begins_with("List<") and " == what" in WRITTEN[name]:   # (an array of packed arrays, which `==` doesn't compare)
+		var same := ctx._same_lists(purr.trim_prefix("List<").trim_suffix(">"))
+		ctx.lower._extra_helpers[fn] = ctx.lower._extra_helpers[fn].replace("list[i] == what", same + "(list[i], what)").replace("one == what", same + "(one, what)")
 	return "Godot." + fn
 
 
