@@ -666,6 +666,11 @@ impulse) given in this tick's step, `gravityScale`, `linearDamping`, `angularDam
 rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `loop`) and `TilemapCollider`, each with
 `density`, `friction`, `bounce` and `trigger` (a segment, a chain and a tilemap have no density).
 
+`Physics2D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`, `sleeping` and `maxSpin` set the world, read and written in
+simulated code. A body turns up to 45 degrees a tick unless `Physics2D.maxSpin` says how fast bodies may spin, in radians a
+second: `Physics2D.maxSpin = 40;`. With a higher limit than 45 degrees a tick, they turn that far, up to 90. It's one limit
+for all of them: a 2D body has none of its own.
+
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
 are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
