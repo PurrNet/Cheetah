@@ -1,0 +1,46 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [
+    { "class": "Game.Maker", "field": "Usual", "of": "", "shape": "one", "needed": true, "made": "picked.Instantiate<Item>()", "file": "Maker.cs", "line": 36 }
+  ],
+  "loaded": [],
+  "finds": ["Game.Bow", "Game.Item"],
+  "loadedAs": [],
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Bow", "class": "Game.Bow", "base": "Game.Item", "file": "Bow.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "Arrows", "key": "Arrows", "kind": "state", "serialized": true, "shape": 0, "default": "3" }
+      ],
+      "requires": ["Game.Item"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Item", "class": "Game.Item", "file": "Item.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "Damage", "key": "Damage", "kind": "state", "serialized": true, "shape": 0, "default": "1" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Game.Maker", "class": "Game.Maker", "file": "Maker.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "Usual", "key": "Usual", "kind": "prefab", "serialized": true, "spawned": { "file": "Maker.cs", "line": 35 }, "shape": 1 },
+        { "name": "Id", "key": "Id", "kind": "state", "serialized": true, "shape": 2, "default": "\"sword\"" },
+        { "name": "Done", "key": "Done", "kind": "state", "serialized": true, "shape": 3 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Maker_Init", "method": "Init", "kind": "on", "line": 16 }, { "purr": "Game.Maker_Make", "method": "Make", "kind": "simulate", "line": 22 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "int" },
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "string", "type": "string" },
+    { "form": "bool", "type": "bool" }
+  ],
+  "enums": [] }
+,
+  "places": ["Game.Maker"],
+  "beside": ["Game.Item"]
+}

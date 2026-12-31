@@ -555,7 +555,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|ag
     if(MODE MATCHES "_csharp$")
         file(GLOB scripts RELATIVE "${project}/tests/${rigs}" "${project}/tests/${rigs}/*.gd")
         list(REMOVE_ITEM scripts play_${rigs}.gd)
-        file(GLOB scenes "${project}/tests/${rigs}/*.tscn")
+        file(GLOB_RECURSE scenes "${project}/tests/${rigs}/*.tscn")
         foreach(script IN LISTS scripts)   # ghost2d.gd's is RigGhost2D.cs
             string(REPLACE ".gd" "" name "${script}")
             string(SUBSTRING "${name}" 0 1 first)
@@ -597,6 +597,8 @@ if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|ag
                 endforeach()
             elseif(rigs STREQUAL "numbers")
                 set(walked Gem Cave)
+            elseif(rigs STREQUAL "found")
+                set(walked Damage Arrows)
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
                     Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Keep Ferry Pier Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them

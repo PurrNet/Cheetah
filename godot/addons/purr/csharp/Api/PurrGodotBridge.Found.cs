@@ -20,6 +20,17 @@ namespace PurrNet.Cheetah
             FoundOf.Clear();
         }
 
+        // Match.Scenes: what the runner lists for Simulated.scenes
+        internal static List<PackedScene> Scenes<T>()
+        {
+            var scenes = new List<PackedScene>();
+            var runner = Runner();
+            if (runner == null) return scenes;
+            using var said = runner.Call("_scenes_of", QualifiedName(typeof(T)));
+            scenes.AddRange(said.AsGodotObjectArray<PackedScene>());
+            return scenes;
+        }
+
         // Null where the tree has to be walked: for a class or an interface that other nodes have too, say
         static T[] FoundIn<T>(Node scene)
         {
