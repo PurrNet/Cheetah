@@ -1,5 +1,5 @@
-// expect: 'Use' changes this while it reads it as 'it', which here is a copy, and stays as it was
-// expect: take 'it' by value, which is a copy in every language, or read the place itself after it changes
+// expect: 'Use' changes this while 'it' is another name of it
+// expect: take 'it' by value
 scene Main { }
 struct Item { int id; int count; }
 component Hero { int slot; List<Item> items; Item left; }

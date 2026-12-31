@@ -1,9 +1,9 @@
-// expect: 'Grow' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
-// expect: use 'hp' before that, or hand it the index
-// expect: 'Both' adds to or removes from what this is in, and then uses it as 'one', which is no longer in there
-// expect: 'Outer' adds to or removes from what this is in, and then uses it as 'hp', which is no longer in there
-// expect: 'Known' adds to or removes from what this is in, and then uses it as 'it', which is no longer in there
-// expect: 'Inner' adds to or removes from what this is in, and then uses it as 'n', which is no longer in there
+// expect: 'Grow' adds to or removes from what this is in, and then uses 'hp'
+// expect: use 'hp' before that
+// expect: 'Both' adds to or removes from what this is in, and then uses 'one'
+// expect: 'Outer' adds to or removes from what this is in, and then uses 'hp'
+// expect: 'Known' adds to or removes from what this is in, and then uses 'it'
+// expect: 'Inner' adds to or removes from what this is in, and then uses 'n'
 scene Main { }
 struct Item { int id; int count; List<int> tags; }
 component Hero { int slot; List<Item> items; List<Item> more; Map<int, Item> known; Entity<Hero> other; }

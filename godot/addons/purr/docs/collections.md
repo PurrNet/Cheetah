@@ -163,7 +163,7 @@ Unicode, the same on every machine: every capital comes before every small lette
 | `sort()` of an `Array` that isn't of `int`, `float` or `String` | the match orders numbers and text by itself | `items.sort_custom(func(a: Item, b: Item) -> bool: return a.weight < b.weight)` |
 | `slots[0] = null`, `slots.resize(4)` of a data class (`PGD0126`) | an element is always an object | take it out, `slots.remove_at(0)`, or keep a `var used := false` in the class |
 | `seen.append(target)`, where `target` may be `null` (`PGD0126`) | an element is always an object | `if target != null:` on the line before |
-| `bag == chest`, `bags.has(bag)` of arrays of a data class (`PGD0126`) | Godot compares them object by object | a field that tells them apart, or a `for` loop |
+| `bag == chest`, `bags.has(bag)` of arrays of a data class (`PGD0126`) | Godot compares them object by object | a `for` loop over what's in them |
 | a data class that `extends` another, or has a `signal` or a `static` (`PGD0123`) | it holds values | a field of the other class, and the rest in the script around it |
 | a command parameter that is an `Array[String]`, a `PackedStringArray`, a `Dictionary` or a nested `Array` (`PGD0055`) | a command carries plain values, `String`, nodes and `Array`s of plain values | send each text in a command of its own, or a number that stands for it |
 

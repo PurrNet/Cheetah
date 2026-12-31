@@ -6766,7 +6766,7 @@ func _mesh_twice(at: Dictionary, type: String, value: Dictionary) -> bool:
 	var from := PurrLowerLists.written(value)
 	if not type in MESHES or not from.k in ["name", "attr", "index"]:
 		return false
-	err(at, "PGD0124", "This would be another name of the mesh `%s` in Godot, where a change to either is seen in both, and the match keeps two. Use one name for it, or build another." % _gd_text(from))
+	err(at, "PGD0124", "This would be a copy of the mesh `%s`. Use one name for it." % _gd_text(from))
 	return true
 
 

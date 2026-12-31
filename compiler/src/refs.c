@@ -556,8 +556,8 @@ static void in_call(const expr *e, void *with)
         c->more |= p->mode == PARAM_READ;
         p->mode = PARAM_MUT;
         if (copy) {
-            diag_error(arg->at, "'" STR_FMT "' changes this while it reads it as '" STR_FMT "', which here is a copy, and stays as it was", STR_ARG(m->name), STR_ARG(p->name));
-            diag_note("take '" STR_FMT "' by value, which is a copy in every language, or read the place itself after it changes", STR_ARG(p->name));
+            diag_error(arg->at, "'" STR_FMT "' changes this while '" STR_FMT "' is another name of it", STR_ARG(m->name), STR_ARG(p->name));
+            diag_note("take '" STR_FMT "' by value", STR_ARG(p->name));
         } else if (picked) {
             expr *both_calls = made_expr(E_CONDITIONAL, e->type, e->at);
             both_calls->cond = (expr *)root_of(arg)->cond;
@@ -606,8 +606,8 @@ static void renames(const renamed *r, const stmt *s)
 static bool is_told(const stmt *s, const telling *t)
 {
     if (!t->told || !t->of->gave) return t->told != 0;
-    diag_error(s->name_at, "'" STR_FMT "' is read after this can change, and what '" STR_FMT "' gives is a copy here, which stays as it was", STR_ARG(s->name), STR_ARG(t->of->gave->name));
-    diag_note("read all it's needed for before that, or name the place itself instead of calling '" STR_FMT "'", STR_ARG(t->of->gave->name));
+    diag_error(s->name_at, "'" STR_FMT "' is another name of what '" STR_FMT "' gives, and is read after that can change", STR_ARG(s->name), STR_ARG(t->of->gave->name));
+    diag_note("read what you need of '" STR_FMT "' before the change", STR_ARG(s->name));
     return false;
 }
 
@@ -767,8 +767,8 @@ static void left_behind(const expr *e)
             told |= list.count < element.count && !element.step[list.count] && !memcmp(list.step, element.step, sizeof *list.step * (size_t)list.count);
         }
         if (!told) continue;
-        diag_error(e->args.items[i]->at, "'" STR_FMT "' adds to or removes from what this is in, and then uses it as '" STR_FMT "', which is no longer in there", STR_ARG(m->name), STR_ARG(m->params.items[i].name));
-        diag_note("use '" STR_FMT "' before that, or hand it the index", STR_ARG(m->params.items[i].name));
+        diag_error(e->args.items[i]->at, "'" STR_FMT "' adds to or removes from what this is in, and then uses '" STR_FMT "'", STR_ARG(m->name), STR_ARG(m->params.items[i].name));
+        diag_note("use '" STR_FMT "' before that", STR_ARG(m->params.items[i].name));
     }
 }
 

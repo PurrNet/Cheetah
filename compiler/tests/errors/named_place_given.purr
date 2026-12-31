@@ -1,5 +1,5 @@
-// expect: 'best' is read after this can change, and what 'Best' gives is a copy here, which stays as it was
-// expect: read all it's needed for before that, or name the place itself instead of calling 'Best'
+// expect: 'best' is another name of what 'Best' gives, and is read after that can change
+// expect: read what you need of 'best' before the change
 scene Main { }
 struct Item { int id; int count; }
 component Hero { int slot; List<Item> items; Item left; }

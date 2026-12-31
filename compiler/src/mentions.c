@@ -396,6 +396,7 @@ void check_mentioned(const program *prog, const expr *e)
     stored_types *const found = prog->stored;
     if (!prog->sharing->out || !e->at.line || !found->says[e->at.file] || is_in(&found->seen, mark_of(e))) return; // (No line: the generator's own)
     put_in(&found->seen, mark_of(e)); // (Said once)
-    diag_error(e->at, "this is in the game's C, and the check of which objects are shared never went to it");
-    diag_note("it's a mistake in purrc, not in the game: see_decl in mentions.c, or each_in_expr, leaves it out");
+    // (see_decl, or each_in_expr, leaves it out)
+    diag_error(e->at, "unexpected line");
+    diag_note("write it another way, and please report it");
 }

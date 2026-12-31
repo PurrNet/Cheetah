@@ -272,7 +272,7 @@ func _check_holding() -> void:
 					continue
 				if one == type:
 					lower._file = d.file
-					_err(f, "PGD0123", "A `%s` can't hold a `%s`%s: the match keeps the whole of each inside the other. Keep them all in one array and hold a number: `var %s_at := -1`." % [d.name, d.name, " in a field" if f.type == type else " through this `%s`" % f.type, f.name])
+					_err(f, "PGD0123", "A `%s` can't hold a `%s`%s. Keep them all in one array and hold a number: `var %s_at := -1`." % [d.name, d.name, " in a field" if f.type == type else " through this `%s`" % f.type, f.name])
 					break
 				if not met.has(one):
 					met[one] = true
@@ -601,7 +601,7 @@ func _assign(s: Dictionary) -> void:
 	var place := PurrLowerLists.written(s.target)
 	if types.has(t.t):
 		if place.k == "index":
-			_whole(v, s.value)
+			_whole(v, s.value, "Take it out with `%s`." % ("erase" if t.keyed else "remove_at"))
 		elif t.slot != "":
 			_goes_in(t.slot, v)
 	_change("[" if place.k == "index" else place.get("id", place.get("name", "")))
@@ -681,9 +681,9 @@ func _maybe(r: Dictionary) -> bool:
 
 # An array or a dictionary of objects holds no null. What an empty array gave goes in as an empty one, as everywhere that
 # Godot's script would stop
-func _whole(r: Dictionary, at: Dictionary) -> Dictionary:
+func _whole(r: Dictionary, at: Dictionary, instead := "Leave it out.") -> Dictionary:
 	if r.nil:
-		_err(at, "PGD0126", "An element can't be null. Leave it out, or take it out with `remove_at` or `erase`.")
+		_err(at, "PGD0126", "An element can't be null. " + instead)
 	elif _maybe(r) and not r.taken:
 		var said := _said_as(at)
 		_err(at, "PGD0126", "%s may be null, and an element can't be. %s" % ["This" if said == "" else "`%s`" % said, "Put it in a local and ask first: `if one != null:`." if said == "" else "Ask first: `if %s != null:`." % said])
@@ -897,7 +897,9 @@ func _written(e: Dictionary) -> Dictionary:
 		"index":
 			var o := _rw(e.obj)
 			var g := PurrLower.parse_generic(o.t)
-			return _r(e.merged({"obj": o.n, "index": _rw(e.index).n}, true), g[-1] if not g.is_empty() else "")
+			var one := _r(e.merged({"obj": o.n, "index": _rw(e.index).n}, true), g[-1] if not g.is_empty() else "")
+			one["keyed"] = g.size() == 3
+			return one
 		"call":
 			return _call(e)
 		"array":
@@ -943,7 +945,7 @@ func _held_in(items: Array) -> String:
 func _lambda(e: Dictionary, given: Array, by: String) -> Dictionary:
 	if e.k != "lambda" or not e.has("value"):
 		if by == "map" and e.k == "name" and _functions(_cls, e.id).any(func(f: Array) -> bool: return _facts.has("written:%s.%s" % [f[0], f[1].name])):
-			_err(e, "PGD0126", "`%s` may give null, and an element can't be null. Loop over the array and append what isn't null." % e.id)
+			_err(e, "PGD0126", "`%s` may give null, and an element can't be. Loop over the array and append what isn't null." % e.id)
 		return _rw(e).n
 	_scopes.append({})
 	var had := _there.duplicate()
@@ -1003,13 +1005,13 @@ func _binary(e: Dictionary) -> Dictionary:
 		if l.nil and types.has(r.t) or r.nil and types.has(l.t):
 			return _r(_is_there(r if l.nil else l, e, e.op == "!="), "bool")
 		if not _held(l.t).is_empty() and not _held(r.t).is_empty() and not (types.has(l.t) and types.has(r.t)):
-			_err(e, "PGD0126", "This asks whether two names are one `%s`, which the match can't tell. Compare what tells them apart: an `id` of their own, or their indexes." % l.t)
+			_err(e, "PGD0126", "`%s` can't compare `%s`. Compare the elements in a `for` loop." % [e.op, l.t])
 		elif types.has(l.t) and l.t == r.t and (l.none or r.none):   # Both null are the same, and one that is isn't the other
 			return _r({"k": "call", "callee": {"k": "data_same", "same": e.op == "==", "type": l.t}, "args": [l.n, r.n], "line": e.line, "col": e.col}, "bool")
 	elif e.op == "in" and (types.has(l.t) and l.none or l.nil and _held(r.t).size() > 0 and types.has(PurrLower.parse_generic(r.t)[-1])):
 		return _r({"k": "call", "callee": {"k": "attr", "obj": r.n, "name": "has", "line": e.line, "col": e.col}, "args": [l.n], "may": true, "line": e.line, "col": e.col}, "bool")
 	elif e.op == "in" and not _held(l.t).is_empty() and not types.has(l.t):
-		_err(e, "PGD0126", "`in` looks for this very `%s`, and the match can't tell which is which. Look for what tells it apart: `slots.any(func(s): return s.id == id)`." % l.t)
+		_err(e, "PGD0126", "`in` can't compare `%s`. Compare the elements in a `for` loop." % l.t)
 	var t: String = "bool" if e.op in ["==", "!=", "<", ">", "<=", ">=", "in"] else ("float" if "float" in [l.t, r.t] else l.t)
 	return _r(e.merged({"l": l.n, "r": r.n}, true), r.t if e.op == "+" and not _held(r.t).is_empty() else t)
 
@@ -1230,9 +1232,7 @@ func _of_list(e: Dictionary, o: Dictionary) -> Dictionary:
 	var elem: String = g[-1]
 	if not _held(elem).is_empty():
 		if name in SEARCHES and not (name in ["has", "erase"] if g.size() == 3 else types.has(elem) and name != "bsearch"):
-			_err(e, "PGD0126", "`%s` looks for this very `%s`, and the match can't tell which is which. %s" % [name, elem,
-				"Find its index by what tells it apart, then take that out: `slots.remove_at(slots.find_custom(func(s): return s.id == id))`." if name == "erase" \
-				else "Look for what tells it apart: `slots.find_custom(func(s): return s.id == id)`."])
+			_err(e, "PGD0126", "`%s` can't compare `%s`. Compare the elements in a `for` loop." % [name, elem])
 			return _r(e, "int")
 		if name == "resize":
 			_err(e, "PGD0126", "`resize` would leave nulls in the array. Add them one by one: `for i in 4: slots.append(%s.new())`." % elem)
