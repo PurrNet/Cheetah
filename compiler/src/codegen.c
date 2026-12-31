@@ -38285,8 +38285,9 @@ static void gen_client_event_check(gen *g)
               "    while (at < size) {\n"
               "        if (size - at < sizeof(purr_heard)) return false;\n"
               "        purr_heard h;\n        memcpy(&h, data + at, sizeof h);\n"
-              "        if (h.size < sizeof h || h.size > size - at || (h.size & 7u) || h.as) return false;\n"
-              "        if (h.purr_pad && !(h.wants & (PURR_HEARD_TOLD | PURR_HEARD_TELLS))) return false;\n"
+              "        if (h.size < sizeof h || h.size > size - at || (h.size & 7u) || h.as || ");
+    sb_put(o, sharded(g) ? "(h.purr_pad && !(h.wants & (PURR_HEARD_TOLD | PURR_HEARD_TELLS)))" : "h.purr_pad");
+    sb_put(o, ") return false;\n"
               "        switch (h.event) {\n"
               "        case PURR_HEARD_DESTROYED_CAUSE:\n"
               "            if (h.size != sizeof h || purr_entity_is_null(h.target)\n"
