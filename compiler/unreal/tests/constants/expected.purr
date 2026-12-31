@@ -128,7 +128,7 @@ const int purrKept_Left = 1;
 const int purrKept_Right = 2;
 const int purrKept_Next = 5;
 const int purrKept_After = purrKept_Next + AShop_Slots;
-string purrFn_Listed(List<int> All)
+string purrFn_Listed(purr_ref List<int> All)
 {
     mut string Line = "";
     foreach (var One in All)
@@ -138,7 +138,7 @@ string purrFn_Listed(List<int> All)
     return UnrealTrimEnd(Line);
 }
 
-FWare FWare_Make__2(string InName)
+FWare FWare_Make__2(purr_ref string InName)
 {
     mut FWare self = FWare { };
     self = FWare { Cost = 4, Weight = 1.5, Where = float3(4, 0, 1.5) };
@@ -154,7 +154,7 @@ system AShop_Step(AShop self)
         return;
     }
     AShop_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -201,7 +201,7 @@ void AShop_Constants() given (AShop self)
 void AShop_Texts()
 {
     AShop_Say($"{Greeting} {AShop_Title} {purrKept_Own} {purrKept_Steps[1]}");
-    foreach (var One in Names_All())
+    foreach (purr_ref var One in Names_All())
     {
         AShop_Say(One + Words_At(One.length % 2));
     }
@@ -351,7 +351,7 @@ void AShop_Chained()
     AShop_Say($"twice {AShop_Twice}, half {AShop_Half}, up {Next}, down {Downhill_Next}, after {purrKept_After}");
 }
 
-void AShop_Say(string What) given (mut AShop self)
+void AShop_Say(purr_ref string What) given (mut AShop self)
 {
     self.Said.Add(What);
 }

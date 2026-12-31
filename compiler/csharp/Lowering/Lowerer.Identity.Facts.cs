@@ -1609,7 +1609,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         static bool IsInitialized(SyntaxNode node) =>
-            node.Parent is AssignmentExpressionSyntax set && set.Left == node && set.Parent is InitializerExpressionSyntax;
+            node.Parent is AssignmentExpressionSyntax set && set.Left == node && SetsMember(set);
 
         // A place the code writes: whose it is. `changes`: a call that changes what it's called on (`vis.Set<Secret>(...)`),
         // where `target` is that and not a name given another value.

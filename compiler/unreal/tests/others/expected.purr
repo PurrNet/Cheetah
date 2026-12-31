@@ -34,7 +34,7 @@ void ACrate_Hurt(int By) given (mut ACrate self)
     self.Hp -= By;
 }
 
-void ACrate_Put(float3 At, float Damping) given (mut Transform purrPlace, mut Box3D.Body purrBody)
+void ACrate_Put(purr_ref float3 At, float Damping) given (mut Transform purrPlace, mut Box3D.Body purrBody)
 {
     purrPlace.position = At;
     purrBody.linearDamping = Damping;

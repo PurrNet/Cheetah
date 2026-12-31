@@ -10,7 +10,7 @@ input AimInput
     bool fire;
     float3 aim;
 
-    Sample(Devices devices)
+    Sample(purr_ref Devices devices)
     {
         fire = devices.keyboard.space.down;
         aim = float3(0, 0, 1);

@@ -84,7 +84,7 @@ function file(name, text) {
     text = text.replace(/\bAIt\b/g, "A" + name);
     const part = { file: "", class: "", run: "" };
     let at = "run";
-    for (const line of text.split("\n")) {
+    for (const line of text.replace(/\bAIt\b/g, "A" + name).split("\n")) {
         const head = /^\/\/ (file|class|run)$/.exec(line);
         if (head) at = head[1];
         else part[at] += line + "\n";

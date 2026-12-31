@@ -148,7 +148,7 @@ PURR_TEST(ownership_views_wait_for_a_match)
 PURR_TEST(ownership_is_a_name_everywhere_else)
 {
     start();
-    PURR_CHECK(local.ownership.ownership == 3);
+    PURR_CHECK(local.ownership_.ownership == 3);
     frame_as(0);
     PURR_CHECK(local.Tally.share == 15);
 }

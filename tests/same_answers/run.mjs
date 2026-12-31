@@ -11,12 +11,19 @@
 //                        each, `### <name>` and its source, which the host's adapter puts into a class. A name with
 //                        `: refused <code>` after it must be refused by that code of the front end's, and one with
 //                        `: differs, <page>` is a difference the docs' page tells of (both sides run, and must differ).
+//                        `: wrong, <where>` is a fault that is still there: the match gives another answer and nobody
+//                        is told, or purrc refuses the Purr. The test fails once that is over, for the mark to go.
+//                        With `--shared yes` it has to be right, but for one marked `: wrong in both, <where>`.
 //   generate.mjs         Made from a seed: the same trees for every host, each written by its adapter.
 //                        A host can make more of its own (`also`): hosts/csharp/handed.mjs hands one object about under
 //                        several names, and named.mjs puts plain objects in several places, which the match can't always
 //                        follow: a program that is refused is right there, and one that answers wrong is not.
 //   effects.mjs          A call with an effect in every place an expression can stand in, by the table of places in
 //                        hosts/<host>/effects.mjs. None may be lost, done twice, or done too early.
+//
+// `--shared yes`, for C#: the written cases in the form where two names are one object, as in the language, which purr-cs
+// writes with its hidden --say-copies. The marks are of today's form. There a case marked refused can be accepted, and is
+// then held to the language like any other.
 //
 // A generated program that goes wrong is made smaller while it still does (not with `--least no`), and said with its
 // source and both answers.
@@ -46,12 +53,15 @@ export function readCases(text, file) {
     const cases = [];
     for (const part of text.replace(/\r/g, "").split(/^### /m).slice(1)) {
         const end = part.indexOf("\n");
-        const head = /^(\w+)(?:: (refused) (P\w+)|: (differs), (\S+))?\s*$/.exec(part.slice(0, end));
-        if (!head) throw Error(`${file}: "### ${part.slice(0, end)}" is no "### <name>", "### <name>: refused <code>" or "### <name>: differs, <page>"`);
-        cases.push({ name: head[1], source: part.slice(end + 1).trimEnd() + "\n", refused: head[3], differs: head[5], file });
+        const head = /^(\w+)(?:: (refused) (P\w+)|: (differs), (\S+)|: (wrong(?: in both)?), (.+))?\s*$/.exec(part.slice(0, end));
+        if (!head) throw Error(`${file}: "### ${part.slice(0, end)}" is no "### <name>", "### <name>: refused <code>", "### <name>: differs, <page>" "### <name>: wrong, <where>" or "### <name>: wrong in both, <where>"`);
+        cases.push({ name: head[1], source: part.slice(end + 1).trimEnd() + "\n", refused: head[3], differs: head[5], wrong: head[7], both: head[6] === "wrong in both", file });
     }
     return cases;
 }
+
+// A case as `--shared yes` holds it
+export const inShared = c => ({ ...c, refused: undefined, mayRefuse: c.refused !== undefined, wrong: c.both ? c.wrong : undefined });
 
 // What is wrong with a program, or null. `want` is what the case says of itself
 export function judge(want, host, match) {
@@ -60,17 +70,20 @@ export function judge(want, host, match) {
     if (match.over) return `the match goes over ${match.over}`;
     if (want.mixed && host && !(host.length > 0)) return null; // No program of the language, or one that stops there
     if (match.crash) return `the front end stopped: ${match.crash}`;
-    if (match.leak) return `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
+    if (match.leak) return want.wrong ? null : `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
     if (want.generated && !want.every && host?.some?.(line => line.startsWith("throws "))) return null; // ...with an exception, where the match goes on
     if (want.refused) {
         if (!match.refused) return `it should be refused by ${want.refused}, and it is accepted`;
         return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
     }
+    if (want.mayRefuse && match.refused) return null;
     if (host === undefined) return "the language says nothing of it";
     if (host.error) return `the language doesn't take it: ${host.error}`;
     if (want.body?.refused) return match.refused ? null : "it is marked as refused with a ?, and is accepted: leave the mark out";
+    if (match.refused && want.wrong) return `it is refused now, by ${said(match.refused)}: say so in place of its \`: wrong\``;
     if (match.refused) return want.generated && !want.every ? null : `it is refused: ${said(match.refused)}`;
     const same = host.length === match.length && host.every((line, i) => line === match[i]);
+    if (want.wrong) return same ? "it is right now: take its `: wrong` away" : null;
     if (want.differs) return same ? `it differs no longer, and ${want.differs} says it does` : null;
     if (!host.length) return "neither says anything";
     return same ? null : "the match gives another answer";
@@ -140,12 +153,12 @@ async function main() {
 
     const folder = join(here, "cases", adapter.cases ?? opts.host);
     const written = !existsSync(folder) ? [] : readdirSync(folder).filter(f => f.endsWith(".txt")).sort()
-        .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f));
+        .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f)).map(c => (opts.shared ? inShared(c) : c));
     const twice = written.find((c, i) => written.findIndex(o => o.name === c.name) !== i);
     if (twice) throw Error(`${twice.file}: "${twice.name}" is the name of two cases`);
     const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...(adapter.also ?? []), ...(adapter.effects ? [adapter.effects] : [])];
     const made = kinds.flatMap(by => by.made(seed, count).map(c => ({ ...c, by, source: by.source(c.body), generated: true })));
-    const list = [...written, ...made]
+    const list = [...written, ...(opts.shared ? [] : made)]
         .filter(c => !only || only.some(o => (o.endsWith("*") ? c.name.startsWith(o.slice(0, -1)) : c.name === o)));
     if (!list.length) throw Error("no program has that name");
 

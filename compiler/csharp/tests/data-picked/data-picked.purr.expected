@@ -172,12 +172,14 @@ system Ranks_Tick(mut Ranks ranks)
         }
         ranks.foes[foeAt2].name += "!";
     }
-    mut int sum = 0;
-    foreach (var f in strongest)
-    {
-        sum += ranks.foes[f].hp;
-    }
-    ranks.top = ranks.top * 3 + strongest.count + sum;
+    ranks.top = ranks.top * 3 + strongest.count + purr_value {
+        mut int sum = 0;
+        foreach (var f in strongest)
+        {
+            sum += ranks.foes[f].hp;
+        }
+        return sum;
+    };
     mut List<int> odd = [];
     for (int f = 0; f < ranks.foes.count; f++)
     {
@@ -237,16 +239,18 @@ system Ranks_Tick(mut Ranks ranks)
     {
         ranks.foes[fAt].hp++;
     }
-    mut bool any = false;
-    foreach (var f in weak)
-    {
-        if (ranks.foes[f].hp > 9)
+    ranks.sorted = ranks.sorted * 3 + weak.count + (purr_value {
+        mut bool any = false;
+        foreach (var f in weak)
         {
-            any = true;
-            break;
+            if (ranks.foes[f].hp > 9)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    ranks.sorted = ranks.sorted * 3 + weak.count + (any ? 1 : 0);
+        return any;
+    } ? 1 : 0);
     mut List<int> copy = [];
     for (int item = 0; item < ranks.foes.count; item++)
     {
@@ -289,18 +293,22 @@ system Ranks_Tick(mut Ranks ranks)
         if (!(ranks.foes[foeAt4].id > 2)) continue;
         ranks.foes[foeAt4].hp--;
     }
-    mut int count = 0;
-    foreach (var f in some)
-    {
-        if (ranks.foes[f].hp > 5) count += 1;
-    }
-    mut int sum2 = 0;
-    foreach (var f in fewer)
-    {
-        if (!(ranks.foes[f].hp > 1)) continue;
-        sum2 += ranks.foes[f].id;
-    }
-    ranks.chained = ranks.chained * 3 + fewer.count + count + sum2;
+    ranks.chained = ranks.chained * 3 + fewer.count + purr_value {
+        mut int count = 0;
+        foreach (var f in some)
+        {
+            if (ranks.foes[f].hp > 5) count += 1;
+        }
+        return count;
+    } + purr_value {
+        mut int sum2 = 0;
+        foreach (var f in fewer)
+        {
+            if (!(ranks.foes[f].hp > 1)) continue;
+            sum2 += ranks.foes[f].id;
+        }
+        return sum2;
+    };
     for (int fAt2 = 0; fAt2 < ranks.foes.count; fAt2++)
     {
         if (ranks.foes[fAt2].hp > 20) ranks.foes[fAt2].hp = 1;

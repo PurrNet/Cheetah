@@ -43,13 +43,15 @@ system Digger_Step(mut Box2D.Body body, mut Godot.Character2D character, mut Dig
     {
         if (Godot.CellAlternative(world, digger.Ground, near) != 0 || Godot.CellHas(world, digger.Ground, near, Godot.FLIP_H)) Godot.SetCell(world, plants, near, 1, int2(0, 2), 0);
     }
-    mut List<int2> list = [];
-    foreach (var c in Godot.UsedCells(world, digger.Ground))
-    {
-        if (!(c.y == cell.y)) continue;
-        list.Add(c);
-    }
-    digger.Near = list;
+    digger.Near = purr_value {
+        mut List<int2> list = [];
+        foreach (var c in Godot.UsedCells(world, digger.Ground))
+        {
+            if (!(c.y == cell.y)) continue;
+            list.Add(c);
+        }
+        return list;
+    };
     character.velocity = float2(Godot.UsedCells(world, plants).count + Godot.UsedCells(world, plants, 1, int2(-1, -1), -1).count, Godot.TileSizeOf(world, plants).y);
     Godot.Rect2i used = Godot.UsedRect(world, digger.Ground);
     if (Godot.HasPoint(used, cell) && Godot.RectArea(used) > 4) body.position = Godot.OutOfLayer(world, digger.Ground, Godot.MapToLocal(world, digger.Ground, Godot.End(used)));

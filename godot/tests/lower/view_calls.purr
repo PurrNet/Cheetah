@@ -57,3 +57,5 @@ namespace Godot.Views
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

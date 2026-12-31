@@ -1,0 +1,13 @@
+// A value of Purr's own code, as a package has them, which says itself what it is between two others: with text and a list
+// made on the way
+struct Mark
+{
+    string label;
+    List<int> values;
+    float x;
+
+    Mark Interpolate(Mark from, Mark to, float t)
+    {
+        return Mark { label = $"{from.label}:{to.label}", values = [from.values.count > 0 ? from.values[0] : -1, to.values[0]], x = Math.Lerp(from.x, to.x, t) };
+    }
+}

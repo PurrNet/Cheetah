@@ -85,7 +85,7 @@ const void *purr_list_cache_fill(purr_list_cache *c, const purr_list l, const in
         const purr_page *p = __atomic_load_n(&pages[chunk >> PURR_HEAP_PAGE_SHIFT], __ATOMIC_ACQUIRE);
         c->first = n * c->count;
         c->elements = (const uint8_t *)purr_page_data(p) + sizeof(purr_block);
-        c->writable = false;
+        c->writable = c->adds = false;
         return c->elements + (size_t)((uint32_t)i - c->first) * size;
     }
     *c = (purr_list_cache){0};
@@ -100,7 +100,7 @@ const void *purr_list_cache_fill(purr_list_cache *c, const purr_list l, const in
     const purr_page *p = __atomic_load_n(&pages[OFFSET(l.at) >> PURR_HEAP_PAGE_SHIFT], __ATOMIC_ACQUIRE);
     const purr_block *b =
         (const purr_block *)(const void *)((const uint8_t *)purr_page_data(p) + (size_t)(OFFSET(l.at) - ((uint64_t)p->first << PURR_HEAP_PAGE_SHIFT)));
-    *c = (purr_list_cache){l.at, moves, &heap->moves, heap, b, 0, b->a, (const uint8_t *)(b + 1), false};
+    *c = (purr_list_cache){l.at, moves, &heap->moves, heap, b, 0, b->a, (const uint8_t *)(b + 1), false, false};
     if (b->b == PURR_LIST_ASSET) c->elements = (const uint8_t *)found - (size_t)(uint32_t)i * size;
     if (b->b & PURR_LIST_CHUNKED) {
         const uint32_t per = PURR_LIST_CHUNK / size;
@@ -128,7 +128,7 @@ void *purr_list_cache_fill_mut(purr_list_cache *c, const purr_list l, const int3
         if (i < 0 || (uint32_t)i >= b->a || b->b == PURR_LIST_ASSET) return NULL;
         const purr_block *own = purr_heap_write_in(heap, p, OFFSET(l.at)); // Its page the heap's own from here on
         const uint32_t moves = __atomic_load_n(&heap->moves, __ATOMIC_RELAXED); // After: a page just copied counts
-        *c = (purr_list_cache){l.at, moves, &heap->moves, heap, own, 0, own->a, (const uint8_t *)(own + 1), true};
+        *c = (purr_list_cache){l.at, moves, &heap->moves, heap, own, 0, own->a, (const uint8_t *)(own + 1), true, false};
         return (uint8_t *)(uintptr_t)(own + 1) + (size_t)(uint32_t)i * size;
     }
     void *found = purr_list_page_at_mut(heap, p, OFFSET(l.at), i, size); // The chunk's page the heap's own from here on
@@ -138,7 +138,7 @@ void *purr_list_cache_fill_mut(purr_list_cache *c, const purr_list l, const int3
     pages = __atomic_load_n(&heap->page, __ATOMIC_ACQUIRE);
     p = __atomic_load_n(&pages[OFFSET(l.at) >> PURR_HEAP_PAGE_SHIFT], __ATOMIC_ACQUIRE);
     b = (const purr_block *)(const void *)((const uint8_t *)purr_page_data(p) + (size_t)(OFFSET(l.at) - ((uint64_t)p->first << PURR_HEAP_PAGE_SHIFT)));
-    *c = (purr_list_cache){l.at, moves, &heap->moves, heap, b, 0, b->a, (const uint8_t *)(b + 1), true};
+    *c = (purr_list_cache){l.at, moves, &heap->moves, heap, b, 0, b->a, (const uint8_t *)(b + 1), true, false};
     if (b->b & PURR_LIST_CHUNKED) {
         const uint32_t per = PURR_LIST_CHUNK / size;
         c->first = (uint32_t)i / per * per;
@@ -361,9 +361,47 @@ static bool reserve(purr_list *l, const uint32_t more, const uint32_t size, cons
     return true;
 }
 
+// purr_list_add to a world's list that has room for one more in a block of its own, as nearly every one has: what
+// purr_list_insert does there, its heap, its block and its chunk each found once. NULL for any other, left as it is.
+// (It's zeros already: what's past a world's list's count is, purr_list_resize)
+static void *add_in_place(const purr_list l, const uint32_t size, const uint32_t where)
+{
+    if (!l.at || purr_handle_where(l.at) == PURR_IN_SCRATCH || !purr_handle_in(l.at, where)) return NULL;
+    purr_heap *heap = purr_heap_of(purr_handle_where(l.at));
+    if (!heap) return NULL;
+    const purr_block *b = purr_heap_block(heap, OFFSET(l.at));
+    if (b->b == PURR_LIST_ASSET) return NULL;
+    const uint32_t count = b->a, per = b->b & PURR_LIST_CHUNKED ? PURR_LIST_CHUNK / size : 0u;
+    if (count >= (per ? (uint64_t)(b->b & ~PURR_LIST_CHUNKED) * per : b->b)) return NULL;
+    purr_block *own = purr_heap_write(heap, OFFSET(l.at));
+    own->a = count + 1u;
+    char *at = per ? (char *)(purr_heap_write(heap, directory(own)[count / per]) + 1) + (size_t)(count % per) * size
+                   : (char *)items(own) + (size_t)count * size;
+    return at;
+}
+
 void *purr_list_add(purr_list *l, const uint32_t size, const uint32_t where)
 {
-    return purr_list_insert(l, purr_list_count(*l), size, where);
+    void *at = add_in_place(*l, size, where);
+    return at ? at : purr_list_insert(l, purr_list_count(*l), size, where);
+}
+
+void *purr_list_cache_add(purr_list_cache *c, purr_list *l, const uint32_t size, const uint32_t where)
+{
+    void *at = purr_list_add(l, size, where); // Its block's page and its chunk's are the heap's own from here on
+    *c = (purr_list_cache){0};
+    purr_heap *heap = at && purr_handle_where(l->at) != PURR_IN_SCRATCH ? purr_heap_of(purr_handle_where(l->at)) : NULL;
+    if (!heap) return at;
+    const uint32_t moves = __atomic_load_n(&heap->moves, __ATOMIC_RELAXED); // After: a page just copied counts
+    const purr_block *b = purr_heap_block(heap, OFFSET(l->at));
+    *c = (purr_list_cache){l->at, moves, &heap->moves, heap, b, 0, b->b, (const uint8_t *)(b + 1), true, true};
+    if (b->b & PURR_LIST_CHUNKED) {
+        const uint32_t per = PURR_LIST_CHUNK / size, i = b->a - 1u;
+        c->first = i / per * per;
+        c->count = per;
+        c->elements = (const uint8_t *)at - (size_t)(i - c->first) * size;
+    }
+    return at;
 }
 
 void purr_list_add_zeros(purr_list *l, uint32_t more, const uint32_t size, const uint32_t where)
@@ -1139,16 +1177,46 @@ void *purr_par_list_task(purr_par_list *l, const uint32_t task, int32_t *from, i
     *to = *from + l->per_task < l->hi ? *from + l->per_task : l->hi;
     const int32_t first = l->offset + *from * l->block;
     const int32_t count = (*to - *from) * l->block;
-    uint8_t *copy = purr_alloc((size_t)count * l->size);
-    for (int32_t i = 0; i < count;) {
+    const size_t bytes = (size_t)count * l->size;
+    uint8_t *copy = purr_alloc(l->apart ? bytes * 2u : bytes);
+    int32_t here = count; // Of them, those the list still has: a step may have taken some out by another name
+    if (l->apart) {
+        const int32_t left = purr_list_count(*l->list) - first;
+        if (here > left) here = left > 0 ? left : 0;
+        memset(copy + (size_t)here * l->size, 0, (size_t)(count - here) * l->size);
+    }
+    for (int32_t i = 0; i < here;) {
         int32_t run;
         const uint8_t *now = list_run(*l->list, first + i, l->size, &run);
-        if (run > count - i) run = count - i;
+        if (run > here - i) run = here - i;
         memcpy(copy + (size_t)i * l->size, now, (size_t)run * l->size);
         i += run;
     }
+    if (l->apart) memcpy(copy + bytes, copy, bytes); // What they were, to tell which the steps write
     l->copies[task] = copy;
     return copy;
+}
+
+int32_t purr_par_list_next(const purr_par_list *l, const int32_t at)
+{
+    const int32_t each = l->per_task * l->block, had = l->tasks ? l->offset + (l->hi - l->lo) * l->block : 0;
+    const int32_t now = purr_list_count(*l->list), end = now < had ? now : had;
+    for (int32_t i = at < l->offset ? l->offset : at + 1; i < end; i++) {
+        const uint32_t task = (uint32_t)((i - l->offset) / each);
+        const uint8_t *copy = l->copies[task];
+        if (!copy) continue;
+        const int32_t blocks = l->hi - l->lo - (int32_t)task * l->per_task;
+        const size_t bytes = (size_t)(blocks < l->per_task ? blocks : l->per_task) * (size_t)l->block * l->size;
+        const uint8_t *mine = copy + (size_t)((i - l->offset) % each) * l->size;
+        if (memcmp(mine, mine + bytes, l->size) != 0) return i;
+    }
+    return -1;
+}
+
+const void *purr_par_list_made(const purr_par_list *l, const int32_t at)
+{
+    const int32_t each = l->per_task * l->block;
+    return l->copies[(at - l->offset) / each] + (size_t)((at - l->offset) % each) * l->size;
 }
 
 void purr_par_list_end(purr_par_list *l)
@@ -1157,6 +1225,10 @@ void purr_par_list_end(purr_par_list *l)
     for (uint32_t task = 0; task < l->tasks; task++) {
         uint8_t *copy = l->copies[task];
         if (!copy) continue;
+        if (l->apart) { // purr_par_list_next has said what they changed
+            free(copy);
+            continue;
+        }
         const int32_t from = l->lo + (int32_t)task * l->per_task;
         const int32_t to = from + l->per_task < l->hi ? from + l->per_task : l->hi;
         const int32_t first = l->offset + from * l->block;

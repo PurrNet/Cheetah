@@ -253,10 +253,10 @@ void ATracer_Kinds() given (Entity purrMe, Box3D.Physics purrPhysics, World purr
     Debug.Log($"lines for all:{ATracer_Told(Hits)}");
 }
 
-string ATracer_Told(List<FHitResult> Hits) given (World purrWorld)
+string ATracer_Told(purr_ref List<FHitResult> Hits) given (World purrWorld)
 {
     mut string Said = "";
-    foreach (var Hit in Hits)
+    foreach (purr_ref var Hit in Hits)
     {
         Entity Thing = (purrWorld.Has<AThing>(Hit.HitActor) ? Hit.HitActor : default);
         Said += $" {(purrWorld.Has<AThing>(Thing) ? purrWorld.Get<AThing>(Thing).Number : 0)} at {double(Hit.Location.x):F0}{(Hit.bBlockingHit ? "!" : "")}";

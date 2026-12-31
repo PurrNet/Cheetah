@@ -223,7 +223,7 @@ event(FMoveCompleted Move) AClimber_Arrived(AClimber self)
     AClimber_Say($"{(((Move.Result == EMoveResult.Success) && UPurrPathFollowing_DidMoveReachGoal()) ? "there" : "as near as it comes")}, {self.Over} ticks on a link, highest {double(self.Highest):F0}");
 }
 
-void AClimber_Say(string What) given (AClimber self, Transform purrPlace, Time purrTime)
+void AClimber_Say(purr_ref string What) given (AClimber self, Transform purrPlace, Time purrTime)
 {
     float3 At = purrPlace.localPosition;
     Debug.Log($"{self.Lane} in tick {purrTime.tick} at ({double(At.x):F0}, {double(At.y):F0}, {double(At.z):F0}): {What}");

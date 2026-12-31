@@ -117,3 +117,5 @@ namespace Godot
         world.Edit<Transform>(e, t) { t.localRotation = own; }
     }
 }
+
+// plain values: 

@@ -60,7 +60,7 @@ system BladeFighter__step(mut BladeFighter bladeFighter)
     }
     BladeFighter_wield(GodotResources.Blade(("res://blade/" + bladeFighter.id + ".tres")));
     BladeFighter_wield(BladeFighter_find_blade("bow"));
-    mut List<Blade> joined__42_35 = bladeFighter.shop;
+    mut List<Blade> joined__42_35 = bladeFighter.shop.Copy();
     List<Blade> more__42_35 = both;
     foreach (var part__42_35 in more__42_35) joined__42_35.Add(part__42_35);
     Blade best = Blade_strongest(joined__42_35);
@@ -175,3 +175,5 @@ namespace Godot
         return index < 0 ? index + count : index;
     }
 }
+
+// plain values: 

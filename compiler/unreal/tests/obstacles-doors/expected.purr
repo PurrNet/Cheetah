@@ -265,7 +265,7 @@ event(FMoveCompleted Move) AVisitor_Arrived(mut AVisitor self, Time purrTime, Wo
     AVisitor_Say(!(self.CameAt != 0) ? "can't get on" : purrWorld.Has<APallet>(self.Load) ? $"went round it, {double(self.Nearest):F0} cm off, and is there" : "is there");
 }
 
-void AVisitor_Say(string What) given (AVisitor self, Transform purrPlace, Time purrTime)
+void AVisitor_Say(purr_ref string What) given (AVisitor self, Transform purrPlace, Time purrTime)
 {
     float3 At = purrPlace.localPosition;
     Debug.Log($"{self.Lane} {What} at {double(At.x):F0} {double(At.y):F0}, tick {purrTime.tick}");

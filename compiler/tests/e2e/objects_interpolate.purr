@@ -1,0 +1,47 @@
+// A class with an Interpolate of its own, whose instance two places have: a view sees what that gives, between what the
+// object was and what it is, by either
+struct Arm
+{
+    float angle;
+    int kind;
+
+    Arm Interpolate(Arm from, Arm to, float t)
+    {
+        if (to.kind != from.kind) return to;
+        return Arm { angle = from.angle + (to.angle - from.angle) * t * t, kind = to.kind + 100 };
+    }
+}
+
+component Rig
+{
+    Arm arm = Arm { angle = 1 };
+    Arm same;
+    List<Arm> arms; // As the last tick left them
+}
+
+local singleton Seen { float arm; float same; float listed; int kind; }
+
+[Tick]
+system Go(mut Rig rig, Time time)
+{
+    if (rig.arms.count == 0)
+    {
+        rig.same = rig.arm;
+        rig.arms.Add(rig.arm);
+    }
+    rig.arm.angle += 1;
+    if (time.tick % 4 == 0) rig.same.kind += 1;
+}
+
+view Look(Rig rig, mut Seen seen)
+{
+    seen.arm = rig.arm.angle;
+    seen.same = rig.same.angle;
+    seen.listed = rig.arms[0].angle;
+    seen.kind = rig.arm.kind;
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Rig { }); }
+
+scene Main;
+// plain values:

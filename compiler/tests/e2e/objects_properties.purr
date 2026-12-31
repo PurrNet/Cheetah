@@ -1,0 +1,32 @@
+// A stored class whose own methods use its properties, and a `using` name of a list an object holds: both were refused
+using Marks = List<int>;
+struct Gauge
+{
+    int level;
+    Marks marks;
+    int half { get { return level / 2; } set { level = value * 2; marks.Add(value); } }
+    int Up { get { return level + 1; } }
+    mut void Bump() { half += 2; Low(); }
+    mut void Low() { half = half - 1; }
+    int Interpolate { get { return marks.count; } } // A property of that name is one like any other
+    int Read() { return half + Up; }
+}
+singleton W { Gauge one = Gauge { level = 10 }; Gauge two; Marks marks; int a; int b; int c; int d; int e; bool did; }
+[Tick]
+system Go(mut W w)
+{
+    if (w.did) return; w.did = true;
+    w.two = w.one;
+    w.two.Bump();              // half 5 -> 7 -> 6: level 12
+    w.a = w.one.level;
+    w.marks = w.one.marks;     // 7, 6
+    w.two.half = 20;           // 40
+    w.b = w.marks.count * 100 + w.marks[2];
+    w.one.half += 1;           // 42
+    w.c = w.two.Read();        // 21 + 43
+    mut var g = w.two; g.half++;  // 44
+    w.d = w.one.level;
+    w.e = w.two.Interpolate;
+}
+scene Main;
+// plain values:

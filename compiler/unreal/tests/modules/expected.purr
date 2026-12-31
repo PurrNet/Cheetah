@@ -99,23 +99,11 @@ system ADog_Step(mut ADog self)
     }
     for (mut int purrAt1 = 0; purrAt1 < self.Tricks.count; purrAt1++)
     {
-        mut FCooldown purrText2 = self.Tricks[purrAt1];
-        FCooldown_Step(purrText2);
-        self.Tricks[purrAt1] = purrText2;
-        mut FCooldown purrText3 = self.Tricks[purrAt1];
-        int purrSaid4 = FCooldown_Scratch(purrText3, 1);
-        self.Tricks[purrAt1] = purrText3;
-        if (purrSaid4 > 3)
+        FCooldown_Step(self.Tricks[purrAt1]);
+        if (FCooldown_Scratch(self.Tricks[purrAt1], 1) > 3)
         {
-            mut FCooldown purrText5 = self.Tricks[purrAt1];
-            FCooldown_Use(purrText5);
-            self.Tricks[purrAt1] = purrText5;
-            mut FCooldown purrText6 = self.Tricks[purrAt1];
-            int purrSaid7 = FCooldown_Scratch(purrText6, -3);
-            self.Tricks[purrAt1] = purrText6;
-            mut FCooldown purrText8 = self.Tricks[purrAt1];
-            FCooldown_Scratch(purrText8, purrSaid7);
-            self.Tricks[purrAt1] = purrText8;
+            FCooldown_Use(self.Tricks[purrAt1]);
+            FCooldown_Scratch(self.Tricks[purrAt1], FCooldown_Scratch(self.Tricks[purrAt1], -3));
         }
     }
     FLeash_Step(self.Leash, purrMe);

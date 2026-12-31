@@ -98,12 +98,14 @@ int Board_total_call(PurrHeard heard, List<Line> value0) given (World world)
 // The lambda `of => of.Sum(line => line.count)` in `Board.OnEarlySpawned`, kept in `Board.total`: a method of its class's, which a call of it runs
 int Board_OnEarlySpawned_heard1(List<Line> of)
 {
-    mut int sum = 0;
-    foreach (var line in of)
-    {
-        sum += line.count;
-    }
-    return sum;
+    return purr_value {
+        mut int sum = 0;
+        foreach (var line in of)
+        {
+            sum += line.count;
+        }
+        return sum;
+    };
 }
 
 // `Board.take` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)

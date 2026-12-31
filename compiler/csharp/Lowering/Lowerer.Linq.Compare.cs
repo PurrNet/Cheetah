@@ -167,6 +167,8 @@ namespace PurrNet.Cheetah.CSharp
         // `return`s are (Statements, Return).
         void SortBlock(string target, string a, string b, SyntaxNode body, int depth)
         {
+            if (!ComparisonAllowed(body, "Sort")) // (Lowerer.Linq.Changing.cs)
+                return;
             Line(depth, target + ".Sort(" + a + ", " + b + ")");
             Line(depth, "{");
             bool saved = sortComparison;
@@ -300,10 +302,9 @@ namespace PurrNet.Cheetah.CSharp
             && (sorting.Name == "Sort" && (IsCollection(sorting.ContainingType, "List") || sorting.ContainingType?.SpecialType == SpecialType.System_Array)
                 || IsLinq(sorting) && sorting.Name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending" or "MinBy" or "MaxBy");
 
-        // `OrderBy(x => Random.value)`: a shuffle, which .NET's sort makes by rolling each row's key once. The
-        // simulation's sort works a key out again at each comparison (Linq.Order), so it would roll again each time:
-        // refused with the shuffle written as a loop, a roll for each place from the last (Fisher and Yates), which
-        // lowers as it reads. Null where the key rolls nothing, or the step is no sort.
+        // `OrderBy(x => Random.value).First()`: a shuffle with something after its sort, where .NET rolls the keys in another way
+        // in one version and another. The shuffle written as a loop is said, a roll for each place from the last (Fisher and
+        // Yates), which lowers as it reads. Null where the key rolls nothing, or the step is no sort.
         string ShuffleRefused(InvocationExpressionSyntax step, string name, LambdaExpressionSyntax key)
         {
             if (!(name is "OrderBy" or "OrderByDescending" or "ThenBy" or "ThenByDescending") || !key.Body.DescendantNodesAndSelf().Any(n =>

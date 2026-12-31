@@ -1,0 +1,69 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+struct ChangedObject_Coin
+{
+    int worth = 0;
+}
+
+struct ChangedObject_Bag
+{
+    int gold = 0;
+    ChangedObject_Coin coin = ChangedObject_Coin { };
+}
+
+struct ChangedObject_Pack
+{
+    int weight = 0;
+}
+
+component ChangedObject
+{
+    ChangedObject_Bag bag = ChangedObject_Bag { };
+    ChangedObject_Bag other = ChangedObject_Bag { };
+    ChangedObject_Pack pack = ChangedObject_Pack { };
+    int heard = 0;
+    int was_gold = 0;
+    int held = 0;
+}
+
+[Tick]
+system ChangedObject__step(mut ChangedObject changedObject)
+{
+    changedObject.other = changedObject.bag;
+    changedObject.other.gold += 5;
+    changedObject.bag.coin.worth += 1;
+    changedObject.pack.weight += 1;
+}
+
+event(Changed<ChangedObject.bag> purrChange) ChangedObject__on_bag(mut ChangedObject changedObject)
+{
+    ChangedObject_Bag old_bag = purrChange.old;
+    ChangedObject_Bag new_bag = purrChange.value;
+    changedObject.heard += new_bag.gold - old_bag.gold;
+    changedObject.was_gold = old_bag.gold;
+}
+
+event(Changed<ChangedObject.pack>) ChangedObject__on_pack(mut ChangedObject changedObject)
+{
+    changedObject.held = changedObject.pack.weight;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

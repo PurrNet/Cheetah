@@ -1,0 +1,156 @@
+// What one build keeps as an object of the match's and another as a plain value: kinds.c carries this match from each to each
+
+enum Mode { Low, High }
+
+struct Row
+{
+    int number;
+    string name;
+    List<int> scores;
+}
+
+struct Pack
+{
+    int gold = 3;
+    List<Row> rows;
+    Map<int, List<int>> lists;
+}
+
+// A plain value in all of them, with nothing but numbers where its lists are objects
+struct Slot
+{
+    int number;
+    List<int> scores;
+    int last;
+}
+
+// One that can hold itself where it's an object
+struct Knot
+{
+    int number;
+    List<Knot> ends;
+}
+
+component Unit
+{
+    int number;
+    List<int> scores;
+    Slot slot;
+    Pack pack;
+}
+
+singleton Board
+{
+    List<int> numbers;
+    List<string> names;
+    List<Row> rows;
+    List<List<int>> nested;
+    Map<int, int> points;
+    Map<string, Row> named;
+    Map<int, Mode> modes;
+    Set<int> marks;
+    Set<string> words;
+    int[4] four;
+    Row[2] pair;
+    Pack pack;
+    Slot slot;
+    Slot? slotted;
+    Slot[2] slots;
+    List<Slot> row;
+    List<int>? maybe;
+    List<int>? none;
+    Knot knot;
+    int ticks;
+    int sum;
+}
+
+scene Main { }
+
+Row MakeRow(int number, string name)
+{
+    return Row { number = number, name = name, scores = [number, number * 2] };
+}
+
+Slot MakeSlot(int number)
+{
+    return Slot { number = number, scores = [number, number * 3], last = number * 5 };
+}
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    board.numbers = [10, 20, 30];
+    board.names = ["one", "a name longer than a few letters"];
+    board.rows = [MakeRow(1, "first"), MakeRow(2, "second")];
+    board.nested = [[1, 2], [3]];
+    board.points[5] = 50;
+    board.points[6] = 60;
+    board.named["row"] = MakeRow(7, "seventh");
+    board.modes[1] = Mode.High;
+    board.marks.Add(9);
+    board.marks.Add(4);
+    board.words.Add("word");
+    for (int i = 0; i < 4; i++) board.four[i] = i * 3 + 1;
+    board.pair[0] = MakeRow(3, "third");
+    board.pair[1] = MakeRow(4, "fourth");
+    board.pack = Pack { gold = 40, rows = [MakeRow(5, "fifth")] };
+    board.pack.lists[2] = [100, 200];
+    board.slot = MakeSlot(21);
+    board.slotted = MakeSlot(22);
+    board.slots[0] = MakeSlot(23);
+    board.slots[1] = MakeSlot(24);
+    board.row = [MakeSlot(25), MakeSlot(26)];
+    board.maybe = [77, 88];
+    board.knot.number = 5;
+    board.knot.ends.Add(board.knot);
+    Spawn(Unit { number = 1, slot = MakeSlot(27), scores = [11, 12], pack = Pack { gold = 60, rows = [MakeRow(6, "sixth")] } });
+}
+
+int Sum(List<int> list)
+{
+    mut int sum = 0;
+    for (int i = 0; i < list.count; i++) sum = sum * 3 + list[i];
+    return sum;
+}
+int SumRow(Row row)
+{
+    return row.number * 1000 + row.name.length * 100 + Sum(row.scores);
+}
+int SumSlot(Slot slot)
+{
+    return slot.number * 31 + Sum(slot.scores) * 7 + slot.last;
+}
+
+int SumPack(Pack pack)
+{
+    mut int sum = pack.gold;
+    foreach (var row in pack.rows) sum = sum * 7 + SumRow(row);
+    foreach (var pair in pack.lists) sum += pair.key * Sum(pair.value);
+    return sum;
+}
+
+[Tick]
+system Step(mut Board board, Unit unit)
+{
+    board.ticks++;
+    mut int sum = Sum(board.numbers);
+    foreach (var name in board.names) sum = sum * 5 + name.length;
+    foreach (var row in board.rows) sum = sum * 5 + SumRow(row);
+    foreach (var list in board.nested) sum = sum * 5 + Sum(list);
+    foreach (var pair in board.points) sum += pair.key * pair.value;
+    if (board.named.TryGet("row", out var had)) sum += SumRow(had);
+    if (board.modes.TryGet(1, out var mode) && mode == Mode.High) sum += 100000;
+    foreach (var mark in board.marks) sum += mark * 17;
+    if (board.words.Has("word")) sum += 200000;
+    for (int i = 0; i < 4; i++) sum = sum * 3 + board.four[i];
+    for (int i = 0; i < 2; i++) sum = sum * 3 + SumRow(board.pair[i]);
+    sum += SumPack(board.pack);
+    if (board.maybe is List<int> maybe) sum += Sum(maybe) * 19;
+    if (board.none is List<int> none) sum += 7777777;
+    sum += SumSlot(board.slot) * 3 + SumSlot(board.slots[0]) * 5 + SumSlot(board.slots[1]) * 11 + SumSlot(unit.slot) * 13;
+    if (board.slotted is Slot slotted) sum += SumSlot(slotted) * 17;
+    foreach (var s in board.row) sum = sum * 3 + SumSlot(s);
+    sum += Sum(unit.scores) * 23 + SumPack(unit.pack);
+    board.sum = sum + board.knot.number * 7 + board.knot.ends.count;
+    board.numbers.Add(board.ticks);
+}
+// plain values: Slot

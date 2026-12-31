@@ -529,6 +529,18 @@ static void parse_literal_inits(parser *p, expr *lit)
     parse_inits(p, lit, false);
 }
 
+static stmt *parse_block(parser *p);
+
+// `purr_ref`, before a parameter, a local or a loop's name: refs.h. No name of a game's starts with 'purr_'.
+static bool accept_ref(parser *p)
+{
+    const tok_kind after = peek_at(p, 1)->kind;
+    if (!at(p, T_IDENT) || !word_is(peek(p), "purr_ref") || (after != T_IDENT && after != T_VAR)) return false;
+    advance(p);
+    p->prog->from_front_end = true;
+    return true;
+}
+
 static expr *parse_primary(parser *p)
 {
     const token *t = peek(p);
@@ -547,6 +559,15 @@ static expr *parse_primary(parser *p)
         advance(p);
         expr *e = parse_primary(p);
         e->placement_local = true;
+        return e;
+    }
+    // `purr_value { ...; return count; }`: what a front end's own lines leave, worked out where it stands in its line.
+    // No name of a game's starts with 'purr_', so only a front end writes it.
+    if (t->kind == T_IDENT && word_is(t, "purr_value") && peek_at(p, 1)->kind == T_LBRACE) {
+        advance(p);
+        p->prog->from_front_end = true;
+        expr *e = new_expr(E_BLOCK, t->at);
+        e->block = parse_block(p);
         return e;
     }
     switch (t->kind) {
@@ -909,8 +930,6 @@ static bool takes_list_block(const str name)
     }
     return false;
 }
-
-static stmt *parse_block(parser *p);
 
 // `at` after a call, before the entity the call is for: a word of its own there, where no name could be
 static bool at_entity_word(const parser *p, const expr *e)
@@ -1340,7 +1359,7 @@ static expr *parse_out_arg(parser *p)
 // start, so they can still name parameters and locals.
 static bool is_decl_word(const token *word)
 {
-    return word_is(word, "input") || word_is(word, "view") || word_is(word, "struct") || word_is(word, "event") || word_is(word, "command")
+    return word_is(word, "input") || word_is(word, "view") || word_is(word, "struct") || word_is(word, "shared") || word_is(word, "event") || word_is(word, "command")
         || word_is(word, "enum") || word_is(word, "scene") || word_is(word, "local") || word_is(word, "namespace")
         || word_is(word, "using") || word_is(word, "extern") || word_is(word, "const")
         || word_is(word, "asset")
@@ -1408,6 +1427,7 @@ static bool is_replace_word(const token *word)
 }
 
 static str word_and_space(const token *word);
+static bool at_operator_from(const parser *p, int from);
 static void refuse_replace_word(const token *word, const char *why);
 
 // `virtual` and `override` before a declaration with code, as in C#. Words of
@@ -1433,11 +1453,7 @@ static bool at_replace_word(const parser *p, const bool in_type)
             || after == T_SINGLETON;
     }
     // A type and a name, then '(': a function's or a method's. An operator's is `Type operator`.
-    if (after == T_IDENT && word_is(peek_at(p, 2), "operator")) return true;
-    for (int i = 2; peek_at(p, i)->kind == T_DOT && peek_at(p, i + 1)->kind == T_IDENT; i += 2) {
-        if (peek_at(p, i + 2)->kind == T_IDENT && word_is(peek_at(p, i + 2), "operator")) return true;
-    }
-    return at_method_from(p, 1, true);
+    return at_operator_from(p, 1) || at_method_from(p, 1, true);
 }
 
 // Where recovery can pick up again: a declaration's start. `Type Name(` at
@@ -1783,6 +1799,7 @@ static stmt *parse_one_stmt(parser *p)
         advance(p);
         stmt *s = new_stmt(S_FOREACH, t->at);
         expect(p, T_LPAREN, "'(' after 'foreach'");
+        s->ref = accept_ref(p);
         if (!accept(p, T_VAR)) {
             const type_ref *type = parse_type(p, "'var' or the elements' type");
             s->type_name = type->text;
@@ -1855,6 +1872,11 @@ static stmt *parse_one_stmt(parser *p)
             diag_note("for a local, remove 'const': '" STR_FMT " " STR_FMT " = ...;'", STR_ARG(peek_at(p, 1)->text),
                       STR_ARG(peek_at(p, 2)->text));
             longjmp(p->fail, 1);
+        }
+        if (accept_ref(p)) {
+            stmt *s = parse_var(p);
+            s->ref = true;
+            return s;
         }
         if (at_local_decl(p)) return parse_var(p);
         if (at_state_form(p, "machine")) return parse_machine(p);
@@ -1955,6 +1977,7 @@ static void parse_sample(parser *p, decl *d, const token *name)
     if (!at(p, T_RPAREN)) {
         do {
             param prm = {0};
+            accept_ref(p); // (What an input reads stays what it is)
             prm.at = peek(p)->at;
             prm.type_at = peek(p)->at;
             prm.type_name = expect_ident(p, "parameter type")->text;
@@ -2206,6 +2229,8 @@ static void parse_routine_param_list(parser *p, decl *m)
                           "Show(health); }'");
                 longjmp(p->fail, 1);
             }
+            prm.ref = accept_ref(p);
+            if (prm.ref) p->prog->uses_givens = true; // (given_read_edit)
             prm.function_param = true;
             const type_ref *type = parse_decl_type(p, "parameter type");
             prm.type_name = type->text;
@@ -2257,6 +2282,10 @@ static void parse_routine_params(parser *p, decl *m)
         m->fails_type_at = error->name_at;
         m->fails_type_qual_at = error->at;
         m->fails_ref = error;
+    }
+    if (at(p, T_IDENT) && word_is(peek(p), "purr_ref")) { // A front end's function that gives another name of a place: refs.h
+        advance(p);
+        p->prog->from_front_end = m->gives_ref = true;
     }
 }
 
@@ -2521,6 +2550,7 @@ static decl *parse_method(parser *p, decl *owner)
             m->generic_parser = save_generic_parser(p, &start);
         }
     }
+    if (p->prog->objects) m->generic_parser = save_generic_parser(p, &start); // Read again for a version of it on objects (version_called)
     m->unit = p->unit;
     m->owner = owner;
     m->is_mut_method = is_mut;
@@ -2556,14 +2586,16 @@ static decl *parse_method(parser *p, decl *owner)
     return m;
 }
 
-// Type operator: an operator of a struct, rather than a field or method.
-static bool at_operator(const parser *p)
+// Type operator, `from` tokens on: an operator of a struct, rather than a field or method. What it gives can be any type,
+// as a method's: Item?, List<int>, Pair<T>.
+static bool at_operator_from(const parser *p, const int from)
 {
-    if (peek(p)->kind != T_IDENT) return false;
-    int i = 1;
-    while (peek_at(p, i)->kind == T_DOT && peek_at(p, i + 1)->kind == T_IDENT) i += 2;
-    return peek_at(p, i)->kind == T_IDENT && word_is(peek_at(p, i), "operator");
+    if (peek_at(p, from)->kind != T_IDENT) return false;
+    const int i = skip_type(p, from);
+    return i > from && peek_at(p, i)->kind == T_IDENT && word_is(peek_at(p, i), "operator");
 }
+
+static bool at_operator(const parser *p) { return at_operator_from(p, 0); }
 
 // The operators a struct can declare, as in C#.
 static bool is_overloadable(const tok_kind kind)
@@ -2706,6 +2738,7 @@ static decl *parse_data_decl(parser *p, const decl_kind kind, const bool is_scen
     const token *name = expect_ident(p, what);
     decl *d = new_decl(kind, name);
     d->is_scene = is_scene;
+    if (kind == DECL_STRUCT && p->prog->objects) d->generic_parser = save_generic_parser(p, &start); // Read again where it's an object (struct_instance)
     if (at(p, T_LT) && peek_at(p, 1)->kind == T_IDENT) { // struct Pair<T> { ... }: read again for each instantiation
         const token *open = peek(p);
         parse_type_params(p, d);
@@ -3588,6 +3621,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         // `flags enum Sides { Left, Right }`: a word only right before `enum` and its name, and before another type's
         // word and its name, where it's refused by name
         const token *flags = NULL;
+        const token *shared = NULL; // `shared struct Slot { ... }`
         p.overriding = false;
         for (;;) {
             const tok_kind after = peek_at(&p, 1)->kind;
@@ -3595,6 +3629,9 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
                 && (after == T_COMPONENT || after == T_SINGLETON
                     || (after == T_IDENT && (str_eq_c(peek_at(&p, 1)->text, "enum") || str_eq_c(peek_at(&p, 1)->text, "struct"))))) {
                 flags = advance(&p);
+            } else if (!shared && t->kind == T_IDENT && word_is(t, "shared") && after == T_IDENT
+                && str_eq_c(peek_at(&p, 1)->text, "struct") && peek_at(&p, 2)->kind == T_IDENT) {
+                shared = advance(&p);
             } else if (!tweak && t->kind == T_IDENT && word_is(t, "tweak") && after == T_IDENT && peek_at(&p, 2)->kind != T_ASSIGN
                 && peek_at(&p, 2)->kind != T_SEMI && peek_at(&p, 2)->kind != T_LPAREN) {
                 tweak = advance(&p);
@@ -3697,12 +3734,20 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         else if (alias) d = parse_alias(&p);
         else if (function) d = parse_method(&p, NULL);
-        else if (t->kind == T_COMPONENT) d = parse_data_decl(&p, DECL_COMPONENT, false);
-        else if (t->kind == T_SINGLETON) d = parse_data_decl(&p, DECL_SINGLETON, false);
+        else if (t->kind == T_COMPONENT || t->kind == T_SINGLETON) {
+            d = parse_data_decl(&p, t->kind == T_COMPONENT ? DECL_COMPONENT : DECL_SINGLETON, false);
+            vec_room(d->fields, d->fields.count + 8); // (A count for each that snaps alone, once the code that names them is read)
+        }
         else if (t->kind == T_SYSTEM) d = parse_system(&p, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "input")) d = parse_data_decl(&p, DECL_INPUT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "view")) d = parse_system(&p, true);
-        else if (t->kind == T_IDENT && followed_by_name && word_is(t, "struct")) d = parse_data_decl(&p, DECL_STRUCT, false);
+        else if (t->kind == T_IDENT && followed_by_name && word_is(t, "struct")) {
+            d = parse_data_decl(&p, DECL_STRUCT, false);
+            if (shared) {
+                d->is_shared = true;
+                vec_room(d->fields, 2); // (whose_keeps, key_objects)
+            }
+        }
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "event")) d = parse_data_decl(&p, DECL_EVENT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "command")) {
             diag_error_purr(t->at, "a command must be declared with its code");

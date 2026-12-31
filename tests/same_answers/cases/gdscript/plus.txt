@@ -1,0 +1,54 @@
+### JoinPlus
+var a: Array[int] = [1]
+var b: Array[int] = [7]
+var other: Array[int] = []
+func grow() -> Array[int]:
+	other.append(4)
+	return b
+func reset() -> Array[int]:
+	a = [9]
+	return b
+func take() -> int:
+	other.append(4)
+	return 3
+func go() -> void:
+	other = a
+	var c := a + grow()
+	print("JoinPlus ", a, " ", other, " ", c)
+
+### JoinPlusSaved
+var a: Array[int] = [1]
+var b: Array[int] = [7]
+var other: Array[int] = []
+func grow() -> Array[int]:
+	other.append(4)
+	return b
+func reset() -> Array[int]:
+	a = [9]
+	return b
+func take() -> int:
+	other.append(4)
+	return 3
+func go() -> void:
+	other = a
+	var saved := a
+	var c := saved + grow()
+	print("JoinPlusSaved ", a, " ", other, " ", c)
+
+### JoinPlusTern
+var a: Array[int] = [1]
+var b: Array[int] = [7]
+var other: Array[int] = []
+func grow() -> Array[int]:
+	other.append(4)
+	return b
+func reset() -> Array[int]:
+	a = [9]
+	return b
+func take() -> int:
+	other.append(4)
+	return 3
+func go() -> void:
+	other = a
+	var c := a + (grow() if a.size() == 1 else b)
+	print("JoinPlusTern ", a, " ", other, " ", c)

@@ -40,28 +40,34 @@ system Finder_OnTick(mut Finder finder, query (Foe foe) everyFoe, mut World worl
         }
         finder.looked += 1;
     }
-    mut int count = 0;
-    foreach (var f in everyFoe)
-    {
-        if (f.foe.rank > 2) count += 1;
-    }
-    finder.strong = count;
-    mut int count2 = 0;
-    foreach (var foe in everyFoe)
-    {
-        count2 += 1;
-    }
-    finder.count = count2;
-    mut bool any = false;
-    foreach (var f in everyFoe)
-    {
-        if (f.foe.rank == 9)
+    finder.strong = purr_value {
+        mut int count = 0;
+        foreach (var f in everyFoe)
         {
-            any = true;
-            break;
+            if (f.foe.rank > 2) count += 1;
         }
-    }
-    finder.nine = any;
+        return count;
+    };
+    finder.count = purr_value {
+        mut int count2 = 0;
+        foreach (var foe in everyFoe)
+        {
+            count2 += 1;
+        }
+        return count2;
+    };
+    finder.nine = purr_value {
+        mut bool any = false;
+        foreach (var f in everyFoe)
+        {
+            if (f.foe.rank == 9)
+            {
+                any = true;
+                break;
+            }
+        }
+        return any;
+    };
     finder.above = Finder_Above(1);
     mut List<Entity<Foe>> ranked = [];
     foreach (var f in everyFoe)
@@ -295,22 +301,26 @@ int Scout_Above(int rank) given (query (Foe foe) everyFoe)
 int Scout_Strongest() given (query (Foe foe) everyFoe)
 {
     if (Scout_Above(8) > 0) return 90;
-    mut int greatest = -2147483647 - 1;
-    foreach (var f in everyFoe)
-    {
-        greatest = Math.Max(greatest, f.foe.rank);
-    }
-    return greatest;
+    return purr_value {
+        mut int greatest = -2147483647 - 1;
+        foreach (var f in everyFoe)
+        {
+            greatest = Math.Max(greatest, f.foe.rank);
+        }
+        return greatest;
+    };
 }
 
 int Scout_Strong() given (query (Foe foe) everyFoe)
 {
-    mut int count = 0;
-    foreach (var f in everyFoe)
-    {
-        if (f.foe.rank > 2) count += 1;
-    }
-    return count;
+    return purr_value {
+        mut int count = 0;
+        foreach (var f in everyFoe)
+        {
+            if (f.foe.rank > 2) count += 1;
+        }
+        return count;
+    };
 }
 
 async void Squint_Peer() given (mut Squint squint, query (Foe foe) everyFoe)
@@ -329,12 +339,14 @@ async void Squint_Count() given (mut Squint squint, query (with Foe) everyFoe)
 
 int Scout_Told() given (Scout scout, query (Foe foe) everyFoe)
 {
-    mut int count = 0;
-    foreach (var f in everyFoe)
-    {
-        if (f.foe.rank < scout.most) count += 1;
-    }
-    return scout.most * 10 + count;
+    return scout.most * 10 + purr_value {
+        mut int count = 0;
+        foreach (var f in everyFoe)
+        {
+            if (f.foe.rank < scout.most) count += 1;
+        }
+        return count;
+    };
 }
 
 void Scout_Mark() given (mut Scout scout, query (Foe foe) everyFoe)
@@ -459,30 +471,34 @@ int Sweeper_Count(int above) given (query (Foe foe) everyFoe)
 
 bool Sweeper_AnyAbove(int rank) given (query (Foe foe) everyFoe)
 {
-    mut bool any = false;
-    foreach (var f in everyFoe)
-    {
-        if (f.foe.rank > rank)
+    return purr_value {
+        mut bool any = false;
+        foreach (var f in everyFoe)
         {
-            any = true;
-            break;
+            if (f.foe.rank > rank)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    return any;
+        return any;
+    };
 }
 
 List<Entity<Foe>> Sweeper_ByRank() given (World world, query (with Foe) everyFoe)
 {
-    mut List<Entity<Foe>> list = [];
-    foreach (var f in everyFoe)
-    {
-        list.Add(f.entity);
-    }
-    list.Sort(a, b)
-    {
-        return world.Get<Foe>(a).rank > world.Get<Foe>(b).rank;
-    }
-    return list;
+    return purr_value {
+        mut List<Entity<Foe>> list = [];
+        foreach (var f in everyFoe)
+        {
+            list.Add(f.entity);
+        }
+        list.Sort(a, b)
+        {
+            return world.Get<Foe>(a).rank > world.Get<Foe>(b).rank;
+        }
+        return list;
+    };
 }
 
 event Herald_Later_Invoked

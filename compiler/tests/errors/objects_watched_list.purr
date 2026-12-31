@@ -1,0 +1,14 @@
+// expect: 'Changed' can't watch 'pack', which is Pack
+// expect: watch a number that changes with it, like a count or a version
+struct Pack { List<int> items; }
+
+component Hero { Pack pack; Pack worn; }
+
+local singleton Seen { int count; }
+
+system Wear(mut Hero hero) { hero.worn = hero.pack; }
+
+local event(Changed<Hero.pack>) Filled(mut Seen seen) { seen.count += 1; }
+
+scene Main { }
+// plain values:

@@ -250,7 +250,7 @@ void UPurrCharacterMovement_SetAvoidanceEnabled(bool bEnable) given (mut UPurrCh
     self.bUseRVOAvoidance = bEnable;
 }
 
-void UPurrCharacterMovement_SetAvoidanceGroupMask(int GroupMask) given (mut UPurrCharacterMovement self)
+void UPurrCharacterMovement_SetAvoidanceGroupMask(purr_ref int GroupMask) given (mut UPurrCharacterMovement self)
 {
     self.AvoidanceGroup = GroupMask;
 }
@@ -265,7 +265,7 @@ int UPurrCharacterMovement_GetGroupsToAvoidMask() given (UPurrCharacterMovement 
     return self.GroupsToAvoid;
 }
 
-void UPurrCharacterMovement_SetGroupsToIgnoreMask(int GroupMask) given (mut UPurrCharacterMovement self)
+void UPurrCharacterMovement_SetGroupsToIgnoreMask(purr_ref int GroupMask) given (mut UPurrCharacterMovement self)
 {
     self.GroupsToIgnore = GroupMask;
 }

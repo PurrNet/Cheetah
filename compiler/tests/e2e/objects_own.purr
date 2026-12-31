@@ -1,0 +1,200 @@
+// What this machine alone keeps, with objects several of its places have: its state, components of its own, local fields of the
+// match's, its tasks and its events. The match has some of the same classes, and is as it was whatever a frame does
+struct Spark
+{
+    int age;
+    int kind;
+    string name;
+    List<int> marks;
+}
+
+shared struct Node
+{
+    int id;
+    Node? next;
+    Node? back;
+}
+
+const List<int> STEPS = [3, 5, 8];
+
+singleton Bag
+{
+    int ticks;
+    List<Spark> sparks;
+    Spark? best;
+    List<int> steps = STEPS;
+    List<int> again = STEPS;
+    Node? first;
+}
+
+component Unit
+{
+    int number;
+    local List<Spark> trail;
+    local Spark? newest;
+}
+
+component Mark
+{
+    Spark spark;
+    Spark? other;
+}
+
+local singleton Fx
+{
+    List<Spark> all;
+    Spark? best;
+    Map<string, Spark> named;
+    Spark start = Spark { name = "start", marks = [1] };
+    Node? ring;
+    int looped;
+    int trails;
+    int marks;
+    int heard;
+    int waited;
+    int waits;
+    int steps;
+    int offline;
+    int sum;
+    int rings;
+}
+
+local event Lit
+{
+    Spark spark;
+    Spark? same;
+}
+
+[Tick]
+system Fill(mut Bag bag)
+{
+    bag.ticks += 1;
+    if (bag.sparks.count > 0) return;
+    bag.sparks.Add(Spark { kind = 1, name = "one" });
+    bag.sparks.Add(Spark { kind = 2, name = "two", marks = [4, 4] });
+    bag.best = bag.sparks[1];
+    Spawn(Unit { number = 4 });
+    Spawn(Unit { number = 9 });
+}
+
+[Tick]
+system Grow(mut Bag bag)
+{
+    if (bag.best is Spark best) best.age += 10;
+    bag.steps.Add(1);
+    mut Node a = Node { id = 1 };
+    mut Node b = Node { id = 2, back = a };
+    a.next = b;
+    bag.first = a;
+}
+
+int Sum(List<int> all)
+{
+    mut int sum = 0;
+    foreach (var one in all) sum += one;
+    return sum;
+}
+
+void Age(mut Spark spark, int by)
+{
+    spark.age += by;
+    spark.marks.Add(by);
+}
+
+int Around(Node first)
+{
+    mut int sum = 0;
+    mut Node? at = first;
+    for (int i = 0; i < 6; i++)
+    {
+        if (at is Node now)
+        {
+            sum = sum * 10 + now.id;
+            at = now.next;
+        }
+    }
+    return sum;
+}
+
+async void Glow(mut Fx fx)
+{
+    fx.waits += 1;
+    mut Spark mine = Spark { kind = 40, name = "task" };
+    Spark same = mine;
+    fx.named["task"] = mine;
+    await Wait.Frames(1);
+    Age(mine, 2);
+    await Wait.Frames(1);
+    fx.waited = same.age * 1000 + fx.named["task"].age * 100 + mine.marks.count * 10 + (same.name == "task" ? 1 : 0);
+}
+
+view Offline(mut Fx fx)
+{
+    fx.offline += Sum(STEPS);
+}
+
+view Keep(mut Fx fx)
+{
+    if (fx.all.count < 3) fx.all.Add(Spark { kind = fx.all.count, name = $"s{fx.all.count}" });
+    foreach (var spark in fx.all) Age(spark, 1);
+    fx.best = fx.all[0];
+    if (fx.best is Spark best) best.kind = 7;
+    fx.named["first"] = fx.all[0];
+    fx.named["first"].kind += 1;
+    fx.start.marks.Add(1);
+    fx.looped = fx.all[0].kind * 1000 + fx.all[0].age * 10 + fx.all[0].marks.count % 10;
+    Send(Lit { spark = fx.all[0], same = fx.all[0] });
+    if (fx.waits == 0) Glow(fx);
+}
+
+view Ring(mut Fx fx)
+{
+    mut Node one = Node { id = 1 };
+    mut Node two = Node { id = 2, back = one };
+    mut Node three = Node { id = 3, next = one, back = two };
+    one.next = two;
+    two.next = three;
+    one.back = three;
+    fx.ring = one;
+    fx.rings = Around(one);
+}
+
+view Trail(mut Unit unit, mut Fx fx)
+{
+    mut Spark made = Spark { kind = unit.number };
+    unit.trail.Add(made);
+    unit.newest = made;
+    made.age = 5;
+    if (unit.trail.count > 3) unit.trail.RemoveAt(0);
+    fx.trails = unit.trail.count * 100 + unit.trail[unit.trail.count - 1].age * 10 ;
+    if (unit.newest is Spark newest) fx.trails += newest.kind;
+}
+
+view Constants(mut Fx fx, Bag bag)
+{
+    fx.steps = Sum(STEPS) * 1000 + Sum(bag.again);
+}
+
+local event(Lit lit) OnLit(mut Fx fx)
+{
+    mut Spark same = lit.spark;
+    same.name = "lit";
+    fx.heard += 1;
+    fx.sum = fx.all[0].name == "lit" ? 10 : 0;
+    if (lit.same is Spark other && other.name == "lit") fx.sum += 100;
+    if (fx.heard % 4 == 1)
+    {
+        Spark both = Spark { kind = fx.heard };
+        local Spawn(Mark { spark = both, other = both });
+    }
+}
+
+view Marks(mut local Mark mark, mut Fx fx)
+{
+    mark.spark.age += 1;
+    if (mark.other is Spark other) fx.marks = other.age * 100 + other.kind;
+    if (mark.spark.age > 3) this.Destroy();
+}
+
+scene Main;
+// plain values: 

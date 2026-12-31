@@ -64,37 +64,37 @@ data FStageRow_PurrRow
     int Waves;
 }
 
-bool FDataTableRowHandle_IsNull(FDataTableRowHandle self)
+bool FDataTableRowHandle_IsNull(purr_ref FDataTableRowHandle self)
 {
     return (self.DataTable == default) || (self.RowName.length == 0);
 }
 
-bool FDataTableRowHandle_Op_eqeq(FDataTableRowHandle self, FDataTableRowHandle Other)
+bool FDataTableRowHandle_Op_eqeq(purr_ref FDataTableRowHandle self, purr_ref FDataTableRowHandle Other)
 {
     return (self.DataTable == Other.DataTable) && (self.RowName.ToLower() == Other.RowName.ToLower());
 }
 
-int FWeaponRow_At(FWeaponRow self, int Level)
+int FWeaponRow_At(purr_ref FWeaponRow self, int Level)
 {
     return Math.Min(self.Damage + ((Level >= 0 && Level < self.Levels.count) ? self.Levels[Level] : 0), FWeaponRow_Most);
 }
 
-string FWeaponRow_Said(FWeaponRow self)
+string FWeaponRow_Said(purr_ref FWeaponRow self)
 {
     return $"{self.Label} does {self.Damage}";
 }
 
-int FWeaponRow_PurrRow_At(FWeaponRow_PurrRow self, int Level)
+int FWeaponRow_PurrRow_At(purr_ref FWeaponRow_PurrRow self, int Level)
 {
     return Math.Min(self.Damage + ((Level >= 0 && Level < self.Levels.count) ? self.Levels[Level] : 0), FWeaponRow_PurrRow_Most);
 }
 
-string FWeaponRow_PurrRow_Said(FWeaponRow_PurrRow self)
+string FWeaponRow_PurrRow_Said(purr_ref FWeaponRow_PurrRow self)
 {
     return $"{self.Label} does {self.Damage}";
 }
 
-string FBowRow_PurrRow_Said(FWeaponRow_PurrRow self)
+string FBowRow_PurrRow_Said(purr_ref FWeaponRow_PurrRow self)
 {
     return $"{self.Label}, drawn in {double(self.FBowRow_PurrRow_Draw):F2}";
 }
@@ -107,7 +107,7 @@ system ASmith_Think(ASmith self, Time purrTime)
         return;
     }
     ASmith_Work();
-    foreach (var Line in self.Said)
+    foreach (purr_ref var Line in self.Said)
     {
         Debug.Log($"{Line}");
     }
@@ -177,7 +177,7 @@ void ASmith_Goes() given (mut ASmith self)
             }
         }
     }
-    foreach (var Name in self.Weapons.PurrNames)
+    foreach (purr_ref var Name in self.Weapons.PurrNames)
     {
         self.Known.Add(Name);
     }
@@ -199,7 +199,7 @@ void ASmith_Keeps() given (mut ASmith self)
     self.Said.Add($"same {(FDataTableRowHandle_Op_eqeq(Same, self.First) ? 1 : 0)}, none {(FDataTableRowHandle_IsNull(FDataTableRowHandle { }) ? 1 : 0)}");
 }
 
-int ASmith_Hits(FWeaponRow With, int Level)
+int ASmith_Hits(purr_ref FWeaponRow With, int Level)
 {
     return FWeaponRow_At(With, Level) * 2;
 }

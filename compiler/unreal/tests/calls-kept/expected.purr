@@ -74,7 +74,7 @@ system UnrealLoose(Box3D.Body body, World world)
     this.SetParent(default);
 }
 
-float3 FTransform_GetLocation(FTransform self)
+float3 FTransform_GetLocation(purr_ref FTransform self)
 {
     return self.Translation;
 }

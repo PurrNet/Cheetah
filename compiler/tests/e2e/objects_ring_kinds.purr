@@ -1,0 +1,228 @@
+// A type whose objects lead back to one of it, in all that a game keeps, hides, sends, waits with and shows
+// (objects_ring_kinds_test.c). Code of purrc's that goes through a type's fields has to stop at such a type, or never ends
+
+settings { maxPlayers = 3; }
+
+enum Kind { Leaf, Fork }
+
+shared struct Node
+{
+    int id;
+    float heat;
+    float3 at;
+    string name;
+    Kind kind;
+    Node? next;
+    List<Node> more;
+    Map<int, Node> named;
+    Inner inner;
+}
+
+struct Slot { Node? value; }
+struct Inner { Node? back; float weight; Slot[2] pair; }
+
+struct Deep { Inner inner; List<Inner> all; Map<int, Inner> by; }
+
+component Holder { Node? root; Inner inner; int seen; Slot[3] few; }
+component Secret { Node root; List<Node> list; Deep deep; float heat; }
+component Lane { float3 at; float speed; Node? from; }
+
+singleton State
+{
+    int tick;
+    Node? root;
+    List<Node> all;
+    Deep deep;
+    int sum;
+    int told;
+    int heard;
+    int given;
+    int waited;
+    int asked;
+    local Node? kept;
+    local Inner keptInner;
+    local List<Node> own;
+    local int shown;
+}
+
+input Aim
+{
+    int steps;
+    int at;
+
+    Sample(Devices devices)
+    {
+        steps += 1;
+    }
+
+    Sanitize() { if (at > 1000) at = 1000; }
+}
+
+event Told { Node node; Inner inner; int at; }
+event Whispered { Node? node; List<Node> list; }
+
+local singleton Ui
+{
+    Node? picked;
+    Inner inner;
+    List<Node> list;
+    int seen;
+    float heat;
+    int told;
+    int drawn;
+    bool same;
+    int ask;
+    int asked;
+}
+
+
+scene Main { Node start; }
+
+Node Ring(int id, int count)
+{
+    mut Node first = Node { id = id, heat = 0.5, name = $"n{id}" };
+    mut Node last = first;
+    for (int i = 1; i < count; i++)
+    {
+        Node one = Node { id = id + i, heat = 0.25, at = float3(i, 0, 0), kind = Kind.Fork };
+        last.next = one;
+        last.inner.back = first;
+        first.more.Add(one);
+        first.named[i] = one;
+        last = one;
+    }
+    last.next = first;
+    return first;
+}
+
+int Sum(Node node)
+{
+    mut int sum = 0;
+    mut Node at = node;
+    for (int i = 0; i < 8; i++)
+    {
+        sum += at.id;
+        if (at.next is Node next) at = next;
+        else break;
+    }
+    return sum;
+}
+
+event(EarlySpawned) Setup(Main main, mut State state)
+{
+    Node root = Ring(10, 3);
+    state.root = root;
+    state.all = [root, main.start];
+    state.deep.inner.back = root;
+    state.deep.all.Add(Inner { back = root });
+    state.deep.by[3] = Inner { back = main.start };
+    Spawn(Holder { root = root, inner = Inner { back = root } }, Owner { player = PlayerID(0) });
+#if OPEN
+    Spawn(Secret { root = Ring(20, 4) }, Holder { root = main.start }, Owner { player = PlayerID(1) });
+#else // A match that hides things
+    var one = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    Spawn(Secret { root = Ring(20, 4) }, Holder { root = main.start }, Owner { player = PlayerID(1) }, Visibility { group = one });
+#endif
+    for (int i = 0; i < 4; i++) Spawn(Lane { speed = i, from = root });
+    Wait(state);
+    Send(Told { node = root, inner = Inner { back = root }, at = 1 });
+}
+
+command(int id) Give(mut Holder holder, mut State state, with ownership)
+{
+    Node node = Ring(id, 3);
+    Inner inner = Inner { back = node };
+    Node? maybe = holder.root;
+    List<Node> list = [node];
+    holder.root = node;
+    holder.inner = inner;
+    if (maybe is Node some) holder.few[1].value = some;
+    state.given += Sum(node) + list.count;
+    state.asked += 1;
+}
+
+system Play(mut State state, Aim aim)
+{
+    state.tick += 1;
+    if (state.root is Node root)
+    {
+        mut Node change = root;
+        change.id += 1;
+        change.at.x += 0.5;
+        if (state.tick % 3 == 0) state.root = root.next;
+    }
+    state.sum = Sum(state.all[0]) + aim.at;
+    if (state.tick % 4 == 0) Send(Told { node = Ring(state.tick, 2), at = state.tick });
+}
+
+system Grow(mut Holder holder, Time time)
+{
+    holder.seen += 1;
+    if (time.tick % 6 == 2) holder.root = Ring(100 + time.tick, 2);
+    if (holder.root is Node root) holder.few[0].value = root.next;
+}
+
+system Heat(mut Secret secret, Time time)
+{
+    if (time.tick % 5 == 0) this.Send(Whispered { node = secret.root, list = secret.list });
+    secret.root.heat += 0.1;
+    secret.heat = secret.root.heat;
+    secret.deep.inner.back = secret.root;
+    if (time.tick % 2 == 0) secret.list.Add(Node { id = time.tick });
+    if (secret.list.count > 3) secret.list.RemoveAt(0);
+}
+
+#if !OPEN
+system Show(mut Visibility visibility, with Secret, Time time)
+{
+    if (time.tick == 3) visibility.Set<Secret>(Audience.Only(PlayerID(0)));
+    if (time.tick == 6) visibility.Set<Secret>(Audience.All);
+}
+#endif
+
+system Move(mut Lane lane, Time time) { lane.at.x += lane.speed * time.dt; }
+
+event(Told told) Hear(mut State state) { state.told += Sum(told.node); }
+
+async void Wait(mut State state)
+{
+    mut Node own = Ring(50, 2);
+    mut Inner inner = Inner { back = own };
+    while (true)
+    {
+        await Wait.Ticks(2);
+        own.id += 1;
+        inner.weight += 1;
+        state.waited = Sum(own);
+        if (inner.back is Node back) state.waited += back.id;
+    }
+}
+
+local event(Told told) HearHere(mut Ui ui) { ui.picked = told.node; ui.inner = told.inner; ui.told += 1; }
+local event(Whispered said) HearIt(mut Ui ui, with Secret) { ui.list = said.list; if (said.node is Node node) ui.seen = node.id; }
+
+view Watch(Holder holder, mut Ui ui, mut State state)
+{
+    if (holder.root is Node root)
+    {
+        ui.seen = Sum(root);
+        if (ui.picked == null) { ui.picked = root; ui.inner = holder.inner; ui.list.Add(root); }
+        ui.same = ui.picked! == root;
+        state.kept = root;
+        state.keptInner = holder.inner;
+        if (state.own.count == 0) state.own.Add(Ring(500, 3));
+        state.shown = Sum(state.own[0]);
+    }
+}
+
+view Ask(mut Ui ui, with Holder)
+{
+    if (ui.ask == 0) return;
+    this.Give(ui.ask);
+    ui.asked += 1;
+    ui.ask = 0;
+}
+
+view Glow(Secret secret, mut Ui ui) { ui.heat = secret.root.heat; ui.drawn += secret.list.count; }
+view Sure(verified Holder holder, mut Ui ui) { if (holder.root is Node root) ui.drawn += root.id; }
+view Slide(Lane lane, mut Ui ui) { ui.heat += lane.at.x; if (lane.from is Node from) ui.heat += from.heat; }

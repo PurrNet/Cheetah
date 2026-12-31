@@ -1,0 +1,41 @@
+// A prefab that gives one constant to more than one place: they are one object, as the constant is. Its own lists and structs
+// are new ones each time. (The types have the names Purr's own code once had for the objects two places have)
+scene Main { }
+struct Cell { int n; }
+struct Error { int n; List<int> xs; }
+struct To { Error e; }
+const List<int> STOCK = [1];
+const Cell BASE = Cell { n = 3 };
+const List<Cell> CELLS = [Cell { n = 1 }, Cell { n = 2 }];
+component Shelf { List<int> a; List<int> b; Cell base; To t; To u; List<Cell> own; }
+component Rack { List<int> a; Cell base; List<Cell> all; }
+prefab Kit { Shelf { a = STOCK, b = STOCK, base = BASE, own = [Cell { n = 5 }] }; Rack { a = STOCK, base = BASE, all = CELLS }; }
+singleton T { int shelves; int a; int b; int stock; int base; int own; int t; int rackA; int rackBase; int cell; int cells; }
+event(EarlySpawned) Setup(with Main) { Spawn(Kit); Spawn(Kit); }
+[Tick] system Fill(mut Shelf s, mut T t, Time time)
+{
+    if (time.tick != 2) return;
+    t.shelves++;
+    s.a.Add(1);
+    s.base.n++;
+    s.own[0].n++;
+    s.u = s.t;
+    s.t.e.n = 4;
+    s.t.e.xs.Add(1);
+    t.a = s.a.count;
+    t.b = s.b.count;
+    t.stock = STOCK.count;
+    t.base = BASE.n;
+    t.own = s.own[0].n;
+    t.t = s.u.e.n * 10 + s.u.e.xs.count;
+}
+[Tick, After(Fill)] system Look(mut Rack r, mut T t, Time time)
+{
+    if (time.tick != 2) return;
+    r.all[0].n += 10;
+    t.rackA = r.a.count;
+    t.rackBase = r.base.n;
+    t.cell = r.all[0].n;
+    t.cells = CELLS[0].n;
+}
+// plain values:

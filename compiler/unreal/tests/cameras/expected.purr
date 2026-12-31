@@ -224,7 +224,7 @@ float3 ALooker_EyeOf(PlayerID Who)
     return PurrPlayerCamera.Of(Who).position;
 }
 
-float ALooker_WideOf(PurrPlayerCamera Cam)
+float ALooker_WideOf(purr_ref PurrPlayerCamera Cam)
 {
     return Cam.orthographic ? Cam.orthographicSize * 2.0 * Cam.aspect : UnrealAcross(Cam.fieldOfView, Cam.aspect);
 }

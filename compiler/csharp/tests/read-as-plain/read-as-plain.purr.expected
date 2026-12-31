@@ -57,24 +57,28 @@ struct Pack
 
     int Many_Over(int least)
     {
-        mut int count = 0;
-        foreach (var item in items)
-        {
-            if (Pack_IsBig(item)) count += 1;
-        }
-        return count + least;
+        return purr_value {
+            mut int count = 0;
+            foreach (var item in items)
+            {
+                if (Pack_IsBig(item)) count += 1;
+            }
+            return count;
+        } + least;
     }
 }
 
 int Helpers_Loaded(List<int> weights, int least)
 {
-    mut int sum = 0;
-    foreach (var item in weights)
-    {
-        if (!Helpers_IsHeavy(item)) continue;
-        sum += Helpers_Doubled(item);
-    }
-    return sum + least;
+    return purr_value {
+        mut int sum = 0;
+        foreach (var item in weights)
+        {
+            if (!Helpers_IsHeavy(item)) continue;
+            sum += Helpers_Doubled(item);
+        }
+        return sum;
+    } + least;
 }
 
 int Helpers_Heavy(List<int> weights)
@@ -135,12 +139,14 @@ int Helpers_Doubled(int weight)
 
 int Helpers_Counted(List<int> weights)
 {
-    mut int count = 0;
-    foreach (var item in weights)
-    {
-        if (Helpers_IsHeavy(item)) count += 1;
-    }
-    return count;
+    return purr_value {
+        mut int count = 0;
+        foreach (var item in weights)
+        {
+            if (Helpers_IsHeavy(item)) count += 1;
+        }
+        return count;
+    };
 }
 
 int Score_Of_With(int more)
@@ -150,22 +156,26 @@ int Score_Of_With(int more)
 
 int Tally_Halved(List<int> from)
 {
-    mut int sum = 0;
-    foreach (var item in from)
-    {
-        sum += Tally_Half(item);
-    }
-    return sum;
+    return purr_value {
+        mut int sum = 0;
+        foreach (var item in from)
+        {
+            sum += Tally_Half(item);
+        }
+        return sum;
+    };
 }
 
 int Tally_Odd(List<int> from)
 {
-    mut int count = 0;
-    foreach (var item in from)
-    {
-        if (Tally_IsOdd(item)) count += 1;
-    }
-    return count;
+    return purr_value {
+        mut int count = 0;
+        foreach (var item in from)
+        {
+            if (Tally_IsOdd(item)) count += 1;
+        }
+        return count;
+    };
 }
 
 bool Tally_IsOdd(int n)

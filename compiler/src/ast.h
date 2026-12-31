@@ -304,6 +304,12 @@ typedef struct sig_item {
 
 typedef VEC(sig_item) sig_items;
 
+// A field of objects of the type `of` that code reads, or all of them (`field` NULL)
+typedef struct shared_read {
+    const struct decl *of;
+    const struct field *field;
+} shared_read;
+
 // A name that may be qualified by a namespace: Health, Combat.Health.
 typedef struct qname {
     str text;    // Without spaces: "Combat.Health"
@@ -378,6 +384,8 @@ typedef struct field {
     // entity is copied or arrives; a singleton's is each shard's own (shard_codegen.inc)
     bool native;
     bool gather;         // [Gather], on a local singleton's: what another program writes between two samples is kept for the next one
+    bool glides; // An object's: a frame shows it between the match's last two ticks (objects_glide)
+    uint8_t own_holds; // An object's or this machine's state's: whose objects its own code puts in it (objects_apart.inc)
     // `since.Snap()` somewhere: it counts its own snaps in a hidden int after the fields, purr_snaps_<name>,
     // and views see it as it is between two ticks whose counts differ
     bool snap_counted;
@@ -399,6 +407,12 @@ typedef struct field {
     // An input's, hidden (keep_tracked): what its field number last_of - 1 was the tick before the last, or, of the game's
     // several inputs in it, field number last_part - 1 of that one
     int last_of, last_part;
+    bool plain_left; // It can come to hold the object it's in, so an inspector's value has none of it (plain.h)
+    bool heard; // An object's: a local handler's code may read it, so an event's record has it (heard_heap_codegen.inc)
+    str kept_name; // Of the match's constants' one object: the constant it is, `STEPS`, or the data type's field, `Item.drops` (objects_constants.inc)
+    uint64_t kept_said; // ...and what the build says of it, once it's written: the name then has that too (constants_said)
+    int kept_as; // A data type's, whose rows' objects the match has: which field of its constants' one has them, from 1 (objects_constants.inc)
+    int object_at; // An input's, whose class the match has objects of: which field of decl.input_objects has them, from 1 (objects_inputs.inc)
 } field;
 
 typedef enum param_mode {
@@ -440,6 +454,7 @@ typedef struct param {
     str type_name;
     const type_ref *type_ref; // The type as written; NULL for `ownership` and the parameters the checker makes
     str name; // Empty for with/without, and for a trigger without a name: `event(EarlySpawned)`.
+    str outside_name; // ...what callers know it by, where the code's own local has that name (objects_on_entry)
     loc at;   // The first token, a modifier or the type
     type type;
     loc type_at;      // The type's name (the last part if it's qualified)
@@ -447,8 +462,12 @@ typedef struct param {
     loc name_at;
     bool read;    // The body names it
     bool written; // The body assigns through it
+    bool names_object;   // Written `mut`, and the number of an object in a store: what's changed through it is that object's
+    const char *lent;        // ...or in this version of the function (decl.object_params) a plain value that something has for good: what has it
+    bool object_changed; // ...or changes an object in a store that it names, which leaves what's here as it is
     bool heap_written; // A function's: its code can change text, lists or grids through it (check.c, settle_heap_passes)
     bool c_passed;     // A function's: its code hands it, whole or in part, to C, itself or through other functions (settle_c_lends)
+    bool by_place; // What it's given is its caller's own, which another argument can be a part of (refs.h): handed by where it is
     bool c_indirect; // Internal CPU ABI: a proven read-only aggregate can borrow its caller's storage
     bool ownership; // `with ownership`, `without ownership`: by whether this machine's player owns the entity; no type, `type_at` is the word
     bool scene;     // `with scene Arena`, `without scene Arena`: by whether the entity is a loaded Arena's; no type, ...
@@ -524,6 +543,7 @@ typedef struct param {
     // the code runs, as it sees the match (blended, or as its event's tick left it)
     bool query_rows;
     struct param *query_source; // A nested binding or filter's containing query parameter
+    bool ref;    // `purr_ref Item from`, a front end's: another name of what it's handed, to read (refs.h)
     bool itself; // `in Unit from`, a Purr function's: the component itself, to read as it is all through (given_handed.inc)
     bool given; // One purrc made or a `given` clause wrote: every call passes it by itself (given.inc)
     bool given_refused; // ...that its code can't be given, which was said (given.inc)
@@ -824,10 +844,10 @@ typedef struct dispatch_case {
 typedef struct decl {
     // Generated per-invocation causal counter slots: its own places and those of every function that takes a
     // block written into it, each call's apart (codegen.c, causal_copies). The first causal_match of them are
-    // the places the match can follow, its own and then those calls'.
+    // the places the match can follow, its own and then those calls'; and up to causal_keyed those that make objects.
     uint32_t causal_sites;
-    uint32_t causal_match;
-    uint8_t causal_summed; // (The sums above are being made, or made: 1, 2)
+    uint32_t causal_match, causal_keyed;
+    uint8_t causal_summed; // (The sums above are being made, or made: 1, 2, and so on)
     decl_kind kind;
     const type_ref *alias_ref;
     type alias_type;
@@ -841,6 +861,44 @@ typedef struct decl {
     bool builtin;
     bool query_row;   // Compiler-only foreach row: entity and named read-only component values
     struct param *query_source; // Its query parameter, for editor binding lookup
+    bool is_shared;   // `shared struct Slot { ... }`: reference-counted object in a purr_store
+    bool is_object;   // ...by what its language means by it, not by a word (objects_check.inc): a place that has no T? always has one
+    struct decl *value_of; // ...that is the same as this struct but for that, which places that keep a plain value have
+    struct decl *input_objects; // An input's: the fields of it that match code reads an object of, as those objects (objects_inputs.inc)
+    VEC(struct stmt *) input_fills; // ...and what makes them, as a tick starts
+    struct decl *values_of; // This is `values_of` with plain values in every place, for what goes in and out of the match (objects_values.inc)
+    bool is_class;    // Its values are objects in its language, and plain ones here wherever that is the same
+    bool is_box;      // ...and what it is there for is the collection in its one field: PurrKept<List<int>>
+    int shared_index; // Index in prog->shared_structs, or -1
+    bool can_cycle;   // `shared struct` can reach itself in the shared-reference graph
+    int cycle_scc;    // Strongly connected component ID among `shared_structs`, from 0 up, what holds another first (-1 if !can_cycle)
+    bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
+    int key_field;    // 1 + the field that says which of the match's each is, by what made it (objects_caused); or 0
+    bool lent;        // This machine's state may keep one of the match's, by that
+    bool leads_to_gliding; // ...or its fields hold one of such a type: a view's fields that hold one say so (type_blends)
+    comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
+    comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
+    comp_mask shared_allocs; // Systems/functions: shared stores allocated into (Slot { ... })
+    comp_mask shared_rcs;    // Systems/functions: shared stores retained/released
+    comp_mask shared_locals; // Routines: shared stores held by any local variable or value param
+    VEC(shared_read) shared_fields; // ...and which fields, by this routine's own code
+    VEC(shared_read) shared_changes; // ...and which it writes
+    bool shared_unknown;     // Runs code that isn't followed, which may read or change anything of any object
+    VEC(struct decl *) shared_calls; // Routines: the ones their code calls, whose reads and writes of objects are theirs too
+    comp_mask shared_caller_live; // Functions/methods: shared stores live in a local/value-param across any call site
+    // A per-entity system that changes objects, each of which it gets from its own entity's components: its entities go to
+    // threads while no two places have one of the objects of `objects_apart`, and in their order on one otherwise
+    // (objects_alone.inc)
+    bool objects_alone;
+    comp_mask objects_apart;
+    // ...and why it isn't one, for a system that changes objects: `objects_kept` (its words: what its code does, or gets one
+    // from) with a type of theirs, and where
+    const char *objects_kept;
+    const struct decl *objects_kept_of;
+    loc objects_kept_at;
+    bool gathers_shared_store; // Per-entity system whose shared-store field writes run via sharded gather
+    bool gathers_shared_alloc; // Per-entity system whose shared-store allocs/RCs are logged in entity order and replayed in done
+    struct shared_gather_plan *shared_gather; // Plan for sharded-gather shared-store writes (NULL otherwise)
     bool is_local;    // `local`: belongs to this machine, not the match. Views are always local code.
     bool native_state; // A singleton with [Native] fields: each shard keeps those, and has the root's other fields
     // [FixedStep]: a system that runs only in a tick with the fixed step, or an event the step sends. Both read the
@@ -873,6 +931,7 @@ typedef struct decl {
     // something was written for; a singleton's is a local singleton.
     struct decl *local_part; // Its local fields, or NULL when it has none
     struct decl *part_of;    // A local part: the component or singleton it's of
+    bool starts_objects;     // ...whose defaults can make objects, so an entity a view reads one of keeps its own (attaches_first)
     struct decl *sent_in;    // One of a game's several inputs: program.input, a field of which holds it
     bool is_extern;   // `extern float Noise(float x);`: a DECL_FUNCTION written in C, with no body
     // `virtual` before a declaration with a body (a system, view, handler,
@@ -940,6 +999,9 @@ typedef struct decl {
     // An instantiation: the DECL_GENERIC it's of, its type arguments in the parameters' order, and for each of
     // them a DECL_ALIAS (type_param) that its code finds the parameter's name as, which no other code does
     struct decl *generic_of;
+    bool object_takes;      // It changes a list, a map or a class's value it's handed, which can be an object in a store
+    bool makes_entry;       // PurrEntry: a call of it stands for the place `map[key]`, which is found when the place is
+    uint64_t object_params; // ...and which of its parameters are one, a bit each, in this version of the function `generic_of`. Of a language with objects: which are lent
     VEC(type) type_args;
     VEC(struct decl *) type_arg_decls;
     const char *generic_name; // As tools and messages write it: "Max<float>"
@@ -1010,6 +1072,9 @@ typedef struct decl {
     struct decl *optional; // Maps: the V? that Get gives, once something calls it
     struct decl *optional_of; // Structs: the T? this one keeps for a field, `int? target;`: its fields are the value and whether there is one
     struct decl *stored;      // A T?: the struct a field of it is kept as (optional_of), once a field is one
+    struct decl *plain;          // What holds objects of the match's store: the same with their values in it, as another program has it (plain.h)
+    const struct decl *plain_of; // ...and that one's: the one it is of
+    bool plain_made;             // Whether it holds any has been found out
     bool tries;           // Maps: some code calls TryGet, so generated C has its helper
     bool tried_previous;  // ...or world.TryGetPrevious of it
     bool tried;           // Components: some code calls world.TryGet of it, so generated C has its helper
@@ -1052,6 +1117,7 @@ typedef struct decl {
     // whose field changed over the tick, and the field, through the structs it's in, outermost first
     struct decl *watches;
     VEC(const struct field *) watch_path;
+    type watch_plain; // ...and what is kept of its value to tell a change by: its own type, or of objects what they have, as plain values
 
     // Structs and components: their methods
     VEC(struct decl *) methods;
@@ -1086,12 +1152,13 @@ typedef struct decl {
     const struct expr *given_mark;     // way the entity is marked: of one of those, the first call's mark, or NULL
     bool body_checked; // Prevents repeated checks of lazily instantiated placement methods
     bool is_mut_method;       // `mut void Damage(...)`: it may change the fields
+    bool changes_object;      // ...of an object in a store, by the number it is called on: what has that number stays as it is
     property *accessor;       // A property's ordinary, inlineable getter or setter.
     bool is_operator;         // `Money operator +(Money a, Money b)`: in a struct, with no value of its own
+    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool is_interpolate;      // `Angle Interpolate(Angle from, Angle to, float t)`: how views blend its type, no value of its own
     bool uses_this;           // A component's method that reads `this`, itself or through its other methods: it's given the entity
     struct param *owner_world; // Contextual `world` inside an attached component method.
-    bool signed_first;        // An operator whose types are resolved, before the constants and defaults that use it are checked
     bool uses_owner_world; // Reads the receiver's world, directly or through implicit method calls.
     bool borrows_owner_world; // A caller needs world access through component bindings.
     loc this_at;              // ...where it first does
@@ -1293,6 +1360,8 @@ typedef struct decl {
     // Async functions and handlers: they run as tasks, which can wait
     bool is_async;       // `async`
     bool is_worker;      // `local worker`: owned calculation, awaited by local tasks
+    bool gives_ref;      // `Item Best(Backpack self) purr_ref`, a front end's: what it returns is another name of a place (refs.h)
+    struct resizes *resizes; // Which lists it adds to or removes from, once that's asked
     bool uses_workers;   // Awaits a worker, directly or in an awaited task
     bool native_entry; // A synchronous call on the host's values, with no world (native_codegen.inc)
     bool embed_worker;   // `[Embed] local worker`: another program starts it too (purr/embed.h, purr_embed_work)
@@ -1303,6 +1372,8 @@ typedef struct decl {
     bool is_build;        // `build`, or a function purrc made for an asset's or a constant's code
     loc build_at;         // ...the word, or the declaration it was made for
     struct decl *build_fn;    // An asset or a constant: the function that makes its value, or NULL
+    struct decl *match_fn;    // ...and the one the match makes its object of it with, where that has another constant's in it (objects_constants.inc)
+    struct stmt *match_fill;  // ...what puts that in the match's constants, or what the build made
     struct decl *build_owner; // That function: the asset or constant it makes
     struct build_value *built; // An asset or a constant: what its code made, once it has run (build_code.h)
     // A list constant written out, `const List<int> QUAD = [0, 1, 2];`, directly or through the constant it names: its
@@ -1310,6 +1381,7 @@ typedef struct decl {
     // and the array type of as many (`int[3]`; TY_ERROR for an empty list), which they index it as.
     struct expr *list_literal;
     type list_array;
+    int kept_as; // A constant that the match has an object of: which field of its constants' one it is, from 1 (objects_constants.inc)
     // Purity (compiler/src/purity.c): a function or method with code is pure when
     // its result comes from its arguments alone and running it leaves nothing changed. Worked out once every
     // body is checked (infer_purity); `impure_why` says the first thing that keeps it from being pure
@@ -1737,6 +1809,7 @@ typedef struct given_call {
     int put;                    // How many of them, the first, purrc wrote: what the function is given
     struct given_code **may;    // The functions it may be of, where their name and how many arguments it has don't say which
     int may_count;
+    bool apart;                 // ...and they aren't alike in what matters to another entity's component passed to it
     bool sure;                  // `callee` is the very function it means, among those of its name
     bool fine;                  // E_DEFAULT, what a call that can fail gives where it isn't run: it didn't fail
     bool loose;                 // Which one it means wasn't found: it's passed nothing, so it can't be one that is given something
@@ -1780,9 +1853,13 @@ struct expr {
     struct expr *priority_arg;
 
     uint32_t causal_site;
+    uint32_t made_site; // 1 + the place of the objects it makes itself (makes_keyed), or 0
+    // The declaration whose places those are: the code generator's numbering went to it as part of that one's code, and
+    // nothing else may be written with them (place_of in codegen.c)
+    const struct decl *placed_in;
     // A call of a function that takes a block: where the function's places start among the caller's, those the
-    // match can follow and those only local code hears
-    uint32_t copy_match, copy_heard;
+    // match can follow, those that make objects and those only local code hears
+    uint32_t copy_match, copy_keyed, copy_heard;
     const unit *authored_unit; // A copied prefab value keeps its source namespace.
     str prefab_scope;          // Its source prefab instance's root path.
     int prefab_entity;         // Authored entity reference, when prefab_reference is set.
@@ -1793,6 +1870,14 @@ struct expr {
     bool prechecked;           // Checked already, to pick what takes it: checking it again gives its type
     bool shared_place; // A property compound operation reuses this receiver path.
     bool pure_seen;    // merge_repeats has been here: a node two places hold is gone through once
+    bool of_value;     // E_LITERAL of a class's twin: its one value is a whole plain one, whose fields a new object takes
+    bool own_lines;        // E_BLOCK: `purr_value { ... }`, a front end's own lines (lines_first.h)
+    bool keeps_outs;   // One of its `out` variables is made as another type first (out_other)
+    type out_other;    // An `out` argument's: its parameter's type, which is its own but for what's kept as an object (keep_outs)
+    bool taken;        // Out of what nobody else has a name for, once: an object for a place that keeps them (made_again)
+    bool by_place;     // In Purr's own code: the object it reaches or is handed is the one in its place once the statement's calls have run (objects_copied.inc)
+    bool around;       // What a call changes, in an element it may move: it's handed a copy, which is put back (call_around)
+    bool copied;       // Written `a.Copy()`: the language makes a copy here, which for Purr's own values is `a` (mentions.h)
     prefab_instance *prefab;
     // A prefab as a value. A prefab's name where a Prefab or a Prefab<T> is
     // asked: the prefab it names. And Spawn(value, ...): a Spawn of each prefab the value can name, checked as the
@@ -1855,6 +1940,8 @@ struct expr {
     bool enum_shorthand;   // .Title: object is an implicit enum type, supplied by the expected type
     bool typed_text;       // keyboard.text: what was typed, which C keeps as code points
     bool local_field;      // box.verts: a local field of a match component or singleton, in its local part (`field` is that one's)
+    bool input_objects;    // The `aim` of aim.at, where that's an object: this tick's objects of what its player sent (decl.input_objects)
+    field *member_sent;    // ...and the field that has what they sent
     bool fields_only;      // The `stats` of stats.shown, a local field of a singleton, and of a call that hands it to a function
     bool sent_whole;       // The `aim` of aim.viewTime, one of several inputs: all its player sent (program.input), which has the field
 
@@ -1865,6 +1952,7 @@ struct expr {
     // takes an entity (decl.needs_target)
     bool implicit_target;
     struct decl *command_value; // E_LITERAL: the payload a command's call makes, of this command's type
+    struct decl *made_type;     // E_LITERAL the checker wrote: the struct it makes, whatever its name means there
     struct expr *command_namespace; // `Shop` of `Shop.Buy(1)`, a command's call written with its namespace (an E_CALL)
     bool payload_value;         // E_MEMBER: a value a command's code reads by name, `slot`, of its payload
 
@@ -1877,7 +1965,8 @@ struct expr {
     // `args` as written. Where a call names arguments or leaves some out, the
     // checker makes `args` what each parameter gets, in the parameters' order
     // (a parameter's own default where the call wrote nothing, the same
-    // expression at every such call), and keeps what was written in `written`.
+    // expression at every such call, until the code generator numbers places: a call whose default makes objects then has a copy
+    // of its own), and keeps what was written in `written`.
     VEC(str) arg_names;   // Each argument's name as written, empty for one without; no items when none has one
     VEC(loc) arg_name_at;
     bool settled;         // `args` is in the parameters' order, defaults filled in: `written` has what the call wrote
@@ -1955,6 +2044,9 @@ struct expr {
     bool postfix;         // ...written after its variable: the value is what the variable held before
     const char *hoisted;  // Spawns, and calls, units and operators that keep their order: the temporary codegen ran it into, before the statement
     bool kept;            // ...or any value read before a call that writes: `hoisted` is its copy, as it was then
+    const char *hoisted_where; // ...or a field of an object in a store that's being changed: `hoisted` is that field, by its address, and this where it is (purr/text.h)
+    bool hoisted_once;    // ...and a loop around it found its object once (stored_place)
+    bool stored;          // BIND_FIELD of a method of a class kept as objects: the field is in a store (stored_field)
     unsigned arg_mut;     // A built-in call: a bit per argument the call changes, which it takes by address
     unsigned arg_out;     // ...and per argument it makes, for an `out` parameter: its bit in arg_mut is set too
     bool stacked;         // One of the calls listed with commas before one block: each one's block is the
@@ -2112,6 +2204,8 @@ struct stmt {
     // numbering sets both (causal_stmt), and a statement it never went through is taken to hold some
     // (causal_inside, codegen.c)
     uint32_t causal_within;
+    uint32_t made_site; // The place of what it makes objects by, itself or through a helper (makes_keyed)
+    const struct decl *placed_in; // Whose places those are, as an expression's
     bool causal_counted;
 
     // S_BLOCK
@@ -2127,13 +2221,18 @@ struct stmt {
     loc form_end; // The block stands for a `machine` or a `tree` statement (state_forms.inc): just past its '}'. Else no line
 
     // S_VAR
+    str called;      // S_VAR: the command's field whose object it is, which is what the code calls it (objects_on_entry)
     bool is_mut;
     bool loop_var; // Declared by a for: only its step changes it, unless it's mut
+    bool ref;      // `purr_ref Item best = items[i];`, a front end's: another name of the place, to read (refs.h)
+    struct stmt *ref_at; // S_FOREACH: where in its list it is, by a name of its own, which its steps read the list at
     bool read;     // Something reads it: its name is somewhere other than where an assignment writes
     bool assigned; // An assignment writes it, after its declaration
     struct entity_given *given; // A local that holds an entity: what it's given after its declaration, the last first
     bool unused;   // Nothing reads it (a local a statement declares): the checker warns
     bool typed;    // One of a list method's loop (list_blocks.inc): its type is known, and its name is checked there
+    const char *lent; // It names a plain value that something has for good: what has it, as `param.lent` (objects_check.inc)
+    bool names_same; // ...the checker's own, one more name of what its value is: in Purr's own code too (objects_copied.inc)
     int errors_before; // The errors reported before it was declared: more by its scope's end hide uses
     // A local an `out` argument declares, `out var health`: it has no value of
     // its own, and is unassigned until the call that makes it has run
@@ -2169,6 +2268,9 @@ struct stmt {
     // S_PARALLEL
     int block[3];
     bool parallel;
+    // ...whose steps make objects more than one place has, change them or change which places have one: every step
+    // counts those together, so they run one after another on the loop's thread (settle_object_loops in shared_check.inc)
+    bool changes_objects;
     // A parallel loop whose steps read and write the cells near their places
     // through a window: each task copies the cells its blocks reach, from
     // window_lo to window_hi cells around a block's place, once, and its
@@ -2214,6 +2316,7 @@ struct stmt {
     expr *property_set; // Checked setter call; target is the getter for compound assignments.
     tok_kind op; // T_ASSIGN, a compound one like T_PLUS_ASSIGN, or T_PLUS_PLUS and T_MINUS_MINUS (value 1)
     struct decl *operator_decl; // A compound assignment's struct operator: `money += tip` uses `+`
+    bool shared_free_now; // Shared-struct overwrite where no uncounted local/value-param of that type is live after it
 };
 
 // ---------------------------------------------------------------------------
@@ -2378,6 +2481,50 @@ typedef struct data_row {
     decl *of;    // The data type, once it's found
 } data_row;
 
+// The value of a constant or of a row's field, which the checker changes as it checks it, and what was written
+typedef struct constant_written {
+    const expr *checked;
+    expr *written;
+} constant_written;
+
+// What fills in a constant, or a row's place in one, which holds another's object: which field of the constants' one it's in
+// (decl.kept_as), and whether it's the whole of that
+typedef struct constant_fill {
+    struct stmt *fill;
+    int kept;
+    bool whole;
+} constant_fill;
+
+// `by` reads the object the match has of a constant: which field of the constants' one (decl.kept_as)
+typedef struct constant_read {
+    decl *by;
+    int kept;
+} constant_read;
+
+typedef struct shared_gather_capture {
+    const expr *value;
+    int index;
+} shared_gather_capture;
+
+typedef struct shared_gather_group {
+    const decl *store_decl;
+    const expr *handle;
+    VEC(const stmt *) stmts;
+    VEC(shared_gather_capture) caps;
+    int tag;
+} shared_gather_group;
+
+typedef struct shared_gather_plan {
+    VEC(shared_gather_group) groups;
+} shared_gather_plan;
+
+// The `index`th parameter of the functions and methods named `routine`: overloads count together
+typedef struct replaced_param {
+    str routine;
+    int index;
+    int function; // How many it has, for a function or a lambda, which a Func can be. 0 for a method
+} replaced_param;
+
 typedef struct program {
     VEC(expr *) prefab_sites;
     // What a Prefab or a Prefab<T> holds: an enum of the compiler's own, made where the game first names such a
@@ -2436,6 +2583,7 @@ typedef struct program {
     bool made_over[2];    // ...or where it can have taken it from, to put it under what it spawned
     bool sees_added;  // ...or asks for a component it has just added
     bool uses_givens; // Some function has a `given` clause or is a dispatch, or some call has an `at` (given.inc)
+    bool from_front_end; // It has a word only front ends write (`purr_value`), which no graph holds
     const call_picks *picks; // What an earlier check of the same program found its calls to mean, or NULL
     bool finds_picks;        // This check is that one, and says nothing: it stops once every body is checked
     call_picks found;        // ...what it has found so far
@@ -2543,6 +2691,31 @@ typedef struct program {
     bool tests_ordered;       // order_own_tests (own_tests.c) has gone through its code: a row's own tests come before its reads of others
     bool calls_merged;        // merge_repeats (repeats.c) has gone through its code: what it works out more than once is one
     bool calls_as_written;    // ...or is to leave it as written (purrc --no-call-merging), for comparisons
+    int objects;               // Whether the lists, maps and classes of the game's languages are objects in stores (objects.h)
+    const struct stored_types *stored_types; // ...and which types' are, as compiling it the first time found
+    bool objects_proved;       // Which types' are is to be found (mentions.h), and the game compiled again where some are
+    bool of_objects;           // Some of its files are of a language with objects (objects_unit): what's written there changes one where it is
+    bool objects_said;         // ...which those files say themselves (objects_said)
+    bool objects_compared;     // `==` takes two objects of a class, and asks if they're one: that puts the class in a store (mentions.c)
+    bool goes_around;          // A call changes an element by a copy put back, so the game is to be compiled again (element_check.inc)
+    decl *object_box;          // ...PurrKept<T>, the box a collection is one in
+    decl *object_maybe;        // ...PurrRowMaybe<T>, what a row has where its data type says T?, as no list holds one
+    decl *object_remake;       // ...PurrRemade<From, To>, between a value whose places keep objects and a plain one (objects_values.inc)
+    decl *object_remake_or;    // ...and PurrRemadeOr<From, To, Error>, of what may have failed
+    decl *object_whole;        // ...PurrWhole<T>, a copy of a value and of each object in it, which purrc writes in C (objects_whole_codegen.inc)
+    decl *object_parts;        // ...PurrParts<T>, a component or an event with a copy of each object in it (objects_copied.inc)
+    decl *object_entry;        // ...PurrEntry<Key, T>, the object a map has for a key, made where it has none (objects_copied.inc)
+    VEC(constant_written) constants_written; // Constants' and rows' values as they're written, those that name something
+    bool input_objects; // Some input has a class the match has objects of (decl.input_objects)
+    VEC(constant_fill) constants_rest; // What a match fills in of its constants once it has made them: those that hold another's object
+    VEC(constant_read) constant_reads; // Which code reads the match's object of a constant
+    VEC(decl *) constants_made; // The constants whose code a match runs as it starts (decl.match_fn), each after those it reads
+    decl *object_constants;    // ...PurrConstantObjects, what the match has of constants, or NULL when that's nothing (objects_constants.inc)
+    VEC(replaced_param) replaced_params; // The `mut` parameters whose code puts another object in them
+    VEC(replaced_param) replacing_values; // ...of the functions and lambdas the game has as values (callable_replaces)
+    const char *plain_values;  // The structs that are values in their language too, by name with commas between them
+    const struct sharing_options *sharing; // purrc --sharing: which types' objects are in the store (mentions.h), or NULL
+    struct stored_types *stored;           // ...and what that found
     bool tweaks_live;         // A dev build with tweaks: code reads them from PurrTweaks (BIND_TWEAK), which they change through
     VEC(decl *) left_out;     // `dev` declarations a build without dev left out, for code naming one to be told why
     VEC(const char *) tweak_files; // The .tweaks files the build read, absolute
@@ -2568,6 +2741,13 @@ typedef struct program {
     bool match_devices;  // Systems or handlers take Devices: the input sends the devices too
     uint64_t device_uses[DEVICE_WORDS]; // The leaves match code reads: all the input sends of them
     VEC(decl *) structs; // In an order where each comes after the structs it contains.
+    VEC(decl *) shared_structs; // `shared struct` declarations, in declaration order.
+    bool uses_shared; // True iff shared_structs.count > 0.
+    bool objects_lent; // This machine's state may keep one of the match's objects, of the types that say so (decl.lent)
+    VEC(decl *) plains; // Every decl.plain, each after those it holds (plain.h)
+    bool uses_cycles; // True iff at least one `shared struct` has `can_cycle == true`.
+    bool objects_glide; // True iff at least one `glides`
+    bool local_objects; // This machine's own code or state has objects of its own, beside the match's (purr_stores_beside)
     VEC(pending_rule) pending_rules; // `where` rules a struct's operators meet or not, said once every signature is known
     int instance_step; // How far the checker has taken every struct: a generic struct's instantiation made later is taken as far (check.c, INSTANCE_)
     int ready_step;    // ...and the step an instantiation is being taken now (check.c, take_step), 0 for none
@@ -2688,7 +2868,8 @@ typedef struct program {
     // The [Position] vectors of match components, which say where an entity is:
     // it goes by the first of the game's it has, then of the packages', then
     // by its Transform
-    VEC(struct field_mark { decl *component; int field; loc at; }) positions;
+    // (`values`: a [MatchResult] field's, where it holds objects: the function that gives its plain value)
+    VEC(struct field_mark { decl *component; int field; loc at; decl *values; }) positions;
     // [Together] Entity fields: what one names is kept on the same shard as the entity that has it
     VEC(struct field_mark) together;
     // The fields marked [MatchResult], all of one singleton, in its order (codegen.c, gen_match_result)
@@ -2796,6 +2977,8 @@ bool system_splits_in_order(const decl *sys);
 // ...of which those that change their rows' text, lists or grids, in runs (purr/heap.h, A heap in runs),
 // and of those, the ones whose rows queue nothing: their runs are each entity's own, by its identity, not
 // shares of the order.
+bool system_objects_alone(const decl *sys);
+void loop_objects(const decl *code, const stmt *loop, decl *found);
 bool system_heap_runs(const decl *sys);
 bool system_heap_runs_scattered(const decl *sys);
 bool system_logs_groups(const decl *sys);
@@ -2942,6 +3125,9 @@ bool parse_tweaks_file(program *prog, token *toks, tweak_entries *out);
 // declaration. For recovery, which takes a '[' at column 1 as a declaration.
 bool attributes_before_field(const token *toks, int i);
 bool check(program *prog);
+// The type a name means in the file or the namespace block `from` (NULL: outside any), as it's looked up there: `Row`,
+// `Combat.Row`. NULL for none, or two
+decl *type_named(const program *prog, const unit *from, str name);
 bool takes_owner(const program *prog, comp_mask mask); // Whether an entity of `mask` takes the Owner given to one above it
 
 // A bool known from a checked expression: constants, integer and bool

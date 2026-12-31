@@ -92,7 +92,7 @@ event(FBonus E) ARacer_Skip(with ARacer, mut UnrealMatchResult purrResult, World
 system ARacer_Watch(mut ARacer self, UnrealMatchResult purrResult, World purrWorld)
 {
     Entity purrMe = this;
-    FRaceResult Now = purrResult.result;
+    purr_ref FRaceResult Now = purrResult.result;
     if (Now.Laps.count > 1)
     {
         self.Seen = Now;

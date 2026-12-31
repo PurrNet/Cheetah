@@ -19,6 +19,8 @@ PURR_TEST(field_snap_draws_the_field_as_it_is_for_the_interval_it_jumped)
     purr_local_init(&local);
     purr_world_init(&now, 1.0f / 20.0f);
     purr_world_tick(&now); // Tick 0: everything moves on
+    const Eight eight = purr_get_Eight(&now, *(const purr_entity *)purr_table_column(&now.arch1_Eight, &purr_columns_arch1_Eight, 0, 0));
+    PURR_CHECK(eight.a == 1.0f && eight.b == 2.0f && eight.c == 2.0f && eight.h == 8.0f);
     purr_world_copy(&before, &now);
     purr_world_tick(&now); // Tick 1: the stance changes, the pose and the zoom jump
 

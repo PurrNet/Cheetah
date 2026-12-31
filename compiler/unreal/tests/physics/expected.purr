@@ -132,7 +132,7 @@ system ACrate_Stepped(mut ACrate self, Box3D.Body purrBody)
     }
 }
 
-void ACrate_Kick(float3 By) given (mut Box3D.Body purrBody)
+void ACrate_Kick(purr_ref float3 By) given (mut Box3D.Body purrBody)
 {
     if (purrBody.type == Box3D.BodyType.Dynamic) purrBody.velocity = purrBody.velocity + (By);
 }

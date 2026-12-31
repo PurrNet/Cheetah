@@ -461,7 +461,7 @@ namespace PurrNet.Cheetah.CSharp
                     f.Needs = true;
                 if (!symbol.IsStatic && (symbol is IFieldSymbol || symbol is IPropertySymbol || symbol is IEventSymbol || symbol is IMethodSymbol { MethodKind: MethodKind.Ordinary })
                     && !(id.Parent is MemberAccessExpressionSyntax access && access.Name == id) && !(id.Parent is MemberBindingExpressionSyntax) && !(id.Parent is NameColonSyntax)
-                    && !(id.Parent is AssignmentExpressionSyntax set && set.Left == id && set.Parent is InitializerExpressionSyntax))
+                    && !(id.Parent is AssignmentExpressionSyntax set && set.Left == id && SetsMember(set)))
                     f.Needs = true;
             }
             // Each use of it is a call, and none is in a line this machine shows

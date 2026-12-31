@@ -26,6 +26,7 @@ typedef struct asset_usage {
     VEC(usage_node) pending;
     VEC(side_digest) sides; // The side files hashed so far
     bool server;
+    bool build; // For one that build code makes: what its code reads
     const program *prog;
     purr_sha256 *hash; // What the walk says, or NULL where it only finds what's used
     purr_sha256 *assets; // Where an asset's content goes (`content` set) instead, for a walk that keeps it apart
@@ -532,6 +533,10 @@ static void expression(asset_usage *w, const expr *e)
 {
     if (e->task_source) { queue(w, USAGE_EXPR, e->task_source); return; }
     number(w, e->kind);
+    if (w->build && e->kind == E_MEMBER && e->field && w->prog->object_constants && e->object->type.decl == w->prog->object_constants) {
+        queue(w, USAGE_EXPR, e->field->default_value); // A constant the match has an object of: that one, and none of the others
+        return;
+    }
     value_type(w, e->type);
     text(w, e->text);
     text(w, e->local && e->local->discard ? (str){0} : e->name);
@@ -823,12 +828,151 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     return w.used.count != 0;
 }
 
+// A constant's value: what's in it, through the constants and the rows of data it names. Of a type it says no more than its
+// name, as what's added to one changes no value that has none of it.
+static void said(asset_usage *w, const expr *e);
+
+static void said_fields(asset_usage *w, const decl *d, const field_init *inits, const int count)
+{
+    text(w, d->qualified);
+    if (count == 1 && !inits[0].field && !inits[0].name.len) { // An object of a value, or a value of an object
+        said(w, inits[0].value);
+        return;
+    }
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        const expr *value = d->optional_of ? NULL : f->default_value;
+        for (int k = 0; k < count; k++) if (inits[k].field == f) value = inits[k].value;
+        const decl *in = !value && !d->optional_of && f->type.kind == TY_STRUCT && (f->type.decl->is_object || !f->type.decl->is_shared) ? f->type.decl : NULL;
+        if (!value && !in) continue;
+        text(w, f->name);
+        if (value) said(w, value);
+        else said_fields(w, in, NULL, 0);
+    }
+    text(w, (str){0});
+}
+
+static void said_type(asset_usage *w, const type t)
+{
+    number(w, t.kind);
+    text(w, t.decl ? t.decl->qualified : (str){0});
+}
+
+static const expr *behind(const expr *e)
+{
+    while (e && e->bind == BIND_CONST && e->constant && e->constant->value && !e->constant->asset && !e->constant->build_fn) e = e->constant->value;
+    return e;
+}
+
+// What a row of data has in `f`: `row` names it. NULL: its type's default
+static const expr *row_value(const expr *row, const field *f)
+{
+    row = behind(row);
+    if (!row || !row->enum_member) return NULL;
+    const decl *d = row->type.decl;
+    const int at = (int)(row->enum_member - d->members.items) - 1; // (The first is no row)
+    if (at < 0 || at >= d->data_rows.count) return NULL;
+    const expr *of = d->data_rows.items[at]->value, *value = f->default_value;
+    for (int i = 0; i < of->inits.count; i++) if (of->inits.items[i].field == f) value = of->inits.items[i].value;
+    return value;
+}
+
+static void said(asset_usage *w, const expr *e)
+{
+    if (!e) {
+        number(w, 0);
+        return;
+    }
+    if (e->method && !e->method->is_operator) { // A value made one of objects, by the compiler's own code (objects_values.inc)
+        for (int i = 0; i < e->args.count; i++) said(w, e->args.items[i]);
+        return;
+    }
+    number(w, (uint64_t)e->kind + 1u);
+    said_type(w, e->type);
+    if (e->bind == BIND_ASSET || (e->bind == BIND_CONST && e->constant)) {
+        const decl *k = e->constant;
+        text(w, k->kept_as || k->kind == DECL_ASSET ? k->qualified : (str){0}); // (The object itself, or the file, whatever is in it)
+        if (k->kind == DECL_ASSET) return;
+        if (k->built) add(w, k->built->hash, sizeof k->built->hash);
+        else if (k->asset) for (int i = 0; i < k->asset->count; i++) add(w, k->asset->items[i].hash, 32);
+        else said(w, k->value);
+        return;
+    }
+    if (e->kind == E_MEMBER && e->data_field && e->object) {
+        number(w, e->data_field->kept_as != 0);
+        if (e->data_field->kept_as) said(w, behind(e->object)); // Which row's object
+        const expr *value = row_value(e->object, e->data_field);
+        if (value) said(w, value);
+        else if (e->type.kind == TY_STRUCT) said_fields(w, e->type.decl, NULL, 0);
+        return;
+    }
+    if (e->kind == E_LITERAL && e->type_decl) {
+        said_fields(w, e->type_decl, e->inits.items, e->inits.count);
+        return;
+    }
+    if (e->kind == E_DEFAULT) {
+        if (e->type.kind == TY_STRUCT) said_fields(w, e->type.decl, NULL, 0);
+        return;
+    }
+    text(w, e->text);
+    text(w, e->name);
+    text(w, e->member);
+    number(w, (uint64_t)e->int_value);
+    uint32_t bits;
+    memcpy(&bits, &e->float_value, sizeof bits);
+    number(w, bits);
+    number(w, e->bool_value | e->is_long << 1 | e->is_char << 2 | e->is_double << 3 | e->is_degrees << 4);
+    ctext(w, e->c_constant);
+    ctext(w, e->c_callee);
+    number(w, e->call);
+    number(w, e->ctor);
+    number(w, e->op);
+    number(w, e->swizzle_len);
+    for (int i = 0; i < e->swizzle_len; i++) number(w, e->swizzle[i]);
+    if (e->enum_member) {
+        text(w, e->enum_member->name);
+        number(w, (uint64_t)e->enum_member->number); // (One made a number, `(int)Color.Red`)
+    }
+    if (e->type_decl) text(w, e->type_decl->qualified);
+    queue(w, USAGE_DECL, e->method); // An operator of a type's: its code (program_value_said)
+    number(w, e->parts.count);
+    for (int i = 0; i < e->parts.count; i++) text(w, e->parts.items[i]);
+    if (e->object && !(e->object->bind == BIND_TYPE)) said(w, e->object);
+    if (e->lhs) said(w, e->lhs);
+    if (e->rhs) said(w, e->rhs);
+    if (e->cond) said(w, e->cond);
+    number(w, e->args.count);
+    for (int i = 0; i < e->args.count; i++) said(w, e->args.items[i]);
+}
+
+uint64_t program_value_said(const program *prog, const expr *e, const decl *made)
+{
+    purr_sha256 hash;
+    purr_sha256_init(&hash);
+    uint8_t buffer[GRAPH_BUFFER], out[32];
+    asset_usage w = {.server = true, .prog = prog, .hash = &hash, .buffer = buffer, .build = true};
+    said(&w, e);
+    queue(&w, USAGE_DECL, made);
+    for (int at = 0; at < w.pending.count; at++) {
+        const usage_node n = w.pending.items[at];
+        number(&w, n.kind);
+        if (n.kind == USAGE_DECL) declaration(&w, n.value);
+        else if (n.kind == USAGE_EXPR) expression(&w, n.value);
+        else statement(&w, n.value);
+    }
+    graph_flush(&w);
+    purr_sha256_end(&hash, out);
+    uint64_t number = 0;
+    for (int i = 0; i < 8; i++) number = number << 8 | out[i];
+    return number;
+}
+
 void program_build_key(const program *prog, const decl *root, uint8_t out[32], const decl ***reads, int *read_count)
 {
     purr_sha256 hash;
     purr_sha256_init(&hash);
     uint8_t buffer[GRAPH_BUFFER];
-    asset_usage w = {.prog = prog, .hash = &hash, .buffer = buffer};
+    asset_usage w = {.prog = prog, .hash = &hash, .buffer = buffer, .build = true};
     ctext(&w, "Purr build code 4");
     ctext(&w, purr_version_text());
     ctext(&w, purr_simulation_runtime());

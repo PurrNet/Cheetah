@@ -16,7 +16,7 @@
 //
 // The old world's heaps are only ever read, through the intake's checks (purr/intake.h), so bytes that aren't a
 // world's are refused here as they are on their way in. What's made goes in a copy of them, each value in the heap,
-// and the run's of it, that it was in.
+// and the run's of it, that it was in; or, while something is copied (`copies`), in the heap of who it's copied for.
 
 typedef struct purr_carry purr_carry;
 
@@ -28,6 +28,12 @@ typedef bool (*purr_carry_each)(void *context, void *to, const void *from);
 typedef struct purr_carry_api {
     // The heaps of an old world, as it packed them (purr_heaps_pack), for this thread until `end`. NULL: not heaps.
     purr_carry *(*begin)(const void *heaps, uint32_t size);
+    // From here to the same with false, which nest: what's read goes to an owner of its own, whose `where` is `there`,
+    // and the old one stays where it is, to be read again for another. What nothing names in the end goes with the
+    // build's `reclaim` (purr/layout.h). Gives back the owner before, for the call that ends it.
+    uint32_t (*copies)(purr_carry *c, bool on, uint32_t there);
+    // Text, while something is copied: a copy of its owner's.
+    bool (*text)(purr_carry *c, purr_handle *at, uint32_t where);
     // Each of these makes the value at `at` again from the old world's, and lets go of that; false where it isn't one.
     // `where` is its owner's (purr/text.h), `from` and `to` what an element takes in each build. `plain`: an element
     // holds no text, list, map or grid. One that does, in a list that's an asset's own bytes, names a pack that's
@@ -45,6 +51,14 @@ typedef struct purr_carry_api {
     uint32_t (*size)(purr_carry *c);
     // ...and those bytes into `bytes` (NULL: not wanted), and everything let go of
     void (*end)(purr_carry *c, void *bytes);
+    // Local state being carried, whose places can have objects of the match's: that match's heaps, packed, for this thread
+    // until `end`. What a handle of the match's names is read there while something is copied. False: not heaps.
+    bool (*beside)(purr_carry *c, const void *heaps, uint32_t size);
+    // Object `id` of the match's, of the build's type `store` of those, has that key (purr_objects_desc.key), which maps and
+    // sets find it by: said before `each` ends that made it an entry's key, as there's no match here to ask. With no `id`, that
+    // the build has a type `store`: said of its last one first, as a key that nothing was said of, one of a state that's
+    // damaged, is looked up too, and found nowhere
+    void (*object)(purr_carry *c, uint32_t store, uint32_t id, uint64_t key);
 } purr_carry_api;
 
 extern const purr_carry_api purr_carry_heaps;

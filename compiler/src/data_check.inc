@@ -99,7 +99,7 @@ static const char *data_field_refusal(const type t, const char **note)
         *note = "use a list of structs, like 'List<Drop> drops;' with 'struct Drop { Item item; int weight; }'";
         return "a map, a set or a grid";
     }
-    if (holds_callable(t) || holds_render_resource(t) || holds_local_handle(t, 0) || t.kind == TY_RESIDENT
+    if (holds_callable(t) || holds_render_resource(t) || holds_local_handle(t) || t.kind == TY_RESIDENT
         || t.kind == TY_MESH || t.kind == TY_RECORD || (t.kind == TY_STRUCT && t.decl->task_handle)) {
         *note = "keep it in local state";
         return type_name(t);
@@ -319,13 +319,12 @@ static void data_check_cycles(checker *c)
 // item.maxStack: the field of the row `item` names (expr.data_field), constant.
 static type check_data_read(checker *c, expr *e, const type obj)
 {
-    (void)c;
     const decl *shape = obj.decl->data_shape;
     for (int i = 0; i < shape->fields.count; i++) {
         const field *f = &shape->fields.items[i];
         if (!str_eq(f->name, e->member)) continue;
         e->data_field = f;
-        return f->type;
+        return kept_row(c, e, f);
     }
     diag_error_purr(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
     bool row = false;

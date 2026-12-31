@@ -1,0 +1,99 @@
+// Types named as generated C names its own locals and parameters, which hid them: a game with a struct `row` or `value` didn't
+// build. Nor did one with a `free`, which C's own headers have. In C a type whose name starts in lower case has a '_' after it
+struct at { int n; List<int> marks; string text; }
+struct begin { int n; List<int> marks; string text; }
+struct block { int n; List<int> marks; string text; }
+struct c { int n; List<int> marks; string text; }
+struct counts { int n; List<int> marks; string text; }
+struct e { int n; List<int> marks; string text; }
+struct entity { int n; List<int> marks; string text; }
+struct free { int n; List<int> marks; string text; }
+struct grid { int n; List<int> marks; string text; }
+struct i { int n; List<int> marks; string text; }
+struct key { int n; List<int> marks; string text; }
+struct list { int n; List<int> marks; string text; }
+struct map { int n; List<int> marks; string text; }
+struct n { int n; List<int> marks; string text; }
+struct reclaim { int n; List<int> marks; string text; }
+struct row { int n; List<int> marks; string text; }
+struct row_ { int n; List<int> marks; string text; }
+struct slot { int n; List<int> marks; string text; }
+struct target { int n; List<int> marks; string text; }
+struct value { int n; List<int> marks; string text; }
+struct where { int n; List<int> marks; string text; }
+struct world { int n; List<int> marks; string text; }
+
+singleton Sum { int n; int marks; int letters; }
+
+component Has_at { at one; List<at> many; Map<int, at> by; at? maybe; }
+component Has_begin { begin one; List<begin> many; Map<int, begin> by; begin? maybe; }
+component Has_block { block one; List<block> many; Map<int, block> by; block? maybe; }
+component Has_c { c one; List<c> many; Map<int, c> by; c? maybe; }
+component Has_counts { counts one; List<counts> many; Map<int, counts> by; counts? maybe; }
+component Has_e { e one; List<e> many; Map<int, e> by; e? maybe; }
+component Has_entity { entity one; List<entity> many; Map<int, entity> by; entity? maybe; }
+component Has_free { free one; List<free> many; Map<int, free> by; free? maybe; }
+component Has_grid { grid one; List<grid> many; Map<int, grid> by; grid? maybe; }
+component Has_i { i one; List<i> many; Map<int, i> by; i? maybe; }
+component Has_key { key one; List<key> many; Map<int, key> by; key? maybe; }
+component Has_list { list one; List<list> many; Map<int, list> by; list? maybe; }
+component Has_map { map one; List<map> many; Map<int, map> by; map? maybe; }
+component Has_n { n one; List<n> many; Map<int, n> by; n? maybe; }
+component Has_reclaim { reclaim one; List<reclaim> many; Map<int, reclaim> by; reclaim? maybe; }
+component Has_row { row one; List<row> many; Map<int, row> by; row? maybe; }
+component Has_row_ { row_ one; List<row_> many; Map<int, row_> by; row_? maybe; }
+component Has_slot { slot one; List<slot> many; Map<int, slot> by; slot? maybe; }
+component Has_target { target one; List<target> many; Map<int, target> by; target? maybe; }
+component Has_value { value one; List<value> many; Map<int, value> by; value? maybe; }
+component Has_where { where one; List<where> many; Map<int, where> by; where? maybe; }
+component Has_world { world one; List<world> many; Map<int, world> by; world? maybe; }
+
+at Make_at(int n) { return at { n = n, marks = [n, n], text = "ab" }; }
+begin Make_begin(int n) { return begin { n = n, marks = [n, n], text = "ab" }; }
+block Make_block(int n) { return block { n = n, marks = [n, n], text = "ab" }; }
+c Make_c(int n) { return c { n = n, marks = [n, n], text = "ab" }; }
+counts Make_counts(int n) { return counts { n = n, marks = [n, n], text = "ab" }; }
+e Make_e(int n) { return e { n = n, marks = [n, n], text = "ab" }; }
+entity Make_entity(int n) { return entity { n = n, marks = [n, n], text = "ab" }; }
+free Make_free(int n) { return free { n = n, marks = [n, n], text = "ab" }; }
+grid Make_grid(int n) { return grid { n = n, marks = [n, n], text = "ab" }; }
+i Make_i(int n) { return i { n = n, marks = [n, n], text = "ab" }; }
+key Make_key(int n) { return key { n = n, marks = [n, n], text = "ab" }; }
+list Make_list(int n) { return list { n = n, marks = [n, n], text = "ab" }; }
+map Make_map(int n) { return map { n = n, marks = [n, n], text = "ab" }; }
+n Make_n(int n) { return n { n = n, marks = [n, n], text = "ab" }; }
+reclaim Make_reclaim(int n) { return reclaim { n = n, marks = [n, n], text = "ab" }; }
+row Make_row(int n) { return row { n = n, marks = [n, n], text = "ab" }; }
+row_ Make_row_(int n) { return row_ { n = n, marks = [n, n], text = "ab" }; }
+slot Make_slot(int n) { return slot { n = n, marks = [n, n], text = "ab" }; }
+target Make_target(int n) { return target { n = n, marks = [n, n], text = "ab" }; }
+value Make_value(int n) { return value { n = n, marks = [n, n], text = "ab" }; }
+where Make_where(int n) { return where { n = n, marks = [n, n], text = "ab" }; }
+world Make_world(int n) { return world { n = n, marks = [n, n], text = "ab" }; }
+
+[Tick] system Go_at(mut Has_at has, mut Sum sum) { has.one = Make_at(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_begin(mut Has_begin has, mut Sum sum) { has.one = Make_begin(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_block(mut Has_block has, mut Sum sum) { has.one = Make_block(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_c(mut Has_c has, mut Sum sum) { has.one = Make_c(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_counts(mut Has_counts has, mut Sum sum) { has.one = Make_counts(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_e(mut Has_e has, mut Sum sum) { has.one = Make_e(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_entity(mut Has_entity has, mut Sum sum) { has.one = Make_entity(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_free(mut Has_free has, mut Sum sum) { has.one = Make_free(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_grid(mut Has_grid has, mut Sum sum) { has.one = Make_grid(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_i(mut Has_i has, mut Sum sum) { has.one = Make_i(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_key(mut Has_key has, mut Sum sum) { has.one = Make_key(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_list(mut Has_list has, mut Sum sum) { has.one = Make_list(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_map(mut Has_map has, mut Sum sum) { has.one = Make_map(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_n(mut Has_n has, mut Sum sum) { has.one = Make_n(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_reclaim(mut Has_reclaim has, mut Sum sum) { has.one = Make_reclaim(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_row(mut Has_row has, mut Sum sum) { has.one = Make_row(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_row_(mut Has_row_ has, mut Sum sum) { has.one = Make_row_(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_slot(mut Has_slot has, mut Sum sum) { has.one = Make_slot(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_target(mut Has_target has, mut Sum sum) { has.one = Make_target(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_value(mut Has_value has, mut Sum sum) { has.one = Make_value(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_where(mut Has_where has, mut Sum sum) { has.one = Make_where(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+[Tick] system Go_world(mut Has_world has, mut Sum sum) { has.one = Make_world(has.many.count + 1); has.many.Add(has.one); has.by[1] = has.one; has.maybe = has.one; foreach (var each in has.many) sum.marks += each.marks.count; sum.n += has.by[1].n + has.maybe!.n; sum.letters += has.one.text.length; }
+
+event(EarlySpawned) Begin(with Main) { Spawn(Has_at { }); Spawn(Has_begin { }); Spawn(Has_block { }); Spawn(Has_c { }); Spawn(Has_counts { }); Spawn(Has_e { }); Spawn(Has_entity { }); Spawn(Has_free { }); Spawn(Has_grid { }); Spawn(Has_i { }); Spawn(Has_key { }); Spawn(Has_list { }); Spawn(Has_map { }); Spawn(Has_n { }); Spawn(Has_reclaim { }); Spawn(Has_row { }); Spawn(Has_row_ { }); Spawn(Has_slot { }); Spawn(Has_target { }); Spawn(Has_value { }); Spawn(Has_where { }); Spawn(Has_world { }); }
+
+scene Main { }

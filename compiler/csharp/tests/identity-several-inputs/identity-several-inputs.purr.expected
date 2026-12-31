@@ -65,7 +65,7 @@ namespace Aiming
         [Absolute] float yaw;
         bool fire;
 
-        Sample(Devices devices)
+        Sample(purr_ref Devices devices)
         {
             fire = devices.mouse.left.pressed;
         }

@@ -198,6 +198,7 @@ namespace Identities.Tests
             var atOf = OffsetOf(type, "last.of", out _);
             Assert.AreEqual(12u, place.size);
             var changes = 0;
+            var between = 0;
             var last = -1f;
             var started = Time.realtimeSinceStartup;
             while (changes < 5)
@@ -219,8 +220,13 @@ namespace Identities.Tests
                 Assert.That(x, Is.InRange(scout.ticks - 1f, (float)scout.ticks), "a float is blended between the last tick's value and this one's");
                 if (x != last) changes++;
                 last = x;
+                if (Mathf.Abs(x - Mathf.Round(x)) > 0.01f) between++;
+                // The same struct in a list is the last tick's, a vector's numbers too
+                Assert.AreEqual(1, scout.seen.Count);
+                Assert.AreEqual(scout.ticks, scout.seen[0].at.x, "a float in a list is the last tick's value");
                 if (Time.realtimeSinceStartup - started > 15) Assert.Fail($"Waited 15 seconds for the Scout's sighting to change five times: it is at {x}");
             }
+            Assert.Greater(between, 0, "a frame showed the struct's float between two ticks");
             Assert.AreEqual(Alarm.Quiet, scout.last.alarm);
             shooter.Fire(new Vector3(0, 0, 1));
             yield return Until(() => scout.last.shots == 1, 10, "the Scout to see the shot");

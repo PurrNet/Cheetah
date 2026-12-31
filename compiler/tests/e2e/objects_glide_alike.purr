@@ -1,0 +1,428 @@
+// What a view shows of a class doesn't tell whether the match has its objects in a store, which code far away can change: the
+// same views over a class that's a plain value and over one that isn't, as a single function more names it (Extra), give the
+// same numbers in every frame, whatever becomes of the fields that have them
+
+struct PlainTip
+{
+    float v;
+    float2 at;
+}
+
+struct PlainCore
+{
+    float heat;
+    [Snap] float charge;
+    PlainTip tip;
+}
+
+struct PlainPart
+{
+    float x;
+    float2 at;
+    quaternion turn;
+    [Snap] float flash;
+    int steps;
+    PlainCore core;
+    [Snap] PlainCore still;
+    PlainCore? maybe;
+    List<float> log;
+    List<PlainCore> cores;
+}
+
+struct PlainShape
+{
+    [Kind("Ball", "Box")] int kind;
+    float size;
+    PlainCore core;
+}
+
+struct PlainMount
+{
+    PlainPart part;
+    float angle;
+}
+
+component PlainRider
+{
+    PlainPart part;
+    PlainPart later; // Nothing at first
+    [Snap] PlainPart fixed;
+    PlainPart? maybe;
+    PlainMount mount;
+    PlainShape shape;
+    PlainPart[2] pair;
+    List<PlainPart> parts;
+}
+
+struct StoredTip
+{
+    float v;
+    float2 at;
+}
+
+struct StoredCore
+{
+    float heat;
+    [Snap] float charge;
+    StoredTip tip;
+}
+
+struct StoredPart
+{
+    float x;
+    float2 at;
+    quaternion turn;
+    [Snap] float flash;
+    int steps;
+    StoredCore core;
+    [Snap] StoredCore still;
+    StoredCore? maybe;
+    List<float> log;
+    List<StoredCore> cores;
+}
+
+struct StoredShape
+{
+    [Kind("Ball", "Box")] int kind;
+    float size;
+    StoredCore core;
+}
+
+struct StoredMount
+{
+    StoredPart part;
+    float angle;
+}
+
+component StoredRider
+{
+    StoredPart part;
+    StoredPart later; // Nothing at first
+    [Snap] StoredPart fixed;
+    StoredPart? maybe;
+    StoredMount mount;
+    StoredShape shape;
+    StoredPart[2] pair;
+    List<StoredPart> parts;
+}
+
+struct Look // All of them floats, for the test to go through
+{
+    float x;
+    float at;
+    float turn;
+    float flash;
+    float steps;
+    float heat;
+    float charge;
+    float tip;
+    float tipAt;
+    float still;
+    float inner;
+    float log;
+    float cores;
+    float later;
+    float laterHeat;
+    float laterTip;
+    float fixed;
+    float maybe;
+    float maybeHeat;
+    float mount;
+    float angle;
+    float kind;
+    float size;
+    float shapeHeat;
+    float pair;
+    float parts;
+    float lead;
+    float leadHeat;
+    float whole;
+    float row;
+    float sure;
+    float sureHeat;
+    float sureTip;
+    float sureLog;
+    float sureLater;
+    float sureLead;
+    float least;
+    float most;
+}
+
+singleton Bag
+{
+    PlainPart plain;
+    StoredPart stored;
+}
+
+local singleton Seen
+{
+    Look plain;
+    Look stored;
+    int tick;
+    List<float> plains;
+    List<float> storeds;
+}
+
+scene Main;
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(PlainRider { part = PlainPart { log = [0], cores = [PlainCore { }] }, parts = [PlainPart { }] },
+          StoredRider { part = StoredPart { log = [0], cores = [StoredCore { }] }, parts = [StoredPart { }] });
+}
+
+// A single name more for each, which nothing calls
+float Extra(StoredPart part, StoredCore core, StoredTip tip, StoredShape shape) { return part.x + core.heat + tip.v + shape.size; }
+
+view When(Time time, mut Seen seen) { seen.tick = time.tick; }
+
+int Work(int seed)
+{
+    mut int sum = seed;
+    for (int i = 0; i < 2000; i++) sum = (sum * 31 + i) % 1009;
+    return sum;
+}
+
+[Tick]
+system PlainGo(mut PlainRider rider, mut Bag bag, Time time)
+{
+    int tick = time.tick;
+    rider.part.x += 4;
+    rider.part.at += float2(1, 2);
+    rider.part.turn = quaternion.AxisAngle(float3(0, 1, 0), tick * 0.5);
+    rider.part.flash += 1;
+    rider.part.steps += 1;
+    rider.part.core.heat += 8;
+    rider.part.core.charge += 8;
+    rider.part.core.tip.v += 16;
+    rider.part.log[0] += 2;
+    rider.part.cores[0].heat += 2;
+    rider.fixed.x += 2;
+    rider.mount.angle += 4;
+    rider.mount.part.x += 2;
+    rider.shape.size += 4;
+    rider.shape.core.heat += 4;
+    rider.pair[0].x += 4;
+    rider.parts[0].x += 4;
+    bag.plain.x += 4;
+    if (tick == 2) rider.part = PlainPart { x = 100, at = float2(9, 7), steps = 5, core = PlainCore { heat = 200, tip = PlainTip { v = 60 } }, log = [50], cores = [PlainCore { heat = 6 }] };
+    if (tick == 3) rider.part.core = PlainCore { heat = 300, tip = PlainTip { v = 100 } };
+    if (tick == 4) rider.part.core.tip = PlainTip { v = 20, at = float2(4, 4) };
+    if (tick == 6) rider.part = default;
+    if (tick == 6 || tick == 7) { rider.part.log = [1]; rider.part.cores = [PlainCore { heat = 3 }]; }
+    if (tick == 9) this.Snap();
+    if (tick == 10) rider.part = PlainPart { x = 40, log = [2], cores = [PlainCore { }] };
+    if (tick == 11) rider.part = PlainPart { x = 80, core = PlainCore { heat = 80 }, log = [3], cores = [PlainCore { }] }; // At the place of the last one, in a store
+    if (tick == 3) rider.later = PlainPart { x = 40, core = PlainCore { heat = 80 } };
+    if (tick == 5) rider.later = PlainPart { x = 80, core = PlainCore { heat = 40 } };
+    if (tick == 7) rider.later = default;
+    if (tick == 9) rider.later = PlainPart { x = 20 };
+    if (tick == 10) rider.later.core = PlainCore { heat = 40 };
+    if (tick == 2) rider.maybe = PlainPart { x = 10, core = PlainCore { heat = 2 } };
+    if (tick == 3) rider.maybe = PlainPart { x = 20 };
+    if (tick == 5) rider.maybe = null;
+    if (tick == 7) rider.maybe = PlainPart { x = 30 };
+    if (tick == 4) rider.fixed = PlainPart { x = 90 };
+    if (tick == 3) rider.mount.part = PlainPart { x = 60 };
+    if (tick == 6) rider.mount = PlainMount { angle = 9, part = PlainPart { x = 10 } };
+    if (tick == 3) rider.shape = PlainShape { kind = 1, size = 50, core = PlainCore { heat = 40 } };
+    if (tick == 5) rider.shape = PlainShape { kind = 2, size = 10, core = PlainCore { heat = 80 } }; // Of another kind
+    if (tick == 7) rider.shape.kind = 1;
+    if (tick == 8) rider.shape.core = PlainCore { heat = 10 };
+    if (tick == 3) rider.pair[0] = PlainPart { x = 70 };
+    if (tick == 3) rider.parts[0] = PlainPart { x = 70 };
+    if (tick == 4) bag.plain = PlainPart { x = 30, core = PlainCore { heat = 10 } };
+    if (tick == 8) bag.Snap();
+    if (tick == 4) rider.part.maybe = PlainCore { heat = 50 };
+    if (tick == 5) rider.part.maybe = PlainCore { heat = 90 };
+}
+
+float WholePlain(PlainRider rider) { return rider.part.core.heat * 100 + rider.part.x; }
+
+view PlainLook(PlainRider rider, Bag bag, mut Seen seen)
+{
+    seen.plain.x = rider.part.x;
+    seen.plain.at = rider.part.at.x * 10 + rider.part.at.y;
+    seen.plain.turn = rider.part.turn.value.y;
+    seen.plain.flash = rider.part.flash;
+    seen.plain.steps = rider.part.steps;
+    seen.plain.heat = rider.part.core.heat;
+    seen.plain.charge = rider.part.core.charge;
+    seen.plain.tip = rider.part.core.tip.v;
+    seen.plain.tipAt = rider.part.core.tip.at.y;
+    seen.plain.still = rider.part.still.heat;
+    if (seen.tick == 5) seen.plain.inner = rider.part.maybe!.heat; // (Asking whether it's null puts it in a store)
+    seen.plain.log = rider.part.log[0];
+    seen.plain.cores = rider.part.cores[0].heat;
+    seen.plain.later = rider.later.x;
+    seen.plain.laterHeat = rider.later.core.heat;
+    seen.plain.laterTip = rider.later.core.tip.v;
+    seen.plain.fixed = rider.fixed.x;
+    if (seen.tick != 2 && seen.tick != 6 && seen.tick != 7) seen.plain.maybe = rider.maybe!.x;
+    if (seen.tick != 2 && seen.tick != 6 && seen.tick != 7) seen.plain.maybeHeat = rider.maybe!.core.heat;
+    seen.plain.mount = rider.mount.part.x;
+    seen.plain.angle = rider.mount.angle;
+    seen.plain.kind = rider.shape.kind;
+    seen.plain.size = rider.shape.size;
+    seen.plain.shapeHeat = rider.shape.core.heat;
+    seen.plain.pair = rider.pair[0].x;
+    seen.plain.parts = rider.parts[0].x;
+    seen.plain.lead = bag.plain.x;
+    seen.plain.leadHeat = bag.plain.core.heat;
+    seen.plain.whole = WholePlain(rider);
+}
+
+view PlainRows(mut Seen seen, query (PlainRider rider) riders)
+{
+    foreach (var row in riders) seen.plain.row = row.rider.part.x + row.rider.part.core.tip.v;
+}
+
+view PlainSure(verified PlainRider rider, verified Bag bag, mut Seen seen)
+{
+    seen.plain.sure = rider.part.x;
+    seen.plain.sureHeat = rider.part.core.heat;
+    seen.plain.sureTip = rider.part.core.tip.v;
+    seen.plain.sureLog = rider.part.log[0];
+    seen.plain.sureLater = rider.later.x;
+    seen.plain.sureLead = bag.plain.x;
+}
+
+view PlainMany(PlainRider rider, mut Seen seen)
+{
+    if (seen.plains.count == 0) for (int i = 0; i < 100; i++) seen.plains.Add(0);
+    parallel (var i in seen.plains)
+    {
+        seen.plains[i] = Work(i) - Work(i);
+        seen.plains[i] += rider.part.x + rider.part.core.heat * 1000 + rider.later.core.heat;
+    }
+    seen.plain.least = seen.plains[0];
+    seen.plain.most = seen.plains[0];
+    foreach (var one in seen.plains)
+    {
+        if (one < seen.plain.least) seen.plain.least = one;
+        if (one > seen.plain.most) seen.plain.most = one;
+    }
+}
+
+[Tick]
+system StoredGo(mut StoredRider rider, mut Bag bag, Time time)
+{
+    int tick = time.tick;
+    rider.part.x += 4;
+    rider.part.at += float2(1, 2);
+    rider.part.turn = quaternion.AxisAngle(float3(0, 1, 0), tick * 0.5);
+    rider.part.flash += 1;
+    rider.part.steps += 1;
+    rider.part.core.heat += 8;
+    rider.part.core.charge += 8;
+    rider.part.core.tip.v += 16;
+    rider.part.log[0] += 2;
+    rider.part.cores[0].heat += 2;
+    rider.fixed.x += 2;
+    rider.mount.angle += 4;
+    rider.mount.part.x += 2;
+    rider.shape.size += 4;
+    rider.shape.core.heat += 4;
+    rider.pair[0].x += 4;
+    rider.parts[0].x += 4;
+    bag.stored.x += 4;
+    if (tick == 2) rider.part = StoredPart { x = 100, at = float2(9, 7), steps = 5, core = StoredCore { heat = 200, tip = StoredTip { v = 60 } }, log = [50], cores = [StoredCore { heat = 6 }] };
+    if (tick == 3) rider.part.core = StoredCore { heat = 300, tip = StoredTip { v = 100 } };
+    if (tick == 4) rider.part.core.tip = StoredTip { v = 20, at = float2(4, 4) };
+    if (tick == 6) rider.part = default;
+    if (tick == 6 || tick == 7) { rider.part.log = [1]; rider.part.cores = [StoredCore { heat = 3 }]; }
+    if (tick == 9) this.Snap();
+    if (tick == 10) rider.part = StoredPart { x = 40, log = [2], cores = [StoredCore { }] };
+    if (tick == 11) rider.part = StoredPart { x = 80, core = StoredCore { heat = 80 }, log = [3], cores = [StoredCore { }] }; // At the place of the last one, in a store
+    if (tick == 3) rider.later = StoredPart { x = 40, core = StoredCore { heat = 80 } };
+    if (tick == 5) rider.later = StoredPart { x = 80, core = StoredCore { heat = 40 } };
+    if (tick == 7) rider.later = default;
+    if (tick == 9) rider.later = StoredPart { x = 20 };
+    if (tick == 10) rider.later.core = StoredCore { heat = 40 };
+    if (tick == 2) rider.maybe = StoredPart { x = 10, core = StoredCore { heat = 2 } };
+    if (tick == 3) rider.maybe = StoredPart { x = 20 };
+    if (tick == 5) rider.maybe = null;
+    if (tick == 7) rider.maybe = StoredPart { x = 30 };
+    if (tick == 4) rider.fixed = StoredPart { x = 90 };
+    if (tick == 3) rider.mount.part = StoredPart { x = 60 };
+    if (tick == 6) rider.mount = StoredMount { angle = 9, part = StoredPart { x = 10 } };
+    if (tick == 3) rider.shape = StoredShape { kind = 1, size = 50, core = StoredCore { heat = 40 } };
+    if (tick == 5) rider.shape = StoredShape { kind = 2, size = 10, core = StoredCore { heat = 80 } }; // Of another kind
+    if (tick == 7) rider.shape.kind = 1;
+    if (tick == 8) rider.shape.core = StoredCore { heat = 10 };
+    if (tick == 3) rider.pair[0] = StoredPart { x = 70 };
+    if (tick == 3) rider.parts[0] = StoredPart { x = 70 };
+    if (tick == 4) bag.stored = StoredPart { x = 30, core = StoredCore { heat = 10 } };
+    if (tick == 8) bag.Snap();
+    if (tick == 4) rider.part.maybe = StoredCore { heat = 50 };
+    if (tick == 5) rider.part.maybe = StoredCore { heat = 90 };
+}
+
+float WholeStored(StoredRider rider) { return rider.part.core.heat * 100 + rider.part.x; }
+
+view StoredLook(StoredRider rider, Bag bag, mut Seen seen)
+{
+    seen.stored.x = rider.part.x;
+    seen.stored.at = rider.part.at.x * 10 + rider.part.at.y;
+    seen.stored.turn = rider.part.turn.value.y;
+    seen.stored.flash = rider.part.flash;
+    seen.stored.steps = rider.part.steps;
+    seen.stored.heat = rider.part.core.heat;
+    seen.stored.charge = rider.part.core.charge;
+    seen.stored.tip = rider.part.core.tip.v;
+    seen.stored.tipAt = rider.part.core.tip.at.y;
+    seen.stored.still = rider.part.still.heat;
+    if (seen.tick == 5) seen.stored.inner = rider.part.maybe!.heat; // (Asking whether it's null puts it in a store)
+    seen.stored.log = rider.part.log[0];
+    seen.stored.cores = rider.part.cores[0].heat;
+    seen.stored.later = rider.later.x;
+    seen.stored.laterHeat = rider.later.core.heat;
+    seen.stored.laterTip = rider.later.core.tip.v;
+    seen.stored.fixed = rider.fixed.x;
+    if (seen.tick != 2 && seen.tick != 6 && seen.tick != 7) seen.stored.maybe = rider.maybe!.x;
+    if (seen.tick != 2 && seen.tick != 6 && seen.tick != 7) seen.stored.maybeHeat = rider.maybe!.core.heat;
+    seen.stored.mount = rider.mount.part.x;
+    seen.stored.angle = rider.mount.angle;
+    seen.stored.kind = rider.shape.kind;
+    seen.stored.size = rider.shape.size;
+    seen.stored.shapeHeat = rider.shape.core.heat;
+    seen.stored.pair = rider.pair[0].x;
+    seen.stored.parts = rider.parts[0].x;
+    seen.stored.lead = bag.stored.x;
+    seen.stored.leadHeat = bag.stored.core.heat;
+    seen.stored.whole = WholeStored(rider);
+}
+
+view StoredRows(mut Seen seen, query (StoredRider rider) riders)
+{
+    foreach (var row in riders) seen.stored.row = row.rider.part.x + row.rider.part.core.tip.v;
+}
+
+view StoredSure(verified StoredRider rider, verified Bag bag, mut Seen seen)
+{
+    seen.stored.sure = rider.part.x;
+    seen.stored.sureHeat = rider.part.core.heat;
+    seen.stored.sureTip = rider.part.core.tip.v;
+    seen.stored.sureLog = rider.part.log[0];
+    seen.stored.sureLater = rider.later.x;
+    seen.stored.sureLead = bag.stored.x;
+}
+
+view StoredMany(StoredRider rider, mut Seen seen)
+{
+    if (seen.storeds.count == 0) for (int i = 0; i < 100; i++) seen.storeds.Add(0);
+    parallel (var i in seen.storeds)
+    {
+        seen.storeds[i] = Work(i) - Work(i);
+        seen.storeds[i] += rider.part.x + rider.part.core.heat * 1000 + rider.later.core.heat;
+    }
+    seen.stored.least = seen.storeds[0];
+    seen.stored.most = seen.storeds[0];
+    foreach (var one in seen.storeds)
+    {
+        if (one < seen.stored.least) seen.stored.least = one;
+        if (one > seen.stored.most) seen.stored.most = one;
+    }
+}
+
+// plain values: Look

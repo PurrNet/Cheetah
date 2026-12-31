@@ -1,0 +1,72 @@
+// A package with classes whose methods another can replace (../game.purr), which the match has in more than one place
+namespace Base;
+
+struct Card
+{
+    int worth;
+    List<int> seen;
+    List<Card> after;
+
+    virtual mut void Bump()
+    {
+        worth += 1;
+    }
+    virtual mut void Bump(int by)
+    {
+        worth += by;
+    }
+    virtual int Read()
+    {
+        return worth + 100;
+    }
+    // Nothing replaces these
+    virtual int Kept()
+    {
+        return worth + 7;
+    }
+    mut int Twice()
+    {
+        Bump();
+        Bump(2);
+        return Read();
+    }
+    // Changes another card too, and gives it back
+    virtual mut Card Give(Card other)
+    {
+        return other;
+    }
+}
+
+virtual int Weigh(Card card)
+{
+    return card.worth;
+}
+
+int WeighTwice(Card card)
+{
+    return Weigh(card) * 2;
+}
+
+// The game's
+override mut void Deck.Grow()
+{
+    size *= 3;
+}
+
+singleton Own
+{
+    Card first;
+    Card second;
+    int read;
+}
+
+[Tick]
+system Fill(mut Own own, Time time)
+{
+    if (time.tick != 0) return;
+    own.first = Card { worth = 1 };
+    own.second = own.first;
+    own.second.Bump(); // The game's, in the package's own code too
+    own.read = own.first.Read();
+}
+// plain values:

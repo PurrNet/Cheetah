@@ -12,6 +12,7 @@ import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
 import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./gdscript/effects.mjs";
+import * as given from "./gdscript/given.mjs";
 import made, { SCENES, UNIT } from "./gdscript/made.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -147,7 +148,8 @@ export default function gdscript(options) {
             }
             writeFileSync(join(game, "game.purr"), lowered.purr);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
-            const run = await limited(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
+            const run = await limited(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))],
+                { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             const said = run.said;
             const leaks = new Map();
             for (const [, name, line, message] of purrcSaid(said).matchAll(/(\w+)\.gd\((\d+),\d+\): error: (.*)/g)) {
@@ -189,8 +191,9 @@ export default function gdscript(options) {
         source,
         host,
         match,
-        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 },
-            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.gdscript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }, made],
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }, made,
+            { made: given.given, source: given.source, smaller: () => [], refusable: 0.4 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.gdscript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }],
         effects,
     };
 }

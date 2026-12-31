@@ -1,3 +1,4 @@
 # What a message advises, where the advice is the point: `<ID> <text>` (compiler/csharp/Cli/Program.cs, CheckErrors).
 
 PCS0536 `guard.ChangeState(new Chase())` may replace this `Patrol`, so `elapsed` here could be the new one's. Add `return;` after `guard.ChangeState(new Chase())`, or move this line above it.
+PCS0536 `scores.Sum(s => Swap(s))` can move `row` while this line uses it. Store it on the line before: `var kept = scores.Sum(s => Swap(s));`

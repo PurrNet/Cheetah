@@ -1,0 +1,30 @@
+// expect: a view can't change the Fee: it belongs to the match
+// expect: 'operator +' does on line 10
+// expect: 'operator -' does on line 11
+// expect: change it in a system
+
+// A class's operator is handed the objects, so one that changes them is refused where a function that does is
+struct Fee
+{
+    int cents;
+    Fee operator +(mut Fee a, Fee b) { a.cents += b.cents; return a; }
+    Fee operator -(mut Fee a) { a.cents = -a.cents; return a; }
+}
+
+Fee Sum(Fee a, Fee b) { return a + b; }
+
+component Purse { Fee one = Fee { cents = 3 }; Fee two = Fee { cents = 5 }; }
+local singleton Here { int n; }
+
+[Tick]
+system Fill(mut Purse w) { w.one += w.two; }
+
+view One(Purse w, mut Here here) { here.n += (w.one + w.two).cents; }
+view Two(Purse w, mut Here here) { here.n += Sum(w.one, w.two).cents; }
+view Three(Purse w, mut Here here) { here.n += (-w.one).cents; }
+view Fine(Purse w, mut Here here) { mut var own = Fee { cents = 1 }; here.n += (own + w.two).cents; }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Purse { }); }
+
+scene Main;
+// plain values:

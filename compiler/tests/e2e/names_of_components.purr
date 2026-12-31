@@ -1,0 +1,84 @@
+// Components named as generated C names its own locals and parameters (names_of_types), each with an object that it has twice
+struct Slot { int hp; List<int> log; }
+
+singleton Sum { int n; int log; int others; }
+singleton counts { int n; string text; }
+enum grid { empty, full }
+event target { int n; List<int> marks; }
+
+component at { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component begin { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component block { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component c { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component e { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component entity { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component free { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component i { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component key { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component list { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component map { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component n { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component reclaim { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component row { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component row_ { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component slot { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component value { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component where { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+component world { int n; List<int> marks; string text; float x; Slot one; Slot two; }
+
+[Tick] system Go_at(mut at c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<at>(this, c); }
+[Tick] system Go_begin(mut begin c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<begin>(this, c); }
+[Tick] system Go_block(mut block c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<block>(this, c); }
+[Tick] system Go_c(mut c c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<c>(this, c); }
+[Tick] system Go_e(mut e c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<e>(this, c); }
+[Tick] system Go_entity(mut entity c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<entity>(this, c); }
+[Tick] system Go_free(mut free c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<free>(this, c); }
+[Tick] system Go_i(mut i c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<i>(this, c); }
+[Tick] system Go_key(mut key c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<key>(this, c); }
+[Tick] system Go_list(mut list c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<list>(this, c); }
+[Tick] system Go_map(mut map c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<map>(this, c); }
+[Tick] system Go_n(mut n c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<n>(this, c); }
+[Tick] system Go_reclaim(mut reclaim c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<reclaim>(this, c); }
+[Tick] system Go_row(mut row c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<row>(this, c); }
+[Tick] system Go_row_(mut row_ c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<row_>(this, c); }
+[Tick] system Go_slot(mut slot c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<slot>(this, c); }
+[Tick] system Go_value(mut value c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<value>(this, c); }
+[Tick] system Go_where(mut where c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<where>(this, c); }
+[Tick] system Go_world(mut world c, mut Sum sum, mut World world) { if (c.n == 0) c.two = c.one; c.n += 1; c.two.hp += 1; c.two.log.Add(c.n); c.marks.Add(1); c.x += 1; sum.n += c.one.hp; sum.log += c.one.log.count + c.marks.count; world.Set<world>(this, c); }
+
+local singleton Seen { float x; }
+view See_at(at c, mut Seen seen) { seen.x += c.x; }
+view See_begin(begin c, mut Seen seen) { seen.x += c.x; }
+view See_block(block c, mut Seen seen) { seen.x += c.x; }
+view See_c(c c, mut Seen seen) { seen.x += c.x; }
+view See_e(e c, mut Seen seen) { seen.x += c.x; }
+view See_entity(entity c, mut Seen seen) { seen.x += c.x; }
+view See_free(free c, mut Seen seen) { seen.x += c.x; }
+view See_i(i c, mut Seen seen) { seen.x += c.x; }
+view See_key(key c, mut Seen seen) { seen.x += c.x; }
+view See_list(list c, mut Seen seen) { seen.x += c.x; }
+view See_map(map c, mut Seen seen) { seen.x += c.x; }
+view See_n(n c, mut Seen seen) { seen.x += c.x; }
+view See_reclaim(reclaim c, mut Seen seen) { seen.x += c.x; }
+view See_row(row c, mut Seen seen) { seen.x += c.x; }
+view See_row_(row_ c, mut Seen seen) { seen.x += c.x; }
+view See_slot(slot c, mut Seen seen) { seen.x += c.x; }
+view See_value(value c, mut Seen seen) { seen.x += c.x; }
+view See_where(where c, mut Seen seen) { seen.x += c.x; }
+view See_world(world c, mut Seen seen) { seen.x += c.x; }
+
+[Tick] system Others(mut counts all, mut Sum sum)
+{
+    mut var state = grid.empty;
+    if (all.n == 0) state = grid.full;
+    all.n += 1;
+    all.text = "n";
+    sum.others += state == grid.full ? 10 : 1;
+    Send(target { n = 100, marks = [1] });
+}
+event(target heard) Hear(mut Sum sum) { sum.others += heard.n * heard.marks.count; }
+
+event(EarlySpawned) Begin(with Main) { Spawn(at { }); Spawn(begin { }); Spawn(block { }); Spawn(c { }); Spawn(e { }); Spawn(entity { }); Spawn(free { }); Spawn(i { }); Spawn(key { }); Spawn(list { }); Spawn(map { }); Spawn(n { }); Spawn(reclaim { }); Spawn(row { }); Spawn(row_ { }); Spawn(slot { }); Spawn(value { }); Spawn(where { }); Spawn(world { }); }
+
+scene Main { }
+// plain values:

@@ -403,11 +403,11 @@ static void gen_made_values(gen *g, const decl *d)
     const char *copy = type_has_list(t) ? "purr_copy_" : "";
     sb_printf(o, "PURR_HELPER bool purr_made_take_%s(const %s *made, %s *value, const uint32_t where)\n{\n"
                  "    (void)where;\n    if (!made) return false;\n", name, name, name);
-    if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(value, %s%s(*made), where);\n", name, copy, *copy ? name : "");
+    if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(value, %s%s(*made), where);\n", name, copy, *copy ? name : "");
     else sb_printf(o, "    *value = %s%s(*made);\n", copy, *copy ? name : "");
     sb_put(o, "    return true;\n}\n\n");
     sb_printf(o, "PURR_HELPER void purr_made_put_%s(%s *made, const %s value)\n{\n", name, name, name);
-    if (decl_has_text(d)) sb_printf(o, "    purr_assign_%s(made, value, %s);\n}\n\n", name, decl_where(d));
+    if (decl_needs_own(d)) sb_printf(o, "    purr_assign_%s(made, value, %s);\n}\n\n", name, decl_where(d));
     else sb_put(o, "    *made = value;\n}\n\n");
 }
 
