@@ -2,6 +2,7 @@
 // that extends Simulated or Input, its fields, statics and methods, and what each method is.
 
 import ts from "@typescript/typescript6";
+import type { None } from "./maybe.js";
 import { BUILTIN, ENGINE, GENERIC, LEADING, WORDS } from "./words.g.js";
 
 /** A type the match holds. */
@@ -74,7 +75,9 @@ export type PType =
     /** A PurrNavMeshAgent or a PurrNavMeshObstacle: a reference to the entity it's on (agents.ts, obstacles.ts). */
     | { readonly k: NavKind }
     /** A handle to an entity of a `defineEntity` bundle. */
-    | { readonly k: "defined"; readonly of: SimEntity };
+    | { readonly k: "defined"; readonly of: SimEntity }
+    /** A value that may be missing, `aim?: Vec3`, `best: number | null`: Purr's `T?`. A place's type, and no value's: what is read of one is `of`, and may be missing (Value.optional). */
+    | { readonly k: "maybe"; readonly of: PType; readonly none: None };
 
 /** What an entity has one of on the match's ground: a PurrNavMeshAgent, a PurrNavMeshObstacle. */
 export type NavKind = "agent" | "obstacle";
@@ -217,6 +220,7 @@ export function purrType(type: PType): string {
     case "agent": return "Entity<Navigation.Agent>";
     case "obstacle": return "Entity<Navigation.Obstacle>";
     case "defined": return `Entity<${type.of.name}>`;
+    case "maybe": return `${purrType(type.of)}?`;
     }
 }
 
@@ -270,6 +274,7 @@ export function spoken(type: PType): string {
     case "agent": return "a PurrNavMeshAgent";
     case "obstacle": return "a PurrNavMeshObstacle";
     case "defined": return `a ${type.of.name}`;
+    case "maybe": return `${spoken(type.of)} or ${type.none === "undefined" ? "undefined" : "null"}`;
     }
 }
 
@@ -292,7 +297,13 @@ export function sameType(a: PType, b: PType): boolean {
     if (a.k === "rayHit" && b.k === "rayHit") return a.dim === b.dim && a.wheel === b.wheel;
     if (a.k === "physicsComp" && b.k === "physicsComp") return a.dim === b.dim && a.name === b.name;
     if (a.k === "defined" && b.k === "defined") return a.of === b.of;
+    if (a.k === "maybe" && b.k === "maybe") return sameType(a.of, b.of);
     return true;
+}
+
+/** Whether two fields of these are the same in all that a class sees of them: a value that may be null is no other's that may be undefined. */
+export function sameKept(a: PType, b: PType): boolean {
+    return sameType(a, b) && (a.k !== "maybe" || b.k !== "maybe" || a.none === b.none);
 }
 
 /**
@@ -373,6 +384,7 @@ export function holdsText(type: PType, shared: ReadonlyMap<string, PType>): bool
     switch (type.k) {
     case "text": case "list": case "map": case "set": case "geoMesh": case "navMesh": case "navPath": return true;
     case "struct": return type.of.fields.some(f => holdsText(f.type, shared));
+    case "maybe": return holdsText(type.of, shared);
     case "shared": {
         for (const [field, of] of shared) if (field.startsWith(type.name + ".") && holdsText(of, shared)) return true;
         return false;
@@ -392,10 +404,27 @@ export interface SimField {
     readonly name: string;
     /** Its name in Purr: a Purr keyword gets a _. */
     readonly purr: string;
-    readonly node: ts.PropertyDeclaration;
+    /** `speed = 2;`, or a constructor's parameter that is a field too (`constructor(private speed: f32)`), whose default is the parameter's. */
+    readonly node: ts.PropertyDeclaration | ts.ParameterDeclaration;
     readonly type: PType;
     readonly doc: string;
     readonly isStatic: boolean;
+    /** Its start is no constant, `shots = this.barrels * 2`: worked out as each object is made (making.ts). */
+    worked?: true;
+}
+
+/** What makes an object of a simulated class (making.ts). */
+export interface Begins {
+    /** The class's constructor as it's written: null where it has none, and only has its fields start or the one above it run. */
+    readonly written: ts.ConstructorDeclaration | null;
+    /** Whether one of its parameters is refused, which is said there and at none of its uses. */
+    readonly refused?: true;
+    /** The fields of the class that it gives their starts, in the order they're written: a constant in Purr (`value`), nothing, or what is worked out (SimField.worked). */
+    readonly starts: { readonly field: SimField; readonly value: string | null }[];
+    /** The parameters that are fields too, and the class that has each: its own, or one above it that declares it already. */
+    readonly kept: readonly { readonly param: SimParam; readonly field: SimField; readonly owner: SimClass }[];
+    /** Whether those are set before the starts: what TypeScript did before JavaScript had fields. */
+    keptFirst: boolean;
 }
 
 /**
@@ -449,6 +478,12 @@ export interface SimParam {
      * keeps the part, `PurrWheel_frontLeft`, asked for by the name defineEntity gives it.
      */
     readonly part?: string;
+    /** Whether a call may leave it out: `by?: i32`, `by: i32 = 1`. */
+    readonly loose?: true;
+    /** What it is where a call leaves it out, worked out in the method: `at: Vec3 = this.position`. */
+    readonly start?: ts.Expression;
+    /** What a call hands it, of one with a `start`: a value or none. */
+    readonly given?: PType;
 }
 
 export interface SimMethod {
@@ -497,6 +532,8 @@ export interface SimMethod {
     tick?: "First" | "Last";
     /** `abstract armor(): i32;`: no body, a class under gives it one. */
     readonly isAbstract: boolean;
+    /** A simulated class's constructor, which runs on the entity as it's made. `node` is the class where none is written. */
+    readonly begins?: Begins;
     /** A plain class's constructor: a function that gives the struct it made. */
     readonly makes?: SimStruct;
     /** ...or where the class is of a family, one handed the value, which `new` and a class under it (`super(speed)`) run. */
@@ -709,8 +746,8 @@ export interface Shown {
     readonly arrow: ts.ArrowFunction;
     /** `View(() => ..., { verified: true })`: run once the server confirmed the tick. */
     readonly verified: boolean;
-    /** What the lambda reads of the match, copied at the line: each a field of the event (a0). */
-    readonly fields: readonly { readonly name: string; readonly type: PType }[];
+    /** What the lambda reads of the match, copied at the line: each a field of the event (a0), and what it is in TypeScript where it has no value. */
+    readonly fields: readonly { readonly name: string; readonly type: PType; readonly none: None | null }[];
     /** Where the lambda's text reads them: each place written as the page reads the copy (`__purrV.a0`). */
     readonly reads: readonly { readonly start: number; readonly end: number; readonly text: string }[];
 }

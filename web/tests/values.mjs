@@ -8,8 +8,8 @@ import { array, byte, char, color, ensureMockWindow, float3, grid, int, list, ma
 
 ensureMockWindow();
 const { Quat, Simulation, Vec2, Vec3 } = await import(new URL('../packages/cheetah/dist/index.js', import.meta.url).href);
-const { bindFamilies, bindPlain } = await import(new URL('../packages/cheetah/dist/binding.js', import.meta.url).href);
-const { hasClasses, keepFamilies } = await import(new URL('../packages/cheetah/dist/values.js', import.meta.url).href);
+const { bindPlain, bindStructs } = await import(new URL('../packages/cheetah/dist/binding.js', import.meta.url).href);
+const { hasClasses, keepStructs } = await import(new URL('../packages/cheetah/dist/values.js', import.meta.url).href);
 
 let passed = 0;
 async function test(name, body) {
@@ -80,16 +80,18 @@ const schema = {
         { name: 'Take', kind: 'command', ...fieldsOf([['n', int], ['b', byte], ['at', float3], ['crate', struct('Crate')], ['all', list(struct('Crate'))],
             ['by', map(text, int)], ['mood', member('Mood')], ['x', float], ['big', long], ['tiles', grid(byte)], ['pair', array(int, 2)],
             ['who', entity], ['letter', char], ['name', text], ['tint', color], ['turn', matrix(4)]]) }, // 6
+        { name: 'Slot', kind: 'struct', ...fieldsOf([['n', optional('int?', int)]]) }, // 7
+        { name: 'Keep', kind: 'command', ...fieldsOf([['slot', { ...struct('Slot'), size: 8 }], ['by', entity]]) }, // 8
     ],
 };
 
 /** The match has the last command sent as its one component. A packet's text and lists are numbered as a command's are. */
-function scene() {
+function scene(of = game) {
     let sent = null;
     const embed = new MockEmbed({ schema, writeScene: w => {
         w.writeEntities(1);
         if (sent) {
-            const tail = new DataView(sent.buffer, size), count = tail.getUint32(0, true);
+            const tail = new DataView(sent.buffer, size), count = tail.byteLength ? tail.getUint32(0, true) : 0;
             for (let i = 0; i < count; i++) {
                 const at = tail.getUint32(4 + i * 8, true), from = size + 4 + count * 8 + at;
                 assert.equal(at % 8, 0, 'each begins at a multiple of 8');
@@ -100,9 +102,9 @@ function scene() {
         w.writeComponent(5, 40, [0], (v, at) => v.setInt32(at, 5, true));
     } });
     const page = embed.page();
-    return Simulation.create(game, pageOver({ ...page.exports(), purr_page_command(type, _b, _c, _l, _m, at, length) {
+    return Simulation.create(of, pageOver({ ...page.exports(), purr_page_command(type, _b, _c, _l, _m, at, length) {
         sent = new Uint8Array(page.memory().buffer).slice(at, at + length);
-        return type === 4 || type === 6 ? 1 : 0;
+        return type === 4 || type === 6 || type === 8 ? 1 : 0;
     } }, page.frame), schema, {});
 }
 
@@ -201,6 +203,28 @@ await test('a value that is wrong is refused, saying what is taken, where and wh
     }
 });
 
+await test("a value that isn't there is undefined where the build's TypeScript says so, and null elsewhere", () => {
+    for (const [name, unset] of [['says', { Shown: ['none'], Slot: ['n'], Keep: ['by'] }], ['silent', {}]]) {
+        const build = { ...game, name: `unset-${name}` }, at = what => ({ ...command(what), game: build });
+        bindStructs(build, {}, unset);
+        const sim = scene(build), none = name === 'says' ? undefined : null;
+        try {
+            sim.sendCommand(at('Send'), { some: null, none });
+            sim.frame();
+            const shown = sim.entities({ ...component('Shown'), game: build })[0], read = sim.valuesByName(shown, 'Shown');
+            assert.equal(read.none, none);
+            assert.equal(read.some, null, 'only the named are');
+            // The plain schema of a game written in Purr has no undefined
+            assert.equal(sim.get(shown, { ...component('Shown'), game: build }).none, null);
+            if (none === undefined) sim.sendCommand(at('Keep'), { slot: {}, by: undefined });
+            else assert.throws(() => sim.sendCommand(at('Keep'), { slot: {} }), { code: 'PWB0013', message: 'PWB0013: Keep was given no `slot.n`: a `Slot` needs each of its fields' });
+            sim.sendCommand(at('Keep'), { slot: { n: null }, by: null });
+        } finally {
+            sim.close();
+        }
+    }
+});
+
 // A wolf's state is of one of the classes of its family (`state: WolfState | null`), kept as one struct with every class's fields
 class WolfState { name() { return 'state'; } }
 class Hunt extends WolfState { name() { return `hunt ${this.speed}`; } }
@@ -212,7 +236,7 @@ const HUNT = ['Hunt', ['since', 'speed']], WANDER = ['Wander', ['since', 'left',
 /** A match with one wolf, whose state's bytes are `state`: the numbers of its kind, since, speed and left. `sent` has a command's. */
 function wolf(name, kinds, state) {
     const build = { ...game, name, typesHash: name };
-    if (kinds) bindFamilies(build, { WolfState: { tag: 'kind', kinds } });
+    if (kinds) bindStructs(build, { WolfState: { tag: 'kind', kinds } }, {});
     const { fields, size } = fieldsOf([['kind', int], ['since', int], ['speed', int], ['left', int], ['seen', grid(byte)]]);
     SIZES.WolfState = size;
     const holds = kind => ({ kind, size, ...fieldsOf([['state', struct('WolfState')]]) });
@@ -277,9 +301,9 @@ await test("a build with a class the page hasn't loaded needs the page loaded ag
         assert.throws(() => flee.state(), { code: 'PWB0013', message: "PWB0013: This page hasn't loaded the class `Flee`, which a `WolfState` of the match is. Reload the page." });
         const none = { ...game, name: 'wolf-edited' };
         assert.equal(hasClasses(none), true);
-        keepFamilies(flee.build, none); // The host's edit, built here, says none of its own
+        keepStructs(flee.build, none); // The host's edit, built here, says none of its own
         assert.equal(hasClasses(none), false);
-        keepFamilies(flee.build, old.build);
+        keepStructs(flee.build, old.build);
         assert.equal(hasClasses(old.build), true, 'its own are kept');
     } finally {
         flee.sim.close();

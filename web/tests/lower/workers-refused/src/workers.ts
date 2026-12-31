@@ -52,8 +52,7 @@ export class Jobs extends Simulated {
     @worker static async takesEntity(target: Target): Promise<i32> { return 1; } // expect: PTS0013
     @worker static async takesEntities(targets: Target[]): Promise<i32> { return 1; } // expect: PTS0013
     @worker static async takesSender(sender: Sender): Promise<i32> { return 1; } // expect: PTS0004
-    @worker static async optional(seed?: i32): Promise<i32> { return 1; } // expect: PTS0013
-    @worker static async defaulted(seed: i32 = 2): Promise<i32> { return seed; } // expect: PTS0013
+    @worker static async maybeEntity(target?: Target): Promise<i32> { return 1; } // expect: PTS0013
     @worker static async named(priority: i32): Promise<i32> { return priority; } // expect: PTS0013
     @worker static async returnsEntity(): Promise<Target | null> { return null; } // expect: PTS0013
     @worker static async takesAimed(aimed: Aimed): Promise<i32> { return aimed.at; } // expect: PTS0013

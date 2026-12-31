@@ -37,7 +37,7 @@ public static class Setup
     }
 
     // Front's fields are set to Back, inactive, and to Mark, inactive and empty at (9, 0, 0) under a plain object; Spare
-    // is inactive, and no field is set to it. The scene is opened by its path (ReserveTests.cs)
+    // is inactive, and no field is set to it: the search that includes inactive objects finds it. The scene is opened by its path (ReserveTests.cs)
     static void MakeReserve()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

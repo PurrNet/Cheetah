@@ -826,6 +826,7 @@ static void read_data(project *p, const json *data, const int base)
 // The game's code turns objects off, and an object saved off is kept, off (unity_active.inc)
 static bool active_kept;
 static bool active_left; // ...or an assembly that turns nothing off leaves out of its code what is off all the same
+static bool off_found; // An assembly's code searches for objects with a component, the ones that are off too (unity_active.inc)
 static bool held_ever; // Whether an asset has an object that is off where nothing turns objects off (unity_referenced.inc)
 static bool either_kept; // Whether an assembly has a field the Inspector decides, whose mark is declared (unity_effects.inc)
 static int active_sent; // ...and of the events its turns send, Enabling (1) and Disabling (2), and Unstarted (4)
@@ -1301,7 +1302,7 @@ static void read_components(project *p)
     text folder = {0};
     put(&folder, p->assets, p->project_length);
     puts_(&folder, UNITY_CSHARP_FOLDER);
-    active_left = held_ever = false;
+    active_left = off_found = held_ever = false;
     memset(&every_collider, 0, sizeof every_collider);
     active_kept = false; // ...until an assembly's facts say its code turns objects off (unity_active.inc)
     children_any = false; // ...or asks what is under any entity's object (unity_children.inc)
@@ -2135,6 +2136,7 @@ struct node {
     int same_name_before; // Unity's #k in a path, among all GameObjects, even those with no entity
     bool purr; // Has PurrEntity; an object with a simulated class is an entity without one (emitted_entity)
     bool referenced; // A simulated field, or a listener the simulation calls, is set to it (unity_referenced.inc)
+    bool found; // Off, or under one that is, and the code's searches find it all the same (unity_referenced.inc)
     bool rect; // Its Transform is a RectTransform, which its canvas's layout places
     bool placed; // ...one of those that are set to it asks its place (unity_referenced.inc, referenced_unplaced)
     const node *posed_by; // The object of the PurrAnimator it's a bone of, or NULL (unity_posed.inc)
