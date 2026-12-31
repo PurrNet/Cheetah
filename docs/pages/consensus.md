@@ -81,6 +81,10 @@ By default, each page sends an input and reports the match hash every tick. With
    accepts batches. A late checkpoint alone causes no retry. A change or idle refresh due at the same time
    shares that send and still needs confirmation. Only the input repeats.
 
+While sending a copy of the world to a joining player, this page sends input every tick. It uses the
+arrival times of those inputs to pace the copy. It skips repeats again when the copy finishes or the
+relay asks it to wait. Match hashes still go only at checkpoints.
+
 Movement consumed each tick still goes every tick. A moving camera can also change the input every tick.
 While idle, ping updates less often. If the connection slows down, a short press can arrive late or be
 missed before the client adjusts. A disagreement can go undetected between checkpoints.

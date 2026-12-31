@@ -1276,7 +1276,8 @@ typedef struct purr_session_desc {
     // purr_session_set_alongside changes it between updates.
     bool alongside;
     // Send changes until confirmed. After 60 ticks without sending input, repeat the current input
-    // until confirmed. Consensus also sends the input once with each checkpoint hash.
+    // until confirmed. Consensus also sends input with each checkpoint hash and every tick while
+    // uploading a copy of the world.
     bool changes_only;
 } purr_session_desc;
 

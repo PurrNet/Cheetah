@@ -1376,7 +1376,9 @@ static bool consensus_can_hold(purr_client *c, uint32_t tick, const uint8_t *inp
 {
     consensus_client *room = c->consensus;
     const uint32_t player = (uint32_t)c->player;
-    return input_can_hold(c, &room->changes, tick, input, n) && !room->checkpoint_input &&
+    // While giving a copy, consensus_ease needs each input's timing to pace the upload.
+    const bool uploading = room->snapshot.size && room->snapshot.offset < room->snapshot.credit;
+    return input_can_hold(c, &room->changes, tick, input, n) && !room->checkpoint_input && !uploading &&
            c->game->world_input && (room->stands & consensus_bit(player)) && room->sizes[player] == n &&
            !memcmp(room->held[player], input, n);
 }

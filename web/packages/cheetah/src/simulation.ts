@@ -156,7 +156,8 @@ export interface LoadOptions {
     readonly region?: string;
     /**
      * Send changes until confirmed. After 60 ticks without sending input, repeat the current input
-     * until confirmed. Consensus also sends the input once with each checkpoint hash. Default: false.
+     * until confirmed. Consensus also sends input with each checkpoint hash and every tick while
+     * uploading a copy of the world. Default: false.
      */
     readonly changesOnly?: boolean;
     /**
