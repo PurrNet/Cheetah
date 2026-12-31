@@ -47,7 +47,9 @@ typedef struct b3DebugShape b3DebugShape;
 /// a joint that isn't measured, else where its sums are in `forces`, `torques` and `solved`. After each substep's
 /// relax solve the step adds the force and the torque the joint holds its second body by, as
 /// b3Joint_GetConstraintForce and b3Joint_GetConstraintTorque work them out, and sets `solved`: whoever asks zeroes
-/// the three first, and divides by the substeps for the step's mean. A joint whose bodies sleep isn't solved.
+/// the three first, and divides by the substeps for the step's mean. A joint whose bodies sleep isn't solved. Where
+/// `undriven` is set, what the motor, the spring and the drive of a hinge, a slider or a ball give isn't added: null
+/// for none.
 /// @ingroup world
 typedef struct b3JointMeasures
 {
@@ -56,6 +58,7 @@ typedef struct b3JointMeasures
 	b3Vec3* forces;
 	b3Vec3* torques;
 	bool* solved;
+	const bool* undriven;
 } b3JointMeasures;
 
 /// The user needs to be able to create debug draw shapes for multi-pass rendering to work efficiently.
