@@ -27,6 +27,12 @@ static void put_code_point(sb *out, const unsigned c)
     else sb_printf(out, "%c%c%c%c", (int)(0xF0 | c >> 18), (int)(0x80 | (c >> 12 & 0x3F)), (int)(0x80 | (c >> 6 & 0x3F)), (int)(0x80 | (c & 0x3F)));
 }
 
+static void say_no_letter(lowering *l, const loc at, const unsigned long long code)
+{
+    SAY(l, at, "PUE0005: the match's text has no character %llu", code);
+    NOTE(l, "of what isn't written it has \\n, \\r and \\t, and any letter by its number, as \\u00e9");
+}
+
 // What is between a literal's quotes, with C++'s escapes as Purr's
 static char *text_of(lowering *l, const loc at, const str s, const bool one)
 {
@@ -34,6 +40,10 @@ static char *text_of(lowering *l, const loc at, const str s, const bool one)
     sb_put(&out, "");
     for (int i = 0; i < s.len; i++) {
         const char c = s.ptr[i];
+        if (((unsigned char)c < 0x20 && c != '\t') || c == 0x7F) { // Written as it is, and not by its number: a mark of effects.inc's is one
+            say_no_letter(l, at, (unsigned char)c);
+            return (char *)(uintptr_t)"";
+        }
         if (c != '\\' || i + 1 >= s.len) {
             if (c == (one ? '\'' : '"')) sb_put(&out, "\\");
             sb_putn(&out, &c, 1);
@@ -52,8 +62,7 @@ static char *text_of(lowering *l, const loc at, const str s, const bool one)
             else if (code == '"' || code == '\'' || code == '\\' || code == '\n' || code == '\r' || code == '\t')
                 sb_put(&out, code == '\n' ? "\\n" : code == '\r' ? "\\r" : code == '\t' ? "\\t" : code == '\\' ? "\\\\" : code == '"' ? (one ? "\"" : "\\\"") : one ? "\\'" : "'");
             else if (code < 0x20 || code == 0x7F || code > 0x10FFFF || (code >= 0xD800 && code < 0xE000)) {
-                SAY(l, at, "PUE0005: the match's text has no character %llu", code);
-                NOTE(l, "of what isn't written it has \\n, \\r and \\t, and any letter by its number, as \\u00e9");
+                say_no_letter(l, at, code);
                 return (char *)(uintptr_t)"";
             } else put_code_point(&out, (unsigned)code);
         } else if (e == '\'' || e == '"') sb_printf(&out, "%s%c", (e == '\'') == one ? "\\" : "", e);

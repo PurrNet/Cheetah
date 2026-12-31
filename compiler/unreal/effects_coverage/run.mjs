@@ -10,7 +10,7 @@
 // --why says what the lowering refuses, and how often.
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sometimes } from '../../../tests/same_answers/sometimes.mjs';
@@ -25,6 +25,7 @@ if (!purr || !purrc || !work) throw new Error('run.mjs --purr <purr> --purrc <pu
 
 const uses = [];                // { member, code, calls, first, refused }
 let calls = 100000, through = false;
+const wrong = [];
 const types = [];
 const ASKED = { bool: x => x, int32: x => `${x} > 0`, double: x => `${x} > 0`, FVector: x => `${x}.X > 0`, FRotator: x => `${x}.Yaw > 0`, FQuat: x => `${x}.X > 0`, FVector2D: x => `${x}.X > 0`,
     FString: x => `${x}.Len() > 0`, 'AUses*': x => `${x} != nullptr`, 'AActor*': x => `${x} != nullptr`, FLinearColor: x => `${x}.R > 0`, FIntPoint: x => `${x}.X > 0`, FTransform: x => `${x}.GetLocation().X > 0` };
@@ -43,7 +44,7 @@ function use(member, gives, code, alone, first) {
     const add = line => {
         for (through of [false, true]) {
             const from = calls + 1, text = line(code());
-            if (calls >= from) uses.push({ member, code: text, calls: Array.from({ length: calls + 1 - from }, (_, i) => from + i), first, refused: '' });
+            if (calls >= from) uses.push({ member, does: alone && gives === 'void', code: text, calls: Array.from({ length: calls + 1 - from }, (_, i) => from + i), first, refused: '' });
         }
     };
     if (alone) add(x => `${x};`);
@@ -88,10 +89,31 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
 }
 
 // ---------------------------------------------------------------------------
+// The calls the lowering takes to do nothing (harmless.inc), each by its class and its name, and any other to do something
+
+{
+    const lowerer = join(here, '..'), sources = readdirSync(lowerer).filter(f => /\.(c|inc)$/.test(f) && f !== 'harmless.inc').map(f => readFileSync(join(lowerer, f), 'utf8')).join('\n');
+    const list = readFileSync(join(lowerer, 'harmless.inc'), 'utf8').split('harmless_calls[] = {')[1].split('\n};')[0];
+    const listed = [...list.matchAll(/\{"(\w*)",((?:\s*"[^"]*")+)\}/g)].flatMap(([, of, names]) => [...names.matchAll(/(\w+) /g)].map(([, name]) => `${of}::${name}`));
+    if (listed.length < 400) throw Error(`harmless.inc is read as ${listed.length} calls`);
+    // One that gives nothing does something, and so does one that changes a list
+    const parts = { Box: 'UPrimitiveComponent', Ball: 'UPrimitiveComponent', Pill: 'UPrimitiveComponent', Body: 'UPurrBodyComponent', Hinge: 'UPhysicsConstraintComponent', Rig: 'UPurrAnimatorComponent',
+        Tar: 'UNavModifierComponent', Ints: 'TArray', Nexts: 'TArray', Places: 'TArray', Texts: 'TArray' };
+    const does = new Set(uses.filter(u => u.does).map(({ member }) => /^(\w+)\*?(?:->(\w+))?(?:\.|::)(\w+)/.exec(member)).filter(m => m).map(([, on, part, name]) => `${part ? parts[part] : on === 'AUses' ? 'AActor' : on}::${name}`));
+    const changes = [.../static const char \*const changes\[\] = \{([^}]*)\}/.exec(sources)[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
+    for (const one of listed) {
+        const [of, name] = one.split('::'), said = new RegExp(`\\b${name}\\b`);
+        if (does.has(one) || (/^T(?:Array|Map|Set)$/.test(of) && changes.includes(name))) wrong.push(`FAIL ${one}: harmless.inc has it do nothing, and it does something`);
+        if (!said.test(sources) && !uses.some(u => said.test(u.member))) wrong.push(`FAIL ${one}: harmless.inc names it, and nothing else does`);
+        if (/Rand/.test(name) && name !== 'MakeRandomSeededColor') wrong.push(`FAIL ${one}: asks the match's random, and harmless.inc has it do nothing`);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Lowered, and looked at
 
 const asks = (code, part) => code.split(part).slice(1).some(rest => part.endsWith('(') || !/^\d/.test(rest));
-const without = new Map(), wrong = [];
+const without = new Map();
 
 async function said(program, args) {
     const text = await new Promise((done, failed) => {

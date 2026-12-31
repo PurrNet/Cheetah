@@ -178,17 +178,21 @@ typedef struct lowering {
     int made;         // Names of the lowering's own in this method
     bool lost;        // Something had no value
     loc lost_at;      // ...the first of it
-    int bodies;       // How many methods' bodies were written: the one being written (stmt.settled)
+    int writing;      // Which writing of a method's lines, or a lambda's, is on: each is held to account by itself (stmt.settled)
+    int writings;     // ...and how many there were
     size_t nested;    // How much of what the statement being written wrote is that of statements in it
     bool because;     // It gives no line of its own, and why was said (because)
     const stmt *statement; // ...it, NULL outside a body
     sb reasons;       // Those of the map: "nothing", its place and why
     int puts;         // Lines put so far, those that were taken back too
     int effects;      // ...how many of them those in the expression being read put (effects.inc)
-    VEC(loc) came;    // The effects of which something is written
+    VEC(struct came {
+        loc at;
+        int writing;
+    }) came; // The effects of which something is written
     VEC(char *) game_names; // The names of the game's methods and functions, in order (of_the_game)
     VEC(struct owed {
-        loc at;
+        struct came is;
         loc from; // Where its line has it start
     }) owed;          // ...and those that are to be
     loc reading;      // The expression being read
@@ -1139,7 +1143,7 @@ static void because(lowering *l, const char *why)
 
 static void settle(const lowering *l, const stmt *s)
 {
-    ((stmt *)(uintptr_t)s)->settled = l->bodies;
+    ((stmt *)(uintptr_t)s)->settled = l->writing;
 }
 
 // ...why `s` isn't written at all, which is said where it's left out. `whole`: nor is anything in it
@@ -1152,7 +1156,7 @@ static void left_out(lowering *l, const stmt *s, const char *why, const bool who
     l->statement = was;
     l->because = had;
     settle(l, s);
-    if (whole) ((stmt *)(uintptr_t)s)->left = l->bodies;
+    if (whole) ((stmt *)(uintptr_t)s)->left = l->writing;
 }
 
 typedef struct outcome {
@@ -1176,7 +1180,7 @@ static void end_stmt(lowering *l, const stmt *s, const outcome had)
     const bool wrote = l->out.len > had.out + l->nested;
     if (l->said && (l->lost || !(wrote || l->because))) {
         put(l, s->at, DIAG_LOST);
-        ((stmt *)(uintptr_t)s)->excused = l->bodies;
+        ((stmt *)(uintptr_t)s)->excused = l->writing;
     }
     l->nested = had.nested + (l->out.len - had.out);
     l->statement = had.around;
@@ -1190,31 +1194,42 @@ static void mark_lost_in(lowering *l, const expr *e);
 // account
 static void mark_lost(lowering *l, const stmt *s)
 {
-    if (!s || s->left == l->bodies) return;
+    if (!s || s->left == l->writing) return;
     const bool part = s->kind == S_BLOCK || s->kind == S_CASE || s->kind == S_DEFAULT || s->kind == S_EMPTY;
-    if (!part && s->settled != l->bodies) {
+    if (!part && s->settled != l->writing) {
         put(l, s->at, DIAG_LOST);
         return;
     }
     for (int i = 0; i < s->list.count; i++) mark_lost(l, s->list.items[i]);
-    if (s->excused != l->bodies) { // What is in a line that is lost isn't said again
+    if (s->excused != l->writing) { // What is in a line that is lost isn't said again
         const expr *const lines[] = {s->e, s->step, s->init ? s->init->e : NULL};
         for (size_t i = 0; i < sizeof lines / sizeof *lines; i++) {
             owe_in(l, lines[i]);
-            // A lambda a local keeps runs where it's called
-            const stmt *const kept = s->kind == S_LOCAL && lines[i] && lines[i]->kind == E_LAMBDA && lines[i]->code ? lines[i]->code->body : NULL;
-            if (!kept || (kept->list.count && kept->list.items[0]->settled == l->bodies)) mark_lost_in(l, lines[i]);
+            if (s->kind != S_LOCAL || !lines[i] || lines[i]->kind != E_LAMBDA) mark_lost_in(l, lines[i]); // One a local keeps runs where it's called
         }
     }
     mark_lost(l, s->body);
     mark_lost(l, s->other);
 }
 
-// ...and of the lambdas in `e`
+static void lower_list(lowering *l, const stmt *block);
+
+// Writes the lines of `code`, a lambda's, held to account by themselves: all of them are to be there each time they're written
+static void lower_lambda(lowering *l, const method *code)
+{
+    const int around = l->writing;
+    l->writing = ++l->writings;
+    lower_list(l, code->body);
+    if (l->said) mark_lost(l, code->body);
+    l->writing = around;
+    if (l->said) settle(l, code->body);
+}
+
+// ...and those of the lambdas in `e` that nothing wrote
 static void mark_lost_in(lowering *l, const expr *e)
 {
     if (!e) return;
-    if (e->kind == E_LAMBDA && e->code) mark_lost(l, e->code->body);
+    if (e->kind == E_LAMBDA && e->code && e->code->body->settled != l->writing) mark_lost(l, e->code->body);
     mark_lost_in(l, e->a);
     mark_lost_in(l, e->b);
     mark_lost_in(l, e->c);
@@ -1817,9 +1832,10 @@ static bool signed_only(lowering *l, const value v, const loc at)
 
 static void names_any(lowering *l, value v);
 static void lower_stmt(lowering *l, const stmt *s);
-static void lower_list(lowering *l, const stmt *block);
 static bool plain(const type *t);
 static bool moves_on(const lowering *l, const expr *e);
+static bool expr_changes(const lowering *l, const expr *e);
+static bool given_changes(const lowering *l, const expr *call);
 static bool found_by_more(const expr *e);
 static value lower_place(lowering *l, const expr *e, const type *t);
 static value looked_at(lowering *l, const expr *e, const type *to);
@@ -3542,6 +3558,10 @@ static value call_reached(lowering *l, const expr *call, method *m, const value 
     }
     if (m->absent && !over.count) {
         if (!takes_all(l, call, m, text(STR_FMT, STR_ARG(m->name)))) return lost(l);
+        for (int i = 0; i < call->args.count; i++) { // What it's given is worked out all the same
+            const char *const given = moves_on(l, call->args.items[i]) ? lower_as(l, call->args.items[i], m->params.items[i].type).s : "";
+            if (strchr(given, '(')) put(l, call->at, "_ = %s;", given);
+        }
         if (m->returns->kind == K_VOID) because(l, "its class has no body for this method of its interface's");
         return made(m->returns->kind == K_VOID ? "" : default_of(l, m->returns, call->at), m->returns);
     }
@@ -3787,7 +3807,6 @@ static char *default_of(lowering *l, const type *t, const loc at)
 }
 
 static void lower_stmt(lowering *l, const stmt *s);
-static void lower_list(lowering *l, const stmt *block);
 static void lower_lines(lowering *l, const stmt *body);
 static bool stmt_has(const stmt *s, str name, bool reads);
 static void lower_body(lowering *l, const stmt *s);
@@ -4121,11 +4140,16 @@ static char *renamed(const char *s, const char *what, const char *name, int *tim
 }
 
 // C++ works out what a call is asked of once, and before what it's given: Pick(Next())->Raise(Items.Remove(3)). Where that does
-// something, and `v`, the call's Purr, has it more than once or past lines what it's given put, it's kept on a line before them
+// something, or is a value of its own that what it's given may change (GetActorLocation().BoundToCube(Rise(3))), and `v`, the call's
+// Purr, has it more than once or past lines what it's given put, it's kept on a line before them
 static value asked_first(lowering *l, const expr *e, value v, const receiver *of)
 {
     const char *const on = of->on.entity ? of->on.entity : of->on.s;
-    if (!on || !strchr(on, *MARK) || v.type->kind == K_BAD || v.found || v.in || v.row || v.over) return v;
+    const expr *from = e->a->kind == E_MEMBER ? e->a->a : NULL;
+    while (from && from->kind == E_PAREN) from = from->a;
+    const bool reads = from && (from->kind == E_CALL || from->kind == E_MAKE || from->kind == E_BINARY || from->kind == E_UNARY || from->kind == E_COND) && !of->on.is_constant && !of->on.entity
+        && of->on.type && of->on.type->kind >= K_BOOL && of->on.type->kind <= K_TURN && given_changes(l, e);
+    if (!on || !(reads || strchr(on, *MARK)) || v.type->kind == K_BAD || v.found || v.in || v.row || v.over) return v;
     const taken after = take_back(l, of->had);
     char *const name = text("purrAsked%d", l->made + 1);
     int lines = 0, times = 0;
@@ -4151,6 +4175,7 @@ static value lower_call(lowering *l, const expr *e)
 {
     receiver of = {0};
     const value v = read_call(l, e, &of);
+    if (of.on.type) ((expr *)(uintptr_t)e)->asked_of = of.on.type;
     return asked_first(l, e, v, &of);
 }
 
@@ -4161,7 +4186,10 @@ static value read_call(lowering *l, const expr *e, receiver *of)
         const behavior_tree *tree = tree_of(l, f->a);
         if (tree) return tree_call(l, e, tree, f->name);
         const local *timers = f->a->kind == E_NAME ? find_local(l, f->a->name) : NULL;
-        if (timers && timers->type->kind == K_TIMERS) return timer_call(l, e, f->name);
+        if (timers && timers->type->kind == K_TIMERS) {
+            of->on.type = &t_timers;
+            return timer_call(l, e, f->name);
+        }
         if (f->a->kind == E_MEMBER && f->a->a->kind != E_THIS && any_tree(l, f->a->name)) { // Other->Brain.Reset(Other): a static is its class's, whoever it's asked of
             const value on = lower_expr(l, f->a->a);
             tree = on.type->kind == K_OBJECT && on.type->of ? tree_named(l, on.type->of, f->a->name) : NULL;
@@ -4177,7 +4205,10 @@ static value read_call(lowering *l, const expr *e, receiver *of)
             return lost(l);
         }
     }
-    if (f->kind == E_MEMBER && is_timers(f->a)) return timer_call(l, e, f->name);
+    if (f->kind == E_MEMBER && is_timers(f->a)) {
+        of->on.type = &t_timers;
+        return timer_call(l, e, f->name);
+    }
     value implemented;
     if ((f->kind == E_MEMBER || f->kind == E_NAME) && implements_call(l, e, &implemented)) return implemented;
     value streamed;
@@ -4855,14 +4886,11 @@ static value lower_operator(lowering *l, const expr *e, value a, value b, const 
 }
 
 static void lower_change(lowering *l, const expr *e);
-static bool expr_changes(const lowering *l, const expr *e);
-
 // Whether `e`, worked out again, may come to something else: it changes something, or may ask the match's random
 static bool moves_on(const lowering *l, const expr *e)
 {
     if (!e) return false;
     if (e->kind == E_CALL) {
-        if (e->a->kind == E_SCOPE && str_eq_c(e->a->scope, "Match") && strstr(text(STR_FMT, STR_ARG(e->a->name)), "Rand")) return true;
         for (int i = 0; i < l->prog.decls.count; i++) {
             const decl *d = l->prog.decls.items[i];
             for (int k = 0; k < d->methods.count; k++)
@@ -5485,12 +5513,15 @@ static void lower_wait(lowering *l, const expr *e)
     }
 }
 
-// Whether `e`, a call of Unreal's, does something by what it's given alone
-static bool gives_only(lowering *l, const expr *e)
+// Whether `s` is a call of a function in the match, UnrealTrace(...), which is a line by itself
+static bool stands_alone(const char *s)
 {
-    bool acts = e->a->kind == E_MEMBER && moves_on(l, e->a->a);
-    for (int i = 0; i < e->args.count; i++) acts |= moves_on(l, e->args.items[i]);
-    return acts;
+    if (!isupper((unsigned char)*s)) return false;
+    while (isalnum((unsigned char)*s) || *s == '_') s++;
+    int deep = 0;
+    do deep += (*s == '(') - (*s == ')');
+    while (deep > 0 && *++s);
+    return *s == ')' && !s[1];
 }
 
 static void lower_expr_stmt(lowering *l, const expr *e)
@@ -5521,8 +5552,8 @@ static void lower_expr_stmt(lowering *l, const expr *e)
         SAY(l, e->at, "PUE0005: this does nothing");
         return;
     }
-    // FMath::Max(Next(), 3); what it's given does something, and nothing takes what it gives
-    const bool leaves = v.type->kind != K_VOID && !v.fresh && !of_the_game(l, e->a->name) && gives_only(l, e);
+    // FMath::Max(Next(), 3); nothing takes what a call of Unreal's gives
+    const bool leaves = v.type->kind != K_VOID && !v.fresh && (harmless(l, e) || !stands_alone(v.s)) && !of_the_game(l, e->a->name);
     put(l, e->at, leaves ? "_ = %s;" : "%s;", v.s);
 }
 
@@ -5661,7 +5692,7 @@ static bool stmt_has(const stmt *s, const str name, const bool reads)
 static bool expr_names(const expr *e, const str name) { return expr_has(e, name, false); }
 static bool stmt_names(const stmt *s, const str name) { return stmt_has(s, name, false); }
 
-// Whether working `e` out changes the match: a method of the game's that does
+// Whether working `e` out changes the match: a method of the game's that does, or a call of Unreal's that may (harmless.inc)
 static bool expr_changes(const lowering *l, const expr *e)
 {
     if (!e) return false;
@@ -5670,6 +5701,9 @@ static bool expr_changes(const lowering *l, const expr *e)
         return body->list.count && (body->list.count > 1 || body->list.items[0]->kind != S_RETURN || expr_changes(l, body->list.items[0]->e));
     }
     if (e->kind == E_ASSIGN || e->kind == E_POSTFIX || (e->kind == E_UNARY && (op(e, "++") || op(e, "--")))) return true;
+    int there;
+    const expr *const lambda = e->kind == E_NAME || e->kind == E_CALL ? lambda_of(l, e->kind == E_CALL ? e->a : e, &there) : NULL; // One a local keeps
+    if (lambda && lambda != e && expr_changes(l, lambda)) return true;
     if (e->kind == E_CALL && l->m) {
         const str n = e->a->name;
         for (int i = 0; i < l->prog.decls.count; i++) {
@@ -5682,14 +5716,17 @@ static bool expr_changes(const lowering *l, const expr *e)
                 if (changes_any) return true;
             }
         }
-        if (e->a->kind == E_MEMBER && changes_container(n)) return true;
-        int there;
-        const expr *const lambda = lambda_of(l, e->a, &there);
-        if (lambda && expr_changes(l, lambda)) return true;
+        if (!lambda && !of_the_game(l, n) && !harmless(l, e)) return true;
     }
-    for (int i = 0; i < e->args.count; i++)
-        if (expr_changes(l, e->args.items[i])) return true;
-    return expr_changes(l, e->a) || expr_changes(l, e->b) || expr_changes(l, e->c);
+    return given_changes(l, e) || expr_changes(l, e->a) || expr_changes(l, e->b) || expr_changes(l, e->c);
+}
+
+// ...whether what `call` is given does
+static bool given_changes(const lowering *l, const expr *call)
+{
+    for (int i = 0; i < call->args.count; i++)
+        if (expr_changes(l, call->args.items[i])) return true;
+    return false;
 }
 
 // How much room Reserve, Reset and their like are asked for is nothing to the match, but what working it out changes is
@@ -5732,7 +5769,7 @@ static bool spawn_set(lowering *l, const stmt *s, const names *all, const decl *
     const expr *e = s->kind == S_EXPR ? s->e : NULL;
     if (e && spawn_tag(l, e, all, with)) return true;
     if (e && e->kind == E_ASSIGN && op(e, "=") && e->a->kind == E_MEMBER && str_eq_c(e->a->name, "Tags") && e->a->a->kind == E_NAME && one_of(all, e->a->a->name)) whole_tags(l, d);
-    if (!e || (e->kind == E_ASSIGN ? expr_changes(l, e->a) || expr_changes(l, e->b) : expr_changes(l, e))) return false;
+    if (!e || (e->kind == E_ASSIGN ? expr_changes(l, e->a) || expr_changes(l, e->b) : e->kind == E_CALL ? given_changes(l, e) : expr_changes(l, e))) return false;
     if (e->kind == E_ASSIGN && op(e, "=") && e->a->kind == E_MEMBER && e->a->a->kind == E_MEMBER && e->a->a->a->kind == E_NAME
         && one_of(all, e->a->a->a->name)) { // Bullet->Health->Hp = 3
         const field *part = field_of(d, e->a->a->name, NULL);
@@ -6300,7 +6337,7 @@ static void lower_one(lowering *l, const stmt *s)
                     continue;
                 }
                 if (ends) { // After its break or return
-                    if (line->settled != l->bodies) left_out(l, line, "it never runs", true);
+                    if (line->settled != l->writing) left_out(l, line, "it never runs", true);
                     continue;
                 }
                 lower_stmt(l, line);
@@ -6468,7 +6505,7 @@ static void method_body(lowering *l, method *m, const bool own, const char *cons
     else if (m->times) put_timers_body(l, m);
     else if (m->ends) put_life_span_body(l, m);
     else {
-        l->bodies++;
+        l->writing = ++l->writings;
         lower_list(l, m->body);
         if (l->said) mark_lost(l, m->body);
     }
@@ -6947,8 +6984,13 @@ static bool enum_sum(lowering *l, const decl *d, const expr *e, long long *is, c
         *is = strtoll(v.s, NULL, 0);
         return v.type->kind == K_INT;
     }
-    if (e->kind == E_PAREN || e->kind == E_CAST) return enum_sum(l, d, e->a, is, deep);
-    if (e->kind == E_MAKE) return e->args.count == 1 && enum_sum(l, d, e->args.items[0], is, deep);
+    if (e->kind == E_PAREN) return enum_sum(l, d, e->a, is, deep);
+    if (e->kind == E_CAST || e->kind == E_MAKE) { // As much of it as that type holds: uint8(257) is 1
+        const type_kind to = e->type ? e->type->kind : K_BAD;
+        if ((e->kind == E_MAKE && e->args.count != 1) || !enum_sum(l, d, e->kind == E_CAST ? e->a : e->args.items[0], &a, deep)) return false;
+        *is = to == K_BYTE ? (uint8_t)a : to == K_INT ? (int32_t)a : a;
+        return to == K_BYTE || to == K_INT || to == K_LONG;
+    }
     if (e->kind == E_UNARY && strchr("-~+", e->name.ptr[0]) && enum_sum(l, d, e->a, &a, deep)) {
         *is = op(e, "-") ? -a : op(e, "~") ? ~a : a;
         return true;

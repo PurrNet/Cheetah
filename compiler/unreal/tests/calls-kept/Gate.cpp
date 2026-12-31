@@ -61,6 +61,32 @@ void AGate::Leaves()
 	Pick(4)->GetAttachParentActor();
 	Box->SetBoxExtent(Place(5), Bump(6) > 0);
 	if (Match::Spawn<AGate>(Place(7)) != nullptr) Age++;
+	Match::RandRange(1, 6);
+	GetActorLocation();
+	Items.ContainsByPredicate([&](int32 One) { return Bump(One) > 2; });
+	Scores.FindAndRemoveChecked(Bump(8));
+}
+
+// What a call changes is read before it, and what takes something out does something. A case is as much of a number as its type holds
+void AGate::Before()
+{
+	const FVector Was = GetActorLocation().BoundToCube(Rise(3));
+	const FVector Rests = Pick(1)->GetRootComponent()->GetRelativeTransform().GetLocation() + Was;
+	Age = Scores.Num() - Scores.FindAndRemoveChecked(Bump(2));
+	auto Twice = [&]() { return Age > 2 && Bump(3) > 1 ? Rests.X : 0; };
+	if (Twice() + Twice() > 1) Age = 0;
+	switch (Age)
+	{
+	case 257: Fire(1); break;
+	case static_cast<uint8>(257): Fire(2); break;
+	default: break;
+	}
+}
+
+double AGate::Rise(double By)
+{
+	SetActorLocation(GetActorLocation() + FVector(0, 0, By));
+	return By;
 }
 
 ASimulatedActor* AGate::GetOwnerOf(int32 By)

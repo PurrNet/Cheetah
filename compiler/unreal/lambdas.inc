@@ -183,13 +183,13 @@ static value ask(lowering *l, const expr *written, const value *items, const int
     a.once = !early && body->list.count <= 1;
     a.straight = !early;
     l->asked = &a;
-    if (a.once) lower_list(l, body);
+    if (a.once) lower_lambda(l, code);
     else {
         a.gives = text("purrGives%d", ++l->made);
         a.left = text("purrLeft%d", l->made);
         const since so_far = put_so_far(l);
         l->depth++;
-        lower_list(l, body);
+        lower_lambda(l, code);
         if (early && end->kind != S_RETURN) put(l, (loc){0}, "break;");
         l->depth--;
         const taken its = take_back(l, so_far);
@@ -448,7 +448,7 @@ static bool put_answers(lowering *l, const expr *written, const value *items, co
     l->line = NULL;
     for (int i = 0; i < count; i++) bind(l, &lambda->code->params.items[i], items[i], true);
     l->asked = &its;
-    lower_list(l, lambda->code->body);
+    lower_lambda(l, lambda->code);
     l->asked = outer;
     l->line = line;
     unhide(l, there, had, was);

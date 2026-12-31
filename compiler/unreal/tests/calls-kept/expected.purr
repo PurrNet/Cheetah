@@ -64,6 +64,11 @@ system UnrealLoose(Box3D.Body body, World world)
     this.SetParent(default);
 }
 
+float3 FTransform_GetLocation(FTransform self)
+{
+    return self.Translation;
+}
+
 [Tick]
 system AGate_Tick(AGate self)
 {
@@ -185,7 +190,7 @@ system AGate_Members(mut AGate self, Box3D.Physics purrPhysics, mut World purrWo
 }
 
 [Tick]
-system AGate_Leaves(mut AGate self, mut World purrWorld)
+system AGate_Leaves(mut AGate self, Transform purrPlace, mut World purrWorld)
 {
     _ = Math.Max(AGate_Bump(1), AGate_Bump(2));
     _ = UnrealSafeNormal(AGate_Place(3), 0.00000001);
@@ -196,6 +201,46 @@ system AGate_Leaves(mut AGate self, mut World purrWorld)
     if (true)
     {
         self.Age++;
+    }
+    _ = Random.NextInt(1, 6 + 1);
+    _ = purrPlace.position;
+    bool purrHas1 = self.Items.Any(purrOne2)
+    {
+        return AGate_Bump(purrOne2) > 2;
+    };
+    _ = purrHas1;
+    int purrAt3 = AGate_Bump(8);
+    _ = self.Scores[purrAt3];
+    self.Scores.Remove(purrAt3);
+}
+
+[Tick]
+system AGate_Before(mut AGate self, Transform purrPlace, World purrWorld)
+{
+    float3 purrAsked2 = purrPlace.position;
+    float purrAt1 = float(AGate_Rise(3));
+    float3 Was = Math.Clamp(purrAsked2, float3(-(purrAt1)), float3(purrAt1));
+    Entity purrAt3 = AGate_Pick(1);
+    float3 Rests = FTransform_GetLocation(FTransform { Translation = purrWorld.Get<Transform>(purrAt3).localPosition, Rotation = purrWorld.Get<Transform>(purrAt3).localRotation, Scale3D = purrWorld.Get<Transform>(purrAt3).localScale }) + Was;
+    int purrWas6 = self.Scores.count;
+    int purrAt4 = AGate_Bump(2);
+    int purrTook5 = self.Scores[purrAt4];
+    self.Scores.Remove(purrAt4);
+    self.Age = purrWas6 - purrTook5;
+    if ((((self.Age > 2) && (AGate_Bump(3) > 1)) ? Rests.x : 0) + (((self.Age > 2) && (AGate_Bump(3) > 1)) ? Rests.x : 0) > 1)
+    {
+        self.Age = 0;
+    }
+    switch (self.Age)
+    {
+        case 257:
+            AGate_Fire(1);
+            break;
+        case byte(257):
+            AGate_Fire(2);
+            break;
+        default:
+            break;
     }
 }
 
@@ -225,6 +270,12 @@ Entity AGate_Pick(int By) given (Entity purrMe)
 float3 AGate_Place(int By)
 {
     return float3(AGate_Bump(By));
+}
+
+double AGate_Rise(double By) given (mut Transform purrPlace)
+{
+    purrPlace.position = purrPlace.position + float3(0, 0, float(By));
+    return By;
 }
 
 Entity AGate_GetOwnerOf(int By)

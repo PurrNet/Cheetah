@@ -380,11 +380,13 @@ static bool root_call(lowering *l, const expr *call, const expr *f, value *v)
     const bool called = f->a->kind == E_CALL && !f->a->args.count;
     const expr *root = called ? f->a->a : f->a;
     if ((root->kind != E_NAME && root->kind != E_MEMBER) || !str_eq_c(root->name, called ? "GetRootComponent" : "RootComponent")) return false;
-    const value of = root->kind == E_MEMBER && root->a->kind != E_THIS ? lower_expr(l, root->a) : (value){.s = "", .type = l->m ? pointer_to(l->m->owner) : &bad, .own = true};
+    value of = root->kind == E_MEMBER && root->a->kind != E_THIS ? lower_expr(l, root->a) : (value){.s = "", .type = l->m ? pointer_to(l->m->owner) : &bad, .own = true};
     if (of.type->kind != K_OBJECT || is_wheel(of.type) || of.type->of->component) return false;
+    if (called) came(l, f->a); // GetRootComponent() itself
     for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
         if (!str_eq_c(f->name, reads[i].name) || !takes(l, call, 0, 0)) continue;
         if (too_late(l, call->at, of.own ? NULL : of.s, f->name, false)) return *v = lost(l), true;
+        if (!of.own && !reads[i].type) of.s = (char *)(uintptr_t)asked_again(l, of.s, of.type, call->at); // Its place, its turn and its scale
         char *its = text("%s%s", of.own ? place(l, false) : text("%s.Get<Transform>(%s)", world(l, false), of.s), reads[i].field);
         if (!reads[i].type) *v = transform_of(l, text("%s.localPosition", its), text("%s.localRotation", its), text("%s.localScale", its));
         else if (reads[i].type == &t_turn) *v = turn_made(l, its);

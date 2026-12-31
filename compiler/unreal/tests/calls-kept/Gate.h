@@ -44,6 +44,8 @@ public:
 
 	SIMULATE() void Leaves();
 
+	SIMULATE() void Before();
+
 	int32 Bump(int32 By);
 
 	void Fire(int32 By);
@@ -53,6 +55,8 @@ public:
 	AGate* Pick(int32 By);
 
 	FVector Place(int32 By);
+
+	double Rise(double By);
 
 	ASimulatedActor* GetOwnerOf(int32 By);
 };

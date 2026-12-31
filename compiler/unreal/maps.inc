@@ -264,7 +264,8 @@ static value map_call(lowering *l, const expr *call, const value v, const str n,
         value was = {.s = text(copies ? "purrWas%d" : "purrTook%d", k), .type = copies ? &t_bool : item, .simple = true};
         lent out = {0};
         if (copies && !lend_arg(l, call, 1, item, &out)) return lost(l);
-        if (takes_out) put(l, at, "%s %s = %s;", type_name(l, item, at), was.s, map_at(v, key.s).s);
+        if (takes_out && !wanted) put(l, at, "_ = %s;", map_at(v, key.s).s); // One that isn't there stops the match, as Unreal's does
+        else if (takes_out) put(l, at, "%s %s = %s;", type_name(l, item, at), was.s, map_at(v, key.s).s);
         else {
             put(l, at, "bool %s = %s.Has(%s);", was.s, wrap(v), key.s);
             put(l, at, "if (%s) %s = %s;", was.s, out.name, map_at(v, key.s).s);
@@ -371,6 +372,7 @@ static bool lower_walk(lowering *l, const stmt *s)
         return true;
     }
     came(l, s->step);
+    came(l, made_by);
     const bool captures = l->captures;
     l->captures = true;
     const value v = lower_expr(l, made_by->a->a);

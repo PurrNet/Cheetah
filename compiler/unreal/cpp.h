@@ -78,6 +78,7 @@ typedef struct expr {
     VEC(struct expr *) args;
     VEC(str) names; // A made struct's: {.Amount = 1}, one for each of args, or none
     const type *type; // A cast's, a made value's, and the <T> of a call
+    const type *asked_of; // A call's: what it's asked of was, once its line was read. NULL for one that's asked of nothing
     struct method *code; // A lambda's parameters, what it says it returns and its body. NULL for TLess<>() and TGreater<>(), its name
     bool braces;         // A made value's: T{a}, {a} and not T(a)
     bool placed;         // ...whose type is its place's, with none written: TArray<float> At = {1, 2}
@@ -101,7 +102,7 @@ typedef struct stmt {
     expr *e, *step;   // A local's value, a condition, what is returned; a for's step
     struct stmt *init, *body, *other;
     VEC(struct stmt *) list;
-    int settled; // Which body being written had what came of it settled last (settle)
+    int settled; // Which writing of its lines had what came of it settled last (settle)
     int left, excused; // ...which left it out for a reason with all that's in it, and which it was lost in (mark_lost)
 } stmt;
 

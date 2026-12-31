@@ -29,6 +29,8 @@ const breaks = {
     gives_up: ['    const value v = lower_expr(l, e->a);\n    if (!e->type) return lost(l);', '    const value v = lower_expr(l, e->a);\n    if (!e->type || broken("gives_up")) return lost(l);'],
     // A side of an && that is worked out and then left out of the line, with a call in it that does something
     one_side: ['    const value b = lower_expr(l, e->b);\n    if (!put_any(l, had)) {\n        l->depth--;\n', '    const value b = lower_expr(l, e->b);\n    if (!put_any(l, had)) {\n        l->depth--;\n        if (and && broken("one_side")) return a;\n'],
+    // ...only the second time the line is written: a lambda called twice, a method that two classes have
+    again: ['    const value b = lower_expr(l, e->b);\n    if (!put_any(l, had)) {\n', '    const value b = lower_expr(l, e->b);\n    static VEC(const expr *) written;\n    bool before = false;\n    for (int i = 0; i < written.count; i++) before |= written.items[i] == e;\n    if (l->said) vec_push(written, e);\n    if (before && and && broken("again")) return a;\n    if (!put_any(l, had)) {\n'],
     // Purr that doesn't compile
     misnames: ['{"Clamp", "Clamp"}, {"Abs", "Abs"}};\n    const int args', '{"Clamp", "Clamp"}, {"Abs", broken("misnames") ? "Abz" : "Abs"}};\n    const int args'],
 };

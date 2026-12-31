@@ -157,6 +157,7 @@ static bool implements_call(lowering *l, const expr *call, value *gives)
     if (f->kind != E_MEMBER || !str_eq_c(f->name, "ImplementsInterface") || f->a->kind != E_CALL || !str_eq_c(f->a->a->name, "GetClass") || !takes(l, call, 1, 1)) return false;
     decl *const face = face_given(l, call->args.items[0]);
     const expr *const of = f->a->a;
+    came(l, f->a); // GetClass() itself
     if (!face) *gives = lost(l);
     else *gives = asks_face(l, call->at, of->kind == E_MEMBER ? lower_expr(l, of->a) : (value){.type = l->m ? pointer_to(l->m->owner) : &bad, .own = true}, face);
     return true;

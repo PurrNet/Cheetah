@@ -23,4 +23,18 @@ public:
 	void Fire(int32 By);
 
 	bool Bump(int32 By);
+
+	virtual int32 Worth() const { return 1; }
+
+	void Sell();
+};
+
+// Another that has the methods of the first, some of which are written again for it
+UCLASS()
+class ABigGate : public AGate
+{
+	GENERATED_BODY()
+
+public:
+	virtual int32 Worth() const override { return 2; }
 };
