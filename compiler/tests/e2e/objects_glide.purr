@@ -64,6 +64,7 @@ local singleton Seen
     float heat;
     float heart;
     float coreList;
+    float partList;
     float charge;
     float still;
     float spare;
@@ -166,6 +167,7 @@ view Look(Rider rider, Other other, Bag bag, World world, mut Seen seen)
     seen.heat = rider.part.core.heat;
     seen.heart = rider.heart.heat;
     seen.coreList = bag.cores[0].heat;
+    seen.partList = bag.parts[0].core.heat; // A field of an object in a list
     seen.charge = rider.part.core.charge;
     seen.still = rider.part.still.heat;
     if (rider.part.spares.count > 0) seen.spare = rider.part.spares[0].heat;

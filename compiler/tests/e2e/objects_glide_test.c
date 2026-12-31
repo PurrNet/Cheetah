@@ -57,7 +57,7 @@ PURR_TEST(objects_glide_where_a_field_holds_them)
     PURR_CHECK(seen->fixed == 8.0f && seen->flash == 8.0f && seen->charge == 16.0f && seen->still == 16.0f); // [Snap]
     PURR_CHECK(seen->maybe == 8.0f && seen->steps == 2);                         // A T? and a whole number, as anywhere
     PURR_CHECK(seen->list == 8.0f && seen->pair == 8.0f && seen->map == 8.0f && seen->set == 8.0f && seen->key == 8.0f);
-    PURR_CHECK(seen->coreList == 16.0f && seen->spare == 16.0f && seen->sureList == 8.0f);
+    PURR_CHECK(seen->coreList == 16.0f && seen->partList == 16.0f && seen->spare == 16.0f && seen->sureList == 8.0f);
     PURR_CHECK(seen->got == 8.0f && seen->gotAngle == 8.0f);                      // World.Get gives what the match has
     PURR_CHECK(seen->alike == 11111);
     PURR_CHECK(seen->keptAt == 5.0f);                                             // As the field it was kept from

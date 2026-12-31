@@ -459,6 +459,50 @@ PURR_TEST(list_add_zeros_leaves_what_adding_one_by_one_does)
     purr_scratch_reset(mark);
 }
 
+// Adding where there's room finds the list once (add_in_room): it leaves the bytes the whole way does, as inserting at the
+// end goes, and the kept world's as they were
+static void *grow_one(purr_list *l, const uint32_t size, const bool insert)
+{
+    return insert ? purr_list_insert(l, purr_list_count(*l), size, PURR_IN_MATCH) : purr_list_add(l, size, PURR_IN_MATCH);
+}
+
+static uint64_t grown_hash(const uint32_t size, const bool insert, bool *kept)
+{
+    start();
+    uint64_t hash = 0;
+    for (uint32_t i = 0; i < 4000u; i++) {
+        purr_list *const l = i % 7u ? &world.scores : &world.other;
+        const uint8_t *const at = grow_one(l, size, insert);
+        for (uint32_t k = 0; k < size; k++) *kept &= at && at[k] == 0u;
+        if (at) memset((void *)(uintptr_t)at, (int)(i & 0xffu) | 1, size);
+        if (i % 11u == 0u) purr_list_remove_at(l, purr_list_count(*l) / 2, size);
+        if (i % 97u) continue;
+        // One more, with a world kept from before it and nothing else written since the last hash
+        purr_heaps was = {0};
+        hash = purr_heaps_hash(hash, &world.heap);
+        purr_heaps_copy(&was, &world.heap);
+        const purr_list then = *l;
+        const int32_t count = purr_list_count(then);
+        *kept &= grow_one(l, size, insert) && purr_list_count(*l) == count + 1 && purr_list_read_count(&was, then) == count;
+        hash = purr_heaps_hash(hash, &world.heap);
+        purr_heaps_free(&was);
+    }
+    purr_heaps_flush(&world.heap);
+    return purr_heaps_hash(hash, &world.heap);
+}
+
+PURR_TEST(list_adding_where_there_is_room_leaves_what_the_whole_way_does)
+{
+    static const uint32_t sizes[] = {1, 4, 12, 40, 700};
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        bool kept = true;
+        const uint64_t whole = grown_hash(sizes[i], true, &kept);
+        PURR_CHECK(whole && grown_hash(sizes[i], false, &kept) == whole);
+        PURR_CHECK(kept);
+    }
+    start();
+}
+
 static void make(purr_list *l, const uint32_t where, const uint32_t count, const int32_t first, const uint32_t said)
 {
     purr_list_out out;
