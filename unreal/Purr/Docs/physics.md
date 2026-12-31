@@ -63,6 +63,7 @@ from the body after each step.
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
 | A component that blocks no kind of object | a trigger |
 | A Physical Material's Friction, Restitution and Density | the shape's |
+| A Physical Material's **Combine Modes** | how its friction and restitution mix with the other's, as in Unreal: averaged unless it says otherwise |
 | A mesh set to **Use Complex Collision As Simple** | its triangles, on scenery and on a simulated Actor with no Purr Body |
 | A Landscape | the ground its collision has, its holes too |
 
@@ -652,7 +653,7 @@ public:
 
 ## Where it behaves differently from Unreal
 
-- **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
+- **Chaos doesn't move a simulated body**, so its materials' Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
 - **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2

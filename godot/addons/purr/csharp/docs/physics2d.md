@@ -45,7 +45,7 @@ public partial class Jumper : SimulatedRigidBody2D
 | The body's **Mass** | Spread over its solid shapes by their area |
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
-| A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
+| A `PhysicsMaterial`'s **Friction**, **Bounce**, **Rough** and **Absorbent** (with none, a friction of 1) | The same, on each shape. Two bodies mix them [as in 3D](physics.md#moving-platforms-and-pushing-crates), which is Godot's way |
 | A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Where the TileSet has several, it's still one body, and each tile's shapes have the layer and mask of theirs. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is. Simulated code can change the tiles ([Tilemaps](tilemaps.md)) |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
@@ -257,8 +257,6 @@ Tick **Rewind** in the Inspector of each body that can be shot (or set `Rewind =
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a
   thicker platform or less travel per tick. Continuous collision detection on the cargo cannot reconstruct
   the lift's path between position writes. Test the load separately from a character riding the lift.
-- **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
-  lesser), bounce as the greater (Godot's adds them, up to 1).
 - **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 pixels less far, whatever its Linear Damp.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.

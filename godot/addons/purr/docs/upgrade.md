@@ -55,6 +55,11 @@ decided by what two players do in the same tick.
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Two bodies that touch** now mix their materials as in Godot: the lower **Friction** counts, their **Bounce** adds up, and
+**Rough** and **Absorbent** work. A 3D body with no material has a friction of 1, where it had 0.6. So bodies slide and bounce
+differently: set the Friction and Bounce you want on both. A match saved or recorded before the update goes on by the old
+rule.
+
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.

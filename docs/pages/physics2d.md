@@ -210,8 +210,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | The object's **Layer**, and Physics 2D's **Layer Collision Matrix** | The same: each collider meets what its layer's row meets (Layers, below) |
 | `PurrHingeJoint2D`, `PurrDistanceJoint2D`, `PurrSpringJoint2D`, `PurrFixedJoint2D`, `PurrSliderJoint2D`, `PurrWheelJoint2D`, `PurrFrictionJoint2D` | The same joint, between the same bodies or the body and the world (Joints, below) |
 
-A collider with no material, of its own or its `PurrRigidbody2D`'s, has Unity's default: a friction of 0.4 and no
-bounce. A body moves in x and y and turns about z; its object's z stays where you put it. An inactive object and a
+A collider with no material, of its own or its `PurrRigidbody2D`'s, has the project's **Default Material** (Project
+Settings > Physics 2D), or else Unity's own: a friction of 0.4 and no bounce. A body moves in x and y and turns about z; its
+object's z stays where you put it. An inactive object and a
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own. An
 `Animator` or `Animation` of Unity's moves no collider in the match, and the build warns of one that would, as
@@ -616,7 +617,7 @@ public class Hauler : SimulatedIdentity
 | The body's **Mass** | Spread over its solid shapes by their area |
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
-| A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
+| A `PhysicsMaterial`'s **Friction**, **Bounce**, **Rough** and **Absorbent** (with none, a friction of 1) | The same, on each shape. Two bodies mix them [as in 3D](physics.md#moving-platforms-and-pushing-crates), which is Godot's way |
 | A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Where the TileSet has several, it's still one body, and each tile's shapes have the layer and mask of theirs. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is. Simulated code can change the tiles ([Tilemaps](tilemaps.md)) |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
@@ -1736,8 +1737,6 @@ added by code to a child collider's object.
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a
   thicker platform or less travel per tick. Continuous collision detection on the cargo cannot reconstruct
   the lift's path between position writes. Test the load separately from a character riding the lift.
-- **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
-  lesser), bounce as the greater (Godot's adds them, up to 1).
 - **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 pixels less far, whatever its Linear Damp.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.

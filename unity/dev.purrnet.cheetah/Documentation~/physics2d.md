@@ -110,8 +110,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | The object's **Layer**, and Physics 2D's **Layer Collision Matrix** | The same: each collider meets what its layer's row meets (Layers, below) |
 | `PurrHingeJoint2D`, `PurrDistanceJoint2D`, `PurrSpringJoint2D`, `PurrFixedJoint2D`, `PurrSliderJoint2D`, `PurrWheelJoint2D`, `PurrFrictionJoint2D` | The same joint, between the same bodies or the body and the world (Joints, below) |
 
-A collider with no material, of its own or its `PurrRigidbody2D`'s, has Unity's default: a friction of 0.4 and no
-bounce. A body moves in x and y and turns about z; its object's z stays where you put it. An inactive object and a
+A collider with no material, of its own or its `PurrRigidbody2D`'s, has the project's **Default Material** (Project
+Settings > Physics 2D), or else Unity's own: a friction of 0.4 and no bounce. A body moves in x and y and turns about z; its
+object's z stays where you put it. An inactive object and a
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own. An
 `Animator` or `Animation` of Unity's moves no collider in the match, and the build warns of one that would, as

@@ -636,9 +636,9 @@ To check determinism, compare the same crate at the same tick across peers or re
 identical decks can tip differently after a reversal. To compare scripted and scriptless decks, keep
 the crate's position and scene order fixed between runs and change only the deck script.
 
-The build copies **Friction** and **Bounce** from the override. Without one, Box3D uses friction 0.6 and bounce 0.
-Box3D combines friction by taking the square root of the product and uses the larger bounce. Godot's **Rough**
-and **Absorbent** flags have no effect in the match.
+Two bodies that touch mix their materials as in Godot. The lower **Friction** counts, or a **Rough** body's own, and the
+higher of the two where both are Rough. Their **Bounce** adds up, to 1 at the most, and an **Absorbent** body's is taken
+away. A body with no material has a friction of 1 and no bounce.
 
 A platform is a `SimulatedAnimatableBody3D` (or `2D`) that its own tick moves. A character standing on it rides
 along, and its `get_platform_velocity()` is the platform's speed:

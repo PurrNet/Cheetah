@@ -238,7 +238,7 @@ clicks).
 | `MeshCollider` with **Convex** | A hull of the mesh's points, on any body, as a box is: a `PurrRigidbody`'s, or scenery's. The simulation's hull keeps at most 128 corners, 128 faces and 128 edges, the furthest out, where Unity's keeps 255 faces: a mesh whose hull has more is said, and one with no inside (flat) is left out |
 | A Terrain's `TerrainCollider`, with no `PurrRigidbody` on its object or above it | Scenery: the terrain's heights and holes, where Unity has the terrain, neither turned nor scaled, as Unity's never is. The editor exports the terrain as it does a mesh. Up to 2049 by 2049 heights (a **Heightmap Resolution** of 2049); a larger one, one turned, a trigger, or one on a `PurrRigidbody` is left out and said. Its trees aren't carried: a terrain whose trees have colliders says so |
 | Several colliders of one kind on an object (an L of two boxes) | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
-| **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, the collider's friction and bounce (without one, Unity's default: 0.6 and 0). How two mix differs from Unity's (below) |
+| **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, and its **Friction Combine** and **Bounce Combine**: how it mixes with the other collider's, as in Unity. A collider with none has the project's **Default Material** (Project Settings > Physics), or else Unity's own: a friction of 0.6 and no bounce, both averaged with the other's |
 | **Is Trigger** | A sensor: bodies pass through it, queries meet it, and it sends `OnTriggerEnter` and `OnTriggerExit` (below) |
 | A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself (below) |
 | `PurrWheelCollider` on a `PurrRigidbody`'s object or a child of it | A wheel of that body ([Cars and wheels](cars.md)) |
@@ -459,6 +459,7 @@ limit is put on a dynamic body as the tick's physics starts, so a hit can spin i
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
 | A component that blocks no kind of object | a trigger |
 | A Physical Material's Friction, Restitution and Density | the shape's |
+| A Physical Material's **Combine Modes** | how its friction and restitution mix with the other's, as in Unreal: averaged unless it says otherwise |
 | A mesh set to **Use Complex Collision As Simple** | its triangles, on scenery and on a simulated Actor with no Purr Body |
 | A Landscape | the ground its collision has, its holes too |
 
@@ -2872,9 +2873,9 @@ To check determinism, compare the same crate at the same tick across peers or re
 identical decks can tip differently after a reversal. To compare scripted and scriptless decks, keep
 the crate's position and scene order fixed between runs and change only the deck script.
 
-The build copies **Friction** and **Bounce** from the override. Without one, Box3D uses friction 0.6 and bounce 0.
-Box3D combines friction by taking the square root of the product and uses the larger bounce. Godot's **Rough**
-and **Absorbent** flags have no effect in the match.
+Two bodies that touch mix their materials as in Godot. The lower **Friction** counts, or a **Rough** body's own, and the
+higher of the two where both are Rough. Their **Bounce** adds up, to 1 at the most, and an **Absorbent** body's is taken
+away. A body with no material has a friction of 1 and no bounce.
 
 A platform is a `SimulatedAnimatableBody3D` (or `2D`) that its own tick moves. A character standing on it rides
 along, and its `get_platform_velocity()` is the platform's speed:
@@ -3165,13 +3166,6 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   body kinematic stops it, as in Unity.
 - **Queries meet triggers unless they say `QueryTriggerInteraction.Ignore`.** That is Unity's default setting; the
   project's own **Queries Hit Triggers** isn't read, and the build warns where it is off and your simulated code asks.
-- **Two colliders' friction and bounce mix one way**: the square root of the product of their frictions, and the
-  larger of their bounciness, whatever their materials' **Friction Combine** and **Bounce Combine**. Unity's default
-  is Average, which gives about the same friction (0.3 against 0.6 is 0.42 here, 0.45 in Unity) but another bounce: a
-  ball of Bounciness 0.8 bounces by 0.8 here off a floor of the default material, and by 0.4 in Unity. Halve its
-  Bounciness for Unity's bounce off the default, or give the floor a material of the same. A material that combines by
-  **Minimum** or **Multiply** is said by the build where that would be far from this (more than 0.1 of friction, or a
-  bounce Unity wouldn't have, against the default material), with the value that gives Unity's.
 - **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
 - **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
@@ -3355,7 +3349,7 @@ for the match's touches, and the editor says so once for each class as the objec
 
 One collider's own **Include Layers** and **Exclude Layers**, `AddComponent<PurrConfigurableJoint>()`, a joint the
 Inspector names in a field, a terrain's trees, a `MeshCollider`'s `sharedMesh` in simulated code, the inertia tensor,
-a Physics Material's Static Friction and combine modes, the messages for
+a Physics Material's Static Friction, the messages for
 a script added by code to a child collider's object, a collider's `bounds`, `OnControllerColliderHit`, and Unity's physics following a collider the simulation turns off.
 :::
 
@@ -3436,7 +3430,7 @@ public:
 :::unreal
 ## Where it behaves differently from Unreal
 
-- **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
+- **Chaos doesn't move a simulated body**, so its materials' Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
 - **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
