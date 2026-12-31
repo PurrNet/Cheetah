@@ -1752,9 +1752,9 @@ foreach(made made_uses added_uses part_prefabs top_spin)
     target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
     add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
 endforeach()
-# Unreal's bodies on what they're attached to, let go of, and put somewhere with it, characters on what moves, and damping: some
-# of compiler/unreal/tests, as the Purr their C++ becomes (test/unreal_log_test.c)
-foreach(scene attached lets-go rides rides-attached rides-jumps damping)
+# Unreal's bodies on what they're attached to, let go of, and put somewhere with it, characters on what moves, damping, and how
+# fast one spins at most: some of compiler/unreal/tests, as the Purr their C++ becomes (test/unreal_log_test.c)
+foreach(scene attached lets-go rides rides-attached rides-jumps damping top-spin)
     string(REPLACE "-" "_" name "${scene}")
     set(by_actor 1)
     if(scene STREQUAL "attached" OR scene STREQUAL "lets-go")

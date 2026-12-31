@@ -187,6 +187,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.engineSpinLimit = 62.831852;
     physics.dampOnce = true;
 }
 

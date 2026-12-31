@@ -58,6 +58,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (ClampMin = 0))
 	float AngularDamping = 0;
 
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (InlineEditConditionToggle))
+	bool bOverrideMaxAngularVelocity = false;
+
+	/** The fastest it spins. Unticked, it's Project Settings > Engine > Physics > Max Angular Velocity. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (ClampMin = 0, Units = "deg/s", EditCondition = "bOverrideMaxAngularVelocity"))
+	float MaxAngularVelocity = 3600;
+
 	/** For what is small and fast: it doesn't pass through another moving body between two ticks. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body")
 	bool bUseCCD = false;
@@ -115,6 +122,9 @@ public:
 	float GetLinearDamping() const { return Purr::Outside<float>(TEXT("GetLinearDamping")); }
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
 	float GetAngularDamping() const { return Purr::Outside<float>(TEXT("GetAngularDamping")); }
+	/** The fastest it spins: its own Max Angular Velocity, or else the project's. */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
+	float GetMaxAngularVelocityInRadians() const { return Purr::Outside<float>(TEXT("GetMaxAngularVelocityInRadians")); }
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
 	bool IsGravityEnabled() const { return Purr::Outside<bool>(TEXT("IsGravityEnabled")); }
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Body")
@@ -182,6 +192,11 @@ public:
 	void SetLinearDamping(float InDamping) { Purr::OnlySimulated(TEXT("SetLinearDamping")); }
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
 	void SetAngularDamping(float InDamping) { Purr::OnlySimulated(TEXT("SetAngularDamping")); }
+	/** The fastest it spins from now on, whatever the project says (Max Angular Velocity in its Details). */
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
+	void SetPhysicsMaxAngularVelocityInDegrees(float NewMaxAngVel, bool bAddToCurrent = false) { Purr::OnlySimulated(TEXT("SetPhysicsMaxAngularVelocityInDegrees")); }
+	UFUNCTION(BlueprintCallable, Category = "Cheetah|Body")
+	void SetPhysicsMaxAngularVelocityInRadians(float NewMaxAngVel, bool bAddToCurrent = false) { Purr::OnlySimulated(TEXT("SetPhysicsMaxAngularVelocityInRadians")); }
 	/**
 	 * What it meets from now on is the mesh's triangles, by their front: the ground of a level made in the match. A body of triangles stands still, so it's
 	 * Static from then on. Give it again after a change to the mesh.

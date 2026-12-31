@@ -21,6 +21,7 @@
 #include "NavLinkCustomComponent.h"
 #include "NavModifierComponent.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "PhysicsEngine/PhysicsSettings.h"
 #include "PurrAnimBake.h"
 #include "PurrNavBake.h"
 #include "PurrActionLimits.h"
@@ -1991,6 +1992,7 @@ bool FPurrBuildRun::Start(const FString& InPurr, UWorld* InLevel, const FString&
 		Channels += FPurrBodies::Objects() >> Channel & 1 ? (Channels.IsEmpty() ? TEXT(" --object-channels ") : TEXT(",")) + FString::FromInt(Channel) : FString();
 	}
 	Flags += Channels;
+	Flags += FString::Printf(TEXT(" --max-angular-velocity %.9g"), FMath::Min(FMath::Abs(UPhysicsSettings::Get()->MaxAngularVelocity), 1e9f));
 	FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
 	FPaths::NormalizeDirectoryName(Project); // A \ or a / before the quote would be its own on Windows
 	Lowers = FString::Printf(TEXT(" -o \"%s\" --title \"%s\" --level \"%s\" --library \"%s\" --project \"%s\" --gravity %.9g%s"), *From,FApp::GetProjectName(), *FPackageName::GetShortName(InLevel->GetOutermost()), *FPaths::ConvertRelativePathToFull(Library), *Project,

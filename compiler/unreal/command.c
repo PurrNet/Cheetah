@@ -10,6 +10,7 @@
 #include "unreal.h"
 
 static const char usage[] = "usage: purr unreal <Source folder>... -o <folder> [--title <name>] [--level <the open level's name>] [--physics] [--attached] [--animator] [--avoidance] [--obstacles] [--links] [--life-spans] [--centered] [--gravity <cm/s2>]\n"
+                            "                   [--max-angular-velocity <degrees a second>]\n"
                             "                   [--library <folder>] [--library-class <name>]...\n"
                             "                   [--tick-rate <1 to 1000>] [--max-players <1 to 65536>] [--timeout <2 to 3600>]\n"
                             "                   [--late-joiners <always, never or 1 to 3600 seconds>] [--host-migration] [--owners-alone] [--max-rewind <seconds>]\n"
@@ -141,7 +142,7 @@ int purr_unreal(const int argc, char **argv)
 {
     if (argc == 4 && strcmp(argv[2], "--shared") == 0) return unreal_shared(argv[3], NULL) ? 0 : 1;
     const char *out = NULL, *project = NULL;
-    unreal_game game = {.title = "Game", .level = "Main", .gravity = -980, .tick_rate = 60, .max_players = 16, .timeout = 5, .late_join_limit = 20, .objects = 0xE7};
+    unreal_game game = {.title = "Game", .level = "Main", .gravity = -980, .top_spin = 3600, .tick_rate = 60, .max_players = 16, .timeout = 5, .late_join_limit = 20, .objects = 0xE7};
     found f = {0}, library = {0};
     VEC(const char *) folders = {0};
     for (int i = 2; i < argc; i++) {
@@ -208,6 +209,14 @@ int purr_unreal(const int argc, char **argv)
             if (sys_is_dir(library.folder)) sys_list(library.folder, look, &library);
         } else if (strcmp(argv[i], "--library-class") == 0 && i + 1 < argc) vec_push(library.classes, argv[++i]);
         else if (strcmp(argv[i], "--gravity") == 0 && i + 1 < argc) game.gravity = strtof(argv[++i], NULL);
+        else if (strcmp(argv[i], "--max-angular-velocity") == 0 && i + 1 < argc) {
+            char *end;
+            game.top_spin = strtof(argv[++i], &end);
+            if (end == argv[i] || *end || !(game.top_spin >= 0 && game.top_spin <= 1e9f)) {
+                say_error("--max-angular-velocity takes degrees a second, 0 or more, not '%s'", argv[i]);
+                return 2;
+            }
+        }
         else if (argv[i][0] == '-') {
             say_error("unreal doesn't take '%s'\n%s", argv[i], usage);
             return 2;
