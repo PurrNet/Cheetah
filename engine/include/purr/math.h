@@ -379,6 +379,7 @@ double purr_log_d(double x);
 double purr_log2_d(double x);
 double purr_log10_d(double x);
 double purr_pow_d(double x, double y);
+double purr_mod_d(double a, double b); // As purr_mod_f
 
 // Scalars: int. Arithmetic wraps on overflow; division and modulo by zero give
 // 0; shift counts use their low 5 bits and >> keeps the sign (as in C#).
@@ -600,6 +601,7 @@ PURR_MAP2(double, d, add, d)
 PURR_MAP2(double, d, sub, d)
 PURR_MAP2(double, d, mul, d)
 PURR_MAP2(double, d, div, d)
+PURR_MAP2(double, d, mod, d)
 PURR_MAP1(double, d, neg, d)
 PURR_MAP1(double, d, abs, d)
 PURR_MAP1(double, d, sign, d)
