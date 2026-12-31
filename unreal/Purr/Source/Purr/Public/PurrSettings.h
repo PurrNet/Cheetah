@@ -151,6 +151,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Testing", meta = (EditCondition = "HostingMode == EPurrHostingMode::DedicatedServer"))
 	FString ServerAddress = TEXT("127.0.0.1");
 
+	/** The port that server listens on. */
 	UPROPERTY(Config, EditAnywhere, Category = "Testing", meta = (ClampMin = "1", ClampMax = "65535", EditCondition = "HostingMode == EPurrHostingMode::DedicatedServer"))
 	int32 ServerPort = 7777;
 

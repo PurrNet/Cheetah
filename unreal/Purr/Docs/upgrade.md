@@ -62,6 +62,10 @@ decided by what two players do in the same tick.
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
 
+**A body spins as fast as the project's Max Angular Velocity lets it** (Project Settings > Physics, 3600 degrees a second in a new
+project), as in Unreal, where each could turn 45 degrees a tick before, 2700 a second at 60 ticks. To hold one to less, tick
+**Max Angular Velocity** on its Purr Body and give it a number.
+
 **`ON(Touched)`, `ON(Parted)` and `ON(Hit)`** now come once for each other Actor, however many components of the two touch,
 where they came for each pair of components before.
 

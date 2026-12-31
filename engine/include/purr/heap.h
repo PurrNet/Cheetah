@@ -464,8 +464,6 @@ static inline void purr_heaps_settle(purr_heaps *hs)
     if (__builtin_expect(__atomic_load_n(&hs->all, __ATOMIC_ACQUIRE) != NULL, 0)) purr_heaps_settle_all(hs);
 }
 uint64_t purr_heaps_hash(uint64_t h, const purr_heaps *hs);
-// ...without the heaps of `count` ids, and their runs'.
-uint64_t purr_heaps_hash_without(uint64_t h, const purr_heaps *hs, const uint16_t *ids, uint32_t count);
 void purr_heaps_stale(const purr_heaps *hs, purr_stale_pages *s);
 uint32_t purr_heaps_packed_size(const purr_heaps *hs);
 void purr_heaps_pack(const purr_heaps *hs, purr_writer *w);

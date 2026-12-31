@@ -181,7 +181,8 @@ static void gen_shard_receive(gen *g)
     sb_put(o, "        default: return false;\n        }\n    }\n");
     // TOLD: sent to the match on another shard, for this one's tick (purr_shard_hear_told)
     if (shard_tells_any(prog)) {
-        sb_put(o, "    case PURR_SHARD_TOLD:\n        purr_shard_keep_told(w, from, number, true, data + 9u, size - 9u);\n        return true;\n"
+        sb_put(o, "    case PURR_SHARD_TOLD:\n    case PURR_SHARD_HEARD:\n"
+                  "        purr_shard_keep_told(w, from, number, kind == PURR_SHARD_HEARD ? 5u : 1u, data + 9u, size - 9u);\n        return true;\n"
                   "    case PURR_SHARD_SETTLED: {\n"
                   "        const uint32_t through = purr_read_u32(&r);\n        if (r.failed) return false;\n"
                   "        (void)purr_shard_told_settled(w, from, through);\n        return true;\n    }\n");
@@ -353,8 +354,10 @@ static void gen_shard_after(gen *g)
               "    free(spans);\n}\n\n");
     sb_put(o, "PURR_SHARD_FN void purr_shard_after(purr_world *w, const purr_shard_tick *t)\n{\n"
               "    purr_shard_state *s = &w->purr_shard_state;\n"
-              "    if (!s->shard) return;\n"
-              "    purr_shard_touching(w, t);\n"
+              "    if (!s->shard) return;\n");
+    // What it has to tell of the last few ticks, ahead of a singleton that goes: its next shard's changes come after its own
+    if (shard_pack_kind(g->prog, NULL)) sb_put(o, "    if (s->due <= w->Time.tick) purr_shard_pack_go(w);\n");
+    sb_put(o, "    purr_shard_touching(w, t);\n"
               "    purr_shard_spanning(w, t); // What reaches past its position, for the border\n"
               "    purr_shard_send_shared(w); // What its code wrote of the root's settings goes to the root\n"
               // What its code that waits needs: the entities it ran for, and what they touched
@@ -617,7 +620,8 @@ static void gen_shard_queries(gen *g)
         sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
         sb_printf(o, "        if (%s) out->ghosts++;\n        else out->owned++;\n    }\n", presence_cell(g, "w", a, ghost, "row", false));
     }
-    sb_put(o, "    uint32_t size;\n    bool copied;\n"
+    sb_put(o, "    out->outbox = purr_list_count(s->pack) != 0; // The next one\n"
+              "    uint32_t size;\n    bool copied;\n"
               "    const uint8_t *flat = purr_shard_bytes_flat(s->waits, &size, &copied);\n"
               "    for (uint32_t at = 0; at + 8u <= size;) {\n"
               "        purr_reader r = {flat + at, size - at, 0, false};\n"

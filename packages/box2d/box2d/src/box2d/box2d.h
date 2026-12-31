@@ -222,6 +222,10 @@ B2_API int b2World_GetAwakeBodyCount( b2WorldId worldId );
 /// gravity add to it whole. Kinematic bodies aren't damped then. None of the world's state: no image has it.
 B2_API void b2World_DampFirst( b2WorldId worldId );
 
+/// Purr: how fast the world's bodies may spin in the next step, and in no other, in radians a second, where that isn't to be
+/// B2_MAX_ROTATION a step. More than B2_MAX_FAST_ROTATION a step counts as that. None of the world's state.
+B2_API void b2World_LimitSpin( b2WorldId worldId, float limit );
+
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
 /// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
 B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );

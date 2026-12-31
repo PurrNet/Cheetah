@@ -1,0 +1,72 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+enum Modules_Season { SPRING = 0, SUMMER = 1, AUTUMN = 2, WINTER = 3 }
+
+struct Farm_Weather
+{
+    Modules_Season during = Modules_Season.SUMMER;
+    int lasts = Modules_DAY;
+}
+
+struct Modules_Plot
+{
+    int age = 0;
+}
+
+component Farm
+{
+    Modules_Season season = Modules_Season.SPRING;
+    int length = Modules_DAY * 2;
+    Modules_Plot plot = Modules_Plot { age = 3 };
+    Farm_Weather weather = Farm_Weather { };
+}
+
+singleton FarmStatics
+{
+    Modules_Season worst = Modules_Season.WINTER;
+}
+
+[Tick]
+system Farm__turn(mut Farm farm, FarmStatics farmStatics)
+{
+    farm.length -= 1;
+    if (farm.length == 0 && farm.season != farmStatics.worst)
+    {
+        farm.length = Modules_DAY;
+        farm.season = Modules_Season(((int(farm.season) + 1) % Modules_Season.Count()));
+        farm.plot.age += 1;
+        farm.weather.during = farm.season;
+        farm.weather.lasts -= farm.length;
+    }
+}
+
+const int Modules_DAY = 60;
+
+component Modules
+{
+}
+
+Modules_Plot Modules_Plot__new(int at)
+{
+    mut Modules_Plot self__ = Modules_Plot { };
+    self__.age = at;
+    return self__;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

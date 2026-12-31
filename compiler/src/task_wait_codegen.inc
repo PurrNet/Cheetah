@@ -422,6 +422,8 @@ static void gen_task_wait_pass(gen *g)
         // among the ones to look at: purr/tasks.h). Nothing ran: there is no scratch to give back and no heap to
         // flush
         sb_put(o, "            if (purr_task_v.wake < 0 || purr_task_v.wake > purr_now) goto purr_looked;\n");
+        if (predicts_near(g) && comp_stored_count(g, g->prog->predict_far->index) && prediction_plan_of(g)->private_tasks[i])
+            sb_put(o, "            if (purr_w->purr_predicting && purr_has_purr_far(purr_w, purr_task_v.owner)) goto purr_looked;\n");
         if (sharded(g)) { // A resume that touched another shard's waits, and goes on at a later tick
             sb_printf(o, "            if (purr_w->purr_shard_state.shard) {\n"
                          "                purr_shard_code = %du;\n                purr_shard_this = purr_task_v.owner;\n"

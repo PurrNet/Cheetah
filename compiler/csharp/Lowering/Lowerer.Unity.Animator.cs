@@ -427,7 +427,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             string c = a + ".controller";
             ExpressionSyntax arg(int i) => ArgumentFor(call, method, i);
-            string value(int i) => Expression(arg(i));
+            // (one left out is the layer, 0 in Godot's)
+            string value(int i) => arg(i) is ExpressionSyntax given ? Expression(given) : Convert.ToString(method.Parameters[i].ExplicitDefaultValue, CultureInfo.InvariantCulture);
             switch (name)
             {
                 case "GetFloat":

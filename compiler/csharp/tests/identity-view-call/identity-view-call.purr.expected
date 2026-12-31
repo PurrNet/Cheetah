@@ -78,6 +78,10 @@ int Knight_Counted() given (mut Knight knight)
     return knight.hp;
 }
 
+// C# of the game hears `Damage` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Damage heard) PurrEmbed_Damage() { }
+
 [Shown]
 event PurrShownVerified_Game
 {

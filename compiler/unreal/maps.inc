@@ -112,10 +112,18 @@ static bool whole_map_call(lowering *l, const expr *call, const value v, const s
     const int args = call->args.count;
     const loc at = call->at;
     *gives = made("", &t_void);
-    if ((IS("Reserve") && args == 1) || ((IS("Shrink") || IS("Compact") || IS("CompactStable")) && !args)) return true; // The match keeps room by itself
+    if ((IS("Reserve") && args == 1) || ((IS("Shrink") || IS("Compact") || IS("CompactStable")) && !args)) {
+        room_asked(l, call);
+        because(l, keeps_room);
+        return true;
+    }
     if ((IS("Empty") || IS("Reset")) && args <= 1) {
-        if (!can_change(l, call->a->a, v)) *gives = lost(l);
-        else put_change(l, at, v, "", ".Clear()");
+        if (!can_change(l, call->a->a, v)) {
+            *gives = lost(l);
+            return true;
+        }
+        room_asked(l, call);
+        put_change(l, at, v, "", ".Clear()");
         return true;
     }
     const bool to_keys = IS("GenerateKeyArray") || IS("GetKeys");
@@ -261,7 +269,8 @@ static value map_call(lowering *l, const expr *call, const value v, const str n,
         value was = {.s = text(copies ? "purrWas%d" : "purrTook%d", k), .type = copies ? &t_bool : item, .simple = true};
         lent out = {0};
         if (copies && !lend_arg(l, call, 1, item, &out)) return lost(l);
-        if (takes_out) put(l, at, "%s %s = %s;", type_name(l, item, at), was.s, map_at(v, key.s).s);
+        if (takes_out && !wanted) put(l, at, "_ = %s;", map_at(v, key.s).s); // One that isn't there stops the match, as Unreal's does
+        else if (takes_out) put(l, at, "%s %s = %s;", type_name(l, item, at), was.s, map_at(v, key.s).s);
         else {
             put(l, at, "bool %s = %s.Has(%s);", was.s, wrap(v), key.s);
             put(l, at, "if (%s) %s = %s;", was.s, out.name, map_at(v, key.s).s);
@@ -367,6 +376,8 @@ static bool lower_walk(lowering *l, const stmt *s)
         SAY(l, s->at, "PUE0002: an iterator goes through its container one by one: for (auto " STR_FMT " = Items.CreateIterator(); " STR_FMT "; ++" STR_FMT ")", STR_ARG(name), STR_ARG(name), STR_ARG(name));
         return true;
     }
+    came(l, s->step);
+    came(l, made_by);
     const bool captures = l->captures;
     l->captures = true;
     const value v = lower_expr(l, made_by->a->a);

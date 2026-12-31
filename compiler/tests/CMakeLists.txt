@@ -2227,6 +2227,7 @@ target_include_directories(purrc_e2e_shards_split PRIVATE "${PROJECT_SOURCE_DIR}
 add_test(NAME purrc_e2e_shards_split COMMAND purrc_e2e_shards_split)
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
 purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
+purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
@@ -2570,13 +2571,13 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind IN ITEMS WALK CROWD MANAGER SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
             set(package)
             set(physics)
-            if(kind MATCHES "^PHYSICS")
+            if(kind MATCHES "^PHYSICS" OR kind STREQUAL "LOOT")
                 set(dimension 3)
                 if(kind STREQUAL "PHYSICS2D")
                     set(dimension 2)
@@ -2587,7 +2588,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
             endif()
             purr_add_game(${target} SOURCES ${bridge} e2e/perf_predict.purr NAME game DEFINES ${kind} ${mode} ${package}
                 HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/perf_predict.c")
-            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"")
+            target_compile_definitions(${target} PRIVATE "KIND=\"${kind}\"" "MODE=\"${mode}\"" $<$<STREQUAL:${kind},COMMANDS>:BENCH_COMMANDS>)
             target_link_libraries(${target} PRIVATE purr_platform ${physics})
             set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
         endforeach()
@@ -2803,6 +2804,7 @@ purr_e2e_test(input_bounds)
 purr_e2e_test(structs)
 purr_e2e_test(methods)
 purr_e2e_test(method_names) # What a name in a type's method means where something outside the type has it too
+purr_e2e_test(device_names) # A game's type called like a device: the game's is meant
 purr_e2e_test(overloads) # Default values, named arguments, and functions, methods and systems that share a name
 purr_e2e_test(overloads_extern SOURCES e2e/overloads_extern.purr e2e/overloads_extern_c.c) # ...and C functions, which have neither
 purr_e2e_test(overload_picks SOURCES e2e/overload_picks.purr e2e/overload_picks_c.c) # Which of them a call means, as C# picks
@@ -3589,6 +3591,28 @@ purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.p
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_near_test.c)
 target_include_directories(purrc_e2e_predict_near_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_near_split COMMAND purrc_e2e_predict_near_split)
+foreach(mode range owned shards spawn)
+    set(draw purrc_e2e_predict_draw_${mode})
+    purr_add_game(${draw} EMBED SOURCES e2e/predict_draw.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_draw_test.c)
+    target_include_directories(${draw} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${draw} PRIVATE DRAW_${mode})
+    add_test(NAME ${draw} COMMAND ${draw})
+endforeach()
+foreach(mode IN ITEMS RANGE OWNED)
+    set(plan purrc_e2e_predict_plan_${mode})
+    purr_add_game(${plan} SOURCES e2e/predict_plan.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_plan_test.c)
+    target_include_directories(${plan} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME ${plan} COMMAND ${plan})
+endforeach()
+purr_e2e_test(predict_menu)
+purr_e2e_test(predict_rows)
+purr_e2e_test(predict_state)
+purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME game DEFINES OWNED
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_state_test.c)
+target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
 purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME game DEFINES OWNED
@@ -3626,6 +3650,44 @@ purr_add_game(purrc_e2e_predict_range_control SOURCES e2e/predict_owned.purr NAM
 target_include_directories(purrc_e2e_predict_range_control PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_predict_range_control PRIVATE PURR_TEST_RANGE=1)
 add_test(NAME purrc_e2e_predict_range_control COMMAND purrc_e2e_predict_range_control)
+# Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
+# says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
+foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
+    set(game "${kind}")
+    set(defines)
+    if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
+        set(game crowd)
+        set(defines SHARDS)
+    endif()
+    set(package)
+    set(bridge)
+    if(kind STREQUAL "balls")
+        set(package PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+        set(bridge "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c")
+    endif()
+    foreach(mode IN ITEMS RANGE OWNED)
+        string(TOLOWER "${mode}" mode_name)
+        set(target purrc_kept_ticks_${kind}_${mode_name})
+        purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
+            ${package} HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
+        if(bridge)
+            target_link_libraries(${target} PRIVATE purr_box3d)
+        endif()
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
+        purr_test_parallel_work(${target} 1u)
+        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
+            $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
+        if(PURR_PLATFORM)
+            target_link_libraries(${target} PRIVATE purr_platform)
+            target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
+        endif()
+        add_test(NAME ${target} COMMAND ${target})
+        if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
+            add_test(NAME ${target}_finds COMMAND ${target} --broken)
+        endif()
+    endforeach()
+endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
 purr_e2e_test(predict_method) # Method-only input: no attribute defaults
@@ -4444,6 +4506,16 @@ if(PURR_DOTNET AND NOT PURR_WEB)
     if(PURR_NODE)
         add_test(NAME purr_csharp_c COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/csharp_c.mjs" --purrc "${PURRC_PATH}" --clang "${PURR_CLANG}")
         set_tests_properties(purr_csharp_c PROPERTIES PROCESSORS 8 TIMEOUT 600)
+        # A line the lowering loses is said at its place: with a lowering that is broken on purpose, which is built once, and the
+        # ways it's broken in parts run at once
+        set(PURR_CSHARP_LOST "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/csharp/lost_lines/run.mjs" --dotnet "${PURR_DOTNET}"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/csharp_lost_lines")
+        add_test(NAME purr_csharp_lost_lines_build COMMAND ${PURR_CSHARP_LOST} --build "${CMAKE_CURRENT_BINARY_DIR}/csharp")
+        set_tests_properties(purr_csharp_lost_lines_build PROPERTIES FIXTURES_REQUIRED purr_csharp FIXTURES_SETUP purr_csharp_lost_lines TIMEOUT 300)
+        foreach(part RANGE 1 3)
+            add_test(NAME purr_csharp_lost_lines_${part} COMMAND ${PURR_CSHARP_LOST} --purrc "${PURRC_PATH}" --shard ${part}/3)
+            set_tests_properties(purr_csharp_lost_lines_${part} PROPERTIES FIXTURES_REQUIRED purr_csharp_lost_lines TIMEOUT 300)
+        endforeach()
     endif()
     # The game's check of who joins, and the program that runs it beside a dedicated server.
     # It builds the API's projects, as purr_csharp_build does

@@ -6,3 +6,7 @@ event SampleTickEvent
 component Glider { }
 
 scene Main { }
+
+// C# of the game hears `SampleTickEvent` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(SampleTickEvent heard) PurrEmbed_SampleTickEvent() { }

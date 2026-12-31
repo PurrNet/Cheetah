@@ -284,7 +284,10 @@ static value modifier_call(lowering *l, const expr *call, const str n, const val
     value v;
     if (cut_call(l, call, n, on, &v)) return v;
     if (str_eq_c(n, "GetOwner")) return takes(l, call, 0, 0) ? owner_of(l, call, on) : lost(l);
-    if (str_eq_c(n, "RefreshNavigationModifiers")) return takes(l, call, 0, 0) ? made("", &t_void) : lost(l); // Each change of one is in the match at once
+    if (str_eq_c(n, "RefreshNavigationModifiers") && takes(l, call, 0, 0)) {
+        because(l, "each change of a Nav Modifier is in the match at once");
+        return made("", &t_void);
+    }
     say_no_cut(l, call->at, on.type, n);
     return lost(l);
 }

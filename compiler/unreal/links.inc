@@ -221,7 +221,7 @@ static value link_owner(lowering *l, const expr *call, const value on)
 {
     const value owner = made(text("UnrealLinkOwner(%s, %s)", world(l, false), on.s), pointer_to(every_actor(l)));
     if (!call->type || !call->type->of || !call->type->of->simulated) return owner;
-    return seen_as(l, by_name(l, call->at, owner), call->type->of);
+    return seen_as(l, by_name(l, call->at, owner), call->type->of, call->at);
 }
 
 static value smart_call_of(lowering *l, const expr *call, const str n, const value on)
@@ -314,7 +314,10 @@ static bool way_call(lowering *l, const method *m, value *out)
     }
     if (!l->links && str_eq_c(m->name, "IsOnLink")) return *out = made("false", &t_bool), true;
     if (!str_eq_c(m->name, "TellsOfLink")) return false;
-    if (!l->links) return *out = made("", &t_void), true;
+    if (!l->links) {
+        because(l, "with no link in the match nobody comes to one");
+        return *out = made("", &t_void), true;
+    }
     decl *const said = cpp_find(&l->prog, str_from("FSmartLinkReached"));
     use(l, said);
     l->grew |= !said->sent_to_entity || !l->plains;

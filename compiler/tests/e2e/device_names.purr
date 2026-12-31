@@ -1,0 +1,31 @@
+// A game's own type may be called what Purr calls a device, as a C# class in a namespace may: the game's is meant, wherever a type is said
+
+settings { title = "device names"; }
+
+namespace Game
+{
+    scene Main { }
+
+    singleton Results { int trace; int gave; }
+    component Pointer { int trace; }
+    component Touch { int count; }
+    struct Keyboard { int keys; int Twice() { return keys * 2; } }
+
+    event(EarlySpawned) Start(with Main) { Spawn(Pointer { trace = 0 }, Touch { count = 5 }); }
+
+    [Tick]
+    system Go(mut Pointer pointer, Touch touch, mut Results results)
+    {
+        Pick(1);
+        results.gave = Pick(Keys(Keyboard { keys = 1 }));
+        results.trace = pointer.trace;
+    }
+
+    int Pick(int k) given (mut Pointer pointer, Touch touch)
+    {
+        pointer.trace = pointer.trace * 10 + k;
+        return pointer.trace + touch.count;
+    }
+
+    int Keys(Keyboard keyboard) { return keyboard.Twice(); }
+}

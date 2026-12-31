@@ -114,7 +114,7 @@ static bool far_rows_confirmed(const purr_packet *frame, const purr_packet *conf
     const section counter = section_of(frame, PURR_PACKET_COMPONENT, "Counter"), counter_c = section_of(confirmed, PURR_PACKET_COMPONENT, "Counter");
     const section pack = section_of(frame, PURR_PACKET_COMPONENT, "Pack"), pack_c = section_of(confirmed, PURR_PACKET_COMPONENT, "Pack");
     const section marked = section_of(frame, PURR_PACKET_COMPONENT, "Marked"), marked_c = section_of(confirmed, PURR_PACKET_COMPONENT, "Marked");
-    if (counter.count != FAR || pack.count != FAR) return false;
+    if (counter.count != FAR || pack.count != FAR || marked.count != marked_c.count || body.count != body_c.count) return false;
     for (uint32_t k = 0; k < counter.count; k++) {
         const uint32_t place = u32_at(counter.rows, k * 4u);
         const uint8_t *const wanted = same_entity(frame, place, confirmed, &counter_c);
@@ -138,13 +138,13 @@ static bool far_rows_confirmed(const purr_packet *frame, const purr_packet *conf
         memcpy(&is, body.values + (size_t)k * sizeof is, sizeof is);
         if (is.position.x < 90.0f) continue; // A player's
         const uint8_t *const wanted = same_entity(frame, u32_at(body.rows, k * 4u), confirmed, &body_c);
-        if (!wanted) continue; // Spawned since, as predicted
+        if (!wanted) return false;
         memcpy(&was, wanted, sizeof was);
         if (memcmp(&is, &was, sizeof is) != 0) return false;
     }
     for (uint32_t k = 0; k < marked.count; k++) {
         const uint8_t *const wanted = same_entity(frame, u32_at(marked.rows, k * 4u), confirmed, &marked_c);
-        if (!wanted) continue;
+        if (!wanted) return false;
         if (memcmp(wanted, marked.values + (size_t)k * marked.stride, marked.stride) != 0) return false;
         n->marked++;
     }

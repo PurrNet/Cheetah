@@ -1,0 +1,9 @@
+component Ball { int x; }
+
+system Ball_Tick(mut Ball ball)
+{
+    ball.x = 1;
+    //purr:lost
+}
+
+scene Main { }

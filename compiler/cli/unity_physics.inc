@@ -1912,6 +1912,7 @@ static bool physics_settings_unread(const project *p, const char *file, const ch
 
 #define LAYER_MATRIX_KEY "m_LayerCollisionMatrix"
 #define PHYSICS_DEFAULTS "settings, where every layer collides with every other" // ...of a file with a matrix
+#define NO_TOP_SPIN 1e9 // The most either's top spin is written as: Unity's may be infinite, and Purr has no number that is
 
 // A settings file's Layer Collision Matrix (LAYER_MATRIX_KEY in ProjectSettings/<file>) into `rows`: for each layer, a bit
 // for each layer its colliders meet. Unity writes the rows as an array of 32-bit numbers (yaml_packed_count). A file, or a
@@ -2202,8 +2203,8 @@ static char *layer_declarations(project *p, char *before)
 static void physics2d_settings(const project *p, text *t);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity and Bounce Threshold as the match starts, and bodies damped as Unity damps them; and with Box2D,
-// Physics 2D's (physics2d_settings).
+// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, and bodies damped as Unity
+// damps them; and with Box2D, Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
@@ -2217,6 +2218,7 @@ static char *physics_project_source(const project *p)
         const yaml_node *gravity = yaml_get(dynamics, "m_Gravity");
         const double g[3] = {yaml_number(gravity, "x", 0), yaml_number(gravity, "y", -9.81), yaml_number(gravity, "z", 0)};
         const double bounce = yaml_number(dynamics, "m_BounceThreshold", 2);
+        const double top_spin = fabs(yaml_number(dynamics, "m_DefaultMaxAngularSpeed", 50));
         // The simulation's queries meet triggers unless a query says QueryTriggerInteraction.Ignore, as Unity's do by
         // its default setting: a project that turned it off is told, where its simulated code asks
         const bool hit_triggers = yaml_number(dynamics, "m_QueriesHitTriggers", 1) != 0;
@@ -2228,13 +2230,15 @@ static char *physics_project_source(const project *p)
                            "still hit triggers. Pass QueryTriggerInteraction.Ignore to each query that shouldn't, or turn the "
                            "setting on (Project Settings > Physics)");
         }
-        puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity and Bounce Threshold (ProjectSettings/DynamicsManager.asset), as the "
-                  "match starts: code that\n    // sets Physics.gravity goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
+        puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity, Bounce Threshold and Default Max Angular Speed (ProjectSettings/DynamicsManager.asset), as "
+                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
                   "    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)\n    {\n        physics.gravity = ");
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
-        puts_(&t, ";\n        physics.dampOnce = true;\n    }\n}\n");
+        puts_(&t, ";\n        Box3D.SetSpinLimit(physics, ");
+        number(&t, top_spin <= NO_TOP_SPIN ? top_spin : NO_TOP_SPIN);
+        puts_(&t, ");\n        physics.dampOnce = true;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

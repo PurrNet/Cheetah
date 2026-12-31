@@ -11,7 +11,7 @@ namespace PurrNet.Cheetah.Unity
         internal Vector3 Velocity, AngularVelocity, Position, CenterOfMass;
         internal Quaternion Rotation;
         internal bool Kinematic, Gravity, Asleep, AutomaticCenterOfMass, Rewind;
-        internal float LinearDamping, AngularDamping, Mass;
+        internal float LinearDamping, AngularDamping, Mass, MaxAngularVelocity; // (negative: the project's)
     }
 
     // ...and one of its joints, as plain C# reads it through the joint's component (PurrRunner.Joint3DOf): the Box3D
@@ -25,18 +25,19 @@ namespace PurrNet.Cheetah.Unity
         internal bool Enabled, Measured;
     }
 
-    // What Unity's own physics sees of the match's objects (PurrRunner.physicsMirror)
+    /// <summary>What Unity's own physics sees of the match's objects.</summary>
     public enum PhysicsMirror
     {
-        // Nothing the match moves: the colliders of an object with a PurrRigidbody, a PurrRigidbody2D or a
-        // CharacterController (on it or above it) are turned off, and cost Unity's physics nothing. A collider with
-        // no body is scenery, the match's and Unity's both, and is left as it is: Unity's own bodies land on it
+        /// <summary>
+        /// Nothing the match moves: those colliders are turned off, and cost Unity's physics nothing. A collider
+        /// without a body is scenery and stays on, so Unity's own bodies land on it.
+        /// </summary>
         Off,
-        // Every collider on, and Unity's physics told where the moved ones are as a query or a step of its own asks
-        // (Physics.autoSyncTransforms, while the game runs): a frame no plain script queries pays nothing for them
+
+        /// <summary>Every collider, updated when you run a query or Unity's physics steps.</summary>
         WhenAsked,
-        // Every collider on, and Unity's physics told where the moved ones are once each frame that moved one
-        // (Physics.SyncTransforms()): the Physics Debugger right every frame, for a cost in each frame that moved one
+
+        /// <summary>Every collider, updated every frame in which one moved. This costs the most.</summary>
         EveryFrame,
     }
 
@@ -52,6 +53,7 @@ namespace PurrNet.Cheetah.Unity
     // Unity's physics' and left as it is; but the Rigidbody2D a CompositeCollider2D requires (HoldsAComposite).
     public sealed unsafe partial class PurrRunner
     {
+        /// <summary>What Unity's own physics sees of the match's objects.</summary>
         [Tooltip("What Unity's own physics sees of the match's objects. Off: only colliders without a body (scenery). When Asked: all colliders, updated when you run a query or Unity's physics steps. Every Frame: all colliders, updated every frame, which costs the most.")]
         public PhysicsMirror physicsMirror = PhysicsMirror.Off;
 
@@ -86,7 +88,7 @@ namespace PurrNet.Cheetah.Unity
         // time), so a game no plain C# reads a body of pays nothing for it.
         PurrSchema bodySchema;
         int bodyType = -1, bodyVelocity, bodyAngularVelocity, bodyPosition, bodyRotation, bodyKind, bodyKindSize, bodyGravity,
-            bodyLinearDamping, bodyAngularDamping, bodyAsleep, bodyMass, bodyAutomaticCenter, bodyCenter, bodyRewind;
+            bodyLinearDamping, bodyAngularDamping, bodyAsleep, bodyMass, bodyAutomaticCenter, bodyCenter, bodyRewind, bodySpinLimit;
 
         const int BodyKinematic = 1; // Box3D.BodyType's Kinematic: Static, Kinematic, Dynamic
 
@@ -117,6 +119,7 @@ namespace PurrNet.Cheetah.Unity
             body.AutomaticCenterOfMass = at[bodyAutomaticCenter] != 0;
             body.CenterOfMass = BodyVector(at + bodyCenter);
             body.Rewind = at[bodyRewind] != 0;
+            body.MaxAngularVelocity = bodySpinLimit < 0 ? -1 : *(float*)(at + bodySpinLimit);
             return true;
         }
 
@@ -155,6 +158,7 @@ namespace PurrNet.Cheetah.Unity
                 || !Laid("mass", "float", 4, out bodyMass) || !Laid("automaticCenterOfMass", "bool", 1, out bodyAutomaticCenter)
                 || !Laid("centerOfMass", "float3", 12, out bodyCenter) || !Laid("rewind", "bool", 1, out bodyRewind))
                 return;
+            if (!Laid("maxAngularVelocity", "float", 4, out bodySpinLimit)) bodySpinLimit = -1; // Only in a game whose code names one
             bodyType = index;
             index = schema.TypeIndex("Box3D.Joint");
             t = schema.Type(index);

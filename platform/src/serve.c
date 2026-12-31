@@ -33,6 +33,7 @@ int purr_serve(const purr_serve_desc *desc)
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <direct.h>
 #include <io.h>
 #include "purr/internal/held_file.h"
 #elif defined(__APPLE__)
@@ -284,6 +285,38 @@ static bool serve_sync_folder(const char *folder)
     close(fd);
     return ok;
 #endif
+}
+
+static bool serve_is_folder(const char *path)
+{
+#ifdef _WIN32
+    const DWORD found = GetFileAttributesA(path);
+    return found != INVALID_FILE_ATTRIBUTES && (found & FILE_ATTRIBUTE_DIRECTORY) != 0;
+#else
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+
+// Makes the journal's folder where it isn't there (the one it's in is): NULL, or why it can't be
+static const char *serve_make_folder(const char *folder)
+{
+    if (serve_is_folder(folder)) return NULL;
+#ifdef _WIN32
+    const bool made = _mkdir(folder) == 0;
+#else
+    const bool made = mkdir(folder, 0777) == 0;
+#endif
+    const int why = made ? 0 : errno;
+    if (made) { // Its own name is kept once the folder it's in is, where this may read that
+        char above[4096];
+        serve_path(above, sizeof above, folder, "..");
+        (void)serve_sync_folder(above);
+    }
+    return made || serve_is_folder(folder) ? NULL
+         : why == ENOENT                   ? "the folder it's in doesn't exist"
+         : why == EEXIST                   ? "a file has its name"
+                                           : strerror(why);
 }
 
 static void serve_u32(uint8_t *out, const uint32_t v)
@@ -1053,6 +1086,12 @@ int purr_serve(const purr_serve_desc *desc)
         const int verified = serve_verify(desc, journal, upgrade, d);
         purr_pack_unload();
         return verified;
+    }
+    const char *why = journal && !seal ? serve_make_folder(journal) : NULL; // One to seal has a world in it already
+    if (why) {
+        fprintf(stderr, "purr: --shard-journal: can't create the folder %s: %s\n", journal, why);
+        purr_pack_unload();
+        return 1;
     }
     // What its matches save (Storage.Save in match code) is kept in the game's own folder, as a player's saves are:
     // its appId's, or for a game with none, dev.purrnet.<its name>, the name its player build goes by (the pack's, less

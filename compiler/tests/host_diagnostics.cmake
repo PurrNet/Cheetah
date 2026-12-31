@@ -32,7 +32,7 @@ function(expect host purr)
     foreach(text IN ITEMS "can't snap" "Use a system" "mut var" "'mut " "is read-only" "Godot.Character" "GameObject"
                           "PurrEmbed" "Godot_" "<purr-embed" "__on_" "Send(" "addons/")
         string(FIND "${said}" "${text}" at)
-        if(NOT at EQUAL -1)
+        if(NOT at EQUAL -1 AND NOT (host STREQUAL "rules" AND text STREQUAL "GameObject")) # Unity's own, of a prefab
             message(FATAL_ERROR "${host}: purrc said '${text}', which is the Purr's:\n${said}")
         endif()
     endforeach()
@@ -60,6 +60,69 @@ endif()
 expect(named out/game.purr
     "Scripts/Ball.cs(8,31): error: 'speed' is a parameter, which simulated code can't change"
     "= note: copy it into a local variable and change that")
+
+# A statement the front end gave no Purr, no error and no reason for, which it marks `//purr:lost`: an error at the
+# developer's line, whichever front end it was, and nothing is said of what only echoes it (the `z` under it)
+expect(lost out/game.purr
+    "Scripts/Ball.cs(8,9): error: PUR0001: Unexpected line. Write it another way, and please report it."
+    "Scripts/Ball.cs(9,22): error: PUR0001: "
+    "Scripts/Ball.cs(10,13): error: PUR0001: " # Two of one line are two
+    "Scripts/Ball.cs(10,22): error: PUR0001: ")
+execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/lost" WORKING_DIRECTORY "${SOURCE}/lost" OUTPUT_QUIET ERROR_VARIABLE said)
+string(REGEX MATCHALL "error: " errors "${said}")
+list(LENGTH errors count)
+if(NOT count EQUAL 4)
+    message(FATAL_ERROR "lost: four are lost, and purrc said:
+${said}")
+endif()
+# ...and where the front end wrote no map of its lines, at the Purr's
+expect(unmapped out/game.purr "game.purr:6:1: error: PUR0001: Unexpected line. Write it another way, and please report it.")
+
+# Purr of a front end's that isn't right is its own mistake, said once for each line of the developer's, with what purrc
+# says of it for the report; what the game's own code did is said as it is
+expect(wrong out/game.purr
+    "Scripts/Ball.cs(8,9): error: PUR0002: Unexpected line. Write it another way, and please report it with the text below."
+    "= note: out/game.purr:9:14: can't assign float2 to int"
+    "= note: its Purr: ball.x = float2(1.0, 2.0);"
+    "out/game.purr:16:9: error: PUR0002: Unexpected line. Write it another way, and please report it with the text below.")
+execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/wrong" WORKING_DIRECTORY "${SOURCE}/wrong" OUTPUT_QUIET ERROR_VARIABLE said)
+string(REGEX MATCHALL "Ball.cs\\(8,9\\): error: " errors "${said}")
+list(LENGTH errors count)
+if(NOT count EQUAL 1)
+    message(FATAL_ERROR "wrong: the line's mistake is one, and purrc said:
+${said}")
+endif()
+
+# A rule of the match's the game's own code breaks is said as it is, and nothing of what only follows from it: an unknown
+# function, where it's one this build leaves out, or a spawn of what has no prefab
+expect(rules out/game.purr
+    "Scripts/Ball.cs(31,5): error: the project has no prefab with Disc on its root GameObject"
+    "Scripts/Ball.cs(9,9): error: the match runs the same on every machine, so it can't read Frame.dt"
+    "Scripts/Ball.cs(10,9): error: 'Ball_Cheat' is 'dev', and this isn't a dev build"
+    "Scripts/Ball.cs(15,9): error: a view can't change the match, and 'Ball' belongs to it"
+    "Scripts/Ball.cs(16,9): error: a view can't change the match, and 'Hit' is a match event"
+    "Scripts/Ball.cs(17,9): error: a view can't change the match, and 'Pit' is one of its scenes"
+    "Scripts/Ball.cs(18,9): error: a view can't change the match, and this entity belongs to it"
+    "Scripts/Ball.cs(19,9): error: a view can't change the match, and this entity belongs to it"
+    "Scripts/Ball.cs(24,9): error: 'Ball' appears twice. An entity has at most one of each component"
+    "Scripts/Ball.cs(25,9): error: an array holds 1 to 4096 elements in total, and this one would hold 100000")
+execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/rules" WORKING_DIRECTORY "${SOURCE}/rules" OUTPUT_QUIET ERROR_VARIABLE said)
+string(REGEX MATCHALL "error: " errors "${said}")
+list(LENGTH errors count)
+if(NOT count EQUAL 10 OR said MATCHES "PUR000")
+    message(FATAL_ERROR "rules: ten are broken, and purrc said:
+${said}")
+endif()
+set(purrc_extra --dev)
+expect(rules out/game.purr "Scripts/Ball.cs(10,9): error: 'Ball_Cheat' is 'dev', so 'Ball_Tick' can't use it")
+unset(purrc_extra)
+
+# ...and so are the match's settings that don't go together, or are out of their range
+expect(settings out/game.purr
+    "Assets/Match.cs(4,5): error: timeout must be 2 to 3600 seconds, not 1"
+    "Assets/Match.cs(6,5): error: lateJoinLimit needs "
+    "Assets/Match.cs(8,5): error: predictionRange needs "
+    "Assets/Match.cs(9,5): error: earlyInputs needs ")
 
 # A method no node runs for, of a script on a character: named as Godot's node type, not the lowering's component; and
 # nothing of the lowering's own system for characters (Godot_Still, at no script's line), nor of an addon's (Drifter)

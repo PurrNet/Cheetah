@@ -153,7 +153,8 @@ PURR_TEST(box3d_views_glide_through_a_correction)
     said.rotation = purr_mul_q(purr_axisangle_q(purr_f3(0.0f, 1.0f, 0.0f), 1.0f), drawn.rotation);
     put(&b, purr_has_Spinner, said);
     const uint64_t hash = purr_world_hash(&b);
-    const purr_view_correction correction = {&a, &previous, &b, &previous, 0, 1.0f, false, false, NULL, 0};
+    const purr_view_correction correction = {.before = &a, .before_previous = &previous, .after = &b,
+        .after_previous = &previous, .alpha = 1.0f};
     purr_local_correct(&local, &correction);
     purr_frame(&b, &previous, 1.0f, NULL, NULL, 1.0f, &local, &views);
     printf("    drawn at %g, and said to be at %g and turned a radian more: a view sees it at %g, turned %g of the way", (double)drawn.position.x,
