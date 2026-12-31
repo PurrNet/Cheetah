@@ -2317,6 +2317,12 @@ export class Code {
         const calls: ts.Expression[] = [];
         const visit = (n: ts.Node): void => {
             if (this.done.has(n)) return;
+            // (`(armed ? this.pick() : this.next()).n **= 2`: only one of them runs)
+            const either = ts.isConditionalExpression(n) || ts.isBinaryExpression(n) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(n.operatorToken.kind);
+            if (either && this.acts(n)) {
+                calls.push(n as ts.Expression);
+                return;
+            }
             const own = ts.isCallExpression(n) && !(ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "get" && this.isMap(n.expression.expression));
             if (own || ts.isNewExpression(n) || writes(n)) calls.push(n as ts.Expression);
             else ts.forEachChild(n, visit);
@@ -2345,6 +2351,8 @@ export class Code {
             if (!value.optional && !family && value.type.k !== "entity") {
                 if (!this.always(left, value.type)) throw this.neverOther(left, value.type, "??=");
                 if (!this.placed(left)) this.out.line(indent, `var purrOnce${++this.temps} = ${value.code};`, node); // (What finds its place runs)
+                else this.because(node, `${left.getText()} is always there`);
+                this.leftOut(right, "it never runs");
                 return;
             }
             const none = value.optional ? this.isNone(value, true) : family ? this.isThere(value, family, false) : this.namesOne(left, value, false);
@@ -2412,7 +2420,9 @@ export class Code {
         const whole = target !== place;
         // `this.gold += await ...`: added to what it was before the wait, as in TypeScript
         let was: Value | null = null;
-        if (operator !== "=" && !ts.isIdentifier(cleanLeft) && (awaitIn(right) && !this.steady(left) || target.kind === "edit" && this.changesMatch(right))) {
+        // `this.gold += this.next()?.gold ?? 0`: what is asked with ?. is found on a line before, which may change it
+        const asked = target.kind === "plain" && holdsChain(right) && this.changedBy(cleanLeft, right);
+        if (operator !== "=" && (asked || !ts.isIdentifier(cleanLeft) && (awaitIn(right) && !this.steady(left) || target.kind === "edit" && this.changesMatch(right)))) {
             const value = this.expression(left);
             was = { ...value, code: `purrWas${++this.temps}`, strength: undefined };
             this.out.line(indent, `var ${was.code} = ${value.code};`, node);
@@ -2521,7 +2531,7 @@ export class Code {
         if (!another && !this.acts(at)) {
             // Its own list's: what the value finds with `?.` is asked for on a line before, which may change the index
             if (!this.acts(right) || !holdsChain(right)) return;
-            for (const part of parts.filter(p => this.acts(p) || readsState(p))) this.keptFirst(part, node, indent);
+            for (const part of parts.filter(p => this.acts(p) || readsState(p) || this.setsVariableOf(p, right))) this.keptFirst(part, node, indent);
             return;
         }
         parts.unshift(at);
@@ -2537,7 +2547,20 @@ export class Code {
 
     /** Whether what `part` gives may be another once `later` is worked out. */
     private mayMove(part: ts.Expression, later: readonly ts.Expression[]): boolean {
-        return (this.acts(part) || readsState(part)) && later.some(l => this.acts(l));
+        return (this.acts(part) || readsState(part)) && later.some(l => this.acts(l)) || later.some(l => this.setsVariableOf(part, l));
+    }
+
+    /** Whether `by` gives a variable that `part` reads another value: `marks[at] = at++`. */
+    private setsVariableOf(part: ts.Expression, by: ts.Node): boolean {
+        const to = writes(by), name = to && skipOuter(to), set = name && ts.isIdentifier(name) ? this.checker.getSymbolAtLocation(name) : undefined;
+        const reads = (n: ts.Node): boolean => ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === set || !!ts.forEachChild(n, reads);
+        return !!set && reads(part) || !!ts.forEachChild(by, n => this.setsVariableOf(part, n));
+    }
+
+    /** Whether what `place` has may be another once `by` is worked out. */
+    private changedBy(place: ts.Expression, by: ts.Expression): boolean {
+        const field = ts.isPropertyAccessExpression(place) ? this.checker.getSymbolAtLocation(place.name) : undefined;
+        return this.mayMove(place, [by]) && (!field || this.ctx.helpers.changesIn(by, field, 0).length > 0);
     }
 
     /** Works `part` out on a line before the one it's in. */
@@ -5234,7 +5257,7 @@ export class Code {
         const alone = node.properties.length === 1 ? node.properties[0]! : null;
         if (!type && alone && ts.isSpreadAssignment(alone)) { // const mine = { ...slot }
             const copied = this.expression(alone.expression);
-            if (copied.type.k === "struct" && !copied.type.of.plain && !copied.optional) type = copied.type;
+            if (copied.type.k === "struct" && !copied.type.of.plain && !copied.optional) return { code: this.coerce(copied, copied.type, alone.expression), type: copied.type };
         } else if (!type) {
             const of = this.classes.structSpread(node); // const mine = { ...slot, count: 1 }
             if (of && !of.plain) type = { k: "struct", of };
@@ -9737,6 +9760,7 @@ export class Code {
             && (place.name.text === "length" || this.navOf(on) || this.isWheel(on) || ts.isPropertyAccessExpression(on) && this.isWheel(skipOuter(on.expression)) || this.classes.parenting && ["position", "rotation"].includes(place.name.text)
                 || ts.isIdentifier(on) && ownName(this.checker, this.checker.getSymbolAtLocation(on)) === "Match")) throw alone();
         const target = only ? this.place(at) : this.target(at), edit = target.kind === "edit" ? target : null;
+        if (given && ["??=", "||=", "&&="].includes(given.operatorToken.getText())) throw alone();
         if (given && target.element && (!target.in || target.in.list.includes("["))) throw alone(); // (A `++` is Purr's own, there too)
         if (target.guard || target.not || target.asLong || target.set || !VALUES.has(valueOf(target.type).k) || edit && !(/^\w+$/.test(edit.component) && /^[\w.]+$/.test(edit.field))) throw alone();
         if (target.kind === "plain" && target.type.k === "maybe" && on && (on.kind !== ts.SyntaxKind.ThisKeyword || !this.plain && this.instanceField(this.owner, (place as ts.PropertyAccessExpression).name.text, place).owner !== this.owner)) throw alone();

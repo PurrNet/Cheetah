@@ -82,12 +82,13 @@ export class Effects {
         return out;
     }
 
-    /** `texts`, which are `node`'s Purr, with its mark: inside its parentheses, where it is at no end of the text. */
+    /** `texts`, which are `node`'s Purr, with its mark: inside its parentheses or its `++`, where it is at no end of the text. */
     private mark(node: ts.Node, texts: string[]): string[] {
         const known = this.marks.get(node), mark = known ?? WITNESS + this.marked.length + MARK_END;
         let any = false;
         const out = texts.map(text => {
-            const at = text.lastIndexOf(")");
+            const by = ts.isPostfixUnaryExpression(node) ? /[+-]$/ : ts.isPrefixUnaryExpression(node) ? /(?<=^\(*)[+-]/ : null;
+            const at = by && /\+\+|--/.test(text) ? text.search(by) + (ts.isPrefixUnaryExpression(node) ? 1 : 0) : text.lastIndexOf(")");
             if (at < 0) return text;
             any = true;
             return text.slice(0, at) + mark + text.slice(at);
