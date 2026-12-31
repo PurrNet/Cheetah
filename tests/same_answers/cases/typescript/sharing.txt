@@ -635,3 +635,11 @@ export class It extends Simulated {
         this.out.push(`${this.bags[1]!.n} ${this.bags[1]!.items.length}`);
     }
 }
+
+### ChangedByAnother: refused PTS0002
+// `list` has no type written, and is changed by the name another has of it
+export class It extends Simulated {
+    out: string[] = []; near: It | null = null; list = [1, 2];
+    show(l: number[]) { this.near!.list.push(3); this.out.push(`${l.length}`); }
+    @on(Events.Spawned) run() { this.near = this; this.show(this.list); }
+}

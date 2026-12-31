@@ -23,6 +23,7 @@ import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { wasWritten } from "./accessors.js";
+import { oneEach } from "./symbols.js";
 import { rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
@@ -289,7 +290,7 @@ export class Frontend {
         // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
         const { files: written, said: unread, members } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
         const said = new Places(written, program);
-        const checker = program.getTypeChecker(), sources = written.size ? sourcesOf(program) : ownSources;
+        const checker = oneEach(program.getTypeChecker()), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
         const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
         addConstructors(checker, classes);
