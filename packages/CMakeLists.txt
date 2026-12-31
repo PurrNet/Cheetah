@@ -605,7 +605,12 @@ purr_add_game(purr_box2d_many_pieces SOURCES box2d/bridge.c box2d/test/many_piec
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/many_pieces_test.c)
 target_include_directories(purr_box2d_many_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_many_pieces PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box2d_many_pieces PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_box2d_many_pieces PRIVATE purr_platform)
+endif()
 add_test(NAME purr_box2d_many_pieces COMMAND purr_box2d_many_pieces)
+set_tests_properties(purr_box2d_many_pieces PROPERTIES TIMEOUT 300)
 
 # Tilemaps the match changes, and their colliders
 purr_add_game(purr_tiles SOURCES box2d/bridge.c tiles/test/tiles.purr tiles/test/rules.purr NAME tiles
@@ -613,7 +618,12 @@ purr_add_game(purr_tiles SOURCES box2d/bridge.c tiles/test/tiles.purr tiles/test
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" tiles/test/tiles_test.c)
 target_include_directories(purr_tiles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_tiles PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_tiles PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_tiles PRIVATE purr_platform)
+endif()
 add_test(NAME purr_tiles COMMAND purr_tiles)
+set_tests_properties(purr_tiles PROPERTIES TIMEOUT 300)
 
 # ...and a speed a game's system sets on a body with a Weight, the body's from then on as on one without: the package's
 # own Weigh orders nothing of the game's inside the stage, where Leave would write over it
