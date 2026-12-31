@@ -819,8 +819,8 @@ static void gen_store_reclaim(gen *g, const bool local)
                      "    purr_store *const stores = purr_active_stores;\n    purr_store own[%d];\n"
                      "    purr_stores_beside(own, NULL, purr_l->purr_stores, purr_objects_descs, %du);\n    purr_stores_use(own);\n",
                   prog->shared_structs.count, prog->shared_structs.count, prog->shared_structs.count);
-        if (prog->uses_heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
-                                       "    purr_text_use(match, &purr_l->heap);\n");
+        if (world_heap(prog, true)) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                                              "    purr_text_use(match, &purr_l->heap);\n");
     }
     sb_put(o, "    while (again) {\n        again = false;\n");
     for (int s = 0; s < prog->shared_structs.count; s++) {
@@ -850,7 +850,7 @@ static void gen_store_reclaim(gen *g, const bool local)
                   w, first, cond.data, w, prog->shared_structs.count, side, w);
     }
     sb_put(o, "    }\n");
-    if (local && prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
+    if (local && world_heap(prog, true)) sb_put(o, "    purr_text_use(match, local);\n");
     if (local) sb_put(o, "    purr_stores_use(stores);\n");
     sb_put(o, "}\n\n");
 }
@@ -1168,14 +1168,8 @@ static void gen_let_go(gen *g)
     for (int i = 0; i < prog->local_parts.count; i++) {
         const decl *d = prog->local_parts.items[i];
         const type t = {TY_STRUCT, (decl *)d};
-        if (!type_has_scc(t, SCC_KEPT)) continue;
+        if (d->kind != DECL_COMPONENT || !type_has_scc(t, SCC_KEPT)) continue; // (A singleton's is one of the singletons above)
         const char *name = type_cname(d);
-        if (d->kind == DECL_SINGLETON) {
-            sb root = {0};
-            sb_printf(&root, "l->%s", name);
-            gen_let_go_type(o, t, root.data, "any", "    ", 0);
-            continue;
-        }
         sb_printf(o, "    for (uint32_t row = 0; row < l->%s.rows.count; row++) {\n"
                      "        %s *const v = purr_attached_cell(&l->%s, %s, row);\n", fields_table(d), name, fields_table(d), fields_columns(d));
         gen_let_go_type(o, t, "*v", "any", "        ", 0);
@@ -1272,11 +1266,13 @@ static void gen_local_lent(gen *g)
 {
     if (!keeps_theirs(g->prog)) return;
     sb *o = &g->c;
-    sb_put(o, "void purr_local_lent(purr_local *local, const purr_world *w, const purr_world *verified)\n{\n"
-              "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const own = purr_world_heaps[PURR_IN_LOCAL];\n"
-              "    purr_text_use(NULL, &local->heap);\n");
+    const bool heap = world_heap(g->prog, true);
+    sb_put(o, "void purr_local_lent(purr_local *local, const purr_world *w, const purr_world *verified)\n{\n");
+    if (heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const own = purr_world_heaps[PURR_IN_LOCAL];\n"
+                        "    purr_text_use(NULL, &local->heap);\n");
     gen_let_go_check(g, o, false, "local", "    ");
-    sb_put(o, "    purr_text_use(match, own);\n}\n\n");
+    if (heap) sb_put(o, "    purr_text_use(match, own);\n");
+    sb_put(o, "}\n\n");
 }
 
 // Which field of the constants' object each constant or data type's field has, and what the build says of its value: `said`, 0
@@ -1490,18 +1486,12 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
         }
         sb_put(o, "          }\n      }\n    }\n");
     }
-    // The local parts of the match's components, and of its singletons
+    // The local parts of the match's components (its singletons' are among the singletons: counted twice, nothing in one ever went)
     for (int i = 0; local && i < prog->local_parts.count; i++) {
         const decl *d = prog->local_parts.items[i];
         if (!decl_has_shared(d)) continue;
         const char *name = type_cname(d);
         const type t = {TY_STRUCT, (decl *)d};
-        if (d->kind == DECL_SINGLETON) {
-            sb root = {0};
-            sb_printf(&root, "w->%s", name);
-            gen_rebuild_refs_type(o, t, root.data, true, "    ", 0);
-            continue;
-        }
         sb_printf(o, "    for (uint32_t purr_row = 0; purr_row < w->%s.rows.count; purr_row++) {\n"
                      "        const %s *purr_v = purr_attached_get(&w->%s, %s, purr_row);\n", fields_table(d), name, fields_table(d), fields_columns(d));
         gen_rebuild_refs_type(o, t, "*purr_v", true, "        ", 0);
@@ -1587,15 +1577,15 @@ static void gen_shared_rebuild_refs(gen *g, const bool local)
                              side, world, fixed->shared_index, type_cname(fixed), fixed->fields.count, fixed->shared_index);
         else sb_printf(o, "static bool purr_rebuild_%srefs(%s *w)\n{\n", local ? "local_" : "store_", world);
         sb_put(o, "    purr_store *const stores = purr_active_stores;\n");
-        if (prog->uses_heap) sb_printf(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
-                                          "    purr_text_use(%s);\n", local ? "NULL, &w->heap" : "&w->heap, NULL");
+        if (world_heap(prog, local)) sb_printf(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                                                  "    purr_text_use(%s);\n", local ? "NULL, &w->heap" : "&w->heap, NULL");
         if (!local) {
             sb_put(o, "    purr_stores_use(w->purr_stores);\n");
             gen_store_clock(g, o, "    ", "w");
         }
         if (again) sb_printf(o, "    purr_%sconstants_start(w);\n    purr_stores_use(stores);\n", side);
         else sb_printf(o, "    const bool ok = purr_count_%srefs(w);\n    purr_stores_use(stores);\n", local ? "local_" : "store_");
-        if (prog->uses_heap) sb_put(o, "    purr_text_use(match, local);\n");
+        if (world_heap(prog, local)) sb_put(o, "    purr_text_use(match, local);\n");
         sb_printf(o, "    return %s;\n}\n\n", again ? "true" : "ok");
     }
 }

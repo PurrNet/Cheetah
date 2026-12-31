@@ -21089,9 +21089,10 @@ static void gen_hear_rows(gen *g)
     sb_put(o, "static void purr_hear_rows(const purr_world *w, purr_event_log *log)\n{\n");
     bool heap_rows = false;
     for (int n = 0; n < g->heard_rows.count; n++) heap_rows |= heard_query_heap(g, g->heard_rows.items[n]);
-    if (heap_rows) sb_put(o, "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
-                             "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
-                             "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n");
+    if (heap_rows) sb_printf(o, "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+                                "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                                "    purr_text_use(%s, saved_local);\n",
+                             world_heap(g->prog, false) ? "(purr_heaps *)(uintptr_t)&w->heap" : "NULL"); // (Objects alone need none)
     for (int n = 0; n < g->heard_rows.count; n++) {
         const param *q = g->heard_rows.items[n];
         const bool heap = heard_query_heap(g, q);
@@ -21415,9 +21416,9 @@ static void gen_hear(gen *g)
                       type_cname(prog->owner), field_cname(&prog->owner->fields.items[0]));
         }
         if (heap) {
-            sb_put(o, "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
-                      "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
-                      "    purr_text_use(&w->heap, saved_local);\n");
+            sb_printf(o, "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+                         "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                         "    purr_text_use(%s, saved_local);\n", world_heap(prog, false) ? "&w->heap" : "NULL");
             sb_put(o, "    purr_writer purr_captured = {.grows = true};\n");
             gen_heard_objects(g, o, "begin");
             gen_heard_capture(g, o, event, event, "v.event", NULL, 0, false);
