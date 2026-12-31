@@ -3703,8 +3703,10 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         else if (alias) d = parse_alias(&p);
         else if (function) d = parse_method(&p, NULL);
-        else if (t->kind == T_COMPONENT) d = parse_data_decl(&p, DECL_COMPONENT, false);
-        else if (t->kind == T_SINGLETON) d = parse_data_decl(&p, DECL_SINGLETON, false);
+        else if (t->kind == T_COMPONENT || t->kind == T_SINGLETON) {
+            d = parse_data_decl(&p, t->kind == T_COMPONENT ? DECL_COMPONENT : DECL_SINGLETON, false);
+            vec_room(d->fields, d->fields.count + 8); // (A count for each that snaps alone, once the code that names them is read)
+        }
         else if (t->kind == T_SYSTEM) d = parse_system(&p, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "input")) d = parse_data_decl(&p, DECL_INPUT, false);
         else if (t->kind == T_IDENT && followed_by_name && word_is(t, "view")) d = parse_system(&p, true);

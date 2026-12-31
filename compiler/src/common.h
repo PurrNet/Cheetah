@@ -50,7 +50,8 @@ void arena_rewind(arena_mark mark);
     do {                                                                       \
         if ((v).count + (n) > (v).cap) {                                            \
             const int vec_old_cap_ = (v).cap;                                  \
-            (v).cap = (v).cap ? (v).cap * 2 : 8;                               \
+            do (v).cap = (v).cap ? (v).cap * 2 : 8;                            \
+            while ((v).count + (n) > (v).cap);                                 \
             (v).items = vec_grow((v).items, (size_t)vec_old_cap_, (size_t)(v).cap, sizeof(*(v).items)); \
         }                                                                      \
     } while (0)
