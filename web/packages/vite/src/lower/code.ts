@@ -2546,7 +2546,9 @@ export class Code {
         else {
             this.out.line(indent, this.edit(target.component, target.entity, `purrEdit${n}`), node);
             this.out.line(indent, "{", null);
-            for (const line of lines(`purrEdit${n}.${target.field}`)) this.out.line(indent + 1, line, node);
+            // `other.hits[other.at]!++`, `other.items.push(other.items.length)`: what it reads of the same entity is the Edit's
+            const read = /^[\w.]+$/.test(target.entity) ? `purrWorld.Get<${target.component}>(${target.entity})` : null;
+            for (const line of lines(`purrEdit${n}.${target.field}`)) this.out.line(indent + 1, read ? line.replaceAll(read, `purrEdit${n}`) : line, node);
             this.out.line(indent, "}", null);
         }
         if (guard) this.out.line(indent - 1, "}", null);
@@ -2575,7 +2577,8 @@ export class Code {
         // (a value that only reads, `(this.hp)` too, is worked out before the Edit: what it reads is what the place left)
         const last = this.acts(right) || readsState(right) ? parts.length : parts.map(p => this.acts(p)).lastIndexOf(true);
         for (const [i, part] of parts.slice(0, last).entries()) {
-            const later = [...parts.slice(i + 1), right];
+            // (the 1 of `this.at(1).hits++` is no code of the file's)
+            const later = right.pos < 0 ? parts.slice(i + 1) : [...parts.slice(i + 1), right];
             // (`this.other.hp = this.roll()`: whose it is stays, but for a roll that may put another there)
             const named = part === at && /^[\w.!]+$/.test(at.getText());
             if (named ? later.some(l => this.ctx.helpers.naming.movesIn(l, at)) : !this.placed(part) || this.mayMove(part, later)) this.keptFirst(part, node, indent);

@@ -91,9 +91,9 @@ struct FMatchEvent
  * What a packet derives from: what one player's machine tells others' outside the match, as a voice chat's sound. It may be
  * lost, so nothing in the match may hang on it. Its UPROPERTYs are sent, but for Transient ones: 512 bytes at most.
  *
- * USTRUCT(BlueprintType) struct FVoiceFrame : public FMatchPacket { GENERATED_BODY()  UPROPERTY() TArray<uint8> Data; };
- * Match->Subscribe<FVoiceFrame>(this, &UVoice::Heard);     // In BeginPlay: void Heard(FPlayerID Sender, const FVoiceFrame& Frame)
- * Match->SendPacket(Frame);                                // To everyone else, or to a player or a TArray of them
+ *   USTRUCT(BlueprintType) struct FVoiceFrame : public FMatchPacket { GENERATED_BODY()  UPROPERTY() TArray<uint8> Data; };
+ *   Match->Subscribe<FVoiceFrame>(this, &UVoice::Heard);     // In BeginPlay: void Heard(FPlayerID Sender, const FVoiceFrame& Frame)
+ *   Match->SendPacket(Frame);                                // To everyone else, or to a player or a TArray of them
  *
  * Match is this machine's own: GetGameInstance()->GetSubsystem<UPurrMatch>() (PurrMatch.h). Simulated code sends events.
  */
@@ -107,9 +107,9 @@ struct FMatchPacket
  * What the game's own input derives from: what its player does, as this machine's code says it, where devices alone don't,
  * such as the way the camera looks. A game has one.
  *
- * USTRUCT() struct FAim : public FMatchInput { GENERATED_BODY()  UPROPERTY() float Yaw = 0; };
- * Session::SetInput(Aim);                          // In Tick, or wherever it's known
- * SIMULATE(WithOwner) void Move(const FAim& In);   // In the match, on every machine
+ *   USTRUCT() struct FAim : public FMatchInput { GENERATED_BODY()  UPROPERTY() float Yaw = 0; };
+ *   Session::SetInput(Aim);                          // In Tick, or wherever it's known
+ *   SIMULATE(WithOwner) void Move(const FAim& In);   // In the match, on every machine
  *
  * Each UPROPERTY is sent each tick: numbers, bool, enums, vectors, rotators, players, pointers to simulated Actors and structs
  * of those. A member without one stays on this machine.
@@ -127,8 +127,8 @@ struct FMatchInput
  * What the match's result derives from: who won, the scores, how long it took. A game has one. Simulated code sets it, or changes
  * it as the match goes on, and what the tick of Match::Finish() leaves in it is final.
  *
- * USTRUCT(BlueprintType) struct FRaceResult : public FMatchResult { GENERATED_BODY()  UPROPERTY() FPlayerID Winner; };
- * Match::Result<FRaceResult>().Winner = OwnerId;   // In simulated code
+ *   USTRUCT(BlueprintType) struct FRaceResult : public FMatchResult { GENERATED_BODY()  UPROPERTY() FPlayerID Winner; };
+ *   Match::Result<FRaceResult>().Winner = OwnerId;   // In simulated code
  *
  * Tick, a widget and other code of this machine's read it by the same line, still after the match. It holds what means something
  * then: players, numbers, bool, text, enums, vectors, and structs, arrays, sets and maps of those. An Actor is gone by then.
@@ -252,7 +252,7 @@ struct FPlayerCamera
  * from 0.0001 to 0.1. On a bad connection it stays where it was last known, and other players' follow their motion for a
  * moment. Set it from the tracked component's relative transform, so it's relative to the play area:
  *
- * Rig.LeftHand = FTrackedTransform(LeftController->GetRelativeTransform());
+ *   Rig.LeftHand = FTrackedTransform(LeftController->GetRelativeTransform());
  */
 USTRUCT(BlueprintType)
 struct FTrackedTransform

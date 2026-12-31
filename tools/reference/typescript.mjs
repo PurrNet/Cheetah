@@ -29,8 +29,13 @@ export function readTypeScript(root, packages) {
             if (tag) on = tag[1] === 'example' || tag[1] === 'remarks';
             if (on) kept.push(tag ? `\n${tag[2]}` : lines[i]);
         }
-        return kept.join('\n').replace(/\{@link(?:code)?\s+([^}|\s]+)[^}]*\}/g, '`$1`').trim();
+        return fenced(kept.join('\n')).replace(/\{@link(?:code)?\s+([^}|\s]+)[^}]*\}/g, '`$1`').trim();
     };
+    // An example is indented, after an empty line, as Markdown has it
+    const fenced = text => text.replace(/(?<=\n[ \t]*\n) {2,}\S.*(?:\n(?:[ \t]*\n)* {2,}\S.*)*/g, code => {
+        const lines = code.split('\n'), indent = Math.min(...lines.filter(l => l.trim()).map(l => /^ */.exec(l)[0].length));
+        return `\`\`\`ts\n${lines.map(l => l.slice(indent)).join('\n')}\n\`\`\``;
+    });
     const words = symbol => (symbol.declarations ?? []).map(text).find(Boolean) ?? '';
     const at = symbol => relative(web, symbol.declarations[0].getSourceFile().fileName).replace(/\\/g, '/');
     const hidden = declaration => ts.getCombinedModifierFlags(declaration) & (ts.ModifierFlags.Private | ts.ModifierFlags.Protected)

@@ -102,19 +102,20 @@ export function pagesOf(engine, { types }, { guides, version }) {
             return [codeCell(same[0]), `Also takes ${others.map(codeCell).join(', ')}`];
         }).join('<br>');
     };
-    const KINDS = [['constructor', 'Constructor'], ['property', 'Property'], ['method', 'Method'], ['event', fence === 'gdscript' ? 'Signal' : 'Event'], ['constant', 'Constant'], ['value', 'Value']];
+    const KINDS = [['constructor', 'Constructor', 'What it does'], ['property', 'Property', 'What it is'], ['method', 'Method', 'What it does'],
+        ['event', fence === 'gdscript' ? 'Signal' : 'Event', 'When it happens'], ['constant', 'Constant', 'What it means'], ['value', 'Value', 'What it means']];
     const membersOf = type => type.members.filter(m => !m.unsaid && !/^(_Purr|K2_)/.test(m.name) && !notAGames?.test(m.summary) && !(type.key === 'PurrRunner' && m.kind === 'constant'));
     const line = (type, m) => (m.static && !m.signature.startsWith('static ') && !/^static class$|^namespace$/.test(type.kind) && !['value', 'constant'].includes(m.kind) ? 'static ' : '') + m.signature.replace(/ = preload\(.*$/, '');
     const tables = (type, members, from) => {
         const out = [];
-        for (const [kind, title] of KINDS) {
+        for (const [kind, title, says] of KINDS) {
             const mine = members.filter(m => m.kind === kind), rows = new Map(), bareOnes = [];
             for (const m of mine) {
                 if (!m.summary) { if (!mine.some(o => o.name === m.name && o.summary)) bareOnes.push(m); continue; }
                 const k = `${m.range ?? ''} ${m.name}\n${m.summary}`;
                 rows.set(k, { range: m.range, summary: m.summary, lines: [...(rows.get(k)?.lines ?? []), line(type, m)] });
             }
-            if (rows.size) out.push(inPlace([...rows.values()].map(r => ({ range: r.range, row: `| ${signatures([...new Set(r.lines)])} | ${cell(r.summary, from)} |` })), [`| ${title} | What it ${{ value: 'means', constant: 'means', property: 'is' }[kind] ?? 'does'} |`.replace(/^(\| (?:Event|Signal) \|).*/, '$1 When it happens |'), '|---|---|']));
+            if (rows.size) out.push(inPlace([...rows.values()].map(r => ({ range: r.range, row: `| ${signatures([...new Set(r.lines)])} | ${cell(r.summary, from)} |` })), [`| ${title} | ${says} |`, '|---|---|']));
             // Values that say what they are by their names alone: an enum's, or a struct's of nothing but such
             if (bareOnes.length && (kind === 'value' || (kind === 'property' && !rows.size && bareOnes.length > 3) || (kind === 'property' && bareOnes.length > 20)))
                 out.push(bareOnes.some(m => m.range) ? inPlace(bareOnes.map(m => ({ range: m.range, row: `* \`${m.name}\`` }))) : `${rows.size ? 'And: ' : ''}${[...new Set(bareOnes.map(m => m.name))].map(n => `\`${n}\``).join(', ')}`);
