@@ -36,4 +36,16 @@ event(EarlySpawned) Ball_Awake()
     int[100000] all;
 }
 
+component Disc { }
+
+component Gun
+{
+    Prefab<Disc> puck;
+}
+
+system Gun_Shoot(Gun gun, mut World world)
+{
+    var made = Spawn(gun.puck, Transform { localPosition = float3.zero }, ifPresent: Ball { x = 1 });
+}
+
 scene Main { }

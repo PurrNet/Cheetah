@@ -322,6 +322,7 @@ static const source **sources; // As many as the program has files: it grows
 static int source_count;
 static int source_room;
 static int error_count;
+static bool rule_broken; // By code a front end lowered (front_ends_mistake)
 static unsigned long warnings_said; // Warnings and infos said by every compilation so far: diag_reset leaves it
 static diag_sink sink;
 static void *sink_user;
@@ -467,29 +468,21 @@ void diag_reset(void)
 {
     sources_forget();
     error_count = 0;
+    rule_broken = false;
     said_count = 0;
     muted = false;
 }
 
-static uint64_t said_key(const diag_severity severity, const loc at, const char *message)
+// Whether this diagnostic was said already; remembers it if not.
+static bool said_before(const diag_severity severity, const loc at, const char *message)
 {
     uint64_t h = 1469598103934665603ull;
     const int place[4] = {(int)severity, at.file, at.line, at.col};
     for (size_t i = 0; i < sizeof place; i++) h = (h ^ ((const unsigned char *)place)[i]) * 1099511628211ull;
     for (const char *c = message; *c; c++) h = (h ^ (unsigned char)*c) * 1099511628211ull;
-    return h;
-}
-
-static bool is_said(const uint64_t key)
-{
     for (int i = 0; i < said_count; i++) {
-        if (said[i] == key) return true;
+        if (said[i] == h) return true;
     }
-    return false;
-}
-
-static void remember(const uint64_t key)
-{
     if (said_count == said_room) {
         said_room = said_room ? said_room * 2 : 64;
         said = realloc(said, (size_t)said_room * sizeof *said);
@@ -497,15 +490,7 @@ static void remember(const uint64_t key)
             say_fatal("out of memory");
         }
     }
-    said[said_count++] = key;
-}
-
-// Whether this diagnostic was said already; remembers it if not.
-static bool said_before(const diag_severity severity, const loc at, const char *message)
-{
-    const uint64_t h = said_key(severity, at, message);
-    if (is_said(h)) return true;
-    remember(h);
+    said[said_count++] = h;
     return false;
 }
 
@@ -928,17 +913,6 @@ static char *message_of(char *fixed, const size_t room, const char *fmt, va_list
     return message;
 }
 
-// The developer's line `at` is of, where a front end lowered it, as one that has an error (is_said)
-static bool line_with_error(const loc at, uint64_t *key)
-{
-    const lines_place *e = lowered_entry_at(at);
-    if (!e) return false;
-    char line[1100];
-    snprintf(line, sizeof line, "%s\t%d", e->file, e->line);
-    *key = said_key(DIAG_ERROR, (loc){-1, 0, at.file}, line);
-    return true;
-}
-
 // Says a diagnostic, unless it was said already; false then, with its notes muted.
 static bool diagnose(const diag_severity severity, const loc at, const char *fmt, va_list args)
 {
@@ -947,8 +921,6 @@ static bool diagnose(const diag_severity severity, const loc at, const char *fmt
     noted_file = at.file;
     message = in_host_words(at.file, message, fixed);
     muted = said_before(severity, at, message);
-    uint64_t key;
-    if (!muted && severity == DIAG_ERROR && line_with_error(at, &key) && !is_said(key)) remember(key);
     if (!muted) {
         if (sink) to_sink(severity, at, message);
         else report(at, severity, message);
@@ -996,12 +968,11 @@ static void note_as_is(const char *text)
 }
 
 // `message`, purrc's of Purr that isn't right, where a front end wrote it: said as a line it didn't expect. What the
-// Purr is and what's wrong with it is for the report, and the developer's line is where to go around it. Nothing on a line
-// that has a rule's error: a name a rule hides is an unknown one next, and theirs to fix first.
+// Purr is and what's wrong with it is for the report, and the developer's line is where to go around it. Nothing once their
+// code breaks a rule, which is theirs to fix first: what has no prefab, or a name that's hidden, is wrong again wherever it's used.
 static void front_ends_mistake(const loc at, const char *message)
 {
-    uint64_t key;
-    if (line_with_error(at, &key) && is_said(key)) {
+    if (rule_broken) {
         error_count++; // Said or not, what it's of has one (diag_error_count)
         muted = true;
         return;
@@ -1064,7 +1035,10 @@ void diag_error_rule(const loc at, const char *fmt, ...)
     }
     va_list args;
     va_start(args, fmt);
-    if (diagnose(DIAG_ERROR, at, fmt, args)) error_count++;
+    if (diagnose(DIAG_ERROR, at, fmt, args)) {
+        error_count++;
+        rule_broken |= at.line > 0 && lowered_of(at.file);
+    }
     va_end(args);
 }
 

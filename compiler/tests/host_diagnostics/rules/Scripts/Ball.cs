@@ -25,3 +25,13 @@ public class Ball : MonoBehaviour
         Span<int> all = stackalloc int[100000];
     }
 }
+
+public class Gun : MonoBehaviour
+{
+    public Disc puck;
+
+    void Shoot()
+    {
+        var made = Instantiate(puck, Vector3.zero, Quaternion.identity);
+    }
+}

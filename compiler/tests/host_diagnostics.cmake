@@ -32,7 +32,7 @@ function(expect host purr)
     foreach(text IN ITEMS "can't snap" "Use a system" "mut var" "'mut " "is read-only" "Godot.Character" "GameObject"
                           "PurrEmbed" "Godot_" "<purr-embed" "__on_" "Send(" "addons/")
         string(FIND "${said}" "${text}" at)
-        if(NOT at EQUAL -1)
+        if(NOT at EQUAL -1 AND NOT (host STREQUAL "rules" AND text STREQUAL "GameObject")) # Unity's own, of a prefab
             message(FATAL_ERROR "${host}: purrc said '${text}', which is the Purr's:\n${said}")
         endif()
     endforeach()
@@ -94,8 +94,9 @@ ${said}")
 endif()
 
 # A rule of the match's the game's own code breaks is said as it is, and nothing of what only follows from it: an unknown
-# function, where it's one this build leaves out
+# function, where it's one this build leaves out, or a spawn of what has no prefab
 expect(rules out/game.purr
+    "Scripts/Ball.cs(31,5): error: the project has no prefab with Disc on its root GameObject"
     "Scripts/Ball.cs(9,9): error: the match runs the same on every machine, so it can't read Frame.dt"
     "Scripts/Ball.cs(10,9): error: 'Ball_Cheat' is 'dev', and this isn't a dev build"
     "Scripts/Ball.cs(15,9): error: a view can't change the match, and 'Ball' belongs to it"
@@ -108,8 +109,8 @@ expect(rules out/game.purr
 execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/rules" WORKING_DIRECTORY "${SOURCE}/rules" OUTPUT_QUIET ERROR_VARIABLE said)
 string(REGEX MATCHALL "error: " errors "${said}")
 list(LENGTH errors count)
-if(NOT count EQUAL 9 OR said MATCHES "PUR000")
-    message(FATAL_ERROR "rules: nine are broken, and purrc said:
+if(NOT count EQUAL 10 OR said MATCHES "PUR000")
+    message(FATAL_ERROR "rules: ten are broken, and purrc said:
 ${said}")
 endif()
 set(purrc_extra --dev)
