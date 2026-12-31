@@ -177,9 +177,7 @@ func _heard(line: String) -> void:
 		"warn":
 			_warn(_text(said))
 		_:
-			var session := _debugger.get_session(int(id))
-			if session != null and session.is_active():
-				session.send_message(CAPTURE + ":line", [said])
+			PurrFromEditor.say(_debugger.get_session(int(id)), CAPTURE, "line", [said])
 
 
 static func _text(said: String) -> String:

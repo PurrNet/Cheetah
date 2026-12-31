@@ -493,6 +493,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 		return godot_json
 
 	var shapes: Array = idents_root.get("shapes", []) if typeof(idents_root) == TYPE_DICTIONARY else []
+	_rays_asked = PurrLowerRay.asked_in(game_text)
 	var moves := PurrLowerCarried.moves(game_text)
 	_gives = moves.gives
 	_navigation.moves = moves
@@ -517,8 +518,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 			_scenes_held(root, scene_nodes, level_paths, made, holds)
 			_check_unresolved_links(packed, scene_nodes)
 			_link_shapes(scene_nodes + fixed_nodes, main_path, true)
-			_link_rays(scene_nodes, main_path)
-			_navigation.read(root, main_path, PurrBuild._world_of)
+			_link_rays(root, scene_nodes, fixed_nodes, main_path)
 			_build().free_instance(root))
 	_settle(scene_nodes, fixed_nodes, {}, moves, main_path)
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
@@ -824,8 +824,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 			"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, path)
 		if sdesc.root.has("tilemap"):   # Its body is one its tiles are in
 			sdesc["body"] = sdesc.root.body
-		_link_rays(sdesc.nodes, path, sdesc.root.merged({"path": "."}, true))
-		_navigation.read(sroot, path, PurrBuild._world_of)
+		_link_rays(sroot, sdesc.nodes, sdesc.fixed, path, sdesc.root)
 		_build().free_instance(sroot))
 	_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves, path)
 	_navigation.settle(path, sdesc.nodes + sdesc.fixed, sdesc.root)
@@ -865,6 +864,7 @@ static func _spawned_root(s: Dictionary) -> String:
 	return "return Spawn(GodotScenes.%s, %s, Owner { player = owner });" % [PurrLowerScene.prefab_of(s.path), put]
 
 
+var _rays_asked := false   # Whether the game's code asks a RayCast (PurrLowerRay)
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
 # _levels_of; "" where the game changes no scene
 var _level_text := ""
@@ -934,8 +934,7 @@ func _levels_of(game_text: String, main_path: String, values: Array, by_path: Di
 					_read_scene(root, by_path, by_name, shapes, lv.nodes, lv.fixed, lv.joints)
 					_check_unresolved_links(packed, lv.nodes)
 					_link_shapes(lv.nodes + lv.fixed, lv.path, true)
-					_link_rays(lv.nodes, lv.path)
-					_navigation.read(root, path, PurrBuild._world_of)
+					_link_rays(root, lv.nodes, lv.fixed, lv.path)
 					_build().free_instance(root))
 		# A node's number is the main scene's path's hash there; a level's, its scene's and its path's
 		for n in lv.nodes + lv.fixed:
@@ -1062,12 +1061,13 @@ func _link_shapes(nodes: Array, file: String, once := false) -> void:
 	PurrLowerShape.mark(nodes, wanted, file if once else "")
 
 
-# Leaves out of `nodes`, a scene's, the rays, the obstacles, the regions and the links that no code of the match names (PurrLowerRay.settle),
-# and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its line. `root`: what they're under, where it isn't
-# one of them
-func _link_rays(nodes: Array, file: String, root := {}) -> void:
+# Reads what a scene has for navigation, leaves out of its `nodes`, as described, the rays, the obstacles, the regions and the links
+# that no code of the match names (PurrLowerRay.settle), and says each path of `GetNode<RayCast3D>("Ground")` that finds none at its
+# line. `fixed`: its static bodies. `above`: what they're under, where it isn't one of them
+func _link_rays(root: Node, nodes: Array, fixed: Array, file: String, above := {}) -> void:
+	_navigation.read(root, file, PurrBuild._world_of)   # (first, as what's named is noted there)
 	var named := {}
-	for n: Dictionary in ([root] if not root.is_empty() else []) + nodes:
+	for n: Dictionary in ([above.merged({"path": "."}, true)] if not above.is_empty() else []) + nodes:
 		for holder: Dictionary in [n] + n.get("components", []):
 			for comp: Dictionary in holder.get("chain_comps", []):
 				for field: String in comp.links:
@@ -1083,9 +1083,13 @@ func _link_rays(nodes: Array, file: String, root := {}) -> void:
 					if maybe:
 						_unmet.get_or_add([comp["class"], r.name], problem)
 					else:
-						diagnostics.append(problem)
-	PurrLowerRay.settle(nodes, named, _say, _navigation, file)
-	_tiles.take(nodes, file, root)
+						_say(problem)
+	for one: Dictionary in above.get("ray", {}).get("said", []):
+		_say(one)
+	PurrLowerRay.settle(nodes, named, _say, _navigation, file, fixed)
+	if not _rays_asked:
+		PurrLowerRay.unasked(nodes + [above])
+	_tiles.take(nodes, file, above.merged({"path": "."}, true) if not above.is_empty() else {})
 
 
 # `GetNodeOrNull` is null in a scene that has none, but it was meant to find one in some scene
@@ -1830,15 +1834,17 @@ func _link_name(cc: Dictionary, field: String, path: String, names: Dictionary, 
 
 
 static func _body_physics(nodes: Array, scenes: Array, fixed: Array) -> String:
-	# A plain identity may cast rays against only unscripted scenery, and its RayCast nodes look with none there
-	for group in [nodes, scenes, fixed]:
+	for group in [nodes, scenes, fixed] + scenes.map(func(scene: Dictionary) -> Array: return scene.fixed):
 		for n in group:
-			if not (n.body as Dictionary).is_empty() or n.has("ray"):
-				return "2d" if n.flat else "3d"
-	for scene in scenes:
-		for n in scene.fixed:
 			if not (n.body as Dictionary).is_empty():
 				return "2d" if n.flat else "3d"
+	# A plain identity may cast rays against only unscripted scenery, and its RayCast nodes look with none there
+	for n in nodes:
+		if n.has("ray"):
+			return "2d" if n.flat else "3d"
+	for scene in scenes:
+		if scene.get("root", {}).has("ray"):
+			return "2d" if scene.flat else "3d"
 	return "none"
 
 
@@ -1864,6 +1870,8 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 	var parts: Array = lower._place(root, lower._float2(s.position) if flat else lower._float3(s.position), lower._float(s.angle) if flat else lower._quat(s.rotation))
 	parts.append_array(_values(root))
 	parts.append_array(_navigation.of_made_root(s.path))
+	if root.has("ray"):
+		parts.append(PurrLowerRay.component(lower, root.ray, {}))
 	parts.append_array(_tiles.components(lower, root))
 	parts.append_array(PurrLowerScene.owner(lower, root, {}))
 	parts.append("GodotScene { scene = %d }" % idx)
