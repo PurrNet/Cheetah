@@ -121,6 +121,7 @@ template <class T> struct TArray
 	int32 Add(const T& One) { T Kept = One; Of.push_back(Kept); return Num() - 1; }
 	void Append(const TArray& More) { const TArray Kept = More; Of.insert(Of.end(), Kept.Of.begin(), Kept.Of.end()); }
 	void RemoveAt(int32 I) { (*this)[I]; Of.erase(Of.begin() + I); }
+	void RemoveAt(int32 I, int32 Many) { Check(Many == 0 || (IsValidIndex(I) && I + Many <= Num()), "past the end of a TArray"); Of.erase(Of.begin() + I, Of.begin() + I + Many); }
 	T Pop() { T One = Last(); Of.pop_back(); return One; }
 	void Empty() { Of.clear(); }
 	template <class P> T* FindByPredicate(P Is)
@@ -155,6 +156,8 @@ template <class T> struct TArray
 	int32 AddUnique(const T& One) { const int32 At = Find(One); return At == INDEX_NONE ? Add(One) : At; }
 	int32 AddZeroed(int32 Many = 1) { Of.resize(Of.size() + Many); return Num() - Many; }
 	int32 Insert(const T& One, int32 At) { const T Kept = One; Of.insert(Of.begin() + At, Kept); return At; }
+	void InsertZeroed(int32 At, int32 Many = 1) { Of.insert(Of.begin() + At, Many, T()); }
+	void InsertDefaulted(int32 At, int32 Many = 1) { InsertZeroed(At, Many); }
 	void RemoveAtSwap(int32 I) { (*this)[I] = Last(); Of.pop_back(); }
 	int32 Remove(const T& One) { const T Kept = One; return RemoveAll([&](const T& Item) { return Item == Kept; }); }
 	int32 RemoveSingle(const T& One) { const int32 At = Find(One); if (At == INDEX_NONE) return 0; RemoveAt(At); return 1; }
