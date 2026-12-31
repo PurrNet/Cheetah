@@ -3622,10 +3622,11 @@ static int scene_read(const world *w, const int64_t native_id, const bool kept, 
     return used;
 }
 
+// Of the world that was asked for (b3t_find): a view asks before any tick has opened one here
 void b3t_read_colliders(const int64_t handle, purr_list_out *out, purr_list_out *hull_out)
 {
     collider *records; hull_geometry *hulls; int hull_count;
-    const int count = scene_read(active, handle, false, &records, &hulls, &hull_count);
+    const int count = scene_read(live.made ? &live : NULL, handle, false, &records, &hulls, &hull_count);
     void *hull_room = hull_count ? purr_list_out_room(hull_out, (uint32_t)hull_count) : NULL;
     if (hull_room) memcpy(hull_room,hulls,(size_t)hull_count*sizeof *hulls);
     purr_list_out_count(hull_out,hull_room ? (uint32_t)hull_count : 0);

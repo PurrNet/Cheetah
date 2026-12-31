@@ -8,6 +8,8 @@
 
 int64_t rewind_clock(void) { return (int64_t)purr_time_now_ns(); }
 
+void b2t_forget(void); // bridge.c
+
 static purr_entity tagged(purr_world *w, bool (*has)(const purr_world *, purr_entity))
 {
     for (uint32_t i = 1; i < w->entities.next_unused; i++) {
@@ -71,6 +73,28 @@ PURR_TEST(box2d_rewind_is_readonly_and_keeps_current_walls)
     purr_world_copy(&w, &saved);
     o=probe(&w, &local, time); PURR_CHECK(o->prepared && o->ray);
     purr_world_free(&unpacked); purr_world_free(&saved); purr_world_free(&w); purr_local_free(&local);
+}
+
+// A program that has the match and stepped nothing of it yet: its first question is a view's, of a time gone by
+PURR_TEST(box2d_rewind_is_asked_before_any_tick)
+{
+    purr_world w = {0};
+    purr_local local = {0};
+    purr_world_init(&w, 1.0f / 60.0f);
+    w.Request.sensor = tagged(&w, purr_has_Sensor);
+    for (int i = 0; i < 10; i++) purr_world_tick(&w);
+    const ViewTime time = {.tick = 2, .alpha = 0.5f, .valid = true};
+    const Observed_local said = *probe(&w, &local, time);
+    PURR_CHECK(said.prepared && said.ray && said.wall);
+    for (int again = 0; again < 2; again++) {
+        if (again) purr_local_init(&local);
+        b2t_forget();
+        const Observed_local *o = probe(&w, &local, time);
+        PURR_CHECK(o->prepared && o->ray && same(o->hit, said.hit) && near(o->fraction, said.fraction));
+        PURR_CHECK(o->wall && same(o->wallHit, said.wallHit) && near(o->wallFraction, said.wallFraction));
+        PURR_CHECK(o->inside == said.inside && o->insideCount == said.insideCount);
+    }
+    purr_world_free(&w); purr_local_free(&local);
 }
 
 PURR_TEST(box2d_rewind_respects_snaps_opt_out_and_despawns)
