@@ -252,10 +252,8 @@ export class LocalFunctions {
         const uses = this.uses(own, member), wrong = this.wrongUse(uses, f, name, reads, constants, member);
         if (wrong) return wrong;
         for (const g of family) if (!this.busy.has(g) && !this.of(madeFor(g))) return this.because(g, f, own);
-        const wholes = this.wholesOf(f), gives = f.type ? flat(f.type.getText()) + (this.isWhole(f) ? WHOLE : "") : this.gives(f, uses);
+        const wholes = this.wholesOf(f), gives = f.type ? flat(f.type.getText()) + (this.methods?.isAsked(f, this) ? " | undefined" : this.isWhole(f) ? WHOLE : "") : this.gives(f, uses);
         if (gives === undefined) return say(own, `Give ${name} a return type, like (): f32 => ...`);
-        const none = this.mayGiveNone(f) && uses.find(u => !this.listGiven(u, f) && this.isAskedIfNone(u.parent as ts.Expression, member));
-        if (none) return say(own, `${name} may give undefined. Say so in its type, like (): ${this.checker.typeToString(this.checker.getSignatureFromDeclaration(f)!.getReturnType(), f)} | undefined => ...`);
         const named = ts.isConstructorDeclaration(member) ? undefined : member.name ?? (member.parent as ts.VariableDeclaration | ts.PropertyAssignment | ts.PropertyDeclaration).name;
         const from = ts.isConstructorDeclaration(member) ? "new" : named && ts.isIdentifier(named) ? named.text : "in";
         let as = `${from}_${name}`;
@@ -476,6 +474,11 @@ export class LocalFunctions {
 
     /** What `f` gives back: null for nothing, and undefined where its type can't be written. */
     private gives(f: Outer, uses: readonly ts.Expression[]): string | null | undefined {
+        const type = this.givesOf(f, uses);
+        return type && this.methods?.isAsked(f, this) && !/\bundefined\b/.test(type) ? `${type.replace(WHOLE, "")} | undefined` : type;
+    }
+
+    private givesOf(f: Outer, uses: readonly ts.Expression[]): string | null | undefined {
         const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
         if (type.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined | ts.TypeFlags.Never)) return null;
         // (`const add = (n: number) => this.total += n;`, whose value no line takes)
@@ -490,33 +493,43 @@ export class LocalFunctions {
         return this.written(copies[0] && copies.every(t => t === copies[0]) ? copies[0] : type, f) ?? undefined;
     }
 
-    /** Whether `f` gives what a list may not have, `this.words[i]`, where TypeScript's type for it doesn't say so. */
-    private mayGiveNone(f: Func): boolean {
-        const type = this.checker.getSignatureFromDeclaration(f)!.getReturnType();
-        return !(type.flags & ts.TypeFlags.Undefined) && !(type.isUnion() && type.types.some(t => t.flags & ts.TypeFlags.Undefined))
-            && returnsOf(f).some(e => { while (ts.isParenthesizedExpression(e)) e = e.expression; return ts.isElementAccessExpression(e); });
-    }
-
     /**
      * Whether the code asks if `e`, or the variable that has it, is there. `isHanded` is told where it's given back, and with
-     * that one a text that has it asks too, which says so.
+     * that one a text that has it asks too, which says so, and what may have nothing itself. `seen`: the variables that have it.
      */
-    isAskedIfNone(e: ts.Expression, member: ts.Node, isHanded?: () => void): boolean {
+    isAskedIfNone(e: ts.Expression, member: ts.Node, isHanded?: () => void, seen: Set<ts.Symbol> = new Set()): boolean {
         let up: ts.Node = e.parent;
         for (; ts.isParenthesizedExpression(up); up = up.parent) e = up;
         if (ts.isBinaryExpression(up)) {
             const op = up.operatorToken.kind, other = up.left === e ? up.right : up.left;
-            if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) return up.left === e || !!isHanded && this.isAskedIfNone(up, member, isHanded);
+            if (op === ts.SyntaxKind.QuestionQuestionToken || op === ts.SyntaxKind.QuestionQuestionEqualsToken) return up.left === e || !!isHanded && this.isAskedIfNone(up, member, isHanded, seen);
+            if (isHanded && op === ts.SyntaxKind.EqualsToken && up.right === e) return this.isForNone(e) || ts.isIdentifier(up.left) && this.isVariableAsked(up.left, member, isHanded, seen);
             return other.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(other) && other.text === "undefined";
         }
         if (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) return up.expression === e && !!up.questionDotToken;
         if (ts.isTypeOfExpression(up) || isHanded && ts.isTemplateSpan(up)) return true;
         if (isHanded && (ts.isReturnStatement(up) || ts.isArrowFunction(up))) isHanded();
-        if (isHanded && ts.isConditionalExpression(up) && up.condition !== e) return this.isAskedIfNone(up, member, isHanded);
+        if (isHanded && ts.isConditionalExpression(up) && up.condition !== e) return this.isAskedIfNone(up, member, isHanded, seen);
+        if (isHanded && this.isForNone(e)) return true;
         // (0, "" and false are what the match has there, and as false as undefined is)
         const isTruth = ts.isPrefixUnaryExpression(up) && up.operator === ts.SyntaxKind.ExclamationToken || ts.isIfStatement(up) || ts.isConditionalExpression(up) && up.condition === e;
         if (isTruth) return !(this.checker.getTypeAtLocation(e).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike));
-        return ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && this.uses(up.name, member).some(u => this.isAskedIfNone(u, member, isHanded));
+        return ts.isVariableDeclaration(up) && ts.isIdentifier(up.name) && this.isVariableAsked(up.name, member, isHanded, seen);
+    }
+
+    private isVariableAsked(name: ts.Identifier, member: ts.Node, isHanded: (() => void) | undefined, seen: Set<ts.Symbol>): boolean {
+        const symbol = this.checker.getSymbolAtLocation(name), made = symbol?.valueDeclaration;
+        if (!symbol || seen.has(symbol) || !made || !ts.isVariableDeclaration(made)) return false;
+        seen.add(symbol);
+        return this.uses(name, member).some(u => this.isAskedIfNone(u, member, isHanded, seen));
+    }
+
+    /** Whether `e` is given to what may have nothing, a parameter that may be left out: the project's own, as the others take 0 for it. */
+    private isForNone(e: ts.Expression): boolean {
+        const { parent } = e, runs = ts.isCallExpression(parent) || ts.isNewExpression(parent) ? this.checker.getResolvedSignature(parent)?.declaration : undefined;
+        if (ts.isCallExpression(parent) && (!runs || runs.getSourceFile().isDeclarationFile)) return false;
+        const type = this.checker.getContextualType(e);
+        return !!type && type.isUnion() && type.types.some(t => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null));
     }
 
     private givesWhole(f: Outer): boolean {

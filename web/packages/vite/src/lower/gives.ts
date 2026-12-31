@@ -3,13 +3,15 @@
  * `area(): number { ... }` (rewritten.ts). Those that stand in for each other give one type, as a call may run any of them.
  */
 import ts from "@typescript/typescript6";
-import { type LocalFunctions } from "./lifted.js";
+import { functionOf, type Func, type LocalFunctions } from "./lifted.js";
 import { type Overridden, type Overrides } from "./overrides.js";
 import { returnsOf } from "./sharing.js";
 import { WHOLE } from "./whole.js";
 
 type Bodied = ts.MethodDeclaration | ts.GetAccessorDeclaration;
-type Family = ReadonlySet<Overridden>;
+/** What a line may call or read: one of a class or an interface, or a function outside them or made in a method. */
+type Any = Bodied | ts.MethodSignature | Func;
+type Family = ReadonlySet<Overridden | Func>;
 
 /** What those that stand in for each other give: TypeScript's type for it, and what of it that has as any number. */
 interface One {
@@ -20,6 +22,13 @@ interface One {
     readonly said: string | null;
     /** Whether some line asks if it's there, which TypeScript's type for it doesn't say. */
     readonly isAsked: boolean;
+}
+
+/** What may be missing and some line asks about: of which methods, where, and each `!` in them that says it never is. */
+interface Asked {
+    readonly families: ReadonlySet<Family>;
+    readonly places: ReadonlySet<ts.Node>;
+    readonly loose: ReadonlySet<ts.Node>;
 }
 
 /** Before a type that the code doesn't say. */
@@ -36,7 +45,9 @@ export class Gives {
     private readonly ones = new Map<Family, One | null>();
     private readonly nones = new Map<Family, boolean>();
     private readonly saids = new Map<Family, ts.TypeNode | null>();
-    private asked: { readonly families: ReadonlySet<Family>; readonly places: ReadonlySet<ts.Node> } | null = null;
+    /** Each function that is no member, which nothing stands in for. */
+    private readonly alone = new Map<Func, Family>();
+    private asked: Asked | null = null;
 
     /** `isRead`: whether a member of one of the files is the match's. */
     constructor(private readonly checker: ts.TypeChecker, private readonly files: ReadonlySet<ts.SourceFile>, private readonly overrides: Overrides, private readonly isRead: (f: ts.Node) => boolean) {}
@@ -65,8 +76,10 @@ export class Gives {
         const own = this.typeOf(f), said = this.said(f), held = said && isAsync(f) && ts.isTypeReferenceNode(said) ? said.typeArguments?.[0] : said;
         if (!own || own.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) return null;
         let text: string | null;
-        if (held) text = functions.saidIn(held.getText(), f) ?? functions.written(this.checker.getTypeFromTypeNode(held), f);
-        else {
+        if (held) {
+            text = functions.saidIn(held.getText(), f) ?? functions.written(this.checker.getTypeFromTypeNode(held), f);
+            if (text && this.isOpen(said!.parent, functions)) text += " | undefined";
+        } else {
             const one = this.oneOf(f, functions);
             if (!one) return null;
             text = one.whole ?? (one.said && functions.saidIn(one.said, f)) ?? functions.written(one.type, f);
@@ -109,17 +122,55 @@ export class Gives {
         return type && isAsync(f) ? this.checker.getAwaitedType(type) : type;
     }
 
+    /** Whether `f` says a type that never is undefined, `first(i: i32): string { return this.words[i]!; }`, and some line asks if what it gives is. */
+    isOpen(f: ts.Node, functions: LocalFunctions): boolean {
+        return (ts.isMethodSignature(f) || isBodied(f)) && !!f.type && this.isAsked(f, functions);
+    }
+
+    /** Whether some line asks if what `f` gives is there, where no type says that it may be missing. */
+    isAsked(f: Any, functions: LocalFunctions): boolean {
+        if (!this.isPlain(f)) return false;
+        const family = this.familyOf(f);
+        return this.mayBeNone(family) && this.askedIn(functions).families.has(family);
+    }
+
+    private familyOf(f: Any): Family {
+        if (!isFunction(f)) return this.overrides.of(f);
+        let one = this.alone.get(f);
+        if (!one) this.alone.set(f, one = new Set([f]));
+        return one;
+    }
+
+    /** Whether `node` is the `!` of what such a one gives, or one with no type. */
+    isLoose(node: ts.Node, functions: LocalFunctions): boolean {
+        return ts.isNonNullExpression(node) && this.askedIn(functions).loose.has(node);
+    }
+
+    /** Whether the type that `f` says has undefined in it, or is no value's. */
+    private saysNone(f: Any): boolean {
+        const type = this.checker.getTypeFromTypeNode(f.type!);
+        return isPromised(f.type!) || (type.isUnion() ? type.types : [type]).some(t => !!(t.flags & NOTHING));
+    }
+
+    /** Whether what `f` gives is known by its lines: no type says that it may be missing. */
+    private isPlain(f: Any): boolean {
+        if (!this.files.has(f.getSourceFile())) return false;
+        if (isFunction(f)) return !f.typeParameters && !f.asteriskToken && !isAsync(f) && (!f.type || !this.saysNone(f)) && this.isRead(f);
+        return !f.type || !f.typeParameters && !(isBodied(f) && ts.getDecorators(f)?.length) && !this.saysNone(f) && this.isRead(f)
+            && [...this.overrides.of(f)].every(m => !ts.isPropertyDeclaration(m) && !ts.isPropertySignature(m));
+    }
+
     /** Whether one of `family` may give what a list hasn't, `return this.words[i];`, where TypeScript's type for it doesn't say so. */
     private mayBeNone(family: Family): boolean {
         let may = this.nones.get(family);
         if (may !== undefined) return may;
         this.nones.set(family, false); // (One that calls itself gives what the rest of it does)
-        this.nones.set(family, may = [...family].some(m => isBodied(m) && returnsOf(m).some(e => this.isNone(e))));
+        this.nones.set(family, may = [...family].some(m => (isBodied(m) || isFunction(m)) && returnsOf(m).some(e => this.isNone(e))));
         return may;
     }
 
     private isNone(e: ts.Expression): boolean {
-        e = bare(e);
+        for (; isWrapped(e); e = e.expression) if (ts.isNonNullExpression(e) && this.checker.typeToString(this.checker.getTypeAtLocation(e.expression)).endsWith("| undefined")) return true;
         if (ts.isElementAccessExpression(e)) return true;
         if (ts.isConditionalExpression(e)) return this.isNone(e.whenTrue) || this.isNone(e.whenFalse);
         if (ts.isBinaryExpression(e)) return [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(e.operatorToken.kind) && this.isNone(e.right);
@@ -128,25 +179,27 @@ export class Gives {
             return !!made && ts.isVariableDeclaration(made) && !made.type && !!made.initializer && made.end <= e.pos && this.isNone(made.initializer);
         }
         const runs = ts.isCallExpression(e) ? this.checker.getResolvedSignature(e)?.declaration : ts.isPropertyAccessExpression(e) ? this.checker.getSymbolAtLocation(e.name)?.valueDeclaration : undefined;
-        return !!runs && isBodied(runs) && !runs.type && this.files.has(runs.getSourceFile()) && this.mayBeNone(this.overrides.of(runs));
+        return !!runs && (isBodied(runs) || ts.isMethodSignature(runs) || isFunction(runs)) && this.isPlain(runs) && this.mayBeNone(this.familyOf(runs));
     }
 
     /** Whether the place `e`, a call or a getter's name, is one that asks if what it gives is there, or hands that on to one that does. Null where it always is. */
     isAskedAt(e: ts.Expression, functions: LocalFunctions): boolean | null {
-        const made = this.made(e), family = made && this.mayBeNone(this.overrides.of(made)) ? this.overrides.of(made) : null;
+        const made = this.made(e, functions), family = made && this.mayBeNone(this.familyOf(made)) ? this.familyOf(made) : null;
         if (!family || !this.askedIn(functions).families.has(family)) return null;
         return this.askedIn(functions).places.has(e);
     }
 
-    /** The method with no type that `e` calls, or the getter it reads. */
-    private made(e: ts.Expression): Bodied | null {
+    /** What `e` calls or the getter it reads, where no type says that what it gives may be missing. */
+    private made(e: ts.Expression, functions: LocalFunctions): Any | null {
+        const f = ts.isCallExpression(e) ? functions.modules?.called(e.expression) ?? (ts.isIdentifier(e.expression) ? functionOf(this.checker.getSymbolAtLocation(e.expression)?.valueDeclaration) : null) : null;
+        if (f) return this.isPlain(f) ? f : null;
         const name = ts.isCallExpression(e) ? ts.isPropertyAccessExpression(e.expression) ? e.expression.name : null : ts.isPropertyAccessExpression(e) ? e.name : null;
         const made = name && this.checker.getSymbolAtLocation(name)?.valueDeclaration;
-        return made && isBodied(made) && ts.isMethodDeclaration(made) === ts.isCallExpression(e) && !made.type && this.files.has(made.getSourceFile()) ? made : null;
+        return made && (isBodied(made) || ts.isMethodSignature(made)) && ts.isGetAccessorDeclaration(made) !== ts.isCallExpression(e) && this.isPlain(made) ? made : null;
     }
 
     /** All that may be missing and is asked about, `this.first() ?? "none"`, and where: looked for once. */
-    private askedIn(functions: LocalFunctions): { readonly families: ReadonlySet<Family>; readonly places: ReadonlySet<ts.Node> } {
+    private askedIn(functions: LocalFunctions): Asked {
         if (this.asked) return this.asked;
         const families = new Set<Family>(), places = new Set<ts.Node>(), handed = new Map<Family, [ts.Node, Family][]>();
         const add = (place: ts.Node, family: Family): void => {
@@ -156,9 +209,9 @@ export class Gives {
             for (const [from, inner] of handed.get(family) ?? []) add(from, inner); // (`peek() { return this.first(); }`)
         };
         const visit = (n: ts.Node): void => {
-            const made = ts.isExpression(n) ? this.made(n) : null, family = made && this.mayBeNone(this.overrides.of(made)) ? this.overrides.of(made) : null;
+            const made = ts.isExpression(n) ? this.made(n, functions) : null, family = made && this.mayBeNone(this.familyOf(made)) ? this.familyOf(made) : null;
             if (family) {
-                const f = ts.findAncestor(n, ts.isFunctionLike), outer = f && isBodied(f) && !f.type ? this.overrides.of(f) : null;
+                const f = ts.findAncestor(n, ts.isFunctionLike), outer = f && (isBodied(f) || isFunction(f)) && this.isPlain(f) ? this.familyOf(f) : null;
                 const isHanded = (): void => {
                     if (!outer) return;
                     handed.set(outer, [...handed.get(outer) ?? [], [n, family]]);
@@ -169,7 +222,15 @@ export class Gives {
             ts.forEachChild(n, visit);
         };
         for (const file of this.files) visit(file);
-        return this.asked = { families, places };
+        const loose = new Set<ts.Node>(), loosen = (e: ts.Expression): void => {
+            for (; isWrapped(e); e = e.expression) if (ts.isNonNullExpression(e)) loose.add(e);
+            if (ts.isConditionalExpression(e)) [e.whenTrue, e.whenFalse].forEach(loosen);
+            else if (ts.isBinaryExpression(e) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(e.operatorToken.kind)) loosen(e.right);
+            const made = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
+            if (made && ts.isVariableDeclaration(made) && !made.type && made.initializer && made.end <= e.pos) loosen(made.initializer);
+        };
+        for (const family of families) for (const m of family) if (isBodied(m) || isFunction(m)) returnsOf(m).forEach(loosen);
+        return this.asked = { families, places, loose };
     }
 }
 
@@ -179,11 +240,19 @@ function isBodied(m: ts.Node): m is Bodied {
     return ts.isMethodDeclaration(m) || ts.isGetAccessorDeclaration(m);
 }
 
-function isAsync(f: Bodied): boolean {
+function isFunction(m: ts.Node): m is Func {
+    return ts.isArrowFunction(m) || ts.isFunctionExpression(m) || ts.isFunctionDeclaration(m);
+}
+
+function isAsync(f: Bodied | Func): boolean {
     return !!f.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword);
 }
 
-function bare(e: ts.Expression): ts.Expression {
-    while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = e.expression;
-    return e;
+function isPromised(type: ts.TypeNode): boolean {
+    return ts.isTypeReferenceNode(type) && type.typeName.getText() === "Promise";
+}
+
+/** Whether `e` is another expression in brackets, with a `!` or with a type. */
+function isWrapped(e: ts.Expression): e is ts.ParenthesizedExpression | ts.NonNullExpression | ts.AsExpression | ts.SatisfiesExpression {
+    return ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e) || ts.isSatisfiesExpression(e);
 }

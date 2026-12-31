@@ -144,7 +144,7 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
     const objects = new Objects(checker, asked, node => isMatchs(node, reached), isPages, isTaken);
     const overrides = new Overrides(checker, asked), rests = new Rests(checker, asked, overrides, f => (ts.isMethodSignature(f) ? ts.isInterfaceDeclaration(f.parent)
         : isMatchs(f, reached) && (reached.has(f as Outer) ? modules.isSeen(f as Outer) : !ts.isArrowFunction(f) && !ts.isFunctionExpression(f) || isConstant(f))));
-    const gives = new Gives(checker, asked, overrides, f => isMatchs(f, reached)), functions = new LocalFunctions(checker, isTaken, modules, reached, objects, rests, gives);
+    const gives = new Gives(checker, asked, overrides, f => ts.isMethodSignature(f) || isMatchs(f, reached)), functions = new LocalFunctions(checker, isTaken, modules, reached, objects, rests, gives);
     for (const file of asked) {
         const written = new Rewriter(checker, file, members, false, functions, objects, rests, gives).written();
         if (written) files.set(file.fileName, written);
@@ -225,7 +225,7 @@ class Rewriter {
     private changes(node: ts.Node): boolean {
         let known = this.known.get(node);
         if (known === undefined) {
-            known = !(ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ? this.isOther(node) || this.isSure(node) || !!ts.forEachChild(node, n => this.changes(n))
+            known = !(ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) ? this.isOther(node) || this.isSure(node) || this.isOpen(node) || !!ts.forEachChild(node, n => this.changes(n))
                 : ts.isTypeLiteralNode(node) && !!this.objects?.typed(node) || !!ts.forEachChild(node, n => this.changes(n));
             this.known.set(node, known);
         }
@@ -242,6 +242,12 @@ class Rewriter {
     /** Whether nothing asks here if what the call or the getter `node` gives is there, and its type says that it may not be: `this.first()!`. */
     private isSure(node: ts.Node): boolean {
         return (ts.isCallExpression(node) || ts.isPropertyAccessExpression(node)) && !ts.isExpressionStatement(node.parent) && !!this.functions && this.untyped?.isAskedAt(node, this.functions) === false && isMatchs(node, this.functions.reached);
+    }
+
+    /** Whether `node` is the type of a method that says it always gives one, or the `!` of what that gives, where some line asks if it's there: `: string | undefined`. */
+    private isOpen(node: ts.Node): boolean {
+        if (!this.functions || !this.untyped || this.pages) return false;
+        return ts.isNonNullExpression(node) ? this.untyped.isLoose(node, this.functions) : (ts.isMethodDeclaration(node) || ts.isMethodSignature(node) || ts.isGetAccessor(node)) && this.untyped.isOpen(node, this.functions);
     }
 
     private isOther(node: ts.Node): boolean {
@@ -324,6 +330,7 @@ class Rewriter {
     }
 
     private changed(node: ts.Node): Piece[] | null {
+        if (ts.isNonNullExpression(node) && this.isOpen(node)) return this.bare(node.expression);
         const shape = ts.isTypeLiteralNode(node) && this.objects?.typed(node);
         if (shape) return this.put(this.objects!.nameIn(shape, this.file), node);
         if (this.changes(node) && this.isOther(node)) {
@@ -380,6 +387,7 @@ class Rewriter {
             all.push(...apart.length ? [...this.own(at, child.getStart(this.file)),
                 ...this.block(child as ts.Block, apart.flatMap(p => this.starts(p.name as ts.BindingPattern, this.taken.get(p)!, child)))] : this.of(child, at));
             if (type && !ts.isBlock(child)) all.push(...this.close(`: ${type}`, child));
+            if (child === (node as ts.SignatureDeclaration).type && this.isOpen(node)) all.push(...this.close(" | undefined", child));
             at = child.end;
         });
         if (ts.isFunctionLike(node)) for (const p of node.parameters) if (this.taken.has(p)) for (const n of namesIn(p.name)) this.read.delete(this.checker.getSymbolAtLocation(n)!);
@@ -445,7 +453,7 @@ class Rewriter {
         const name = (ts.isVariableStatement(node) ? node.declarationList.declarations[0]! : node as Outer | ts.PropertyAssignment | ts.PropertyDeclaration).name as ts.Identifier;
         const start = node.getStart(this.file), at = name.getStart(this.file), isAsync = !!f.modifiers?.some(m => m.kind === ts.SyntaxKind.AsyncKeyword);
         const line = ts.isVariableStatement(node) ? node.declarationList.getStart(this.file) : at, first = [...this.own(start, line), ...this.put(f === node ? "" : `${isAsync ? "async " : ""}${ts.isVariableStatement(node) ? "function" : ""}${f.asteriskToken ? "* " : " "}`, name)];
-        const { wholes, gives } = this.functions!.head(f), body = f.body!, all = [...first, ...this.ends(line, at), ...this.own(at, name.end)];
+        const { wholes, gives } = this.functions!.head(f), body = f.body!, isAsked = !!this.untyped?.isAsked(f, this.functions!), all = [...first, ...this.ends(line, at), ...this.own(at, name.end)];
         let from = name.end;
         if (f.typeParameters) {
             all.push(...this.put("<", f), ...this.own(f.typeParameters.pos, f.typeParameters.end), ...this.put(">", f));
@@ -458,7 +466,7 @@ class Rewriter {
             from = p.end;
         }
         all.push(...this.put(")", f));
-        if (f.type) all.push(...this.ends(from, f.type.getStart(this.file)), ...this.put(": ", f.type), ...this.own(f.type.getStart(this.file), f.type.end), ...this.functions!.isWhole(f) ? this.put(WHOLE, f.type) : []);
+        if (f.type) all.push(...this.ends(from, f.type.getStart(this.file)), ...this.put(": ", f.type), ...this.own(f.type.getStart(this.file), f.type.end), ...isAsked ? this.put(" | undefined", f.type) : this.functions!.isWhole(f) ? this.put(WHOLE, f.type) : []);
         else if (gives) all.push(...this.put(`: ${gives}`, name));
         return [...all, ...this.put(" ", body), ...this.ends(f.type?.end ?? from, body.getStart(this.file)), ...this.does(f, gives === null), ...this.ends(body.end, node.end)];
     }
@@ -523,7 +531,7 @@ class Rewriter {
     /** `odd` of `this.list.filter(odd)` as `(x) => this.run_odd(x)`, with as many as it takes. */
     private hands(node: ts.Identifier | ts.PropertyAccessExpression, l: Lifted): Piece[] {
         const names = l.f.parameters.map(p => this.name(p.name)).join(", ");
-        return this.put(`(${names}) => ${this.headOf(node, l, l.f.parameters.length)}${names})`, node);
+        return this.put(`(${names}) => ${this.headOf(node, l, l.f.parameters.length)}${names})${this.untyped?.isAsked(l.f, this.functions!) ? "!" : ""}`, node);
     }
 
     /** The function `l` as a method, on one line, so that each line of the file stays where it was. */
@@ -959,7 +967,7 @@ class Rewriter {
             from = p.end;
         }
         if (node.type) {
-            body.push(...this.own(from, node.type.end));
+            body.push(...this.own(from, node.type.end), ...this.isOpen(node) ? this.close(" | undefined", node.type) : []);
             from = node.type.end;
         }
         if (!node.body) return [...body, ...isGet ? [] : this.nothing(from), ...this.own(isGet ? from : this.after(from), node.end)];

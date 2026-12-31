@@ -31,8 +31,6 @@ export class Hero extends Simulated {
         this.n = own.call(this);
         const made = (x: number) => ({ hp: x, name: null }); // expect: PTS0002 includes: Give made a return type, like (): f32 => ...
         this.n = made(1).hp;
-        const at = (i: number) => this.list[i]; // expect: PTS0002 includes: at may give undefined. Say so in its type, like (): number | undefined => ...
-        if (at(3) === undefined) this.n = 1;
     }
 
     @simulate around() {
