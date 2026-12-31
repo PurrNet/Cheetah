@@ -102,6 +102,7 @@ component Reader
     int wentOnBeats;
     int wentOnTimeout;
     int timeout;
+    int wentOnTold;
     string word = "out of time";
     Entity<Reader> other;
 }
@@ -361,6 +362,10 @@ async void Reader_Waits() given (mut Reader reader, World world, Entity self)
         if (reader.age >= reader.timeout && reader.word == "out of time") break;
     }
     reader.wentOnTimeout = reader.age;
+    int told = reader.age * 10;
+    Reader_Told(told);
+    await Wait.Ticks(1);
+    reader.wentOnTold = reader.age;
 }
 
 async void Rounds_Nothing() given (Rounds rounds)
@@ -639,6 +644,10 @@ Entity<Reader> Reader_Other() given (Reader reader)
 int Reader_Past() given (Reader reader)
 {
     return reader.age - reader.wentOnOther;
+}
+
+void Reader_Told(int what)
+{
 }
 
 [Coroutine]

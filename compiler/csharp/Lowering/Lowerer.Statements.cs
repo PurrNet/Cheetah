@@ -19,13 +19,6 @@ namespace PurrNet.Cheetah.CSharp
 
         void Written(StatementSyntax s, int depth)
         {
-            int from = LinesEnd;
-            StatementItself(s, depth);
-            ReadLeftOut(s, from, depth); // (Lowerer.Parts.cs)
-        }
-
-        void StatementItself(StatementSyntax s, int depth)
-        {
             From(s);
             if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // (Lowerer.Parts.cs)
             {

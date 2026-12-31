@@ -55,6 +55,7 @@
         { "name": "wentOnBeats", "key": "wentOnBeats", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "wentOnTimeout", "key": "wentOnTimeout", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "timeout", "key": "timeout", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnTold", "key": "wentOnTold", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "word", "key": "word", "kind": "state", "serialized": true, "shape": 4, "default": "\"out of time\"" },
         { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 5 }
       ],
@@ -117,7 +118,7 @@
     { "class": "Names", "method": "StopsEither", "file": "Names.cs", "line": 57 },
     { "class": "Names", "method": "StopsOuter", "file": "Names.cs", "line": 40 },
     { "class": "Reader", "method": "Ready", "file": "Reader.cs", "line": 18 },
-    { "class": "Reader", "method": "Waits", "file": "Reader.cs", "line": 28 },
+    { "class": "Reader", "method": "Waits", "file": "Reader.cs", "line": 30 },
     { "class": "Rounds", "method": "Insides", "file": "Rounds.cs", "line": 41 },
     { "class": "Rounds", "method": "Named", "file": "Rounds.cs", "line": 46 },
     { "class": "Rounds", "method": "NoRealSeconds", "file": "Rounds.cs", "line": 39 },

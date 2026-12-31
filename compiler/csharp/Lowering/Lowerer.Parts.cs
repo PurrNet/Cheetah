@@ -4,10 +4,10 @@
 // properties and operators are written once the match's code names them, as a class's methods are: a part of it can be plain
 // C#'s own, or one that a tool writes, full of .NET.
 
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         bool IsOnDemand(ISymbol member) =>
             member?.ContainingType is INamedTypeSymbol { TypeKind: TypeKind.Struct } type && InParts(type) && !IsGenerated(type)
             && (member is IPropertySymbol { IsStatic: false, IsIndexer: false } property ? !IsAutoProperty(property)
-                : member is IMethodSymbol method && !IsBodiless(method) && (method.MethodKind == MethodKind.UserDefinedOperator
+                : member is IMethodSymbol method && (!IsBodiless(method) || IsCalled(method)) && (method.MethodKind == MethodKind.UserDefinedOperator
                     || method.MethodKind == MethodKind.Ordinary && !method.IsStatic && !IsObjectOverride(method) && !IsAskedByName(method, Kind(type))));
 
         // The other of two operators that go together, in C# as in Purr: `>` beside `<`
@@ -123,9 +123,10 @@ namespace PurrNet.Cheetah.CSharp
         void HalfRefused(IMethodSymbol method) =>
             Report(method.Locations[0], "PCS0200", $"Simulated code can't use `{method.Name}`, which is a `partial` method. Write it in one place, without `partial`.");
 
-        // Whether a struct is written without `method`: a partial one, but for what the match asks of it by its name
+        // Whether a struct is written without `method`: a partial one, but for what the match asks of it by its name, and one with
+        // no body that a call of it is written of
         bool IsPartial(MethodDeclarationSyntax method, string kind) =>
-            method.Modifiers.Any(SyntaxKind.PartialKeyword) && !IsAskedByName((IMethodSymbol)ModelOf(method.SyntaxTree).GetDeclaredSymbol(method), kind);
+            method.Modifiers.Any(SyntaxKind.PartialKeyword) && ModelOf(method.SyntaxTree).GetDeclaredSymbol(method) is IMethodSymbol symbol && !IsAskedByName(symbol, kind) && !IsCalled(symbol);
 
         // One that has no body in any part
         static bool IsBodiless(IMethodSymbol method) =>
@@ -133,10 +134,11 @@ namespace PurrNet.Cheetah.CSharp
             && written.Modifiers.Any(SyntaxKind.PartialKeyword);
 
         HashSet<SyntaxNode> callsLeftOut;
-        HashSet<ISymbol> namedLeftOut;
+        HashSet<ISymbol> bodilessCalled;
 
         // The calls that C# leaves out, each with what it's handed and what it's called on: `Changed(Next());` of a method with
-        // no body. The study reads nothing of them: for `Changed(GetComponent<Health>());` no Health is needed
+        // no body. The study reads nothing of them: for `Changed(GetComponent<Health>());` no Health is needed. One that does
+        // nothing anyway, `Changed(hp);`, is a call like any other, of a method that does nothing
         HashSet<SyntaxNode> CallsLeftOut()
         {
             if (callsLeftOut != null)
@@ -144,11 +146,11 @@ namespace PurrNet.Cheetah.CSharp
             if (basis != null)
             {
                 callsLeftOut = basis.CallsLeftOut();
-                namedLeftOut = basis.namedLeftOut;
+                bodilessCalled = basis.bodilessCalled;
                 return callsLeftOut;
             }
             callsLeftOut = new HashSet<SyntaxNode>();
-            namedLeftOut = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            bodilessCalled = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             foreach (var tree in GameTrees())
             {
                 foreach (var written in tree.Declared<MethodDeclarationSyntax>())
@@ -160,15 +162,58 @@ namespace PurrNet.Cheetah.CSharp
                         SyntaxNode call = use.Key.FirstAncestorOrSelf<InvocationExpressionSyntax>();
                         if (call == null || !Same(Definition(use.Value.GetSymbolInfo(call).Symbol), method))
                             continue;
+                        if (!InProperty(call, use.Value) && OnlyHandsOver((InvocationExpressionSyntax)call, method, use.Value))
+                        {
+                            bodilessCalled.Add(method);
+                            continue;
+                        }
                         while (call.Parent is ConditionalAccessExpressionSyntax)
                             call = call.Parent;
                         callsLeftOut.Add(call);
-                        namedLeftOut.UnionWith(call.Under<IdentifierNameSyntax>().Select(name => use.Value.GetSymbolInfo(name).Symbol).OfType<ILocalSymbol>());
                     }
                 }
             }
             return callsLeftOut;
         }
+
+        // Whether such a call hands over what is there already and does nothing else, so that it's the same whether it's made or not:
+        // it runs none of the game's code, changes and declares nothing, and each local it names has a value by then
+        bool OnlyHandsOver(InvocationExpressionSyntax call, IMethodSymbol method, CachedModel m)
+        {
+            if (method.IsGenericMethod || method.Parameters.Any(p => p.RefKind != RefKind.None || p.IsParams)
+                || !(call.Expression is IdentifierNameSyntax || call.Expression is MemberAccessExpressionSyntax on && (on.Expression is ThisExpressionSyntax || m.GetSymbolInfo(on.Expression).Symbol is INamedTypeSymbol)))
+                return false;
+            var locals = new List<ISymbol>();
+            foreach (var given in call.ArgumentList.Arguments.Select(argument => argument.Expression))
+            {
+                var type = m.GetTypeInfo(given);
+                if (type.Type != null && !Same(type.Type, type.ConvertedType) && !(type.Type.IsValueType && type.ConvertedType?.IsValueType == true))
+                    return false;
+                foreach (var node in given.DescendantNodesAndSelf(within => !(within is InvocationExpressionSyntax named && IsNameOf(named))))
+                {
+                    if (node is VariableDesignationSyntax || node is AnonymousFunctionExpressionSyntax || !(node is InvocationExpressionSyntax) && IsEffect(node))
+                        return false;
+                    switch (m.GetSymbolInfo(node).Symbol)
+                    {
+                        case IMethodSymbol { MethodKind: MethodKind.Constructor } made when made.ContainingType.IsReferenceType || made.DeclaringSyntaxReferences.Length > 0:
+                        case IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ReducedExtension or MethodKind.LocalFunction or MethodKind.DelegateInvoke } asked when !asked.IsStatic || !IsQuiet(asked):
+                        case IPropertySymbol its when its.DeclaringSyntaxReferences.Length > 0 ? !IsAutoProperty(its) : its.ContainingType.Name == "Random" || its.Name.IndexOf("andom", StringComparison.Ordinal) >= 0:
+                            return false;
+                        case ILocalSymbol { IsConst: false } local:
+                            locals.Add(local);
+                            break;
+                    }
+                }
+            }
+            return locals.Count == 0 || locals.All(((SemanticModel)m).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry.Contains);
+        }
+
+        // Whether code is in a property with a `set`, which can call no method: one with a `get` alone is a function (Identity.Properties)
+        static bool InProperty(SyntaxNode code, CachedModel m) =>
+            code.FirstAncestorOrSelf<PropertyDeclarationSyntax>() is PropertyDeclarationSyntax syntax && m.GetDeclaredSymbol(syntax) is IPropertySymbol property && property.SetMethod != null && HasCode(property);
+
+        // Whether a method with no body has calls that are written, and so is written itself
+        bool IsCalled(IMethodSymbol method) => CallsLeftOut() != null && bodilessCalled.Contains(method);
 
         bool IsLeftOut(ExpressionSyntax call) => CallsLeftOut().Contains(call);
 
@@ -195,63 +240,29 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a name is only there for such a call
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);
 
-        // C# has a local read by such a call, and purrc says of one that no line reads that it's never used. So a line of its own
-        // reads it, `_ = died;`, right after the one that declares it: `bool died = false; if (hp <= 0) died = true; Killed(died);`
-        void ReadLeftOut(ILocalSymbol local, int depth)
-        {
-            if (CallsLeftOut().Count > 0 && namedLeftOut.Contains(local))
-                Beside(depth, "_ = " + local.Name + ";");
-        }
+        // Whether a type's values are plain ones: numbers, texts, vectors and the game's own structs of those
+        static bool IsPlain(ITypeSymbol type) =>
+            IsNumberOrText(type) || type.IsUnmanagedType && type is INamedTypeSymbol named
+                && (IsUnity(named) && UnityTypes.ContainsKey(named.Name) || IsGodot(named) && GodotValueTypes.ContainsKey(named.Name) || named.DeclaringSyntaxReferences.Length > 0);
 
-        // ...of a statement whose lines are those written since `from`, where one of them declares it with a value: a component
-        // looked up is no local in Purr, nor is a list another name of the one it's taken from. An object that is one of a list's is
-        // the number of its place there (`foundAt`), and a Transform3D is two (`at_origin`, `at_turn`)
-        void ReadLeftOut(StatementSyntax s, int from, int depth)
-        {
-            if (!(s is LocalDeclarationStatementSyntax { IsConst: false } made) || CallsLeftOut().Count == 0)
-                return;
-            foreach (var local in made.Declaration.Variables.Select(v => model.GetDeclaredSymbol(v)).OfType<ILocalSymbol>().Where(namedLeftOut.Contains))
-            {
-                var lines = (capture != null ? capture.Skip(from).Where(line => line.Depth == depth).Select(line => line.Text)
-                    : output.ToString(from, output.Length - from).Split('\n').Where(line => line.Length > depth * 4 && line[depth * 4] != ' ').Select(line => line.Substring(depth * 4))).ToList();
-                foreach (var name in lines.Select(line => Regex.Match(line, @"^(?!(?:else|return)\b)\w[\w.<>\[\],? ]* (" + Regex.Escape(local.Name) + @"(?:At|_\w+)?) = ")).Where(its => its.Success).Select(its => its.Groups[1].Value).Distinct())
-                    if (!lines.Contains("_ = " + name + ";"))
-                        Beside(depth, "_ = " + name + ";");
-            }
-        }
-
-        // Where the next line goes
-        int LinesEnd => capture?.Count ?? output.Length;
-
-        // What is written of such a call: a line that reads each local it names which another line declares in its middle, where that
-        // has a value by then. And those it declares itself, which C# has, with no value: `Got(Next(out int left)); left = 3;`
+        // What is written of such a call: the names it declares, which the code around it has too, with no value:
+        // `Got(Next(out int left)); left = 3;`. And the plain values it names are read, as for C#, or purrc would say that
+        // `was` is never used: `int was = hp; hp = value; Changed(was);`
         void WithoutCall(ExpressionStatementSyntax call, int depth)
         {
             SayLeftOut(call.Expression);
-            foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
-                if (model.GetDeclaredSymbol(made) is ILocalSymbol own && !NeverNamed(own))
-                    Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
-            ImmutableArray<ISymbol> assigned = default;
-            foreach (var name in call.Under<IdentifierNameSyntax>().GroupBy(name => name.Identifier.ValueText).Select(same => same.First()))
+            var function = ((SemanticModel)model).GetEnclosingSymbol(call.SpanStart);
+            var named = call.DescendantNodes().OfType<IdentifierNameSyntax>().Where(name => model.GetSymbolInfo(name).Symbol is ILocalSymbol { IsConst: false, IsRef: false } local
+                && IsPlain(local.Type) && Same(local.ContainingSymbol, function)).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
+            if (named.Count > 0)
             {
-                if (!(model.GetSymbolInfo(name).Symbol is ILocalSymbol local) || !IsNamedInLine(local) || call.Span.Contains(local.Locations[0].SourceSpan))
-                    continue;
-                if (assigned.IsDefault)
-                    assigned = ((SemanticModel)model).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry;
-                if (assigned.Contains(local, SymbolEqualityComparer.Default) && Expression(name) == RowName(local))
-                    Beside(depth, "_ = " + RowName(local) + ";");
+                var set = ((SemanticModel)model).AnalyzeDataFlow(call.Expression).DefinitelyAssignedOnEntry;
+                foreach (var name in named.Where(name => set.Contains(model.GetSymbolInfo(name).Symbol)))
+                    Beside(depth, "_ = " + Expression(name) + ";");
             }
+            foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
+                if (model.GetDeclaredSymbol(made) is ILocalSymbol own && ScopeOf(own).Under<IdentifierNameSyntax>().Any(name => !call.Span.Contains(name.Span) && name.Identifier.ValueText == own.Name && Same(model.GetSymbolInfo(name).Symbol, own)))
+                    Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
         }
-
-        // `out int left` and `is int left`, but where only such calls name it, which is `out _` in Purr: not what a tuple is taken apart
-        // into, nor what a `case` names, which have a line each. And a loop's `int i = 0`, where its test doesn't read it
-        bool IsNamedInLine(ILocalSymbol local) => local.DeclaringSyntaxReferences[0].GetSyntax() switch
-        {
-            SingleVariableDesignationSyntax its => !(its.Parent is ParenthesizedVariableDesignationSyntax or DeclarationExpressionSyntax { Parent: ArgumentSyntax { Parent: TupleExpressionSyntax } })
-                && its.FirstAncestorOrSelf<CasePatternSwitchLabelSyntax>() == null && !NeverNamed(local),
-            VariableDeclaratorSyntax { Parent: VariableDeclarationSyntax { Variables: { Count: 1 }, Parent: ForStatementSyntax { Incrementors: { Count: < 2 }, Condition: var test } } } =>
-                test == null || !test.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == local.Name),
-            _ => false,
-        };
     }
 }

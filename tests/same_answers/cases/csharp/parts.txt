@@ -386,3 +386,26 @@ public class It
         Say($"{hp} {Hp} {Gold} {gold} {purse.Gold} {purse.Silver}");
     }
 }
+
+### NoBodyKept
+public class It
+{
+    int hp = 3, asked;
+    partial void Seen(int n);
+    partial void Met(int n, int how);
+    int Next() { asked++; return asked; }
+    void Two(int by) { by++; Seen(by); Met(by, Next()); hp++; }
+    void Run()
+    {
+        int d = hp * 2, e = hp + 1;
+        Action tell = () => { Seen(d); hp++; };
+        tell();
+        Action ask = () => { Met(e, Next()); hp++; };
+        ask();
+        void Told() { Seen(d); Met(e, Next()); hp++; }
+        Told();
+        Two(2);
+        for (int i = 0; hp < 10; Seen(i)) hp++;
+        Say($"{hp} {asked}");
+    }
+}

@@ -1066,7 +1066,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         bool Reads(SyntaxNode body, IParameterSymbol parameter) =>
-            body.Under<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, parameter) && !InCallLeftOut(id));
+            body.Under<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, parameter));
 
         static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
     }

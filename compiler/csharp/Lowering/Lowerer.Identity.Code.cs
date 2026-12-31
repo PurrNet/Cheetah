@@ -428,7 +428,7 @@ namespace PurrNet.Cheetah.CSharp
                 var rest = code == null ? null : code.Lookups.Values.FirstOrDefault(l => l.EditRest == statements[i]);
                 if (rest == null)
                 {
-                    int first = i, from = LinesEnd;
+                    int first = i;
                     LetAnglesGo(statements[i], depth, false);
                     // Several statements written as one thing (a Spawn's lines)
                     int at = i, written = code == null ? 0 : Together(statements, at, depth, () =>
@@ -438,8 +438,6 @@ namespace PurrNet.Cheetah.CSharp
                         Statement(statements[i], depth);
                     else
                         i += written - 1;
-                    for (int one = first; written > 0 && one <= i; one++)
-                        ReadLeftOut(statements[one], from, depth); // (Lowerer.Parts.cs)
                     for (; first <= i; first++)
                         LetAnglesGo(statements[first], depth, true);
                     continue;

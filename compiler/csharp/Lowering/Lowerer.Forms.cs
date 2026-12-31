@@ -216,10 +216,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var declared = Declaration(f.Declaration, allowMut: true, i);
                     if (declared != null)
-                    {
                         Line(depth + 1, declared + ";");
-                        ReadLeftOut((ILocalSymbol)model.GetDeclaredSymbol(f.Declaration.Variables[i]), depth + 1); // (Lowerer.Parts.cs)
-                    }
                 }
             foreach (var start in f.Initializers)
                 ExpressionStatement(start, depth + 1);

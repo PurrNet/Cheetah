@@ -128,7 +128,7 @@ namespace PurrNet.Cheetah.CSharp
         const string OneStep = "await Wait.Steps(1);";
 
         // Whether a line of Purr declares a name, as `out int left` does: `timeout` doesn't, nor the text "out of time"
-        static bool DeclaresName(string line) => Regex.Matches(line, @"""(?:\\.|[^""\\])*""|(?<![\w.])out (?!_\W)").Cast<Match>().Any(found => found.Value[0] != '"');
+        static bool DeclaresName(string line) => Regex.Matches(line, @"""(?:\\.|[^""\\])*""|'(?:\\.|[^'\\])*'|(?<![\w.])out (?!_\W)").Cast<Match>().Any(found => found.Value[0] == 'o');
 
         const string Waits = "Use `yield return null`, `new WaitForSeconds(seconds)`, `new WaitUntil(() => ready)`, another coroutine (`yield return Other();`) or what `StartCoroutine` returned.";
 

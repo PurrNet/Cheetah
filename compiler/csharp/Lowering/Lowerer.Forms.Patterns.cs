@@ -186,11 +186,8 @@ namespace PurrNet.Cheetah.CSharp
             if (section.Labels.Count == 1 && section.Labels[0] is CasePatternSwitchLabelSyntax label)
                 foreach (var designation in label.Pattern.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>())
                     if (model.GetDeclaredSymbol(designation) is ILocalSymbol named && designatedAs.TryGetValue(named, out var text)
-                        && section.Statements.Any(s => s.DescendantNodes().OfType<IdentifierNameSyntax>().Any(id => id.Identifier.ValueText == named.Name && Same(model.GetSymbolInfo(id).Symbol, named) && !InCallLeftOut(id))))
-                    {
+                        && section.Statements.Any(s => s.DescendantNodes().OfType<IdentifierNameSyntax>().Any(id => id.Identifier.ValueText == named.Name && Same(model.GetSymbolInfo(id).Symbol, named))))
                         Line(depth, (mutableLocals.Contains(named) ? "mut " : "") + "var " + named.Name + " = " + text + ";");
-                        ReadLeftOut(named, depth); // (Lowerer.Parts.cs)
-                    }
             Statements(SectionBody(section), depth);
         }
 
