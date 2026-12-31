@@ -120,7 +120,7 @@ void b3PrepareWeldJoint( b3JointSim* base, b3StepContext* context )
 	joint->frameB.p = b3RotateVector( bodySimB->transform.q, b3Sub( base->localFrameB.p, bodySimB->localCenter ) );
 
 	joint->deltaCenter = b3SubPos( bodySimB->center, bodySimA->center );
-	joint->angularMass = b3InvertMatrix( invInertiaSum );
+	joint->angularMass = b3InvertSymmetric( invInertiaSum );
 
 	if ( joint->linearHertz == 0.0f )
 	{
