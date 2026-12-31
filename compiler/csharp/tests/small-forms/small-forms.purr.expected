@@ -53,6 +53,15 @@ system Rules_Charge(mut Toll toll)
     toll.paid += 2;
 }
 
+[Tick]
+system Rules_Count(query (Pack pack) packs, mut Toll toll)
+{
+    foreach (var row in packs)
+    {
+        if (row.pack.asked > 1000) toll.paid++;
+    }
+}
+
 component Pack
 {
     int ordered;
@@ -579,7 +588,6 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
     if (pack.loud > 100) late = pack.loud;
     mut int later;
     later = 3;
-    _ = later;
     pack.Loud += later;
     Pack_Louder(10);
     Pack_Handed();
@@ -735,6 +743,17 @@ void Pack_Handed() given (Pack pack)
     _ = sack;
     _ = most;
     _ = all.count;
+    int few = 2;
+    _ = few;
+    var purse = Purse_New(5);
+    _ = purse;
+    _ = purse;
+    _ = purse;
+    _ = purse;
+    var keys = MapKeys(pack.bag);
+    _ = keys.count;
+    mut var full = Sack { };
+    full.Fill(1);
 }
 
 void Pack_Hushed(int by)
@@ -763,6 +782,14 @@ List<T> ListRange<T>(List<T> list, int index, int count)
     int to = end > list.count ? list.count : int(end);
     for (int i = from; i < to; i++) part.Add(list[i]);
     return part;
+}
+
+// .NET's Dictionary.Keys as a list (`new List<K>(map.Keys)`): in the order the keys were added.
+List<K> MapKeys<K, V>(Map<K, V> map)
+{
+    mut List<K> keys = [];
+    foreach (var entry in map) keys.Add(entry.key);
+    return keys;
 }
 
 // .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What

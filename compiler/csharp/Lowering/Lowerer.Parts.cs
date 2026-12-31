@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -138,8 +139,8 @@ namespace PurrNet.Cheetah.CSharp
 
         // The calls that C# leaves out, each with what it's handed and what it's called on: `Changed(Next());` of a method with
         // no body. The study reads nothing of them: for `Changed(GetComponent<Health>());` no Health is needed. One that does
-        // nothing anyway, `Changed(hp);`, is a call like any other, of a method that does nothing: but not in a game with a class
-        // under another, where a call is of the body that its class has (Identity.Inherit)
+        // nothing anyway, `Changed(hp);`, is a call like any other, of a method that does nothing: but not in a game where a class
+        // derives from another, as a call is written there for the body that each class has (Identity.Inherit), and none has one
         HashSet<SyntaxNode> CallsLeftOut()
         {
             if (callsLeftOut != null)
@@ -180,8 +181,8 @@ namespace PurrNet.Cheetah.CSharp
         // Whether such a call hands over what is there already and does nothing else, so that it's the same whether it's made or not:
         // it runs none of the game's code, changes and declares nothing, and each local it names has a value by then. Not one that is
         // handed an object, `Met(other);`: what that goes as is worked out by the World or the entity itself, which the code around
-        // may have no other use for, and so not have. Nor one handed `null` or a struct's own `this`, or a class's with others under
-        // it (Lowerer.Values.Hierarchy.cs), none of which can be written
+        // may have no other use for, and so not have. Nor one handed `null` or a struct's own `this`, nor one of a method of a data class
+        // that others derive from (Lowerer.Values.Hierarchy.cs): none of them can be written
         bool OnlyHandsOver(InvocationExpressionSyntax call, IMethodSymbol method, CachedModel m)
         {
             if (method.IsGenericMethod || FamilyOf(method.ContainingType) != null || method.Parameters.Any(p => p.RefKind != RefKind.None || p.IsParams)
@@ -197,13 +198,14 @@ namespace PurrNet.Cheetah.CSharp
                     return false;
                 foreach (var node in given.DescendantNodesAndSelf(within => !(within is InvocationExpressionSyntax named && IsNameOf(named))))
                 {
-                    if (node is VariableDesignationSyntax || node is AnonymousFunctionExpressionSyntax || !(node is InvocationExpressionSyntax) && IsEffect(node))
+                    if (node is VariableDesignationSyntax || node is AnonymousFunctionExpressionSyntax || !(node is InvocationExpressionSyntax) && IsEffect(node) || SaysMore(node, m)
+                            || node is ExpressionSyntax part && m.GetConversion(part) is { IsUserDefined: true, MethodSymbol: { DeclaringSyntaxReferences: { Length: > 0 } } })
                         return false;
                     var symbol = m.GetSymbolInfo(node).Symbol;
                     switch (symbol)
                     {
                         case IMethodSymbol { MethodKind: MethodKind.Constructor } made when made.ContainingType.IsReferenceType || made.DeclaringSyntaxReferences.Length > 0:
-                        case IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } own when own.DeclaringSyntaxReferences.Length > 0:
+                        case IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator or MethodKind.Conversion } own when own.DeclaringSyntaxReferences.Length > 0:
                         case IMethodSymbol { MethodKind: MethodKind.Ordinary or MethodKind.ReducedExtension or MethodKind.LocalFunction or MethodKind.DelegateInvoke } asked when !asked.IsStatic || !IsQuiet(asked):
                         case IPropertySymbol its when its.DeclaringSyntaxReferences.Length > 0 ? !IsAutoProperty(its) : its.ContainingType.Name == "Random" || its.Name.IndexOf("andom", StringComparison.Ordinal) >= 0:
                             return false;
@@ -215,6 +217,14 @@ namespace PurrNet.Cheetah.CSharp
             }
             return locals.Count == 0 || locals.All(((SemanticModel)m).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry.Contains);
         }
+
+        // Whether a text is made with something that isn't a number or a text, which a ToString of the game's own may say: `$"{gold}"`
+        static bool SaysMore(SyntaxNode text, CachedModel m) => text switch
+        {
+            InterpolationSyntax said => !IsNumberOrText(m.GetTypeInfo(said.Expression).Type),
+            BinaryExpressionSyntax both => IsText(m.GetTypeInfo(both).Type) && !(IsNumberOrText(m.GetTypeInfo(both.Left).Type) && IsNumberOrText(m.GetTypeInfo(both.Right).Type)),
+            _ => false,
+        };
 
         // Whether code is in a property with a `set`, which can call no method: one with a `get` alone is a function (Identity.Properties)
         static bool InProperty(SyntaxNode code, CachedModel m) =>
@@ -248,43 +258,60 @@ namespace PurrNet.Cheetah.CSharp
         // Whether a name is only there for such a call
         bool InCallLeftOut(SyntaxNode name) => CallsLeftOut().Count > 0 && name.Ancestors().Any(CallsLeftOut().Contains);
 
-        // Whether a type's values are kept in a local of the match's as they are: numbers, texts, vectors, collections, and the
-        // game's own structs and data. A component, a delegate and a wait are none, whose names are written in other ways
-        static bool KeptAsIs(ITypeSymbol type) =>
-            IsNumberOrText(type) || IsShared(type) || IsDataClass(type) || IsAssetClass(type) || type is INamedTypeSymbol { IsValueType: true } named
-                && (named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T ? KeptAsIs(named.TypeArguments[0]) : named.DeclaringSyntaxReferences.Length > 0
-                    || IsUnity(named) && UnityTypes.ContainsKey(named.Name) || IsGodot(named) && GodotValueTypes.ContainsKey(named.Name)
-                    || IsRaycastHit(named) || IsRaycastHit2D(named) || IsPurr(named, "PlayerID"));
+        // Whether code that C# doesn't leave out reads a local or a parameter, and not only sets it or a part of it
+        bool IsReadBesides(ISymbol symbol, SyntaxNode body)
+        {
+            var set = new HashSet<SyntaxNode>(Writes(body).Select(target => (SyntaxNode)Root(target)));
+            return body.Under<IdentifierNameSyntax>().Any(name => name.Identifier.ValueText == symbol.Name && !set.Contains(name) && !InCallLeftOut(name) && Same(model.GetSymbolInfo(name).Symbol, symbol));
+        }
 
-        // Whether a local is written as the entity of the object it holds: `var mate = friend;`, `var at = friend.transform;`
-        bool IsEntityByName(ExpressionSyntax name) =>
-            HeldOf(name, code) is Held { Kind: Hold.Reference, Variable: null, Previous: false, OfOwn: false } held && held.Entity == name
-            || IsEntityObject(model.GetTypeInfo(name).Type) && IsEntityValue(name, model) && code?.TransformAliases.Contains(model.GetSymbolInfo(name).Symbol) != true;
+        // Whether a line around one at `depth` declares a local by this name: `int was = hp;`, `Entity other = touched.otherPart;`,
+        // `Got(out int left);`. Many a local of C# is none in the match: another name for a place, this machine's own, or in parts
+        bool IsDeclared(string name, int depth)
+        {
+            const string type = @"(?:mut )?[\w.]+(?:<[^()=]*>)?[\w\[\]?]* ";
+            var declares = new Regex(@"^(?!else )" + type + Regex.Escape(name) + @" = |\bout " + type + Regex.Escape(name) + "[,)]");
+            string text = output.ToString();
+            // (a blank line parts two functions, and never is in one)
+            var lines = text.Substring(text.LastIndexOf("\n\n", StringComparison.Ordinal) + 1).Split('\n').Where(line => line != "")
+                .Select(line => (Depth: (line.Length - line.TrimStart(' ').Length) / 4, Text: line.TrimStart(' ')));
+            if (capture != null)
+                lines = lines.Concat(capture.Select(line => (line.Depth, line.Text)));
+            foreach (var (at, line) in lines.Reverse())
+            {
+                if (at > depth) // in a block that's over
+                    continue;
+                if (declares.IsMatch(line))
+                    return true;
+                depth = at;
+            }
+            return false;
+        }
 
         // What is written of such a call: the names it declares, which the code around it has too, with no value:
-        // `Got(Next(out int left)); left = 3;`. And the values and the objects it names are read, as for C#, or purrc would say
-        // that `was` is never used: `int was = hp; hp = value; Changed(was);`. (Of a list its count is, or it would be copied.) A
-        // parameter is too where it's written as a local: one the code changes, and an object or a touch a hook or a command is
-        // handed, `Entity other = touched.otherPart;`
+        // `Got(Next(out int left)); left = 3;`. And the locals it names are read, as for C#, or purrc would say that `was` is
+        // never used: `int was = hp; hp = value; Changed(was);`. So are the objects and touches a hook or a command is handed,
+        // `Entity other = touched.otherPart;`, and a parameter the code changes, which are locals too
         void WithoutCall(ExpressionSyntax call, int depth)
         {
             SayLeftOut(call);
             var function = ((SemanticModel)model).GetEnclosingSymbol(call.SpanStart);
-            bool read(IdentifierNameSyntax name)
+            var body = call.Ancestors().First(at => at is MemberDeclarationSyntax || at is LocalFunctionStatementSyntax || at is AnonymousFunctionExpressionSyntax);
+            var set = ((SemanticModel)model).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry;
+            var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            foreach (var name in call.DescendantNodes().OfType<IdentifierNameSyntax>())
             {
                 var symbol = model.GetSymbolInfo(name).Symbol;
-                var type = symbol is ILocalSymbol { IsConst: false, IsRef: false } local ? local.Type : symbol is IParameterSymbol { RefKind: RefKind.None } given ? given.Type : null;
-                return type != null && Same(symbol.ContainingSymbol, function)
-                    && (KeptAsIs(type) && (symbol is ILocalSymbol || renamed.ContainsKey(symbol)) || IsAnyCollision(type) || IsAnyCollider(type) || IsEntityByName(name));
+                if (!(symbol is ILocalSymbol local && (local.IsConst || set.Contains(local)) || symbol is IParameterSymbol { RefKind: RefKind.None })
+                        || !Same(symbol.ContainingSymbol, function) || !seen.Add(symbol) || !IsDeclared(RowName(symbol), depth))
+                    continue;
+                // (of a list its count is, as it would be copied. One of the game's own structs or classes may have lists, so not
+                // where other code reads it anyway)
+                var type = model.GetTypeInfo(name).Type;
+                if (type.DeclaringSyntaxReferences.Length > 0 && type.TypeKind != TypeKind.Enum && IsReadBesides(symbol, body))
+                    continue;
+                Beside(depth, "_ = " + RowName(symbol) + (!IsShared(type) && !(type.Name is "KeyCollection" or "ValueCollection") ? "" : type is IArrayTypeSymbol { Rank: > 1 } || IsQueue(type) || IsStack(type) ? ".items.count" : ".count") + ";");
             }
-            var named = call.DescendantNodes().OfType<IdentifierNameSyntax>().Where(read).GroupBy(name => name.Identifier.ValueText).Select(same => same.First()).ToList();
-            if (named.Count > 0)
-            {
-                var set = ((SemanticModel)model).AnalyzeDataFlow(call).DefinitelyAssignedOnEntry;
-                foreach (var name in named.Where(name => model.GetSymbolInfo(name).Symbol is IParameterSymbol || set.Contains(model.GetSymbolInfo(name).Symbol)))
-                    Beside(depth, "_ = " + (IsEntityByName(name) ? EntityText(name) : Expression(name) + CountOf(model.GetTypeInfo(name).Type)) + ";");
-            }
-            static string CountOf(ITypeSymbol type) => !IsShared(type) ? "" : type is IArrayTypeSymbol { Rank: > 1 } || IsQueue(type) || IsStack(type) ? ".items.count" : ".count";
             foreach (var made in call.DescendantNodes().OfType<SingleVariableDesignationSyntax>())
                 if (model.GetDeclaredSymbol(made) is ILocalSymbol own && ScopeOf(own).Under<IdentifierNameSyntax>().Any(name => !call.Span.Contains(name.Span) && name.Identifier.ValueText == own.Name && Same(model.GetSymbolInfo(name).Symbol, own)))
                     Beside(depth, (mutableLocals.Contains(own) ? "mut " : "") + TypeOf(own, own.Type, made) + " " + own.Name + ";");
