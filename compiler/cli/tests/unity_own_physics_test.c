@@ -241,7 +241,7 @@ PURR_TEST(unity_own_physics_baked)
     // The project's settings: gravity (0, -20, 0) with a bounce threshold of 3
     const char *settings = text_of(&s, UNITY_PROJECT_PATH);
     PURR_CHECK(lacks(settings, "tickRate")); // Fixed Timestep is 0.025 there, and is Unity's own physics' alone
-    PURR_CHECK(has(settings, "        physics.gravity = float3(0, -20, 0);\n        physics.bounceSpeed = 3;\n"));
+    PURR_CHECK(has(settings, "        physics.gravity = float3(0, -20, 0);\n        physics.bounceSpeed = 3;\n        Box3D.SetSpinLimit(physics, 50);\n"));
     unity_sources_free(&s);
 }
 
@@ -2382,9 +2382,21 @@ PURR_TEST(unity_own_physics_project_settings)
     // Unity's defaults where a file says nothing: gravity -9.81 with a bounce threshold of 2
     put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
     text = settings_of(root, box3d, 1, said, sizeof said);
-    PURR_CHECK(has(text, "        physics.gravity = float3(0, -9.81, 0);\n        physics.bounceSpeed = 2;\n"));
+    PURR_CHECK(has(text, "        physics.gravity = float3(0, -9.81, 0);\n        physics.bounceSpeed = 2;\n        Box3D.SetSpinLimit(physics, 50);\n"));
     PURR_CHECK(says(said, ""));
     free(text);
+    // Default Max Angular Speed as it's written, with no sign, and a number where it's none
+    static const char *const spins[][2] = {{"7", "7"}, {"0", "0"}, {"-3", "3"}, {"Infinity", "1e+09"}, {"nan", "1e+09"}};
+    for (size_t i = 0; i < sizeof spins / sizeof spins[0]; i++) {
+        char file[256], line[96];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!55 &1\nPhysicsManager:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_DefaultMaxAngularSpeed: %s\n", spins[i][0]);
+        snprintf(line, sizeof line, "        Box3D.SetSpinLimit(physics, %s);\n", spins[i][1]);
+        put(root, "ProjectSettings/DynamicsManager.asset", file);
+        text = settings_of(root, box3d, 1, said, sizeof said);
+        PURR_CHECK(has(text, line) && says(said, ""));
+        free(text);
+    }
     // With no Box3D in the build, no gravity of its
     text = settings_of(root, NULL, 0, said, sizeof said);
     PURR_CHECK(lacks(text, "Box3D"));
@@ -2837,7 +2849,8 @@ PURR_TEST(unity_kept_object_not_at_the_top)
 }
 
 // ...and one whose code takes it out from under its parent (the facts' `leavesParent`), which can be at the top by then:
-// nothing to say of it, and the map has it among those of the scene that the match can have without the scene. The class
+// nothing to say of it, and the map has it among those of the scene that the match can have without the scene. The match
+// has its parent too, a plain object, to know whether it left it yet. The class
 // that keeps the object and the one that takes it out can each be the object's own or one it inherits from
 PURR_TEST(unity_kept_object_that_leaves_its_parent)
 {
@@ -2874,7 +2887,7 @@ PURR_TEST(unity_kept_object_that_leaves_its_parent)
         PURR_CHECK(bake_saying(assets, NULL, 0, &s, said, sizeof said) == cases[k].fine);
         if (cases[k].fine) {
             PURR_CHECK(lacks(said, "DontDestroyOnLoad"));
-            PURR_CHECK(s.map && has(s.map, "\"nodes\": [\"\", \"Managers/Score\"], \"carried\": [1]"));
+            PURR_CHECK(s.map && has(s.map, "\"nodes\": [\"\", \"Managers\", \"Managers/Score\"], \"carried\": [2], \"plain\": [1]"));
         } else {
             PURR_CHECK(has(said, "Score (\"Managers/Score\") has Switcher, whose code calls DontDestroyOnLoad(gameObject) "
                                  "(Assets/Scripts/Keeper.cs:9)"));

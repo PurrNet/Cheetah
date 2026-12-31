@@ -6,6 +6,7 @@ extends Node
 const CAPTURE := "purr_edits"
 
 var _runner: PurrRunner
+var _heard := PurrFromEditor.new()
 
 
 func follow(runner: PurrRunner) -> void:
@@ -14,7 +15,7 @@ func follow(runner: PurrRunner) -> void:
 
 
 func _ready() -> void:
-	EngineDebugger.register_message_capture(CAPTURE, _told)
+	EngineDebugger.register_message_capture(CAPTURE, _heard.hear)
 	EngineDebugger.send_message(CAPTURE + ":start", [])
 
 
@@ -23,6 +24,7 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
+	_heard.each(_told)
 	while true:
 		var line: String = _runner.simulation.edits_next()
 		if line == "":
@@ -30,11 +32,8 @@ func _process(_delta: float) -> void:
 		EngineDebugger.send_message(CAPTURE + ":line", [line])
 
 
-func _told(message: String, data: Array) -> bool:
-	if message != "line":
-		return false
+func _told(_what: String, data: Array) -> void:
 	var line: String = data[0]
 	if line.begins_with("from\t"):
 		_runner.held_folder = line.trim_prefix("from\t")
 	_runner.simulation.edits_take(line)
-	return true

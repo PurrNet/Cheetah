@@ -7,9 +7,9 @@ import { createPurrLay } from '../../platform/tests/purrlay_local.mjs';
 
 const here = fileURLToPath(import.meta.url);
 
-/** The relay's address, and how to end it. */
-export async function startRelay() {
-    const child = fork(here, ['serve'], { windowsHide: true, execArgv: [] });
+/** The relay's address, and how to end it. `options`: createPurrLay's. */
+export async function startRelay(options = {}) {
+    const child = fork(here, ['serve', JSON.stringify(options)], { windowsHide: true, execArgv: [] });
     const [url] = await Promise.race([once(child, 'message'),
         once(child, 'exit').then(([code]) => { throw Error(`the test's relay ended as it started (exit code ${code})`); })]);
     return { url, close: () => child.kill() };
@@ -17,5 +17,5 @@ export async function startRelay() {
 
 if (process.argv[1] === here && process.argv[2] === 'serve') {
     process.on('disconnect', () => process.exit()); // The test ended, however it did
-    process.send((await createPurrLay()).url);
+    process.send((await createPurrLay(JSON.parse(process.argv[3]))).url);
 }

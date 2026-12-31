@@ -185,9 +185,13 @@ var structs := {"classes": {}, "held": {}}
 
 
 ## Whether a value of `type` is one the runner has an object for, beside the scripts' data classes: a .purr struct, a class
-## in its namespace's file (Combat.purr.gd, `Rules.Stats`), or a SimulatedComponent, which its node's entity stands for
+## in its namespace's file (Combat.purr.gd, `Rules.Stats`), a Resource of the project's, which its row stands for, or a
+## SimulatedComponent, which its node's entity does
 func object_of(type: String) -> bool:
 	if structs.classes.has(type):
+		return true
+	if lower.resources.is_one(type):
+		structs.classes[type] = {"path": lower.resources.types[type].file, "name": "", "resource": lower.resources.data_of(type)}
 		return true
 	if type.begins_with("Entity:"):
 		var c: Dictionary = lower._classes.get(type.trim_prefix("Entity:"), {})
@@ -1234,6 +1238,13 @@ static func _call_of(obj: Dictionary, name: String, at: Dictionary, args := []) 
 	return {"k": "call", "callee": {"k": "attr", "obj": obj, "name": name, "line": at.line, "col": at.col}, "args": args, "line": at.line, "col": at.col}
 
 
+# Whether a place is written `self.at.x`, not `at.x`: Godot reads all of `at` first then (PurrLowerCtx._one_part)
+static func _of_self(e: Dictionary) -> bool:
+	while e.k in ["attr", "index", "paren"]:
+		e = e.e if e.k == "paren" else e.obj
+	return e.k == "name" and e.id == "self"
+
+
 func _assign(s: Dictionary) -> void:
 	var since := _trail.size()
 	var v := _rw(s.value)
@@ -1256,7 +1267,7 @@ func _assign(s: Dictionary) -> void:
 		_twice.stepping = ""
 		if PurrLower.by_reference(t.t):
 			_moved(t.path, s.line)   # (`slot.tags = []`: what named the old one)
-		_out.append(s.merged({"target": t.n, "value": v.n}, true))
+		_out.append(s.merged({"target": t.n, "value": v.n}.merged({"of_self": true} if _of_self(s.target) else {}), true))
 		return
 	var element: bool = t.path.ends_with("]")
 	if (v.cat == "null" or v.none) and types.has(t.t) and not element:
@@ -1593,16 +1604,33 @@ func _number(e: Dictionary, on: Dictionary) -> String:
 		"name":
 			return e.id
 		"attr":
-			return "self." + e.name if e.obj.k == "name" and e.obj.id == "self" else ""
+			var of: Dictionary = e.obj.e if e.obj.k == "data_some" else e.obj
+			if of.k != "name":
+				return ""
+			return "%s.%s" % [of.id, e.name] if of.id == "self" or _is_held(of.id) else ""
 		"unary":
 			return "end-" + e.e.text if e.op == "-" and e.e.k == "num" else ""
 		"call":
+			if e.callee.k == "name" and e.callee.id in ["Vector2i", "Vector3i"]:
+				var parts: Array = e.args.map(func(part): return _number(part, on))
+				return "" if parts.has("") else "%s(%s)" % [e.callee.id, ",".join(parts)]
 			return "end" if e.callee.k == "attr" and e.callee.name == "size" and _alike(e.callee.obj, on) else ""
 		"binary":
 			var l := _number(e.l, on)
 			var r := _number(e.r, on)
 			return "" if l == "" or r == "" or not e.op in ["+", "-", "*"] else l + e.op + r
 	return ""
+
+
+# Whether the name `id` is a data object or a vector, whose fields change only where a line here says so: a node's may anywhere
+func _is_held(id: String) -> bool:
+	var type: String = _look(id).get("type", "")
+	if type == "":
+		for c in _chain(_cls):
+			for f in _scripts[c].fields:
+				if f.name == id:
+					type = f.type
+	return types.has(type) or type.begins_with("Vector")
 
 
 # What the indexes on the way to a place read, by which it's known to be the same one later; `ending`, how many there are
@@ -1958,7 +1986,10 @@ func _attr(e: Dictionary) -> Dictionary:
 		return r
 	if _scripts.has(o.t):
 		return _field(e.merged({"obj": o.n}, true), o.t, e.name)
-	return _r(e.merged({"obj": o.n}, true), "", "", o.path, o.via)
+	var part := _r(e.merged({"obj": o.n}, true), "", o.cat if o.cat in ["shared", "picked"] else "", o.path, o.via)   # (`low.at.x`, whose `low` may be a copy)
+	if o.has("said"):
+		part["said"] = o.said
+	return part
 
 
 func _index(e: Dictionary) -> Dictionary:
@@ -2173,7 +2204,7 @@ func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Ar
 					_twice.turn = 0
 				else:
 					_effect(kind, here)
-	var r := _r(e.merged({"callee": callee, "args": nodes}, true), f.get("of", f.ret), "fresh")
+	var r := _r(e.merged({"callee": callee, "args": nodes}.merged({} if on.is_empty() else {"on": true}), true), f.get("of", f.ret), "fresh")
 	if not _changes(r.t):
 		r.cat = "copy" if not _held(r.t).is_empty() else ""
 	r.none = types.has(r.t) and _facts.has("null:" + key)
@@ -2248,6 +2279,13 @@ func _from_here(path: String, rs: Array) -> String:
 	return rs[i].path + path.substr(path.get_slice("/", 0).length())
 
 
+# Whether `path` is of a parameter that this call hands a number, a text or another value, which Godot copies:
+# `foe.hurt(me.power)`
+func _is_copied(path: String, rs: Array) -> bool:
+	var i := path.get_slice("/", 0).substr(1).to_int() if path.begins_with("#") else rs.size()
+	return i < rs.size() and rs[i].t != "" and _held(rs[i].t).is_empty() and not PurrLower.by_reference(rs[i].t)
+
+
 # A function handed an element has it by itself while it runs, so it can't also reach it where it is
 func _check_reach(f: Dictionary, keys: Array, rs: Array, ats: Array) -> void:
 	for i in rs.size():
@@ -2262,7 +2300,7 @@ func _check_reach(f: Dictionary, keys: Array, rs: Array, ats: Array) -> void:
 				if kind == "reads" and not writes:
 					continue
 				for path: String in does.get(kind, {}):
-					if path == root or path.begins_with(root + "/"):
+					if path == root or path.begins_with(root + "/") or _is_copied(path, rs):
 						continue
 					var here := _from_here(path, rs)
 					if here == "" or not (_covers(here, r.path) or _covers(r.path, here)):

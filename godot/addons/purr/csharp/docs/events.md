@@ -97,6 +97,32 @@ An individual object's `Subscribe<RoundOver>` only hears events sent directly to
 Use separate event types for broadcasts and targeted sends when a handler needs an entity. For example, send
 `RoundOver` to the match and `Hit` to one player. To wait inside a handler, send a separate event to that entity.
 
+### In a world split between servers
+
+With [`shards`](settings.md), an event sent to the whole match goes to the whole world, whichever region's code sent it:
+
+- An object's `[On<RoundOver>]` method runs once for each object, in every region.
+- A `static` one runs once for the match, in the region that sent it.
+- `[Local]` methods and `PurrEvents.Subscribe` run on every player's machine, wherever the player is. An event from a
+  region the player isn't near comes once the server confirmed it, a few ticks later.
+
+An event sent to one object still reaches only the players who are near it.
+
+**An object in the event may be `null`** on a machine whose player isn't near it. Send what a banner needs along with it,
+such as the boss's name.
+
+**In order:** events of one type from one region are heard in the order they were sent. Others can change places by a few
+ticks. A player who joins later hears what's sent from then on.
+
+**What it costs:** it depends on who hears the event.
+
+- Only `[Local]` methods and `PurrEvents.Subscribe`: eight regions that each send 50 a second cost a player about 5 KB a
+  second. The game's play never waits for these, and they never cost a player more than about 35 KB a second. Past some
+  3,000 a second from all regions together, players near a region still hear all it sends, and the others miss some of the
+  type that's sent most.
+- `[On<RoundOver>]` methods of objects too: every region gets every one. A region takes in 64 messages a tick from the
+  others, and the rest waits for the next tick, so send what a whole world should know, not every shot.
+
 ## Built-in events
 
 The match sends its own events: an entity made and destroyed, shown and hidden on this machine, a player joining and

@@ -204,6 +204,9 @@ float purr_log_f(float x);
 float purr_log2_f(float x);
 float purr_log10_f(float x);
 float purr_pow_f(float x, float y);
+// `a % b`: what is left of a once b is taken from it as many whole times as it fits, with a's sign, as C's fmod. NaN of a
+// b of 0 or an a without end. It's exact, so it is the same on every machine.
+float purr_mod_f(float a, float b);
 
 // sRGB transfer functions. RGB is bounded to [0,1]; NaN maps to zero. Both ends are exact: 0 gives 0 and 1 gives
 // 1, said outright for 1, as 1.055f * 1 - 0.055f rounds to the float under it, so white stays white through either
@@ -376,6 +379,7 @@ double purr_log_d(double x);
 double purr_log2_d(double x);
 double purr_log10_d(double x);
 double purr_pow_d(double x, double y);
+double purr_mod_d(double a, double b); // As purr_mod_f
 
 // Scalars: int. Arithmetic wraps on overflow; division and modulo by zero give
 // 0; shift counts use their low 5 bits and >> keeps the sign (as in C#).
@@ -557,6 +561,7 @@ PURR_MAP2(float, f, add, f)
 PURR_MAP2(float, f, sub, f)
 PURR_MAP2(float, f, mul, f)
 PURR_MAP2(float, f, div, f)
+PURR_MAP2(float, f, mod, f)
 PURR_MAP1(float, f, neg, f)
 PURR_MAP1(float, f, abs, f)
 PURR_MAP1(float, f, sign, f)
@@ -596,6 +601,7 @@ PURR_MAP2(double, d, add, d)
 PURR_MAP2(double, d, sub, d)
 PURR_MAP2(double, d, mul, d)
 PURR_MAP2(double, d, div, d)
+PURR_MAP2(double, d, mod, d)
 PURR_MAP1(double, d, neg, d)
 PURR_MAP1(double, d, abs, d)
 PURR_MAP1(double, d, sign, d)

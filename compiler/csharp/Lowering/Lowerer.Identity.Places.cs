@@ -393,6 +393,8 @@ namespace PurrNet.Cheetah.CSharp
                 return AboveValue(m);
             if (name == "childCount")
                 return ChildCountValue(m);
+            if (LocalMembers.Contains(name))
+                NoteAsked(placesAsked, ReceiverOf(m));
             var place = PlaceOf(ReceiverOf(m));
             if (place == null)
                 return KeptAsValue(m, ReceiverOf(m));
@@ -447,6 +449,8 @@ namespace PurrNet.Cheetah.CSharp
         // which is what is kept. Null for any other assignment.
         string IdentityAssignment(AssignmentExpressionSyntax a)
         {
+            if (GodotPlainAssignment(a) is string there)
+                return there;
             if (GodotFlatPlaceAssignment(a) is string put)
                 return put;
             if (GodotVehicleAssignment(a) is string told)
@@ -487,7 +491,10 @@ namespace PurrNet.Cheetah.CSharp
             if (!simple && !(name == "rotation" && a.IsKind(SyntaxKind.MultiplyAssignmentExpression)))
                 return RefuseAt(a, "PCS0515", $"Set the whole value: `{m} = ...;`. Compute the new value first.");
             if (name == "localEulerAngles")
+            {
+                NoteAsked(placesAsked, m.Expression);
                 return t + ".localRotation = quaternion.Euler(" + Operand(a.Right) + " * 0.017453292)";
+            }
             // A turn after the rotation in the world is the same turn after the entity's own, but where its parents flip it
             // (which asks for their scales alone, as Rotate about an axis does)
             if (name == "rotation" && !simple)
@@ -710,13 +717,16 @@ namespace PurrNet.Cheetah.CSharp
                 RefuseAt(call, "PCS0515", $"Pass `transform.{name}`'s arguments in order, without names.");
                 return true;
             }
+            if (LocalMembers.Contains(name))
+                NoteAsked(placesAsked, receiver);
             string t = place.Held;
             switch (name)
             {
                 case "SetLocalPositionAndRotation":
                 {
+                    string position = Calm(arguments[1].Expression) ? null : Before(arguments[0].Expression, "position", depth);
                     string rotation = Before(arguments[1].Expression, "rotation", depth);
-                    Line(depth, t + ".localPosition = " + Expression(arguments[0].Expression) + ";");
+                    Line(depth, t + ".localPosition = " + (position ?? Expression(arguments[0].Expression)) + ";");
                     Line(depth, t + ".localRotation = " + rotation + ";");
                     return true;
                 }
@@ -724,8 +734,9 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (place.Other == null)
                         ReadsParents(call, name);
+                    string position = Calm(arguments[1].Expression) ? null : Before(arguments[0].Expression, "position", depth);
                     string rotation = Before(arguments[1].Expression, "rotation", depth);
-                    Line(depth, t + ".position = " + Expression(arguments[0].Expression) + ";");
+                    Line(depth, t + ".position = " + (position ?? Expression(arguments[0].Expression)) + ";");
                     Line(depth, t + ".localRotation = " + PlaceLocalRotation(place, call, rotation) + ";");
                     return true;
                 }

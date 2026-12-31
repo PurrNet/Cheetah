@@ -27,6 +27,10 @@ namespace EngineAgainstMatch
         protected abstract Allowed[] Allowances { get; }
         protected abstract void Make();
 
+        /// <summary>The project's Default Max Angular Speed and, in 2D, Max Rotation Speed for a case file's scenarios: as a new project has them.</summary>
+        protected virtual float TopSpin => 50;
+        protected virtual float TopTurn => 360;
+
         static Action<GameObject> simulate; // Makes an object's bodies, joints and animators the match's. None in Unity's own run
         static Kept kept;
         static Regex[] only;
@@ -47,10 +51,14 @@ namespace EngineAgainstMatch
             Settings();
             foreach (var type in TypeCache.GetTypesDerivedFrom<Cases>().Where(t => !t.IsAbstract && (Run.Game == "all" || Run.Game == t.Name)).OrderBy(t => t.Name, StringComparer.Ordinal))
             {
-                ((Cases)Activator.CreateInstance(type)).Make();
+                var its = (Cases)Activator.CreateInstance(type);
+                Physics.defaultMaxAngularSpeed = its.TopSpin; // (a match's build reads them, of its one case file, and Unity's run sets them again before each scene)
+                Physics2D.maxRotationSpeed = its.TopTurn;
+                its.Make();
                 Finish();
             }
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            foreach (var file in new[] { "DynamicsManager", "Physics2DSettings" }) foreach (var setting in AssetDatabase.LoadAllAssetsAtPath($"ProjectSettings/{file}.asset")) EditorUtility.SetDirty(setting);
             AssetDatabase.SaveAssets();
             kept.Write();
             Run.Say($"{Run.Game}: {kept.scenarios.Count} scenes made");
@@ -87,7 +95,7 @@ namespace EngineAgainstMatch
         {
             Finish();
             scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            now = new Scenario { name = $"{Folder}/{name}", says = says, unit = "m", game = GetType().Name, ticks = Mathf.RoundToInt(seconds * Rate) };
+            now = new Scenario { name = $"{Folder}/{name}", says = says, unit = "m", game = GetType().Name, ticks = Mathf.RoundToInt(seconds * Rate), topSpin = TopSpin, topTurn = TopTurn };
             now.scene = $"Assets/Scenes/{now.name.Replace('/', '_')}.unity";
             now.allow = Allowances.Where(a => allow.All(b => b.kind != a.kind)).Concat(allow).ToList();
         }

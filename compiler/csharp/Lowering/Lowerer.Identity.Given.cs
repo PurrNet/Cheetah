@@ -89,7 +89,20 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and one for the entity `entity`, whose component the code has as `with` where it has it
         static string CalledAt(string text, string entity, SyntaxNode at, string with = null) =>
-            Standing(at, text + " at " + entity + (with == null ? "" : " with " + with));
+            Standing(at, text + At(entity) + (with == null ? "" : " with " + with));
+
+        // ` at target`, ` at (close ? target : other)`: what is worked out from several is one in parentheses
+        static string At(string entity)
+        {
+            int depth = 0;
+            foreach (char c in entity)
+            {
+                depth += c is '(' or '[' or '{' ? 1 : c is ')' or ']' or '}' ? -1 : 0;
+                if (c == ' ' && depth == 0)
+                    return " at (" + entity + ")";
+            }
+            return " at " + entity;
+        }
 
         // Such a call in parentheses where something may be asked of its value: what follows it would be of the entity
         static string Standing(SyntaxNode at, string text)
@@ -105,15 +118,23 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (callee == null || callee.Entry || !callee.Hidden)
                 return;
+            if (localCode && code != null && !Has(code.Method, "View"))
+                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match."), f => f.World != Access.None);
             if (code == null)
             {
+                int before = diagnostics.Count;
                 Report(at, "PCS0521", $"`{callee.Said}` needs the tick's clock or its entity's components, which this code doesn't have. Call it from a method instead.");
+                if (diagnostics.Count > before)
+                    CantSayBelow(callee, diagnostics[before], f => f.Hidden);
                 return;
             }
+            int said = diagnostics.Count;
             if (callee.Devices && callee.DevicesParameter == null)
                 DevicesPassed(callee, at);
             if (ScreenHanded(callee))
                 ScreenPassed(callee, at);
+            if (diagnostics.Skip(said).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic refused)
+                CantSayBelow(callee, refused, f => f.Devices || f.Screen);
             LentAtOnce(callee, at);
         }
 

@@ -11,6 +11,7 @@ public class Bodies3D : Cases3D
         Bounces();
         Slides();
         Damping();
+        Tops();
         Masses();
         Frozen();
         Pushed();
@@ -89,6 +90,17 @@ public class Bodies3D : Cases3D
         var most = Made("Bouncy", 0, 1);
         Of(Wall(4), most);
         Watch(Script(Of(Body(Ball("Ball", V(0, 1)), 1, false), most), "Spinner", "speed", V(8, 0, 2)), "place");
+        // PhysX turns a ball by where the tick that finds it in the floor has it, so by up to a fifth less or more
+        foreach (var (name, says, radius, speed, spin, seconds, number) in new[] {
+            ("thrown_at_rough_floor", "A ball thrown at a floor they rub on bounces twice, slowed and turned by each", 0.5f, V(16, -3), 0f, 1.5f, 4f),
+            ("thrown_fast_at_rough_floor", "A ball of 25 cm at 30 m/s bounces, and turns as fast as it may the way the floor drags it", 0.25f, V(28, -10), 0f, 1.2f, 15f),
+            ("thrown_with_backspin", "A ball thrown with a backspin of 20 radians a second bounces back", 0.5f, V(3, -4), 20f, 1.5f, 2f) })
+        {
+            Scenario("bounces/" + name, seconds, says + ".", Place(0.3f, 2), Number(number, 2));
+            var rough = Made("Rough", 0.4f, 0.6f);
+            Of(Ground(), rough);
+            Watch(Script(Script(Of(Body(Ball("Ball", V(0, 1.5f), radius)), rough), "BodyReader"), "Spinner", "speed", speed, "spin", V(0, 0, spin), "when", 2), "place spin");
+        }
     }
 
     void Slides()
@@ -155,8 +167,26 @@ public class Bodies3D : Cases3D
         var stuck = Body(Ball("Ball", V(0, 0)), 1, false);
         stuck.GetComponent<Rigidbody>().linearDamping = 60;
         Watch(Script(stuck, "Spinner", "speed", V(20, 0)), "place");
-        Scenario("damping/spins_fast", 2, "A box is given a spin of 20 radians a second: Unity's Max Angular Speed is 7.", Turn(6, 1), Number(0.1f));
-        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "Spinner", "spin", V(0, 20, 0)), "BodyReader"), "turn spin");
+        Scenario("damping/spins_fast", 2, "A box is given a spin of 20 radians a second: a new project's Max Angular Speed is 50.", Turn(6, 1), Number(0.1f));
+        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "Spinner", "spin", V(0, 20, 0), "when", 2), "turn spin");
+    }
+
+    void Tops()
+    {
+        Scenario("tops/given", 1, "A box is given a spin of 80 radians a second: a new project's Default Max Angular Speed is 50.");
+        After(0.04f); // Whether one script reads the spin another sets in the same step is Unity's order of the two
+        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "Spinner", "spin", V(0, 80, 0), "when", 2), "spin");
+        Scenario("tops/own", 1.5f, "A box spins as fast as its own maxAngularVelocity of 65 lets it, set as it plays, and then of 5.");
+        Watch(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "TopSpin", "own", 65f, "when", 20, "next", 5f, "later", 40), "spin may project");
+        Scenario("tops/none", 1, "A box whose maxAngularVelocity is 0 doesn't turn, whatever its script sets.");
+        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "TopSetter", "top", 0f), "TopSpin"), "turn spin may");
+        Scenario("tops/default_changed", 1, "A script sets Physics.defaultMaxAngularSpeed to 20 as it plays: the box made after has it, and those there keep theirs.");
+        Script(Thing("World"), "TopDefault", "standard", 20f, "when", 10);
+        Watch(SlowTops3D.Maker(), "placedMay firstMay secondMay placedSpin firstSpin secondSpin");
+        Scenario("tops/default_changed_twice", 1, "The same, with the default changed to 70 and again to 8 before the second box is made.");
+        Script(Thing("World"), "TopDefault", "standard", 70f, "when", 3);
+        Script(Thing("World again"), "TopDefault", "standard", 8f, "when", 12);
+        Watch(SlowTops3D.Maker(), "placedMay firstMay secondMay placedSpin firstSpin secondSpin");
     }
 
     void Masses()

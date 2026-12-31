@@ -87,13 +87,33 @@ static bool shard_library_event(const program *prog, const decl *event)
     return false;
 }
 
-// Whether local handlers of an event sent to the match hear it on every machine, whichever shards it follows: the
-// engine's own (PlayerJoined, a singleton's Changed) from any shard, and a game's from the root, which runs the code of
-// no entity. What a region's code sends is heard by the machines that follow it.
-static bool shard_heard_by_all(const program *prog, const decl *event)
+// Whether a game's event was lowered from C#, which says the ones its plain code hears (decl.embed_hears)
+static bool shard_event_of_csharp(const decl *event)
+{
+    const source *src = event->unit ? event->unit->src : NULL;
+    for (int i = 0; src && src->line_files && i < src->line_count; i++) {
+        if (src->line_files[i]) return lines_path_host(src->line_files[i]) == DIAG_HOST_UNITY;
+    }
+    return false;
+}
+
+// Whether some code of the game hears an event on its machine. Another program is handed every event the game declares
+// (purrc --embed's taps), whether or not it does anything with it
+static bool shard_listened(const decl *event)
+{
+    if (event->embed_hears) return true;
+    const bool said = !event->builtin && shard_event_of_csharp(event);
+    for (int i = 0; i < event->listeners.count; i++) {
+        if (!said || !event->listeners.items[i]->embed_tap) return true;
+    }
+    return false;
+}
+
+// Whether local handlers of an event sent to the match hear it on every machine, whichever shards it follows
+bool shard_heard_by_all(const program *prog, const decl *event)
 {
     const bool of_entity = event->shown_line && event->fields.count > 0 && event->fields.items[0].type.kind == TY_ENTITY;
-    return event->listeners.count > 0 && !of_entity && !shard_library_event(prog, event);
+    return shard_listened(event) && !of_entity && !shard_library_event(prog, event);
 }
 
 // Whether an event sent to the match (to no entity) is told every other shard (PURR_SHARD_TOLD): its [Each] handlers run
@@ -102,6 +122,20 @@ static bool shard_tells(const program *prog, const decl *event)
 {
     return prog->shard_state && !event->is_local && is_queued(prog, event)
         && (shard_has_each(prog, event) || shard_heard_by_all(prog, event));
+}
+
+// ...with those the match has no part in, which only local handlers hear, a few ticks' at a time (PURR_SHARD_HEARD)
+static bool shard_packs(const program *prog, const decl *event)
+{
+    return shard_tells(prog, event) && !shard_has_each(prog, event);
+}
+
+// Which of those it is, or with NULL how many there are
+static int shard_pack_kind(const program *prog, const decl *event)
+{
+    int n = 0;
+    for (int i = 0; i < prog->events.count && prog->events.items[i] != event; i++) n += shard_packs(prog, prog->events.items[i]);
+    return n;
 }
 
 static bool shard_tells_any(const program *prog)
@@ -306,6 +340,36 @@ static void gen_shard_views(gen *g)
               "        if (!purr_has_purr_ghost(other, e)) return other;\n"
               "        if (!copy) copy = other;\n    }\n"
               "    return copy ? copy : w;\n}\n\n");
+    // Where an entity was a tick ago, for one the world drawn owns and had as a copy then: in the world it came from,
+    // which had it itself or has the copy it left there. This one's own copy is as old as the server's last word of it
+    sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_before(const purr_world *w, const purr_world *now, const purr_entity e)\n{\n"
+              "    if (!purr_view_more_count || !purr_has_purr_ghost(w, e) || purr_has_purr_ghost(now, e)) return w;\n"
+              "    const bool shown = w == purr_view_of(purr_view_drawing)->previous; // Else it's the confirmed tick before\n"
+              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
+              "        const purr_world *other = shown ? purr_view_of(k)->previous : purr_view_of(k)->verified_previous;\n"
+              "        if (!other || other == w || !purr_entity_alive(&other->entities, e)) continue;\n"
+              "        if (!purr_has_purr_ghost(other, e) || purr_get_purr_ghost(other, e).source == purr_shard_self(now)) return other;\n"
+              "    }\n"
+              "    return w;\n}\n\n");
+    // The world an entity was drawn from at the moment a correction is of, and the tick before's: this shard's, or
+    // the one that had it then
+    sb_put(o, "PURR_SHARD_FN void purr_view_was(const purr_view_correction *c, const purr_entity e, const purr_world **was, const purr_world **previous)\n{\n"
+              "    const purr_world *own = c->before;\n"
+              "    if (purr_entity_alive(&own->entities, e) && !purr_has_purr_ghost(own, e)) return;\n"
+              "    for (uint32_t i = 0; i < c->shard_count; i++) {\n"
+              "        const purr_world *other = c->shards[i].before;\n"
+              "        if (!other || other == own || !purr_entity_alive(&other->entities, e) || purr_has_purr_ghost(other, e)) continue;\n"
+              "        *was = other;\n        *previous = c->shards[i].before_previous;\n        return;\n    }\n}\n\n");
+    // ...and what the tick before's is for one that `now` has as its own and had a copy of then: the world it came
+    // from, as views blended it (purr_view_before). NULL where that isn't one of the correction's
+    sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_was_before(const purr_view_correction *c, const bool was, const purr_world *previous,\n"
+              "                                                     const purr_world *now, const purr_entity e)\n{\n"
+              "    if (!previous || !c->shard_count || !purr_has_purr_ghost(previous, e)) return previous;\n"
+              "    for (uint32_t i = 0; i < c->shard_count; i++) {\n"
+              "        const purr_world *other = was ? c->shards[i].before_previous : c->shards[i].after_previous;\n"
+              "        if (!other || other == previous || !purr_entity_alive(&other->entities, e)) continue;\n"
+              "        if (!purr_has_purr_ghost(other, e) || purr_get_purr_ghost(other, e).source == purr_shard_self(now)) return other;\n    }\n"
+              "    return NULL;\n}\n\n");
     // Shards.Of: the shard that owns an entity, of the worlds drawn (or the
     // one ticked); a copy's is the shard it came from
     sb_put(o, "PURR_SHARD_FN int32_t purr_shard_of(const purr_entity e)\n{\n"
@@ -652,12 +716,13 @@ static void gen_shard_told_prototypes(gen *g)
     sb *o = &g->c;
     if (!prog->shard_state) return;
     if (shard_tells_any(prog)) sb_put(o, "PURR_HELPER bool purr_shard_heard_early(const purr_world *w, purr_entity e, uint32_t from, uint32_t number);\n");
+    if (shard_pack_kind(prog, NULL)) sb_put(o, "PURR_HELPER bool purr_shard_pack_room(const purr_world *w, int32_t kind);\n");
     for (int i = 0; i < prog->events.count; i++) {
         const decl *event = prog->events.items[i];
         if (!shard_tells(prog, event)) continue;
         const char *name = type_cname(event);
         sb_printf(o, "PURR_SHARD_FN void purr_shard_tell_%s(purr_world *w, const %s *value);\n"
-                     "static void purr_shard_told_%s(purr_world *w, purr_entity only, const %s *event, uint32_t from, uint32_t number, uint32_t tick, bool heard);\n",
+                     "static void purr_shard_told_%s(purr_world *w, purr_entity only, const %s *event, uint32_t from, uint32_t number, uint32_t tick, uint32_t nth);\n",
                   name, name, name, name);
         if (!shard_has_each(prog, event)) continue;
         sb_printf(o, "PURR_SHARD_FN void purr_shard_park_%s(purr_world *w, purr_entity target, const %s *value, const purr_player_id *sender);\n",
@@ -671,16 +736,8 @@ static void gen_shard_told_prototypes(gen *g)
     sb_put(o, "\n");
 }
 
-// Whether the local handlers of what this shard sends to the match hear it on every machine, not only on those that
-// follow this one: a C condition over the world `w`
-static const char *shard_heard_here(const program *prog, const decl *event)
-{
-    if (!shard_heard_by_all(prog, event)) return "false";
-    return event->builtin ? "true" : "(w->purr_shard_state.role == PURR_SHARD_ROOT_ROLE)";
-}
-
 // What another shard told this one was sent to the match, as its tick takes it: its [Each] handlers, for each entity here
-// or for one that missed it on its way (`only`), and this shard's machines' local handlers
+// or for one that missed it on its way (`only`), and this shard's machines' local handlers, for which it's the `nth`
 static void gen_shard_told(gen *g)
 {
     const program *prog = g->prog;
@@ -690,15 +747,15 @@ static void gen_shard_told(gen *g)
         if (!shard_tells(prog, event)) continue;
         const char *name = type_cname(event);
         sb_printf(o, "static void purr_shard_told_%s(purr_world *w, const purr_entity only, const %s *event, const uint32_t from, const uint32_t number,\n"
-                     "    const uint32_t tick, const bool heard)\n{\n    (void)w;\n    (void)only;\n    (void)event;\n    (void)from;\n    (void)number;\n    (void)tick;\n    (void)heard;\n", name, name);
+                     "    const uint32_t tick, const uint32_t nth)\n{\n    (void)w;\n    (void)only;\n    (void)event;\n    (void)from;\n    (void)number;\n    (void)tick;\n    (void)nth;\n", name, name);
         for (int k = 0; k < event->handlers.count; k++) {
             if (shard_each(prog, event->handlers.items[k])) {
                 sb_printf(o, "    purr_shard_each_%s(w, only, event, from, number);\n", decl_cname(event->handlers.items[k]));
             }
         }
         if (shard_heard_by_all(prog, event)) {
-            sb_printf(o, "    if (!heard || !purr_listening || !purr_entity_is_null(only)) return;\n"
-                         "    purr_shard_told_now = purr_shard_told_id(from, tick, number);\n"
+            sb_printf(o, "    if (!nth || !purr_listening || !purr_entity_is_null(only)) return;\n"
+                         "    purr_shard_told_now = purr_shard_told_id(from, tick, nth);\n"
                          "    purr_hear_%s(w, (purr_entity){0}, event);\n    purr_shard_told_now = 0u;\n", name);
         }
         sb_put(o, "}\n\n");

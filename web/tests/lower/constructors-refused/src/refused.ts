@@ -1,5 +1,5 @@
 // What a simulated class's constructor can't do, or can't be handed, each with what to write
-import { defineEntity, Events, Input, local, MatchEvent, on, Physics3D, Simulated, Vec3, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
+import { defineEntity, Events, Input, local, Match, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
 
 type Options = { hp: i32; speed: f32 };
 
@@ -15,10 +15,10 @@ export class Under extends Simulated {
 export class Glows extends Simulated {
     hp: i32 = 1;
     @local glow = 0;
-    bright = this.glow > 1; // expect: PTS0003 includes: A constructor can't use glow, it's @local. Set it in a @view.
+    bright = this.glow > 1; // expect: PTS0003 includes: A constructor can't use glow, it's this machine's. Use it in an @on(Events.Shown) @local method.
     constructor() {
         super();
-        this.glow = 1; // expect: PTS0003 includes: A constructor can't use glow, it's @local. Set it in a @view.
+        this.glow = 1; // expect: PTS0003 includes: A constructor can't set glow, it's this machine's. Set it where it's declared.
     }
 }
 export class Page extends Simulated {
@@ -28,7 +28,7 @@ export class Page extends Simulated {
 }
 export class Whole extends Simulated {
     hp: i32;
-    constructor({ hp, speed }: Options) { super(); this.hp = hp + Math.trunc(speed); } // expect: PTS0002 includes: A constructor can't take { hp, speed }. Write options: Options.
+    constructor({ hp, ...rest }: Options) { super(); this.hp = hp + Math.trunc(rest.speed); } // expect: PTS0002 includes: A constructor can't take { hp, ...rest }. Write options: Options.
 }
 export class Many extends Simulated {
     count: i32;
@@ -85,5 +85,33 @@ export class Uses extends Simulated {
 // What a list and a Map start with is written another way
 export class Filled extends Simulated {
     first: Map<string, i32> = new Map([["a", 1]]); // expect: PTS0002 includes: Add entries with .set(k, v).
-    second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Write [] or [1, 2].
+    second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    third: i32[] = Array(3).fill(0); // expect: PTS0002 includes: Array(...) doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    fourth: i32[] = [];
+    @on(Events.Spawned) fill() {
+        this.fourth = Array.from({ length: 4 }, () => 0); // expect: PTS0002 includes: Array.from doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    }
+}
+
+// What a class has in the match is counted and gathered in a loop
+export class Counts extends Simulated {
+    many: i32 = 0;
+    @simulate count() {
+        this.many = Filled.findAll().length; // expect: PTS0002 includes: Count them: let count = 0; for (const one of Filled.findAll()) count++;
+        const full = Filled.findAll().filter(f => f.fourth.length > 0); // expect: PTS0002 includes: Gather them first: const all: Filled[] = []; for (const one of Filled.findAll()) all.push(one);
+    }
+}
+
+// An event sent to the whole match is heard by static methods: one object's own hears what is sent to it
+export class Struck extends MatchEvent { by: i32 = 1; }
+export class Rang extends MatchEvent { times: i32 = 1; }
+export class Hull extends Simulated {
+    hp: i32 = 10;
+    @on(Struck) struck(e: Struck) { this.hp -= e.by; }
+    @on(Rang) static rang(e: Rang, hull: Hull) { hull.hp -= e.times; }
+    @simulate ram() {
+        Match.send(Struck, { by: 2 }); // expect: PTS0002 includes: Hull.struck hears a Struck sent to its own Hull, and this one is sent to the whole match. Send it to one, hull.send(Struck, { ... }), or make struck static.
+        Match.send(Rang); // expect: PTS0002 includes: Hull.rang hears a Rang sent to its own Hull, and this one is sent to the whole match. Send it to one, hull.send(Rang, { ... }), or take only the event in rang.
+        this.send(Struck, { by: 1 });
+    }
 }

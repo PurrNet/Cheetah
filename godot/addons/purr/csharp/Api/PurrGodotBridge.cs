@@ -137,7 +137,7 @@ namespace PurrNet.Cheetah
         // autoload in a project set up without the editor)
         internal static string NoRunner() => GD.Load<Script>("res://addons/purr/runtime/simulated_only.gd").Call("no_runner").AsString();
 
-        internal static bool SessionRequest(int kind, string text = "", int number = 0)
+        internal static bool SessionRequest(int kind, string text = "", int number = 0, string scene = "")
         {
             var runner = Runner();
             if (runner == null)
@@ -145,11 +145,11 @@ namespace PurrNet.Cheetah
                 GD.PushError("Purr: Session can't reach a match, as " + NoRunner());
                 return false;
             }
-            return runner.Call("request", kind, text ?? "", number).AsBool();
+            return runner.Call("request", kind, text ?? "", number, scene ?? "").AsBool();
         }
 
         // The same, and how it went once that's known (PurrRunner.ask). Never throws for a request that fails
-        internal static Task<SessionResult> SessionRequestAsync(int kind, string text = "", int number = 0)
+        internal static Task<SessionResult> SessionRequestAsync(int kind, string text = "", int number = 0, string scene = "")
         {
             var runner = Runner();
             if (runner == null)
@@ -160,7 +160,7 @@ namespace PurrNet.Cheetah
             }
             var over = new TaskCompletionSource<SessionResult>();
             runner.Call("ask", kind, text ?? "", number, Callable.From<bool, int, string, string>((ok, reason, message, room) =>
-                over.TrySetResult(new SessionResult(ok, (DisconnectReason)reason, message, ok && room == "" && kind == 2 ? SessionRoom() : room))));
+                over.TrySetResult(new SessionResult(ok, (DisconnectReason)reason, message, ok && room == "" && kind == 2 ? SessionRoom() : room))), scene ?? "");
             return over.Task;
         }
 
@@ -889,7 +889,7 @@ namespace PurrNet.Cheetah
             info.Props.TryGetValue(name, out var prop);
             Type type = field?.FieldType ?? prop?.PropertyType;
             if (type == null && name == "process_mode") return TurnNode;
-            if (type == null || typeof(Resource).IsAssignableFrom(type) || Unmade(type)) return Ignore;
+            if (type == null || typeof(Resource).IsAssignableFrom(type) && !IsRow(type) || Unmade(type)) return Ignore;
             if (RuntimeFeature.IsDynamicCodeSupported && field?.IsInitOnly != true)
             {
                 // Keep scalar writes unboxed. The shared conversion handles collections and references.
@@ -1941,6 +1941,7 @@ namespace PurrNet.Cheetah
                 }
                 if (IsLine(target)) return v.Obj is Godot.Collections.Dictionary srcLine ? FromLine(srcLine, target, presentation, had) : null;
             }
+            if (v.VariantType == Variant.Type.Int && IsRow(target)) return Row(target, v.AsInt32());
             if (typeof(GodotObject).IsAssignableFrom(target))
             {
                 object raw = v.Obj;

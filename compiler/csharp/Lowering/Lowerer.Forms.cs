@@ -40,7 +40,7 @@ namespace PurrNet.Cheetah.CSharp
                 case LocalDeclarationStatementSyntax d when ChainedDeclaration(d, depth): // `int a = b = 0;`
                     return true;
                 case ForStatementSyntax f when f.Declaration != null && f.Declaration.Variables.Count > 1 || f.Initializers.Count > 1 || f.Incrementors.Count > 1
-                    || f.Initializers.Concat(f.Incrementors).Any(step => ChainedIn(step) != null):
+                    || f.Initializers.Concat(f.Incrementors).Any(StepWritten):
                     ForSeveral(f, depth);
                     return true;
                 case SwitchStatementSyntax sw when SwitchTested(sw, depth):
@@ -193,13 +193,18 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 int one = i;
                 var first = new List<string>();
+                var back = DataGiven(v, depth); // (Lowerer.Data.Changed.cs)
                 var declared = WithAhead(v, first, () => Declaration(d.Declaration, allowMut: true, one));
                 foreach (var read in first)
                     Line(depth, read);
                 if (declared != null)
                     Line(depth, declared + ";");
+                back?.Invoke();
             }
         }
+
+        // Whether a step of a loop is more than one line
+        bool StepWritten(ExpressionSyntax step) => ChainedIn(step) != null || AnglesLetGo(step, true).Count > 0;
 
         // `for (int i = 0, j = n - 1; i < j; i++, j--)`: Purr's `for` declares one local and takes one step, so the
         // locals are declared (or the starts made) before the loop, in a block that ends with it; one step is the
@@ -218,7 +223,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var start in f.Initializers)
                 ExpressionStatement(start, depth + 1);
             string condition = f.Condition != null ? Condition(f.Condition) : "true";
-            if (f.Incrementors.Count <= 1 && !f.Incrementors.Any(step => ChainedIn(step) != null))
+            if (f.Incrementors.Count <= 1 && !f.Incrementors.Any(StepWritten))
             {
                 Embedded("for (; " + (f.Condition != null ? condition : "") + "; " + string.Join("", f.Incrementors.Select(Expression)) + ")", f.Statement, depth + 1);
                 Line(depth, "}");
@@ -231,7 +236,10 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth + 2, "if (!" + first + ")");
             Line(depth + 2, "{");
             foreach (var step in f.Incrementors)
+            {
                 ExpressionStatement(step, depth + 3);
+                LetAnglesGo(step, depth + 3, true);
+            }
             Line(depth + 2, "}");
             Line(depth + 2, first + " = false;");
             string stop = Negated(condition);
@@ -270,6 +278,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var line in hoisted)
                     Line(depth, line);
                 borrows[local] = place;
+                Because(AnotherName);
             }
         }
 
@@ -390,6 +399,9 @@ namespace PurrNet.Cheetah.CSharp
                     return "`ref` can only be used for a local (`ref var e = ref items[i];`) or an argument in simulated code.";
                 case AnonymousMethodExpressionSyntax _:
                     return "`delegate { ... }` isn't supported in simulated code. Use a lambda: `(a, b) => ...`.";
+                // `new Trader { Worth = { ["sword"] = 30 } }`, which adds to what the field was made with
+                case InitializerExpressionSyntax adds when adds.Parent is AssignmentExpressionSyntax into && into.Right == adds:
+                    return $"`{into.Left} = {{ ... }}` with no `new` isn't supported in simulated code. Make a new one: `{into.Left} = new() {{ ... }}`.";
                 case AnonymousObjectCreationExpressionSyntax _:
                     return "Anonymous types (`new { ... }`) aren't supported in simulated code. Declare a struct, or use a tuple: `(a: 1, b: 2)`.";
                 // (A query a chain reads is the chain's: Lowerer.Linq.Query.cs)
@@ -414,11 +426,13 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Text and numbers as C# writes them ----
 
         // Whether every escape in a C# text's written form is one Purr's text has (`\"`, `\\`, `\n`, `\r`, `\t`):
-        // then it is written as it is, byte for byte.
+        // then it is written as it is, byte for byte. A control character typed into it, as a tab may be, isn't.
         static bool PurrEscapes(string written)
         {
             for (int i = 0; i < written.Length; i++)
             {
+                if (written[i] < ' ' || written[i] == '\u007f')
+                    return false;
                 if (written[i] != '\\')
                     continue;
                 if (i + 1 >= written.Length || "\"\\nrt".IndexOf(written[i + 1]) < 0)

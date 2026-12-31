@@ -13,12 +13,19 @@ using Shown = PurrNet.Cheetah.SimulatedIdentity;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>Finds paths for AI in simulated code, the same on every machine.</summary>
     public static class Navigation
     {
+        /// <summary>How far a path goes.</summary>
         public enum PathStatus
         {
+            /// <summary>All the way to the end.</summary>
             Complete = 0,
+
+            /// <summary>To the nearest point that can be walked to, as the end can't be.</summary>
             Partial = 1,
+
+            /// <summary>Nowhere: there is no ground to walk on.</summary>
             Invalid = 2,
         }
 
@@ -30,7 +37,7 @@ namespace PurrNet.Cheetah
         /// <see cref="PathStatus.Partial"/> leads as near as can be walked.
         /// </summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
-        /// <summary>...through the regions with a navigation layer in <paramref name="mask"/> alone.</summary>
+        /// <summary>The path from <paramref name="from"/> to <paramref name="to"/> through the regions with a navigation layer in <paramref name="mask"/> alone, as its corners.</summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, int mask, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
 #else
         /// <summary>
@@ -39,12 +46,17 @@ namespace PurrNet.Cheetah
         /// <see cref="PathStatus.Partial"/> leads as near as can be walked.
         /// </summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
-        /// <summary>...through the areas in <paramref name="mask"/> alone: <c>1 &lt;&lt; 3</c> is the fourth of the Navigation window's.</summary>
+        /// <summary>The path from <paramref name="from"/> to <paramref name="to"/> through the areas in <paramref name="mask"/> alone, as its corners: <c>1 &lt;&lt; 3</c> is the fourth of the Navigation window's.</summary>
         public static PathStatus FindPath(Vector3 from, Vector3 to, int mask, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.FindPath");
 #endif
 
         /// <summary>The walkable point nearest <paramref name="p"/>. False where the match has no baked ground to walk.</summary>
         public static bool Nearest(Vector3 p, out Vector3 point) => throw PlainCSharp.Simulated("Navigation.Nearest");
+
+        /// <summary>
+        /// The walkable point nearest <paramref name="p"/>, in the areas in <paramref name="mask"/> alone. False where
+        /// there is none.
+        /// </summary>
         public static bool Nearest(Vector3 p, int mask, out Vector3 point) => throw PlainCSharp.Simulated("Navigation.Nearest");
 
         /// <summary>
@@ -52,6 +64,11 @@ namespace PurrNet.Cheetah
         /// where: the edge of what's walkable. Where nothing does, <paramref name="hit"/> is the end.
         /// </summary>
         public static bool Raycast(Vector3 from, Vector3 to, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.Raycast");
+
+        /// <summary>
+        /// Whether something stops a straight walk along the ground, in the areas in <paramref name="mask"/> alone, and
+        /// where.
+        /// </summary>
         public static bool Raycast(Vector3 from, Vector3 to, int mask, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.Raycast");
 
         /// <summary>
@@ -66,7 +83,7 @@ namespace PurrNet.Cheetah
         /// </param>
         /// <param name="step">How high they step up. A link joins ground that's as far above or below its ends as that.</param>
         public static void SetGround(Shown on, NavMesh mesh, float radius = 0.5f, float step = 0.4f) => throw PlainCSharp.Simulated("Navigation.SetGround");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity a NavMesh as its ground, as the one for an object does.</summary>
         public static void SetGround(Entity on, NavMesh mesh, float radius = 0.5f, float step = 0.4f) => throw PlainCSharp.Simulated("Navigation.SetGround");
 
 #if !GODOT
@@ -76,12 +93,12 @@ namespace PurrNet.Cheetah
         /// NavMesh Obstacle on the object is, for one that code makes. It's gone when the object is.
         /// </summary>
         public static void SetObstacle(Shown on, Obstacle obstacle) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity an obstacle that the match's agents go around, or changes the one it has.</summary>
         public static void SetObstacle(Entity on, Obstacle obstacle) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
 
         /// <summary>Takes an object's obstacle away, and the hole it cut.</summary>
         public static void RemoveObstacle(Shown on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
-        /// <summary>...an entity's.</summary>
+        /// <summary>Takes an entity's obstacle away, and the hole it cut.</summary>
         public static void RemoveObstacle(Entity on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
 
         /// <summary>
@@ -129,7 +146,7 @@ namespace PurrNet.Cheetah
         /// Link on the object stays as it is.
         /// </summary>
         public static void SetLinks(Shown on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity links that the match's agents go over, in place of those it was given before.</summary>
         public static void SetLinks(Entity on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
 
         /// <summary>
@@ -221,11 +238,11 @@ namespace PurrNet.Cheetah
         /// the node is. Set again, it's another.
         /// </summary>
         public static void SetObstacle(Shown on, Obstacle shape) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity an obstacle that the match's agents go around.</summary>
         public static void SetObstacle(Entity on, Obstacle shape) => throw PlainCSharp.Simulated("Navigation.SetObstacle");
         /// <summary>Takes away the obstacle that <see cref="SetObstacle(Shown, Obstacle)"/> gave a node.</summary>
         public static void RemoveObstacle(Shown on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
-        /// <summary>...an entity.</summary>
+        /// <summary>Takes an entity's obstacle away, and the hole it cut.</summary>
         public static void RemoveObstacle(Entity on) => throw PlainCSharp.Simulated("Navigation.RemoveObstacle");
 
         /// <summary>What <see cref="SetObstacle(Shown, Obstacle)"/> gives a node: a <see cref="NavigationObstacle3D"/>'s settings, by their names and with its defaults.</summary>
@@ -264,7 +281,7 @@ namespace PurrNet.Cheetah
         /// move with the node and go with it. An empty list takes them away.
         /// </summary>
         public static void SetLinks(Shown on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
-        /// <summary>...an entity.</summary>
+        /// <summary>Gives an entity links that the match's agents go over, in place of those it was given before.</summary>
         public static void SetLinks(Entity on, List<Link> links) => throw PlainCSharp.Simulated("Navigation.SetLinks");
 
         /// <summary>One of those <see cref="SetLinks(Shown, List{Link})"/> gives a node: a <see cref="NavigationLink3D"/>'s settings, by their names and with its defaults.</summary>
@@ -272,7 +289,7 @@ namespace PurrNet.Cheetah
         {
             /// <summary>Where it begins, from the node's own place, which it turns with. It joins the nearest ground within the project's Default Link Connection Radius.</summary>
             public Vector3 StartPosition;
-            /// <summary>...and where it leads.</summary>
+            /// <summary>Where it leads, from the node's own place.</summary>
             public Vector3 EndPosition;
             /// <summary>What going into it costs a path, in meters of walking.</summary>
             public float EnterCost;
@@ -303,42 +320,108 @@ namespace PurrNet.Cheetah
         /// <summary>The NavMeshes baked for one agent type (<see cref="Navigation.For"/>).</summary>
         public struct AgentType
         {
+            /// <inheritdoc cref="Navigation.FindPath(Vector3, Vector3, List{Vector3})"/>
             public PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.AgentType.FindPath");
+            /// <inheritdoc cref="Navigation.FindPath(Vector3, Vector3, int, List{Vector3})"/>
             public PathStatus FindPath(Vector3 from, Vector3 to, int mask, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.AgentType.FindPath");
+            /// <inheritdoc cref="Navigation.Nearest(Vector3, out Vector3)"/>
             public bool Nearest(Vector3 p, out Vector3 point) => throw PlainCSharp.Simulated("Navigation.AgentType.Nearest");
+            /// <inheritdoc cref="Navigation.Nearest(Vector3, int, out Vector3)"/>
             public bool Nearest(Vector3 p, int mask, out Vector3 point) => throw PlainCSharp.Simulated("Navigation.AgentType.Nearest");
+            /// <inheritdoc cref="Navigation.Raycast(Vector3, Vector3, out Vector3)"/>
             public bool Raycast(Vector3 from, Vector3 to, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.AgentType.Raycast");
+            /// <inheritdoc cref="Navigation.Raycast(Vector3, Vector3, int, out Vector3)"/>
             public bool Raycast(Vector3 from, Vector3 to, int mask, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.AgentType.Raycast");
         }
 #endif
 
+        /// <summary>
+        /// Ground made in code for AI to walk on, usually with <c>FromMesh</c>. Its triangles face up.
+        /// </summary>
         public struct NavMesh
         {
 #if GODOT
+            /// <summary>The points of the ground.</summary>
             public List<Vector3> Vertices;
+
+            /// <summary>The triangles, as three indices into <c>Vertices</c> each.</summary>
             public List<int> Indices;
+
+            /// <summary>Each triangle's area, from 0 to 31. Empty means they are all 0.</summary>
             public List<int> Areas;
+
+            /// <summary>
+            /// What a meter costs in each area, 1 or more. Paths avoid areas that cost more. Empty means they all cost
+            /// 1.
+            /// </summary>
             public List<float> Costs;
+
+            /// <summary>Whether <c>Build</c> has run, so paths can be found.</summary>
             public bool Built;
 
+            /// <summary>How many triangles the ground has.</summary>
             public int TriangleCount() => (Indices?.Count ?? 0) / 3;
 #else
+            /// <summary>The points of the ground.</summary>
             public List<Vector3> vertices;
+
+            /// <summary>The triangles, as three indices into <c>vertices</c> each.</summary>
             public List<int> indices;
+
+            /// <summary>Each triangle's area, from 0 to 31. Empty means they are all 0.</summary>
             public List<int> areas;
+
+            /// <summary>
+            /// What a meter costs in each area, 1 or more. Paths avoid areas that cost more. Empty means they all cost
+            /// 1.
+            /// </summary>
             public List<float> costs;
+
+            /// <summary>Whether <c>Build</c> has run, so paths can be found.</summary>
             public bool built;
 
+            /// <summary>How many triangles the ground has.</summary>
             public int TriangleCount() => (indices?.Count ?? 0) / 3;
 #endif
 
+            /// <summary>
+            /// Gets the ground ready for paths. Call it after you change its lists. False if they don't fit together,
+            /// like an index with no vertex.
+            /// </summary>
             public bool Build() => throw PlainCSharp.Simulated("Navigation.NavMesh.Build");
+
+            /// <summary>
+            /// The walkable point nearest <paramref name="p"/>, in the areas in <paramref name="mask"/> alone. Returns
+            /// its triangle, or -1 if there is none.
+            /// </summary>
             public int Nearest(Vector3 p, int mask, out Vector3 point) => throw PlainCSharp.Simulated("Navigation.NavMesh.Nearest");
+
+            /// <summary>
+            /// The walkable point nearest <paramref name="p"/>. Returns its triangle, or -1 if there is none.
+            /// </summary>
             public int Nearest(Vector3 p, out Vector3 point) => throw PlainCSharp.Simulated("Navigation.NavMesh.Nearest");
+
+            /// <summary>
+            /// The cheapest path, through the areas in <paramref name="mask"/> alone. <paramref name="corners"/> gets
+            /// the points to walk to in turn, with both ends.
+            /// </summary>
             public PathStatus FindPath(Vector3 from, Vector3 to, int mask, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.NavMesh.FindPath");
+
+            /// <summary>
+            /// The cheapest path. <paramref name="corners"/> gets the points to walk to in turn, with both ends.
+            /// </summary>
             public PathStatus FindPath(Vector3 from, Vector3 to, List<Vector3> corners) => throw PlainCSharp.Simulated("Navigation.NavMesh.FindPath");
+
+            /// <summary>
+            /// Whether something stops a straight walk along the ground, in the areas in <paramref name="mask"/> alone,
+            /// and where.
+            /// </summary>
             public bool Raycast(Vector3 from, Vector3 to, int mask, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.NavMesh.Raycast");
+
+            /// <summary>Whether something stops a straight walk along the ground, and where.</summary>
             public bool Raycast(Vector3 from, Vector3 to, out Vector3 hit) => throw PlainCSharp.Simulated("Navigation.NavMesh.Raycast");
+
+            /// <summary>Makes ground from a mesh, ready for paths.</summary>
             public static NavMesh FromMesh(Geometry.Mesh mesh) => throw PlainCSharp.Simulated("Navigation.NavMesh.FromMesh");
         }
     }
@@ -348,9 +431,10 @@ namespace PurrNet.Cheetah
 namespace UnityEngine.AI
 {
     // Unity's own is in its AI module: code that names Navigation.Obstacle's shape is the same in a project without it
+    /// <summary>The shape of an obstacle.</summary>
     public enum NavMeshObstacleShape { Capsule = 0, Box = 1 }
 
-    // ...or what kind of link an agent is on
+    /// <summary>What kind of link an agent is on.</summary>
     public enum OffMeshLinkType { LinkTypeManual = 0, LinkTypeDropDown = 1, LinkTypeJumpAcross = 2 }
 }
 #endif

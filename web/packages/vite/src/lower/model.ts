@@ -3,6 +3,7 @@
 
 import ts from "@typescript/typescript6";
 import type { None } from "./maybe.js";
+import type { Holds } from "./page-types.js";
 import { BUILTIN, ENGINE, GENERIC, LEADING, WORDS } from "./words.g.js";
 
 /** A type the match holds. */
@@ -659,6 +660,8 @@ export interface SimClass {
     readonly statics: SimField[];
     readonly behaviorTrees: SimBehaviorTree[];
     readonly locals: string[];
+    /** Those of `locals` that are this machine's by their type (page-types.ts), and what one holds. */
+    readonly pageTyped: Map<string, Holds>;
     readonly methods: SimMethod[];
     /** Its statics' singleton in Purr, RunnerStatics. */
     readonly staticsName: string;
@@ -666,6 +669,13 @@ export interface SimClass {
     base: SimClass | null;
     /** `abstract class Unit`: never spawned, only the classes under it are. */
     readonly isAbstract: boolean;
+    /** What holds functions that are no class's of the match's (modules.ts), as static methods: a file, by its name, or a constant or a class. */
+    readonly isModule?: true;
+}
+
+/** A method as the code names it: `Unit.tick`, and `clamp` of a file's own. */
+export function shownName({ owner, name }: Pick<SimMethod, "owner" | "name">): string {
+    return owner.isModule && ts.isSourceFile(owner.node as ts.Node) ? name : `${owner.name}.${name}`;
 }
 
 /** A problem with the game's TypeScript, at its place: the lowering refuses it and says what to write. */

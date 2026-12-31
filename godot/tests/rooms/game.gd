@@ -9,6 +9,12 @@ var _said := PackedStringArray()
 var _notices := PackedStringArray()
 var _own := ""   # How the join of its own match went, "" till it's known
 var _left := ""   # Why it was last out of a match, or couldn't join one
+var _chat := []   # What Godot's own @rpc said beside the match, and who (CheetahMultiplayerPeer)
+
+
+@rpc("any_peer", "call_local")
+func _say(text: String) -> void:
+	_chat.append("%d %s" % [multiplayer.get_remote_sender_id(), text])
 
 
 func _join_own(room: String) -> void:
@@ -18,6 +24,7 @@ func _join_own(room: String) -> void:
 
 
 func _ready() -> void:
+	multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
 	(get_node("/root/Purr") as PurrRunner).logged.connect(func(kind: int, text: String) -> void:
 		if kind == PurrRunner.Log.PROBLEM:
 			_said.append(text)
@@ -54,6 +61,8 @@ func _process(_delta: float) -> void:
 		"start":
 			_said.clear()
 			Session.start()
+		"chat":
+			_say.rpc(order.text)
 		"leave":
 			Session.leave()
 		"pause":
@@ -64,6 +73,6 @@ func _process(_delta: float) -> void:
 			get_tree().quit()
 	var status := runner.status
 	_files.say({"frames": Engine.get_process_frames(), "me": status.player, "tick": runner.packet.tick, "verified": status.verified_tick, "state": status.state, "server": status.server,
-		"consensus": status.consensus, "room": status.room, "region": Session.region, "reason": status.reason, "problems": _said, "notices": _notices, "own": _own, "left": _left,
+		"consensus": status.consensus, "room": status.room, "region": Session.region, "reason": status.reason, "problems": _said, "notices": _notices, "own": _own, "chat": _chat, "peer": multiplayer.get_unique_id(), "peers": Array(multiplayer.get_peers()), "left": _left,
 		"lobby": str(get_tree().current_scene.get_node("Lobby").get_instance_id()),
 		"ticks": get_tree().current_scene.get_node("Lobby").ticks, "beats": get_tree().current_scene.get_node("Lobby").beats, "players": get_tree().current_scene.get_node("Lobby").players})

@@ -217,7 +217,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // Devices read for objects nothing says are a player's are said, of code that lowers (Identity.Input)
             bool handed = code != null && (code.Devices && code.DevicesParameter == null || code.Screen && code.InputParameter == null);
-            int refusals = handed ? diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) : 0;
+            int refusals = handed ? Refusals : 0;
 
             if (turning == Turning.None) // A copy for a turn follows its method (Identity.Active)
             {
@@ -256,7 +256,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 activeOnChanged = prevOnChanged;
             }
-            if (handed && diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) == refusals)
+            if (handed && Refusals == refusals)
                 OwnerHint(method, syntax.Identifier, kind, list);
             ActiveCopies(syntax, method, message); // Its copies for an object turned on or off (Identity.Active)
         }
@@ -326,6 +326,8 @@ namespace PurrNet.Cheetah.CSharp
             for (var t = type.BaseType; t != null; t = t.BaseType)
                 if (t.Name == "Component" && IsUnity(t))
                     return $"`{type.Name}` belongs to Unity. Access it in [View] or `View(() => ...)`.";
+            if (kind == "system" && type.SpecialType is SpecialType.System_Single or SpecialType.System_Double && (p.Name == "dt" || p.Name.StartsWith("delta", StringComparison.OrdinalIgnoreCase)))
+                return $"Remove `{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}`. Use `Match.{(IsGodotHost ? "DeltaTime" : "deltaTime")}` inside the method, which is the tick's length.";
             return $"`{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}` is invalid for {Attributed(kind)}. Store the value in an IComponent or ISingleton struct and pass that.";
         }
 
@@ -721,7 +723,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (handed ? given : p.Name) + ";");
                 renamed[p] = local;
             }
-            BodyOf(syntax, depth);
+            WholeBody(syntax, depth + 1, () => BodyOf(syntax, depth));
             foreach (var p in copied)
                 renamed.Remove(p);
             Line(depth, "}");
@@ -733,7 +735,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case BaseMethodDeclarationSyntax method when method.ExpressionBody != null:
                     if (code?.Consumed.Contains(method.ExpressionBody) == true)
+                    {
+                        LeftOut(method.ExpressionBody, AnotherName);
                         break;
+                    }
                     bool returns = model.GetDeclaredSymbol(method) is IMethodSymbol m && !m.ReturnsVoid && !(IsTask(m.ReturnType, out var t) && t == null);
                     ExpressionBody(method.ExpressionBody.Expression, returns, depth + 1);
                     break;
@@ -766,7 +771,18 @@ namespace PurrNet.Cheetah.CSharp
 
         void ExpressionBody(ExpressionSyntax expression, bool returns, int depth)
         {
+            owing.Add(expression);
+            Told(expression, depth, () => ExpressionWritten(expression, returns, depth));
+        }
+
+        void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
+        {
             From(expression);
+            if (returns && DataReturned(expression, depth)) // (Lowerer.Data.Changed.cs)
+                return;
+            if (returns)
+                foreach (var said in AnglesLetGo(expression))
+                    Beside(depth, said);
             if (returns && MaybeReturn(expression, depth))
                 return;
             // `=> new int[n]`: an array made with its length (Lowerer.Arrays.cs)
@@ -785,6 +801,8 @@ namespace PurrNet.Cheetah.CSharp
                 && !(expression.Parent?.Parent is MethodDeclarationSyntax && KeepsAcrossScenes(expression, depth))
                 && !LastSiblingBody(expression, depth)) // `=> transform.SetAsLastSibling()`, as the statements it is (Identity.Names)
                 ExpressionStatement(expression, depth);
+            if (!returns)
+                LetAnglesGo(expression, depth, true);
         }
 
         // Whether a written place is reached through an identity (`enemy.health`, `shot.victim.armor`, `marked[0].aim.x`).

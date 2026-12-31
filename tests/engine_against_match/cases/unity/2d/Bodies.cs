@@ -61,6 +61,16 @@ public class Bodies2D : Cases2D
             Ground();
             Watch(Of(Body(Ball("Ball", V(0, 2.5f))), Made("Bouncy", 0.4f, percent / 100f)), "place");
         }
+        foreach (var (name, says, radius, speed, spin, seconds, number) in new[] {
+            ("thrown_at_rough_floor", "A ball thrown at a floor they rub on bounces twice, slowed and turned by each", 0.5f, P(16, -3), 0f, 1.5f, 250f),
+            ("thrown_fast_at_rough_floor", "A ball of 25 cm at 30 m/s bounces, and turns as fast as it may the way the floor drags it", 0.25f, P(28, -10), 0f, 1.2f, 900f),
+            ("thrown_with_backspin", "A ball thrown with a backspin of 1100 degrees a second bounces back", 0.5f, P(3, -4), 1100f, 1.5f, 120f) })
+        {
+            Scenario("materials/" + name, seconds, says + ".", Place(0.3f, 2), Number(number, 2));
+            var rough = Made("Rough", 0.4f, 0.6f);
+            Of(Ground(), rough);
+            Watch(Script(Script(Of(Body(Ball("Ball", V(0, 1.5f), radius)), rough), "BodyReader2D"), "Spinner2D", "speed", speed, "spin", spin, "when", 2), "place spin");
+        }
         Scenario("materials/bounce_slow", 2, "A ball with a Bounciness of 1 falls 4 cm, under Unity's Bounce Threshold of 1 m/s.", Place(0.03f, 2));
         Ground();
         Watch(Of(Body(Ball("Ball", V(0, 0.54f))), Made("Bouncy", 0.4f, 1)), "place");
@@ -125,6 +135,9 @@ public class Bodies2D : Cases2D
         Watch(Script(stuck, "Spinner2D", "speed", P(20, 0)), "place");
         Scenario("damping/spins_fast", 1, "A box spins at 1500 degrees a second.", Turn(20));
         Watch(Script(Body(Box("Box", V(0, 0), Vector2.one), 1, 0), "Spinner2D", "spin", 1500f), "turn");
+        Scenario("damping/spins_faster", 1, "A box spins at 4000 degrees a second, 80 a step: a new project's Max Rotation Speed is 360 a step.");
+        After(0.04f);
+        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector2.one), 1, 0), "BodyReader2D"), "Spinner2D", "spin", 4000f, "when", 2), "spin");
     }
 
     void Masses()

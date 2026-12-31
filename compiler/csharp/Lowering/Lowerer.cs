@@ -51,10 +51,11 @@ namespace PurrNet.Cheetah.CSharp
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
-        // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown)
+        // off, moved or made on this machine only: Identity.Active.Plain, Identity.Moved.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
+        // text of a value whose own `ToString` the match can't run: Text.Own)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id == "PCS0944" || id == Lowerer.UnshownId;
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or "PCS0948" or Lowerer.UnshownId;
 
         public override string ToString()
         {
@@ -68,8 +69,11 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null, string godotPlaces = null,
+            IReadOnlyList<KeyValuePair<Location, string>> nothing = null)
         {
+            GodotPlaces = godotPlaces;
+            Nothing = nothing ?? Array.Empty<KeyValuePair<Location, string>>();
             GodotScreen = godotScreen;
             GodotActions = godotActions;
             Purr = purr;
@@ -100,6 +104,10 @@ namespace PurrNet.Cheetah.CSharp
         // ...and its "actions": what the runner asks Godot's Input each frame for the code that reads the Input Map's
         // (Lowerer.Godot.InputMap); null where it reads none
         public string GodotActions { get; }
+
+        // The classes whose nodes' places on what they're under the match's code asks for, as JSON keys of the manifest
+        // (Lowerer.Godot.Plain)
+        public string GodotPlaces { get; }
 
         readonly Func<Func<string, string>, string> identities;
 
@@ -151,6 +159,9 @@ namespace PurrNet.Cheetah.CSharp
         // is said of the C# that wrote it. Null at the first line after the game's own code: what follows (the
         // functions written once for every call, the declarations) no line of C# wrote.
         public IReadOnlyDictionary<int, Location> Sources { get; }
+
+        // Each statement of the simulated code that gave no Purr, and why it is right to (Lowerer.Lost.cs)
+        public IReadOnlyList<KeyValuePair<Location, string>> Nothing { get; }
 
         // The C# a Purr line came from: its own, or the nearest line before it that has one; null where none did.
         public Location SourceOf(int purrLine)
@@ -211,31 +222,44 @@ namespace PurrNet.Cheetah.CSharp
         // `root` is the project's folder, which the files' order is taken from (Lowerer.Order): with none, the files
         // are ordered by the paths they have. `inputManager` is the text of a folder's ProjectSettings/InputManager.asset,
         // whose names the C# reads (Identity.Axes): with none, Unity's defaults. A Godot project's is its project.godot's
-        // (Godot.InputMap).
+        // (Godot.InputMap). `plainParents`: a Godot game's classes that have nodes under plain ones (Lowerer.Godot.Plain).
+        // `keptAngles`: whose angles its match keeps (Godot.Angles).
         public static LoweringResult Lower(Compilation compilation, string root = null, bool inProject = false, string inputManager = null,
-            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null) =>
-            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default);
+            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null, HashSet<string> plainParents = null, IEnumerable<string> keptAngles = null) =>
+            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default, plainParents: plainParents, keptAngles: keptAngles);
 
         // `studied` is handed the lowerer once the study is done, and before what is written of it
         internal static LoweringResult Lower(Compilation compilation, string root, bool inProject, string inputManager, HashSet<string> checkedTreePaths,
-            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false)
+            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false,
+            HashSet<string> plainParents = null, IEnumerable<string> keptAngles = null)
         {
             // The game's messages the simulation calls directly, read as the calls they make (Identity.Sent), every
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
+            var unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
             Lowerer lowerer = null;
-            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting };
-            try
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models)
             {
-                Studying(make, l => l.Begin());
-                lowerer.Run(studied);
-            }
-            catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
+                sentMessages = sent, cancel = cancel, porting = porting, plainParents = plainParents,
+                keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal),
+                unsaid = unsaid
+            };
+            do
             {
+                try
+                {
+                    Studying(make, l => l.Begin());
+                    lowerer.Run(studied);
+                }
+                catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
+                {
+                }
+                if (lowerer.ReachedErrors())
+                    return new LoweringResult("", Array.Empty<LoweringDiagnostic>(), new Dictionary<int, Location>(), hasCSharpError: true);
+                studied = null;
             }
-            if (lowerer.ReachedErrors())
-                return new LoweringResult("", Array.Empty<LoweringDiagnostic>(), new Dictionary<int, Location>(), hasCSharpError: true);
+            while (lowerer.AnyUnsaid()); // Once more without a `ToString` that turned out to use what the simulation hasn't (Lowerer.Text.Own.cs)
             lowerer.NameThreadHints();
             var text = lowerer.Text();
             GC.KeepAlive(reading); // (the files' lists of nodes)
@@ -251,7 +275,9 @@ namespace PurrNet.Cheetah.CSharp
                 godotIs2D: lowerer.godotHas2D,
                 godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
                 godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
-                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null);
+                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null,
+                godotPlaces: lowerer.IsGodotHost && !failed ? lowerer.GodotPlacesAsked() : null,
+                nothing: lowerer.nothing.Select(n => sent == null ? n : new KeyValuePair<Location, string>(sent.Back(n.Key), n.Value)).Distinct().ToList());
         }
 
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)
@@ -336,6 +362,7 @@ namespace PurrNet.Cheetah.CSharp
             ScanSubscriptions(); Did?.Invoke("ScanSubscriptions");
             ViewCallRules(); Did?.Invoke("ViewCallRules"); // What a [ViewCall] can't be or take (Identity.ViewCall)
             DevRules(); Did?.Invoke("DevRules");
+            UnsaidText();
             Unview(); Did?.Invoke("Unview"); // The facts as studied, for what is written of them after (Identity.Inherit)
         }
 
@@ -362,6 +389,13 @@ namespace PurrNet.Cheetah.CSharp
                         // A closed hierarchy of the game's data, one struct for all its classes (Lowerer.Values.Hierarchy.cs)
                         case INamedTypeSymbol type when KeptFamily(type) is Family family:
                             FamilyData(family);
+                            break;
+                        // What a value of the game's says of itself, a method of its type (Lowerer.Text.Own.cs)
+                        case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
+                            Says(s, says);
+                            break;
+                        case IMethodSymbol method when syntax is MethodDeclarationSyntax m && !method.IsStatic && IsAssetClass(method.ContainingType):
+                            AssetMethod(m, method);
                             break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
@@ -410,6 +444,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string Text()
         {
+            EffectsLost();
             var text = new StringBuilder();
             // Physics2D's statics come first, above the game's own systems, as the build's Unity.purr is above the
             // game's lowered C# in a Unity project: their systems are inside Box2D's stage, and one written below the
@@ -456,9 +491,11 @@ namespace PurrNet.Cheetah.CSharp
             text.Append(KeyDeclarations()); // Studied either way, written where the C# is a folder's (Identity.Keys)
             text.Append(AxisDeclarations()); // The Input Manager's names the code reads, where the C# is a folder's (Identity.Axes)
             text.Append(ActionLimitDeclarations()); // ...and how far the actions it reads go (Identity.ActionLimits)
+            if (keptAngles.Count > 0)
+                text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
-            return text.ToString().Replace("\r\n", "\n");
+            return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
         // ---- Where things are written ----
@@ -506,7 +543,7 @@ namespace PurrNet.Cheetah.CSharp
                 return symbol.Name;
             if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
                 return component;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol); // (one type with the classes it extends)
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
         }
@@ -552,7 +589,7 @@ namespace PurrNet.Cheetah.CSharp
             // An identity is lowered where its class is, whatever reaches it
             if (symbol is INamedTypeSymbol reached && IsIdentity(reached))
                 return;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol);
             if (queued.Add(symbol))
                 pending.Enqueue(symbol);
         }
@@ -620,8 +657,14 @@ namespace PurrNet.Cheetah.CSharp
 
         void Line(int depth, string text)
         {
+            text = Unmarked(text); // (Lowerer.Lost.Effects.cs)
             if (depth == 0 && devWord.Length > 0)
                 text = DevLine(text);
+            if (!string.IsNullOrWhiteSpace(text) && text != ";")
+            {
+                wrote++; // (Lowerer.Lost.cs)
+                (own ??= new List<string>()).Add(text);
+            }
             // An Edit's block is written after what it reads through the World (Identity.References)
             if (capture != null)
             {
@@ -648,6 +691,32 @@ namespace PurrNet.Cheetah.CSharp
             if (added != 0 && lineSources.TryGetValue(space, out var list))
                 for (int i = list.Count - 1; i >= 0 && list[i].Key >= after; i--)
                     list[i] = new KeyValuePair<int, Location>(list[i].Key + added, list[i].Value);
+            foreach (var says in textRooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
+                textRooms[says] = (output, textRooms[says].At + with.Length - length);
+        }
+
+        // What was written last, from `from` on, put further up instead, with the C# each of its lines came from
+        void MoveUp(int from, int to)
+        {
+            string text = output.ToString(from, output.Length - from);
+            int total = LinesIn(output), first = total - text.Count(c => c == '\n'), at = output.ToString(0, to).Count(c => c == '\n');
+            var moved = new List<KeyValuePair<int, Location>>();
+            if (lineSources.TryGetValue(space, out var list))
+            {
+                int its = list.FindIndex(line => line.Key >= first);
+                if (its >= 0)
+                {
+                    moved = list.GetRange(its, list.Count - its);
+                    list.RemoveRange(its, list.Count - its);
+                }
+            }
+            output.Length = from;
+            lineCounts[output] = (from, first);
+            WriteOver(to, 0, text);
+            if (moved.Count == 0)
+                return;
+            int below = list.FindIndex(line => line.Key >= at);
+            list.InsertRange(below < 0 ? list.Count : below, moved.Select(line => new KeyValuePair<int, Location>(line.Key - first + at, line.Value)));
         }
 
         // ---- What things are ----

@@ -179,7 +179,7 @@ bool tweaks_read(program *prog, const char *const *folders, const int count, con
                 continue;
             }
             if (d->tweaked_file) {
-                diag_error(entry->at, "'" STR_FMT "' is set twice", STR_ARG(entry->name));
+                diag_error_rule(entry->at, "'" STR_FMT "' is set twice", STR_ARG(entry->name));
                 diag_note_at(d->tweaked_at, "it's also set here: remove one of them");
                 ok = false;
                 continue;
@@ -537,12 +537,12 @@ static bool eval_binary(const expr *e, tval *v, const int depth)
     for (int k = 0; k < v->n; k++) {
         if (v->kind == V_FLOAT) {
             const float a = l.f[k], b = r.f[k];
-            v->f[k] = op == T_PLUS ? a + b : op == T_MINUS ? a - b : op == T_STAR ? a * b : op == T_SLASH ? a / b : NAN;
-            if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH) return false;
+            v->f[k] = op == T_PLUS ? a + b : op == T_MINUS ? a - b : op == T_STAR ? a * b : op == T_SLASH ? a / b : op == T_PERCENT ? purr_mod_f(a, b) : NAN;
+            if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH && op != T_PERCENT) return false;
         } else if (v->kind == V_DOUBLE) {
             const double a = l.d[k], b = r.d[k];
-            if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH) return false;
-            v->d[k] = op == T_PLUS ? a + b : op == T_MINUS ? a - b : op == T_STAR ? a * b : a / b;
+            if (op != T_PLUS && op != T_MINUS && op != T_STAR && op != T_SLASH && op != T_PERCENT) return false;
+            v->d[k] = op == T_PLUS ? a + b : op == T_MINUS ? a - b : op == T_STAR ? a * b : op == T_SLASH ? a / b : purr_mod_d(a, b);
         } else {
             const int64_t a = l.i[k], b = r.i[k];
             const type_kind t = work.kind == TY_LONG ? TY_LONG : TY_INT;

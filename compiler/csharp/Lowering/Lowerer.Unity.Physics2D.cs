@@ -196,8 +196,8 @@ namespace PurrNet.Cheetah.CSharp
             string body = Rigidbody2DOn(m.Expression, m, true);
             if (body == null)
                 return "default";
-            // An angle or a turning speed: Unity's degrees, the Body's radians. Adding degrees adds their radians, and
-            // a scale is the same of either
+            // An angle or a turning speed: Unity's degrees, the Body's radians. Adding degrees adds their radians, as
+            // `%=` takes them, and a scale is the same of either
             if (Rigidbody2DDegrees.TryGetValue(property.Name, out var radians))
             {
                 if (!IsStatementOfItsOwn(a))
@@ -210,6 +210,7 @@ namespace PurrNet.Cheetah.CSharp
                         return field + " = Math.Radians(" + value + ")";
                     case SyntaxKind.AddAssignmentExpression:
                     case SyntaxKind.SubtractAssignmentExpression:
+                    case SyntaxKind.ModuloAssignmentExpression:
                         return field + " " + a.OperatorToken.Text + " Math.Radians(" + value + ")";
                     case SyntaxKind.MultiplyAssignmentExpression:
                     case SyntaxKind.DivideAssignmentExpression:

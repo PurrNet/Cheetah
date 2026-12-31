@@ -4,7 +4,7 @@
 struct Row { int id; int hp; string name; }
 struct Squad { int id; List<int> scores; }
 
-singleton Seen { int checks; int firstFailure; int ran; string said; int places; }
+singleton Seen { int checks; int firstFailure; int ran; string said; int places; int placed; int waited; }
 
 scene Main { }
 
@@ -29,6 +29,8 @@ List<int> Numbers(int count, int seed)
 }
 
 int Asked(mut Seen seen, int value) { seen.ran++; return value; }
+
+List<int> Ran(mut Seen seen) { seen.ran++; return [seen.ran, 1]; }
 
 system Plain(mut Seen seen)
 {
@@ -148,6 +150,11 @@ system Places(mut Seen seen)
     }
     Is(seen, rounds == Numbers(9, 1).Count(n) { return n > 0; });
 
+    // The list first, and then what a Fold starts from
+    int had = seen.ran;
+    Is(seen, Ran(seen).Fold(Asked(seen, seen.ran * 10), sum, n) { return sum * 10 + n; } == (had + 1) * 1010 + 1);
+    Is(seen, seen.ran == had + 2);
+
     List<int> all = Numbers(6, 2);
     seen.ran = 0;
     bool neither = all.count > 100 && all.Any(n) { return Asked(seen, n) > -100; };
@@ -193,6 +200,47 @@ system Rows(mut Seen seen)
     Is(seen, squads.FindLastIndex(s) { return s.scores.count < 3; } == 2);
     int gone = squads.RemoveAll(s) { return s.scores.count % 2 == 0; };
     Is(seen, gone == 3 && squads.count == 3 && squads[1].id == 3 && Same(squads[2].scores, Numbers(5, 5)));
+}
+
+async List<int> Soon(int count)
+{
+    await Wait.Ticks(1);
+    return Numbers(count, 1);
+}
+
+// One on what another gives, over a list that's waited for: each has an answer and a place of its own across the wait
+async event(EarlySpawned) Waited(with Main, mut Seen seen)
+{
+    List<int> now = Numbers(5, 1);
+    List<string> texts = (await Soon(5)).Select<int>(n) { return n * 2; }.Select<string>(n) { return $"{n}"; };
+    Is(seen, texts.count == 5 && texts[0] == $"{now[0] * 2}" && texts[4] == $"{now[4] * 2}");
+    Is(seen, Same((await Soon(5)).Select<int>(n, i) { return n + i; }.Select<int>(n, i) { return n - i; }, now));
+    Is(seen, (await Soon(5)).Where(n) { return n > -9; }.Where(n) { return n > 4; }.count == now.Count(n) { return n > 4; });
+    Is(seen, (await Soon(5)).Select<int>(n) { return n + 1; }.Select<int>(n) { return n + 1; }.Fold(0, sum, n) { return sum + n; } == now.Fold(10, sum, n) { return sum + n; });
+    seen.waited++;
+}
+
+// The place of each, beside loops that count their own: the only loop of its function, in a switch, and after others
+system Placed(mut Seen seen)
+{
+    List<int> rows = [5, 6, 7];
+    switch (rows.count)
+    {
+        case 3:
+            seen.placed = rows.Select<int>(x, i) { return x * i + 2; }[1];
+            break;
+    }
+    Is(seen, seen.placed == 8);
+}
+
+system PlacedAfter(mut Seen seen)
+{
+    List<int> rows = [5, 6, 7];
+    mut int sum = 0;
+    foreach (int x in rows) sum += x;
+    Is(seen, sum == 18 && Same(rows.Select<int>(x, i) { return x * i; }, [0, 6, 14]));
+    foreach (int x in rows) { foreach (int y in rows) sum += x * y; }
+    Is(seen, sum == 342 && rows.Count(x, i) { return x == i + 5; } == 3 && rows.All(x, i) { return rows.Any(y, k) { return y == x && k == i; }; });
 }
 
 component Bag { List<int> items; }

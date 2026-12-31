@@ -9,6 +9,15 @@
 // happens in these systems, from what the components say: code that wants a
 // body to move writes its component.
 
+// How fast bodies may spin, `maxAngularVelocity`: the world's, and a body's own. An engine's bake gives the world its project's
+// by SetSpinLimit, so that the bodies of a game that never names one's own hold nothing for it
+#if PACKAGE_NAMED_maxAngularVelocity
+#define OWN_SPINS
+#endif
+#if OWN_SPINS || PACKAGE_NAMED_SetSpinLimit || PACKAGE_NAMED_SpinLimit || PACKAGE_NAMED_SpinLimitOf
+#define WORLD_SPINS
+#endif
+
 namespace Box3D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -95,6 +104,9 @@ component Body
     float mass; // In kilograms, whatever its shapes' volumes: 0 is what their densities make it
     float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
+#if OWN_SPINS
+    float maxAngularVelocity = -1; // The fastest it spins as a step starts, in radians a second: Physics.maxAngularVelocity where negative
+#endif
 }
 
 // A box on the entity's body, `size` wide, high and deep around `offset`, and
@@ -435,6 +447,24 @@ singleton Physics
     [Native] Map<Entity, Copy> copies;
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
+#if WORLD_SPINS
+    // The fastest a dynamic body with no limit of its own spins as a step starts, in radians a second, and none where negative. What
+    // it touches and is joined to can spin it faster until the next step. A body turns by an eighth of a turn a step at most, or by
+    // what its limit makes of that, up to a quarter
+    float maxAngularVelocity = -1;
+
+    // For code that a front end writes: the field's name in a game gives each body one of its own
+    float SpinLimit() { return maxAngularVelocity; }
+
+    // What a body's is: its own, or else the world's
+    float SpinLimitOf(Body body)
+    {
+#if OWN_SPINS
+        if (body.maxAngularVelocity >= 0) return body.maxAngularVelocity;
+#endif
+        return maxAngularVelocity;
+    }
+#endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
     // all other geometry at the current physics step. Invalid times fail.
@@ -1117,7 +1147,7 @@ extern float LengthUnits();
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst, float spinLimit);
 
 
 [NativeName("b3t_touches")]
@@ -1612,13 +1642,38 @@ system RegisterShapes(mut Physics physics)
 [NativeName("b3t_record_parts")]
 extern system RecordParts(mut Part part, Physics physics);
 
+#if WORLD_SPINS
+// The world's limit, said by an engine's bake
+void SetSpinLimit(mut Physics physics, float most)
+{
+    physics.maxAngularVelocity = most;
+}
+#endif
+
+// The fastest a body with no limit of its own spins as the step starts, and -1 for any speed
+float StepSpinLimit(Physics physics)
+{
+#if WORLD_SPINS
+    return physics.maxAngularVelocity;
+#else
+    return -1;
+#endif
+}
+
+#if OWN_SPINS
+// ...and the ones that have their own, for the step
+[Stage(PhysicsStages.Step, 19)]
+[NativeName("b3t_limit_spins")]
+extern system LimitSpins(Body body, mut Physics physics);
+#endif
+
 [Stage(PhysicsStages.Step, 20)]
 // The step isn't named Step: games name the phase, PhysicsStages.Step.
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
-                           physics.dampFirst);
+                           physics.dampFirst, StepSpinLimit(physics));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -2588,7 +2643,8 @@ system ReadJoints(mut Joint joint, Physics physics)
 // entity is destroyed: the step it broke in held, as PhysX's does, and the next holds nothing. Not in the first
 // SETTLE_STEPS steps of the joint the world made for it, while Box3D's joint settles: a hinge holding 9.81 newton
 // meters reads 7.0, 13.2, 9.4 over its first steps and is within 1% from its sixth. A limit that isn't a number
-// never breaks the joint; one below zero breaks it as soon as it's tested.
+// never breaks the joint; one below zero breaks it as soon as it's tested. What the joint's motor, spring and
+// JointDrive give counts too, except on a hinge, a slider or a ball that's `own`: in Unity it doesn't.
 component Measured
 {
     float breakForce = 3.4028235e38;
@@ -2597,7 +2653,8 @@ component Measured
     float3 torque;
     long joint; // The world's joint those were measured of (Joint.id), whose steps `steps` counts
     int steps;  // ...up to SETTLE_STEPS + 1
-    bool own;   // `b`'s own joint, as Unity has one on the object it holds: `b` alone is sent JointBroke
+    bool own;   // `b`'s own joint, as Unity has one on the object it holds: `b` alone is sent JointBroke, and a hinge's,
+                // a slider's or a ball's motor, spring and drive don't count
 }
 
 // The steps a joint the world made is measured in before it can break (Measured)
@@ -2622,7 +2679,7 @@ event JointBroke
 struct JointMeasure { float3 force; float3 torque; bool solved; }
 
 [NativeName("b3t_measure_joint")]
-extern void MeasureJoint(long id, mut Resident state);
+extern void MeasureJoint(long id, bool own, mut Resident state);
 [NativeName("b3t_read_measure")]
 extern JointMeasure ReadMeasure(long id);
 
@@ -2630,9 +2687,9 @@ extern JointMeasure ReadMeasure(long id);
 // and its step is handed nothing to measure. Its C changes no world, only what the step is asked for, which
 // Simulate's C takes
 [Stage(PhysicsStages.Step, 19)]
-system MeasureJoints(Joint joint, mut Physics physics, with Measured)
+system MeasureJoints(Joint joint, Measured measured, mut Physics physics)
 {
-    if (joint.id != 0) MeasureJoint(joint.id, physics.state);
+    if (joint.id != 0) MeasureJoint(joint.id, measured.own, physics.state);
 }
 
 // After the step, what it measured, and the joints that broke. Its C reads what the step left and changes nothing
@@ -3624,6 +3681,11 @@ quaternion Mirrored(quaternion turn, float3 scale)
     var z = scale.x * scale.y < 0 ? -turn.value.z : turn.value.z;
     return quaternion(x, y, z, turn.value.w);
 }
+#if PACKAGE_NAMED_SizedAbove // Only in a game that has one, which only an engine's bake writes
+// Beside a Body whose object something above it sizes, or may once code gives that a scale: how large the object is in the
+// world is ScaleOf's, and not what its own Transform says. For an agent's or an obstacle's shape, whose place is its Body's
+component SizedAbove { }
+#endif
 
 #if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale // Only in a game that has one, which only an engine's bake writes
 // ---------------------------------------------------------------------------
@@ -3640,7 +3702,9 @@ component MadeAt
     float3 scale = float3(1, 1, 1);
     bool unreal;
 }
+#endif
 
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale || PACKAGE_NAMED_SizedAbove
 // An entity's scale in the world: its own where nothing is above it, and else that of its matrix there with its turn
 // taken out (Unity's lossyScale), or by Unreal's rules its own times those above it, axis by axis. No axis is nearer 0
 // than a thousandth, where a shape is as good as gone and still has a size to be made larger again from
@@ -3661,7 +3725,9 @@ float3 ScaleOf(World world, Entity of, Transform transform, bool unreal = false)
 
 float ScalableAxis(float scale) { return Math.Abs(scale) >= 0.001 ? scale : scale < 0 ? -0.001 : 0.001; }
 float3 Scalable(float3 scale) { return float3(ScalableAxis(scale.x), ScalableAxis(scale.y), ScalableAxis(scale.z)); }
+#endif
 
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale
 // How much longer a length is that was made at a scale of `was` (an axis', or the largest of several) and is at `now`:
 // as it was where it had none, which no size can be made again from
 float Rescaled(float now, float was)

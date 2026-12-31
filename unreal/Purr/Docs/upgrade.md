@@ -9,7 +9,7 @@ different versions don't get in each other's way, and a Unity, a Godot and a web
 
 ## Installing
 
-You need Unreal Engine 5.8 or 5.9 and its C++ build tools (on Windows, **Game development with C++** in the Visual Studio
+You need Unreal Engine 5.6 to 5.9 and its C++ build tools (on Windows, **Game development with C++** in the Visual Studio
 Installer), since a plugin comes as source.
 
 1. Close the editor. Beside your `.uproject`, make a `Plugins` folder where there is none.
@@ -57,8 +57,14 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
+
+**A body spins as fast as the project's Max Angular Velocity lets it** (Project Settings > Physics, 3600 degrees a second in a new
+project), as in Unreal, where each could turn 45 degrees a tick before, 2700 a second at 60 ticks. To hold one to less, tick
+**Max Angular Velocity** on its Purr Body and give it a number.
 
 **`ON(Touched)`, `ON(Parted)` and `ON(Hit)`** now come once for each other Actor, however many components of the two touch,
 where they came for each pair of components before.

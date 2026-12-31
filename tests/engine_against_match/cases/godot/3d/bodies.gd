@@ -67,6 +67,13 @@ func _bounces() -> void:
 	scenario("absorbent_floor", 3.0, "A ball with a Bounce of 0.8 falls onto a floor whose material is Absorbent, with a Bounce of 0.5.", {"place": {"within": 0.12, "ticks": 3}})
 	ground().physics_material_override = _of(1, 0.5, false, true)
 	watch(_rigid("Ball", ball(0.5), Vector3(0, 2.5, 0), {"physics_material_override": _of(1, 0.8)}), "place")
+	for thrown: Array in [["thrown_at_rough_floor", 0.5, Vector3(16, -3, 0), 0.0, "bounces twice, slowed and turned by each"],
+			["thrown_fast_at_rough_floor", 0.11, Vector3(28, -12, 0), 0.0, "bounces, and turns the way the floor drags it"],
+			["thrown_with_backspin", 0.5, Vector3(3, -4, 0), 20.0, "with a backspin of 20 radians a second bounces back"]]:
+		scenario(thrown[0], 1.2, "A ball thrown at a floor they rub on %s." % thrown[4], {"place": {"within": 0.3, "ticks": 2}, "number": {"within": 3.0, "ticks": 2}})
+		ground().physics_material_override = _of(0.4)
+		watch(script(_rigid("Ball", ball(thrown[1]), Vector3(0, 1.5, 0), {"linear_velocity": thrown[2], "angular_velocity": Vector3(0, 0, thrown[3]),
+			"physics_material_override": _of(0.4, 0.6)}), "crate"), "place onward" if thrown[0] == "thrown_fast_at_rough_floor" else "place turning")
 
 
 func _slides() -> void:
@@ -143,6 +150,9 @@ func _settings() -> void:
 	watch(_rigid("Body", ball(0.5), Vector3.ZERO, {"sleeping": true}), "place")
 	scenario("thrown", 1.5, "A body thrown with a turn.", {"place": {"within": 0.1}})
 	watch(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"linear_velocity": Vector3(4, 6, 0), "angular_velocity": Vector3(0, 0, 3)}), "place turn")
+	scenario("spins_fast", 1.0, "A box is given a spin of 60 radians a second, and the project's Max Angular Velocity with Jolt is 40.", {"turn": {"within": 6.0}})
+	jolts_own()
+	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "angular_velocity": Vector3(0, 60, 0), "angular_damp_mode": RigidBody3D.DAMP_MODE_REPLACE}), "crate"), "turn turning")
 	scenario("spins_long", 2.0, "A long box spins about an axis that isn't one of its own.")
 	watch(_rigid("Body", box(Vector3(3, 0.5, 1)), Vector3.ZERO, {"gravity_scale": 0.0, "angular_velocity": Vector3(0, 3, 0.3), "angular_damp_mode": RigidBody3D.DAMP_MODE_REPLACE}), "place turn")
 	scenario("center_of_mass", 1.5, "A body with a custom Center of Mass gets an impulse at its middle.")

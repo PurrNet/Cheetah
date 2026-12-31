@@ -97,9 +97,17 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		var flat: bool = n.get("flat", false)
 		var at: String = lower._float2(n.position) if flat else lower._float3(n.position)
 		var turn: String = lower._float(n.angle) if flat else lower._quat(n.rotation)
-		var parts: Array = lower._place(n, at, turn)
+		var up: String = names.get(n.get("parent", ""), "")
+		var parts: Array = lower._place(n, at, turn, up != "")
 		if parts.is_empty():
 			continue
+		# Under a plain node, where code asks for its place on that: it's put on what the match has above it as that has it
+		var over_it: Dictionary = by.get(n.get("parent", ""), {})
+		var put := _from(n, over_it) if not over_it.is_empty() else n
+		var plain := PurrLowerPlain.component(lower, n, over_it, put)
+		if plain != "":
+			put = put.merged({"on_plain": true}, true)
+			parts = _placed(lower, put, put) + [plain]
 		var has_body: bool = not n.get("body", {}).is_empty()
 		var goes: bool = has_body and n.get("carried", "") != ""
 		by[n.path] = n
@@ -122,7 +130,6 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		lower.carried = lower.carried or goes or takes
 		_beside(lower, says, n, names, parts, true)
 		var on_bone: bool = n.has("bone") and names.has(n.bone.animator)   # (above it in the scene, so spawned before)
-		var up: String = names.get(n.get("parent", ""), "")
 		var shown_by: String = says.node_of.call(n)
 		if shown_by != "":
 			parts.append(shown_by)
@@ -155,7 +162,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 		if n.get("region", {}).has("loses"):   # (the packages have what does so where a game's own Purr names it)
 			out.append("// Freed with what it's under, its ground is closed by Navigation.SetLayers")
 		if not has_body and up != "":   # (a body is where it is in the world)
-			out.append("%s.SetParent(%s); // where it is, under %s" % [name, up, n.parent])
+			out.append("%s.SetParent(%s%s); // where it is, under %s" % [name, up, ", false" if plain != "" else "", n.parent])
 		if goes:
 			carried.append([name, n.carried])
 		elif PurrLowerCarried.leaves_with(placed, n) != "":
@@ -259,9 +266,14 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			var put: Dictionary = n.merged(_nowhere(n), true) if goes else one.from   # (one that goes with a node is where its Transform is)
 			if one.loose:
 				put = _at_scale(put, scale)
+			var plain := PurrLowerPlain.component(lower, n, by.get(up, by["."]), put)
+			if plain != "":
+				put = put.merged({"on_plain": true}, true)
 			one.parts = _placed(lower, put, put)
 			if one.parts.is_empty():
 				continue
+			if plain != "":
+				one.parts.append(plain)
 			by[n.path] = n
 		elif not there.has(up):
 			continue
@@ -500,10 +512,15 @@ static func _written(one: Dictionary, head: String, pad: String) -> PackedString
 ## The name of the prefab a scene is, by its file: letters and digits as they are, `/` as `__`, anything else by its code, and
 ## a `_` that could be read as one of those too, so that no two files have one name (Lowerer.Godot.Prefabs.cs has the same)
 static func prefab_of(path: String) -> String:
+	return name_of(path, "Scene_", ".tscn")
+
+
+## The same of any file: a name that begins with `starts`, and leaves out the file's usual ending, `ends`
+static func name_of(path: String, starts: String, ends: String) -> String:
 	const PLAIN := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	const HEX := "0123456789abcdef"
-	var its := path.trim_prefix("res://").trim_suffix(".tscn")
-	var out := "Scene_"
+	var its := path.trim_prefix("res://").trim_suffix(ends)
+	var out := starts
 	for i in its.length():
 		var c := its[i]
 		var between: bool = i > 0 and i + 1 < its.length() and its[i - 1] in PLAIN and its[i + 1] in PLAIN
@@ -545,11 +562,14 @@ static func pixels(lower: RefCounted) -> String:
 
 
 ## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
-## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, and in 2D the
-## world's speeds, Box2D's own a meter
-static func world(lower: RefCounted, gravity: Variant) -> PackedStringArray:
+## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, in 3D how fast it
+## may spin where the project has a limit, and in 2D the world's speeds, Box2D's own a meter
+static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> PackedStringArray:
 	if gravity is Vector3:
-		return ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
+		var out: PackedStringArray = ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
+		if top_spin >= 0.0:
+			out.append("Box3D.SetSpinLimit(physics, %s);" % lower._float(top_spin))
+		return out
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
 	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
 		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]

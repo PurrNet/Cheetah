@@ -30,7 +30,9 @@ system Seeker__step(mut Seeker seeker, Box3D.Body body, Box3D.Physics physics)
     float hull_radius = 0.5;
     mut float hull_height = 2.0;
     hull_height = 3.0;
-    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, body.position, body.rotation, out mut var crowd, false);
+    float3 around__at = body.position;
+    quaternion around__rot = body.rotation;
+    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, around__at, around__rot, out mut var crowd, false);
     crowd.Remove(this);
     if ((crowd.count > 0))
     {
@@ -43,15 +45,30 @@ system Seeker__step(mut Seeker seeker, Box3D.Body body, Box3D.Physics physics)
     {
         seeker.seen = other;
     }
-    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, body.position, body.rotation, out mut var other__38_21, false);
+    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, around__at, around__rot, out mut var other__38_21, false);
     other__38_21.Remove(this);
     foreach (var other in other__38_21)
     {
         seeker.seen = other;
     }
-    bool drop_hit = physics.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, body.position, quaternion.identity, body.position + float3(0, -1, 0) * 4.0, out var drop_cast, body, false, true);
+    float3 fall__at = body.position;
+    bool drop_hit = physics.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, fall__at, quaternion.identity, fall__at + float3(0, -1, 0) * 4.0, out var drop_cast, body, false, true);
     float drop_fraction = drop_hit ? drop_cast.fraction : 1.0;
     seeker.ground = drop_fraction * 4.0;
+    if (seeker.blocked)
+    {
+        float3 here_from = body.position;
+        float3 here_to = body.position + float3(0, 1, 0);
+        bool up_found = physics.Raycast(here_from, here_to, out var up, default, true);
+        seeker.blocked = up_found;
+    }
+    else if (seeker.ground > 1.0)
+    {
+        float3 here_from = body.position;
+        float3 here_to = body.position + float3(0, 1, 0);
+        bool up_found = physics.Cast(Box3D.Sphere { radius = 0.0 }, here_from, quaternion.identity, here_to, out _, default, false, true);
+        seeker.blocked = up_found;
+    }
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)

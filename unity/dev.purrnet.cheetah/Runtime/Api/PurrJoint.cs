@@ -18,6 +18,10 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// What every 3D joint shares. A joint holds a <see cref="PurrRigidbody"/> to another one, or to the world, the
+    /// same on every machine. It has the members of Unity's joint of the same name. Change it in simulated code.
+    /// </summary>
     [RequireComponent(typeof(PurrRigidbody))]
     public abstract class PurrJoint : MonoBehaviour
     {
@@ -57,13 +61,30 @@ namespace PurrNet.Cheetah
         // A field set from plain C#, unless the match has the object: then left, and said once (PurrKept)
         protected void Set<T>(ref T field, T value, string member) => PurrKept.Set(this, GetType().Name, member, ref field, value);
 
+        /// <summary>The other body it holds this one to. Null is the world.</summary>
         public PurrRigidbody connectedBody { get => m_ConnectedBody; set => Set(ref m_ConnectedBody, value, "connectedBody"); }
+
+        /// <summary>Where it holds this body, in the object's own space.</summary>
         public Vector3 anchor { get => m_Anchor; set => Set(ref m_Anchor, value, "anchor"); }
+
+        /// <summary>The axis it turns or moves around, in the object's own space.</summary>
         public Vector3 axis { get => m_Axis; set => Set(ref m_Axis, value, "axis"); }
+
+        /// <summary>Whether <c>connectedAnchor</c> follows from where the two bodies start.</summary>
         public bool autoConfigureConnectedAnchor { get => m_AutoConfigureConnectedAnchor; set => Set(ref m_AutoConfigureConnectedAnchor, value, "autoConfigureConnectedAnchor"); }
+
+        /// <summary>
+        /// Where it holds the other body, in that object's own space. A place in the world if there's no other body.
+        /// </summary>
         public Vector3 connectedAnchor { get => m_ConnectedAnchor; set => Set(ref m_ConnectedAnchor, value, "connectedAnchor"); }
+
+        /// <summary>The force that breaks it. Infinity never does.</summary>
         public float breakForce { get => m_BreakForce; set => Set(ref m_BreakForce, value, "breakForce"); }
+
+        /// <summary>The torque that breaks it. Infinity never does.</summary>
         public float breakTorque { get => m_BreakTorque; set => Set(ref m_BreakTorque, value, "breakTorque"); }
+
+        /// <summary>Whether the two bodies hit each other.</summary>
         public bool enableCollision { get => m_EnableCollision; set => Set(ref m_EnableCollision, value, "enableCollision"); }
 
         // The package's component of this kind ("Box3D.RevoluteJoint"; null for a configurable joint, whose settings
@@ -82,7 +103,10 @@ namespace PurrNet.Cheetah
         // What the joint held its bodies with, as the match has it: over the last step where the joint is measured (a
         // finite Break Force or Torque, or simulated code that reads these: Box3D.Measured, as simulated code reads
         // them), and otherwise as Box3D's last substep left it; zero where the match hasn't the joint
+        /// <summary>The force it held the bodies with in the last tick.</summary>
         public Vector3 currentForce => Held(out var j) ? (j.Measured ? j.MeasuredForce : j.Force) : default;
+
+        /// <summary>The torque it held the bodies with in the last tick.</summary>
         public Vector3 currentTorque => Held(out var j) ? (j.Measured ? j.MeasuredTorque : j.Torque) : default;
 
         // Unity's Joint's members the simulation's joints have nothing for: here so that code written for Unity's says

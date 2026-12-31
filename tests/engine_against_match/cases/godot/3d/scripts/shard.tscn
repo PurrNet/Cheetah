@@ -1,0 +1,15 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/shard.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/splinter.gd" id="2"]
+
+[node name="Shard" type="Node3D" node_paths=PackedStringArray("splinter")]
+script = ExtResource("1")
+splinter = NodePath("Shelf/Splinter")
+
+[node name="Shelf" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 2, 0, 2, 0, -2, 0, 0, 0, 0.4, 0.1)
+
+[node name="Splinter" type="Node3D" parent="Shelf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.1, 0)
+script = ExtResource("2")

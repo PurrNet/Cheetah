@@ -1,0 +1,5 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has
+# the text (compiler/csharp/Cli/Program.cs, CheckErrors). Desk.cs raises each.
+PCS0007 `"ab".ToUpper()` has to run, and what `title` starts with is a constant. Write its value out, or set it on what `new Doc` gives, after the line that makes it.
+PCS0007 `Half(8)` has to run, and what `count` starts with is a constant. Write its value out, or set it in `[On<Events.EarlySpawned>] void OnEarlySpawned() { count = Half(8); }`.
+PCS0007 `"a,b".Split(',')` has to run, and what `Kinds` starts with is a constant. Write its value out, or set it in a field that isn't static.

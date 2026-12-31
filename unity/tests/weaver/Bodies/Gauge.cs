@@ -24,7 +24,7 @@ namespace Gauged
         public Vector3 speed, spin, at, oldSpeed, center;
         public Quaternion turned;
         public bool kinematic, falls, asleep, automatic;
-        public float damping, turning, oldDamping, mass;
+        public float damping, turning, oldDamping, mass, top;
 
         public void Read()
         {
@@ -51,6 +51,7 @@ namespace Gauged
             damping = watched.linearDamping;
             turning = watched.angularDamping;
             mass = watched.mass;
+            top = watched.maxAngularVelocity;
         }
 
         // ...and its 3D joints, what the match alone knows of each
@@ -114,6 +115,24 @@ namespace Gauged
             car.throttle = 1;
             car.topSpeed = 60;
             car.drive = CarDrive.All;
+        }
+
+        // ...and a 2D character's
+        public PurrCharacterController2D runner;
+        public float groundSpeed, slopeLimit;
+        public bool stands;
+
+        public void Runner()
+        {
+            groundSpeed = runner.groundSpeed;
+            slopeLimit = runner.slopeLimit;
+            stands = runner.isGrounded;
+        }
+
+        public void Run()
+        {
+            runner.SimpleMove(3);
+            runner.slopeLimit = 30;
         }
 
         public void Push()

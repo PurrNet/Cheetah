@@ -1,8 +1,8 @@
 // Events sent to the match in a sharded world (tests/e2e/shards_events_test.c, on the engine's orchestrator): a
 // player joining or leaving, which the root sends, and a game's own, which any region's code sends. Each entity's
 // [Each] handler hears each once wherever the entity is, also while it crosses a border; a handler of no entity
-// hears it once, where it was sent. Local handlers hear what the root sends on every machine, and what a region's code
-// sends on those that follow it: once each, whichever shards they follow.
+// hears it once, where it was sent. Local handlers hear it once on every machine, whichever shards it follows: what a
+// region that it follows sends as soon as that region's tick runs here, the rest once its home was told.
 
 settings
 {
@@ -38,7 +38,7 @@ component Payer { Entity bank; }
 component Bank { int paid; int gusts; }
 
 // A region's own code telling the match: `most` rings, one every `every` ticks once the players are in
-component Bell { int every; int rung; int most; }
+component Bell { int every; int rung; int most; int echoed; }
 
 // `blows` times: 40 at once at first, which is more than a shard takes in a tick, then 25, which a server that runs
 // several ticks at once takes over some of them, and one at a time after
@@ -62,6 +62,10 @@ singleton Tower
 
 event Gust { }
 event Ring { int by; string note; int serial; }
+
+// For a plain local handler alone, as most of a game's are: which bell rang, as its number and as itself
+event Chime { int bell; int serial; Entity rung; }
+event Echo { int bell; int serial; string note; } // ...a tick after each, and it goes with what comes within a few
 
 event(EarlySpawned) Setup(with Main, mut Tower tower)
 {
@@ -90,9 +94,15 @@ system Walk(mut Walker walker, Time time)
 
 system Toll(mut Bell bell, Time time)
 {
+    if (bell.echoed < bell.rung)
+    {
+        bell.echoed += 1;
+        Send(Echo { bell = bell.every, serial = bell.echoed, note = $"{bell.echoed} of {bell.every}" });
+    }
     if (time.tick < 150 || bell.rung >= bell.most || time.tick % bell.every != 0) return;
     bell.rung += 1;
     Send(Ring { by = 1, note = $"bell {bell.every}", serial = bell.rung });
+    Send(Chime { bell = bell.every, serial = bell.rung, rung = this });
 }
 
 system Blow(mut Storm storm, Time time)
@@ -107,6 +117,7 @@ system TollRoot(mut Tower tower, Time time)
 {
     if (time.tick < 150 || tower.sent >= tower.most || time.tick % 5 != 0) return;
     tower.sent += 1;
+    Send(Chime { bell = 0, serial = tower.sent });
     Send(Ring { by = 1, note = "root", serial = tower.sent });
 }
 
@@ -162,42 +173,120 @@ local singleton Ears
     int left;
     int rings; // The root's
     int sure;  // ...as the server confirmed them
-    int near;  // Those of the regions it follows
-    int again; // Heard twice
-    long bell7; // A bit for each ring of a bell
-    long bell11;
-    long bell13;
-    long root;
+    int near;  // The regions'
+    int again; // Heard twice as confirmed
+    int guessed; // ...and as predicted
+    int back;  // ...or after one the same bell rang later
+    Heard root; // As predicted, and as the server confirmed them
+    Heard bell7;
+    Heard bell11;
+    Heard bell13;
+    Heard chime;
+    Heard chime7;
+    Heard chime11;
+    Heard chime13;
+    Heard echo7;
+    Heard echo11;
+    Heard echo13;
+    Entity rung; // The last chime's bell
+    int rungBell;
+    int known; // Chimes of a bell this machine had, and of one it hadn't
+    int far;
+    int wrong; // ...and of something else than its bell, or echoes that say another thing
     int changed;
-    int rung; // Tally.rung as its last change said
+    int gusts; // As predicted, and as confirmed: up to 40 the same in a tick
+    int sureGusts;
+    int tally; // Tally.rung as its last change said
+    int early; // The root's rings heard before the chime it sent ahead of each
+    int slips; // Changes that said a far older one: a guess put right takes back a few at most
 }
+
+// A bit for each ring of a bell, and its last
+struct Heard { long guessed; long sure; int last; }
 
 local event(PlayerJoined) HearJoined(mut Ears ears) { ears.joined += 1; }
 local event(PlayerLeft) HearLeft(mut Ears ears) { ears.left += 1; }
-local event(Ring ring) HearRing(mut Ears ears)
-{
-    if (ring.note == "root") ears.rings += ring.by;
-}
 
-void Once(mut long heard, int serial, mut int again)
+void Once(mut Heard heard, int serial, bool sure, mut Ears ears)
 {
     long bit = 1L << serial;
-    if ((heard & bit) != 0) again += 1;
-    heard |= bit;
+    if (!sure)
+    {
+        if ((heard.guessed & bit) != 0) ears.guessed += 1;
+        heard.guessed |= bit;
+        return;
+    }
+    if ((heard.sure & bit) != 0) ears.again += 1;
+    heard.sure |= bit;
+    if (serial < heard.last) ears.back += 1;
+    heard.last = serial;
+}
+
+void Rang(string note, int serial, bool sure, mut Ears ears)
+{
+    if (note == "root") Once(ears.root, serial, sure, ears);
+    if (note == "bell 7") Once(ears.bell7, serial, sure, ears);
+    if (note == "bell 11") Once(ears.bell11, serial, sure, ears);
+    if (note == "bell 13") Once(ears.bell13, serial, sure, ears);
+}
+
+local event(Ring ring) HearRing(mut Ears ears)
+{
+    if (ring.note == "root")
+    {
+        ears.rings += ring.by;
+        if (ears.chime.last < ring.serial) ears.early += 1;
+    }
+    Rang(ring.note, ring.serial, false, ears);
 }
 
 local event(verified Ring ring) SureRing(mut Ears ears)
 {
-    if (ring.note == "root") { ears.sure += ring.by; Once(ears.root, ring.serial, ears.again); }
+    if (ring.note == "root") ears.sure += ring.by;
     else ears.near += ring.by;
-    if (ring.note == "bell 7") Once(ears.bell7, ring.serial, ears.again);
-    if (ring.note == "bell 11") Once(ears.bell11, ring.serial, ears.again);
-    if (ring.note == "bell 13") Once(ears.bell13, ring.serial, ears.again);
+    Rang(ring.note, ring.serial, true, ears);
 }
+
+local event(Chime chime) HearChime(mut Ears ears)
+{
+    if (chime.bell == 0) // The root's
+    {
+        ears.chime.last = chime.serial;
+        Once(ears.chime, chime.serial, false, ears);
+        return;
+    }
+    if (chime.bell == 7) Once(ears.chime7, chime.serial, false, ears);
+    if (chime.bell == 11) Once(ears.chime11, chime.serial, false, ears);
+    if (chime.bell == 13) Once(ears.chime13, chime.serial, false, ears);
+    ears.rung = chime.rung;
+    ears.rungBell = chime.bell;
+}
+
+local event(Echo echo) HearEcho(mut Ears ears)
+{
+    if (echo.note != $"{echo.serial} of {echo.bell}") ears.wrong += 1;
+    if (echo.bell == 7) Once(ears.echo7, echo.serial, false, ears);
+    if (echo.bell == 11) Once(ears.echo11, echo.serial, false, ears);
+    if (echo.bell == 13) Once(ears.echo13, echo.serial, false, ears);
+}
+
+local event(Gust) HearGust(mut Ears ears) { ears.gusts += 1; }
+local event(verified Gust) SureGust(mut Ears ears) { ears.sureGusts += 1; }
+
+view SeeBell(World world, mut Ears ears)
+{
+    if (ears.rungBell == 0) return;
+    if (!world.Has<Bell>(ears.rung)) ears.far += 1;
+    else if (world.Get<Bell>(ears.rung).every == ears.rungBell) ears.known += 1;
+    else ears.wrong += 1;
+    ears.rungBell = 0;
+}
+
 local event(Changed<Tally.rung> rung) HearRung(mut Ears ears)
 {
     ears.changed += 1;
-    ears.rung = rung.value;
+    if (rung.value < ears.tally - 4) ears.slips += 1;
+    ears.tally = rung.value;
 }
 
 view DrawBodies(with Body) { }

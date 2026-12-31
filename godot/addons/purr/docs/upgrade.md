@@ -53,6 +53,8 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.
@@ -60,8 +62,16 @@ where one whose TileSet has two physics layers was two bodies.
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
 
+**A node's `rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
+node. Before, it was worked out from how the node is turned, so `rotation.x` stayed within 90 degrees and the others within
+180. If your code counts on that, wrap the angle where you read it: `wrapf(rotation.y, -PI, PI)`.
+
 **`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
 Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
+
+**With Jolt Physics, a `RigidBody3D` spins as fast as the project's Max Angular Velocity lets it** (Project Settings > Physics >
+Jolt Physics 3D > Limits), as in Godot, where each could turn 45 degrees a tick before. At 60 ticks a second and Godot's default
+of 2700 degrees that is the same.
 
 **A frozen `RigidBody2D` whose Freeze Mode is Kinematic**, moved by its position, now goes there over the step and pushes
 what is in its way, as in Godot and as in 3D.

@@ -245,6 +245,7 @@ clicks).
 | A collider with no `PurrRigidbody` on or above it | Scenery: a static body, the match's and Unity's both. Where your code moves or turns its object or one above it (`transform.position += ...`, a door's hinge object turned), the body goes where the Transform is at each step, turned as it is, as Unity moves the collider. That is so of another object's script too (`wall.position = open`, a wall with nothing but its collider) |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics) | The same, set as the match starts |
+| **Default Max Angular Speed** (Project Settings > Physics) | How fast a dynamic body may spin, as in Unity, up to a quarter of a turn a tick ([below](#where-it-behaves-differently-from-unity)) |
 | The object's **Layer**, and the **Layer Collision Matrix** (Project Settings > Physics) | Each of its colliders on that layer, meeting the layers its row of the matrix meets, as in Unity |
 
 An inactive object or a disabled collider is left out. An object with `UnityOnlyPhysics` or a `Rigidbody` of Unity's
@@ -290,8 +291,16 @@ the body turns as its colliders make it, as Unity's **Automatic Tensor** does, a
 `Rigidbody` that had one.
 :::
 
+:::godot
+In simulated code, `position` and `global_position` of a physics body are both its place in the world, and so are those of a
+`TileMapLayer` whose tiles collide. For a body at x = 2 under a parent that is moved by 10 along x, both are 12. Write
+`global_position` to make that explicit. On a node without a body, `position` is its place on its parent. In `_process` and
+other code of Godot's own, a body's `position` is that too.
+:::
+
 :::godot-csharp
-In simulated C# code, `Position` and `GlobalPosition` on a physics body both read and write world coordinates.
+In simulated C# code, `Position` and `GlobalPosition` on a physics body, and on a `TileMapLayer` whose tiles collide, both
+read and write world coordinates.
 For a child body at local X = 2 under a parent translated by 10 along X, both read 12. Use `GlobalPosition`
 to make that explicit. On a node without a body, `Position` is parent-relative. Ordinary Godot view code
 also uses parent-relative `Position` on a body.
@@ -314,6 +323,7 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | **Continuous CD**, **Can Sleep** off, **Sleeping** | Swept against every body, never sleeps, starts asleep |
 | A frozen `RigidBody3D` | A static or kinematic body by its **Freeze Mode** |
 | The project's **Default Gravity** and **Default Gravity Vector** | The match's gravity |
+| With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
@@ -385,15 +395,16 @@ once, as a top-level `const` (PTS0002), and spawn in simulated code. A car's whe
 | `position`, `rotation`, `velocity`, `angularVelocity` | Where it is and how it moves: read and set in simulated code |
 | `impulse`, `angularImpulse`, `force`, `torque` | A push given in this tick's step |
 | `mass`, `gravityScale`, `linearDamping`, `angularDamping` | How it falls and slows; a `mass` of 0 is what its colliders weigh by their `density` |
+| `maxAngularVelocity` | How fast it may spin, in radians a second ([below](#how-fast-bodies-spin)) |
 | `lockPositionX` ... `lockRotationZ` | Axes it doesn't move or turn along |
 | `bullet` | Swept against every body, other bullets included, so it can't pass through a thin one. Set it on whichever body is fast |
 | `layer`, `mask`, `group` | What it meets (Layers, below) |
 | `asleep`, `sleeping`, `sleepSpeed`, `enabled` | Starts asleep; may sleep at all; below what speed; in the physics at all |
 
 A collider has its `size` (whole width, height and depth, not half), `radius` or `height`, `offset`, `rotation`,
-`density`, `friction`, `bounce` and `trigger`. `Physics3D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed` and
-`sleeping` set the world, read and written in simulated code. A game has `Physics3D` or `Physics2D`, not both
-(PTS0004).
+`density`, `friction`, `bounce` and `trigger`. `Physics3D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`,
+`sleeping` and `maxAngularVelocity` set the world, read and written in simulated code. A game has `Physics3D` or
+`Physics2D`, not both (PTS0004).
 
 A state class's method takes the entity's other parts as parameters (`jump(body: Physics3D.Body)`), and a `static`
 method with parts as parameters runs for every entity that has them all. A second collider of a kind is asked for by the
@@ -410,6 +421,30 @@ export class Lowest extends Simulated {
     }
 }
 ```
+
+#### How fast bodies spin
+
+A body turns up to 45 degrees a tick unless you give it a limit, in radians a second. A body's own goes over the world's:
+
+```ts web
+import { defineEntity, Events, on, Physics3D, Simulated } from "@purrnet/cheetah";
+
+export class Wheel extends Simulated {
+    @on(Events.Started) static start() {
+        Physics3D.maxAngularVelocity = 50; // every body with none of its own
+        Top.spawn();
+    }
+}
+
+export const Top = defineEntity({
+    wheel: Wheel,
+    body: new Physics3D.Body({ maxAngularVelocity: 7 }), // this one
+    round: new Physics3D.SphereCollider({ radius: 0.5 }),
+});
+```
+
+`-1`, the default of both, is no limit. With a higher limit than 45 degrees a tick, a body turns that far, up to 90. The
+limit is put on a dynamic body as the tick's physics starts, so a hit can spin it faster until the next tick.
 :::
 
 :::unreal
@@ -417,7 +452,8 @@ export class Lowest extends Simulated {
 
 | In the editor | In the match |
 |---|---|
-| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Use CCD and locks |
+| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Max Angular Velocity, Use CCD and locks |
+| **Max Angular Velocity** (Project Settings > Physics) | how fast a dynamic body may spin where it has no Max Angular Velocity of its own |
 | A simulated Actor with collision and no Purr Body | a kinematic body, or a static one where its root is Static |
 | Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes, sized with the Actor: `SetActorScale3D` on it or on one it's attached to sizes them from the next step |
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
@@ -432,8 +468,9 @@ Collision > Add Box Simplified Collision), and a Purr Body with no collision.
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
 weighs), `SetPhysicsLinearVelocity`, `GetPhysicsLinearVelocity`, `GetMass`, `SetMassOverrideInKg`, `SetEnableGravity`,
-`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and
-the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are
+`SetLinearDamping`, `SetPhysicsMaxAngularVelocityInDegrees` (and `InRadians`), `SetUseCCD`, `SetSimulatePhysics`
+(dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and the rest; [a blast](#a-blast) has those that push at a
+point. In a Blueprint they're nodes of the Purr Body. Units are
 Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
@@ -471,6 +508,7 @@ simulation's objects](#what-unity-sees-of-the-simulations-objects), below).
 `angularDamping` (`angularDrag`), `isKinematic`, `useGravity`, `collisionDetectionMode` (set), `AddForce`,
 `AddTorque`, `AddRelativeForce` and `AddRelativeTorque` in every `ForceMode`, `Sleep`, `WakeUp`, `IsSleeping`,
 `mass` (read and set; kept from 1e-7 to 1e9, as Unity keeps it, and a NaN leaves it as it was),
+`maxAngularVelocity` (read and set, in radians a second; as in Unity, a copy that `Instantiate` makes has the project's again),
 `automaticCenterOfMass`, `centerOfMass` (set: the body then turns about it; read: where the colliders center its
 weight, or where you set it), `worldCenterOfMass` and `ResetCenterOfMass`; `MovePosition`, `MoveRotation` and `Move`
 (A body sent to a place, below); `SweepTest` and `SweepTestAll`
@@ -480,9 +518,13 @@ weight, or where you set it), `worldCenterOfMass` and `ResetCenterOfMass`; `Move
 RigidbodyConstraints.FreezeRotation;`: the body is held along those world axes from that tick's step).
 
 **Refused, PCS0533, each with what to write:** the inertia (shape the colliders in the Inspector),
-`interpolation` (the runner shows every object between ticks itself), the speed limits and solver settings, and `new
-PurrRigidbody()` (give the object one in the Inspector). A `ForceMode` must be said where the push is
-(`ForceMode.Impulse`), not kept in a variable.
+`interpolation` (the runner shows every object between ticks itself), `maxLinearVelocity`,
+`maxDepenetrationVelocity` and the solver settings, and `new PurrRigidbody()` (give the object one in the Inspector).
+A `ForceMode` must be said where the push is (`ForceMode.Impulse`), not kept in a variable.
+
+**How fast bodies spin.** `Physics.defaultMaxAngularSpeed` is the project's limit. Set in simulated code, it's the limit of
+the bodies made from then on, and those there are keep theirs, as in Unity. Set it before an `Instantiate` in the same
+method, not after it. A kinematic body has no limit.
 
 **Kept in a field.** A field your code gives only `GetComponent<PurrRigidbody>()` is your object's body, wherever it
 is given it (`rb = GetComponent<PurrRigidbody>();` in `Awake`, `if (rb == null) rb = ...`, `rb ??= ...`):
@@ -921,7 +963,9 @@ both's), and **Configured In World Space** (the targets stay in the joint's axes
 does nothing, as in Unity. In code, a drive or target is set whole, in a statement of its own.
 
 **A joint breaks** when its force exceeds **Break Force** (newtons) or its torque exceeds **Break Torque**
-(newton metres). The first five steps that solve a new joint let it settle before either limit applies.
+(newton metres). The first five steps that solve a new joint let it settle before either limit applies. What a motor, a
+hinge's spring or a drive gives doesn't count, as in Unity: a limit and a locked axis break a joint, and so does the spring
+of a `PurrSpringJoint`.
 The joint's object hears `Events.JointBroke` (above). `j.force` is the force averaged over the whole physics step and `j.force.magnitude` its
 length, what Unity hands `OnJointBreak`, whichever limit broke it; `j.torque` is the torque, `j.joint` the joint that
 broke and `j.other` the object it joined this one to. Unity's own `OnJointBreak(float breakForce)` marked
@@ -1943,16 +1987,15 @@ nobody: give the falling body the floor's layer. A body's own code reads and set
 `set_collision_mask_value(n, on)` with `n` and `on` written there, and `get_collision_layer_value(n)` (in C#
 `CollisionLayer`, `CollisionMask`, `SetCollisionLayerValue` and the others). The change is in the next step. Another
 way of setting them is refused (PGD0090).
+
+An area's `monitoring` (in C# `Monitoring`) turns its hearing off and on: `trap.monitoring = false`, or
+`set_deferred("monitoring", false)`. A body in it leaves it as it goes off, and comes into it as it goes on.
 :::
 
 :::godot-csharp
 In both 2D and 3D, check a single bit with `GetCollisionLayerValue(3)` or `GetCollisionMaskValue(3)`.
 For reliable one-sided contacts after a layer change, make the change in a method on the concrete
-body. Other nodes can call that method. If your queries only need solids, leave `CollideWithAreas`
-at its default. Writing that option in a game with a zero-mask Area or with runtime Area mask
-changes can force an approximate filter for the whole game. A solid may then miss a contact
-requested only by the other solid, or meet an unintended body. If you also need Area queries,
-use fixed nonzero Area masks where possible and test contacts before and after each layer change.
+body. Other nodes can call that method.
 :::
 
 :::godot godot-csharp
@@ -2528,8 +2571,9 @@ A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a fu
 another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
 each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
 two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
-where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
-match only where a simulated field is set to it (nothing else would hear it).
+where its own mask has the body's layer, while its **Monitoring** is on. No area hears another, so **Monitorable** does
+nothing. An `Area3D` with no script is in the match only where a simulated field is set to it (nothing else would hear
+it).
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, neither body
 is dynamic, so the pair produces no solid contact event. Check `is_on_wall()` after
@@ -2602,9 +2646,10 @@ In `[On<Events.Parted>, Local]` and `[On<Events.Parted>, Local, Verified]`, chec
 `null` before using it. For example, if a projectile calls `QueueFree()` while inside an area,
 the area can still hear `Parted` after the projectile is gone.
 
-An `Area3D` meets a body where its own mask has the body's layer; its
-**Monitorable** isn't read, and an `Area3D` with no script is in the match
-only where a simulated field is set to it (nothing else would hear it).
+An `Area3D` meets a body where its own mask has the body's layer, while its
+**Monitoring** is on. No area hears another, so **Monitorable** does nothing. An
+`Area3D` with no script is in the match only where a simulated field is set to it
+(nothing else would hear it).
 :::
 
 :::web
@@ -3113,6 +3158,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   given at the step, as in Unity. A speed limit is Unity's where it is kept before the push:
   `if (rb.linearVelocity.magnitude > max) rb.linearVelocity = rb.linearVelocity.normalized * max;` and then
   `rb.AddForce(dir, ForceMode.VelocityChange);`, which is what Unity's own code does in the other order.
+- **A body turns at most a quarter of a turn a tick**: 78.5 radians a second at 50 ticks a second. A higher Max Angular
+  Speed is kept and read back, but turns a body no faster.
 - **A kinematic body moves by its velocity.** `rb.linearVelocity = v` on a kinematic body moves it, where Unity's
   ignores it. A moving platform is written with `MovePosition`, as in Unity (A body sent to a place, above). Making a
   body kinematic stops it, as in Unity.
@@ -3143,6 +3190,12 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   point zero, and passes it by in its single form; a ray never meets what it starts inside.
 - **An overlap gives each body once**, as the object of its `PurrRigidbody` (or of its collider, for scenery), where
   Unity's gives each collider: a body of three colliders in the sphere is one element, not three.
+- **Scenery is placed by its body.** An object with a collider and no `PurrRigidbody` on it or above it, with nothing
+  under it and no script of your game's on it, never moves, so the simulation keeps no Transform of it. What a query met
+  there has Unity's `hit.transform.position` and `rotation`, but its `lossyScale` reads 1 and its local values
+  (`localPosition`, `localRotation`, `localScale`) read zero. Read the world's values of what a query met.
+- **Freeze Rotation locks the world's axes**, where Unity's locks the object's own. For a body that isn't turned they
+  are the same. For a barrel on its side they aren't, so choose the axes by the way it lies in the world.
 - **`FindObjectsByType<PurrRigidbody>(...)` finds the bodies in the order the simulation keeps them**, the same on
   every machine and every run, where Unity's goes by instance IDs.
 - **A CharacterController's `Move` meets the world as the last step left it.** Walkers moved in one tick each meet
@@ -3266,7 +3319,7 @@ of Unity's own, on it or above it, has none of its colliders touched, whatever t
 **A plain script reads the match's body through the `PurrRigidbody`.** In a script that isn't simulated (a HUD, a
 camera, a sound) and in a `[View]` method, `body.linearVelocity` (and `velocity`), `angularVelocity`, `position`,
 `rotation`, `isKinematic`, `useGravity`, `linearDamping` (`drag`), `angularDamping` (`angularDrag`), `IsSleeping()`,
-`mass`, `automaticCenterOfMass` and `centerOfMass` are the match's as the frame shows it, between two ticks as the
+`mass`, `maxAngularVelocity`, `automaticCenterOfMass` and `centerOfMass` are the match's as the frame shows it, between two ticks as the
 object's Transform is, so `body.linearVelocity.magnitude` in a speedometer is the ball's speed:
 
 ```csharp unity
@@ -3279,7 +3332,7 @@ public class Speedometer : MonoBehaviour
 }
 ```
 
-The members the simulation has nothing for (`interpolation`, the inertia, the speed limits) read Unity's default
+The members the simulation has nothing for (`interpolation`, the inertia, `maxLinearVelocity`) read Unity's default
 there. With no game running, each reads what the Inspector has.
 
 **A plain script can't change a simulated body**: it would change it on one machine, and the match is the same on
@@ -3315,6 +3368,9 @@ a script added by code to a child collider's object, a collider's `bounds`, `OnC
   place from the match, with the scale the scene gives it.
 - **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far, whatever its Linear Damp.
+- **A body turns only so far in a tick**: an eighth of a turn with Godot Physics and in 2D, which let it spin without end
+  in Godot. With Jolt Physics it's the project's Max Angular Velocity, up to a quarter of a turn. The default of 2700 degrees
+  a second is an eighth of a turn at 60 ticks a second.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:
@@ -3387,6 +3443,8 @@ public:
   the Purr Body's `Mass`, or `bVelChange`.
 - **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far.
+- **A body turns at most a quarter of a turn a tick.** A higher Max Angular Velocity is kept, but turns it no faster: Unreal's
+  own 3600 degrees a second is 60 a tick at 60 ticks a second, and at 30 it would be 120, where the body turns 90.
 - **An Actor with a Purr Body doesn't have a mesh's triangles.** It needs simple collision, as Unreal's simulated bodies do.
   A simulated Actor with no Purr Body has them, and code may move it, but it doesn't carry what stands on it: a lift needs
   simple collision.

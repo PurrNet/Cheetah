@@ -1,0 +1,52 @@
+Steps.h:25:8: error: PUE0005: there's no ++ of FVector
+   25 | 		Place++;
+      | 		     ^
+Steps.h:26:3: error: PUE0005: there's no -- of FString
+   26 | 		--Text;
+      | 		^
+Steps.h:27:6: error: PUE0005: there's no ++ of bool
+   27 | 		bOn++;
+      | 		   ^
+Steps.h:28:6: error: PUE0005: there's no ++ of EWay
+   28 | 		Way++;
+      | 		   ^
+Steps.h:29:11: error: PUE0005: ~ is for whole numbers. Cast this to int32 first
+   29 | 		Count = ~Speed;
+      | 		        ^
+Steps.h:30:8: error: PUE0005: auto takes its type from a value, and Later has none. Write its type
+   30 | 		auto Later;
+      | 		     ^
+Steps.h:37:11: error: PUE0005: a switch takes a whole number or an enum, not FString. Use if and else
+   37 | 		switch (Text)
+      | 		        ^
+Steps.h:44:3: error: PUE0005: this case is already above. Remove one
+   44 | 		case 1: break;
+      | 		^
+Steps.h:45:3: error: PUE0005: this case is already above. Remove one
+   45 | 		case 2 - 1: break;
+      | 		^
+Steps.h:46:8: error: PUE0002: the match can't use this as a case. Compare it in an if
+   46 | 		case Next(): break;
+      | 		     ^
+Steps.h:48:3: error: PUE0005: this switch already has a default. Remove one
+   48 | 		default: break;
+      | 		^
+Steps.h:52:8: error: PUE0002: the match can't use this as a case. Compare it in an if
+   52 | 		case Count: break;
+      | 		     ^
+Steps.h:61:30: error: PUE0002: a for's step changes its counter: I++, I += 2
+   61 | 		for (; Pool[0] > 0; Pool[0]--) Count++;
+      | 		                           ^
+      = note: leave it out, as in for (; Shots > 0;), and write it at the end of the loop's body and before each continue
+Steps.h:62:28: error: PUE0002: a for's step changes its counter: I++, I += 2
+   62 | 		for (int32 I = 0; I < 3; Next()) Count++;
+      | 		                         ^
+      = note: leave it out, as in for (; Shots > 0;), and write it at the end of the loop's body and before each continue
+Steps.h:63:7: error: PUE0004: simulated code can't hold TOptional<int32>
+   63 | 		if (Goal.IsSet()) Count = Goal.GetValue();
+      | 		    ^
+      = note: keep a bool next to the value, bool bHasGoal = false; int32 Goal = 0;, or a value it never has, as INDEX_NONE for an index
+Steps.h:63:29: error: PUE0004: simulated code can't hold TOptional<int32>
+   63 | 		if (Goal.IsSet()) Count = Goal.GetValue();
+      | 		                          ^
+      = note: keep a bool next to the value, bool bHasGoal = false; int32 Goal = 0;, or a value it never has, as INDEX_NONE for an index

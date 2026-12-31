@@ -47,9 +47,7 @@ static func _by_id(v: Variant) -> Variant:
 
 
 func _send(session_id: int, what: String, data: Array) -> void:
-	var session := debugger.get_session(session_id)
-	if session != null and session.is_active():
-		session.send_message(NAME + ":" + what, data)
+	PurrFromEditor.say(debugger.get_session(session_id), NAME, what, data)
 
 
 ## What a game says

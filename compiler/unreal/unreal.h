@@ -11,7 +11,7 @@
 // each class whose prefab, Class_<its name>, the Purr asks for, `class<TAB>its name<TAB>it and its bases, a base first,
 // by spaces`, and each method this machine hears an event with, `on<TAB>class<TAB>method<TAB>event<TAB>Verified or Predicted<TAB>
 // Owned or Every`. Into `asks` what code asks of an Animation Blueprint, each with the C++ line that does, for the editor's
-// bake: apart, as a line's number is none of the game's data (compiler/cli/edits.c, unlike). False when an error was said (diag_error).
+// bake: apart, as a line's number is none of the game's data (compiler/cli/edits.c, unlike). False when an error was said (diag_error_rule).
 typedef struct unreal_match {
     sb purr, map, fields, asks;
 } unreal_match;
@@ -21,8 +21,10 @@ typedef struct unreal_game {
     const char *title;
     const char *level;   // The name of the one the match begins in, with no path
     float gravity;       // The World Settings', in cm/s2
+    float top_spin;      // Project Settings > Physics > Max Angular Velocity, in degrees a second
     bool physics;        // The level has bodies, whether or not the code names one
     bool attached;       // ...and Actors attached to one another
+    bool level_parents;  // ...and some to one that isn't in the match, while the code asks for a place on what it's attached to
     bool animator;       // ...and an animator, as one a Blueprint alone sets
     bool life_spans;     // Some have an InitialLifeSpan
     bool centered;       // Some have a body with a CenterOfMassOffset

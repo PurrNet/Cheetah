@@ -34,6 +34,7 @@ typedef struct b3ManifoldConstraint
 	b3Vec3 rollingImpulse;
 	float tangentVelocity1;
 	float tangentVelocity2;
+	float bounceImpulse; // Purr: how hard its points bounced apart in the last pass of restitution
 } b3ManifoldConstraint;
 
 typedef struct b3ContactConstraint

@@ -39,6 +39,7 @@ export {
     type RunServerOptions,
 } from "./server.js";
 
+/** What the `purr(...)` plugin takes in vite.config. */
 export interface PurrOptions {
     /** Folder for the generated module the page imports, relative to the project root. Default: "src/game". */
     readonly out?: string;
@@ -147,6 +148,7 @@ const PUBLISHED_GAME = ".purrnet-web-game-*.json";
 /** Vite's own `server.fs.deny`, which a list of a plugin's replaces. */
 const VITE_DENIES = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**"];
 
+/** The Vite plugin: builds the project's simulated classes into the game as you save, and for `vite build`. */
 export default function purr(options: PurrOptions = {}): Plugin {
     check(options);
     const telemetry = new Telemetry(options.telemetry !== false);
@@ -250,16 +252,14 @@ export default function purr(options: PurrOptions = {}): Plugin {
         // What purr web writes in `out` (game.d.ts, which the page's files import) is the build's, not what it read
         const read = (files: readonly string[]) => files.filter(file => !inside(resolve(file), out));
         const cacheKey0 = BuildCache.key([settings(), mode], shared.key, read(frontend.rootNames(shared)));
-        const kept = lowered === null ? cache.load(cacheKey0) : null;
+        const kept = lowered === null ? cache.load(cacheKey0) : null, before = lowered?.files;
         lowered = kept ? kept.lowered : frontend.lower(settings(), shared);
         if (kept) builtOnDisk = kept.built;
         const inputs = kept ? kept.inputs : BuildCache.inputs(read(frontend.inputs(lowered)));
-        const before = bindings;
         bindings = new Map([...lowered.files].map(([file, list]) => [pathKey(file), list]));
-        for (const [file, list] of server ? lowered.files : []) {
-            // Vite keeps the module of a file that didn't change, and another file's edit may have changed what it's bound to
-            const was = before.get(pathKey(file));
-            if (!was || JSON.stringify(was) === JSON.stringify(list)) continue;
+        for (const file of server && before ? new Set([...before.keys(), ...lowered.files.keys()]) : []) {
+            // Vite keeps the module of a file that didn't change, and another file's edit may have changed what it's bound to, or what of it is locked
+            if (JSON.stringify(before!.get(file)) === JSON.stringify(lowered.files.get(file))) continue;
             for (const mod of server!.moduleGraph.getModulesByFile(file.replace(/\\/g, "/")) ?? []) server!.moduleGraph.invalidateModule(mod);
         }
         texts = new Map([...lowered.texts].map(([file, text]) => [pathKey(file), text]));
@@ -508,6 +508,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
      */
     function bound(code: string, id: string, classes: readonly Binding[]): { code: string; map: ReturnType<MagicString["generateMap"]> } {
         const s = new MagicString(code);
+        for (const { start, end, text } of classes.flatMap(c => c.renamed ?? [])) s.overwrite(start, end, text);
         for (const { start, end } of classes.flatMap(c => c.blank)) if (end > start) s.remove(start, end);
         for (const c of classes) {
             const byMethod = new Map<number, Binding["shown"][number][]>();
@@ -530,8 +531,8 @@ export default function purr(options: PurrOptions = {}): Plugin {
         }
         const lines = [
             "",
-            `import { bindWorkers as __purrBindWorkers, workerHost as __purrWorkerHost, bindNative as __purrNative, bindEntity as __purrBindEntity, bindEvent as __purrBindEvent, bindPlain as __purrBindPlain, bindInput as __purrBindInput, bindSimulated as __purrBind } from "@purrnet/cheetah/binding";`,
-            ...classes.every(c => c.kind === "plain" || c.kind === "packet") ? [] : [`import * as __purrGame from ${JSON.stringify(gameFrom(id))};`],
+            `import { bindWorkers as __purrBindWorkers, workerHost as __purrWorkerHost, bindNative as __purrNative, bindEntity as __purrBindEntity, bindEvent as __purrBindEvent, bindPlain as __purrBindPlain, bindInput as __purrBindInput, bindSimulated as __purrBind, lockConstant as __purrLock } from "@purrnet/cheetah/binding";`,
+            ...classes.every(c => ["plain", "packet", "constant"].includes(c.kind)) ? [] : [`import * as __purrGame from ${JSON.stringify(gameFrom(id))};`],
         ];
         for (const file of new Set(classes.flatMap(c => c.plain ?? []))) {
             const from = relative(dirname(id.split("?")[0]!), file).split(sep).join("/");
@@ -576,6 +577,11 @@ export default function purr(options: PurrOptions = {}): Plugin {
                     `component: __purrGame[${JSON.stringify(c.name)}], slots: [${slots.join(", ")}], views: [${views.join(", ")}] });`);
                 continue;
             }
+            if (c.lock) {
+                const { start, end, of, parts } = c.lock, rest = `, ${JSON.stringify(parts)}, ${JSON.stringify(of)})`;
+                if (start === undefined) s.appendLeft(end, `\n__purrLock(${of}${rest};`);
+                else s.appendRight(start, "/* @__PURE__ */ __purrLock(").appendLeft(end, rest); // (One that only the match reads is no part of the page)
+            }
             if (c.kind !== "simulated") continue;
             if (c.natives?.length) {
                 s.appendLeft(c.end, `\nawait __purrNative(${c.name}, __purrGame.game, ${JSON.stringify(c.natives)});\n`);
@@ -594,6 +600,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
                 `commands: { ${commands.join(", ")} }, views: ${JSON.stringify(c.views)}, staticViews: ${JSON.stringify(c.staticViews)}, ` +
                 `heard: ${JSON.stringify(c.heard)}, shown: ${JSON.stringify(shown)}` +
                 `${c.waits.length ? `, waits: ${JSON.stringify(c.waits)}` : ""}` +
+                `${c.hidden ? `, hidden: ${JSON.stringify(c.hidden)}` : ""}` +
                 `${c.workers.length ? `, workerHost: __purrWorkerHost(__purrGame.game), workers: ${JSON.stringify(c.workers)}` : ""} });`);
         }
         s.append(lines.join("\n") + "\n");
@@ -671,7 +678,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
             }
             if (/[\\/]node_modules[\\/]/.test(id) || !/\.(m|c)?[jt]sx?(\?|$)/.test(id)) return boundPackage(code, id, config.root);
             if (building) await building;
-            const own = /\.(m|c)?tsx?(\?|$)/.test(id) ? await transformed(code, id) : boundPackage(code, id, config.root);
+            const own = /\.(m|c)?tsx?(\?|$)/.test(id) || bindings.has(pathKey(id)) ? await transformed(code, id) : boundPackage(code, id, config.root);
             // A module that names what the .purr files have runs after the one that gives the page them: imports go first
             if (!shared?.named(code) || /[?&](raw|url)\b/.test(id)) return own;
             // That one runs after Cheetah's own, which may only say such a name in a comment
@@ -685,7 +692,7 @@ export default function purr(options: PurrOptions = {}): Plugin {
             if (inside(ctx.file, resolve(config.root, "node_modules"))) return;
             const key = pathKey(ctx.file);
             if (!assetSources.has(key) && !/\.(m|c)?tsx?$/.test(ctx.file)) return;
-            const isSimulated = assetSources.has(key) || bindings.has(key) || maySimulate(await ctx.read());
+            const isSimulated = assetSources.has(key) || bindings.get(key)?.some(b => b.kind !== "constant") || maySimulate(await ctx.read());
             if (!isSimulated) return;
             if (timer) {
                 clearTimeout(timer);

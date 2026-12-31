@@ -1,0 +1,15 @@
+// expect: 'Mine' uses local state on line 7, so match code can't start it
+// expect: 'Shared' changes the match on line 12, so local code can't start it
+scene Main { }
+async void Mine()
+{
+    await Wait.Seconds(1);
+    local Spawn();
+}
+async void Shared()
+{
+    await Wait.Seconds(1);
+    Spawn();
+}
+system Match() { Mine(); }
+view Draw() { Shared(); }

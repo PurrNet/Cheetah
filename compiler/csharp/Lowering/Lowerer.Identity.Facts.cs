@@ -193,7 +193,7 @@ namespace PurrNet.Cheetah.CSharp
             // it, as one that needs its own
             public bool Looks;
             // Godot host mode: body/character/layers/car bindings on the identity's own entity (Lowerer.Godot.Nodes.cs)
-            public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle;
+            public Access GodotBody3D, GodotBody2D, GodotChar3D, GodotChar2D, GodotLayers, GodotVehicle, GodotAngles;
             // Core packages: Chunks.Streaming
             public Access ChunksStreaming;
             public HashSet<string> Taken = new HashSet<string>(StringComparer.Ordinal);
@@ -256,7 +256,7 @@ namespace PurrNet.Cheetah.CSharp
             public bool Hidden => Transform != Access.None || Self != null && Self.Use != Access.None || Components.Any(b => b.Parameter == null && b.Use != Access.None)
                 || Time && TimeParameter == null || Physics != Access.None && PhysicsParameter == null || Physics2D != Access.None && Physics2DParameter == null || ViewTime && ViewTimeParameter == null || World != Access.None && WorldParameter == null || Entity || Looks
                 || Statics.Count > 0 || Queries.Count > 0 || Devices && DevicesParameter == null || Screen && InputParameter == null || SampledReads
-                || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None
+                || GodotBody3D != Access.None || GodotBody2D != Access.None || GodotChar3D != Access.None || GodotChar2D != Access.None || GodotLayers != Access.None || GodotVehicle != Access.None || GodotAngles != Access.None
                 || ChunksStreaming != Access.None;
         }
 
@@ -1122,6 +1122,8 @@ namespace PurrNet.Cheetah.CSharp
                 Call(f, call.Key, call.Value);
             foreach (var node in Seen(f))
             {
+                if (node is ExpressionSyntax said && SaidBy(said, m) is IMethodSymbol says)
+                    f.Calls.Add(new CallSite { Callee = says }); // (Lowerer.Text.Own.cs)
                 switch (node)
                 {
                     case IdentifierNameSyntax id when !(id.Parent is MemberAccessExpressionSyntax parent && parent.Name == id) && !(id.Parent is MemberBindingExpressionSyntax):
@@ -1960,6 +1962,7 @@ namespace PurrNet.Cheetah.CSharp
                             changed |= Raise(ref f.GodotChar2D, callee.GodotChar2D);
                             changed |= Raise(ref f.GodotLayers, callee.GodotLayers);
                             changed |= Raise(ref f.GodotVehicle, callee.GodotVehicle);
+                            changed |= Raise(ref f.GodotAngles, callee.GodotAngles);
                             changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
                             int beside = f.Beside.Count;
                             f.Beside.UnionWith(callee.Beside);
@@ -2126,6 +2129,7 @@ namespace PurrNet.Cheetah.CSharp
                         "layers" => f.GodotLayers != Access.None,
                         "vehicle" => f.GodotVehicle != Access.None,
                         "filter" => f.GodotLayers == Access.Write,
+                        OwnAngles => f.GodotAngles != Access.None,
                         _ => false
                     }))
                         bound.Name = unique(bound.Name, "own" + Capitalize(bound.Name));

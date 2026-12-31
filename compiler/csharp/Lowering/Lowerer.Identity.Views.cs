@@ -7,7 +7,8 @@
 //   - records each in `<assembly>.identities.json` (`views`), from which Unity's post-processor writes the calls
 //     (IdentityWeaver.Views.cs);
 //   - has purrc --embed hear an event of Purr's own that such a handler hears (`[Embed] local event(PlayerJoined heard)
-//     PurrEmbed_PlayerJoined() { }`): the game's own events and the packages' are heard already.
+//     PurrEmbed_PlayerJoined() { }`): the game's own events and the packages' are heard already, and which of them the
+//     game's C# hears is said the same way, for a split world, whose regions tell each other of those alone.
 //
 // A static [View] is plain C# too, which Unity's runner calls once a frame, after the objects' views, handed the
 // match's singletons it takes (the facts' top-level `staticViews`). With [Native] a view, a class's or a static one,
@@ -254,6 +255,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (IsPurrApi(view.Event) && EmbeddedEvents.Contains(view.Event.Name))
                     EmbedTap(view.Event.Name, view.Verified, EntityLifecycleEvents.Contains(view.Event.Name) ? Qualified(m.ContainingType) : null);
+                else
+                    EmbedNote(heardType);
                 if (TouchHeard(view.Event) != VelocityComputed) // (every frame's, with what the frame shows)
                     HeardNow(syntax, m, view);
             }
@@ -461,7 +464,7 @@ namespace PurrNet.Cheetah.CSharp
                     ? !(member.Name.Identifier.Text is "ApplyCentralImpulse" or "ApplyImpulse" or "ApplyTorqueImpulse"
                         or "ApplyCentralForce" or "ApplyForce" or "ApplyTorque" or "MoveAndSlide" or "SetCollisionLayerValue" or "SetCollisionMaskValue")
                     : !(member.Name.Identifier.Text is "LinearVelocity" or "AngularVelocity" or "Velocity" or "Position"
-                        or "GlobalPosition" or "Rotation" or "GlobalRotation" or "Quaternion" or "CollisionLayer" or "CollisionMask")))
+                        or "GlobalPosition" or "Rotation" or "RotationDegrees" or "GlobalRotation" or "GlobalRotationDegrees" or "Quaternion" or "CollisionLayer" or "CollisionMask" or "Monitoring")))
                     continue;
                 Report(node, "PCS0553", $"`{Brief(node)}` changes the match's {KeptNoun(p.Type)}, which a view can't do. Move it to a [Simulate] method (`[Simulate] void Tick({p.Type.Name} {p.Name})`), or send a [Command].");
                 return false;
@@ -743,6 +746,44 @@ namespace PurrNet.Cheetah.CSharp
                 + $"[Embed]\nlocal event({(verified ? "verified " : "")}{name} heard) {tapName}({filter}) {{ }}\n";
         }
 
+        // ...and that such C# hears an event of the game's own wherever in the match it's sent, which purrc --embed taps
+        // already: in a split world the other regions tell this machine of the ones said here (check_embed_attribute)
+        void EmbedNote(INamedTypeSymbol type)
+        {
+            if (IsPurrApi(type) || IsGenerated(type) || Has(type, "Local") || TouchHeard(type) != null || type.IsGenericType || !IsEvent(type))
+                return;
+            string name = Qualified(type), tapName = "PurrEmbed_" + (inProject ? ShownAssembly() + "_" : "") + name.Replace("_", "__").Replace('.', '_');
+            helpers["event " + tapName] =
+                $"// C# of the game hears `{name}` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)\n"
+                + $"[Embed]\n{(IsDev(type) ? "dev " : "")}local event({name} heard) {tapName}() {{ }}\n";
+        }
+
+        // Every event this assembly can name, for a `PurrEvents.Subscribe<T>` whose T is only known as it runs
+        void EmbedNotes()
+        {
+            void In(INamespaceOrTypeSymbol space)
+            {
+                cancel.ThrowIfCancellationRequested();
+                foreach (var member in space.GetMembers())
+                {
+                    if (!(member is INamespaceOrTypeSymbol inner) || inner is INamedTypeSymbol named && !compilation.IsSymbolAccessibleWithin(named, compilation.Assembly)
+                            && !Same(named.ContainingAssembly, compilation.Assembly))
+                        continue;
+                    if (inner is INamedTypeSymbol { IsValueType: true } type && IsEvent(type))
+                        EmbedNote(type);
+                    else
+                        In(inner);
+                }
+            }
+            In(compilation.Assembly.GlobalNamespace);
+            foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+            {
+                if (Array.IndexOf(GameCode.PackageAssemblies, assembly.Name) < 0
+                    && assembly.Modules.Any(module => module.ReferencedAssemblies.Any(r => r.Name == "PurrNet.Cheetah.Api")))
+                    In(assembly.GlobalNamespace);
+            }
+        }
+
         // Plain-C# subscriptions (`PurrEvents.Subscribe<T>`, `identity.Subscribe<T>` and `component.Subscribe<T>`): emits [Embed] taps for
         // built-in Purr events so purrc --embed forwards them to the view packet, and refuses events that aren't
         // tapped (Enabled, Disabled, EarlySpawned, [Local] events, etc.). Runs across all trees even in assemblies
@@ -773,7 +814,11 @@ namespace PurrNet.Cheetah.CSharp
                     if (enclosing != null && lowered.Contains(enclosing.OriginalDefinition) && !InViewLambda(call, m))
                         continue;
                     if (!(method.TypeArguments[0] is INamedTypeSymbol eventType))
+                    {
+                        if (isGlobal)
+                            EmbedNotes();
                         continue;
+                    }
 
                     // Determine whether predicted, verified, or both taps are needed from the `verified` argument.
                     bool needPredicted = true, needVerified = false;
@@ -840,6 +885,10 @@ namespace PurrNet.Cheetah.CSharp
                     else if (Has(eventType, "Local"))
                     {
                         Report(call, "PCS0553", $"`Subscribe` can't hear `{eventType.Name}`, because it's a `[Local]` event. Remove `[Local]` from the event, or use a static `[On<{eventType.Name}>, Local]` method.");
+                    }
+                    else if (isGlobal)
+                    {
+                        EmbedNote(eventType);
                     }
                 }
             }

@@ -1,0 +1,60 @@
+settings
+{
+    title = "ScenesByPath";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Bow
+    {
+        int Arrows = 3;
+    }
+
+    component Item
+    {
+        int Damage = 1;
+    }
+
+    component Maker
+    {
+        Prefab Usual;
+        string Id = "sword";
+        bool Done;
+    }
+
+    event(EarlySpawned) Maker_Init(with Main)
+    {
+        Spawn(Maker);
+    }
+
+    [Tick]
+    system Maker_Make(mut Maker maker, mut World world)
+    {
+        if (maker.Done) return;
+        maker.Done = true;
+        var scene = GodotScenes.Named($"res://items/{maker.Id}.tscn");
+        if (scene != default)
+        {
+            Entity<Item> item = Entity<Item>(Spawn(scene, ifPresent: Item { Damage = 9 }));
+            Godot.PutUnder(world, item, this);
+        }
+        Entity<Bow> made = Entity<Bow>(Spawn(GodotScenes.Named("res://items/" + maker.Id + ".tscn")));
+        Godot.PutUnder(world, made, this);
+        Entity<Item> made2 = Entity<Item>(Spawn(Maker_Find("bow")));
+        Godot.PutBeside(world, made2, this);
+        var picked = maker.Id == "" ? maker.Usual : GodotScenes.Named("res://items/" + maker.Id + ".tscn");
+        Entity<Item> made3 = Entity<Item>(Spawn(picked));
+        Godot.PutBeside(world, made3, this);
+    }
+
+    Prefab Maker_Find(string id)
+    {
+        return GodotScenes.Named("res://items/" + id + ".tscn");
+    }
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

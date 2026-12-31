@@ -20,10 +20,9 @@ float3 Round(float3 v)
     return float3(Round(v.x), Round(v.y), Round(v.z));
 }
 
-float FMod(float a, float b) // C's fmod, and C#'s % of two floats
+float FMod(float a, float b)
 {
-    double of = double(b);
-    return float(double(a) - of * Math.Trunc(double(a) / of));
+    return a % b;
 }
 
 float FPosMod(float a, float b)
@@ -421,6 +420,11 @@ float3 MoveToward(float3 from, float3 to, float by)
 quaternion LookingAt(float3 target, float3 up) // Basis.looking_at: -Z points along `target`
 {
     return quaternion.LookRotation(-target, up);
+}
+
+quaternion LookingAt(float3 target, float3 up, bool modelFront) // ...and +Z, with its `use_model_front`
+{
+    return quaternion.LookRotation(modelFront ? target : -target, up);
 }
 
 // `Quaternion(from, to)`: the shortest turn that takes one direction to another. Of two that are opposite any will do, and

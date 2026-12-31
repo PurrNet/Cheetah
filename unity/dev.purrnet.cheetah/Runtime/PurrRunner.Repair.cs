@@ -66,6 +66,7 @@ namespace PurrNet.Cheetah.Unity
         void SayLost(PurrEntity lost, int row)
         {
             if (!SourceOf(row, out var asset, out var node) || map.Of(asset) is not { scene: true } a || lost.Path == null) return;
+            if (a.Plain(node) >= 0) return; // Unity's side's to destroy: what was in it and is the match's says so itself
             var scene = SceneOf(row, asset);
             if (!scene.IsValid() || !scene.isLoaded) return; // It went with its scene
             Debug.LogWarning($"Purr: something outside the match destroyed \"{lost.Path}\" of {a.path}, which the match still has. " +

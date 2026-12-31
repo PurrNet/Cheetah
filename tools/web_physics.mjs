@@ -54,7 +54,7 @@ const SHOWN = {
         events: ["Touched", "Parted", "Hit", "JointBroke"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampOnce", "dampFirst", "touchesPerBody"] },
         lacks: ["HeightFieldCollider", "MotorJoint", "ParallelJoint", "JointDrive", "Target", "Off", "PartOff"],
-        own: ["Part", "MadeAt", "FollowsScale", "FiltersAsBody", "ColliderOnly", "WheelOff", "ShapesKept"],
+        own: ["Part", "MadeAt", "FollowsScale", "SizedAbove", "FiltersAsBody", "ColliderOnly", "WheelOff", "ShapesKept"],
     },
     2: {
         components: {
@@ -76,7 +76,7 @@ const SHOWN = {
         },
         events: ["Touched", "Parted", "Hit"],
         world: { lacks: ["contactStiffness", "contactDamping", "contactSpeed", "dampFirst", "touchesPerBody"] },
-        lacks: ["Breakable", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
+        lacks: ["Breakable", "CharacterController", "MoverJoint", "PogoJoint", "OneWay", "Weight", "Target", "Off", "PartOff"],
         own: ["Part", "MadeAt", "FollowsScale", "BoxMade", "CircleMade", "ColliderOnly", "OwnBody", "FiltersAsBody", "PieceOf", "ShapesKept", "Pieces"],
     },
 };

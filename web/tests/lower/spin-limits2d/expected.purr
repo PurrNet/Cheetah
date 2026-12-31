@@ -1,0 +1,33 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "spin-limits2d";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Wheel
+{
+    float most;
+}
+
+component Top { }
+
+[Tick]
+system Wheel_tire(mut Wheel purrSelf, mut Physics purrPhysics)
+{
+    purrSelf.most = purrPhysics.maxSpin;
+    if (purrSelf.most > 1.0)
+    {
+        purrPhysics.maxSpin -= 1.0;
+    }
+}
+
+event(EarlySpawned) Wheel_start(with Main, mut Physics purrPhysics)
+{
+    purrPhysics.maxSpin = 40.0;
+    Spawn(Top, Wheel, Body, Circle);
+}

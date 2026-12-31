@@ -67,57 +67,61 @@ Wrong.h:39:15: error: PUE0005: the match's text has no \a
    39 | 		Name = TEXT("\a");
       | 		            ^
       = note: of what isn't written it has \n, \r and \t, and any letter by its number, as \u00e9
-Wrong.h:40:8: error: PUE0005: there's no FString + int32 in simulated code
-   40 | 		Name += Count;
+Wrong.h:40:15: error: PUE0005: the match's text has no character 1
+   40 | 		Name = TEXT("a1,2,3,4 b"); // Two characters of the lowering's own, written as they are
+      | 		            ^
+      = note: of what isn't written it has \n, \r and \t, and any letter by its number, as \u00e9
+Wrong.h:41:8: error: PUE0005: there's no FString + int32 in simulated code
+   41 | 		Name += Count;
       | 		     ^
       = note: write the number as text: FString::FromInt(...)
-Wrong.h:44:15: error: PUE0002: simulated code can't call FString::GetCharArray this way
-   44 | 		Name = Name.GetCharArray();
+Wrong.h:45:15: error: PUE0002: simulated code can't call FString::GetCharArray this way
+   45 | 		Name = Name.GetCharArray();
       | 		            ^
       = note: read a character as Text[Index], and go through them by for (const TCHAR C : Text)
-Wrong.h:45:22: error: PUE0002: simulated code can't call FString::Encode this way
-   45 | 		Name = Name.Mid(1).Encode();
+Wrong.h:46:22: error: PUE0002: simulated code can't call FString::Encode this way
+   46 | 		Name = Name.Mid(1).Encode();
       | 		                   ^
       = note: it has Len, IsEmpty, [Index], Contains, StartsWith, EndsWith, Find, FindChar, FindLastChar, Equals, Compare, MatchesWildcard, IsNumeric, ToBool, Left, Right, Mid, LeftChop, RightChop, ToUpper, ToLower, TrimStart, TrimEnd, TrimStartAndEnd, Replace, Reverse, LeftPad, RightPad, Split, ParseIntoArray, Append, AppendChar, AppendInt, Appendf, InsertAt, RemoveAt, RemoveFromStart, RemoveFromEnd, Empty and those that end in Inline, and the static Printf, FromInt, SanitizeFloat, FormatAsNumber, Join, Chr and ChrN
-Wrong.h:46:46: error: PUE0005: write ESearchCase::CaseSensitive or ESearchCase::IgnoreCase here
-   46 | 		const bool bHas = Name.Contains(TEXT("a"), Count);
+Wrong.h:47:46: error: PUE0005: write ESearchCase::CaseSensitive or ESearchCase::IgnoreCase here
+   47 | 		const bool bHas = Name.Contains(TEXT("a"), Count);
       | 		                                           ^
-Wrong.h:47:66: error: PUE0005: write ESearchDir::FromStart or ESearchDir::FromEnd here
-   47 | 		const int32 At = Name.Find(TEXT("a"), ESearchCase::IgnoreCase, Count);
+Wrong.h:48:66: error: PUE0005: write ESearchDir::FromStart or ESearchDir::FromEnd here
+   48 | 		const int32 At = Name.Find(TEXT("a"), ESearchCase::IgnoreCase, Count);
       | 		                                                               ^
-Wrong.h:48:40: error: PUE0005: write how many decimals it has at least here, 0 to 6
-   48 | 		Name = FString::SanitizeFloat(Speed, Count);
+Wrong.h:49:40: error: PUE0005: write how many decimals it has at least here, 0 to 6
+   49 | 		Name = FString::SanitizeFloat(Speed, Count);
       | 		                                     ^
-Wrong.h:49:24: error: PUE0005: FString::Join joins a TArray<FString>
-   49 | 		Name = FString::Join(Numbers, TEXT(","));
+Wrong.h:50:24: error: PUE0005: FString::Join joins a TArray<FString>
+   50 | 		Name = FString::Join(Numbers, TEXT(","));
       | 		                     ^
-Wrong.h:50:10: error: PUE0002: simulated code can't call FString::FromHexBlob this way
-   50 | 		Name = FString::FromHexBlob(nullptr, 0);
+Wrong.h:51:10: error: PUE0002: simulated code can't call FString::FromHexBlob this way
+   51 | 		Name = FString::FromHexBlob(nullptr, 0);
       | 		       ^
       = note: it has Len, IsEmpty, [Index], Contains, StartsWith, EndsWith, Find, FindChar, FindLastChar, Equals, Compare, MatchesWildcard, IsNumeric, ToBool, Left, Right, Mid, LeftChop, RightChop, ToUpper, ToLower, TrimStart, TrimEnd, TrimStartAndEnd, Replace, Reverse, LeftPad, RightPad, Split, ParseIntoArray, Append, AppendChar, AppendInt, Appendf, InsertAt, RemoveAt, RemoveFromStart, RemoveFromEnd, Empty and those that end in Inline, and the static Printf, FromInt, SanitizeFloat, FormatAsNumber, Join, Chr and ChrN
-Wrong.h:51:10: error: PUE0005: LexToString writes a number, a bool or text, and this is ETone
-   51 | 		Name = LexToString(Tone);
+Wrong.h:52:10: error: PUE0005: LexToString writes a number, a bool or text, and this is ETone
+   52 | 		Name = LexToString(Tone);
       | 		       ^
       = note: write UEnum::GetValueAsString(Mode)
-Wrong.h:52:17: error: PUE0005: LexFromString reads a number or a bool, and this is FString
-   52 | 		LexFromString(Name, TEXT("5"));
+Wrong.h:53:17: error: PUE0005: LexFromString reads a number or a bool, and this is FString
+   53 | 		LexFromString(Name, TEXT("5"));
       | 		              ^
-Wrong.h:54:10: error: PUE0002: simulated code can't call UKismetStringLibrary::ToUpper
-   54 | 		Name = UKismetStringLibrary::ToUpper(Name);
+Wrong.h:55:10: error: PUE0002: simulated code can't call UKismetStringLibrary::ToUpper
+   55 | 		Name = UKismetStringLibrary::ToUpper(Name);
       | 		       ^
       = note: call FString's own, as Text.ToUpper(). Those Blueprint alone has are FindSubstring, Contains, ParseIntoArray, GetCharacterArrayFromString and TimeSecondsToString
-Wrong.h:55:11: error: PUE0002: simulated code can't call FChar::IsVowel
-   55 | 		Count = FChar::IsVowel(Name[0]);
+Wrong.h:56:11: error: PUE0002: simulated code can't call FChar::IsVowel
+   56 | 		Count = FChar::IsVowel(Name[0]);
       | 		        ^
       = note: it has IsDigit, IsAlpha, IsAlnum, IsUpper, IsLower, IsWhitespace, IsPunct, IsHexDigit, ToUpper, ToLower and ConvertCharDigitToInt
-Wrong.h:56:28: error: PUE0005: this is float, and int32 goes here
-   56 | 		Name.FindChar(TEXT('a'), Speed);
+Wrong.h:57:28: error: PUE0005: this is float, and int32 goes here
+   57 | 		Name.FindChar(TEXT('a'), Speed);
       | 		                         ^
-Wrong.h:57:10: error: PUE0002: simulated code can't call FText::AsNumber
-   57 | 		Name = FText::AsNumber(Count).ToString();
+Wrong.h:58:10: error: PUE0002: simulated code can't call FText::AsNumber
+   58 | 		Name = FText::AsNumber(Count).ToString();
       | 		       ^
       = note: FText writes in the machine's own language. Write FString::FormatAsNumber(Points), or FString::Printf(TEXT("%.2f"), Speed)
-Wrong.h:58:10: error: PUE0002: simulated code can't call FDateTime::Now
-   58 | 		Name = FDateTime::Now().ToString();
+Wrong.h:59:10: error: PUE0002: simulated code can't call FDateTime::Now
+   59 | 		Name = FDateTime::Now().ToString();
       | 		       ^
       = note: each machine's clock is its own. The match's is Match::Time(), in seconds, and Match::Tick()

@@ -21,13 +21,18 @@ enum NavPathStatus {
 
 export { NavPathStatus as PathStatus };
 
+/** Finds ways over the ground of the match, the same on every machine. */
 export namespace Navigation {
+    /** Whether a path leads all the way. */
     export import PathStatus = NavPathStatus;
+    /** How well an agent goes around the others and what's in the way. */
     export import ObstacleAvoidanceType = AvoidanceType;
 
     /** Result of `Navigation.findPath(from, to, mask?)` and `NavMesh.findPath`. */
     export class Path {
+        /** Whether it leads all the way. */
         readonly status: PathStatus = PathStatus.Invalid;
+        /** The points to walk through in straight lines, both ends included. */
         readonly corners: Vec3[] = [];
     }
 
@@ -109,10 +114,15 @@ export namespace Navigation {
 
     /** Deterministic triangle navigation mesh (up is +Y, triangles face up). */
     export class NavMesh {
+        /** The points of the ground. */
         vertices: Vec3[] = [];
+        /** The triangles, as three indices into `vertices` each. */
         indices: i32[] = [];
+        /** The area of each triangle, 0 to 31, or empty: then they are all area 0. */
         areas: i32[] = [];
+        /** What a meter costs in each area, 1 or more, or empty: then it is 1. */
         costs: f32[] = [];
+        /** Whether it is ready to be asked: `build()` or `fromMesh` made it so. */
         readonly built: boolean = false;
 
         /** Builds a ready-to-query NavMesh from a `Geometry.Mesh` surface. */

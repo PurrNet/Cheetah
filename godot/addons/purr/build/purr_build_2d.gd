@@ -23,6 +23,8 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 	var put := place_of(root, node)
 	var d := {"path": str(root.get_path_to(node)), "class": cls, "fields": fields, "links": _build().links(root, fields), "parent": "", "flat": true,
 		"position": put.position, "angle": put.angle, "scale": put.scale}
+	if node != root and absf(node.rotation) > 3.14:
+		d["turned"] = node.rotation   # whole rounds and all, which `put` leaves out
 	var tiles := _tiles(root, node as TileMapLayer) if node is TileMapLayer else {}
 	if node is TileMapLayer:
 		var its := PurrBuildTiles.describe(node as TileMapLayer, _frame(root, node).affine_inverse() * world_of(root, node))
@@ -56,6 +58,8 @@ static func describe(root: Node, node: Node2D, simulated: Dictionary, pointed :=
 		d["parent"] = _build().above_in_match(root, node, simulated, pointed)
 	if d.carried == "":
 		d["apart"] = PurrLowerCarried.broken(root, node, d.parent)
+	if body.is_empty():
+		d["plain"] = PurrLowerPlain.describe(root, node, func(n: Node2D) -> Transform2D: return world_of(root, n))
 	return d
 
 
@@ -111,6 +115,8 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"pushed": r.constant_force != Vector2.ZERO or r.constant_torque != 0.0}
 		if r.freeze:
 			b.type = "Static" if r.freeze_mode == RigidBody2D.FREEZE_MODE_STATIC else "Kinematic"
+			if b.type == "Kinematic":
+				b["synced"] = false   # Godot leaves its node where code put it, so the angles set stay
 	elif node is CharacterBody2D:
 		var c := node as CharacterBody2D
 		b = {"type": "Character", "character": {"up": c.up_direction, "floor_max_angle": c.floor_max_angle,
@@ -119,11 +125,11 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"wall_min_slide": c.wall_min_slide_angle, "on_leave": c.platform_on_leave,
 			"velocity": c.velocity}}
 	elif node is AnimatableBody2D:
-		b = {"type": "Kinematic", "animatable": true}
+		b = {"type": "Kinematic", "animatable": true, "synced": (node as AnimatableBody2D).sync_to_physics}
 	elif node is StaticBody2D:
 		b = {"type": "Static"}
 	elif node is Area2D:
-		b = {"type": "Area"}
+		b = {"type": "Area", "deaf": not (node as Area2D).monitoring}
 	else:
 		return {}
 	var co := node as CollisionObject2D

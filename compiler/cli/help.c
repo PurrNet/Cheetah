@@ -441,7 +441,8 @@ static const argument_help arguments[] = {
      "Requires run --server. Saves regular checkpoints, every shard's ticks since\n"
      "the last one, and the match's store. Ticks are on disk before a shard sends\n"
      "their results. Start a server with the same folder to continue the world.\n"
-     "Only the build that saved a world can continue it.", RUN},
+     "Only the build that saved a world can continue it. Creates the folder if\n"
+     "needed.", RUN},
     {"--shard-verify", "--shard-verify", "Check that this build can continue a saved world",
      "Requires run --server and --shard-journal. Reads the folder, replays its\n"
      "journal, prints where each shard is and exits. Writes nothing and doesn't\n"

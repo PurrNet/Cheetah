@@ -62,6 +62,59 @@ typedef struct b3WorkerContext
 	void* userTask;
 } b3WorkerContext;
 
+// Purr: what a body spins about the axes that aren't locked. The rest is taken out before it turns
+static b3Vec3 b3GetTurns( b3Vec3 w, uint32_t flags )
+{
+	return (b3Vec3){
+		( flags & b3_lockAngularX ) ? 0.0f : w.x,
+		( flags & b3_lockAngularY ) ? 0.0f : w.y,
+		( flags & b3_lockAngularZ ) ? 0.0f : w.z,
+	};
+}
+
+// Purr: how fast a body may spin as this step starts (b3World_LimitSpin), negative for one with no limit
+static inline float b3GetSpinLimit( const b3StepContext* context, const b3BodySim* sim )
+{
+	if ( context->spinLimit < 0.0f && context->spinLimitCount == 0 )
+	{
+		return -1.0f;
+	}
+	float own = sim->bodyId < context->spinLimitCount ? context->spinLimits[sim->bodyId] : -1.0f;
+	return sim->invMass > 0.0f ? ( own >= 0.0f ? own : context->spinLimit ) : -1.0f;
+}
+
+// Purr: how fast it may spin at any time in the step: upstream's cap, or its limit where that's more
+static inline float b3GetSpinCap( const b3StepContext* context, const b3BodySim* sim )
+{
+	float cap = B3_MAX_ROTATION * context->inv_dt;
+	float limit = b3GetSpinLimit( context, sim );
+	return limit > cap ? b3MinFloat( limit, B3_MAX_FAST_ROTATION * context->inv_dt ) : cap;
+}
+
+// Purr: a spin past the body's cap is cut to it, and one that isn't a number to none, for a body with no joint (../CHANGES.md)
+static b3Vec3 b3CutSpin( b3Vec3 w, b3Vec3 turns, const b3StepContext* context, const b3BodySim* sim, const b3Body* body,
+						 uint32_t* flags )
+{
+	float maxSpeed = b3GetSpinCap( context, sim );
+	bool fast = ( *flags & b3_allowFastRotation ) != 0 && b3IsValidVec3( turns );
+	if ( b3Dot( turns, turns ) <= maxSpeed * maxSpeed || fast || body->jointCount != 0 )
+	{
+		return w;
+	}
+
+	*flags |= b3_isSpeedCapped;
+	w = b3MulAdd( b3Sub( w, turns ), maxSpeed / b3Length( turns ), turns );
+	return b3IsValidVec3( w ) ? w : b3Vec3_zero;
+}
+
+// Purr: ...where it's past `leastCap`, upstream's, which no body's is under. What it has about a locked axis doesn't count
+static inline b3Vec3 b3CapSpin( b3Vec3 w, float leastCap, const b3StepContext* context, const b3BodySim* sim, const b3Body* body,
+								uint32_t* flags )
+{
+	b3Vec3 turns = b3GetTurns( w, *flags );
+	return b3Dot( turns, turns ) <= leastCap * leastCap ? w : b3CutSpin( w, turns, context, sim, body, flags );
+}
+
 // Integrate velocities, apply damping, and gyroscopic torque
 static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* context )
 {
@@ -71,6 +124,7 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 
 	b3BodyState* states = context->states;
 	b3BodySim* sims = context->sims;
+	const b3Body* bodies = context->world->bodies.data;
 
 	b3Vec3 gravity = context->world->gravity;
 	float h = context->h;
@@ -80,6 +134,9 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	bool dampNow = context->subStep == 0;
 	bool dampFirst = context->dampFirst;
 	float dt = context->dt;
+
+	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
+	bool limited = context->spinLimit >= 0.0f || context->spinLimitCount > 0;
 
 	for ( int i = block.startIndex; i < block.startIndex + block.count; ++i )
 	{
@@ -126,6 +183,9 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 
 		v = b3MulAdd( linearVelocityDelta, linearDamping, v );
 		w = b3MulAdd( angularVelocityDelta, angularDamping, w );
+
+		// Purr: capped before anything is warm started (../CHANGES.md)
+		w = b3CapSpin( w, maxAngularSpeed, context, sim, bodies + sim->bodyId, &state->flags );
 
 		// Gyroscopic torque by solving this nonlinear equation using Newton-Raphson.
 		// I * (w2 - w1) + h * cross(w2, I * w2) = 0
@@ -188,6 +248,23 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 			w = b3RotateVector( q, omega2 );
 		}
 
+		// Purr: slowed to its limit as the step starts. After that what it does by itself makes it no faster than it is, or than
+		// its limit (../CHANGES.md)
+		float spinLimit = limited ? b3GetSpinLimit( context, sim ) : -1.0f;
+		b3Vec3 turns = b3GetTurns( w, state->flags );
+		// A square under the limit's has a root that isn't over it, so only the others need theirs
+		if ( spinLimit >= 0.0f && b3Dot( turns, turns ) >= spinLimit * spinLimit )
+		{
+			b3Vec3 had = b3GetTurns( state->angularVelocity, state->flags );
+			float speed = b3Length( turns );
+			float most = dampNow ? spinLimit : b3MaxFloat( spinLimit, b3Length( had ) );
+			if ( speed > most )
+			{
+				w = b3MulAdd( b3Sub( w, turns ), most / speed, turns );
+				state->flags |= b3_isSpeedCapped;
+			}
+		}
+
 		state->linearVelocity = v;
 		state->angularVelocity = w;
 	}
@@ -202,6 +279,7 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 	B3_VALIDATE( block.startIndex + block.count <= context->world->solverSets.data[b3_awakeSet].bodyStates.count );
 
 	b3BodyState* states = context->states;
+	const b3Body* bodies = context->world->bodies.data;
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
 	float maxAngularSpeed = B3_MAX_ROTATION * context->inv_dt;
@@ -234,16 +312,27 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		}
 
 		// Clamp to max angular speed
+		b3Vec3 spin = w;
 		if ( !( b3Dot( w, w ) <= maxAngularSpeedSquared ) && ( ( state->flags & b3_allowFastRotation ) == 0 || !b3IsValidVec3( w ) ) )
 		{
-			float ratio = maxAngularSpeed / b3Length( w );
-			w = b3MulSV( ratio, w );
-			w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
-			state->flags |= b3_isSpeedCapped;
+			// Purr: the body's own is never less, so only a body this fast needs it, and its sim
+			const b3BodySim* sim = context->sims + i;
+			float cap = b3GetSpinCap( context, sim );
+			if ( !( b3Dot( w, w ) <= cap * cap ) )
+			{
+				float ratio = cap / b3Length( w );
+				w = b3MulSV( ratio, w );
+				w = b3IsValidVec3( w ) ? w : b3Vec3_zero;
+				state->flags |= b3_isSpeedCapped;
+
+				// Purr: a body with no joint turns no further but keeps its spin, which may have friction in it that the relax is
+				// about to take back whole (../CHANGES.md)
+				spin = bodies[sim->bodyId].jointCount == 0 && b3IsValidFloat( b3Dot( spin, spin ) ) ? spin : w;
+			}
 		}
 
 		state->linearVelocity = v;
-		state->angularVelocity = w;
+		state->angularVelocity = spin;
 		state->deltaPosition = b3MulAdd( state->deltaPosition, h, v );
 		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, w ) );
 	}
@@ -947,6 +1036,7 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 	float timeStep = stepContext->dt;
 	float invTimeStep = stepContext->inv_dt;
 	uint16_t worldId = world->worldId;
+	float maxAngularSpeed = B3_MAX_ROTATION * invTimeStep;
 
 	// The body move event array has should already have the correct size
 	b3BodyMoveEvent* moveEvents = world->bodyMoveEvents.data;
@@ -972,6 +1062,10 @@ static void b3FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 			sim->flags |= b3_isUnstable;
 			taskContext->unstableCount += 1;
 		}
+
+		// Purr: what the last substep left past the cap
+		state->angularVelocity =
+			b3CapSpin( state->angularVelocity, maxAngularSpeed, stepContext, sim, bodies + sim->bodyId, &state->flags );
 
 		b3Vec3 v = state->linearVelocity;
 		b3Vec3 w = state->angularVelocity;

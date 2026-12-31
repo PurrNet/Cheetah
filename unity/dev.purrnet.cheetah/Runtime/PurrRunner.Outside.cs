@@ -134,6 +134,7 @@ namespace PurrNet.Cheetah.Unity
                 var up = (int)at.parent;
                 at = packet.Entity(up);
                 if (!SourceOf(up, out var its, out var over) || its != asset || over == 0 || !path.StartsWith(a.nodes[over] + "/", StringComparison.Ordinal)) continue;
+                if (ShownByNone(map, asset, over)) continue;
                 var part = ViewOf(up);
                 if (part == null) return null; // It comes with that one
                 var there = PurrUnityMap.Find(part.transform, path.Substring(a.nodes[over].Length + 1));

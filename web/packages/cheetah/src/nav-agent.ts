@@ -10,6 +10,7 @@ import { NO_LINK, type OffMeshLinkData } from "./nav-link.js";
 import { PathStatus } from "./navigation.js";
 import { simulatedOnly } from "./simulated-only.js";
 
+/** What `new PurrNavMeshAgent()` takes. */
 export interface PurrNavMeshAgentOptions {
     /** The fastest it walks, in meters per second (default `3.5`). */
     readonly speed?: f32;

@@ -17,3 +17,10 @@ public class It
     int[,] grid = new int[2, 3];
     void Run() { grid[1, 2] = 4; grid[0, 1] = 5; Say($"{grid.Cast<int>().Count(v => v == 0)} {grid.Cast<int>().Sum()} {grid.Cast<int>().Max()}"); }
 }
+### SortedInItsClass
+public class ItRow : object { public int N; public string S = ""; }
+public class ItBag : object { public List<ItRow> L = new(); public int By = 1; public void Sort() { L.Sort((a, b) => (a.N * By).CompareTo(b.N * By)); } public string First() { var s = L.OrderBy(x => x.S).First(); return s.S; } public string Both(int parts) => string.Join(",", L.OrderBy(r => r.N % parts).ThenByDescending(r => r.S).Select(r => r.S)); }
+public class It { ItBag bag = new(); void Run() { bag.L.Add(new ItRow { N = 4, S = "x" }); bag.L.Add(new ItRow { N = 2, S = "y" }); bag.L.Add(new ItRow { N = 7, S = "a" }); bag.Sort(); Say($"{bag.L[0].S} {bag.First()} {bag.Both(3)}"); bag.By = -1; bag.Sort(); Say($"{bag.L[0].S} {bag.L[2].S}"); } }
+### OrderedInItsClass
+public class ItStore : object { public Dictionary<string, int> Held = new(); public List<int> L = new(); public string All() => string.Join(",", Held.Keys.OrderBy(k => k).Select(k => $"{k}={Held[k]}")); public void Add(string k, int n) { Held[k] = n; L.Add(n); } public int Top(int most) { var s = L.OrderByDescending(x => x % most).ToList(); return s[0]; } }
+public class It { List<ItStore> stores = new() { new() }; void Run() { stores[0].Add("b", 4); stores[0].Add("a", 7); Say($"{stores[0].All()} {stores[0].Top(5)}"); } }

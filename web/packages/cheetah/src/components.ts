@@ -63,6 +63,7 @@ export function componentView(host: SimulatedHost, entity: object, componentName
     if (typeof out.drive === "string") out.drive = out.drive.toLowerCase(); // CarDrive
     if ("sensor" in row) out.trigger = row.sensor;
     if ("off" in row) out.enabled = !row.off; // A collider's
+    if (componentName === "Box3D.Body") out.maxAngularVelocity ??= -1; // A row has it only where the match's code says one
     if ("collisionFlags" in row) out.isGrounded = (Number(row.collisionFlags) & 4) !== 0;
     for (const { component, members } of besides ?? []) {
         const beside = host.valuesByName(entity, component);

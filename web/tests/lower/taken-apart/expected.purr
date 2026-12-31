@@ -1,0 +1,112 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "taken-apart";
+    rightHanded = true;
+}
+
+scene Main { }
+
+input Keys
+{
+    float move;
+    bool fire;
+
+    Sample(Devices d)
+    {
+        fire = d.keyboard.space.pressed;
+    }
+}
+
+component Squad
+{
+    List<Gun> guns;
+    Aimed aimed = Aimed { id = 1, weight = 2.0, shots = 6, spread = 0.5 };
+    Item heavy;
+    float total;
+}
+
+event(EarlySpawned) Squad_open(with Main)
+{
+    Spawn(Squad, Transform);
+}
+
+event(Spawned) Squad_begin(mut Squad purrSelf)
+{
+    int shots = purrSelf.aimed.shots;
+    float spread = purrSelf.aimed.spread;
+    string tag = ((purrSelf.aimed.tag ?? "none"));
+    purrSelf.total = shots * spread + tag.length;
+    purrSelf.guns.Add(Gun { id = purrSelf.aimed.id, weight = purrSelf.aimed.weight, shots = 1 });
+    purrSelf.heavy = Item { id = purrSelf.aimed.id, weight = purrSelf.aimed.weight };
+}
+
+[Tick]
+system Squad_aim(Keys given1, mut Squad purrSelf)
+{
+    float move = given1.move;
+    bool fire = given1.fire;
+    {
+        mut int i = -1;
+        for (mut int purrAt1 = 0; purrAt1 < purrSelf.guns.count; purrAt1++)
+        {
+            i += 1;
+            if (!fire)
+            {
+                continue;
+            }
+            purrSelf.guns[purrAt1].weight += move * i;
+        }
+    }
+    float first = purrSelf.guns[0].weight;
+    float last = purrSelf.guns[purrSelf.guns.count - 1].weight;
+    {
+        float given2 = purrSelf.total;
+        float given3 = first + last;
+        purrSelf.heavy.weight = given2;
+        purrSelf.total = given3;
+    }
+    Send(PurrShown_Squad_0 { self = this, line = 0, a0 = purrSelf.total });
+}
+
+command(Item given4, int by) Squad_drop(mut Squad purrSelf, PlayerID sender)
+{
+    int id = given4.id;
+    float weight = given4.weight;
+    if (id == by)
+    {
+        purrSelf.total -= weight;
+    }
+}
+
+/// Squad's View(() => ...) in aim: sent at its line, heard by the page
+[Shown]
+event PurrShown_Squad_0
+{
+    Entity self;
+    int line;
+    float a0;
+}
+
+struct Gun
+{
+    int id;
+    float weight;
+    int shots;
+}
+
+struct Aimed
+{
+    int id;
+    float weight;
+    int shots;
+    float spread;
+    string? tag;
+}
+
+struct Item
+{
+    int id;
+    float weight;
+}

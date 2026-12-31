@@ -1,6 +1,7 @@
 #include "asset_usage.h"
 #include "asset_files.h"
 #include "build_code.h"
+#include "codegen.h"
 #include "version.h"
 #include "types.h"
 #include "purr/sha256.h"
@@ -467,7 +468,7 @@ static void declaration(asset_usage *w, const decl *d)
                 side_digest made = {m->sides[k], {0}};
                 const bool read = asset_file_hash(m->sides[k], made.digest);
                 if (!read) {
-                    diag_error(d->at, "can't read '%s', which this asset needs", m->sides[k]);
+                    diag_error_rule(d->at, "can't read '%s', which this asset needs", m->sides[k]);
                     purr_sha256_of("", 0, made.digest); // As a file that couldn't be opened hashed: nothing
                 }
                 add(w, made.digest, sizeof made.digest);
@@ -762,6 +763,9 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     number(&w, prog->late_inputs); // A room's players all hear the others early, or none does
     number(&w, prog->visibility_state != NULL);
     if (prog->visibility_state) { recipient_state_schema(&w); listener_wire(&w); }
+    if (prog->shards) { // What the shards tell each other is of the match's state, and part of it is there for local handlers
+        for (int i = 0; i < prog->events.count; i++) number(&w, shard_heard_by_all(prog, prog->events.items[i]));
+    }
     number(&w, prog->start_scenes.count);
     for (int i = 0; i < prog->start_scenes.count; i++) queue(&w, USAGE_DECL, prog->start_scenes.items[i]);
     if (prog->startup) queue(&w, USAGE_DECL, prog->startup_create ? prog->startup_create : prog->startup);
@@ -825,7 +829,7 @@ void program_build_key(const program *prog, const decl *root, uint8_t out[32], c
     purr_sha256_init(&hash);
     uint8_t buffer[GRAPH_BUFFER];
     asset_usage w = {.prog = prog, .hash = &hash, .buffer = buffer};
-    ctext(&w, "Purr build code 3");
+    ctext(&w, "Purr build code 4");
     ctext(&w, purr_version_text());
     ctext(&w, purr_simulation_runtime());
     queue(&w, USAGE_DECL, root);

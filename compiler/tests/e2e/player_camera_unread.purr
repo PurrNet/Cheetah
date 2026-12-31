@@ -1,0 +1,17 @@
+// A match whose code reads no camera, in a game built for another program: every input still carries one, for the view
+// that draws where a player looks from. player_camera_unread_test.c gives a world a camera after its tick ran.
+settings { maxPlayers = 4; }
+scene Main { }
+
+input Hand { int held; }
+
+component Holder { int sum; float yaw; }
+prefab Holding { Holder { }; }
+
+event(PlayerJoined joined) Join() { Spawn(Holding, Owner { player = joined.player }); }
+
+system Hold(mut Holder holder, Hand hand) { holder.sum += hand.held; }
+
+local singleton Drawn { float3 place; }
+
+view Draw(mut Drawn drawn) { drawn.place = PurrPlayerCamera.Of(PlayerID(1)).position; }

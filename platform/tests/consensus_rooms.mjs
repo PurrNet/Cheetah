@@ -340,6 +340,21 @@ test('somebody new has the seat of a player who left, once every seat had one', 
     check(a.lines.includes('told: left 2') && a.lines.lastIndexOf('told: joined 2') > a.lines.indexOf('told: left 2'), 'the opener was not told of each');
 });
 
+// Frames so slow that a player's whole visit is between two of them, and the next one's in the same seat begins there
+for (const beside of web ? [] : [false, true]) test('who comes and goes while a program stands still is told all the same' + (beside ? ', with a thread for the match' : ''),
+    { free: 2 }, async (lay, player) => {
+    const env = beside ? { PURR_TEST_BESIDE: '1' } : {};
+    const a = player('opener', [...mode, '--host'], ['in', 'ticks:10', 'frames:2500', 'frames:2500', 'frames:0', 'bumps:2', 'players:1', 'leave'], env);
+    const [, code] = await a.line(/^room (\w{6})/);
+    await a.line(/^did frames/);
+    const b = player('first', [...mode, '--join', code], ['in', 'players:2', 'bump', 'bumps:1', 'leave'], env);
+    await b.done();
+    const c = player('second', [...mode, '--join', code], ['in', 'players:2', 'bumps:1', 'bump', 'bumps:2', 'leave'], env);
+    await Promise.all([a.done(), c.done()]);
+    const told = a.lines.filter(l => /^told: (joined|left)/.test(l)).join('; ');
+    check(told === 'told: joined 2; told: left 2; told: joined 2; told: left 2', `the opener was ${told || 'told of nobody'}`);
+});
+
 test('a relay from before that has no seat for anyone new', { free: 2, seats: false }, async (lay, player) => {
     const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'players:1', 'stay']);
     const [, code] = await a.line(/^room (\w{6})/);

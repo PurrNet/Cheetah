@@ -11,6 +11,102 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### What a joint says it holds (2026-12-30)
+
+`b3Joint_GetConstraintForce`, `b3Joint_GetConstraintTorque` and the start of a wheel's solve, as upstream repaired them in
+`31d0e3133` (22 November 2026):
+
+- **A hinge's torque** has what its limit, motor and spring give about its axis once. It had it twice: 19.62 newton meters
+  for a kilogram a meter aside.
+- **A slider's force**, and a wheel's, have what holds along the joint on its x, which it moves along, where they had it on
+  its z, and what an upper limit gives with its own sign. A wheel's lower limit is what it gives, not where it is.
+- **A slider's torque** is turned once: the solver has it in world space already.
+- **A ball's torque** has its cone's with its own sign, and its twist's about the axis the solver twists it about.
+- **A wheel's torque** has its steering's and its locked axis' too, beside its motor's.
+- **`b3WarmStartWheelJoint`** gives a wheel that isn't steered its motor's impulse once. It gave it twice, so the motor turned
+  the wheel twice as hard as it was told.
+
+What it must keep: a joint that's none of those says the same bits as before, and only a wheel's motor moves a body
+differently. `purr_box3d_holds` holds each kind of joint to what a box at rest needs.
+
+### Joints past half a turn, or that can't turn (2026-12-30)
+
+From the same commit of upstream's:
+
+- **`b3PrepareRevoluteJoint` and `b3PrepareParallelJoint`**, and what the two joints say of their torque, take the nearer of
+  the two ways round from one frame to the other, as the solver does in each substep. Past half a turn a step began with
+  what holds the axis pushing the wrong way: a hinge that held 9.81 newton meters across its axis said 15, and with one
+  substep the body flew off.
+- **`b3SolvePrismaticJoint`** slides and holds bodies that can't turn by its spring, its motor and its limit too. One fell
+  through the limit of its slider.
+- **A joint of bodies that can't turn** begins its step with no torque. It kept saying what it held before their turning was
+  locked.
+
+And one that upstream doesn't have:
+
+- **`b3CantTurn`** (`joint.h`) tells such bodies by the sum of what turns them. Upstream asks its determinant, which for a pole
+  160 times as long as it's thick rounds to 0 or less in some steps: the joint would let go of it in each of them.
+
+What it must keep: a hinge or a parallel joint whose bodies' rotations have the same sign, as they do within half a turn
+unless one was placed with the other, and any other joint of a body that turns, gives the same bits as before. But for such
+thin poles.
+
+### Thin poles on a joint (2026-12-31)
+
+- **`b3InvertSymmetric`** (`math_functions.h`) makes what a weld, a slider, a motor joint, and a ball's spring and motor hold
+  their bodies' turning by. Upstream divides by a determinant (`b3InvertMatrix`, still so in 2026-12), and a pole turns
+  thousands of times as easily about itself as across: a float's rounding makes that up to 18% wrong for a pole 100 times as
+  long as it's thick, and leaves nothing right of it for one of 200 times, which was thrown off a weld, a slider, a motor
+  joint and a ball's spring within ten seconds in 11 or 12 of the 40 directions tried. Now the easiest axis is taken out
+  first, and what's left is two by two: at most 0.05% off at 200 times.
+
+What it must keep: any two bodies but a pole or a plank more than about 18 times as long as it's wide give the same bits as
+before. `purr_box3d_holds` holds poles of 2 m by 8 mm by each of the four, and by a hinge.
+
+What it leaves: a spring still loses a thinner pole, whatever its length: a round one of 8 mm or less at 5 hertz, of 25 mm or
+less at 2 hertz. What turns a body is worked out once a step, and by the later substeps the pole has moved on. In steps of
+5 ms with one substep it's held.
+
+### How fast a body may spin (2026-12-31)
+
+Upstream has one limit, an eighth of a turn a step (`B3_MAX_ROTATION`). PhysX, Chaos and Jolt have one for each body, in
+radians a second, and hold it to that once a step.
+
+- **`b3World_LimitSpin`** says it for the next step alone: the world's, and by body the ones with their own. Nothing of it is
+  in the world's memory, so the caller says it before each step.
+- **`b3IntegrateVelocitiesTask`** (`solver.c`) slows a dynamic body to its limit in the first substep, after its forces, its
+  damping and the gyroscopic torque. In the later ones those can't take it past the limit, or past what it had where that's
+  more. What it touches and is joined to can: a ball that rolls at its limit ends each step a little over it, as in PhysX.
+- **`b3GetSpinCap`**: a limit over an eighth of a turn a step raises the cap for that body, up to a quarter
+  (`B3_MAX_FAST_ROTATION`). Upstream warns that a quarter or more breaks continuous collision. A rod thrown at a thin wall got
+  through 3 times in 5,000 at an eighth of a turn, 11 at a quarter, 31 at a third and 100 at a half. Out of a closed room of thin
+  walls got 3 bodies in 20,000 at an eighth, 2 at a quarter and 12 at a third.
+- **A body's own cap is worked out only for one past upstream's**, which none is under. `b3IntegratePositionsTask` runs in every
+  substep and reads only the bodies' small states: a look at each one's limit there brings all their `b3BodySim`s in.
+
+What it must keep: with nothing said the bits are upstream's own cap's, and a body that never spins faster than its limit has the
+same bits as with none. `purr_box3d_spin_limits` tests both.
+
+### The spin that a hard hit gives (2026-12-30)
+
+Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
+each substep. In the one after a hit the spin has the hit's friction twice there: it's warm started, and only the relax,
+which comes next, takes it back. Cut in between, the spin lost more than it had got: a ball of 22 cm that came
+down at 13 m/s and 28 m/s forward, at 100 steps a second, spun backward at 34 radians a second.
+
+- **`b3CapSpin`** (`solver.c`) cuts a spin as each substep begins, before anything is warm started, and once more as the
+  step ends. What it has about a locked axis doesn't count: that's taken out before the body turns.
+- **`b3IntegratePositionsTask`** turns the body no further than the cap, and leaves its spin to the relax. One that isn't
+  a number still stops the body.
+- **A body with a joint** has its spin cut where upstream cuts it, and only there. The relax fits its joints to the spin it
+  finds: one that's cut only later leaves the bodies too fast for each other, and ropes gained energy until they came
+  apart. Cut in the other places too, a wheel that its motor turns past the cap was pushed twice as hard, as the motor
+  makes up for each cut, and cars turned over. So a ball on a joint still spins backward from a hit that hard.
+
+What it must keep: a body that doesn't reach the cap in any substep gives the same bits as before, so the pinned hashes
+of the other tests change only where something with no joint spins that fast in them. `purr_box3d_spin` tests the balls,
+the motors and the ropes.
+
 ### Joints torn apart by code (2026-12-30)
 
 A body that's moved without the ones joined to it leaves its joints stretched by as much. Upstream pulls them together
@@ -26,6 +122,27 @@ grew until they weren't numbers, which ended the program.
 
 What it must keep: a joint within half a meter of where it holds its sides gives the same bits as before.
 `purr_box3d_stretched` tests it.
+
+### The friction of a bounce (2026-12-31)
+
+What pushes two bodies apart in a bounce is an impulse like the one that stops them, and the engines let friction go by
+both. Upstream's friction went by the one that stops them alone: `b3ApplyRestitution` had none. So a ball kept more of its
+speed along the floor and turned less than in Unity and Godot: one that came at 28 m/s kept 23 of them, and 20 in the
+engines.
+
+- **`b3ApplyRestitution_Mesh`** and **`b3ApplyRestitution_Convex`** (`contact_solver.c`, `contact_solver_wide.inl`) sum what a
+  manifold's points bounced with. Then the two rub on each other at its middle, as they do in `b3SolveContacts`, by as much
+  as friction times that sum allows.
+- The rubbing goes by what the pass of restitution before pushed them apart with (`bounceImpulse`), and comes before the push of
+  its own pass. So a push has the last word, which holds a box that lands flat level: with the rubbing last, a crate that
+  landed on a belt tipped over. With `restitutionIterations` at 1 a bounce has no friction, and the package has 2.
+- It isn't kept in the contact's friction, which the next step warm starts with.
+- In the wide solver, a contact that didn't bounce keeps its bits, whichever it's solved beside.
+- It goes against what slides, so it doesn't turn a body with a joint further backward ("The spin that a hard hit gives").
+  Of 3000 random hits of a wheel on an axle, 228 came off backward with it and 860 without.
+
+What it must keep: contacts with no restitution, no friction or an approach under the restitution threshold give the same
+bits as before. `purr_box3d_bounces` tests it.
 
 ### Bullets against bullets
 
@@ -108,6 +225,9 @@ a step can be asked to measure some joints:
   read a joint's sim (`b3GetSimConstraintForce`, `b3GetSimConstraintTorque`),
   with the old two over them.
 - `b3StepContext.measures` carries the request to the solver's tasks.
+- **`undriven`** (2026-12-30) leaves out what a hinge's, a slider's or a ball's motor and spring give
+  (`b3GetSimDrive`), for the joints it's set for. PhysX has none of that in a joint's force and torque: Unity's
+  motors, springs and drives never break their joint, and a limit they push into holds what they push with too.
 
 What it must keep: nothing is read or written for a joint that isn't
 measured, and nothing of a world's state changes, so every image and every
@@ -282,7 +402,7 @@ is always of acceleration; its motor is as stiff as its most force lets it be.
   three numbers; `velocity` is in body A's joint frame and `speed` about body B's twist axis.
 - **`b3SolveDrive`** (`solver.h`) is a soft row's impulse from the two numbers rather than from hertz and a damping
   ratio, so a drive of damping alone works. The impulse is kept where the spring's is (`springImpulse`), warm started and
-  measured as it is. A prismatic joint's drive slides bodies that can't turn, where upstream's spring and motor do nothing.
+  measured as it is. A prismatic joint's drive slides bodies that can't turn too, as its spring and motor do.
 - **`forceLimit`** (2026-12-24, marked `Purr:`): `maxForce` is of force with `acceleration` too, as PhysX's force limit is.
 - **A distance joint's drive** (2026-12-24, marked `Purr:`, `distance_joint.c`): it goes to `length`, its `speed` how fast the
   joint lengthens, and its pull is held between `lowerSpringForce` and `upperSpringForce` too. The joint is soft with it as

@@ -78,7 +78,7 @@ instead of adding the platform's displacement to it each tick. The platform has 
 
 **Refused, each with what to do:** a `WorldBoundaryShape2D` (PGD0087: a floor as wide as the level does it), a
 `SeparationRayShape2D`; a body's own center of mass (Custom) or inertia, a **Constant Force** or **Torque** (PGD0092); a force or impulse on another class,
-or with arguments that aren't Godot's (PGD0094); `rotation_degrees`, `transform` or `scale` of a body, and a
+or with arguments that aren't Godot's (PGD0094); `transform` or `scale` of a body, and a
 character's `linear_velocity` (PGD0015); a joint of another class, a spring of no stiffness or between bodies none of
 which moves, a pin's limit whose lower is above its upper (PGD0075); a joint whose Node A or B isn't a body (PGD0076); a 3D query or shape in a 2D game (PGD0077,
 PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
@@ -180,8 +180,8 @@ func _entered(body: Node2D) -> void:
 
 A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
 and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
-script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
-are off in Godot, which the match does the work of.
+script is in the match only where a simulated field is set to it. Its **Monitoring** works as in 3D, and **Monitorable**
+does nothing, as no area hears another.
 
 ## A character
 

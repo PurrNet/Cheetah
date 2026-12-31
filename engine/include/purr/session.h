@@ -371,6 +371,11 @@ typedef struct purr_game {
     // server's (the slot after the last player's: purr_game_players). What
     // ticks' inputs go as deltas from.
     void (*world_input)(const void *world, uint32_t slot, void *input);
+    // Optional, with world_input: gives `slot`'s input in a world a tick has run what no code of the match reads of
+    // `input`, and leaves the rest. The camera of a game that only its views and replays see through is that: it's
+    // another in every tick of a player who walks, and no tick goes otherwise for it. So a client that guessed all the
+    // rest right keeps the ticks it predicted, with this in them. NULL: a tick can go by all there is of an input.
+    void (*give_unread)(void *world, uint32_t slot, const void *input);
     // Optional: passes `input` through the same repair and Sanitize that
     // set_input runs on an incoming input, in place. NULL: the engine does not
     // check whether what the world holds comes back the same through Sanitize,
@@ -545,9 +550,10 @@ static inline const uint8_t *purr_game_simulation(const purr_game *game)
     return game->simulation ? game->simulation : none;
 }
 
-// Shard messages a server takes into one tick (purr_server_inject), and the
-// most bytes one carries in the tick's frame: a bigger one goes to every
-// player first, as a big command does, and into a tick once they all have it.
+// Shard messages a server takes into one tick (purr_server_inject). Those of up
+// to 16 KB go in the tick's frame, and past 16 KB in one tick the rest waits for
+// the next. A bigger one goes to every player first, as a big command does, and
+// into a tick once they all have it, or half a second past what sending it takes.
 #define PURR_SHARD_MESSAGES_PER_TICK 64u
 // What loads and listings of the store found (purr/storage.h) that a server takes into one tick, in a game whose
 // players are sent projections: their frames carry none of it (what an answer changes reaches them as state), so
@@ -615,7 +621,7 @@ typedef enum purr_disconnect_reason {
     PURR_DISCONNECT_FAILED,      // It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
     PURR_DISCONNECT_ENDED,       // The match ended: its last scene unloaded (purr_game.ended)
     PURR_DISCONNECT_KICKED,      // The host sent it away (purr_server_kick), with a message
-    PURR_DISCONNECT_BANNED,      // ...and keeps it out for the rest of the match (purr_server_ban), with a message
+    PURR_DISCONNECT_BANNED,      // The host sent it away and keeps it out for the rest of the match (purr_server_ban), with a message
     PURR_DISCONNECT_FULL,        // The match, or the server it's on, has no room left
     PURR_DISCONNECT_CLOSED,      // The match takes no new players (purr_session_close)
     PURR_DISCONNECT_DENIED,      // Who this player is wasn't accepted (purr_hosting_desc.authorize, purr_server_desc.identity)
@@ -656,6 +662,10 @@ typedef struct purr_view_correction {
     // From a shard beside the one this machine plays in (purr_client_set_beside):
     // only that world's own entities' errors count, and it never resets the rest.
     bool beside;
+    // In a sharded match, every shard's of this update, this one among them: what is in this one now can have been
+    // drawn from another. NULL for none.
+    const struct purr_view_correction *shards;
+    uint32_t shard_count;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
@@ -1207,6 +1217,10 @@ float purr_client_ease_seconds(const purr_client *c);
 // A sharded match's client of a shard beside the one its machine plays in
 // (purr/shard_client.h): what it corrects says so (purr_view_correction.beside).
 void purr_client_set_beside(purr_client *c, bool beside);
+// The clients of a sharded match's shards that one machine follows, by shard (NULL for one it doesn't), once they were
+// updated: what one's world as predicted sent into another's shard is in that one's as predicted from then on, as its
+// server will have it (engine/src/session_arriving.h).
+void purr_clients_hand_over(purr_client *const *clients, uint32_t count);
 
 // ---------------------------------------------------------------------------
 // Session: what a host program uses. Start runs a server with this machine's
@@ -1628,6 +1642,19 @@ bool purr_session_next_event(purr_session *s, purr_session_event *event);
 // are kept. What it returns stays until that many more.
 #define PURR_SESSION_GONE 16u
 const char *purr_session_next_gone(const purr_session *s, uint32_t *heard, purr_disconnect_reason *reason);
+// Who joined the match or left it, each time they did, in the ticks confirmed on this machine since it was last asked:
+// true with the next, oldest first. `heard` is how far it has heard, from {0}, which this moves on. The last
+// PURR_SESSION_CAME are kept. Of a match that's new to `heard` nothing is told that came before: who is in it by then is
+// its confirmed world's to say, as for a sharded game, of which this tells nothing.
+#define PURR_SESSION_CAME 64u
+typedef struct purr_session_came {
+    uint64_t match;
+    uint32_t count;
+} purr_session_came;
+bool purr_session_next_player(const purr_session *s, purr_session_came *heard, purr_player_id *player, bool *joined);
+// The world of the last tick confirmed on this machine, NULL outside a match. What's drawn as confirmed
+// (purr_view_worlds.verified) may be a few ticks behind it.
+const void *purr_session_confirmed_world(const purr_session *s);
 // The shards of a sharded match on this machine (purr/shards.h), for tests
 // and tools; NULL for any other session.
 struct purr_shards *purr_session_shards(const purr_session *s);

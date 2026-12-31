@@ -11,6 +11,7 @@ struct asked {
     int loops;        // Its own loops around the line being written
     bool leaves;
     bool straight;    // No return but its last line's
+    const handed *hands; // A function's that gives a place, with which its caller goes on at each return (handed.inc)
 };
 
 static bool returns_in(const stmt *s)
@@ -26,9 +27,13 @@ static bool returns_in(const stmt *s)
 static void lower_answer(lowering *l, const stmt *s)
 {
     asked *a = l->asked;
-    if (s->e && a->to && a->to->kind == K_VOID) { // Nothing takes what it gives
+    if (a->hands && s->e) give_place(l, s->e, a->hands);
+    else if (s->e && a->to && a->to->kind == K_VOID) { // Nothing takes what it gives
         if (s->e->kind == E_CALL) lower_expr_stmt(l, s->e);
-        else lower_expr(l, s->e);
+        else {
+            lower_expr(l, s->e);
+            because(l, "nothing takes what it gives");
+        }
         if (a->once) return;
     } else if (s->e) {
         value v = a->to && a->to->kind != K_VOID ? lower_for(l, s->e, a->to) : lower_expr(l, s->e);
@@ -36,13 +41,20 @@ static void lower_answer(lowering *l, const stmt *s)
         if (!a->to) a->to = v.type;
         if (a->once) {
             a->answer = v;
+            because(l, in_the_line);
             return;
         }
         if (v.type->kind == K_VOID) {
             if (v.s[0]) put(l, s->at, "%s;", v.s);
         } else put(l, s->at, a->blocks ? "return %s;" : "%s = %s;", a->blocks ? v.s : a->gives, v.s);
-    } else if (a->once) return;
-    if (a->blocks || a->straight) return;
+    } else if (a->once) {
+        because(l, ends_there);
+        return;
+    }
+    if (a->blocks || a->straight) {
+        because(l, ends_there);
+        return;
+    }
     if (a->loops) {
         a->leaves = true;
         put(l, s->at, "%s = true;", a->left);
@@ -173,13 +185,13 @@ static value ask(lowering *l, const expr *written, const value *items, const int
     a.once = !early && body->list.count <= 1;
     a.straight = !early;
     l->asked = &a;
-    if (a.once) lower_list(l, body);
+    if (a.once) lower_lambda(l, code);
     else {
         a.gives = text("purrGives%d", ++l->made);
         a.left = text("purrLeft%d", l->made);
         const since so_far = put_so_far(l);
         l->depth++;
-        lower_list(l, body);
+        lower_lambda(l, code);
         if (early && end->kind != S_RETURN) put(l, (loc){0}, "break;");
         l->depth--;
         const taken its = take_back(l, so_far);
@@ -438,7 +450,7 @@ static bool put_answers(lowering *l, const expr *written, const value *items, co
     l->line = NULL;
     for (int i = 0; i < count; i++) bind(l, &lambda->code->params.items[i], items[i], true);
     l->asked = &its;
-    lower_list(l, lambda->code->body);
+    lower_lambda(l, lambda->code);
     l->asked = outer;
     l->line = line;
     unhide(l, there, had, was);

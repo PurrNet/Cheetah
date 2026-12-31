@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/under/shard2d.gd" id="shard"]
+
+[sub_resource type="RectangleShape2D" id="box"]
+size = Vector2(2, 2)
+
+[node name="Shard" type="Node2D"]
+script = ExtResource("shard")
+
+[node name="Block" type="StaticBody2D" parent="."]
+position = Vector2(0, 5)
+
+[node name="Shape" type="CollisionShape2D" parent="Block"]
+shape = SubResource("box")

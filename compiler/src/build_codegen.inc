@@ -8,6 +8,56 @@ static void put_c_bytes(sb *o, const uint8_t *data, const size_t size)
     if (!size) sb_put(o, "0");
 }
 
+typedef VEC(const char *) text_places;
+
+// Where each text of `place`, a value of type `t`, is: "v.name", "v.tags.at[1]"
+static void build_texts_of(const type t, const char *place, text_places *out)
+{
+    if (t.kind == TY_STRING) {
+        vec_push(*out, place);
+        return;
+    }
+    if (!type_has_text(t) || (t.kind != TY_ARRAY && t.kind != TY_STRUCT)) return;
+    const int count = t.kind == TY_ARRAY ? t.decl->array_length : t.decl->fields.count;
+    for (int i = 0; i < count; i++) {
+        const field *f = &t.decl->fields.items[t.kind == TY_ARRAY ? 0 : i];
+        sb at = {0};
+        if (t.kind == TY_ARRAY) sb_printf(&at, "%s.at[%d]", place, i);
+        else sb_printf(&at, "%s.%s", place, field_cname(f));
+        build_texts_of(f->type, at.data, out);
+    }
+}
+
+// The function that gives a struct build code made with its texts, in the scratch area, as a struct written out has them
+static void gen_build_whole(sb *o, const decl *d, const char *name)
+{
+    text_places places = {0};
+    build_texts_of(d->return_type, "v", &places);
+    sb_printf(o, "static __attribute__((unused)) %s purr_whole_%s(void)\n{\n    %s v = purr_const_%s.value;\n", c_type(d->return_type),
+              name, c_type(d->return_type), name);
+    const build_value *v = d->built;
+    size_t at = 0;
+    for (int i = 0; v && i < places.count; i++) {
+        uint32_t bytes = 0;
+        const bool there = v->texts_size - at >= sizeof bytes;
+        if (there) memcpy(&bytes, v->texts + at, sizeof bytes);
+        if (!there || bytes > v->texts_size - at - sizeof bytes) {
+            diag_error_rule(d->at, "the build code's result for '" STR_FMT "' is invalid; build the game again", STR_ARG(d->qualified));
+            break;
+        }
+        at += sizeof bytes;
+        const str text = {(const char *)v->texts + at, (int)bytes};
+        at += bytes;
+        if (!bytes) continue;
+        int chars = 0;
+        for (int k = 0; k < text.len; k++) chars += ((unsigned char)text.ptr[k] & 0xC0u) != 0x80u;
+        sb_printf(o, "    %s = purr_text_temp((purr_str){", places.items[i]);
+        gen_c_raw_literal(o, text);
+        sb_printf(o, ", %d, %d});\n", text.len, chars);
+    }
+    sb_put(o, "    return v;\n}\n");
+}
+
 // The constants build code made: what reads them reads these (build_constant_cname).
 static void gen_build_constants(gen *g)
 {
@@ -38,6 +88,7 @@ static void gen_build_constants(gen *g)
         if (v && (int)v->size == size) put_c_bytes(o, v->data, v->size);
         else put_c_bytes(o, NULL, 0);
         sb_printf(o, "}}; // " STR_FMT "\n", STR_ARG(d->qualified));
+        if (type_has_text(t)) gen_build_whole(o, d, name);
     }
     if (any) sb_put(o, "\n");
 }
@@ -60,6 +111,14 @@ static void gen_build_main(gen *g)
               "    const uint64_t bytes = (uint64_t)(count > 0 ? count : 0) * size;\n"
               "    fwrite(&bytes, sizeof bytes, 1, purr_build_out);\n"
               "    for (int32_t i = 0; i < count; i++) fwrite(purr_list_at(l, i, size), 1, size, purr_build_out);\n}\n\n"
+              "static void purr_build_texts(const purr_text *texts, const int32_t count)\n{\n"
+              "    uint64_t bytes = 0;\n"
+              "    for (int32_t i = 0; i < count; i++) bytes += 4u + (uint64_t)purr_text_view(texts[i]).bytes;\n"
+              "    fwrite(&bytes, sizeof bytes, 1, purr_build_out);\n"
+              "    for (int32_t i = 0; i < count; i++) {\n"
+              "        const purr_str s = purr_text_view(texts[i]);\n"
+              "        fwrite(&s.bytes, 4, 1, purr_build_out);\n"
+              "        if (s.bytes) fwrite(s.ptr, 1, (size_t)s.bytes, purr_build_out);\n    }\n}\n\n"
               "static void purr_build_grid(const purr_grid g, const purr_grid_shape *s)\n{\n"
               "    int32_t size[3];\n    purr_grid_size(g, size);\n"
               "    const int32_t wh[2] = {size[0] > 0 && size[1] > 0 ? size[0] : 0, size[0] > 0 && size[1] > 0 ? size[1] : 0};\n"
@@ -113,13 +172,24 @@ static void gen_build_main(gen *g)
         sb_printf(o, "        const uint32_t purr_index = %du;\n        fwrite(&purr_index, sizeof purr_index, 1, purr_build_out);\n", i);
         if (d->kind == DECL_CONST) {
             if (t.kind == TY_STRING) {
-                sb_printf(o, "        const purr_str purr_v = %s();\n        purr_build_put(purr_v.ptr, (uint64_t)purr_v.bytes);\n", call);
+                sb_printf(o, "        const purr_str purr_v = %s();\n        purr_build_put(purr_v.ptr, (uint64_t)purr_v.bytes);\n"
+                             "        purr_build_put(NULL, 0);\n", call);
             } else if (t.kind == TY_LIST) {
-                sb_printf(o, "        const purr_list purr_v = %s();\n        purr_build_list(purr_v, (uint32_t)sizeof(%s));\n", call,
-                          c_type(list_elem(t.decl)));
+                sb_printf(o, "        const purr_list purr_v = %s();\n        purr_build_list(purr_v, (uint32_t)sizeof(%s));\n"
+                             "        purr_build_put(NULL, 0);\n", call, c_type(list_elem(t.decl)));
             } else {
-                sb_printf(o, "        %s purr_v;\n        memset(&purr_v, 0, sizeof purr_v);\n        purr_v = %s();\n"
-                             "        purr_build_put(&purr_v, sizeof purr_v);\n", c_type(t), call);
+                sb_printf(o, "        %s purr_v;\n        memset(&purr_v, 0, sizeof purr_v);\n        purr_v = %s();\n", c_type(t), call);
+                text_places texts = {0};
+                build_texts_of(t, "purr_v", &texts);
+                if (!texts.count) sb_put(o, "        purr_build_put(&purr_v, sizeof purr_v);\n        purr_build_put(NULL, 0);\n");
+                else { // A text is a handle, which means nothing outside this program: zeros for each, then what they say
+                    sb_put(o, "        const purr_text purr_texts[] = {");
+                    for (int k = 0; k < texts.count; k++) sb_printf(o, "%s%s", k ? ", " : "", texts.items[k]);
+                    sb_printf(o, "};\n        %s purr_all = purr_v;\n", c_type(t));
+                    for (int k = 0; k < texts.count; k++) sb_printf(o, "        %s = (purr_text){0};\n", texts.items[k]);
+                    sb_printf(o, "        purr_build_put(&purr_v, sizeof purr_v);\n        purr_build_texts(purr_texts, %d);\n"
+                                 "        purr_v = purr_all;\n", texts.count);
+                }
             }
             sb_printf(o, "        purr_const_%s = purr_v;\n    }\n", decl_cname(d));
             continue;

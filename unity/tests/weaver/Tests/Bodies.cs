@@ -62,6 +62,48 @@ namespace WeaverTests
             Program.Part("plain C#'s 3D joints, run", RanJoints3D);
             Program.Part("plain C#'s PurrWheelCollider, run", RanWheels);
             Program.Part("plain C#'s PurrCar, run", RanCar);
+            Program.Part("plain C#'s PurrCharacterController2D, run", RanRunner);
+        }
+
+        // Plain C# reads a 2D character the match has as the frame has it; what it does to one is left undone and said once a
+        // member; and one no match has reads and sets what the Inspector shows, and stands on nothing
+        static void RanRunner()
+        {
+            var woven = new WovenBodies().LoadFromAssemblyPath(Path.Combine(Program.Here, "woven", "Weaver.Bodies.dll"));
+            var type = woven.GetType("Gauged.Gauge", true);
+            object Field(object on, string name) => type.GetField(name).GetValue(on);
+            var runner = new Sim.PurrCharacterController2D();
+            using var host = new Host();
+            host.Controllers2D[runner] = new Sim.IdentityController2D { GroundSpeed = 12, SlopeLimit = 60, Grounded = true };
+            var shown = Activator.CreateInstance(type);
+            type.GetField("runner").SetValue(shown, runner);
+            void Run(string method) => type.GetMethod(method).Invoke(shown, null);
+            Sim.IdentityHost.Current = host;
+            try
+            {
+                Run("Runner");
+                Program.Same((float)Field(shown, "groundSpeed"), 12f, "PurrCharacterController2D.groundSpeed is the match's");
+                Program.Same((float)Field(shown, "slopeLimit"), 60f, "...and its slope limit");
+                Program.Same((bool)Field(shown, "stands"), true, "...and whether it stands");
+                Run("Run");
+                Run("Run");
+                Program.Same(host.Said.Count(s => s.Contains("SimpleMove")), 1, "a SimpleMove plain C# asks of the match's character is said, once" + string.Join("\n", host.Said));
+                Program.Same(host.Said.Count(s => s.Contains("slopeLimit")), 1, "...and a slope limit");
+
+                // No match has it: the Inspector's, as Unity adds one
+                host.Controllers2D.Remove(runner);
+                Run("Runner");
+                Program.Same((float)Field(shown, "slopeLimit"), 45f, "a character no match has reads its own slope limit, which the write to the match's left");
+                Program.Same((float)Field(shown, "groundSpeed"), 0f, "...and doesn't move");
+                Program.Same((bool)Field(shown, "stands"), false, "...or stand");
+                Run("Run");
+                Run("Runner");
+                Program.Same((float)Field(shown, "slopeLimit"), 30f, "...and one set of it is kept");
+            }
+            finally
+            {
+                Sim.IdentityHost.Current = null;
+            }
         }
 
         // Plain C# reads a car the match has as the frame has it; what it writes of one is left undone and said once a
@@ -406,7 +448,7 @@ namespace WeaverTests
             {
                 Velocity = V(1, -2, 3), AngularVelocity = V(0, 4, 0), Position = V(5, 6, 7), Rotation = turn,
                 Kinematic = false, Gravity = false, Asleep = true, LinearDamping = 0.25f, AngularDamping = 0.5f,
-                Mass = 3.5f, AutomaticCenterOfMass = false, CenterOfMass = V(0, -1, 0),
+                Mass = 3.5f, AutomaticCenterOfMass = false, CenterOfMass = V(0, -1, 0), MaxAngularVelocity = 12,
             };
             Sim.IdentityHost.Current = host;
             try
@@ -430,6 +472,7 @@ namespace WeaverTests
                 Program.Same((float)Field(shown, "oldDamping"), 0.25f, "...and drag, its old name");
                 Program.Same((float)Field(shown, "turning"), 0.5f, "angularDamping is the match's");
                 Program.Same((float)Field(shown, "mass"), 3.5f, "mass is the match's, as code set it there");
+                Program.Same((float)Field(shown, "top"), 12f, "...and so is maxAngularVelocity");
                 Program.Same((bool)Field(shown, "automatic"), false, "automaticCenterOfMass is the match's");
                 Program.Same(Of((UnityEngine.Vector3)Field(shown, "center")), "(0, -1, 0)", "...and centerOfMass, where it isn't automatic");
                 Program.Same(host.Said.Count, 0, "a read says nothing");

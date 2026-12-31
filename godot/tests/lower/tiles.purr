@@ -76,6 +76,19 @@ system Digger__step(mut Digger digger, mut Box2D.Body body, mut Godot.Character2
     }
 }
 
+[Each]
+event(PlayerJoined e) Digger__opened(Digger digger, mut World world)
+{
+    mut Entity node__59_8 = digger.floors[Godot.At(Digger_next(), digger.floors.count)];
+    world.Edit<Godot.TileMapLayer>(node__59_8, edited) { edited.enabled = Digger_next() > 0; }
+}
+
+int Digger_next() given (mut Digger digger)
+{
+    digger.dug += 1;
+    return digger.dug % 2;
+}
+
 // Box2D's world in Godot's 2D units: a meter is 100.0 pixels, told before each step (a machine that joins from a
 // snapshot never had the scene's fill)
 [Before(Box2D.PhysicsStages.Step)]
@@ -133,5 +146,9 @@ namespace Godot
         if (world.TryGet<Box2D.Body>(e, out var b)) return b.angle;
         if (world.Has<Transform>(e)) { var at = world.LocalToWorld(e); return Math.Atan2(at.c0.y, at.c0.x); }
         return 0.0;
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
     }
 }

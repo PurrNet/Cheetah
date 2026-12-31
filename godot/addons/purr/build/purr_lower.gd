@@ -35,6 +35,8 @@ const PIXELS_PER_METER := 100.0
 var errors: Array[Dictionary] = []
 var _called_local := {} # Class.method already diagnosed at its simulated call
 var sides := PurrLowerSides.new()   # which side each helper is on, and what is wrong where the two meet
+var _keeping := {}   # what `angles` found this time: whose angles are kept
+var _late := []       # ...and in which scenes, of those only a scene's fields name
 var _found_changes = null   # while a function is read for what it changes of the match (first_change): [{does, line}]
 ## The Purr written, and where each of its lines came from: lines[i] (1-based i - 1) = {file, line}
 var text := ""
@@ -62,6 +64,8 @@ var sharded := false        # Whether the world is split between servers by plac
 var wheels_shown := false
 ## What a scene has that does nothing, said beside the errors and stopping nothing: [{file, line, col, code, message}]
 var warnings: Array[Dictionary] = []
+## The statements of simulated code that give no line of Purr, and why (PurrLowerCtx.because): [{file, line, col, why}]
+var nothing: Array[Dictionary] = []
 ## Whether the game uses direct Visibility state hiding (`Visibility.*`)
 var uses_visibility := false
 ## The nodes under a simulated one that are components of its entity, so a field with one holds nothing of the match's
@@ -71,6 +75,9 @@ var uses_animator := false
 ## Reads a PackedScene for the lowering: res:// path -> the node description PurrBuild makes of its root
 ## ({class, fields, position, rotation, scale, body}), or {} where it can't. The build sets it.
 var scene_reader: Callable
+## Finds the project's scenes with one of these scripts at their root, `{script's path: true}`: {res:// path: what
+## `scene_reader` says of it}. Asked where code loads a scene by a path worked out as the game runs
+var scenes_finder: Callable
 ## The match's nodes of a scene simulated code changes to, as the main scene's are handed to lower() (PurrBuild
 ## _scene_nodes), or null where there's no scene at that path
 var level_reader: Callable
@@ -80,12 +87,20 @@ var levels_finder: Callable
 var pedals_finder: Callable
 ## What a node that a script names is in them (PurrGDParser.kind_finder)
 var kind_finder: Callable
+## The scripts of the project's own Resource classes, [{path, text, header}] (PurrBuild.resource_scripts)
+var resource_scripts: Array = []
+## The class of the Resource at a res:// path, "" where there's none, and what finds the project's files of the classes it's given
+## (PurrBuildResources)
+var resource_reader: Callable
+var resource_finder: Callable
+var resources := PurrLowerResources.new(null)   # what simulated code has of them
 var unmet := {}   # [class, field]: [the field, what's said] of a `get_node_or_null` that finds none in the scenes so far; [] once one has
 ## The main scene, the match's first level (the project's run/main_scene)
 var main_scene := ""
 ## The scenes simulated code changes to (get_tree().change_scene_to_file, change_scene_to_packed, reload_current_scene),
 ## by their number in SceneLoads, the main scene first: [{path, nodes, components}], [] for a game that changes none
 var levels: Array[Dictionary] = []
+var menu := false   # A plain main scene with gameplay levels selected by Session
 var levels_used := false    # simulated code changes the scene
 var levels_named := false   # ...to a path worked out as the game runs
 var levels_packed := false  # ...to a PackedScene worked out as the game runs
@@ -97,6 +112,15 @@ var keeps_beside_owner := false   # ...beside one, in a game that changes the sc
 var _level_index := {}      # res:// path: its number in levels
 var _level_file := ""       # the scene whose nodes are being filled, where it isn't the main scene
 var _has_built := false     # the main scene's fill keeps GodotBuilt
+## The classes whose nodes a scene has under a plain one that's moved, and whose code asks for their place on it: {class: true}, and
+## "" where any are (PurrLowerPlain). `found` is what this lowering found of them, for the build to lower the game once more with
+var plain := {}
+var found := {}
+## The classes whose code, or another's, asks for their nodes' own places, "" where which isn't known
+var asks_places := {}
+var places_classes := _classes_on
+## The classes of the nodes that code puts beside another, which are on the plain one that has that
+var put_beside := {}
 ## The simulated classes whose code keeps their node when the scene changes (`reparent(get_tree().root)`, Scene.Keep):
 ## class: {file, line} of the first, for the check that such a node is at the top of its scene (_keeps_nested)
 var keeps := {}
@@ -106,6 +130,8 @@ var keep_call := "reparent(get_tree().root)"
 var static_bases := false
 ## Godot's 3D gravity, in meters a second squared, its way (Project Settings > Physics > 3D)
 var gravity := Vector3(0.0, -9.8, 0.0)
+## How fast the project lets a 3D body spin, in radians a second, or -1 where it has no limit (PurrBuild.top_spin_3d)
+var top_spin := -1.0
 ## Godot's 2D gravity, in pixels a second squared, its way (Project Settings > Physics > 2D)
 var gravity_2d := Vector2(0.0, 980.0)
 ## Whether the game's physics is 2D (Box2D's): its bodies are Godot's 2D ones. A game is one or the other.
@@ -222,7 +248,11 @@ var _body_tags := {}  # Native node classes requested by type tests, keyed by th
 var _extra_helpers := {} # generated typed helper bodies in namespace Godot (MapKeys_*, PopBack_*, Reverse_*, ToInt, ToFloat)
 var _class_helpers := {}  # generated functions that name a script's class: outside the namespace Godot, which has a Layers or a RigidBody of its own
 var _scene_index := {}   # res:// path: its index in scenes
+var _scenes_read := {}   # res:// path: what scene_reader said of it
 var _scene_info: Array = []   # scenes' root descriptions, by index
+var _paths_asked := {}   # whose code loads a scene by a path worked out as the game runs (scene_by_path): true
+var _listed_scenes := {}   # each class whose scenes code asks for (scenes_of): true
+var _finding := false    # Those scenes are being read (_find_scenes)
 var _spawned := {}       # class: {file, line, col} of the first instantiate() of it
 var _by_class := {}      # "<Class>.<helper>": the function that picks the one of a node's class (by_class): {fn, variants}
 var _calls := {}         # "<Class>.<func>": {"<Class>.<helper>": where it calls it for its own node}
@@ -254,6 +284,7 @@ var tile_sets_finder := Callable()   # The project's TileSets, asked for the typ
 var navigation_asks := []         # where simulated code asks a baked NavMesh, as purr checks it (PurrBuildNavigation.write)
 var met := {}                     # what the match's scenes can come to have, once it's lowered (_reach)
 var _code_scenes := {}            # the scenes simulated code names: {whose it is, as navigation_asks has it: {path: true}}
+var angles := PurrLowerAngles.new()   # which nodes keep the angles code sets on them
 var data: PurrLowerData           # the game's own data classes, `class Slot:`
 var order: PurrLowerOrder         # what each function may change, for the order things are worked out in
 var _tokens := {}                 # each script's tokens by its text (PurrGDParser.read), while lower() runs
@@ -307,7 +338,9 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 	# same int (index + 1, 0 for none). Owner decision.
 	for again in 8:
 		var next := _player_types.duplicate()
-		var changed := false
+		var keeps := _keeping
+		var late := _late
+		var changed: bool = keeps != angles.kept or late != angles.late   # ...as it is for the nodes found to keep their angles
 		for k in _player_found:
 			var t: String = _player_found[k]
 			if not has_player_type(t):
@@ -323,6 +356,8 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 			set(name, _kept(given[name]))
 		_tokens = tokens
 		_player_types = next
+		angles.kept = keeps
+		angles.late = late
 		ok = _lower(scripts, scene.duplicate(true), actions, title)
 		_let_go()
 		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
@@ -337,6 +372,7 @@ func _let_go() -> void:
 		data.lower = null
 	if order != null:
 		order.lower = null
+	resources.let_go()
 
 
 static func is_complete_type(t: String) -> bool:
@@ -532,6 +568,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_action_map = actions
 	_declare_components()
 	_declare_shared_signals()
+	resources = PurrLowerResources.new(self)
+	resources.declare(scripts)
 	scripts = PurrLowerVehicle.with_pedals(scripts, scene, pedals_finder)
 	var parsed := []
 	var texts := {}   # class: its script's text
@@ -593,6 +631,13 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	# A value that names a class declared after its own, `var season := Calendar.Season.SPRING`, and one that names that one
+	var inferred := true
+	while inferred:
+		inferred = false
+		for c in ordered:
+			_file = c.file
+			inferred = _infer_types(c) or inferred
 	data.settle()
 	for c in ordered:
 		_file = c.file
@@ -607,6 +652,11 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_declare_world_signals()
 	_discover_behavior_trees(ordered)
 	_find_levels(ordered + system_scripts)
+	if scene.is_empty() and levels_finder.is_valid() and not ordered.is_empty():
+		for path in levels_finder.call():
+			if path != main_scene:
+				level_of(path)
+				menu = true
 	var everywhere := scene.duplicate()   # the nodes of every scene the match has: the main scene's, and its levels'
 	for k in range(1, levels.size()):
 		everywhere.append_array(levels[k].scene)
@@ -663,7 +713,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_emit(PurrLowerScene.SOURCE + " // Which node of the main scene an entity stands for", "", 0)
 	var scenes_at := _out.size()
 	_emit(PurrLowerScene.SCENE + " // Which scene an entity code instantiated stands for", "", 0)
-	_emit_enums(ordered, system_scripts + _inputs.values().map(func(own): return {"name": own.name, "file": own.file, "enums": own.enums_list}))
+	_emit_enums(ordered, system_scripts + _inputs.values().map(func(own): return {"name": own.name, "file": own.file, "enums": own.enums_list}) + resources.types.values())
 	data.emit()
 	_signal_events()
 	_plan_copies(ordered)
@@ -693,12 +743,15 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			_helper(info, f, "%s_%s_Super" % [info.name, f.name])
 	_cur_class = ""
 	_file = ""
+	resources.emit_functions()
 	_check_result_set()
 	_check_early()
 	_input_functions()
 	_emit_behavior_trees()
 	_settle_sides()
 	_emit_by_class()
+	resources.emit()
+	_find_scenes()
 	moves = PurrLowerCarried.moves("\n".join(_out), typed)
 	var made := _scene_info.map(func(info: Dictionary) -> Array: return [info] + info.get("nested", []))
 	turns = turns or PurrLowerOff.any(everywhere) or made.any(PurrLowerOff.any)
@@ -710,9 +763,15 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for cls: String in _classes:
 		for field: String in _classes[cls].agents:
 			navigation.askers[cls] = "whose `%s` is a PurrNavigationAgent3D" % field
+	var before := [scene] + levels.slice(1).map(func(l: Dictionary) -> Array: return l.scene)
+	_keeping = angles.settled(self, before + made + angles.late.map(_nodes_made))
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	var late: Array = _scene_index.keys().slice(made.size())
+	if not late.is_empty():
+		_keeping = angles.settled(self, before + made + late.map(_nodes_made))
+		_late = late.filter(func(path: String) -> bool: return _nodes_made(path).any(func(n: Dictionary) -> bool: return n.get("angles", false)))
 	for of: Array in unmet:
 		if not unmet[of].is_empty():
 			_file = _classes[of[0]].file
@@ -750,6 +809,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	for line in mesh_assets(mesh_files):
 		_emit(line, "", 0)
 	keep_mesh_fields(mesh_fields)
+	for line in PurrLowerAngles.named("\n".join(_out)) if not angles.kept.is_empty() else PackedStringArray():
+		_emit(line, "", 0)
 	for i in scenes.size():   # what each number of a scene code has stands for, over the component that has it
 		_out.insert(scenes_at + i, PurrLowerScene.numbered_scene(i, scenes[i].path, scenes[i].get("parts", [])))
 		_from.insert(scenes_at + i, {"file": "", "line": 0})
@@ -901,10 +962,10 @@ static func gd_words(message: String) -> String:
 	return message
 
 
-func _emit(s: String, file: String, line: int) -> void:
+func _emit(s: String, file: String, line: int, col := 1) -> void:
 	for part in s.split("\n"):
 		_out.append(part)
-		_from.append({"file": file, "line": line})
+		_from.append({"file": file, "line": line, "col": col})
 
 
 static func _escape(s: String) -> String:
@@ -1088,8 +1149,15 @@ func _declare(c: Dictionary) -> void:
 		f["cls"] = c.name
 		if f.read and f.name != "_order":
 			_overrides(chain, f.name)
-	# `var cap := TOP_SPEED * 2`: a field, static or const of the type its first value works out to. A problem in the
-	# value is said where the component or singleton is written
+	_infer_types(c)
+
+
+# `var cap := TOP_SPEED * 2`: a field, static or const of the type its first value works out to. A problem in the
+# value is said where the component or singleton is written. True where one that had no type has one now
+func _infer_types(c: Dictionary) -> bool:
+	var statics: Dictionary = _classes[c.name].statics
+	var untyped := func(f: Dictionary) -> bool: return f.type == ""
+	var had: int = (c.consts + c.fields + c.get("statics", [])).filter(untyped).size()
 	for f in c.consts + c.fields + c.get("statics", []):
 		if f.type == "" and f.value != null and (f.get("inferred", false) or f in c.consts):
 			var packed := _packed_array(f.value)
@@ -1116,6 +1184,7 @@ func _declare(c: Dictionary) -> void:
 			statics[k.name] = k
 			if not k in c.statics:
 				c.statics.append(k)
+	return (c.consts + c.fields + c.get("statics", [])).filter(untyped).size() < had
 
 
 func _kept_in_match(k: Dictionary, cls: String) -> bool:
@@ -1365,6 +1434,8 @@ func resolve_enum(t: String, ctx_cls := "") -> String:
 
 
 func is_enum_purr(pt: String) -> bool:
+	if resources.is_one(pt):   # (a row's number)
+		return true
 	for info in _enums.values():
 		if info.purr == pt:
 			return true
@@ -1444,6 +1515,15 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 	if instead(what, gd_type) != "":
 		_error(line, col, code, instead(what, gd_type))
 		return
+	if gd_type.contains("StringName"):
+		var texts := RegEx.create_from_string("\\bStringName\\b").sub(gd_type, "String", true)
+		_error(line, col, code, "%s can't %s in the match. Write `%s`: it's compared and joined the same." % [what, "be a StringName" if gd_type == "StringName" else "have type `%s`" % gd_type, texts])
+		return
+	var untyped := RegEx.create_from_string("^(Array\\[|Dictionary\\[.+, ?)(Array|Dictionary)\\]$").search(gd_type)
+	if untyped != null:
+		_error(line, col, code, "%s can't have type `%s` in the match, as `%s` says nothing of what is in it. Give what one has a class, such as `class Entry:` with `%s` in it, and write `%sEntry]`." % [
+			what, gd_type, untyped.get_string(2), "var items: Array[int] = []" if untyped.get_string(2) == "Array" else "var count := 0", untyped.get_string(1)])
+		return
 	if PurrLowerAgent.godots(gd_type) != "":
 		_error(line, col, PurrLowerAgent.CODE, PurrLowerAgent.godots(gd_type))
 		return
@@ -1466,6 +1546,8 @@ func _type_error(line: int, col: int, code: String, what: String, gd_type: Strin
 		var its := _placed_in(gd_type)
 		_error(line, col, code, "%s can't have type `%s` in the match, which has a node's place and nothing else of it. Write `%s` for its place, or start its name with `_` to use the %s on this machine." % [
 			what, gd_type, gd_type.replace(its, "Node3D" if ClassDB.is_parent_class(its, "Node3D") else "Node2D"), its])
+	elif resources.why(gd_type) != "":
+		_error(line, col, code, "%s can't have type `%s`: %s." % [what, gd_type, resources.why(gd_type)])
 	elif _resource_in(gd_type) != "":
 		_error(line, col, code, "%s can't have type `%s`: the match can't read a Resource. Export each value it needs instead, such as `@export var hp := 100`, or read the Resource from `_process` or a view." % [what, gd_type])
 	else:
@@ -1508,7 +1590,8 @@ static func _signature(params: Array) -> String:
 ## The Purr type of a GDScript type a field, a parameter or a signal's value has ("" for none the match holds)
 func _purr_type(t: String, ctx_cls := "") -> String:
 	if shared_types.has(t):
-		return t
+		resources.use(t)
+		return resources.data_of(t) if resources.is_one(t) else t
 	if TYPES.has(t):
 		return TYPES[t]
 	var ek := resolve_enum(t, ctx_cls)
@@ -1625,7 +1708,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 ## Converts an internal ctx type ("Entity:Enemy", "Array[Entity:Enemy]", "PlayerID", etc.) to a Purr type
 func purr_of_ctx(t: String) -> String:
 	if shared_types.has(t):
-		return t
+		resources.use(t)
+		return resources.data_of(t) if resources.is_one(t) else t
 	if t == "Collision":
 		return "Godot.Collision2D" if flat else "Godot.Collision3D"
 	if TYPES.has(t):
@@ -3036,6 +3120,8 @@ func _field_decl_line(c: Dictionary, f: Dictionary, is_static: bool) -> String:
 				_error(f.line, f.col, "PGD0003", "The type of `%s` can't be told from its value. Write it, for example `%svar %s: int = 0`, and set it in `spawned` where it takes a function." % [f.name, "static " if is_static else "", f.name])
 			else:
 				_error(f.line, f.col, "PGD0003", "Give `%s` a type or infer it with `%svar %s := value`." % [f.name, "static " if is_static else "", f.name])
+		elif resources.why(f.type) != "":
+			_error(f.line, f.col, "PGD0005", "`%s` can't be a `%s`: %s. Or name it `_%s` to use it outside simulated code." % [f.name, f.type, resources.why(f.type), f.name])
 		elif _resource_in(f.type) != "":
 			_error(f.line, f.col, "PGD0005", "`%s` can't hold a Resource (`%s`) in the match. Put the values it needs in fields, such as `@export var damage := 3`, or name it `_%s` to use it outside simulated code." % [f.name, _resource_in(f.type), f.name])
 		else:
@@ -3226,7 +3312,7 @@ func _expr_const(e: Dictionary, type: String, cls := "") -> String:
 ## keeps plain values in a table the match only reads, and text isn't one
 func const_list_of(t: String, cls: String) -> String:
 	var g := parse_generic(_ctx_type(t, cls)) if t.begins_with("Array[") or PACKED_ARRAYS.has(t) else []
-	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:") or g[1] == "PackedScene"):
+	if g.size() != 2 or g[1] == "String" or not (TYPES.has(g[1]) or g[1].begins_with("Enum:") or g[1] == "PackedScene" or resources.is_one(g[1])):
 		return ""
 	return purr_of_ctx(g[1])
 
@@ -3236,6 +3322,11 @@ static func scene_const(k: Dictionary) -> bool:
 	var e: Variant = k.value
 	return e != null and e.k == "call" and e.callee.k == "name" and e.callee.id in ["preload", "load"] and e.args.size() == 1 and e.args[0].k == "str" \
 			and (str(e.args[0].text).ends_with(".tscn") or str(e.args[0].text).ends_with(".scn"))
+
+
+## ...or one of the project's Resources, `const SWORD := preload("res://sword.tres")`, which is written there too
+func is_loaded_const(k: Dictionary) -> bool:
+	return scene_const(k) or resources.is_one(k.type)
 
 
 ## Whether a constant is this machine's: its name starts with `_` and it's nothing the match holds, `const _SPARKS :=
@@ -3257,7 +3348,7 @@ func _mixed(e: Variant) -> bool:
 # elsewhere as `<Class>.NAME`
 func _consts(c: Dictionary) -> void:
 	for k in c.consts:
-		if k.get("in_match", false) or shown_const(k, c.name) or scene_const(k):
+		if k.get("in_match", false) or shown_const(k, c.name) or is_loaded_const(k):
 			continue
 		var t: String = k.type   # inferred in _declare where it wasn't written
 		var held := const_list_of(t, c.name)
@@ -3307,6 +3398,8 @@ func _params(info: Dictionary, n: RefCounted, ctx_kind: String) -> Array:
 		var xf := "%s.Body body" % box() if BASES[info.base] != "" else "Transform transform"
 		out.append(("mut " if n.xf == 2 else "") + xf)
 		_place_asked[name] = true
+	if n.angles > 0:
+		out.append("%sGodot.%s %s" % ["mut " if n.angles == 2 else "", "KeptAngle" if put_flat(info.base) else "KeptAngles", PurrLowerAngles.OWN])
 	if n.character > 0:
 		out.append(("mut " if n.character == 2 else "") + "Godot.Character2D character")
 	if n.character3d > 0:
@@ -3414,6 +3507,7 @@ func _new_ctx(info: Dictionary, f: Dictionary, kind: String, declared = null) ->
 	ctx.fclass = f.get("cls", info.get("name", ""))
 	var scope_cls: String = info.get("name", ctx.fclass)
 	ctx.scope_class = scope_cls
+	ctx.taken = f.params
 	ctx.assigned = _assigned_too(f.body, declared)
 	var is_helper_fn: bool = kind == "helper" and (info.is_empty() or not info.get("bound_sim", {}).has(f.name))
 	if is_helper_fn:
@@ -3537,7 +3631,7 @@ func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre:
 	for p in pre:
 		_emit("    " + p, file, f.line)
 	for l in ctx.code:
-		_emit(l.text, file, l.line)
+		_emit(l.text, file, l.line, l.get("col", 1))
 	_emit("}", file, f.line)
 
 
@@ -4523,7 +4617,7 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			return true
 		if base == PurrLowerVehicle.BASE and PurrLowerVehicle.SAID.has(field):
 			return true
-		if BASES[base] != "" and field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "rewind"]:
+		if BASES[base] != "" and field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "monitoring", "rewind"]:
 			return true
 		var kind := "local_fields" if field.begins_with("_") else "fields"
 		var owner := declaring(cls, kind, field)
@@ -4548,7 +4642,8 @@ func _levels() -> void:
 	_main_level()
 	if levels_packed:
 		for sc in scenes.duplicate():
-			level_of(sc.path)
+			if not sc.get("found", false):
+				level_of(sc.path)
 	levels[0].nodes = nodes
 	levels[0].components = components
 	for k in range(1, levels.size()):
@@ -4560,7 +4655,36 @@ func _levels() -> void:
 		for i in scenes.size():
 			if _level_index.has(scenes[i].path):
 				packed.append("        if (scene == %d) return %d;\n" % [i, _level_index[scenes[i].path]])
+	if menu:
+		_emit(menu_code(levels.size()), "", 0)
 	_emit(levels_code(levels.map(func(l: Dictionary) -> String: return l.path), levels_named, levels_packed, packed, _has_built, "Main" if levels_joined else ""), "", 0)
+
+
+# The host supplies the level before the first tick. Guests see it in the ordinary scene snapshot.
+# The first level receives the ordinary PlayerJoined event. SceneLoads.To would also
+# rejoin players, spawning the host twice.
+const MENU_PARAMS := ", mut GodotOpening opening, mut SceneLoads.Scenes scenes"
+const MENU_START := """    opening.began = true;
+    scenes.current = opening.level > 0 ? opening.level : 1;
+    scenes.Beside(scenes.current);"""
+
+
+static func menu_code(count: int) -> String:
+	return """
+singleton GodotOpening
+{
+    [Number("SceneLoads")] int level;
+    bool began;
+}
+namespace Godot.Levels
+{
+    command(int level) Begin(mut SceneLoads.Scenes scenes, mut GodotOpening opening, PlayerID sender)
+    {
+        if (opening.began || level < 1 || level >= %d || !scenes.Starts(sender)) return;
+        opening.level = level;
+    }
+}
+""" % count
 
 
 ## What the engine's names of its scenes are to the match, shared by both languages' builds (a C# game's too:
@@ -4751,14 +4875,18 @@ func _scene(scene: Array, level := 0) -> void:
 	if physics and flat and main:
 		_emit("\n" + PurrLowerScene.pixels(self), "", 0)
 	_emit("" if main else "\n" + PurrLowerScene.level(level, levels[level].path), "", 0)
+	if main and menu:
+		params += MENU_PARAMS
 	var head := _out.size()
 	_emit("%s\n{" % ("event(EarlySpawned) FillMain(%s)" % params if main else PurrLowerScene.level_fill(level)), "", 0)
-	if levels_used:
+	if main and menu:
+		_emit(MENU_START, "", 0)
+	elif levels_used:
 		_emit("    " + PurrLowerScene.stands_for(level), "", 0)
 	for line in PurrLowerScene.walked(self, scene_file):
 		_emit("    " + line, "", 0)
 	if physics and main:
-		for line in PurrLowerScene.world(self, gravity_2d if flat else gravity):
+		for line in PurrLowerScene.world(self, gravity_2d if flat else gravity, top_spin):
 			_emit("    " + line, "", 0)
 	var shown: Array = nodes if main else levels[level].nodes
 	var comps_shown: Array = components if main else levels[level].components
@@ -5054,9 +5182,14 @@ static func _scaled(entry: Dictionary, n: Dictionary) -> Dictionary:
 	return entry
 
 
-## The components that place a node: its body and shapes, or its Transform; [] for a node that's neither
-func _place(n: Dictionary, position: String, rotation: String) -> Array:
+## The components that place a node: its body and shapes, or its Transform; [] for a node that's neither. `under`: a line
+## says next which node it's under
+func _place(n: Dictionary, position: String, rotation: String, under := false) -> Array:
 	var parts := _place_2d(n, position, rotation) if n.get("flat", false) else _place_3d(n, position, rotation)
+	if n.get("angles", false) and not parts.is_empty():
+		parts.append(_angles_at(n, rotation, under))
+		if not n.get("body", {}).get("synced", true):
+			parts.append("Godot.Unsynced")
 	if not _body_tags.is_empty() and not n.get("body", {}).is_empty():
 		# A frozen rigid body still has its original class. Tile collisions have no native node.
 		var native: String = n.body.get("native_class", "")
@@ -5066,6 +5199,21 @@ func _place(n: Dictionary, position: String, rotation: String) -> Array:
 			if native != "" and ClassDB.is_parent_class(native, _body_tags[tag]):
 				parts.append("Godot." + tag)
 	return parts
+
+
+# The angles kept of a node from its start. In 2D that's `angle`, with the whole rounds its scene has it turned by, and its
+# own where it's `under` another, or on a plain one (PurrLowerPlain). (Godot's scenes have how a 3D one is turned.)
+static func _angles_at(n: Dictionary, angle: String, under := false) -> String:
+	if not n.get("flat", false):
+		return "Godot.KeptAngles"
+	var body: bool = not n.get("body", {}).is_empty()
+	if angle == "rotation":   # where code puts it
+		return "Godot.KeptAngle { set = rotation, of = %s }" % ("rotation" if body else "Godot.Angle(Godot.Turn(rotation))")
+	var its := float(angle)
+	if n.has("turned"):
+		var whole := its + roundi((n.turned - its) / TAU) * TAU
+		its = n.turned if (under or n.get("on_plain", false)) and not body or absf(n.turned - whole) < 0.001 else whole
+	return "Godot.KeptAngle" if absf(its) <= PI else "Godot.KeptAngle { set = %s, of = %s }" % [_float(its), angle if body else "Godot.Started"]
 
 
 func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
@@ -5881,6 +6029,9 @@ func _shown_value(v: Variant, t: String, cls: String, name: String, said := true
 		if v is PackedScene and v.resource_path != "":
 			return str(scene_of(v.resource_path))
 		return "-1" if name.ends_with("]") else ""   # (a field alone is -1 by itself)
+	if resources.is_one(t):
+		var row := resources.rows_of(v)
+		return row if row != "default" or name.ends_with("]") else ""
 	var ek := resolve_enum(t, cls)
 	if ek != "":
 		return "%s(%s)" % [_enums[ek].purr, _whole(v)] if typeof(v) == TYPE_INT else ""
@@ -5909,7 +6060,7 @@ func _field_values(cls: String, values: Dictionary) -> Array:
 		if not info.fields.has(name):
 			continue
 		var t: String = info.fields[name].type
-		if shared_types.has(t) and not _enums.has(t):   # a .purr struct
+		if shared_types.has(t) and not _enums.has(t) and not resources.is_one(t):   # a .purr struct
 			var held := _scene_struct(t, name, values, info.fields)
 			if held != "":
 				out.append("%s = %s" % [word(name), held])
@@ -6027,13 +6178,78 @@ func scene_in_code(path: String, by: String) -> int:
 	return scene_of(path)
 
 
+## Whether code loads a scene by a path worked out as the game runs, or asks for every scene of a class
+func finds_scenes() -> bool:
+	return not _paths_asked.is_empty()
+
+
+## The number of the scene at `path`, the text of one worked out as the game runs. `by` as in `scene_in_code`
+func scene_by_path(path: String, by: String) -> String:
+	_paths_asked[by] = true
+	return "GodotScenes.Named(%s)" % path
+
+
+## The numbers of every scene of the project with a `cls` at its root (Simulated.scenes). `by` as in `scene_in_code`
+func scenes_of(cls: String, by: String) -> String:
+	_paths_asked[by] = true
+	_listed_scenes[cls] = true
+	return "GodotScenes.Every%s()" % cls
+
+
+# The scenes such a path may name, and those of the classes whose scenes code asks for: each of the project's whose root is of
+# a class that code instantiates, or of one asked for. The runner loads one
+# as it's first made (`found`), as a game may have hundreds and make a few
+func _find_scenes() -> void:
+	if _paths_asked.is_empty() or not scenes_finder.is_valid():
+		return
+	var roots := {}
+	for cls: String in _classes:
+		if _classes[cls].chain.any(func(c: String) -> bool: return _spawned.has(c) or _listed_scenes.has(c)):
+			roots[_classes[cls].file] = true
+	var found: Dictionary = scenes_finder.call(roots)
+	var paths := found.keys()
+	paths.sort()   # in one order on every machine, whatever its disk's
+	_finding = true
+	for path: String in paths:
+		if not _scene_index.has(path):
+			var said := errors.size()
+			_scenes_read[path] = found[path]
+			scenes[scene_of(path)]["found"] = true
+			_let_off(_scene_index[path], said)
+		for by: String in _paths_asked:
+			scene_in_code(path, by)
+	_finding = false
+
+
+# A found scene that the match can't have, by what `errors` has since `said`, is a warning and left out: it may be half made,
+# with nothing that makes it yet. Whether it was
+func _let_off(i: int, said: int) -> bool:
+	if not scenes[i].get("found", false) or errors.size() == said:
+		return false
+	for e: Dictionary in errors.slice(said):
+		_warn(e.merged({"file": scenes[i].path, "line": 0, "col": 0,
+			"message": "`load` can't give this scene to simulated code until this is mended: " + e.message}, true))
+	errors.resize(said)
+	scenes[i]["unfit"] = true
+	return true
+
+
+# The nodes of a scene code can instantiate, its root first
+func _nodes_made(path: String) -> Array:
+	if not _scenes_read.has(path):
+		_scenes_read[path] = scene_reader.call(path) if scene_reader.is_valid() else {}
+	return [_scenes_read[path]] + _scenes_read[path].get("nested", [])
+
+
 ## The index of a scene code can instantiate, read the first time it's named
 func scene_of(path: String) -> int:
 	if _scene_index.has(path):
+		if not _finding:
+			scenes[_scene_index[path]].erase("found")   # a node's field holds it, so it's loaded with that node
 		return _scene_index[path]
 	var i := scenes.size()
 	_scene_index[path] = i
-	var info: Dictionary = scene_reader.call(path) if scene_reader.is_valid() else {}
+	var info: Dictionary = _nodes_made(path)[0]
 	scenes.append({"path": path, "class": info.get("class", "")})
 	_scene_info.append(info)
 	if info.get("body", {}).size() > 0:
@@ -6076,9 +6292,14 @@ func _spawners(scene: Array) -> Dictionary:
 			var flat_scene := put_flat(_classes[cls].base)
 			var at := "flatPosition, flatRotation" if flat_scene else "position, rotation"
 			made[number] = {"number": number, "flat": flat_scene,
-				"spawn": "return GodotScenes.Spawn%s(%d, %s, GodotScenes.%s(%d, out _, out _), true, owner);" % [cls, number, at, cls, number]}
+				"spawn": "return GodotScenes.Spawn%s(%d, %s, GodotScenes.%s(%d, out _, out _), true, owner%s);" % [cls, number, at, cls, number, ", default" if made_angles(cls) else ""]}
 	_file = was
 	return {"any": any, "made": made.values()}
+
+
+## Whether what makes a scene as a `cls` is given its root's angles beside how it's turned. (In 2D that's its angle)
+func made_angles(cls: String) -> bool:
+	return not put_flat(_classes[cls].base) and angles.keeps([cls])
 
 
 # What a scene code instantiates holds, joined and looked over once, whatever classes code makes it as
@@ -6101,7 +6322,7 @@ func _link_scene(i: int, info: Dictionary) -> void:
 
 # For each class code instantiates: its scenes' values, and the Spawn of each (GodotScenes)
 func _scenes_code() -> void:
-	if _spawned.is_empty():
+	if _spawned.is_empty() and _paths_asked.is_empty():
 		return
 	_emit("\n// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it\nnamespace GodotScenes\n{", "", 0)
 	var held := {}   # each scene looked at: whether its shapes are right
@@ -6110,15 +6331,17 @@ func _scenes_code() -> void:
 		var values := PackedStringArray()
 		var spawns := PackedStringArray()
 		var flat := put_flat(_classes[cls].base)
+		var turned := made_angles(cls)
 		var place := "float2 position, float rotation" if flat else "float3 position, quaternion rotation"
 		var pose_out := "out float2 position, out float rotation" if flat else "out float3 position, out quaternion rotation"
 		for i in scenes.size():
 			var info: Dictionary = _scene_info[i]
 			# One whose root's class extends this one is one of these too: `as Enemy` of a scene with a Ghost
 			var root: String = info.get("class", "")
-			if not _classes.has(root) or not _classes[root].chain.has(cls):
+			if scenes[i].get("unfit", false) or not _classes.has(root) or not _classes[root].chain.has(cls):
 				continue
 			_placing = scenes[i].path
+			var before := [errors.size(), _out.size(), values.size(), spawns.size()]
 			if not held.has(i):
 				_link_scene(i, info)
 				held[i] = _shapes_held(info, scenes[i].path)
@@ -6127,6 +6350,8 @@ func _scenes_code() -> void:
 			values.append("        if (scene == %d)\n        {\n            position = %s;\n            rotation = %s;\n            return %s { %s };\n        }" % [
 				i, at, turn, cls, ", ".join(_field_values(cls, info.get("fields", {})))])
 			if not held[i]:
+				if _let_off(i, before[0]):
+					values.resize(before[2])
 				continue
 			if not whole.has(i):
 				var text := _prefab(i, info)
@@ -6138,17 +6363,26 @@ func _scenes_code() -> void:
 			if whole[i]:   # its place and what code gave it, over what the prefab has
 				var links := _root_links(info, cls)
 				parts = [PurrLowerScene.prefab_of(scenes[i].path), _put_at(info)]
+				if info.get("angles", false) and (flat or turned):
+					parts.append(_angles_at(info, "rotation") if flat else "angles")
 				if links.is_empty():
 					parts.append("value")
 				else:
 					after = _given_line("made", cls, links, "value")
 			else:
 				parts = _of_root(i, info, "position", "rotation", {cls: "value"})
+				if turned and "Godot.KeptAngles" in parts:
+					parts[parts.find("Godot.KeptAngles")] = "angles"
 			var owned := ", ".join(parts + ["Owner { player = owner }"])
 			if after == "":
 				spawns.append("        if (scene == %d)\n        {\n            if (owned) return Spawn(%s);\n            return Spawn(%s);\n        }" % [i, owned, ", ".join(parts)])
 			else:
 				spawns.append("        if (scene == %d)\n        {\n            mut Entity made = default;\n            if (owned) made = Spawn(%s);\n            else made = Spawn(%s);\n            %s\n            return made;\n        }" % [i, owned, ", ".join(parts), after])
+			if _let_off(i, before[0]):
+				_out.resize(before[1])
+				_from.resize(before[1])
+				values.resize(before[2])
+				spawns.resize(before[3])
 		_placing = ""
 		if spawns.is_empty():
 			if values.is_empty():   # (what is wrong with its scene is said, where it has one)
@@ -6160,8 +6394,29 @@ func _scenes_code() -> void:
 		_emit("    %s %s(int scene, %s)\n    {\n%s\n        position = default;\n        rotation = %s;\n        return %s { };\n    }" % [
 			cls, cls, pose_out, "\n".join(values), "0.0" if flat else "quaternion.identity", cls], "", 0)
 		_emit("    Entity Spawn%s(int scene, %s, %s value, bool owned, PlayerID owner%s)\n    {\n%s\n        Debug.Log($\"Purr: no scene with a %s at its root is number {scene}: set the PackedScene in the Inspector\");\n        return default;\n    }" % [
-			cls, place, cls, ", int given = 0" if _given_nodes.has(cls) else "", "\n".join(spawns), cls], "", 0)
+			cls, place, cls, (", Godot.KeptAngles angles" if turned else "") + (", int given = 0" if _given_nodes.has(cls) else ""), "\n".join(spawns), cls], "", 0)
+	if not _paths_asked.is_empty():
+		_emit(_named_scenes(), "", 0)
+	for i in scenes.size():
+		var root: String = _scene_info[i].get("class", "")
+		if finds_scenes() and _classes.has(root) and not scenes[i].get("unfit", false):
+			scenes[i]["of"] = _classes[root].chain   # (Simulated.scenes on this machine)
+	for cls: String in _listed_scenes:
+		var its := range(scenes.size()).filter(func(i: int) -> bool: return cls in scenes[i].get("of", []))
+		its.sort_custom(func(a: int, b: int) -> bool: return scenes[a].path < scenes[b].path)
+		_emit("    List<int> Every%s()\n    {\n        return [%s];\n    }" % [cls, ", ".join(its)], "", 0)
 	_emit("}", "", 0)
+
+
+# `load(path)` of a path worked out as the game runs: the number of the scene there, -1 (null) where there's none
+func _named_scenes() -> String:
+	var lines := PackedStringArray()
+	for i in scenes.size():
+		var root: String = _scene_info[i].get("class", "")
+		if not scenes[i].get("unfit", false) and _classes.has(root) and _classes[root].chain.any(func(c: String) -> bool: return _spawned.has(c)):
+			lines.append("        if (path == \"%s\") return %d;" % [_escape_str(scenes[i].path), i])
+	return "    int Named(string path)\n    {\n%s\n        Debug.Log($\"Purr: load(\\\"{path}\\\") found no scene that simulated code can make: there's none there, or its root isn't a %s\");\n        return -1;\n    }" % [
+		"\n".join(lines), " or a ".join(_spawned.keys())]
 
 
 # The components of the root of the scene code makes as number `i`, put at `at` and turned by `turn`, those of its classes as
@@ -6410,12 +6665,12 @@ func _godot_helpers() -> void:
 		_emit("    float3 Above(World world, Entity e, float3 v) // Turned and scaled by its parents\n    {\n        var above = world.ParentToWorld(e);\n        return above.c0.xyz * v.x + above.c1.xyz * v.y + above.c2.xyz * v.z;\n    }", "", 0)
 	if _helpers_used.has("Within"):
 		_emit("    float3 Within(World world, Entity e, Transform t, float3 p) // Node3D.to_local: p by the node's own axes\n    {\n        var above = world.ParentToWorld(e);\n        float3 x = t.localRotation * float3(t.localScale.x, 0.0, 0.0);\n        float3 y = t.localRotation * float3(0.0, t.localScale.y, 0.0);\n        float3 z = t.localRotation * float3(0.0, 0.0, t.localScale.z);\n        float3 a = above.c0.xyz * x.x + above.c1.xyz * x.y + above.c2.xyz * x.z;\n        float3 b = above.c0.xyz * y.x + above.c1.xyz * y.y + above.c2.xyz * y.z;\n        float3 c = above.c0.xyz * z.x + above.c1.xyz * z.y + above.c2.xyz * z.z;\n        float3 o = t.localPosition;\n        float3 d = p - (above.c3.xyz + above.c0.xyz * o.x + above.c1.xyz * o.y + above.c2.xyz * o.z);\n        float3 bc = Math.Cross(b, c);\n        return float3(Math.Dot(d, bc), Math.Dot(d, Math.Cross(c, a)), Math.Dot(d, Math.Cross(a, b))) / Math.Dot(a, bc);\n    }", "", 0)
-	var wheels := func(helper: String) -> String: return PurrLowerVehicle.placed(helper) if uses_vehicles else ""
+	var wheels := func(helper: String) -> String: return PurrLowerVehicle.placed(helper) if uses_vehicles and PurrLowerVehicle.PLACED.has(helper) else ""
 	if _helpers_used.has("WithinOf"):
 		_emit("    float3 WithinOf(World world, Entity e, float3 p)\n    {\n        Expected(e);\n%s        if (world.TryGet<Transform>(e, out var t)) return Godot.Within(world, e, t, p);\n        return default;\n    }" % (("        if (world.TryGet<Box3D.Body>(e, out var b)) return Math.Inverse(b.rotation) * (p - b.position);\n" if physics else "") + wheels.call("WithinOf")), "", 0)
 	var of_body := "        if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation * v;\n" if physics else ""
 	if _helpers_used.has("BasisOf"):
-		_emit("    float3 BasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (world.TryGet<Transform>(e, out var t)) return t.localRotation * (t.localScale * v);\n        return default;\n    }" % (of_body + wheels.call("BasisOf")), "", 0)
+		_emit("    float3 BasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (world.TryGet<Transform>(e, out var t)) return %s * (%s * v);\n        return default;\n    }" % [of_body + wheels.call("BasisOf"), PurrLowerPlain.read_of(self, "t.localRotation"), PurrLowerPlain.read_of(self, "t.localScale")], "", 0)
 	if _helpers_used.has("GlobalBasisOf"):
 		_emit("    float3 GlobalBasisOf(World world, Entity e, float3 v)\n    {\n        Expected(e);\n%s        if (!world.Has<Transform>(e)) return default;\n        var at = world.LocalToWorld(e);\n        return at.c0.xyz * v.x + at.c1.xyz * v.y + at.c2.xyz * v.z;\n    }" % (of_body + wheels.call("GlobalBasisOf")), "", 0)
 	if _helpers_used.has("GlobalRotationOf"):
@@ -6424,43 +6679,48 @@ func _godot_helpers() -> void:
 	# Transform's, the world's through LocalToWorld (zero once it's gone)
 	var body_2d := "        if (world.TryGet<Box2D.Body>(e, out var b)) return b.%s;\n" if flat else ""
 	var reads_2d := {"PositionOf2D": ["float2", "position", "if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xy;", "default"],
-		"LocalPositionOf2D": ["float2", "position", "if (world.TryGet<Transform>(e, out var t)) return t.localPosition.xy;", "default"],
-		"AngleOf2D": ["float", "angle", "if (world.TryGet<Transform>(e, out var t)) return Math.Atan2(2.0 * (t.localRotation.value.w * t.localRotation.value.z + t.localRotation.value.x * t.localRotation.value.y), 1.0 - 2.0 * (t.localRotation.value.y * t.localRotation.value.y + t.localRotation.value.z * t.localRotation.value.z));", "0.0"],
+		"LocalPositionOf2D": ["float2", "position", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localPosition.xy"), "default"],
+		"AngleOf2D": ["float", "angle", "if (world.TryGet<Transform>(e, out var t)) return Math.Atan2(2.0 * (t.localRotation.value.w * t.localRotation.value.z + t.localRotation.value.x * t.localRotation.value.y), 1.0 - 2.0 * (t.localRotation.value.y * t.localRotation.value.y + t.localRotation.value.z * t.localRotation.value.z));" if plain.is_empty()
+			else "if (world.TryGet<Transform>(e, out var t)) return Godot.Angle(%s);" % PurrLowerPlain.read_of(self, "t.localRotation"), "0.0"],
+		"ScaleOf2D": ["float2", "", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localScale.xy"), "float2(1.0, 1.0)"],
 		"GlobalAngleOf2D": ["float", "angle", "if (world.Has<Transform>(e)) { var at = world.LocalToWorld(e); return Math.Atan2(at.c0.y, at.c0.x); }", "0.0"]}
 	for name in reads_2d:
 		if _helpers_used.has(name):
 			var r: Array = reads_2d[name]
-			_emit("    %s %s(World world, Entity e)\n    {\n        Expected(e);\n%s        %s\n        return %s;\n    }" % [r[0], name, body_2d % r[1] if flat else "", r[2], r[3]], "", 0)
+			_emit("    %s %s(World world, Entity e)\n    {\n        Expected(e);\n%s        %s\n        return %s;\n    }" % [r[0], name, body_2d % r[1] if flat and r[1] != "" else "", r[2], r[3]], "", 0)
 	var set_body_2d := "        if (world.Has<Box2D.Body>(e))\n        {\n            world.Edit<Box2D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" if flat else ""
 	var sets_2d := {"SetPositionOf2D": ["float2", "position", "", "t.position = float3(v.x, v.y, t.position.z);"],
-		"SetLocalPositionOf2D": ["float2", "position", "", "t.localPosition = float3(v.x, v.y, t.localPosition.z);"],
-		"SetAngleOf2D": ["float", "angle", "", "t.localRotation = quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v);"],
+		"SetLocalPositionOf2D": ["float2", "position", "", PurrLowerPlain.put_of(self, "t.localPosition", "float3(v.x, v.y, t.localPosition.z)")],
+		"SetAngleOf2D": ["float", "angle", "", PurrLowerPlain.put_of(self, "t.localRotation", "quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v)")],
+		"SetScaleOf2D": ["float2", "", "", PurrLowerPlain.put_of(self, "t.localScale", "v")],
 		"SetGlobalAngleOf2D": ["float", "angle", "        quaternion turn = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "t.localRotation = turn;"]}
 	for name in sets_2d:
 		if _helpers_used.has(name):
 			var w: Array = sets_2d[name]
 			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { %s }\n    }" % [
-				name, w[0], set_body_2d % w[1] if flat else "", w[2], w[3]], "", 0)
+				name, w[0], set_body_2d % w[1] if flat and w[1] != "" else "", w[2], w[3]], "", 0)
 	# Another node's place: a body's is its body's (in the world), any other's its Transform's, the world's through
 	# LocalToWorld (its parents' too)
 	var places := {"PositionOf": ["float3", "position", "if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;"],
-		"LocalPositionOf": ["float3", "position", "if (world.TryGet<Transform>(e, out var t)) return t.localPosition;"],
-		"RotationOf": ["quaternion", "rotation", "if (world.TryGet<Transform>(e, out var t)) return t.localRotation;"]}
+		"LocalPositionOf": ["float3", "position", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localPosition")],
+		"RotationOf": ["quaternion", "rotation", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localRotation")],
+		"ScaleOf": ["float3", "", "if (world.TryGet<Transform>(e, out var t)) return %s;" % PurrLowerPlain.read_of(self, "t.localScale")]}
 	for name in places:
 		if _helpers_used.has(name):
 			var p: Array = places[name]
-			var body: String = (("        if (world.TryGet<Box3D.Body>(e, out var b)) return b.%s;\n" % p[1]) if physics else "") + wheels.call(name)
+			var body: String = (("        if (world.TryGet<Box3D.Body>(e, out var b)) return b.%s;\n" % p[1]) if physics and p[1] != "" else "") + wheels.call(name)
 			_emit("    %s %s(World world, Entity e)\n    {\n        Expected(e);\n%s        %s\n        return %s;\n    }" % [
 				p[0], name, body, p[2], "quaternion.identity" if p[0] == "quaternion" else "default"], "", 0)
 	# Another node's place set: its body's (a body is in the world, under nothing), or its Transform's
 	var sets := {"SetPositionOf": ["float3", "position", "position"], "SetLocalPositionOf": ["float3", "position", "localPosition"],
-		"SetRotationOf": ["quaternion", "rotation", "localRotation"],
+		"SetRotationOf": ["quaternion", "rotation", "localRotation"], "SetScaleOf": ["float3", "", "localScale"],
 		"SetGlobalRotationOf": ["quaternion", "rotation", "localRotation", "        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);\n", "own"]}
 	for name in sets:
 		if _helpers_used.has(name):
 			var p: Array = sets[name]
-			var body := ("        if (world.Has<Box3D.Body>(e))\n        {\n            world.Edit<Box3D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" % p[1]) if physics else ""
-			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { t.%s = %s; }\n    }" % [name, p[0], body, p[3] if p.size() > 3 else "", p[2], p[4] if p.size() > 3 else "v"], "", 0)
+			var body := ("        if (world.Has<Box3D.Body>(e))\n        {\n            world.Edit<Box3D.Body>(e, b) { b.%s = v; }\n            return;\n        }\n" % p[1]) if physics and p[1] != "" else ""
+			_emit("    void %s(mut World world, Entity e, %s v)\n    {\n%s%s        world.Edit<Transform>(e, t) { %s }\n    }" % [name, p[0], body, p[3] if p.size() > 3 else "",
+				"t.localRotation = own;" if p.size() > 3 else PurrLowerPlain.put_of(self, "t." + p[2], "v") if p[2] != "position" else "t.position = v;"], "", 0)
 	if _helpers_used.has("Impulse"):
 		_emit("    void Impulse(mut World world, Entity e, %s impulse, float dt)\n    {\n        Expected(e);\n        if (world.Has<%s.Body>(e)) world.Edit<%s.Body>(e, b) { b.impulse += impulse * Godot.Kept(b.linearDamping, dt); }\n    }" % ["float2" if flat else "float3", box(), box()], "", 0)
 	for key in _extra_helpers:

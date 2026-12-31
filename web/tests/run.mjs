@@ -96,6 +96,7 @@ run('time travel & inspect (tests/time_travel.mjs)', process.execPath, [join(web
 run('a project lowered again as it changes (tests/relower.mjs)', process.execPath, [join(web, 'tests', 'relower.mjs')]);
 run("an animator's clips, sampled for purr (tests/animator_clips.mjs)", process.execPath, [join(web, 'tests', 'animator_clips.mjs'), '--purr', resolve(purr)]);
 run('a dev server started again (tests/restart.mjs)', process.execPath, [join(web, 'tests', 'restart.mjs'), '--purr', resolve(purr)]);
+run('what the match reads of a constant, which the page can\'t change (tests/locks.mjs)', process.execPath, [join(web, 'tests', 'locks.mjs'), '--purr', resolve(purr)]);
 run('TypeScript language-service plugin (tests/ts_plugin.mjs)', process.execPath, [join(web, 'tests', 'ts_plugin.mjs')]);
 run('live hot reload & checkpoint migration (tests/hot_reload.mjs)', process.execPath, [join(web, 'tests', 'hot_reload.mjs')]);
 run("the wheels of a car's model (tests/wheel_meshes.mjs)", process.execPath, [join(web, 'tests', 'wheel_meshes.mjs')]);
@@ -104,6 +105,7 @@ run('struct & match value reads on the page (tests/struct_read_bench.mjs)', proc
 if (browser) run('a browser ends with the test that opened it (tests/live_page.test.mjs)', process.execPath, ['--test', join(web, 'tests', 'live_page.test.mjs')],
     { after: [], env: { PURR_BROWSER: browser } });
 if (browser) run('Shared Play between Vite servers', process.execPath, [join(web, 'tests', 'shared_play.mjs'), resolve(purr), browser]);
+if (browser) run("fields of a page's type, made as they're shown (tests/page_fields.mjs)", process.execPath, [join(web, 'tests', 'page_fields.mjs'), resolve(purr), browser]);
 if (browser) run('Consensus rooms of a page (tests/consensus.mjs)', process.execPath, [join(web, 'tests', 'consensus.mjs'), resolve(purr), browser]);
 run('dedicated server build & run (tests/dedicated_server.mjs)', process.execPath, [
     join(web, 'tests', 'dedicated_server.mjs'), '--purr', resolve(purr),
@@ -121,6 +123,12 @@ const runners = run('building the runners game (purr web)', resolve(purr), ['web
 run('what TypeScript sees of the module and the packages (tests/types.ts)', process.execPath, [tsc, '-p', 'tests'], { after: [packages, runners] });
 run('simulated TypeScript, lowered and built (tests/lower.mjs)', process.execPath, [
     join(web, 'tests', 'lower.mjs'), '--purr', resolve(purr),
+]);
+run('no line lost without a word (tests/lost_lines.mjs)', process.execPath, [
+    join(web, 'tests', 'lost_lines.mjs'), '--purr', resolve(purr),
+]);
+run('a call in every place a member takes a value (tests/effects_coverage.mjs)', process.execPath, [
+    join(web, 'tests', 'effects_coverage.mjs'), '--purr', resolve(purr),
 ]);
 run('shared Purr library (tests/shared.mjs)', process.execPath, [
     join(web, 'tests', 'shared.mjs'), '--purr', resolve(purr),

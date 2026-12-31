@@ -195,9 +195,9 @@ namespace PurrNet.Cheetah.CSharp
             if (owner?.SpecialType == SpecialType.System_String || method.ReducedFrom?.ContainingType.SpecialType == SpecialType.System_String)
             {
                 if (method.IsStatic && name == "IsNullOrEmpty")
-                    return "(" + Expression(args[0].Expression) + ".length == 0)";
+                    return "(" + OperandText(Expression(args[0].Expression)) + ".length == 0)";
                 if (method.IsStatic && name == "IsNullOrWhiteSpace")
-                    return "(" + Expression(args[0].Expression) + ".Trim().length == 0)";
+                    return "(" + OperandText(Expression(args[0].Expression)) + ".Trim().length == 0)";
                 // A format with its values in their places (Lowerer.Text.cs)
                 if (method.IsStatic && name == "Format" && args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String)
                 {
@@ -218,7 +218,8 @@ namespace PurrNet.Cheetah.CSharp
                 return Refused(call, $"`string.{name}` has no simulated version. Use methods like Contains, IndexOf, Substring, Replace, Split, Trim, ToUpper or `$\"...\"`.");
             }
             // C#'s three-way comparison, of numbers and of `comparable` type parameters: Purr compares with < and >.
-            if (name == "CompareTo" && args.Count == 1 && receiver != null)
+            // (One the game wrote is a method like any other)
+            if (name == "CompareTo" && args.Count == 1 && receiver != null && !IsGames(method))
             {
                 string a = target(), b = Expression(args[0].Expression);
                 return "(" + a + " < " + b + " ? -1 : " + a + " > " + b + " ? 1 : 0)";
@@ -228,8 +229,19 @@ namespace PurrNet.Cheetah.CSharp
                 return worked;
             if (IsBuilder(owner))
                 return BuilderCall(call, method, target);
-            if (name == "ToString" && args.Count == 0 && receiver != null)
-                return MissingText(receiver) != null ? TextPart(receiver) : "$\"{" + target() + "}\"";
+            // (One that is no override hides C#'s, and is called as any method of the value's is)
+            if (name == "ToString" && args.Count == 0 && receiver != null && !(IsGames(method) && !method.IsOverride && (owner.TypeKind == TypeKind.Struct || IsDataClass(owner))))
+            {
+                var says = OwnToString(owner, call);
+                if (inDefault && ItsToString(owner) != null) // (a constant, which runs no method and takes no `$"..."`)
+                {
+                    if (says != null)
+                        SaysItsFields(says, call);
+                    return "(\"\" + " + target() + ")";
+                }
+                if (says == null)
+                    return MissingText(receiver) != null ? TextPart(receiver) : "$\"{" + target() + "}\"";
+            }
             // `x.ToString("F1")`: the simulation's own format, the same characters on every machine (Lowerer.Text.cs)
             if (receiver != null && FormattedNumber(call, method, target) is string formatted)
                 return formatted;
@@ -272,12 +284,13 @@ namespace PurrNet.Cheetah.CSharp
                     case "Add": return Refused(call, "Use `map[key] = value;` instead of `Add` here.");
                     // A key that is not there reads as the type's zero in the simulation: what .NET's default is
                     case "GetValueOrDefault" when args.Count == 1: return target() + "[" + Arguments(call) + "]";
-                    case "GetValueOrDefault" when args.Count == 2 && Calm(args[0].Expression) && receiver != null && Calm(receiver):
+                    // (what is given where there is none is worked out either way in C#)
+                    case "GetValueOrDefault" when args.Count == 2 && args.All(argument => IsKept(argument.Expression)) && receiver != null && IsKept(receiver):
                         return "(" + target() + ".Has(" + Expression(args[0].Expression) + ") ? " + target() + "[" + Expression(args[0].Expression) + "] : " + Expression(args[1].Expression) + ")";
                     case "GetValueOrDefault" when args.Count == 2:
                         // (Read, so that what it calls is known to be called)
                         Arguments(call);
-                        return RefuseAt(call, "PCS0551", $"Store `{Short(Calm(args[0].Expression) ? receiver : args[0].Expression)}` in a local before calling `GetValueOrDefault`.");
+                        return RefuseAt(call, "PCS0551", $"Store `{Short(!IsKept(args[0].Expression) ? args[0].Expression : receiver != null && !IsKept(receiver) ? receiver : args[1].Expression)}` in a local before calling `GetValueOrDefault`.");
                     // (Of values `==` compares, Lowerer.Collections.Methods.cs writes it)
                     case "ContainsValue": return RefuseAt(call, "PCS0551", $"`ContainsValue` can't compare `{((INamedTypeSymbol)owner).TypeArguments[1].ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}` values. Loop and compare a field: `foreach (var entry in map) if (entry.Value.id == wanted.id) ...`");
                 }
@@ -301,7 +314,7 @@ namespace PurrNet.Cheetah.CSharp
             // The value, or the one given where there is none: Purr's `??`, which works the other out only where
             // it is needed, so the other is one that is the same worked out or not
             if (owner?.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T && name == "GetValueOrDefault" && args.Count == 1)
-                return Calm(args[0].Expression) ? "(" + target() + " ?? " + Arguments(call) + ")"
+                return IsKept(args[0].Expression) ? "(" + target() + " ?? " + Arguments(call) + ")"
                     : Refused(call, $"Store `{args[0].Expression}` in a local before calling `GetValueOrDefault`, or use `x ?? {args[0].Expression}`.");
             if (owner != null && IsDotNet(owner) && InPlaceOf(call, owner, name) is string instead)
                 return Refused(call, $"`{owner.Name}.{name}` isn't available in simulated code. {instead}");

@@ -29,7 +29,7 @@ You need [Node.js](https://nodejs.org) 24.22.1 or newer.
 :::
 
 :::unreal
-You need Unreal Engine 5.8 or 5.9 and its C++ build tools (on Windows, Visual Studio with **Game development with C++**), and a
+You need Unreal Engine 5.6 to 5.9 and its C++ build tools (on Windows, Visual Studio with **Game development with C++**), and a
 C++ project: **Tools > New C++ Class** turns a Blueprint project into one. This guide uses C++. A Blueprint can be
 simulated too, with the same words ([Simulated scripts](scripts.md)).
 :::
@@ -69,6 +69,10 @@ Keep the project's other dependencies. It installs the newest release. To pin on
 ```
 "dev.purrnet.cheetah": "https://github.com/PurrNet/Cheetah-Unity.git"
 ```
+
+To see what each attribute and method does as you hover it in your code editor, open **Preferences > External Tools**,
+tick **Git packages** and press **Regenerate project files**. Unity leaves packages installed from git out of the C#
+projects until you do.
 
 **On first open**, Cheetah writes a language version to `Assets/csc.rsp` and beside each game `.asmdef`
 so Unity can compile generic attributes like `[On<T>]`: `-langversion:11` in Unity 6000.5 and newer, and

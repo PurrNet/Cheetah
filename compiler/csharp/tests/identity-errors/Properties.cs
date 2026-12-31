@@ -26,7 +26,7 @@ public class Properties : SimulatedIdentity
     // ---- what a property with a `set` isn't handed ----
 
     public float Now { get => Match.time * hp; set => shown = value; }
-    public Vector3 Place { get => transform.position; set => transform.position = value; }
+    public Vector3 Place { get => transform.position; set => transform.position = value; } // expect: PCS0948
     public Entity Me { get => entity; set => shown = 0f; }
     public int Shielded { get => GetComponent<Shield>().left; set => shown = value; }
     public bool HasOther { get => other != null; set => shown = value ? 1f : 0f; }
@@ -34,7 +34,7 @@ public class Properties : SimulatedIdentity
     public int Worked { get => Work(); set => shown = value; }
     public int Twice { get => Worked * 2; set => shown = value; }
     public int Mine { get => Weigh(this); set => shown = value; }
-    public float Raised { set => transform.position = new Vector3(0f, value, 0f); }
+    public float Raised { set => transform.position = new Vector3(0f, value, 0f); } // expect: PCS0948
 
     // ---- what a `get` alone isn't handed either ----
 

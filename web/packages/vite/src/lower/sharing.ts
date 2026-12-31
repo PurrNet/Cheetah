@@ -149,8 +149,9 @@ export class Sharing {
         if (ts.isArrayLiteralExpression(e)) {
             return e.elements.flatMap(x => ts.isSpreadElement(x) ? this.kept(x.expression, bare(x.expression)) : under("[]", this.shared(x)));
         }
+        if (ts.isSpreadElement(e)) return this.kept(e.expression, bare(e.expression));
         if (ts.isObjectLiteralExpression(e)) {
-            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e)
+            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e).filter(s => !isReplaced(p, s.path[0]!))
                 : ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) ? under(p.name.text, this.shared(p.initializer))
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
@@ -420,7 +421,9 @@ export class Sharing {
         const value = name === "push" ? n.arguments[0] : name === "splice" ? n.arguments[2] : name === "set" ? n.arguments[1] : undefined;
         if (!value) return [];
         const to = this.places(on).map(p => step(p, "[]", name === "set" ? `${written(on)}.get(${written(n.arguments[0]!)})` : undefined));
-        return (name === "push" ? [...n.arguments] : [value]).map(value => ({ value, to }));
+        // push(...this.bag) puts what is in the bag beside what is there
+        const beside = this.places(on).map(({ exact: _, ...place }) => place);
+        return (name === "push" ? [...n.arguments] : [value]).map(value => ({ value, to: ts.isSpreadElement(value) ? beside : to }));
     }
 
     private places(e: ts.Expression): Place[] {
@@ -666,7 +669,8 @@ export class Sharing {
 
     /** What changes an object that `to` and what it shares it with both have, and so would be two in the match. */
     private changed(s: Shared, to: Place, whole: Place, value: ts.Expression): ts.Node | null {
-        const { from } = s;
+        const { from } = s, struct = this.classes.structOfType(this.typeOf(s.said));
+        if (struct && this.helpers.isSettled(struct)) return null;
         // this.cells = this.cells.filter(...): out of the one as it goes into the other
         if (from.name === to.name && same(from.path, to.path) && whole.exact !== undefined && from.texts.includes(whole.exact)) return null;
         // Once a place gives it up, what may still have it (`const slot = this.bag[0]!`), and what changes it by that
@@ -687,11 +691,13 @@ export class Sharing {
             return this.helpers.changesAt(from.name, [...from.path, ...within], value) ?? this.helpers.changesAt(to.name, [...to.path, ...within], value) ?? this.changedOut(from)[0] ?? this.changedOut(to)[0] ?? null;
         }
         // A variable's object is changed where the variable is, and seen there
+        const read = ts.isObjectLiteralExpression(s.at) && s.at.properties.find(ts.isSpreadAssignment) || s.at;
         const roots = [from, to].filter(isLocal).map(p => rootOf(p.name)), root = roots.find(r => roots.every(o => o.pos <= r.pos && o.end >= r.end)) ?? roots[0]!;
         for (const [one, other] of [[from, to], [to, from]] as const) {
             const out = this.changedOut(one, undefined, value).flatMap(c => this.helpers.doing(root, n => n === c, []));
             for (const n of [...this.helpers.changesIn(root, one.name, one.path.length + within.length + 1, [...one.path, ...within]), ...out]) {
-                if (!(n.pos <= value.pos && n.end >= value.end) && !runsAfter(value, root, [n]) || this.beforePut(n, s, to)) continue;
+                const since = inside(n, value) && inside(read, value) && read.end <= n.pos; // const mine = { ...this.bag, count: this.grow() };
+                if (!since && !(n.pos <= value.pos && n.end >= value.end) && !runsAfter(value, root, [n]) || this.beforePut(n, s, to)) continue;
                 if (isLocal(other) ? !runsAfter(n, root, this.uses(other, root)) : this.givenAfter(other, n)) continue;
                 return ts.isAwaitExpression(n) ? this.helpers.whileWaiting(one.name, one.path.length + 1, undefined, one.path) ?? n : n;
             }
@@ -1097,7 +1103,7 @@ function copyOfPart(type: PType, of: string, within: readonly SimStruct[]): stri
 }
 
 function isLocal(place: Place): boolean {
-    return !!(place.name.flags & ts.SymbolFlags.Variable);
+    return !!(place.name.flags & ts.SymbolFlags.Variable) && !ts.isSourceFile(rootOf(place.name)); // (One outside the classes is there for all of them, as a field is)
 }
 
 /** Where a variable is: what declares it, and all that can name it. A loop's, which each turn has its own of: what the loop runs. */
@@ -1121,6 +1127,12 @@ export function bare(node: ts.Expression): ts.Expression {
 /** An expression's code, the same for each way to write one place. */
 export function written(e: ts.Expression): string {
     return bare(e).getText().replace(/\s+|!(?!=)/g, "");
+}
+
+/** Whether the object that `...of` is in writes the field `name` after it: `{ ...slot, count: 1 }` has nothing of slot's count. */
+export function isReplaced(of: ts.SpreadAssignment, name: string): boolean {
+    const { properties } = of.parent;
+    return properties.slice(properties.indexOf(of) + 1).some(p => !ts.isSpreadAssignment(p) && p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name);
 }
 
 /** What a function gives: each `return`'s value, and none of a function's in it. */

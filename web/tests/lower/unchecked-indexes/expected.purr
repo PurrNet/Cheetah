@@ -1,0 +1,58 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "unchecked-indexes";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Run
+{
+    List<Room> rooms;
+    List<int> steps = [4, 5];
+    List<string> names = ["cave"];
+    int at;
+    int sum;
+    string said;
+}
+
+event(EarlySpawned) Run_begin(with Main, mut World purrWorld)
+{
+    Entity<Run> run = Spawn(Run, Transform);
+    purrWorld.Edit<Run>(run, purrEdit1)
+    {
+        purrEdit1.rooms.Add(Room_constructor(true, [7, 8]));
+    }
+}
+
+[Tick]
+system Run_walk(mut Run purrSelf)
+{
+    purrSelf.sum = purrSelf.rooms[purrSelf.at].exits.count;
+    bool shop = purrSelf.rooms[purrSelf.at].shop;
+    if (shop)
+    {
+        purrSelf.sum += purrSelf.steps[purrSelf.at + 1];
+    }
+    Room room = purrSelf.rooms[purrSelf.at];
+    purrSelf.sum += room.exits[purrSelf.at] * 10;
+    purrSelf.said = purrSelf.names[purrSelf.at] + purrSelf.rooms[purrSelf.at].exits[purrSelf.at + 1];
+    purrSelf.rooms[purrSelf.at].exits.Add(((purrSelf.at >= 0 && purrSelf.at < purrSelf.steps.count) ? purrSelf.steps[purrSelf.at] : 1));
+}
+
+Room Room_constructor(bool shop, List<int>? exits)
+{
+    mut Room purrMe = Room { };
+    List<int> purrOwn_exits = exits ?? [];
+    purrMe.shop = shop;
+    purrMe.exits = purrOwn_exits;
+    return purrMe;
+}
+
+struct Room
+{
+    bool shop;
+    List<int> exits;
+}

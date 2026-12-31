@@ -655,3 +655,59 @@ export class It extends Simulated {
     at: i32 = 9; next() { this.at += 1; }
     @on(Events.Spawned) run() { for (let i: i32 = 1; i < 4; i++) this.bag.push(new ItSlot(i, i * 2)); this.by.set(4, new ItSlot(4, 1)); this.byRow.set(1, []); this.byRow.set(2, [5]); this.at = 0; const s = this.bag[this.at]!; this.next(); s.count += 1; this.out.push(`${this.bag[0]!.count}`); this.out.push(`${this.nums.length} ${this.more.length} ${this.bag[0]!.count} ${this.bag[1]!.count} ${this.bag[1]!.tags.length} ${this.by.get(4)!.count} ${this.ids.size} ${this.seen.size}`); for (const [k, v] of this.byRow) for (const x of v) this.out.push(`${k}:${x}`); }
 }
+
+### TakenOutByAnotherName: refused PTS0002
+class ItCard { n: i32; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [new ItCard(1), new ItCard(2), new ItCard(3)];
+    @on(Events.Spawned) run() { const top = this.deck[2]!; const gone = this.deck.pop()!; gone.n = 8; this.out.push(`${top.n}`); }
+}
+
+### TakenOutToAnotherPlace: refused PTS0002
+class ItCard { n: i32; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [new ItCard(1), new ItCard(2)]; best: ItCard = new ItCard(4);
+    @on(Events.Spawned) run() { const top = this.deck.find(c => c.n === 1)!; this.best = this.deck.shift()!; this.best.n = 8; this.out.push(`${top.n}`); }
+}
+
+### TakenOutOfAParameters: refused PTS0002
+class ItCard { n: i32; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [new ItCard(1), new ItCard(2)];
+    last(): ItCard { return this.deck.pop()!; }
+    take(card: ItCard) { const gone = this.last(); gone.n = 8; this.out.push(`${card.n}`); }
+    @on(Events.Spawned) run() { this.take(this.deck[1]!); }
+}
+
+### TakenOutOfACopiedList: refused PTS0002
+class ItCard { n: i32; tags: i32[] = []; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [new ItCard(1), new ItCard(2)];
+    @on(Events.Spawned) run() { const all = [...this.deck]; const gone = this.deck.pop()!; gone.tags.push(4); this.out.push(`${all[1]!.tags.length}`); }
+}
+
+### TakenOutAndReadBefore
+class ItCard { n: i32; constructor(n: i32) { this.n = n; } }
+export class It extends Simulated {
+    out: string[] = []; deck: ItCard[] = [new ItCard(1), new ItCard(2), new ItCard(3), new ItCard(4), new ItCard(5), new ItCard(6), new ItCard(7)]; hand: ItCard[] = [new ItCard(6)]; best: ItCard = new ItCard(4);
+    play(card: ItCard) { const next = this.deck.pop()!; next.n = 7; this.out.push(`${card.n} ${next.n}`); }
+    @on(Events.Spawned) run() {
+        const first = this.deck[0]!; const n = first.n; const gone = this.deck.shift()!; gone.n = 8; this.out.push(`${n} ${gone.n}`);
+        const top = this.deck[0]!; const other = this.deck.pop()!; this.best.n = 3; this.out.push(`${top.n} ${other.n} ${this.best.n}`);
+        const a = this.deck.pop()!; const b = this.deck.pop()!; b.n = 9; this.out.push(`${a.n} ${b.n}`); this.play(a);
+        for (const c of this.hand) { const card = this.deck.pop() ?? new ItCard(0); card.n += c.n; this.out.push(`${card.n} ${c.n}`); }
+        let last: ItCard | null = null; while (this.deck.length) { const c = this.deck.shift()!; if (last) c.n += last.n; last = c; this.out.push(`${c.n}`); }
+    }
+}
+### CountedAtWhatIsFound
+class ItTally { caps: i32 = 0; }
+export class ItBoard extends Simulated { static order: string[] = ["a", "b"]; static tallies: ItTally[] = [new ItTally(), new ItTally()]; static n: i32[] = [0, 0]; }
+export class It extends Simulated {
+    out: string[] = []; next: i32 = 0;
+    turn(): i32 { this.next = (this.next + 1) % 2; return this.next; }
+    static mark(of: string): void { ItBoard.tallies[ItBoard.order.indexOf(of)]!.caps++; ItBoard.n[ItBoard.order.indexOf(of)]!--; }
+    @on(Events.Spawned) run() {
+        It.mark("b"); It.mark("b"); It.mark("a"); ItBoard.tallies[this.turn()]!.caps++; --ItBoard.tallies[this.turn()]!.caps; ItBoard.n[this.turn()]!++;
+        this.out.push(`${ItBoard.tallies[0]!.caps} ${ItBoard.tallies[1]!.caps} ${ItBoard.n[0]!} ${ItBoard.n[1]!} ${this.next}`);
+    }
+}

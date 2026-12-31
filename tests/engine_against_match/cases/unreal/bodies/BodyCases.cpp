@@ -4,6 +4,7 @@
 #include "Engine/StaticMeshActor.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Scene.h"
+#include "Tops.h"
 
 using namespace Against;
 
@@ -148,6 +149,24 @@ CASES(bodies)
 		Watch(TEXT("ball"), Put<AThrownBall>(V(-400, 0, 250), [](AThrownBall& One) { One.Speed = V(300, 0, 0); One.Spin = V(360, 0, 0); One.Shape->SetPhysMaterialOverride(Material(0.8f, 0.7f)); }), TEXT("place"));
 		Allow(TEXT("place"), 15, 3);
 	});
+	struct FThrown { const TCHAR* Name; const TCHAR* Says; double Seconds; float Across; FVector From, Speed, Spin; };
+	for (const FThrown& Thrown : {
+		FThrown{ TEXT("at_rough_floor"), TEXT("A ball thrown at a floor they rub on bounces twice, slowed and turned by each."), 1.2, 1, V(-400, 0, 150), V(1600, 0, -300), V(0, 0, 0) },
+		FThrown{ TEXT("fast_at_rough_floor"), TEXT("A ball of 25 cm at 21 m/s bounces, and turns the way the floor drags it."), 0.8, 0.5f, V(-400, 0, 60), V(2000, 0, -650), V(0, 0, 0) },
+		FThrown{ TEXT("with_backspin"), TEXT("A ball thrown with a backspin of 1100 degrees a second bounces back."), 1.2, 1, V(0, 0, 150), V(300, 0, -400), V(0, -1100, 0) } })
+	{
+		Scene(FString(TEXT("bounces/thrown_")) + Thrown.Name, Thrown.Seconds, Thrown.Says, [Thrown]
+		{
+			Floor(Material(0.4f, 0.6f), 6000);
+			AThrownBall* One = Put<AThrownBall>(Thrown.From, FRotator::ZeroRotator, FVector(Thrown.Across));
+			One->Speed = Thrown.Speed;
+			One->Spin = Thrown.Spin;
+			One->Shape->SetPhysMaterialOverride(Material(0.4f, 0.6f));
+			Watch(TEXT("ball"), One, TEXT("place Turns"));
+			Allow(TEXT("place"), 30, 3);
+			Allow(TEXT("number"), 250, 3);
+		});
+	}
 	Slides(TEXT("slides/smooth"), TEXT("A box slides on a floor with no friction."), 500, [] { return Material(0, 0); }, [] { return Material(0, 0); });
 	Slides(TEXT("slides/rough"), TEXT("A box slides on a floor, both of a friction of 0.7."), 500, [] { return Material(0.7f, 0); }, [] { return Material(0.7f, 0); });
 	Slides(TEXT("slides/half"), TEXT("A box of a friction of 0 slides on a floor of 0.6."), 500, [] { return Material(0, 0); }, [] { return Material(0.6f, 0); });
@@ -290,6 +309,14 @@ CASES(bodies)
 	Pushed(TEXT("heavier"), EPush::Heavier, TEXT("Its mass is set to four times as much, and then it's pushed."));
 	Pushed(TEXT("damp"), EPush::Damp, TEXT("Its dampings are set as it flies."), [](APushed& One) { One.Speed = V(300, 0, 300); One.Spin = V(0, 0, 90); });
 	Pushed(TEXT("center"), EPush::Center, TEXT("Its center of mass is moved, and then it's pushed."));
+	Scene(TEXT("tops/given"), 0.7, TEXT("It is given 7000 degrees a second. The project's Max Angular Velocity is Unreal's own, 3600."), []
+	{
+		Watch(TEXT("top"), Put<ATop>(V(0, 0, 0), [](ATop& One) { One.Spin = V(0, 0, 7000); }), TEXT("Turns May"));
+	});
+	Scene(TEXT("tops/set"), 0.7, TEXT("Its code gives it a Max Angular Velocity of 85 radians a second as it plays, which is 4870 degrees."), []
+	{
+		Watch(TEXT("top"), Put<ATop>(V(0, 0, 0), [](ATop& One) { One.Spin = V(0, 0, 7000); One.bAlways = true; One.Sets = ETop::Radians; One.To = 85; }), TEXT("Turns May"));
+	});
 	Scene(TEXT("pushed/another"), 0.7, TEXT("One Actor pushes another's body."), []
 	{
 		ACrate* Other = Put<ACrate>(V(300, 0, 0));

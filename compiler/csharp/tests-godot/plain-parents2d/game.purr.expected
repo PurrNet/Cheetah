@@ -1,0 +1,118 @@
+settings
+{
+    title = "PlainParents2DTest";
+    tickRate = 60;
+}
+
+scene Main { }
+
+component Seat
+{
+    float2 At;
+}
+
+[Tick]
+system Seat_Step(Transform transform, mut Seat seat)
+{
+    seat.At = transform.localPosition.xy;
+}
+
+component Shelved
+{
+    Entity<Shelved> Other;
+    Entity<Seat> To;
+    Prefab<Shelved> Made;
+    float2 At;
+    float2 Size;
+    float2 There;
+    float Turn;
+    float Up;
+    int Asked;
+}
+
+event(EarlySpawned) Shelved_Setup(with Main)
+{
+    Spawn(Shelved, Transform);
+    Spawn(Seat, Transform);
+}
+
+[Tick]
+system Shelved_Own(mut Transform transform, mut Shelved shelved, Time time, mut World world)
+{
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform).xy + (Shelved_Next()));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turn(0.5));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turn(Godot.Angle(PlainParents.GodotTurn(world, this, transform)) + (time.delta)));
+    PlainParents.GodotPutScale(world, this, transform, PlainParents.GodotScale(world, this, transform).xy * (1.5));
+    PlainParents.GodotPutScale(world, this, transform, Shelved_Next());
+    shelved.At = PlainParents.GodotPosition(world, this, transform).xy;
+    shelved.Turn = Godot.Angle(PlainParents.GodotTurn(world, this, transform));
+    shelved.Size = PlainParents.GodotScale(world, this, transform).xy;
+    shelved.Up = PlainParents.GodotPosition(world, this, transform).xy.y;
+    transform.position = Godot.Place(transform.position.xy + (float2(0, -1) * time.delta));
+    shelved.There = transform.position.xy;
+}
+
+[Tick]
+system Shelved_Others(mut Shelved shelved, Time time, mut World world)
+{
+    if (!world.Has<Shelved>(shelved.Other)) return;
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutPosition(world, shelved.Other, purrEd, Godot.Place(PlainParents.GodotPosition(world, shelved.Other, purrEd).xy + (Shelved_Next()))); }
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutPosition(world, shelved.Other, purrEd, Godot.Place(Shelved_Next())); }
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutTurn(world, shelved.Other, purrEd, Godot.Turn(Shelved_Next().x)); }
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutTurn(world, shelved.Other, purrEd, Godot.Turn(Godot.Angle(PlainParents.GodotTurn(world, shelved.Other, purrEd)) + (time.delta))); }
+    shelved.At = PlainParents.GodotPosition(world, shelved.Other, world.Get<Transform>(shelved.Other)).xy;
+    shelved.Turn = Godot.Angle(PlainParents.GodotTurn(world, shelved.Other, world.Get<Transform>(shelved.Other)));
+    shelved.There = world.LocalToWorld(shelved.Other).c3.xy;
+}
+
+[Tick]
+system Shelved_Goes(Shelved shelved, mut World world)
+{
+    if (shelved.Asked == 100 && world.Has<Seat>(shelved.To))
+    {
+        PlainParents.GodotLeaves(world, this, shelved.To, false);
+        this.SetParent(shelved.To, false);
+    }
+    if (shelved.Asked == 200)
+    {
+        Entity<Shelved> near = Spawn(shelved.Made, ifPresent: Transform { localPosition = Godot.Place(shelved.At), localRotation = Godot.Turn(0.5) }
+#if PACKAGE_BOX2D
+            , ifPresent: Box2D.Body { position = shelved.At, angle = 0.5 }
+#endif
+            );
+        Godot.PutBeside(world, near, this);
+    }
+    if (shelved.Asked == 300)
+    {
+        Entity farParent = world.Parent(this);
+        float3 farPosition = PlainParents.GodotAtBeside(world, this, GodotPlaceUnder(world, farParent, Godot.Place(shelved.At)));
+        quaternion farRotation = PlainParents.GodotTurnBeside(world, this, GodotTurnUnder2D(world, farParent, Godot.Turn(0.5)));
+        Entity<Shelved> far = Spawn(shelved.Made, ifPresent: Transform { localPosition = farPosition, localRotation = farRotation }
+#if PACKAGE_BOX2D
+            , ifPresent: Box2D.Body { position = farPosition.xy, angle = Godot.Angle(farRotation) }
+#endif
+            );
+        Godot.PutBeside(world, far, this);
+    }
+}
+
+float2 Shelved_Next() given (mut Shelved shelved)
+{
+    shelved.Asked++;
+    return float2(shelved.Asked, 0);
+}
+
+// A place in the world as a node put under another has it
+float3 GodotPlaceUnder(World world, Entity above, float3 at)
+{
+    return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
+}
+
+// A 2D node's rotation in the world as one put under another has it
+quaternion GodotTurnUnder2D(World world, Entity above, quaternion turn)
+{
+    return world.Has<Transform>(above) ? Godot.TurnUnder(world.LocalToWorld(above), Godot.Angle(turn)) : turn;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

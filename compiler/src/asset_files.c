@@ -994,11 +994,11 @@ static bool asset_model_format_diagnostic(const char *path, const char *why, con
     if (!why || !strstr(why, "JSON") || strstr(why, "GLB") || strstr(why, "FBX")) return false;
     if (source_extension(path, ".gltf") || source_extension(path, ".glb") || source_extension(path, ".fbx")) return false;
     if (source_extension(path, ".obj")) {
-        diag_error(at, "%s can't come from an OBJ file", animations ? "an AnimationCatalog" : "a SkinnedMesh");
+        diag_error_rule(at, "%s can't come from an OBJ file", animations ? "an AnimationCatalog" : "a SkinnedMesh");
         if (animations) diag_note("export the animations as glTF 2.0 or FBX");
         else diag_note("use Mesh<V> for a static OBJ, or export the model as glTF 2.0 or FBX");
     } else {
-        diag_error(at, "'%s' isn't a supported %s format", path, animations ? "AnimationCatalog" : "SkinnedMesh");
+        diag_error_rule(at, "'%s' isn't a supported %s format", path, animations ? "AnimationCatalog" : "SkinnedMesh");
         diag_note("export %s as glTF 2.0 (.gltf or .glb) or FBX (.fbx)", animations ? "the model's animations" :
                   "the rigged model");
     }
@@ -1193,7 +1193,7 @@ static int candidate_order(const void *a, const void *b)
 
 static void say_missing(const char *written, const char *abs, const char *folder, const char *game_folder, const loc at)
 {
-    diag_error(at, "no file at '%s' (%s)", written, abs);
+    diag_error_rule(at, "no file at '%s' (%s)", written, abs);
     candidates c = {asset_path_name(abs), NULL, 0, {0}, {0}, strlen(folder), 1};
     asset_hashes known = {0};
     if (game_folder) {
@@ -1242,7 +1242,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
     // A Mesh whose import the cache has needs none of its file's bytes: any other kind reads them
     if (f && kind != ASSET_MESH && !file_bytes(f)) f = NULL;
     if (!f) {
-        diag_error(at, "'%s' can't be read (%s)", written, path);
+        diag_error_rule(at, "'%s' can't be read (%s)", written, path);
         return false;
     }
     item->key = key;
@@ -1256,7 +1256,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
             image_file_read(f->data, f->len, key, &f->image, f->image_why);
         }
         if (!f->image.pixels) {
-            diag_error(at, "'%s' can't be imported as an image: %s", key, f->image_why);
+            diag_error_rule(at, "'%s' can't be imported as an image: %s", key, f->image_why);
             diag_note("a %s asset can be PNG, RGB PSD, JPEG, TGA or BMP; for the raw bytes, use List<byte>",
                       kind_name(kind));
             return false;
@@ -1296,7 +1296,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
             if (!f) {
                 clear_sides(&sides);
                 free(folder);
-                diag_error(at, "'%s' can't be read (%s)", written, path);
+                diag_error_rule(at, "'%s' can't be read (%s)", written, path);
                 return false;
             }
             const bool is_fbx = fbx_file_is(f->data, f->len, key);
@@ -1313,7 +1313,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
             for (int i = 0; i < sides.count; i++) free(sides.sides[i].path);
             free(sides.sides);
             if (!asset_skinned_format_diagnostic(key, why, at)) {
-                diag_error(at, "'%s' %s", key, why);
+                diag_error_rule(at, "'%s' %s", key, why);
                 if (note[0]) diag_note("%s", note);
             }
             return false;
@@ -1366,7 +1366,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
                 if (!f) {
                     clear_sides(&sides);
                     free(folder);
-                    diag_error(at, "'%s' can't be read (%s)", written, path);
+                    diag_error_rule(at, "'%s' can't be read (%s)", written, path);
                     return false;
                 }
                 const bool is_fbx = fbx_file_is(f->data, f->len, key);
@@ -1390,7 +1390,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
                 purr_skinned_data_free(bytes);
                 for (int i = 0; i < sides.count; i++) free(sides.sides[i].path);
                 free(sides.sides);
-                diag_error(at, "'%s' can't be read (%s)", written, path);
+                diag_error_rule(at, "'%s' can't be read (%s)", written, path);
                 return false;
             }
             f->skin_tried = true;
@@ -1406,7 +1406,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
         if (!f->skin_ok) {
             if (!(kind == ASSET_ANIMATIONS || kind == ASSET_ANIMATION ? asset_animations_format_diagnostic(key, f->skin_why, at)
                                           : asset_skinned_format_diagnostic(key, f->skin_why, at))) {
-                diag_error(at, "'%s' %s", key, f->skin_why);
+                diag_error_rule(at, "'%s' %s", key, f->skin_why);
                 if (f->skin_note[0]) diag_note("%s", f->skin_note);
             }
             return false;
@@ -1447,7 +1447,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
                 f = read_bytes_at(path);
                 if (!f) {
                     free(folder);
-                    diag_error(at, "'%s' can't be read (%s)", written, path);
+                    diag_error_rule(at, "'%s' can't be read (%s)", written, path);
                     return false;
                 }
                 // What it is from here on: its bytes, where it was taken from the record
@@ -1466,7 +1466,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
             free(folder);
             f = read_at(path); // Where it is now: reading a file beside it may have moved the list
             if (!f) {
-                diag_error(at, "'%s' can't be read (%s)", written, path);
+                diag_error_rule(at, "'%s' can't be read (%s)", written, path);
                 return false;
             }
             f->mesh_tried = true;
@@ -1478,7 +1478,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
             memcpy(f->mesh_note, note, sizeof note);
         }
         if (!f->mesh_ok) {
-            diag_error(at, "'%s' %s", key, f->mesh_why);
+            diag_error_rule(at, "'%s' %s", key, f->mesh_why);
             if (f->mesh_note[0]) diag_note("%s", f->mesh_note);
             return false;
         }
@@ -1492,7 +1492,7 @@ static bool read_item(asset_match *item, const char *key, const char *path, cons
             f->utf8 = is_utf8(f->data, f->len);
         }
         if (!f->utf8) {
-            diag_error(at, "'%s' isn't UTF-8 text", key);
+            diag_error_rule(at, "'%s' isn't UTF-8 text", key);
             diag_note("for the file's raw bytes, use List<byte>");
             return false;
         }
@@ -1509,7 +1509,7 @@ bool asset_mesh_tangents(asset_value *value, const loc at)
         // only: generating a variant never reimports or moves the file table.
         read_file *f = files_find(item->abs);
         if (!f || !f->mesh_ok) {
-            diag_error(at, "can't compute tangents for '%s': its mesh wasn't loaded", item->key);
+            diag_error_rule(at, "can't compute tangents for '%s': its mesh wasn't loaded", item->key);
             return false;
         }
         if (!f->tangent_tried && f->tangent_ahead) { // Read ahead, of this mesh (model_one)
@@ -1543,7 +1543,7 @@ bool asset_mesh_tangents(asset_value *value, const loc at)
             free(encoded);
         }
         if (!f->tangent_ok) {
-            diag_error(at, "'%s' %s", item->key, f->tangent_why);
+            diag_error_rule(at, "'%s' %s", item->key, f->tangent_why);
             if (f->tangent_note[0]) diag_note("%s", f->tangent_note);
             return false;
         }
@@ -1583,7 +1583,7 @@ static asset_value *asset_resolve_impl(const char *declaring_as_given, const str
     char *declaring = declaring_abs(declaring_as_given);
     const char *written = asset_written_path(path);
     if (!*written) {
-        diag_error(at, "an asset's path can't be empty: write one relative to this file, like \"art/hero.png\"");
+        diag_error_rule(at, "an asset's path can't be empty: write one relative to this file, like \"art/hero.png\"");
         free(declaring);
         return NULL;
     }
@@ -1598,7 +1598,7 @@ static asset_value *asset_resolve_impl(const char *declaring_as_given, const str
     const bool url = asset_path_is_url(written, strlen(written));
     const bool glob = !url && asset_path_is_glob(written, strlen(written));
     if (glob && !many) {
-        diag_error(at, "'%s' can match many files, and this type holds one", written);
+        diag_error_rule(at, "'%s' can match many files, and this type holds one", written);
         diag_note("use 'List<%s>' or 'Map<string, %s>', or name one file", kind_name(kind), kind_name(kind));
         free(folder);
         return NULL;
@@ -1614,7 +1614,7 @@ static asset_value *asset_resolve_impl(const char *declaring_as_given, const str
         compile_progress("Importing asset", written, 0, 1);
         const fetched *f = fetch_url(written, game_folder);
         if (!f->path) {
-            diag_error(at, "'%s' can't be fetched: %s", written, f->failed);
+            diag_error_rule(at, "'%s' can't be fetched: %s", written, f->failed);
             diag_note("purrc downloads a URL once and keeps it in the game's .purr/ folder");
             ok = false;
         } else {
@@ -1634,7 +1634,7 @@ static asset_value *asset_resolve_impl(const char *declaring_as_given, const str
         glob_walk w = {base_slash, written + prefix_len, prefix, {0}, {0}};
         folder_find_files_in(base_slash, glob_enters, glob_found, &w);
         if (w.keys.count == 0) {
-            diag_error(at, "no file matches '%s'", written);
+            diag_error_rule(at, "no file matches '%s'", written);
             diag_note("it searches from this file's folder, %s", folder);
             ok = false;
         } else {

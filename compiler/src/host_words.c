@@ -326,6 +326,7 @@ static const struct {
     const char *purr, *name;
 } host_types[] = {
     {DIAG_HOST_UNITY, "Box2D.Body", "PurrRigidbody2D"},
+    {DIAG_HOST_UNITY, "Box2D.CharacterController", "PurrCharacterController2D"},
     {DIAG_HOST_UNITY, "Box3D.Body", "PurrRigidbody"},
     {DIAG_HOST_UNITY, "Box3D.Wheel", "PurrWheelCollider"},
     {DIAG_HOST_UNITY, "Box3D.Car", "PurrCar"},
@@ -570,7 +571,7 @@ void diag_error_host(const loc at, const int w, ...)
     va_start(args, w);
     vsnprintf(message, sizeof message, host_text(at, (host_word)w), args);
     va_end(args);
-    diag_error(at, "%s", message);
+    diag_error_rule(at, "%s", message);
 }
 
 void diag_warning_host(const loc at, const int w, ...)

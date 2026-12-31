@@ -15,7 +15,7 @@ export class Ferry extends Simulated {
     @simulate static voyage() {}
 
     @simulate @after(Ferry) sail() { // expect: PTS0004 includes: @after(() => Ferry.voyage)
-        this.remaining = TRANSIT_TICKS; // expect: PTS0003 includes: TRANSIT_TICKS is computed on the page. Use a numeric literal
+        this.remaining = TRANSIT_TICKS;
     }
 }
 
@@ -39,7 +39,8 @@ export class Crate extends Simulated {
     grid: number[][] = []; // expect: PTS0001
     looseAny: any[] = []; // expect: PTS0001
     badMap = new Map<number, i32>(); // expect: PTS0001
-    frozen: readonly number[] = []; // expect: PTS0001
+    frozen: readonly number[][] = []; // expect: PTS0001
+    pair: readonly [number, number] = [1, 2]; // expect: PTS0001
     tagged = "a\u0001b"; // expect: PTS0002
     later?: Date; // expect: PTS0001
     static start = Math.random(); // expect: PTS0002
@@ -54,13 +55,13 @@ export class Crate extends Simulated {
         console.log("tick"); // expect: PTS0003
         this.hp = this.hp / 2; // expect: PTS0005
         pageCount += 1; // expect: PTS0003
-        this.speed = TAU; // expect: PTS0003 includes: Use a numeric literal for the shared constant. You can use Math.PI directly
+        this.speed = TAU;
         this.glow = 1; // expect: PTS0002
         const scene = new THREE.Scene(); // expect: PTS0002
         if (this.position === Vec3.zero) return; // expect: PTS0002
         switch (this.hp) { case 1: this.hp = 2; case 2: break; } // expect: PTS0002
-        switch (this.speed) { default: break; } // expect: PTS0002
-        this.hp = this.hp || 5; // expect: PTS0002
+        switch (this.position) { default: break; } // expect: PTS0002 includes: switch doesn't work on
+        this.hp = this.hp && true; // expect: PTS0002 PTS0010 includes: Both sides need the same type.
         this.draw(); // expect: PTS0007
         View(this.draw); // expect: PTS0002
         View(() => { this.hp = 1; }); // expect: PTS0009
@@ -149,7 +150,7 @@ export class Shelf extends Simulated {
         this.items.sort(); // expect: PTS0002
         // @ts-expect-error Exercise the simulation diagnostic alongside TypeScript's array check.
         this.items.clear(); // expect: PTS0002 includes: this.items.length = 0
-        const first = this.label[0]; // expect: PTS0002
+        const first = this.label[0];
         if (this.items === copy) return; // expect: PTS0002
         this.label = this.label.toUpperCase(); // expect: PTS0002
         const loose = []; // expect: PTS0001
@@ -203,6 +204,19 @@ export class Twice extends Simulated {
         if (this.other !== null) this.other.hurt(1); // expect: PTS0007
         this.x = this.missing; // expect: PTS0010 PTS0002
     }
+}
+
+// A variable whose own line is refused: nothing is said of the lines after it that use it
+export class Left extends Simulated {
+    hp: i32 = 1; name = ""; at: Vec3 = Vec3.zero;
+    @simulate typed() { const day: Date = new Date(); if (day.getTime() > 0) this.hp = 1; } // expect: PTS0001
+    @simulate made() { const day = new Date(); this.hp = day.getTime(); this.at = this.at.scale(day.getTime()); } // expect: PTS0002
+    @simulate anything() { const all: any = 1; if (all > 0) this.hp = all; } // expect: PTS0001
+    @simulate listed() { const all: unknown[] = []; all.push(1); this.hp = all.length; for (const one of all) this.hp += 1; } // expect: PTS0001
+    @simulate keyed() { const keys = Object.keys(this.at); for (const key of keys) this.name += key; } // expect: PTS0003
+    @simulate called() { let three = () => 3; this.hp = three(); } // expect: PTS0002
+    @simulate reserved() { const purrHp = 1; this.hp = purrHp; } // expect: PTS0006
+    @simulate one() { const day: Date = new Date(); this.hp = window.innerWidth; } // expect: PTS0001 PTS0003
 }
 
 export class Frozen extends Simulated {

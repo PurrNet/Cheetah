@@ -1,0 +1,2 @@
+// ...and with this beside it the match goes by how the camera is turned, and by nothing else of it
+system Face(mut Holder holder, Hand hand) { holder.yaw = PurrCameraDegrees(hand.purrCamera).y; }

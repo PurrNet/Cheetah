@@ -195,7 +195,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsScriptable(INamedTypeSymbol type)
         {
             for (var b = type.BaseType; b != null; b = b.BaseType)
-                if (b.Name == "ScriptableObject" && IsUnity(b))
+                if (b.Name == "ScriptableObject" && IsUnity(b) || b.Name == "Resource" && IsGodot(b))
                     return true;
             return false;
         }
@@ -487,6 +487,9 @@ namespace PurrNet.Cheetah.CSharp
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
+                return "unity";
+            // A Resource only this machine's code reads may be of any class, saved or not (ScriptableObjects)
+            if (HoldsGodotAsset(type) && !dataFields.Contains(member))
                 return "unity";
             if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
@@ -862,9 +865,12 @@ namespace PurrNet.Cheetah.CSharp
                 bool hasChar2D = types.Any(t => t != null && IsGodotCharacter2D(t));
                 if (has3D) text += ", Box3D.Body";
                 if (has2D) text += ", Box2D.Body";
+                if (types.Select(GodotRigidClass).FirstOrDefault(GodotAsksRigid) is string rigid) text += ", " + GodotRigid(rigid);
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
+                if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)
+                    text += GodotPutFlat(turned) ? ", Godot.KeptAngle" : ", Godot.KeptAngles";
                 // Direct spawns have no PackedScene to attach the default Godot layer and mask.
                 if (godotHasLayers && (has2D || has3D))
                 {
@@ -1005,6 +1011,7 @@ namespace PurrNet.Cheetah.CSharp
                 PlainStatics(body, m, method, name, statically);
                 PlainRaises(body, m, method, name);
                 PlainTurns(body, m, method); // (Identity.Active.Plain)
+                PlainMoves(body, m, method); // (Identity.Moved.Plain)
                 GodotHiddenCommands(body, m);
                 if (IsGodotHost) GodotPhysicsReads(body, m, method);
                 if (IsGodotHost) GodotPlainWrites(body, m, method, name);
@@ -1056,7 +1063,7 @@ namespace PurrNet.Cheetah.CSharp
         // ...of what Godot's own nodes have in the match: its body, its character, its layers, its car
         static bool GodotWrites(Facts f) =>
             f.GodotBody3D == Access.Write || f.GodotBody2D == Access.Write || f.GodotChar3D == Access.Write || f.GodotChar2D == Access.Write
-            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write;
+            || f.GodotLayers == Access.Write || f.GodotVehicle == Access.Write || f.GodotAngles == Access.Write;
 
         // (`names`: those of the file that are spelled as state is)
         void PlainWrites(SyntaxNode body, CachedModel m, IMethodSymbol method, string name, HashSet<string> state, SimpleNameSyntax[] names)
@@ -1409,6 +1416,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(MovedKeys(symbol)); // Code moves its objects by their Transforms, or sizes them (Unity.Physics.Moved)
                 json.Append(ChildrenKey(symbol)); // Its code asks what is under its object (Identity.Children)
                 json.Append(FindsKey(symbol)); // ...and finds under it by name (Identity.Names)
+                json.Append(PlainKeys(symbol)); // ...and what the plain GameObjects above it answer (Identity.Plain)
                 json.Append(TouchesKey(symbol)); // ...and the touches its handlers hear (Touches)
                 json.Append(InterfacesKey(symbol));
                 json.Append(KeepsKey(symbol, path)); // ...and whether it keeps its own object across scene loads (Identity.Statics)
@@ -1504,6 +1512,7 @@ namespace PurrNet.Cheetah.CSharp
             json.Append(ColliderPartFacts()); // ...and tells an object's colliders apart by their mark
             json.Append(ActiveFacts()); // Whether it turns objects off (Identity.Active)
             json.Append(ChildrenFacts()); // Whether it asks what is under an object not its own (Identity.Children)
+            json.Append(PlainFacts()); // ...or what the plain GameObjects above any object answer (Identity.Plain)
             json.Append(NameFacts()); // The names and paths it finds objects by (Identity.Names)
             json.Append(JointFacts()); // Whether it measures joints or connects them elsewhere (Unity.Physics.Joints.Code)
             json.Append(ScaleFacts()); // ...and sets a Transform's scale, which a spawned body's shapes take (Unity.Physics.Scales)
@@ -1772,7 +1781,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // An asset of a ScriptableObject of the game's: which row of the build's data (Lowerer.ScriptableObjects.cs)
                 shape.Form = "data";
-                shape.Type = Qualified(asset);
+                shape.Type = Qualified(AssetRoot(asset));
                 string cs = MetadataName(asset);
                 shape.Cs = cs == shape.Type ? null : cs;
             }

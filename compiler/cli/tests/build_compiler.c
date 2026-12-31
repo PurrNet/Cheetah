@@ -55,6 +55,14 @@ int main(int argc, char **argv)
             if (strcmp(argv[i], "-flto=thin") == 0 || strncmp(argv[i], "--thinlto-", 10) == 0) return source ? 11 : 12;
         }
     }
+    // A debug build for an engine: the game's own code has its variables, for a native debugger, and the plumbing its lines
+    if (sys_env("PURR_TEST_BUILD_REQUIRE_VARIABLES") && source && strstr(path_base(source), "_plumbing")) {
+        const char *level = "";
+        for (int i = 1; i < argc; i++) {
+            if (strcmp(argv[i], "-g") == 0 || strcmp(argv[i], "-gline-tables-only") == 0) level = argv[i];
+        }
+        if (strcmp(level, strstr(path_base(source), "_plumbing_code") ? "-g" : "-gline-tables-only") != 0) return 14;
+    }
     if (!output) return 0; // The fake host, or a compiler discovery probe
     // What purr must not hand on to what it starts (register_test.mjs)
     const char *forbidden = sys_env("PURR_TEST_BUILD_FORBID_ENV");

@@ -189,7 +189,7 @@ static void gen_visibility(gen *g)
         for (int k = 0; k < i; k++) {
             const decl *before = prog->components.items[k];
             if (!d->is_local && !before->is_local && visibility_key(d) == visibility_key(before))
-                diag_error(d->at, "two components have the same internal ID: rename one of them");
+                diag_error_rule(d->at, "two components have the same internal ID: rename one of them");
         }
     }
     sb_put(o, "    default: return 0;\n    }\n}\n\n"

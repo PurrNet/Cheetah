@@ -4,13 +4,20 @@
 // Nothing is said of one that does neither or only one of them, called or not.
 
 import ts from "@typescript/typescript6";
+import { does, doesSo, doIt, wasWritten } from "./accessors.js";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
+import { nothing } from "./maybe.js";
+import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
-import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
+import { isAll } from "./literals.js";
+import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
+import { ModuleFunctions } from "./modules.js";
+import { lineOf } from "./rewritten.js";
 import type { Tree } from "./tree.js";
+import { Wholes } from "./wholes.js";
 
 /** Something a body does, where it's written, and how a sentence says it: "changes gold", "uses document". */
 export interface Use {
@@ -18,6 +25,10 @@ export interface Use {
     readonly said: string;
     /** A function or a value that could be the match's too, once written as the match's: no View is its fix. */
     readonly plain?: boolean;
+    /** A constant that the match can't have as it is: what's wrong with it, and what to write instead. */
+    readonly why?: string;
+    /** The field of this machine's that it uses, whether it sets it, and where to do that instead. */
+    readonly local?: { readonly name: string; readonly sets: boolean; readonly holds: Holds; readonly declared: boolean };
 }
 
 /** What a helper is to those who call it. A `mixed` one is an error in itself, so its callers say nothing. */
@@ -47,9 +58,9 @@ interface PlainCall {
 
 /** What puts a change off to the end of the tick, or is the match's alone, on `this` or another entity. */
 const ENTITY_CALLS = new Set(["send", "destroy", "spawn", "snap", "setParent", "giveOwnership", "removeOwnership", "findAll"]);
-const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
+export const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
 /** What JavaScript has that the match computes with. */
-const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "Record", "Partial"]);
+const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Partial"]);
 /** JavaScript's own that only works something out. */
 const PLAIN = new Set(["Number", "Boolean", "Object", "JSON", "BigInt", "Symbol", "parseInt", "parseFloat", "isNaN", "isFinite", "RegExp", "Error"]);
 export const MATCH_CLOCKS = new Set(["tick", "time", "deltaTime", "fixedTime", "fixedDeltaTime",
@@ -83,12 +94,18 @@ export class Helpers {
     private readonly helpers: SimMethod[] = [];
     /** The plain classes simulated code uses: what is in them is no page's code. */
     private readonly plain = new Set<ts.Node>();
+    /** The functions outside the classes, and those of them that simulated code runs. */
+    private readonly modules: ModuleFunctions;
+    private readonly outsiders = new Set<ts.Node>();
     readonly naming: Names;
     readonly having: Havings;
+    readonly wholes: Wholes;
 
     constructor(private readonly checker: ts.TypeChecker, private readonly classes: Classes, private readonly tree: Tree,
                 readonly sources: readonly ts.SourceFile[]) {
+        this.modules = new ModuleFunctions(checker, sources);
         this.naming = new Names(checker, classes, this);
+        this.wholes = new Wholes(checker, classes);
         this.having = new Havings(checker, classes, this, sources);
         for (const cls of classes.all) {
             for (const m of cls.methods) {
@@ -139,7 +156,7 @@ export class Helpers {
         if (page) return page;
         for (const n of named) {
             const of = n.to.kind === "helper" ? this.pageOf(n.to) : undefined;
-            if (of) return { ...this.page.get(of)!, node: n.node, said: `calls ${of.name}, which ${this.uses(of)}` };
+            if (of) return { ...this.page.get(of)!, node: n.node, said: `${doesSo(of)}, which ${this.uses(of)}` };
         }
         return null;
     }
@@ -147,10 +164,13 @@ export class Helpers {
     /** Why simulated code can't call `m`, one of the page's, and what to write at `call`. */
     refusal(m: SimMethod, call: ts.CallExpression | null, asked: boolean): string {
         const use = this.page.get(m)!;
-        const why = `Simulated code can't call ${m.name}: it ${this.uses(m)}`;
+        if (use.why && asked) return `Simulated code can't ${does(m)}: ${use.why}`;
+        const why = `Simulated code can't ${does(m)}: it ${this.uses(m)}`;
         if (use.plain) return `${why}. Write what it needs as a method or a static method of a Simulated class.`;
         if (!call) return `${why}, which belongs to the page. Call it in View(() => ...) from a method the match runs.`;
         if (asked) return `${why}, which belongs to the page. Read it on the page and send it in the player's Input or a @command.`;
+        const was = wasWritten(m.node);
+        if (was && was.as !== "#") return `${why}, which belongs to the page. ${doIt(m)} in View(() => ...).`;
         const text = call.getText();
         const written = text.length <= 60 && !text.includes("\n") ? text : `${call.expression.getText()}(...)`;
         return `${why}, which belongs to the page. Write View(() => ${written})` + (m.returns.k === "void" && !m.isAsync && !m.signature
@@ -165,8 +185,8 @@ export class Helpers {
                 if (n.to.begins) continue; // (new Enemy() says so itself as the page runs it)
                 if (n.to.kind !== "helper" || !this.family(n.to).some(m => this.side(m) === "match")) continue;
                 const m = this.family(n.to).find(m => this.side(m) === "match")!;
-                problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? "use" : "call"} ${n.to.name}: it ${this.changes(m)}, which only the match can. ` +
-                    "Call it in a @simulate, @on or @command method."));
+                problems.push(problemAt("PTS0007", n.node, `${how} can't ${n.value ? `use ${n.to.name}` : does(n.to)}: it ${this.changes(m)}, which only the match can. ` +
+                    `${n.value ? "Call it" : doIt(n.to)} in a @simulate, @on or @command method.`));
             }
         };
         for (const [node] of this.classes.localCommands) say(this.read(node).named, `${(node as ts.MethodDeclaration).name.getText()}, which runs on the page,`);
@@ -235,7 +255,7 @@ export class Helpers {
                     for (const n of this.reached(this.body(m))) {
                         const through = this.family(n.to).find(x => of.has(x) && wants(x));
                         if (!through) continue;
-                        of.set(m, { ...of.get(through)!, said: `calls ${through.name}, which ${of.get(through)!.said.replace(/^calls .*?, which /, "")}` });
+                        of.set(m, { ...of.get(through)!, said: `${doesSo(through)}, which ${of.get(through)!.said.replace(/^(calls|reads|sets) .*?, which /, "")}` });
                         grew = true;
                         break;
                     }
@@ -327,6 +347,7 @@ export class Helpers {
             if (seen.has(at)) continue;
             seen.add(at);
             classes?.add(at.parent);
+            if (classes && isOuter(at)) this.outsiders.add(at);
             const found = this.plainBody(at);
             named.push(...found.named);
             next.push(...found.plain.map(p => p.to));
@@ -345,7 +366,8 @@ export class Helpers {
         if (seen.has(method)) return null;
         seen.add(method);
         const { changes, plain } = this.plainBody(method);
-        if (changes) return changes;
+        // (The page has a function outside the classes too, and Match's time)
+        if (changes && !(isOuter(method) && changes.said.startsWith("reads "))) return changes;
         for (const p of plain) {
             const use = this.plainUse(p.to, seen);
             if (use) return use;
@@ -476,6 +498,20 @@ export class Helpers {
         return this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(left) ? left.name : left) === kept;
     }
 
+    /** What `changers` has by what it changes, of every file. */
+    private changersBy(): ReadonlyMap<ts.Symbol, readonly ts.Node[]> {
+        if (this.changedBy) return this.changedBy;
+        const all = this.changedBy = new Map<ts.Symbol, ts.Node[]>();
+        for (const file of this.sources) for (const [kept, by] of this.changers(file).by) {
+            const those = all.get(kept);
+            if (those) those.push(...by);
+            else all.set(kept, [...by]);
+        }
+        return all;
+    }
+
+    private changedBy: Map<ts.Symbol, ts.Node[]> | undefined;
+
     private readonly changing = new Map<ts.Symbol, { readonly at: ts.Node; readonly deep: number; readonly setsUp: boolean }[]>();
 
     /** Every change in the game's code of what `kept` holds, and each `kept = ...` (0 deep). */
@@ -483,13 +519,62 @@ export class Helpers {
         let all = this.changing.get(kept);
         if (all) return all;
         this.changing.set(kept, all = []);
-        for (const file of this.sources) for (const n of file.text.includes(kept.name) ? this.changers(file).by.get(kept) ?? [] : []) {
+        for (const n of this.changersBy().get(kept) ?? []) {
             const place = this.gives(n, kept) ? null : this.classes.changed(n, () => false); // this.gold += 1
             const itself = !!place && ts.isPropertyAccessExpression(place) && !ts.isCallExpression(n) && this.checker.getSymbolAtLocation(place.name) === kept;
             const deep = itself || this.gives(n, kept) ? 0 : this.changedIn(n, kept) || -1;
             if (deep >= 0) all.push({ at: n, deep, setsUp: this.setsUp(n) });
         }
         return all;
+    }
+
+    private readonly settled = new Map<SimStruct, boolean>();
+
+    /**
+     * Whether nothing in the game's code changes a `struct` once it's made, so a copy of one is never told from it:
+     * `class Point { constructor(readonly x: f32, readonly y: f32) {} plus(o: Point): Point { ... } }`.
+     */
+    isSettled(struct: SimStruct): boolean {
+        const known = this.settled.get(struct);
+        if (known !== undefined) return known;
+        this.settled.set(struct, false); // One that holds itself
+        const own = (n: ts.Node): boolean => {
+            let around: ts.Node = n;
+            while (around.parent && !ts.isFunctionLike(around)) around = around.parent;
+            return ts.isConstructorDeclaration(around) && kinds.includes(around.parent) && n.getText().startsWith("this.");
+        };
+        // A class that is under another, or may be null, is kept with those: each says its own fields
+        const kinds: readonly ts.Node[] = struct.family ? [...struct.family.members.keys()] : [struct.node];
+        // By where a field is declared: `list[0]!.x` has a symbol of its own for it
+        const declared = (field: ts.Symbol): boolean => !!field.declarations?.some(d => {
+            let around: ts.Node | undefined = d.parent;
+            while (around && !kinds.includes(around) && !ts.isSourceFile(around)) around = around.parent;
+            return !!around && kinds.includes(around);
+        });
+        const whole = (type: PType): boolean => type.k === "maybe" ? whole(type.of) : type.k === "struct" ? this.isSettled(type.of)
+            : ["float", "int", "bool", "enum", "text", "player"].includes(type.k);
+        const settled = !struct.broken && struct.fields.every(f => whole(f.type))
+            && this.sources.every(file => [...this.changers(file).by].every(([field, by]) => !declared(field) || by.every(own)) && !this.swapped(file).some(declared));
+        this.settled.set(struct, settled);
+        return settled;
+    }
+
+    private readonly swaps = new Map<ts.SourceFile, readonly ts.Symbol[]>();
+
+    /** The fields of `file` that a pattern gives values: `[at.x, at.y] = [at.y, at.x]`. */
+    private swapped(file: ts.SourceFile): readonly ts.Symbol[] {
+        const known = this.swaps.get(file);
+        if (known) return known;
+        const found: ts.Symbol[] = [];
+        const visit = (n: ts.Node, given: boolean): void => {
+            const symbol = given && ts.isPropertyAccessExpression(n) ? this.checker.getSymbolAtLocation(n.name) : undefined;
+            if (symbol) found.push(symbol);
+            const pattern = ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && (ts.isArrayLiteralExpression(n.left) || ts.isObjectLiteralExpression(n.left)) ? n.left : null;
+            ts.forEachChild(n, child => visit(child, given || child === pattern));
+        };
+        visit(file, false);
+        this.swaps.set(file, found);
+        return found;
     }
 
     /**
@@ -637,18 +722,18 @@ export class Helpers {
      * Where `name`, a copy the match has of what `kept` holds, is read in `root` once that may have changed: TypeScript's
      * is the one that changed. `least`: 2 where it's an element of it, 1 where it's the whole.
      */
-    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number): { readonly use: ts.Node; readonly by: ts.Node } | null {
+    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number, path: readonly string[] = []): { readonly use: ts.Node; readonly by: ts.Node } | null {
         const uses: ts.Node[] = [];
         const visit = (n: ts.Node): void => {
             // (How many a list of them has is the same in the copy)
             if (ts.isIdentifier(n) && n.parent !== name.valueDeclaration && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)
-                && !(least === 2 && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
+                && !(least === 2 && !path.length && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
             ts.forEachChild(n, visit);
         };
         visit(root);
         if (!uses.length) return null;
         const made = name.valueDeclaration!;
-        for (const by of this.changesIn(root, kept, least)) {
+        for (const by of this.changesIn(root, kept, least, path)) {
             if (ts.isVariableDeclaration(made) && by.pos < made.end && by.end >= made.pos) continue;
             // One before it's made has no part in it
             if (made.pos > by.end) continue;
@@ -705,8 +790,10 @@ export class Helpers {
         let found: { readonly use: ts.Node; readonly by: ts.Node } | null = null;
         const visit = (n: ts.Node): void => {
             if (found) return;
-            const taken = this.takenFrom(n, symbol);
+            const taken = this.takenFrom(n, symbol), part = !taken && this.partFrom(n, symbol);
             if (taken) found = this.staleAfter(taken.name, taken.root, kept, 2);
+            // const slot = bag.slot;  (a change of what is in it: another slot in the bag is another's)
+            else if (part) found = this.staleAfter(part.name, part.root, kept, least + part.path.length, least === 2 ? ["[]", ...part.path] : part.path);
             if (found) return;
             if (ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === symbol) {
                 const on = this.goes(n);
@@ -731,9 +818,32 @@ export class Helpers {
         const type = this.checker.getTypeAtLocation(n.name), of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
         const name = this.classes.structOfType(of) && this.checker.getSymbolAtLocation(n.name);
         if (!name) return null;
-        let root: ts.Node = loop ? loop.statement : n;
-        while (!loop && !ts.isBlock(root) && !ts.isCaseBlock(root) && !ts.isFunctionLike(root)) root = root.parent;
-        return { name, root };
+        return { name, root: loop ? loop.statement : linesAround(n) };
+    }
+
+    /** ...of what is in the object `from`, or in one of its lists: `const slot = bag.slot;`, `const first = bag.slots[0]!;`, and its place there (changedAt). */
+    private partFrom(n: ts.Node, from: ts.Symbol): { readonly name: ts.Symbol; readonly root: ts.Node; readonly path: readonly string[] } | null {
+        if (!ts.isVariableDeclaration(n) || !ts.isIdentifier(n.name) || !n.initializer || !this.classes.isKept(this.checker.getTypeAtLocation(n.name))) return null;
+        const path: string[] = [];
+        for (let e = n.initializer; ;) {
+            if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
+            else if (ts.isPropertyAccessExpression(e) && !this.classes.isReference(e.expression)) {
+                path.unshift(e.name.text);
+                e = e.expression;
+            } else if (ts.isElementAccessExpression(e)) {
+                path.unshift("[]");
+                e = e.expression;
+            } else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["find", "get", "at"].includes(e.expression.name.text)) {
+                path.unshift("[]");
+                e = e.expression.expression;
+            } else if (ts.isIdentifier(e)) {
+                const at = this.checker.getSymbolAtLocation(e), name = this.checker.getSymbolAtLocation(n.name);
+                if (at === from) return path.length && name ? { name, root: linesAround(n), path } : null;
+                const made = at?.valueDeclaration;
+                if (!made || made === n || !ts.isVariableDeclaration(made) || !made.initializer || !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return null;
+                e = made.initializer; // (const slot = bag.slot; const items = slot.items;)
+            } else return null;
+        }
     }
 
     private readonly refound = new Map<ts.Node, boolean>();
@@ -1054,7 +1164,77 @@ export class Helpers {
             return maker && this.classes.canBePlain(made!) ? [maker] : [];
         }
         const runs = ts.isPropertyAccessExpression(n) ? this.classes.families.runs(n.name) : undefined;
-        return runs && this.classes.canBePlain(runs.within) ? runs.cases.map(c => c.body) : [];
+        if (runs && this.classes.canBePlain(runs.within)) return runs.cases.map(c => c.body);
+        const outer = this.outerAt(n);
+        return outer ? [outer] : [];
+    }
+
+    // ---------------------------------------------------------------------------------------------------- functions outside the classes
+
+    /** The function outside the classes that `n` is called by, where the match can have it. */
+    outerAt(n: ts.Node): ts.FunctionDeclaration | ts.MethodDeclaration | null {
+        const outer = this.modules.called(n);
+        return outer && isOuter(outer) && !this.pageOfOuter(outer) ? outer : null;
+    }
+
+    /** Why the match can't have the function outside the classes that `callee` names, or null for what is none. */
+    outerCannot(callee: ts.Expression): string | null {
+        const outer = this.modules.called(callee), name = callee.getText().replace(/\s+/g, "");
+        if (!outer) return null;
+        if (!isOuter(outer)) return `${name} has a line with others. Give it one of its own.`;
+        const use = this.pageOfOuter(outer);
+        if (!use) return null;
+        const at = ts.isPropertyAccessExpression(use.node.parent) && use.node.parent.expression === use.node ? use.node.parent.name : use.node;
+        const made = this.checker.getSymbolAtLocation(ts.isIdentifier(use.node) && this.isVariable(use.node) ? use.node : at)?.valueDeclaration;
+        // `let made = 0;`, `static made = 0;`
+        return made && (ts.isPropertyDeclaration(made) || ts.isVariableDeclaration(made) && !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) && this.sources.includes(made.getSourceFile())
+            ? `${name} uses ${made.name.getText()}, which the match doesn't have. Make it a static field of a Simulated class.` : `${name} ${use.said}, which belongs to the page. Call it in View(() => ...).`;
+    }
+
+    private isVariable(n: ts.Identifier): boolean {
+        const made = this.checker.getSymbolAtLocation(n)?.valueDeclaration;
+        return !!made && ts.isVariableDeclaration(made);
+    }
+
+    private readonly outers = new Map<ts.Node, { readonly page: Use | null; readonly calls: readonly ts.Node[] }>();
+
+    /** What of the page a function outside the classes uses, itself or through those it calls. */
+    private pageOfOuter(of: ts.Node): Use | null {
+        const seen = new Set<ts.Node>(), next = [of];
+        for (let at = next.shift(); at; at = next.shift()) {
+            if (seen.has(at)) continue;
+            seen.add(at);
+            const { page, calls } = this.outer(at);
+            if (page) return page;
+            next.push(...calls);
+        }
+        return null;
+    }
+
+    /** ...itself. What JavaScript has that the match hasn't is said where the function has it. */
+    private outer(of: ts.Node): { readonly page: Use | null; readonly calls: readonly ts.Node[] } {
+        let found = this.outers.get(of);
+        if (found) return found;
+        let page: Use | null = null;
+        const calls: ts.Node[] = [], inside = (d: ts.Node | undefined): boolean => !!d && d.getSourceFile() === of.getSourceFile() && d.pos >= of.pos && d.end <= of.end;
+        const visit = (n: ts.Node): void => {
+            if (page) return;
+            if (ts.isTypeNode(n)) {
+                page = this.pageType(n);
+                return;
+            }
+            const calls_ = this.modules.called(n);
+            if (calls_) {
+                calls.push(calls_);
+                return;
+            }
+            const use = this.pageOfNode(n, inside);
+            if (use && !use.plain) page = use;
+            ts.forEachChild(n, visit);
+        };
+        ts.forEachChild(of, visit);
+        this.outers.set(of, found = { page, calls });
+        return found;
     }
 
     /** A file's code that is no simulated class's: what it names of their methods. */
@@ -1064,12 +1244,12 @@ export class Helpers {
         let found = this.outsides.get(file);
         if (found) return found;
         const named: Named[] = [], calls: PlainCall[] = [];
-        const plain = [...this.classes.structs.values()].some(s => s.plain);
+        const plain = this.outsiders.size > 0 || [...this.classes.structs.values()].some(s => s.plain);
         const visit = (n: ts.Node): void => {
-            if (ts.isTypeNode(n) || ts.isClassDeclaration(n) && (this.classes.byNode.has(n) || this.classes.structs.has(n) || this.plain.has(n))) return;
+            if (ts.isTypeNode(n) || this.outsiders.has(n) || ts.isClassDeclaration(n) && (this.classes.byNode.has(n) || this.classes.structs.has(n) || this.plain.has(n))) return;
             this.names(n, named);
             for (const to of plain ? this.plainCalled(n) : []) {
-                if (this.classes.structs.has(to.parent as ts.ClassDeclaration)) calls.push({ node: ts.isPropertyAccessExpression(n) ? n.name : n, to });
+                if (this.classes.structs.has(to.parent as ts.ClassDeclaration) || this.outsiders.has(to)) calls.push({ node: ts.isPropertyAccessExpression(n) ? n.name : n, to });
             }
             ts.forEachChild(n, visit);
         };
@@ -1112,7 +1292,9 @@ export class Helpers {
                 return;
             }
             this.names(n, named);
-            for (const to of this.plainCalled(n)) plain.push({ node: ts.isPropertyAccessExpression(n) ? n.name : n, to });
+            const called = this.plainCalled(n);
+            for (const to of called) plain.push({ node: ts.isPropertyAccessExpression(n) ? n.name : n, to });
+            if (called.some(isOuter)) return; // (`Utils` of `Utils.clamp(3)` is no value)
             changes ??= this.changeOf(n, inside);
             page ??= this.pageOfNode(n, inside);
             ts.forEachChild(n, c => visit(c, false));
@@ -1195,21 +1377,37 @@ export class Helpers {
         }
     }
 
+    /** Whether the value that a constructor sets this machine's field to can be where that is declared, and whether it's the scene's, as what `holds` a model is. */
+    private howSet(value: ts.Expression | null, holds: Holds): { readonly holds: Holds; readonly declared: boolean } {
+        let needs = false, scene = false;
+        const visit = (n: ts.Node): void => {
+            const made = ts.isIdentifier(n) ? this.checker.getSymbolAtLocation(n)?.valueDeclaration : undefined;
+            if (n.kind === ts.SyntaxKind.ThisKeyword || made && (ts.isParameter(made) || ts.isVariableDeclaration(made) && !ts.isSourceFile(made.parent.parent.parent))) needs = true;
+            if (made && this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n)).kind === "scene") scene = true;
+            ts.forEachChild(n, visit);
+        };
+        if (value) visit(value);
+        return { holds: scene ? { ...holds, kind: "scene" } : holds, declared: !!value && !needs && (holds.kind !== "scene" || !!nothing(value)) }; // clock = new THREE.Clock()
+    }
+
     /** What `n` itself uses of the page. */
     private pageOfNode(n: ts.Node, inside: (d: ts.Node | undefined) => boolean): Use | null {
         if (ts.isPropertyAccessExpression(n)) {
             const symbol = this.checker.getSymbolAtLocation(n.name);
             const declared = symbol?.declarations?.[0];
-            if (declared && ts.isPropertyDeclaration(declared) && ts.isClassDeclaration(declared.parent)
-                && this.classes.byNode.get(declared.parent)?.locals.includes(n.name.text)) {
-                return { node: n, said: `uses ${n.name.text}, a @local field` };
+            const of = classOfField(declared), cls = of && this.classes.byNode.get(of), { text: name } = n.name;
+            if (cls?.locals.includes(name)) {
+                const typed = cls.pageTyped.get(name) ?? null, sets = ts.isBinaryExpression(n.parent) && n.parent.left === n && n.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+                return { node: n, said: `uses ${name}${typed === null ? ", a @local field" : ""}`,
+                         local: { name, sets, ...this.howSet(sets ? (n.parent as ts.BinaryExpression).right : null, typed ?? { ...this.classes.pageTypes.holds(this.checker.getTypeAtLocation(n)), own: null }) } };
             }
             if (n.name.text === "isOwner" && FRAMEWORK.test(declared?.getSourceFile().fileName ?? "")) return { node: n, said: "reads isOwner" };
             const called = this.named(n.name);
             if (called && (isPage(called) && called.kind !== "viewCall" || called.kind === "command" || called.kind === "worker")) {
                 return { node: n, said: `calls the @${called.kind} method ${called.name}` };
             }
-            return null;
+            const outer = this.modules.called(n); // Utils.log(3)
+            return outer && this.pageOfOuter(outer) ? { node: n, said: `calls ${n.getText().replace(/\s+/g, "")}` } : null;
         }
         if (!ts.isIdentifier(n) || !isValue(n)) return null;
         let symbol = ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n);
@@ -1218,6 +1416,7 @@ export class Helpers {
         if (!symbol || !declared || inside(declared)) return null;
         const own = ownName(this.checker, symbol);
         if (own) return own === "Session" || own === "Workers" ? { node: n, said: `uses ${own}` } : null;
+        if (this.wholes.has(n)) return null; // A constant's, which the match has too
         if (symbol.flags & (ts.SymbolFlags.Enum | ts.SymbolFlags.EnumMember) || this.classes.classOf(symbol) || this.classes.entityOf(symbol)
             || this.classes.shared.name(this.checker, symbol)) return null;
         const file = declared.getSourceFile();
@@ -1226,16 +1425,16 @@ export class Helpers {
             return COUNTS.has(n.text) ? null : { node: n, said: `uses ${n.text}`, ...(PLAIN.has(n.text) ? { plain: true } : {}) };
         }
         if (ts.isVariableDeclaration(declared)) {
+            const cannot = this.wholes.cannot(n), why = cannot ? { why: cannot } : {};
             if (ts.getCombinedNodeFlags(declared) & ts.NodeFlags.Const) {
                 if (this.classes.byAnimatorControllerNode.has(declared)) return null;
                 if (declared.initializer) {
-                    if (this.constant(declared.initializer)) return null;
                     const made = bare(declared.initializer);
                     if (ts.isArrowFunction(made) || ts.isFunctionExpression(made)) return this.functionUse(n, made);
-                    if (this.checker.getTypeAtLocation(n).flags & ts.TypeFlags.NumberLike) return { node: n, said: `uses ${n.text}`, plain: true };
+                    if (isAll(this.checker.getTypeAtLocation(n), ts.TypeFlags.NumberLike)) return { node: n, said: `uses ${n.text}`, plain: true, ...why };
                 }
             }
-            return { node: n, said: `uses ${n.text}` };
+            return { node: n, said: `uses ${n.text}`, ...why };
         }
         if (ts.isFunctionDeclaration(declared)) return this.functionUse(n, declared);
         if (ts.isClassDeclaration(declared)) return this.classes.canBePlain(declared) ? null : { node: n, said: `uses ${n.text}` };
@@ -1254,7 +1453,7 @@ export class Helpers {
                 const from = declared?.getSourceFile();
                 if (declared && from && !(from === of.getSourceFile() && declared.pos >= of.pos && declared.end <= of.end) && !FRAMEWORK.test(from.fileName)
                     && !COUNTS.has(x.text) && !PLAIN.has(x.text)
-                    && !(ts.isVariableDeclaration(declared) && declared.initializer && this.constant(declared.initializer))) page = true;
+                    && !this.wholes.has(x)) page = true;
             }
             ts.forEachChild(x, visit);
         };
@@ -1271,24 +1470,13 @@ export class Helpers {
         const visit = (n: ts.Node): void => {
             if (found) return;
             if (ts.isTypeReferenceNode(n)) {
-                const name = ts.isQualifiedName(n.typeName) ? n.typeName.right : n.typeName;
-                let symbol = this.checker.getSymbolAtLocation(name);
-                if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-                const file = symbol?.declarations?.[0]?.getSourceFile();
-                if (file && (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) && !FRAMEWORK.test(file.fileName)
-                    && !this.classes.shared.name(this.checker, symbol) && !COUNTS.has(name.text) && !PLAIN.has(name.text) && !/Array$/.test(name.text)) {
-                    found = { node: n, said: `takes ${name.text}` };
-                    if (!ts.isParameter(node.parent)) found = { node: n, said: `uses ${name.text}` };
-                }
+                const symbol = libraryType(this.checker, n);
+                if (symbol && !this.classes.shared.name(this.checker, symbol)) found = { node: n, said: `${ts.isParameter(node.parent) ? "takes" : "uses"} ${symbol.name}` };
             }
             ts.forEachChild(n, visit);
         };
         visit(node);
         return found;
-    }
-
-    private constant(node: ts.Expression): boolean {
-        return isConstant(this.classes, node);
     }
 
     /** "changes gold (Purse.ts:12)": where, for a use said at another's line. */
@@ -1297,7 +1485,17 @@ export class Helpers {
     }
 }
 
-const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+export const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+
+/** The browser's or a library's type that `node` names. Null for the game's own, @purrnet/cheetah's and the language's. */
+export function libraryType(checker: ts.TypeChecker, node: ts.TypeReferenceNode): ts.Symbol | null {
+    const { text } = ts.isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
+    let symbol = checker.getSymbolAtLocation(node.typeName);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const file = symbol?.declarations?.[0]?.getSourceFile();
+    return symbol && file && (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) && !FRAMEWORK.test(file.fileName)
+        && !COUNTS.has(text) && !PLAIN.has(text) && !/Array$/.test(text) ? symbol : null;
+}
 const VALUES = /[\\/](?:math|types)\.(?:d\.ts|ts)$/;
 /** The framework's objects whose every function is the match's, and the files of those a method is on. */
 const MATCH_ONLY = /^(?:Match|Physics3D|Physics2D|Chunks|Navigation|Visibility|PlayerCamera|PurrMeshCollider)$/;
@@ -1309,26 +1507,13 @@ export function inside(n: ts.Node, root: ts.Node): boolean {
 }
 
 export function isConstant(classes: Classes, node: ts.Expression): boolean {
-    node = bare(node);
-    if (ts.isAsExpression(node)) return isConstant(classes, node.expression);
-    if (classes.enumMember(node)) return true;
-    if (ts.isNumericLiteral(node) || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
-        || ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-        return true;
-    }
-    if (ts.isPrefixUnaryExpression(node) && (node.operator === ts.SyntaxKind.MinusToken || node.operator === ts.SyntaxKind.TildeToken)) {
-        return isConstant(classes, node.operand);
-    }
-    if (ts.isBinaryExpression(node)) {
-        const op = node.operatorToken.kind;
-        if (op === ts.SyntaxKind.LessThanLessThanToken || op === ts.SyntaxKind.GreaterThanGreaterThanToken
-            || op === ts.SyntaxKind.BarToken || op === ts.SyntaxKind.AmpersandToken
-            || op === ts.SyntaxKind.CaretToken || op === ts.SyntaxKind.PlusToken
-            || op === ts.SyntaxKind.MinusToken || op === ts.SyntaxKind.AsteriskToken) {
-            return isConstant(classes, node.left) && isConstant(classes, node.right);
-        }
-    }
-    return false;
+    return classes.outside.value(node) !== undefined;
+}
+
+/** The lines that a variable made at `n` can be named in. */
+function linesAround(n: ts.Node): ts.Node {
+    while (!ts.isBlock(n) && !ts.isCaseBlock(n) && !ts.isFunctionLike(n)) n = n.parent;
+    return n;
 }
 
 function bare(node: ts.Expression): ts.Expression {
@@ -1341,14 +1526,14 @@ export function placeOf(node: ts.Node): string {
     return `${node.getSourceFile().fileName.replace(/^.*[\\/]/, "")}:${lineOf(node)}`;
 }
 
-function lineOf(node: ts.Node): number {
-    const file = node.getSourceFile();
-    return file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
-}
-
 /** The method runs on the page. */
 function isPage(m: SimMethod): boolean {
     return m.kind === "view" || m.kind === "local" || m.kind === "viewCall";
+}
+
+/** Whether `n` is a function outside the classes as the lowering has one: a method that isn't one of the match's classes', or a \`function\`. */
+function isOuter(n: ts.Node): n is ts.FunctionDeclaration | ts.MethodDeclaration {
+    return ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n) && (ts.isObjectLiteralExpression(n.parent) || !!(ts.getCombinedModifierFlags(n) & ts.ModifierFlags.Static));
 }
 
 /** An identifier read or written as a value, and not a declaration's or a property's own name. */

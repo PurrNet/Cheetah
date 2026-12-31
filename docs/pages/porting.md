@@ -312,7 +312,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | A `Timer` node | A field counted down in a tick, or the `await` above |
 | A tween or an `AnimationPlayer` that shows | In a `Simulated.view(func(): ...)` |
 | A tween that moves a platform or a door | Move it in a tick: `position = position.move_toward(target, speed * delta)` |
-| `rotation.x += turn` on something that rolls over | `rotate_object_local(Vector3.RIGHT, turn)`. The match keeps the way a node points, not the angles you set: read again, `rotation.x` is within 90 degrees and the others within 180. To count rounds, keep the angle in a field and set the whole `rotation` from it |
+| `rotation.x += turn` on something that rolls over, `rotation_degrees.y` that counts rounds | The same. The match keeps the angles you set as Godot does, on each node whose code reads them back, which adds 28 bytes to it (8 in 2D). `rotate_object_local(Vector3.RIGHT, turn)` needs none |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | `agent.velocity_computed.connect(_go)` | `#@on(agent.velocity_computed)` above `_go`. The same for its other signals |
@@ -332,6 +332,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | `@rpc` that asks the server | A [command](commands.md) |
 | `@rpc` that tells everyone | Nothing. Change the field, and show it from `_process` or an [event](events.md) |
 | `ENetMultiplayerPeer`, `multiplayer.peer_connected` | `Session.open()`, `Session.join(code)` and `Simulated.player_joined` ([Network](network.md)) |
+| `@rpc` code you haven't moved yet | Keeps working, with a [`CheetahMultiplayerPeer`](godot-multiplayer.md) |
 :::
 
 :::godot-csharp
@@ -349,7 +350,7 @@ public partial class Runner : SimulatedCharacterBody3D
 | A `Timer` node | A field counted down in a tick, or the `await` above |
 | A tween or an `AnimationPlayer` that shows | In a `View(() => ...)` |
 | A tween that moves a platform or a door | Move it in a tick |
-| `Rotation += new Vector3(turn, 0, 0)` on something that rolls over | `RotateObjectLocal(Vector3.Right, turn)`. The match keeps the way a node points, not the angles you set: read again, `Rotation.X` is within 90 degrees and the others within 180. To count rounds, keep the angle in a field and set the whole `Rotation` from it |
+| `Rotation += new Vector3(turn, 0, 0)` on something that rolls over, `RotationDegrees.Y` that counts rounds | The same. The match keeps the angles you set as Godot does, on each node whose code reads them back, which adds 28 bytes to it (8 in 2D). `RotateObjectLocal(Vector3.Right, turn)` needs none |
 | An `AnimationPlayer` the game depends on | [PurrAnimator](animator.md) |
 | A `NavigationAgent3D` that leads a body | [PurrNavigationAgent3D](navigation.md#an-agent) |
 | `agent.VelocityComputed += Go` | An `[On<Events.VelocityComputed>]` method. The same for its other signals |
@@ -367,4 +368,5 @@ public partial class Runner : SimulatedCharacterBody3D
 | `[Rpc]` that asks the server | A [command](commands.md) |
 | `[Rpc]` that tells everyone | Nothing. Change the field, and show it from `_Process` or an [event](events.md) |
 | `ENetMultiplayerPeer` | [Network](network.md) |
+| `[Rpc]` code you haven't moved yet | Keeps working, with a [`CheetahMultiplayerPeer`](godot-multiplayer.md) |
 :::

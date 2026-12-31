@@ -38,6 +38,8 @@ namespace PurrNet.Cheetah.Editor
         static PurrMatchEdits()
         {
             PurrRunner.Stopped += gone => { if (gone == runner) Leave(); };
+            // On a thread of its own the match nearly always runs a step as the editor updates, and says nothing then
+            PurrRunner.StepEnded = of => { if (of == runner && tool != null) Carry(); };
             AssemblyReloadEvents.beforeAssemblyReload += () => End(true);
             EditorApplication.quitting += () => End(false);
             EditorApplication.playModeStateChanged += change =>
@@ -66,6 +68,12 @@ namespace PurrNet.Cheetah.Editor
                 runner = plays;
                 match++;
             }
+            Carry();
+        }
+
+        // What the match says, to the tool
+        static void Carry()
+        {
             while (runner.EditsNext() is string line)
             {
                 Follow(line);

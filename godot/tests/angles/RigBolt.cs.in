@@ -1,0 +1,6 @@
+using PurrNet.Cheetah;
+
+namespace Rigs;
+
+// bolt.gd in C#: what a turner makes, with angles past a round
+public partial class RigBolt : SimulatedIdentity { }

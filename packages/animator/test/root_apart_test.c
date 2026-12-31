@@ -1,6 +1,7 @@
-// Root motion of animators under what is scaled and flipped (root_apart.purr). Unity turns it by the localRotations of the
-// object and of all above it and sizes it by their localScales, each multiplied by itself, so under a flipped parent it goes
-// neither where the object's axes point nor as the object is turned. The numbers are its own, measured in 6000.0.
+// Root motion of animators under what is scaled and flipped (root_apart.purr). Unity turns it by the object's localRotation
+// and then by its parent's rotation in the world, and sizes it by the object's localScale and its parent's lossyScale, so
+// under a flipped parent it goes neither where the object's axes point nor as the object is turned. The numbers are its own,
+// measured in 6000.0. What it does under two of them is in tests/engine_against_match (game/root/under_two and the like).
 
 #include <math.h>
 #include <stdint.h>

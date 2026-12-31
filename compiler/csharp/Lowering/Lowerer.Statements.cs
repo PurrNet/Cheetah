@@ -15,7 +15,9 @@ namespace PurrNet.Cheetah.CSharp
         // Inside a list's Sort comparison, which C# writes as a number (negative: before) and Purr as a bool.
         bool sortComparison;
 
-        void Statement(StatementSyntax s, int depth)
+        void Statement(StatementSyntax s, int depth) => Told(s, depth, () => Written(s, depth)); // (Lowerer.Lost.cs)
+
+        void Written(StatementSyntax s, int depth)
         {
             From(s);
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
@@ -25,10 +27,16 @@ namespace PurrNet.Cheetah.CSharp
             TouchedAsk(s, depth);
             // A get-or-add form's `map[key] = list;`: the slot is the list already (Lowerer.Collections.Slots.cs)
             if (slotted.Contains(s))
+            {
+                Because("what it keeps was made in its place");
                 return;
+            }
             if (slotGiven.TryGetValue(s, out var slot))
             {
                 Line(depth, borrows[slot.Local] + " = " + Expression(slot.Made) + ";");
+                // (`rows[key] = row = new List<int>();`: the one line is both)
+                for (var set = (s as ExpressionStatementSyntax)?.Expression as AssignmentExpressionSyntax; set != null; set = Strip(set.Right) as AssignmentExpressionSyntax)
+                    Came(set);
                 return;
             }
             // A shown line is no statement of the simulation's: its run's send, or nothing (Identity.Shown)
@@ -46,7 +54,10 @@ namespace PurrNet.Cheetah.CSharp
             // A class adding itself to its registry or removing itself, and a counted loop's name for its row, are
             // no statements of the simulation's (Identity.Statics); nor is a stop by a name that stops nothing (Identity.Stops)
             if (code != null && (registryAliases.Contains(s) || registries.Count > 0 && IsRegistryKeeping(s)))
+            {
+                Because("the match knows its objects by itself");
                 return;
+            }
             // `DontDestroyOnLoad(gameObject);`: the entity leaves its scene (Identity.Statics)
             if (s is ExpressionStatementSyntax keep && KeepsAcrossScenes(keep.Expression, depth))
                 return;
@@ -109,6 +120,7 @@ namespace PurrNet.Cheetah.CSharp
                     // A test of a component the code holds (the one an Edit's block names) is known
                     if (condition == "true" && i.Else == null)
                     {
+                        Because("what it tests is always there");
                         Statement(i.Statement, depth);
                         break;
                     }
@@ -117,6 +129,7 @@ namespace PurrNet.Cheetah.CSharp
                     {
                         if (e.Statement is IfStatementSyntax elseIf)
                         {
+                            reached.Add(elseIf);
                             DataElse(elseIf);
                             Embedded("else if (" + Condition(elseIf.Condition) + ")", elseIf.Statement, depth);
                             e = elseIf.Else;
@@ -253,8 +266,10 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth, "continue;");
                     break;
                 case EmptyStatementSyntax _:
+                    Because("it's empty");
                     break;
                 case CheckedStatementSyntax c:
+                    Because("the match's numbers do as C#'s without it");
                     Statement(c.Block, depth);
                     break;
                 case ThrowStatementSyntax t:
@@ -294,7 +309,10 @@ namespace PurrNet.Cheetah.CSharp
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
                 return null;
             if (IsShown(s))
+            {
+                excused.Add(s);
                 return ShownSend(code.Out[s]);
+            }
             if (IsEitherLine(s)) // Written both ways, more than one line (Identity.Effects)
                 return null;
             if (s is ExpressionStatementSyntax placed && IsShownPlace(placed.Expression)) // Its Transform's line too (Unity.Physics.Snap)
@@ -364,16 +382,26 @@ namespace PurrNet.Cheetah.CSharp
             {
                 Line(depth, head);
                 Line(depth, "{");
-                if (GodotPhysicsQueryStatement(new[] { body }, 0, depth + 1) == 0)
+                var alone = new[] { body };
+                var whose = WhoseFirst(body, depth + 1); // (Lowerer.Lost.Order.cs)
+                LetAnglesGo(body, depth + 1, false);
+                if (Together(alone, 0, depth + 1, () => GodotPhysicsQueryStatement(alone, 0, depth + 1)) == 0)
                     Statement(body, depth + 1);
+                LetAnglesGo(body, depth + 1, true);
+                if (whose != null)
+                    chainKept.Remove(whose);
                 Line(depth, "}");
                 return;
             }
             var before = new List<string>();
             var inline = Simple(body, before);
+            if (inline != null)
+                reached.Add(body);
             if (inline != null && before.Count == 0)
             {
                 Line(depth, head + " " + inline);
+                CameWith(body);
+                CameByName(body);
                 return;
             }
             if (inline != null)
@@ -384,6 +412,8 @@ namespace PurrNet.Cheetah.CSharp
                     Line(depth + 1, read);
                 Line(depth + 1, inline);
                 Line(depth, "}");
+                CameWith(body);
+                CameByName(body);
                 return;
             }
             Line(depth, head);
@@ -392,17 +422,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "}");
         }
 
-        // A name for the list a foreach makes and reads, that nothing its code can name has: the loop's variable's,
-        // with `Items`, and a number where that's taken.
-        string LoopLocal(ForEachStatementSyntax fe)
-        {
-            string wanted = fe.Identifier.ValueText + "Items", name = wanted;
-            var member = fe.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            for (int n = 2; member.DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText == name)
-                || model.LookupSymbols(fe.SpanStart, name: name).Length > 0; n++)
-                name = wanted + n;
-            return name;
-        }
+        // A name for the list a foreach makes and reads: the loop's variable's, with `Items`
+        string LoopLocal(ForEachStatementSyntax fe) => FreshName(fe, fe.Identifier.ValueText + "Items");
 
         void Switch(SwitchStatementSyntax sw, int depth)
         {
@@ -436,6 +457,14 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Statements that are expressions ----
 
         void ExpressionStatement(ExpressionSyntax e, int depth)
+        {
+            int had = wrote;
+            ExpressionLines(e, depth);
+            if (wrote > had)
+                CameWith(e); // (Lowerer.Lost.Effects.cs)
+        }
+
+        void ExpressionLines(ExpressionSyntax e, int depth)
         {
             if (ChainedStatement(e, depth)) // `a = b = 0;` (Lowerer.Forms.Chained.cs)
                 return;
@@ -480,8 +509,15 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (e is AssignmentExpressionSyntax assignment)
                 SharesCollection(assignment);
+            // `_ = new List<int> { Next() };`, `new List<int> { Next() };`
+            var dropped = e is AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier: { ValueText: "_" } } unnamed } given && model.GetSymbolInfo(unnamed).Symbol is IDiscardSymbol ? given.Right : e as BaseObjectCreationExpressionSyntax;
+            if (dropped != null && (SaysNoType(dropped) || dropped == e && model.GetTypeInfo(e).Type is { IsValueType: true, DeclaringSyntaxReferences: { Length: > 0 } }))
+                return Dropped(dropped);
             if (OnlyNames(e)) // (Identity.TestedNames)
+            {
+                Because(AnotherName);
                 return null;
+            }
             // `sb.Append(a).AppendLine(b);`: text that grows (Lowerer.Text.cs)
             if (BuilderLine(e) is string grown)
                 return grown;
@@ -498,15 +534,20 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsCollection(m.ContainingType, "Dictionary") && m.Name == "Add" && call.ArgumentList.Arguments.Count == 2 && Hinted(call, m))
                     return Expression(access.Expression) + "[" + Expression(call.ArgumentList.Arguments[0].Expression) + "] = " + Expression(call.ArgumentList.Arguments[1].Expression) + ";";
             }
-            string said = Expression(e);
-            return e is ConditionalAccessExpressionSyntax && said.EndsWith("}", StringComparison.Ordinal) ? said : said + ";"; // (`b?.transform.SetParent(p);`, two lines of its own: ChainedCall)
+            string line = Expression(e);
+            if (e is ConditionalAccessExpressionSyntax && line.EndsWith("}", StringComparison.Ordinal)) // (`b?.transform.SetParent(p);`, two lines of its own: ChainedCall)
+                return line;
+            return (OnlyGives(e, line) ? "_ = " : "") + line + ";";
         }
 
         string Return(ExpressionSyntax value)
         {
             // `return Fail(error);` is `fail error;`, and a Result<E>'s `Ok` is a plain `return;`.
             if (value is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && m.Name == "Fail" && IsPurrApi(m))
+            {
+                Came(call);
                 return "fail " + Expression(call.ArgumentList.Arguments[0].Expression) + ";";
+            }
             if (model.GetSymbolInfo(value).Symbol is IPropertySymbol ok && ok.Name == "Ok" && IsResultType(ok.ContainingType))
                 return "return;";
             if (sortComparison)
@@ -541,7 +582,10 @@ namespace PurrNet.Cheetah.CSharp
             }
             // A local of a data class code changes names the place it is declared with (Lowerer.Data.Changed.cs)
             if (AnyData() && DataLocal(v, local) is string named)
+            {
+                Because(AnotherName);
                 return null;
+            }
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
             if (allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
@@ -554,7 +598,10 @@ namespace PurrNet.Cheetah.CSharp
                 if (BorrowOf(v, local, out bool copied) is string place) // (Lowerer.Collections.Shared.cs)
                     borrows[local] = place;
                 if (!copied)
+                {
+                    Because(AnotherName);
                     return null;
+                }
             }
             // An array a NonAlloc query fills: the list the query's call fills (Unity.Physics.Buffers)
             if (BufferLocal(v) is string held)
@@ -565,7 +612,14 @@ namespace PurrNet.Cheetah.CSharp
                 return array;
             // A local nothing reads: only what its value does, which an empty list or map does nothing of
             if (allowMut && v.Initializer != null && d.Parent is LocalDeclarationStatementSyntax && NeverNamed(v, local))
-                return Strip(v.Initializer.Value) is DefaultExpressionSyntax || Expression(v.Initializer.Value) is not string unread || unread == "[]" ? null : "_ = " + unread;
+            {
+                if (IsNoValue(v.Initializer.Value))
+                {
+                    Because("nothing reads it");
+                    return null;
+                }
+                return SaysNoType(v.Initializer.Value) ? TypedAndLeft(v.Initializer.Value, v.Identifier.ValueText) : "_ = " + Expression(v.Initializer.Value);
+            }
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
             if (ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
@@ -583,6 +637,44 @@ namespace PurrNet.Cheetah.CSharp
             if (v.Initializer != null)
                 text += " = " + Expression(v.Initializer.Value);
             return text;
+        }
+
+        // `null`, `default`
+        static bool IsNoValue(ExpressionSyntax e) => IsNull(Strip(e)) || Strip(e) is DefaultExpressionSyntax || Strip(e).IsKind(SyntaxKind.DefaultLiteralExpression);
+
+        // Whether Purr gives `e` its type from where it goes, as `null` and a new list have, or one of two that are picked
+        bool SaysNoType(ExpressionSyntax e) => Strip(e) switch
+        {
+            ConditionalExpressionSyntax either => SaysNoType(either.WhenTrue) || SaysNoType(either.WhenFalse),
+            SwitchExpressionSyntax picks => picks.Arms.Any(arm => SaysNoType(arm.Expression)),
+            BinaryExpressionSyntax both when both.IsKind(SyntaxKind.CoalesceExpression) => SaysNoType(both.Right),
+            ArrayCreationExpressionSyntax _ => true,
+            ImplicitArrayCreationExpressionSyntax _ => true,
+            ExpressionSyntax value => NeedsItsType(value),
+        };
+
+        // A value that nothing takes, for what working it out does
+        string Dropped(ExpressionSyntax value)
+        {
+            if (IsNoValue(value))
+            {
+                Because("nothing reads it");
+                return null;
+            }
+            return (SaysNoType(value) ? TypedAndLeft(value, FormLocal(value, "unused")) : "_ = " + Expression(value)) is string line ? line + ";" : null;
+        }
+
+        // ...of one that a local gives its type. An empty list or map does nothing
+        string TypedAndLeft(ExpressionSyntax value, string local)
+        {
+            var info = model.GetTypeInfo(value);
+            string made = Expression(value);
+            if (made == "[]")
+            {
+                Because("nothing reads it");
+                return null;
+            }
+            return TypeName(info.ConvertedType ?? info.Type, value) + " " + local + " = " + made + "; _ = " + local;
         }
 
         // `e` writes a new collection, or picks one (`c ? new List<int> { 1 } : new List<int>()`): Purr's `[1]`, which
@@ -774,14 +866,15 @@ namespace PurrNet.Cheetah.CSharp
             if (lambda.Body is BlockSyntax block)
                 Statements(block.Statements, depth + 1);
             else
-                ExpressionStatement((ExpressionSyntax)lambda.Body, depth + 1);
+                Told(lambda.Body, depth + 1, () => ExpressionStatement((ExpressionSyntax)lambda.Body, depth + 1));
             Line(depth, "}");
         }
 
         // C#'s comparison is negative when a goes first; Purr's says whether it does.
         string Comparison(ExpressionSyntax e)
         {
-            if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == "CompareTo" && call.ArgumentList.Arguments.Count == 1)
+            if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == "CompareTo" && call.ArgumentList.Arguments.Count == 1
+                && !IsGames(model.GetSymbolInfo(call).Symbol as IMethodSymbol))
                 // (Text's is Purr's CompareTo too, which `<` is not: Lowerer.Linq.Order.cs)
                 return IsText(model.GetTypeInfo(access.Expression).Type) ? Expression(e) + " < 0"
                     : Expression(access.Expression) + " < " + Expression(call.ArgumentList.Arguments[0].Expression);

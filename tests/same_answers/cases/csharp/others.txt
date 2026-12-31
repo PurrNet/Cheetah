@@ -1,0 +1,342 @@
+A loop over what another object has goes through it as it is each round, changed by the loop's own body or by what it calls. Where a line gives the field another list, C# goes on over the one it began with.
+
+### OtherListGrown: differs, collections.md
+public class ItOne { public List<int> all = new List<int> { 1, 2, 3 }; }
+public class It
+{
+    ItOne kept;
+    void Run()
+    {
+        kept = Match.Spawn(new ItOne()).GetComponent<ItOne>();
+        int sum = 0; foreach (int x in kept.all) { sum = sum * 100 + x; if (x == 1) kept.all.Add(7); if (sum > 100000000) break; } Say($"{sum} {kept.all.Count}");
+    }
+}
+
+### OtherArraySet
+public class ItTwo { public int[] all = new int[3]; }
+public class It
+{
+    ItTwo kept;
+    void Run()
+    {
+        kept = Match.Spawn(new ItTwo()).GetComponent<ItTwo>();
+        int sum = 0; foreach (int x in kept.all) { kept.all[2] = 50; sum += x; } Say($"{sum}");
+        sum = 0; foreach (int x in kept.all) { kept.all = new int[] { 4, 5, 6, 7 }; sum = sum * 10 + x; } Say($"{sum}");
+    }
+}
+
+### OtherArrayByMethod
+public class ItThree { public int[] all = new int[3]; public void Put(int i, int v) { all[i] = v; } public void Swap() { all = new int[] { 7, 8, 9 }; } }
+public class It
+{
+    ItThree kept; ItThree next;
+    void Run()
+    {
+        kept = Match.Spawn(new ItThree()).GetComponent<ItThree>();
+        next = Match.Spawn(new ItThree()).GetComponent<ItThree>();
+        next.Put(1, 90);
+        int sum = 0; foreach (int x in kept.all) { kept.Put(2, 50); sum = sum * 100 + x; } Say($"{sum}");
+        sum = 0; foreach (int x in kept.all) { kept.Swap(); sum = sum * 100 + x; } Say($"{sum}");
+        sum = 0; foreach (int x in kept.all) { kept = next; sum = sum * 100 + x; } Say($"{sum}");
+    }
+}
+
+### OtherRows
+public struct ItRow { public int a; public int[] few; }
+public class ItFour { public ItRow[] rows = new ItRow[3]; public Dictionary<int, int> by = new Dictionary<int, int>(); }
+public class It
+{
+    ItFour kept;
+    void Run()
+    {
+        kept = Match.Spawn(new ItFour()).GetComponent<ItFour>();
+        for (int i = 0; i < 3; i++) { kept.rows[i].a = i + 1; kept.rows[i].few = new int[] { i, i }; kept.by[i] = i; }
+        int sum = 0; foreach (var r in kept.rows) { kept.rows[2].a = 50; sum = sum * 100 + r.a; } Say($"{sum}");
+        sum = 0; foreach (int x in kept.rows[1].few) { kept.rows[1].few[1] = 50; sum = sum * 100 + x; } Say($"{sum}");
+        sum = 0; foreach (var p in kept.by) { sum = sum * 100 + p.Value; if (p.Key == 0) kept.by[2] = 9; } Say($"{sum}");
+    }
+}
+
+### OtherKinds
+public class ItKinds { public Queue<int> line = new Queue<int>(); public Stack<int> pile = new Stack<int>(); public HashSet<int> tags = new HashSet<int>(); public Dictionary<int, int> by = new Dictionary<int, int>(); public List<int> all = new List<int> { 1, 2, 3 }; }
+public class It
+{
+    ItKinds kept;
+    void Run()
+    {
+        kept = Match.Spawn(new ItKinds()).GetComponent<ItKinds>();
+        for (int i = 1; i < 4; i++) { kept.line.Enqueue(i); kept.pile.Push(i); kept.tags.Add(i); kept.by[i] = i; }
+        string s = "";
+        foreach (int k in kept.by.Keys) { if (k == 1) kept.by[3] = 30; s += k + ","; } Say($"{s}");
+        s = ""; foreach (int v in kept.by.Values) { kept.by[3] = 40; s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in kept.all.ToList()) { kept.all[2] = 9; kept.all.Add(1); s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in kept.all.ToArray()) { kept.all[1] = 8; s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in kept.all.Where(x => x > 1).ToList()) { kept.all.Clear(); s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in new List<int>(kept.line)) { kept.line.Dequeue(); s += v + ","; } Say($"{s}{kept.line.Count}");
+        s = ""; foreach (int v in kept.pile.ToArray()) { kept.pile.Pop(); s += v + ","; } Say($"{s}{kept.pile.Count}");
+    }
+}
+
+### OtherChain
+public class ItChain { public int[] all = new int[] { 1, 2, 3, 4 }; public string[] names = new string[] { "a", "b", "c" }; }
+public class It
+{
+    ItChain kept; int[] mine = new int[] { 1, 2, 3, 4 };
+    void Run()
+    {
+        kept = Match.Spawn(new ItChain()).GetComponent<ItChain>();
+        string s = "";
+        foreach (int v in kept.all.Where(x => x > 1)) { kept.all[3] = 0; s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in mine.Where(x => x > 1)) { mine[3] = 0; s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in kept.all.Select(x => x * 10)) { kept.all[2] = 7; s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in kept.all.Reverse().Skip(1)) { kept.all[0] = 5; s += v + ","; } Say($"{s}");
+        s = ""; foreach (string n in kept.names) { kept.names[0] = "z"; kept.names[1] = "why"; kept.names[2] = "x" + n; s += n + ","; } Say($"{s}");
+    }
+}
+
+### OtherProperty
+public class ItChosen { public int[] all = new int[] { 1, 2, 3 }; public int[] All => all; public int[] Give() { return all; } public int[] Pick(bool first) { return first ? all : null; } }
+public class It
+{
+    ItChosen kept; ItChosen next; int[] mine = new int[] { 1, 2, 3 }; int[] more = new int[] { 4, 5, 6 }; bool first = true;
+    int[] Mine => mine;
+    int[] Give() { return mine; }
+    void Run()
+    {
+        kept = Match.Spawn(new ItChosen()).GetComponent<ItChosen>(); next = Match.Spawn(new ItChosen()).GetComponent<ItChosen>();
+        string s = "";
+        foreach (int v in kept.All) { kept.all[2] = 50; s += v + ","; } Say($"{s}");
+        s = ""; foreach (int v in Mine) { mine[2] = 50; s += v + ","; } Say($"{s}");
+    }
+}
+
+### OtherNested
+public class ItNested { public List<List<int>> rows = new List<List<int>>(); public Dictionary<int, List<int>> by = new Dictionary<int, List<int>>(); }
+public class It
+{
+    ItNested kept; int at;
+    void Run()
+    {
+        kept = Match.Spawn(new ItNested()).GetComponent<ItNested>();
+        for (int i = 0; i < 3; i++) { kept.rows.Add(new List<int> { i, i + 1, i + 2 }); kept.by[i] = new List<int> { i, i + 1, i + 2 }; }
+        string s = "";
+        foreach (int v in kept.rows[at]) { at = 1; s += v + ","; } Say($"{s}");
+        s = ""; foreach (var row in kept.rows) { kept.rows[2].Add(9); s += row.Count + ","; } Say($"{s}");
+        s = ""; foreach (var p in kept.by) { kept.by[2].Add(9); s += p.Value.Count + ","; } Say($"{s}");
+        s = ""; foreach (var row in kept.rows) { foreach (int v in row) { s += v + ","; } } Say($"{s}");
+        s = ""; foreach (int v in kept.rows[0]) { kept.rows.RemoveAt(0); s += v + ","; if (kept.rows.Count == 0) break; } Say($"{s}");
+    }
+}
+
+### OtherWaits
+public class ItWait { public int[] all = new int[] { 1, 2, 3 }; public List<int> list = new List<int> { 1, 2, 3 }; }
+public class It
+{
+    ItWait kept;
+    async PurrTask Later() { string s = ""; foreach (int v in kept.all) { s += v + ","; await Wait.Ticks(1); } Say($"{s}"); s = ""; foreach (int v in kept.list) { s += v + ","; } Say($"{s}"); }
+    async PurrTask Change() { await Wait.Ticks(1); kept.all[2] = 50; }
+    void Run() { kept = Match.Spawn(new ItWait()).GetComponent<ItWait>(); Later(); Change(); }
+}
+
+### OtherGivenAnotherObject
+public class ItBoth { public int[] all = new int[] { 1, 2, 3 }; }
+public class It
+{
+    ItBoth kept; ItBoth next;
+    void Run()
+    {
+        kept = Match.Spawn(new ItBoth()).GetComponent<ItBoth>(); next = Match.Spawn(new ItBoth()).GetComponent<ItBoth>();
+        string s = "";
+        foreach (int v in kept.all) { kept.all[2] = 50; kept = next; s += v + ","; } Say($"{s}");
+    }
+}
+
+### OtherChangedAndGiven: refused PCS0403
+public class ItBothList { public int[] all = new int[] { 1, 2, 3 }; }
+public class It
+{
+    ItBothList kept;
+    void Run()
+    {
+        kept = Match.Spawn(new ItBothList()).GetComponent<ItBothList>();
+        string s = "";
+        foreach (int v in kept.all) { kept.all[2] = 50; kept.all = new int[] { 7, 8, 9 }; s += v + ","; } Say($"{s}");
+    }
+}
+
+### OwnChangedAndGiven: refused PCS0403
+public class It
+{
+    int[] mine = new int[] { 1, 2, 3 };
+    void Run()
+    {
+        string s = "";
+        foreach (int v in mine) { mine[2] = 50; mine = new int[] { 7, 8, 9 }; s += v + ","; } Say($"{s}");
+    }
+}
+
+### OwnChangedAndGivenByMethod: refused PCS0403
+public class It
+{
+    int[] mine = new int[] { 1, 2, 3 };
+    void Both() { mine[2] = 50; mine = new int[] { 7, 8, 9 }; }
+    void Run()
+    {
+        string s = "";
+        foreach (int v in mine) { Both(); s += v + ","; } Say($"{s}");
+    }
+}
+
+### OwnChangedWhileItWaits
+public class It
+{
+    int[] mine = new int[] { 1, 2, 3 };
+    async PurrTask Later() { string s = ""; foreach (int v in mine) { s += v + ","; await Wait.Ticks(1); } Say($"{s}"); }
+    async PurrTask Change() { await Wait.Ticks(1); mine[2] = 50; }
+    void Run() { Later(); Change(); }
+}
+
+### OwnGivenWhileItWaits
+public class It
+{
+    int[] mine = new int[] { 1, 2, 3 };
+    async PurrTask Later() { string s = ""; foreach (int v in mine) { s += v + ","; await Wait.Ticks(1); } Say($"{s}"); }
+    async PurrTask Change() { await Wait.Ticks(1); mine = new int[] { 7, 8, 9 }; }
+    void Run() { Later(); Change(); }
+}
+
+### OneOfTwoGoneThrough
+public class It
+{
+    int[] mine = new int[] { 1, 2, 3 }; int[] more = new int[] { 4, 5, 6 }; bool first = true;
+    void Run()
+    {
+        string s = ""; foreach (int v in first ? mine : more) { s += v + ","; } Say($"{s}");
+    }
+}
+
+### PileCopied
+public class It
+{
+    Stack<int> pile = new Stack<int>();
+    void Run()
+    {
+        pile.Push(1); pile.Push(2);
+        string s = ""; foreach (int v in pile.ToArray()) { pile.Pop(); s += v + ","; } Say($"{s}");
+    }
+}
+
+### MadeBySwitch
+public class ItPiece : object { public int Id; public int[] Cells; public ItPiece(int id, int[] cells) { Id = id; Cells = cells; } }
+public class It
+{
+    ItPiece now; List<ItPiece> all = new List<ItPiece>();
+    ItPiece Make(int id) => id switch { 0 => new ItPiece(1, new int[] { 1, 2 }), 1 => new ItPiece(2, new int[] { 3 }), _ => new ItPiece(3, new int[0]) };
+    void Run()
+    {
+        now = Make(1); now.Id += 5; Say($"{now.Id} {now.Cells.Length}");
+        all.Add(Make(0)); all.Add(Make(7)); all[0].Cells[1] = 9; all[1].Id = 8; Say($"{all[0].Cells[1]} {all[1].Id}");
+        for (int i = 0; i < 3; i++) { var p = i switch { 0 => new ItPiece(4, new int[] { 4 }), 1 => Make(0), _ => new ItPiece(6, new int[2]) }; p.Id += i; all.Add(p); }
+        Say($"{string.Join(",", all.Select(a => a.Id * 10 + a.Cells.Length))}");
+        now = all.Count switch { 5 => new ItPiece(50, new int[1]), _ => new ItPiece(60, new int[2]) }; now.Id++; Say($"{now.Id}");
+    }
+}
+
+### KeptBySwitch: refused PCS0536
+public class ItPiece : object { public int Id; }
+public class It
+{
+    ItPiece one = new ItPiece { Id = 1 };
+    ItPiece Pick(int id) => id switch { 0 => one, _ => new ItPiece { Id = 3 } };
+    void Run() { var p = Pick(0); p.Id += 5; Say($"{one.Id}"); }
+}
+
+### AskedOfItsList
+public class ItMark : object { public int Kind; public int Left = 2; }
+public class ItCreep : object { public int Hp = 9; public List<ItMark> Marks = new List<ItMark> { new ItMark() }; }
+public class It
+{
+    List<ItCreep> creeps = new List<ItCreep> { new ItCreep(), new ItCreep() };
+    void Slow(ItCreep c) { if (!c.Marks.Any(e => e.Kind == 1)) c.Marks.Add(new ItMark { Kind = 1 }); c.Hp -= c.Marks.Count(e => e.Left > 1); }
+    void Hurt(ItCreep c) { c.Hp--; c.Hp -= c.Marks.Where(e => e.Left > 0).ToList().FindAll(e => e.Kind == 0).Sum(e => e.Left); }
+    void Age(ItCreep c) { c.Marks.ForEach(e => e.Left--); c.Marks.RemoveAll(e => e.Left <= 0); }
+    void Run()
+    {
+        foreach (var c in creeps) { Slow(c); Slow(c); Hurt(c); }
+        Age(creeps[0]); Say($"{creeps[0].Hp} {creeps[0].Marks.Count} {creeps[0].Marks[0].Left} {creeps[1].Marks[0].Left}");
+        Age(creeps[0]); Say($"{creeps[0].Marks.Count} {creeps[1].Marks.Count}");
+    }
+}
+
+### AskedOfAnotherList: refused PCS0536
+public class ItCreep : object { public int Hp = 9; }
+public class It
+{
+    List<ItCreep> creeps = new List<ItCreep> { new ItCreep(), new ItCreep() };
+    void Hit(ItCreep c) { c.Hp -= creeps.Count(o => o.Hp > 3); c.Hp--; }
+    void Run() { foreach (var c in creeps) { Hit(c); } Say($"{creeps[0].Hp} {creeps[1].Hp}"); }
+}
+
+### StoredSelects
+public class ItStop : object { public string Name; public int N; public List<int> L = new List<int>(); public ItStop(string name) { Name = name; } }
+public class ItLine : object { public List<ItStop> Stops = new List<ItStop>(); }
+public class It
+{
+    ItStop[] all; List<ItStop> more = new List<ItStop>(); List<ItLine> lines = new List<ItLine>();
+    ItStop Make(int n) => new ItStop("m" + n);
+    List<ItStop> Many(int count) => Enumerable.Range(0, count).Select(n => Make(n)).ToList();
+    void Run()
+    {
+        all = new[] { "Ash", "Elm" }.Select(n => new ItStop(n)).ToArray(); all[0].N++; Say($"{all[0].N} {all[1].N} {all[1].Name}");
+        more = all.Select(s => new ItStop(s.Name + "2")).Where(s => s.Name != "Ash2").ToList(); more[0].N += 3; Say($"{more.Count} {more[0].N} {all[1].N}");
+        more.AddRange(Enumerable.Range(4, 2).Select(Make)); more[1].L.Add(9); Say($"{string.Join(",", more.Select(s => s.Name + s.L.Count))}");
+        for (int i = 0; i < 2; i++) lines.Add(new ItLine { Stops = Enumerable.Range(0, 3).Select(n => new ItStop("s" + n)).OrderByDescending(s => s.Name).ToList() });
+        lines[0].Stops[0].N = 5; var made = Many(2); made[1].N = 7; lines[1].Stops.AddRange(made);
+        foreach (var l in lines) Say($"{string.Join(",", l.Stops.Select(s => s.Name + ":" + s.N))}");
+    }
+}
+
+### SelectOfOnePart: refused PCS0534
+public class ItPart : object { public int N; }
+public class ItBox : object { public ItPart In; }
+public class It
+{
+    List<ItBox> all = new List<ItBox>();
+    void Run() { var one = new ItPart(); all = Enumerable.Range(0, 3).Select(n => new ItBox { In = one }).ToList(); all[0].In.N++; Say($"{all[1].In.N}"); }
+}
+
+### ForEachOfOnePart: refused PCS0534
+public class ItPart : object { public int N; }
+public class ItBox : object { public ItPart In; }
+public class It
+{
+    List<ItBox> all = new List<ItBox>(); List<int> of = new List<int> { 1, 2 };
+    void Run() { var one = new ItPart(); of.ForEach(n => all.Add(new ItBox { In = one })); all[0].In.N++; Say($"{all[1].In.N}"); }
+}
+
+### SelectOfKept: refused PCS0534
+public class ItPart : object { public int N; }
+public class It
+{
+    ItPart one = new ItPart(); List<ItPart> all = new List<ItPart>();
+    void Run() { all = Enumerable.Range(0, 3).Select(n => new ItPart { N = n }).Select(n => one).ToList(); all[0].N++; Say($"{all[1].N}"); }
+}
+
+### CodeByConstructor
+public abstract class ItTool : object { public string Name; public System.Func<int, int> Hurt; protected ItTool(string name, System.Func<int, int> hurt) { Name = name; Hurt = hurt; } public abstract int Go(int n); }
+public class ItGun : ItTool { public int Ammo = 2; public ItGun(string name, System.Func<int, int> hurt) : base(name, hurt) { } public override int Go(int n) { Ammo--; return Hurt(n) + Ammo; } }
+public class ItBow : ItTool { public System.Action<string> Said; public ItBow(System.Func<int, int> hurt, System.Action<string> said) : base("bow", hurt) { Said = said; } public override int Go(int n) { Said?.Invoke(Name + n); return Hurt(n); } }
+public class ItBuy : object { public readonly System.Action Buy; public int Cost; public ItBuy(int cost, System.Action buy) { Cost = cost; Buy = buy; } }
+public class It
+{
+    List<ItTool> all = new List<ItTool>(); List<ItBuy> shop = new List<ItBuy>(); int bonus = 3, gold = 50, speed = 1; string last = "";
+    void Heard(string s) { last = s; }
+    int Twice(int n) => n * 2 + bonus;
+    void Run()
+    {
+        all.Add(new ItGun("gun", Twice)); all.Add(new ItBow(n => n + 100, Heard)); all.Add(new ItGun("g2", n => n - bonus)); all.Add(new ItBow(n => n, null));
+        for (int i = 0; i < 4; i++) { int g = all[i].Go(i + 5); Say($"{all[i].Name} {g} {last}"); bonus++; }
+        shop.Add(new ItBuy(10, () => speed++)); shop.Add(new ItBuy(25, () => { bonus *= 3; speed--; })); shop.Add(new ItBuy(25, null));
+        foreach (var u in shop) if (gold >= u.Cost) { gold -= u.Cost; u.Buy(); } Say($"{gold} {speed} {bonus}");
+    }
+}

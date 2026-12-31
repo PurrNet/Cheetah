@@ -633,7 +633,7 @@ instead of adding the platform's displacement to it each tick. The platform has 
 
 **Refused, each with what to do:** a `WorldBoundaryShape2D` (PGD0087: a floor as wide as the level does it), a
 `SeparationRayShape2D`; a body's own center of mass (Custom) or inertia, a **Constant Force** or **Torque** (PGD0092); a force or impulse on another class,
-or with arguments that aren't Godot's (PGD0094); `rotation_degrees`, `transform` or `scale` of a body, and a
+or with arguments that aren't Godot's (PGD0094); `transform` or `scale` of a body, and a
 character's `linear_velocity` (PGD0015); a joint of another class, a spring of no stiffness or between bodies none of
 which moves, a pin's limit whose lower is above its upper (PGD0075); a joint whose Node A or B isn't a body (PGD0076); a 3D query or shape in a 2D game (PGD0077,
 PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
@@ -665,6 +665,11 @@ impulse) given in this tick's step, `gravityScale`, `linearDamping`, `angularDam
 `CapsuleCollider` (the middles of its two circles, `a` and `b`, and `radius`), `PolygonCollider` (convex `points`, a
 rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `loop`) and `TilemapCollider`, each with
 `density`, `friction`, `bounce` and `trigger` (a segment, a chain and a tilemap have no density).
+
+`Physics2D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`, `sleeping` and `maxSpin` set the world, read and written in
+simulated code. A body turns up to 45 degrees a tick unless `Physics2D.maxSpin` says how fast bodies may spin, in radians a
+second: `Physics2D.maxSpin = 40;`. With a higher limit than 45 degrees a tick, they turn that far, up to 90. It's one limit
+for all of them: a 2D body has none of its own.
 
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
@@ -1416,8 +1421,8 @@ are null where this machine shows none or can't say which collider.
 :::godot
 A `SimulatedRigidBody2D` or `SimulatedArea2D` hears `body_entered(body)` and `body_exited(body)` by `#@on(body_entered)`
 and `#@on(body_exited)`, as in 3D: once for each other body, however many shapes the two have. An `Area2D` with no
-script is in the match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable**
-are off in Godot, which the match does the work of.
+script is in the match only where a simulated field is set to it. Its **Monitoring** works as in 3D, and **Monitorable**
+does nothing, as no area hears another.
 :::
 
 :::godot-csharp
@@ -1425,8 +1430,8 @@ A body or an area hears `[On<Events.Touched2D>]` and `[On<Events.Parted2D>]`: `t
 `Node2D`), `t.Trigger` whether an area's. Each comes once for each other node, however many shapes the two have, as in
 3D. `[On<Events.Hit2D>]` is for two bodies that meet faster than 100 pixels a second, as in 3D: `h.Other`, `h.Point`,
 `h.Speed`, and `h.Normal`, which in 2D is the way from this body to the other. An `Area2D` with no script is in the
-match only where a simulated field is set to it; a simulated one's **Monitoring** and **Monitorable** are off in Godot,
-which the match does the work of.
+match only where a simulated field is set to it. Its **Monitoring** works as in 3D, and **Monitorable** does nothing, as
+no area hears another.
 :::
 
 :::web
@@ -1491,6 +1496,61 @@ refused (PGD0093), as are `move_and_slide()` and the others on another class, an
 rectangle, circle or capsule. **Constant Speed**, **Block On Wall**, **Slide On Ceiling**, **Wall Min Slide Angle** (but in
 Floating) and the platforms' **Floor** and **Wall Layers** do nothing in the match; the build warns where one isn't Godot's
 default (PGD0092).
+:::
+
+:::unity
+## A character
+
+Add a **Purr Character Controller 2D** to an object with a Collider2D. Set its Purr Rigidbody 2D's **Body Type** to
+Kinematic, and call `SimpleMove` each tick with how fast it runs along the ground:
+
+```csharp unity file=Runner2D.cs
+public class Runner2D : SimulatedIdentity
+{
+    public float topSpeed = 14, acceleration = 20, jump = 8;
+
+    [Simulate]
+    void Run(PurrCharacterController2D controller)
+    {
+        float wanted = Input.GetAxisRaw("Horizontal") * topSpeed;
+        float speed = Mathf.MoveTowards(controller.groundSpeed, wanted, acceleration * Match.deltaTime);
+        if (Input.GetButtonDown("Jump") && controller.isGrounded)
+            controller.velocity += controller.groundNormal * jump;
+        controller.SimpleMove(speed);
+    }
+}
+```
+
+It follows slopes and stops at walls. Run fast enough and it goes up walls and around loops. Off the ground it falls, and
+`SimpleMove` steers it left and right. A tick that doesn't call `SimpleMove` leaves it where it is.
+
+| Setting | What it does |
+|---|---|
+| **Slope Limit** | The steepest ground it stands on, and the sharpest corner it runs over. A sharper one sends it into the air |
+| **Stick Speed** | How fast it has to run to stay on steeper ground, like a loop. Slower, it falls off |
+| **Gravity Scale** | How much gravity pulls it in the air |
+| **Layer Mask** | The layers it walks on and is stopped by |
+
+Code reads and sets each of them, and `velocity`. `isGrounded`, `groundNormal` and `groundSpeed` say how the last tick left
+it. Its object turns with the ground. To keep it upright, turn on **Freeze Rotation** on its Purr Rigidbody 2D.
+
+A loop crosses itself, so put its two halves on two layers and switch **Layer Mask** at the top, with a trigger there. Let the halves overlap a little at the top:
+
+```csharp unity file=LoopTop.cs
+public class LoopTop : SimulatedIdentity
+{
+    public LayerMask leaving;
+
+    [On<Events.Touched2D>]
+    void OnTriggerEnter2D(Collider2D other)
+    {
+        if (other.TryGetComponent(out PurrCharacterController2D controller))
+            controller.layerMask = leaving;
+    }
+}
+```
+
+It doesn't push the bodies it runs into, and a moving platform doesn't carry it.
 :::
 
 ## Hitting what a player saw
@@ -1626,11 +1686,12 @@ true` to the query.
 - **Damping is given in Box2D's four steps a tick**, so a damped body slows a hair more each tick than in Unity (two
   thousandths of its speed more at a damping of 4, 50 ticks a second).
 - **A Dynamic body sent to a place** (`MovePosition`) falls 5/8 of what Unity's does in that step (Box2D's four steps
-  a tick: 2.5 millimeters at 50 ticks a second where Unity's falls 3.9), turns no more than about 45 degrees a tick
-  where Unity's turns 90, and is stopped by a static wall in its way, where Unity's Discrete body goes through.
-- **A body turns at most an eighth of a turn a tick** (Box2D's cap: 39.27 radians, 2250 degrees, a second at 50 ticks
-  a second), where Unity's 2D lets it turn twice that. A push at a point that would spin a small body faster than that
-  spins it that fast. A body spinning fast turns a hair less a tick than Unity's (1% at 30 radians a second).
+  a tick: 2.5 millimeters at 50 ticks a second where Unity's falls 3.9), and is stopped by a static wall in its way,
+  where Unity's Discrete body goes through.
+- **A body turns at most a quarter of a turn a tick** (4500 degrees a second at 50 ticks a second), or as far as **Max
+  Rotation Speed** (Project Settings > Physics 2D) says where that is less. Unity's own default is 360 degrees, a whole turn.
+  A push at a point that would spin a small body faster than that spins it that fast. A body spinning fast turns a hair
+  less a tick than Unity's (1% at 30 radians a second).
 - **Discrete bodies are swept against static ones.** Box2D sweeps every fast body against scenery, so a Discrete ball
   doesn't pass through a thin wall where Unity's would; Continuous sweeps it against other bodies too.
 - **A rounded box turns as rounded.** It weighs what Unity weighs it (its box without the radius), but turns a little
@@ -1639,9 +1700,9 @@ true` to the query.
   reads the mass it last had in the Inspector.
 - **The tick an object is made, `inertia` is worked out by the build**, as the physics would, and can be a millionth
   from what it reads the next tick: 0.666666687 then 0.666666746 for a box a meter across that weighs 4.
-- **Solver settings aren't read**: Velocity and Position Iterations, the speed limits, Baumgarte and the rest of
-  Physics 2D's settings but Gravity, Bounce Threshold, the Layer Collision Matrix and the queries' two, which are
-  taken as on.
+- **Solver settings aren't read**: Velocity and Position Iterations, Max Translation Speed, Baumgarte and the rest of
+  Physics 2D's settings but Gravity, Bounce Threshold, Max Rotation Speed, the Layer Collision Matrix and the queries' two,
+  which are taken as on.
 - **A cast's `point` can be a centimeter from Unity's along a face.** `BoxCast`, `CircleCast`, `CapsuleCast` and a
   collider's or a body's `Cast` give the middle of where the two shapes meet, as Unity's do, with Unity's skin on boxes
   and polygons. Where a box's face lies along another's and runs past its end (a box half over a ledge's end), Unity's

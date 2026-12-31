@@ -2058,6 +2058,54 @@ static void physics2d_collider_put(emitter *e, const node *n, const physics2d_co
     physics2d_part_at(e, n, c->o, c->kind, &c->shape, depth);
 }
 
+// A PurrCharacterController2D's settings: the name each is saved under, the Box2D package's, and what both start as
+static const struct {
+    const char *key, *field;
+    double starts;
+} controller_2d_fields[] = {
+    {"m_SlopeLimit", "slopeLimit", 45},
+    {"m_StickSpeed", "stickSpeed", 5},
+    {"m_GravityScale", "gravityScale", 1},
+};
+
+static void physics2d_controller_read(owned *o, const yaml_node *body, const char *file)
+{
+    set_flat(o, PHYSICS_FROM, file);
+    for (size_t i = 0; i < sizeof controller_2d_fields / sizeof controller_2d_fields[0]; i++) {
+        flatten(o, controller_2d_fields[i].key, yaml_get(body, controller_2d_fields[i].key));
+    }
+    flatten(o, "m_LayerMask", yaml_get(body, "m_LayerMask"));
+}
+
+// ...as the Box2D package's CharacterController, beside its PurrRigidbody2D's Body: what isn't what the package's starts as
+static void physics2d_controller_write(emitter *e, const owned *o, const int depth)
+{
+    text values = {0};
+    puts_(&values, "");
+    for (size_t i = 0; i < sizeof controller_2d_fields / sizeof controller_2d_fields[0]; i++) {
+        const double v = physics_number(o, controller_2d_fields[i].key, controller_2d_fields[i].starts);
+        if (v != controller_2d_fields[i].starts) physics_put(&values, controller_2d_fields[i].field, v);
+    }
+    // (Unity saves a mask's 32 bits as a number of its own size, and older editors as a signed one)
+    const long long layers = (long long)physics_number(o, "m_LayerMask.m_Bits", 4294967295.0) & 0xFFFFFFFFLL;
+    if (layers != 0xFFFFFFFFLL) putf(&values, "%slayerMask = %lld", values.n ? ", " : "", layers > 0x7FFFFFFFLL ? layers - 0x100000000LL : layers);
+    indent(&e->out, depth);
+    if (values.n) putf(&e->out, "Box2D.CharacterController { %s };\n", values.s);
+    else puts_(&e->out, "Box2D.CharacterController;\n");
+    free(values.s);
+}
+
+// Whether a collider is on the body of `body`'s object: on it, or on one under it with no PurrRigidbody2D of its own
+static bool physics2d_shapes_under(const node *n, const node *body)
+{
+    if (n != body && physics2d_rigidbody(n)) return false;
+    if (physics2d_shaped(n)) return true;
+    for (int i = 0; i < n->child_count; i++) {
+        if (physics2d_shapes_under(n->children[i], body)) return true;
+    }
+    return false;
+}
+
 static void physics2d_write(emitter *e, node *n, const int depth)
 {
     if (!physics2d_entity(n)) return;
@@ -2120,10 +2168,13 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         active_body(e, n, depth, "Box2D"); // Out of the physics where its object is off (unity_active.inc)
         // What its class's code sends it to a place with (physics_sent), or any code another's (the facts'
         // "sendsEveryBody2D"), there from the start and set when it's sent
-        if (physics_sent(n, PHYSICS2D_TARGET_NEED) || e->p->sends_every_body_2d) {
+        // ...or what its PurrCharacterController2D moves it by
+        const owned *controller = purr_extra_owned(n, &controller_2d_component);
+        if (controller || physics_sent(n, PHYSICS2D_TARGET_NEED) || e->p->sends_every_body_2d) {
             indent(&e->out, depth);
             puts_(&e->out, "Box2D.Target;\n");
         }
+        if (controller) physics2d_controller_write(e, controller, depth);
         // ...and what it weighs, where its class's code reads or sets its mass or inertia, or any code another's
         if (physics2d_weighed(e, n)) physics2d_weight_put(e, n, rb, &frame, depth);
     } else if (!body) {
@@ -2412,6 +2463,16 @@ static void physics2d_unsaid(const emitter *e, const node *n)
         physics_warn(e, n, "a PurrRigidbody2D with Use Full Kinematic Contacts", "which isn't supported, so it only "
                            "collides with dynamic bodies. Turn it off, or add UnityOnlyPhysics to keep Unity's physics");
     }
+    if (purr_extra_owned(n, &controller_2d_component)) {
+        if (type != 1) {
+            physics_warn(e, n, "a PurrCharacterController2D on a PurrRigidbody2D that isn't Kinematic", "so physics moves it too. Set "
+                               "the PurrRigidbody2D's Body Type to Kinematic");
+        }
+        if (!physics2d_shapes_under(n, n)) {
+            physics_warn(e, n, "a PurrCharacterController2D and no Collider2D", "so it falls through the ground. Add a "
+                               "CapsuleCollider2D or a CircleCollider2D");
+        }
+    }
     physics2d_material_unsaid(e, n, rb, "a PurrRigidbody2D", "so its colliders use Unity's default (0.4 friction, no "
                                                          "bounce). Set it to a material in the project");
     if (physics2d_layered(rb)) {
@@ -2520,8 +2581,8 @@ static bool put_collider(const emitter *e, const node *n, const map_component *p
 // ---------------------------------------------------------------------------
 // The project's Physics 2D settings
 
-// With Box2D in the build, Physics 2D's gravity and Bounce Threshold (Velocity Threshold before Unity 6) as the
-// match starts, into what the project's settings say of it (physics_project_source). The simulation's 2D queries are
+// With Box2D in the build, Physics 2D's gravity, Bounce Threshold (Velocity Threshold before Unity 6) and Max Rotation
+// Speed as the match starts, into what the project's settings say of it (physics_project_source). The simulation's 2D queries are
 // as Unity's with Queries Hit Triggers and Queries Start In Colliders on, their defaults: a project that turned either
 // off is told, where its simulated code asks
 static void physics2d_settings(const project *p, text *t)
@@ -2534,6 +2595,7 @@ static void physics2d_settings(const project *p, text *t)
     const double g[3] = {yaml_number(gravity, "x", 0), yaml_number(gravity, "y", -9.81), 0};
     const double bounce = yaml_get(settings, "m_BounceThreshold") ? yaml_number(settings, "m_BounceThreshold", 1)
                                                                   : yaml_number(settings, "m_VelocityThreshold", 1);
+    const double turns = yaml_number(settings, "m_MaxRotationSpeed", 360);
     const bool hit_triggers = yaml_number(settings, "m_QueriesHitTriggers", 1) != 0;
     const bool start_inside = yaml_number(settings, "m_QueriesStartInColliders", 1) != 0;
     if (settings) yaml_free(&file);
@@ -2552,12 +2614,14 @@ static void physics2d_settings(const project *p, text *t)
                            "turn the setting on (Project Settings > Physics 2D)");
         }
     }
-    puts_(t, "\nnamespace UnityEngine\n{\n    // Physics 2D's Gravity and Bounce Threshold (ProjectSettings/Physics2DSettings.asset), "
-             "as the match\n    // starts: code that sets Physics2D.gravity goes over it\n"
+    puts_(t, "\nnamespace UnityEngine\n{\n    // Physics 2D's Gravity, Bounce Threshold and Max Rotation Speed (ProjectSettings/Physics2DSettings.asset), "
+             "as the\n    // match starts: code that sets one goes over it\n"
              "    event(EarlySpawned) ProjectPhysics2D(with Main, mut Box2D.Physics physics)\n    {\n        physics.gravity = ");
     put_vector(t, "float2", 2, g);
     puts_(t, ";\n        physics.bounceSpeed = ");
     number(t, bounce);
+    puts_(t, ";\n        physics.engineTurnLimit = ");
+    number(t, turns <= 0.0001 ? 0.0001 : turns <= NO_TOP_SPIN ? turns : NO_TOP_SPIN); // (as Unity takes it)
     puts_(t, ";\n    }\n}\n");
 }
 

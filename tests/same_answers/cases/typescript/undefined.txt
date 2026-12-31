@@ -1,0 +1,57 @@
+A reference whose type says nothing of it is undefined until it is set, `door!: Door`, and `=== undefined` asks that; `typeof x === "undefined"` asks the same.
+
+### UnsetFields
+export class ItUnsetDoor extends Simulated { n: i32 = 5; next!: ItUnsetDoor; }
+export class It extends Simulated {
+    out: string[] = []; door!: ItUnsetDoor; other!: ItUnsetDoor; asked: i32 = 0;
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.door === undefined} ${this.door !== undefined} ${undefined === this.door} ${this.door == undefined} ${this.door != null}`);
+        if (this.door === undefined) this.door = new ItUnsetDoor();
+        if (this.door !== undefined) this.out.push(`${this.door.n}`); if (this.door.next === undefined) this.door.next = this.door;
+        this.out.push(`${this.door.next !== undefined && this.door.next.next.n > 4} ${this.other === undefined || this.other.n > 9}`);
+        this.other = this.door; this.out.push(`${this.other === undefined ? "none" : this.other.n}`); this.find(1); this.out.push(`${this.find(2) === undefined} ${this.find(9) !== undefined} ${this.asked}`);
+    }
+    find(k: i32): ItUnsetDoor { this.asked += k; return k > 5 ? this.door.next : new ItUnsetDoor().next; }
+}
+
+### UnsetNames
+export class ItUnsetFoe extends Simulated { n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; foes: ItUnsetFoe[] = [];
+    pick(least: i32): ItUnsetFoe { let best!: ItUnsetFoe; for (const f of this.foes) if (f.n >= least && (best === undefined || f.n < best.n)) best = f; return best; }
+    say(foe: ItUnsetFoe): string { return foe === undefined ? "nobody" : `foe ${foe.n}`; }
+    @on(Events.Spawned) run() {
+        for (let i = 1; i < 5; i++) { const f = new ItUnsetFoe(); f.n = i * 2; this.foes.push(f); }
+        this.out.push(`${this.say(this.pick(3))}, ${this.say(this.pick(8))}, ${this.say(this.pick(9))}`);
+        const one = this.pick(5), none = this.pick(50); this.out.push(`${one === undefined} ${none === undefined}`);
+        const past = this.foes[7]; this.out.push(`${past === undefined} ${this.foes[1] === undefined} ${this.say(this.foes[20])}`);
+        const or = none ?? one; this.out.push(`${or === undefined} ${or.n}`); const both = none && one; this.out.push(`${both === undefined}`);
+    }
+}
+
+### UnsetByTypeof
+export class ItUnsetGate extends Simulated { n: i32 = 1; }
+export class It extends Simulated {
+    out: string[] = []; gate!: ItUnsetGate; aim?: Vec3; left?: i32 = 4; asked: i32 = 0;
+    next(): i32 | undefined { this.asked++; return this.asked > 1 ? this.asked : undefined; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${typeof this.gate === "undefined"} ${typeof this.aim == "undefined"} ${"undefined" !== typeof this.left} ${typeof (this.left) != 'undefined'}`);
+        this.gate = new ItUnsetGate(); this.aim = new Vec3(1, 2, 3); this.left = undefined;
+        if (typeof this.gate !== "undefined" && typeof this.aim !== "undefined") this.out.push(`${this.gate.n} ${this.aim.y}`);
+        this.out.push(`${typeof this.left === "undefined"} ${typeof this.next() === "undefined"} ${typeof this.next() === "undefined"} ${this.asked}`);
+        const now = this.next(); if (typeof now !== "undefined") this.out.push(`${now + 1}`);
+    }
+}
+
+### UnsetKinds
+abstract class ItUnsetMood { n: i32 = 1; abstract go(): i32; }
+class ItUnsetCalm extends ItUnsetMood { go(): i32 { return this.n; } }
+class ItUnsetWild extends ItUnsetMood { go(): i32 { return this.n * 3; } }
+export class It extends Simulated {
+    out: string[] = []; mood!: ItUnsetMood;
+    say(): string { return this.mood === undefined ? "no mood" : `${this.mood.go()}`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.say()); this.mood = new ItUnsetWild(); this.out.push(this.say()); this.mood.n = 2; this.out.push(`${this.mood !== undefined} ${this.say()}`);
+        this.mood = new ItUnsetCalm(); if (typeof this.mood === "undefined") this.out.push("gone"); else this.out.push(this.say());
+    }
+}

@@ -1,0 +1,17 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// shard.gd in C#: RigMake makes it beside itself, on the plain node that is under
+public partial class RigShard : SimulatedIdentity
+{
+    public int Ticks;
+    public Vector3 At;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks <= 10) Position += new Vector3(0, 0, 0.1f);
+        At = Position;
+    }
+}

@@ -15,8 +15,8 @@ alongside those objects.
 
 In Unity, the **Player Spawner** component does this without code: give it a player prefab and, if you like, spawn
 points. In Godot, add a **PurrPlayerSpawner3D** node (**PurrPlayerSpawner2D** in a 2D game) to the main scene and drag
-the player's `.tscn` into its **Player Scene**. Its **Spawn Points** can be `Marker3D` nodes. To do more than that,
-write your own.
+the player's `.tscn` into its **Player Scene**. Its **Spawn Points** can be `Marker3D` nodes. In Unreal, drag a **Purr
+Player Spawner** into the level from **Place Actors > PurrNet Cheetah**. To do more than that, write your own.
 
 Hear each player join, make their object, and give it to them. A player who comes back, or who joins a match loaded
 from a checkpoint, may still have theirs ([A player who comes back](events.md#a-player-who-comes-back)), so look for it
@@ -57,8 +57,35 @@ entity (for example, a clue with separate visibility), make it a `SimulatedIdent
 and reassign the exported field in the Inspector.
 
 The scene is an `[Export] public PackedScene` field set in the Inspector, or named in the code by its path:
-`GD.Load<PackedScene>("res://player.tscn")`, with the path written out (PGC0003). It's a value like any other: keep scenes in a
+`GD.Load<PackedScene>("res://player.tscn")`. It's a value like any other: keep scenes in a
 `PackedScene[]`, pass one to a method, pick one (`rare ? Rare : Usual`), or read another node's (`arena.PlayerScene`).
+
+The path can also be worked out as the game runs, so items can be made by their ids with no list of scenes to keep:
+
+```csharp
+void Give(string id)
+{
+    var scene = GD.Load<PackedScene>($"res://items/{id}.tscn");
+    if (scene == null) return; // no such item
+    AddChild(scene.Instantiate<Item>());
+}
+```
+
+The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
+the first time a match makes it. `Match.Scenes<Item>()` lists them all, in their paths' order, on every machine the same:
+
+```csharp
+void GiveAny()
+{
+    var scenes = Match.Scenes<Item>();
+    AddChild(scenes[GD.RandRange(0, scenes.Count - 1)].Instantiate<Item>());
+}
+```
+
+Plain C# can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `GD.Load` gives null and the log names it. An export must have these
+scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
 
 Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
 (PGC0003).

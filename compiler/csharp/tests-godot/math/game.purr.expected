@@ -28,6 +28,7 @@ singleton Sums
     float2 projected;
     float2 rounded;
     float2 across;
+    float2 left;
     float3 direction3;
     float3 limited3;
     float3 slid3;
@@ -113,6 +114,7 @@ system Logic_Step(mut Sums s)
     s.mirrored = Godot.MirrorAbout(v, side);
     s.projected = Godot.Project(v, float2(2, 0));
     s.rounded = Math.Round((v / 2.0));
+    s.left = v % float2(half, 1.5) % 0.75;
     s.across = Godot.Orthogonal(v);
     s.angleTo = Godot.AngleTo(side, v);
     s.angleToPoint = Godot.Angle(v - side);

@@ -871,6 +871,51 @@ B3_INLINE b3Matrix3 b3InvertMatrix( b3Matrix3 m )
 	return b3Mat3_zero;
 }
 
+/// Purr: the inverse of a symmetric matrix with no eigenvalue below 0, as what turns two bodies added up. A thin pole turns
+/// thousands of times as easily about itself as across, and of its determinant the rounding leaves nothing (see
+/// ../../CHANGES.md, Thin poles on a joint). The largest number on the diagonal is taken out first then, and what's left is
+/// two by two. Any other matrix has the bits that b3InvertMatrix gives
+B3_INLINE b3Matrix3 b3InvertSymmetric( b3Matrix3 m )
+{
+	float sum = m.cx.x + m.cy.y + m.cz.z;
+	if ( b3Det( m ) > 1.0e-5f * sum * sum * sum )
+	{
+		return b3InvertMatrix( m );
+	}
+
+	float rows[3][3] = { { m.cx.x, m.cx.y, m.cx.z }, { m.cy.x, m.cy.y, m.cy.z }, { m.cz.x, m.cz.y, m.cz.z } };
+	int i = rows[1][1] > rows[0][0] ? 1 : 0;
+	i = rows[2][2] > rows[i][i] ? 2 : i;
+	int j = ( i + 1 ) % 3, k = ( i + 2 ) % 3;
+
+	float ii = rows[i][i];
+	if ( ii > 0.0f )
+	{
+		float u = rows[i][j] / ii, v = rows[i][k] / ii;
+		float jj = rows[j][j] - u * rows[i][j];
+		float kk = rows[k][k] - v * rows[i][k];
+		float jk = rows[j][k] - u * rows[i][k];
+		float det = jj * kk - jk * jk;
+		if ( det > 0.0f )
+		{
+			rows[j][j] = kk / det;
+			rows[k][k] = jj / det;
+			rows[j][k] = rows[k][j] = -jk / det;
+			rows[i][j] = rows[j][i] = -( u * rows[j][j] + v * rows[j][k] );
+			rows[i][k] = rows[k][i] = -( u * rows[j][k] + v * rows[k][k] );
+			rows[i][i] = 1.0f / ii - u * rows[i][j] - v * rows[i][k];
+
+			b3Matrix3 out;
+			out.cx = B3_LITERAL( b3Vec3 ){ rows[0][0], rows[0][1], rows[0][2] };
+			out.cy = B3_LITERAL( b3Vec3 ){ rows[1][0], rows[1][1], rows[1][2] };
+			out.cz = B3_LITERAL( b3Vec3 ){ rows[2][0], rows[2][1], rows[2][2] };
+			return out;
+		}
+	}
+
+	return b3InvertMatrix( m );
+}
+
 /// Solve a matrix equation.
 /// @return inv(m) * a
 B3_FORCE_INLINE b3Vec3 b3Solve3( b3Matrix3 m, b3Vec3 a )

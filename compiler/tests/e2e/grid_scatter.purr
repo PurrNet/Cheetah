@@ -1,0 +1,391 @@
+// Parallel keyed grid-scatter foreach loops compared with identical loops kept
+// serial, across 1, 2, and many threads: shared cells (order-sensitive),
+// negative coordinates, sized grids with out-of-bounds rows, multiple
+// archetypes with holes from destroyed entities, pre-existing chunks across
+// ticks without clearing, a make that happens only on a cell's second write,
+// and fewer than 1,024 rows. Also seven loops that must NOT be scattered.
+
+component Item
+{
+    int id;
+    int gx;
+    int gy;
+}
+
+component Extra { } // Second archetype for Item
+
+component SmallItem
+{
+    int id;
+    int gx;
+    int gy;
+}
+
+singleton Scat
+{
+    Grid2<int> openCount;
+    Grid3<int> openSlots = Grid3(0, 0, 8);
+    Grid2<int> sizedCount = Grid2(40, 30);
+    Grid3<int> sizedSlots = Grid3(40, 30, 8);
+    Grid2<int> keptCount;
+    Grid2<int> keptSum;
+    Grid2<int> seen;
+    Grid2<int> delayed;
+    Grid2<int> smallCount;
+    Grid3<int> smallSlots = Grid3(0, 0, 8);
+}
+
+singleton Ser
+{
+    Grid2<int> openCount;
+    Grid3<int> openSlots = Grid3(0, 0, 8);
+    Grid2<int> sizedCount = Grid2(40, 30);
+    Grid3<int> sizedSlots = Grid3(40, 30, 8);
+    Grid2<int> keptCount;
+    Grid2<int> keptSum;
+    Grid2<int> seen;
+    Grid2<int> delayed;
+    Grid2<int> smallCount;
+    Grid3<int> smallSlots = Grid3(0, 0, 8);
+    int keep;
+}
+
+singleton NonScat
+{
+    Grid2<int> nb;
+    Grid2<int> tk;
+    Grid2<int> ot;
+    Grid2<int> ef;
+    Grid2<int> he;
+    Grid2<int> ex;
+    Grid2<int> st;
+    int total;
+    int calls;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 2400; i++)
+    {
+        // Mix of dense shared cells (both positive and negative) and wide sparse cells
+        var gx = i % 3 == 0 ? (i % 19) - 9 : ((i * 37) % 193) - 96;
+        var gy = i % 3 == 0 ? (i % 13) - 6 : ((i * 53) % 149) - 74;
+        var e = Spawn(Item { id = i, gx = gx, gy = gy });
+        if (i % 3 == 1) e.Add(Extra { });
+    }
+    for (var i = 0; i < 300; i++)
+    {
+        var gx = (i % 17) - 8;
+        var gy = (i % 11) - 5;
+        Spawn(SmallItem { id = i, gx = gx, gy = gy });
+    }
+}
+
+// Create holes in both Item archetypes on tick 0 so row iteration spans gaps
+system PunchHoles(Item item, Time time)
+{
+    if (time.tick == 0 && item.id % 7 == 0) this.Destroy();
+}
+
+// ---- Positive scatter cases (all 5 must scatter) ----
+
+system FillOpen(query (Item item) items, mut Scat s)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        var slot = s.openCount[x, y];
+        if (slot >= 8) continue;
+        s.openSlots[x, y, slot] = r.item.id + 1;
+        s.openCount[x, y] = slot + 1;
+    }
+}
+
+system FillSized(query (Item item) items, mut Scat s)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        var slot = s.sizedCount[x, y];
+        if (slot >= 8) continue;
+        s.sizedSlots[x, y, slot] = r.item.id + 1;
+        s.sizedCount[x, y] = slot + 1;
+    }
+}
+
+// No clear between ticks: mutates pre-existing chunks and allocates new ones as items drift
+system AccumKeep(query (Item item) items, mut Scat s)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        s.keptCount[x, y] = s.keptCount[x, y] + 1;
+        s.keptSum[x, y] = s.keptSum[x, y] + r.item.id + 1;
+    }
+}
+
+// First write to delayed[x, y] is 0 (make=false); only the second write in a cell is non-zero (make=true)
+system SecondMake(query (Item item) items, mut Scat s)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        var c = s.seen[x, y];
+        if (c == 0)
+        {
+            s.delayed[x, y] = 0;
+        }
+        else if (c == 1)
+        {
+            s.delayed[x, y] = r.item.id + 1;
+        }
+        s.seen[x, y] = c + 1;
+    }
+}
+
+// Fewer than 1,024 rows: compiled with scatter path, takes runtime serial fallback
+system FillSmall(query (SmallItem item) items, mut Scat s)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        var slot = s.smallCount[x, y];
+        if (slot >= 8) continue;
+        s.smallSlots[x, y, slot] = r.item.id + 1;
+        s.smallCount[x, y] = slot + 1;
+    }
+}
+
+// ---- Identical loops kept serial (outer total prevents scatter) ----
+
+system FillOpenSerial(query (Item item) items, mut Ser s)
+{
+    mut int k = 0;
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        k += 1;
+        var slot = s.openCount[x, y];
+        if (slot >= 8) continue;
+        s.openSlots[x, y, slot] = r.item.id + 1;
+        s.openCount[x, y] = slot + 1;
+    }
+    s.keep = k;
+}
+
+system FillSizedSerial(query (Item item) items, mut Ser s)
+{
+    mut int k = 0;
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        k += 1;
+        var slot = s.sizedCount[x, y];
+        if (slot >= 8) continue;
+        s.sizedSlots[x, y, slot] = r.item.id + 1;
+        s.sizedCount[x, y] = slot + 1;
+    }
+    s.keep = k;
+}
+
+system AccumKeepSerial(query (Item item) items, mut Ser s)
+{
+    mut int k = 0;
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        k += 1;
+        s.keptCount[x, y] = s.keptCount[x, y] + 1;
+        s.keptSum[x, y] = s.keptSum[x, y] + r.item.id + 1;
+    }
+    s.keep = k;
+}
+
+system SecondMakeSerial(query (Item item) items, mut Ser s)
+{
+    mut int k = 0;
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        k += 1;
+        var c = s.seen[x, y];
+        if (c == 0)
+        {
+            s.delayed[x, y] = 0;
+        }
+        else if (c == 1)
+        {
+            s.delayed[x, y] = r.item.id + 1;
+        }
+        s.seen[x, y] = c + 1;
+    }
+    s.keep = k;
+}
+
+system FillSmallSerial(query (SmallItem item) items, mut Ser s)
+{
+    mut int k = 0;
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        k += 1;
+        var slot = s.smallCount[x, y];
+        if (slot >= 8) continue;
+        s.smallSlots[x, y, slot] = r.item.id + 1;
+        s.smallCount[x, y] = slot + 1;
+    }
+    s.keep = k;
+}
+
+// ---- Negative cases: loops that MUST NOT be scattered ----
+
+int NoteRow(mut NonScat ns, int id)
+{
+    ns.calls += 1;
+    return id + 1;
+}
+
+// 1. Read of a neighbour's cell
+system NoScatterNeighbour(query (Item item) items, mut NonScat ns)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        var right = ns.nb[x + 1, y];
+        ns.nb[x, y] = right + 1;
+    }
+}
+
+// 2. Key differs between two writes
+system NoScatterTwoKeys(query (Item item) items, mut NonScat ns)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        ns.tk[x, y] = ns.tk[x, y] + 1;
+        ns.tk[x + 1, y] = ns.tk[x + 1, y] + 1;
+    }
+}
+
+// 3. Total kept outside the loop
+system NoScatterOuterTotal(query (Item item) items, mut NonScat ns)
+{
+    mut int total = 0;
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        ns.ot[x, y] = ns.ot[x, y] + 1;
+        total += 1;
+    }
+    ns.total = total;
+}
+
+// 4. Call with an effect
+system NoScatterEffectCall(query (Item item) items, mut NonScat ns)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        ns.ef[x, y] = NoteRow(ns, r.item.id);
+    }
+}
+
+// 5. A helper handed the singleton, which reads the grid the loop writes at a cell beside the row's
+int Beside(NonScat ns, int x, int y)
+{
+    return ns.he[x + 1, y] + ns.he[x, y];
+}
+
+system NoScatterHelper(query (Item item) items, mut NonScat ns)
+{
+    foreach (var r in items)
+    {
+        var x = r.item.gx;
+        var y = r.item.gy;
+        ns.he[x, y] = Beside(ns, x, y) % 1000 + 1;
+    }
+}
+
+// 6. A system that calls C as well, which could change what the loop goes over
+extern int ScatterNote(int v);
+
+system NoScatterExtern(query (Item item) items, mut NonScat ns)
+{
+    var by = ScatterNote(1);
+    foreach (var r in items)
+    {
+        ns.ex[r.item.gx, r.item.gy] += by;
+    }
+}
+
+// 7. ...and one that starts a task
+async void Later(mut World world)
+{
+    await Wait.Ticks(1);
+}
+
+system NoScatterTask(query (Item item) items, mut NonScat ns, mut World world)
+{
+    Later(world);
+    foreach (var r in items)
+    {
+        ns.st[r.item.gx, r.item.gy] += 1;
+    }
+}
+
+// Clear per-tick grids at the START of each tick (before Fill*/AccumKeep/SecondMake)
+// so all 10 grids stay populated at tick end for world hashing and cell-by-cell checks.
+// keptCount and keptSum are NEVER cleared, exercising pre-existing chunks across ticks.
+[Before(FillOpen, FillSized, AccumKeep, SecondMake, FillSmall,
+        FillOpenSerial, FillSizedSerial, AccumKeepSerial, SecondMakeSerial, FillSmallSerial,
+        NoScatterNeighbour, NoScatterTwoKeys, NoScatterOuterTotal, NoScatterEffectCall, NoScatterHelper, NoScatterExtern, NoScatterTask)]
+system ClearTickGrids(mut Scat sc, mut Ser sr, mut NonScat ns)
+{
+    sc.openCount.Clear();
+    sc.openSlots.Clear();
+    sc.sizedCount.Clear();
+    sc.sizedSlots.Clear();
+    sc.seen.Clear();
+    sc.delayed.Clear();
+    sc.smallCount.Clear();
+    sc.smallSlots.Clear();
+
+    sr.openCount.Clear();
+    sr.openSlots.Clear();
+    sr.sizedCount.Clear();
+    sr.sizedSlots.Clear();
+    sr.seen.Clear();
+    sr.delayed.Clear();
+    sr.smallCount.Clear();
+    sr.smallSlots.Clear();
+
+    ns.nb.Clear();
+    ns.tk.Clear();
+    ns.ot.Clear();
+    ns.ef.Clear();
+}
+
+[After(FillOpen, FillSized, AccumKeep, SecondMake, FillSmall,
+       FillOpenSerial, FillSizedSerial, AccumKeepSerial, SecondMakeSerial, FillSmallSerial,
+       NoScatterNeighbour, NoScatterTwoKeys, NoScatterOuterTotal, NoScatterEffectCall, NoScatterHelper, NoScatterExtern, NoScatterTask)]
+system Drift(mut Item it)
+{
+    it.gx += 3;
+    it.gy -= 2;
+}

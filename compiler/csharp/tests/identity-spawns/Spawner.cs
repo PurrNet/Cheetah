@@ -56,6 +56,6 @@ public class Spawner : SimulatedIdentity
     // Unity's side: plain C#, which makes the field a prefab's
     void OnMouseDown()
     {
-        Instantiate(enemyPrefab);
+        Instantiate(enemyPrefab); // expect: PCS0948
     }
 }

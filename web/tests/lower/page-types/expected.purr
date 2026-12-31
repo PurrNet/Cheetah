@@ -1,0 +1,91 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "page-types";
+    rightHanded = true;
+}
+
+scene Main { }
+
+input Helm
+{
+    bool left;
+    bool fire;
+}
+
+component Hull
+{
+    int hp = 3;
+}
+
+component Ship
+{
+    int turns;
+}
+
+void Ship_constructor(PlayerID owner) given (Entity<Ship> purrEntity)
+{
+    purrEntity.Add(Owner { player = owner });
+}
+
+event(PlayerJoined e) Ship_joined()
+{
+    Ship_new(e.player, Spawn(Ship, Hull, Transform));
+}
+
+[Tick]
+system Ship_steer(Helm helm, with Ship)
+{
+    Ship_turn(helm);
+    if (Ship_fires(helm, 2))
+    {
+        Ship_hit();
+    }
+}
+
+/// A method takes the player's input as
+void Ship_turn(Helm helm) given (mut Ship purrSelf)
+{
+    if (helm.left)
+    {
+        purrSelf.turns += 1;
+    }
+}
+
+bool Ship_fires(Helm helm, int by)
+{
+    return helm.fire && by > 1;
+}
+
+void Ship_hit() given (mut Hull purrHull, Entity<Ship> purrEntity)
+{
+    purrHull.hp -= 1;
+    Send(PurrShown_Ship_0 { self = purrEntity, line = 0 });
+}
+
+/// What the page hears for Ship.begin
+[Embed]
+local event(Shown heard) PurrHeard_Ship_begin(with Ship) { }
+
+/// What the page hears for Ship.hidden
+[Embed]
+local event(Hidden heard) PurrHeard_Ship_hidden(with Ship) { }
+
+/// What the page hears for Ship.destroyed
+[Embed]
+local event(Destroyed heard) PurrHeard_Ship_destroyed(with Ship) { }
+
+/// Ship's View(() => ...) in hit: sent at its line, heard by the page
+[Shown]
+event PurrShown_Ship_0
+{
+    Entity self;
+    int line;
+}
+
+Entity<Ship> Ship_new(PlayerID owner, Entity<Ship> purrMade)
+{
+    Ship_constructor(owner) at purrMade;
+    return purrMade;
+}

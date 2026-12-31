@@ -1,0 +1,10 @@
+using Godot;
+
+// saber.gd in C#
+[GlobalClass]
+public partial class RigSaber : RigBlade
+{
+    [Export] public int Edge = 3;
+
+    public override int Strength() => base.Strength() * 10 + Edge;
+}

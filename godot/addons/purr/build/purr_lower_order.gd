@@ -7,11 +7,18 @@ extends RefCounted
 ## How a name is changed: set to something else, or changed where it is (`tags.append(3)`, `tags[0] = 3`)
 const SET := 1
 const EDITED := 2
+## Beside EDITED, where an array or a dictionary may hold others after: `slots` by `slots.pop_back()`, not by `slots[0].take()`
+const REFILLED := 4
 
 # Godot's own calls that move a node, and what of it they set
 const MOVERS := ["move_and_slide", "move_and_collide", "translate", "global_translate", "rotate", "rotate_x", "rotate_y",
-	"rotate_z", "look_at", "apply_impulse", "apply_central_impulse", "apply_torque_impulse", "reparent"]
-const MOVED := ["position", "global_position", "velocity", "linear_velocity", "angular_velocity", "rotation", "global_rotation", "quaternion"]
+	"rotate_z", "rotate_object_local", "translate_object_local", "look_at", "apply_impulse", "apply_central_impulse", "apply_torque_impulse", "reparent"]
+const MOVED := ["position", "rotation", "velocity", "linear_velocity", "angular_velocity"]
+
+# Godot's names for one place, one turn and one size: what sets one of them sets what the others read
+const ONE := [["position", "global_position", "transform", "global_transform"],
+	["rotation", "rotation_degrees", "global_rotation", "global_rotation_degrees", "quaternion", "basis", "global_basis", "transform", "global_transform"],
+	["scale", "global_scale", "basis", "global_basis", "transform", "global_transform"]]
 
 # ...and those that make an array or a dictionary each time
 const MAKERS := ["duplicate", "filter", "keys", "map", "merged", "range", "slice", "split", "values"]
@@ -29,6 +36,14 @@ func _init(l: PurrLower) -> void:
 func changed_by(node, inside := "") -> Dictionary:
 	var out := {}
 	_calls_in(node, inside, out)
+	return _by_all_names(out)
+
+
+# ...and a node's place, turn and size by each of their names
+static func _by_all_names(out: Dictionary) -> Dictionary:
+	for names in ONE.filter(func(those: Array) -> bool: return those.any(func(n: String) -> bool: return out.has(n))):
+		for name in names:
+			out[name] = out.get(name, 0) | SET
 	return out
 
 
@@ -60,6 +75,8 @@ func _call(e: Dictionary, inside: String) -> Dictionary:
 			out[name] = SET
 	if c.k == "attr" and fn in PurrLower.MUTATING_METHODS:
 		_mark(c.obj, out)
+	if lower.has_function(handed_function(e)):
+		_merge(out, of(handed_function(e)))
 	if lower.has_function(fn):
 		_merge(out, of(fn))
 		var taken: Dictionary = lower.written_by_name(fn)
@@ -67,6 +84,11 @@ func _call(e: Dictionary, inside: String) -> Dictionary:
 			if i < e.args.size():
 				_mark(e.args[i], out)
 	return out
+
+
+## The function that `map` and its like are handed by its name, which they run there: "" for none
+static func handed_function(e: Dictionary) -> String:
+	return own_name(e.args[0]) if e.callee.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(e.callee.name) and not e.args.is_empty() else ""
 
 
 ## What a call of any function named `fn` may change, and what those it calls may
@@ -111,7 +133,7 @@ func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Arra
 		for part in node:
 			_in_body(part, inside, held, out, ask)
 		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
+	if not node is Dictionary:
 		return
 	match node.get("k", ""):
 		"var", "for":
@@ -135,11 +157,19 @@ func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Arra
 					_mark(node.value, more)
 					held[name] = held[name].merged(more)
 			else:
-				_mark_held(root, held, out)
+				_mark_held(root.obj if root.k in ["index", "data_get"] else root, held, out)
 		"call":
 			var c: Dictionary = node.callee
 			var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
 			ask.append(inside if fn == "super" else fn)
+			ask.append(handed_function(node))
+			if c.k == "attr" and PurrLowerLists.TAKES_FUNCTION.has(fn):   # (it runs what it's handed there: a lambda's is one `return`)
+				for a in node.args:
+					if a.k == "lambda" and a.has("value"):
+						var given := {}
+						for p in a.params:
+							given[p.name] = {}
+						_in_body(a.value, inside, held.merged(given, true), out, ask)
 			if fn in MOVERS:
 				for name in MOVED:
 					out[name] = SET
@@ -171,14 +201,17 @@ func _mark_held(e: Dictionary, held: Dictionary, out: Dictionary) -> void:
 	_mark(e, out)
 
 
-# Every name along a place, as changed where it is
+# Every name along a place, as changed where it is. Only the place itself may hold others after, not what it's found through
 static func _mark(e: Dictionary, out: Dictionary) -> void:
+	var how := EDITED | REFILLED
 	while e.k in ["attr", "index", "paren", "name", "data_get", "data_some"]:
 		if e.k == "name":
-			out[e.id] = out.get(e.id, 0) | EDITED
+			out[e.id] = out.get(e.id, 0) | how
 			return
 		if e.k == "attr":
-			out[e.name] = out.get(e.name, 0) | EDITED
+			out[e.name] = out.get(e.name, 0) | how
+		if not e.k in ["paren", "data_some"]:
+			how = EDITED
 		e = e.e if e.k in ["paren", "data_some"] else e.obj
 
 
@@ -188,7 +221,7 @@ static func _merge(out: Dictionary, more: Dictionary) -> void:
 
 
 static func _plain(e: Dictionary) -> Dictionary:
-	while e.k == "paren":
+	while e.k in ["paren", "number"]:   # (a value kept as a number: PurrLowerCtx._numbers_in)
 		e = e.e
 	return e
 
@@ -241,6 +274,24 @@ static func names_in(node, out := {}) -> Dictionary:
 	return out
 
 
+## What `node` reads, by name: what it names, and for a property what its getter reads, which Godot runs right there
+func read_in(node) -> Dictionary:
+	var out := names_in(node)
+	var ask := out.keys()
+	while not ask.is_empty():
+		var getter: String = PurrGDParser.GETTER % ask.pop_back()
+		if not lower.has_function(getter):
+			continue
+		of("")   # (_bodies)
+		for fn in _run_by([getter]):
+			for f in _bodies[fn]:
+				for name in names_in(f.body):
+					if not out.has(name):
+						out[name] = true
+						ask.append(name)
+	return out
+
+
 # ---------------------------------------------------------------------------
 # Arrays and dictionaries, which two names can hold as one (PurrLowerAliases)
 
@@ -263,7 +314,7 @@ func changed_in(nodes: Array, inside: String) -> Dictionary:
 	_in_body(nodes, inside, held, out, ask)
 	for fn in ask:
 		_merge(out, of(fn))
-	return out
+	return _by_all_names(out)
 
 
 ## The fields that the statements `nodes`, and the functions they call, give the array one of `names` holds (`last = hand`).
@@ -329,6 +380,11 @@ func _reached(nodes, inside: String) -> Dictionary:
 	of("")   # (_bodies)
 	var ask := []
 	_in_body(nodes, inside, {}, {}, ask)
+	return _run_by(ask)
+
+
+# Those of the functions named in `ask`, and of what they call
+func _run_by(ask: Array) -> Dictionary:
 	var out := {}
 	while not ask.is_empty():
 		var fn: String = ask.pop_back()
@@ -497,7 +553,7 @@ func waiting(fn: String) -> Dictionary:
 			if param.type != "" and not PurrLower.by_reference(param.type):
 				continue
 			var names := {param.name: true}
-			var use := {"in": fn, "late": waits and _late(f.body, names, [false], fn), "edits": waits and changed_in(f.body, fn).get(param.name, 0) == EDITED}
+			var use := {"in": fn, "late": waits and _late(f.body, names, [false], fn), "edits": waits and changed_in(f.body, fn).get(param.name, 0) & (SET | EDITED) == EDITED}
 			_on(f.body, names, waits, use)
 			if use.late or use.edits:
 				out[i] = use

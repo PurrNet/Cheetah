@@ -24,7 +24,7 @@ namespace PurrNet.Cheetah.CSharp
         internal static SentMessages Read(Reading reading)
         {
             SentMessages all = null;
-            foreach (var pass in new Func<Reading, SentMessages>[] { ListedAsMade, WordsAsNames, NamedAsPlaced, CallablesAsCalls, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, PutBackInPlace, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
+            foreach (var pass in new Func<Reading, SentMessages>[] { ListedAsMade, WordsAsNames, ConstantsCompared, NamedAsPlaced, CallablesAsCalls, ExtensionsAsCalls, CallbacksAsReads, MethodsAsLambdas, CasesGoneTo, LocalFunctionsAsMethods, InterfacesAsLists, EachAsLoop, ElementsAsNumbers, ElementsAsNumbers, SearchesHanded, SearchesHanded, NoneHanded, NoneAsTests, NoneAsTests, NoneAsTests, NoneAsTests, PutBackInPlace, ValuesAsPlaces, StoredAndUsed, TakenOutOfLists, ListsAsPlaces, Sent })
             {
                 reading.Cancel.ThrowIfCancellationRequested();
                 var read = pass(reading);
@@ -186,6 +186,34 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             return Rewritten(compilation, rewrites, cancel);
+        }
+
+        // ---- `phase is Phase.Play` ----
+
+        // C# reads what stands after an `is` as a type where it can be written as one, and as a constant where it names one:
+        // `phase == Phase.Play`
+        static SentMessages ConstantsCompared(Reading reading)
+        {
+            Dictionary<SyntaxTree, List<Rewrite>> rewrites = null;
+            Lowerer planner = null;
+            foreach (var tree in reading.Compilation.SyntaxTrees.Where(tree => !IsShownTree(tree) && MayHave(tree, "is")))
+                foreach (var asked in tree.All<BinaryExpressionSyntax>())
+                {
+                    if (!asked.IsKind(SyntaxKind.IsExpression) || !(asked.Right is NameSyntax) || !reading.MayRun(asked))
+                        continue;
+                    planner ??= reading.Planner();
+                    if (!(planner.ModelOf(tree).GetSymbolInfo(asked.Right).Symbol is IFieldSymbol { HasConstantValue: true } or ILocalSymbol { HasConstantValue: true }))
+                        continue;
+                    rewrites ??= new Dictionary<SyntaxTree, List<Rewrite>>();
+                    // (`over == phase is Phase.End`: `==` is read from the left)
+                    bool apart = asked.Parent is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.EqualsExpression or (int)SyntaxKind.NotEqualsExpression };
+                    if (apart)
+                        Add(rewrites, tree, new Rewrite(new TextSpan(asked.SpanStart, 0), "("));
+                    Add(rewrites, tree, new Rewrite(asked.OperatorToken.Span).Write("==", asked.OperatorToken.Span));
+                    if (apart)
+                        Add(rewrites, tree, new Rewrite(new TextSpan(asked.Span.End, 0), ")"));
+                }
+            return rewrites == null ? null : Rewritten(reading.Compilation, rewrites, reading.Cancel);
         }
 
         // ---- `goto case Phase.Chase;` ----
@@ -415,6 +443,8 @@ namespace PurrNet.Cheetah.CSharp
                         f.Calls.Add(local.OriginalDefinition);
                     continue;
                 }
+                if (NamesArgument(id) && symbol is IParameterSymbol)
+                    continue;
                 if ((symbol is ILocalSymbol || symbol is IParameterSymbol) && !Inside(symbol, lf))
                 {
                     if (!f.Captures.Contains(symbol, SymbolEqualityComparer.Default))

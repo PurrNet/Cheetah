@@ -623,6 +623,12 @@ namespace PurrNet.Cheetah.CSharp
             if (!seen.Add(property.OriginalDefinition))
                 return;
             var m = ModelOf(value.SyntaxTree);
+            // The method that reads it also runs what it calls, `it.Words()`, and each `ToString` that isn't left out
+            var called = value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Select(call => m.GetSymbolInfo(call).Symbol?.OriginalDefinition).OfType<IMethodSymbol>()
+                .Where(method => IsMember(method) && (!Same(ItsToString(method.ContainingType), method) || OwnToString(method.ContainingType) != null));
+            foreach (var callee in SaidIn(value.Parent, m).Concat(called))
+                if ((studied ? FactsOf(callee) : Learn(callee)) != null && !f.Calls.Any(site => Same(site.Callee, callee)))
+                    f.Calls.Add(new CallSite { Callee = callee });
             foreach (var name in value.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {
                 var named = m.GetSymbolInfo(name).Symbol;
@@ -646,9 +652,9 @@ namespace PurrNet.Cheetah.CSharp
             // Learned as the code is written (a function nothing had called): the study settles what it is handed
             if (code != null)
             {
-                int known = code.Statics.Count + code.Queries.Count;
+                int known = code.Statics.Count + code.Queries.Count + code.Calls.Count;
                 StaticCodeUses(code, property);
-                if (code.Statics.Count + code.Queries.Count != known)
+                if (code.Statics.Count + code.Queries.Count + code.Calls.Count != known)
                     Settle();
             }
             // The property may be of another file than the method that reads it: both what is written and what is asked

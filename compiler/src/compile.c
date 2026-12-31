@@ -277,14 +277,15 @@ static bool add_embed_players(program *prog)
 
 // Whether a file names PurrPlayerCamera: the types add_player_camera declares, which a game not built for another
 // program has only then (its C# lowered for a test, or a host that writes no camera, where every camera is zeros)
-// 1 where a file names PurrPlayerCamera, 2 where it reads a camera through PurrCamera's helpers (its input then
-// carries the camera, an embed host's or not)
+// 1 where a file names PurrPlayerCamera, 2 where it reads a camera through PurrCamera's helpers or its input's own
+// (Unreal's GetControlRotation, which needs no helper): its input then carries the camera, an embed host's or not
 static int names_player_camera(const char *const *texts, const size_t *lens, const int count)
 {
-    static const char word[] = "PurrPlayerCamera", helper[] = "PurrCamera";
+    static const char word[] = "PurrPlayerCamera", helper[] = "PurrCamera", sent[] = ".purrCamera";
     int named = 0;
     for (int i = 0; i < count; i++) {
         for (size_t at = 0; texts[i] && at + sizeof helper - 1 <= lens[i]; at++) {
+            if (texts[i][at] == '.' && at + sizeof sent - 1 <= lens[i] && memcmp(texts[i] + at, sent, sizeof sent - 1) == 0) named |= 2;
             if (texts[i][at] != 'P') continue;
             if (at + sizeof word - 1 <= lens[i] && memcmp(texts[i] + at, word, sizeof word - 1) == 0) named |= 1;
             if (memcmp(texts[i] + at, helper, sizeof helper - 1) == 0) named |= 2;
@@ -559,6 +560,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
     unsigned timed = 0; // A file names the match's time scale, which is Purr's own code too
     const char **texts = arena_alloc(sizeof(char *) * (size_t)(count ? count : 1)); // ...or a fill's, which are too
     size_t *lens = arena_alloc(sizeof(size_t) * (size_t)(count ? count : 1));
+    int lost = 0; // Statements a front end gave no Purr and no reason for
     for (int i = 0; i < count; i++) {
         compile_progress("Parsing Purr", inputs[i].path, i, count);
         source *src = NEW(source);
@@ -591,9 +593,11 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         texts[i] = src->text;
         lens[i] = src->len;
 
+        if (!opts->declarations_only) lost += diag_lost_lines(src->file); // (A file's declarations stand while its code is mended)
         if (!parse_batch_file(prog, src)) return false;
         compile_progress("Parsing Purr", inputs[i].path, i + 1, count);
     }
+    if (lost) return false; // What else is said would echo it: a variable the lost line made
     if (web) {
         source *src = NEW(source);
         src->path = WEB_PRELUDE_PATH;
@@ -688,7 +692,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         diag_phase("running build code");
         if (again) {
             if (again_depth) {
-                diag_error(prog->build_roots.items[0]->at, "can't find the build code's result: build the game again");
+                diag_error_rule(prog->build_roots.items[0]->at, "can't find the build code's result: build the game again");
                 return false;
             }
             again_depth++;

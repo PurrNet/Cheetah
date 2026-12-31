@@ -43,12 +43,18 @@ namespace Godot
     public sealed class RpcAttribute : Attribute
     {
         public RpcAttribute(MultiplayerApi.RpcMode mode = MultiplayerApi.RpcMode.Authority) { }
+        public bool CallLocal { get; set; }
     }
 
     public class MultiplayerApi
     {
         public enum RpcMode { Disabled = 0, AnyPeer = 1, Authority = 2 }
+        public MultiplayerPeer MultiplayerPeer { get; set; }
+        public int GetRemoteSenderId() => 0;
+        public bool IsServer() => true;
     }
+
+    public class MultiplayerPeer : RefCounted { }
 
     public sealed class StringName
     {
@@ -116,6 +122,7 @@ namespace Godot
         public uint AsUInt32() => value is uint u ? u : 0;
         public GodotObject AsGodotObject() => value as GodotObject;
         public Collections.Dictionary AsGodotDictionary() => value as Collections.Dictionary;
+        public T[] AsGodotObjectArray<T>() where T : GodotObject => value as T[] ?? System.Array.Empty<T>();
         public byte[] AsByteArray() => value as byte[] ?? System.Array.Empty<byte>();
         public long[] AsInt64Array() => value as long[] ?? System.Array.Empty<long>();
         public static implicit operator Variant(byte[] v) => new Variant(v);
@@ -134,14 +141,15 @@ namespace Godot
         public StringName AsStringName() => AsString();
         public T As<T>() => value is T t ? t : default;
         public object Obj => value;
-        // Godot's numbers of the packed arrays, a Projection and a Dictionary, and Nil for all the others
+        // Godot's numbers of an int, the packed arrays, a Projection and a Dictionary, and Nil for all the others
         public enum Type : long
         {
-            Nil, Projection = 19, Dictionary = 27, PackedByteArray = 29, PackedInt32Array, PackedInt64Array, PackedFloat32Array, PackedFloat64Array,
+            Nil, Int = 2, Projection = 19, Dictionary = 27, PackedByteArray = 29, PackedInt32Array, PackedInt64Array, PackedFloat32Array, PackedFloat64Array,
             PackedStringArray, PackedVector2Array, PackedVector3Array, PackedColorArray, PackedVector4Array, Max,
         }
         public Type VariantType => value switch
         {
+            int or long => Type.Int,
             Projection => Type.Projection,
             Collections.Dictionary => Type.Dictionary,
             byte[] => Type.PackedByteArray,
@@ -246,6 +254,7 @@ namespace Godot
     }
 
     public class Script : Resource { }
+    public class Texture2D : Resource { }
 
     public class PackedScene : Resource
     {
@@ -424,6 +433,9 @@ namespace Godot
         public void QueueFree() { }
         public void SetMultiplayerAuthority(int id, bool recursive = true) { }
         public int GetMultiplayerAuthority() => 1;
+        public MultiplayerApi Multiplayer => null;
+        public Error Rpc(StringName method, params Variant[] args) => Error.Ok;
+        public Error RpcId(long peerId, StringName method, params Variant[] args) => Error.Ok;
         public bool IsMultiplayerAuthority() => true;
     }
 
@@ -436,6 +448,7 @@ namespace Godot
         public void Hide() => Visible = false;
         public Vector2 GetGlobalMousePosition() => Vector2.Zero;
         public Rect2 GetViewportRect() => default;
+        public World2D GetWorld2D() => new World2D();
     }
 
     public class Window : Viewport { }
@@ -550,6 +563,7 @@ namespace Godot
         public Vector3 Rotation { get; set; }
         public Vector3 GlobalRotation { get; set; }
         public Vector3 RotationDegrees { get; set; }
+        public Vector3 GlobalRotationDegrees { get; set; }
         public Quaternion Quaternion { get; set; } = Quaternion.Identity;
         public Basis Basis { get; set; } = Basis.Identity;
         public Basis GlobalBasis { get; set; } = Basis.Identity;
@@ -716,6 +730,7 @@ namespace Godot
         public float Rotation { get; set; }
         public float GlobalRotation { get; set; }
         public float RotationDegrees { get; set; }
+        public float GlobalRotationDegrees { get; set; }
         public Vector2 Scale { get; set; } = Vector2.One;
         public Transform2D Transform { get; set; } = Transform2D.Identity;
         public Transform2D GlobalTransform { get; set; } = Transform2D.Identity;
@@ -727,7 +742,6 @@ namespace Godot
         public void GlobalTranslate(Vector2 offset) { }
         public void MoveLocalX(float delta, bool scaled = false) { }
         public void MoveLocalY(float delta, bool scaled = false) { }
-        public World2D GetWorld2D() => new World2D();
     }
 
     // ---- Physics 3D ----
@@ -840,7 +854,12 @@ namespace Godot
     }
 
     public class AnimatableBody3D : StaticBody3D { }
-    public class Area3D : CollisionObject3D { }
+    public class Area3D : CollisionObject3D
+    {
+        public new class PropertyName : CollisionObject3D.PropertyName { public static readonly StringName Monitoring = "monitoring"; }
+        public bool Monitoring { get; set; } = true;
+        public bool Monitorable { get; set; } = true;
+    }
 
     public class Shape3D : Resource { public float Margin { get; set; } = 0.04f; }
     public class ConvexPolygonShape3D : Shape3D { }
@@ -1025,7 +1044,12 @@ namespace Godot
     }
 
     public class AnimatableBody2D : StaticBody2D { }
-    public class Area2D : CollisionObject2D { }
+    public class Area2D : CollisionObject2D
+    {
+        public new class PropertyName : CollisionObject2D.PropertyName { public static readonly StringName Monitoring = "monitoring"; }
+        public bool Monitoring { get; set; } = true;
+        public bool Monitorable { get; set; } = true;
+    }
 
     public class CharacterBody3D : PhysicsBody3D
     {
