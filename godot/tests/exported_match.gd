@@ -8,6 +8,10 @@ const LAST := 120
 
 
 func _enter_tree() -> void:
+	if OS.has_feature("rpc"):   # exported_rpc.gd has these
+		set_process(false)
+		queue_free()
+		return
 	RenderingServer.render_loop_enabled = false   # Only the match is looked at, and an emulator draws it all on the CPU
 	# A player's input has its screen's size: one for a phone's window and for none, or the matches differ by it
 	var window := get_tree().root
