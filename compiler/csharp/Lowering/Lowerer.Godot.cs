@@ -150,7 +150,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IArrayTypeSymbol array:
                     return IsGodotOwn(array.ElementType);
                 case INamedTypeSymbol named:
-                    if (IsIdentity(named) || IsIdentityBase(named))
+                    if (IsIdentity(named) || IsIdentityBase(named) || IsAssetClass(named))
                         return false;
                     if (named.TypeKind == TypeKind.Class && (NamespaceUnder(named.ContainingNamespace, "Godot") || IsGodotObject(named)))
                         return true;

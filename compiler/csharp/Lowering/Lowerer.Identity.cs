@@ -195,7 +195,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsScriptable(INamedTypeSymbol type)
         {
             for (var b = type.BaseType; b != null; b = b.BaseType)
-                if (b.Name == "ScriptableObject" && IsUnity(b))
+                if (b.Name == "ScriptableObject" && IsUnity(b) || b.Name == "Resource" && IsGodot(b))
                     return true;
             return false;
         }

@@ -197,6 +197,8 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && IsGodotHost && Strip(b.Left) is InvocationExpressionSyntax sought && GodotSought(sought, model) != null:
                     return Expression(b.Left);
                 // `Scene.Instantiate() as Box`: the node is said to be one where it's made (Godot.Prefabs, GodotMadeValue)
+                case ExpressionSyntax cast when IsGodotHost && (cast is CastExpressionSyntax || cast.IsKind(SyntaxKind.AsExpression)) && GodotRowText(cast) is string row: // (Godot.Resources)
+                    return row;
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.AsExpression) && IsGodotInstantiate(Uncast(b.Left), model):
                     return Expression(b.Left);
                 // `Rare is PackedScene`: whether there is one (Godot.Prefabs)
@@ -857,7 +859,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(call, "PCS0123", "A call that takes a block must be its own statement. Move it to its own line.");
                 return "default";
             }
-            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call)) is string tree)
+            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call) ?? GodotRowText(call)) is string tree)
                 return tree;
             // A Func's or an Action's value called: `content()`, `pick(a, b)`.
             if (method.MethodKind == MethodKind.DelegateInvoke)
@@ -1100,6 +1102,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             }
             var args = creation.ArgumentList?.Arguments ?? default;
+            if (IsGodotAsset(type)) // (its values are the build's: Lowerer.ScriptableObjects.cs)
+                return RefuseAt(creation, "PCS0560", $"`new {type.Name}` can't make a Resource in simulated code. Save it as a .tres file and use it through a field, `[Export] public {type.Name} {Lower(type.Name)};`, or by its path, `GD.Load<{type.Name}>(\"res://...\")`.");
             if (IsIdentity(type))
             {
                 // Unity makes the object and the simulation the component: an identity is made where its entity is

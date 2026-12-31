@@ -1,0 +1,71 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [
+    { "class": "Game.WeaponData", "field": "Shot", "of": "Game.Shot", "shape": "one", "made": "From.Shot.Instantiate<Shot>()", "file": "Shot.cs", "line": 17 }
+  ],
+  "loaded": [],
+  "loadedAs": [],
+  "rows": [
+    { "path": "res://weapons/bow-2.tres", "of": "Game.WeaponData", "made": "GD.Load(\"res://weapons/bow-2.tres\")", "file": "Shot.cs", "line": 23 },
+    { "path": "res://weapons/plain.tres", "of": "Game.WeaponData", "made": "GD.Load<WeaponData>(\"res://weapons/plain.tres\")", "file": "Shot.cs", "line": 8 },
+    { "path": "res://weapons/sword.tres", "of": "Game.WeaponData", "made": "GD.Load<WeaponData>(\"res://weapons/sword.tres\")", "file": "Shot.cs", "line": 20 }
+  ],
+  "rowsFound": ["Game.WeaponData"],
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Fighter", "class": "Game.Fighter", "file": "Fighter.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "Weapon", "key": "Weapon", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "Shop", "key": "Shop", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "Owned", "key": "Owned", "kind": "state", "serialized": true, "shape": 1, "default": "[]" },
+        { "name": "Hurt", "key": "Hurt", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Reach", "key": "Reach", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "Shown", "key": "Shown", "kind": "state", "serialized": true, "shape": 4, "default": "\"\"" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Fighter_Step", "method": "Step", "kind": "simulate", "line": 18 }],
+      "commands": [{ "purr": "Game.Fighter_Pick", "method": "Pick", "payload": [0], "line": 32 }] },
+    { "name": "Game.Shot", "class": "Game.Shot", "file": "Shot.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "From", "key": "From", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "Odd", "key": "Odd", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Id", "key": "Id", "kind": "state", "serialized": true, "shape": 4, "default": "\"bow\"" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Shot_Fire", "method": "Fire", "kind": "simulate", "line": 14 }],
+      "commands": [],
+      "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 27 }] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "Game.WeaponData" },
+    { "form": "list", "type": "List<Game.WeaponData>", "element": 0 },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "string", "type": "string" },
+    { "form": "enum", "type": "Game.Rarity", "enum": "Game.Rarity" },
+    { "form": "float3", "type": "float3", "cs": "Godot.Vector3" },
+    { "form": "list", "type": "List<int>", "element": 2 },
+    { "form": "prefab", "type": "Prefab<Game.Shot>", "of": "Game.Shot" }
+  ],
+  "enums": [
+    { "name": "Game.Rarity", "members": ["Common", "Rare"], "values": [0, 1] }
+  ],
+  "data": [
+    { "name": "Game.WeaponData", "class": "Game.WeaponData", "file": "WeaponData.cs", "line": 9,
+      "fields": [
+        { "name": "Damage", "key": "Damage", "shape": 2 },
+        { "name": "Range", "key": "Range", "shape": 3 },
+        { "name": "Title", "key": "Title", "shape": 4 },
+        { "name": "Rarity", "key": "Rarity", "shape": 5 },
+        { "name": "Muzzle", "key": "Muzzle", "shape": 6 },
+        { "name": "Upgrades", "key": "Upgrades", "shape": 7 },
+        { "name": "Next", "key": "Next", "shape": 0 },
+        { "name": "Shot", "key": "Shot", "spawned": { "file": "Shot.cs", "line": 17 }, "shape": 8 }
+      ] }
+  ],
+  "changes": [
+    { "class": "Game.Fighter", "method": "Pick", "file": "Fighter.cs", "line": 32, "sent": true }
+  ] }
+
+}

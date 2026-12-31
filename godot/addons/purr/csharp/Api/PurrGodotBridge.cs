@@ -889,7 +889,7 @@ namespace PurrNet.Cheetah
             info.Props.TryGetValue(name, out var prop);
             Type type = field?.FieldType ?? prop?.PropertyType;
             if (type == null && name == "process_mode") return TurnNode;
-            if (type == null || typeof(Resource).IsAssignableFrom(type) || Unmade(type)) return Ignore;
+            if (type == null || typeof(Resource).IsAssignableFrom(type) && !IsRow(type) || Unmade(type)) return Ignore;
             if (RuntimeFeature.IsDynamicCodeSupported && field?.IsInitOnly != true)
             {
                 // Keep scalar writes unboxed. The shared conversion handles collections and references.
@@ -1941,6 +1941,7 @@ namespace PurrNet.Cheetah
                 }
                 if (IsLine(target)) return v.Obj is Godot.Collections.Dictionary srcLine ? FromLine(srcLine, target, presentation, had) : null;
             }
+            if (v.VariantType == Variant.Type.Int && IsRow(target)) return Row(target, v.AsInt32());
             if (typeof(GodotObject).IsAssignableFrom(target))
             {
                 object raw = v.Obj;

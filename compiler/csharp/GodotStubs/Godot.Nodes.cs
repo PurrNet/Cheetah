@@ -135,14 +135,15 @@ namespace Godot
         public StringName AsStringName() => AsString();
         public T As<T>() => value is T t ? t : default;
         public object Obj => value;
-        // Godot's numbers of the packed arrays, a Projection and a Dictionary, and Nil for all the others
+        // Godot's numbers of an int, the packed arrays, a Projection and a Dictionary, and Nil for all the others
         public enum Type : long
         {
-            Nil, Projection = 19, Dictionary = 27, PackedByteArray = 29, PackedInt32Array, PackedInt64Array, PackedFloat32Array, PackedFloat64Array,
+            Nil, Int = 2, Projection = 19, Dictionary = 27, PackedByteArray = 29, PackedInt32Array, PackedInt64Array, PackedFloat32Array, PackedFloat64Array,
             PackedStringArray, PackedVector2Array, PackedVector3Array, PackedColorArray, PackedVector4Array, Max,
         }
         public Type VariantType => value switch
         {
+            int or long => Type.Int,
             Projection => Type.Projection,
             Collections.Dictionary => Type.Dictionary,
             byte[] => Type.PackedByteArray,
@@ -247,6 +248,7 @@ namespace Godot
     }
 
     public class Script : Resource { }
+    public class Texture2D : Resource { }
 
     public class PackedScene : Resource
     {

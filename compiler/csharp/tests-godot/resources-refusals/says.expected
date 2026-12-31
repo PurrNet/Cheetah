@@ -1,0 +1,7 @@
+PCS0564 Copy it to your own field first >> `Price = itemData.Price;`
+PCS0566 `Seen` isn't saved with the Resource. Mark it [Export]
+PCS0566 Export an array, which the Inspector shows the same >> `int[] Odds`
+PCS0566 `Tags` is a Godot.Collections.Dictionary, which simulated code can't read. Export an array
+PCS0565 Give each kind of Resource its own class that derives directly from Resource
+PCS0560 Save it as a .tres file and use it through a field, `[Export] public ItemData itemData;`
+PGC0003 The build finds a Resource by its `res://` path, and `uid://c5r1kq` isn't one

@@ -512,10 +512,15 @@ static func _written(one: Dictionary, head: String, pad: String) -> PackedString
 ## The name of the prefab a scene is, by its file: letters and digits as they are, `/` as `__`, anything else by its code, and
 ## a `_` that could be read as one of those too, so that no two files have one name (Lowerer.Godot.Prefabs.cs has the same)
 static func prefab_of(path: String) -> String:
+	return name_of(path, "Scene_", ".tscn")
+
+
+## The same of any file: a name that begins with `starts`, and leaves out the file's usual ending, `ends`
+static func name_of(path: String, starts: String, ends: String) -> String:
 	const PLAIN := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	const HEX := "0123456789abcdef"
-	var its := path.trim_prefix("res://").trim_suffix(".tscn")
-	var out := "Scene_"
+	var its := path.trim_prefix("res://").trim_suffix(ends)
+	var out := starts
 	for i in its.length():
 		var c := its[i]
 		var between: bool = i > 0 and i + 1 < its.length() and its[i - 1] in PLAIN and its[i + 1] in PLAIN

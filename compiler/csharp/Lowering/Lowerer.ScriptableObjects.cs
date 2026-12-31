@@ -25,10 +25,61 @@ namespace PurrNet.Cheetah.CSharp
         // Unity's own object, which a shown line reads).
         sealed class AssetField
         {
-            public IFieldSymbol Member;
+            public ISymbol Member; // A field, or in Godot an exported property too: `[Export] public int Cost { get; set; }`
             public string Type;
             public string Why;
             public bool Unity;
+            public ITypeSymbol Holds => TypeHeld(Member);
+        }
+
+        // Whether the asset is one of Godot's: a class of the game's that extends `Resource`, whose files are its .tres
+        static bool IsGodotAsset(INamedTypeSymbol type) => IsAssetClass(type) && NoNodeOf(type) != null;
+
+        // What Godot saves of a Resource: its exported fields and properties
+        AssetField GodotAssetField(ISymbol member)
+        {
+            var entry = new AssetField { Member = member };
+            string name = member.Name;
+            var type = entry.Holds;
+            if (!IsGodotExported(member))
+                entry.Why = $"`{name}` isn't saved with the Resource. Mark it [Export]";
+            else if (IsGodotCollections(type))
+                entry.Why = type is INamedTypeSymbol { Name: "Array", TypeArguments: { Length: 1 } of }
+                    ? $"`{name}` is a Godot.Collections.Array, which simulated code can't read. Export an array, which the Inspector shows the same: `{Describe(of[0])}[] {name}`"
+                    : $"`{name}` is a Godot.Collections.{type.Name}, which simulated code can't read. Export an array, or an array of a Resource of your own that has a key and a value";
+            else if (IsUnityOwn(type) && !prefabs.Contains(member))
+            {
+                entry.Unity = true;
+                entry.Why = $"`{name}` is a {Describe(type)}, one of Godot's objects, which simulated code can't use";
+            }
+            else if ((type is IArrayTypeSymbol many ? many.ElementType : null) is INamedTypeSymbol each && !prefabs.Contains(member) && ListIn(each) is string within)
+                entry.Why = within.Length > 0
+                    ? $"`{name}` can't be read in simulated code, because each `{each.Name}` in it has {within}. Make `{each.Name}` a Resource of its own, and list those"
+                    : $"`{name}` can't be read in simulated code, because it is a list of {Describe(each)}. Put each in a Resource of its own, and list those";
+            else
+                HeldType(entry);
+            return entry;
+        }
+
+        // Its type, said where it is read rather than where it is declared: a field the simulation never reads can be anything
+        // the engine saves
+        void HeldType(AssetField entry)
+        {
+            int said = diagnostics.Count;
+            var field = entry.Member;
+            var type = entry.Holds;
+            var at = field.DeclaringSyntaxReferences[0].GetSyntax();
+            var element = type is IArrayTypeSymbol array ? array.ElementType : null;
+            string text = element != null
+                ? "List<" + (prefabs.Contains(field) ? PrefabType(element, field, at) : TypeName(element, at)) + ">"
+                : prefabs.Contains(field) ? PrefabType(type, field, at) : TypeName(type, at);
+            if (diagnostics.Count > said)
+            {
+                entry.Why = $"`{field.Name}` can't be read in simulated code. " + diagnostics[said].Message.TrimEnd('.');
+                diagnostics.RemoveRange(said, diagnostics.Count - said);
+                return;
+            }
+            entry.Type = text;
         }
 
         readonly Dictionary<INamedTypeSymbol, List<AssetField>> assetLayouts = new Dictionary<INamedTypeSymbol, List<AssetField>>(SymbolEqualityComparer.Default);
@@ -44,6 +95,12 @@ namespace PurrNet.Cheetah.CSharp
             var chain = new List<INamedTypeSymbol>();
             for (var t = type; t != null && IsAssetClass(t); t = t.BaseType)
                 chain.Insert(0, t);
+            if (IsGodotAsset(type))
+            {
+                layout.AddRange(chain.SelectMany(owner => owner.GetMembers()).Where(m => !m.IsStatic && !m.IsImplicitlyDeclared
+                    && (m is IFieldSymbol { IsConst: false } || m is IPropertySymbol property && IsAutoProperty(property))).Select(GodotAssetField));
+                return layout;
+            }
             foreach (var owner in chain)
                 foreach (var field in owner.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
                 {
@@ -79,21 +136,7 @@ namespace PurrNet.Cheetah.CSharp
                             : $"`{field.Name}` can't be read in simulated code, because it is a list of {Describe(each)}. Put each in a ScriptableObject of its own, and list those";
                         continue;
                     }
-                    // Its type, said where it is read rather than where it is declared: a field the simulation never
-                    // reads can be anything Unity saves
-                    int said = diagnostics.Count;
-                    var at = field.DeclaringSyntaxReferences[0].GetSyntax();
-                    var element = field.Type is IArrayTypeSymbol array ? array.ElementType : null;
-                    string text = element != null
-                        ? "List<" + (prefabs.Contains(field) ? PrefabType(element, field, at) : TypeName(element, at)) + ">"
-                        : prefabs.Contains(field) ? PrefabType(field.Type, field, at) : TypeName(field.Type, at);
-                    if (diagnostics.Count > said)
-                    {
-                        entry.Why = $"`{field.Name}` can't be read in simulated code. " + diagnostics[said].Message.TrimEnd('.');
-                        diagnostics.RemoveRange(said, diagnostics.Count - said);
-                        continue;
-                    }
-                    entry.Type = text;
+                    HeldType(entry);
                 }
             return layout;
         }
@@ -112,14 +155,15 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        AssetField AssetFieldOf(IFieldSymbol field) =>
+        AssetField AssetFieldOf(ISymbol field) =>
             field != null && IsAssetClass(field.ContainingType) ? AssetLayout(field.ContainingType).FirstOrDefault(f => Same(f.Member, field)) : null;
 
         // Why a data type has no rows the simulation can name: one ScriptableObject derived from another (a field of
         // the base's type could hold an asset of either), an abstract or a generic one. Null where it has.
         static string AssetClassRefusal(INamedTypeSymbol type, Compilation compilation)
         {
-            string fix = IsTileAsset(type) ? "Give each kind of tile its own class that derives directly from Tile." : "Give each kind of asset its own class that derives directly from ScriptableObject.";
+            string fix = IsTileAsset(type) ? "Give each kind of tile its own class that derives directly from Tile."
+                : IsGodotAsset(type) ? "Give each kind of Resource its own class that derives directly from Resource." : "Give each kind of asset its own class that derives directly from ScriptableObject.";
             if (type.IsAbstract)
                 return $"`{type.Name}` is abstract, so simulated code can't use its assets. {fix}";
             if (type.IsGenericType)
@@ -150,26 +194,27 @@ namespace PurrNet.Cheetah.CSharp
             Line(0, "data " + symbol.Name);
             Line(0, "{");
             // Object.name, which a game reads of an asset; the game's own `name` field is that
-            if (!layout.Any(f => f.Member.Name == "name"))
+            if (!layout.Any(f => f.Member.Name == "name") && !IsGodotAsset(symbol))
                 Line(1, "string name;");
             if (IsTileAsset(symbol)) // (Unity.Tilemaps, TileRow)
                 Line(1, "Tiles.Tile " + TileOfRow + ";");
             var saved = model;
             foreach (var field in layout.Where(f => f.Type != null))
             {
-                var declared = field.Member.DeclaringSyntaxReferences[0].GetSyntax() as VariableDeclaratorSyntax;
+                var declared = field.Member.DeclaringSyntaxReferences[0].GetSyntax();
+                bool listed = field.Holds is IArrayTypeSymbol;
                 model = ModelOf(declared.SyntaxTree);
                 From(declared);
-                Named(declared.Identifier, field.Member.Name, "a field", declares: false);
+                Named(declared is PropertyDeclarationSyntax exported ? exported.Identifier : ((VariableDeclaratorSyntax)declared).Identifier, field.Member.Name, "a field", declares: false);
                 string value = null;
-                if (declared.Initializer?.Value is ExpressionSyntax initial)
-                    value = field.Member.Type is IArrayTypeSymbol && Strip(initial) is ArrayCreationExpressionSyntax made && made.Initializer != null
+                if ((declared is PropertyDeclarationSyntax given ? given.Initializer : ((VariableDeclaratorSyntax)declared).Initializer)?.Value is ExpressionSyntax initial)
+                    value = listed && Strip(initial) is ArrayCreationExpressionSyntax made && made.Initializer != null
                         ? "[" + string.Join(", ", made.Initializer.Expressions.Select(Expression)) + "]"
-                        : field.Member.Type is IArrayTypeSymbol && Strip(initial) is ImplicitArrayCreationExpressionSyntax implicitly
+                        : listed && Strip(initial) is ImplicitArrayCreationExpressionSyntax implicitly
                         ? "[" + string.Join(", ", implicitly.Initializer.Expressions.Select(Expression)) + "]"
-                        : field.Member.Type is IArrayTypeSymbol && Strip(initial) is InitializerExpressionSyntax list
+                        : listed && Strip(initial) is InitializerExpressionSyntax list
                         ? "[" + string.Join(", ", list.Expressions.Select(Expression)) + "]"
-                        : field.Member.Type is IArrayTypeSymbol ? null
+                        : listed ? null
                         : Expression(initial);
                 Line(1, field.Type + " " + Word(field.Member.Name) + (value != null ? " = " + value : "") + ";");
             }
@@ -216,7 +261,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (prefabs.Contains(field) && prefabUses.TryGetValue(field, out var use))
                         json.Append(", \"spawned\": { \"file\": ").Append(Json(path(use.GetLocation().GetLineSpan().Path))).Append(", \"line\": ")
                             .Append(use.GetLocation().GetLineSpan().StartLinePosition.Line + 1).Append(" }");
-                    json.Append(", \"shape\": ").Append(ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)).Append(StartsFact(field, field.Type)).Append(" }");
+                    json.Append(", \"shape\": ").Append(ShapeOf(held[i].Holds, field, shapes, enums, prefabs.Contains(field) ? field : null)).Append(StartsFact(field, held[i].Holds)).Append(" }");
                 }
                 json.Append(held.Count == 0 ? "] }" : "\n      ] }");
             }
@@ -289,7 +334,7 @@ namespace PurrNet.Cheetah.CSharp
         string AssetRead(ExpressionSyntax at, ISymbol symbol, string row)
         {
             var owner = symbol.ContainingType;
-            if (symbol is IPropertySymbol property)
+            if (symbol is IPropertySymbol property && !(IsGodotAsset(owner) && IsAutoProperty(property)))
             {
                 if (IsAutoProperty(property))
                     return RefuseAt(at, "PCS0566", $"`{property.Name}` is an auto-property, which Unity doesn't save with the asset. Make it a field: `public {Describe(property.Type)} {property.Name};`");
@@ -298,7 +343,7 @@ namespace PurrNet.Cheetah.CSharp
                 Reach(property);
                 return Reference(property) + "(" + row + ")";
             }
-            var field = AssetFieldOf((IFieldSymbol)symbol);
+            var field = AssetFieldOf(symbol);
             if (WritesAsset(at))
                 return AssetWriteRefused(at, symbol, owner);
             if (field?.Type == null)

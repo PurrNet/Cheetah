@@ -127,6 +127,7 @@ var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(sel
 ## ...and a PurrNavigationAgent3D
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
 var _tiles := preload("res://addons/purr/runtime/tiles_shown.gd").new(self)
+var _resources := preload("res://addons/purr/runtime/resources_shown.gd").new(self)
 ## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
 var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
@@ -786,6 +787,8 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_pixels = float(data.get("pixels", 0))
 	_load_screen(data.get("screen", {}))
 	_tiles.next_build(data)
+	_resources.next_build(data.get("rows", {}))
+	_lose_csharp_types()   # (which has the last build's Resources)
 	_load_actions(data.get("actions", {}))
 	_collect_watched_classes()
 
@@ -1281,6 +1284,11 @@ func _load_scene(path: String) -> PackedScene:
 	if packed == null:
 		push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % path)
 	return packed
+
+
+# The project's Resource that the match has as row `number` of `type`, for C#'s views
+func _resource_of(type: String, number: int) -> Resource:
+	return _resources.shown(type, number)
 
 
 # What Simulated.scenes, and C#'s Match.Scenes, give this machine's code. `cls` is the class's name in the match
@@ -4114,7 +4122,10 @@ func command_raw(cmd_name: String, birth: int, lineage: int, values: Array = [])
 	if simulation == null or schema == null:
 		push_error("Purr: can't send `%s`. The game isn't running: %s" % [cmd_name, error if error != "" else "it hasn't started yet"])
 		return false
-	if not simulation.send_command(cmd_name, birth, lineage, values):
+	var sent: Variant = _resources.sent(schema.type_at(schema.type_named(cmd_name)).get("fields", []), values) if _resources.any() else values
+	if sent == null:
+		return false
+	if not simulation.send_command(cmd_name, birth, lineage, sent):
 		push_error(simulation.last_error())
 		return false
 	return true
@@ -4211,7 +4222,10 @@ func _give_input(input_name: String) -> bool:
 		_no_movement(input_name, _given_inputs[input_name])
 		if waited != null:
 			_no_movement(input_name, waited)
-	var became: int = simulation.set_input(input_name, _given_inputs[input_name])
+	var given: Dictionary = _given_inputs[input_name]
+	if _resources.any():
+		given = _resources.sent_named(schema.type_at(schema.input_named(input_name)).get("fields", []), given)
+	var became: int = simulation.set_input(input_name, given)
 	if became == 1:
 		_inputs_wait[input_name] = waited
 		return true

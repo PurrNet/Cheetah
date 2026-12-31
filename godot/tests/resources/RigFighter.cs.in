@@ -1,0 +1,66 @@
+using Godot;
+using PurrNet.Cheetah;
+
+public struct RigPicked : IEvent
+{
+    public RigBlade Blade;
+}
+
+// fighter.gd in C#: reads the project's Resources, says which it holds, finds them by their paths and is sent one
+public partial class RigFighter : SimulatedIdentity
+{
+    [Export] public RigBlade Weapon;
+    [Export] public RigBlade[] Shop;
+    public int Ticks;
+    public int First;
+    public int Worth;
+    public RigBlade Sharp;
+    public bool None;
+    public int Found;
+    public int Heat;
+    public RigBlade Asked;
+    public int Extra;
+    [Local] public RigBlade Heard; // What this machine heard of
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 5)
+        {
+            First = Weapon.DamageAt(1);
+            var spark = Weapon.Shot.Instantiate<RigSpark>();
+            AddChild(spark);
+            Heat = spark.Heat;
+            foreach (var one in Shop)
+                if (one != null) Worth += one.Damage;
+            Weapon = Weapon.Next;
+        }
+        if (Ticks == 10)
+        {
+            Sharp = GD.Load<RigBlade>("res://tests/resources/data/sword.tres");
+            None = Find("nothing") == null;
+            Found = Find("more/axe").Damage;
+        }
+        if (Extra == 0 && Ticks % 30 == 0)
+        {
+            var added = Find("added");
+            if (added != null) Extra = added.Damage;
+        }
+    }
+
+    RigBlade Find(string id) => GD.Load<RigBlade>($"res://tests/resources/data/{id}.tres");
+
+    [Command]
+    public void Pick(RigBlade blade, [Sender] PlayerID by = default)
+    {
+        Asked = blade;
+        Match.Send(new RigPicked { Blade = blade });
+    }
+
+    [On<RigPicked>, Local]
+    void Hears(RigPicked picked) => Heard = picked.Blade;
+
+    // This machine's code
+    public void Ask(string path) => Pick(path == "" ? null : GD.Load<RigBlade>(path));
+}

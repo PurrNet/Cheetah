@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/resources/fighter.gd" id="fighter"]
+[ext_resource type="Script" path="res://tests/resources/blade.gd" id="blade"]
+[ext_resource type="Resource" path="res://tests/resources/data/sword.tres" id="sword"]
+[ext_resource type="Resource" path="res://tests/resources/data/knife.tres" id="knife"]
+
+[sub_resource type="Resource" id="twig"]
+script = ExtResource("blade")
+damage = 7
+title = "Twig"
+
+[node name="Rig" type="Node3D"]
+
+[node name="Fighter" type="Node3D" parent="."]
+script = ExtResource("fighter")
+weapon = ExtResource("sword")
+shop = [ExtResource("knife"), null, SubResource("twig")]
