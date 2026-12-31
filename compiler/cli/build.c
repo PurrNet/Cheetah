@@ -708,8 +708,9 @@ static const char *debug_level(const c_kind kind)
 static void build_flags(args *a, const build_options *opts, const c_kind kind)
 {
     arg(a, opts->optimization ? opts->optimization : opts->distribution || opts->release ? "-O3" : debug_level(kind));
-    // A page's generated code is stepped through by nobody: names and lines, for a stack, are quicker to compile and link
-    const bool lines = opts->web && opts->embed && kind == C_GENERATED;
+    // Generated plumbing, and lowered code in an engine or web page, isn't stepped through in a C debugger:
+    // names and lines, for a stack, compile and link faster, while game.c (C_GAME) keeps full debug info.
+    const bool lines = kind == C_GENERATED;
     arg(a, opts->distribution ? "-DNDEBUG" : lines ? "-gline-tables-only" : "-g");
 }
 
@@ -999,14 +1000,16 @@ static void config_flags(args *a, const build *b, const bool cpp, const c_kind k
     arg_list(a, cpp ? cpp_flags : c_flags);
     arg_list(a, common_flags);
     if (b->opts->web || for_linux(b->opts) || b->opts->android) arg(a, OWN_CALLS);
+    // Debug info Visual Studio's debugger reads, in a .pdb next to the game.
+    // For C_GENERATED (-gline-tables-only), -gcodeview must precede build_flags: clang treats -gcodeview after
+    // -gline-tables-only as full -g. Keep C_ENGINE and C_GAME order unchanged so shipped editor archive keys stay intact.
+    if (for_windows(b->opts) && !b->opts->distribution && kind == C_GENERATED) arg(a, "-gcodeview");
     build_flags(a, b->opts, kind);
     // Every type the game declares, for its debug views: a type only the generated plumbing names
     // (a list's element, a map's entry) would otherwise be left out with the plumbing's debug info.
     // No columns: generated C's would point into .purr lines at places that mean nothing there.
-    if (!b->opts->distribution && kind == C_GAME) {
-        arg(a, "-fno-eliminate-unused-debug-types");
-        arg(a, "-gno-column-info");
-    }
+    if (!b->opts->distribution && kind == C_GAME) arg(a, "-fno-eliminate-unused-debug-types");
+    if (!b->opts->distribution && (kind == C_GAME || kind == C_GENERATED)) arg(a, "-gno-column-info");
     if (b->opts->release || b->opts->server) arg_list(a, release_sections);
     // A library's code works wherever it's loaded, and a Unity Android player's game is a library.
     // On Linux and Android, a function whose locals take more than a page
@@ -1018,8 +1021,7 @@ static void config_flags(args *a, const build *b, const bool cpp, const c_kind k
         if (b->library || b->opts->android) arg(a, "-fPIC");
         arg(a, "-fstack-clash-protection");
     }
-    // Debug info Visual Studio's debugger reads, in a .pdb next to the game.
-    if (for_windows(b->opts) && !b->opts->distribution) arg(a, "-gcodeview");
+    if (for_windows(b->opts) && !b->opts->distribution && kind != C_GENERATED) arg(a, "-gcodeview");
 }
 
 // The C compiler: an installed clang, or purr itself as `purr cc` when clang
