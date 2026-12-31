@@ -59,10 +59,11 @@ namespace PurrNet.Cheetah.Unity
                 var inner = purr.kind == "struct" ? schema.Type(purr.@ref) : null;
                 var nested = inner != null && field.FieldType.IsValueType && !field.FieldType.IsPrimitive && !field.FieldType.IsEnum &&
                              field.FieldType.Namespace != "UnityEngine" && !IsNullable(field.FieldType);
+                nested &= !PurrCodecs.Own.ContainsKey(field.FieldType);
                 // Text, lists and what holds them are handles in the schema's bytes and references in C#: read and
                 // written by what they hold, never copied into one. A player the same: the match's place of it in
                 // the schema's bytes, PurrNet's PlayerID in C# (PurrPlayerCodec); and a character (PurrCharCodec)
-                if ((!UnsafeUtility.IsUnmanaged(field.FieldType) || field.FieldType == typeof(PlayerID) || field.FieldType == typeof(char)) && !nested)
+                if ((!UnsafeUtility.IsUnmanaged(field.FieldType) || field.FieldType == typeof(PlayerID) || field.FieldType == typeof(char) || PurrCodecs.Own.ContainsKey(field.FieldType)) && !nested)
                 {
                     var made = held != null ? PurrHeld.Make(field.FieldType, schema, purr.shape) : null;
                     if (made == null)
@@ -326,8 +327,13 @@ namespace PurrNet.Cheetah.Unity
         // ...and what reads one that Purr keeps as the number of a baked row, of so many bytes: a ScriptableObject
         internal static Func<Type, int, object> Row;
 
+        // Structs of the API that C# keeps otherwise than the match does, each with what reads it by its members
+        // (PurrNavigationValues). Null from one where the running game has it laid out otherwise
+        internal static readonly Dictionary<Type, Func<PurrSchema, PurrSchemaType, object>> Own = new Dictionary<Type, Func<PurrSchema, PurrSchemaType, object>>();
+
         static object Made(Type cs, PurrSchema schema, PurrSchemaShape shape)
         {
+            if (Own.TryGetValue(cs, out var own)) return shape.kind == "struct" ? own(schema, schema.Type(shape.@ref)) : null;
             var generic = cs.IsGenericType ? cs.GetGenericTypeDefinition() : null;
             switch (shape.kind)
             {
@@ -1228,7 +1234,7 @@ namespace PurrNet.Cheetah.Unity
                 return cs.IsArray ? Unlike(cs.GetElementType(), schema, shape.item, depth + 1)
                     : cs.IsGenericType ? Unlike(cs.GetGenericArguments()[0], schema, shape.item, depth + 1) : null;
             }
-            if (shape.kind != "struct" || !cs.IsValueType || cs.IsPrimitive || cs.IsEnum) return null;
+            if (shape.kind != "struct" || !cs.IsValueType || cs.IsPrimitive || cs.IsEnum || PurrCodecs.Own.ContainsKey(cs)) return null;
             var laid = schema.Type(shape.@ref);
             var fields = cs.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             foreach (var field in fields)

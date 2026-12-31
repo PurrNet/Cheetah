@@ -6,6 +6,8 @@ extends Node
 
 @export var walker: Node3D
 @export var meets: Node3D
+@export var crosser: Node3D
+@export var turner: Node3D
 
 var frames := 0
 var walking := 0        # the frames it was on its way in
@@ -13,6 +15,7 @@ var wrong := PackedStringArray()
 var heard: Array[int] = [0, 0, 0, 0]
 var changes := false    # set by play_agents.gd
 var safe: Array[Vector3] = []   # what `meets` was said to go by, each frame
+var links: Array = []   # what `crosser` and `turner` said of each link they came to: whose, of whom, and its ends
 
 
 func _ready() -> void:
@@ -22,6 +25,9 @@ func _ready() -> void:
 	agent.target_reached.connect(func() -> void: heard[2] += 1)
 	agent.navigation_finished.connect(func() -> void: heard[3] += 1)
 	(meets.get_node("PurrNavigationAgent3D") as PurrNavigationAgent3D).velocity_computed.connect(func(at: Vector3) -> void: safe.append(at))
+	for one: Node3D in [crosser, turner]:
+		(one.get_node("PurrNavigationAgent3D") as PurrNavigationAgent3D).link_reached.connect(func(details: Dictionary) -> void:
+			links.append([one.name, details.owner.name, details.link_entry_position, details["link_exit_position"], details.type, details.rid.is_valid()]))
 
 
 func _process(_delta: float) -> void:

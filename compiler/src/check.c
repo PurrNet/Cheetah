@@ -14733,9 +14733,9 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
     }
     bool in_list = false;
     for (const expr *e = target; e->kind == E_MEMBER || e->kind == E_INDEX; e = e->object) in_list |= e->kind == E_INDEX && e->object->type.kind != TY_ARRAY; // A fixed array is in its component, not the heap
-    // Handed whole to a callee's mut parameter, or the receiver of a mut method (`agent.Next(...)`, whose body
-    // changes the component's own lists): what it holds in the heap can change there
-    const bool passed_holder = world_place && (arg_of || called) && target == root && decl_holds_text(root->param->type.decl);
+    // All of a component or singleton: assigned (`bag = default`), handed to a callee's mut parameter, or the receiver
+    // of a mut method (`agent.Next(...)`, whose body changes its lists). What it holds in the heap changes with it
+    const bool whole_holder = world_place && target == root && decl_holds_text(root->param->type.decl);
     const bool heap_place = type_in_heap(target->type, 0) || in_list;
     // Passed whole to a Purr function's parameter: what it changes there is
     // its code's (settle_heap_passes)
@@ -14744,10 +14744,10 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
                                    && arg_of < called->params.items + called->params.count
                                ? (int)(arg_of - called->params.items)
                                : -1;
-    if (passed_holder && pass_index >= 0 && c->system && c->system->kind == DECL_SYSTEM && !c->method) {
+    if (whole_holder && pass_index >= 0 && c->system && c->system->kind == DECL_SYSTEM && !c->method) {
         vec_push(c->heap_passes, ((heap_pass){c->system, root->param->type.decl, NULL, (decl *)called, pass_index, target->at}));
     } else {
-        note_text_write(c, world_place && (heap_place || passed_holder), target->at, world_place ? root->param->type.decl : NULL, false);
+        note_text_write(c, world_place && (heap_place || whole_holder), target->at, world_place ? root->param->type.decl : NULL, false);
     }
     // A function's own parameter changed: text, lists or grids in it, or the
     // whole of one holding them (passed on whole, as the callee says)

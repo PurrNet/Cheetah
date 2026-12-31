@@ -114,9 +114,9 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
                     Replace(offers, "Remove [Local]", id, root, component, WithoutLocal(component));
                     break;
                 // The whole class's: its field, what fills it and every call are one type's
-                case "PCS0108" or "PCS0510" or "PCS0543" when AgentSwap.Mends(message)
+                case "PCS0108" or "PCS0300" or "PCS0510" or "PCS0543" when AgentSwap.Mends(message)
                                                               && node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().LastOrDefault() is TypeDeclarationSyntax walks:
-                    offers.Add(new FixOffer("Use the match's PurrNavMeshAgent", "agent", () => AgentSwap.Swapped(root, AgentSwap.Of(walks, model()))));
+                    offers.Add(new FixOffer(AgentSwap.MendsLink(message) ? "Use the match's OffMeshLinkData" : "Use the match's PurrNavMeshAgent", "agent", () => AgentSwap.Swapped(root, AgentSwap.Of(walks, model()))));
                     break;
                 case "PCS0402" when node.FirstAncestorOrSelf<AssignmentExpressionSyntax>() is AssignmentExpressionSyntax assignment:
                 {

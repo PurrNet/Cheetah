@@ -30,6 +30,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and what an agent of Godot's is told on its way, which are its signals (Unity.Agents)
             ["PathChanged"] = "Navigation.PathChanged",
             ["WaypointReached"] = "Navigation.WaypointReached",
+            ["LinkReached"] = "Navigation.LinkReached",
             ["TargetReached"] = "Navigation.TargetReached",
             ["VelocityComputed"] = VelocityComputed, // (which is no event of the match's: HearsVelocity)
             ["NavigationFinished"] = "Navigation.PathFinished",
@@ -55,14 +56,24 @@ namespace PurrNet.Cheetah.CSharp
             var same => same,
         };
 
+        // What an agent's event says of the link it comes to: Godot's words, of what the package's carries (`on`). A corner
+        // where none begins has no ends to read, which the match says (Godot.Begun). Null for any other
+        static string LinkTold(string heard, string word, string on) => !(heard is "Navigation.LinkReached" or "Navigation.WaypointReached") ? null : word switch
+        {
+            "Type" => heard == "Navigation.LinkReached" ? "1" : "(" + on + ".overLink.any ? 1 : 0)",
+            "Owner" => on + ".overLink.link",
+            "LinkEntryPosition" or "LinkExitPosition" => (heard == "Navigation.LinkReached" ? on + ".overLink" : "Godot.Begun(" + on + ".overLink)") + (word == "LinkEntryPosition" ? ".entry" : ".exit"),
+            _ => null,
+        };
+
         // A touch struct's member the package's event doesn't carry, worked out where it is read
         static bool TouchWorkedOut(ISymbol symbol) =>
             symbol is IFieldSymbol f && TouchHeard(f.ContainingType) != null && (f.Name == "relativeVelocity" || f.Name == "contacts");
 
-        // A touch struct's object, `other`, `collider`, `thisCollider` or a JointBroke's `joint`: an entity of the simulation's, which code
+        // A touch struct's object, `other`, `collider`, `thisCollider`, a JointBroke's `joint` or a link's `Owner`: an entity of the simulation's, which code
         // reads as it reads any it keeps (Identity.Objects, IsEntityValue; Unity.Physics.Queries, IsPhysicsAnswer)
         static bool TouchedObject(ISymbol symbol) =>
-            symbol is IFieldSymbol f && TouchHeard(f.ContainingType) != null && (f.Name == "other" || f.Name == "Other" || f.Name == "collider" || f.Name == "thisCollider" || f.Name == "joint" || f.Name == "Joint");
+            symbol is IFieldSymbol f && TouchHeard(f.ContainingType) != null && (f.Name == "other" || f.Name == "Other" || f.Name == "collider" || f.Name == "thisCollider" || f.Name == "joint" || f.Name == "Joint" || f.Name == "Owner");
 
         static bool IsTouch2D(ITypeSymbol type) => TouchHeard(type)?.StartsWith("Box2D.", StringComparison.Ordinal) == true;
 
@@ -194,7 +205,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsWritten(m))
                 return RefuseAt(m, "PCS0533", $"`{key}` is read-only. Copy it to your own variable to change it.");
             if (!TouchWorkedOut(field))
-                return Operand(m.Expression) + "." + TouchField(field.Name);
+                return LinkTold(heard, field.Name, Operand(m.Expression)) ?? Operand(m.Expression) + "." + TouchField(field.Name);
             string example = $"`[On<Events.{field.ContainingType.Name}>] void On{field.ContainingType.Name}(Events.{field.ContainingType.Name} t) {{ hitSpeed = t.relativeVelocity.magnitude; }}`";
             if (localCode)
                 return RefuseAt(m, "PCS0533", $"`{key}` can't be read in an [On<T>, Local] method. Store it in a field from a simulated method, then read that field: {example}");

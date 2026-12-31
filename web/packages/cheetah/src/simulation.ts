@@ -2229,6 +2229,15 @@ export class Simulation implements SimulatedHost {
         return this.fieldOf(entity, field);
     }
 
+    /** @internal SimulatedHost's. */
+    entitiesOf(componentName: string): object[] {
+        const type = this.typeOf.get(componentName);
+        if (type === undefined) return [];
+        this.atHand();
+        this.wantType(type);
+        return this.packet.entitiesWith(type, []);
+    }
+
     /** @internal SimulatedHost's: one of an entity's built-in components, with the members TypeScript has of it. */
     componentOf(entity: object, componentName: string, part?: string | null): object | undefined {
         return part ? partView(this, entity, part, componentName) : componentView(this, entity, componentName);

@@ -1,0 +1,17 @@
+data Navigation.Baked Level
+{
+    mesh = Navigation.NavMesh { vertices = [float3(0, 3, 0), float3(0, 3, 4), float3(4, 3, 0), float3(4, 3, 4), float3(0, 0, 6), float3(0, 0, 10), float3(4, 0, 6), float3(4, 0, 10)], indices = [0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7], costs = [2, 1, 4], neighbors = [-1, 1, -1, 0, -1, -1, -1, 3, -1, 2, -1, -1], centers = [float3(1.33333337, 3, 1.33333337), float3(2.66666675, 3, 2.66666675), float3(1.33333337, 0, 7.33333349), float3(2.66666675, 0, 8.66666698)], gridX = 0, gridZ = 0, gridCell = 4.47213602, gridCols = 1, gridRows = 3, bucketStart = [0, 2, 4, 6], bucketItems = [0, 1, 2, 3, 2, 3], built = true },
+    agent = "Humanoid", first = true, radius = 0.5,
+    links = [
+        Navigation.BakedLink { start = float3(1, 3, 3.5), end = float3(1, 0, 6.5), reach = 0.5, area = 2, bothWays = false, kind = 1 },
+        Navigation.BakedLink { start = float3(3, 3, 3.5), end = float3(3, 0, 6.5), width = 1.5, cost = 0.5, entering = 2, reach = 0, rise = -1, mask = 5, single = true, smart = true }
+    ]
+#if PACKAGE_NAMED_Link || PACKAGE_NAMED_LinkInfo || PACKAGE_NAMED_SetLinks || PACKAGE_NAMED_LinkReached || PACKAGE_NAMED_LinkCrossing || PACKAGE_NAMED_LinkOf || PACKAGE_NAMED_NextLink || PACKAGE_NAMED_OnLink || PACKAGE_NAMED_CompleteLink || PACKAGE_NAMED_crossesLinks || PACKAGE_NAMED_LinkBusy || PACKAGE_NAMED_BakedLink || PACKAGE_NAMED_CloseLink || PACKAGE_NAMED_LinkCame || PACKAGE_NAMED_overLink || PACKAGE_DECLARED
+    , step = 0.75, scale = 2
+#endif
+}
+data Navigation.Baked Plain
+{
+    mesh = Navigation.NavMesh { vertices = [float3(0, 0, 0), float3(0, 0, 4), float3(4, 0, 0)], indices = [0, 1, 2], neighbors = [-1, -1, -1], centers = [float3(1.33333337, 0, 1.33333337)], gridX = 0, gridZ = 0, gridCell = 5.65685415, gridCols = 1, gridRows = 1, bucketStart = [0, 1], bucketItems = [0], built = true },
+    agent = "Large"
+}

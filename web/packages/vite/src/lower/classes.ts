@@ -14,9 +14,9 @@ import { NAV_PARTS, navNamed } from "./agents.js";
 import { isConstant } from "./helpers.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import {
-    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
+    ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
     articled, CARRIED, docOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameKept, sameType, schemaName, spoken,
-    holdsText, holdsPart, isNav, NAV, navSlot, WHEEL,
+    holdsText, holdsPart, isNav, isNavSlot, NAV, navSlot, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type NavKind, type NavSlot, type SimClass, type SimEntity, type SimEntitySlot, type SimPlain, type SimStruct,
     type SimField, type SimMethod, type SimParam,
 } from "./model.js";
@@ -32,7 +32,7 @@ const reservedType = (name: string) => BUILTIN.has(name) || ENGINE.has(name) || 
 
 /** What a struct declared in TypeScript holds: values, references, containers and other structs. */
 const STRUCT_HOLDS: readonly string[] = ["float", "int", "bool", "vec2", "vec3", "int3", "quat", "player", "enum", "text", "list", "map", "set",
-                                        "entity", "defined", "struct", "shared", ...Object.keys(OWN_ENUMS)];
+                                        "entity", "defined", "struct", "shared", "linkSettings", ...Object.keys(OWN_ENUMS)];
 
 /** What an input's field can be marked, as Purr writes it, and what a late player's guessed input does with it. */
 const GUESSES: ReadonlyMap<string, { readonly purr: NonNullable<SimField["guess"]>; readonly does: string }> = new Map([
@@ -45,7 +45,7 @@ const GUESSES: ReadonlyMap<string, { readonly purr: NonNullable<SimField["guess"
 const ADDS_UP: ReadonlySet<string> = new Set(["float", "int", "bool", "vec2", "vec3", "int3"]);
 
 /** Where @purrnet/cheetah's own declarations are: what a name of the game's code is checked against. */
-const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|avoidance|packets)\.(?:d\.ts|ts)$/;
+const OWN_FILE = /[\\/]cheetah[\\/](?:dist|src)[\\/](authoring|types|math|physics3d|physics2d|simulation|geometry|chunks|behavior-trees|animator|visibility|navigation|nav-agent|nav-obstacle|nav-link|avoidance|packets)\.(?:d\.ts|ts)$/;
 
 /** Whether `node` is in a file of the game's own. */
 function isGames(node: ts.Node): boolean {
@@ -153,7 +153,7 @@ export class Classes {
     /** A Body's member that is BodySettings' is named (`body.force`, `body.lockRotationX`), so every 3D body has them. */
     usesBodySettings = false;
     usesAnimator = false;
-    /** Which of PurrNavMeshAgent and PurrNavMeshObstacle the game has anywhere. */
+    /** Which of PurrNavMeshAgent, PurrNavMeshObstacle and PurrNavMeshLink the game has anywhere. */
     readonly usesNav = new Set<NavKind>();
     /** Whether the game's code sets an obstacle's `carving`, and each setting of one that has a hole, of one that's told of none, by what it does. */
     setsCarving = false;
@@ -164,6 +164,12 @@ export class Classes {
     /** Whether code gives anything an obstacle, and where it takes one away. */
     givesObstacles = false;
     readonly removesObstacles: ts.Node[] = [];
+    /** ...and any links, and where it only takes them away. */
+    givesLinks = false;
+    readonly removesLinks: ts.Node[] = [];
+    /** The members of a link that code sets anywhere, and what's wrong with one that's made unless code sets one of `unless`. */
+    readonly setsLink = new Set<string>();
+    readonly linkAsks = new Map<ts.Node, { readonly why: string; readonly unless: readonly string[] }>();
     private readonly pendingBehaviorTrees: { cls: SimClass; node: ts.PropertyDeclaration; name: string }[] = [];
     /** The static marked @matchResult, whose class declares it, and whether the lowered code sets it. */
     matchResult: SimField | null = null;
@@ -963,7 +969,7 @@ export class Classes {
         }
     }
 
-    /** Whether TypeScript has `node` as an entity (a class's, a handle, a wheel, an agent, an obstacle): what is written through it changes no variable that names it. */
+    /** Whether TypeScript has `node` as an entity (a class's, a handle, a wheel, an agent, an obstacle, a link): what is written through it changes no variable that names it. */
     isReference(node: ts.Expression): boolean {
         const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));
         const own = ownName(this.checker, type.aliasSymbol ?? type.getSymbol());
@@ -1362,7 +1368,7 @@ export class Classes {
                         const options = new Map<string, ts.Expression>();
                         const args = val.arguments ?? [];
                         if (navSlot(slots, nav)) {
-                            this.problems.push(problemAt("PTS0008", val, `${name} can only have one ${own}. Remove one.`));
+                            this.problems.push(problemAt("PTS0008", val, `${name} can only have one ${own}. ${nav === "link" ? "For more, give it a list of them in code: Navigation.setLinks(this, [{ endPoint: ... }, { endPoint: ... }])." : "Remove one."}`));
                             continue;
                         }
                         if (args.length > 1) {
@@ -1415,14 +1421,15 @@ export class Classes {
         }
     }
 
-    /** Refuses an agent whose object isn't its to move: a dynamic body's, which the physics step moves, or a 2D one's. And an obstacle in 2D, or one that cuts away its own agent's ground. */
+    /** Refuses an agent whose object isn't its to move: a dynamic body's, which the physics step moves, or a 2D one's. And an obstacle or a link in 2D, or an obstacle that cuts away its own agent's ground. */
     private walks(name: string, slots: readonly SimEntitySlot[]): void {
-        const agent = navSlot(slots, "agent"), obstacle = navSlot(slots, "obstacle");
+        const agent = navSlot(slots, "agent"), obstacle = navSlot(slots, "obstacle"), link = navSlot(slots, "link");
         const body = slots.find((s): s is PhysicsSlot => s.kind === "physics" && s.tsName === "Body");
         const problem = agent && body && this.agentsBody(name, agent.options, body, body.options);
         if (problem) this.problems.push(problemAt("PTS0004", agent.node, problem));
-        if (obstacle && slots.some(s => s.kind === "physics" && s.dim === 2)) {
-            this.problems.push(problemAt("PTS0004", obstacle.node, `A PurrNavMeshObstacle is in the way on ground in 3D, and ${name} is in 2D. Remove it.`));
+        if (slots.some(s => s.kind === "physics" && s.dim === 2)) {
+            if (obstacle) this.problems.push(problemAt("PTS0004", obstacle.node, `A PurrNavMeshObstacle is in the way on ground in 3D, and ${name} is in 2D. Remove it.`));
+            if (link) this.problems.push(problemAt("PTS0004", link.node, `A PurrNavMeshLink leads over ground in 3D, and ${name} is in 2D. Remove it.`));
         }
         const itself = agent && obstacle && this.inItsOwnWay(name, agent, agent.options, obstacle, obstacle.options);
         if (itself) this.problems.push(problemAt("PTS0004", obstacle.node, itself));
@@ -1453,12 +1460,12 @@ export class Classes {
      * of them put in (`{ ...WHEEL, center }`): each by its name, a later one in an earlier one's place.
      */
     private optionsOf(given: ts.Expression, what: string, into: Map<string, ts.Expression>): boolean {
-        while (ts.isParenthesizedExpression(given) || ts.isAsExpression(given) || ts.isSatisfiesExpression(given)) given = given.expression;
-        if (!ts.isObjectLiteralExpression(given)) {
-            this.problems.push(problemAt("PTS0002", given, `new ${what}({ ... }) takes an object literal of options`));
+        const object = this.constantObject(given);
+        if (!object) {
+            this.problems.push(problemAt("PTS0002", given, `new ${what}({ ... }) takes an object literal of options, or a const of them from the top of a file`));
             return false;
         }
-        for (const p of given.properties) {
+        for (const p of object.properties) {
             if (ts.isSpreadAssignment(p)) {
                 const from = this.constantObject(p.expression);
                 if (!from) {
@@ -1489,6 +1496,20 @@ export class Classes {
         const declared = symbol?.valueDeclaration;
         return declared && ts.isVariableDeclaration(declared) && declared.initializer
             && (ts.getCombinedNodeFlags(declared) & ts.NodeFlags.Const) !== 0 ? this.constantObject(declared.initializer) : undefined;
+    }
+
+    /** The options `node` writes out, there, by a const or in a `new PurrNavMeshLink`, into `into`. False where one isn't by its name. */
+    constantOptions(node: ts.Expression, into: Map<string, ts.Expression>): boolean {
+        while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) node = node.expression;
+        if (ts.isNewExpression(node) && navNamed(ownName(this.checker, this.checker.getSymbolAtLocation(node.expression)))) {
+            return !node.arguments?.length || this.constantOptions(node.arguments[0]!, into);
+        }
+        return this.constantObject(node)?.properties.every(p => {
+            if (ts.isSpreadAssignment(p)) return this.constantOptions(p.expression, into);
+            if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) return false;
+            into.set(p.name.text, p.initializer);
+            return true;
+        }) ?? false;
     }
 
     /** Marks the colliders of an entity that are parts of it, and refuses wheels where they could hold nothing up. */
@@ -1622,7 +1643,7 @@ export class Classes {
             const other = entities.flatMap(ent => ent.slots.filter(s => s.key === p.name).map(s => ({ ent, s })))[0];
             const wrong = other
                 ? `${other.ent.name}.${p.name} is ${other.s.kind === "simulated" ? `the class ${other.s.cls.name}` : other.s.kind === "animator" ? "a PurrAnimator"
-                    : other.s.kind === "agent" || other.s.kind === "obstacle" ? `a ${NAV_PARTS[other.s.kind].name}`
+                    : isNavSlot(other.s) ? `a ${NAV_PARTS[other.s.kind].name}`
                     : `a Physics${other.s.dim}D.${other.s.tsName}`}, not a wheel.`
                 : `${names} ${entities.length > 1 ? "have" : "has"} no wheel named ${p.name}.`;
             this.problems.push(problemAt("PTS0004", p.node, has ? `${wrong} ${has}. Name the parameter as one of them.`
@@ -2128,7 +2149,7 @@ export class Classes {
         }
         const written = this.fieldType(node), type = node.questionToken ? this.mayBeLeftOut(written, node.name) : written;
         if (!type || this.cantKeep(node.name, name, type)) return;
-        if (cls.kind === "input" && ["text", "list", "map", "set"].includes(valueOf(type).k)) {
+        if (cls.kind === "input" && ["text", "list", "map", "set", "linkSettings"].includes(valueOf(type).k)) {
             this.problems.push(problemAt("PTS0001", node.name, `An input can't hold ${spoken(type)}. Use numbers, booleans or Vec2, or send it with a @command.`));
             return;
         }
@@ -2172,8 +2193,9 @@ export class Classes {
         const why = type.k === "event" || type.k === "input" ? `${spoken(type)} can't be a field. Handle events with @on and take inputs as a @simulate parameter.`
             : part === "wheel" ? `${name} can't keep a wheel: it's a part of its car. Ask for it by its name where you use it, ` +
                 "like drive(frontLeft: Physics3D.WheelCollider), or keep the car and use car.frontLeft."
-            : part ? `${name} can't keep an ${part}: it's its entity's. Ask for this entity's where you use it, like ${NAV_PARTS[part].like}, ` +
+            : part ? `${name} can't keep ${articled(part)}: it's its entity's. Ask for this entity's where you use it, like ${NAV_PARTS[part].like}, ` +
                 "or keep the other entity's own class and call a method of it."
+            : type.k === "linkData" ? `${name} can't keep an OffMeshLinkData: it's the agent's link as it is in this tick. Keep what you need of it, like to = Vec3.zero for its endPos.`
             : type.k === "obstacleSettings" ? `${name} can't keep an obstacle's settings. Write them where you call Navigation.setObstacle, and keep what differs, like radius: f32 = 1.`
             : type.k === "rayHit" ? `${name} can't keep ${spoken(type)}: it's what this tick found. Keep what you need of it, ` +
                 `like ${type.wheel ? "slip: f32 = 0" : "distance: f32 = 0"} or ${name}Point = ${type.dim === 3 ? "Vec3" : "Vec2"}.zero.`
@@ -2204,7 +2226,7 @@ export class Classes {
     /** The first field in a result that holds an entity, and what it holds. */
     private objectIn(type: PType, seen: Set<SimStruct | string>, at = ""): { at: string; type: PType } | null {
         switch (type.k) {
-        case "entity": case "defined": case "wheel": case "agent": case "obstacle": return { at, type };
+        case "entity": case "defined": case "wheel": case "agent": case "obstacle": case "link": return { at, type };
         case "list": case "set": case "maybe": return this.objectIn(type.of, seen, at);
         case "map": return this.objectIn(type.key, seen, at) ?? this.objectIn(type.value, seen, at);
         case "struct":
@@ -2354,6 +2376,8 @@ export class Classes {
             case "Navigation.NearestPoint": return NAV_NEAREST;
             case "Navigation.GroundPoint": return NAV_GROUND;
             case "PurrNavMeshObstacleOptions": return OBSTACLE_SETTINGS;
+            case "PurrNavMeshLinkOptions": return LINK_SETTINGS;
+            case "OffMeshLinkData": return LINK_DATA;
             case "Chunk": case "Chunks.Loading": case "Chunks.Unloading": return CHUNK;
             case "Audience": return AUDIENCE;
             case "VisibilityGroup": return VISIBILITY_GROUP;
@@ -2479,6 +2503,8 @@ export class Classes {
         if (own === "Navigation.NearestPoint") return NAV_NEAREST;
         if (own === "Navigation.GroundPoint") return NAV_GROUND;
         if (own === "PurrNavMeshObstacleOptions") return OBSTACLE_SETTINGS;
+        if (own === "PurrNavMeshLinkOptions") return LINK_SETTINGS;
+        if (own === "OffMeshLinkData") return LINK_DATA;
         const nav = navNamed(own);
         if (nav) return NAV[nav];
         if (own === "Chunk") return CHUNK;
@@ -2506,6 +2532,18 @@ export class Classes {
         this.refuseType(type.flags & ts.TypeFlags.StringLike ? "string"
             : this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(type)), at);
         return null;
+    }
+
+    /** The settings of an obstacle, a link or a list of links that TypeScript asks for by `type`; null for any other. */
+    settingsAsked(type: ts.Type | undefined): PType | null {
+        if (!type) return null;
+        type = this.checker.getNonNullableType(type);
+        if (this.checker.isArrayType(type)) {
+            const of = this.settingsAsked(this.checker.getTypeArguments(type as ts.TypeReference)[0]);
+            return of?.k === "linkSettings" ? { k: "list", of } : null;
+        }
+        const own = ownName(this.checker, type.getSymbol());
+        return own === "PurrNavMeshObstacleOptions" ? OBSTACLE_SETTINGS : own === "PurrNavMeshLinkOptions" ? LINK_SETTINGS : null;
     }
 
     /** A list of `element`: of a value, not of another list. */
@@ -2744,7 +2782,7 @@ export class Classes {
                         : `${cls.name} has no ${isStatic ? "static " : ""}field "${fieldName}" to watch`));
                     return;
                 }
-                const unwatchable = new Set(["text", "list", "map", "set", "struct", "geoMesh", "navMesh", "navPath", "animator", "physicsComp", "event", "input", "devices", "void"]);
+                const unwatchable = new Set(["text", "list", "map", "set", "struct", "geoMesh", "navMesh", "navPath", "linkSettings", "animator", "physicsComp", "event", "input", "devices", "void"]);
                 if (unwatchable.has(foundField.type.k)) {
                     this.problems.push(problemAt("PTS0004", arg,
                         `@onChanged("${fieldName}") can't watch ${spoken(foundField.type)}. Use a number, boolean, vector, Quat, PlayerID, enum or entity field.`));
@@ -3067,7 +3105,7 @@ export class Classes {
             if (kind === "command" && p.questionToken && type.k === "entity" && type.of && this.besideOn(cls, type.of)) {
                 this.problems.push(problemAt("PTS0002", p,
                     `The caller supplies ${p.name.text}. Write ${p.name.text}: ${type.of.name} and pass it to ${name}. For a part of this entity, put ${name} on ${type.of.name} and use this. ` +
-                    "Only physics components, PurrAnimator, PurrNavMeshAgent, PurrNavMeshObstacle and a final sender?: Sender are injected into a @command."));
+                    `Only physics components, PurrAnimator, ${Object.values(NAV_PARTS).map(part => part.name).join(", ")} and a final sender?: Sender are injected into a @command.`));
                 return;
             }
             if (type.k === "chunk" && kind === "on" && eventChunk && i === 0) {
@@ -3150,7 +3188,12 @@ export class Classes {
                 return;
             }
             if (kind === "command") {
-                const value = valueOf(type);
+                const value = valueOf(type), settings = value.k === "list" ? value.of : value;
+                if (settings.k === "obstacleSettings" || settings.k === "linkSettings") {
+                    this.problems.push(problemAt("PTS0001", p.name, `A command can't take ${spoken(type)}. Pass what differs, like ` +
+                        `${settings.k === "linkSettings" ? "to: Vec3, and write the link" : "radius: f32, and write the obstacle"} in ${name}.`));
+                    return;
+                }
                 if (value.k === "map" || value.k === "set") {
                     this.problems.push(problemAt("PTS0001", p.name, `A command can't take ${spoken(type)}. Use values, strings or lists.`));
                     return;

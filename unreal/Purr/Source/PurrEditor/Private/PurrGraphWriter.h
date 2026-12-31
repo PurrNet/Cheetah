@@ -52,8 +52,8 @@ struct FPurrGraphWriter
 	static FString TypeName(const FEdGraphPinType& Type);
 	/** Enhanced Input's UInputAction, which simulated code reads and the match doesn't hold. */
 	static bool IsAction(const FEdGraphPinType& Type);
-	static bool CanCast(const UClass* Class) { return Purr::IsSimulated(Class) || Purr::IsAsset(Class) || IsFace(Class); }
-	static constexpr const TCHAR* NoCast = TEXT("A simulated graph casts to the classes of simulated Actors, their simulated components and the project's data assets, and to the project's interfaces.");
+	static bool CanCast(const UClass* Class);
+	static constexpr const TCHAR* NoCast = TEXT("A simulated graph casts to the classes of simulated Actors, their simulated components and the project's data assets, to the project's interfaces and to Nav Link Proxy.");
 	static const UEdGraphPin* Past(const UEdGraphPin* Pin); // A wire's other end, past the knots on it and the edges of collapsed graphs and macros
 	static const UEdGraphNode* Real(const UEdGraphNode* Node); // The one drawn, for one of a macro's copy (PurrGraphTunnels.cpp)
 	static void Forget(); // Those copies, once all is written

@@ -12,7 +12,14 @@ static const char mask_types[] =
     "UFUNCTION(meta = (Purr = \"$s |= 1 << $0\")) void SetGroup(int32 GroupID);\n"
     "UFUNCTION(meta = (Purr = \"$s &= ~(1 << $0)\")) void ClearGroup(int32 GroupID);\n"
     "UFUNCTION(meta = (Purr = \"$s = 0\")) void ClearAll();\n"
-    "UFUNCTION(meta = (Purr = \"$s = $0\")) void SetFlagsDirectly(int32 NewFlagset); };\n";
+    "UFUNCTION(meta = (Purr = \"$s = $0\")) void SetFlagsDirectly(int32 NewFlagset); };\n"
+    "USTRUCT(meta = (Purr = \"int\")) struct FNavAgentSelector { GENERATED_BODY()\n"
+    "UFUNCTION(meta = (Purr = \"UnrealHasAgent($s, $0)\")) bool Contains(int32 AgentIndex) const;\n"
+    "UFUNCTION(meta = (Purr = \"(($s & 2147483647) != 0)\")) bool ContainsAnyAgent() const;\n"
+    "UFUNCTION(meta = (Purr = \"UnrealAddAgent($s, $0)\")) void Set(int32 AgentIndex);\n"
+    "UFUNCTION(meta = (Purr = \"$s = 0\")) void Empty();\n"
+    "UFUNCTION(meta = (Purr = \"(($s & 2147483647) == ($0 & 2147483647))\")) bool IsSame(FNavAgentSelector Other) const;\n"
+    "UFUNCTION(meta = (Purr = \"($s & 2147483647)\")) int32 GetAgentBits() const; };\n";
 
 static const char avoid_class[] = "UPurrCharacterMovement";
 
@@ -60,42 +67,66 @@ static const char *avoids_instead(const str n)
     return has ? text("%s" STR_FMT, its, STR_ARG(n)) : NULL;
 }
 
-static bool is_mask(const type *t)
+// Unreal's own structs of a bit each, an int in the match: the groups of its avoidance, and the agents a link is for (links.inc)
+static const struct bits {
+    const char *name, *one, *whole; // What a bit of it is called before its number, and all of them as a number
+    int count;
+    int first; // What one has that's made of nothing
+    const char *has, *make;
+} bit_sets[] = {
+    {"FNavAvoidanceMask", "bGroup", "Packed", 32, 0, "bGroup0 to bGroup31, Packed, HasGroup, SetGroup, ClearGroup, ClearAll and SetFlagsDirectly", "FNavAvoidanceMask Groups; Groups.SetGroup(1);"},
+    {"FNavAgentSelector", "bSupportsAgent", "PackedBits", 31, 0x7fffffff, "bSupportsAgent0 to bSupportsAgent30, Contains, ContainsAnyAgent, Set, Empty, IsSame and GetAgentBits", "FNavAgentSelector Agents; Agents.Empty(); Agents.Set(1);"},
+};
+
+static const struct bits *bits_of(const type *t)
 {
-    return t->kind == K_STRUCT && t->of && str_eq_c(t->of->name, "FNavAvoidanceMask");
+    for (size_t i = 0; t->kind == K_STRUCT && t->of && i < sizeof bit_sets / sizeof *bit_sets; i++)
+        if (str_eq_c(t->of->name, bit_sets[i].name)) return &bit_sets[i];
+    return NULL;
 }
 
-// Which group `n` is, bGroup3's 3, and -1 for none
-static int mask_group(const str n)
+static bool is_mask(const type *t) { return bits_of(t) != NULL; }
+
+// What one is that nothing was said of
+static char *mask_first(const type *t) { return text("%d", bits_of(t)->first); }
+
+static const char *mask_note(const type *t)
 {
-    const int word = (int)sizeof "bGroup" - 1;
-    if (!str_starts_with_c(n, "bGroup") || n.len == word || n.len > word + 2 || (n.len == word + 2 && n.ptr[word] == '0')) return -1;
+    return str_eq_c(t->of->name, "FNavAvoidanceMask") ? "set its Packed, a bit each group, or a group of it: AvoidanceGroup.bGroup1 = true" : "write FNavAgentSelector(...), a bit each agent, or set one: Link.SupportedAgents.Set(1)";
+}
+
+// Which of them `n` is, bGroup3's 3, and -1 for none
+static int mask_group(const struct bits *of, const str n)
+{
+    const int word = (int)strlen(of->one);
+    if (!str_starts_with_c(n, of->one) || n.len == word || n.len > word + 2 || (n.len == word + 2 && n.ptr[word] == '0')) return -1;
     int is = 0;
     for (int i = word; i < n.len; i++) {
         if (!isdigit((unsigned char)n.ptr[i])) return -1;
         is = is * 10 + n.ptr[i] - '0';
     }
-    return is < 32 ? is : -1;
+    return is < of->count ? is : -1;
 }
 
-static value no_group(lowering *l, const loc at, const str n)
+static value no_group(lowering *l, const struct bits *of, const loc at, const str n)
 {
-    SAY(l, at, "PUE0007: an FNavAvoidanceMask has no '" STR_FMT "' simulated code can read", STR_ARG(n));
-    NOTE(l, "it has bGroup0 to bGroup31, Packed, HasGroup, SetGroup, ClearGroup, ClearAll and SetFlagsDirectly");
+    SAY(l, at, "PUE0007: an %s has no '" STR_FMT "' simulated code can read", of->name, STR_ARG(n));
+    NOTE(l, "it has %s", of->has);
     return lost(l);
 }
 
 // Mask.bGroup3, and Mask.Packed, all of them as a number
 static value mask_member(lowering *l, const value mask, const loc at, const str n)
 {
+    const struct bits *const of = bits_of(mask.type);
     value v = mask;
     v.fresh = false;
-    if (str_eq_c(n, "Packed")) {
+    if (str_eq_c(n, of->whole)) {
         v.type = &t_int;
         return v;
     }
-    const int group = mask_group(n);
-    if (group < 0) return no_group(l, at, n);
+    const int group = mask_group(of, n);
+    if (group < 0) return no_group(l, of, at, n);
     value *const whole = NEW(value);
     *whole = mask;
     whole->type = &t_int;
@@ -116,25 +147,28 @@ static void put_group(lowering *l, const loc at, const value to, const char *is)
     else put_change(l, at, whole, "", text(" = (%s) ? %s | (1 << %d) : %s & ~(1 << %d)", is, wrap(whole), to.group, wrap(whole), to.group));
 }
 
-// FNavAvoidanceMask(), and what a Make node of a Blueprint is: FNavAvoidanceMask{.bGroup1 = true}
+// FNavAvoidanceMask(), FNavAgentSelector(3), and what a Make node of a Blueprint is: FNavAvoidanceMask{.bGroup1 = true}
 static value mask_made(lowering *l, const expr *e)
 {
+    const struct bits *const of = bits_of(e->type);
     if (e->args.count == 1 && !e->names.count) {
         const value from = lower_for(l, e->args.items[0], e->type);
         if (same(from.type, e->type) || from.type->kind == K_BAD) return from;
+        if (of->first && number(from.type)) return made(as(l, from, &t_int, e->at), e->type);
     }
     if (e->args.count && !e->names.count) {
-        SAY(l, e->at, "PUE0005: an FNavAvoidanceMask is made empty, and given its groups after: FNavAvoidanceMask Groups; Groups.SetGroup(1);");
+        SAY(l, e->at, "PUE0005: an %s is made %s, and given its %s after: %s", of->name, of->first ? "with all agents" : "empty", of->first ? "own" : "groups", of->make);
         return lost(l);
     }
-    unsigned known = 0;
+    unsigned known = (unsigned)of->first;
     sb out = {0};
     for (int i = 0; i < e->args.count; i++) {
-        const int group = mask_group(e->names.items[i]);
-        if (group < 0) return no_group(l, e->args.items[i]->at, e->names.items[i]);
+        const int group = mask_group(of, e->names.items[i]);
+        if (group < 0) return no_group(l, of, e->args.items[i]->at, e->names.items[i]);
         const char *const is = arg(l, e, i, &t_bool);
         if (!strcmp(is, "true")) known |= 1u << group;
-        else if (strcmp(is, "false") != 0) sb_printf(&out, " | ((%s) ? 1 << %d : 0)", is, group);
+        else known &= ~(1u << group);
+        if (strcmp(is, "true") != 0 && strcmp(is, "false") != 0) sb_printf(&out, " | ((%s) ? 1 << %d : 0)", is, group);
     }
     const char *const bits = known == 1u << 31 ? "0x80000000" : text("%d", (int)known); // (`-2147483648` is a long)
     value v = made(text("%s%s", bits, out.data ? out.data : ""), e->type);
