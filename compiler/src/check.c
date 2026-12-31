@@ -18721,6 +18721,7 @@ static bool is_constant(const checker *c, const expr *e)
             && all_constant(c, e);
     case E_METHOD: // Math.Max(...), and Combat.Stance(2)
         if ((str_eq_c(e->name, "Count") || str_eq_c(e->name, "Values")) && named_enum(c, e->object)) return all_constant(c, e);
+        if (in_objects(c) && str_eq_c(e->name, "Copy") && !e->args.count && !e->block) return is_constant(c, e->object); // The value itself (check_method)
         return ((e->object->kind == E_NAME && builtin_owner(e->object->name) && !names_own_member(c, e->object, e->name))
                 || converted_enum(c, e)
                 || constant_alias_call(c, e)) && all_constant(c, e);

@@ -3158,6 +3158,7 @@ purr_e2e_test(objects_interpolate) # A class's own Interpolate, which works on p
 purr_e2e_test(objects_properties) # Setters used by a stored class's own methods; a list by a `using` name
 purr_e2e_test(objects_cached) # Cached functions, which work on plain values: no object of the match's is one they gave before
 purr_e2e_test(objects_fetch) # Built-in tasks that give a list: one of the game's, as its own tasks' is
+purr_e2e_test(objects_constants_copies) # A constant that is a copy of another, and a field's default that is
 purr_e2e_test(objects_assets) # Assets, which are read where they are, and copied for the match
 # Systems that change their entities' own objects on threads, and one after another where two entities have one
 purr_e2e_test(objects_threads)

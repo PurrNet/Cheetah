@@ -21,6 +21,7 @@ PURR_TEST(objects_assets)
         PURR_CHECK(world.W.nested == 1);
         PURR_CHECK(world.W.lent == 37470 * 3 + 7 + 7);
         PURR_CHECK(world.W.each == 300 - 2 * 3);
+        PURR_CHECK(world.W.begun == 11 * (tick + 1));
         PURR_CHECK(world.W.late == (tick ? 37470 + 300 : 0));
         PURR_CHECK(world.W.again == 0);
     }

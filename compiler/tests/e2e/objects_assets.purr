@@ -6,12 +6,15 @@ asset List<byte> table = "assets/table.bin";
 asset Map<string, string> named = "assets/notes/*.txt";
 asset List<List<byte>> tables = "assets/*.bin";
 
+struct Sheet { List<byte> bytes = table.Copy(); int count = table.count; }
+
 singleton W
 {
     List<string> kept; List<string> same; Map<string, string> map; Map<string, string> alias; List<byte> bytes;
     List<List<byte>> all; List<List<byte>> all2;
     int lines; int total; int longest; int local; int shared; int mapped; int nested; int again;
     int lent; int each; int late;
+    List<byte> start = table.Copy(); List<byte> start2; Sheet sheet = Sheet { }; Sheet sheet2; int begun; // Defaults that copy one
 }
 
 int Total(List<byte> of) { mut var n = 0; foreach (var b in of) n += b; return n; }
@@ -56,6 +59,11 @@ system Go(mut W w)
     w.each = Each(tables) - Each(w.all); // The match's own have the 2 more, by both of their names
     foreach (List<byte> one in tables) w.each += one.count;
     w.nested = w.all[0].count - tables[0].count;
+    w.start2 = w.start;
+    w.start2.Add(1);
+    w.sheet2 = w.sheet;
+    w.sheet2.bytes.Add(1);
+    w.begun = (w.start.count - table.count) * 10 + w.sheet.bytes.count - w.sheet.count;
     w.again = tables[0].count - table.count + (w.bytes.count - table.count);
 }
 
