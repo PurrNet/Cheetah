@@ -9973,8 +9973,10 @@ static bool same_predicted_input(const purr_game *g, uint8_t *theirs, const uint
 // machine's too). A tick it sampled no input for was predicted with the one
 // before kept, which is what the server ran it with: that it says the tick had
 // no input of this machine's is as predicted. So was one without another's:
-// theirs stays, unless what came of it early was something else.
-static bool as_predicted(const purr_client *c, const pending_frame *f)
+// theirs stays, unless what came of it early was something else. And so was one
+// with another's that only differs in what no code of the match reads, which
+// the predicted ticks are given here (purr_game.give_unread).
+static bool as_predicted(purr_client *c, const pending_frame *f)
 {
     if (f->edits_size) return false;
     purr_reader r = {f->data, f->size, 0, false};
@@ -9990,13 +9992,15 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
     purr_player_set mine = none;
     purr_players_add(&mine, (uint32_t)c->player);
     if (c->server_input_mine) purr_players_add(&mine, c->players);
+    const purr_game *g = c->game;
     const early_tick *early = early_at(c, f->tick);
-    if (!(early && early->count) && players_beyond(&mask, &mine)) return false;
+    const bool gives = g->give_unread && g->world_input;
+    const bool knows = gives || (early && early->count); // Something of the others' inputs, but that they stay
+    if (!knows && players_beyond(&mask, &mine)) return false;
     uint32_t own_size = 0;
     const uint8_t *own = own_input(c, f->tick, &own_size);
-    if (!own && (players_meet(&mask, &mine) || !(early && early->count))) return !purr_players_any(&mask);
+    if (!own && (players_meet(&mask, &mine) || !knows)) return !purr_players_any(&mask);
     if (own && players_meet(&late, &mine)) return false; // The one it sampled came too late
-    const purr_game *g = c->game;
     // A held input has no bytes in this frame. Without a world reader
     // there is no evidence it matches the prediction and no server hash
     // to catch a bad guess, so run the tick from its verified base.
@@ -10018,9 +10022,13 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
         // Another's: as it came early, or not at all
         const bool others = !purr_players_has(&mine, slot);
         const early_input *in = others ? early_of(c, early, slot) : NULL;
-        const bool used = in && in->used;
-        if (others && (purr_players_has(&mask, slot) ? !used : used && !in->same)) return false;
+        const bool used = in && in->used, guessed = others && !used;
+        if (others && (purr_players_has(&mask, slot) ? guessed && !gives : used && !in->same)) return false;
         if (!purr_players_has(&mask, slot)) {
+            if (guessed && in && gives) { // One that came for a tick that hasn't it left something of it there
+                g->world_input(world_at(c, f->tick), slot, theirs);
+                give_unread(c, f->tick, slot, theirs);
+            }
             if (others || !own) continue;
             // None means the tick had what the world was left with, which our sample
             // may not come to: the server can have rejected an old view timestamp, and
@@ -10034,6 +10042,21 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
                 if (kept) g->world_input(world_at(c, f->tick + 1u), slot, base);
                 if (memcmp(theirs, kept ? base : c->input, g->input_size) != 0) return false;
             }
+            continue;
+        }
+        if (guessed) {
+            const uint32_t size = packed_bits ? 0u : purr_read_varint(&r);
+            const uint8_t *bytes = packed_bits ? NULL : purr_read_bytes(&r, size);
+            g->world_input(world_at(c, f->tick), slot, base);
+            if (packed_bits) g->read_input_delta_bits(&ib, base, theirs);
+            else if (!bytes || !(deltas ? g->read_input_delta(bytes, size, base, theirs) : g->read_input(bytes, size, theirs))) return false;
+            if (ib.overflow) return false;
+            if (g->sanitize_input) g->sanitize_input(theirs);
+            give_unread(c, f->tick, slot, theirs);
+            const void *ran = early_ran_in(c, f->tick, slot);
+            if (!ran) return false;
+            g->world_input(ran, slot, base);
+            if (memcmp(theirs, base, g->input_size) != 0) return false;
             continue;
         }
         const uint8_t *given = others ? early_bytes(c, in) : own;

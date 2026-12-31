@@ -371,6 +371,11 @@ typedef struct purr_game {
     // server's (the slot after the last player's: purr_game_players). What
     // ticks' inputs go as deltas from.
     void (*world_input)(const void *world, uint32_t slot, void *input);
+    // Optional, with world_input: gives `slot`'s input in a world a tick has run what no code of the match reads of
+    // `input`, and leaves the rest. The camera of a game that only its views and replays see through is that: it's
+    // another in every tick of a player who walks, and no tick goes otherwise for it. So a client that guessed all the
+    // rest right keeps the ticks it predicted, with this in them. NULL: a tick can go by all there is of an input.
+    void (*give_unread)(void *world, uint32_t slot, const void *input);
     // Optional: passes `input` through the same repair and Sanitize that
     // set_input runs on an incoming input, in place. NULL: the engine does not
     // check whether what the world holds comes back the same through Sanitize,
