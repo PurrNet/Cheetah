@@ -177,8 +177,8 @@ void purr_resident_arenas_test(uint32_t most, bool turns);
 
 // ---------------------------------------------------------------------------
 // The arena. Its first page holds the allocator's own state and
-// PURR_ARENA_USER bytes for the library (purr_arena_user), which commits and
-// restores carry like any page.
+// PURR_ARENA_USER bytes for the library (purr_arena_user), aligned to 4, which
+// commits and restores carry like any page.
 
 // `size` bytes, from any thread, aligned to 64 at the least (a block under
 // half a page is aligned to its size rounded up to a power of two, a bigger

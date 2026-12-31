@@ -3623,6 +3623,7 @@ target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOUR
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
+purr_e2e_test(predict_anew) # ...which they do a few a frame where that's too much for one
 purr_e2e_test(predict_near_work) # ...and predicted ticks touch only near rows and modified lanes, single- and multi-threaded
 target_link_libraries(purrc_e2e_predict_near_work PRIVATE purr_platform)
 purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
@@ -3698,6 +3699,9 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         add_test(NAME ${target} COMMAND ${target})
         if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
+        endif()
+        if(kind MATCHES "^(crowd|owners|balls)$") # Run again for their age a few an update, with seeds where that once went wrong
+            add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
         endif()
         foreach(drawn guess late frame) # Drawn from the wrong worlds
             add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
