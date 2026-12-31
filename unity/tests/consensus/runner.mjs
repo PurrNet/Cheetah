@@ -33,7 +33,7 @@ const settings = join(copy, "ProjectSettings/PurrCheetahProject.asset");
 const project = "pk_pub_" + randomBytes(32).toString("hex");
 const account = "pk_" + randomBytes(32).toString("hex");
 const session = options.purrnet ? "pes_" + randomBytes(32).toString("hex") : account; // PurrServices' or this package's own
-const lay = await createConsensus({ projects: [project], registered: [], kept: ["unlinked:", "kept"] });
+const lay = await createConsensus({ projects: [project], registered: [], kept: ["unlinked:", "kept"], regions: ["far", "local"], slow: ["far"], hosts: { far: "far.invalid" } });
 let asked = 0;
 const site = await consensusBuilds({ tokens: { [session]: "builder" }, projects: [project], registered: lay.registered,
     other(request, body, answer) {

@@ -18,7 +18,7 @@ event(EarlySpawned) Rig(with Main)
 {
     Entity bridge = Spawn(PurrWheels0, ASimulatedActor, Transform { localPosition = float3(0, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
         Box3D.Box { size = float3(200, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
-        UnrealPiece { Which = 1, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealSees { kinds = 0 }, UnrealShapes, PurrParts { Which = 0 });
+        UnrealPiece { Which = 1, mask = 0x400000003FFFFFFF, density = 0.001 }, UnrealShapes, PurrParts { Which = 0 });
     Spawn(ASimulatedActor, ASwitchman { Bridge = bridge });
     Crate("left", float3(0, 0, 561));
     Crate("right", float3(300, 0, 561));
@@ -42,9 +42,9 @@ event(EarlySpawned) PurrAddParts(PurrParts parts, mut World world)
         Entity part0 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 20), offset = float3(300, 0, 0), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF },
             UnrealPiece { Which = 2, mask = 0x400000003FFFFFFF, density = 0.001 });
         Entity part1 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 60), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0x4000003F00000000 },
-            UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000, density = 0.001 }, UnrealSees { kinds = 63 });
+            UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000, density = 0.001 });
         Entity part2 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 60), density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x200000002, mask = 63 },
-            UnrealTwin { kind = 2 }, UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000 });
+            UnrealTwin, UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000 });
         world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); its.all.Add(part2); }
     }
     if (parts.Which == 1)

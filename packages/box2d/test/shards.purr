@@ -4,7 +4,8 @@
 // crates slide right across the border at x = 0 and keep their speed; two
 // others meet head on once they're both on the right, and push each other.
 // A wall on the left beside the border is a copy on the right, and a crate
-// sliding left on the right runs into it there, and is told it hit it.
+// sliding left on the right runs into it there, and is told it hit it. What
+// goes into a collider of two pieces (PieceOf) there is told so once.
 
 using Box2D;
 
@@ -20,11 +21,25 @@ component Crate
 {
     int id;
     int hits;
+    int touched;
+    int parted;
+    Entity part;
 }
 
 event(Hit hit) Count(mut Crate crate)
 {
     crate.hits += 1;
+}
+
+event(Touched touched) Enter(mut Crate crate)
+{
+    crate.touched += 1;
+    crate.part = touched.otherPart;
+}
+
+event(Parted) Leave(mut Crate crate)
+{
+    crate.parted += 1;
 }
 
 // Set once, on the root: Physics' settings are the world's, so every shard has them
@@ -54,4 +69,9 @@ event(EarlySpawned) Make(with Main, mut Physics physics)
     // against the other, as they would on one shard
     Spawn(Crate { id = 16 }, Body { position = float2(-6, 80), velocity = float2(4, 0) }, Box);
     Spawn(Crate { id = 17 }, Body { position = float2(1.5, 80) }, Box);
+    // A zone the left has, a part cut into two pieces, that a crate on the right goes into and out of again
+    var gate = Spawn(Crate { id = 18 }, Body { type = BodyType.Static, position = float2(-1.5, 100) });
+    var zone = Spawn(Crate { id = 19 }, Part { of = gate }, Box { size = float2(1, 4), offset = float2(3.5, 0), sensor = true });
+    Spawn(Part { of = gate }, PieceOf { collider = zone }, Box { size = float2(1, 4), offset = float2(4.4, 0), sensor = true });
+    Spawn(Crate { id = 20 }, Body { position = float2(3, 92), velocity = float2(-0.1, 4) }, Box);
 }

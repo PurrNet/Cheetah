@@ -26,7 +26,8 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 
 // projects: the public keys there are. unlinked: whether an editor with no project gets rooms, apart from theirs (a room's
 // name in `rooms` then begins with `unlinked:`). registered: the builds the project has, or null for any. regions: every region,
-// `without` the ones with no Consensus, `says` a balancer that lists which, `slow` the ones whose ping never answers, `away` the milliseconds the others' take. taken: how many rooms to say are there
+// `without` the ones with no Consensus, `says` a balancer that lists which, `slow` the ones whose ping never answers, `away` the milliseconds the others' take,
+// `hosts` the hosts of those whose relay isn't on this machine, `unlisted` how many times to list none at first. taken: how many rooms to say are there
 // already. batches: whether a frame's messages may come as one. sized: whether it takes more than 8 players, inputs over
 // 64 bytes and another rate than 60, as a relay from before 2026-12-21 doesn't. piece: the most of a message sent whole;
 // a longer one goes in parts. warmup: how long, in milliseconds, before the first
@@ -51,7 +52,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // lates: how each player said it joins. refuses: the reason a late player hears instead of the ticks.
 // A test changes any of them as it goes. `over` counts the players of each way in.
 export async function createConsensus(options = {}) {
-    const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
+    const lay = { projects: [], registered: null, unlinked: true, regions: ['local'], without: [], says: false, slow: [], away: {}, hosts: {}, unlisted: 0, taken: 0, batches: true, sized: true, piece: 1200, warmup: 150, strays: Infinity,
         redirect: null, down: false, kept: [], tools: true, early: true, packets: true, passed: 0, loose: true, loosely: 0, again: 0, inOrder: 0, matches: {}, udp: null, webrtc: null, older: false, late: 0, over: { udp: 0, websocket: 0, webrtc: 0 }, ...options, asked: [], lates: [], rooms: new Map(), batched: 0, plain: 0, reports: 0, apart: undefined, farewells: 0, parted: 0, claims: 0, whispers: 0, told: 0, leftOut: 0, guessed: 0, hellos: [] };
     const tickets = new Map();
 
@@ -85,7 +86,8 @@ export async function createConsensus(options = {}) {
         const ping = /^\/at\/([^/]+)\/ping$/.exec(path);
         if (ping) return lay.slow.includes(ping[1]) ? undefined : setTimeout(answer, lay.away[ping[1]] ?? 0, 200, { ok: true });
         if (path === '/servers') {
-            return answer(200, { servers: lay.regions.map(region => ({ region, instanceId: 'at-' + region, host: '127.0.0.1',
+            if (lay.unlisted-- > 0) return answer(200, { servers: [] });
+            return answer(200, { servers: lay.regions.map(region => ({ region, instanceId: 'at-' + region, host: lay.hosts[region] ?? '127.0.0.1',
                 apiEndpoint: lay.url + '/at/' + region, webSocketsPort: port, udpPort: 0, draining: false, ...(lay.says ? { consensus: !lay.without.includes(region) } : {}) })) });
         }
         if (request.method === 'POST' && lay.webrtc && /^\/relay\/[0-9a-f]{32}\/webrtc\/offer$/.test(path)) {

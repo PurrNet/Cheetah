@@ -27,7 +27,7 @@ copyFileSync(join(import.meta.dirname, 'levels.purr'), join(source, 'level.purr'
 run('unity', source, '-o', levels);
 
 const key = 'pk_pub_' + 'a1'.repeat(32);
-const lay = await createConsensus({ projects: [key], registered: [], regions: ['local', 'france'] });
+const lay = await createConsensus({ projects: [key], registered: [], regions: ['local', 'france'], slow: ['local'], hosts: { local: 'elsewhere.invalid' } });
 
 function machine(who, folder, ...args) {
     const program = start(bridge, [library, folder, ...args], { what: who, seconds: 600, input: true, env: { PURR_RELAY: lay.url } });

@@ -1,0 +1,26 @@
+// The build that match goes on in (numbered.purr has the game): an asset more in front, one gone, the rest in another order,
+// a part of one more and one gone, and one made again where it was, whose keys are all new. A scene is new in front, so the declarations' names have moved along too.
+
+[Numbered("Assets", 0, "guid-apple", "Apple.prefab", "1", "")] prefab ApplePrefab { }
+[Numbered("Assets", 1, "guid-lamp", "Lights/Lamp.prefab", "1", "", "2", "Bulb")] prefab LampPrefab { }
+[Numbered("Assets", 4, "guid-ball", "Ball.prefab", "1", "", "9", "Glow", "3", "Seam")] prefab BallPrefab { }
+[Numbered("Assets", 5, "guid-rock-again", "Rock.prefab", "11", "", "12", "Gravel", "13", "Moss")] prefab RockPrefab { }
+
+[SceneNumber(1, "guid-hall", "Hall.unity")] scene Level1 { }
+[SceneNumber(2, "guid-attic", "Attic.unity")] scene Level2 { }
+[SceneNumber(3, "guid-cellar", "Cellar.unity")] scene Level3 { }
+[SceneNumber(4)] scene Yard { }
+
+int Crate() { return -1; } // What each was that is gone: the field's own default
+int Ball() { return 4; }
+int Lamp() { return 1; }
+int Rock() { return 5; }
+int Lid() { return -1; }
+int Skin() { return -1; }
+int Seam() { return 2; }
+int Bulb() { return 1; }
+int Moss() { return 2; }
+
+int Attic() { return 2; }
+int Cellar() { return 3; }
+int YardOf() { return 4; }

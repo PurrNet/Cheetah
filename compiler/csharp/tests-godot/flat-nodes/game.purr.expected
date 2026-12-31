@@ -110,4 +110,4 @@ quaternion GodotTurnUnder2D(World world, Entity above, quaternion turn)
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }

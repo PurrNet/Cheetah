@@ -240,7 +240,7 @@ clicks).
 | Several colliders of one kind on an object (an L of two boxes) | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | **Material** (a Physics Material) | Its **Dynamic Friction** and **Bounciness**, the collider's friction and bounce (without one, Unity's default: 0.6 and 0). How two mix differs from Unity's (below) |
 | **Is Trigger** | A sensor: bodies pass through it, queries meet it, and it sends `OnTriggerEnter` and `OnTriggerExit` (below) |
-| A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself, which its parent doesn't carry |
+| A collider on a child of a `PurrRigidbody`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`, a door turned on its hinge), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody` of its own: one that has one is a body by itself (below) |
 | `PurrWheelCollider` on a `PurrRigidbody`'s object or a child of it | A wheel of that body ([Cars and wheels](cars.md)) |
 | A collider with no `PurrRigidbody` on or above it | Scenery: a static body, the match's and Unity's both. Where your code moves or turns its object or one above it (`transform.position += ...`, a door's hinge object turned), the body goes where the Transform is at each step, turned as it is, as Unity moves the collider. That is so of another object's script too (`wall.position = open`, a wall with nothing but its collider) |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
@@ -271,6 +271,14 @@ collider on an animated bone goes with its animation and with the animator's obj
 - A `MeshCollider` turned under an object whose scale isn't the same on every axis is built again at each new scale:
   size one now and then, not every tick. The others are cheap to size.
 - A `PurrWheelCollider` stays where it was built on its car, whatever moves its object.
+
+**A `PurrRigidbody` under another object goes along where code moves that object**, as in Unity, kinematic or not. After
+`ragdoll.transform.position = start` the bodies under it are at the start too from the next step, each at the speed it had.
+A turn or a scale of the object takes them along as well, and so do `SetParent(hand, false)` and a `CharacterController`'s
+`Move`.
+
+Where physics moves the object (a speed, a force, `MovePosition`), the bodies under it stay behind. Hold them to it with a
+joint, or give the child colliders and no `PurrRigidbody`. In Unity, a kinematic one goes along there too.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds and
 plays): a `MeshCollider` that isn't **Convex** on or under a `PurrRigidbody`, a terrain's trees,
@@ -648,7 +656,8 @@ public class Barrel : SimulatedIdentity
   `ForceMode`. `rb.GetPointVelocity(point)` and `rb.GetRelativePointVelocity(point)` say how fast a point that turns
   with the body goes; `rb.ClosestPointOnBounds(point)` gives the nearest point of the box around its colliders.
 - `rb.centerOfMass` and `rb.worldCenterOfMass` read where the colliders center the body's weight (or where your code
-  set it), as Unity's do.
+  set it), as Unity's do. A body made kinematic keeps the center it had; one that is kinematic from the start has it at
+  its own position.
 - Each answers from the physics as the last step left it, as a query does, and the method runs before the step: what
   it pushes moves in this tick's step.
 - Another object's body (one found by an overlap, what touched, a field) is pushed as your own is: nothing is
@@ -687,7 +696,8 @@ public:
 - `AddImpulseAtLocation(Impulse, Location)` and `AddForceAtLocation` push at a point of the level and turn the body about
   its center of mass. `GetPhysicsLinearVelocityAtPoint(Point)` says how fast a point that turns with it goes.
 - `GetCenterOfMass()` is where its weight is centered. **Center Of Mass Offset** in the Purr Body's Details moves that, in
-  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less.
+  the Actor's own axes, and so does `SetCenterOfMass`: lower, and a car tips over less. It and `GetMass()` answer for a
+  body that doesn't simulate too.
 - Each answers from the physics as the last step left it, and the method runs before the step: what it pushes moves in
   this tick's step.
 - In a Blueprint they're nodes of the Purr Body, by the same names.
@@ -2515,8 +2525,9 @@ public class Bell : SimulatedIdentity
 
 :::godot
 A `SimulatedRigidBody3D` or `SimulatedArea3D` hears touches by its signals: a function with `#@on(body_entered)` above it runs as
-another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Add `@local` for
-what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
+another body starts touching it (or comes into the area), and one with `#@on(body_exited)` as it stops. Each runs once for
+each other body, however many collision shapes the two have, as in Godot: as the first two of them meet, and as the last
+two let go. Add `@local` for what only shows the touch ([Views and local code](views.md)). An `Area3D` meets a body
 where its own mask has the body's layer; its **Monitorable** isn't read, and an `Area3D` with no script is in the
 match only where a simulated field is set to it (nothing else would hear it).
 
@@ -2544,7 +2555,8 @@ velocities for relative speed. This measures speed, not the collision impulse.
 
 :::godot-csharp
 Use `[On<Events.Touched>]` and `[On<Events.Parted>]` for the start and end of a physics contact or
-area overlap. A solid contact requires at least one dynamic body. The other node, `t.Other`,
+area overlap. Each comes once for each other node, however many collision shapes the two have, as Godot's `body_entered`
+does. A solid contact requires at least one dynamic body. The other node, `t.Other`,
 can be a floor baked from a `StaticBody3D` with no script. In simulation, test for a simulated script
 such as `t.Other is Crate`. Use `t.Trigger` to distinguish an area contact from a solid one. A solid
 contact alone doesn't tell you whether the other body is static.
@@ -2571,7 +2583,7 @@ public partial class Skiff : SimulatedRigidBody3D
 }
 ```
 
-Both bodies hear a hit, on every tick they go on meeting that fast.
+Both bodies hear a hit, on every tick they go on meeting that fast: one for the two bodies, where their shapes met fastest.
 
 A `SimulatedCharacterBody3D` is kinematic. When it walks into a `StaticBody3D`, `MoveAndSlide()`
 can stop it just short of the wall. Even if their shapes touch, this pair sends no solid contact
@@ -2604,10 +2616,12 @@ entity that has it.
 :::
 
 :::unreal
-`ON(Touched)` and `ON(Parted)` give the `Other` (null for scenery, or for an Actor that is gone) and `bSensor`, true where
-one of the two is a trigger. `ON(Hit)` gives `Other`, `ImpactPoint`, `ImpactNormal` (the way this Actor was pushed) and
-`Speed` in centimeters a second, for two that meet faster than 1 m a second. `ON(Touched, Local) UFUNCTION()` hears it on
-this machine alone, for a sound or a spark.
+`ON(Touched)` and `ON(Parted)` give the `Other` (null for scenery, or for an Actor that is gone) and `bSensor`, true
+where one of the two is a trigger. Each comes once for each other Actor, however many components of the two touch: as
+the first two do, and as the last two let go. What one component blocks and another overlaps is told as two. `ON(Hit)`
+gives `Other`, `ImpactPoint`, `ImpactNormal` (the way this Actor was pushed) and `Speed` in centimeters a second, for
+two that meet faster than 1 m a second, where they met fastest. `ON(Touched, Local) UFUNCTION()` hears it on this
+machine alone, for a sound or a spark.
 
 A component that blocks some kinds of object and overlaps others does both. Two triggers don't sense each other: one of
 the two has to block something. **Generate Overlap Events** must be on for a component that also blocks to hear what it
@@ -3137,9 +3151,8 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   moved later in a frame meets one moved earlier where it now is.
 - **Where a walker stops, against PhysX** (the walker above with the same keys held): the same within 0.1 mm at a
   wall, up a slope of 30 degrees and up a step of 0.25 under its Step Offset of 0.3. At the foot of a slope too steep
-  (60 degrees, against a Slope Limit of 45) it stops 3.6 cm short of where PhysX's does (2.664 against 2.700 from the
-  same start), its capsule kept the Skin Width from the slope as from a wall. Walked off a ledge 2 meters high, it
-  lands a tick later than PhysX's, 15 cm further on at 6 m/s.
+  (60 degrees, against a Slope Limit of 45) it stops 2.2 cm short of where PhysX's does (2.678 against 2.700 from the
+  same start). Walked off a ledge 2 meters high, it lands a tick later than PhysX's, 15 cm further on at 6 m/s.
 - **A `Move` in the match's first tick meets nothing**, as nothing has been stepped yet: a walker standing in the
   scene drops by its first tick's fall (1.25 cm for the walker above), and stands on the ground again from the next.
 - **`transform.position = spawn;` on a controller's object moves it**: the next `Move` starts there. Unity's starts
@@ -3300,6 +3313,8 @@ a script added by code to a child collider's object, a collider's `bounds`, `OnC
 
 - **Godot's own physics doesn't move a simulated body.** The runner freezes each `RigidBody3D` it shows and sets its
   place from the match, with the scale the scene gives it.
+- **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far, whatever its Linear Damp.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:
@@ -3370,6 +3385,8 @@ public:
 - **Chaos doesn't move a simulated body**, so its materials' combine modes, its Raise Mass to Power and its sub-stepping
   aren't there. A body weighs its size times its density: an impulse copied from another project may need another number,
   the Purr Body's `Mass`, or `bVelChange`.
+- **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
+  seconds it's 12 cm less far.
 - **An Actor with a Purr Body doesn't have a mesh's triangles.** It needs simple collision, as Unreal's simulated bodies do.
   A simulated Actor with no Purr Body has them, and code may move it, but it doesn't carry what stands on it: a lift needs
   simple collision.

@@ -250,6 +250,57 @@ These rooms connect the same way: over UDP, or WebRTC in a browser, and over sec
 - **Another build**: everyone in a room runs the same one. Reload the page after you deploy.
 :::
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```csharp unity
+using PurrNet.Cheetah.Unity;
+using UnityEngine;
+using UnityEngine.UI;
+
+public class RegionLabel : MonoBehaviour
+{
+    Text label;
+
+    void Awake() => label = GetComponent<Text>();
+
+    void Update()
+    {
+        var runner = PurrRunner.current;                         // null while no match runs
+        label.text = runner != null ? runner.roomRegion : "";    // "france"
+    }
+}
+```
+
+```gdscript godot fragment
+label.text = Session.region                  # "france"
+```
+
+```csharp godot-csharp fragment
+label.Text = Session.Region;                 // "france"
+```
+
+```ts web fragment
+label.textContent = sim.status.region;       // "france"
+```
+
+```cpp unreal fragment
+Label->SetText(FText::FromString(Match->GetRegion()));    // "france"
+```
+
+:::unreal
+In Blueprint it's **Get Region**, on the **Purr Match** subsystem.
+:::
+
+:::unity
+It's the same with a NetworkManager whose PurrTransport is set to Consensus. A `[View]` method reads it as `Session.region`.
+`PurrRunner.region` is the setting for where new rooms open, not where this one is.
+:::
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater

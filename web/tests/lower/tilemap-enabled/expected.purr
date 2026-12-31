@@ -103,22 +103,22 @@ system PurrTilesSwitchOutline(PurrTile tile, Chain chain, mut World world)
 Entity<Level> purrAttachParts_Level(Entity<Level> owner, Entity<PurrTiles> tiles, Entity<Box> lid, Entity<PurrTiles> secret)
 {
     tiles.Add(Part { of = owner });
-    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(1.5, 0.5) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(0.5, 1.25) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(2.5, 1.25) }, PurrTile { of = tiles });
-    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 2.0), float2(2.0, 2.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(0.0, 2.0)], loop = true }, PurrTile { of = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(2.5, 0.5), offset = float2(1.5, 0.5) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(0.5, 1.25) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(2.5, 1.25) }, PurrTile { of = tiles }, PieceOf { collider = tiles });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 2.0), float2(2.0, 2.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(0.0, 2.0)], loop = true }, PurrTile { of = tiles }, PieceOf { collider = tiles });
     lid.Add(Part { of = owner });
     secret.Add(Part { of = owner });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 0.5), offset = float2(9.5, 0.5), off = true }, PurrTile { of = secret });
-    Spawn(Part { of = owner }, Chain { points = [float2(9.0, 0.0), float2(10.0, 0.0), float2(10.0, 1.0), float2(9.0, 1.0)], loop = true, off = true }, PurrTile { of = secret });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 0.5), offset = float2(9.5, 0.5), off = true }, PurrTile { of = secret }, PieceOf { collider = secret });
+    Spawn(Part { of = owner }, Chain { points = [float2(9.0, 0.0), float2(10.0, 0.0), float2(10.0, 1.0), float2(9.0, 1.0)], loop = true, off = true }, PurrTile { of = secret }, PieceOf { collider = secret });
     return owner;
 }
 
 Entity<Ground> purrAttachParts_Ground(Entity<Ground> owner)
 {
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(0.5, 1.25), friction = 0.2 });
-    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(2.5, 1.25), friction = 0.2 });
-    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 2.0), float2(2.0, 2.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(0.0, 2.0)], loop = true, friction = 0.2 });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(0.5, 1.25), friction = 0.2 }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Box { size = float2(0.5, 1.0), offset = float2(2.5, 1.25), friction = 0.2 }, PieceOf { collider = owner });
+    Spawn(Part { of = owner }, Chain { points = [float2(0.0, 0.0), float2(3.0, 0.0), float2(3.0, 2.0), float2(2.0, 2.0), float2(2.0, 1.0), float2(1.0, 1.0), float2(1.0, 2.0), float2(0.0, 2.0)], loop = true, friction = 0.2 }, PieceOf { collider = owner });
     return owner;
 }
 

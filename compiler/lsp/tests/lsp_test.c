@@ -2829,6 +2829,7 @@ PURR_TEST(lsp_sessions)
     PURR_CHECK(offers(fields, "open"));
     PURR_CHECK(offers(fields, "room"));
     PURR_CHECK(offers(fields, "invite"));
+    PURR_CHECK(offers(fields, "region"));
 
     open_document("local scene Main { }\nview Menu()\n{\n    Session.Le$ave();\n}\n");
     PURR_CHECK(has(request("textDocument/hover"), "Leaves the match"));

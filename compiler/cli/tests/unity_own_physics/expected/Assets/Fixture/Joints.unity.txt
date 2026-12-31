@@ -1,6 +1,10 @@
 // From Assets/Fixture/Joints.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 4, "2e8f4a6b0c1d4e3f9a7b5c6d8e0f1a2b", "Assets/Fixture/Joints.unity", "", "", "873965", "Pendulum", "104729052", "WeldedTo", "242673020", "Limb", "659377861", "Slider", "889595972", "SprungBar",
+    "933213834", "Welded", "1124120849", "Hung", "1183036445", "Wheel", "2113443088", "Held", "2137514888", "Bar", "7200000", "Tethered",
+    "7300000", "Twisted", "7400000", "Brittle", "7500000", "Roped", "7600000", "Ghost", "7700000", "Twin", "5099999999992333515", "Chain/Top",
+    "5099999999992333525", "Chain/Link")]
 prefab Joints
 {
     UnityEngine.Source { asset = 4, node = 0 };

@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 72
+const EMBED_ABI := 73
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -40,7 +40,7 @@ class _InputAt: # purr_embed_input
 	const GAMEPAD_PRESSED := 744
 
 class _StatusAt: # purr_embed_status
-	const SIZE := 416
+	const SIZE := 480
 	const STATE := 0
 	const REASON := 4
 	const PLAYER := 8
@@ -57,17 +57,18 @@ class _StatusAt: # purr_embed_status
 	const OPEN := 57
 	const CONSENSUS := 58
 	const ROOM := 60
-	const MESSAGE := 124
-	const QUIT := 380
-	const START_HELD := 381
-	const MATCH := 382
-	const DISCONNECTS := 384
-	const AGAIN_TICKS := 388
-	const SENT_RATE := 392
-	const RECEIVED_RATE := 396
-	const AGAIN_RATE := 400
-	const AHEAD_TICKS := 404
-	const JOIN_PROGRESS := 408
+	const REGION := 124
+	const MESSAGE := 188
+	const QUIT := 444
+	const START_HELD := 445
+	const MATCH := 446
+	const DISCONNECTS := 448
+	const AGAIN_TICKS := 452
+	const SENT_RATE := 456
+	const RECEIVED_RATE := 460
+	const AGAIN_RATE := 464
+	const AHEAD_TICKS := 468
+	const JOIN_PROGRESS := 472
 
 class _SessionEventAt: # purr_embed_session_event
 	const SIZE := 336
@@ -457,7 +458,8 @@ func status() -> Dictionary:
 		"resyncs": s.decode_u32(_StatusAt.RESYNCS), "world_resends": s.decode_u32(_StatusAt.WORLD_RESENDS), "repairs": s.decode_u32(_StatusAt.REPAIRS),
 		"sent_bytes": s.decode_u64(_StatusAt.SENT_BYTES), "received_bytes": s.decode_u64(_StatusAt.RECEIVED_BYTES),
 		"server": s[_StatusAt.SERVER] != 0, "open": s[_StatusAt.OPEN] != 0, "consensus": s[_StatusAt.CONSENSUS],
-		"room": s.slice(_StatusAt.ROOM, _StatusAt.MESSAGE).get_string_from_utf8(),
+		"room": s.slice(_StatusAt.ROOM, _StatusAt.REGION).get_string_from_utf8(),
+		"region": s.slice(_StatusAt.REGION, _StatusAt.MESSAGE).get_string_from_utf8(),
 		"message": s.slice(_StatusAt.MESSAGE, _StatusAt.QUIT).get_string_from_utf8(),
 		"quit": s[_StatusAt.QUIT] != 0, "disconnects": s.decode_u32(_StatusAt.DISCONNECTS), "again_ticks": s.decode_u32(_StatusAt.AGAIN_TICKS),
 		"sent_rate": s.decode_u32(_StatusAt.SENT_RATE), "received_rate": s.decode_u32(_StatusAt.RECEIVED_RATE),
@@ -703,6 +705,11 @@ func _shown_let_go(slot: int) -> void:
 func _let_go(slot: int) -> void:
 	_held.erase(slot)
 	_shown_let_go(slot)
+
+
+# A page's game is never built again as it plays
+func _rebuilt() -> bool:
+	return false
 
 
 # A slot's entity has a node: it doesn't stand for a level

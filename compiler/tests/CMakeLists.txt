@@ -406,6 +406,13 @@ add_test(NAME purrc_position_own_codegen
         "-DKEPT_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_position_kept/game.c"
         "-DKEPT_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/position_kept.purr"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/position_own_codegen.cmake")
+# ...and a system that asks which ways what is above its entities is flipped (world.ParentFlips(this), for a script's
+# `transform.Rotate(axis, angle)`), and writes no scale, runs across threads with its entities under one another
+purr_e2e_test(turned_above SOURCES e2e/turned_above.purr)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_turned_above PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_turned_above PRIVATE PURR_TURNED_ABOVE_THREADS=1)
+endif()
 # ...and what a run of rows keeps of what is above them, with the rows that ask nothing: crates under carts, side by
 # side, read and set through the matrix the first of them walked up to and its inverse, crates under pallets (which
 # have no Transform, so nothing is above them and their zeros keep their signs), loose crates' rows run by the
@@ -523,6 +530,10 @@ add_test(NAME purrc_transform_kept_identities
 configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-run/identity-places-run.purr.expected"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr" COPYONLY)
 purr_e2e_test(identity_places_run SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_run/game.purr")
+# ...and the same under parents that mirror and are unevenly scaled, in every way there is to change a Transform there
+configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-places-flipped/identity-places-flipped.purr.expected"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr" COPYONLY)
+purr_e2e_test(identity_places_flipped SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_places_flipped/game.purr")
 # ...and IK a simulated class sets in a tick, with the Animator package: goals in the world reached in the world, on
 # an entity turned and scaled. Its Purr is what compiler/csharp/tests/identity-purr-animator-ik lowers to; the
 # humanoid, its place and its goals are e2e/identity_purr_animator_ik.purr's
@@ -537,7 +548,7 @@ configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-kept-animat
     "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr" COPYONLY)
 purr_e2e_test(identity_kept_animators SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_kept_animators/game.purr"
     e2e/identity_kept_animators.purr "${PROJECT_SOURCE_DIR}/packages/animator/animator_bridge.c"
-    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr")
+    PACKAGES Animator "${PROJECT_SOURCE_DIR}/packages/animator/animator.purr" "${PROJECT_SOURCE_DIR}/packages/animator/root_motion.purr")
 # The `machine` statement Unreal's State Machine node lowers to, run: each state's enter, simulate and exit at the
 # machine's run, a restart from an event
 purr_e2e_test(state_machines_run SOURCES e2e/state_machines_run.purr
@@ -1048,6 +1059,9 @@ if(NOT PURR_TOOLS_ONLY)
     # Colors from text or another color, turns between two directions, vectors by their order (godot/tests/lower/made_values.gd)
     purr_e2e_test(godot_made_values SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/made_values.purr" e2e/godot_made_values.purr
         PACKAGES Godot ${godot_package})
+    # What a dictionary or an array gives where it has none, asked if it's null (godot/tests/lower/none_given.gd)
+    purr_e2e_test(godot_none_given SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/none_given.purr" e2e/godot_none_given.purr
+        PACKAGES Godot ${godot_package})
     # Functions a local keeps, each answer Godot's own (godot/tests/lower/kept.gd and .answers)
     purr_e2e_test(godot_kept SOURCES "${PROJECT_SOURCE_DIR}/godot/tests/lower/kept.purr" e2e/godot_kept.purr
         PACKAGES Godot ${godot_package})
@@ -1138,6 +1152,10 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_tilemap_seams_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_seams_run/game.purr"
         PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
     target_link_libraries(purrc_e2e_web_tilemap_seams_run PRIVATE purr_box2d)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-once/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr" COPYONLY)
+    purr_e2e_test(web_tilemap_once_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_once_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_web_tilemap_once_run PRIVATE purr_box2d)
     # ...and one whose tiles the match changes, with the Tiles package (web/tests/lower/tilemap-dug)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/tilemap-dug/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr" COPYONLY)
     purr_e2e_test(web_tilemap_dug_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_tilemap_dug_run/game.purr"
@@ -3477,6 +3495,11 @@ foreach(variant HIDDEN SANITIZED) # ...in a game that hides state, and one whose
     target_compile_definitions(${target} PRIVATE ${variant})
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(late_press) # A press whose ticks all came too late is in a later one, once: in a game that hides state too
+purr_add_game(purrc_e2e_late_press_hidden SOURCES e2e/late_press.purr NAME game DEFINES HIDDEN
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/late_press_test.c)
+target_include_directories(purrc_e2e_late_press_hidden PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_late_press_hidden COMMAND purrc_e2e_late_press_hidden)
 purr_e2e_test(sanitize_input) # What Sanitize made of an input, on every machine: in rooms with no server and matches with one
 foreach(variant MOVES HIDDEN) # ...where it goes by movement and makes some, and in a game that hides state
     string(TOLOWER "purrc_e2e_sanitize_input_${variant}" target)

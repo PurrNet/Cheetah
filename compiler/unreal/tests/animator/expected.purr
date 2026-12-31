@@ -106,7 +106,7 @@ system ASwordsman_Watch(with ASwordsman, Transform purrPlace, Animator.Animated 
     }
     if (Now == 100)
     {
-        FTransform purrTo1 = UnrealSocketAt(Math.Mul(purrWorld.ParentToWorld(purrMe), float4x4.TRS(purrPlace.localPosition, purrPlace.localRotation, purrPlace.localScale)), purrAnimator, Animator.BoneOfHash(purrAnimator.controller, -432488402));
+        FTransform purrTo1 = UnrealSocketAt(Math.Mul(purrWorld.ParentToWorld(purrMe), float4x4.TRS(purrPlace.localPosition, purrPlace.localRotation, purrPlace.localScale)), UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), purrWorld.ParentFlips(purrMe) * UnrealFlips(purrPlace.localScale), purrAnimator, Animator.BoneOfHash(purrAnimator.controller, -432488402));
         Spawn(Class_AKnife, Transform { localPosition = purrTo1.Translation, localRotation = purrTo1.Rotation, localScale = purrTo1.Scale3D });
         Debug.Log($"its hand is at {UnrealText(UnrealSocketPlace(Math.Mul(purrWorld.ParentToWorld(purrMe), float4x4.TRS(purrPlace.localPosition, purrPlace.localRotation, purrPlace.localScale)), purrAnimator, Animator.BoneOfHash(purrAnimator.controller, -432488402)))}, {double(UnrealSocketPlace(Math.Mul(purrWorld.ParentToWorld(purrMe), float4x4.TRS(purrPlace.localPosition, purrPlace.localRotation, purrPlace.localScale)), purrAnimator, Animator.BoneOfHash(purrAnimator.controller, -432488402)).z - UnrealSocketPlace(Math.Mul(purrWorld.ParentToWorld(purrMe), float4x4.TRS(purrPlace.localPosition, purrPlace.localRotation, purrPlace.localScale)), purrAnimator, Animator.BoneOfHash(purrAnimator.controller, -1215432594)).z):F1} over its hips; a tail {((Animator.BoneOfHash(purrAnimator.controller, 2084025437) >= 0) ? 1 : 0)}");
     }
@@ -163,7 +163,19 @@ system AOnlooker_Guard(AOnlooker self, Time purrTime, mut World purrWorld)
     }
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 string UnrealText(float2 v) { return $"X={double(v.x):F3} Y={double(v.y):F3}"; }
 string UnrealText(float3 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3}"; }
 string UnrealText(float4 v) { return $"X={double(v.x):F3} Y={double(v.y):F3} Z={double(v.z):F3} W={double(v.w):F3}"; }
@@ -234,9 +246,9 @@ Animator.BonePose UnrealSocket(Animator.Animated a, int bone)
     return Animator.ModelPose(a, bone);
 }
 float3 UnrealSocketPlace(float4x4 world, Animator.Animated a, int bone) { return Math.Mul(world, float4(UnrealSocket(a, bone).position, 1)).xyz; }
-FTransform UnrealSocketAt(float4x4 world, Animator.Animated a, int bone)
+FTransform UnrealSocketAt(float4x4 world, quaternion turn, float3 signs, Animator.Animated a, int bone)
 {
     var at = UnrealSocket(a, bone);
-    return FTransform { Translation = Math.Mul(world, float4(at.position, 1)).xyz, Rotation = Math.Mul(UnrealRotationOf(world), at.rotation),
-        Scale3D = float3(Math.Length(world.c0.xyz), Math.Length(world.c1.xyz), Math.Length(world.c2.xyz)) * at.scale };
+    return FTransform { Translation = Math.Mul(world, float4(at.position, 1)).xyz, Rotation = UnrealTurned(turn, signs, at.rotation),
+        Scale3D = signs * float3(Math.Length(world.c0.xyz), Math.Length(world.c1.xyz), Math.Length(world.c2.xyz)) * at.scale };
 }

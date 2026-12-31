@@ -8353,6 +8353,8 @@ struct purr_client {
     uint32_t late; // Ticks the server ran without an input this machine sampled for them, which came too late
     uint8_t *owed; // The movement in those since the last it sampled (owe_late), an input: NULL for none
     uint32_t owed_until; // ...of the ticks before this one
+    struct owed_presses *presses; // The buttons pressed in those (session_presses.h): NULL while none is late
+    uint32_t presses_until; // ...of the ticks before this one, each once
     double hold_until; // No clock changes until then: it's still losing what the last one found
 
     uint8_t *packet;  // PURR_NET_MTU, then the last CLIENT packet sent
@@ -10038,22 +10040,37 @@ static bool own_late(const purr_client *c, const pending_frame *f)
     return !r.failed && purr_players_has(&late, (uint32_t)c->player);
 }
 
+#include "session_presses.h"
+
 // The movement in the inputs of the ticks before `end` that the server ran without them, as they came too late: owed to
-// the next one it samples (pack_sample), so a mouse turned that far turns the player that far. Each tick is asked once,
-// as its frame is run or a world that has it is taken in its place, which has no movement of its own in it either.
+// the next one it samples (pack_sample), so a mouse turned that far turns the player that far, and so are the presses
+// that were in no others. Each tick is asked once, as its frame is run or a world that has it is taken in its place,
+// which has no movement of its own in it either.
 static void owe_late(purr_client *c, const uint32_t end)
 {
     const purr_game *g = c->game;
-    if (!g->owe_input || c->mirror) return;
-    if (c->owed_until + c->w.history < end) c->owed_until = end - c->w.history; // No older one's frame is kept
+    if ((!g->owe_input && !g->presses) || c->mirror) return;
+    if (c->owed_until + c->w.history < end) { // No older one's frame is kept
+        c->owed_until = end - c->w.history;
+        press_untold(c, c->owed_until);
+    }
     for (; c->owed_until < end; c->owed_until++) {
-        const pending_frame *f = &c->frames[c->owed_until % c->w.history];
+        const uint32_t tick = c->owed_until;
+        const pending_frame *f = &c->frames[tick % c->w.history];
         uint32_t size = 0;
-        const bool came = f->data && f->tick == c->owed_until && f->had == f->pieces && !f->invalid;
-        const uint8_t *own = came && own_late(c, f) ? own_input(c, c->owed_until, &size) : NULL;
+        const bool came = f->data && f->tick == tick && f->had == f->pieces && !f->invalid;
+        const bool late = came && own_late(c, f);
+        if (!came) press_untold(c, tick + 1u);
+        if (!late && !(came && c->presses)) continue;
+        const uint8_t *own = own_input(c, tick, &size);
         if (!own || !g->read_input(own, size, c->input)) continue;
-        if (!c->owed) c->owed = purr_alloc_zeroed(1, g->input_size);
-        g->owe_input(c->input, c->owed);
+        if (late && g->owe_input) {
+            if (!c->owed) c->owed = purr_alloc_zeroed(1, g->input_size);
+            g->owe_input(c->input, c->owed);
+        }
+        if (!g->presses || tick < c->presses_until) continue;
+        c->presses_until = tick + 1u;
+        press_closed(c, tick, late);
     }
 }
 
@@ -10062,7 +10079,8 @@ static void forget_owed(purr_client *c, const uint32_t from)
 {
     free(c->owed);
     c->owed = NULL;
-    c->owed_until = from;
+    c->owed_until = c->presses_until = from;
+    presses_free(c);
 }
 
 // Room for one more snapshot. The ones in use keep their ticks; the others,
@@ -11468,6 +11486,7 @@ static inline uint32_t pack_sample(purr_client *c, uint32_t tick, uint8_t *packe
         free(c->owed);
         c->owed = NULL;
     }
+    press_again(c, tick);
     if (g->set_view_time) g->set_view_time(c->input, c->presented_view);
     return g->write_input(c->input, packed, g->max_input_bytes);
 }
@@ -11480,9 +11499,9 @@ static double sampled_late(const purr_client *c, const uint32_t tick)
 }
 
 // After a frame longer than most, an input for the ticks that came meanwhile would reach the server when it had run them, and
-// a tap in it be lost. So those have none, which the server goes on without as if it were late, and the input waits here for
-// the next tick, with the tap in it. By what the network takes of late (early_reach). Never twice in a row: a network
-// that got worse is only heard of by inputs that go.
+// a tap in it count later still (press_again). So those have none, which the server goes on without as if it were late,
+// and the input waits here for the next tick, with the tap in it. By what the network takes of late (early_reach). Never
+// twice in a row: a network that got worse is only heard of by inputs that go.
 static void hold_input(purr_client *c, const int64_t due)
 {
     if (!c->desc.lead_frame || !c->desc.lead || c->consensus || c->catching_up || !c->early_heard_of
@@ -12726,6 +12745,7 @@ void purr_client_destroy(purr_client *c)
     free(c->inputs);
     free(c->input);
     free(c->owed);
+    free(c->presses);
     free(c->scratch);
     free(c->packet);
     if (c->consensus) {

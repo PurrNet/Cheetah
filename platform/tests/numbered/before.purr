@@ -1,0 +1,25 @@
+// The build a match is kept by (numbered.purr has the game). A front end numbers a project's assets, what is in them and its
+// scenes in their order, as Unity's and Godot's are.
+
+[Numbered("Assets", 0, "guid-crate", "Crate.prefab", "1", "", "2", "Lid")] prefab CratePrefab { }
+[Numbered("Assets", 1, "guid-ball", "Ball.prefab", "1", "", "2", "Skin", "3", "Seam")] prefab BallPrefab { }
+[Numbered("Assets", 2, "guid-lamp", "Lamp.prefab", "1", "", "2", "Bulb")] prefab LampPrefab { }
+[Numbered("Assets", 3, "guid-rock", "Rock.prefab", "1", "", "2", "Moss")] prefab RockPrefab { }
+
+[SceneNumber(1, "guid-attic", "Attic.unity")] scene Level1 { }
+[SceneNumber(2, "guid-cellar", "Cellar.unity")] scene Level2 { }
+[SceneNumber(3)] scene Yard { } // By its name
+
+int Crate() { return 0; }
+int Ball() { return 1; }
+int Lamp() { return 2; }
+int Rock() { return 3; }
+int Lid() { return 1; }
+int Skin() { return 1; }
+int Seam() { return 2; }
+int Bulb() { return 1; }
+int Moss() { return 1; }
+
+int Attic() { return 1; }
+int Cellar() { return 2; }
+int YardOf() { return 3; }

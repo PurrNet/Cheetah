@@ -58,7 +58,6 @@
 2d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
 3d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
 2d/fast_at_a_thin_wall_ccd: differs: Godot 2D's Continuous CD (Cast Shape) lets a fast ball through a thin wall
-3d/center_of_mass: differs: apply_impulse()'s place counts from the center of mass, and in Godot from where the body is
 3d/spins_long: differs: a long box that spins about its length begins to wobble
 2d/starts_asleep: differs: Godot 2D wakes a body that starts asleep in the air
 2d/body_under_scaled: differs: Godot 2D takes away a body's scale, and the match keeps it
@@ -78,10 +77,6 @@
 2d/spring_rest_length: differs: a DampedSpringJoint2D's Damping stops it many times sooner in Godot
 
 # Areas and rays
-2d/area_with_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
-2d/area_and_body_of_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
-3d/area_with_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
-3d/area_and_body_of_two_shapes: differs: an area hears a body again for each more pair of shapes that meets
 2d/area_monitoring_off: differs: Monitoring off does nothing
 3d/area_monitoring_off: differs: Monitoring off does nothing
 2d/area_gravity: differs: PGD0092

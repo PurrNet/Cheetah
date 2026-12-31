@@ -149,4 +149,4 @@ Prefab<Game.Unit> GodotSceneOr_Game_Unit(Prefab<Game.Unit> scene, Prefab<Game.Un
 bool GodotSceneThere_Game_Unit(Prefab<Game.Unit> scene, out Prefab<Game.Unit> kept) { kept = scene; return scene != default; }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
-component GodotScene { int scene; }
+component GodotScene { [Number("GodotScene")] int scene = -1; }
