@@ -25,6 +25,16 @@ struct Shelf
     int second { set { gauges[1].doubled = value; } } // An element of its own list
 }
 
+// Handed the list it's in, it has that as it was before
+[InPlace] struct Row
+{
+    int stored;
+    List<Row> from { set { stored = 100; stored += value[0].stored + value.count; } }
+    mut void Take(List<Row> rows) { stored = 200; stored += rows[1].stored + rows.count; }
+}
+
+struct Table { int before; List<Row> rows; }
+
 struct Rack
 {
     int turn;
@@ -34,6 +44,8 @@ struct Rack
     List<Map<string, Gauge>> maps;
     List<Gauge[2]> pairs;
     Gauge[2] two;
+    List<Row> rows;
+    Map<int, Table> tables;
 }
 
 singleton Kept { Rack r; }
@@ -47,6 +59,8 @@ Rack Fresh()
     r.shelves = [Shelf { before = 4 }, Shelf { before = 5, gauges = [Gauge { stored = 6 }, Gauge { stored = 7 }] }];
     r.maps = [default, default];
     r.pairs = [default, default];
+    r.rows = [Row { stored = 1 }, Row { stored = 2 }];
+    r.tables[3].rows = r.rows;
     return r;
 }
 
@@ -87,6 +101,10 @@ system InPlace(mut Kept kept, mut Said said)
     kept.r.maps[1][$"key {t % 4}"].doubled += 12;
     kept.r.pairs[1][t % 2].doubled = t * 14;
     kept.r.two[1].doubled += 16;
+    // The list the element is in
+    kept.r.rows[0].from = kept.r.rows;
+    kept.r.rows[1].Take(kept.r.rows);
+    kept.r.tables[3].rows[0].from = kept.r.tables[3].rows;
     // Past the end, and before it, nothing is there to change
     kept.r.gauges[kept.r.gauges.count].doubled = 5;
     kept.r.gauges[-1].doubled += 5;
@@ -153,6 +171,18 @@ system PutBack(mut Taken taken, Said said)
     one = taken.r.two[1];
     one.doubled += 16;
     taken.r.two[1] = one;
+
+    mut var row = taken.r.rows[0];
+    row.from = taken.r.rows;
+    taken.r.rows[0] = row;
+    row = taken.r.rows[1];
+    row.Take(taken.r.rows);
+    taken.r.rows[1] = row;
+    mut var table = taken.r.tables[3];
+    row = table.rows[0];
+    row.from = table.rows;
+    table.rows[0] = row;
+    taken.r.tables[3] = table;
 }
 
 void Set(mut List<Gauge> gauges, int i, int to)

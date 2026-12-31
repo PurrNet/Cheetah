@@ -58,6 +58,57 @@ public class It
     }
 }
 
+### PropertyHandedItsOwnList
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+}
+public class It
+{
+    ItRow[] rows = { new ItRow { stored = 1 }, new ItRow { stored = 2 }, new ItRow { stored = 3 } };
+    void Run()
+    {
+        rows[0].From = (ItRow[])rows.Clone(); rows[2].From = (ItRow[])rows.Clone(); foreach (var row in rows) Say($"{row.stored}");
+        var own = new[] { new ItRow { stored = 4 }, new ItRow { stored = 5 } }; var before = (ItRow[])own.Clone(); own[0].From = before; own[1].From = (ItRow[])own.Clone();
+        var other = new[] { new ItRow { stored = 6 } }; other[0].From = own; Say($"{own[0].stored} {own[1].stored} {before[0].stored} {other[0].stored}");
+    }
+}
+
+### PropertyHandedTheArrayItsIn: refused PCS0402
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+}
+public class It
+{
+    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; rows[0].From = rows; Say($"{rows[0].stored}"); }
+}
+
+### PropertyHandedItByAnotherName: refused PCS0402
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+}
+public class It
+{
+    void Run() { var rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } }; var same = rows; rows[1].From = same; Say($"{rows[1].stored}"); }
+}
+
+### PropertyHandedWhatHoldsIt: refused PCS0401
+public struct ItRow
+{
+    public int stored;
+    public ItTable Table { set { stored = 100; stored += value.rows[0].stored + value.rows.Length; } }
+}
+public struct ItTable { public ItRow[] rows; public int other; }
+public class It
+{
+    void Run() { var table = new ItTable { rows = new[] { new ItRow { stored = 1 }, new ItRow { stored = 2 } } }; table.rows[0].Table = table; Say($"{table.rows[0].stored}"); }
+}
+
 ### PropertySteps
 public struct ItGun
 {

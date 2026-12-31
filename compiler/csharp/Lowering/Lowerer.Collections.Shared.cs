@@ -434,14 +434,16 @@ namespace PurrNet.Cheetah.CSharp
             // (`var laps = Result.Laps; laps[id] = 1; Result = new Result { Laps = laps };`: the list goes back where it was)
             if (at.Level == 0 && ChainThrough(place).Any(part => !(part is ElementAccessExpressionSyntax) && Same(model.GetSymbolInfo(part).Symbol, at.Of)) && store.Ancestors().OfType<AssignmentExpressionSyntax>().LastOrDefault() is AssignmentExpressionSyntax again && Same(PlaceRoot(again.Left), root) && IsWholePlace(again.Left))
                 return false;
-            var told = own ? ToldApart(body, store, from, root, at) : ReachAnywhere(from.Of) >= from.Level || ReachAnywhere(at.Of) >= at.Level && at.Of != null ? store : null;
+            // (`rows[0].From = rows;`: the property's `set` changes an element of the very list it's handed, and in C# finds the change there)
+            bool within = store is AssignmentExpressionSyntax set && model.GetSymbolInfo(set.Left).Symbol is IPropertySymbol && Written(set.Left).Any(on => ReachOf(on, true, from.Of, root) >= from.Level);
+            var told = within ? store : own ? ToldApart(body, store, from, root, at) : ReachAnywhere(from.Of) >= from.Level || ReachAnywhere(at.Of) >= at.Level && at.Of != null ? store : null;
             // (`kept.Add(bags[i]); bags.RemoveAt(i);`)
             if (told == null || !own && !list && TakenOut(store, new HeldLink { Place = place, Of = from.Of, Root = root, Level = from.Level }, at.Of))
                 return false;
             string kind = list ? CollectionKind(type) : "struct's lists";
             string goes = into != null ? $"`{into}`" : at.Of != null ? $"`{at.Of.Name}`" : "it";
             int line = told.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
-            string after = told == store ? "code changes it later" : $"line {line} (`{Short(told)}`) changes it";
+            string after = within ? "the `set` changes it" : told == store ? "code changes it later" : $"line {line} (`{Short(told)}`) changes it";
             if (list)
                 RefuseAt(value, "PCS0402", $"{goes} and `{place}` can't share one {kind} in simulated code, and {after}. Store a copy: `{CopyOf(type, place.ToString())}`");
             else

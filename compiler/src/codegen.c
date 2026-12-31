@@ -6501,7 +6501,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     }
     // A read-only list argument is passed as it is, unless a mut argument, or
     // the value a mut method is called on, could change it during the call:
-    // then it's a copy. The pack's own list or map of meshes is never one.
+    // then it's a copy. So is one the element that's changed where it is could be in:
+    // `rows[0].from = rows`. The pack's own list or map of meshes is never one.
     for (int i = 0; i < e->args.count; i++) {
         if (m->params.items[i].type.kind == TY_WORLD) continue; // The worlds it's handed, above
         if (args++) sb_put(o, ", ");
@@ -6521,7 +6522,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             }
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
-                   && call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false)) {
+                   && (((in_place || set_in_place) && value_contains_type(m->params.items[i].type, self, 0))
+                       || call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false))) {
             gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
         } else if (i == slot_arg) {
             sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->args.items[i]));
@@ -30022,6 +30024,7 @@ static uint64_t expr_cost(const expr *e)
 {
     if (!e) return 0;
     if (e->kind == E_CALL && e->ctor == CTOR_ENTITY_OF && e->args.count == 1) return expr_cost(e->args.items[0]); // The same handle
+    if (e->kind == E_STEP && e->object) return 1u + expr_cost(e->object); // The setter's call, which the getter's is a part of
     uint64_t cost = 1u + expr_cost(e->object) + expr_cost(e->lhs) + expr_cost(e->rhs) + expr_cost(e->cond);
     for (int i = 0; i < e->args.count; i++) cost += expr_cost(e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) cost += expr_cost(e->inits.items[i].value);
