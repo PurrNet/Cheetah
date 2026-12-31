@@ -26,6 +26,7 @@
 //   birth and lineage. In both clients each near thing must be just as the predicted worlds drawn alone have it, and each
 //   far one just as the confirmed ones do: every field, its owner's flags, its parent. Nothing twice, nothing that is in
 //   neither, and nothing missing (check_drawn says which two are). What the games' views saw must be what the packet has.
+// - What the last predicted tick made is tagged as far where predict_far would tag it, and only there (check_born).
 // - Then what the two draw must be the same, and the events local handlers hear.
 //
 // By design, and so not wrong:
@@ -320,7 +321,7 @@ typedef struct tally {
 } tally;
 
 typedef struct found {
-    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two;
+    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two, births, births_out;
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
     tally wrongs[32], marks[32];
@@ -1073,6 +1074,34 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
     let_go(ahead);
 }
 
+// What the last predicted tick made is tagged as far where it is too far away to be predicted, and only there
+// (purr_game.predict_born)
+static void check_born(const void *world, const uint32_t tick, const purr_player_id me)
+{
+    const purr_world *w = world;
+    const uint64_t born = w->purr_identity_clock - 1u;
+    void *asked = NULL;
+    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (e.birth != born || !purr_entity_alive(&w->entities, e)) continue;
+        if (!asked) {
+            asked = copied(world);
+            purr_game_api.predict_far(asked, me, NULL);
+        }
+        all.births++;
+        const bool far = purr_has_purr_far(asked, e);
+        all.births_out += far;
+        if (far == purr_has_purr_far(w, e)) continue;
+        char name[64];
+        snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
+        wrong("predicted", tick, far ? "made far away, and not tagged" : "made near, and tagged as far", name);
+    }
+    if (asked) {
+        purr_game_api.free_world(asked);
+        free(asked);
+    }
+}
+
 static void watch(watched *w, const starts *began, side *kept, side *again, const uint32_t c, const bool waiting)
 {
     purr_client *const ck = kept->clients[c], *const ca = again->clients[c];
@@ -1110,6 +1139,10 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     const purr_view_worlds vk = purr_client_view(ck), va = purr_client_view(ca);
     seen *const nk = &w->now[0], *const na = &w->now[1], *const bk = &w->before[0], *const ba = &w->before[1];
     const uint32_t ahead = k.predicted_tick - k.verified_tick;
+    if (ahead) {
+        check_born(vk.current, k.predicted_tick, k.player);
+        check_born(va.current, k.predicted_tick, k.player);
+    }
     note_odd(w);
     see(nk, vk.current, k.predicted_tick, ahead);
     see(na, va.current, k.predicted_tick, ahead);
@@ -1500,6 +1533,8 @@ int main(const int argc, char **argv)
            (unsigned long long)all.kept, (unsigned long long)all.confirmed, (unsigned long long)all.said, (unsigned long long)all.events, (unsigned long long)all.edge,
            (unsigned long long)all.newer, (unsigned long long)all.plain,
            (unsigned long long)all.marked, (unsigned long long)all.marked_off);
+    if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",
+                           (unsigned long long)all.births, (unsigned long long)all.births_out);
     if (all.given || all.later || all.waiting || all.apart) {
         printf("  %llu given to the player by a predicted tick, %llu where only a predicted tick had something far, %llu frames early inputs may wait in,\n"
                "  %llu frames with one a tick behind the other, %llu seeds ended there as two matches\n",
