@@ -783,7 +783,12 @@ namespace Godot
         public bool AxisLockAngularY { get; set; }
         public bool AxisLockAngularZ { get; set; }
     }
-    public class StaticBody3D : PhysicsBody3D { }
+    public class StaticBody3D : PhysicsBody3D
+    {
+        public new class PropertyName : PhysicsBody3D.PropertyName { public static readonly StringName ConstantLinearVelocity = "constant_linear_velocity", ConstantAngularVelocity = "constant_angular_velocity"; }
+        public Vector3 ConstantLinearVelocity { get; set; }
+        public Vector3 ConstantAngularVelocity { get; set; }
+    }
 
     public class RigidBody3D : PhysicsBody3D
     {
@@ -1011,7 +1016,12 @@ namespace Godot
         public KinematicCollision2D MoveAndCollide(Vector2 motion, bool testOnly = false, float safeMargin = 0.08f, bool recoveryAsCollision = false) => null;
         public bool TestMove(Transform2D from, Vector2 motion, KinematicCollision2D collision = null, float safeMargin = 0.08f, bool recoveryAsCollision = false) => false;
     }
-    public class StaticBody2D : PhysicsBody2D { }
+    public class StaticBody2D : PhysicsBody2D
+    {
+        public new class PropertyName : PhysicsBody2D.PropertyName { public static readonly StringName ConstantLinearVelocity = "constant_linear_velocity", ConstantAngularVelocity = "constant_angular_velocity"; }
+        public Vector2 ConstantLinearVelocity { get; set; }
+        public float ConstantAngularVelocity { get; set; }
+    }
 
     public class RigidBody2D : PhysicsBody2D
     {

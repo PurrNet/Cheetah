@@ -107,7 +107,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsGodotChanged(ISymbol member) =>
             member is IFieldSymbol { Name: "Rewind" } && IsGodotNodeBase(member.ContainingType)
             || member is IPropertySymbol property && !IsGodot(property.ContainingType) && (property.ContainingType.TypeKind == TypeKind.Interface || !IsAutoProperty(property))
-            || member is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" or "Monitoring" } && IsGodot(member.ContainingType);
+            || member is IPropertySymbol { Name: "CollisionLayer" or "CollisionMask" or "Monitoring" } && IsGodot(member.ContainingType) || IsGodotBelt(member);
 
         // Where a scene code instantiates comes into the match, and what it's made with.
         //
@@ -361,6 +361,11 @@ namespace PurrNet.Cheetah.CSharp
                 GodotLearnMonitoring(f, self, IsWritten(node));
                 return;
             }
+            if (IsGodotBelt(symbol))
+            {
+                GodotLearnBelt(f, IsWritten(node));
+                return;
+            }
             // A vector's, a Rect2's or a Color's own parts are no node's
             if (!IsGodot(owner) || GodotValueTypes.ContainsKey(owner.Name)) return;
             if (GodotLearnHeldShape(f, node))
@@ -510,6 +515,11 @@ namespace PurrNet.Cheetah.CSharp
             if (IsGodotMonitoringDeferred(call, method, f.Model))
             {
                 GodotLearnMonitoring(f, self, true);
+                return;
+            }
+            if (GodotBeltDeferred(call, method, f.Model) != null)
+            {
+                GodotLearnBelt(f, true);
                 return;
             }
             if (GodotLearnShapeSearch(f, call) || receiver != null && GodotLearnShape(f, f.Model.GetTypeInfo(receiver).Type, method.Name == "SetDeferred")
@@ -954,7 +964,7 @@ namespace PurrNet.Cheetah.CSharp
                         return self ? "body.rewind" : GodotRead(HasBody2D(model.GetTypeInfo(ReceiverOf(m)).Type) ? "Box2D.Body" : "Box3D.Body", ReceiverOf(m), m, EntityText(ReceiverOf(m))) + ".rewind";
                 }
             }
-            if ((GodotProcessRead(m, symbol) ?? GodotMonitoringRead(m, symbol)) is string turned)
+            if ((GodotProcessRead(m, symbol) ?? GodotMonitoringRead(m, symbol) ?? GodotBeltRead(m, symbol)) is string turned)
                 return turned;
             if (GodotShapeSizeRead(m) is string sized)
                 return sized;
@@ -2027,6 +2037,8 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             if (!(statement is ExpressionStatementSyntax es))
                 return false;
+            if (GodotBeltStep(es.Expression, model) != null)
+                return true;
             if (es.Expression is InvocationExpressionSyntax call)
                 return model.GetSymbolInfo(call).Symbol is IMethodSymbol m && IsGodot(m.ContainingType)
                     && (m.Name is "SetCollisionLayerValue" or "SetCollisionMaskValue" || IsGodotMonitoringDeferred(call, m, model));
@@ -2144,7 +2156,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
 
-            if (GodotMonitoringWritten(e, at, depth) || GodotGroundStepped(e, at, depth)) return true;
+            if (GodotMonitoringWritten(e, at, depth) || GodotBeltWritten(e, at, depth) || GodotGroundStepped(e, at, depth)) return true;
             if (!(e is AssignmentExpressionSyntax assign)) return GodotAnglesStepped(e, at, depth);
             if (GodotProcessWritten(assign, at, depth) || GodotRayWritten(assign, at, depth) || GodotGroundWritten(assign, at, depth) || GodotTileWritten(assign, at, depth)) return true;
             // `CollisionLayer = expr;` / `this.CollisionLayer = expr;` / `other.CollisionLayer = expr;` (and `CollisionMask`)
