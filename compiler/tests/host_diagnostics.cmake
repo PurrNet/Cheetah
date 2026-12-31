@@ -220,7 +220,8 @@ foreach(host IN ITEMS godot web unreal)
 endforeach()
 
 # What a front end hands a method, used or not (the parameters it writes for what the method's code names, a change's old
-# and new value): nothing is said of it, as no line of the developer's holds it. A local of the developer's own is said.
+# and new value): nothing is said of it, as no line of the developer's holds it. A local of the developer's own is said, but
+# where `//purr:read` says in its function that code with no Purr reads it.
 foreach(host IN ITEMS unity godot godot-csharp web unreal)
     file(MAKE_DIRECTORY "${OUT}/handed_${host}")
     configure_file("${SOURCE}/forms/handed.purr" "${OUT}/handed_${host}/handed.purr" COPYONLY)

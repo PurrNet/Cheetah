@@ -225,7 +225,7 @@ namespace PurrNet.Cheetah.CSharp
             string condition = f.Condition != null ? Condition(f.Condition) : "true";
             if (f.Incrementors.Count <= 1 && !f.Incrementors.Any(StepWritten))
             {
-                Embedded("for (; " + (f.Condition != null ? condition : "") + "; " + string.Join("", WithoutLeftOut(f.Incrementors).Select(Expression)) + ")", f.Statement, depth + 1);
+                Embedded("for (; " + (f.Condition != null ? condition : "") + "; " + string.Join("", WithoutLeftOut(f.Incrementors, depth + 1).Select(Expression)) + ")", f.Statement, depth + 1);
                 Line(depth, "}");
                 return;
             }

@@ -70,6 +70,7 @@ PURR_TEST(small_forms_answer_as_csharp_does)
         PURR_CHECK(p.asked == 101);
         PURR_CHECK(p.loud == 4 + 3 + 10); // Each `Loud +=` once, and nothing by the calls that C# leaves out
         PURR_CHECK(p.last == 10);
+        PURR_CHECK(p.over == 8 + 80 + 5); // 5 + 1, up to the next that 4 divides. The second list has 2 numbers, and 3 more
     }
     PURR_CHECK(found);
     PURR_CHECK(world.Toll.paid == 6); // 2 a tick

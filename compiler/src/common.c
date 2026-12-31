@@ -1064,6 +1064,30 @@ int diag_lost_lines(const int file)
     return lost;
 }
 
+bool diag_said_read(const loc at, const str name)
+{
+    const source *src = diag_source(at.file);
+    if (!src || !src->text || !strstr(src->text, DIAG_READ)) return false;
+    const int mark = (int)strlen(DIAG_READ);
+    bool read = false;
+    int line = 1;
+    for (const char *p = src->text, *stop = p + src->len; p < stop; line++) {
+        const str text = line_of(p, stop);
+        if (text.len == 0) { // Front ends leave a line empty between two functions, and none inside one
+            if (line > at.line) break;
+            read = false;
+        } else if (text.len > mark && memcmp(text.ptr, DIAG_READ, (size_t)mark) == 0) {
+            for (int i = mark, end; i < text.len; i = end + 1) {
+                for (end = i; end < text.len && text.ptr[end] != ' ';) end++;
+                read = read || str_eq((str){text.ptr + i, end - i}, name);
+            }
+        }
+        const char *end = memchr(p, '\n', (size_t)(stop - p));
+        p = end ? end + 1 : stop;
+    }
+    return read;
+}
+
 void diag_error_purr(const loc at, const char *fmt, ...)
 {
     if (unsaid(at)) return;

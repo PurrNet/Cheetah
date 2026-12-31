@@ -59,6 +59,7 @@ system Rules_Count(query (Pack pack) packs, mut Toll toll)
     foreach (var row in packs)
     {
         if (row.pack.asked > 1000) toll.paid++;
+        //purr:read row
     }
 }
 
@@ -97,6 +98,7 @@ component Pack
     int unnamed;
     int loud;
     int last;
+    int over;
     int? best;
     Side side;
     Slot slot;
@@ -111,7 +113,7 @@ component Pack
         {
             int was = loud;
             loud = value;
-            _ = was;
+            //purr:read was
         }
     }
 }
@@ -586,11 +588,14 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
     }
     mut int late;
     if (pack.loud > 100) late = pack.loud;
+    //purr:read late
     mut int later;
     later = 3;
+    //purr:read x later c d
     pack.Loud += later;
     Pack_Louder(10);
     Pack_Handed();
+    Pack_Renamed();
     Pack_Hushed(1);
 }
 
@@ -725,12 +730,14 @@ int Pack_Give(out int one) given (mut Pack pack)
 void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
 {
     own.Loud += by;
+    //purr:read own
     transform.localPosition += float3(0, by, 0);
+    //purr:read at
     own.last = int(transform.localPosition.y);
     var mate = own.friend;
-    _ = mate;
+    //purr:read mate
     var spot = own.friend;
-    _ = spot;
+    //purr:read spot
 }
 
 void Pack_Handed() given (Pack pack)
@@ -739,27 +746,61 @@ void Pack_Handed() given (Pack pack)
     var sack = Sack { };
     int? most = pack.loud;
     List<int> all = [pack.loud];
-    _ = slots.count;
-    _ = sack;
-    _ = most;
-    _ = all.count;
+    //purr:read slots sack most all
     int few = 2;
-    _ = few;
+    //purr:read few
     var purse = Purse_New(5);
-    _ = purse;
-    _ = purse;
-    _ = purse;
-    _ = purse;
+    //purr:read purse
+    //purr:read purse
+    //purr:read purse
+    //purr:read purse
     var keys = MapKeys(pack.bag);
-    _ = keys.count;
+    //purr:read keys
+    mut var full = Sack { };
+    //purr:read full
+    full.Fill(1);
+    //purr:read full
+}
+
+void Pack_Renamed() given (mut Pack pack)
+{
+    mut List<List<int>> rows = [[1], [2, 3]];
+    mut Queue<int> waiting = Queue<int> { };
+    waiting.Enqueue(5);
+    while (QueueTryDequeue(waiting, out var row)) pack.over += row;
+    if (pack.over > 90) pack.over = 0;
+    else if (pack.byId.TryGet(pack.over, out var spot)) pack.over += spot.Item1;
+    for (int i = 0; i < rows.count; i++)
+    {
+        rows[i].Add(pack.over);
+        //purr:read row rows i
+        rows[0].Add(i);
+        //purr:read spot rows
+    }
+    for (int turn = 0; pack.over % 4 != 0; turn++)
+    {
+        pack.over++;
+        //purr:read turn
+    }
+    int kept = pack.over * 10;
+    foreach (var of2 in rows)
+    {
+        rows[1].Add(of2.count);
+        //purr:read kept rows
+    }
+    pack.over += kept + rows[1].count;
+    List<int> all = [pack.over];
+    //purr:read also all
     mut var full = Sack { };
     full.Fill(1);
+    full.Fill(2);
+    //purr:read full
 }
 
 void Pack_Hushed(int by)
 {
     mut int by2 = by;
-    _ = by2;
+    //purr:read by2
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.
@@ -834,6 +875,19 @@ struct Queue<T>
         items.Clear();
         head = 0;
     }
+}
+
+// .NET's Queue<T>.TryDequeue: whether there was a first element, taken out into `item` (the type's zero where
+// there was none).
+bool QueueTryDequeue<T>(mut Queue<T> queue, out T item)
+{
+    if (queue.head >= queue.items.count)
+    {
+        item = default;
+        return false;
+    }
+    item = queue.Dequeue();
+    return true;
 }
 
 // .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.

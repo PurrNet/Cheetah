@@ -159,8 +159,8 @@ namespace PurrNet.Cheetah.CSharp
                     // or the condition (`i-- > 0`)
                     bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped
                         && (AssignedIn(f.Statement, stepped, model) || f.Condition != null && AssignedIn(f.Condition, stepped, model));
-                    string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", WithoutLeftOut(f.Initializers).Select(Expression));
-                    Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", WithoutLeftOut(f.Incrementors).Select(Expression)) + ")", f.Statement, depth);
+                    string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", WithoutLeftOut(f.Initializers, depth).Select(Expression));
+                    Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", WithoutLeftOut(f.Incrementors, depth).Select(Expression)) + ")", f.Statement, depth);
                     break;
                 // `foreach (Touch touch in Input.touches)`: a loop that counts the fingers (Identity.Touch)
                 case ForEachStatementSyntax fe when FingerLoop(fe, depth):

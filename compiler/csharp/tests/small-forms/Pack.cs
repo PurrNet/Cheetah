@@ -16,7 +16,7 @@ public partial class Pack : SimulatedIdentity
     public Pack friend, stranger;
     public Vector3? aim, goal;
     public int asked, named, parted, unnamed;
-    public int loud, last;
+    public int loud, last, over;
     public int? best;
     public Side side;
     public enum Side { Left, Right }
@@ -213,6 +213,7 @@ public partial class Pack : SimulatedIdentity
         Loud += later;
         Louder(10);
         Handed();
+        Renamed();
         Hushed(1);
     }
 
@@ -241,6 +242,42 @@ public partial class Pack : SimulatedIdentity
         var full = new Sack();
         Held(full); // A sack that other lines use is no copy for this
         full.Fill(1);
+        Held(full);
+    }
+
+    // ...by a name that something else had before, or that is another name for it
+    void Renamed()
+    {
+        var rows = new List<List<int>> { new List<int> { 1 }, new List<int> { 2, 3 } };
+        var waiting = new Queue<int>();
+        waiting.Enqueue(5);
+        while (waiting.TryDequeue(out var row)) over += row;
+        if (over > 90) over = 0;
+        else if (byId.TryGetValue(over, out var spot)) over += spot.Item1;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            row.Add(over);
+            Heard(row.Count + Next());
+            var spot = rows[0];
+            spot.Add(i);
+            Heard(spot.Count + Next());
+        }
+        for (int turn = 0; over % 4 != 0; turn++)
+        {
+            over++;
+            Heard(turn + Next());
+        }
+        int kept = over * 10;
+        rows.ForEach(of => { var kept = rows[1]; kept.Add(of.Count); Heard(kept.Count + Next()); });
+        over += kept + rows[1].Count;
+        var all = new List<int> { over };
+        var also = all;
+        Heard(also.Count + Next());
+        var full = new Sack();
+        full.Fill(1);
+        var same = full;
+        same.Fill(2);
         Held(full);
     }
 
