@@ -277,9 +277,10 @@ typedef struct link {
     uint8_t rest[20000];
 } link;
 
+// Its head is in the user bytes, which are aligned to 4 alone
 static link **head_of(const purr_arena *a)
 {
-    return (link **)(uintptr_t)purr_arena_user_read(a);
+    return (link **)(((uintptr_t)purr_arena_user_read(a) + sizeof(link *) - 1u) & ~(uintptr_t)(sizeof(link *) - 1u));
 }
 
 // Restores `r` as such a library does, and gives the arena it's in
