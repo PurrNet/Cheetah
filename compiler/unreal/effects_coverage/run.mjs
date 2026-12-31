@@ -98,7 +98,7 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
     if (listed.length < 400) throw Error(`harmless.inc is read as ${listed.length} calls`);
     // One that gives nothing does something, and so does one that changes a list
     const parts = { Box: 'UPrimitiveComponent', Ball: 'UPrimitiveComponent', Pill: 'UPrimitiveComponent', Body: 'UPurrBodyComponent', Hinge: 'UPhysicsConstraintComponent', Rig: 'UPurrAnimatorComponent',
-        Tar: 'UNavModifierComponent', Ints: 'TArray', Nexts: 'TArray', Places: 'TArray', Texts: 'TArray' };
+        Tar: 'UNavModifierComponent', Smart: 'UNavLinkCustomComponent', Gate: 'ANavLinkProxy', Ints: 'TArray', Nexts: 'TArray', Places: 'TArray', Texts: 'TArray' };
     const does = new Set(uses.filter(u => u.does).map(({ member }) => /^(\w+)\*?(?:->(\w+))?(?:\.|::)(\w+)/.exec(member)).filter(m => m).map(([, on, part, name]) => `${part ? parts[part] : on === 'AUses' ? 'AActor' : on}::${name}`));
     const changes = [.../static const char \*const changes\[\] = \{([^}]*)\}/.exec(sources)[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
     for (const one of listed) {
@@ -159,6 +159,7 @@ public:
         Rig = CreateDefaultSubobject<UPurrAnimatorComponent>(TEXT("Rig"));
         Body = CreateDefaultSubobject<UPurrBodyComponent>(TEXT("Body"));
         Tar = CreateDefaultSubobject<UNavModifierComponent>(TEXT("Tar"));
+        Smart = CreateDefaultSubobject<UNavLinkCustomComponent>(TEXT("Smart"));
     }
     UPROPERTY() TObjectPtr<UBoxComponent> Box;
     UPROPERTY() TObjectPtr<USphereComponent> Ball;
@@ -167,6 +168,9 @@ public:
     UPROPERTY() TObjectPtr<UPurrAnimatorComponent> Rig;
     UPROPERTY() TObjectPtr<UPurrBodyComponent> Body;
     UPROPERTY() TObjectPtr<UNavModifierComponent> Tar;
+    UPROPERTY() TObjectPtr<UNavLinkCustomComponent> Smart;
+    UPROPERTY() TObjectPtr<ANavLinkProxy> Gate;
+    UPROPERTY() TArray<FNavigationLink> Laid;
     UPROPERTY() FMatchNavObstacle Cut;
     UPROPERTY() int32 Number = 0;
     UPROPERTY() double Real = 0;
@@ -200,7 +204,7 @@ public:
     writeFileSync(join(folder, 'in', 'Uses.h'), text.join('\n') + '\n');
     writeFileSync(join(folder, 'in', 'Uses.cpp'), '#include "Uses.h"\n');
     writeFileSync(join(folder, 'classes.purr'), 'prefab Class_AUses { ASimulatedActor; AUses; Transform; }\n' + // What the editor writes of a class, and of Project Settings
-        'List<float> UnrealNavCosts() { return [1, 1000000]; }\nList<float> UnrealNavEntering() { return [0, 0]; }\nconst int UnrealNavClass_UNavArea_Obstacle = 2;\n');
+        'List<float> UnrealNavCosts() { return [1, 1000000]; }\nList<float> UnrealNavEntering() { return [0, 0]; }\nconst int UnrealNavClass_UNavArea_Obstacle = 2;\nList<string> UnrealNavAgents() { return [""]; }\nint UnrealNavAgentsHere() { return 1; }\n');
     let problems = (await said(purr, ['unreal', join(folder, 'in'), '-o', join(folder, 'out'), '--title', 'Uses'])).map(e => ({ line: e.line, why: e.text }));
     if (!problems.length) {
         // (what nothing asks for but a call that does something, as here, does nothing else)
