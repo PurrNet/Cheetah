@@ -187,3 +187,30 @@ func go():
 	print(v.max_axis_index(), " ", v.min_axis_index(), " ", Vector2(2, 2).max_axis_index(), " ", Vector2(2, 2).min_axis_index())
 	var t := Vector3(3.5, -9.25, 8)
 	print(t.max_axis_index(), " ", t.min_axis_index(), " ", Vector3(1, 1, 1).max_axis_index(), " ", Vector3(1, 1, 1).min_axis_index())
+
+### vector_axis_names
+var facing := Vector2.AXIS_Y
+func turn(d: Vector2, last := Vector2.AXIS_X) -> String:
+	facing = d.abs().max_axis_index()
+	if facing == Vector2.AXIS_X:
+		return "right" if d.x > 0.0 else "left"
+	return "down" if d.y > 0.0 else "up"
+func go() -> void:
+	print("vector_axis_names ", facing, turn(Vector2(3, -1)), turn(Vector2(-3, 1)), turn(Vector2(0.5, 2)), turn(Vector2(0, -1)), facing)
+	match Vector3(1, 2, 9).max_axis_index():
+		Vector3.AXIS_X: print("vector_axis_names x")
+		Vector3.AXIS_Z: print("vector_axis_names z")
+	print("vector_axis_names ", Vector3i.AXIS_Y, Vector2i.AXIS_Y)
+
+### vector2i_steps
+const SIZE := Vector2i(10, 8)
+var cell := Vector2i(1, 1)
+func go() -> void:
+	var goal := Vector2i(12, -4)
+	var seen: Array[Vector2i] = []
+	while seen.size() < 12:
+		cell = (cell + (goal - cell).sign()).clamp(Vector2i.ZERO, SIZE - Vector2i.ONE)
+		seen.append(cell)
+	print("vector2i_steps ", seen)
+	var d := goal - cell
+	print("vector2i_steps ", d.abs().max_axis_index() == Vector2i.AXIS_X, " ", d.max(Vector2i.ZERO) * 2, " ", d.aspect() < 0.0)
