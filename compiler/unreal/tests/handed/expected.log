@@ -1,0 +1,112 @@
+doubled: 14, opened 100
+sees 14
+fills: 24, opened 401
+doubled: 10 12, opened 2
+sees 10
+sees 12
+fills: 11 12 13, opened 16
+doubled: 2 4 6, opened 1
+sees 2
+sees 4
+sees 6
+fills: 12 14 16, opened 9
+doubled: 2 4 6, opened 1
+sees 2
+sees 4
+sees 6
+fills: 12 14 16, opened 9
+fruit 109, asked 4
+fruit 110, asked 4
+holds 326
+holds 329
+holds 11
+holds 13
+holds 15
+holds 3
+doubled: 48, opened 501
+sees 48
+fills: 10, opened 802
+doubled: 22 24 26, opened 19
+sees 22
+sees 24
+sees 26
+fills: 10 10 10, opened 37
+doubled: 22 26 30 6, opened 1010
+sees 22
+sees 26
+sees 30
+sees 6
+fills: 10 10 10 16, opened 1020
+doubled: 24 28 32, opened 10
+sees 24
+sees 28
+sees 32
+fills: 10 10 10, opened 18
+fruit 434, asked 28
+fruit 437, asked 28
+holds 1301
+holds 1310
+holds 9
+holds 9
+holds 9
+holds 15
+marked 4
+doubled: 20, opened 902
+sees 20
+fills: 30, opened 1203
+doubled: 20 20 20, opened 40
+sees 20
+sees 20
+sees 20
+fills: 30 30 30, opened 58
+doubled: 18 18 18 30, opened 2021
+sees 18
+sees 18
+sees 18
+sees 30
+fills: 28 28 28 10, opened 2031
+doubled: 20 20 20, opened 19
+sees 20
+sees 20
+sees 20
+fills: 30 30 30, opened 27
+fruit 1409, asked 52
+fruit 1418, asked 52
+holds 4226
+holds 4253
+holds 27
+holds 27
+holds 27
+holds 9
+marked 53
+marked 5
+doubled: 60, opened 1303
+sees 60
+fills: 10, opened 1604
+doubled: 60 60 60, opened 61
+sees 60
+sees 60
+sees 60
+fills: 10 10 10, opened 79
+doubled: 54 54 54 18, opened 3032
+sees 54
+sees 54
+sees 54
+sees 18
+fills: 10 10 10 28, opened 3042
+doubled: 60 60 60, opened 28
+sees 60
+sees 60
+sees 60
+fills: 10 10 10, opened 36
+fruit 4334, asked 76
+fruit 4361, asked 76
+holds 13001
+holds 13082
+holds 9
+holds 9
+holds 9
+holds 27
+marked 53
+marked 8
+marked 6

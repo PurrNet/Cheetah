@@ -76,6 +76,7 @@ static bool is_of(const watch *w, const expr *e)
             e = e->a->kind == E_MEMBER ? e->a->a : NULL;
             continue;
         }
+        if (e->kind == E_COND) return is_of(w, e->b) || is_of(w, e->c);
         if (e->kind != E_MEMBER && e->kind != E_INDEX && e->kind != E_PAREN && !(e->kind == E_UNARY && (op(e, "*") || op(e, "&")))) return false;
         e = e->a;
     }
@@ -95,6 +96,7 @@ static bool gives_it(const watch *w, const stmt *s)
 static bool names_alias(const watch *w, const expr *e)
 {
     while (e && (e->kind == E_MEMBER || e->kind == E_INDEX || e->kind == E_PAREN || (e->kind == E_UNARY && op(e, "*")))) e = e->a;
+    if (e && e->kind == E_COND) return names_alias(w, e->b) || names_alias(w, e->c);
     return e && w->alias.len && e->kind == E_NAME && str_eq(e->name, w->alias);
 }
 
@@ -125,6 +127,13 @@ static void meets(watch *w, const bool writes)
 
 static void writes(watch *w, const expr *to)
 {
+    const expr *at = to;
+    while (at && (at->kind == E_MEMBER || at->kind == E_INDEX || at->kind == E_PAREN)) at = at->a;
+    if (at && at->kind == E_COND) { // Either of the two
+        writes(w, at->b);
+        writes(w, at->c);
+        return;
+    }
     if (names_alias(w, to)) w->turned = true;
     else if (is_of(w, to)) meets(w, true);
 }

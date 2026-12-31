@@ -11,6 +11,7 @@ struct asked {
     int loops;        // Its own loops around the line being written
     bool leaves;
     bool straight;    // No return but its last line's
+    const handed *hands; // A function's that gives a place, with which its caller goes on at each return (handed.inc)
 };
 
 static bool returns_in(const stmt *s)
@@ -26,7 +27,8 @@ static bool returns_in(const stmt *s)
 static void lower_answer(lowering *l, const stmt *s)
 {
     asked *a = l->asked;
-    if (s->e && a->to && a->to->kind == K_VOID) { // Nothing takes what it gives
+    if (a->hands && s->e) at_place(l, s->e, hand_back, a->hands);
+    else if (s->e && a->to && a->to->kind == K_VOID) { // Nothing takes what it gives
         if (s->e->kind == E_CALL) lower_expr_stmt(l, s->e);
         else {
             lower_expr(l, s->e);
