@@ -11375,7 +11375,7 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
     return !borrow_disturbed_stmt(s->then_stmt, src);
 }
 
-// foreach over an array in code of a language with objects, where an array is one: each round has what's in the array then
+// foreach over an array where it is, as one over a list goes: each round has what's in the array then
 static void gen_array_foreach(gen *g, const stmt *s)
 {
     sb *o = &g->c;
@@ -12647,7 +12647,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_grid_foreach(g, s);
             break;
         }
-        if (s->value->type.kind == TY_ARRAY && s->of_objects && !array_unwritten(s->value->type.decl) && foreach_in_place(s) && !s->value->copied) {
+        if (s->value->type.kind == TY_ARRAY && !array_unwritten(s->value->type.decl) && foreach_in_place(s) && !s->value->copied) {
             gen_array_foreach(g, s);
             break;
         }
@@ -12659,7 +12659,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             const char *index = made_up(g, "i");
             line(g, o, "{");
             g->indent++;
-            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows,
+            // An array that no place has, or a copy: its lists copied too, unless the body can't change them (foreach_borrows,
             // which takes what's no place for the loop's own copy: a World look's is only that where nothing changes it)
             // (an array nothing writes has no copy, nor needs one)
             const bool deep = s->value->type.kind == TY_ARRAY && type_has_list(s->type) && !array_unwritten(array)

@@ -135,6 +135,7 @@ const PART = `public struct Vector3
     public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
 }
 public class Transform { public Vector3 localPosition; }
+public sealed class LengthAttribute : Attribute { public LengthAttribute(int length) { } }
 public class Part
 {
     Part[] all;
