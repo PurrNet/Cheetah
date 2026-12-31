@@ -2632,6 +2632,9 @@ if(PURR_NODE)
     # What a game of many kinds of entity has written once, and what in functions of its own
     add_test(NAME purrc_kinds_cut
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/kinds_cut_test.mjs" "${PURRC_PATH}")
+    # Cold-build codegen invariants for games with many archetypes
+    add_test(NAME purrc_cold_build_codegen
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/cold_build_codegen_test.mjs" "${PURRC_PATH}")
     # The schedule of a game with more components than a set holds in itself: what it takes to work out
     add_test(NAME purrc_schedule_memory
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/schedule_memory_test.mjs" "${PURRC_PATH}")

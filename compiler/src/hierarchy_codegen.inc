@@ -63,7 +63,8 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
 {
     const program *prog = g->prog;
     const bool dated = links_dated(prog);
-    const int n = prog->archetypes.count, words = (n + 63) / 64, wide = (MAX_ARCHETYPES + 63) / 64;
+    const int n = g->prog->archetypes.count, words = n ? (n + 63) / 64 : 1, wide = (MAX_ARCHETYPES + 63) / 64;
+    const int n_dim = n ? n : 1;
     sb *o = &g->c;
     // What can be under each archetype, and which archetypes that lift each can be under: a link is held by
     // these (by the child's archetype alone, the same set under every parent)
@@ -78,26 +79,9 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
             if (prog->lifts.items[p]) lifters[(size_t)a * (size_t)words + (size_t)(p / 64)] |= (uint64_t)1 << (p % 64);
         }
     }
-    // For tests and measurements (a build that says PURR_PARENT_STATS; no other has it): the deltas held by what they
-    // changed, those held whole, the links one of the first looked up, and the nanoseconds unpacks spent holding
-    sb_put(o, "#ifdef PURR_PARENT_STATS\nuint64_t purr_parents_stats[4];\n#endif\n"
-              "PURR_HELPER bool purr_parents_fit_from(const purr_world *w, const purr_world *base)\n{\n"
-              "    if (!base) return purr_parents_fit(w, true); // Nothing of it was held before\n"
-              "    static const uint8_t lifts[] = {");
-    for (int a = 0; a < n; a++) sb_printf(o, "%s%d", a ? ", " : "", prog->lifts.items[a] ? 1 : 0);
-    if (pairs) {
-        sb_printf(o, "};\n    static const uint64_t children[][%d] = {", words);
-        for (int p = 0; p < n; p++) {
-            sb_put(o, p ? ", {" : "{");
-            for (int k = 0; k < words; k++) sb_printf(o, "%s0x%llxull", k ? ", " : "", (unsigned long long)children[(size_t)p * (size_t)words + (size_t)k]);
-            sb_put(o, "}");
-        }
-    } else {
-        sb_put(o, "};\n    static const uint8_t under[] = {");
-        for (int a = 0; a < n; a++) sb_printf(o, "%s%d", a ? ", " : "", prog->under.items[a] ? 1 : 0);
-    }
-    sb_printf(o, "};\n    // For each archetype an entity was in, the archetypes a move to which changes what a link of it is held by\n"
-                 "    static const uint64_t apart[][%d] = {", words);
+    // For each archetype an entity was in, the archetypes a move to which changes what a link of it is held by
+    sb_printf(o, "static const uint64_t purr_parents_apart[%d][%d] = {", n_dim, words);
+    if (!n) sb_put(o, "{0ull}");
     for (int a = 0; a < n; a++) {
         sb_put(o, a ? ", {" : "{");
         for (int k = 0; k < words; k++) {
@@ -120,7 +104,13 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
         }
         sb_put(o, "}");
     }
-    sb_printf(o, "};\n    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+    sb_put(o, "};\n");
+    // For tests and measurements (a build that says PURR_PARENT_STATS; no other has it): the deltas held by what they
+    // changed, those held whole, the links one of the first looked up, and the nanoseconds unpacks spent holding
+    sb_printf(o, "#ifdef PURR_PARENT_STATS\nuint64_t purr_parents_stats[4];\n#endif\n"
+                 "PURR_HELPER bool purr_parents_fit_from(const purr_world *w, const purr_world *base)\n{\n"
+                 "    if (!base) return purr_parents_fit(w, true); // Nothing of it was held before\n"
+                 "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                  "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                  "    purr_list_view was, entries; // The base's links and this world's, each read through its own heap\n"
                  "    purr_text_use((purr_heaps *)(uintptr_t)&base->heap, saved_local);\n"
@@ -128,7 +118,7 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
                  "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n"
                  "    purr_list_view_find(&entries, w->purr_hierarchy.nodes.entries, sizeof(purr_map%s_entry));\n"
                  "    purr_placed placed = {0};\n"
-                 "    const bool whole = entries.count && (%s!purr_entities_placed_since(&w->entities, &base->entities, apart[0], %du, %s, entries.count, &placed));\n"
+                 "    const bool whole = entries.count && (%s!purr_entities_placed_since(&w->entities, &base->entities, purr_parents_apart[0], %du, %s, entries.count, &placed));\n"
                  "    bool fits = true;\n"
                  "    purr_entity above = {0}; // The parent asked of last: one parent's children are mostly side by side\n"
                  "    bool above_placed = false;\n"
@@ -159,7 +149,7 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
                  "#ifdef PURR_PARENT_STATS\n        purr_parents_stats[2]++;\n#endif\n"
                  "%s"
                  "        const purr_location parent = purr_entity_location(&w->entities, entry->value.parent);\n"
-                 "        if (parent.archetype >= %du || !lifts[parent.archetype]) continue; // Gone, or nothing is read through it\n"
+                 "        if (parent.archetype >= %du || !purr_parents_lifts[parent.archetype]) continue; // Gone, or nothing is read through it\n"
                  "        const purr_location child = purr_entity_location(&w->entities, entry->key);\n"
                  "        if (child.archetype >= %du || %s) continue;\n"
                  "        purr_debug_log(\"purr: this world is from another build and can't be used: it has an entity under a \"\n"
@@ -182,7 +172,7 @@ static void gen_parents_fit_from(gen *g, const char *map, const bool pairs)
                       "            purr_debug_log(\"purr: this world is damaged and can't be used: it links to an entity it never made\");\n"
                       "            fits = false;\n            continue;\n        }\n" : "",
               n, n,
-              pairs ? "(children[parent.archetype][child.archetype >> 6] >> (child.archetype & 63u) & 1u)" : "under[child.archetype]");
+              pairs ? "(purr_parents_children[parent.archetype][child.archetype >> 6] >> (child.archetype & 63u) & 1u)" : "purr_parents_under[child.archetype]");
 }
 
 // What is under an entity, for world.ChildCount, Child, FirstChild and NextSibling (check.c), written only for a world
@@ -737,11 +727,14 @@ static void gen_hierarchy(gen *g)
         // archetype is then a bit of it: what the check read before, and a shift.
         const bool dated = links_dated(g->prog);
         if (side == 0 && g->prog->above_settled) {
-            const int n = g->prog->archetypes.count, words = (n + 63) / 64, wide = (MAX_ARCHETYPES + 63) / 64;
-            sb_put(&g->c, "PURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n    static const uint8_t lifts[] = {");
+            const int n = g->prog->archetypes.count, words = n ? (n + 63) / 64 : 1, wide = (MAX_ARCHETYPES + 63) / 64;
+            const int n_dim = n ? n : 1;
+            sb_printf(&g->c, "static const uint8_t purr_parents_lifts[%d] = {", n_dim);
+            if (!n) sb_put(&g->c, "0");
             for (int a = 0; a < n; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->lifts.items[a] ? 1 : 0);
-            sb_printf(&g->c, "};\n    // For each archetype a parent can be in, the archetypes its children can: a bit each\n"
-                             "    static const uint64_t children[][%d] = {", words);
+            sb_printf(&g->c, "};\n// For each archetype a parent can be in, the archetypes its children can: a bit each\n"
+                             "static const uint64_t purr_parents_children[%d][%d] = {", n_dim, words);
+            if (!n) sb_put(&g->c, "{0ull}");
             for (int p = 0; p < n; p++) {
                 sb_put(&g->c, p ? ", {" : "{");
                 for (int k = 0; k < words; k++) {
@@ -753,7 +746,8 @@ static void gen_hierarchy(gen *g)
                 }
                 sb_put(&g->c, "}");
             }
-            sb_printf(&g->c, "};\n    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+            sb_printf(&g->c, "};\nPURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n"
+                             "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                              "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                              "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n"
                              "    bool fits = true;\n"
@@ -769,7 +763,7 @@ static void gen_hierarchy(gen *g)
                              "        if (!purr_entity_equal(entry->value.parent, above)) {\n"
                              "            above = entry->value.parent;\n"
                              "            const purr_location parent = purr_entity_location(&w->entities, above);\n"
-                             "            under = parent.archetype < %du && lifts[parent.archetype] ? children[parent.archetype] : NULL; // Gone: nothing is read through it\n"
+                             "            under = parent.archetype < %du && purr_parents_lifts[parent.archetype] ? purr_parents_children[parent.archetype] : NULL; // Gone: nothing is read through it\n"
                              "        }\n"
                              "        if (!under) continue; // The child is looked up only under a parent that would move it\n"
                              "        // Its slot is tried beside the last child's before it is found by its key: entities made one after\n"
@@ -795,11 +789,15 @@ static void gen_hierarchy(gen *g)
                       n, n);
             gen_parents_fit_from(g, map.data, true);
         } else if (side == 0 && g->prog->roots_settled) {
-            sb_put(&g->c, "PURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n    static const uint8_t under[] = {");
-            for (int a = 0; a < g->prog->archetypes.count; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->under.items[a] ? 1 : 0);
-            sb_put(&g->c, "};\n    static const uint8_t lifts[] = {");
-            for (int a = 0; a < g->prog->archetypes.count; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->lifts.items[a] ? 1 : 0);
-            sb_printf(&g->c, "};\n    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+            const int n = g->prog->archetypes.count, n_dim = n ? n : 1;
+            sb_printf(&g->c, "static const uint8_t purr_parents_under[%d] = {", n_dim);
+            if (!n) sb_put(&g->c, "0");
+            for (int a = 0; a < n; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->under.items[a] ? 1 : 0);
+            sb_printf(&g->c, "};\nstatic const uint8_t purr_parents_lifts[%d] = {", n_dim);
+            if (!n) sb_put(&g->c, "0");
+            for (int a = 0; a < n; a++) sb_printf(&g->c, "%s%d", a ? ", " : "", g->prog->lifts.items[a] ? 1 : 0);
+            sb_printf(&g->c, "};\nPURR_HELPER bool purr_parents_fit(const purr_world *w, const bool taken)\n{\n"
+                             "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
                              "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
                              "    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, saved_local);\n"
                              "    bool fits = true;\n"
@@ -815,7 +813,7 @@ static void gen_hierarchy(gen *g)
                              "        if (!purr_entity_equal(entry->value.parent, above)) {\n"
                              "            above = entry->value.parent;\n"
                              "            const purr_location parent = purr_entity_location(&w->entities, above);\n"
-                             "            above_lifts = parent.archetype < %du && lifts[parent.archetype]; // Gone: nothing is read through it\n"
+                             "            above_lifts = parent.archetype < %du && purr_parents_lifts[parent.archetype]; // Gone: nothing is read through it\n"
                              "        }\n"
                              "        if (!above_lifts) continue; // The child is looked up only under a parent that would move it\n"
                              "        // Its slot is tried beside the last child's before it is found by its key: entities made one after\n"
@@ -828,7 +826,7 @@ static void gen_hierarchy(gen *g)
                              "            slot = purr_entity_slot_of(&w->entities, at);\n"
                              "        }\n"
                              "        beside = at + 1u;\n"
-                             "        if (slot->archetype >= %du || under[slot->archetype]) continue;\n"
+                             "        if (slot->archetype >= %du || purr_parents_under[slot->archetype]) continue;\n"
                              "        if (taken) purr_debug_log(\"purr: this world is from another build and can't be used: it has an entity under a \"\n"
                              "                                  \"parent this build never puts it under\");\n"
                              "        fits = false;\n        break;\n    }\n"
@@ -838,7 +836,7 @@ static void gen_hierarchy(gen *g)
                               "            // (No code leaves a link to an entity born after the last one its world made: links_dated)\n"
                               "            if (taken) purr_debug_log(\"purr: this world is damaged and can't be used: it links to an entity it never made\");\n"
                               "            fits = false;\n            break;\n        }\n" : "",
-                      g->prog->archetypes.count, g->prog->archetypes.count);
+                      n, n);
             gen_parents_fit_from(g, map.data, false);
         }
     }
