@@ -1,0 +1,3196 @@
+// Links: ways from one place on the ground to another that one doesn't walk to: a jump, a ladder, a drop, a door, a teleporter, a dock
+// to a ferry. Unity's NavMeshLink, Godot's NavigationLink3D and Unreal's Nav Link Proxy are such. A path goes over any number of them,
+// over any number of grounds. A game has them where its own code or its bake names one.
+//
+//     SetLink(ladder, Link { info = LinkInfo { end = float3(0, 4, 1), width = 2 } });
+//     SetLinks(this, [LinkInfo { start = a, end = b }, LinkInfo { start = c, end = d, bothWays = false }]);
+//     ...
+//     link.info.enabled = open; // who has it on their way finds another, or stops there until it's open
+//
+// Each end is joined to the ground nearest it, and goes with that. Where it's joined is kept with the link (LinkSeen), so whoever joins
+// the match has it; what a search reads of all of them at once is worked out from there (LinkWays).
+
+#if PACKAGE_NAMED_Link || PACKAGE_NAMED_LinkInfo || PACKAGE_NAMED_SetLinks || PACKAGE_NAMED_LinkReached || PACKAGE_NAMED_LinkCrossing || PACKAGE_NAMED_LinkOf || PACKAGE_NAMED_NextLink || PACKAGE_NAMED_OnLink || PACKAGE_NAMED_CompleteLink || PACKAGE_NAMED_crossesLinks || PACKAGE_NAMED_LinkBusy || PACKAGE_NAMED_BakedLink || PACKAGE_NAMED_CloseLink || PACKAGE_NAMED_LinkCame || PACKAGE_NAMED_overLink || PACKAGE_DECLARED
+#define LINKS
+#endif
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Avoider || PACKAGE_NAMED_Avoided || PACKAGE_DECLARED
+#define AVOIDANCE
+#endif
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
+#define WALKERS
+#endif
+namespace Navigation;
+
+#if LINKS
+
+// What a link is like. Its ends are in its object's space: they move and turn with that
+struct LinkInfo
+{
+    bool enabled = true;
+    bool closed; // nobody goes into it, as with one that isn't `enabled`: what a game's code says of one it's on (CloseLink), and `enabled` stays what it was
+    float3 start;
+    float3 end;
+    Entity startOf; // the object whose place the start is, instead of `start`...
+    Entity endOf; // ...and the end
+    float width; // how wide it is, across the way it goes: who crosses goes in where their way is shortest by, and comes out straight over from there. 0: a
+    // point. The ends of a wide one are joined where they're over ground, and not beside it
+    bool bothWays = true; // off, it only goes from its start to its end
+    bool everyAgent = true; // it joins the NavMeshes of every agent type...
+    string agent; // ...or those of this one alone, "" being the project's first
+    int mask = -1; // who may take it: a walker whose own mask has one of these bits. 0: nobody does, for now
+    int area = -1; // a metre of it costs what one of this area does on the ground it leaves, 0 to 31. -1: `cost`
+    float cost = 1;
+    float entering; // ...and what going into it costs once
+    float reach = 1; // how far from an end the ground may be to be joined, in metres: all round it, or, with a `rise`, beside it. -1: as far as those who walk that ground are wide
+    float? rise; // ...and how far above or below it, -1 being as high as they step up
+    float startFalls; // how far below its start the ground may be besides, in metres: that end comes down on what's under it...
+    float endFalls; // ...and below its end
+    bool single; // one agent goes over it at a time, whichever way: the others wait for it where it begins
+    bool smart; // who comes to it is to do something of their own, for the engines that ask it
+    bool sized = true; // its ends are scaled with its object too, and its width
+    bool follows = true; // off, it stays where it was when it was switched on, until it's told to look (UpdateLink)
+}
+
+// One that a bake made, in its mesh's own space. It joins that mesh's ground alone, and never changes
+struct BakedLink
+{
+    float3 start;
+    float3 end;
+    float width;
+    bool bothWays = true;
+    int mask = -1;
+    int area = -1;
+    float cost = 1;
+    float entering;
+    float reach = 1;
+    float? rise;
+    bool single;
+    bool smart;
+    int kind; // for the game's code alone, which is told it with the link (LinkCrossing): Unity's say whether they're a drop or a jump
+}
+
+// One placed on an object. A second on the same object is an entity of its own, with `of`
+[Before(ObstacleStages.Cut), After(ObstacleStages.Cut)]
+component Link
+{
+    LinkInfo info;
+    Entity of; // whose place it has, where that isn't its own object's: it's destroyed with that. While there's no such object it stays where it was
+    bool zUp; // its object's place is Unreal's, in centimetres with z up: all of `info` is in metres with y up all the same
+
+    // The package's own from here
+    float4x4 at; // where its object was
+    LinkSeen seen;
+    int set; // the last SetLink that changed it (KeptLinks.sets)
+}
+
+// Those that code gave an object (SetLinks), beside any that are placed on it
+[Before(ObstacleStages.Cut), After(ObstacleStages.Cut)]
+component Links
+{
+    List<LinkInfo> all;
+    bool zUp;
+    float4x4 at;
+    List<LinkSeen> seen;
+    int set; // as Link's
+}
+
+// Where one is, and what it joins, as it was last looked at
+struct LinkSeen
+{
+    bool on; // it was there
+    bool told; // it's to look where it is again
+    bool placed; // its ends are where they're to be. One that's `closed` meanwhile keeps its place, and one that isn't `enabled` doesn't
+    bool nameless; // no ground was ever there of the agent type it's for
+    LinkInfo was;
+    float3 start; // in the world
+    float3 end;
+    float3 aside; // from its middle to the end of its width
+    List<LinkLane> lanes; // none where an end has no ground
+    int number; // what it joins has one of its own, that nothing before it had (LinkNews.numbers)
+    int mark; // ...and a hash of that and of where it is
+    int opened; // how many times it joined what it didn't before
+    float lost; // how long an end of it has had no ground, and below 0 once it said so
+}
+
+// One place across a link's width, from the ground at its start to the ground at its end, for an agent type
+struct LinkLane
+{
+    int kind; // the agent type (LinkNews.kinds)
+    float along; // where across it, from -1 to 1
+    LinkEnd start;
+    LinkEnd end;
+    float over; // what going over it costs, from its start...
+    float back; // ...and from its end: below 0 where it doesn't go that way from there
+}
+
+struct LinkEnd
+{
+    int ground; // the id of that (Cuts.id)
+    float3 at; // in its space
+    int triangle; // of its whole mesh
+    int isle; // which part of it, of those that no triangle joins (LinkIsle)
+}
+
+// ---------------------------------------------------------------- what the links of the match are told
+
+// What an object's links from code are: all of them at once, in place of those it was given before. None takes them away
+void SetLinks(Entity on, List<LinkInfo> links, bool zUp = false) given (mut World purrWorld, mut KeptLinks purrKept)
+{
+    if (links.count == 0)
+    {
+        on.Remove(Links); // (Those it was given earlier in this tick aren't there to be asked for yet)
+        return;
+    }
+    int set = ++purrKept.sets;
+    bool has = purrWorld.Has<Links>(on);
+    if (has)
+    {
+        purrWorld.Edit<Links>(on, had)
+        {
+            had.all = links;
+            had.zUp = zUp;
+            had.set = set;
+        }
+        on.Send(KeepLinks { });
+    }
+    on.Add(Links { all = links, zUp = zUp, set = set });
+    if (has) on.Send(PutLinksBack { all = links, zUp = zUp, set = set });
+}
+
+// Places a link on an object, or changes the one it has: if that was closed (CloseLink) it stays so. `on.Remove(Link)` takes it away
+void SetLink(Entity on, Link link) given (mut World purrWorld, mut KeptLinks purrKept)
+{
+    mut Link its = link;
+    its.set = ++purrKept.sets;
+    if (purrWorld.Has<Link>(on))
+    {
+        purrWorld.Edit<Link>(on, had)
+        {
+            bool closed = had.info.closed || its.info.closed;
+            had.info = its.info;
+            had.info.closed = closed;
+            had.of = its.of;
+            had.zUp = its.zUp;
+            had.set = its.set;
+        }
+    }
+    on.Send(KeepLink { }); // (Other code may have placed one in this tick, which isn't there to be asked for yet)
+    on.Add(its);
+    on.Send(PutLinkBack { info = its.info, of = its.of, zUp = its.zUp, set = its.set });
+}
+
+// What an object has may be on its way out: Remove only takes it away as the tick ends, and it's there to be changed until then. So it's
+// changed, and given anew as well, in the order that code said. Where it's still there by then, that puts nothing in its place but what
+// the same code changed of it since: from there on that sees the one it gave
+event KeepLink { }
+event PutLinkBack
+{
+    LinkInfo info; // as it was given
+    Entity of;
+    bool zUp;
+    int set;
+}
+
+event KeepLinks { }
+event PutLinksBack
+{
+    List<LinkInfo> all;
+    bool zUp;
+    int set;
+}
+
+// (No list or field holds a component, so it's kept by what's in it)
+struct LinkKept
+{
+    LinkInfo info;
+    Entity of;
+    bool zUp;
+    float4x4 at;
+    LinkSeen seen;
+    int set;
+}
+
+struct LinksKept
+{
+    List<LinkInfo> all;
+    bool zUp;
+    float4x4 at;
+    List<LinkSeen> seen;
+    int set;
+}
+
+singleton KeptLinks
+{
+    int sets; // how many times one was set
+    // (None between ticks)
+    List<LinkKept> placed;
+    List<LinksKept> given;
+}
+
+event(KeepLink) KeepPlaced(Link link, mut KeptLinks kept) { kept.placed = [LinkKept { info = link.info, of = link.of, zUp = link.zUp, at = link.at, seen = link.seen, set = link.set }]; }
+event(PutLinkBack its) PutPlacedBack(mut Link link, mut KeptLinks kept)
+{
+    if (kept.placed.count == 0) return;
+    LinkKept had = kept.placed[0];
+    kept.placed = [];
+    if (had.set >= its.set && SameAll(link.info, its.info) && link.of == its.of && link.zUp == its.zUp)
+    {
+        link.info = had.info;
+        link.of = had.of;
+        link.zUp = had.zUp;
+        link.set = had.set;
+    }
+    link.info.closed = link.info.closed || had.info.closed;
+    link.at = had.at;
+    link.seen = had.seen;
+}
+
+event(KeepLinks) KeepGiven(Links links, mut KeptLinks kept) { kept.given = [LinksKept { all = links.all, zUp = links.zUp, at = links.at, seen = links.seen, set = links.set }]; }
+event(PutLinksBack its) PutGivenBack(mut Links links, mut KeptLinks kept)
+{
+    if (kept.given.count == 0) return;
+    LinksKept had = kept.given[0];
+    kept.given = [];
+    mut bool same = had.set >= its.set && links.zUp == its.zUp && links.all.count == its.all.count;
+    for (var i = 0; same && i < its.all.count; i++) same = SameAll(links.all[i], its.all[i]);
+    if (same)
+    {
+        links.all = had.all;
+        links.zUp = had.zUp;
+        links.set = had.set;
+    }
+    links.at = had.at;
+    links.seen = had.seen;
+}
+
+// One that doesn't follow its object goes to where that is now
+void UpdateLink(mut Link link) { link.seen.told = true; }
+
+// Closes a link that someone was told of (LinkOf, NextLink, LinkCame) to everyone, or opens it again. Whether it's `enabled` is nothing to
+// that. Who's on it goes on
+void CloseLink(LinkCrossing by, bool closed = true) given (mut World purrWorld, mut LinkNews purrLinks, KeptLinks purrKept)
+{
+    if (!by.any)
+    {
+        Debug.Log("Error: CloseLink was given no link, so it does nothing. Ask OnLink first");
+        return;
+    }
+    if (by.surface >= 0)
+    {
+        if (!purrWorld.Exists(by.link)) return;
+        if (!purrWorld.Has<Surfaces>(by.link) || by.surface >= purrWorld.Get<Surfaces>(by.link).all.count)
+        {
+            Debug.Log($"Error: CloseLink was told of link {by.index} of the NavMesh of entity {by.link}, which has no such NavMesh any more, so it does nothing. Keep no link from before its NavMesh went");
+            return;
+        }
+        int ground = purrWorld.Get<Surfaces>(by.link).all[by.surface].cuts.id;
+        for (var i = 0; i < purrLinks.shut.count; i++)
+        {
+            if (purrLinks.shut[i].ground != ground || purrLinks.shut[i].index != by.index) continue;
+            if (closed) return;
+            purrLinks.shut.RemoveAt(i);
+            purrLinks.opens++;
+            return;
+        }
+        if (closed) purrLinks.shut.Add(LinkShut { ground = ground, index = by.index });
+        return;
+    }
+    CloseLink(by.link, closed, by.index);
+}
+
+// ...or one by whose it is: the one that's placed there, or one of those SetLinks gave it
+void CloseLink(Entity on, bool closed = true, int index = -1) given (mut World purrWorld, KeptLinks purrKept)
+{
+    if (index >= 0)
+    {
+        if (purrWorld.Has<Links>(on))
+            purrWorld.Edit<Links>(on, links)
+            {
+                if (index < links.all.count) links.all[index].closed = closed;
+            }
+    }
+    else if (purrWorld.Has<Link>(on))
+        purrWorld.Edit<Link>(on, link) { link.info.closed = closed; }
+    Send(LinkCloses { on = on, index = index, closed = closed, set = purrKept.sets });
+}
+
+// ...and as the tick's changes are made, in the order that code said: one that was placed in this tick is only there then. Where there's
+// none, that's said
+event LinkCloses
+{
+    Entity on;
+    int index;
+    bool closed;
+    int set; // KeptLinks.sets by then
+}
+
+event(LinkCloses its) CloseNew(mut World world)
+{
+    if (its.on != default && !world.Exists(its.on)) return; // (what's destroyed is told nothing)
+    int links = world.Has<Links>(its.on) ? world.Get<Links>(its.on).all.count : 0;
+    if (its.index < 0 ? !world.Has<Link>(its.on) : its.index >= links)
+    {
+        string has = its.index < 0 ? "which has no link of its own. Place one there first (SetLink), or say which of those SetLinks gave it" : $"which has {links} links that SetLinks gave it";
+        Debug.Log($"Error: CloseLink was told of {NameOf(its.on, its.index)}, {has}. It does nothing");
+        return;
+    }
+    if (its.index < 0) world.Edit<Link>(its.on, link) { link.info.closed = its.closed; }
+    else
+        world.Edit<Links>(its.on, given)
+        {
+            if (given.set <= its.set) given.all[its.index].closed = its.closed; // (else SetLinks said more of it since)
+        }
+}
+
+// Whether others may go into a link that someone was told of: it's still there, `enabled`, not closed and of some layer, and its object isn't off
+bool LinkOpen(LinkCrossing by) given (World purrWorld, LinkNews purrLinks)
+{
+    if (!by.any || !purrWorld.Exists(by.link) || purrWorld.Has<Off>(by.link)) return false;
+    if (by.surface >= 0)
+    {
+        if (!purrWorld.Has<Surfaces>(by.link) || by.surface >= purrWorld.Get<Surfaces>(by.link).all.count) return false;
+        return !IsShut(purrWorld.Get<Surfaces>(by.link).all[by.surface].cuts.id, by.index);
+    }
+    if (by.index < 0) return purrWorld.Has<Link>(by.link) && IsOpen(purrWorld.Get<Link>(by.link).info);
+    return purrWorld.Has<Links>(by.link) && by.index < purrWorld.Get<Links>(by.link).all.count && IsOpen(purrWorld.Get<Links>(by.link).all[by.index]);
+}
+
+bool IsOpen(LinkInfo info) { return info.enabled && !info.closed && info.mask != 0; }
+
+// Unity says one area of a link, by which one may take it and what it costs, and a cost of its own, which is the area's where
+// it's below 0. So setting either keeps the other
+void SetLinkArea(mut LinkInfo info, int area)
+{
+    if (area < 0 || area > 31)
+    {
+        Debug.Log($"Error: SetLinkArea was given the area {area}, so the link keeps the one it has. Give it one from 0 to 31");
+        return;
+    }
+    info.mask = 1 << area;
+    if (info.area >= 0) info.area = area;
+}
+
+void SetLinkCost(mut LinkInfo info, float metre)
+{
+    info.area = metre < 0 ? LinkAreaOf(info) : -1;
+    info.cost = metre < 0 ? 1 : metre;
+}
+
+int LinkAreaOf(LinkInfo info)
+{
+    for (var area = 0; area < 31; area++)
+        if ((info.mask & (1 << area)) != 0) return area;
+    return 31;
+}
+
+float LinkCostOf(LinkInfo info) { return info.area >= 0 ? -1 : info.cost; }
+
+bool Same(float? a, float? b) { return a is float == b is float && a! == b!; }
+
+bool Same(float4x4 a, float4x4 b) { return a.c0 == b.c0 && a.c1 == b.c1 && a.c2 == b.c2 && a.c3 == b.c3; }
+
+bool Same(LinkInfo a, LinkInfo b)
+{
+    return a.start == b.start && a.end == b.end && a.startOf == b.startOf && a.endOf == b.endOf && a.width == b.width && a.bothWays == b.bothWays && a.everyAgent == b.everyAgent &&
+        a.mask == b.mask && a.area == b.area && a.cost == b.cost && a.entering == b.entering && a.reach == b.reach && Same(a.rise, b.rise) && a.startFalls == b.startFalls && a.endFalls == b.endFalls && a.single == b.single && a.smart == b.smart && a.sized == b.sized &&
+        a.follows == b.follows && a.agent == b.agent;
+}
+
+bool SameAll(LinkInfo a, LinkInfo b) { return a.enabled == b.enabled && a.closed == b.closed && Same(a, b); }
+
+// What's wrong with how one is, or ""
+string WrongWith(LinkInfo info)
+{
+    if (!Finite(info.start) || !Finite(info.end)) return $"its ends are {info.start} and {info.end}, which are no places";
+    if (info.start == info.end && info.startOf == default && info.endOf == default) return $"both its ends are at {info.start}. Move one to where it's to go";
+    if (!(info.width >= 0) || !Finite(info.width)) return $"its width is {info.width}. Give it 0 for a point, or more";
+    if (!(info.cost >= 0) || !Finite(info.cost) || !(info.entering >= 0) || !Finite(info.entering)) return $"it costs {info.cost} a metre and {info.entering} to go into. Give it 0 or more of both";
+    if (!Finite(info.reach) || (info.reach != -1 && !(info.reach >= 0))) return $"it joins ground within {info.reach} m of its ends. Give it 0 or more, or -1 for the radius of those who walk there";
+    if (info.rise is float rise && (!Finite(rise) || (rise != -1 && !(rise >= 0)))) return $"it joins ground {rise} m above or below its ends. Give it 0 or more, or -1 for as high as those who walk there step up";
+    if (!(info.startFalls >= 0) || !Finite(info.startFalls) || !(info.endFalls >= 0) || !Finite(info.endFalls)) return $"its ends come down on ground {info.startFalls} and {info.endFalls} m below them. Give it 0 or more of both";
+    if (info.area < -1 || info.area > 31) return $"its area is {info.area}. Give it one from 0 to 31, or -1 for a cost of its own";
+    return "";
+}
+
+string NameOf(Entity self, int index) { return index < 0 ? $"the link of entity {self}" : $"link {index} of entity {self}"; }
+
+// ---------------------------------------------------------------- what's where, for all of them
+
+// Which part of a ground each triangle of its whole mesh is in: one walks from no part to another but over a link
+struct LinkIsle
+{
+    int id; // the ground's
+    List<int> of;
+}
+
+// (Worked out from the grounds alone, as the cut meshes are from their holes)
+singleton LinkIsles { [Native] List<LinkIsle> all; }
+
+struct GroundHeard
+{
+    int id;
+    int changes; // Cuts.changes, as far as the links have heard
+    bool off;
+}
+
+// Where ground was cut this tick, or is whole again, or went off or on
+struct LinkCut
+{
+    int id; // the ground's
+    float4 bounds; // in its space
+}
+
+// One of a bake's links that's closed (CloseLink)
+struct LinkShut
+{
+    int ground; // Cuts.id
+    int index;
+}
+
+singleton LinkNews
+{
+    List<string> kinds = [""]; // the agent types there are, which don't change their places: "" for the project's first
+    string first; // ...and its own name, where something was baked for it
+    int number; // what LinkWays was made from...
+    int changes; // ...and how many times that changed
+    int opens; // how many times there may have come to be a way where there was none
+    int numbers; // the last LinkSeen.number
+    List<GroundHeard> heard;
+    int cut = -1; // the tick `cuts` are of
+    List<LinkCut> cuts;
+    List<LinkShut> shut;
+}
+
+// An agent type's place among those. One nothing was baked for walks only the ground that code made, as the first may too
+int TypeOf(string agent) given (LinkNews purrLinks) { return agent.length == 0 || agent == purrLinks.first ? 0 : Math.Max(purrLinks.kinds.IndexOf(agent), -1); }
+
+[Stage(ObstacleStages.Cut, 4), After(CutGrounds)
+#if AVOIDANCE
+, Before(AvoidanceStages.See)
+#endif
+#if PACKAGE_BOX3D
+, Before(Box3D.PhysicsStages.Step)
+#endif
+]
+system HearCuts(mut LinkNews links, mut LinkIsles isles, GroundsSeen grounds, query (Ground ground) made, query (Surfaces surfaces) baked, Time time, World world)
+{
+    if (grounds.changed == time.tick)
+    {
+        NamesOf(links, baked);
+        FindIsles(isles, grounds, made, baked);
+        for (var i = links.shut.count - 1; i >= 0; i--)
+            if (PlaceOf(grounds, links.shut[i].ground) < 0) links.shut.RemoveAt(i);
+    }
+    mut int at = 0;
+    mut bool same = true;
+    foreach (var row in made) same = Heard(links, at++, row.ground.cuts, world.Has<Off>(row.entity)) && same;
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++) same = Heard(links, at++, row.surfaces.all[i].cuts, world.Has<Off>(row.entity)) && same;
+    if (same && at == links.heard.count) return;
+    links.cut = time.tick;
+    links.cuts.Clear();
+    mut List<GroundHeard> now = [];
+    foreach (var row in made) Hear(links, now, row.ground.cuts, world.Has<Off>(row.entity), BoundsOf(row.ground.mesh));
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++) Hear(links, now, row.surfaces.all[i].cuts, world.Has<Off>(row.entity), BoundsOf(row.surfaces.all[i].baked.mesh));
+    links.heard = now;
+}
+
+bool Heard(LinkNews links, int at, Cuts cuts, bool off) { return at < links.heard.count && links.heard[at].id == cuts.id && links.heard[at].changes == cuts.changes && links.heard[at].off == off; }
+
+void NamesOf(mut LinkNews links, query (Surfaces surfaces) baked)
+{
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++)
+        {
+            Baked its = row.surfaces.all[i].baked;
+            if (its.first) links.first = its.agent;
+            else if (!links.kinds.Contains(its.agent)) links.kinds.Add(its.agent);
+        }
+}
+
+void Hear(mut LinkNews links, mut List<GroundHeard> now, Cuts cuts, bool off, float4 bounds)
+{
+    now.Add(GroundHeard { id = cuts.id, changes = cuts.changes, off = off });
+    mut GroundHeard before = default;
+    foreach (var its in links.heard)
+        if (its.id == cuts.id) before = its;
+    int news = cuts.changes - before.changes;
+    if (off != before.off || news > cuts.lately.count)
+    {
+        if (!off) links.opens++;
+        links.cuts.Add(LinkCut { id = cuts.id, bounds = bounds });
+        return;
+    }
+    for (var i = cuts.lately.count - news; i < cuts.lately.count; i++)
+    {
+        if (cuts.lately[i].opens) links.opens++;
+        links.cuts.Add(LinkCut { id = cuts.id, bounds = BoundsOf(cuts.lately[i].hole) });
+    }
+}
+
+void FindIsles(mut LinkIsles isles, GroundsSeen grounds, query (Ground ground) made, query (Surfaces surfaces) baked)
+{
+    for (var i = isles.all.count - 1; i >= 0; i--)
+        if (PlaceOf(grounds, isles.all[i].id) < 0) isles.all.RemoveAt(i);
+    foreach (var row in made) AddIsles(isles, grounds, row.ground.cuts.id, row.ground.mesh);
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++) AddIsles(isles, grounds, row.surfaces.all[i].cuts.id, row.surfaces.all[i].baked.mesh);
+}
+
+void AddIsles(mut LinkIsles isles, GroundsSeen grounds, int id, NavMesh mesh)
+{
+    if (id == 0 || PlaceOf(grounds, id) < 0) return;
+    for (var i = 0; i < isles.all.count; i++)
+        if (isles.all[i].id == id) return;
+    int n = mesh.TriangleCount();
+    mut List<int> of = [];
+    of.Resize(n);
+    mut int count = 0; // from 1 on while it's worked out
+    mut List<int> open = [];
+    for (var first = 0; first < n; first++)
+    {
+        if (of[first] != 0) continue;
+        count++;
+        of[first] = count;
+        open.Add(first);
+        while (open.count > 0)
+        {
+            int t = open[open.count - 1];
+            open.RemoveAt(open.count - 1);
+            for (var e = 0; e < 3; e++)
+            {
+                int next = mesh.neighbors[t * 3 + e];
+                if (next < 0 || of[next] != 0) continue;
+                of[next] = count;
+                open.Add(next);
+            }
+        }
+    }
+    isles.all.Add(LinkIsle { id = id, of = of });
+}
+
+// Which part of a ground a point on it is in, by the triangle of what's walked of it
+int IsleAt(SurfaceNear on, int triangle, float3 at) given (LinkIsles purrIsles, World purrWorld)
+{
+    for (var i = 0; i < purrIsles.all.count; i++)
+        if (purrIsles.all[i].id == on.id) return purrIsles.all[i].of[on.cut > 0 ? WholeAt(on, triangle, at) : triangle];
+    return -1;
+}
+
+// The triangle of a ground's whole mesh at a point: what's cut of it has the same ones, and then their pieces
+int WholeAt(SurfaceNear on, int triangle, float3 at) given (World purrWorld)
+{
+    if (on.index >= 0) return triangle < on.baked.mesh.TriangleCount() ? triangle : on.baked.mesh.Nearest(at, -1, out _);
+    return triangle < SizeOf(on) ? triangle : purrWorld.Get<Ground>(on.entity).mesh.Nearest(at, -1, out _);
+}
+
+// ---------------------------------------------------------------- where each is, and what it joins
+
+// An object's place as its links' ends are taken there: in metres with y up, and not sized with it
+float4x4 LinkPlace(Entity of, bool zUp) given (World purrWorld)
+{
+    float4x4 place = ObjectAt(of);
+    if (!zUp) return place;
+    return float4x4(float4(place.c0.xzy, 0), float4(place.c2.xzy, 0), float4(place.c1.xzy, 0), float4(place.c3.xzy / 100, 1));
+}
+
+[Stage(ObstacleStages.Cut, 4), After(HearCuts)
+#if AVOIDANCE
+, Before(AvoidanceStages.See)
+#endif
+#if PACKAGE_BOX3D
+, Before(Box3D.PhysicsStages.Step)
+#endif
+]
+system SeeLinks(mut World world, query (Link link) placed, query (with Links) given, mut LinkNews news, LinkIsles isles, GroundsSeen grounds, Time time)
+{
+    // (One that's changed is written whole, so those there's nothing to look at of are only read)
+    mut int opens = 0;
+    mut List<Entity> due = [];
+    foreach (var row in placed)
+        if (!Rests(row.link, row.entity, time.tick)) due.Add(row.entity);
+    foreach (var self in due)
+    {
+        Entity of = world.Get<Link>(self).of != default ? world.Get<Link>(self).of : self;
+        bool there = world.Exists(of);
+        world.Edit<Link>(self, link)
+        {
+            float4x4 at = there ? LinkPlace(of, link.zUp) : link.at;
+            link.at = at;
+            int had = link.seen.opened;
+            See(link.seen, link.info, self, -1, at, link.zUp, Stands(link, self), time.tick, time.delta);
+            opens += link.seen.opened - had;
+        }
+    }
+    foreach (var row in given) due.Add(row.entity);
+    foreach (var self in due)
+    {
+        if (!world.Has<Links>(self)) continue;
+        bool off = world.Has<Off>(self);
+        world.Edit<Links>(self, links)
+        {
+            float4x4 at = LinkPlace(self, links.zUp);
+            bool moved = !Same(at, links.at);
+            if (moved) links.at = at;
+            if (links.seen.count != links.all.count) links.seen.Resize(links.all.count);
+            for (var i = 0; i < links.all.count; i++)
+            {
+                bool stays = links.all[i].enabled && !off;
+                if (Rests(links.seen[i], links.all[i], stays, moved, time.tick)) continue;
+                // (One in a list is changed by a copy of it, there and back)
+                mut LinkSeen seen = links.seen[i];
+                See(seen, links.all[i], self, i, at, links.zUp, stays, time.tick, time.delta);
+                opens += seen.opened - links.seen[i].opened;
+                links.seen[i] = seen;
+            }
+        }
+    }
+    news.opens += opens;
+}
+
+// Whether it's there, open or closed
+bool Stands(Link link, Entity self) given (World purrWorld)
+{
+    return link.info.enabled && !purrWorld.Has<Off>(self) && (link.of == default || !purrWorld.Exists(link.of) || !purrWorld.Has<Off>(link.of));
+}
+
+// Whether there's nothing to look at: it's as it was, and so is the ground about it
+bool Rests(Link link, Entity self, int tick) given (World purrWorld)
+{
+    if (link.info.closed || !Stands(link, self)) return Rests(link.seen, link.info, Stands(link, self), false, tick);
+    Entity of = link.of != default ? link.of : self;
+    return Rests(link.seen, link.info, true, purrWorld.Exists(of) && !Same(LinkPlace(of, link.zUp), link.at), tick);
+}
+bool Rests(LinkSeen seen, LinkInfo info, bool stays, bool moved, int tick) given (GroundsSeen purrAll, LinkNews purrLinks)
+{
+    if (!stays) return !seen.on && !seen.placed;
+    if (info.closed) return !seen.on && (info.follows || (seen.placed && !seen.told && Same(info, seen.was)));
+    if (!seen.on || moved || seen.told || seen.nameless || info.startOf != default || info.endOf != default) return false;
+    if (seen.lanes.count == 0 && seen.lost >= 0) return false;
+    return purrAll.changed != tick && purrLinks.cut != tick && Same(info, seen.was);
+}
+
+void See(mut LinkSeen seen, LinkInfo info, Entity self, int index, float4x4 at, bool zUp, bool stays, int tick, float dt)
+    given (GroundsSeen purrAll, mut LinkNews purrLinks, World purrWorld)
+{
+    bool isOn = stays && !info.closed;
+    bool begins = isOn && !seen.on;
+    bool other = !Same(info, seen.was);
+    if (other) seen.was = info;
+    if (isOn && (begins || other || seen.lost == -2))
+    {
+        string wrong = WrongWith(info);
+        if (wrong.length > 0)
+        {
+            if (seen.lost != -2) Debug.Log($"Error: {NameOf(self, index)} is no way to anywhere: {wrong}");
+            Leave(seen);
+            seen.lost = -2; // (It was said, and is again once it's another)
+            seen.on = true;
+            return;
+        }
+        if (seen.lost < 0) seen.lost = 0;
+    }
+    if (!isOn)
+    {
+        if (!stays) seen.placed = false;
+        else if (!seen.placed || other || seen.told) PutEnds(seen, info, at, zUp);
+        Leave(seen);
+        return;
+    }
+    mut bool joins = begins || other || (seen.nameless && TypeOf(info.agent) >= 0);
+    if ((!seen.placed || other || seen.told || info.follows) && PutEnds(seen, info, at, zUp)) joins = true;
+    seen.on = true;
+    if (!Finite(seen.start) || !Finite(seen.end))
+    {
+        seen.lanes.Clear();
+        return;
+    }
+    joins = joins || (purrAll.changed == tick && IsMoved(seen, info, tick)) || (purrLinks.cut == tick && IsCut(seen, info));
+    if (joins) Joins(seen, info, other);
+    if (seen.lanes.count > 0) seen.lost = 0;
+    else if (seen.lost >= 0)
+    {
+        seen.lost += dt;
+        if (seen.lost < 2) return;
+        seen.lost = -1;
+        SayLost(seen, info, self, index);
+    }
+}
+
+// Puts its ends where they're to be now: whether that's elsewhere
+bool PutEnds(mut LinkSeen seen, LinkInfo info, float4x4 at, bool zUp)
+{
+    EndsOf(info, at, zUp, seen.start, seen.end, out var start, out var end, out var aside);
+    seen.told = false;
+    seen.placed = true;
+    if (start == seen.start && end == seen.end && aside == seen.aside) return false;
+    seen.start = start;
+    seen.end = end;
+    seen.aside = aside;
+    return true;
+}
+
+void Leave(mut LinkSeen seen) given (mut LinkNews purrLinks)
+{
+    seen.on = false;
+    seen.told = false;
+    seen.lost = 0;
+    if (seen.lanes.count == 0) return;
+    seen.lanes.Clear();
+    seen.number = ++purrLinks.numbers;
+}
+
+LinkInfo InfoOf(BakedLink its)
+{
+    return LinkInfo { start = its.start, end = its.end, width = its.width, bothWays = its.bothWays, mask = its.mask, area = its.area, cost = its.cost, entering = its.entering, reach = its.reach, rise = its.rise, single = its.single, smart = its.smart };
+}
+
+// Where its ends are in the world now, and from its middle to the end of its width. An end at an object that's gone stays where it was
+void EndsOf(LinkInfo info, float4x4 at, bool zUp, float3 wasStart, float3 wasEnd, out float3 start, out float3 end, out float3 aside) given (World purrWorld)
+{
+    mut float3 x = at.c0.xyz;
+    mut float3 y = at.c1.xyz;
+    mut float3 z = at.c2.xyz;
+    if (!info.sized)
+    {
+        x = Math.Normalize(x);
+        y = Math.Normalize(y);
+        z = Math.Normalize(z);
+    }
+    start = x * info.start.x + y * info.start.y + z * info.start.z + at.c3.xyz;
+    end = x * info.end.x + y * info.end.y + z * info.end.z + at.c3.xyz;
+    if (info.startOf != default) start = purrWorld.Exists(info.startOf) ? LinkPlace(info.startOf, zUp).c3.xyz : wasStart;
+    if (info.endOf != default) end = purrWorld.Exists(info.endOf) ? LinkPlace(info.endOf, zUp).c3.xyz : wasEnd;
+    aside = float3(0);
+    if (!(info.width > 0)) return;
+    if (info.startOf != default || info.endOf != default)
+    {
+        float2 goes = (end - start).xz;
+        aside = Math.LengthSq(goes) > 1e-8 ? Math.Normalize(float3(goes.y, 0, -goes.x)) * (info.width * 0.5) : x * (info.width * 0.5);
+        return;
+    }
+    float2 goes = (info.end - info.start).xz;
+    float2 across = Math.LengthSq(goes) > 1e-8 ? Math.Normalize(float2(goes.y, -goes.x)) : float2(1, 0); // (one straight up is as wide along x)
+    aside = (x * across.x + z * across.y) * (info.width * 0.5);
+}
+
+// Whether an end's ground went, came, or moved this tick, or other ground did near it
+bool IsMoved(LinkSeen seen, LinkInfo info, int tick) given (GroundsSeen purrAll)
+{
+    foreach (var lane in seen.lanes)
+    {
+        int start = PlaceOf(purrAll, lane.start.ground);
+        int end = PlaceOf(purrAll, lane.end.ground);
+        if (start < 0 || end < 0 || purrAll.all[start].moved == tick || purrAll.all[end].moved == tick) return true;
+    }
+    for (var i = 0; i < purrAll.all.count; i++)
+    {
+        if (purrAll.all[i].moved != tick) continue;
+        float by = (info.reach < 0 ? purrAll.all[i].radius : info.reach) + Math.Length(seen.aside);
+        quaternion back = Math.Inverse(purrAll.all[i].rotation);
+        if (IsBeside(purrAll.all[i].bounds, Math.Rotate(back, seen.start - purrAll.all[i].position), by) || IsBeside(purrAll.all[i].bounds, Math.Rotate(back, seen.end - purrAll.all[i].position), by)) return true;
+    }
+    return false;
+}
+
+// Whether a hole was cut near an end, or went from there
+bool IsCut(LinkSeen seen, LinkInfo info) given (GroundsSeen purrAll, LinkNews purrLinks)
+{
+    for (var i = 0; i < purrLinks.cuts.count; i++)
+    {
+        int at = PlaceOf(purrAll, purrLinks.cuts[i].id);
+        if (at < 0) continue;
+        float by = (info.reach < 0 ? purrAll.all[at].radius : info.reach) + Math.Length(seen.aside);
+        quaternion back = Math.Inverse(purrAll.all[at].rotation);
+        if (IsBeside(purrLinks.cuts[i].bounds, Math.Rotate(back, seen.start - purrAll.all[at].position), by) || IsBeside(purrLinks.cuts[i].bounds, Math.Rotate(back, seen.end - purrAll.all[at].position), by)) return true;
+    }
+    return false;
+}
+
+bool IsBeside(float4 bounds, float3 p, float by)
+{
+    return Math.LengthSq(Math.Max(Math.Max(bounds.xy - p.xz, p.xz - bounds.zw), float2(0))) <= by * by;
+}
+
+// Finds the ground at its ends: all of it that anyone walks, as who takes it has to be let walk there. `other`: who may take it, or what for,
+// may have changed
+void Joins(mut LinkSeen seen, LinkInfo info, bool other) given (mut LinkNews purrLinks)
+{
+    mut List<LinkLane> lanes = [];
+    int only = info.everyAgent ? 0 : TypeOf(info.agent);
+    seen.nameless = only < 0;
+    mut bool opens = false;
+    mut bool same = true;
+    for (var kind = 0; kind < purrLinks.kinds.count; kind++)
+    {
+        if (!info.everyAgent && kind != only) continue;
+        int first = lanes.count;
+        LanesOver(purrLinks.kinds[kind], default, info, seen.start, seen.end, seen.aside, kind, lanes);
+        for (var i = first; i < lanes.count; i++)
+        {
+            mut LinkLane lane = lanes[i];
+            Keep(seen.lanes, lane, same, opens);
+            lanes[i] = lane;
+        }
+    }
+    if (same && lanes.count == seen.lanes.count && (!other || lanes.count == 0)) return;
+    seen.lanes = lanes;
+    seen.number = ++purrLinks.numbers;
+    if (opens || (other && lanes.count > 0)) seen.opened++;
+    seen.mark = Math.Hash(int3(seen.number, Math.Hash(seen.start), Math.Hash(seen.end)));
+}
+
+// The ground at a place across an end
+struct LinkSpot
+{
+    float along; // where that is, from -1 to 1...
+    float at; // ...and where the ground nearest to it is
+    SurfaceNear on;
+    float off; // how well that is where it's to be: the less the better
+}
+
+// The places across a link that are joined, for an agent type or on one ground alone: about one a metre, and one where an end's ground
+// begins and ends. One goes in where there's ground, and comes out straight over from there, or as near that as there's ground
+void LanesOver(string agent, SurfaceNear only, LinkInfo info, float3 start, float3 end, float3 aside, int kind, mut List<LinkLane> lanes)
+{
+    float half = Math.Length(aside);
+    int count = half > 0 ? int(Math.Clamp(Math.Ceil(half * 2) + 1, 3, 9)) : 1;
+    mut List<LinkSpot> from = [];
+    for (var i = 0; i < count; i++) from.Add(LinkSpot { along = count > 1 ? float(i * 2) / float(count - 1) - 1 : 0 });
+    mut List<LinkSpot> to = from;
+    Find(agent, only, info, start, aside, info.startFalls, from);
+    Find(agent, only, info, end, aside, info.endFalls, to);
+    if (!from[0].on.found || !to[0].on.found) return; // (one that has ground anywhere has it for all)
+    mut List<float> edges = [];
+    for (var i = 0; i < count; i++)
+    {
+        bool goes = IsThere(from[i]);
+        bool comes = IsThere(to[i]);
+        if (goes || comes) lanes.Add(LaneOver(info, from[i], to[i], kind));
+        if (!goes && !Has(edges, from[i].at)) edges.Add(from[i].at);
+        if (!comes && !Has(edges, to[i].at)) edges.Add(to[i].at);
+    }
+    if (edges.count == 0) return;
+    from.Clear();
+    foreach (var edge in edges) from.Add(LinkSpot { along = edge });
+    to = from;
+    Find(agent, only, info, start, aside, info.startFalls, from);
+    Find(agent, only, info, end, aside, info.endFalls, to);
+    for (var i = 0; i < from.count; i++)
+        if (IsThere(from[i]) || IsThere(to[i])) lanes.Add(LaneOver(info, from[i], to[i], kind));
+}
+
+bool Has(List<float> all, float one)
+{
+    foreach (var its in all)
+        if (Math.Abs(its - one) < 0.001) return true;
+    return false;
+}
+
+bool IsThere(LinkSpot spot) { return Math.Abs(spot.at - spot.along) < 0.001; }
+
+void Find(string agent, SurfaceNear only, LinkInfo info, float3 at, float3 aside, float falls, mut List<LinkSpot> spots)
+{
+    if (only.found) FindOn(only, info, at, aside, falls, spots);
+    else Find(agent, info, at, aside, falls, spots);
+}
+
+// Looks for it over all grounds of an agent type
+void Find(string agent, LinkInfo info, float3 at, float3 aside, float falls, mut List<LinkSpot> spots)
+    given (query (Surfaces surfaces, without Off) purrSurfaces, query (Ground ground, without Off) purrGrounds, World purrWorld)
+{
+    foreach (var row in purrSurfaces)
+        for (var i = 0; i < row.surfaces.all.count; i++)
+        {
+            Baked baked = row.surfaces.all[i].baked;
+            if (agent.length == 0 ? !baked.first : baked.agent != agent) continue;
+            FindOn(OneOf(row.surfaces, row.entity, i, -1), info, at, aside, falls, spots);
+        }
+    foreach (var row in purrGrounds) FindOn(Under(row.entity, -1, row.ground.since, -1), info, at, aside, falls, spots);
+}
+
+void FindOn(SurfaceNear on, LinkInfo info, float3 at, float3 aside, float falls, mut List<LinkSpot> spots) given (CutMeshes purrCuts, World purrWorld)
+{
+    if (!on.found) return;
+    float radius = on.index < 0 ? purrWorld.Get<Ground>(on.entity).radius : on.baked.radius;
+    float step = on.index < 0 ? purrWorld.Get<Ground>(on.entity).step : on.baked.step;
+    float wide = info.reach < 0 ? radius : info.reach;
+    mut float tall = -1;
+    if (info.rise is float rise) tall = rise < 0 ? step : rise;
+    float3 a = Into(on, at);
+    float3 b = on.turned ? Math.Rotate(Math.Inverse(on.rotation), aside) : aside;
+    switch (on.cut)
+    {
+        case 0:
+            if (on.index < 0) FindIn(purrWorld.Get<Ground>(on.entity).mesh, on, a, b, wide, tall, falls, spots);
+            else FindIn(on.baked.mesh, on, a, b, wide, tall, falls, spots);
+            break;
+        case 1: FindIn(purrCuts.first.mesh, on, a, b, wide, tall, falls, spots); break;
+        case 2: FindIn(purrCuts.second.mesh, on, a, b, wide, tall, falls, spots); break;
+        case 3: FindIn(purrCuts.third.mesh, on, a, b, wide, tall, falls, spots); break;
+        default: FindIn(purrCuts.more[on.cut - 4].mesh, on, a, b, wide, tall, falls, spots); break;
+    }
+}
+
+// (`tall` below 0: all round it by `wide`. By `falls` it may be further down)
+void FindIn(NavMesh mesh, SurfaceNear on, float3 at, float3 aside, float wide, float tall, float falls, mut List<LinkSpot> spots)
+{
+    float2 by = aside != float3(0) ? Math.Abs(aside.xz) + 0.001 : float2(wide);
+    int x1 = mesh.BucketX(at.x + by.x);
+    int z1 = mesh.BucketZ(at.z + by.y);
+    for (var z = mesh.BucketZ(at.z - by.y); z <= z1; z++)
+        for (var x = mesh.BucketX(at.x - by.x); x <= x1; x++)
+        {
+            int k = z * mesh.gridCols + x;
+            for (var i = mesh.bucketStart[k]; i < mesh.bucketStart[k + 1]; i++) FindAt(mesh, mesh.bucketItems[i], on, at, aside, wide, tall, falls, spots);
+        }
+}
+
+void FindAt(NavMesh mesh, int t, SurfaceNear on, float3 at, float3 aside, float wide, float tall, float falls, mut List<LinkSpot> spots)
+{
+    if (!mesh.Walkable(t, on.mask))
+    {
+        if (mesh.AreaOf(t) != PIECES) return;
+        int first = mesh.neighbors[t * 3];
+        for (var i = first; i < first + mesh.neighbors[t * 3 + 1]; i++) FindAt(mesh, i, on, at, aside, wide, tall, falls, spots);
+        return;
+    }
+    if (aside == float3(0))
+    {
+        if (!IsNear(mesh, t, at, wide, tall, falls, out var there)) return;
+        Takes(spots, 0, on, t, there, 0, Math.DistanceSq(there, at));
+        return;
+    }
+    // From where to where along its width it's over this triangle, and no further above or below it than it may be
+    float height = tall < 0 ? wide : tall;
+    mut float low = -1;
+    mut float high = 1;
+    for (var e = 0; e < 3; e++)
+    {
+        float3 p = mesh.Corner(t, e);
+        float3 q = mesh.Corner(t, (e + 1) % 3);
+        float off = Side(p, q, at) + 0.001 * Across(p, q); // (a millimetre further out: one may go along the ground's edge)
+        Clips(off, Side(p, q, at + aside) + 0.001 * Across(p, q) - off, low, high);
+    }
+    float middle = mesh.OnTriangle(t, at.xz).y - at.y;
+    float climbs = mesh.OnTriangle(t, (at + aside).xz).y - at.y - aside.y - middle;
+    Clips(Math.Max(height, falls) + middle, climbs, low, high);
+    Clips(height - middle, -climbs, low, high);
+    if (low > high) return;
+    for (var i = 0; i < spots.count; i++)
+    {
+        float along = spots[i].along;
+        float to = Math.Clamp(along, low, high);
+        Takes(spots, i, on, t, mesh.OnTriangle(t, (at + aside * to).xz), to, Math.Abs(to - along) * 1000 + Math.Abs(middle + climbs * to));
+    }
+}
+
+// Of what's from `low` to `high`, where `off` and as much more a step as `by` isn't below 0
+void Clips(float off, float by, mut float low, mut float high)
+{
+    if (by > 0) low = Math.Max(low, -off / by);
+    else if (by < 0) high = Math.Min(high, -off / by);
+    else if (off < 0) low = high + 1;
+}
+
+void Takes(mut List<LinkSpot> spots, int i, SurfaceNear on, int triangle, float3 point, float along, float off)
+{
+    float3 there = OutOf(on, point);
+    if (spots[i].on.found && (off > spots[i].off || (off == spots[i].off && (on.id != spots[i].on.id || triangle >= spots[i].on.triangle)))) return;
+    mut SurfaceNear at = on;
+    at.triangle = triangle;
+    at.point = there;
+    spots[i] = LinkSpot { along = spots[i].along, at = along, on = at, off = off };
+}
+
+// The point of a triangle nearest to an end, of those that are within its reach
+bool IsNear(NavMesh mesh, int t, float3 p, float wide, float tall, float falls, out float3 there)
+{
+    there = ClosestOnTriangle(p, mesh.Corner(t, 0), mesh.Corner(t, 1), mesh.Corner(t, 2));
+    if (tall < 0)
+    {
+        if (Math.DistanceSq(there, p) <= wide * wide) return true;
+        if (!(falls > 0)) return false;
+    }
+    else if (Across(there, p) <= wide + 0.0001 && Math.Abs(there.y - p.y) <= tall + 0.0001) return true;
+    // (On a slope the nearest may be too far beside it, where the one below it isn't)
+    if (mesh.Inside(t, p.xz)) there = mesh.OnTriangle(t, p.xz);
+    else
+    {
+        mut float best = 3.4e38;
+        for (var e = 0; e < 3; e++)
+        {
+            float3 a = mesh.Corner(t, e);
+            float3 along = mesh.Corner(t, (e + 1) % 3) - a;
+            Passes(a.xz, a.xz + along.xz, p.xz, 0, out var share);
+            float off = Math.DistanceSq((a + along * share).xz, p.xz);
+            if (off >= best) continue;
+            best = off;
+            there = a + along * share;
+        }
+    }
+    return Across(there, p) <= wide + 0.0001 && there.y - p.y <= Math.Max(tall, 0) + 0.0001 && p.y - there.y <= Math.Max(tall, falls) + 0.0001;
+}
+
+// One that's joined as it was but for what rounding made of it, on ground that moves with it, is the one it was. Else it's not the
+// `same`, and `opens` a way where there was none between those grounds
+void Keep(List<LinkLane> had, mut LinkLane lane, mut bool same, mut bool opens)
+{
+    mut bool joined = false;
+    foreach (var its in had)
+    {
+        if (its.kind != lane.kind) continue;
+        bool between = its.start.ground == lane.start.ground && its.end.ground == lane.end.ground && its.start.isle == lane.start.isle && its.end.isle == lane.end.isle;
+        joined = joined || (between && its.back < 0 == lane.back < 0);
+        if (!between || its.along != lane.along || Math.DistanceSq(its.start.at, lane.start.at) > 1e-6 || Math.DistanceSq(its.end.at, lane.end.at) > 1e-6 ||
+            its.start.triangle != lane.start.triangle || its.end.triangle != lane.end.triangle || Math.Abs(its.over - lane.over) > 0.001 || Math.Abs(its.back - lane.back) > 0.001) continue;
+        lane = its;
+        return;
+    }
+    same = false;
+    opens = opens || !joined;
+}
+
+LinkLane LaneOver(LinkInfo info, LinkSpot from, LinkSpot to, int kind)
+{
+    float far = Math.Distance(from.on.point, to.on.point);
+    return LinkLane { kind = kind, along = from.along, start = EndOn(from.on), end = EndOn(to.on), over = IsThere(from) ? CostOver(info, from.on, far) : -1, back = info.bothWays && IsThere(to) ? CostOver(info, to.on, far) : -1 };
+}
+
+LinkEnd EndOn(SurfaceNear on) given (World purrWorld)
+{
+    float3 at = Into(on, on.point);
+    return LinkEnd { ground = on.id, at = at, triangle = on.cut > 0 ? WholeAt(on, on.triangle, at) : on.triangle, isle = IsleAt(on, on.triangle, at) };
+}
+
+// What going over a link of so many metres costs, off that ground
+float CostOver(LinkInfo info, SurfaceNear on, float far) given (World purrWorld)
+{
+    if (on.index < 0) return CostOver(info, purrWorld.Get<Ground>(on.entity).mesh, far, 1);
+    return CostOver(info, on.baked.mesh, far, on.baked.scale);
+}
+float CostOver(LinkInfo info, NavMesh mesh, float far, float scale)
+{
+    if (info.area < 0) return (far * info.cost + info.entering) * scale;
+    return far * (info.area < mesh.costs.count ? Math.Max(mesh.costs[info.area], 1) : 1) + (info.area < mesh.entering.count ? Math.Max(mesh.entering[info.area], 0) : 0) + info.entering * scale;
+}
+
+// Which end has no ground, how far off the nearest is, and what to do
+void SayLost(LinkSeen seen, LinkInfo info, Entity self, int index) given (LinkNews purrLinks)
+{
+    mut string ends = "";
+    for (var side = 0; side < 2; side++)
+    {
+        float3 at = side == 0 ? seen.start : seen.end;
+        mut SurfaceNear best = default;
+        mut bool joined = false;
+        for (var kind = 0; kind < purrLinks.kinds.count; kind++)
+        {
+            if (!info.everyAgent && kind != 0) continue;
+            string agent = info.everyAgent ? purrLinks.kinds[kind] : info.agent;
+            SurfaceNear on = NearestSurface(agent, at, -1);
+            if (on.found && (!best.found || Math.DistanceSq(on.point, at) < Math.DistanceSq(best.point, at))) best = on;
+            mut List<LinkSpot> spots = [default];
+            Find(agent, info, at, seen.aside, side == 0 ? info.startFalls : info.endFalls, spots);
+            joined = joined || spots[0].on.found;
+        }
+        if (!best.found)
+        {
+            string whose = info.everyAgent || info.agent.length == 0 ? "" : $" for the agent type \"{info.agent}\"";
+            Debug.Log($"Error: {NameOf(self, index)} joins nothing, so nobody takes it: the match has no ground{whose}. Bake a NavMesh in the scene, or give an object one with Navigation.SetGround");
+            return;
+        }
+        if (joined) continue;
+        if (ends.length > 0) ends += ", and ";
+        ends += side == 0 ? "its start" : "its end";
+        ends += $" is at {at}, {Across(best.point, at):F2} m beside the nearest ground and {Math.Abs(best.point.y - at.y):F2} m above or below it, at {best.point}";
+    }
+    if (ends.length == 0) ends = "no agent type has ground at both its ends";
+    mut string within = info.reach < 0 ? "the radius of those who walk it" : $"{info.reach} m";
+    if (info.rise is float rise) within += rise < 0 ? " beside it and as high as they step up" : $" beside it and {rise} m above or below it";
+    if (seen.aside != float3(0)) within = "the length of its edge, straight above or below it";
+    if (info.startFalls > 0) within += $", and its start {info.startFalls} m below it";
+    if (info.endFalls > 0) within += $", and its end {info.endFalls} m below it";
+    Debug.Log($"Error: {NameOf(self, index)} joins nothing, so nobody takes it: {ends}. An end joins ground within {within}. Move it there, let it reach further, or turn it off while there's none");
+}
+
+// ---------------------------------------------------------------- what a search reads: every way over a link, by the ground it leaves
+//
+// Worked out from where the links are joined alone, so it's as good made again where it's not: [Native] has it in every snapshot, and in
+// nothing that's sent to one who isn't told everything
+
+// A link the way one goes over it
+struct LinkWay
+{
+    Entity link;
+    int index; // which of those SetLinks gave that, or its surface's bake made, and -1 for a placed one
+    int surface; // which of its surfaces it was baked with, and -1 for one that wasn't
+    bool back; // from its end to its start
+    bool smart;
+    bool single;
+    bool every; // every agent type may take it
+    int kind;
+    int mask;
+    float along;
+    int number; // LinkSeen.number
+    int from; // the parts of the ground it goes between (LinkWays.parts)
+    int to;
+    int triangle; // of what's walked of the ground now
+    int lands;
+    float3 at; // in the ground's space
+    float3 end;
+    float3 a; // ...and in the world, for how far things are off each other
+    float3 b;
+    float cost;
+}
+
+struct LinkCheap
+{
+    float3 a; // LinkWay's
+    float3 b;
+    float cost;
+    float over; // what's left from there on (Nearest)
+    int way;
+}
+
+// A part of a ground that links begin or end on, with those ways that begin there
+struct LinkPart
+{
+    int ground; // in LinkWays.grounds
+    int isle;
+    int first;
+    int count;
+}
+
+struct LinkGround
+{
+    int id;
+    Entity entity;
+    int index;
+    int since;
+}
+
+// What the bake's own links of a surface join
+struct LinkBake
+{
+    int id; // the ground's
+    int changes; // Cuts.changes, when they were looked at
+    List<LinkLane> lanes;
+    List<int> of; // which of its links each lane is of
+}
+
+singleton LinkWays
+{
+    [Native] int number; // what it's made from
+    [Native] List<LinkGround> grounds;
+    [Native] List<LinkPart> parts;
+    [Native] List<LinkWay> all;
+    [Native] List<LinkCheap> cheap; // those that cost less than as far over the ground would
+    [Native] List<LinkBake> bakes;
+    [Native] bool single; // one of them is gone over by one at a time
+}
+
+[Tick(First), After(FindCuts)]
+system FindLinks(mut LinkWays ways, mut LinkIsles isles, GroundsSeen grounds, query (Ground ground) made, query (Surfaces surfaces) baked, query (Link link) placed, query (Links links) given, World world)
+{
+    // (What was destroyed as the last tick ended isn't there. And one who came while there was no link has yet to look at the ground)
+    NumberOf(made, baked, placed, given, out int order);
+    bool same = order == ways.number;
+    if (same && isles.all.count == grounds.all.count) return;
+    FindIsles(isles, grounds, made, baked);
+    if (!same) MakeWays(ways);
+}
+
+[Stage(ObstacleStages.Cut, 4), After(SeeLinks)
+#if AVOIDANCE
+, Before(AvoidanceStages.See)
+#endif
+#if PACKAGE_BOX3D
+, Before(Box3D.PhysicsStages.Step)
+#endif
+]
+system MakeLinkWays(mut LinkWays ways, mut LinkNews news, LinkIsles isles, GroundsSeen grounds, query (Ground ground) made, query (Surfaces surfaces) baked, query (Link link) placed, query (Links links) given, Time time, World world)
+{
+    int number = NumberOf(made, baked, placed, given, out int order);
+    if (order != ways.number) MakeWays(ways);
+    else if (number != 0 && grounds.changed == time.tick) PlaceWays(ways);
+    if (number == news.number) return;
+    news.number = number;
+    news.changes++;
+}
+
+// A hash of all that the ways are made from, whatever order that's in, and 0 with no links. `order`: ...and of the order, which says which of
+// two ways as short as each other is found
+int NumberOf(query (Ground ground) made, query (Surfaces surfaces) baked, query (Link link) placed, query (Links links) given, out int order)
+    given (World purrWorld, LinkNews purrLinks, GroundsSeen purrAll)
+{
+    order = 0;
+    mut int number = 0;
+    mut bool any = false;
+    foreach (var row in placed)
+    {
+        if (row.link.seen.lanes.count == 0) continue;
+        number += row.link.seen.mark;
+        order = Math.Hash(int2(order, row.link.seen.mark));
+        any = true;
+    }
+    foreach (var row in given)
+        for (var i = 0; i < row.links.seen.count; i++)
+        {
+            if (row.links.seen[i].lanes.count == 0) continue;
+            int mark = Math.Hash(int2(i, row.links.seen[i].mark));
+            number += mark;
+            order = Math.Hash(int2(order, mark));
+            any = true;
+        }
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++) any = any || row.surfaces.all[i].baked.links.count > 0;
+    if (!any)
+    {
+        order = 0;
+        return 0;
+    }
+    for (var i = 0; i < purrLinks.shut.count; i++) number += Math.Hash(int3(-1, purrLinks.shut[i].ground, purrLinks.shut[i].index));
+    foreach (var row in made) number += Math.Hash(int3(row.ground.cuts.id, row.ground.cuts.changes, purrWorld.Has<Off>(row.entity) ? 1 : 0));
+    foreach (var row in baked)
+        for (var i = 0; i < row.surfaces.all.count; i++) number += Math.Hash(int3(row.surfaces.all[i].cuts.id, row.surfaces.all[i].cuts.changes, purrWorld.Has<Off>(row.entity) ? 1 : 0));
+    if (number == 0) number = 1;
+    foreach (var its in purrAll.all) order = Math.Hash(int2(order, its.id));
+    order = Math.Hash(int2(order, number));
+    if (order == 0) order = 1;
+    return number;
+}
+
+void MakeWays(mut LinkWays ways) given (GroundsSeen purrAll, query (Link link) purrPlaced, query (Links links) purrGiven, query (Ground ground) purrMade, query (Surfaces surfaces) purrBaked, World purrWorld)
+{
+    NumberOf(purrMade, purrBaked, purrPlaced, purrGiven, out int order);
+    ways.number = order;
+    ways.grounds.Clear();
+    ways.parts.Clear();
+    ways.all.Clear();
+    ways.cheap.Clear();
+    ways.single = false;
+    if (ways.number == 0)
+    {
+        ways.bakes.Clear();
+        return;
+    }
+    mut List<SurfaceNear> grounds = [];
+    foreach (var its in purrAll.all)
+    {
+        SurfaceNear on = WalkedAt(its.id, its.entity, its.index);
+        if (!on.found) continue;
+        grounds.Add(on);
+        ways.grounds.Add(LinkGround { id = its.id, entity = its.entity, index = its.index, since = on.since });
+    }
+    mut List<LinkWay> found = [];
+    mut Map<int2, int> parts = default;
+    foreach (var row in purrPlaced)
+        foreach (var lane in row.link.seen.lanes) AddWays(ways, found, parts, grounds, lane, row.link.seen.was, row.entity, -1, -1, row.link.seen.number);
+    foreach (var row in purrGiven)
+        for (var i = 0; i < row.links.seen.count; i++)
+            foreach (var lane in row.links.seen[i].lanes) AddWays(ways, found, parts, grounds, lane, row.links.seen[i].was, row.entity, i, -1, row.links.seen[i].number);
+    mut List<LinkBake> bakes = [];
+    foreach (var on in grounds)
+    {
+        if (on.index < 0 || on.baked.links.count == 0) continue;
+        LinkBake bake = BakeOf(ways.bakes, on);
+        for (var i = 0; i < bake.lanes.count; i++)
+            if (!IsShut(on.id, bake.of[i])) AddWays(ways, found, parts, grounds, bake.lanes[i], InfoOf(on.baked.links[bake.of[i]]), on.entity, bake.of[i], on.index, on.changes);
+        bakes.Add(bake);
+    }
+    ways.bakes = bakes;
+
+    // Those of each part together, in the order they were found in
+    mut int sum = 0;
+    for (var i = 0; i < ways.parts.count; i++)
+    {
+        ways.parts[i].first = sum;
+        sum += ways.parts[i].count;
+        ways.parts[i].count = 0;
+    }
+    ways.all.Resize(found.count);
+    foreach (var way in found)
+    {
+        int at = ways.parts[way.from].first + ways.parts[way.from].count;
+        ways.parts[way.from].count += 1;
+        ways.all[at] = way;
+    }
+    PlaceWays(ways);
+}
+
+bool IsShut(int ground, int index) given (LinkNews purrLinks)
+{
+    foreach (var its in purrLinks.shut)
+        if (its.ground == ground && its.index == index) return true;
+    return false;
+}
+
+// Where they all are in the world, by where their grounds were last seen
+void PlaceWays(mut LinkWays ways) given (GroundsSeen purrAll)
+{
+    mut List<int> places = [];
+    foreach (var its in ways.grounds) places.Add(PlaceOf(purrAll, its.id));
+    ways.cheap.Clear();
+    for (var i = 0; i < ways.all.count; i++)
+    {
+        int from = places[ways.parts[ways.all[i].from].ground];
+        int to = places[ways.parts[ways.all[i].to].ground];
+        float3 a = Math.Rotate(purrAll.all[from].rotation, ways.all[i].at) + purrAll.all[from].position;
+        float3 b = Math.Rotate(purrAll.all[to].rotation, ways.all[i].end) + purrAll.all[to].position;
+        ways.all[i].a = a;
+        ways.all[i].b = b;
+        if (Cheaper(ways.all[i])) ways.cheap.Add(LinkCheap { a = a, b = b, cost = ways.all[i].cost, way = i });
+    }
+}
+
+// A ground by whose it is, for everyone who walks it: not found once that's gone or has another
+SurfaceNear WalkedAt(int id, Entity entity, int index) given (World purrWorld)
+{
+    if (index < 0 && !purrWorld.Has<Ground>(entity)) return default;
+    SurfaceNear on = Under(entity, index, index < 0 ? purrWorld.Get<Ground>(entity).since : 0, -1);
+    return on.id == id ? on : default;
+}
+
+void AddWays(mut LinkWays ways, mut List<LinkWay> found, mut Map<int2, int> parts, List<SurfaceNear> grounds, LinkLane lane, LinkInfo info, Entity link, int index, int surface, int number)
+{
+    int from = GroundIn(ways.grounds, lane.start.ground);
+    int to = GroundIn(ways.grounds, lane.end.ground);
+    if (from < 0 || to < 0) return;
+    ways.single = ways.single || info.single;
+    mut LinkWay way = LinkWay { link = link, index = index, surface = surface, smart = info.smart, single = info.single, every = info.everyAgent, kind = lane.kind, mask = info.mask, along = lane.along, number = number,
+        from = PartIn(ways.parts, parts, from, lane.start.isle), to = PartIn(ways.parts, parts, to, lane.end.isle), triangle = TriangleAt(grounds[from], lane.start), lands = TriangleAt(grounds[to], lane.end),
+        at = lane.start.at, end = lane.end.at, cost = lane.over };
+    if (lane.over >= 0)
+    {
+        found.Add(way);
+        ways.parts[way.from].count += 1;
+    }
+    if (lane.back < 0) return;
+    LinkWay there = way;
+    way.back = true;
+    way.from = there.to;
+    way.to = there.from;
+    way.triangle = there.lands;
+    way.lands = there.triangle;
+    way.at = there.end;
+    way.end = there.at;
+    way.cost = lane.back;
+    found.Add(way);
+    ways.parts[way.from].count += 1;
+}
+
+int GroundIn(List<LinkGround> grounds, int id)
+{
+    for (var i = 0; i < grounds.count; i++)
+        if (grounds[i].id == id) return i;
+    return -1;
+}
+
+int PartIn(mut List<LinkPart> parts, mut Map<int2, int> places, int ground, int isle)
+{
+    if (places.TryGet(int2(ground, isle), out var at)) return at;
+    places[int2(ground, isle)] = parts.count;
+    parts.Add(LinkPart { ground = ground, isle = isle });
+    return parts.count - 1;
+}
+
+// The triangle of what's walked of a ground now that an end is on: another than its whole mesh's only where that's cut
+int TriangleAt(SurfaceNear on, LinkEnd end) given (CutMeshes purrCuts)
+{
+    switch (on.cut)
+    {
+        case 0: return end.triangle;
+        case 1: return TriangleOf(purrCuts.first.mesh, end);
+        case 2: return TriangleOf(purrCuts.second.mesh, end);
+        case 3: return TriangleOf(purrCuts.third.mesh, end);
+        default: return TriangleOf(purrCuts.more[on.cut - 4].mesh, end);
+    }
+}
+int TriangleOf(NavMesh mesh, LinkEnd end) { return mesh.AreaOf(end.triangle) == PIECES ? mesh.Nearest(end.at, -1, out _) : end.triangle; }
+
+// What a surface's own links join, looked for again only once something else is cut in it. (In its mesh's own space all the way: through the
+// world it would be a little off, by where the ground is now)
+LinkBake BakeOf(List<LinkBake> had, SurfaceNear on)
+{
+    foreach (var its in had)
+        if (its.id == on.id && its.changes == on.changes) return its;
+    mut LinkBake bake = LinkBake { id = on.id, changes = on.changes };
+    mut SurfaceNear mesh = on;
+    mesh.position = float3(0);
+    mesh.rotation = quaternion.identity;
+    mesh.turned = false;
+    for (var i = 0; i < on.baked.links.count; i++)
+    {
+        LinkInfo info = InfoOf(on.baked.links[i]);
+        if (WrongWith(info).length > 0) continue;
+        float2 goes = (info.end - info.start).xz;
+        float2 across = (Math.LengthSq(goes) > 1e-8 ? Math.Normalize(float2(goes.y, -goes.x)) : float2(1, 0)) * (info.width * 0.5);
+        float3 aside = float3(across.x, 0, across.y);
+        int first = bake.lanes.count;
+        LanesOver("", mesh, info, info.start, info.end, aside, TypeOf(on.baked.first ? "" : on.baked.agent), bake.lanes);
+        for (var k = first; k < bake.lanes.count; k++) bake.of.Add(i);
+    }
+    return bake;
+}
+
+// ---------------------------------------------------------------- the way over links
+//
+// A* as a ground's own searches do it (Search, SearchPriced), on every ground it comes to: a link is gone over from whatever triangle it
+// begins in. It's only asked where a link may be shorter than the ground is.
+
+// A link as one goes over it, with its ends as that goes: in the space of the ground each is on, or in the world where code is told of it
+struct LinkCrossing
+{
+    bool any;
+    Entity link; // the object it's on. (For one that was baked, its NavMesh's)
+    int index; // which of those SetLinks gave that, or its bake made, and -1 for a placed one
+    int surface; // which of its surfaces it was baked with, and -1 for one that wasn't
+    bool back; // from the link's end to its start
+    bool smart;
+    bool single;
+    float along; // where across its width, from -1 to 1
+    float3 from;
+    float3 to;
+    float3 entry; // the link's own ends, which the ground may be some way off of: only where code is told of it, and for a baked one
+    float3 exit;
+    int kind; // BakedLink.kind, with those
+    int number; // LinkSeen.number, as it was found
+}
+
+// A part of a way that's on one ground
+struct WayLeg
+{
+    LinkCrossing by; // the link that goes there: none for the first
+    Entity entity; // whose ground it is...
+    int index;
+    int since;
+    int told; // ...how much was cut in it by then...
+    float3 position; // ...and where it was when last looked at
+    quaternion rotation = quaternion.identity;
+    bool priced;
+    List<float3> corners; // in its space, from where it's come to on it
+}
+
+// ...and what was lost of one's way to a link that closed, for as long as it waits for that to open again (Loses)
+struct WayLost
+{
+    List<WayLeg> legs;
+    int until; // the tick
+    bool here; // Route's, as they were
+    [Snap] float3 asked;
+    [Snap] float3 goal;
+    [Snap] float3 sought;
+    [Snap] float3 destination;
+    [Snap] float beyond;
+}
+
+struct WayFound
+{
+    PathStatus status;
+    List<WayLeg> legs;
+}
+
+// What one heads for from a part of the ground, and the least it costs to get to the goal from there
+struct LinkAim
+{
+    float3 at; // in the ground's space
+    float over;
+}
+
+struct WayGround
+{
+    bool open; // it was come to
+    bool found; // ...and it's there, and theirs to walk
+    SurfaceNear on;
+    int points; // where its triangles' or its edges' points begin in WaySearch.points
+    int mouths; // ...and its triangles' links
+    float least; // what a metre of it costs at the least
+    bool priced;
+}
+
+// A place that's come to on the way
+struct WayPoint
+{
+    float3 at; // in its ground's space
+    float cost; // what getting there costs: below 0 until it's come to
+    int came; // the one before it
+    int over; // the edge it's reached over, as the triangle before it has it; -1 for the start, and -2 and below for a link's end
+    int into; // the triangle it goes into
+    int zone; // twice the part it's in, and one more once a link was gone over
+    int also; // the next that goes into the same triangle, from 1 on
+    bool closed;
+    float later = -1; // the key it's gone on from once more with, to what's headed for that's further on from it...
+    float upTo; // ...than this, all told
+}
+
+struct WayKey
+{
+    float key;
+    int point;
+}
+
+struct WaySearch
+{
+    string agent;
+    int kind;
+    int mask;
+    float3 start; // in the world
+    int goal; // the triangle it's to come to...
+    int goalPart;
+    float3 to; // ...at which place of that ground...
+    float3 world; // ...and where that is
+    float3 wish; // where it was to go, if that isn't as far as one comes
+    bool walked; // it was looked for over the ground alone
+    float best; // what the cheapest way that's known costs
+    int end; // the last point of it, or -1
+    List<WayGround> grounds; // as LinkWays.grounds
+    List<WayPoint> all;
+    List<WayKey> heap;
+    int next; // the point that's gone on from
+    List<int> points; // the point each triangle is gone into at, from 1 on. Where areas cost differently, each edge's points: the first times 16, and how many
+    List<int> mouths; // the first way over a link that begins in each triangle, from 1 on
+    List<int> nexts; // ...and the next that begins there too, by way
+    List<int> lands; // each way's point, from 1 on
+    // What's headed for, a zone's from `aimsAt` - 1 to `aimsTo`
+    List<int> aimsAt;
+    List<int> aimsTo;
+    List<LinkAim> aims;
+    List<LinkAim> heads; // ...of the last one, in the world
+    List<LinkAim> cheap; // the links that cost less than the ground does, in the world, with the least there's left from each
+    float rest; // ...and there's no less than this left from the others that do
+    bool exact; // `rests` has what's left from each way on
+    List<float> rests;
+    // Where large triangles are gone into (Spread)
+    List<int> picks; // what's headed for from one point at once
+    List<float3> tried; // where one triangle was gone into from another just now
+    int tries; // how often a place was looked at
+    // What the way that was found costs
+    List<float> walks; // walking each leg...
+    List<float> leaps; // ...and the link after it
+    // What's asked of one mesh (Work)
+    float3 a;
+    float3 b;
+    List<int> route;
+    List<float3> doors;
+    PathFound line;
+    bool bends;
+    List<bool> open; // the isles that may be come to
+    float far;
+    int triangle;
+}
+
+const float FAR = 3e38;
+
+enum WayWork { Open, Spread, Plain, Taut, Bend, Near, Last }
+
+void Work(SurfaceNear on, WayWork work, int ground, mut WaySearch s) given (CutMeshes purrCuts, World purrWorld)
+{
+    switch (on.cut)
+    {
+        case 0:
+            if (on.index < 0) WorkOn(purrWorld.Get<Ground>(on.entity).mesh, on, work, ground, s);
+            else WorkOn(on.baked.mesh, on, work, ground, s);
+            break;
+        case 1: WorkOn(purrCuts.first.mesh, on, work, ground, s); break;
+        case 2: WorkOn(purrCuts.second.mesh, on, work, ground, s); break;
+        case 3: WorkOn(purrCuts.third.mesh, on, work, ground, s); break;
+        default: WorkOn(purrCuts.more[on.cut - 4].mesh, on, work, ground, s); break;
+    }
+}
+
+void WorkOn(NavMesh mesh, SurfaceNear on, WayWork work, int ground, mut WaySearch s)
+{
+    switch (work)
+    {
+        case WayWork.Open:
+            s.grounds[ground].priced = mesh.Priced(on.mask, out float least);
+            s.grounds[ground].least = least;
+            s.grounds[ground].points = s.points.count;
+            s.points.Resize(s.points.count + (s.grounds[ground].priced ? mesh.indices.count : mesh.TriangleCount()));
+            s.grounds[ground].mouths = s.mouths.count;
+            s.mouths.Resize(s.mouths.count + mesh.TriangleCount());
+            break;
+        case WayWork.Spread:
+            if (s.grounds[ground].priced) SpreadPriced(mesh, on.mask, ground, s);
+            else Spread(mesh, on.mask, ground, s);
+            break;
+        case WayWork.Plain:
+            FindOver(mesh, s.a, s.b, on.mask, s.line);
+            s.far = CostAlong(mesh, s.line.corners, on.mask);
+            break;
+        case WayWork.Taut:
+            mut List<float> spent = [];
+            mut List<int> bends = [];
+            if (s.grounds[ground].priced) mesh.Pull(s.route, s.doors, s.a, s.b, s.line.corners, spent);
+            else mesh.Tighten(s.route, s.a, s.b, s.line.corners, bends);
+            mesh.Straighten(s.line.corners, spent, on.mask);
+            s.far = CostAlong(mesh, s.line.corners, on.mask);
+            break;
+        case WayWork.Bend:
+            List<float3> turns = s.line.corners;
+            s.line.corners = [turns[0]];
+            for (var i = 1; i < turns.count; i++)
+            {
+                mesh.Bends(turns[i - 1], turns[i], on.mask, s.line.corners);
+                s.line.corners.Add(turns[i]);
+            }
+            break;
+        case WayWork.Near: s.triangle = NearestOpen(mesh, on, s.a, s.open, out s.b); break;
+        case WayWork.Last:
+            // Of the triangles it went into there, the one nearest to `a`
+            for (var p = 0; p < s.all.count; p++)
+            {
+                if (!s.all[p].closed || purrWays.parts[s.all[p].zone / 2].ground != ground || !mesh.Walkable(s.all[p].into, on.mask)) continue;
+                int t = s.all[p].into;
+                float off = mesh.OffTriangle(t, s.a);
+                if (off > s.far || (off == s.far && s.end >= 0 && s.all[p].cost >= s.all[s.end].cost)) continue;
+                s.far = off;
+                s.end = p;
+                s.b = ClosestOnTriangle(s.a, mesh.Corner(t, 0), mesh.Corner(t, 1), mesh.Corner(t, 2));
+            }
+            break;
+    }
+}
+
+// What walking a path costs
+float CostAlong(NavMesh mesh, List<float3> corners, int mask)
+{
+    bool priced = mesh.Priced(mask, out float least);
+    mut float cost = 0;
+    for (var i = 1; i < corners.count; i++)
+    {
+        mut float leg = 0;
+        mut float3 there = corners[i - 1]; // (up to where a walk stops, which a path doesn't)
+        if (priced) mesh.Walk(corners[i - 1], corners[i], mask, true, out there, out leg);
+        cost += leg + Math.Distance(there, corners[i]) * least;
+    }
+    return cost;
+}
+
+// NavMesh.Nearest, of the ground in those isles alone
+int NearestOpen(NavMesh mesh, SurfaceNear on, float3 p, List<bool> open, out float3 point) given (LinkIsles purrIsles)
+{
+    point = p;
+    mut int place = -1;
+    for (var i = 0; i < purrIsles.all.count; i++)
+        if (purrIsles.all[i].id == on.id) place = i;
+    if (place < 0) return -1;
+    mut int best = -1;
+    mut float bestSq = 0;
+    int cx = mesh.BucketX(p.x);
+    int cz = mesh.BucketZ(p.z);
+    int most = Math.Max(mesh.gridCols, mesh.gridRows);
+    float2 off = mesh.Off(p);
+    for (var r = 0; r < most; r++)
+    {
+        for (var z = cz - r; z <= cz + r; z++)
+        {
+            if (z < 0 || z >= mesh.gridRows) continue;
+            int step = z == cz - r || z == cz + r || r == 0 ? 1 : 2 * r;
+            for (var x = cx - r; x <= cx + r; x += step)
+            {
+                if (x < 0 || x >= mesh.gridCols) continue;
+                int k = z * mesh.gridCols + x;
+                for (var i = mesh.bucketStart[k]; i < mesh.bucketStart[k + 1]; i++)
+                {
+                    int t = mesh.bucketItems[i];
+                    if (!open[purrIsles.all[place].of[t]]) continue;
+                    if (!mesh.Walkable(t, on.mask))
+                    {
+                        if (mesh.AreaOf(t) == PIECES) mesh.NearestPiece(t, p, on.mask, best, bestSq, point);
+                        continue;
+                    }
+                    float3 there = ClosestOnTriangle(p, mesh.Corner(t, 0), mesh.Corner(t, 1), mesh.Corner(t, 2));
+                    float d = Math.LengthSq(there - p);
+                    if (best >= 0 && (d > bestSq || (d == bestSq && t >= best))) continue;
+                    best = t;
+                    bestSq = d;
+                    point = there;
+                }
+            }
+        }
+        // As Nearest: none that wasn't looked at is nearer than the sides of the rings that were
+        if (best < 0) continue;
+        mut float2 lower = float2(3.4e38);
+        if (cx + r + 1 < mesh.gridCols) lower.x = Math.Min(lower.x, mesh.gridX + float(cx + r + 1) * mesh.gridCell - p.x);
+        if (cx - r > 0) lower.x = Math.Min(lower.x, p.x - (mesh.gridX + float(cx - r) * mesh.gridCell));
+        if (cz + r + 1 < mesh.gridRows) lower.y = Math.Min(lower.y, mesh.gridZ + float(cz + r + 1) * mesh.gridCell - p.z);
+        if (cz - r > 0) lower.y = Math.Min(lower.y, p.z - (mesh.gridZ + float(cz - r) * mesh.gridCell));
+        float2 sure = Math.Max(lower - mesh.gridCell * 0.01, float2(0));
+        if (Math.Min(sure.x * sure.x + off.y * off.y, sure.y * sure.y + off.x * off.x) > bestSq) break;
+    }
+    return best;
+}
+
+// Whether a way over a link costs less than as far over the ground would
+bool Cheaper(LinkWay way) { return way.cost < Math.Distance(way.a, way.b) * 0.9999; }
+
+// Whether someone may take a way over a link
+bool Takes(LinkWay way, int kind, int mask) { return (way.mask & mask) != 0 && (way.kind == kind || (kind < 0 && way.kind == 0 && way.every)); }
+
+// Whether an agent type walks a ground
+bool WalksOn(string agent, SurfaceNear on) { return on.index < 0 || (agent.length == 0 ? on.baked.first : on.baked.agent == agent); }
+
+int PartOf(SurfaceNear on, int triangle, float3 at) given (LinkWays purrWays)
+{
+    int ground = GroundIn(purrWays.grounds, on.id);
+    if (ground < 0 || triangle < 0) return -1;
+    int isle = IsleAt(on, triangle, at);
+    for (var i = 0; i < purrWays.parts.count; i++)
+        if (purrWays.parts[i].ground == ground && purrWays.parts[i].isle == isle) return i;
+    return -1;
+}
+
+// The cheapest way from a place on `start`, in its space, to the ground nearest `to`, which is `goal`: over the ground, and over links
+// where those are cheaper. Where there's none, it goes as near there as one can come
+void FindWay(string agent, int mask, SurfaceNear start, float3 from, SurfaceNear goal, float3 to, bool bends, mut WayFound found) given (LinkWays purrWays, World purrWorld)
+{
+    found = default;
+    mut WaySearch s = WaySearch { agent = agent, mask = mask, bends = bends, end = -1, best = FAR, goalPart = -1, a = from, b = Into(start, to) };
+    mut bool reaches = goal.found && goal.entity == start.entity && goal.index == start.index;
+    int first = NearestAt(start, from, out var at);
+    int part = goal.found ? PartOf(start, first, at) : -1;
+    if (part < 0 || purrWays.parts[part].count == 0)
+    {
+        Plainly(s, start, reaches, found);
+        return;
+    }
+    s.kind = TypeOf(agent);
+    s.start = OutOf(start, at);
+    s.goal = goal.triangle;
+    s.to = Into(goal, goal.point);
+    s.goalPart = PartOf(goal, goal.triangle, s.to);
+    s.world = goal.point;
+    s.wish = goal.point;
+
+    // Over the ground alone, where there may be a way: with no link that could be shorter that's all there is to do
+    mut bool plain = Overland(s, start, part);
+    mut List<int> uses = [];
+    mut List<int> parts = [];
+    Uses(s, part, uses, parts);
+    if (uses.count > 0 && !plain && !parts.Contains(s.goalPart))
+    {
+        // To the ground nearest the goal among all that can be come to
+        if (!NearestPart(s, parts, start)) uses.Clear();
+        else
+        {
+            reaches = false;
+            s.a = from;
+            s.b = Into(start, s.world);
+            plain = Overland(s, start, part);
+            Uses(s, part, uses, parts);
+        }
+    }
+    if (uses.count == 0)
+    {
+        Plainly(s, start, reaches, found);
+        return;
+    }
+    if (!plain) reaches = reaches || s.world == s.wish;
+
+    float rest = s.rest;
+    Rests(s, uses);
+    if (plain && s.exact)
+    {
+        // (By every link on from there, that may be told now without a search)
+        mut bool beats = false;
+        foreach (var w in uses) beats = beats || (purrWays.all[w].from == part && Math.Distance(s.start, purrWays.all[w].a) + s.rests[w] < s.best);
+        if (!beats)
+        {
+            Plainly(s, start, reaches, found);
+            return;
+        }
+    }
+    PathFound line = s.line; // the way over the ground...
+    float alone = s.best; // ...and what that costs
+    Spreads(s, start, first, at, part);
+    if (s.end < 0 && plain)
+    {
+        s.line = line;
+        Plainly(s, start, reaches, found);
+        return;
+    }
+    if (s.end < 0)
+    {
+        // Something's in every way there: holes, or ground it doesn't walk. From everywhere it can come to, then, as near as it can
+        s.exact = false;
+        s.rest = rest;
+        s.walked = false;
+        Spreads(s, start, first, at, part);
+        reaches = reaches && s.end >= 0;
+        s.far = FAR;
+        bool ends = s.end >= 0;
+        for (var g = 0; g < s.grounds.count && !ends; g++)
+        {
+            if (!s.grounds[g].found) continue;
+            s.a = Into(s.grounds[g].on, s.wish);
+            int before = s.end;
+            Work(s.grounds[g].on, WayWork.Last, g, s);
+            if (s.end != before) s.to = s.b;
+        }
+        if (s.end < 0)
+        {
+            Plainly(s, start, false, found);
+            return;
+        }
+    }
+    LegsOf(s, found);
+    Slides(s, found);
+    Afoot(s, found);
+    found.status = reaches ? PathStatus.Complete : PathStatus.Partial;
+    if (!plain) return;
+    // (What was searched is a guess until it's pulled taut)
+    mut float all = 0;
+    for (var i = 0; i < s.walks.count; i++) all += s.walks[i] + s.leaps[i];
+    if (all < alone) return;
+    found = default;
+    s.line = line;
+    Plainly(s, start, reaches, found);
+}
+
+// Looks for the way from `a` to `b` over the ground alone, where the goal is on the part that's begun on, and whether it goes all the way
+bool Overland(mut WaySearch s, SurfaceNear start, int part)
+{
+    s.best = FAR;
+    s.walked = s.goalPart == part;
+    s.line = default;
+    if (!s.walked) return false;
+    Work(start, WayWork.Plain, -1, s);
+    if (s.line.status != PathStatus.Complete) return false;
+    s.best = s.far;
+    return true;
+}
+
+// What was found over the ground alone, or is looked for now
+void Plainly(mut WaySearch s, SurfaceNear start, bool reaches, mut WayFound found)
+{
+    if (s.line.corners.count == 0) Work(start, WayWork.Plain, -1, s);
+    found.status = s.line.status == PathStatus.Complete && !reaches ? PathStatus.Partial : s.line.status;
+    if (s.line.status == PathStatus.Invalid) return;
+    found.legs.Add(LegOn(s, start, default));
+}
+
+// A leg of what's in `line`
+WayLeg LegOn(mut WaySearch s, SurfaceNear on, LinkCrossing by)
+{
+    if (s.bends) Work(on, WayWork.Bend, -1, s);
+    // (Nearly in one place, two are one: a wide link is gone over right beside a corner)
+    for (var i = s.line.corners.count - 2; i > 0; i--)
+        if (Math.DistanceSq(s.line.corners[i], s.line.corners[i - 1]) < 1e-6 || Math.DistanceSq(s.line.corners[i], s.line.corners[i + 1]) < 1e-6) s.line.corners.RemoveAt(i);
+    return WayLeg { by = by, entity = on.entity, index = on.index, since = on.since, told = on.changes, position = on.position, rotation = on.rotation, corners = s.line.corners };
+}
+
+const int AIMS = 64; // of more, those that are likely to matter are gone by
+
+// The links that may be of use to a way from a part on, of all that can be come to from there, and the parts those go to. One that's
+// further off there and back again than the way over the ground isn't
+void Uses(mut WaySearch s, int part, mut List<int> uses, mut List<int> parts) given (LinkWays purrWays)
+{
+    uses.Clear();
+    parts = [part];
+    mut List<LinkAim> behind = []; // the cheap ones' ends, with the least it costs to come to each
+    float before = Cheap(s, behind);
+    mut List<bool> got = [];
+    got.Resize(purrWays.parts.count);
+    got[part] = true;
+    for (var i = 0; i < parts.count; i++)
+    {
+        int first = purrWays.parts[parts[i]].first;
+        for (var w = first; w < first + purrWays.parts[parts[i]].count; w++)
+        {
+            if (!Takes(purrWays.all[w], s.kind, s.mask)) continue;
+            if (s.best < FAR)
+            {
+                float3 a = purrWays.all[w].a;
+                float3 b = purrWays.all[w].b;
+                mut float there = Math.Min(Math.Distance(s.start, a), before);
+                mut float on = Math.Min(Math.Distance(b, s.world), s.rest);
+                float most = s.best * 0.9999 - purrWays.all[w].cost;
+                for (var k = 0; k < behind.count && there + on >= most; k++) there = Math.Min(there, behind[k].over + Math.Distance(behind[k].at, a));
+                for (var k = 0; k < s.cheap.count && there + on >= most; k++) on = Math.Min(on, Math.Distance(b, s.cheap[k].at) + s.cheap[k].over);
+                if (there + on >= most) continue;
+            }
+            uses.Add(w);
+            if (got[purrWays.all[w].to]) continue;
+            got[purrWays.all[w].to] = true;
+            parts.Add(purrWays.all[w].to);
+        }
+    }
+}
+
+// The links that cost less than as far over the ground: straight ahead isn't the least where one goes by those. The nearest to the goal, by
+// what's left from each, go to `cheap`, and those nearest to the start to `behind`: from any other there's no less left than `rest`, and
+// it costs no less to come to than what's returned
+float Cheap(mut WaySearch s, mut List<LinkAim> behind) given (LinkWays purrWays)
+{
+    s.cheap.Clear();
+    s.rest = FAR;
+    mut List<LinkCheap> uses = [];
+    foreach (var its in purrWays.cheap)
+        if (Takes(purrWays.all[its.way], s.kind, s.mask)) uses.Add(its);
+    if (uses.count == 0) return FAR;
+    s.rest = Nearest(uses, s.world, s.start, s.best, 40000, s.cheap);
+    // (The same from the start, over each to its other end)
+    for (var i = 0; i < uses.count; i++) uses[i] = LinkCheap { a = uses[i].b, b = uses[i].a, cost = uses[i].cost, way = uses[i].way };
+    return s.best < FAR ? Nearest(uses, s.start, s.world, s.best, 10000, behind) : 0;
+}
+
+// From the least on, one after the other: what's left to `to` from each at least, for as many as are likely to matter to one who comes from
+// `from`, and the fewer the more there are, for so much `work`. Returns what there's at least from all the others
+float Nearest(List<LinkCheap> uses, float3 to, float3 from, float best, int work, mut List<LinkAim> found)
+{
+    mut List<LinkCheap> left = uses;
+    mut int least = 0;
+    for (var i = 0; i < left.count; i++)
+    {
+        left[i].over = left[i].cost + Math.Distance(left[i].b, to);
+        if (left[i].over < left[least].over) least = i;
+    }
+    mut float whole = Math.Distance(from, to); // at the least
+    while (left.count > 0)
+    {
+        float over = left[least].over;
+        if (over >= best || (found.count >= 8 && over > whole * 2) || found.count * uses.count >= work) return over;
+        float3 at = left[least].a;
+        found.Add(LinkAim { at = at, over = over });
+        whole = Math.Min(whole, Math.Distance(from, at) + over);
+        left[least] = left[left.count - 1];
+        left.RemoveAt(left.count - 1);
+        least = 0;
+        mut float nearest = FAR;
+        for (var i = 0; i < left.count; i++)
+        {
+            float now = Math.Min(left[i].over, left[i].cost + Math.Distance(left[i].b, at) + over);
+            left[i].over = now;
+            if (now >= nearest) continue;
+            nearest = now;
+            least = i;
+        }
+    }
+    return FAR;
+}
+
+// What's left from each link on, at the least: straight from each to the next one that begins where it ends
+void Rests(mut WaySearch s, List<int> uses) given (LinkWays purrWays)
+{
+    s.exact = uses.count <= AIMS;
+    if (!s.exact) return;
+    s.rest = FAR; // (all of them are gone by)
+    s.rests.Resize(purrWays.all.count);
+    foreach (var w in uses) s.rests[w] = purrWays.all[w].to == s.goalPart ? Math.Max(purrWays.all[w].cost + Math.Distance(purrWays.all[w].b, s.world), 1e-30) : FAR; // (0: of no use)
+    mut List<int> left = uses;
+    while (left.count > 0)
+    {
+        mut int least = 0;
+        for (var i = 1; i < left.count; i++)
+            if (s.rests[left[i]] < s.rests[left[least]]) least = i;
+        int w = left[least];
+        if (s.rests[w] >= FAR) return; // (Those there's no way on from)
+        left.RemoveAt(least);
+        foreach (var v in left)
+            if (purrWays.all[v].to == purrWays.all[w].from) s.rests[v] = Math.Min(s.rests[v], purrWays.all[v].cost + Math.Distance(purrWays.all[v].b, purrWays.all[w].a) + s.rests[w]);
+    }
+}
+
+// The ground nearest the goal of all those parts, which is gone to in its stead
+bool NearestPart(mut WaySearch s, List<int> parts, SurfaceNear start) given (LinkWays purrWays, LinkIsles purrIsles)
+{
+    mut float bestSq = FAR;
+    s.goalPart = -1;
+    for (var g = 0; g < purrWays.grounds.count; g++)
+    {
+        s.open.Clear();
+        foreach (var p in parts)
+        {
+            if (purrWays.parts[p].ground != g) continue;
+            if (s.open.count <= purrWays.parts[p].isle) s.open.Resize(purrWays.parts[p].isle + 1);
+            s.open[purrWays.parts[p].isle] = true;
+        }
+        if (s.open.count == 0) continue;
+        SurfaceNear on = purrWays.grounds[g].id == start.id ? start : Under(purrWays.grounds[g].entity, purrWays.grounds[g].index, purrWays.grounds[g].since, s.mask);
+        if (!on.found || !WalksOn(s.agent, on)) continue;
+        s.a = Into(on, s.wish);
+        Work(on, WayWork.Near, g, s);
+        if (s.triangle < 0 || Math.DistanceSq(s.a, s.b) >= bestSq) continue;
+        bestSq = Math.DistanceSq(s.a, s.b);
+        s.goal = s.triangle;
+        s.to = s.b;
+        s.world = OutOf(on, s.b);
+        s.goalPart = PartOf(on, s.triangle, s.b);
+    }
+    return s.goalPart >= 0;
+}
+
+// How much more a way may cost while it's searched, on ground of which some costs more, than once it's pulled taut: it goes from point to
+// point along the edges until then. (So one over links that's searched isn't given up for a taut one over the ground that costs more)
+const float ROUGH = 1.2;
+
+// Searches from a place on `start`: `end` is the way's last point then, where it found one that costs less than `best`
+void Spreads(mut WaySearch s, SurfaceNear start, int triangle, float3 from, int part) given (LinkWays purrWays)
+{
+    s.grounds.Clear();
+    s.grounds.Resize(purrWays.grounds.count);
+    s.all.Clear();
+    s.heap.Clear();
+    s.points.Clear();
+    s.mouths.Clear();
+    s.nexts.Clear();
+    s.nexts.Resize(purrWays.all.count);
+    s.lands.Clear();
+    s.lands.Resize(purrWays.all.count);
+    s.aimsAt.Clear();
+    s.aimsAt.Resize(purrWays.parts.count * 2);
+    s.aimsTo.Clear();
+    s.aimsTo.Resize(purrWays.parts.count * 2);
+    s.aims.Clear();
+    s.heads.Clear();
+    s.end = -1;
+    s.grounds[purrWays.parts[part].ground].on = start;
+    Opens(s, purrWays.parts[part].ground);
+    if (s.grounds[purrWays.parts[part].ground].priced && s.best < FAR) s.best *= ROUGH;
+    AimsFrom(s, part * 2);
+    s.all.Add(WayPoint { at = from, came = -1, over = -1, into = triangle, zone = part * 2, closed = true });
+    s.next = 0;
+    while (s.next >= 0)
+    {
+        int on = purrWays.parts[s.all[s.next].zone / 2].ground;
+        Work(s.grounds[on].on, WayWork.Spread, on, s);
+    }
+}
+
+// A ground as it's first come to
+void Opens(mut WaySearch s, int ground) given (LinkWays purrWays)
+{
+    s.grounds[ground].open = true;
+    if (!s.grounds[ground].on.found)
+    {
+        SurfaceNear on = Under(purrWays.grounds[ground].entity, purrWays.grounds[ground].index, purrWays.grounds[ground].since, s.mask);
+        if (!on.found || !WalksOn(s.agent, on)) return;
+        s.grounds[ground].on = on;
+    }
+    s.grounds[ground].found = true;
+    Work(s.grounds[ground].on, WayWork.Open, ground, s);
+    int mouths = s.grounds[ground].mouths;
+    for (var p = 0; p < purrWays.parts.count; p++)
+    {
+        if (purrWays.parts[p].ground != ground) continue;
+        for (var w = purrWays.parts[p].first; w < purrWays.parts[p].first + purrWays.parts[p].count; w++)
+        {
+            if (!Takes(purrWays.all[w], s.kind, s.mask)) continue;
+            s.nexts[w] = s.mouths[mouths + purrWays.all[w].triangle];
+            s.mouths[mouths + purrWays.all[w].triangle] = w + 1;
+        }
+    }
+}
+
+// What's headed for from a zone: the goal, and the links that begin there
+void AimsFrom(mut WaySearch s, int zone) given (LinkWays purrWays)
+{
+    int part = zone / 2;
+    if (s.exact)
+    {
+        mut List<LinkAim> aims = [];
+        // (Before any link was gone over there's no better way to the goal than the one over the ground that's known, or none)
+        if (part == s.goalPart && (zone % 2 == 1 || !s.walked)) aims.Add(LinkAim { at = s.world });
+        for (var w = purrWays.parts[part].first; w < purrWays.parts[part].first + purrWays.parts[part].count; w++)
+            if (s.rests[w] > 0 && s.rests[w] < FAR && Takes(purrWays.all[w], s.kind, s.mask)) aims.Add(LinkAim { at = purrWays.all[w].a, over = s.rests[w] });
+        s.heads = Needed(aims);
+    }
+    else if (s.heads.count == 0)
+    {
+        mut List<LinkAim> aims = s.cheap;
+        aims.Add(LinkAim { at = s.world });
+        s.heads = Needed(aims);
+    }
+    SurfaceNear on = s.grounds[purrWays.parts[part].ground].on;
+    s.aimsAt[zone] = s.aims.count + 1;
+    foreach (var aim in s.heads) s.aims.Add(LinkAim { at = Into(on, aim.at), over = aim.over });
+    s.aimsTo[zone] = s.aims.count;
+}
+
+// The nearest first, and none that another is as good to head for as, wherever one is
+List<LinkAim> Needed(List<LinkAim> aims)
+{
+    mut List<LinkAim> sorted = aims;
+    sorted.Sort(a, b) { return a.over < b.over; }
+    mut List<LinkAim> kept = [];
+    foreach (var aim in sorted)
+    {
+        mut bool needed = true;
+        for (var i = 0; i < kept.count && needed; i++) needed = kept[i].over + Math.Distance(kept[i].at, aim.at) > aim.over;
+        if (needed) kept.Add(aim);
+    }
+    return kept;
+}
+
+// The least there's left from a place in a zone, in its ground's space
+float Ahead(WaySearch s, int zone, float3 at, float least)
+{
+    mut float ahead = FAR;
+    for (var i = s.aimsAt[zone] - 1; i < s.aimsTo[zone] && s.aims[i].over < ahead; i++) ahead = Math.Min(ahead, Math.Distance(at, s.aims[i].at) * least + s.aims[i].over);
+    return Math.Min(ahead, s.rest);
+}
+
+// The heap of what's to be gone on from, the least first: of two alike the lower point, so every machine takes the same
+void AddKey(mut List<WayKey> heap, float key, int point)
+{
+    mut int hole = heap.count;
+    heap.Add(WayKey { key = key, point = point });
+    while (hole > 0)
+    {
+        int up = (hole - 1) / 2;
+        WayKey over = heap[up];
+        if (!(key < over.key || (key == over.key && point < over.point))) break;
+        heap[hole] = over;
+        hole = up;
+    }
+    heap[hole] = WayKey { key = key, point = point };
+}
+
+int LeastKey(mut List<WayKey> heap)
+{
+    int least = heap[0].point;
+    WayKey last = heap[heap.count - 1];
+    heap.RemoveAt(heap.count - 1);
+    int n = heap.count;
+    if (n == 0) return least;
+    mut int hole = 0;
+    while (hole * 2 + 1 < n)
+    {
+        mut int down = hole * 2 + 1;
+        mut WayKey under = heap[down];
+        if (down + 1 < n)
+        {
+            WayKey other = heap[down + 1];
+            if (other.key < under.key || (other.key == under.key && other.point < under.point))
+            {
+                under = other;
+                down++;
+            }
+        }
+        if (!(under.key < last.key || (under.key == last.key && under.point < last.point))) break;
+        heap[hole] = under;
+        hole = down;
+    }
+    heap[hole] = last;
+    return least;
+}
+
+// The cheapest of what's left to go on from, or -1 where none may be cheaper than the way that's known
+int Nexts(mut WaySearch s)
+{
+    while (s.heap.count > 0)
+    {
+        if (s.heap[0].key >= s.best) return -1;
+        float key = s.heap[0].key;
+        int p = LeastKey(s.heap);
+        if (s.all[p].closed && s.all[p].later != key) continue;
+        s.all[p].closed = true;
+        return p;
+    }
+    return -1;
+}
+
+// From a point in a triangle over the links that begin there
+void Leaves(mut WaySearch s, int p, int mouth, float spent, float price) given (LinkWays purrWays)
+{
+    float3 here = s.all[p].at;
+    for (mut var w = mouth; w >= 0; w = s.nexts[w] - 1)
+    {
+        float cost = spent + Math.Distance(here, purrWays.all[w].at) * price + purrWays.all[w].cost;
+        if (cost >= s.best) continue;
+        int known = s.lands[w] - 1;
+        if (known >= 0 && (s.all[known].closed || cost >= s.all[known].cost)) continue;
+        int part = purrWays.all[w].to;
+        int ground = purrWays.parts[part].ground;
+        if (!s.grounds[ground].open) Opens(s, ground);
+        if (!s.grounds[ground].found) continue;
+        int zone = part * 2 + 1;
+        if (s.aimsAt[zone] == 0) AimsFrom(s, zone);
+        float key = cost + Ahead(s, zone, purrWays.all[w].end, s.grounds[ground].least);
+        if (key >= s.best) continue;
+        WayPoint there = WayPoint { at = purrWays.all[w].end, cost = cost, came = p, over = -2 - w, into = purrWays.all[w].lands, zone = zone };
+        if (known >= 0) s.all[known] = there;
+        else
+        {
+            s.all.Add(there);
+            s.lands[w] = s.all.count;
+        }
+        AddKey(s.heap, key, s.lands[w] - 1);
+    }
+}
+
+const float SLACK = 0.03; // how much of a way may be lost to where a triangle is gone into, as a part of all of it
+const int TRIES = 2000; // the most places large triangles are gone into at that are looked at in one search
+
+// Goes on over one ground until the cheapest point is on another, or there's none left. Where a metre costs the same all over, each
+// triangle is gone into at one point, as Search does it, but where it's so large that it matters which: then it has one for each
+// thing it may be crossed to
+void Spread(NavMesh mesh, int mask, int ground, mut WaySearch s) given (LinkWays purrWays)
+{
+    int points = s.grounds[ground].points;
+    int mouths = s.grounds[ground].mouths;
+    float price = s.grounds[ground].least;
+    float least = price;
+    mut int zone = -1;
+    mut int aim = 0;
+    mut int aimTo = 0;
+    mut int p = s.next;
+    while (p >= 0)
+    {
+        WayPoint on = s.all[p];
+        if (on.zone != zone)
+        {
+            zone = on.zone;
+            if (purrWays.parts[zone / 2].ground != ground) break;
+            aim = s.aimsAt[zone] - 1;
+            aimTo = s.aimsTo[zone];
+        }
+        if (mesh.Walkable(on.into, mask))
+        {
+            int t = on.into * 3;
+            if (on.later < 0 && on.into == s.goal && zone / 2 == s.goalPart)
+            {
+                float all = on.cost + Math.Distance(on.at, s.to) * price;
+                if (all < s.best)
+                {
+                    s.best = all;
+                    s.end = p;
+                }
+            }
+            if (on.later < 0 && s.mouths[mouths + on.into] > 0) Leaves(s, p, s.mouths[mouths + on.into] - 1, on.cost, price);
+            // Straight to what's nearest of what it may head for...
+            mut float3 to = s.to;
+            mut float nearest = FAR;
+            for (var i = aim; i < aimTo && s.aims[i].over < nearest; i++)
+            {
+                float far = Math.Distance(on.at, s.aims[i].at) * price + s.aims[i].over;
+                if (far >= nearest) continue;
+                nearest = far;
+                to = s.aims[i].at;
+            }
+            // ...and over large triangles to others once those are the nearest of all, each at its own place
+            float slack = (on.cost + nearest) * SLACK;
+            mut float later = FAR;
+            mut bool picked = false;
+            for (var e = 0; e < 3; e++)
+            {
+                int next = mesh.neighbors[t + e];
+                if (next < 0 || !mesh.Walkable(next, mask)) continue;
+                int known = s.points[points + next] - 1;
+                float3 left = mesh.vertices[mesh.indices[t + e]];
+                float3 right = mesh.vertices[mesh.indices[t + (e + 1) % 3]];
+                if (s.tries < TRIES && Math.DistanceSq(left, right) * price * price > slack * slack)
+                {
+                    if (!picked) later = Picks(s, p, price, aim, aimTo);
+                    picked = true;
+                    s.tried.Clear();
+                    foreach (var i in s.picks) Tries(s, p, Crossing(on.at, s.aims[i].at, left, right), t + e, next, points + next, price, least, slack, aim, aimTo);
+                    // (And to the links that begin in there, where they're too many for all to be headed for: those that cost less than walking are)
+                    if (s.exact || on.later >= 0 || purrWays.cheap.count == purrWays.all.count) continue;
+                    for (mut var w = s.mouths[mouths + next] - 1; w >= 0; w = s.nexts[w] - 1)
+                        if (!Cheaper(purrWays.all[w])) Tries(s, p, Crossing(on.at, purrWays.all[w].at, left, right), t + e, next, points + next, price, least, slack, aim, aimTo);
+                    continue;
+                }
+                if (on.later >= 0) continue;
+                if (known >= 0 && s.all[known].closed) continue;
+                float3 door = Crossing(on.at, to, left, right);
+                float g = on.cost + Math.Distance(on.at, door) * price;
+                if (known >= 0 && g >= s.all[known].cost) continue;
+                mut float ahead = FAR;
+                for (var i = aim; i < aimTo && s.aims[i].over < ahead; i++) ahead = Math.Min(ahead, Math.Distance(door, s.aims[i].at) * least + s.aims[i].over);
+                float key = g + Math.Min(ahead, s.rest);
+                if (key >= s.best) continue;
+                mut WayPoint there = WayPoint { at = door, cost = g, came = p, over = t + e, into = next, zone = zone };
+                if (known >= 0)
+                {
+                    there.also = s.all[known].also;
+                    s.all[known] = there;
+                }
+                else
+                {
+                    s.all.Add(there);
+                    s.points[points + next] = s.all.count;
+                }
+                AddKey(s.heap, key, s.points[points + next] - 1);
+            }
+            if (later < s.best)
+            {
+                s.all[p].later = later;
+                AddKey(s.heap, later, p);
+            }
+        }
+        p = Nexts(s);
+    }
+    s.next = p;
+}
+
+// What's headed for now from a point, which is what's about as near as the nearest that wasn't yet. Returns how far the next is
+float Picks(mut WaySearch s, int p, float price, int aim, int aimTo)
+{
+    s.picks.Clear();
+    float cost = s.all[p].cost;
+    float3 at = s.all[p].at;
+    float before = s.all[p].later >= 0 ? s.all[p].upTo : -1;
+    mut float least = FAR;
+    for (var i = aim; i < aimTo && cost + s.aims[i].over < least; i++)
+    {
+        float far = cost + Math.Distance(at, s.aims[i].at) * price + s.aims[i].over;
+        if (far > before) least = Math.Min(least, far);
+    }
+    float upTo = least * (1 + SLACK);
+    s.all[p].upTo = upTo;
+    mut float later = FAR;
+    for (var i = aim; i < aimTo && cost + s.aims[i].over < Math.Max(later, upTo); i++)
+    {
+        float far = cost + Math.Distance(at, s.aims[i].at) * price + s.aims[i].over;
+        if (far <= before) continue;
+        if (far <= upTo) s.picks.Add(i);
+        else later = Math.Min(later, far);
+    }
+    return later;
+}
+
+// Goes from a point into a large triangle at one more place, unless one that's known there is about as good wherever one goes from it
+void Tries(mut WaySearch s, int p, float3 door, int over, int into, int place, float price, float least, float slack, int aim, int aimTo)
+{
+    foreach (var its in s.tried)
+        if (Math.DistanceSq(its, door) * price * price < slack * slack) return;
+    s.tried.Add(door);
+    s.tries++;
+    float g = s.all[p].cost + Math.Distance(s.all[p].at, door) * price;
+    mut float ahead = FAR;
+    for (var i = aim; i < aimTo && s.aims[i].over < ahead; i++) ahead = Math.Min(ahead, Math.Distance(door, s.aims[i].at) * least + s.aims[i].over);
+    float key = g + Math.Min(ahead, s.rest);
+    if (key >= s.best) return;
+    mut int spot = -1;
+    for (mut var k = s.points[place] - 1; k >= 0; k = s.all[k].also - 1)
+    {
+        float far = Math.Distance(s.all[k].at, door) * price;
+        if (s.all[k].cost + far <= g + (s.all[k].closed ? slack : 0)) return;
+        if (s.all[k].closed) continue;
+        if (far <= slack && g >= s.all[k].cost) return;
+        if (far <= slack || g + far <= s.all[k].cost) spot = k;
+    }
+    mut WayPoint there = WayPoint { at = door, cost = g, came = p, over = over, into = into, zone = s.all[p].zone, also = s.points[place] };
+    if (spot >= 0)
+    {
+        there.also = s.all[spot].also;
+        s.all[spot] = there;
+    }
+    else
+    {
+        s.all.Add(there);
+        spot = s.all.count - 1;
+        s.points[place] = s.all.count;
+    }
+    AddKey(s.heap, key, spot);
+}
+
+// ...and where it doesn't, over points along the edges. (SearchPriced has what's done here and why, but that an edge has no points before
+// it's come to)
+void SpreadPriced(NavMesh mesh, int mask, int ground, mut WaySearch s) given (LinkWays purrWays)
+{
+    int points = s.grounds[ground].points;
+    int mouths = s.grounds[ground].mouths;
+    float least = s.grounds[ground].least;
+    mut int zone = -1;
+    mut int aim = 0;
+    mut int aimTo = 0;
+    mut int p = s.next;
+    while (p >= 0)
+    {
+        WayPoint on = s.all[p];
+        if (on.zone != zone)
+        {
+            zone = on.zone;
+            if (purrWays.parts[zone / 2].ground != ground) break;
+            aim = s.aimsAt[zone] - 1;
+            aimTo = s.aimsTo[zone];
+        }
+        int t = on.into;
+        if (mesh.Walkable(t, mask))
+        {
+            int back = on.over < 0 ? -1 : on.over / 3;
+            float price = mesh.CostOf(t);
+            mut float spent = on.cost;
+            if (back >= 0) spent += mesh.Entering(back, t);
+            if (t == s.goal && zone / 2 == s.goalPart)
+            {
+                float all = spent + Math.Distance(on.at, s.to) * price;
+                if (all < s.best)
+                {
+                    s.best = all;
+                    s.end = p;
+                }
+            }
+            if (s.mouths[mouths + t] > 0) Leaves(s, p, s.mouths[mouths + t] - 1, spent, price);
+            for (var edge = t * 3; edge < t * 3 + 3; edge++)
+            {
+                int next = mesh.neighbors[edge];
+                if (next < 0 || (next == back && mesh.CostOf(next) <= price) || !mesh.Walkable(next, mask)) continue;
+                int e = edge - t * 3;
+                float3 a = mesh.Corner(t, t < next ? e : (e + 1) % 3);
+                float3 along = mesh.Corner(t, t < next ? (e + 1) % 3 : e) - a;
+                // (From the start, or where a link comes down, straight to the goal and to the links that begin across the edge too: an
+                // edge's points may be far apart)
+                mut int w = on.over < 0 ? s.mouths[mouths + next] - 1 : -1;
+                mut bool ends = on.over < 0 && next == s.goal && zone / 2 == s.goalPart;
+                while ((ends || w >= 0) && s.tries < TRIES)
+                {
+                    s.tries++;
+                    float3 door = Bent(on.at, ends ? s.to : purrWays.all[w].at, a, a + along, price, mesh.CostOf(next));
+                    if (!ends) w = s.nexts[w] - 1;
+                    ends = false;
+                    float g = spent + Math.Distance(on.at, door) * price;
+                    mut float ahead = FAR;
+                    for (var i = aim; i < aimTo && s.aims[i].over < ahead; i++) ahead = Math.Min(ahead, Math.Distance(door, s.aims[i].at) * least + s.aims[i].over);
+                    float key = g + Math.Min(ahead, s.rest);
+                    if (key >= s.best) continue;
+                    s.all.Add(WayPoint { at = door, cost = g, came = p, over = edge, into = next, zone = zone });
+                    AddKey(s.heap, key, s.all.count - 1);
+                }
+                mut int block = s.points[points + edge];
+                if (block == 0) block = AddEdge(mesh, s, points, edge, next, Math.Length(along));
+                int first = block / 16;
+                int upTo = first + block % 16;
+                float3 step = along * (0.96 / float(upTo - first - 1));
+                float3 at0 = a + along * 0.02;
+                for (var point = first; point < upTo; point++)
+                {
+                    if (s.all[point].closed) continue;
+                    float3 place = at0 + step * float(point - first);
+                    float g = spent + Math.Distance(on.at, place) * price;
+                    if (s.all[point].cost >= 0 && g >= s.all[point].cost) continue;
+                    mut float ahead = FAR;
+                    for (var i = aim; i < aimTo && s.aims[i].over < ahead; i++) ahead = Math.Min(ahead, Math.Distance(place, s.aims[i].at) * least + s.aims[i].over);
+                    float key = g + Math.Min(ahead, s.rest);
+                    if (key >= s.best) continue;
+                    s.all[point] = WayPoint { at = place, cost = g, came = p, over = edge, into = next, zone = zone };
+                    AddKey(s.heap, key, point);
+                }
+            }
+        }
+        p = Nexts(s);
+    }
+    s.next = p;
+}
+
+// The points of an edge, for the two triangles it's between: the longer it is the more
+int AddEdge(NavMesh mesh, mut WaySearch s, int points, int edge, int next, float far)
+{
+    int many = int(Math.Clamp(Math.Ceil(far / (mesh.gridCell * 0.75)) + 1, 2, 9));
+    int first = s.all.count;
+    for (var i = 0; i < many; i++) s.all.Add(WayPoint { cost = -1 });
+    s.points[points + edge] = first * 16 + many;
+    s.points[points + next * 3 + mesh.EdgeTo(next, edge / 3)] = first * 16 + many;
+    return first * 16 + many;
+}
+
+// The way to the search's last point, a ground at a time: each pulled taut between where it's come to there and where it's left
+void LegsOf(mut WaySearch s, mut WayFound found) given (LinkWays purrWays)
+{
+    mut List<int> line = [];
+    for (var p = s.end; p >= 0; p = s.all[p].came) line.Add(p);
+    float3 to = s.to;
+    mut LinkCrossing by = default;
+    mut int at = line.count - 1;
+    while (at >= 0)
+    {
+        int ground = purrWays.parts[s.all[line[at]].zone / 2].ground;
+        s.route.Clear();
+        s.doors.Clear();
+        s.a = s.all[line[at]].at;
+        mut int next = at;
+        while (next >= 0 && (next == at || s.all[line[next]].over > -2))
+        {
+            s.route.Add(s.all[line[next]].into);
+            s.doors.Add(s.all[line[next]].at);
+            next--;
+        }
+        int w = next >= 0 ? -2 - s.all[line[next]].over : -1;
+        s.b = w >= 0 ? purrWays.all[w].at : to;
+        Work(s.grounds[ground].on, WayWork.Taut, ground, s);
+        mut WayLeg leg = LegOn(s, s.grounds[ground].on, by);
+        leg.priced = s.grounds[ground].priced;
+        found.legs.Add(leg);
+        s.walks.Add(s.far);
+        s.leaps.Add(w >= 0 ? purrWays.all[w].cost : 0);
+        if (w >= 0) by = CrossingOf(purrWays.all[w]);
+        at = next;
+    }
+}
+
+// (What a bake says of its link goes along, its ends in its mesh's own space: views read it here, and don't have the bake)
+LinkCrossing CrossingOf(LinkWay way) given (World purrWorld)
+{
+    mut LinkCrossing by = LinkCrossing { any = true, link = way.link, index = way.index, surface = way.surface, back = way.back, smart = way.smart, single = way.single, along = way.along, from = way.at, to = way.end, number = way.number };
+    if (way.surface < 0) return by;
+    SurfaceNear on = Under(way.link, way.surface, 0, -1);
+    if (!on.found || way.index >= on.baked.links.count) return by;
+    BakedLink its = on.baked.links[way.index];
+    by.entry = way.back ? its.end : its.start;
+    by.exit = way.back ? its.start : its.end;
+    by.kind = its.kind;
+    return by;
+}
+
+SurfaceNear GroundOf(WayLeg leg, int mask) given (World purrWorld) { return Under(leg.entity, leg.index, leg.since, mask); }
+float3 OutOf(WayLeg leg, float3 p) { return Math.Rotate(leg.rotation, p) + leg.position; }
+float3 Into(WayLeg leg, float3 p) { return Math.Rotate(Math.Inverse(leg.rotation), p - leg.position); }
+
+// A wide link is gone over where the way there and on from it is shortest, as Pull moves a door between two areas: between the places
+// across it that are joined, as long as there's ground there
+void Slides(mut WaySearch s, mut WayFound found) given (LinkWays purrWays, World purrWorld)
+{
+    mut bool wide = false;
+    for (var i = 1; i < found.legs.count; i++) wide = wide || LanesBy(s.kind, s.mask, found.legs[i].by).count > 1;
+    if (!wide) return;
+    for (var pass = 0; pass < 4; pass++)
+    {
+        mut float moved = 0;
+        for (var i = 1; i < found.legs.count; i++)
+        {
+            LinkCrossing by = found.legs[i].by;
+            List<LinkWay> lanes = LanesBy(s.kind, s.mask, by);
+            if (lanes.count < 2) continue;
+            int last = found.legs[i - 1].corners.count - 1;
+            float3 before = OutOf(found.legs[i - 1], found.legs[i - 1].corners[Math.Max(last - 1, 0)]);
+            float3 after = OutOf(found.legs[i], found.legs[i].corners[Math.Min(1, found.legs[i].corners.count - 1)]);
+            LinkWay there = Slid(lanes, by.along, before, after);
+            if (Math.Abs(there.along - by.along) < 0.001) continue;
+            SurfaceNear from = GroundOf(found.legs[i - 1], s.mask);
+            SurfaceNear to = GroundOf(found.legs[i], s.mask);
+            if (NearestAt(from, there.at, out var leaves) < 0 || NearestAt(to, there.end, out var lands) < 0) continue;
+            if (Math.DistanceSq(leaves.xz, there.at.xz) > 0.0025 || Math.DistanceSq(lands.xz, there.end.xz) > 0.0025) continue;
+            s.a = found.legs[i - 1].corners[0];
+            s.b = leaves;
+            Work(from, WayWork.Plain, -1, s);
+            if (s.line.status != PathStatus.Complete) continue;
+            float walk = s.far;
+            WayLeg one = LegOn(s, from, found.legs[i - 1].by);
+            s.a = lands;
+            s.b = found.legs[i].corners[found.legs[i].corners.count - 1];
+            Work(to, WayWork.Plain, -1, s);
+            if (s.line.status != PathStatus.Complete || walk + s.far + there.cost > s.walks[i - 1] + s.leaps[i - 1] + s.walks[i]) continue;
+            WayLeg two = LegOn(s, to, default);
+            s.walks[i - 1] = walk;
+            s.leaps[i - 1] = there.cost;
+            s.walks[i] = s.far;
+            moved = Math.Max(moved, Math.Distance(leaves, by.from));
+            found.legs[i - 1].corners = one.corners;
+            found.legs[i].corners = two.corners;
+            found.legs[i].by.along = there.along;
+            found.legs[i].by.from = leaves;
+            found.legs[i].by.to = lands;
+        }
+        if (moved < 0.01) return;
+    }
+}
+
+// Where a way comes back to ground that it was on before, and it's as near there on foot, it goes on foot. (Two ways cost the same then,
+// and rounding would say which: over a wide link that costs nothing and back, and then over it again)
+void Afoot(mut WaySearch s, mut WayFound found) given (World purrWorld)
+{
+    for (var i = 0; i < found.legs.count - 2; i++)
+        for (mut var j = found.legs.count - 1; j > i + 1; j--)
+        {
+            if (found.legs[i].entity != found.legs[j].entity || found.legs[i].index != found.legs[j].index) continue;
+            mut float round = s.walks[j];
+            for (var k = i; k < j; k++) round += s.walks[k] + s.leaps[k];
+            round = round * 1.0001 + 0.001;
+            s.a = found.legs[i].corners[0];
+            s.b = found.legs[j].corners[found.legs[j].corners.count - 1];
+            if (Math.Distance(s.a, s.b) > round) continue;
+            SurfaceNear on = GroundOf(found.legs[i], s.mask);
+            Work(on, WayWork.Plain, -1, s);
+            if (s.line.status != PathStatus.Complete || s.far > round) continue;
+            found.legs[i].corners = LegOn(s, on, default).corners;
+            s.walks[i] = s.far;
+            s.leaps[i] = s.leaps[j];
+            for (var k = i; k < j; k++)
+            {
+                found.legs.RemoveAt(i + 1);
+                s.walks.RemoveAt(i + 1);
+                s.leaps.RemoveAt(i + 1);
+            }
+            j = found.legs.count;
+        }
+}
+
+// The places across a link that go the same way between the same grounds, in order
+List<LinkWay> LanesBy(int kind, int mask, LinkCrossing by) given (LinkWays purrWays)
+{
+    mut List<LinkWay> lanes = [];
+    mut float near = 3.4e38;
+    mut int from = -1;
+    mut int to = -1;
+    for (var w = 0; w < purrWays.all.count; w++)
+    {
+        if (purrWays.all[w].link != by.link || purrWays.all[w].index != by.index || purrWays.all[w].surface != by.surface || purrWays.all[w].back != by.back) continue;
+        if (!Takes(purrWays.all[w], kind, mask)) continue;
+        lanes.Add(purrWays.all[w]);
+        float off = Math.Abs(purrWays.all[w].along - by.along) + Math.DistanceSq(purrWays.all[w].at, by.from);
+        if (off >= near) continue;
+        near = off;
+        from = purrWays.all[w].from;
+        to = purrWays.all[w].to;
+    }
+    for (var i = lanes.count - 1; i >= 0; i--)
+        if (lanes[i].from != from || lanes[i].to != to) lanes.RemoveAt(i);
+    lanes.Sort(a, b) { return a.along < b.along; }
+    return lanes;
+}
+
+// Where across a link the way from `before` to `after` is cheapest
+LinkWay Slid(List<LinkWay> lanes, float along, float3 before, float3 after)
+{
+    mut float low = lanes[0].along;
+    mut float high = lanes[lanes.count - 1].along;
+    for (var i = 0; i < 30; i++)
+    {
+        float third = (high - low) / 3;
+        LinkWay a = Between(lanes, low + third);
+        LinkWay b = Between(lanes, high - third);
+        if (Math.Distance(before, a.a) + a.cost + Math.Distance(a.b, after) <= Math.Distance(before, b.a) + b.cost + Math.Distance(b.b, after)) high -= third;
+        else low += third;
+    }
+    return Between(lanes, (low + high) * 0.5);
+}
+
+LinkWay Between(List<LinkWay> lanes, float along)
+{
+    mut int i = 0;
+    while (i < lanes.count - 2 && lanes[i + 1].along < along) i++;
+    float wide = lanes[i + 1].along - lanes[i].along;
+    float share = wide > 0 ? Math.Clamp((along - lanes[i].along) / wide, 0, 1) : 0;
+    mut LinkWay at = lanes[i];
+    at.along = along;
+    at.at = Math.Lerp(lanes[i].at, lanes[i + 1].at, share);
+    at.end = Math.Lerp(lanes[i].end, lanes[i + 1].end, share);
+    at.a = Math.Lerp(lanes[i].a, lanes[i + 1].a, share);
+    at.b = Math.Lerp(lanes[i].b, lanes[i + 1].b, share);
+    at.cost = Math.Lerp(lanes[i].cost, lanes[i + 1].cost, share);
+    return at;
+}
+
+// The path of someone who only asks (BakedPath), in the world
+PathStatus PathOver(string agent, SurfaceNear start, float3 from, SurfaceNear goal, float3 to, int mask, mut List<float3> corners)
+{
+    mut WayFound found = default;
+    FindWay(agent, mask, start, Into(start, from), goal, to, false, found);
+    corners.Clear();
+    foreach (var leg in found.legs)
+        foreach (var corner in leg.corners)
+        {
+            float3 at = OutOf(leg, corner);
+            if (corners.count > 1 && Math.DistanceSq(corners[corners.count - 1], at) < 1e-6) corners.RemoveAt(corners.count - 1);
+            Add(corners, at);
+        }
+    return found.status;
+}
+
+#if WALKERS
+// ---------------------------------------------------------------- those who walk over them
+//
+// One that's on a link has left the ground it came from: its walker is on the ground it comes to already, at the place where it comes to
+// it, with its way on from there. Only its `position` is still on the way over. So what a hole or a new goal is to one that walks there
+// is that to it too.
+
+struct LinkOver
+{
+    bool any;
+    LinkCrossing by;
+    Entity entity; // whose ground it left...
+    int index;
+    int since;
+    float3 position; // ...and where that was when last looked at
+    quaternion rotation = quaternion.identity;
+    float3 at; // where it left it, in that one's space: how far it still is from the link's own end, and then from where it goes over
+    bool begun; // it's past that end...
+    float share; // ...and this far over, from 0 to 1
+    float3 velocity; // how it came to it
+    bool held; // its object is where the game's own code has it
+    bool air; // it was off the ground since
+    bool told; // code was told that it came to it (LinkCame)
+}
+
+float3 OutOf(LinkOver over, float3 p) { return Math.Rotate(over.rotation, p) + over.position; }
+float3 Into(LinkOver over, float3 p) { return Math.Rotate(Math.Inverse(over.rotation), p - over.position); }
+
+// Takes a path to where its goal is now, as Lead does, on whatever ground that is
+bool LeadOver(mut Walker way, SurfaceNear ground, NavMesh mesh, SurfaceNear there, bool bends)
+{
+    if (way.route.any && FollowsOver(way, ground, mesh, there, bends)) return false;
+    WayOver(way, ground, mesh, there, bends);
+    return true;
+}
+
+// Searches the whole way
+void WayOver(mut Walker way, SurfaceNear ground, NavMesh mesh, SurfaceNear there, bool bends) given (LinkNews purrLinks)
+{
+    way.heard = purrLinks.changes;
+    way.opened = purrLinks.opens;
+    mut WayFound found = default;
+    FindWay(way.type, way.mask, ground, way.at, there, way.destination, bends, found);
+    way.route = default;
+    if (found.status == PathStatus.Invalid || found.legs.count == 0) return;
+    int last = found.legs.count - 1;
+    mut Route route = Route { any = true, status = found.status, corners = found.legs[0].corners, priced = mesh.Priced(ground.mask, out _), leg = way.at };
+    route.next = Math.Min(1, route.corners.count - 1);
+    for (var i = 1; i <= last; i++) route.ahead.Add(found.legs[i]);
+    route.here = IsOn(found.legs[last], there);
+    route.asked = last == 0 ? Into(ground, way.destination) : Into(found.legs[last], way.destination);
+    route.goal = !route.here ? route.asked : last == 0 ? Into(ground, there.point) : Into(found.legs[last], there.point);
+    route.sought = route.goal;
+    way.route = route;
+    Measures(way);
+}
+
+bool IsOn(WayLeg leg, SurfaceNear ground) { return ground.found && ground.entity == leg.entity && ground.index == leg.index && ground.since == leg.since; }
+
+// Whether its path is still one to where its goal is now, with its end moved after that (Follows)
+bool FollowsOver(mut Walker way, SurfaceNear ground, NavMesh mesh, SurfaceNear there, bool bends)
+{
+    int last = way.route.ahead.count - 1;
+    if (last < 0)
+    {
+        bool onIt = IsOn(way, there);
+        float3 to = Into(ground, way.destination);
+        float3 aim = onIt ? Into(ground, there.point) : to;
+        if (way.route.here != onIt && !way.route.stale) return false;
+        if (bends && way.over.any && way.route.next == 0)
+        {
+            // A follower goes to where the link lands first, wherever its goal is seen from
+            if (Math.LengthSq(aim - way.route.goal) > 1e-8)
+            {
+                mut Route lands = way.route;
+                if (lands.corners.count == 1) lands.corners.Add(lands.corners[0]);
+                lands.next = 1;
+                if (!Follows(lands, mesh, way.at, aim, ground.mask, bends)) return false;
+                lands.next = 0;
+                way.route = lands;
+            }
+        }
+        else if (!Follows(way.route, mesh, way.at, aim, ground.mask, bends)) return false;
+        way.route.asked = to;
+        return true;
+    }
+    WayLeg leg = way.route.ahead[last];
+    SurfaceNear on = GroundOf(leg, way.mask);
+    bool here = IsOn(leg, there);
+    if (!on.found || (way.route.here != here && !way.route.stale)) return false;
+    float3 asked = Into(on, way.destination);
+    float3 goal = here ? Into(on, there.point) : asked;
+    if (Math.LengthSq(goal - way.route.goal) > 1e-8)
+    {
+        // The last part of it by itself, as far off as the whole of it is
+        mut Route end = Route { any = true, status = way.route.status, here = here, priced = leg.priced, corners = leg.corners, next = 1, leg = leg.corners[0], goal = way.route.goal, sought = way.route.sought,
+            stale = way.route.stale, beyond = way.route.beyond + Left(way.route, way.at, FAR) };
+        if (end.corners.count == 1) end.corners.Add(end.corners[0]);
+        if (!FollowsOn(on, end, goal, bends)) return false;
+        way.route.ahead[last].corners = end.corners;
+        way.route.goal = end.goal;
+        Measures(way);
+    }
+    way.route.asked = asked;
+    return true;
+}
+
+bool FollowsOn(SurfaceNear on, mut Route route, float3 goal, bool bends) given (CutMeshes purrCuts, World purrWorld)
+{
+    float3 at = route.corners[0];
+    switch (on.cut)
+    {
+        case 0:
+            if (on.index < 0) return Follows(route, purrWorld.Get<Ground>(on.entity).mesh, at, goal, on.mask, bends);
+            return Follows(route, on.baked.mesh, at, goal, on.mask, bends);
+        case 1: return Follows(route, purrCuts.first.mesh, at, goal, on.mask, bends);
+        case 2: return Follows(route, purrCuts.second.mesh, at, goal, on.mask, bends);
+        case 3: return Follows(route, purrCuts.third.mesh, at, goal, on.mask, bends);
+        default: return Follows(route, purrCuts.more[on.cut - 4].mesh, at, goal, on.mask, bends);
+    }
+}
+
+// Searches for its path again from where it is now. One that isn't far off it has it on this ground alone, to the link it goes over next or
+// to its goal, and what comes after that stays. False in a match with no links
+bool SearchOver(mut Walker way, SurfaceNear ground, NavMesh mesh) given (LinkWays purrWays)
+{
+    bool more = way.route.ahead.count > 0;
+    if (!more && purrWays.all.count == 0) return false;
+    if ((more || way.route.status == PathStatus.Complete) && !Strays(way.route, way.at, 2))
+    {
+        mut List<float3> corners = [];
+        if (mesh.FindPath(way.at, more ? way.route.corners[way.route.corners.count - 1] : way.route.goal, ground.mask, corners) == PathStatus.Complete)
+        {
+            way.route.corners = corners;
+            way.route.next = Math.Min(1, corners.count - 1);
+            way.route.leg = way.at;
+            if (!more) way.route.sought = way.route.goal;
+            return true;
+        }
+    }
+    WayOver(way, ground, mesh, NearestSurface(way.type, way.destination, way.mask), false);
+    return true;
+}
+
+// How long what comes after this ground is
+void Measures(mut Walker way)
+{
+    mut float after = 0;
+    for (var i = 0; i < way.route.ahead.count; i++)
+    {
+        float3 mouth = way.route.ahead[i].by.from;
+        after += Math.Distance(i == 0 ? OutOf(way, mouth) : OutOf(way.route.ahead[i - 1], mouth), OutOf(way.route.ahead[i], way.route.ahead[i].corners[0]));
+        for (var k = 1; k < way.route.ahead[i].corners.count; k++) after += Math.Distance(way.route.ahead[i].corners[k - 1], way.route.ahead[i].corners[k]);
+    }
+    way.route.after = after;
+}
+
+// Takes what comes after this ground along with the grounds that's on. True where the last of them moved and its goal isn't on that: it's
+// led there again, as Carry has it
+bool CarryAhead(mut Walker way)
+{
+    int last = way.route.ahead.count - 1;
+    if (last < 0) return false;
+    mut bool moved = false;
+    for (var i = 0; i <= last; i++)
+    {
+        SurfaceNear on = GroundOf(way.route.ahead[i], way.mask);
+        moved = on.found && (on.position != way.route.ahead[i].position || on.rotation.value != way.route.ahead[i].rotation.value);
+        if (!moved) continue;
+        way.route.ahead[i].position = on.position;
+        way.route.ahead[i].rotation = on.rotation;
+    }
+    Measures(way); // (its own ground may have moved too)
+    if (!moved) return false;
+    if (way.route.here) way.destination = OutOfLast(way, way.route.asked);
+    return !way.route.here;
+}
+
+// Whether it's this near the link it goes over next, with nothing in between
+bool ComesTo(Walker way, float within)
+{
+    return way.route.any && way.route.ahead.count > 0 && way.route.next == way.route.corners.count - 1 && Across(way.at, way.route.corners[way.route.next]) <= within;
+}
+
+// It leaves its ground for that link
+void GetsOn(mut Walker way)
+{
+    WayLeg leg = way.route.ahead[0];
+    way.over = LinkOver { any = true, by = leg.by, entity = way.on, index = way.index, since = way.since, position = way.groundPosition, rotation = way.groundRotation, at = way.at };
+    way.jumps++;
+    way.on = leg.entity;
+    way.index = leg.index;
+    way.since = leg.since;
+    way.told = leg.told;
+    way.groundPosition = leg.position;
+    way.groundRotation = leg.rotation;
+    way.at = leg.corners[0];
+    way.triangle = 0;
+    way.out = false;
+    way.route.corners = leg.corners;
+    way.route.next = Math.Min(1, leg.corners.count - 1);
+    way.route.leg = way.at;
+    way.route.priced = leg.priced;
+    way.route.ahead.RemoveAt(0);
+    Measures(way);
+}
+
+// Takes one that's on a link along with both its ends. True as CarryAhead
+bool CarryOver(mut Walker way)
+{
+    SurfaceNear left = Under(way.over.entity, way.over.index, way.over.since, way.mask);
+    if (left.found)
+    {
+        way.over.position = left.position;
+        way.over.rotation = left.rotation;
+    }
+    SurfaceNear ground = GroundOf(way);
+    mut bool leads = ground.found && Carry(way, ground, out _);
+    leads = CarryAhead(way) || leads;
+    way.position = PlaceOver(way);
+    return leads;
+}
+
+// Where one that goes over a link by itself is
+float3 PlaceOver(Walker way)
+{
+    float3 from = OutOf(way.over, way.over.at);
+    return way.over.begun ? Math.Lerp(from, OutOf(way, way.at), way.over.share) : from;
+}
+
+// ...and how far it has to go to the other end
+float ToLand(Walker way)
+{
+    float3 end = OutOf(way, way.at);
+    if (way.over.begun) return Math.Distance(way.position, end);
+    float3 mouth = OutOf(way.over, way.over.by.from);
+    return Math.Distance(way.position, mouth) + Math.Distance(mouth, end);
+}
+
+// Whether it's on a link now, and on that one
+bool OnLink(Walker way) { return way.over.any; }
+bool IsOver(Walker way, Entity link, int index = -1) { return way.over.any && way.over.by.surface < 0 && way.over.by.link == link && way.over.by.index == index; }
+
+// The link it's on, as it goes over it, in the world
+LinkCrossing LinkOf(Walker way) { return way.over.any ? Told(way.over.by, OutOf(way.over, way.over.by.from), OutOf(way, way.at)) : default; }
+
+// ...and the next on its way
+LinkCrossing NextLink(Walker way)
+{
+    if (!way.route.any || way.route.ahead.count == 0) return default;
+    return Told(way.route.ahead[0].by, OutOf(way, way.route.ahead[0].by.from), OutOf(way.route.ahead[0], way.route.ahead[0].corners[0]));
+}
+
+LinkCrossing Told(LinkCrossing by, float3 from, float3 to) given (World purrWorld)
+{
+    mut LinkCrossing its = by;
+    its.from = from;
+    its.to = to;
+    mut float3 start = by.back ? to : from;
+    mut float3 end = by.back ? from : to;
+    if (by.surface >= 0)
+    {
+        SurfaceNear on = Under(by.link, by.surface, 0, -1);
+        if (on.found)
+        {
+            start = OutOf(on, by.back ? by.exit : by.entry);
+            end = OutOf(on, by.back ? by.entry : by.exit);
+        }
+    }
+    else if (by.index < 0)
+    {
+        if (purrWorld.Has<Link>(by.link)) EndsAcross(purrWorld.Get<Link>(by.link).seen, by.along, start, end);
+    }
+    else if (purrWorld.Has<Links>(by.link) && by.index < purrWorld.Get<Links>(by.link).seen.count) EndsAcross(purrWorld.Get<Links>(by.link).seen[by.index], by.along, start, end);
+    its.entry = by.back ? end : start;
+    its.exit = by.back ? start : end;
+    return its;
+}
+
+void EndsAcross(LinkSeen seen, float along, mut float3 start, mut float3 end)
+{
+    if (!seen.on) return;
+    start = seen.start + seen.aside * along;
+    end = seen.end + seen.aside * along;
+}
+
+#endif
+
+bool Same(LinkCrossing a, LinkCrossing b) { return a.link == b.link && a.index == b.index && a.surface == b.surface; }
+
+// Whether someone's on a link now, an agent or a follower. Of those that a game leads itself (Heads) it asks each (IsOver)
+bool LinkBusy(Entity link, int index = -1) given (World purrWorld
+#if PACKAGE_NAMED_Agent || PACKAGE_DECLARED
+, query (Agent agent, without Off) purrAgents
+#endif
+#if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
+, query (Follower follower, without Off) purrFollowers
+#endif
+)
+{
+#if PACKAGE_NAMED_Agent || PACKAGE_DECLARED
+    foreach (var row in purrAgents)
+        if (IsOver(row.agent.way, link, index)) return true;
+#endif
+#if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
+    foreach (var row in purrFollowers)
+        if (IsOver(row.follower.way, link, index)) return true;
+#endif
+    return false;
+}
+
+#if WALKERS
+// ---------------------------------------------------------------- what they hear of the links on their way
+
+enum LinkStays { Same, Moved, Gone }
+
+// What's become of the links on its way, and of the grounds those go to, since it last looked. `ground` is the one it's on
+void HearsLinks(mut Walker way, SurfaceNear ground, mut PathTurns turns) given (LinkNews purrLinks)
+{
+    if (way.heard == purrLinks.changes && way.opened == purrLinks.opens) return;
+    bool opens = way.opened != purrLinks.opens;
+    way.heard = purrLinks.changes;
+    way.opened = purrLinks.opens;
+    int size = ground.index < 0 ? SizeOf(ground) : ground.baked.mesh.TriangleCount();
+    if (!way.route.any)
+    {
+        if (way.missed && opens) Stales(way, size, turns);
+        return;
+    }
+    if (way.route.lost.legs.count > 0) Regains(way);
+    // (A whole way stays as it is where a shorter one opens, as with a hole that's gone)
+    mut bool stale = opens && Misses(way.route);
+    for (var i = 0; i < way.route.ahead.count; i++)
+    {
+        LinkStays stays = Stays(way, i);
+        if (stays == LinkStays.Gone)
+        {
+            if (Loses(way, i, size, turns) && !stale) return;
+            stale = true;
+            break;
+        }
+        stale = HearsLeg(way, i, turns) || stays == LinkStays.Moved || stale;
+    }
+    if (stale) Stales(way, size, turns);
+}
+
+// Whether its path doesn't go all the way: it ends before its goal, or that's where there was no ground, and it goes to the nearest there was
+bool Misses(Route route) { return route.status != PathStatus.Complete || Math.DistanceSq(route.asked, route.goal) > 1; }
+
+// Links may close and open all the time. The first that closes on its way has it look for another at once, and then it waits for one at
+// the link's beginning for as long as this, in seconds, before it looks again
+const float FLICKERS = 1;
+const float WAITS = 0.5;
+
+// Its path ends at the link before a part of it, as that closed. True where it waits for that
+bool Loses(mut Walker way, int i, int size, mut PathTurns turns) given (Time purrTime)
+{
+    mut WayLost lost = WayLost { until = purrTime.tick + int(Math.Ceil(WAITS / purrTime.delta)), here = way.route.here, asked = way.route.asked, goal = way.route.goal, sought = way.route.sought, destination = way.destination, beyond = way.route.beyond };
+    for (var k = i; k < way.route.ahead.count; k++) lost.legs.Add(way.route.ahead[k]);
+    bool waits = way.repaths && !way.route.stale && purrTime.tick < way.again;
+    way.again = purrTime.tick + int(Math.Ceil(FLICKERS / purrTime.delta));
+    EndsBefore(way, i);
+    if (!waits) return false;
+    Stales(way, size, turns);
+    way.route.lost = lost;
+    return true;
+}
+
+// ...which goes on again, as far as it's open now. One that was sent elsewhere looks for its way there
+void Regains(mut Walker way)
+{
+    WayLost lost = way.route.lost;
+    way.route.lost = default;
+    if (lost.destination != way.destination) return;
+    foreach (var leg in lost.legs) way.route.ahead.Add(leg);
+    way.route.here = lost.here;
+    way.route.asked = lost.asked;
+    way.route.goal = lost.goal;
+    way.route.sought = lost.sought;
+    way.route.beyond = lost.beyond;
+    way.route.stale = false;
+    Measures(way);
+}
+
+// Whether the link to a part of its way still goes where it did
+LinkStays Stays(mut Walker way, int i) given (LinkWays purrWays)
+{
+    LinkCrossing by = way.route.ahead[i].by;
+    if (NumberOf(by) == by.number) return LinkStays.Same;
+    List<LinkWay> lanes = LanesBy(TypeOf(way.type), way.mask, by);
+    if (lanes.count == 0 || by.along < lanes[0].along - 0.001 || by.along > lanes[lanes.count - 1].along + 0.001) return LinkStays.Gone;
+    LinkGround from = purrWays.grounds[purrWays.parts[lanes[0].from].ground];
+    LinkGround to = purrWays.grounds[purrWays.parts[lanes[0].to].ground];
+    if (to.entity != way.route.ahead[i].entity || to.index != way.route.ahead[i].index || to.since != way.route.ahead[i].since) return LinkStays.Gone;
+    if (from.entity != (i == 0 ? way.on : way.route.ahead[i - 1].entity) || from.index != (i == 0 ? way.index : way.route.ahead[i - 1].index)) return LinkStays.Gone;
+    LinkWay now = lanes.count == 1 ? lanes[0] : Between(lanes, by.along);
+    float off = Math.Max(Math.DistanceSq(now.at, by.from), Math.DistanceSq(now.end, by.to));
+    if (off > 0.25) return LinkStays.Gone;
+    way.route.ahead[i].by.number = now.number;
+    way.route.ahead[i].by.smart = now.smart;
+    way.route.ahead[i].by.single = now.single;
+    return off > 0.01 ? LinkStays.Moved : LinkStays.Same;
+}
+
+// LinkWay.number as it is now, -1 with no such link
+int NumberOf(LinkCrossing by) given (World purrWorld)
+{
+    if (by.surface >= 0)
+    {
+        if (!purrWorld.Has<Surfaces>(by.link) || purrWorld.Has<Off>(by.link) || by.surface >= purrWorld.Get<Surfaces>(by.link).all.count) return -1;
+        return IsShut(purrWorld.Get<Surfaces>(by.link).all[by.surface].cuts.id, by.index) ? -1 : purrWorld.Get<Surfaces>(by.link).all[by.surface].cuts.changes;
+    }
+    if (by.index < 0) return purrWorld.Has<Link>(by.link) ? purrWorld.Get<Link>(by.link).seen.number : -1;
+    return purrWorld.Has<Links>(by.link) && by.index < purrWorld.Get<Links>(by.link).seen.count ? purrWorld.Get<Links>(by.link).seen[by.index].number : -1;
+}
+
+// Its path ends at the link before a part of it, or with the part before that
+void EndsBefore(mut Walker way, int i)
+{
+    float3 goal = OutOfLast(way, way.route.goal);
+    float3 asked = OutOfLast(way, way.route.asked);
+    float after = way.route.after;
+    way.route.ahead.Resize(i);
+    Measures(way);
+    way.route.beyond += after - way.route.after + 0.001;
+    GoesFor(way, goal, asked);
+}
+
+// Its goal, as it is from the ground its path ends on now
+void GoesFor(mut Walker way, float3 goal, float3 asked)
+{
+    int last = way.route.ahead.count - 1;
+    way.route.here = false;
+    way.route.goal = last < 0 ? Math.Rotate(Math.Inverse(way.groundRotation), goal - way.groundPosition) : Into(way.route.ahead[last], goal);
+    way.route.asked = last < 0 ? Math.Rotate(Math.Inverse(way.groundRotation), asked - way.groundPosition) : Into(way.route.ahead[last], asked);
+    way.route.sought = way.route.goal;
+}
+
+// What was cut in the ground of a part of its way, as one hears it that walks there: true where that's on it
+bool HearsLeg(mut Walker way, int i, mut PathTurns turns)
+{
+    WayLeg leg = way.route.ahead[i];
+    SurfaceNear on = GroundOf(leg, way.mask);
+    if (!on.found || on.changes == leg.told) return false;
+    bool last = i == way.route.ahead.count - 1;
+    float3 end = leg.corners[leg.corners.count - 1];
+    mut Walker there = Walker { type = way.type, mask = way.mask, wants = true, placed = true, on = leg.entity, index = leg.index, since = leg.since, at = leg.corners[0], told = leg.told };
+    there.route = Route { any = true, status = last ? way.route.status : PathStatus.Complete, corners = leg.corners, next = Math.Min(1, leg.corners.count - 1), asked = last ? way.route.asked : end, goal = last ? way.route.goal : end };
+    Hears(there, on, there.at, turns);
+    way.route.ahead[i].told = on.changes;
+    if (there.route.beyond > 0)
+    {
+        if (!last) EndsBefore(way, i + 1);
+        way.route.ahead[i].corners = there.route.corners;
+        way.route.beyond += there.route.beyond;
+        Measures(way);
+    }
+    return there.route.stale;
+}
+#endif
+
+#if PACKAGE_NAMED_Walker || PACKAGE_DECLARED
+// ---------------------------------------------------------------- one that a game leads itself (Heads)
+
+// Once as it comes to a link: which that is, and from where to where it goes over it. True that once
+bool LinkCame(mut Walker way, out LinkCrossing by)
+{
+    by = default;
+    if (!way.over.any || way.over.told) return false;
+    way.over.told = true;
+    by = LinkOf(way);
+    return true;
+}
+
+// Whether one is still on its way to a link's other end. It's there once it's near that, at about its height
+bool StaysOver(mut Walker way, float3 feet, float height, float near, bool stands, mut PathTurns turns)
+{
+    bool leads = CarryOver(way);
+    float3 end = OutOf(way, way.at);
+    way.over.begun = true;
+    way.position = feet;
+    way.over.air = way.over.air || !stands;
+    mut bool ends = Across(feet, end) <= Math.Max(near, 0.02) && Math.Abs(feet.y - end.y) <= Math.Max(height * 0.5, 0.5);
+    ends = ends || (stands && way.over.air) || Math.Distance(feet, end) > ReachOf(height) + Math.Distance(OutOf(way.over, way.over.at), end);
+    if (ends)
+    {
+        way.over = default;
+        return false;
+    }
+    SurfaceNear ground = GroundOf(way);
+    if (!ground.found) return true;
+    // What's become of its way on from there
+    HearsLinks(way, ground, turns);
+    if (way.told != ground.changes) Hears(way, ground, way.at, turns);
+    if (way.route.stale) GiveSome(turns);
+    bool other = leads || (way.route.any && Math.LengthSq(OutOfLast(way, way.route.asked) - way.destination) > 1e-8);
+    if (Due(way) || (other && Anew(way))) way.route.any = false;
+    if (!way.route.any || other) LeadOn(way, ground);
+    return true;
+}
+#endif
+#endif

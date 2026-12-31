@@ -23,6 +23,49 @@ singleton Fixture
     int many;
 }
 
+// Squares side by side, and straight walks over them: action 18
+singleton Squares
+{
+    int across;
+    int along;
+    float cell;
+    float2 low;
+    List<int> kinds; // -1 where there's none, 1 where a metre costs `price`
+    float price;
+    List<float3> from;
+    List<float3> to;
+    List<float> spent;
+    List<bool> stops;
+}
+
+system Walks(mut Fixture f, mut Squares q)
+{
+    if (f.action != 18) return;
+    f.action = 0;
+    mut Geometry.Mesh floor = default;
+    mut List<int> areas = [];
+    for (var i = 0; i < q.kinds.count; i++)
+    {
+        if (q.kinds[i] < 0) continue;
+        float2 at = q.low + float2(float(i % q.across) + 0.5, float(i / q.across) + 0.5) * q.cell;
+        floor.AddGrid(float3(at.x, 0, at.y), float2(q.cell), int2(1, 1), []);
+        while (areas.count < floor.indices.count / 3) areas.Add(q.kinds[i]);
+    }
+    f.mesh = NavMesh { vertices = floor.vertices, indices = floor.indices, areas = areas, costs = [1, q.price] };
+    f.built = f.mesh.Build();
+    for (var i = 0; i < q.from.count; i++)
+    {
+        // (A way's corners are the ground's own, to the bit)
+        foreach (var v in f.mesh.vertices)
+        {
+            if (Math.DistanceSq(v, q.from[i]) < 1e-7) q.from[i] = v;
+            if (Math.DistanceSq(v, q.to[i]) < 1e-7) q.to[i] = v;
+        }
+        q.stops.Add(f.mesh.Walk(q.from[i], q.to[i], -1, true, out _, out var spent));
+        q.spent.Add(spent);
+    }
+}
+
 // The cell (x, z) is walkable where `shape` says, with the area it gives (-1: not there)
 int CellArea(int shape, int x, int z)
 {
