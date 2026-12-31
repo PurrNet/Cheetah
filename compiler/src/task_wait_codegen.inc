@@ -322,8 +322,10 @@ static void gen_task_wait_pass(gen *g)
               "    const int32_t purr_now = purr_w->Time.tick;\n"
               "    const purr_task_at *purr_ending;\n"
               "    const purr_wait_due *purr_going;\n"
-              "    uint32_t purr_ending_count, purr_count;\n"
-              "    if (!purr_waits_pass(purr_w, &purr_match_tasks, purr_now, &purr_ending, &purr_ending_count, &purr_going, &purr_count)) return;\n");
+              "    uint32_t purr_ending_count, purr_count;\n");
+    if (predicts_near(g) && comp_stored_count(g, g->prog->predict_far->index))
+        sb_put(o, "    if (!purr_w->purr_predicting && purr_w->purr_waiting.far_skipped) purr_waits_free(&purr_w->purr_waiting);\n");
+    sb_put(o, "    if (!purr_waits_pass(purr_w, &purr_match_tasks, purr_now, &purr_ending, &purr_ending_count, &purr_going, &purr_count)) return;\n");
     // Every task whose handle was cancelled before this point is among the ones to end (purr_waits_stop, and a world
     // made from its tables asks of each): a task that goes on is asked only if one was cancelled since, by a task
     // that went on before it in this pass
@@ -423,7 +425,10 @@ static void gen_task_wait_pass(gen *g)
         // flush
         sb_put(o, "            if (purr_task_v.wake < 0 || purr_task_v.wake > purr_now) goto purr_looked;\n");
         if (predicts_near(g) && comp_stored_count(g, g->prog->predict_far->index) && prediction_plan_of(g)->private_tasks[i])
-            sb_put(o, "            if (purr_w->purr_predicting && purr_has_purr_far(purr_w, purr_task_v.owner)) goto purr_looked;\n");
+            sb_printf(o, "            if (purr_w->purr_predicting && purr_has_purr_far(purr_w, purr_task_v.owner)) {\n"
+                         "                purr_waits_skip_far(purr_w, &purr_match_tasks, purr_at, %du, purr_due_v.row, purr_task_v.order);\n"
+                         "                goto purr_looked;\n"
+                         "            }\n", i);
         if (sharded(g)) { // A resume that touched another shard's waits, and goes on at a later tick
             sb_printf(o, "            if (purr_w->purr_shard_state.shard) {\n"
                          "                purr_shard_code = %du;\n                purr_shard_this = purr_task_v.owner;\n"

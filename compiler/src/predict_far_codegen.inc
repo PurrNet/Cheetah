@@ -1078,6 +1078,7 @@ static void gen_predict_far_body(gen *g, const bool ahead)
         }
     }
     if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i); // A camera is anyone's\n");
+    if (match_waits(g)) sb_put(o, "    if (w->purr_waiting.far_skipped) purr_waits_free(&w->purr_waiting);\n");
     sb_put(o, "    (void)near;\n    w->purr_predicting = true;\n");
 }
 
