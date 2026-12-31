@@ -745,7 +745,7 @@ export class Code {
 
     private statement(node: ts.Statement, indent: number): void {
         this.line = { node, indent };
-        for (const name of this.takings.get(node) ?? []) this.takeOut(name);
+        for (const { name, scope } of this.takings.get(node) ?? []) this.takeOut(name, scope);
         if (this.method.isAsync && !this.worker) this.readFirst(node, indent);
         this.statementOf(node, indent);
         if (this.worker) this.alone(node);
@@ -2882,7 +2882,18 @@ export class Code {
                 (key ? `Put one there first, and name it after: if (!${key[1]}.has(${key[2]})) ${key[1]}.set(${key[2]}, ...); const ${name.text} = ${named.of.getText()}!;` : `Keep its place in the list in a variable instead, and change it there: let at = 0; ... list[at]!${plan.use.getText().slice(name.text.length)};`));
         }
         if (plan.how === "moved") throw this.movedOn(name.text, one, named.of, plan.by, plan.use);
-        if (!this.classes.structOfType(type) || this.ctx.helpers.naming.changes(name)) this.ownRoot(named.of, named.of, struct);
+        const changes = this.ctx.helpers.naming.changes(name);
+        if (!changes && plan.how === "place" && this.rootLocal(named.of)?.local.given) {
+            // const items = bag.items; of a parameter's, which only reads it: a copy only where it has to be looked for
+            if (callsIn(named.of)) return false;
+            this.holdStill(named.of);
+            const value = this.asItIs(named.of);
+            if (value.optional || value.missing) return false;
+            this.checkName(name.text, name);
+            this.scopes[this.scopes.length - 1]!.set(name.text, { purr: value.code, type: value.type, given: true, ...(value.rounded ? { rounded: true } : {}) });
+            return true;
+        }
+        if (!struct || changes) this.ownRoot(named.of, named.of, struct);
         const kept = this.keepPlace(named.of), optional = !!kept.there && (this.absentToo(name) || this.asksOf(name));
         if (plan.how === "own" || plan.how === "copy") {
             const purr = this.declare(name.text, kept.target.type, name, false, false, undefined, optional);
@@ -2907,16 +2918,18 @@ export class Code {
     }
 
     /** The variables whose object a statement takes out of the place they name (`taken` of Names). */
-    private readonly takings = new Map<ts.Statement, string[]>();
+    private readonly takings = new Map<ts.Statement, { readonly name: string; readonly scope: ReadonlyMap<string, Local> }[]>();
     /** The place in the list of a loop over a copy that a line takes the one it's at out of, which the next one is at then. */
     private readonly stepsBack = new Map<ts.Statement, string>();
 
     private takenBy(name: ts.Identifier, plan: Plan): void {
-        if (plan.how === "taken") for (const out of plan.out) this.takings.set(out, [...this.takings.get(out) ?? [], name.text]);
+        if (plan.how === "taken") for (const out of plan.out) this.takings.set(out, [...this.takings.get(out) ?? [], { name: name.text, scope: this.scopes[this.scopes.length - 1]! }]);
     }
 
     /** Gives the variable `name` its object on the line before one that takes that out of the place it named until then. */
-    private takeOut(name: string): void {
+    private takeOut(name: string, scope: ReadonlyMap<string, Local>): void {
+        const inner = this.scopes.slice(this.scopes.indexOf(scope as Map<string, Local>) + 1).find(s => s.has(name));
+        if (inner && !inner.get(name)!.taken) throw this.twice(name, this.line!.node); // (Another variable has the name here)
         const { purr: place, type, optional, there } = this.find(name)!, purr = `purrTaken${++this.temps}`;
         let had = there;
         if (had && !/^\w+ >= 0$/.test(had)) {
@@ -9691,22 +9704,23 @@ export class Code {
         if (/^purr[A-Z0-9_]/.test(name)) {
             throw this.refuse("PTS0006", at, `Rename ${name}. Names that start with purr and a capital letter are reserved.`);
         }
-        if (this.find(name)) {
-            throw this.refuse("PTS0002", at, `${name} is already declared in an outer scope. Rename one.`);
-        }
+        // (One around it is another variable, but for a component's, which the match's own code names too)
+        if (this.scopes[this.scopes.length - 1]!.has(name) || this.find(name)?.componentParam) throw this.twice(name, at);
+    }
+
+    private twice(name: string, at: ts.Node): Refused {
+        return this.refuse("PTS0002", at, `${name} is already declared in an outer scope. Rename one.`);
     }
 
     private declare(name: string, type: PType, at: ts.Node, rounded = false, given = false,
                     componentParam?: ComponentParam,
                     optional: Optional = false): string {
         this.checkName(name, at);
+        // Purr has one variable of a name at a time, and an input's Sample writes its fields by their bare names: one of the same name would hide it
+        const taken = (n: string) => this.isInput && this.method.owner.fields.some(f => f.purr === n)
+            || this.scopes.some(scope => [...scope.values()].some(l => l.purr === n || l.purr === `purrOwn_${n}`));
         let purr = purrLocal(name, this.classes.all);
-        // An input's Sample writes its fields by their bare names: a local of the same name would hide one
-        if (this.isInput) {
-            const taken = (n: string) => this.method.owner.fields.some(f => f.purr === n)
-                || this.scopes.some(scope => [...scope.values()].some(l => l.purr === n));
-            while (taken(purr)) purr += "_";
-        }
+        for (let i = 2; taken(purr); i++) purr = this.isInput ? `${purr}_` : purrLocal(`${name}${/\d$/.test(name) ? "_" : ""}${i}`, this.classes.all);
         this.scopes[this.scopes.length - 1]!.set(name, {
             purr, type, ...(rounded ? { rounded } : {}), ...(given ? { given } : {}),
             ...(componentParam ? { componentParam } : {}), ...(optional ? { optional } : {}),

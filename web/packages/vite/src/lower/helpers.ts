@@ -644,18 +644,18 @@ export class Helpers {
      * Where `name`, a copy the match has of what `kept` holds, is read in `root` once that may have changed: TypeScript's
      * is the one that changed. `least`: 2 where it's an element of it, 1 where it's the whole.
      */
-    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number): { readonly use: ts.Node; readonly by: ts.Node } | null {
+    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number, path: readonly string[] = []): { readonly use: ts.Node; readonly by: ts.Node } | null {
         const uses: ts.Node[] = [];
         const visit = (n: ts.Node): void => {
             // (How many a list of them has is the same in the copy)
             if (ts.isIdentifier(n) && n.parent !== name.valueDeclaration && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)
-                && !(least === 2 && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
+                && !(least === 2 && !path.length && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
             ts.forEachChild(n, visit);
         };
         visit(root);
         if (!uses.length) return null;
         const made = name.valueDeclaration!;
-        for (const by of this.changesIn(root, kept, least)) {
+        for (const by of this.changesIn(root, kept, least, path)) {
             if (ts.isVariableDeclaration(made) && by.pos < made.end && by.end >= made.pos) continue;
             // One before it's made has no part in it
             if (made.pos > by.end) continue;
@@ -712,8 +712,10 @@ export class Helpers {
         let found: { readonly use: ts.Node; readonly by: ts.Node } | null = null;
         const visit = (n: ts.Node): void => {
             if (found) return;
-            const taken = this.takenFrom(n, symbol);
+            const taken = this.takenFrom(n, symbol), part = !taken && this.partFrom(n, symbol);
             if (taken) found = this.staleAfter(taken.name, taken.root, kept, 2);
+            // const slot = bag.slot;  (a change of what is in it: another slot in the bag is another's)
+            else if (part) found = this.staleAfter(part.name, part.root, kept, least + part.path.length, least === 2 ? ["[]", ...part.path] : part.path);
             if (found) return;
             if (ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === symbol) {
                 const on = this.goes(n);
@@ -738,9 +740,32 @@ export class Helpers {
         const type = this.checker.getTypeAtLocation(n.name), of = this.checker.isArrayType(type) ? this.checker.getTypeArguments(type as ts.TypeReference)[0]! : type;
         const name = this.classes.structOfType(of) && this.checker.getSymbolAtLocation(n.name);
         if (!name) return null;
-        let root: ts.Node = loop ? loop.statement : n;
-        while (!loop && !ts.isBlock(root) && !ts.isCaseBlock(root) && !ts.isFunctionLike(root)) root = root.parent;
-        return { name, root };
+        return { name, root: loop ? loop.statement : linesAround(n) };
+    }
+
+    /** ...of what is in the object `from`, or in one of its lists: `const slot = bag.slot;`, `const first = bag.slots[0]!;`, and its place there (changedAt). */
+    private partFrom(n: ts.Node, from: ts.Symbol): { readonly name: ts.Symbol; readonly root: ts.Node; readonly path: readonly string[] } | null {
+        if (!ts.isVariableDeclaration(n) || !ts.isIdentifier(n.name) || !n.initializer || !this.classes.isKept(this.checker.getTypeAtLocation(n.name))) return null;
+        const path: string[] = [];
+        for (let e = n.initializer; ;) {
+            if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
+            else if (ts.isPropertyAccessExpression(e) && !this.classes.isReference(e.expression)) {
+                path.unshift(e.name.text);
+                e = e.expression;
+            } else if (ts.isElementAccessExpression(e)) {
+                path.unshift("[]");
+                e = e.expression;
+            } else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["find", "get", "at"].includes(e.expression.name.text)) {
+                path.unshift("[]");
+                e = e.expression.expression;
+            } else if (ts.isIdentifier(e)) {
+                const at = this.checker.getSymbolAtLocation(e), name = this.checker.getSymbolAtLocation(n.name);
+                if (at === from) return path.length && name ? { name, root: linesAround(n), path } : null;
+                const made = at?.valueDeclaration;
+                if (!made || made === n || !ts.isVariableDeclaration(made) || !made.initializer || !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return null;
+                e = made.initializer; // (const slot = bag.slot; const items = slot.items;)
+            } else return null;
+        }
     }
 
     private readonly refound = new Map<ts.Node, boolean>();
@@ -1351,6 +1376,12 @@ export function isConstant(classes: Classes, node: ts.Expression): boolean {
         }
     }
     return false;
+}
+
+/** The lines that a variable made at `n` can be named in. */
+function linesAround(n: ts.Node): ts.Node {
+    while (!ts.isBlock(n) && !ts.isCaseBlock(n) && !ts.isFunctionLike(n)) n = n.parent;
+    return n;
 }
 
 function bare(node: ts.Expression): ts.Expression {
