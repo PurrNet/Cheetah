@@ -67,3 +67,13 @@ public class It
     Dictionary<int, ItFoe> foes = new() { [1] = new() };
     void Run() { if (foes.ContainsKey(2) && foes[2].Hit(1)) Say($"never"); Say($"{foes.Count}"); }
 }
+### OutBesideAChange
+public class ItRoom : object { public int N; public List<int> Done = new(); public int Up() { N++; Done.Add(N); return N; } public bool Take(out int left) { N--; left = N; return N > 0; } }
+public class It { List<ItRoom> rooms = new() { new(), new() }; Dictionary<int, int> grid = new() { [1] = 1, [2] = 0 };
+    void Run() {
+        for (int i = 0; i < 3; i++) { if (!grid.TryGetValue(rooms[0].Up(), out int next)) { Say($"none {next}"); continue; } if (rooms[next].Up() < 1) continue; Say($"{next} {rooms[next].N}"); }
+        foreach (var room in rooms) { if (grid.TryGetValue(room.Up() - 2, out var at) && at > 0) Say($"at {at}"); else Say($"no {at}"); }
+        if (!rooms[0].Take(out int first)) return;
+        if (rooms[1].Take(out int second)) Say($"more {second}");
+        Say($"{first} {second} {rooms[0].N} {rooms[1].N}");
+    } }

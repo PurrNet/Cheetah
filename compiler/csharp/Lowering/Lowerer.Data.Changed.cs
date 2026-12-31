@@ -1580,8 +1580,13 @@ namespace PurrNet.Cheetah.CSharp
         void WorkedOut(DataTake plan, ExpressionSyntax within, SyntaxNode at, string wanted, int depth, Action<int> rest)
         {
             var back = new List<string>();
-            Line(depth, "{");
-            var undo = Take(plan, depth + 1, at, true, back);
+            // What an `if` declares (`if (!grid.TryGetValue(rooms[0].Up(), out int next)) return;`) outlives it: no block
+            bool braced = !(at is IfStatementSyntax && within.Under<SingleVariableDesignationSyntax>().Any());
+            if (braced)
+                Line(depth, "{");
+            else
+                depth--;
+            var undo = Take(plan, depth + 1, at, braced, back);
             var names = dataOpen;
             var first = new List<string>();
             string value = WithAhead(within, first, () => Expression(within));
@@ -1606,7 +1611,8 @@ namespace PurrNet.Cheetah.CSharp
                 dataTaken.Remove(within);
                 kept.ExceptWith(held);
             }
-            Line(depth, "}");
+            if (braced)
+                Line(depth, "}");
         }
 
         // `int Fire() => guns[at].Fire();`, as `return guns[at].Fire();` is
