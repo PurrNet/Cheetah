@@ -531,12 +531,15 @@ func more(here: Game) -> void:
 		return false
 	leave(3)
 	await until(func() -> bool: return here.multiplayer.get_peers().size() == 1)
+	Engine.max_fps = 20   # The peer may send 50 packets a second: at more frames than half of that, two a frame wouldn't show
 	here.get_node("Synchronizer").replication_interval = 0.0
+	await until(func() -> bool: return false, 0.5)
 	states[0] = 0
 	for i in 40:
 		two.told.rpc_id(1, i, "")
 		await process_frame
-	check("a synchronizer's state goes once a frame, whatever comes", states[0] > 20 and states[0] <= 42, states[0])
+	check("a synchronizer's state goes once a frame, whatever comes", states[0] >= 36 and states[0] <= 42, states[0])
+	Engine.max_fps = fps
 	here.get_node("Synchronizer").replication_interval = 100.0
 	wire.lost = Callable()
 	three = enter(3)
