@@ -335,6 +335,13 @@ func _made() -> void:
 	var room := _script("class_name CaseRoom\nextends SimulatedIdentity2D" + TICKS + "\t$Ground.erase_cell(Vector2i.ZERO)\n")
 	var maker := _maker("CaseRoom", _node(Node2D.new(), "CaseRoom", room, [_layer("Ground", set, {Vector2i(0, 0): 0})]))
 	_case("a layer of a scene that code makes", _lower(_root([maker[0]], true), [room, maker[1]]), ["Tiles.TileColliders { all = [", "Tiles.Tilemap { layout"])
+	var bare := _tiles_of([[]])
+	var chunk := _script("class_name CaseChunk\nextends SimulatedIdentity2D\n\nvar age := 0" + TICKS + "\tage += 1\n")
+	for asks: String in ["..", "Lost"]:
+		var part := _script("extends SimulatedIdentity2D" + TICKS + "\t$\"%s\".erase_cell(Vector2i.ZERO)\n" % asks)
+		maker = _maker("CaseChunk", _node(_layer("CaseChunk", bare, {Vector2i(0, 0): 0}), "CaseChunk", chunk, [_node(Node2D.new(), "Part", part, [])]))
+		_case("...one that is its root, by its path" if asks == ".." else "...which a path to none names", _lower(_root([maker[0]], true), [chunk, part, maker[1]]),
+			["Tiles.Tilemap { layout"] if asks == ".." else [], [] if asks == ".." else [" from Part. The scene has one at its root. Name one by its path from there."])
 
 
 # Cells whose tile was deleted from the TileSet

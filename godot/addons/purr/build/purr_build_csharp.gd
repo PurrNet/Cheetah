@@ -860,9 +860,9 @@ static func _spawned_root(s: Dictionary) -> String:
 	return "return Spawn(GodotScenes.%s, %s, Owner { player = owner });" % [PurrLowerScene.prefab_of(s.path), put]
 
 
+var _rays_asked := false   # Whether the game's code asks a RayCast (PurrLowerRay)
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
 # _levels_of; "" where the game changes no scene
-var _rays_asked := false   # Whether the game's code asks a RayCast (PurrLowerRay)
 var _level_text := ""
 var _level_fields := {}   # "Class.Field" of each field that holds scenes to change to: "only" those, or "too" where code makes them
 var _level_values := []   # the paths of the scenes code changes to as values, each told by the prefab it is
@@ -1074,6 +1074,8 @@ func _link_rays(root: Node, nodes: Array, fixed: Array, file: String, above := {
 					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
 					_say({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
 						"code": "PGC0207" if type == PurrLowerTiles.LAYER else "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
+	for one: Dictionary in above.get("ray", {}).get("said", []):
+		_say(one)
 	PurrLowerRay.settle(nodes, named, _say, _navigation, file, fixed)
 	if not _rays_asked:
 		PurrLowerRay.unasked(nodes + [above])

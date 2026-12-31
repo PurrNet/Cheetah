@@ -431,12 +431,15 @@ func _own_rays() -> void:
 		var its := {"path": "res://eye.tscn", "class": "Eye", "flat": false, "position": Vector3.ZERO, "rotation": Quaternion.IDENTITY, "scale": Vector3.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
 		root.remove_child(eye)
 		eye.set_meta(PurrBuild.MADE_BY_CODE, true)
+		eye.top_level = true
 		bake._read_scene(eye, by_path, {"Eye": by_path["res://eye.cs"]}, [], its.nodes, [], [])
 		bake._from_root(eye, its)
 		bake._link_rays(eye, its.nodes, [], its.path, its.root)
 		var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Eye\n{\n}\n", nodes, [], [], [its], [], "none")
 		_check("a ray with a class of its own %s" % ["is one, placed or made by code" if asks else "that no code asks is a node like any other"],
 			nodes.size() == 1 and purr.count("Godot.RayCast {") == (2 if asks else 0), purr)
+		var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s %s" % [d.code, d.message])
+		_check("...whose Top Level is said where it's the root of a scene that code makes", said.size() == 1 and "Eye has Top Level on" in said[0], "\n".join(said))
 		root.free()
 		eye.free()
 

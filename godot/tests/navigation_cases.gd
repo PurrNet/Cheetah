@@ -465,6 +465,14 @@ func _obstacle_nodes() -> void:
 			_case("...but %s with a script of its own is there for that%s" % [its[0], "" if asked else ", also in a game that asks nothing"],
 				_lower(_root([_region("Ground"), _node(its[1].call(), "Own", turns, [])] + ([asker.call()] if asked else [])), [asks, turns] if asked else [turns]),
 				["Transform { localPosition = float3(7.0, 0.0, 5.0)", "CaseNavTurns {"], [], ["Godot.NavigationObstacle", "Godot.NavigationRegion"])
+	# (the scene's own root too, where a field is set to it)
+	for its: Array in [["an obstacle", _obstacle(CUTS), "affect_navigation_mesh", "Godot.NavigationObstacle { shape = Godot.Obstacle { radius = 1.5,"], ["a region", _region("Main"), "enabled", "Godot.NavigationRegion {"]]:
+		var shuts := _script("extends SimulatedIdentity\n\n@export var way: %s" % its[1].get_class() + TICKS + "\tway.%s = false\n" % its[2])
+		var door := _node(Node3D.new(), "Door", shuts, [])
+		its[1].add_child(door)
+		its[1].add_child(asker.call())
+		door.set("way", its[1])
+		_case("...and %s that is the scene's root is there for the field that holds it" % its[0], _lower(its[1], [asks, shuts]), [its[3]])
 	var made := _script("class_name CaseNavBarrel\n" + IDLES)
 	var path := _save("Barrel", _node(Node3D.new(), "Barrel", made, [_obstacle(CUTS)]))
 	var maker := _script("extends SimulatedIdentity\n\n@export var barrel: PackedScene\nvar seen := 0\n")

@@ -296,7 +296,7 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			given[p.name] = _kept(get(p.name))
-	var ok := _lower(scripts, scene, actions, title)
+	var ok := _lower(scripts, scene.duplicate(true), actions, title)
 	_let_go()
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
@@ -319,7 +319,7 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 			set(name, _kept(given[name]))
 		_tokens = tokens
 		_player_types = next
-		ok = _lower(scripts, scene, actions, title)
+		ok = _lower(scripts, scene.duplicate(true), actions, title)
 		_let_go()
 		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
 			_stopped(doing, "which fields hold a player didn't settle")
@@ -792,8 +792,9 @@ func _dimensions(scene: Array, system_scripts: Array = [], scripts: Array = []) 
 	var placed := scene.filter(func(n: Dictionary) -> bool: return n.has("position"))
 	flat_places = flat or (deep_at == "" and not "SimulatedIdentity" in bases and ("SimulatedIdentity2D" in bases
 		or placed.any(func(n: Dictionary) -> bool: return n.get("flat", false)) and placed.all(func(n: Dictionary) -> bool: return n.get("flat", false))))
-	flat = flat or flat_places and (_classes.values().any(func(c: Dictionary) -> bool: return c.fields.values().any(func(f: Dictionary) -> bool: return PurrLowerRay.holds(f.type)))
-		or scripts.any(func(s: Dictionary) -> bool: return PurrGDParser.new().read(s.text, _tokens).any(func(t: Dictionary) -> bool: return t.text == "RayCast2D")))
+	if flat_places and not scene.any(func(n: Dictionary) -> bool: return n.has("ray") and not n.get("flat", false)):
+		flat = (flat or _classes.values().any(func(c: Dictionary) -> bool: return c.fields.values().any(func(f: Dictionary) -> bool: return PurrLowerRay.holds(f.type) and not "3D" in f.type))
+			or scripts.any(func(s: Dictionary) -> bool: return PurrGDParser.new().read(s.text, _tokens).any(func(t: Dictionary) -> bool: return t.k == "ident" and t.text == "RayCast2D")))
 	if flat_at != "" and deep_at != "":
 		_file = _scene_file()
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])

@@ -1600,7 +1600,7 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 		d["ray"] = PurrLowerRay.describe(root, node)
 		if pointed.get(node, "") == "":
 			d.ray["asked"] = true
-	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and node != root else []
+	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and (node != root or pointed.has(node)) else []
 	if not of_ground.is_empty():
 		d[of_ground[0]] = of_ground[1]
 		if pointed.get(node, "") == "":

@@ -274,6 +274,7 @@ static func find(at: Dictionary, from: String, path: String) -> String:
 	var to := ""
 	if not path.begins_with("%"):
 		to = (from + "/" + path).simplify_path().trim_prefix("./")
+		to = "." if to == "" else to
 		return to if at.has(to) else ""
 	for p: String in at:   # The scene's own first, a unique name being unique in the scene it was saved in
 		if at[p][kind_of(at[p])].unique and p.get_file() == path.substr(1):
@@ -285,7 +286,7 @@ static func find(at: Dictionary, from: String, path: String) -> String:
 static func not_found(there: Array, from: String, asked: String, file: String, type := "RayCast") -> String:
 	if type.begins_with("Navigation") or type == PurrLowerTiles.LAYER:
 		return "`%s` names no %s in %s from %s. %s" % [asked, type, file, "its root" if from == "." else from,
-			"Add one there." if there.is_empty() else "The scene has %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]
+			"Add one there." if there.is_empty() else "The scene has %s. Name one by its path from there." % ", ".join(PackedStringArray(there.map(func(p: String) -> String: return "one at its root" if p == "." else p)))]
 	return "`%s` names no RayCast in %s from %s. %s" % [asked, file, "its root" if from == "." else from,
 		"Add a RayCast3D or a RayCast2D there." if there.is_empty()
 		else "The scene's rays are %s. Name one by its path from there." % ", ".join(PackedStringArray(there.map(func(p: String) -> String: return "its root" if p == "." else p)))]
