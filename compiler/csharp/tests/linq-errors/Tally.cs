@@ -224,6 +224,12 @@ public class Tally : SimulatedIdentity
         total = near.Sum(s => Kept(s)); // expect: PCS0550
         total = scores.Sum(s => Kept(s));
         total = scores.ToList().Sum(s => Grown(s));
+        scores.RemoveAll(s => Grown(s) > 3); // expect: PCS0550
+        seen.RemoveWhere(s => Emptied(s)); // expect: PCS0550
+        // ...and one that only reads it, or hands it to code that only reads it, changes nothing
+        total = scores.Sum(s => Above(scores, s)) + scores.Where(s => Above(scores, s) > 1).Count() + seen.Count(s => Held(seen, s));
+        if (scores.Exists(s => Above(scores, s) > 3 && scores.Contains(s + 1))) total += 1;
+        scores.ForEach(s => total += Above(scores, s));
         var found = new List<int>();
         scores.ForEach(s => found.Add(s));
         // A comparison .NET runs as often as its sort likes
@@ -233,6 +239,15 @@ public class Tally : SimulatedIdentity
     }
 
     public int[] lines = new int[0];
+
+    static int Above(List<int> all, int s)
+    {
+        int above = 0;
+        foreach (int one in all) if (one > s) above++;
+        return above;
+    }
+
+    static bool Held(HashSet<int> all, int s) => all.Contains(s + 1);
 
     int Grown(int s)
     {

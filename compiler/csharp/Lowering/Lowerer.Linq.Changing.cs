@@ -43,7 +43,7 @@ namespace PurrNet.Cheetah.CSharp
                 // (A sort has every item before it works the first key out)
                 if (IsOrder(StepName(step, model)) || GoneThrough(step).FirstOrDefault(source => MayGiveAnother(body, source, items)) is not ExpressionSyntax gone)
                     return true;
-                RefuseAt(lambda ? body.Parent : body, "PCS0550", $"{(lambda ? "The lambda in " : "")}{what} can change the {CollectionKind(model.GetTypeInfo(gone).Type)} it goes through. {CopyFirst(step, gone) ?? instead}");
+                RefuseAt(lambda ? body.Parent : body, "PCS0550", $"{(lambda ? "The lambda in " : "")}{what} can change the {CollectionKind(model.GetTypeInfo(gone).Type)} it goes through. {CopyFirst(step, gone) ?? (StepName(step, model) is "RemoveAll" or "RemoveWhere" ? $"Change it before or after {what}." : instead)}");
                 return false;
             }
             string said = lambda && step is InvocationExpressionSyntax sort ? ShuffleRefused(sort, StepName(sort, model), (LambdaExpressionSyntax)body.Parent) : null;

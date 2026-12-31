@@ -96,6 +96,8 @@ PCS0550 The query's `let` changes something, which a query can't do in simulated
 PCS0550 The lambda in `Select` can change the list it goes through. Go through a copy: `scores.ToList()`.
 PCS0550 The lambda in `Where` can change the set it goes through. Go through a copy: `seen.ToList()`.
 PCS0550 The lambda in `Exists` can change the list it goes through. Go through a copy: `scores.ToList()`.
+PCS0550 The lambda in `RemoveAll` can change the list it goes through. Change it before or after `RemoveAll`.
+PCS0550 The lambda in `RemoveWhere` can change the set it goes through. Change it before or after `RemoveWhere`.
 # A comparison that changes something
 PCS0550 The comparison in `Sort` changes something, which a sort can't do in simulated code. Change it before or after the sort.
 # A dictionary's entries sorted, whose loop takes them apart

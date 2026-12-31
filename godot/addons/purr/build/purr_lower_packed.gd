@@ -440,7 +440,7 @@ static func _holding(what: String, of: String) -> String:
 # Which of the two it is can't be told, and one of them would be a copy
 func _unsure(e: Dictionary, to: String) -> Dictionary:
 	if _saying:
-		lower._error(e.get("line", 1), e.get("col", 1), "PGD0139", "This can be an `Array` or a `%s`, and Godot copies only one of them here. Keep each in names of its own." % (to if _packed(to) else "Packed array"))
+		lower._error(e.get("line", 1), e.get("col", 1), "PGD0139", "This can be an `Array` or a `%s`, and Godot copies only one of them here. Use a variable of its own for each." % (to if _packed(to) else "Packed array"))
 	return e
 
 
