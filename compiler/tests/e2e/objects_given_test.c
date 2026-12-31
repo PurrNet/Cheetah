@@ -21,7 +21,7 @@ typedef struct plain_slot { int32_t at, pad; plain_may row; purr_text tag; purr_
 typedef struct plain_may_slot { plain_slot value; bool ok; uint8_t pad[7]; } plain_may_slot;
 typedef struct plain_unit { int32_t hp, pad; plain_row row; } plain_unit;
 typedef struct plain_mine { plain_row mine; plain_may pick; } plain_mine;
-typedef struct plain_bag { int32_t ticks, pad; purr_list rows; plain_may best; purr_map named; } plain_bag;
+typedef struct plain_bag { int32_t ticks, pad; purr_list rows; plain_may best; purr_map named; purr_list road; } plain_bag;
 typedef struct plain_seen {
     int32_t n, pad;
     plain_row last, twin;
@@ -214,6 +214,24 @@ PURR_TEST(objects_given_the_packet_has_their_values)
     PURR_REQUIRE(section(PURR_PACKET_COMPONENT_LOCAL, "Unit local", &mine, sizeof mine));
     PURR_CHECK(mine.mine.count == 0 && mine.pick.ok && mine.pick.value.count == 1);
     end();
+}
+
+// Every type's fields have shapes of their own types, whichever types before it have objects in a store
+PURR_TEST(objects_given_each_field_has_its_shape)
+{
+    const purr_layout *const layout = &purr_game_layout;
+    int seen = 0;
+    for (uint32_t i = 0; i < layout->type_count; i++) {
+        const purr_layout_type *const t = &layout->types[i];
+        const uint16_t *const of = purr_shapes_of(&purr_game_embed.shapes, layout, (int32_t)i);
+        for (uint32_t k = 0; k < t->field_count; k++, seen++) {
+            const purr_embed_shape *const s = purr_shape_at(&purr_game_embed.shapes, of[k]);
+            PURR_REQUIRE(s);
+            PURR_CHECK(strncmp(t->fields[k].type, s->type, strlen(s->type)) == 0); // (`Row#object` is a `Row`)
+            PURR_CHECK(s->kind != PURR_SHAPE_STRUCT || s->ref >= 0);
+        }
+    }
+    PURR_CHECK(seen > 20);
 }
 
 // As it was read, with one number that's another: nothing else is, and every place has the object it had

@@ -60,6 +60,7 @@ static void gen_shapes(gen *g, const layout_decls *extras)
     VEC(int) fields = {0};
     for (int i = 0; i < types.count + (extras ? extras->count : 0); i++) {
         const decl *d = plain_decl(i < types.count ? types.items[i] : extras->items[i - types.count]);
+        if (i < types.count && types.items[i]->is_shared) continue; // The layout says no fields of it: its objects are in a store
         for (int k = 0; k < d->fields.count; k++) vec_push(fields, embed_shape_of(&shapes, d->fields.items[k].type));
     }
     const embed_types worked = extras ? embed_work_field_types(prog) : (embed_types){0};

@@ -8,6 +8,7 @@ struct Row
 }
 
 const List<int> PATH = [1, 2, 3];
+const List<int> ROAD = [4, 5];
 
 singleton Bag
 {
@@ -15,6 +16,7 @@ singleton Bag
     List<Row> rows;
     Row? best;
     Map<string, Row> named;
+    List<int> road;
 }
 
 component Unit
@@ -81,6 +83,8 @@ system Fill(mut Bag bag)
     bag.rows.Add(Row { count = 3, name = "third" });
     bag.best = first;
     bag.named["one"] = first;
+    bag.road = ROAD;
+    bag.road.Add(6); // (The constant is one object, which the match has)
     Spawn(Unit { hp = 5, row = first });
 }
 
