@@ -124,15 +124,19 @@ public struct ItGrade
     public int points;
     public override string ToString() { int at = 0; while (at < Steps.Length && points >= Steps[at]) at++; return $"{points}{Unit}, grade {at}, from {Home}"; }
 }
-public struct ItKept { public int coins; public override string ToString() => $"{coins} of {ItSafe.most}"; }
-public static class ItSafe { public static int most; public static ItKept Held => new ItKept { coins = 3 }; public static string Said => $"{Held}"; }
+public struct ItKept { public int coins; public override string ToString() => $"{ItSafe.Words[coins]} of {ItSafe.Most}"; }
+public static class ItSafe
+{
+    public static readonly Dictionary<int, string> Words = new Dictionary<int, string> { { 3, "three" }, { 4, "four" } }; public const int Most = 9;
+    public static ItKept Held => new ItKept { coins = 3 }; public static string Said => $"{Held}";
+}
 public class It
 {
     ItGrade grade;
     void Run()
     {
         grade.points = 60; Say($"{grade} {new ItGrade { points = 95 }} {new ItGrade()}");
-        ItSafe.most += 2; string a = ItSafe.Said; ItSafe.most += 5; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}");
+        string a = ItSafe.Said; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}, {new ItKept { coins = 4 }}");
     }
 }
 

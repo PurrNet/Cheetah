@@ -624,7 +624,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             var m = ModelOf(value.SyntaxTree);
             foreach (var says in SaidIn(value.Parent, m))
-                if (FactsOf(says) != null && !f.Calls.Any(site => Same(site.Callee, says)))
+                if ((studied ? FactsOf(says) : Learn(says)) != null && !f.Calls.Any(site => Same(site.Callee, says)))
                     f.Calls.Add(new CallSite { Callee = says });
             foreach (var name in value.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {

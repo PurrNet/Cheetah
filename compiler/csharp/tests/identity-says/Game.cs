@@ -37,6 +37,7 @@ public static class Rules
     {
         bank.kept.coins = 9;
         Spawn(new Shop());
+        Spawn(new Bell());
     }
 
     [Simulate]
