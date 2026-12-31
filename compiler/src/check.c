@@ -15456,14 +15456,15 @@ static bool same_place(const expr *a, const expr *b)
     return false;
 }
 
-// The same through elements too, found by numbers, names and sums of them: rows[i + 1].tags
+// The same through elements too, found by numbers, names and sums of them: rows[i + 1].tags. Not a map's: a place for its key
+// is made there where it has none, `lists[3] = lists[3].Copy()`
 static bool same_path(const expr *a, const expr *b)
 {
     if (a->kind != b->kind || a->method || b->method) return false;
     switch ((int)a->kind) {
     case E_INT: return a->int_value == b->int_value;
     case E_MEMBER: return str_eq(a->member, b->member) && same_path(a->object, b->object);
-    case E_INDEX: return same_path(a->object, b->object) && same_path(a->lhs, b->lhs);
+    case E_INDEX: return a->object->type.kind == TY_LIST && same_path(a->object, b->object) && same_path(a->lhs, b->lhs);
     case E_BINARY: return a->op == b->op && same_path(a->lhs, b->lhs) && same_path(a->rhs, b->rhs);
     }
     return same_place(a, b);

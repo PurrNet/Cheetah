@@ -17,6 +17,10 @@ singleton Table
     int mapped;
     int seated;
     int plain;
+    Map<int, List<int>> lists;
+    Map<int, Map<int, int>> maps;
+    Map<int, Seat> owners;
+    int places;
 }
 
 event(EarlySpawned) Deal(mut Table table)
@@ -47,6 +51,12 @@ event(EarlySpawned) Deal(mut Table table)
     table.numbers = table.numbers.Copy();
     table.numbers.Add(3);
     table.plain = table.seats[0].plain.count * 10 + table.numbers.count;
+
+    // A key that isn't there gets its place by being written, copied from itself or not
+    table.lists[3] = table.lists[3].Copy();
+    table.maps[3] = table.maps[3].Copy();
+    table.owners[3].plain = table.owners[3].plain.Copy();
+    table.places = table.lists.count * 100 + table.maps.count * 10 + table.owners.count;
 }
 
 scene Main { }
