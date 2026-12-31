@@ -28,7 +28,16 @@ component Barge
     List<int> cargo;
 }
 
-singleton Crowd { int wanted; int made; int cargo; } // The test sets how many, and what a barge carries
+// Swings to and fro on the right, and the second player's walker pushes a button on it from wherever it is: that takes
+// the region it's in to have the post, which the other lends it
+component Post
+{
+    [Position] float2 position;
+    float way;
+    int pushed;
+}
+
+singleton Crowd { int wanted; int made; int cargo; bool posts; } // The test sets how many, what a barge carries, and whether there's a post
 
 scene Main { }
 
@@ -45,6 +54,8 @@ system Gather(mut Crowd crowd)
         Spawn(Drifter { position = float2(i * 22.0 / crowd.wanted - 11.0, 2 + i % 10), way = i % 2 == 0 ? -1.32 : 1.32 });
         crowd.made += 1;
     }
+    if (crowd.posts) Spawn(Post { position = float2(4, 3), way = 2.2 });
+    crowd.posts = false;
     if (crowd.cargo == 0) return;
     mut var barge = Barge { position = float2(-6, 0) };
     for (int i = 0; i < crowd.cargo; i++) barge.cargo.Add(i * 7919);
@@ -68,17 +79,40 @@ system Drift(mut Drifter drifter, Time time)
     drifter.position.x += drifter.way * time.dt;
 }
 
+system Swing(mut Post post, Time time)
+{
+    if (post.position.x > 5) post.way = -2.2;
+    if (post.position.x < 3) post.way = 2.2;
+    post.position.x += post.way * time.dt;
+}
+
+system Push(Walker walker, Time time, query (with Post) posts, mut World world)
+{
+    if (walker.player != PlayerID(1) || time.tick % 50 != 0) return;
+    foreach (var row in posts) world.Edit<Post>(row.entity, post) { post.pushed += 1; }
+}
+
 local singleton Screen
 {
     int drawn; // Walkers of each player this frame, a digit each
     float a;   // Where the first player's was drawn, and the second's
     float b;
+    int posts;
+    float post;
+    int pushed;
 }
 
-view Begin(mut Screen screen) { screen.drawn = 0; }
+view Begin(mut Screen screen) { screen.drawn = 0; screen.posts = 0; }
 
 view Draw(Walker walker, mut Screen screen)
 {
     if (walker.player == PlayerID(0)) { screen.drawn += 1; screen.a = walker.position.x; }
     if (walker.player == PlayerID(1)) { screen.drawn += 10; screen.b = walker.position.x; }
+}
+
+view DrawPost(Post post, mut Screen screen)
+{
+    screen.posts += 1;
+    screen.post = post.position.x;
+    screen.pushed = post.pushed;
 }

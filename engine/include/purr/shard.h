@@ -252,6 +252,8 @@ typedef struct purr_shard_game {
     // Each other shard whose numbered messages it took, and through which
     // number: what of theirs it has when they send it again.
     void (*taken)(const void *world, void (*each)(void *context, uint32_t shard, uint32_t number), void *context);
+    // Through which number it has sent messages of its own.
+    uint32_t (*sent)(const void *world);
 } purr_shard_game;
 
 

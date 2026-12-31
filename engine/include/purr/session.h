@@ -657,6 +657,10 @@ typedef struct purr_view_correction {
     // From a shard beside the one this machine plays in (purr_client_set_beside):
     // only that world's own entities' errors count, and it never resets the rest.
     bool beside;
+    // In a sharded match, every shard's of this update, this one among them: what is in this one now can have been
+    // drawn from another. NULL for none.
+    const struct purr_view_correction *shards;
+    uint32_t shard_count;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
@@ -1185,6 +1189,10 @@ float purr_client_ease_seconds(const purr_client *c);
 // A sharded match's client of a shard beside the one its machine plays in
 // (purr/shard_client.h): what it corrects says so (purr_view_correction.beside).
 void purr_client_set_beside(purr_client *c, bool beside);
+// The clients of a sharded match's shards that one machine follows, by shard (NULL for one it doesn't), once they were
+// updated: what one's world as predicted sent into another's shard is in that one's as predicted from then on, as its
+// server will have it (engine/src/session_arriving.h).
+void purr_clients_hand_over(purr_client *const *clients, uint32_t count);
 
 // ---------------------------------------------------------------------------
 // Session: what a host program uses. Start runs a server with this machine's

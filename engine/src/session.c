@@ -8040,6 +8040,7 @@ struct purr_client {
     bool out, out_ahead;
     packet_port *packets; // Its session's: NULL for a client with none
     struct early_inputs *early; // The others' inputs before their ticks run: NULL in a match without them (session_early.h)
+    struct arrivals *arrivals; // What other shards' clients predict comes here: NULL where none does (session_arriving.h)
     // Its session's, for a recorder (purr_session_record): each tick it confirms from the server's frame, as a
     // journal record of it (journal_tick's: the frame and the downloads it names), with the worlds before and after
     void (*journal)(void *user, uint32_t tick, const uint8_t *record, uint32_t size, const void *before, const void *after);
@@ -8745,9 +8746,10 @@ static void preserve_view_before_grow(purr_client *c, const uint32_t oldest)
     }
 }
 
-static void finish_view_correction(purr_client *c)
+// What there is to correct, once its worlds are as they'll be drawn: false for nothing
+static bool view_correction_of(purr_client *c, purr_view_correction *out)
 {
-    if (!c->correction_pending) return;
+    if (!c->correction_pending) return false;
     if (!c->correction_reset) {
         if (!c->correction_before && !c->correction_previous) c->correction_reset = true;
         else {
@@ -8762,7 +8764,7 @@ static void finish_view_correction(purr_client *c)
     const void *after_prev = reset || !c->presented_previous ? NULL
         : c->correction_after_previous ? c->correction_after_previous
         : c->correction_after_prev_live ? world_at(c, c->presented_tick - 1u) : c->correction_previous;
-    const purr_view_correction correction = {
+    *out = (purr_view_correction){
         .before = reset ? NULL : c->correction_before,
         .before_previous = reset ? NULL : c->correction_previous,
         .after = after,
@@ -8772,6 +8774,13 @@ static void finish_view_correction(purr_client *c)
         .reset = reset,
         .beside = c->beside,
     };
+    return true;
+}
+
+static void finish_view_correction(purr_client *c)
+{
+    purr_view_correction correction;
+    if (!view_correction_of(c, &correction)) return;
     if (c->desc.correct_views) c->desc.correct_views(c->desc.user, &correction);
     discard_view_correction(c);
 }
@@ -9058,6 +9067,10 @@ static void load_snapshot(purr_client *c);
 static bool world_kept(const purr_client *c, uint32_t tick);
 
 #include "session_early.h"
+
+static void predict_from(purr_client *c, uint32_t from);
+
+#include "session_arriving.h"
 
 static bool client_windows(purr_client *c, const uint32_t tick_rate)
 {
@@ -10747,6 +10760,7 @@ static double rerun_first_cost(const purr_client *c)
 static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, const bool rewrite)
 {
     const purr_game *g = c->game;
+    if (tick == c->verified) arrivals_take(c, world, tick, true);
     // What's far from this machine's player isn't run: as the server last
     // confirmed it, from the verified world each run of predictions starts
     // from, which has none tagged. While nothing is far, each tick looks again.
@@ -10788,6 +10802,8 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     const uint64_t started = c->desc.now_ns ? c->desc.now_ns() : 0u;
     c->ran_ahead++;
     run_tick(c, world, tick);
+    arrivals_take(c, world, tick + 1u, false);
+    arrivals_note(c, world, tick + 1u);
     if (rewrite) finish_view_rewrite(c, tick + 1u);
     if (c->desc.now_ns) note_tick_cost(c, (double)(c->desc.now_ns() - started) * 1e-9);
 }
@@ -11467,6 +11483,7 @@ static void adopt_world(purr_client *c, void *world, const uint32_t tick)
     c->repair_stream = false;
     c->commands_need_world = false;
     c->verified = c->ahead = tick;
+    arrivals_start(c, tick);
     c->skipped_from = c->skipped_to = 0u;
     c->miss_streak = 0u;
     c->stale_pending = false;
@@ -11912,7 +11929,8 @@ static void play_through(purr_client *c, const uint32_t minimum)
             c->repair_tick = tick + 1u;
             break;
         }
-        const bool matched = tick < c->ahead && tick < c->let_go && tick < c->input_guessed && as_predicted(c, f);
+        const bool matched = tick < c->ahead && tick < c->let_go && tick < c->input_guessed
+            && !arrivals_in(c, tick + 1u) && as_predicted(c, f);
         if (tick < c->ahead) {
             if (matched) c->miss_streak = 0u;
             else if (c->miss_streak < 1000u) c->miss_streak++;
@@ -11968,6 +11986,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             ok = apply_frame_to(c, world_at(c, tick + 1u), f, true, &hash) > 0;
             if (profile) profile->again = false;
             finish_view_rewrite(c, tick + 1u);
+            arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
             if (ok && near_kept && c->game->near_same(c->near_kept, world_at(c, tick + 1u))) {
                 c->far_from = tick + 1u; // The ticks after it stand, run as they were
@@ -12001,6 +12020,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
         drop_frame(f);
         purr_hearing_confirm(&c->hearing, tick); // What it sent is certain now
         c->verified++;
+        if (parts & FRAME_SHARD) arrivals_came(c);
         // Catch-up consumes old backlog faster than real time. Present its newest
         // confirmed state so retaining a display interval cannot stall catch-up.
         if (c->catching_up) c->verified_view = (double)c->verified;
@@ -12827,6 +12847,7 @@ void purr_client_destroy(purr_client *c)
         free(c->consensus);
     }
     early_free(c);
+    arrivals_free(c);
     free(c);
 }
 
@@ -13038,7 +13059,7 @@ void purr_client_update(purr_client *c, const double now)
 {
     update_client(c, now);
     note_ahead(c);
-    finish_view_correction(c);
+    if (!arrivals_together(c)) finish_view_correction(c);
 }
 
 float purr_client_ease_seconds(const purr_client *c)
@@ -15353,6 +15374,7 @@ static void commit_client(purr_client *c, const purr_game *g, client_migration *
     c->game = g;
     c->desc.game = g;
     early_start(c); // (Those that came are the old build's)
+    arrivals_free(c);
     c->repair_tick = 0;
     c->repair_stream = false;
     if (g->client_state && c->loaded) c->need_snapshot = true;
@@ -15365,6 +15387,7 @@ static void commit_client(purr_client *c, const purr_game *g, client_migration *
     }
     if (c->loaded) {
         c->ahead = c->verified;
+        arrivals_start(c, c->verified);
         c->let_go = c->input_guessed = c->far_from = UINT32_MAX;
         c->first_tick = c->verified; // Views don't blend from the old build's world
         c->verified_view = (double)c->verified;
@@ -15393,6 +15416,7 @@ static void take_server_world(purr_client *c, const purr_server *s)
     forget_owed(c, s->tick);
     c->verified = s->tick;
     c->ahead = s->tick;
+    arrivals_start(c, s->tick);
     c->far_drawn_update = 0;
     c->let_go = c->input_guessed = c->far_from = UINT32_MAX;
     c->first_tick = s->tick;

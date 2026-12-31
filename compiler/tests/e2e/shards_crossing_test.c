@@ -134,13 +134,18 @@ static void sample(void *user, const uint32_t tick, void *input)
     *(Controls *)input = (Controls){.x = ((const machine *)user)->push};
 }
 
+static void correct(void *user, const purr_view_correction *correction)
+{
+    purr_local_correct(&((machine *)user)->local, correction);
+}
+
 static void join(const uint32_t index, const double delay)
 {
     machine *m = &machines[index];
     *m = (machine){.index = index, .delay = delay};
     m->client = purr_shard_client_create(&(purr_shard_client_desc){
         .client = {.game = &purr_game_api, .transport = line_to(m, 0), .server = purr_loopback_address(10u), .sample = sample,
-                   .user = m, .lead = 1, .lead_frame = true},
+                   .user = m, .lead = 1, .lead_frame = true, .correct_views = correct},
         .reach = reach, .user = m}, now);
     PURR_REQUIRE(m->client != NULL);
     purr_local_init(&m->local);
@@ -156,6 +161,7 @@ static Screen draw(machine *m)
     purr_views_begin(&m->views, &m->devices);
     purr_frame(home.current, home.previous, home.alpha, home.verified, home.verified_previous, home.verified_alpha,
                &m->local, &m->views);
+    purr_client_mark_presented(purr_shard_client_home(m->client));
     purr_shard_client_mark_presented(m->client);
     return m->local.Screen;
 }
@@ -174,7 +180,10 @@ static void frame(void)
         purr_shards_update(shards, now);
     }
     for (uint32_t i = 0; i < PLAYERS; i++) {
-        if (machines[i].client) purr_shard_client_update(machines[i].client, now);
+        machine *m = &machines[i];
+        if (!m->client) continue;
+        purr_local_age_views(&m->local, 1.0f / 60.0f, purr_client_ease_seconds(purr_shard_client_home(m->client)));
+        purr_shard_client_update(m->client, now);
     }
 }
 
@@ -316,14 +325,80 @@ PURR_TEST(shards_a_crowd_at_the_border_holds_no_walker_up)
         looks = i < 8u ? 4u : 1u;
         const crossing c = cross(crowd, 2, delays[i % 4u]);
         PURR_CHECK(c.server.most <= 2);
+        PURR_CHECK(c.screen.most <= 1);
         PURR_CHECK(c.frames <= 190);
         PURR_CHECK(c.kept_up);
-        if (c.server.most > 2) {
-            printf("%d drifters, %.0f ms: stood still %d frames at x = %.2f\n", crowd, delays[i % 4u] * 1000.0, c.server.most,
-                   c.server.where);
+        if (c.server.most > 2 || c.screen.most > 1) {
+            printf("%d drifters, %.0f ms: stood still %d frames at x = %.2f, and on the screen %d at %.2f\n", crowd,
+                   delays[i % 4u] * 1000.0, c.server.most, c.server.where, c.screen.most, c.screen.where);
         }
     }
     looks = 4;
+}
+
+#define PLAY 170 // Frames: then the first player is out of reach of the region the others are in
+
+// What the first player's screen shows of a play: their walker goes left, and the second's until its frame `turn`, when it
+// goes back. False where it shows one of them twice or not at all, or anything went wrong
+static bool play(const uint32_t regions, const double delay, const int turn, Screen seen[PLAY])
+{
+    open_world(0, regions);
+    ((purr_world *)(uintptr_t)purr_shards_world(shards, 0))->Crowd.posts = true;
+    join(0, delay);
+    for (int i = 0; i < 60; i++) frame();
+    join(1, delay);
+    for (int i = 0; i < 240; i++) {
+        frame();
+        draw(&machines[0]);
+        draw(&machines[1]);
+    }
+    bool good = true;
+    for (int i = 0; i < PLAY; i++) {
+        machines[0].push = -1.0f;
+        machines[1].push = i < turn ? -1.0f : 1.0f;
+        frame();
+        seen[i] = draw(&machines[0]);
+        draw(&machines[1]);
+        good = good && seen[i].drawn == 11 && seen[i].posts == 1;
+    }
+    good = good && keeps_up(&machines[0]) && keeps_up(&machines[1]);
+    close_world();
+    return good;
+}
+
+// Between two regions the screen shows what it shows in one. A walker goes across as this machine predicts it, and is
+// drawn from the region it's in from then on. So does another player's, which can have turned round just before, as this
+// machine learns a round trip later: that comes right as any other wrong guess. And what a region lends another, for a tick
+// of code there, goes on moving.
+PURR_TEST(shards_a_border_shows_on_no_screen)
+{
+    static const double delays[] = {0.0, 0.02, 0.04, 0.08};
+    static const int turns[] = {88, 93, 98, 142}; // The second's walker is at the border at about frame 96
+    for (uint32_t i = 0; i < 4u; i++) {
+        for (uint32_t t = 0; t < 4u; t++) {
+            static Screen one[PLAY], two[PLAY];
+            PURR_CHECK(play(1, delays[i], turns[t], one));
+            PURR_CHECK(play(2, delays[i], turns[t], two));
+            float most[3] = {0};
+            int at[3] = {0};
+            for (int f = 0; f < PLAY; f++) {
+                const float off[3] = {fabsf(one[f].a - two[f].a), fabsf(one[f].b - two[f].b), fabsf(one[f].post - two[f].post)};
+                for (int k = 0; k < 3; k++) {
+                    if (off[k] <= most[k]) continue;
+                    most[k] = off[k];
+                    at[k] = f;
+                }
+            }
+            // A tick's way, 0.07, is what the two plays' clocks can be apart
+            const bool same = most[0] < 0.1f && most[1] < 0.1f && most[2] < 0.1f;
+            PURR_CHECK(same);
+            PURR_CHECK(two[PLAY - 1].pushed > one[0].pushed);
+            if (!same) {
+                printf("%.0f ms, back at %d: their own is %.2f off at frame %d, the other's %.2f at %d, the post %.2f at %d\n",
+                       delays[i] * 1000.0, turns[t], most[0], at[0], most[1], at[1], most[2], at[2]);
+            }
+        }
+    }
 }
 
 // Frames until a player who joins after a while has a walker, beside one who only watches from `delay` seconds away
