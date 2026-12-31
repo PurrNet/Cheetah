@@ -7,8 +7,6 @@ on the map. It's sent once and may be lost. Nothing in the match waits for it an
 
 For anything the game's rules depend on, send a [command](commands.md) instead.
 
-For a chat or a lobby, [Godot's own `@rpc`](godot-multiplayer.md) works too, and always arrives.
-
 Give the packet a type of its own, with the fields it carries:
 
 ```gdscript

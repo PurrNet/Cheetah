@@ -3,8 +3,8 @@ using Godot;
 namespace PurrNet.Cheetah
 {
     /// <summary>
-    /// Runs Godot's own multiplayer (<c>[Rpc]</c>, <c>MultiplayerSpawner</c>, <c>MultiplayerSynchronizer</c>) between the
-    /// players of a match, for what isn't part of it: a chat, a lobby, a menu. Set one once on every machine, before a match
+    /// Runs the code a game has for Godot's own multiplayer (<c>[Rpc]</c>, <c>MultiplayerSpawner</c>, <c>MultiplayerSynchronizer</c>) between the
+    /// players of a match: set it where the game set an <c>ENetMultiplayerPeer</c>. In new code, send commands and packets. Set one once on every machine, before a match
     /// or in one: it connects with each match this machine is in, and waits between them.
     /// <code>public override void _Ready() => Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();</code>
     /// Godot's server, peer 1, is the first player there who has set one, and every other peer's ID is their player number.

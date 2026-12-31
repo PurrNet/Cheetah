@@ -1,20 +1,40 @@
 <!-- Written by the framework's docs tool from its shared page godot-multiplayer.md: edit that page and write it again, not this file. -->
 
-# Keep Godot's multiplayer for chat and lobbies
+# Bring your Godot multiplayer code
 
-Godot's own multiplayer works beside a match: `@rpc`, `rpc_id`, `MultiplayerSpawner` and `MultiplayerSynchronizer`. Use it
-for what isn't part of the game's rules, like a chat, a lobby or a menu. It runs on the match's own connection, so it works in
-every [hosting mode](network.md) and needs no port.
+A game that uses Godot's own multiplayer can keep that code as it moves to Cheetah. Use `CheetahMultiplayerPeer` in place of
+your `ENetMultiplayerPeer`: `@rpc`, `rpc_id`, `MultiplayerSpawner`, `MultiplayerSynchronizer` and add-ons built on them go on
+working, over the match's own connection. That works in every [hosting mode](network.md) and needs no port.
 
-For anything the match depends on, use a [command](commands.md) instead.
+This is for code you already have. In new code, send a [command](commands.md) for what must arrive, like a chat or who is
+ready, and a [packet](packets.md) for what may be lost, like voice.
 
-Set the peer once, on every machine. Your RPCs stay as they are:
+## Swap the peer
+
+Where your game made its server, open a room. Where it connected to one, join the room by its code. Both set the peer:
+
+```csharp
+public partial class Connection : Node
+{
+    public void Host()
+    {
+        Session.Open();
+        Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
+    }
+
+    public void Join(string code)
+    {
+        Session.Join(code);
+        Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
+    }
+}
+```
+
+The rest stays as it is, such as this chat:
 
 ```csharp
 public partial class Chat : Node
 {
-    public override void _Ready() => Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
-
     public void Say(string text) => Rpc(nameof(Heard), text);
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true)]
@@ -22,33 +42,14 @@ public partial class Chat : Node
 }
 ```
 
-You can set it before a match. It connects when this machine is in one, and again in the next.
+Players need to be in a room to reach each other, so open it before your lobby. The peer connects when this machine is in a
+match, and again in the next.
 
-## A lobby
+## Then move the gameplay
 
-Players need a match to talk to each other, so open the room first and let the lobby be part of it. An RPC that asks the
-server works as in any Godot game:
-
-```csharp
-public partial class ReadyUp : Node
-{
-    readonly System.Collections.Generic.HashSet<int> _ready = new();
-
-    public void PressReady() => RpcId(1, nameof(SetReady));
-
-    [Rpc(MultiplayerApi.RpcMode.AnyPeer, CallLocal = true)]
-    void SetReady()
-    {
-        _ready.Add(Multiplayer.GetRemoteSenderId());
-        Rpc(nameof(ShowReady), _ready.Count);
-    }
-
-    [Rpc(CallLocal = true)]
-    void ShowReady(int count) => GD.Print($"{count} ready");
-}
-```
-
-When everyone is ready, start the game with a [command](commands.md), so the match itself knows.
+Code that runs on `@rpc` isn't predicted or rolled back, and no replay has it. Move what the game's rules depend on into the
+match, a script at a time: [what each thing becomes](porting.md#if-your-game-used-godots-multiplayer). A simulated script can't
+have an `@rpc`: that is a [command](commands.md) there.
 
 ## Who is the server
 
@@ -70,10 +71,15 @@ What the old server kept, like who was ready, is gone unless the others have it 
 
 ## How much it can send
 
-About 20 KB a second, to all players together. That is plenty for a chat or a lobby, and too little to move a game's objects:
-those belong in the match.
+About 20 KB a second, to all players together. A small game fits. A larger one has to move its objects into the match.
 
 - One RPC can hold up to 1 MB, and a long one takes its time.
 - Reliable RPCs arrive once and in order, whatever their channel.
-- Up to 50 unreliable RPCs go each second. The ones over that are dropped.
+- Unreliable RPCs to the same players share packets, and up to 50 packets go each second. What still waits after a tenth of a
+  second is dropped.
 - The peer uses three [packet types](packets.md) of the 32 a machine can listen to, and shares their limit of 240 a second.
+
+## Add-ons
+
+An add-on that uses Godot's `multiplayer` object works. One that makes an `ENetMultiplayerPeer` of its own needs that line
+changed. One that needs a dedicated server as peer 1 doesn't work, as peer 1 is always a player here.
