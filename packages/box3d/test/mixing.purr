@@ -1,0 +1,86 @@
+using Box3D;
+
+// How the friction and the bounce of two shapes become one, as their Mixing says (mixing_test.c)
+scene Main { }
+
+const int WAYS = 7; // Mix's
+const float FLOOR = 0.9;
+const float SLID = 0.3;
+const float HARD = 0.8;
+const float SOFT = 0.3;
+
+// A slab sent along a floor of its own, which mixes by `floor` and it by `own`
+component Slab
+{
+    int floor;
+    int own;
+    bool mesh; // The floor is a mesh's
+}
+
+// A ball dropped on one
+component Ball
+{
+    int floor;
+    int own;
+    float fell; // The fastest it went down
+    float rose; // ...and up after that
+}
+
+// A slab that rests on a ramp until its Mixing says that nothing holds it
+component Resting { }
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, -10, 0);
+    for (int kind = 0; kind < 2; kind++)
+    {
+        for (int i = 0; i < WAYS * WAYS; i++)
+        {
+            Mix floor = Mix(i / WAYS);
+            Mix own = Mix(i % WAYS);
+            float z = i * 4 + kind * 1000;
+            mut Entity ground = default;
+            if (kind == 0)
+                ground = Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, z) }, Box { size = float3(40, 1, 3), friction = FLOOR, bounce = HARD });
+            else
+            {
+                mut List<float3> at = [float3(-20, 0, -1.5), float3(-20, 0, 1.5), float3(20, 0, 1.5), float3(20, 0, -1.5)];
+                mut List<int> by = [0, 1, 2, 0, 2, 3];
+                ground = Spawn(Body { type = BodyType.Static, position = float3(0, 0, z) }, MeshCollider { vertices = at, indices = by, friction = FLOOR, bounce = HARD });
+            }
+            if (floor != Mix.Usual) ground.Add(Mixing { friction = floor, bounce = floor });
+            Entity slab = Spawn(Body { position = float3(-15, 0.1, z), velocity = float3(8, 0, 0) }, Box { size = float3(1, 0.2, 1), friction = SLID }, Slab { floor = i / WAYS, own = i % WAYS, mesh = kind == 1 });
+            Entity ball = Spawn(Body { position = float3(10, 2, z) }, Sphere { radius = 0.25, bounce = SOFT }, Ball { floor = i / WAYS, own = i % WAYS });
+            if (own != Mix.Usual)
+            {
+                slab.Add(Mixing { friction = own });
+                ball.Add(Mixing { bounce = own });
+            }
+        }
+    }
+    quaternion ramp = quaternion.AxisAngle(float3(0, 0, 1), 0.35); // 20 degrees, which a friction of 0.36 holds
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, -50), rotation = ramp }, Box { size = float3(100, 1, 3) });
+    Spawn(Body { position = float3(0, 0, -50) + ramp * float3(0, 0.6, 0), rotation = ramp }, Box { size = float3(1, 0.2, 1) }, Resting);
+}
+
+system Measure(mut Ball ball, Body body)
+{
+    if (-body.velocity.y > ball.fell && ball.rose == 0) ball.fell = -body.velocity.y;
+    if (body.velocity.y > ball.rose) ball.rose = body.velocity.y;
+}
+
+// Held at first; let go at 200, whatever it's on; held again by the usual way at 260, where its Mixing is taken away; and let
+// go once more by one that is changed in place
+[Before(PhysicsStages.Step)]
+system Change(with Resting, Time time)
+{
+    if (time.tick == 200) this.Add(Mixing { friction = Mix.Taken });
+    if (time.tick == 260) this.Remove(Mixing);
+    if (time.tick == 400) this.Add(Mixing { friction = Mix.Average });
+}
+
+[Before(PhysicsStages.Step)]
+system Again(mut Mixing mixing, with Resting, Time time)
+{
+    if (time.tick == 500) mixing.friction = Mix.Taken;
+}

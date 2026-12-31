@@ -11,6 +11,21 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### How two materials make one friction and one bounce (2026-12-31)
+
+Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
+say how, and go by the one of the two whose way ranks higher.
+
+- **`b3SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b3MixingWay`: the low byte for the friction, the byte above it
+  for the bounce. It takes the place of the struct's named padding, so no struct is larger.
+- **`b3MixMaterials`** (`physics_world.h`) makes the pair's two numbers wherever a contact is updated: the callbacks' as before,
+  and the later way of the two in the enum where a shape has one.
+- **`b3Shape_SetMixing`** and `b3Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
+  again at the next step, which a contact at rest would otherwise reuse (`b3_relativeTransformValid`). It sets every material the shape has.
+
+What it must keep: a pair whose shapes both have 0 goes the way it did, so a world that says none has the same bits.
+`purr_box3d_mixing` holds every two ways to what a sliding and a falling body need, across images and changes as a match runs.
+
 ### What a joint says it holds (2026-12-30)
 
 `b3Joint_GetConstraintForce`, `b3Joint_GetConstraintTorque` and the start of a wheel's solve, as upstream repaired them in

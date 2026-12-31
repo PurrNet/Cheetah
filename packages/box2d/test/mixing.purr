@@ -1,0 +1,85 @@
+using Box2D;
+
+// How the friction and the bounce of two shapes become one, as their Mixing says (mixing_test.c)
+scene Main { }
+
+const int WAYS = 8; // Mix's
+const float FLOOR = 0.9;
+const float SLID = 0.3;
+const float HARD = 0.8;
+const float SOFT = 0.3;
+
+// A slab sent along a floor of its own, which mixes by `floor` and it by `own`
+component Slab
+{
+    int floor;
+    int own;
+    bool chain; // The floor is a chain
+}
+
+// A ball dropped on one
+component Ball
+{
+    int floor;
+    int own;
+    float fell; // The fastest it went down
+    float rose; // ...and up after that
+}
+
+// A slab that rests on a ramp until its Mixing says that nothing holds it
+component Resting { }
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float2(0, -10);
+    for (int kind = 0; kind < 2; kind++)
+    {
+        for (int i = 0; i < WAYS * WAYS; i++)
+        {
+            Mix floor = Mix(i / WAYS);
+            Mix own = Mix(i % WAYS);
+            float y = i * 6 + kind * 1000;
+            mut Entity ground = default;
+            if (kind == 0)
+                ground = Spawn(Body { type = BodyType.Static, position = float2(0, y - 0.5) }, Box { size = float2(40, 1), friction = FLOOR, bounce = HARD });
+            else
+            {
+                mut List<float2> along = [float2(22, 0), float2(20, 0), float2(0, 0), float2(-20, 0), float2(-22, 0)];
+                ground = Spawn(Body { type = BodyType.Static, position = float2(0, y) }, Chain { points = along, friction = FLOOR, bounce = HARD });
+            }
+            if (floor != Mix.Usual) ground.Add(Mixing { friction = floor, bounce = floor });
+            Entity slab = Spawn(Body { position = float2(-15, y + 0.1), velocity = float2(8, 0) }, Box { size = float2(1, 0.2), friction = SLID }, Slab { floor = i / WAYS, own = i % WAYS, chain = kind == 1 });
+            Entity ball = Spawn(Body { position = float2(10, y + 2) }, Circle { radius = 0.25, bounce = SOFT }, Ball { floor = i / WAYS, own = i % WAYS });
+            if (own != Mix.Usual)
+            {
+                slab.Add(Mixing { friction = own });
+                ball.Add(Mixing { bounce = own });
+            }
+        }
+    }
+    // 20 degrees, which a friction of 0.36 holds
+    Spawn(Body { type = BodyType.Static, position = float2(0, -100), angle = 0.35 }, Box { size = float2(100, 1) });
+    Spawn(Body { position = float2(0, -100) + float2(-Math.Sin(0.35), Math.Cos(0.35)) * 0.6, angle = 0.35 }, Box { size = float2(1, 0.2) }, Resting);
+}
+
+system Measure(mut Ball ball, Body body)
+{
+    if (-body.velocity.y > ball.fell && ball.rose == 0) ball.fell = -body.velocity.y;
+    if (body.velocity.y > ball.rose) ball.rose = body.velocity.y;
+}
+
+// Held at first; let go at 200, whatever it's on; held again by the usual way at 260, where its Mixing is taken away; and let
+// go once more by one that is changed in place
+[Before(PhysicsStages.Step)]
+system Change(with Resting, Time time)
+{
+    if (time.tick == 200) this.Add(Mixing { friction = Mix.Taken });
+    if (time.tick == 260) this.Remove(Mixing);
+    if (time.tick == 400) this.Add(Mixing { friction = Mix.Average });
+}
+
+[Before(PhysicsStages.Step)]
+system Again(mut Mixing mixing, with Resting, Time time)
+{
+    if (time.tick == 500) mixing.friction = Mix.Taken;
+}

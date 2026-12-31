@@ -18,6 +18,11 @@
 #define WORLD_SPINS
 #endif
 
+// How shapes mix their friction and bounce (Mixing), only in a game where one of them says how
+#if PACKAGE_NAMED_Mixing
+#define MIXES
+#endif
+
 namespace Box3D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -202,6 +207,27 @@ component CollisionFilter
 // none): the step has it say what the body's entity's says. A part without this has a filter of its own. On a wheel's
 // Part, the wheel's `category` and `mask` do, but for the ones code gave the wheel itself (SetWheelCategory, SetWheelMask).
 [Sparse] component FiltersAsBody { }
+
+// How the friction, or the bounce, of two shapes that touch becomes one. Where the two ask for different ways, the later
+// here counts, as in Unity and Unreal.
+enum Mix
+{
+    Usual, // The square root of the one friction times the other, and the larger bounce
+    Average,
+    Minimum,
+    Multiply,
+    Maximum,
+    Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
+    Taken // This shape's taken from the other's, and none where both ask for it (Godot's Absorbent)
+}
+
+// How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.
+[Before(PhysicsStages.Step)]
+component Mixing
+{
+    Mix friction;
+    Mix bounce;
+}
 
 // An indexed triangle surface on a static body: its points and triangles, or a mesh
 // the engine's editor exported (`baked`), not both.
@@ -1389,9 +1415,15 @@ extern long CopyHeightField(long body, List<float> heights, int heightCount, Lis
                             int bakedCount, int columns, int rows, float3 scale, float minimumHeight, float maximumHeight,
                             float friction, float bounce);
 
+[NativeName("b3t_copy_shapes")]
+extern int CountCopied(long body);
+
 // The shapes an entity has, on a copy
 void CopyShapes(World world, Entity entity, long body)
 {
+#if MIXES
+    int had = CountCopied(body);
+#endif
     if (world.TryGet<Box>(entity, out var box) && !box.off) AttachBox(body, box);
     if (world.TryGet<Sphere>(entity, out var sphere) && !sphere.off) AttachSphere(body, sphere);
     if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) AttachCapsule(body, capsule);
@@ -1405,6 +1437,9 @@ void CopyShapes(World world, Entity entity, long body)
         CopyHeightField(body, height.heights, height.heights.count, height.holes, height.holes.count, height.baked,
                         height.baked.count, height.columns, height.rows, height.scale, height.minimumHeight,
                         height.maximumHeight, height.friction, height.bounce);
+#if MIXES
+    if (world.TryGet<Mixing>(entity, out var mixing)) MixCopied(body, had, mixing);
+#endif
 }
 
 [NativeName("b3t_drop_copy")]
@@ -2853,6 +2888,33 @@ extern system CheckTopology(mut Physics physics);
 [ByChunk]
 [NativeName("b3t_apply_filters")]
 extern system ApplyFilters(CollisionFilter filter, mut Physics physics);
+
+#if MIXES
+// Each shape told how it mixes before the step: written only where it isn't so already (mixing.inc)
+[Stage(PhysicsStages.Step, 19)]
+[ByChunk]
+[NativeName("b3t_keep_mixing")]
+extern system KeepMixing(Mixing mixing, mut Physics physics);
+
+[NativeName("b3t_mixes")]
+extern bool Mixes(long shape);
+[NativeName("b3t_unmix")]
+extern void Unmix(long shape, mut Resident state);
+[NativeName("b3t_mix_copied")]
+extern void MixCopied(long body, int had, in Mixing mixing);
+
+// ...and the usual way again, where the entity's Mixing was taken away
+[Stage(PhysicsStages.Step, 19)]
+system ForgetMixing(World world, mut Physics physics)
+{
+    if (!physics.topologyChanged) return;
+    for (int i = 0; i < physics.colliders.count; i++)
+    {
+        long shape = physics.colliders[i].shape;
+        if (shape != 0 && Mixes(shape) && !world.Has<Mixing>(physics.colliders[i].owner)) Unmix(shape, physics.state);
+    }
+}
+#endif
 
 // A remove/add can return an entity to exactly the same archetype and row.
 // Its fresh Body still has id zero, so the old owner must be pruned.

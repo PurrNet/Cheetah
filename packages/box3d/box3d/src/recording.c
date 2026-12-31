@@ -300,6 +300,7 @@ void b3RecW_MATERIAL( b3RecBuffer* buf, b3SurfaceMaterial v )
 	b3RecW_VEC3( buf, v.tangentVelocity );
 	b3RecW_U64( buf, v.userMaterialId );
 	b3RecW_U32( buf, v.customColor );
+	b3RecW_U32( buf, v.mixing );
 }
 
 void b3RecW_MASSDATA( b3RecBuffer* buf, b3MassData v )

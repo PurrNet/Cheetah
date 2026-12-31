@@ -11,6 +11,21 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### How two materials make one friction and one bounce (2026-12-31)
+
+Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
+say how, and go by the one of the two whose way ranks higher.
+
+- **`b2SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b2MixingWay`: the low byte for the friction, the byte above it
+  for the bounce. It takes what was padding, so no struct is larger.
+- **`b2MixMaterials`** (`physics_world.h`) makes the pair's two numbers wherever a contact is updated: the callbacks' as before,
+  and the later way of the two in the enum where a shape has one.
+- **`b2Shape_SetMixing`** and `b2Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
+  again at the next step.
+
+What it must keep: a pair whose shapes both have 0 goes the way it did, so a world that says none has the same bits.
+`purr_box2d_mixing` holds every two ways to what a sliding and a falling body need, across images and changes as a match runs.
+
 ### How fast a body may spin (2026-12-31)
 
 Upstream has one limit, an eighth of a turn a step (`B2_MAX_ROTATION`), where Unity's is its project's.

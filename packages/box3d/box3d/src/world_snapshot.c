@@ -2655,6 +2655,7 @@ void b3SnapNoteOp( b3World* world, int op )
 		case b3_recOpShapeSetRestitution:
 		case b3_recOpShapeSetSurfaceMaterial:
 		case b3_recOpShapeSetMeshMaterial:
+		case b3_recOpShapeSetMixing:
 		case b3_recOpShapeSetFilter:
 		case b3_recOpShapeSetSphere:
 		case b3_recOpShapeSetCapsule:

@@ -1571,6 +1571,29 @@ void b2World_RefilterCategories( b2WorldId worldId, uint64_t categoryBits )
 	}
 }
 
+static void b2RefreshContacts( b2World* world, const b2Shape* shape, uint32_t forgotten );
+
+void b2Shape_SetMixing( b2ShapeId shapeId, uint32_t mixing )
+{
+	b2World* world = b2GetWorldLocked( shapeId.world0 );
+	if ( world == NULL )
+	{
+		return;
+	}
+
+	B2_REC( world, ShapeSetMixing, shapeId, mixing );
+	b2Shape* shape = b2GetShape( world, shapeId );
+	b2SnapTouchShape( world, shape->id );
+	shape->material.mixing = mixing;
+	b2RefreshContacts( world, shape, b2_simRelativeTransformValid );
+}
+
+uint32_t b2Shape_GetMixing( b2ShapeId shapeId )
+{
+	b2World* world = b2GetWorld( shapeId.world0 );
+	return b2GetShape( world, shapeId )->material.mixing;
+}
+
 // Purr: each contact of the shape made again at the next step, as if its two shapes had just begun to touch: its body
 // and each body it touches woken, the contact's cached pose dropped (so no recycling keeps its manifold) and its
 // pre-solve answer forgotten (b2_simHeldOff), so the pre-solve callback is asked of it again. For a shape whose
@@ -1586,8 +1609,12 @@ void b2Shape_ResetContacts( b2ShapeId shapeId )
 	}
 
 	B2_REC( world, ShapeResetContacts, shapeId );
+	b2RefreshContacts( world, b2GetShape( world, shapeId ), b2_simRelativeTransformValid | b2_simHeldOff );
+}
 
-	b2Shape* shape = b2GetShape( world, shapeId );
+// Purr: what a shape touches woken, and these flags of its contacts forgotten
+static void b2RefreshContacts( b2World* world, const b2Shape* shape, uint32_t forgotten )
+{
 	b2Body* body = b2Array_Get( world->bodies, shape->bodyId );
 	if ( body->setIndex >= b2_firstSleepingSet )
 	{
@@ -1625,7 +1652,7 @@ void b2Shape_ResetContacts( b2ShapeId shapeId )
 			continue;
 		}
 		b2ContactSim* contactSim = b2GetContactSim( world, contact );
-		contactSim->simFlags &= ~( b2_simRelativeTransformValid | b2_simHeldOff );
+		contactSim->simFlags &= ~forgotten;
 		b2SnapTouchSet( world, contact->setIndex );
 	}
 

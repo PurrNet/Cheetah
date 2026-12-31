@@ -1631,8 +1631,11 @@ purr_entity b3t_made_entity(const int32_t index)
     return index >= 0 && index < made_count ? made[index].entity : (purr_entity){0};
 }
 
+static uint64_t shapes_made; // Shapes made, or about to be, which KeepMixing asks of (mixing.inc)
+
 static b3ShapeDef shape_def(const float density, const float friction, const float bounce, const bool sensor)
 {
+    shapes_made++;
     b3ShapeDef def = b3DefaultShapeDef();
     def.density = density;
     def.baseMaterial.friction = friction;
@@ -4005,6 +4008,7 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "sweep.inc"
 
 #include "shapes.inc"
+#include "mixing.inc"
 #include "pairs.inc"
 
 #include "named.inc"

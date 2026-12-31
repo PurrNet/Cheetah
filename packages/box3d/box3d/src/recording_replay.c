@@ -351,6 +351,7 @@ b3SurfaceMaterial b3RecR_MATERIAL( b3RecReader* rdr )
 	m.tangentVelocity = b3RecR_VEC3( rdr );
 	m.userMaterialId = b3RecR_U64( rdr );
 	m.customColor = b3RecR_U32( rdr );
+	m.mixing = b3RecR_U32( rdr );
 	return m;
 }
 
@@ -1122,6 +1123,12 @@ static void b3RecDispatch_ShapeSetFriction( const b3RecArgs_ShapeSetFriction* a,
 static void b3RecDispatch_ShapeSetRestitution( const b3RecArgs_ShapeSetRestitution* a, b3RecReader* rdr )
 {
 	b3Shape_SetRestitution( b3RecMakeShapeId( rdr, a->shape ), a->restitution );
+}
+
+// Purr: b3Shape_SetMixing
+static void b3RecDispatch_ShapeSetMixing( const b3RecArgs_ShapeSetMixing* a, b3RecReader* rdr )
+{
+	b3Shape_SetMixing( b3RecMakeShapeId( rdr, a->shape ), a->mixing );
 }
 
 static void b3RecDispatch_ShapeSetSurfaceMaterial( const b3RecArgs_ShapeSetSurfaceMaterial* a, b3RecReader* rdr )

@@ -454,9 +454,31 @@ typedef struct b3SurfaceMaterial
 	/// @see b3HexColor
 	uint32_t customColor;
 
-	/// Explicit padding. Must be zero.
-	uint32_t padding;
+	/// Purr: how its friction (the low byte) and its restitution (the byte above) become one with another shape's
+	/// (b3MixingWay, b3Shape_SetMixing). Must be zero otherwise, for the callbacks' own.
+	uint32_t mixing;
 } b3SurfaceMaterial;
+
+/// Purr: how the friction or the restitution of two shapes that touch becomes one. Where the two ask for different ways,
+/// the later one here counts, as in Unity and in Unreal.
+/// @ingroup shape
+typedef enum b3MixingWay
+{
+	/// What the world's callbacks say
+	b3_mixUsual,
+	/// Half of the two together
+	b3_mixAverage,
+	/// The smaller
+	b3_mixMinimum,
+	/// The one times the other
+	b3_mixMultiply,
+	/// The larger
+	b3_mixMaximum,
+	/// This shape's own, whatever the other's is: the larger where both ask for it (Godot's rough)
+	b3_mixOwn,
+	/// This shape's taken from the other's, and none where both ask for it (Godot's absorbent)
+	b3_mixTaken
+} b3MixingWay;
 
 /// Use this to initialize your surface material
 /// @ingroup shape

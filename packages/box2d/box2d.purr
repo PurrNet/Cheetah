@@ -13,6 +13,11 @@
 #if PACKAGE_NAMED_Pieces || PACKAGE_TILES || PACKAGE_DECLARED
 #define PIECES
 #endif
+// How shapes mix their friction and bounce (Mixing), only in a game where one of them says how
+#if PACKAGE_NAMED_Mixing
+#define MIXES
+#endif
+
 namespace Box2D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -1868,6 +1873,9 @@ struct CopyPart
 // The shapes an entity has, on a copy
 void CopyShapes(World world, Entity entity, long body)
 {
+#if MIXES
+    int had = CountCopied(body);
+#endif
     if (world.TryGet<Box>(entity, out var box) && !box.off) CopyBox(body, box);
     if (world.TryGet<Circle>(entity, out var circle) && !circle.off) CopyCircle(body, circle);
     if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) CopyCapsule(body, capsule);
@@ -1881,6 +1889,9 @@ void CopyShapes(World world, Entity entity, long body)
         CollisionFilter open = default;
         MakePieces(default, body, group.points, group.points.count, group.all, group.all.count, none, LikeOf(pieces), open, false, out _);
     }
+#endif
+#if MIXES
+    if (world.TryGet<Mixing>(entity, out var mixing)) MixCopied(body, had, mixing);
 #endif
 }
 
@@ -3766,6 +3777,28 @@ component CollisionFilter
 // none): the step has it say what the body's entity's says. A part without this has a filter of its own.
 [Sparse]
 component FiltersAsBody { }
+// How the friction, or the bounce, of two shapes that touch becomes one. Where the two ask for different ways, the later
+// here counts, as in Unity's 2D physics.
+enum Mix
+{
+    Usual, // Mean for friction, Maximum for bounce, and it ranks as they do
+    Average,
+    Mean, // The square root of the one times the other
+    Multiply,
+    Minimum,
+    Maximum,
+    Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
+    Taken // This shape's taken from the other's, and none where both ask for it (Godot's Absorbent)
+}
+
+// How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.
+[Before(PhysicsStages.Step)]
+component Mixing
+{
+    Mix friction;
+    Mix bounce;
+}
+
 // A one-way platform (Unity's PlatformEffector2D): the entity's shapes are solid to a shape that touches them from
 // within `arc` about their up, which is their body's up turned `angle` (both in radians, counterclockwise), edges
 // included; one that comes at them from anywhere else passes through, and goes on passing through for as long as it
@@ -3992,6 +4025,39 @@ extern system ConfigureBodies(Body body, mut Physics physics);
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b2t_keep_one_way")]
 extern system KeepOneWay(OneWay oneWay, mut Physics physics);
+
+#if MIXES
+// Each shape told how it mixes before the step: written only where it isn't so already (mixing.inc)
+[Stage(PhysicsStages.Step, 19)]
+[ByChunk]
+[NativeName("b2t_keep_mixing")]
+extern system KeepMixing(Mixing mixing, mut Physics physics);
+
+[NativeName("b2t_mixes")]
+extern bool Mixes(long shape);
+[NativeName("b2t_unmix")]
+extern void Unmix(long shape, mut long stamp);
+[NativeName("b2t_mix_copied")]
+extern void MixCopied(long body, int had, in Mixing mixing);
+
+// ...and the usual way again, where the entity's Mixing was taken away
+[Stage(PhysicsStages.Step, 19)]
+system ForgetMixing(World world, mut Physics physics)
+{
+    if (!physics.topologyChanged) return;
+    foreach (var entry in physics.fixtures)
+    {
+        if (world.Has<Mixing>(entry.key)) continue;
+        foreach (var fixture in entry.value.shapes)
+        {
+            foreach (long shape in fixture.shapes)
+            {
+                if (Mixes(shape)) Unmix(shape, physics.stamp);
+            }
+        }
+    }
+}
+#endif
 
 // The body of an entity that's off out of the world (off.inc): seen by TurnOff every tick its entity is off, and taken
 // out the first, after what code wrote has gone to Box2D. Taking it out changes C's world, which the world's stamp is

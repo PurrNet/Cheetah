@@ -291,6 +291,7 @@ typedef struct world {
     uint64_t kinds_at;    // ...a body's kind that was known is another, or none
     uint64_t controls_at; // ...a body's controls were put down
     uint64_t shapes_at;   // ...a shape's bytes were put down or forgotten, or all of them were
+    uint64_t shapes_from; // ...or the world was made, or made again from an image
 } world;
 
 static world worlds[WORLDS];
@@ -738,7 +739,7 @@ static void make(world *w, const int workers)
     }
     if (w->controls) memset(w->controls, 0, (size_t)w->controls_room * sizeof *w->controls);
     if (w->kinds) memset(w->kinds, 0, w->kinds_room);
-    w->kinds_at = w->controls_at = w->shapes_at = moment();
+    w->kinds_at = w->controls_at = w->shapes_at = w->shapes_from = moment();
 }
 
 static void unmake(world *w)
@@ -883,7 +884,7 @@ static world *restore(const uint8_t *image, const int32_t size, const int64_t st
     }
     if (w->controls) memset(w->controls, 0, (size_t)w->controls_room * sizeof *w->controls);
     if (w->kinds) memset(w->kinds, 0, w->kinds_room); // Its bodies are the image's now: none is known
-    w->kinds_at = w->controls_at = w->shapes_at = moment(); // ...and no run is left alone by what was
+    w->kinds_at = w->controls_at = w->shapes_at = w->shapes_from = moment(); // ...and no run is left alone by what was
     w->image_size = size;
     w->before_good = false; // Its next image is written whole
     b2World_SetCustomFilterCallback(w->id, sensor_filter, NULL);
@@ -1493,8 +1494,11 @@ void b2t_own(purr_rows *rows, physics *p)
     }
 }
 
+static uint64_t shapes_made; // Shapes made, or about to be, which KeepMixing asks of (mixing.inc)
+
 static b2ShapeDef shape_def(const float density, const float friction, const float bounce, const bool sensor)
 {
+    shapes_made++;
     b2ShapeDef def = b2DefaultShapeDef();
     def.density = density;
     def.material.friction = friction;
@@ -4301,6 +4305,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
         }
     }
 }
+#include "mixing.inc"
 #include "pairs.inc"
 #include "changed.inc"
 #include "parts.inc"

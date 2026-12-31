@@ -876,6 +876,13 @@ B2_API bool b2Shape_IsCustomFilteringEnabled( b2ShapeId shapeId );
 /// category has any of these bits: what the custom filter answers of them changed.
 B2_API void b2World_RefilterCategories( b2WorldId worldId, uint64_t categoryBits );
 
+/// Purr: how the shape's friction and restitution become one with another shape's (b2SurfaceMaterial::mixing). What
+/// touches it is woken, and mixed anew at the next step.
+B2_API void b2Shape_SetMixing( b2ShapeId shapeId, uint32_t mixing );
+
+/// Purr: b2SurfaceMaterial::mixing
+B2_API uint32_t b2Shape_GetMixing( b2ShapeId shapeId );
+
 /// Purr: each contact of this shape made again at the next step, its pre-solve callback asked again, and the bodies
 /// it touches woken: for a shape whose material changed what the callback answers (a one-way platform turned).
 B2_API void b2Shape_ResetContacts( b2ShapeId shapeId );

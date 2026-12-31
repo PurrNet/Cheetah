@@ -1090,6 +1090,13 @@ B3_API float b3Shape_GetRestitution( b3ShapeId shapeId );
 /// Set the shape base surface material. Does not change per triangle materials.
 B3_API void b3Shape_SetSurfaceMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMaterial );
 
+/// Purr: how the shape's friction and restitution become one with another shape's (b3SurfaceMaterial::mixing), of every
+/// material it has. What touches it is woken, and mixed anew at the next step.
+B3_API void b3Shape_SetMixing( b3ShapeId shapeId, uint32_t mixing );
+
+/// Purr: b3SurfaceMaterial::mixing
+B3_API uint32_t b3Shape_GetMixing( b3ShapeId shapeId );
+
 /// Get the base shape surface material.
 B3_API b3SurfaceMaterial b3Shape_GetSurfaceMaterial( b3ShapeId shapeId );
 

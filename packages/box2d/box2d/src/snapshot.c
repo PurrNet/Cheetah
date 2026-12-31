@@ -1671,6 +1671,8 @@ void b2SnapNoteOp( b2World* world, int op )
 		case b2_recOpBodySetGravityScale:
 		case b2_recOpBodySetBullet:
 		case b2_recOpBodySetMotionLocks:
+		// How a shape mixes, said in the setter, with the sets of what it wakes and of its contacts
+		case b2_recOpShapeSetMixing:
 		// A setting of the world's, which every image writes. Turning sleeping off also wakes every set,
 		// which says what it writes (b2WakeSolverSet).
 		case b2_recOpWorldSetGravity:

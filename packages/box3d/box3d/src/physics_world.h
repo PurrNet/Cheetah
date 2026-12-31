@@ -599,3 +599,37 @@ static inline void b3FreeManifolds( b3World* world, b3Manifold* manifolds, int c
 	b3UnlockMutex( world->manifoldAllocatorMutex );
 }
 
+// Purr: two values that touch made one, by the later of the two shapes' ways (b3MixingWay)
+static inline float b3MixBy( uint32_t wayA, uint32_t wayB, float a, float b, float usual )
+{
+	switch ( wayA > wayB ? wayA : wayB )
+	{
+		case b3_mixAverage:
+			return 0.5f * ( a + b );
+		case b3_mixMinimum:
+			return b3MinFloat( a, b );
+		case b3_mixMultiply:
+			return a * b;
+		case b3_mixMaximum:
+			return b3MaxFloat( a, b );
+		case b3_mixOwn:
+			return wayA != b3_mixOwn ? b : wayB != b3_mixOwn ? a : b3MaxFloat( a, b );
+		case b3_mixTaken:
+			return wayA == wayB ? 0.0f : b3MaxFloat( 0.0f, wayA == b3_mixTaken ? b - a : a - b );
+		default:
+			return usual;
+	}
+}
+
+// Purr: the friction and the restitution of two shapes that touch: the callbacks', but where a shape says how they mix
+static inline void b3MixMaterials( const b3World* world, const b3SurfaceMaterial* a, const b3SurfaceMaterial* b, float* friction,
+								   float* restitution )
+{
+	*friction = world->frictionCallback( a->friction, a->userMaterialId, b->friction, b->userMaterialId );
+	*restitution = world->restitutionCallback( a->restitution, a->userMaterialId, b->restitution, b->userMaterialId );
+	if ( ( a->mixing | b->mixing ) != 0 )
+	{
+		*friction = b3MixBy( a->mixing & 0xFF, b->mixing & 0xFF, a->friction, b->friction, *friction );
+		*restitution = b3MixBy( a->mixing >> 8 & 0xFF, b->mixing >> 8 & 0xFF, a->restitution, b->restitution, *restitution );
+	}
+}

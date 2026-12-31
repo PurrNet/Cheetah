@@ -9,6 +9,7 @@ typedef struct b2Recording b2Recording;
 #include "bitset.h"
 #include "broad_phase.h"
 #include "constraint_graph.h"
+#include "contact.h"
 #include "container.h"
 #include "id_pool.h"
 #include "sensor.h"
@@ -395,3 +396,54 @@ bool b2ComputeWorldBounds( b2World* world, b2AABB* bounds );
 void b2ValidateConnectivity( b2World* world );
 void b2ValidateSolverSets( b2World* world );
 void b2ValidateContacts( b2World* world );
+
+// Purr: two values that touch made one, by the later of the two shapes' ways (b2MixingWay). `usualWay` is which of them
+// the usual one counts as, and `usual` what it gives
+static inline float b2MixBy( uint32_t wayA, uint32_t wayB, float a, float b, uint32_t usualWay, float usual )
+{
+	wayA = wayA == b2_mixUsual ? usualWay : wayA;
+	wayB = wayB == b2_mixUsual ? usualWay : wayB;
+	uint32_t way = wayA > wayB ? wayA : wayB;
+	if ( way == usualWay )
+	{
+		return usual;
+	}
+	switch ( way )
+	{
+		case b2_mixAverage:
+			return 0.5f * ( a + b );
+		case b2_mixMean:
+			return sqrtf( a * b );
+		case b2_mixMultiply:
+			return a * b;
+		case b2_mixMinimum:
+			return b2MinFloat( a, b );
+		case b2_mixMaximum:
+			return b2MaxFloat( a, b );
+		case b2_mixOwn:
+			return wayA != b2_mixOwn ? b : wayB != b2_mixOwn ? a : b2MaxFloat( a, b );
+		case b2_mixTaken:
+			return wayA == wayB ? 0.0f : b2MaxFloat( 0.0f, wayA == b2_mixTaken ? b - a : a - b );
+		default:
+			return usual;
+	}
+}
+
+// Purr: the friction and the restitution of two shapes that touch: the callbacks' or the usual ones, but where a shape says
+// how they mix
+static inline void b2MixMaterials( const b2World* world, const b2SurfaceMaterial* a, const b2SurfaceMaterial* b, float* friction,
+								   float* restitution )
+{
+	*friction = world->frictionCallback == NULL
+					? b2MixFriction( a->friction, b->friction )
+					: world->frictionCallback( a->friction, a->userMaterialId, b->friction, b->userMaterialId );
+	*restitution = world->restitutionCallback == NULL
+					   ? b2MixRestitution( a->restitution, b->restitution )
+					   : world->restitutionCallback( a->restitution, a->userMaterialId, b->restitution, b->userMaterialId );
+	if ( ( a->mixing | b->mixing ) != 0 )
+	{
+		*friction = b2MixBy( a->mixing & 0xFF, b->mixing & 0xFF, a->friction, b->friction, b2_mixMean, *friction );
+		*restitution =
+			b2MixBy( a->mixing >> 8 & 0xFF, b->mixing >> 8 & 0xFF, a->restitution, b->restitution, b2_mixMaximum, *restitution );
+	}
+}
