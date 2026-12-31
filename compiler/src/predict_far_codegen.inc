@@ -398,7 +398,8 @@ static void gen_near_same(gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
-        const bool selected = d != prog->visibility_state && d != prog->time;
+        // Shard routing and handovers are inputs to the runtime itself.
+        const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state;
         if (selected) gen_prediction_singleton_guard(g, d);
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", type_cname(d));
