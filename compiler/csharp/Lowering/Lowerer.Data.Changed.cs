@@ -1580,8 +1580,13 @@ namespace PurrNet.Cheetah.CSharp
         void WorkedOut(DataTake plan, ExpressionSyntax within, SyntaxNode at, string wanted, int depth, Action<int> rest)
         {
             var back = new List<string>();
-            Line(depth, "{");
-            var undo = Take(plan, depth + 1, at, true, back);
+            // What an `if` declares (`if (!grid.TryGetValue(rooms[0].Up(), out int next)) return;`) outlives it: no block
+            bool braced = !(at is IfStatementSyntax && within.Under<SingleVariableDesignationSyntax>().Any());
+            if (braced)
+                Line(depth, "{");
+            else
+                depth--;
+            var undo = Take(plan, depth + 1, at, braced, back);
             var names = dataOpen;
             var first = new List<string>();
             string value = WithAhead(within, first, () => Expression(within));
@@ -1606,7 +1611,8 @@ namespace PurrNet.Cheetah.CSharp
                 dataTaken.Remove(within);
                 kept.ExceptWith(held);
             }
-            Line(depth, "}");
+            if (braced)
+                Line(depth, "}");
         }
 
         // `int Fire() => guns[at].Fire();`, as `return guns[at].Fire();` is
@@ -1855,7 +1861,10 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     if (!method.IsStatic && method.ContainingType is INamedTypeSymbol self && IsDataClass(self) && Related(type, self.OriginalDefinition))
                     {
-                        RefuseAt(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0536", $"`{method.Name}` changes `{p.Name}`, which could be the object it's called on. Make it a static method, or pass an index: {index}.");
+                        var part = self.OriginalDefinition;
+                        RefuseAt(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0536", !WithinData(part, type)
+                            ? $"`{method.Name}` changes `{p.Name}`, and a `{type.Name}` can hold the `{part.Name}` it's called on. Move it to `{type.Name}` with an index: `{method.Name}{part.Name}(int index)`."
+                            : $"`{method.Name}` changes `{p.Name}`, which could be the object it's called on. Make it a static method, or pass an index: {index}.");
                         continue;
                     }
                     // (A method that has no way to one but what it is handed changes this one alone: `void Hit(Unit u) { Hurt(u, 1); }`)

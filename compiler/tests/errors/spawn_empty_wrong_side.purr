@@ -1,0 +1,16 @@
+// expect: the match can't spawn a local entity
+// expect: write 'Spawn()' for an entity of the match
+// expect: a view can't change the match. Use 'local Spawn()' for a local entity
+// expect: a local handler can't change the match. Use 'local Spawn()' for a local entity
+// expect: 'Both' uses local state here, and changes the match on line 14, but a task runs in one world
+local event Ping { }
+scene Main { }
+system Match() { local Spawn(); }
+view Draw() { Spawn(); }
+local event(Ping ping) Heard() { Spawn(); }
+async void Both()
+{
+    await Wait.Seconds(1);
+    Spawn();
+    local Spawn();
+}
