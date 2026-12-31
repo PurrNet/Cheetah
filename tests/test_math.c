@@ -253,6 +253,30 @@ PURR_TEST(math_special_values)
     PURR_CHECK(purr_pow_f(-inf, 3.0f) == -inf);
 }
 
+PURR_TEST(math_mod)
+{
+    const float inf = __builtin_inff();
+    PURR_CHECK(purr_mod_f(5.5f, 2.0f) == 1.5f);
+    PURR_CHECK(purr_mod_f(-5.5f, 2.0f) == -1.5f);
+    PURR_CHECK(purr_mod_f(5.5f, -2.0f) == 1.5f);
+    PURR_CHECK(purr_mod_f(-4.0f, 2.0f) == 0.0f && signbit(purr_mod_f(-4.0f, 2.0f)));
+    PURR_CHECK(purr_mod_f(1.0f, inf) == 1.0f);
+    PURR_CHECK(isnan(purr_mod_f(1.0f, 0.0f)) && isnan(purr_mod_f(inf, 2.0f)) && isnan(purr_mod_f(NAN, 2.0f)) && isnan(purr_mod_f(1.0f, NAN)));
+    // Every size of both, the smallest and the largest too: the same bits as fmod's, which is exact
+    uint32_t seed = 1;
+    int wrong = 0;
+    for (int i = 0; i < 200000; i++) {
+        float of[2];
+        for (int k = 0; k < 2; k++) {
+            seed = seed * 1664525u + 1013904223u;
+            memcpy(&of[k], &seed, sizeof seed);
+        }
+        const float is = purr_mod_f(of[0], of[1]), want = fmodf(of[0], of[1]);
+        if (isnan(want) ? !isnan(is) : memcmp(&is, &want, sizeof is) != 0) wrong++;
+    }
+    PURR_CHECK(wrong == 0);
+}
+
 PURR_TEST(math_rounding)
 {
     PURR_CHECK(purr_round_f(2.5f) == 2.0f);   // Ties to even

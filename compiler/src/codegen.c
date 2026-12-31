@@ -5437,6 +5437,14 @@ static void gen_binary(gen *g, sb *o, const tok_kind op, expr *l, expr *r, const
                              (lt.kind != TY_INT && lt.kind != TY_CHAR) || (rt.kind != TY_INT && rt.kind != TY_CHAR));
         return;
     }
+    if (op == T_PERCENT) { // Of floats: C has no operator for it
+        sb_put(o, "purr_mod_f(");
+        gen_as(g, o, l, float_t);
+        sb_put(o, ", ");
+        gen_as(g, o, r, float_t);
+        sb_put(o, ")");
+        return;
+    }
     bool mixed = (lt.kind == TY_FLOAT) != (rt.kind == TY_FLOAT) && lt.kind != TY_BOOL;
     sb_put(o, "(");
     if (mixed) gen_as(g, o, l, float_t);
