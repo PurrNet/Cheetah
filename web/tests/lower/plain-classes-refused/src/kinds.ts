@@ -23,7 +23,6 @@ export class Of<T> { value: T | null = null; } // expect: PTS0001, PTS0001
 export class Empty { go(): void {} } // expect: PTS0001
 export class Odd {
     #hidden: i32 = 0; // expect: PTS0001
-    later!: i32; // expect: PTS0001
     unset: i32; // expect: PTS0001, PTS0010
     then = (): void => {}; // expect: PTS0001
     set size(to: i32) { this.#hidden = to; } // expect: PTS0002

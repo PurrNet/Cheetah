@@ -13,14 +13,14 @@
 
 // What the compiler gives since the counts have room (there's no compiler before it to take them from: it stopped
 // in the second tick), and since a copied function's places are numbered on from its caller's at each call
-// (copied_sites.purr), which moved seven of the eight and nothing else this test holds. The first two: the handler
-// that waits keeps a count for each of Thrice's four places beside its own one, where it kept four in all. The
+// (copied_sites.purr), which moved seven of the eight and nothing else this test holds. The first two moved again when
+// a waiting handler came to keep no count at all, and the tick it started in with its cause (tasks_same_line.purr). The
 // last five: the three entities the block spawns are made in rows of Around's loop, which took its rows' causes
 // from the number of the caller's first send, and that send's count with it, and takes them from a place of its
 // own now. What's heard, in what order, and every other entity are what they were. A change that moves one has changed what a
 // sent event or a spawned entity is, or what a waiting handler keeps.
 static const uint64_t pinned[TICKS] = {
-    UINT64_C(0xf306bbd146a2fe37), UINT64_C(0xf8e1494043396b09), UINT64_C(0xd33c3b1b7e83357b), UINT64_C(0xa48d406998d5d08e),
+    UINT64_C(0x2209d4aa9c2fa719), UINT64_C(0x31ad5b2247126d86), UINT64_C(0xd33c3b1b7e83357b), UINT64_C(0xa48d406998d5d08e),
     UINT64_C(0x17f0fee6299c961d), UINT64_C(0x3df4366ec1e5d461), UINT64_C(0xf9c69a2dbb647362), UINT64_C(0x087c927066c18779),
 };
 

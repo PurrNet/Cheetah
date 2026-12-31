@@ -10,7 +10,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
 
-// Inactive objects a simulated field is set to, in a game whose simulated code turns nothing off: in the match, off
+// Inactive objects a simulated field is set to or a search finds, in a game whose simulated code turns nothing off: in the
+// match, off
 public class ReserveTests
 {
     static IEnumerator Until(Func<bool> so, string what)
@@ -25,7 +26,7 @@ public class ReserveTests
     static bool Shown(Component item) => item.TryGetComponent<PurrEntity>(out var view) && view.showing;
 
     [UnityTest]
-    public IEnumerator AnInactiveObjectAFieldIsSetToIsInTheMatchOff()
+    public IEnumerator AnInactiveObjectAFieldIsSetToOrASearchFindsIsInTheMatchOff()
     {
         if (PurrRunner.current != null) Object.DestroyImmediate(PurrRunner.current.gameObject);
         yield return EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/Reserve.unity", new LoadSceneParameters(LoadSceneMode.Single));
@@ -44,11 +45,12 @@ public class ReserveTests
         Assert.AreEqual((0, 0), (back.ticks, back.started));
         Assert.AreEqual(9, front.markAt, "the place of Mark, inactive and empty, under a plain object");
         Assert.AreEqual(1, front.on, "the search leaves out what is off");
-        Assert.AreEqual(2, front.all, "...and one that includes it finds Back, and not Spare");
-        yield return Until(() => Shown(back), "Back to be the match's");
+        Assert.AreEqual(3, front.all, "...and one that includes it finds Back and Spare, as Unity's does");
+        yield return Until(() => Shown(back) && Shown(spare), "Back and Spare to be the match's");
         Assert.IsFalse(back.gameObject.activeSelf, "Back stays inactive in Unity");
         Assert.IsFalse(front.mark.gameObject.activeSelf, "...and so does Mark");
-        Assert.IsFalse(Shown(spare), "Spare is no entity of the match");
+        Assert.IsFalse(spare.gameObject.activeSelf, "...and Spare");
+        Assert.AreEqual((0, 0), (spare.ticks, spare.started), "...whose methods don't run");
         Object.Destroy(PurrRunner.current.gameObject);
         yield return null;
     }
