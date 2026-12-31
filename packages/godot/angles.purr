@@ -6,7 +6,9 @@
 namespace Godot;
 
 #if PACKAGE_NAMED_KeptAngles || PACKAGE_NAMED_KeptAngle
-component Unsynced { } // On an AnimatableBody with Sync To Physics off that has them: a step takes it where its code put it, no more
+// On an AnimatableBody with Sync To Physics off that has them, and on a RigidBody2D frozen as Kinematic: a step takes it
+// where its code put it, no more
+component Unsynced { }
 #endif
 
 #if PACKAGE_NAMED_KeptAngles

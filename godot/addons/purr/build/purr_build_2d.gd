@@ -113,6 +113,8 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 			"pushed": r.constant_force != Vector2.ZERO or r.constant_torque != 0.0}
 		if r.freeze:
 			b.type = "Static" if r.freeze_mode == RigidBody2D.FREEZE_MODE_STATIC else "Kinematic"
+			if b.type == "Kinematic":
+				b["synced"] = false   # Godot leaves its node where code put it, so the angles set stay
 	elif node is CharacterBody2D:
 		var c := node as CharacterBody2D
 		b = {"type": "Character", "character": {"up": c.up_direction, "floor_max_angle": c.floor_max_angle,
