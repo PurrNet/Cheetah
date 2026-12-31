@@ -213,7 +213,7 @@ static void gen_prediction_selection(gen *g)
     sb_printf(o, "static void purr_predict_select(purr_world *w)\n{\n    bool eligible[%d] = {0};\n    (void)eligible;\n    memset(w->purr_selected, 0, sizeof w->purr_selected);\n", p->systems.count);
     bool asks_far = false;
     for (int i = 0; i < p->systems.count; i++) asks_far |= mask_has(p->systems.items[i]->need_mask, p->predict_far->index);
-    if (p->archetypes.count) {
+    if (arch_side_count(g, false)) {
         sb_printf(o, "    bool has_near[%d] = {0}, has_far[%d] = {0};\n    (void)has_near; (void)has_far;\n",
                   p->archetypes.count, p->archetypes.count);
         sb_put(o, "    for (uint32_t a = 0; a < PURR_MATCH_ARCHETYPES; a++) {\n"

@@ -3606,6 +3606,7 @@ foreach(mode IN ITEMS RANGE OWNED)
     target_include_directories(${plan} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME ${plan} COMMAND ${plan})
 endforeach()
+purr_e2e_test(predict_menu)
 purr_e2e_test(predict_rows)
 purr_e2e_test(predict_state)
 purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME game DEFINES OWNED
