@@ -880,3 +880,115 @@ func go() -> void:
 	given(9)[bump(-1)] -= bump(3)
 	var last := given(4)[bump(-1)] + all_pairs(3)[bump(1)].names[bump(-1)]
 	print(row, " ", last, " ", log)
+
+### nullable_replaced
+class Inner:
+	var x := 0
+	var hits: Array[int] = [1, 2]
+	func _init(x_ := 0) -> void:
+		x = x_
+class Box:
+	var x := 0
+	var hits: Array[int] = [1, 2]
+	var in_it: Inner = null
+	func _init(x_ := 0) -> void:
+		x = x_
+class Bag:
+	var held: Box = null
+	var other: Box = Box.new(7)
+	func swap() -> int:
+		held = other
+		return 42
+	func go_in() -> void:
+		held = Box.new(1)
+		var was := held
+		held.x = swap()
+		print("in ", was.x, " ", held.x, " ", other.x)
+		held = was
+		held.x += swap()
+		print("in ", was.x, " ", held.x, " ", other.x)
+		held = was
+		self.held.x = swap()
+		print("in ", was.x, " ", held.x, " ", other.x)
+		held = was
+		self.held.x += swap()
+		print("in ", was.x, " ", held.x, " ", other.x)
+var cur: Box = null
+var spare: Box = null
+var bag := Bag.new()
+func swap_box() -> int:
+	cur = spare
+	return 42
+func said(what: String, was: Box) -> void:
+	print(what, " ", was.x, " ", was.hits, " ", cur.x, " ", cur.hits, " ", spare.x)
+	cur = Box.new(1)
+	spare = Box.new(100)
+	cur.in_it = Inner.new(3)
+	spare.in_it = Inner.new(4)
+func go() -> void:
+	cur = Box.new(1)
+	spare = Box.new(100)
+	var was := cur
+	cur.x = swap_box()
+	said("a", was)
+	was = cur
+	cur.x += swap_box()
+	said("b", was)
+	was = cur
+	self.cur.x = swap_box()
+	said("c", was)
+	was = cur
+	self.cur.x += swap_box()
+	said("d", was)
+	was = cur
+	cur.hits[0] = swap_box()
+	said("e", was)
+	was = cur
+	cur.hits[1] += swap_box()
+	said("f", was)
+	was = cur
+	cur.in_it.x = swap_box()
+	print("g ", was.in_it.x, " ", cur.in_it.x)
+	said("g", was)
+	was = cur
+	cur.in_it.x += swap_box()
+	print("h ", was.in_it.x, " ", cur.in_it.x)
+	said("h", was)
+	was = cur
+	cur.in_it.hits[0] -= swap_box()
+	print("i ", was.in_it.hits, " ", cur.in_it.hits)
+	bag.go_in()
+
+### nullable_replaced_on_node
+class Box:
+	var x := 0
+	func _init(x_ := 0) -> void:
+		x = x_
+class Bag:
+	var held: Box = null
+	var none: Box = Box.new(9)
+var bag := Bag.new()
+var two := Bag.new()
+func swap() -> int:
+	bag.held = bag.none
+	return 5
+func swap_bag() -> int:
+	bag = two
+	return 6
+func go() -> void:
+	bag.held = Box.new(1)
+	two.held = Box.new(2)
+	var was := bag.held
+	bag.held.x = swap()
+	print("n ", was.x, " ", bag.held.x)
+	bag.held = was
+	bag.held.x += swap()
+	print("n ", was.x, " ", bag.held.x)
+	bag.held = was
+	self.bag.held.x += swap()
+	print("n ", was.x, " ", bag.held.x)
+	bag.held = was
+	bag.held.x = swap_bag()
+	print("n ", was.x, " ", bag.held.x)
+	bag.held.x += swap_bag()
+	print("n ", was.x, " ", bag.held.x)
