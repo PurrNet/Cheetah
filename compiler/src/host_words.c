@@ -344,6 +344,7 @@ static const struct {
     const char *purr, *name;
 } host_types[] = {
     {DIAG_HOST_UNITY, "Box2D.Body", "PurrRigidbody2D"},
+    {DIAG_HOST_UNITY, "Box2D.CharacterController", "PurrCharacterController2D"},
     {DIAG_HOST_UNITY, "Box3D.Body", "PurrRigidbody"},
     {DIAG_HOST_UNITY, "Box3D.Wheel", "PurrWheelCollider"},
     {DIAG_HOST_UNITY, "Box3D.Car", "PurrCar"},

@@ -1,5 +1,5 @@
 // Where a call can stand in Godot's C# that makes a node of a scene, gives it what it has, and adds it or frees it, for
-// effects.mjs. hosts/csharp/adapter.mjs has the two scenes, One and Two, of each program with an ItCrate: in .NET as NODES
+// effects.mjs. hosts/csharp/adapter.mjs has the two scenes, One and Two, of each program that loads ItOne: in .NET as NODES
 // says, and in the match as `prefabs` does.
 import { effects } from "../../effects.mjs";
 

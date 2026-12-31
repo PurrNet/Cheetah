@@ -280,14 +280,15 @@ static bool add_embed_players(program *prog)
 
 // Whether a file names PurrPlayerCamera: the types add_player_camera declares, which a game not built for another
 // program has only then (its C# lowered for a test, or a host that writes no camera, where every camera is zeros)
-// 1 where a file names PurrPlayerCamera, 2 where it reads a camera through PurrCamera's helpers (its input then
-// carries the camera, an embed host's or not)
+// 1 where a file names PurrPlayerCamera, 2 where it reads a camera through PurrCamera's helpers or its input's own
+// (Unreal's GetControlRotation, which needs no helper): its input then carries the camera, an embed host's or not
 static int names_player_camera(const char *const *texts, const size_t *lens, const int count)
 {
-    static const char word[] = "PurrPlayerCamera", helper[] = "PurrCamera";
+    static const char word[] = "PurrPlayerCamera", helper[] = "PurrCamera", sent[] = ".purrCamera";
     int named = 0;
     for (int i = 0; i < count; i++) {
         for (size_t at = 0; texts[i] && at + sizeof helper - 1 <= lens[i]; at++) {
+            if (texts[i][at] == '.' && at + sizeof sent - 1 <= lens[i] && memcmp(texts[i] + at, sent, sizeof sent - 1) == 0) named |= 2;
             if (texts[i][at] != 'P') continue;
             if (at + sizeof word - 1 <= lens[i] && memcmp(texts[i] + at, word, sizeof word - 1) == 0) named |= 1;
             if (memcmp(texts[i] + at, helper, sizeof helper - 1) == 0) named |= 2;

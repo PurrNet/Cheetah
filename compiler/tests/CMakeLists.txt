@@ -295,6 +295,7 @@ add_test(NAME purrc_world_points_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_world_points/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/world_points_codegen.cmake")
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
+purr_e2e_test(parent_refused) # A SetParent the match can't do: said once as an error, and nothing changes
 purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
 purr_e2e_test(exists)
@@ -1360,6 +1361,13 @@ if(NOT PURR_TOOLS_ONLY)
         "${CMAKE_CURRENT_BINARY_DIR}/identity_car_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_identity_car_run PRIVATE purr_box3d)
+    # ...and 2D characters run through PurrCharacterController2D (compiler/csharp/tests/identity-character2d)
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-character2d/identity-character2d.purr.expected"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_character2d_run/game.purr" COPYONLY)
+    purr_e2e_test(identity_character2d_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box2d/bridge.c"
+        "${CMAKE_CURRENT_BINARY_DIR}/identity_character2d_run/game.purr"
+        PACKAGES Box2D "${PROJECT_SOURCE_DIR}/packages/box2d/box2d.purr")
+    target_link_libraries(purrc_e2e_identity_character2d_run PRIVATE purr_box2d)
     # ...and the package's PurrNavMeshAgent: one that chases by its own object's class, one its class moves, three another
     # object sends through its references, and one whose maker keeps it in the tick that makes it, on ground the game's code makes (compiler/csharp/tests/identity-agent)
     foreach(file identity-agent.purr.expected objects.tprefab)
@@ -3856,6 +3864,16 @@ purr_add_game(purrc_e2e_player_camera_z_up EMBED SOURCES e2e/player_camera.purr 
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_z_up_test.c")
 target_include_directories(purrc_e2e_player_camera_z_up PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_player_camera_z_up COMMAND purrc_e2e_player_camera_z_up)
+# ...and what a match doesn't read of it, given to ticks that ran: where it reads none, and where it reads one part
+purr_add_game(purrc_e2e_player_camera_unread EMBED SOURCES e2e/player_camera_unread.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_unread_test.c")
+purr_add_game(purrc_e2e_player_camera_unread_turn EMBED SOURCES e2e/player_camera_unread.purr e2e/player_camera_unread_turn.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_unread_test.c")
+target_compile_definitions(purrc_e2e_player_camera_unread_turn PRIVATE TURNS)
+foreach(game player_camera_unread player_camera_unread_turn)
+    target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
+endforeach()
 purr_e2e_test(big_world)
 purr_e2e_test(crlf) # Windows line endings, kept by .gitattributes
 purr_e2e_test(directives) # #if and the rest: what other versions of purr read is left out
