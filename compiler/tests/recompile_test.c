@@ -91,7 +91,7 @@ PURR_TEST(recompile_says_between_compilations_with_no_file_of_the_last_one)
         if (taken) arena_free_taken(arena_take());
         else arena_reset();
         PURR_CHECK(diag_source_count() == 0);
-        diag_error((loc){1, 1, 0}, "the export at '%s' can't be read", "Boxer.json");
+        diag_error_rule((loc){1, 1, 0}, "the export at '%s' can't be read", "Boxer.json");
         PURR_CHECK(errors == 1);
         diag_set_sink(NULL, NULL);
         diag_reset();

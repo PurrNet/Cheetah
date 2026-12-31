@@ -1,0 +1,42 @@
+scene Main { }
+
+local event Clicked { }
+
+namespace Raid_Boss
+{
+    component Boss
+    {
+        int hp;
+    }
+
+    event Died
+    {
+        int score;
+    }
+
+    event(EarlySpawned) Fight_Setup(with Main)
+    {
+        Spawn(Boss { hp = 3 });
+    }
+
+    [Tick]
+    system Fight_Tick(mut Boss boss)
+    {
+        boss.hp -= 1;
+        if (boss.hp == 0) Send(Died { score = 5 });
+        else Send(Coughed { times = boss.hp });
+    }
+
+    event Coughed
+    {
+        int times;
+    }
+}
+
+// C# of the game hears `Raid_Boss.Coughed` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Raid_Boss.Coughed heard) PurrEmbed_Raid__Boss_Coughed() { }
+
+// C# of the game hears `Raid_Boss.Died` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Raid_Boss.Died heard) PurrEmbed_Raid__Boss_Died() { }

@@ -35,7 +35,15 @@ export class Fox extends Simulated {
         Fox.first().go(1); // expect: PTS0002
     }
     change(mind: Mind): void {
-        mind.go(1); // expect: PTS0002
+        mind.go(1); // expect: PTS0002 includes: mind is a copy the match made of a Mind, so what this changes would be lost. Change the Mind where the match keeps it, by a method of its own: this.list[at].change(1).
+    }
+    @simulate inList() {
+        this.changeAt(this.minds, 0);
+    }
+    changeAt(all: Mind[], at: i32): void {
+        all[at]!.state = 2; // expect: PTS0002 includes: all[at] is a copy the match made of a Mind, so what this changes would be lost. Change the Mind where the match keeps it, by a method of its own: this.list[at].change(1).
+        const mind = all[at]!; // expect: PTS0002 includes: all[at] is a copy the match made of a Mind, so what this changes would be lost.
+        mind.go(1);
     }
     @simulate held() {
         const mind = this.named.get("a")!;

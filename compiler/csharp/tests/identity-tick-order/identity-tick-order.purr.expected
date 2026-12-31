@@ -147,3 +147,7 @@ system Prep_Buff(mut Prep prep)
 {
     prep.buffed += 1;
 }
+
+// C# of the game hears `Hit` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Hit heard) PurrEmbed_Hit() { }

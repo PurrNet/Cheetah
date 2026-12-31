@@ -68,7 +68,9 @@ system Enemy_Chase(mut Box3D.Body body, mut Godot.Character3D character, Enemy e
 {
     if (world.Has<Enemy>(enemy.Target)) Navigation.SetTarget(agent, world.Get<Box3D.Body>(enemy.Target).position);
     if (Navigation.Finished(agent, this)) return;
-    character.velocity = Math.Normalize(Navigation.NextPlace(agent, this) - body.position) * enemy.Speed;
+    float3 whose = body.position;
+    float3 given = Navigation.NextPlace(agent, this);
+    character.velocity = Math.Normalize(given - whose) * enemy.Speed;
     Godot.MoveAndSlide(physics, body, character, time.dt);
 }
 

@@ -33,6 +33,7 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
     {
         Godot.SetProcessMode(world, this, 4);
         lantern.other.SetParent(this); Godot.ProcessMoved(lantern.other);
+        { mut Entity moved__ = Lantern_near(lantern.ticks); moved__.SetParent(this); Godot.ProcessMoved(moved__); }
     }
     if (lantern.ticks == 30)
     {
@@ -50,6 +51,12 @@ system Lantern__burn(mut Lantern lantern, mut World world, query (with Lantern) 
             Godot.SetProcessMode(world, one.entity, 0);
         }
     }
+}
+
+Entity Lantern_near(int at) given (mut Lantern lantern)
+{
+    lantern.ticks = at + 1;
+    return lantern.other;
 }
 
 event(EarlySpawned) FillMain(with Main)

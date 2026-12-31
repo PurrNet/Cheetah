@@ -1,0 +1,12 @@
+PUR0001 CanvasItem.GetWorld2D: `var kept = call().GetParent<global::Godot.CanvasItem>().GetWorld2D();`
+PUR0001 Node.GetTree: `var kept = call().GetTree();`
+PUR0001 Node.GetTree: `var kept = call().GetParent<global::Godot.Node>().GetTree();`
+PUR0001 Node3D.GetWorld3D: `var kept = call().GetWorld3D();`
+PUR0001 Node3D.GetWorld3D: `var kept = call().GetParent<global::Godot.Node3D>().GetWorld3D();`
+PUR0001 World2D.DirectSpaceState: `var kept = call().DirectSpaceState;`
+PUR0001 World3D.DirectSpaceState: `var kept = call().DirectSpaceState;`
+PUR0001 LinkReached.Type: `var kept = call().Type;`
+PUR0001 PurrAnimator.isInitialized: `var kept = call().isInitialized;`
+PUR0001 PurrAnimator.isInitialized: `var kept = call().GetParent<global::PurrNet.Cheetah.PurrAnimator>().isInitialized;`
+PUR0001 PurrAnimator.isInitialized: `if (number > 1 && (call().isInitialized)) number++;`
+PUR0001 PurrAnimator.isInitialized: `if (number > 1 && (call().GetParent<global::PurrNet.Cheetah.PurrAnimator>().isInitialized)) number++;`

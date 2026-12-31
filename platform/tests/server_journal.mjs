@@ -1,5 +1,5 @@
-// A sharded world's dedicated server with --shard-journal, killed outright
-// mid-run, continues from its journal when it starts again; and a third run from
+// A sharded world's dedicated server with --shard-journal, whose folder it
+// makes, killed outright mid-run, continues from its journal when it starts again; and a third run from
 // the checkpoint that one made. Between, it refuses to start from a journal it
 // can't read all of, leaving the folder as it was. Then the world, sealed as
 // its server stopped, is refused by the game's next build, verified by it, and
@@ -15,7 +15,8 @@ import { join } from 'node:path';
 import { freePort, until as holds } from '../../tools/test_program.mjs';
 
 const [serverPath, nextPath] = process.argv.slice(2);
-const folder = mkdtempSync(join(tmpdir(), 'purr-shard-journal-'));
+const made = mkdtempSync(join(tmpdir(), 'purr-shard-journal-'));
+const folder = join(made, 'world'); // Not there yet
 const aside = mkdtempSync(join(tmpdir(), 'purr-shard-journal-aside-'));
 const env = { ...process.env, PURR_HIDDEN: '1' };
 const port = await freePort();
@@ -36,9 +37,9 @@ function journalState() {
   }
 }
 
-function serve(frames, more = [], path = serverPath) {
+function serve(frames, more = [], path = serverPath, journal = folder) {
   const server = spawn(path, ['--anonymous', '--udp-only', '--port', String(port), '--frames', String(frames),
-    '--shards', '2', '--shard-width', '40', '--shard-journal', folder, ...more], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env });
+    '--shards', '2', '--shard-width', '40', '--shard-journal', journal, ...more], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env });
   let output = '';
   const begun = Date.now();
   // When each thing came, for a run that times out
@@ -78,15 +79,33 @@ async function until(run, ready) {
   if (timedOut) throw timedOut;
 }
 // Its records past their head (32 bytes): a while of the world kept
-const keptRecords = () => readdirSync(folder).some(name => name.startsWith('shard-') && statSync(join(folder, name)).size > 64);
+const keptRecords = () => existsSync(folder) && readdirSync(folder).some(name => name.startsWith('shard-') && statSync(join(folder, name)).size > 64);
 
 const started = Date.now();
-let phase = 'the first run';
+let phase = 'the start';
 let current = null;
 let deadline = null;
 let timedOut = null;
 try {
-  // Running, then killed with no warning once it's kept a while of the world
+  // A folder that can't be made ends the start, which says why; and a run that only looks at a world, or seals one,
+  // makes no folder for it
+  writeFileSync(join(made, 'file'), '');
+  for (const [journal, more, says] of [
+    [join(made, 'none', 'world'), [], `can't create the folder ${join(made, 'none', 'world')}: the folder it's in doesn't exist`],
+    [join(made, 'file'), [], `can't create the folder ${join(made, 'file')}: a file has its name`],
+    [folder, ['--shard-verify'], 'has no world to verify'],
+    [folder, ['--shard-seal'], 'has no world to seal'],
+  ]) {
+    phase = `a start that says "${says}"`;
+    const run = current = serve(200, more, serverPath, journal);
+    const [code] = await run.ended;
+    if (timedOut) throw timedOut;
+    if (code !== 1 || !run.output().includes(says) || run.output().includes('sharded world of'))
+      throw new Error(`the server should have refused to start, saying "${says}" (${code}): ${run.output()}`);
+    if (readdirSync(made).join() !== 'file') throw new Error(`refused, it left ${readdirSync(made)}`);
+  }
+  // Running, in a folder it makes, then killed with no warning once it's kept a while of the world
+  phase = 'the first run';
   const first = current = serve(1000000);
   await until(first, () => first.output().includes('sharded world of 2 regions') && keptRecords());
   if (!first.output().includes('sharded world of 2 regions')) throw new Error(`first run: ${first.output()}`);
@@ -246,6 +265,6 @@ try {
   clearTimeout(deadline);
   current?.server.kill('SIGKILL');
   if (current) await Promise.allSettled([current.ended]);
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(made, { recursive: true, force: true });
   rmSync(aside, { recursive: true, force: true });
 }

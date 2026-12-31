@@ -1,4 +1,4 @@
-// expect: Embed only works on views, local workers and local handlers of built-in match events, not 'Count'
+// expect: Embed only works on views, local workers and local handlers of match events, not 'Count'
 scene Main { }
 singleton Board { int joined; }
 [Embed]

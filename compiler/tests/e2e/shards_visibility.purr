@@ -5,6 +5,9 @@
 // the group to everyone: it waits on the border for the root's directory, and
 // then every shard shows the movers to every player. Their Secret stays player
 // 0's alone all along: its own restriction goes with a mover from shard to shard.
+//
+// What a region's code tells the match, every player hears, as in a match of one world: each player has a body at one
+// end of the world, and a mover at each end rings, the left one hidden from player 1, who hears it and doesn't see who.
 settings
 {
     shards = true;
@@ -18,7 +21,10 @@ component Mover
     float2 velocity;
     int id;
     bool opened;
+    int rung;
 }
+
+event Rang { int number; Entity who; }
 
 component Secret { int value = 7; }
 
@@ -42,6 +48,50 @@ system Move(mut Mover m, Time time)
 {
     m.position += m.velocity * time.dt;
     if (m.position.x > 18) m.velocity = float2(0, 0);
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Mover { position = float2(joined.player == PlayerID(0) ? -30 : 30, 5), id = 20 }, Owner { player = joined.player });
+}
+
+// Movers 3 and 10, once everybody is in: 3 is hidden from player 1, and still on the left
+system Ring(mut Mover m, Time time)
+{
+    if ((m.id != 3 && m.id != 10) || time.tick < 60 || time.tick % 5 != 0 || m.rung == 15) return;
+    m.rung += 1;
+    Send(Rang { number = m.rung + (m.id == 3 ? 0 : 20), who = this });
+}
+
+local singleton Ears
+{
+    long guessed; // A bit for each ring's number
+    long sure;
+    int again;
+    int seen;   // Rings of a mover that this machine has
+    int unseen; // ...and of one it hasn't
+    Entity who;
+}
+
+local event(Rang rang) Hear(mut Ears ears)
+{
+    if ((ears.guessed & (1L << rang.number)) != 0) ears.again += 1;
+    ears.guessed |= 1L << rang.number;
+}
+
+local event(verified Rang rang) HearSure(mut Ears ears)
+{
+    if ((ears.sure & (1L << rang.number)) != 0) ears.again += 1;
+    ears.sure |= 1L << rang.number;
+    ears.who = rang.who;
+}
+
+view Look(World world, mut Ears ears)
+{
+    if (ears.who == default) return;
+    if (world.Has<Mover>(ears.who)) ears.seen += 1;
+    else ears.unseen += 1;
+    ears.who = default;
 }
 
 system Open(mut Mover m, Control control)

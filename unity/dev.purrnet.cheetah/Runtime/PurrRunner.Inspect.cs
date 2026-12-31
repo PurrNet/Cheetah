@@ -57,6 +57,10 @@ namespace PurrNet.Cheetah.Unity
         // Every entity, component and singleton of the match and of this machine's local state, as the last frame showed
         // them: the tick itself (not blended toward the next), or the tick time travel shows. Read once a frame however
         // often it's asked; null outside a running game, or for a packet of another build.
+        /// <summary>
+        /// Every entity, component and singleton of the match and of this machine, as of the tick shown. Null when no
+        /// game runs.
+        /// </summary>
         public PurrPacket Inspect()
         {
             if (embed == IntPtr.Zero || schema == null) return null;
@@ -70,7 +74,7 @@ namespace PurrNet.Cheetah.Unity
             return inspected;
         }
 
-        // The packet read again at the next call, as after a change
+        /// <summary>Makes the next <c>Inspect</c> read everything again, like after a change.</summary>
         public void InspectAgain()
         {
             inspectedFrame = -1;
@@ -81,6 +85,9 @@ namespace PurrNet.Cheetah.Unity
         // while paused, else the latest, is written and the match goes on from it as ContinueFromHere goes on; a paused
         // match stays paused. In a Consensus room every machine has it after the same tick, a moment later, and Inspect
         // has it already. False while MatchFixed says why, or for bytes that aren't the field's.
+        /// <summary>
+        /// Changes a field of the match for every player, as an editor's Inspector does. False if it can't be changed.
+        /// </summary>
         public bool SetMatchField(int type, uint offset, PurrEntityId entity, byte[] value)
         {
             if (embed == IntPtr.Zero || value == null || value.Length == 0) return false;
@@ -103,6 +110,7 @@ namespace PurrNet.Cheetah.Unity
         // ...and a field of this machine's local state, written at once: `type` the local fields' own type (a match
         // component's or singleton's local part, of `birth`/`lineage` or none), a local singleton's, or a component of
         // the local entity `birth`/`lineage`
+        /// <summary>Changes a field of this machine's local state, right away. False if it can't be changed.</summary>
         public bool SetLocalField(int type, uint offset, ulong birth, ulong lineage, byte[] value)
         {
             if (embed == IntPtr.Zero || value == null || value.Length == 0) return false;

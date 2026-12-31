@@ -157,8 +157,19 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum Prediction
     {
+        /// <summary>
+        /// Little or no input delay: clients guess other players' inputs, and run ticks again when a guess was wrong.
+        /// </summary>
         Rollback = 0,
+
+        /// <summary>
+        /// Never guesses, but delays input until it can reach the server in time.
+        /// </summary>
         Delay = 1,
+
+        /// <summary>
+        /// Predicts only what this machine's player owns. Everything else shows the host's confirmed ticks.
+        /// </summary>
         Owned = 2,
     }
 
@@ -167,8 +178,20 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum LateJoiners
     {
+        /// <summary>
+        /// Their machine plays every tick since the start itself, so a cheater can't give them a false match. If that
+        /// would take longer than <c>lateJoinLimit</c>, they take a player's copy.
+        /// </summary>
         Checked = 0,
+
+        /// <summary>
+        /// Their machine plays every tick itself, however long it takes.
+        /// </summary>
         AlwaysChecked = 1,
+
+        /// <summary>
+        /// They take a player's copy right away, for the fastest joins.
+        /// </summary>
         NeverChecked = 2,
     }
 
@@ -177,17 +200,64 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum IOError
     {
+        /// <summary>
+        /// Nothing failed.
+        /// </summary>
         None = 0,
+
+        /// <summary>
+        /// There is nothing there.
+        /// </summary>
         NotFound = 1,
+
+        /// <summary>
+        /// Something is already there.
+        /// </summary>
         AlreadyExists = 2,
+
+        /// <summary>
+        /// The system doesn't allow it.
+        /// </summary>
         AccessDenied = 3,
+
+        /// <summary>
+        /// The path, key or URL isn't valid.
+        /// </summary>
         InvalidPath = 4,
+
+        /// <summary>
+        /// It isn't a folder.
+        /// </summary>
         NotDirectory = 5,
+
+        /// <summary>
+        /// The folder isn't empty.
+        /// </summary>
         DirectoryNotEmpty = 6,
+
+        /// <summary>
+        /// There is no room left.
+        /// </summary>
         OutOfSpace = 7,
+
+        /// <summary>
+        /// This machine gives the game nowhere to store files.
+        /// </summary>
         StorageUnavailable = 8,
+
+        /// <summary>
+        /// The data is damaged, or not of the kind asked for.
+        /// </summary>
         InvalidData = 9,
+
+        /// <summary>
+        /// It failed for another reason.
+        /// </summary>
         Failed = 10,
+
+        /// <summary>
+        /// The response didn't arrive within the request's time limit.
+        /// </summary>
         TimedOut = 11,
     }
 
@@ -196,8 +266,19 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum WorkerPriority
     {
+        /// <summary>
+        /// In the order the calls came.
+        /// </summary>
         Normal = 0,
+
+        /// <summary>
+        /// Before the others.
+        /// </summary>
         Urgent = 1,
+
+        /// <summary>
+        /// Once nothing more urgent waits.
+        /// </summary>
         Background = 2,
     }
 
@@ -206,8 +287,19 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum SessionState
     {
+        /// <summary>
+        /// In no match.
+        /// </summary>
         Offline = 0,
+
+        /// <summary>
+        /// Joining a match.
+        /// </summary>
         Connecting = 1,
+
+        /// <summary>
+        /// In a match.
+        /// </summary>
         Connected = 2,
     }
 
@@ -216,16 +308,59 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum DisconnectReason
     {
+        /// <summary>
+        /// This machine left.
+        /// </summary>
         Left = 0,
+
+        /// <summary>
+        /// The host stopped answering, or never did.
+        /// </summary>
         TimedOut = 1,
+
+        /// <summary>
+        /// The host runs another build of the game. The message says what differs.
+        /// </summary>
         WrongBuild = 2,
+
+        /// <summary>
+        /// The host's machine left, which ended the match.
+        /// </summary>
         ServerLeft = 3,
+
+        /// <summary>
+        /// The match couldn't start or be found, like when the port is in use or the room code is wrong.
+        /// </summary>
         Failed = 4,
+
+        /// <summary>
+        /// The match ended.
+        /// </summary>
         Ended = 5,
+
+        /// <summary>
+        /// The host kicked this player.
+        /// </summary>
         Kicked = 6,
+
+        /// <summary>
+        /// The host banned this player until the match ends.
+        /// </summary>
         Banned = 7,
+
+        /// <summary>
+        /// The match is full.
+        /// </summary>
         Full = 8,
+
+        /// <summary>
+        /// The host closed the match to new players.
+        /// </summary>
         Closed = 9,
+
+        /// <summary>
+        /// The game's MatchAuthenticator refused this player.
+        /// </summary>
         Denied = 10,
     }
 
@@ -234,7 +369,14 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum Playback
     {
+        /// <summary>
+        /// Holds the last pose.
+        /// </summary>
         Clamp = 0,
+
+        /// <summary>
+        /// Starts over.
+        /// </summary>
         Loop = 1,
     }
 
@@ -305,9 +447,24 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum HumanoidBoneStatus
     {
+        /// <summary>
+        /// The rig has no bone for it.
+        /// </summary>
         Missing = 0,
+
+        /// <summary>
+        /// <c>HumanoidRig.Auto</c> found it.
+        /// </summary>
         Automatic = 1,
+
+        /// <summary>
+        /// <c>HumanoidRig.Auto</c> couldn't tell which bone it is. Set it yourself.
+        /// </summary>
         Uncertain = 2,
+
+        /// <summary>
+        /// Your code set it.
+        /// </summary>
         Manual = 3,
     }
 
@@ -316,11 +473,34 @@ namespace PurrNet.Cheetah
     /// </summary>
     public enum RetargetError
     {
+        /// <summary>
+        /// A rig has no bones, or one that is wrong.
+        /// </summary>
         InvalidRig = 1,
+
+        /// <summary>
+        /// A rig lacks a bone that is needed. Set it.
+        /// </summary>
         MissingBone = 2,
+
+        /// <summary>
+        /// A bone that is needed is <c>Uncertain</c>. Set it.
+        /// </summary>
         AmbiguousBone = 3,
+
+        /// <summary>
+        /// A rig's reference pose can't be used.
+        /// </summary>
         InvalidReferencePose = 4,
+
+        /// <summary>
+        /// The skeletons can't be matched.
+        /// </summary>
         IncompatibleSkeleton = 5,
+
+        /// <summary>
+        /// A skeleton has a scale that can't be copied, like one that differs by axis.
+        /// </summary>
         UnsupportedScale = 6,
     }
 }
@@ -368,12 +548,23 @@ namespace PurrNet.Cheetah.Builtins
 namespace PurrNet.Cheetah
 {
     /// <summary>
-    /// Which tick a view shows, and how far it is between that tick and the next.
+    /// The moment a player's screen shows, between two ticks.
     /// </summary>
     public struct ViewTime
     {
+        /// <summary>
+        /// The later of the two ticks.
+        /// </summary>
         public int tick;
+
+        /// <summary>
+        /// How far the screen is from the tick before to <c>tick</c>, from 0 to 1.
+        /// </summary>
         public float alpha;
+
+        /// <summary>
+        /// Whether the moment is known.
+        /// </summary>
         public bool valid;
     }
 }
@@ -516,18 +707,24 @@ namespace PurrNet.Cheetah.Builtins
     /// </summary>
     public struct Transform : IComponent
     {
+        /// <summary>
+        /// Where it is, relative to its parent.
+        /// </summary>
         public global::Unity.Mathematics.float3 localPosition;
 
         /// <summary>
-        /// Default: <c>quaternion.identity</c>.
+        /// Its rotation, relative to its parent. Default: <c>quaternion.identity</c>.
         /// </summary>
         public global::Unity.Mathematics.quaternion localRotation;
 
         /// <summary>
-        /// Default: <c>float3(1)</c>.
+        /// Its size, relative to its parent. Default: <c>float3(1)</c>.
         /// </summary>
         public global::Unity.Mathematics.float3 localScale;
 
+        /// <summary>
+        /// Where it is in the world.
+        /// </summary>
         public global::Unity.Mathematics.float3 position { get => throw PlainCSharp.Simulated("Transform.position"); set => throw PlainCSharp.Simulated("Transform.position"); }
     }
 }
@@ -587,6 +784,9 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct Visibility : IComponent
     {
+        /// <summary>
+        /// The group of players who can see the entity.
+        /// </summary>
         public VisibilityGroup group;
 
         /// <summary>
@@ -625,11 +825,18 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct Vertex
     {
+        /// <summary>
+        /// Where it is.
+        /// </summary>
         public global::Unity.Mathematics.float2 position;
+
+        /// <summary>
+        /// Its place in the texture.
+        /// </summary>
         public global::Unity.Mathematics.float2 uv;
 
         /// <summary>
-        /// Default: <c>Color.white</c>.
+        /// Its color. Default: <c>Color.white</c>.
         /// </summary>
         public global::UnityEngine.Color color;
     }
@@ -639,11 +846,18 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct Vertex3
     {
+        /// <summary>
+        /// Where it is.
+        /// </summary>
         public global::Unity.Mathematics.float3 position;
+
+        /// <summary>
+        /// Its place in the texture.
+        /// </summary>
         public global::Unity.Mathematics.float2 uv;
 
         /// <summary>
-        /// Default: <c>Color.white</c>.
+        /// Its color. Default: <c>Color.white</c>.
         /// </summary>
         public global::UnityEngine.Color color;
     }
@@ -875,6 +1089,10 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static void Watch(global::Unity.Mathematics.float3 center, global::Unity.Mathematics.float3 size) => throw PlainCSharp.Simulated("Session.Watch");
 
+        /// <summary>
+        /// Makes an area of a sharded 2D world visible to this machine, wherever its player is, until
+        /// <c>Session.Unwatch</c>.
+        /// </summary>
         public static void Watch(global::Unity.Mathematics.float2 center, global::Unity.Mathematics.float2 size) => throw PlainCSharp.Simulated("Session.Watch");
 
         /// <summary>
@@ -904,6 +1122,9 @@ namespace PurrNet.Cheetah
         public bool up;
     }
 
+    /// <summary>
+    /// A gamepad's directional pad.
+    /// </summary>
     public struct Dpad
     {
         public Button up;
@@ -915,6 +1136,9 @@ namespace PurrNet.Cheetah
 
 namespace PurrNet.Cheetah.Builtins
 {
+    /// <summary>
+    /// A keyboard. Each key is a <c>Button</c>, named by its place on a US keyboard.
+    /// </summary>
     public struct Keyboard
     {
         public Button a;
@@ -1021,63 +1245,214 @@ namespace PurrNet.Cheetah.Builtins
         public string text;
     }
 
+    /// <summary>
+    /// A mouse.
+    /// </summary>
     public struct Mouse
     {
+        /// <summary>
+        /// Where the cursor is, in window pixels from the bottom left. Match code can't read it.
+        /// </summary>
         public global::Unity.Mathematics.float2 position;
+
+        /// <summary>
+        /// How far it moved this tick, or this frame in a view, in pixels.
+        /// </summary>
         public global::Unity.Mathematics.float2 delta;
+
+        /// <summary>
+        /// How far the wheel turned this tick, or this frame in a view. <c>y</c> is above 0 when it turns away from the
+        /// player.
+        /// </summary>
         public global::Unity.Mathematics.float2 scroll;
+
+        /// <summary>
+        /// The left button.
+        /// </summary>
         public Button left;
+
+        /// <summary>
+        /// The right button.
+        /// </summary>
         public Button right;
+
+        /// <summary>
+        /// The middle button, or the wheel pressed.
+        /// </summary>
         public Button middle;
+
+        /// <summary>
+        /// The back button, on its side.
+        /// </summary>
         public Button back;
+
+        /// <summary>
+        /// The forward button, on its side.
+        /// </summary>
         public Button forward;
     }
 
+    /// <summary>
+    /// A gamepad. The four face buttons are named by where they are.
+    /// </summary>
     public struct Gamepad
     {
+        /// <summary>
+        /// Whether there is one.
+        /// </summary>
         public bool connected;
+
+        /// <summary>
+        /// The left stick, from -1 to 1 on each axis. Up is above 0.
+        /// </summary>
         public global::Unity.Mathematics.float2 leftStick;
+
+        /// <summary>
+        /// The right stick, from -1 to 1 on each axis. Up is above 0.
+        /// </summary>
         public global::Unity.Mathematics.float2 rightStick;
+
+        /// <summary>
+        /// How far the left trigger is pressed, from 0 to 1.
+        /// </summary>
         public float leftTrigger;
+
+        /// <summary>
+        /// How far the right trigger is pressed, from 0 to 1.
+        /// </summary>
         public float rightTrigger;
+
+        /// <summary>
+        /// The bottom face button: A on Xbox, Cross on PlayStation, B on Switch.
+        /// </summary>
         public Button buttonSouth;
+
+        /// <summary>
+        /// The right face button: B on Xbox, Circle on PlayStation, A on Switch.
+        /// </summary>
         public Button buttonEast;
+
+        /// <summary>
+        /// The left face button: X on Xbox, Square on PlayStation, Y on Switch.
+        /// </summary>
         public Button buttonWest;
+
+        /// <summary>
+        /// The top face button: Y on Xbox, Triangle on PlayStation, X on Switch.
+        /// </summary>
         public Button buttonNorth;
+
+        /// <summary>
+        /// The button above the left trigger.
+        /// </summary>
         public Button leftShoulder;
+
+        /// <summary>
+        /// The button above the right trigger.
+        /// </summary>
         public Button rightShoulder;
+
+        /// <summary>
+        /// The left stick, pressed in.
+        /// </summary>
         public Button leftStickButton;
+
+        /// <summary>
+        /// The right stick, pressed in.
+        /// </summary>
         public Button rightStickButton;
+
+        /// <summary>
+        /// The right menu button: Menu on Xbox, Options on PlayStation, + on Switch.
+        /// </summary>
         public Button start;
+
+        /// <summary>
+        /// The left menu button: View on Xbox, Share or Create on PlayStation, - on Switch.
+        /// </summary>
         public Button select;
+
+        /// <summary>
+        /// The directional pad.
+        /// </summary>
         public Dpad dpad;
     }
 
+    /// <summary>
+    /// A finger on a touchscreen.
+    /// </summary>
     public struct Touch
     {
+        /// <summary>
+        /// Whether the finger touches the screen.
+        /// </summary>
         public Button press;
+
+        /// <summary>
+        /// The touch's number, the same until the finger lifts. 0 if there is no touch.
+        /// </summary>
         public int id;
+
+        /// <summary>
+        /// Where the finger is, in window pixels from the bottom left. Match code can't read it.
+        /// </summary>
         public global::Unity.Mathematics.float2 position;
+
+        /// <summary>
+        /// How far the finger moved this tick, or this frame in a view, in pixels.
+        /// </summary>
         public global::Unity.Mathematics.float2 delta;
+
+        /// <summary>
+        /// Where the finger touched first, in window pixels from the bottom left. Match code can't read it.
+        /// </summary>
         public global::Unity.Mathematics.float2 startPosition;
     }
 
+    /// <summary>
+    /// A touchscreen and the fingers on it.
+    /// </summary>
     public struct Touchscreen
     {
+        /// <summary>
+        /// Whether there is one.
+        /// </summary>
         public bool connected;
+
+        /// <summary>
+        /// The first finger.
+        /// </summary>
         public Touch primaryTouch;
 
         /// <summary>
-        /// In Purr, <c>Touch[10]</c>.
+        /// Up to 10 fingers. A finger keeps its place in the list until it lifts. In Purr, <c>Touch[10]</c>.
         /// </summary>
         public Touch[] touches;
     }
 
+    /// <summary>
+    /// The mouse or the first finger, whichever was used last.
+    /// </summary>
     public struct Pointer
     {
+        /// <summary>
+        /// Where it is, in window pixels from the bottom left. Match code can't read it.
+        /// </summary>
         public global::Unity.Mathematics.float2 position;
+
+        /// <summary>
+        /// How far it moved this tick, or this frame in a view, in pixels.
+        /// </summary>
         public global::Unity.Mathematics.float2 delta;
+
+        /// <summary>
+        /// The mouse's left button, or the finger.
+        /// </summary>
         public Button press;
+
+        /// <summary>
+        /// Whether it is a finger.
+        /// </summary>
         public bool touch;
     }
 }
@@ -1090,10 +1465,29 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct Devices
     {
+        /// <summary>
+        /// The keyboard.
+        /// </summary>
         public Keyboard keyboard;
+
+        /// <summary>
+        /// The mouse.
+        /// </summary>
         public Mouse mouse;
+
+        /// <summary>
+        /// The first gamepad.
+        /// </summary>
         public Gamepad gamepad;
+
+        /// <summary>
+        /// The touchscreen.
+        /// </summary>
         public Touchscreen touchscreen;
+
+        /// <summary>
+        /// The mouse or the first finger, whichever was used last.
+        /// </summary>
         public Pointer pointer;
     }
 
@@ -1103,10 +1497,13 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct WebRequest
     {
+        /// <summary>
+        /// Where to send it.
+        /// </summary>
         public string url;
 
         /// <summary>
-        /// Default: <c>"GET"</c>.
+        /// Its HTTP method. Default: <c>"GET"</c>.
         /// </summary>
         public string method;
 
@@ -1115,6 +1512,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public string headers;
 
+        /// <summary>
+        /// The bytes it sends.
+        /// </summary>
         public global::System.Collections.Generic.List<byte> body;
 
         /// <summary>
@@ -1154,7 +1554,14 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct WebResponse
     {
+        /// <summary>
+        /// The HTTP status, like 200 or 404.
+        /// </summary>
         public int status;
+
+        /// <summary>
+        /// The bytes the server sent.
+        /// </summary>
         public global::System.Collections.Generic.List<byte> body;
     }
 
@@ -1164,7 +1571,14 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct StorageKeys
     {
+        /// <summary>
+        /// Up to 1,024 keys, sorted.
+        /// </summary>
         public global::System.Collections.Generic.List<string> keys;
+
+        /// <summary>
+        /// Whether there are more keys after the last one.
+        /// </summary>
         public bool more;
     }
 
@@ -1211,9 +1625,24 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct BakedClip
     {
+        /// <summary>
+        /// Its first row.
+        /// </summary>
         public int first;
+
+        /// <summary>
+        /// How many rows it has.
+        /// </summary>
         public int count;
+
+        /// <summary>
+        /// Its length in seconds.
+        /// </summary>
         public float duration;
+
+        /// <summary>
+        /// Whether it starts over at its end.
+        /// </summary>
         public bool loops;
 
         /// <summary>
@@ -1228,11 +1657,34 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct BakedBone
     {
+        /// <summary>
+        /// The matrix's first row.
+        /// </summary>
         public global::Unity.Mathematics.float4 x;
+
+        /// <summary>
+        /// The matrix's second row.
+        /// </summary>
         public global::Unity.Mathematics.float4 y;
+
+        /// <summary>
+        /// The matrix's third row.
+        /// </summary>
         public global::Unity.Mathematics.float4 z;
+
+        /// <summary>
+        /// The whole matrix.
+        /// </summary>
         public global::Unity.Mathematics.float4x4 Matrix() => throw PlainCSharp.Simulated("BakedBone.Matrix");
+
+        /// <summary>
+        /// The matrix with each value multiplied by <c>w</c>.
+        /// </summary>
         public BakedBone Times(float w) => throw PlainCSharp.Simulated("BakedBone.Times");
+
+        /// <summary>
+        /// The sum of both matrices.
+        /// </summary>
         public BakedBone Plus(BakedBone b) => throw PlainCSharp.Simulated("BakedBone.Plus");
 
         /// <summary>
@@ -1240,8 +1692,19 @@ namespace PurrNet.Cheetah
         /// </summary>
         public global::Unity.Mathematics.float3 Point(global::Unity.Mathematics.float3 p) => throw PlainCSharp.Simulated("BakedBone.Point");
 
+        /// <summary>
+        /// Turns and scales a direction by this matrix, but doesn't move it.
+        /// </summary>
         public global::Unity.Mathematics.float3 Direction(global::Unity.Mathematics.float3 d) => throw PlainCSharp.Simulated("BakedBone.Direction");
+
+        /// <summary>
+        /// Blends from this matrix to <c>b</c> by <c>t</c>.
+        /// </summary>
         public BakedBone Toward(BakedBone b, float t) => throw PlainCSharp.Simulated("BakedBone.Toward");
+
+        /// <summary>
+        /// The top three rows of a matrix.
+        /// </summary>
         public static BakedBone Of(global::Unity.Mathematics.float4x4 m) => throw PlainCSharp.Simulated("BakedBone.Of");
     }
 
@@ -1250,6 +1713,9 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct BakedSocket
     {
+        /// <summary>
+        /// The bone's index.
+        /// </summary>
         public int bone;
 
         /// <summary>
@@ -1279,6 +1745,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public global::System.Collections.Generic.List<BakedBone> skins;
 
+        /// <summary>
+        /// The points added with <c>AddSocket</c>.
+        /// </summary>
         public global::System.Collections.Generic.List<BakedSocket> sockets;
 
         /// <summary>
@@ -1291,6 +1760,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public global::System.Collections.Generic.List<global::Unity.Mathematics.float4x4> restAt;
 
+        /// <summary>
+        /// The model's rest pose.
+        /// </summary>
         public Pose rest;
 
         /// <summary>
@@ -1305,6 +1777,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public BakedClip AddClip(Animation clip, float rate, Playback playback) => throw PlainCSharp.Simulated("BakedPoses.AddClip");
 
+        /// <summary>
+        /// Adds a clip that holds its last pose, sampled about <c>rate</c> times per second.
+        /// </summary>
         public BakedClip AddClip(Animation clip, float rate) => throw PlainCSharp.Simulated("BakedPoses.AddClip");
 
         /// <summary>
@@ -1313,6 +1788,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public int AddSocket(Bone bone, global::Unity.Mathematics.float4x4 offset) => throw PlainCSharp.Simulated("BakedPoses.AddSocket");
 
+        /// <summary>
+        /// Adds a point at a bone. Returns its number for <c>Socket</c>, or -1 if the bone isn't in the skeleton.
+        /// </summary>
         public int AddSocket(Bone bone) => throw PlainCSharp.Simulated("BakedPoses.AddSocket");
 
         /// <summary>
@@ -1358,7 +1836,7 @@ namespace PurrNet.Cheetah
     public struct BakedFader
     {
         /// <summary>
-        /// Default: <c>0.2</c>.
+        /// How long a fade takes. Default: <c>0.2</c>.
         /// </summary>
         public float fadeSeconds;
 
@@ -1409,10 +1887,29 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct BakedVertex
     {
+        /// <summary>
+        /// Where it is.
+        /// </summary>
         public global::Unity.Mathematics.float3 position;
+
+        /// <summary>
+        /// The way it faces.
+        /// </summary>
         public global::Unity.Mathematics.float3 normal;
+
+        /// <summary>
+        /// Its place in the texture.
+        /// </summary>
         public global::Unity.Mathematics.float2 uv;
+
+        /// <summary>
+        /// The four bones that move it, by index.
+        /// </summary>
         public global::Unity.Mathematics.int4 joints;
+
+        /// <summary>
+        /// How much each of those bones moves it. They add up to 1.
+        /// </summary>
         public global::Unity.Mathematics.float4 weights;
     }
 
@@ -1422,14 +1919,17 @@ namespace PurrNet.Cheetah
     public struct BakedInstance
     {
         /// <summary>
-        /// Default: <c>float4x4.identity</c>.
+        /// Where it is, its rotation and its size. Default: <c>float4x4.identity</c>.
         /// </summary>
         public global::Unity.Mathematics.float4x4 transform;
 
+        /// <summary>
+        /// The pose it shows.
+        /// </summary>
         public BakedFrame frame;
 
         /// <summary>
-        /// Default: <c>Color.white</c>.
+        /// The color it is multiplied by. Default: <c>Color.white</c>.
         /// </summary>
         public global::UnityEngine.Color tint;
     }
@@ -1439,15 +1939,18 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct BoneTransform
     {
+        /// <summary>
+        /// Where it is, relative to its parent.
+        /// </summary>
         public global::Unity.Mathematics.float3 position;
 
         /// <summary>
-        /// Default: <c>quaternion.identity</c>.
+        /// Its rotation, relative to its parent. Default: <c>quaternion.identity</c>.
         /// </summary>
         public global::Unity.Mathematics.quaternion rotation;
 
         /// <summary>
-        /// Default: <c>float3(1)</c>.
+        /// Its size, relative to its parent. Default: <c>float3(1)</c>.
         /// </summary>
         public global::Unity.Mathematics.float3 scale;
     }
@@ -1630,6 +2133,9 @@ namespace PurrNet.Cheetah
     /// </summary>
     public struct HumanoidRig
     {
+        /// <summary>
+        /// The pose the bones are matched in. A neutral one, like a T-pose, works best.
+        /// </summary>
         public Pose referencePose;
 
         /// <summary>
@@ -1654,20 +2160,27 @@ namespace PurrNet.Cheetah
     public struct RetargetMap
     {
         /// <summary>
-        /// Default: <c>1</c>.
+        /// How far the target moves for the source's movement. 0 keeps it in place. Default: <c>1</c>.
         /// </summary>
         public float rootScale;
 
+        /// <summary>
+        /// Moves the result, in the target model's space.
+        /// </summary>
         public global::Unity.Mathematics.float3 rootOffset;
+
+        /// <summary>
+        /// Turns the result around the target's up axis, in degrees.
+        /// </summary>
         public float headingDegrees;
 
         /// <summary>
-        /// Default: <c>1</c>.
+        /// How much of the turn is spread over extra spine and neck bones, from 0 to 1. Default: <c>1</c>.
         /// </summary>
         public float spineDistribution;
 
         /// <summary>
-        /// Default: <c>1</c>.
+        /// How much of a limb's twist its helper bones take, from 0 to 1. Default: <c>1</c>.
         /// </summary>
         public float twistDistribution;
 
@@ -3666,10 +4179,30 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::UnityEngine.Color ToDisplay(global::UnityEngine.Color value) => throw PlainCSharp.Simulated("Math.ToDisplay");
 
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(global::Unity.Mathematics.float2 a, global::Unity.Mathematics.float2 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static float Length(global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static float LengthSq(global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static float Distance(global::Unity.Mathematics.float2 a, global::Unity.Mathematics.float2 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static float DistanceSq(global::Unity.Mathematics.float2 a, global::Unity.Mathematics.float2 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -3677,14 +4210,50 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.float2 Normalize(global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Unity.Mathematics.float2 Reflect(global::Unity.Mathematics.float2 direction, global::Unity.Mathematics.float2 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static float Csum(global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static float Cmin(global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static float Cmax(global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(global::Unity.Mathematics.float3 a, global::Unity.Mathematics.float3 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static float Length(global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static float LengthSq(global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static float Distance(global::Unity.Mathematics.float3 a, global::Unity.Mathematics.float3 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static float DistanceSq(global::Unity.Mathematics.float3 a, global::Unity.Mathematics.float3 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -3692,14 +4261,50 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.float3 Normalize(global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Reflect(global::Unity.Mathematics.float3 direction, global::Unity.Mathematics.float3 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static float Csum(global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static float Cmin(global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static float Cmax(global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(global::Unity.Mathematics.float4 a, global::Unity.Mathematics.float4 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static float Length(global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static float LengthSq(global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static float Distance(global::Unity.Mathematics.float4 a, global::Unity.Mathematics.float4 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static float DistanceSq(global::Unity.Mathematics.float4 a, global::Unity.Mathematics.float4 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -3707,10 +4312,29 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.float4 Normalize(global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Unity.Mathematics.float4 Reflect(global::Unity.Mathematics.float4 direction, global::Unity.Mathematics.float4 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static float Csum(global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static float Cmin(global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static float Cmax(global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The cross product: a vector at a right angle to both.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Cross(global::Unity.Mathematics.float3 a, global::Unity.Mathematics.float3 b) => throw PlainCSharp.Simulated("Math.Cross");
 
         /// <summary>
@@ -3866,10 +4490,30 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static int Hash(global::Unity.Mathematics.double4 value) => throw PlainCSharp.Simulated("Math.Hash");
 
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static double Dot(global::Unity.Mathematics.double2 a, global::Unity.Mathematics.double2 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static double Length(global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static double LengthSq(global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static double Distance(global::Unity.Mathematics.double2 a, global::Unity.Mathematics.double2 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static double DistanceSq(global::Unity.Mathematics.double2 a, global::Unity.Mathematics.double2 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -3877,14 +4521,50 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.double2 Normalize(global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Unity.Mathematics.double2 Reflect(global::Unity.Mathematics.double2 direction, global::Unity.Mathematics.double2 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static double Csum(global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static double Cmin(global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static double Cmax(global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static double Dot(global::Unity.Mathematics.double3 a, global::Unity.Mathematics.double3 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static double Length(global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static double LengthSq(global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static double Distance(global::Unity.Mathematics.double3 a, global::Unity.Mathematics.double3 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static double DistanceSq(global::Unity.Mathematics.double3 a, global::Unity.Mathematics.double3 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -3892,14 +4572,50 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.double3 Normalize(global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Unity.Mathematics.double3 Reflect(global::Unity.Mathematics.double3 direction, global::Unity.Mathematics.double3 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static double Csum(global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static double Cmin(global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static double Cmax(global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static double Dot(global::Unity.Mathematics.double4 a, global::Unity.Mathematics.double4 b) => throw PlainCSharp.Simulated("Math.Dot");
+
+        /// <summary>
+        /// The vector's length.
+        /// </summary>
         public static double Length(global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.Length");
+
+        /// <summary>
+        /// The vector's length squared. It is cheaper than <c>Length</c> when you only compare lengths.
+        /// </summary>
         public static double LengthSq(global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.LengthSq");
+
+        /// <summary>
+        /// The distance between two points.
+        /// </summary>
         public static double Distance(global::Unity.Mathematics.double4 a, global::Unity.Mathematics.double4 b) => throw PlainCSharp.Simulated("Math.Distance");
+
+        /// <summary>
+        /// The distance between two points, squared. It is cheaper than <c>Distance</c> when you only compare
+        /// distances.
+        /// </summary>
         public static double DistanceSq(global::Unity.Mathematics.double4 a, global::Unity.Mathematics.double4 b) => throw PlainCSharp.Simulated("Math.DistanceSq");
 
         /// <summary>
@@ -3907,11 +4623,34 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.double4 Normalize(global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// The direction after bouncing off a surface. <c>normal</c> is the way the surface faces, with length 1.
+        /// </summary>
         public static global::Unity.Mathematics.double4 Reflect(global::Unity.Mathematics.double4 direction, global::Unity.Mathematics.double4 normal) => throw PlainCSharp.Simulated("Math.Reflect");
+
+        /// <summary>
+        /// The sum of the vector's components.
+        /// </summary>
         public static double Csum(global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.Csum");
+
+        /// <summary>
+        /// The vector's smallest component.
+        /// </summary>
         public static double Cmin(global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.Cmin");
+
+        /// <summary>
+        /// The vector's largest component.
+        /// </summary>
         public static double Cmax(global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.Cmax");
+
+        /// <summary>
+        /// The cross product: a vector at a right angle to both.
+        /// </summary>
         public static global::Unity.Mathematics.double3 Cross(global::Unity.Mathematics.double3 a, global::Unity.Mathematics.double3 b) => throw PlainCSharp.Simulated("Math.Cross");
+
+        /// <summary>
+        /// The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they point apart.
+        /// </summary>
         public static float Dot(global::Unity.Mathematics.quaternion a, global::Unity.Mathematics.quaternion b) => throw PlainCSharp.Simulated("Math.Dot");
 
         /// <summary>
@@ -3919,50 +4658,230 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static global::Unity.Mathematics.quaternion Normalize(global::Unity.Mathematics.quaternion rotation) => throw PlainCSharp.Simulated("Math.Normalize");
 
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.quaternion Mul(global::Unity.Mathematics.quaternion a, global::Unity.Mathematics.quaternion b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector turned by the rotation.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Mul(global::Unity.Mathematics.quaternion rotation, global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector turned by the rotation.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Rotate(global::Unity.Mathematics.quaternion rotation, global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Rotate");
+
+        /// <summary>
+        /// The rotation that undoes this one.
+        /// </summary>
         public static global::Unity.Mathematics.quaternion Inverse(global::Unity.Mathematics.quaternion rotation) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// The rotation that undoes this one, if its length is 1. It is cheaper than <c>Inverse</c>.
+        /// </summary>
         public static global::Unity.Mathematics.quaternion Conjugate(global::Unity.Mathematics.quaternion rotation) => throw PlainCSharp.Simulated("Math.Conjugate");
+
+        /// <summary>
+        /// Turns from <c>a</c> to <c>b</c> by <c>t</c>, the shortest way and at an even speed.
+        /// </summary>
         public static global::Unity.Mathematics.quaternion Slerp(global::Unity.Mathematics.quaternion a, global::Unity.Mathematics.quaternion b, float t) => throw PlainCSharp.Simulated("Math.Slerp");
+
+        /// <summary>
+        /// Turns from <c>a</c> to <c>b</c> by <c>t</c>, the shortest way. It is cheaper than <c>Slerp</c>, but its
+        /// speed isn't quite even.
+        /// </summary>
         public static global::Unity.Mathematics.quaternion Nlerp(global::Unity.Mathematics.quaternion a, global::Unity.Mathematics.quaternion b, float t) => throw PlainCSharp.Simulated("Math.Nlerp");
+
+        /// <summary>
+        /// The way +z points after the rotation.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Forward(global::Unity.Mathematics.quaternion rotation) => throw PlainCSharp.Simulated("Math.Forward");
+
+        /// <summary>
+        /// The way +y points after the rotation.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Up(global::Unity.Mathematics.quaternion rotation) => throw PlainCSharp.Simulated("Math.Up");
+
+        /// <summary>
+        /// The way +x points after the rotation.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Right(global::Unity.Mathematics.quaternion rotation) => throw PlainCSharp.Simulated("Math.Right");
+
+        /// <summary>
+        /// The angle between two rotations, in radians.
+        /// </summary>
         public static float Angle(global::Unity.Mathematics.quaternion a, global::Unity.Mathematics.quaternion b) => throw PlainCSharp.Simulated("Math.Angle");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.float2x2 Mul(global::Unity.Mathematics.float2x2 a, global::Unity.Mathematics.float2x2 b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Unity.Mathematics.float2 Mul(global::Unity.Mathematics.float2x2 matrix, global::Unity.Mathematics.float2 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Unity.Mathematics.float2x2 Transpose(global::Unity.Mathematics.float2x2 matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Unity.Mathematics.float2x2 Inverse(global::Unity.Mathematics.float2x2 matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static float Determinant(global::Unity.Mathematics.float2x2 matrix) => throw PlainCSharp.Simulated("Math.Determinant");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.float3x3 Mul(global::Unity.Mathematics.float3x3 a, global::Unity.Mathematics.float3x3 b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Mul(global::Unity.Mathematics.float3x3 matrix, global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Unity.Mathematics.float3x3 Transpose(global::Unity.Mathematics.float3x3 matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Unity.Mathematics.float3x3 Inverse(global::Unity.Mathematics.float3x3 matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static float Determinant(global::Unity.Mathematics.float3x3 matrix) => throw PlainCSharp.Simulated("Math.Determinant");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.float4x4 Mul(global::Unity.Mathematics.float4x4 a, global::Unity.Mathematics.float4x4 b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Unity.Mathematics.float4 Mul(global::Unity.Mathematics.float4x4 matrix, global::Unity.Mathematics.float4 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Unity.Mathematics.float4x4 Transpose(global::Unity.Mathematics.float4x4 matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Unity.Mathematics.float4x4 Inverse(global::Unity.Mathematics.float4x4 matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static float Determinant(global::Unity.Mathematics.float4x4 matrix) => throw PlainCSharp.Simulated("Math.Determinant");
+
+        /// <summary>
+        /// A point through the matrix: scaled, turned and moved.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Transform(global::Unity.Mathematics.float4x4 matrix, global::Unity.Mathematics.float3 point) => throw PlainCSharp.Simulated("Math.Transform");
+
+        /// <summary>
+        /// A direction through the matrix: turned and scaled, but not moved.
+        /// </summary>
         public static global::Unity.Mathematics.float3 Rotate(global::Unity.Mathematics.float4x4 matrix, global::Unity.Mathematics.float3 vector) => throw PlainCSharp.Simulated("Math.Rotate");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.double2x2 Mul(global::Unity.Mathematics.double2x2 a, global::Unity.Mathematics.double2x2 b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Unity.Mathematics.double2 Mul(global::Unity.Mathematics.double2x2 matrix, global::Unity.Mathematics.double2 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Unity.Mathematics.double2x2 Transpose(global::Unity.Mathematics.double2x2 matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Unity.Mathematics.double2x2 Inverse(global::Unity.Mathematics.double2x2 matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static double Determinant(global::Unity.Mathematics.double2x2 matrix) => throw PlainCSharp.Simulated("Math.Determinant");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.double3x3 Mul(global::Unity.Mathematics.double3x3 a, global::Unity.Mathematics.double3x3 b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Unity.Mathematics.double3 Mul(global::Unity.Mathematics.double3x3 matrix, global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Unity.Mathematics.double3x3 Transpose(global::Unity.Mathematics.double3x3 matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Unity.Mathematics.double3x3 Inverse(global::Unity.Mathematics.double3x3 matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static double Determinant(global::Unity.Mathematics.double3x3 matrix) => throw PlainCSharp.Simulated("Math.Determinant");
+
+        /// <summary>
+        /// Combines both: the result applies <c>b</c>, then <c>a</c>.
+        /// </summary>
         public static global::Unity.Mathematics.double4x4 Mul(global::Unity.Mathematics.double4x4 a, global::Unity.Mathematics.double4x4 b) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The vector multiplied by the matrix.
+        /// </summary>
         public static global::Unity.Mathematics.double4 Mul(global::Unity.Mathematics.double4x4 matrix, global::Unity.Mathematics.double4 vector) => throw PlainCSharp.Simulated("Math.Mul");
+
+        /// <summary>
+        /// The matrix with its rows and columns swapped.
+        /// </summary>
         public static global::Unity.Mathematics.double4x4 Transpose(global::Unity.Mathematics.double4x4 matrix) => throw PlainCSharp.Simulated("Math.Transpose");
+
+        /// <summary>
+        /// The matrix that undoes this one. A matrix whose determinant is 0 has none.
+        /// </summary>
         public static global::Unity.Mathematics.double4x4 Inverse(global::Unity.Mathematics.double4x4 matrix) => throw PlainCSharp.Simulated("Math.Inverse");
+
+        /// <summary>
+        /// How much the matrix scales area or volume. It can't be inverted if this is 0.
+        /// </summary>
         public static double Determinant(global::Unity.Mathematics.double4x4 matrix) => throw PlainCSharp.Simulated("Math.Determinant");
+
+        /// <summary>
+        /// A point through the matrix: scaled, turned and moved.
+        /// </summary>
         public static global::Unity.Mathematics.double3 Transform(global::Unity.Mathematics.double4x4 matrix, global::Unity.Mathematics.double3 point) => throw PlainCSharp.Simulated("Math.Transform");
+
+        /// <summary>
+        /// A direction through the matrix: turned and scaled, but not moved.
+        /// </summary>
         public static global::Unity.Mathematics.double3 Rotate(global::Unity.Mathematics.double4x4 matrix, global::Unity.Mathematics.double3 vector) => throw PlainCSharp.Simulated("Math.Rotate");
 
         /// <summary>
@@ -4042,8 +4961,19 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static float MoveTowardsAngle(float current, float target, float step) => throw PlainCSharp.Simulated("Math.MoveTowardsAngle");
 
+        /// <summary>
+        /// Half a turn in radians, about 3.14159.
+        /// </summary>
         public static readonly float PI;
+
+        /// <summary>
+        /// A full turn in radians, about 6.28319.
+        /// </summary>
         public static readonly float TAU;
+
+        /// <summary>
+        /// The base of natural logarithms, about 2.71828.
+        /// </summary>
         public static readonly float E;
     }
 
@@ -4099,7 +5029,14 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static int Of(Entity entity) => throw PlainCSharp.Simulated("Shards.Of");
 
+        /// <summary>
+        /// How many ticks the code running now waited to cross a border between shards. 0 if it didn't.
+        /// </summary>
         public static readonly int delay;
+
+        /// <summary>
+        /// Whether the game is sharded.
+        /// </summary>
         public static readonly bool on;
     }
 }
@@ -4334,6 +5271,10 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static void List(string prefix, Entity entity) => throw PlainCSharp.Simulated("Storage.List");
 
+        /// <summary>
+        /// Lists the keys that start with the prefix and come after <c>after</c>, and sends them to the entity as a
+        /// <c>Listed</c> event.
+        /// </summary>
         public static void List(string prefix, string after, Entity entity) => throw PlainCSharp.Simulated("Storage.List");
     }
 
@@ -4362,8 +5303,19 @@ namespace PurrNet.Cheetah.Builtins
     /// </summary>
     public static partial class Application
     {
+        /// <summary>
+        /// The game's title, from its settings.
+        /// </summary>
         public static readonly string title;
+
+        /// <summary>
+        /// The folder for files to keep, like options and saves. Local code only.
+        /// </summary>
         public static readonly string persistentDataPath;
+
+        /// <summary>
+        /// The folder for files the game can make again. The system may delete them. Local code only.
+        /// </summary>
         public static readonly string temporaryCachePath;
 
         /// <summary>
@@ -4422,7 +5374,16 @@ namespace PurrNet.Cheetah.Builtins
         /// </summary>
         public static Entity Load<TScene>(TScene scene) where TScene : struct, IScene => throw PlainCSharp.Simulated("Scene.Load");
 
+        /// <summary>
+        /// Loads a scene at the end of the tick and returns its root entity, which has this component before its
+        /// <c>EarlySpawned</c> handlers run.
+        /// </summary>
         public static Entity Load<TScene, T1>(TScene scene, T1 a) where TScene : struct, IScene where T1 : struct, IComponent => throw PlainCSharp.Simulated("Scene.Load");
+
+        /// <summary>
+        /// Loads a scene at the end of the tick and returns its root entity, which has these components before its
+        /// <c>EarlySpawned</c> handlers run.
+        /// </summary>
         public static Entity Load<TScene, T1, T2>(TScene scene, T1 a, T2 b)
             where TScene : struct, IScene where T1 : struct, IComponent where T2 : struct, IComponent => throw PlainCSharp.Simulated("Scene.Load");
 
@@ -4432,7 +5393,16 @@ namespace PurrNet.Cheetah.Builtins
         /// </summary>
         public static Entity Switch<TScene>(TScene scene) where TScene : struct, IScene => throw PlainCSharp.Simulated("Scene.Switch");
 
+        /// <summary>
+        /// Unloads every loaded scene, then loads this one at the end of the tick and returns its root entity, which
+        /// has this component. Entities outside scenes stay.
+        /// </summary>
         public static Entity Switch<TScene, T1>(TScene scene, T1 a) where TScene : struct, IScene where T1 : struct, IComponent => throw PlainCSharp.Simulated("Scene.Switch");
+
+        /// <summary>
+        /// Unloads every loaded scene, then loads this one at the end of the tick and returns its root entity, which
+        /// has these components. Entities outside scenes stay.
+        /// </summary>
         public static Entity Switch<TScene, T1, T2>(TScene scene, T1 a, T2 b)
             where TScene : struct, IScene where T1 : struct, IComponent where T2 : struct, IComponent => throw PlainCSharp.Simulated("Scene.Switch");
 
@@ -4466,6 +5436,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static T? Read<T>(string json) where T : struct => throw PlainCSharp.Simulated("Json.Read");
 
+        /// <summary>
+        /// Reads JSON from UTF-8 bytes as a <c>T</c>, or null if they aren't valid JSON or don't fit <c>T</c>.
+        /// </summary>
         public static T? Read<T>(global::System.Collections.Generic.List<byte> json) where T : struct => throw PlainCSharp.Simulated("Json.Read");
 
         /// <summary>
@@ -4513,6 +5486,9 @@ namespace PurrNet.Cheetah
         [Local]
         public struct Disconnected : IEvent
         {
+            /// <summary>
+            /// Why it left.
+            /// </summary>
             public DisconnectReason reason;
 
             /// <summary>
@@ -4540,6 +5516,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public struct PlayerJoined : IEvent
         {
+            /// <summary>
+            /// Who joined.
+            /// </summary>
             public PlayerID player;
 
             /// <summary>
@@ -4554,6 +5533,9 @@ namespace PurrNet.Cheetah
         /// </summary>
         public struct PlayerLeft : IEvent
         {
+            /// <summary>
+            /// Who left.
+            /// </summary>
             public PlayerID player;
         }
 
@@ -4594,9 +5576,24 @@ namespace PurrNet.Cheetah
         /// </summary>
         public struct Loaded : IEvent
         {
+            /// <summary>
+            /// The key that was loaded.
+            /// </summary>
             public string key;
+
+            /// <summary>
+            /// What was saved under it.
+            /// </summary>
             public global::System.Collections.Generic.List<byte> bytes;
+
+            /// <summary>
+            /// Whether anything is saved under it.
+            /// </summary>
             public bool found;
+
+            /// <summary>
+            /// Whether it couldn't be read. Something may still be saved, so don't overwrite it.
+            /// </summary>
             public bool failed;
         }
 
@@ -4607,10 +5604,29 @@ namespace PurrNet.Cheetah
         /// </summary>
         public struct Listed : IEvent
         {
+            /// <summary>
+            /// What the keys start with.
+            /// </summary>
             public string prefix;
+
+            /// <summary>
+            /// The key they come after, or <c>""</c>.
+            /// </summary>
             public string after;
+
+            /// <summary>
+            /// Up to 1,024 keys, sorted.
+            /// </summary>
             public global::System.Collections.Generic.List<string> keys;
+
+            /// <summary>
+            /// Whether there are more keys after the last one.
+            /// </summary>
             public bool more;
+
+            /// <summary>
+            /// Whether the keys couldn't be listed.
+            /// </summary>
             public bool failed;
         }
     }

@@ -7,6 +7,7 @@ import { PHYSICS_COMPONENT, type EntityHandle, type PhysicsComponent, type Simul
 import type { f32, i32 } from "./math.js";
 import { Vec3 } from "./math.js";
 
+/** What `new PurrNavMeshLink()` takes, and `Navigation.setLinks` for each link. */
 export interface PurrNavMeshLinkOptions {
     /** Where it begins, in the entity's own space (default `Vec3.zero`: where the entity is). */
     readonly startPoint?: Vec3;

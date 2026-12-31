@@ -1734,7 +1734,8 @@ float b2t_length_units_now(void)
 }
 
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
-                 const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first)
+                 const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first,
+                 const float spin_limit)
 {
     world *w = active;
     lost_count = 0;
@@ -1762,6 +1763,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
     if (damp_first) note('D', &damp_first, sizeof damp_first);
+    if (spin_limit >= 0) note('l', &spin_limit, sizeof spin_limit);
     push_old(w, damp_first ? dt : 0);
     push_new(w, damp_first ? dt : 0);
     b2World_SetGravity(w->id, (b2Vec2){gravity.x, gravity.y});
@@ -1790,6 +1792,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     shared_steps += shared;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     if (damp_first) b2World_DampFirst(w->id);
+    if (spin_limit >= 0) b2World_LimitSpin(w->id, spin_limit);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)

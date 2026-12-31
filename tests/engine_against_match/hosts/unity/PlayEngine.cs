@@ -74,6 +74,8 @@ namespace EngineAgainstMatch
             loading = true;
             Physics.gravity = new Vector3(0, -9.81f, 0); // What a script before set stays Unity's, and is no match's
             Physics2D.gravity = new Vector2(0, -9.81f);
+            Physics.defaultMaxAngularSpeed = scenarios[at].topSpin; // Each case file's project has its own
+            Physics2D.maxRotationSpeed = scenarios[at].topTurn;
             Time.timeScale = 1;
             EditorSceneManager.LoadSceneAsyncInPlayMode(scenarios[at].scene, new LoadSceneParameters(LoadSceneMode.Single));
         }

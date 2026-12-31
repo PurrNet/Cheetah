@@ -252,6 +252,14 @@ B3_API void b3World_MeasureJoints( b3WorldId worldId, const b3JointMeasures* mea
 /// Kinematic bodies aren't damped then. None of the world's state, as b3World_MeasureJoints isn't.
 B3_API void b3World_DampOnce( b3WorldId worldId, bool first );
 
+/// Purr: how fast the world's dynamic bodies may spin in the next step, and in no other, in radians a second, as PhysX and Chaos
+/// have it: a faster one is slowed to that as the step starts, its forces and gravity can't take it past that, and what it
+/// touches and is joined to can until the next step starts. `limits` has each body's own, by its place in the world
+/// (b3BodyId.index1 - 1), and a body with none there, or a negative one, has `limit`: negative for none. The array is the caller's,
+/// and must hold until the step returns. None of the world's state, as b3World_MeasureJoints isn't.
+/// A limit over the step's own (B3_MAX_ROTATION) raises that too, up to B3_MAX_FAST_ROTATION.
+B3_API void b3World_LimitSpin( b3WorldId worldId, float limit, const float* limits, int count );
+
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one damped `first` (b3World_DampOnce) and
 /// leaves this one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes
 /// the body.

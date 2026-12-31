@@ -178,6 +178,10 @@ void Player_NotifySelf() given (Player player, World world, Entity self)
     if (world.Get<Owner>(self).player != default) self.Send(Ping { value = player.number });
 }
 
+// C# of the game hears `Ping` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Ping heard) PurrEmbed_Ping() { }
+
 [Shown]
 event PurrShown_Game
 {

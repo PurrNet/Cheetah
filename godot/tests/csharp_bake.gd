@@ -44,6 +44,7 @@ func _initialize() -> void:
 	_cars()
 	_pedals()
 	_player_spawners()
+	_put_under()
 	_frozen_root()
 	_plain_roots()
 	_plain_places()
@@ -1794,6 +1795,19 @@ func _settings_3d() -> void:
 	_check("the same settings, and the project's gravity its way, in a GDScript game",
 		lower.errors.is_empty() and rock in lower.text and "Box3D.BodySettings { lockRotationX = true, sleeping = false }" in lower.text
 		and napped in lower.text and "physics.gravity = float3(0.0, 0.0, 5.0);" in lower.text, "%s\n%s" % [lower.errors, lower.text])
+	# How fast a body spins at most is a setting of Jolt's, in radians, and GodotPhysics has none
+	const ENGINE := "physics/3d/physics_engine"
+	const LIMIT := "physics/jolt_physics_3d/limits/max_angular_velocity"
+	var before := [ProjectSettings.get_setting(ENGINE), ProjectSettings.get_setting(LIMIT)]
+	for way: Array in [["Jolt Physics", 7.0, "Box3D.SetSpinLimit(physics, 7.0);"], ["Jolt Physics", before[1], "Box3D.SetSpinLimit(physics, 47.1238"], ["DEFAULT", 7.0, ""], ["GodotPhysics3D", 7.0, ""]]:
+		ProjectSettings.set_setting(ENGINE, way[0])
+		ProjectSettings.set_setting(LIMIT, way[1])
+		var gd := _lowered(root).text
+		var cs_world := "\n".join(PurrLowerScene.world(PurrLower.new(), PurrBuild.gravity_3d(), PurrBuild.top_spin_3d()))
+		_check("a body spins as fast as %s lets it, with its limit at %s" % [way[0], way[1]],
+			(way[2] in gd and way[2] in cs_world) if way[2] != "" else not ("SetSpinLimit" in gd or "SetSpinLimit" in cs_world), gd)
+	ProjectSettings.set_setting(ENGINE, before[0])
+	ProjectSettings.set_setting(LIMIT, before[1])
 	r.inertia = Vector3(1, 1, 1)
 	r.constant_torque = Vector3.UP
 	var flat := RigidBody2D.new()
@@ -1811,6 +1825,7 @@ func _lowered(root: Node3D) -> PurrLower:
 	PurrBuild.new()._walk(root, root, {}, scene)
 	var lower := PurrLower.new()
 	lower.gravity = PurrBuild.gravity_3d()
+	lower.top_spin = PurrBuild.top_spin_3d()
 	lower.lower([], scene, {}, "Test")
 	return lower
 
@@ -1970,6 +1985,14 @@ func _values_of_scenes() -> void:
 	_check("an empty field, and a scene whose root is another class", said.size() == 2 and said[0].begins_with("res://Maker.cs:7 Purr: `Spare.Instantiate()` has no scene: the Spare field is empty on Maker in ")
 		and said[1].contains("More on Maker holds res://tests/crate-2.tscn, whose root isn't a Ball, which `More[i].Instantiate()` asks for."), "\n    ".join(said))
 	root.free()
+
+
+# In a C# game that turns nodes off, one put under another is looked at again, and one a call gives is asked for once
+func _put_under() -> void:
+	var fitted := PurrLowerOff.into("    gate.other.SetParent(this);\n    if (on) Gate_Pick(gate, (1)).SetParent(Gate_Pick(gate, 2), false);", [])
+	_check("a node put under another is looked at again", fitted.get_slice("\n", 0) == "    { gate.other.SetParent(this); Godot.ProcessMoved(gate.other); }", fitted)
+	_check("...and one a call gives is asked for once", fitted.get_slice("\n", 1)
+		== "    if (on) { mut Entity moved__ = Gate_Pick(gate, (1)); moved__.SetParent(Gate_Pick(gate, 2), false); Godot.ProcessMoved(moved__); }", fitted)
 
 
 # Inspector text of several lines is written as Purr text takes it (as a GDScript game's: PurrLower._escape_str)

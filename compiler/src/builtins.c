@@ -179,10 +179,58 @@ static void add_written(const char *owner, const char *name, const type result, 
     s->param_names = permanent(names.data ? names.data : "");
 }
 
+// What Math's functions on vectors, rotations and matrices do, one for every size. An editor shows a text that several
+// overloads share once, by its address.
+static const char *math_doc(const char *name, const char *param_names)
+{
+    static const struct {
+        const char *name;
+        const char *param_names; // NULL for any
+        const char *doc;
+    } docs[] = {
+        {"Dot", NULL, "The dot product: above 0 where both point the same way, 0 at a right angle, below 0 where they "
+         "point apart."},
+        {"Length", NULL, "The vector's length."},
+        {"LengthSq", NULL, "The vector's length squared. It is cheaper than `Length` when you only compare lengths."},
+        {"Distance", NULL, "The distance between two points."},
+        {"DistanceSq", NULL, "The distance between two points, squared. It is cheaper than `Distance` when you only "
+         "compare distances."},
+        {"Reflect", NULL, "The direction after bouncing off a surface. `normal` is the way the surface faces, with "
+         "length 1."},
+        {"Csum", NULL, "The sum of the vector's components."},
+        {"Cmin", NULL, "The vector's smallest component."},
+        {"Cmax", NULL, "The vector's largest component."},
+        {"Cross", NULL, "The cross product: a vector at a right angle to both."},
+        {"Mul", "a, b", "Combines both: the result applies `b`, then `a`."},
+        {"Mul", "rotation, vector", "The vector turned by the rotation."},
+        {"Mul", "matrix, vector", "The vector multiplied by the matrix."},
+        {"Rotate", "rotation, vector", "The vector turned by the rotation."},
+        {"Rotate", "matrix, vector", "A direction through the matrix: turned and scaled, but not moved."},
+        {"Transform", NULL, "A point through the matrix: scaled, turned and moved."},
+        {"Inverse", "rotation", "The rotation that undoes this one."},
+        {"Inverse", "matrix", "The matrix that undoes this one. A matrix whose determinant is 0 has none."},
+        {"Conjugate", NULL, "The rotation that undoes this one, if its length is 1. It is cheaper than `Inverse`."},
+        {"Slerp", NULL, "Turns from `a` to `b` by `t`, the shortest way and at an even speed."},
+        {"Nlerp", NULL, "Turns from `a` to `b` by `t`, the shortest way. It is cheaper than `Slerp`, but its speed "
+         "isn't quite even."},
+        {"Forward", NULL, "The way +z points after the rotation."},
+        {"Up", NULL, "The way +y points after the rotation."},
+        {"Right", NULL, "The way +x points after the rotation."},
+        {"Angle", NULL, "The angle between two rotations, in radians."},
+        {"Transpose", NULL, "The matrix with its rows and columns swapped."},
+        {"Determinant", NULL, "How much the matrix scales area or volume. It can't be inverted if this is 0."},
+    };
+    for (size_t i = 0; i < sizeof docs / sizeof docs[0]; i++) {
+        if (strcmp(docs[i].name, name) == 0 && (!docs[i].param_names || strcmp(docs[i].param_names, param_names) == 0)) return docs[i].doc;
+    }
+    return NULL;
+}
+
 // Its parameters' names, as calls and editors show them: "a, b"
 static signature *named(signature *s, const char *param_names)
 {
     s->param_names = param_names;
+    s->doc = math_doc(s->name, param_names);
     return s;
 }
 
@@ -752,12 +800,28 @@ static const struct {
 // What editors say of members[i], for the ones a type and a name don't explain; else NULL.
 static const char *member_doc(const size_t i)
 {
-    if (strcmp(members[i].owner, "Color") == 0 && strcmp(members[i].member, "none") == 0) {
-        return "No color. Use it where a color is optional. Its alpha is negative.";
-    }
-    if (strcmp(members[i].owner, "Frame") == 0) {
-        return "Seconds since this machine's last frame. Use it to move things outside the match, like particles and "
-               "menus. Local code only. In match code, use `Time.dt`.";
+    static const struct {
+        const char *owner; // NULL for any
+        const char *member;
+        const char *doc;
+    } docs[] = {
+        {"Color", "none", "No color. Use it where a color is optional. Its alpha is negative."},
+        {"Frame", "dt", "Seconds since this machine's last frame. Use it to move things outside the match, like particles and "
+                        "menus. Local code only. In match code, use `Time.dt`."},
+        {NULL, "PI", "Half a turn in radians, about 3.14159."},
+        {NULL, "TAU", "A full turn in radians, about 6.28319."},
+        {NULL, "E", "The base of natural logarithms, about 2.71828."},
+        {"Application", "title", "The game's title, from its settings."},
+        {"Application", "persistentDataPath", "The folder for files to keep, like options and saves. Local code only."},
+        {"Application", "temporaryCachePath", "The folder for files the game can make again. The system may delete them. "
+                                              "Local code only."},
+        {"Shards", "on", "Whether the game is sharded."},
+        {"Shards", "delay", "How many ticks the code running now waited to cross a border between shards. 0 if it didn't."},
+    };
+    for (size_t k = 0; k < sizeof docs / sizeof docs[0]; k++) {
+        if ((!docs[k].owner || strcmp(docs[k].owner, members[i].owner) == 0) && strcmp(docs[k].member, members[i].member) == 0) {
+            return docs[k].doc;
+        }
     }
     return NULL;
 }
@@ -997,7 +1061,7 @@ static bool default_ambiguous(const int first, const expr *e)
             const type u = real_type(other->params[theirs[i]]);
             if ((e->args.items[i]->kind != E_DEFAULT && !e->args.items[i]->enum_shorthand)
                 || (t.kind == u.kind && t.decl == u.decl)) continue;
-            diag_error(e->args.items[i]->at, "'%s' could be %s or %s here: %s.%s has a version for each",
+            diag_error_purr(e->args.items[i]->at, "'%s' could be %s or %s here: %s.%s has a version for each",
                        e->args.items[i]->enum_shorthand ? "enum shorthand" : "default",
                        signature_type_name(s->params[mine[i]]), signature_type_name(other->params[theirs[i]]), s->owner, s->name);
             diag_note("write the value itself instead");
@@ -1049,12 +1113,12 @@ type resolve_builtin_call(const str owner, expr *e)
         for (size_t i = 0; i < COMPONENTWISE_COUNT; i++) {
             if (!str_eq_c(e->name, componentwise[i].name)) continue;
             if (e->args.count != componentwise[i].argc) {
-                diag_error(e->at, "Math.%s takes %d argument%s, not %d", componentwise[i].name, componentwise[i].argc,
+                diag_error_purr(e->at, "Math.%s takes %d argument%s, not %d", componentwise[i].name, componentwise[i].argc,
                            componentwise[i].argc == 1 ? "" : "s", e->args.count);
                 return (type){TY_ERROR, NULL};
             }
             if (defaults == e->args.count) {
-                diag_error(e->args.items[0]->at, "Math.%s takes numbers and vectors of any size, so 'default' could be any of them",
+                diag_error_purr(e->args.items[0]->at, "Math.%s takes numbers and vectors of any size, so 'default' could be any of them",
                            componentwise[i].name);
                 diag_note("write the value itself instead, like '0' or 'float3(0)'");
                 return (type){TY_ERROR, NULL};
@@ -1068,7 +1132,7 @@ type resolve_builtin_call(const str owner, expr *e)
             if (!unify(e, componentwise[i].ints, &target)) {
                 char args[256];
                 arg_list(e, args, sizeof args);
-                diag_error(e->at, "Math.%s can't take (%s)", componentwise[i].name, args);
+                diag_error_purr(e->at, "Math.%s can't take (%s)", componentwise[i].name, args);
                 diag_note("it takes numbers, vectors and colors; vectors must be the same size, and colors mix only with numbers");
                 return (type){TY_ERROR, NULL};
             }
@@ -1117,12 +1181,12 @@ type resolve_builtin_call(const str owner, expr *e)
 
     if (!known) {
         if (str_eq_c(owner, "Math") && str_eq_c(e->name, "NormalizeSafe")) {
-            diag_error(e->at, "Math.NormalizeSafe is gone; write Math.Normalize, which gives zero for a vector too short "
+            diag_error_purr(e->at, "Math.NormalizeSafe is gone; write Math.Normalize, which gives zero for a vector too short "
                              "to normalize");
             suggest_replacement(e->name, "Normalize");
             return (type){TY_ERROR, NULL};
         }
-        diag_error(e->at, STR_FMT " has no %s '" STR_FMT "'", STR_ARG(owner), str_eq_c(owner, "Random") ? "method" : "function",
+        diag_error_purr(e->at, STR_FMT " has no %s '" STR_FMT "'", STR_ARG(owner), str_eq_c(owner, "Random") ? "method" : "function",
                    STR_ARG(e->name));
         suggestion s = suggest_start(e->name);
         for (size_t i = 0; i < COMPONENTWISE_COUNT && str_eq_c(owner, "Math"); i++) {
@@ -1136,7 +1200,7 @@ type resolve_builtin_call(const str owner, expr *e)
     }
     char args[256];
     arg_list(e, args, sizeof args);
-    diag_error(e->at, "no version of " STR_FMT "." STR_FMT " takes (%s)", STR_ARG(owner), STR_ARG(e->name), args);
+    diag_error_purr(e->at, "no version of " STR_FMT "." STR_FMT " takes (%s)", STR_ARG(owner), STR_ARG(e->name), args);
     bool changes = false;
     for (int i = 0; i < signature_count; i++) {
         const signature *s = &signatures[i];
@@ -1158,7 +1222,7 @@ type resolve_builtin_member(const str owner, expr *e)
             return (type){members[i].kind, NULL};
         }
     }
-    diag_error(e->at, STR_FMT " has no member '" STR_FMT "'", STR_ARG(owner), STR_ARG(e->member));
+    diag_error_purr(e->at, STR_FMT " has no member '" STR_FMT "'", STR_ARG(owner), STR_ARG(e->member));
     suggestion s = suggest_start(e->member);
     for (size_t i = 0; i < MEMBER_COUNT; i++) {
         if (str_eq_c(owner, members[i].owner)) suggest_consider_c(&s, members[i].member);
