@@ -40,6 +40,59 @@ public class It
     }
 }
 
+### RemaindersInPlace
+public class It
+{
+    public class Row { public float a; public double b; public float[] parts = new float[3]; }
+    float back = 725.25f;
+    float Angle { get => back; set => back = value; }
+    static int calls;
+    static int At(int i) { calls++; return i; }
+    static float By(float b) { calls += 10; return b; }
+    void Run()
+    {
+        var xs = new List<float> { 7.5f, 9.25f, -3.5f };
+        int i = 0;
+        xs[i++] %= 2f;
+        xs[At(1)] %= By(2f);
+        xs[^1] %= 2f;
+        Say($"{xs[0]} {xs[1]} {xs[2]} {i} {calls}");
+        Angle %= 360f;
+        Say($"{Angle}");
+        var row = new Row { a = 11.5f, b = -11.5 };
+        row.a %= 3f; row.b %= 3; row.parts[1] = 8.5f; row.parts[At(1)] %= By(3f);
+        Say($"{row.a} {row.b} {row.parts[1]} {calls}");
+        float x = 7.5f, y = 2f;
+        (x, y) = (x % y, y % x);
+        Say($"{x} {y}");
+        float sum = 0;
+        foreach (float v in xs) sum += (v + 10f) % 3f;
+        Say($"{sum}");
+        float? maybe = null;
+        float got = (maybe ?? 9.5f) % 4f;
+        Say($"{got}");
+        float z = 9.5f;
+        z %= 4f; Say($"{z}");
+    }
+}
+
+### RemaindersAtTheEdges
+public class It
+{
+    static float F(float a) => a;
+    static double D(double a) => a;
+    void Run()
+    {
+        float tiny = F(1e-45f), small = F(1.17549435e-38f), max = F(3.4028235e38f);
+        Say($"{(max % small == 0f ? 1 : 0)} {(max % F(1e-38f)) * 1e38f} {(F(1f) % tiny == 0f ? 1 : 0)} {(tiny % F(1f) == tiny ? 1 : 0)}");
+        Say($"{(max % F(3.4028233e38f)) / 1e31f} {(max % max == 0f ? 1 : 0)} {(max % -max == 0f ? 1 : 0)}");
+        double dmax = D(1.7976931348623157e308), dtiny = D(5e-324);
+        Say($"{dmax % 3.0} {dmax % 0.1} {(D(1.0) % dtiny == 0 ? 1 : 0)} {(dmax % D(2.2250738585072014e-308) == 0 ? 1 : 0)} {dmax % D(1.7976931348623155e308) / 1e291}");
+        Say($"{D(0.1) % D(0.03)} {D(-0.1) % D(0.03)} {D(1e17) % D(3)} {D(123456789.123) % D(0.001)}");
+        Say($"{(1 / (D(-6) % 3) < 0 ? 1 : 0)} {(1 / (D(6) % -3) < 0 ? 1 : 0)} {(1 / (F(-0f) % 3f) < 0 ? 1 : 0)}");
+    }
+}
+
 ### UnsignedMasks
 public class It
 {

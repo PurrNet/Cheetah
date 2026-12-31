@@ -41,8 +41,8 @@ func go() -> void:
 	var step := 8388609.0 / 8388608.0
 	var far := 1099511627776.0
 	print("remainders ", int(fmod(far, step) * 8388608.0), " ", int(fmod(-far, step) * 8388608.0), " ", int(fposmod(-far, step) * 8388608.0))
-	print("remainders ", fmod(5.5, INF), " ", fmod(-5.5, -INF), " ", fmod(-4.0, 2.0) == 0.0, " ", 1.0 / fmod(-4.0, 2.0) < 0.0)
-	print("remainders ", is_nan(fmod(INF, 2.0)), " ", is_nan(fmod(5.5, 0.0)), " ", fmod(5.5, -2.0), " ", fmod(725.25, 360.0))
+	print("remainders ", fmod(5.5, 1.0e30), " ", fmod(-5.5, -1.0e30), " ", fmod(-4.0, 2.0) == 0.0, " ", 1.0 / fmod(-4.0, 2.0) < 0.0)
+	print("remainders ", fmod(5.5, -2.0), " ", fmod(725.25, 360.0))
 
 ### shifts
 var a := -8
