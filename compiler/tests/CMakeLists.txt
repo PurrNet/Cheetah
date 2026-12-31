@@ -3725,6 +3725,9 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links|sight)$") # What waits at the edge of the range, where enough does
             add_test(NAME ${target}_finds_inside COMMAND ${target} --broken-edge inside --seeds 20)
         endif()
+        if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links|shards)$") # Farther from its confirmed place than may wait
+            add_test(NAME ${target}_finds_astray COMMAND ${target} --broken-edge astray --seeds 40)
+        endif()
         if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links)$")
             add_test(NAME ${target}_finds_long COMMAND ${target} --broken-edge long --seeds 20)
         endif()

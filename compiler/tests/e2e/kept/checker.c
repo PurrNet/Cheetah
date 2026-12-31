@@ -38,7 +38,7 @@
 //
 // The edge of predictionRange waits (purr_row_waits in the game's C; take this paragraph, `waiting` and all that asks for it out
 // with that rule): in a tick near_same keeps, the values of what is in the outermost tenth of the range, in the predicted
-// world and the confirmed one both, may differ, until the predictions run again, a quarter of a second after they last did
+// world and the confirmed one both and no farther apart in them than a hundredth of the range (astray), may differ, until the predictions run again, a quarter of a second after they last did
 // at most (or half a one with --spread: the old ones stand, and what waits in them does, until others have taken their place.
 // So each run of them from a confirmed world has a number, which its worlds carry, and what waits is noted by it). The checker has its own idea of where that is (box_of, held against what predict_far tags), asks each time
 // near_same says yes, and lets nothing else differ: not what is there, what it's made of, what it's under, whose it is, nor
@@ -76,14 +76,15 @@
 // shards drawn beside the player's own.
 //
 //     purrc_kept_ticks_<game>_<mode> [--seeds n] [--from seed] [--seed seed] [--frames n] [--seconds n] [--strict]
-//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long] [--tell n]
+//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray] [--tell n]
 //
 // --seed plays one and tells every line. --seconds goes on with new seeds until then. --spread has `kept` run its predicted
 // ticks again for their age a few an update (session_anew.h), as a machine they're too much for in one: they may be twice as
 // old. --broken has every confirmed tick
 // keep the predicted ones, and --broken-drawn has `kept` draw all from the predicted worlds, all a tick late, or its frame
 // alone without the confirmed ones: each is then wrong if nothing is found. So with --broken-edge, which has what is just inside
-// the edge, in the tenth of the range before it, wait too, or what waits go on with its old values when the predictions run again.
+// the edge, in the tenth of the range before it, wait too, what is farther from its confirmed place than may, or what waits go on
+// with its old values when the predictions run again.
 
 #include <math.h>
 #include <stdio.h>
@@ -121,6 +122,7 @@ extern const purr_layout purr_game_layout;
 #define NAMES 256u
 #define RANGE 20.0 // base.purr's predictionRange
 #define EDGE (RANGE / 10.0)
+#define WITHIN (RANGE / 100.0) // How far from its confirmed place what waits may be predicted
 #define WAITING 256u
 
 // What may be marked, in each game
@@ -144,7 +146,7 @@ static int frames_each = 480, tell_most = 6;
 static bool spreads; // --spread
 static bool strict, strict_given, broken;
 static enum { DRAWS_RIGHT, DRAWS_GUESS, DRAWS_LATE, DRAWS_FRAME } draws; // What --broken-drawn has `kept` draw wrong
-static enum { EDGE_RIGHT, EDGE_INSIDE, EDGE_LONG } edges;             // ...and --broken-edge has wait
+static enum { EDGE_RIGHT, EDGE_INSIDE, EDGE_LONG, EDGE_ASTRAY } edges; // ...and --broken-edge has wait
 
 #define MUST(condition) \
     do { \
@@ -375,7 +377,7 @@ typedef struct found {
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
     uint32_t waited_most, waited_frames;         // Ticks one waited, and frames in a row it was drawn elsewhere
-    uint64_t waited_tenth, waited_unit;          // ...those off by more than a tenth of a unit, and than one
+    uint64_t waited_tenth, waited_half, waited_unit; // ...those off by more than a tenth of a unit, than half a one and than one
     double waited_off, waited_own, waited_long;  // How far, how far something of the player's own was meanwhile, and for how many seconds
     uint64_t handed;                             // Another's rows whose inputs the two guess otherwise, in a sharded world
     double waited_near;                          // How near the player's own one was that was off by more than a tenth
@@ -1083,6 +1085,14 @@ static void mark(void *world, const purr_entity e, const int64_t at)
 #undef X
 }
 
+// How far apart two worlds have the roots of something
+static double astray(const seen *x, const uint32_t i, const seen *y, const uint32_t j)
+{
+    double a[3], b[3];
+    if (!root_is(x, i, a) || !root_is(y, j, b)) return 0.0;
+    return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+}
+
 static void mark_place(void *world, const seen *s, uint32_t place, const int64_t at)
 {
     for (int depth = 0; depth < 64 && place < s->count; depth++) {
@@ -1151,7 +1161,7 @@ static uint8_t *unlike_in(const seen *x, const void *predicted, const seen *y, c
 }
 
 // Two worlds near_same said are the same, or would have, held against each other. What may wait at the edge is noted
-static bool check_said(struct run *of, const void *predicted, const void *sure, const purr_player_set *near, const purr_player_id me, const double deep, const bool asks)
+static bool check_said(struct run *of, const void *predicted, const void *sure, const purr_player_set *near, const purr_player_id me, const double deep, const double within, const bool asks)
 {
     static seen worlds[2];
     static uint8_t *how;
@@ -1168,7 +1178,7 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
         for (uint32_t i = 0; i < x->count; i++) {
             const uint32_t j = place_in(y, purr_packet_entity(x->match.bytes, x->match.size, i, NULL));
             if (x->far[i] && (j == UINT32_MAX || y->far[j] || !purr_player_equal(whose(y, j, sure), me))) continue;
-            if (x->far[i] || j == UINT32_MAX || (unlike[i] && (unlike[i] > 1u || !in_edge(x, i, &was, deep) || !in_edge(y, j, &is, deep)))) return false;
+            if (x->far[i] || j == UINT32_MAX || (unlike[i] && (unlike[i] > 1u || !in_edge(x, i, &was, deep) || !in_edge(y, j, &is, deep) || astray(x, i, y, j) > within))) return false;
         }
         for (uint32_t j = 0; j < y->count; j++) {
             if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) return false;
@@ -1209,7 +1219,8 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
             if (!x->far[i]) wrong("kept", tick, "an entity only predicted", "");
         } else if (x->far[i] && !y->far[j] && purr_player_equal(whose(y, j, sure), me)) {
             wrong("kept", tick, "the player's own, and left out", "");
-        } else if (!x->far[i] && unlike && unlike[i] == 1u && in_edge(x, i, &was, EDGE) && in_edge(y, j, &is, EDGE)) {
+        } else if (!x->far[i] && unlike && unlike[i] == 1u && in_edge(x, i, &was, EDGE) && in_edge(y, j, &is, EDGE)
+                   && astray(x, i, y, j) <= WITHIN * (1.0 + 1e-6)) {
             how[i] = 0;
             MUST(count < WAITING);
             waits[count] = (struct waiting){e, tick};
@@ -1256,10 +1267,11 @@ static bool said_same(const void *predicted, const void *confirmed_world, const 
     static uint32_t times;
     struct run *const run = updating ? run_of(started, predicted) : NULL;
     if (!broken && !purr_game_api.near_same(predicted, confirmed_world, near, player)
-        && !(edges == EDGE_INSIDE && run && check_said(run, predicted, confirmed_world, near, player, 2.0 * EDGE, true))) return false;
+        && !(edges == EDGE_INSIDE && run && check_said(run, predicted, confirmed_world, near, player, 2.0 * EDGE, WITHIN, true))
+        && !(edges == EDGE_ASTRAY && run && check_said(run, predicted, confirmed_world, near, player, EDGE, RANGE, true))) return false;
     if (!run || !of_home(confirmed_world)) return true;
     started->last = run;
-    if (!KEPT_OWNED || ++times % 3u == 0u) check_said(run, predicted, confirmed_world, near, player, EDGE, false);
+    if (!KEPT_OWNED || ++times % 3u == 0u) check_said(run, predicted, confirmed_world, near, player, EDGE, WITHIN, false);
     if (edges == EDGE_LONG) {
         if (run->held) let_go(run->held);
         run->held = run->wait_count ? copied(predicted) : NULL;
@@ -1743,6 +1755,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             double apart = 0.0; // As predictionRange goes: along the axis it is farthest on
             for (int a2 = 0; a2 < 3; a2++) apart = fmax(apart, fmax(own.lo[a2] + RANGE - at[a2], at[a2] - own.hi[a2] + RANGE));
             if (!all.waited_tenth++ || apart < all.waited_near) all.waited_near = apart;
+            all.waited_half += by > 0.5;
             all.waited_unit += by > 1.0;
         }
         if (frames[offs] > all.waited_frames) all.waited_frames = frames[offs];
@@ -2010,7 +2023,7 @@ int main(const int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "--broken-edge")) {
-            edges = !strcmp(value, "inside") ? EDGE_INSIDE : !strcmp(value, "long") ? EDGE_LONG : EDGE_RIGHT;
+            edges = !strcmp(value, "inside") ? EDGE_INSIDE : !strcmp(value, "long") ? EDGE_LONG : !strcmp(value, "astray") ? EDGE_ASTRAY : EDGE_RIGHT;
             MUST(edges != EDGE_RIGHT && !KEPT_OWNED);
             i++;
         }
@@ -2044,10 +2057,10 @@ int main(const int argc, char **argv)
     printf("  %.2f%% of the near rows compared\n", all.rows ? 100.0 * (double)all.rows / (double)(all.rows + all.marked) : 0.0);
     if (all.waited) {
         printf("  %llu waited at the edge, in %llu ticks kept, %u ticks at most; %llu drawn elsewhere, %.3f at most (seed %llu), %u frames and %.2f s in a row,\n"
-               "  %llu by over 0.1, the nearest %.1f from the player, %llu by over 1; the player's own by %.3f\n",
+               "  %llu by over 0.1, the nearest %.1f from the player, %llu by over 0.5, %llu by over 1; the player's own by %.3f\n",
                (unsigned long long)all.waited, (unsigned long long)all.waited_ticks, all.waited_most, (unsigned long long)all.waited_drawn, all.waited_off,
                (unsigned long long)all.waited_seed, all.waited_frames, all.waited_long, (unsigned long long)all.waited_tenth, all.waited_near,
-               (unsigned long long)all.waited_unit, all.waited_own);
+               (unsigned long long)all.waited_half, (unsigned long long)all.waited_unit, all.waited_own);
     }
     if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);
     if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",

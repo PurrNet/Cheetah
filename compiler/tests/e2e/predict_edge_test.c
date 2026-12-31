@@ -2,23 +2,24 @@
 #include "purr_test.h"
 
 static purr_world p, q;
-static bool given; // The first player is given the thing at the edge first
+static Controls before[4]; // What all press in the tick before, as to own something
 
 // Whether the predicted ticks stand after one where the second player pressed something, which the first player's machine
-// couldn't know. What the first pressed, both know.
-static bool stands_beside(const Controls mine, const Act act, const int thing)
+// couldn't know. What `known` pressed, both know.
+static bool stands_after(const uint32_t known, const Controls its, const Controls pressed)
 {
     const purr_player_id me = purr_player_from_index(0);
     purr_player_set near = {0};
     purr_world_init(&q, 1.0f / 60.0f);
-    if (given) q.inputs[1] = (Controls){.act = Act_Give, .thing = 1};
+    memcpy(q.inputs, before, sizeof before);
     purr_world_tick(&q);
-    q.inputs[1] = (Controls){0};
-    q.inputs[0] = mine;
+    memset(q.inputs, 0, sizeof before);
+    q.inputs[known] = its;
     purr_world_copy(&p, &q);
     PURR_CHECK(purr_game_api.predict_far(&p, me, &near));
     PURR_CHECK(purr_players_has(&near, 0) && !purr_players_has(&near, 1));
-    q.inputs[1] = (Controls){.act = act, .thing = thing};
+    for (uint32_t i = 2; i < 4; i++) PURR_CHECK(purr_players_has(&near, i) == (before[i].act == Act_Own));
+    q.inputs[1] = pressed;
     purr_world_tick(&p);
     purr_world_tick(&q);
     const bool same = purr_game_api.near_same(&p, &q, &near, me);
@@ -27,9 +28,24 @@ static bool stands_beside(const Controls mine, const Act act, const int thing)
     return same;
 }
 
+static bool stands_beside(const Controls mine, const Act act, const int thing)
+{
+    return stands_after(0, mine, (Controls){.act = act, .thing = thing});
+}
+
 static bool stands(const Act act, const int thing)
 {
     return stands_beside((Controls){0}, act, thing);
+}
+
+static bool stands_moved(const int thing, const float x, const float y)
+{
+    return stands_after(0, (Controls){0}, (Controls){.act = Act_Move, .thing = thing, .by = {x, y}});
+}
+
+static Controls own(const int thing, const int to)
+{
+    return (Controls){.act = Act_Own, .thing = thing, .to = to};
 }
 
 PURR_TEST(predict_edge_values_wait)
@@ -45,17 +61,30 @@ PURR_TEST(predict_edge_ends_where_it_should)
 {
     PURR_CHECK(!stands(Act_Push, 3));
     PURR_CHECK(!stands(Act_List, 3));
-    PURR_CHECK(!stands(Act_Enter, 1)); // At the edge only as it was predicted
-    PURR_CHECK(!stands(Act_Leave, 3)); // ...and only as it was confirmed
-    PURR_CHECK(!stands(Act_Away, 1)); // Out of the range at once
+    PURR_CHECK(stands_moved(2, 0.0f, -0.08f));
+    PURR_CHECK(!stands_moved(2, 0.0f, 0.08f)); // At the edge only as it was predicted
+    PURR_CHECK(!stands_moved(3, 0.08f, 0.0f)); // ...and only as it was confirmed
+    PURR_CHECK(stands_moved(5, -0.08f, 0.0f));
+    PURR_CHECK(!stands_moved(5, 0.08f, 0.0f)); // Out of the range
+}
+
+// A hundredth of the range at most from where it was predicted
+PURR_TEST(predict_edge_only_what_is_close_waits)
+{
+    PURR_CHECK(stands_moved(1, 0.09f, 0.0f));
+    PURR_CHECK(stands_moved(1, 0.0f, -0.09f));
+    PURR_CHECK(!stands_moved(1, 0.11f, 0.0f));
+    PURR_CHECK(!stands_moved(1, 0.0f, -0.11f));
+    PURR_CHECK(!stands_moved(1, 0.08f, 0.08f));
+    PURR_CHECK(!stands_moved(1, -0.3f, 5.0f));
 }
 
 PURR_TEST(predict_edge_only_values_wait)
 {
     PURR_CHECK(!stands(Act_Kill, 1));
     PURR_CHECK(!stands(Act_Mark, 1));
-    PURR_CHECK(!stands(Act_Take, 1));
-    PURR_CHECK(!stands(Act_Give, 1));
+    PURR_CHECK(!stands_after(0, (Controls){0}, own(1, 1)));
+    PURR_CHECK(!stands_after(0, (Controls){0}, own(1, 0)));
     PURR_CHECK(!stands(Act_Lay, 0)); // One more of them
     PURR_CHECK(!stands(Act_Order, 0)); // A singleton
 }
@@ -63,10 +92,30 @@ PURR_TEST(predict_edge_only_values_wait)
 PURR_TEST(predict_edge_own_things_never_wait)
 {
     PURR_CHECK(!stands(Act_Push, 0));
-    given = true; // What was at the edge
+    before[1] = own(1, 0); // What was at the edge
     PURR_CHECK(stands(Act_None, 0));
     PURR_CHECK(!stands(Act_Push, 1));
-    given = false;
+    PURR_CHECK(!stands_beside((Controls){.act = Act_Lay}, Act_Push, 1));
+    before[1] = (Controls){0};
+}
+
+// What another owns waits, but not whose it is, nor what is given to one nothing near was of: what they press counts from then
+// on. In a tick where something came to be too, where rows are compared by key
+PURR_TEST(predict_edge_others_things)
+{
+    const Controls push = {.act = Act_Push, .thing = 1}, lay = {.act = Act_Lay};
+    before[2] = own(1, 2);
+    before[3] = own(2, 3);
+    PURR_CHECK(stands_after(0, lay, (Controls){0}));
+    PURR_CHECK(stands_after(0, (Controls){0}, push));
+    PURR_CHECK(stands_after(0, lay, push));
+    PURR_CHECK(!stands_after(0, (Controls){0}, own(1, 3)));
+    PURR_CHECK(!stands_after(0, lay, own(1, 3)));
+    PURR_CHECK(stands_after(3, own(1, 3), push)); // Both know of it
+    before[3] = (Controls){0}; // Who had nothing near
+    PURR_CHECK(!stands_after(2, own(1, 3), push));
+    PURR_CHECK(!stands_after(2, own(1, 3), (Controls){0}));
+    memset(before, 0, sizeof before);
 }
 
 // In a tick where something came to be, rows are compared by key
@@ -80,7 +129,7 @@ PURR_TEST(predict_edge_beside_a_birth)
     PURR_CHECK(!stands_beside(lay, Act_List, 3));
     PURR_CHECK(!stands_beside(lay, Act_Push, 0));
     PURR_CHECK(!stands_beside(lay, Act_Mark, 1));
-    PURR_CHECK(!stands_beside(lay, Act_Take, 1));
+    PURR_CHECK(!stands_after(0, lay, own(1, 1)));
     PURR_CHECK(!stands_beside(lay, Act_Kill, 1));
 }
 

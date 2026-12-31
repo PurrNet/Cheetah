@@ -170,10 +170,19 @@ static bool edge_waits(const gen *g)
     return !g->prog->owned_prediction && comp_stored_count(g, g->prog->predict_far->index) > 0;
 }
 
+// How far apart the two worlds may have what waits: the range by this. With 400, a crowd that touches the edge has as many
+// predicted ticks run again as with no rule. With 100 the rule saves four fifths of what it can, and half as much jumps by
+// over half a unit once it is put right as with 40 or no bound (purr_perf_predict_CROWD_RANGE, kept/checker.c).
+#define WAITS_WITHIN 100.0
+
 // purr_row_waits(edge, e): whether what differs of `e` between the predicted world and the confirmed one may stay
 // until the predicted ticks run again for their age (FAR_STALE_SECONDS in session.c). It may in the outermost tenth of the
-// range, in both worlds, and only values: whose it is, its scene and which components it has count at once. So does all of
-// the player's own, and of a player whose input the predicted ticks hadn't heard of.
+// range, in both worlds, no farther from its place in one than a hundredth of the range in the other, and only values: whose
+// it is, its scene and which components it has count at once. So does all of the player's own,
+// and of a player whose input the predicted ticks hadn't heard of.
+// That bounds the difference in this tick, not what is drawn: the predicted ticks after it go on from it, and where one of
+// the two turns or stops a tick before the other, they are up to twice as far apart as it goes in the ticks ahead. Only
+// running them again bounds that, as for all that is predicted: what others will do isn't known either.
 static void gen_row_waits(gen *g)
 {
     const program *prog = g->prog;
@@ -189,8 +198,11 @@ static void gen_row_waits(gen *g)
               "    if (purr_entity_equal(edge->last, e)) return true; // Several of its values differ\n"
               "    if (!edge->made) {\n        edge->made = true;\n"
               "        edge->predicted = purr_far_bounds_of(p, edge->player);\n        edge->confirmed = purr_far_bounds_of(q, edge->player);\n    }\n"
-              "    if (!purr_at_edge(p, e, &edge->predicted) || !purr_at_edge(q, e, &edge->confirmed)) return false;\n"
-              "    const purr_location at = purr_entity_location(&p->entities, e), to = purr_entity_location(&q->entities, e);\n"
+              "    if (!purr_at_edge(p, e, &edge->predicted) || !purr_at_edge(q, e, &edge->confirmed)) return false;\n");
+    sb_printf(o, "    double x[3] = {0}, y[3] = {0};\n    purr_far_where(p, e, x);\n    purr_far_where(q, e, y);\n"
+                 "    if (!((x[0] - y[0]) * (x[0] - y[0]) + (x[1] - y[1]) * (x[1] - y[1]) + (x[2] - y[2]) * (x[2] - y[2]) <= %.17g)) return false;\n",
+              prog->predict_range / WAITS_WITHIN * (prog->predict_range / WAITS_WITHIN));
+    sb_put(o, "    const purr_location at = purr_entity_location(&p->entities, e), to = purr_entity_location(&q->entities, e);\n"
               "    if (at.archetype == PURR_ARCHETYPE_NONE || at.archetype != to.archetype) return false;\n");
     if (has_scenes(prog, false)) {
         sb_put(o, "    const purr_columns *const cols = purr_arches[at.archetype].columns;\n"
