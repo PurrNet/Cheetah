@@ -20,10 +20,9 @@ float3 Round(float3 v)
     return float3(Round(v.x), Round(v.y), Round(v.z));
 }
 
-float FMod(float a, float b) // C's fmod, and C#'s % of two floats
+float FMod(float a, float b)
 {
-    double of = double(b);
-    return float(double(a) - of * Math.Trunc(double(a) / of));
+    return a % b;
 }
 
 float FPosMod(float a, float b)
