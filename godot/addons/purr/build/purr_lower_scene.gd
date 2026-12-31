@@ -562,17 +562,21 @@ static func pixels(lower: RefCounted) -> String:
 
 
 ## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
-## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, in 3D how fast it
-## may spin where the project has a limit, and in 2D the world's speeds, Box2D's own a meter
+## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, that two materials rub
+## by the lower Friction and bounce by both together, in 3D how fast it may spin where the project has a limit, and in 2D the
+## world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> PackedStringArray:
-	if gravity is Vector3:
-		var out: PackedStringArray = ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
+	var flat := gravity is Vector2
+	var mix := "Box2D.Mix" if flat else "Box3D.Mix"
+	var out: PackedStringArray = ["physics.gravity = %s;" % (lower._float2(gravity) if flat else lower._float3(gravity)), "physics.touchesPerBody = true;",
+		"physics.dampFirst = true;", "physics.frictionMix = %s.Minimum;" % mix, "physics.bounceMix = %s.Added;" % mix]
+	if not flat:
 		if top_spin >= 0.0:
 			out.append("Box3D.SetSpinLimit(physics, %s);" % lower._float(top_spin))
 		return out
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
-		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
+	out.append_array(["physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER), "physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter])
+	return out
 
 
 ## What the scene at `path` has of its own to be walked, before anything of it is spawned: a node's code may ask as it spawns

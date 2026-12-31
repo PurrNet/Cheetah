@@ -11,6 +11,15 @@ component ADrawbridge
     int Steps = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+{
+    if (!(at.position.z < bounds.killZ)) return false;
+    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+}
+
 // On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
 // place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
 // box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
@@ -71,6 +80,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -125,6 +136,12 @@ void UnrealEnableCollision(World world, Entity e, bool on)
     if (!world.Has<Box3D.Body>(e) && !world.Get<Box3D.Body>(Expected(e, "SetActorEnableCollision was called on an Actor with no body in the match, so nothing met it before. Add a Purr Body component to it.")).rewind) return;
     if (on) e.Remove(Box3D.Off);
     else if (!world.Has<Box3D.Off>(e)) e.Add(Box3D.Off { });
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, at, bounds)) this.Destroy();
 }
 
 string UnrealAgentNamed(Navigation.AgentType agent)

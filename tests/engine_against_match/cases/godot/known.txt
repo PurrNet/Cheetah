@@ -22,12 +22,10 @@
 2d/stands_on_a_crate: differs: a 2D character that stands on a crate squeezes it out from under itself
 2d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
 3d/feels_a_platform: differs: get_real_velocity() leaves out the platform's speed
+2d/feels_a_conveyor: differs: get_real_velocity() leaves out the belt's speed
+3d/feels_a_conveyor: differs: get_real_velocity() leaves out the belt's speed
 3d/rides_what_goes_and_turns: differs: a platform with Sync To Physics whose script sets its position and then its rotation: Godot keeps the last alone
 3d/character_under_scaled: differs: a character under a scaled node keeps its unscaled size
-2d/on_a_conveyor: differs: PGD0092
-2d/stands_on_a_conveyor: differs: PGD0092
-3d/on_a_conveyor: differs: PGD0092
-3d/stands_on_a_conveyor: differs: PGD0092
 
 # Layers and masks
 2d/bodies_meet_0_1_1: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
@@ -44,17 +42,6 @@
 3d/bodies_meet_2_2_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
 
 # Rigid bodies
-2d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
-3d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
-2d/absorbent_floor: differs: Absorbent does nothing
-3d/absorbent_floor: differs: Absorbent does nothing
-2d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-2d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-3d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-3d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-3d/slides_1_5: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-2d/slides_rough: differs: Rough does nothing. The page says so
-3d/slides_rough: differs: Rough does nothing. The page says so
 2d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
 3d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
 2d/fast_at_a_thin_wall_ccd: differs: Godot 2D's Continuous CD (Cast Shape) lets a fast ball through a thin wall
@@ -110,3 +97,17 @@
 # What Node2D has and simulated code doesn't
 2d/to_global_of_a_node: refused: PGD0021
 2d/goes_along_transform_x: refused: PGD0015
+
+# The back of a mesh and of a height map
+3d/ball_at_both_sides_from_below: differs: PGD0092
+3d/character_at_both_sides_from_below: differs: PGD0092
+3d/ray_all_at_both_sides_from_below: differs: PGD0092
+3d/ray_inside_at_both_sides_from_below: differs: PGD0092
+3d/raycast_node_backs_at_both_sides_from_below: differs: PGD0092
+3d/shape_at_both_sides_from_below: differs: PGD0092
+3d/ball_at_height_map_from_below: differs: a height map is met from above only
+3d/character_at_height_map_from_below: differs: a height map is met from above only
+3d/ray_all_at_height_map_from_below: differs: a height map is met from above only
+3d/ray_inside_at_height_map_from_below: differs: a height map is met from above only
+3d/raycast_node_backs_at_height_map_from_below: differs: a height map is met from above only
+3d/shape_at_height_map_from_below: differs: a height map is met from above only

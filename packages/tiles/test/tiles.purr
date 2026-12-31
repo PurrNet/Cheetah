@@ -8,6 +8,11 @@ data Tiles.Shape Full
 {
     points = [float2(-0.5, -0.5), float2(0.5, -0.5), float2(0.5, 0.5), float2(-0.5, 0.5)], rings = [Ring { count = 4 }], pieces = [Ring { count = 4 }]
 }
+// As Full, of another of the map's speeds
+data Tiles.Shape Quick
+{
+    points = [float2(-0.5, -0.5), float2(0.5, -0.5), float2(0.5, 0.5), float2(-0.5, 0.5)], rings = [Ring { count = 4, speed = 1 }], pieces = [Ring { count = 4, speed = 1 }]
+}
 // Low on the left and high on the right, drawn a little off its cell's corners as sprites are
 data Tiles.Shape Slope { points = [float2(-0.5, -0.5), float2(0.499, -0.5), float2(0.5, 0.4985)], rings = [Ring { count = 3 }], pieces = [Ring { count = 3 }] }
 data Tiles.Shape Half
@@ -29,6 +34,7 @@ data Tiles.Tile Ramp { collider = TileCollider.Shape, shape = Tiles.Shape.Slope 
 data Tiles.Tile Slab { collider = TileCollider.Shape, shape = Tiles.Shape.Half }
 data Tiles.Tile Bend { collider = TileCollider.Shape, shape = Tiles.Shape.Corner }
 data Tiles.Tile Grass { }
+data Tiles.Tile Conveyor { collider = TileCollider.Shape, shape = Tiles.Shape.Quick }
 
 data Tiles.Layout Square
 {
@@ -148,7 +154,7 @@ system Try(mut Lab lab, mut World world)
         if (lab.trial == Trials.Cells)
             for (int y = 0; y < 4; y++) for (int x = -16; x < 16; x++) lab.plain[PlainAt(int3(x, y, 0))] = y > 0 && (x == 2 || x == 3) ? 0 : y == 3 ? 2 : 1;
         if (lab.trial == Trials.Slide)
-            for (int x = -30; x < 60; x++) for (int y = -3; y < 0; y++) SetTile(floor, int3(x, y, 0), TileOf((x * 7 + y) % 2 == 0 ? 1 : 2));
+            for (int x = -30; x < 60; x++) for (int y = -3; y < 0; y++) SetTile(floor, int3(x, y, 0), lab.shapes && (x + 30) % 5 < 2 ? Tiles.Tile.Conveyor : TileOf((x * 7 + y) % 2 == 0 ? 1 : 2));
         // Rows two cells apart and one on another, solid from above alone, and what's thrown up through them, over and over
         if (lab.trial == Trials.Rise) for (int y = 0; y < 4; y++) Fill(floor, int3(-20, y < 3 ? y : 4, 0), int3(19, y < 3 ? y : 4, 0), Tiles.Tile.Dirt);
         if (lab.trial == Trials.Rise)
@@ -158,7 +164,8 @@ system Try(mut Lab lab, mut World world)
                             OneWay { arc = 3.1 }, Heard);
         }
         else if (lab.trial != Trials.Moving)
-            lab.map = Spawn(Body { type = BodyType.Static }, floor, Pieces { friction = 0 }, TileColliders { all = [TileSource { }], join = lab.join }, Heard);
+            lab.map = Spawn(Body { type = BodyType.Static }, floor, Pieces { friction = 0 },
+                            TileColliders { all = lab.trial == Trials.Slide && lab.shapes ? [TileSource { }, TileSource { speed = 1 }] : [TileSource { }], join = lab.join }, Heard);
         if (lab.trial == Trials.Slide) lab.box = Spawn(Body { position = float2(-28, 0.4), velocity = float2(8, 0) }, Box { size = float2(0.8, 0.8), friction = 0 }, Heard);
         if (lab.trial == Trials.Dig)
         {

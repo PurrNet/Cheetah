@@ -55,6 +55,7 @@ var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
+var belts := false          # Whether code sets how fast what is on a body is carried (PurrLowerBelt)
 var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
 var rays_asked := false    # Whether code asks or sets a RayCast (PurrLowerRay)
 var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
@@ -1656,6 +1657,11 @@ static func moving_body(cls: String) -> String:
 	return base if base in ["SimulatedRigidBody3D", "SimulatedVehicleBody3D", "SimulatedCharacterBody3D", "SimulatedRigidBody2D", "SimulatedCharacterBody2D"] else ""
 
 
+## ...or one of its bodies that never move, or only by code, which has what a belt has (PurrLowerBelt)
+static func native_body(cls: String) -> bool:
+	return moving_body(cls) != "" or cls in PurrLowerBelt.BODIES
+
+
 ## The lowering's own type of a GDScript type: TYPES' names, "Entity:<Class>" or "Entity", "PackedScene",
 ## "Enum:<Class>.<Enum>", "Array[<ctx>]", "Dictionary[<ctx>, <ctx>]"
 func _ctx_type(t: String, ctx_cls := "") -> String:
@@ -1686,8 +1692,8 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Entity:" + t   # Whose members simulated code has with no class of the game's (PurrLowerVehicle, PurrLowerShape, PurrLowerRay, PurrLowerObstacle, PurrLowerTiles)
 	if t == PurrLowerTiles.DATA:
 		return t
-	if moving_body(t) != "":
-		return "Entity:" + t   # ...and a body's speed
+	if native_body(t):
+		return "Entity:" + t   # ...and a body's speed, or its belt's
 	if t in NODE_TYPES:
 		return "Entity"
 	if t == ("KinematicCollision2D" if flat else "KinematicCollision3D"):
@@ -2594,7 +2600,7 @@ func _system_view(sys: Dictionary, f: Dictionary, signal_info: Dictionary, verif
 		var op: String = tokens[i + 3].text
 		if field.begins_with("_"):
 			continue
-		var state := field in ["position", "global_position", "rotation", "global_rotation", "linear_velocity", "angular_velocity", "velocity", "quaternion", "scale", "owner_id"]
+		var state := field in ["position", "global_position", "rotation", "global_rotation", "linear_velocity", "angular_velocity", "velocity", "quaternion", "scale", "owner_id"] or PurrLowerBelt.FIELDS.has(field)
 		if _classes.has(names[tok.text]):
 			state = state or declaring(names[tok.text], "fields", field) != ""
 		if (state and op in _ctx_script._VIEW_ASSIGN_OPS) or (op == "(" and (field.begins_with("apply_") or field in ["move_and_slide", "give_ownership", "remove_ownership"])):
@@ -4332,7 +4338,7 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 		var owner := declaring(cls, table, field)
 		if owner == "":
 			return
-		held = cls if not ray or table == "fields" else ""   # (a `_` field's ray is this machine's)
+		held = cls if table == "fields" or not ray and not PurrLowerBelt.FIELDS.has(t.text) else ""   # (a `_` field's ray or belt is this machine's)
 		cls = _classes[owner][table][field].type
 		first += 2
 	var base: String = _classes[cls].base if _classes.has(cls) else cls
@@ -4351,7 +4357,10 @@ func _check_physics_read(cls: String, tokens: Array, at: int, names: Dictionary,
 		if base == PurrLowerVehicle.BASE:
 			_error(t.line, t.col, "PGD0115", "`%s` of a simulated car is the match's, and this machine's node doesn't have it. Save it in a simulated field in the tick (`sample = %s`) and read that field here." % [t.text, t.text])
 		return
-	if contact or t.text == "velocity":
+	if PurrLowerBelt.FIELDS.has(t.text):
+		if base not in PurrLowerBelt.BODIES or held == "" and not _classes.has(cls):   # One no simulated node holds is this machine's own
+			return
+	elif contact or t.text == "velocity":
 		if base not in ["SimulatedCharacterBody2D", "SimulatedCharacterBody3D"]:
 			return
 	elif base != "SimulatedRigidBody2D" and base not in RIGID_3D:
@@ -4418,7 +4427,7 @@ func _check_view_access(cls: String, tokens: Array, called_local := false, heard
 						break
 		elif _found_changes == null and not called_local and t.k == "ident" and sides.names.has(t.text):
 			_check_view_call(cls, tokens, i - 1, names, inner)
-		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in _RAY_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"]):
+		elif _found_changes == null and t.k == "ident" and (t.text in _CONTACT_READS or t.text in _WHEEL_READS or t.text in _CAR_READS or t.text in _RAY_READS or t.text in ["velocity", "linear_velocity", "angular_velocity"] or belts and PurrLowerBelt.FIELDS.has(t.text)):
 			_check_physics_read(cls, tokens, i - 1, names, inner)
 		elif not called_local and cls != "" and t.k == "op" and (t.text in _ctx_script._VIEW_ASSIGN_OPS or t.text == "**="):
 			_check_view_target(cls, tokens, i - 2, names, inner)
@@ -4611,13 +4620,13 @@ func _view_state(cls: String, path: PackedStringArray, names: Dictionary, inner:
 			# how it looks
 			if PurrLowerShape.SHAPES.has(base):
 				return j > start and PurrLowerShape.SIZES.has(field)
-			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == PurrLowerTiles.LAYER and field in PurrLowerTiles.SETTINGS) or (base == "VehicleWheel3D" and \
+			return base in NODE_TYPES and j > start and (placed or (base in PurrLowerBelt.BODIES and PurrLowerBelt.FIELDS.has(field)) or (base in PurrLowerShape.TYPES and field in ["disabled", "shape"]) or (base in PurrLowerRay.TYPES and PurrLowerRay.SETTINGS.has(field)) or (base in PurrLowerObstacle.TYPES and PurrLowerObstacle._of(base).has(field)) or (base == PurrLowerTiles.LAYER and field in PurrLowerTiles.SETTINGS) or (base == "VehicleWheel3D" and \
 				[PurrLowerVehicle.SAID, PurrLowerVehicle.TAKES, PurrLowerVehicle.SETTINGS].any(func(names: Dictionary) -> bool: return names.has(field))))
 		if field == "owner_id" or (base != "SimulatedComponent" and placed):
 			return true
 		if base == PurrLowerVehicle.BASE and PurrLowerVehicle.SAID.has(field):
 			return true
-		if BASES[base] != "" and field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "monitoring", "rewind"]:
+		if BASES[base] != "" and (field in ["linear_velocity", "angular_velocity", "velocity", "collision_layer", "collision_mask", "monitoring", "rewind"] or PurrLowerBelt.FIELDS.has(field)):
 			return true
 		var kind := "local_fields" if field.begins_with("_") else "fields"
 		var owner := declaring(cls, kind, field)
@@ -5231,6 +5240,7 @@ func _place_3d(n: Dictionary, position: String, rotation: String) -> Array:
 	if body.type == "Kinematic":
 		_helpers_used["Animate3D"] = true
 		out.append("Box3D.Target")
+	out.append_array(PurrLowerBelt.components(body, "Box3D", belts))
 	var controls := body_controls_3d(body)
 	if controls != "":
 		out.append(controls)
@@ -5576,6 +5586,7 @@ func _place_2d(n: Dictionary, position: String, angle: String) -> Array:
 		out.append("Box2D.Target")
 		if not body.get("animatable", false):   # a frozen RigidBody2D, which has a speed to ask for
 			out.append("Godot.Frozen2D")
+	out.append_array(PurrLowerBelt.components(body, "Box2D", belts))
 	if body.type == "Character" and n.get("class", "") != "":
 		out.append(_character(n))
 	return out
@@ -5621,7 +5632,9 @@ func _shapes_2d(n: Dictionary) -> Array:
 	var extra := []
 	var kinds := {}
 	# A OneWay is its entity's shapes' alike: the body's own where all of them are solid from the same side, else each
-	# one-way shape is a part of its own
+	# one-way shape is a part of its own. So is a Mixing: a tile map's layers each have a material. A tile that carries what's
+	# on it is always a part, as what the body carries by is each of its shapes'
+	var mixes := []
 	var ways := {}
 	for s in body.get("shapes", []):
 		if not s.has("linked"):
@@ -5650,7 +5663,7 @@ func _shapes_2d(n: Dictionary) -> Array:
 			"Segment":
 				f.append_array(["a = " + _float2(s.a), "b = " + _float2(s.b)])
 			"Chain":   # The outline of a TileMapLayer's tiles
-				f.append_array(["points = [%s]" % ", ".join(s.points.map(func(p): return _float2(p))), "loop = true"])
+				f.append_array(["points = [%s]" % ", ".join(s.points.map(func(p): return _float2(p))), "loop = " + ("true" if s.loop else "false")])
 		if not s.kind in ["Segment", "Chain"] and density != 1.0:
 			f.append("density = " + _float(density))
 		f.append("friction = " + _float(s.get("friction", 1.0)))
@@ -5661,15 +5674,17 @@ func _shapes_2d(n: Dictionary) -> Array:
 		if s.has("off"):
 			f.append("off = true")
 		var text := "Box2D.%s { %s }" % [kind, ", ".join(f)]
+		var mixing := PurrBuildFloors.mixing(s, "Box2D") + PurrLowerBelt.components(s, "Box2D")
 		# Solid all around its up but straight sideways (an arc of a half turn would stop what comes at its sides)
 		var way := ["Box2D.OneWay { angle = %s, arc = 3.1 }" % _float(s.one_way)] if s.has("one_way") else []
 		if s.has("linked"):
-			linked.append([s, [text] + way])
-		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer"):
-			extra.append([text] + way + [PurrLowerLayers.part(body, s)])
+			linked.append([s, [text] + mixing + way])
+		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer") or s.has("belt") or (not own.is_empty() and mixing != mixes):
+			extra.append([text] + mixing + way + [PurrLowerLayers.part(body, s)])
 		else:
 			if own.is_empty():
-				own.append_array(way)
+				own.append_array(way + mixing)
+				mixes = mixing
 			kinds[s.kind] = true
 			own.append(text)
 	n["linked_shapes"] = linked
@@ -5784,6 +5799,7 @@ func _height_fields(n: Dictionary, takes := false, called := "") -> PackedString
 			f.append("off = true")
 		var its := "Box3D.Body { type = Box3D.BodyType.Static, position = %s, rotation = %s }, %s, Box3D.HeightFieldCollider { %s }" % [
 			_float3(place), _quat(way), PurrLowerLayers.body(n.body), ", ".join(f)]
+		its = ", ".join([its] + PurrBuildFloors.mixing(s, "Box3D") + PurrLowerBelt.components(n.body, "Box3D"))
 		if takes:
 			its = ", ".join([its, "Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [_float3(place), _quat(way), _float3(scale)],
 				"GodotCarried"] + PurrLowerCarried.sized(self, n))
@@ -5943,11 +5959,14 @@ func _shapes(n: Dictionary) -> Array:
 		if s.has("off"):
 			f.append("off = true")
 		var text := "Box3D.%s { %s }" % [{"Hull": "HullCollider", "Mesh": "MeshCollider"}.get(s.kind, s.kind), ", ".join(f)]
+		var mixing := PurrBuildFloors.mixing(s, "Box3D")
 		if s.has("linked"):
-			linked.append([s, [text]])
+			linked.append([s, [text] + mixing])
 		elif kinds.has(s.kind):
-			extra.append([text, PurrLowerLayers.part(body)])
+			extra.append([text] + mixing + [PurrLowerLayers.part(body)])
 		else:
+			if own.is_empty():
+				own.append_array(mixing)
 			kinds[s.kind] = true
 			own.append(text)
 	n["linked_shapes"] = linked

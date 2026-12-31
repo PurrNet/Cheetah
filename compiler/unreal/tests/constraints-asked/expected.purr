@@ -21,6 +21,15 @@ component AShop
 {
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+{
+    if (!(at.position.z < bounds.killZ)) return false;
+    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+}
+
 // A wheel as large as its Actor's scale makes it, from the one it was sized by
 void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
 {
@@ -73,6 +82,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -563,3 +574,9 @@ quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return M
 quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
 
 float UnrealRound(float x) { return Math.Floor(x + 0.5); } // A half up: Math.Round takes it to the even one
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+}
+

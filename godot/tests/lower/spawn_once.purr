@@ -172,6 +172,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
 }
 
 // The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it

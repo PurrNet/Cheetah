@@ -95,6 +95,7 @@ prefab Shapes
         UnityEngine.Source { asset = 6, node = 11 };
         Box3D.Body { type = Box3D.BodyType.Static, position = float3(-8, 0.5, -8) };
         Box3D.Box { friction = 0.05 };
+        Box3D.Mixing { friction = Box3D.Mix.Minimum };
         Box3D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
     }
     entity GlueBox // GlueBox
@@ -102,6 +103,7 @@ prefab Shapes
         UnityEngine.Source { asset = 6, node = 12 };
         Box3D.Body { type = Box3D.BodyType.Static, position = float3(-6, 0.5, -8) };
         Box3D.Box { friction = 1, bounce = 0.5 };
+        Box3D.Mixing { friction = Box3D.Mix.Multiply, bounce = Box3D.Mix.Multiply };
         Box3D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
     }
     entity EvenBox // EvenBox
@@ -109,6 +111,7 @@ prefab Shapes
         UnityEngine.Source { asset = 6, node = 13 };
         Box3D.Body { type = Box3D.BodyType.Static, position = float3(-4, 0.5, -8) };
         Box3D.Box;
+        Box3D.Mixing { friction = Box3D.Mix.Minimum, bounce = Box3D.Mix.Minimum };
         Box3D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
     }
     entity FeltBox // FeltBox
@@ -116,6 +119,7 @@ prefab Shapes
         UnityEngine.Source { asset = 6, node = 14 };
         Box3D.Body { type = Box3D.BodyType.Static, position = float3(-2, 0.5, -8) };
         Box3D.Box { friction = 0.3, bounce = 0.2 };
+        Box3D.Mixing { bounce = Box3D.Mix.Maximum };
         Box3D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };
     }
     entity Lifted // Lifted

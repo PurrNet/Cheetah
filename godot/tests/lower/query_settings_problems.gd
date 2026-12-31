@@ -11,6 +11,7 @@ func step(_delta: float) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + Vector3.DOWN)
 	if age > 2:
 		ray.exclude = [get_rid()]
+	ray.hit_back_faces = age > 2
 	var hit := space.intersect_ray(ray)
 	if hit:
 		age += 1

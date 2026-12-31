@@ -130,6 +130,8 @@ void b3PrepareContacts_Mesh( b3SolverBlock block, b3StepContext* context )
 			int manifoldCount = contact->manifoldCount;
 			contactConstraint->contact = contact;
 			contactConstraint->manifoldCount = manifoldCount;
+			indexA = b3ContactState( context, contact->contactId, 0, indexA );
+			indexB = b3ContactState( context, contact->contactId, 1, indexB );
 			contactConstraint->indexA = indexA;
 			contactConstraint->indexB = indexB;
 			contactConstraint->invIA = iA;

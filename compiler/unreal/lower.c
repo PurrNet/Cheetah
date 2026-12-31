@@ -3208,6 +3208,7 @@ static void put_change(lowering *l, loc at, value to, const char *before, const 
 #include "animator.inc"
 #include "timers.inc"
 #include "lifespans.inc"
+#include "killz.inc"
 
 // Match::MoveCapsule(Motion, MaxStepHeight, WalkableFloorAngle, PlaneNormal): this Actor's, through the collision as the last step left it
 static value capsule_call(lowering *l, const expr *call)
@@ -3737,6 +3738,7 @@ static bool hand_any(lowering *l, const expr *call, method *m, const value *on, 
 static value call_method(lowering *l, const expr *call, method *m, const value *on, const decl *seen)
 {
     value gives;
+    if (!m->params.count && call->args.count == 1 && str_eq_c(m->name, "FellOutOfWorld")) ((expr *)(uintptr_t)call)->args.count = 0; // killz.inc
     calls_avoids(l, call, m);
     if (hand_any(l, call, m, on, seen)) return made("", &t_void);
     if (m->refers && !(seen && overriders(l, m, seen).count) && read_method(l, call, m, on, &gives)) return gives;
@@ -4053,7 +4055,7 @@ static value static_call(lowering *l, const expr *call, const expr *f)
         if (m) return call_method(l, call, m, others ? &on : NULL, NULL);
     }
     value ends;
-    if (super && life_span_call(l, call, n, NULL, l->m->owner, &ends)) return ends;
+    if (super && (life_span_call(l, call, n, NULL, l->m->owner, &ends) || fell_call(l, call, n, &ends))) return ends;
     if (super) {
         SAY(l, call->at, "PUE0007: no simulated class that " STR_FMT " derives from has a " STR_FMT ". Take this line off", STR_ARG(l->m->owner->name), STR_ARG(n));
         return lost(l);
@@ -6668,6 +6670,7 @@ static char *needs_of(const lowering *l, const method *m, const decl *of)
     if (n->bits & N_PHYSICS) ADD("Box3D.Physics purrPhysics");
     if (n->bits & N_CHUNKS) ADD("%sChunks.Streaming purrChunks", n->bits & N_CHUNKS_SET ? "mut " : "");
     if (n->bits & N_SCENES) ADD("SceneLoads.Scenes purrScenes");
+    if (n->bits & N_BOUNDS) ADD("UnrealWorldBounds purrBounds");
     if (n->bits & N_RESULT) ADD("%sUnrealMatchResult purrResult", n->bits & N_RESULT_SET ? "mut " : "");
     if (n->bits & N_DEVICES) ADD("Devices purrDevices");
     if (n->bits & N_ACTIONS || (n->bits & N_INPUT && l->takes_inputs < 2)) ADD("%s purrInput", input_name(l));
@@ -6743,7 +6746,8 @@ static void put_tick(lowering *l, const method *m)
 
 static void put_order(lowering *l, const method *m)
 {
-    if (m->times || m->ends) put_timers_order(l);
+    if (m->ends == ENDS_FALL) put_fall_order(l);
+    else if (m->times || m->ends) put_timers_order(l);
     put_tick(l, m);
     for (int i = 0; i < m->order.count; i++) {
         const order_name *o = &m->order.items[i];
@@ -6772,14 +6776,15 @@ static void method_body(lowering *l, method *m, const bool own, const char *cons
 {
     put(l, (loc){0}, "{");
     l->depth++;
-    if (m->times || m->ends) put_timers_guard(l, m);
+    if (m->ends == ENDS_FALL) put_fall_guard(l, m);
+    else if (m->times || m->ends) put_timers_guard(l, m);
     l->runs_own = own;
     if (own && (m->needs.bits & N_ENTITY) && !m->no_entity) put(l, (loc){0}, "Entity purrMe = this;");
     const size_t from = l->out.len;
     for (int i = 0; early && early[i]; i++) put(l, (loc){0}, "%s", early[i]);
     if (m->tree) put_tree_body(l, m);
     else if (m->times) put_timers_body(l, m);
-    else if (m->ends) put_life_span_body(l, m);
+    else if (m->ends) put_own_ending(l, m);
     else {
         l->writing = ++l->writings;
         lower_list(l, m->body);
@@ -7733,6 +7738,8 @@ static void put_physics(lowering *l)
     // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
     if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
     put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does
+    put(l, (loc){0}, "    physics.frictionMix = Box3D.Mix.Average;"); // What two materials come to where neither has another Combine Mode
+    put(l, (loc){0}, "    physics.bounceMix = Box3D.Mix.Average;");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
     put_rides(l);
@@ -7916,6 +7923,7 @@ static void put_helpers(lowering *l)
     for (int i = 0; unreal_sum_code(&l->sums, i); i++) put_code(l, unreal_sum_code(&l->sums, i));
     put_timers(l);
     put_life_spans_end(l);
+    put_kill_z_end(l);
     put_own(l);
     put_tables(l);
 }
@@ -8452,7 +8460,9 @@ static void pass(lowering *l, const unreal_game *game)
     put_input(l);
     // Before every class: a system that waits for it would else be put after those written between them, which don't
     find_life_spans(l);
+    find_falls(l);
     put_life_spans(l);
+    put_kill_z(l);
     put_cuts(l);
     put_plains(l);
     put_tags(l);

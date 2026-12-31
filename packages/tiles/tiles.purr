@@ -21,7 +21,8 @@ struct Ring
 {
     int from;
     int count;
-    int layer; // Which of the map's colliders it's of, where the map has several (a Godot TileSet's physics layers)
+    int layer; // Which of the map's colliders it's of, where the map has several (a Godot TileSet's physics layers),
+    int speed; // ...and which of those by how fast they carry what's on them (Box2D's Belt)
 }
 
 // What a tile collides as, about the point of the cell its tile is placed by, in the map's units

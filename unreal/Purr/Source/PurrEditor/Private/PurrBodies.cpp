@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "AnimationRuntime.h"
+#include "Chaos/PhysicalMaterials.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -40,6 +41,25 @@ using namespace PurrText;
 
 namespace
 {
+	// How a Physical Material mixes with another's, where that isn't the average, which is the match's own way (UnrealPhysics in
+	// lower.c). Asked of Chaos' material: in 5.8 it has the Combine Mode with its Override box off too, and never the project's
+	TArray<FString> MixingOf(const UPhysicalMaterial* Is)
+	{
+		using EMode = Chaos::FChaosPhysicsMaterial::ECombineMode;
+		static const auto Named = [](EMode Mode) { return Mode == EMode::Min ? TEXT("Minimum") : Mode == EMode::Multiply ? TEXT("Multiply") : TEXT("Maximum"); };
+		const Chaos::FChaosPhysicsMaterial* Has = Is ? const_cast<UPhysicalMaterial*>(Is)->GetPhysicsMaterial().Get() : nullptr;
+		TArray<FString> Says;
+		if (Has && Has->FrictionCombineMode != EMode::Avg)
+		{
+			Says.Add(FString(TEXT("friction = Box3D.Mix.")) + Named(Has->FrictionCombineMode));
+		}
+		if (Has && Has->RestitutionCombineMode != EMode::Avg)
+		{
+			Says.Add(FString(TEXT("bounce = Box3D.Mix.")) + Named(Has->RestitutionCombineMode));
+		}
+		return Says.IsEmpty() ? TArray<FString>() : TArray<FString>{ TEXT("Box3D.Mixing { ") + FString::Join(Says, TEXT(", ")) + TEXT(" }") };
+	}
+
 	FString Friction(const FPurrWheelFriction& Is)
 	{
 		return FString::Printf(TEXT("Box3D.WheelFriction { extremumSlip = %s, extremumValue = %s, asymptoteSlip = %s, asymptoteValue = %s, stiffness = %s }"), *Number(Is.ExtremumSlip),
@@ -302,6 +322,10 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 	const FString Friction = FString::Printf(TEXT("friction = %s, bounce = %s"), *Number(Is ? Is->Friction : 0.7), *Number(Is ? Is->Restitution : 0.3));
 	const double Weighs = bRides ? 0 : (Is ? Is->Density : 1) * 0.001;
 	Shape.bNamed = bNamed;
+	if (!bSensor)
+	{
+		Shape.Beside.Append(MixingOf(Is));
+	}
 	const TArray<FString> Beside = Shape.Beside;
 	// Whose it is, and where code moves components, its place on that at a scale of 1 and the scale it's made at (UnrealCarryShape)
 	const bool bCarried = bNamed && bShifts;
@@ -804,7 +828,8 @@ void FPurrBodies::Read(AActor* Actor, FScenery& Out)
 			FPurrGroundPart Part;
 			FString Said;
 			if (FPurrGroundPart::Read(Land, FString::Printf(TEXT("friction = %s, bounce = %s }, Box3D.CollisionFilter { category = %lld, mask = %lld }%s"), *Number(Is ? Is->Friction : 0.7),
-				*Number(Is ? Is->Restitution : 0.3), int64(1) << Land->GetCollisionObjectType(), MaskOf(Land), *(Kinds(Land) ? TEXT(", ") + AsksOf(Kinds(Land)) : FString())), Part, Said))
+				*Number(Is ? Is->Restitution : 0.3), int64(1) << Land->GetCollisionObjectType(), MaskOf(Land),
+				*FString::Join(Both(Both({ FString() }, MixingOf(Is)), Kinds(Land) ? TArray<FString>{ AsksOf(Kinds(Land)) } : TArray<FString>()), TEXT(", "))), Part, Said))
 			{
 				Out.Grounds.Add(MoveTemp(Part));
 			}
