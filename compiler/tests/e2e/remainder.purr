@@ -1,4 +1,4 @@
-// a % b of floats: what is left of a once b is taken from it as many whole times as it fits, with a's sign, exactly.
+// a % b of floats and doubles: what is left of a once b is taken from it as many whole times as it fits, with a's sign, exactly.
 // And a ?: whose sides may be nothing themselves.
 
 scene Main { }
@@ -17,6 +17,12 @@ singleton Sums
     int whole;        // -7 % 3
     float order;      // Next() % Next()
     int calls;
+    double turned = 725.25d % 360.0d; // 5.25
+    double wide;      // 725.25 % 360, %= 2
+    double far;       // 1e300 % 7
+    double beside;    // -7 % 2.5, an int and a double
+    double3 parts;    // (5.5, -5.5, 7) % 2
+    double unsaid;    // 1 % 0
 }
 
 singleton Best
@@ -47,6 +53,12 @@ system Go(mut Sums s, mut Best b)
     s.none = s.left % (s.left - s.left);
     s.whole = -7 % 3;
     if (s.calls == 0) s.order = Next(s) % Next(s);
+    s.wide = 725.25d % 360.0d;
+    s.wide %= 2;
+    s.far = 1e300d % 7.0d;
+    s.beside = -7 % 2.5d;
+    s.parts = double3(5.5d, -5.5d, 7.0d) % 2.0d;
+    s.unsaid = s.wide % (s.wide - s.wide);
 
     b.picked = (s.ticks > 0 ? b.second : b.first) ?? 9;
     b.other = (s.ticks > 5 ? b.second : b.first) ?? 9;

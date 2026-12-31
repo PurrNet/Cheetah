@@ -28,4 +28,6 @@ system Logic_Step(mut Scalars s)
     s.time = float(s.ticks);
     s.time += float(s.ticks);
     s.time = s.ready ? s.time + float(s.ticks) : float(s.ticks);
+    s.time %= 360;
+    s.time = float(s.ticks) % s.time;
 }

@@ -10,7 +10,7 @@ public struct Sums : ISingleton
     public float round, roundDown, lerpAngle, lerpAngleFar, inverseLerp, remap, wrap, wrapBack, difference, toward, posMod, snapped, pingPong;
     public int roundToInt, wrapInt, posModInt;
     public bool near, apart, zero;
-    public Vector2 direction, limited, slid, mirrored, projected, rounded, across;
+    public Vector2 direction, limited, slid, mirrored, projected, rounded, across, left;
     public Vector3 direction3, limited3, slid3, snapped3, turned3;
     public float angleTo, angleToPoint, angleTo3, signed3, farSquared, turn;
     public Vector3 euler;
@@ -59,6 +59,7 @@ public static class Logic
         s.mirrored = v.Reflect(side);
         s.projected = v.Project(new Vector2(2, 0));
         s.rounded = (v / 2.0f).Round();
+        s.left = v % new Vector2(half, 1.5f) % 0.75f;
         s.across = v.Orthogonal();
         s.angleTo = side.AngleTo(v);
         s.angleToPoint = side.AngleToPoint(v);
