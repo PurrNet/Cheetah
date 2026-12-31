@@ -3,6 +3,9 @@ struct Marks
 {
     int n;
     List<int> at;
+
+    Marks operator +(Marks a, Marks b) { return Marks { n = a.n + b.n }; }
+    Marks operator |(Marks a, Marks b) { return a.n > b.n ? a : b; } // The greater of the two, itself
 }
 
 struct Order
@@ -31,6 +34,7 @@ local singleton Land
     int raised;
     int given;
     int none;
+    int joined;
 }
 
 int Total(Piece piece)
@@ -75,6 +79,13 @@ local worker Marks? Best(List<Marks> all, bool any)
     return best;
 }
 
+local worker int Joined(Marks a, Marks b)
+{
+    mut var greater = a | b;
+    greater.n += 100;        // `b` too
+    return (a + b).n * 1000 + b.n;
+}
+
 async void Work(mut Land land)
 {
     var order = Order { size = 4, first = Marks { n = 8 }, more = [Marks { n = 1 }, Marks { n = 2 }] };
@@ -88,6 +99,7 @@ async void Work(mut Land land)
     land.raised = most!.n * 10 + most!.at.count;
     var none = await Best(piece.all, false);
     land.none = none == null ? 1 : 2;
+    land.joined = await Joined(Marks { n = 2 }, Marks { n = 5 });
     land.done = 1;
 }
 

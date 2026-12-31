@@ -6670,7 +6670,7 @@ static void check_type_rules(decl *g)
 // Whether a struct's own operator `op` takes two of it.
 static bool struct_has_operator(const type t, const tok_kind op)
 {
-    if (t.kind != TY_STRUCT || (t.decl && t.decl->is_shared)) return false;
+    if (t.kind != TY_STRUCT) return false;
     for (int i = 0; i < t.decl->methods.count; i++) {
         const decl *m = t.decl->methods.items[i];
         if (m->is_operator && m->op == op && m->params.count == 2 && same_type(m->params.items[0].type, t)
@@ -6918,7 +6918,7 @@ static decl *struct_instance(checker *c, decl *g, const type *args, const loc at
     if (values_of) d->methods.count = d->generic_methods.count = d->properties.count = 0; // It's made the other for those (whole_again)
     for (int k = 0; value_of && k < d->methods.count; k++) {
         decl *m = d->methods.items[k];
-        if (m->is_operator || str_eq_c(m->name, "Interpolate")) { // Those work on plain values: the struct's own do (class_operator)
+        if (str_eq_c(m->name, "Interpolate")) { // It works on plain values: the struct's own does
             memmove(&d->methods.items[k], &d->methods.items[k + 1], sizeof *d->methods.items * (size_t)(d->methods.count - k - 1));
             d->methods.count--;
             k--;
@@ -14714,7 +14714,7 @@ static type check_expr_any_raw(checker *c, expr *e)
             t = T_ERR;
             break;
         }
-        open_operands(c, e->op, e->lhs, &l, e->rhs, &r);
+        keep_operands(c, e->op, e->lhs, &l, e->rhs, &r);
         t = binary_result(c->prog, e->op, l, r, e->at, &e->method);
         note_operator_call(c, e->method, e);
         break;
@@ -14782,7 +14782,7 @@ static type check_expr_any_raw(checker *c, expr *e)
         // `Sides open = ~.Left;`: the member takes the flags enum the value goes to
         const bool wanted = flags_want && e->op == T_TILDE && flags_shorthand(e->lhs);
         type operand = wanted ? check_expr_want(c, e->lhs, (type){TY_ENUM, (decl *)flags_want}) : check_expr(c, e->lhs);
-        if (class_operator(operand, e->op)) operand = open_object(c, e->lhs);
+        keep_operands(c, e->op, e->lhs, &operand, NULL, NULL);
         if (operand.kind == TY_ERROR) break;
         if (operand.kind == TY_STRUCT) {
             e->method = find_operator(e->op, operand, T_ERR, true, e->at);
@@ -17399,11 +17399,11 @@ static void check_assign(checker *c, const stmt *s)
             assigned->rhs = s->value;
             type held = target;
             type other = value;
-            open_operands(c, assigned->op, assigned->lhs, &held, assigned->rhs, &other);
+            keep_operands(c, assigned->op, assigned->lhs, &held, assigned->rhs, &other);
             result = binary_result(c->prog, assigned->op, held, other, s->at, &assigned->method);
             assigned->type = result;
             note_operator_call(c, assigned->method, assigned);
-            if (is_kept(target) && result.kind == TY_STRUCT && same_value(result, unkept(target))) result = new_object(c, assigned, target);
+            if (is_kept(target) && result.kind == TY_STRUCT && same_value(result, unkept(target))) result = new_object(c, assigned, target); // (Purr's own code)
         }
         if (!type_assignable(target, result) && !(target.kind == TY_BYTE && s->op != T_ASSIGN && type_is_integer(result))) {
             diag_error(s->value->at, "can't assign %s to %s", type_name(result), type_name(target));
@@ -21483,6 +21483,7 @@ static void check_operator_decl(checker *c, const decl *d, decl *m, const int in
 {
     if (d->kind != DECL_STRUCT) diag_error(m->at, "operators must be declared in a struct");
     if (!m->signed_first) check_signature(c, m);
+    task_names(c, m);
     const bool one = m->op == T_NOT || m->op == T_TILDE;
     const int n = m->params.count;
     if (one && n != 1) {
@@ -29324,6 +29325,14 @@ bool check(program *prog)
     c.declaring = NULL;
     data_resolve_shapes(&c);
     outside_fields(&c);
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (d->kind != DECL_STRUCT) continue;
+        c.unit = d->unit;
+        c.declaring = d;
+        sign_operators(&c, d);
+    }
+    c.declaring = NULL;
     constants_kept(&c);
     check_changed(&c); // Changed<Health.value>'s events, with the fields' types
     // Field references can instantiate a model before a later contract's
@@ -29342,14 +29351,6 @@ bool check(program *prog)
             }
         }
     }
-    for (int i = 0; i < prog->decls.count; i++) {
-        const decl *d = prog->decls.items[i];
-        if (d->kind != DECL_STRUCT) continue;
-        c.unit = d->unit;
-        c.declaring = d;
-        sign_operators(&c, d);
-    }
-    c.declaring = NULL;
     for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_CONST) check_constant(&c, prog->decls.items[i]);
     }

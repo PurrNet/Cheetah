@@ -288,6 +288,15 @@ static bool outside_match(const checker *c)
     return c->signing && takes_copies(c->signing);
 }
 
+// Whether `m` is an operator that a class has as a plain value, which is for what the build works out, a constant's value: it
+// takes such values and gives one. The operator that a match uses is the twin's, which is handed the objects
+static bool value_operator(const checker *c, const decl *m)
+{
+    if (!m || !m->is_operator || !m->owner) return false;
+    const type own = {TY_STRUCT, (decl *)m->owner, NULL};
+    return is_value_of_object(own) && object_stored(c->prog, own);
+}
+
 // Whether a type written at `place` can keep objects
 static bool keeps_objects(const checker *c, const type_place place)
 {
@@ -296,8 +305,8 @@ static bool keeps_objects(const checker *c, const type_place place)
     if (place == PLACE_CONST || place == PLACE_ASSET || place == PLACE_ALIAS || place == ARG_KEY || place == ARG_CELL) return false;
     if (c->on_entry || c->keeps_all) return true;
     if (outside_match(c)) return false;
-    const decl *m = object_code(c); // (An operator works on values and gives one)
-    return !m || !(m->is_operator || str_eq_c(m->name, "Interpolate") || native_code(m));
+    const decl *m = object_code(c);
+    return !m || !(value_operator(c, m) || str_eq_c(m->name, "Interpolate") || native_code(m));
 }
 
 // Whether the objects of `t` have to be in a store, by how the game names them (mentions.h), and not for a comparison only: a
@@ -326,7 +335,7 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     const decl *m = object_code(c);
     const char *what = place == PLACE_ASSET ? "an asset" : place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
-        : m && m->is_operator ? "an operator" : native_code(m) ? "[Native] code" : "this";
+        : native_code(m) ? "[Native] code" : "this";
     diag_error(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
     diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
     return T_ERR;
@@ -348,6 +357,7 @@ static type kept_part(const checker *c, const type t, const type_place place, co
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
     if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
     if (keeps_objects(c, place)) return kept_type(c, t, at);
+    if (value_operator(c, object_code(c))) return t;
     return must_store(c, t) ? cant_keep(c, t, place, at) : t;
 }
 
@@ -458,18 +468,6 @@ static type plain_again(checker *c, expr *e, type t, type want)
     return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL || !line ? remade(c, e, want) : made_again(c, e, want);
 }
 
-// Whether the class of an object has an operator of its own for `op`. It works on plain values, which its operands are
-// read as: a twin has none (struct_instance)
-static bool class_operator(const type t, const tok_kind op)
-{
-    if (!is_kept(t) || t.decl->is_box) return false;
-    for (int i = 0; i < t.decl->value_of->methods.count; i++) {
-        const decl *m = t.decl->value_of->methods.items[i];
-        if (m->is_operator && m->op == op) return true;
-    }
-    return false;
-}
-
 // The checked expression `e`, a box, as what's in it, in place
 static type open_box(checker *c, expr *e)
 {
@@ -516,12 +514,32 @@ static type open_object(checker *c, expr *e)
     return plain;
 }
 
-// The operands of `op`: where a class's own operator has either, both are read as the plain values it works on
-static void open_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
+static type kept_value(checker *c, expr *e, type t);
+
+// Whether a type of the game's has the operator `op`, as a class or as a plain value
+static bool has_operator(const type t, const tok_kind op)
 {
-    if (!class_operator(*l, op) && !class_operator(*r, op)) return;
-    if (is_kept(*l)) *l = open_object(c, lhs);
-    if (is_kept(*r)) *r = open_object(c, rhs);
+    if (t.kind != TY_STRUCT || !t.decl || t.decl->is_box) return false;
+    for (int i = 0; i < t.decl->methods.count; i++) {
+        if (t.decl->methods.items[i]->is_operator && t.decl->methods.items[i]->op == op) return true;
+    }
+    return false;
+}
+
+// The operands of `op` (one of them, without `rhs`), where a type of the game's has it: what's new is an object first, as
+// what a function is handed is. Purr's own code works on values, and so does what the build works out. (A field's default
+// that names an object of the match's is worked out by the match)
+static void keep_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
+{
+    if (!c->prog->objects || (!has_operator(*l, op) && !(rhs && has_operator(*r, op)))) return;
+    if (c->constants_only && !is_kept(*l) && !(rhs && is_kept(*r))) return;
+    if (!objects_unit(c->prog, c->unit)) {
+        if (is_kept(*l) && !is_box(*l)) *l = open_object(c, lhs);
+        if (rhs && is_kept(*r) && !is_box(*r)) *r = open_object(c, rhs);
+        return;
+    }
+    *l = kept_value(c, lhs, *l);
+    if (rhs) *r = kept_value(c, rhs, *r);
 }
 
 static void share_property_place(expr *e);
@@ -531,7 +549,7 @@ static type binary_result(const program *prog, tok_kind op, type l, type r, loc 
 // place `a` is found once. Whether it was one of those
 static bool assign_operator(checker *c, stmt *s, const type target, type value)
 {
-    if (!class_operator(target, compound_op(s->op))) return false;
+    if (!is_kept(target) || !has_operator(target, compound_op(s->op))) return false;
     expr *now = NEW(expr);
     *now = *s->target;
     share_property_place(now->object);
@@ -544,14 +562,14 @@ static bool assign_operator(checker *c, stmt *s, const type target, type value)
     sum->lhs = now;
     sum->rhs = s->value;
     type held = target;
-    open_operands(c, sum->op, sum->lhs, &held, sum->rhs, &value);
+    keep_operands(c, sum->op, sum->lhs, &held, sum->rhs, &value);
     sum->type = binary_result(c->prog, sum->op, held, value, s->at, &sum->method);
     note_operator_call(c, sum->method, sum);
     s->op = T_ASSIGN;
     s->value = sum;
     if (sum->type.kind == TY_ERROR) return true;
     if (same_value(sum->type, unkept(target))) {
-        new_object(c, sum, target);
+        new_object(c, sum, target); // (Purr's own code)
     } else if (!type_assignable(target, sum->type)) {
         diag_error(s->value->at, "can't assign %s to %s", type_name(sum->type), type_name(target));
         note_conversion(target, sum->type);

@@ -282,7 +282,8 @@ static void objects_on_entry(checker *c, decl *code, stmt *body, const bool comm
 // `async void Later(mut List<int> x)`: in a language with objects the task has a name for the object it's handed, as any
 // code has, and the caller's line goes on beside it. So what it's handed is only read, and `x` is a local that names it,
 // `mut var x = purr_given_x;`, which the task keeps from one step to the next. Each time the game is compiled, before its
-// code is checked. (A plain value by `ref`, which no async code of C# can take, stays an error)
+// code is checked. (A plain value by `ref`, which no async code of C# can take, stays an error). An operator of a class that
+// changes what it's handed, `Fee operator +(mut Fee a, Fee b) { a.cents += b.cents; return a; }`, has a local for it as well
 static void task_names(const checker *c, decl *fn)
 {
     if (!in_objects(c) || !fn->body || fn->body->kind != S_BLOCK) return;
