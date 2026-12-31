@@ -675,7 +675,7 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     purr_objects_reclaim(&now, &slot_desc, NULL, NULL);
     const uint32_t next = purr_objects_alloc_owned(&now, &slot_desc), made = purr_objects_alloc_owned(&now, &slot_desc);
     PURR_CHECK(next == goes); // At the number of one there was
-    slot_set(&now, next, 1, 40, 0.f);
+    slot_set(&now, next, 3, 40, 0.f);
     slot_set(&now, made, 7, 80, 0.f);
 
     purr_objects_rows rows;
@@ -689,7 +689,7 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     PURR_CHECK(slot_count_of(&shown[0], made) == 80 && slot_count_of(&now, stays) == 14); // The match has its own values
     uint32_t id = purr_objects_gliding(stays);
     PURR_CHECK(id != stays && id > now.count && purr_objects_gliding(0u) == 0u && purr_objects_same(id, stays) && !purr_objects_same(id, next));
-    PURR_CHECK(purr_objects_same(purr_objects_confirmed(id), stays) && purr_objects_itself(id) == stays && purr_objects_kept(id) == id);
+    PURR_CHECK(purr_objects_same(purr_objects_confirmed(id), stays) && purr_objects_itself(id) == stays && purr_objects_kept(id, false) == id);
     purr_stores_use(&now);
     PURR_CHECK(purr_objects_far(&id, 0u) == &now && id == stays); // No frame runs
     PURR_CHECK(purr_objects_swap(stays, next, 0u) == next);
@@ -723,8 +723,8 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     // It's the one it has now, for whatever asks which, and for a place that lasts longer than the frame
     PURR_CHECK(purr_objects_same(swapped, made) && purr_objects_same(filled, swapped) && !purr_objects_same(swapped, stays));
     PURR_CHECK(purr_objects_itself(swapped) == made && purr_objects_itself(purr_objects_confirmed(swapped)) == purr_objects_confirmed(made));
-    PURR_CHECK(purr_objects_kept(swapped) == purr_objects_gliding(made) && purr_objects_kept(emptied) == 0u && purr_objects_itself(emptied) == 0u);
-    PURR_CHECK(purr_objects_kept(purr_objects_confirmed(swapped)) == purr_objects_confirmed(purr_objects_gliding(made)));
+    PURR_CHECK(purr_objects_kept(swapped, false) == purr_objects_gliding(made) && purr_objects_kept(emptied, true) == 0u && purr_objects_itself(emptied) == 0u);
+    PURR_CHECK(purr_objects_kept(purr_objects_confirmed(swapped), false) == purr_objects_confirmed(purr_objects_gliding(made)));
     purr_object_refs refs = {0};
     PURR_CHECK(purr_object_refs_number(&refs, 0u, made) == 1u && purr_object_refs_number(&refs, 0u, purr_objects_gliding(made)) == 1u);
     PURR_CHECK(purr_object_refs_number(&refs, 0u, swapped) == 1u && purr_object_refs_number(&refs, 0u, stays) == 2u);
@@ -745,6 +745,21 @@ PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
     PURR_CHECK(slot_read(purr_objects_glide(stays, made, 0u)) == 80);
     purr_gliding_end(&other);
     PURR_CHECK(purr_glides == &frame && slot_read(swapped) == 45);
+
+    // What a place of this machine's own keeps is that object alone, by when it was made (the first lane): never on its way
+    // from the one that had its number, nor what it holds
+    static const purr_objects_desc told_desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u, .made = 1u, .name = "Slot"};
+    static const purr_objects_desc *const told_descs[1] = {&told_desc};
+    purr_gliding_begin(&other, told_descs, betweens);
+    other.worlds[0] = frame.worlds[0];
+    const uint32_t kept = purr_objects_kept(purr_objects_gliding(next), true), same = purr_objects_kept(purr_objects_gliding(stays), true);
+    PURR_CHECK(purr_objects_kept(kept, true) == kept && purr_objects_itself(kept) == next && purr_objects_same(kept, next) && !purr_objects_same(kept, same));
+    PURR_CHECK(slot_read(kept) == 40 && slot_read(same) == 12 && slot_read(purr_objects_gliding(next)) == 30);
+    PURR_CHECK(slot_read(purr_objects_kept(purr_objects_glide(stays, made, 0u), true)) == 80);
+    PURR_CHECK(purr_objects_along(kept, 0u) == (PURR_STORE_GLIDES | PURR_STORE_KEPT) && purr_objects_along(same, 0u) == PURR_STORE_GLIDES);
+    PURR_CHECK(!purr_objects_text_between(kept, 0u, 1u) && *(const int32_t *)purr_objects_text_between(same, 0u, 1u) == 1012);
+    purr_gliding_end(&other);
+    PURR_CHECK(slot_read(kept) == 40 && slot_read(same) == 14); // One of a type that doesn't say when can only be in one that's new
     purr_gliding_end(&frame);
     PURR_CHECK(!purr_glides);
     purr_stores_use_confirmed(NULL);

@@ -143,6 +143,8 @@ static inline uint32_t purr_objects_confirmed(const uint32_t id)
 // a list, an array, a map or a set says neither, so it is as the last tick left it, whatever else has the same object.
 #define PURR_STORE_GLIDES 0x08000000u
 #define PURR_STORE_SWAPPED 0x04000000u // Only ever with the one above, and in no place that lasts longer than a frame (purr_objects_kept)
+#define PURR_STORE_KEPT 0x02000000u    // ...nor this one, which says a place of this machine's own that does has it: it's of that object alone,
+                                       // so it never glides from what another one had, which had its number the tick before (purr_objects_anew)
 
 // purr_between_<Type>: the values objects of a type have `t` of the way from one tick to the next, in `to`, each tick's text
 // being in `had` and `has`. Text that's made on the way is the thread's that makes it, so only one that's reading it asks for
@@ -177,6 +179,7 @@ void purr_gliding_end(purr_gliding *g);
 PURR_STORE_COLD uint32_t purr_objects_swap(uint32_t was, uint32_t now, uint32_t store);
 PURR_STORE_COLD uint32_t purr_objects_swapped_to(uint32_t id);
 PURR_STORE_COLD const purr_store *purr_objects_swapped(uint32_t *id, uint32_t store);
+PURR_STORE_COLD bool purr_objects_anew(uint32_t said, uint32_t store);
 
 static inline uint32_t purr_objects_gliding(const uint32_t id)
 {
@@ -193,13 +196,15 @@ static inline uint32_t purr_objects_glide(const uint32_t was, const uint32_t now
 static inline uint32_t purr_objects_itself(const uint32_t id)
 {
     if (__builtin_expect(!(id & PURR_STORE_GLIDES), 1)) return id;
-    return id & PURR_STORE_SWAPPED ? purr_objects_swapped_to(id) : id & ~PURR_STORE_GLIDES;
+    return id & PURR_STORE_SWAPPED ? purr_objects_swapped_to(id) : id & ~(PURR_STORE_GLIDES | PURR_STORE_KEPT);
 }
 
-static inline uint32_t purr_objects_kept(const uint32_t id)
+// (`told`: whether its type says when each was made, as those that can last there do)
+static inline uint32_t purr_objects_kept(const uint32_t id, const bool told)
 {
-    return __builtin_expect((id & (PURR_STORE_GLIDES | PURR_STORE_SWAPPED)) != (PURR_STORE_GLIDES | PURR_STORE_SWAPPED), 1)
-               ? id : purr_objects_gliding(purr_objects_swapped_to(id));
+    if (__builtin_expect(!(id & PURR_STORE_GLIDES), 1)) return id;
+    const uint32_t itself = purr_objects_itself(id);
+    return itself ? itself | PURR_STORE_GLIDES | (told ? PURR_STORE_KEPT : 0u) : 0u;
 }
 
 // Where a frame reads object `*id` of store `s` that says either: `*id` is its number there from here on. NULL: in none.
@@ -210,8 +215,9 @@ static inline const purr_store *purr_objects_far(uint32_t *id, const uint32_t s)
     if (!confirmed && !glides) return NULL;
     if (glides && *id & PURR_STORE_SWAPPED) return purr_objects_swapped(id, s);
     const purr_store *stores = glides && purr_glides ? purr_glides->worlds[confirmed].stores : NULL;
+    if (stores && __builtin_expect(*id & PURR_STORE_KEPT, 0) && purr_objects_anew(*id, s)) stores = purr_glides->worlds[confirmed].now;
     if (!stores) stores = confirmed ? purr_confirmed_stores : purr_active_stores;
-    *id &= ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES);
+    *id &= ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES | PURR_STORE_KEPT);
     return stores ? &stores[s] : NULL;
 }
 
@@ -221,6 +227,13 @@ static inline bool purr_objects_still(const purr_store *st, const uint32_t said,
 {
     const purr_store *const now = purr_glides ? purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u].now : NULL;
     return !now || st->rcols[col][c] == now[s].rcols[col][c];
+}
+
+// What the objects that one has say of how they're shown: they glide too, and those of one that's new there by what they are, as
+// it does, since the field that holds each held another object's.
+static inline uint32_t purr_objects_along(const uint32_t said, const uint32_t s)
+{
+    return PURR_STORE_GLIDES | (__builtin_expect(said & PURR_STORE_KEPT, 0) && purr_objects_anew(said, s) ? PURR_STORE_KEPT : 0u);
 }
 
 // ...and what it has there with the text made on its way, in the scratch area. NULL: as it is.
@@ -246,7 +259,7 @@ static inline bool purr_objects_same(const uint32_t a, const uint32_t b)
 #define PURR_STORE_LOCAL 0x40000000u
 #define PURR_STORE_HEARD 0x20000000u // One of the objects of an event being delivered, in `heard`
 #define PURR_STORE_PAST 0x10000000u  // One the match has no more: its number among those (purr_store.past)
-#define PURR_STORE_ELSEWHERE (PURR_STORE_CONFIRMED | PURR_STORE_LOCAL | PURR_STORE_HEARD | PURR_STORE_PAST | PURR_STORE_GLIDES)
+#define PURR_STORE_ELSEWHERE (PURR_STORE_CONFIRMED | PURR_STORE_LOCAL | PURR_STORE_HEARD | PURR_STORE_PAST | PURR_STORE_GLIDES | PURR_STORE_KEPT)
 
 // The code of this machine's own that runs, for what's said of it
 typedef struct purr_objects_code {
