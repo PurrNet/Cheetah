@@ -1,0 +1,4 @@
+../../../../packages/box3d
+../../../../packages/box2d
+../../../../packages/godot
+objects.tprefab

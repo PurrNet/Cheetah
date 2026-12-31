@@ -30,7 +30,6 @@ void AWrong::Step()
 	Hp = Rules::Price(3);
 	Hp = Cost(3);
 	Hp = Rule::Cost(3);
-	Part.First() = 4;
 	Part.Grow(3);
 	Part.Add();
 	Part.Add(TEXT("three"));

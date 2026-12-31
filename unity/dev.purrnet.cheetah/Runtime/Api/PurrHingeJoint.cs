@@ -7,6 +7,7 @@ using UnityEngine;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>Lets a body turn around one axis, like a door.</summary>
     [AddComponentMenu("PurrNet Cheetah/Purr Hinge Joint")]
     public sealed class PurrHingeJoint : PurrJoint
     {
@@ -20,18 +21,36 @@ namespace PurrNet.Cheetah
         [SerializeField] bool m_UseAcceleration;
         [SerializeField] Limits m_Limits = new Limits { bounceMinVelocity = 0.2f };
 
+        /// <summary>Whether the spring turns it.</summary>
         public bool useSpring { get => m_UseSpring; set => Set(ref m_UseSpring, value, "useSpring"); }
+
+        /// <summary>The spring that turns it to an angle, in degrees.</summary>
         public JointSpring spring { get => Of(m_Spring); set => Set(ref m_Spring, Of(value), "spring"); }
+
+        /// <summary>Whether the motor turns it.</summary>
         public bool useMotor { get => m_UseMotor; set => Set(ref m_UseMotor, value, "useMotor"); }
+
+        /// <summary>
+        /// The motor that turns it: the speed to reach, in degrees per second, and the most force to do it with.
+        /// </summary>
         public JointMotor motor { get => Of(m_Motor); set => Set(ref m_Motor, Of(value), "motor"); }
+
+        /// <summary>Whether it only turns between its limits.</summary>
         public bool useLimits { get => m_UseLimits; set => Set(ref m_UseLimits, value, "useLimits"); }
+
+        /// <summary>The least and the most it can turn, in degrees. No more than 178 either way.</summary>
         public JointLimits limits { get => Of(m_Limits); set => Set(ref m_Limits, Of(value), "limits"); }
+
+        /// <summary>Whether the spring turns a heavy body as fast as a light one.</summary>
         public bool useAcceleration { get => m_UseAcceleration; set => Set(ref m_UseAcceleration, value, "useAcceleration"); }
 
         // How far the hinge is turned and how fast it turns, as the match has it (zero where it hasn't the joint), in
         // degrees, worked out as simulated code's (UnityHingeAngle, UnityHingeVelocity): the object's frame of the joint
         // (`B`, its body turned by its rotation) from the connected one's (`A`), about the joint's axis, the frame's z
+        /// <summary>How far it's turned from where it started, in degrees.</summary>
         public float angle => Held(out var j) ? AngleOf(j) : 0f;
+
+        /// <summary>How fast it turns, in degrees per second.</summary>
         public float velocity => Held(out var j) ? VelocityOf(j) : 0f;
 
         // turnA = rotA * rotationA, turnB = rotB * rotationB; r = inverse(turnA) * turnB, of the shorter way round;

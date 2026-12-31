@@ -41,7 +41,9 @@
 #   GITHUB_TOKEN can't push a tag on a commit whose workflow files differ from
 #   the default branch's ("refusing to allow a GitHub App to create or update
 #   workflow ... without `workflows` permission"), which a workflow changed on
-#   dev while a release builds makes so. Without it, GITHUB_TOKEN pushes them.
+#   dev while a release builds makes so. Without it, GITHUB_TOKEN pushes them;
+# - the API reference in purrnet.dev's docs is written again from the code's comments and pushed to PurrDocs
+#   (.github/workflows/reference.yml), with the secret DOCS_REPOSITORY_KEY.
 # Nothing is pushed to dev. A build that fails on any system fails the run and
 # releases nothing: every release has every system's archive and library.
 #
@@ -791,3 +793,13 @@ jobs:
 
           git tag "$mark" "$SHA"
           here "refs/tags/$mark"
+
+  # The docs' API reference, from the comments of the code just released. After everything else: the docs can't stop a release
+  reference:
+    name: API reference
+    needs: [version, release]
+    uses: ./.github/workflows/reference.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      DOCS_REPOSITORY_KEY: ${{ secrets.DOCS_REPOSITORY_KEY }}

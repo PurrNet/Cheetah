@@ -7155,6 +7155,7 @@ static bool expr_waits(const expr *e)
     if (expr_waits(e->object) || expr_waits(e->lhs) || expr_waits(e->rhs) || expr_waits(e->cond)) return true; // (a list method's block can't)
     for (int i = 0; i < e->args.count; i++) if (expr_waits(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_waits(e->inits.items[i].value)) return true;
+    for (int i = 0; e->kind == E_BLOCK && i < e->block->stmts.count; i++) if (expr_waits(e->block->stmts.items[i]->value)) return true; // (but its list can)
     return false;
 }
 
@@ -13478,8 +13479,7 @@ static type check_sort(checker *c, expr *e, const type list)
         if (e->block) check_stmt(c, e->block);
         return T_ERR;
     }
-    const char *refused = c->method && c->method->owner        ? "a struct's or component's method"
-                        : c->method && c->method->takes_action ? "a function that takes an Action"
+    const char *refused = c->method && c->method->takes_action ? "a function that takes an Action"
                         : c->block_depth > 0                   ? "a block written after a call"
                         : c->in_input                          ? input_code(c)
                                                                : NULL;

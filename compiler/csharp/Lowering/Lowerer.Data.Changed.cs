@@ -723,6 +723,64 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
+        // ...and through what a list's or a query's lambda is handed to the list it is asked of: `e` of
+        // `creep.effects.Any(e => e.kind == 1)` is reached from `creep`.
+        ISymbol ElementRoot(ExpressionSyntax e)
+        {
+            var root = RootOf(e);
+            for (int guard = 0; guard < 16; guard++)
+            {
+                if (!(root is IParameterSymbol { ContainingSymbol: IMethodSymbol { MethodKind: MethodKind.AnonymousFunction } } handed)
+                    || !(handed.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax().FirstAncestorOrSelf<AnonymousFunctionExpressionSyntax>() is { Parent: ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } })
+                    || !(AskedOf(call, HandsElements) is ExpressionSyntax list))
+                    return root;
+                while (Strip(list) is InvocationExpressionSyntax before && AskedOf(before, GivesElements) is ExpressionSyntax its)
+                    list = its;
+                root = RootOf(list);
+            }
+            return root;
+        }
+
+        // A query each of whose elements its lambda makes, so nobody else holds one:
+        // `names.Select(n => new Station(n)).ToList()`.
+        bool GivesNew(ExpressionSyntax e)
+        {
+            while (Strip(e) is InvocationExpressionSyntax call)
+            {
+                if (AskedOf(call, SelectsElements) != null)
+                    return call.ArgumentList.Arguments is { Count: 1 } only && only[0].Expression is LambdaExpressionSyntax { ExpressionBody: ExpressionSyntax made } && IsMade(made);
+                if (!(AskedOf(call, GivesElements) is ExpressionSyntax its))
+                    return false;
+                e = its;
+            }
+            return false;
+        }
+
+        // Whether a use is in the lambda of a query or a list's method, which runs it for each element, of what is
+        // declared outside it.
+        bool PerElement(ExpressionSyntax use, SyntaxNode declared) =>
+            use.Ancestors().OfType<LambdaExpressionSyntax>().Any(lambda => !lambda.Span.Contains(declared.Span) && lambda.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } }
+                && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && !IsGames(method) && (IsLinq(method) || method.ContainingType?.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic"));
+
+        static readonly HashSet<string> SelectsElements = new HashSet<string> { "Select", "ConvertAll" };
+
+        // What .NET's own method of one of these names is called on. Null for any other.
+        ExpressionSyntax AskedOf(InvocationExpressionSyntax call, HashSet<string> names) =>
+            call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && !IsGames(method) && names.Contains(method.Name) ? on.Expression : null;
+
+        // The queries that give some of a list's own elements
+        static readonly HashSet<string> GivesElements = new HashSet<string>
+        {
+            "Where", "FindAll", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Skip", "SkipWhile", "Take", "TakeWhile", "Reverse", "ToList", "ToArray",
+        };
+
+        // ...and all whose lambda is handed the elements, and nothing else that is kept
+        static readonly HashSet<string> HandsElements = new HashSet<string>(GivesElements)
+        {
+            "Any", "All", "Count", "First", "FirstOrDefault", "Last", "LastOrDefault", "Single", "SingleOrDefault", "Sum", "Min", "Max", "Average", "Select",
+            "Exists", "Find", "FindIndex", "FindLast", "FindLastIndex", "RemoveAll", "TrueForAll", "ForEach", "Sort",
+        };
+
         // ---- A name for a place ----
 
         // The locals that name a place of a changed class, and the place each names as C# wrote it
@@ -1016,8 +1074,9 @@ namespace PurrNet.Cheetah.CSharp
             public bool NumberKept; // What the statement runs changes a number the element is found by, which is kept from before it
             public readonly List<DataStep> Steps = new List<DataStep>();    // From what is written to where it is kept
             public readonly List<DataStep> Taken = new List<DataStep>();    // The elements taken out, the innermost first
+            public List<ElementAccessExpressionSyntax> Again = new List<ElementAccessExpressionSyntax>(); // The other times the statement says the one taken out
             public ExpressionSyntax Target;
-            public bool InPlace;                                            // Nothing is: Purr changes what is written where it is
+            public bool InPlace;                                           // Nothing is: Purr changes what is written where it is
             public string Refused;
             public SyntaxNode At;
         }
@@ -1158,7 +1217,10 @@ namespace PurrNet.Cheetah.CSharp
                 var plan = PlanOf(target.At, target.Whole, target.InPlace);
                 if (plan == null)
                     continue;
-                if (found != null && !(found.InPlace && plan.InPlace))
+                // `up ? room.Up() : room.Down()`: one element, out once for both
+                if (found != null && plan.Refused == null && Covers(found, plan))
+                    continue;
+                if (found != null && !(found.InPlace && plan.InPlace) && !(found.Refused == null && Covers(plan, found)))
                 {
                     found.Refused = $"This statement changes two list elements (`{Brief(found.Target)}` and `{Brief(target.At)}`). Split it into one statement for each.";
                     found.At = target.At;
@@ -1171,9 +1233,44 @@ namespace PurrNet.Cheetah.CSharp
                     return dataPlans[e] = plan;
             }
             if (found != null && !found.InPlace && found.Refused == null)
+            {
+                found.Again = AgainIn(e, found);
                 TakeSound(e, found);
+            }
             return dataPlans[e] = found is { InPlace: true, Refused: null } ? null : found;
         }
+
+        // Whether what `one` takes out is the element that `other` changes, and no element of a list in it.
+        bool Covers(DataTake one, DataTake other)
+        {
+            // The element what is changed is in, and the local the code says it by
+            static (ILocalSymbol Local, DataStep Step) of(DataTake plan) =>
+                plan.Steps[0].IsElement ? (plan.Steps[0].Alias, plan.Steps[0])
+                : plan.Steps.Count > 1 ? (plan.Steps[0].Alias, plan.Steps[1]) : (null, null);
+            var (local, step) = of(one);
+            var (otherLocal, otherStep) = of(other);
+            return step != null && !one.InPlace && one.Taken.Count == 1 && one.Taken[0] == step
+                && (local != null && Same(otherLocal, local) || step.Element != null && otherStep?.Element != null && SamePlace(step.Element, otherStep.Element));
+        }
+
+        // The other times a statement says the element it takes out: `rooms[i].Open()` of `rooms[i].Shut && rooms[i].Open()`.
+        // None where it gives that place another one.
+        List<ElementAccessExpressionSyntax> AgainIn(ExpressionSyntax e, DataTake plan)
+        {
+            var again = new List<ElementAccessExpressionSyntax>();
+            if (plan.Taken.Count != 1 || !(plan.Taken[0].Element is ElementAccessExpressionSyntax taken))
+                return again;
+            foreach (var one in e.DescendantNodesAndSelf(n => !(n is AnonymousFunctionExpressionSyntax)).OfType<ElementAccessExpressionSyntax>())
+                if (one != taken && SamePlace(one, taken))
+                    again.Add(one);
+            return Writes(e).Any(written => again.Contains(Strip(written))) ? new List<ElementAccessExpressionSyntax>() : again;
+        }
+
+        // Whether taking an element out and putting it back is nothing where it isn't there: a list's or an array's
+        // place outside it is read as zero and written as nothing, where a dictionary would get the key.
+        bool TakesNothing(DataTake plan) => plan.Taken.All(step => step.Each || plan.Steps[0].Alias != null
+            || (IsArray(step.Element.Expression) || IsCollection(model.GetTypeInfo(step.Element.Expression).Type, "List"))
+                && !step.Element.ArgumentList.DescendantNodes().Any(n => n.IsKind(SyntaxKind.DivideExpression) || n.IsKind(SyntaxKind.ModuloExpression)));
 
         // What has to hold for a statement to change what an element holds where it is: that the element is the one meant
         // when the change is made. C# finds it before the rest of the statement runs, Purr after the calls in it.
@@ -1231,8 +1328,8 @@ namespace PurrNet.Cheetah.CSharp
             var target = plan.Target;
             for (SyntaxNode at = target; at != e && at.Parent != null; at = at.Parent)
             {
-                bool may = at.Parent is BinaryExpressionSyntax both && both.Right == at && (both.IsKind(SyntaxKind.LogicalAndExpression) || both.IsKind(SyntaxKind.LogicalOrExpression) || both.IsKind(SyntaxKind.CoalesceExpression))
-                    || at.Parent is ConditionalExpressionSyntax either && either.Condition != at || at.Parent is ConditionalAccessExpressionSyntax asked && asked.WhenNotNull == at;
+                bool may = at.Parent is BinaryExpressionSyntax both && both.Right == at && (both.IsKind(SyntaxKind.LogicalAndExpression) || both.IsKind(SyntaxKind.LogicalOrExpression) || both.IsKind(SyntaxKind.CoalesceExpression)) && !TakesNothing(plan)
+                    || at.Parent is ConditionalExpressionSyntax either && either.Condition != at && !TakesNothing(plan) || at.Parent is ConditionalAccessExpressionSyntax asked && asked.WhenNotNull == at;
                 if (may)
                 {
                     plan.Refused = $"`{Brief(target)}` can't be changed inside a condition. Use an `if`, and change it in the body.";
@@ -1261,8 +1358,8 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             foreach (var name in e.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {
-                if (target.Span.Contains(name.Span) || !(model.GetSymbolInfo(name).Symbol is ISymbol symbol))
-                    continue;
+                if (target.Span.Contains(name.Span) || Counted(name) || plan.Again.Any(one => one.Span.Contains(name.Span)) || !(model.GetSymbolInfo(name).Symbol is ISymbol symbol))
+                    continue; // (`i < foes.Count && foes[i].Hit(1)`: as many with one of them out)
                 bool same = lists.Contains(symbol);
                 if (!same && symbol is ILocalSymbol other && !named.Contains(other) && (dataAliases.ContainsKey(other) || dataLoops.ContainsKey(other)))
                 {
@@ -1305,6 +1402,12 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
                 plan.NumberKept |= model.GetSymbolInfo(call).Symbol is IMethodSymbol moves && ReachesEntities(moves) && RunsThrough(moves, renumbered, call) != null;
+            }
+            // (`units[at].Step() && units[at].Alive`, whose method moves `at`: another one the second time)
+            if (plan.NumberKept && plan.Again.Count > 0)
+            {
+                plan.Refused = $"This statement changes `{Brief(plan.Taken[0].Element)}` and what finds it. Store the index in a local first.";
+                plan.At = plan.Again[0];
             }
         }
 
@@ -1368,8 +1471,11 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 else
                 {
-                    dataTaken[step.Element] = name;
-                    nodes.Add(step.Element);
+                    foreach (var said in plan.Again.Prepend(step.Element))
+                    {
+                        dataTaken[said] = name;
+                        nodes.Add(said);
+                    }
                 }
             }
             return () =>
@@ -1451,37 +1557,9 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     // What is tested or returned is worked out first, and the element is back before anything else runs
                     case IfStatementSyntax i when !(i.Parent is ElseClauseSyntax):
-                    case ReturnStatementSyntax r when !sortComparison && !(Strip(r.Expression) is InvocationExpressionSyntax):
-                    {
-                        Line(depth, "{");
-                        var undo = Take(plan, depth + 1, s, true, back);
-                        var names = dataOpen;
-                        var first = new List<string>();
-                        string value = WithAhead(within, first, () => Expression(within));
-                        foreach (var read in first)
-                            Line(depth + 1, read);
-                        // What an `if` runs is written in the block these are in, so nothing taken out there has their names
-                        var kept = dataNames[s.Ancestors().OfType<MemberDeclarationSyntax>().First()];
-                        string name = Unused(s, s is IfStatementSyntax ? "tested" : "given", names);
-                        var held = names.Where(n => !kept.Contains(n)).ToList();
-                        kept.UnionWith(held);
-                        Line(depth + 1, "var " + name + " = " + value + ";");
-                        foreach (var line in back)
-                            Line(depth + 1, line);
-                        undo();
-                        dataTaken[within] = name;
-                        try
-                        {
-                            Statement(s, depth + 1);
-                        }
-                        finally
-                        {
-                            dataTaken.Remove(within);
-                            kept.ExceptWith(held);
-                        }
-                        Line(depth, "}");
+                    case ReturnStatementSyntax r when !sortComparison && !Fails(r.Expression):
+                        WorkedOut(plan, within, s, s is IfStatementSyntax ? "tested" : "given", depth, inner => Statement(s, inner));
                         return true;
-                    }
                 }
                 RefuseAt(plan.Target, "PCS0536", $"Move the change to `{Brief(plan.Target)}` to its own statement, then use the result here.");
                 return true;
@@ -1491,6 +1569,89 @@ namespace PurrNet.Cheetah.CSharp
                 dataTaking.Remove(s);
                 dataTaking.Remove(within);
             }
+        }
+
+        // `return Fail(error);`, which gives no value
+        bool Fails(ExpressionSyntax given) =>
+            Strip(given) is InvocationExpressionSyntax call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { Name: "Fail" } method && IsPurrApi(method);
+
+        // The value of an expression that changes an element, in a local of a block that has the element back in its
+        // place before `rest` is written, where the expression is that local.
+        void WorkedOut(DataTake plan, ExpressionSyntax within, SyntaxNode at, string wanted, int depth, Action<int> rest)
+        {
+            var back = new List<string>();
+            Line(depth, "{");
+            var undo = Take(plan, depth + 1, at, true, back);
+            var names = dataOpen;
+            var first = new List<string>();
+            string value = WithAhead(within, first, () => Expression(within));
+            foreach (var read in first)
+                Line(depth + 1, read);
+            // What an `if` runs is written in the block these are in, so nothing taken out there has their names
+            var kept = dataNames[at.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().First()];
+            string name = Unused(at, wanted, names);
+            var held = names.Where(n => !kept.Contains(n)).ToList();
+            kept.UnionWith(held);
+            Line(depth + 1, "var " + name + " = " + value + ";");
+            foreach (var line in back)
+                Line(depth + 1, line);
+            undo();
+            dataTaken[within] = name;
+            try
+            {
+                rest(depth + 1);
+            }
+            finally
+            {
+                dataTaken.Remove(within);
+                kept.ExceptWith(held);
+            }
+            Line(depth, "}");
+        }
+
+        // `int Fire() => guns[at].Fire();`, as `return guns[at].Fire();` is
+        bool DataReturned(ExpressionSyntax given, int depth)
+        {
+            if (!AnyKept() || dataTaking.Contains(given) || Elsewhere(given) || Fails(given) || !(TakePlan(given) is DataTake plan))
+                return false;
+            if (plan.Refused != null)
+            {
+                RefuseAt(plan.At, "PCS0536", plan.Refused);
+                return true;
+            }
+            dataTaking.Add(given);
+            try
+            {
+                WorkedOut(plan, given, given, "given", depth, inner => ExpressionWritten(given, true, inner));
+            }
+            finally
+            {
+                dataTaking.Remove(given);
+            }
+            return true;
+        }
+
+        // `int a = guns[0].Fire(), b = guns[1].Fire();`: what each is given, one after the other. What puts the element
+        // back, for after the local's line, or null where nothing is taken out for this one.
+        Action DataGiven(VariableDeclaratorSyntax v, int depth)
+        {
+            if (!AnyKept() || !(v.Initializer?.Value is ExpressionSyntax given) || dataTaking.Contains(given) || Elsewhere(given) || !(TakePlan(given) is DataTake plan))
+                return null;
+            if (plan.Refused != null)
+            {
+                RefuseAt(plan.At, "PCS0536", plan.Refused);
+                return null;
+            }
+            var back = new List<string>();
+            dataTaking.Add(given);
+            var undo = Take(plan, depth, v, false, back);
+            return () =>
+            {
+                foreach (var line in back)
+                    Line(depth, line);
+                undo();
+                dataTaking.Remove(given);
+            };
         }
 
         // An `else if`'s test is made only where the tests before it failed: nothing is taken out for it.
@@ -1705,7 +1866,7 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     }
                     // Any other way to one: a field of the class it is in, a local of another place
-                    var other = body.Under<ExpressionSyntax>().FirstOrDefault(e => OtherWay(e, type) && !Same(RootOf(e)?.OriginalDefinition, p.OriginalDefinition));
+                    var other = body.Under<ExpressionSyntax>().FirstOrDefault(e => OtherWay(e, type) && !Same(ElementRoot(e)?.OriginalDefinition, p.OriginalDefinition));
                     if (other != null)
                         RefuseAt(other, "PCS0536", $"`{Brief(other)}` could be the same object as `{p.Name}`, which `{method.Name}` changes. Make `{method.Name}` a method of `{type.Name}`, or pass an index: {index}.");
                     continue;
@@ -1851,7 +2012,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             value = Strip(value);
             string name = DataIn(type).First(IsChanged).Name;
-            if (IsMade(value) || HandedOver(value))
+            if (IsMade(value) || HandedOver(value) || GivesNew(value))
                 return;
             if (OwnedLocal(value) is ISymbol made)
             {
@@ -1861,6 +2022,11 @@ namespace PurrNet.Cheetah.CSharp
                 var from = (SyntaxNode)id.Ancestors().OfType<StatementSyntax>().FirstOrDefault() ?? id;
                 var declared = made.DeclaringSyntaxReferences[0].GetSyntax();
                 var round = from.Ancestors().FirstOrDefault(loop => IsLoop(loop) && !loop.Span.Contains(declared.Span));
+                if (round == null && PerElement(id, declared))
+                {
+                    RefuseAt(value, "PCS0534", $"Each element stores the same `{made.Name}` in {where}. Create one for each: `new {name} {{ ... }}`.");
+                    return;
+                }
                 if (round != null && LoopEnds(from, round) == null)
                 {
                     RefuseAt(value, "PCS0534", $"Each loop iteration stores the same `{made.Name}` in {where}. " + (made is IParameterSymbol ? $"Create a new `{name}` for each." : $"Create it inside the loop: `var {made.Name} = new ...;`"));
@@ -1938,7 +2104,7 @@ namespace PurrNet.Cheetah.CSharp
         void DataReturned(ExpressionSyntax value)
         {
             var type = model.GetTypeInfo(value).Type;
-            if (type == null || !HoldsChanged(type) || IsNull(value) || IsFreshData(value))
+            if (type == null || !HoldsChanged(type) || IsNull(value) || IsFreshData(value) || GivesNew(value))
                 return;
             string name = DataIn(type).First(IsChanged).Name;
             RefuseAt(value, "PCS0536", IsDataClass(type)

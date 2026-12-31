@@ -3,13 +3,15 @@
 
 import ts from "@typescript/typescript6";
 import type { Classes } from "./classes.js";
-import { floatText, intText, madeOf, maker, maySkip, purrText, textOf, typedZero, zeroOf } from "./code.js";
+import { bare } from "./changes.js";
+import { floatText, intText, madeOf, maker, maySkip, purrText, typedZero, zeroOf } from "./code.js";
 import { LINK_PART, linkInfo } from "./links.js";
 import { namesNone, nothing } from "./maybe.js";
 import { OWN_ENUMS, ownEnumNames, problemAt, purrWord, sameType, type Problem, type PType, type SimPlain } from "./model.js";
 
 export class Constants {
-    constructor(private readonly checker: ts.TypeChecker, private readonly classes: Classes, private readonly problems: Problem[]) {}
+    /** `matchs`: what it gives is the match's, and not only tried. */
+    constructor(private readonly classes: Classes, private readonly problems: Problem[], private readonly matchs = false) {}
 
     /** Where code gives the field that starts at `node` a value it works out. */
     private elsewhere(node: ts.Node): string {
@@ -95,53 +97,21 @@ export class Constants {
         return run(plain, given) ? set : null;
     }
 
-    /** A field's initializer, as Purr's default: a constant. null for the type's zero. */
-    constant(node: ts.Expression, type: PType): string | null {
-        const resolveConst = (e: ts.Expression): ts.Expression | null => {
-            if (!ts.isIdentifier(e)) return null;
-            const sym = this.checker.getSymbolAtLocation(e);
-            const target = sym && (sym.flags & ts.SymbolFlags.Alias) ? this.checker.getAliasedSymbol(sym) : sym;
-            const declared = target?.valueDeclaration ?? target?.declarations?.[0];
-            if (declared && ts.isVariableDeclaration(declared) && declared.initializer
-                && (ts.getCombinedNodeFlags(declared) & ts.NodeFlags.Const) !== 0) return declared.initializer;
-            return null;
+    /**
+     * A field's initializer, as Purr's default: a constant. null for the type's zero. `names`: whether a list or an object may
+     * be one that is a constant outside, by its name. A field that starts at one has that one itself, which its class's constructor gives it.
+     */
+    constant(node: ts.Expression, type: PType, names = false): string | null {
+        const { outside } = this.classes, number = (e: ts.Expression): number | null => {
+            const value = outside.value(e);
+            return typeof value === "number" ? value : null;
         };
-        const number = (e: ts.Expression): number | null => {
-            if (ts.isNumericLiteral(e)) return Number(e.text.replace(/_/g, ""));
-            const init = resolveConst(e);
-            if (init) return number(init);
-            if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.MinusToken) {
-                const n = number(e.operand);
-                return n === null ? null : -n;
-            }
-            if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.TildeToken) {
-                const n = number(e.operand);
-                return n !== null && Number.isInteger(n) ? ~n : null;
-            }
-            if (ts.isParenthesizedExpression(e) || ts.isAsExpression(e)) return number(e.expression);
-            const member = this.classes.enumNumber(e); // An enum's value is its number
-            if (member !== undefined) return member;
-            if (ts.isBinaryExpression(e)) {
-                const l = number(e.left);
-                const r = number(e.right);
-                if (l === null || r === null) return null;
-                switch (e.operatorToken.kind) {
-                case ts.SyntaxKind.PlusToken: return l + r;
-                case ts.SyntaxKind.MinusToken: return l - r;
-                case ts.SyntaxKind.AsteriskToken: return l * r;
-                case ts.SyntaxKind.LessThanLessThanToken: return Number.isInteger(l) && Number.isInteger(r) ? (l << r) : null;
-                case ts.SyntaxKind.GreaterThanGreaterThanToken: return Number.isInteger(l) && Number.isInteger(r) ? (l >> r) : null;
-                case ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken: return Number.isInteger(l) && Number.isInteger(r) ? (l >>> r) : null;
-                case ts.SyntaxKind.BarToken: return Number.isInteger(l) && Number.isInteger(r) ? (l | r) : null;
-                case ts.SyntaxKind.AmpersandToken: return Number.isInteger(l) && Number.isInteger(r) ? (l & r) : null;
-                case ts.SyntaxKind.CaretToken: return Number.isInteger(l) && Number.isInteger(r) ? (l ^ r) : null;
-                }
-            }
-            return null;
-        };
+        if (this.matchs) outside.use(node);
+        // (What never changes is the same by any name. A list or an object is one, which another name shares)
+        const named = outside.follow(node), at = names ? named : bare(node), sharesOne = (e: ts.Expression) => !names && at !== e && !!outside.literal(e);
         if (type.k === "maybe") { // It starts at none, or at what's written
             if (nothing(node)) return null;
-            const before = this.problems.length, constant = this.constant(node, type.of) ?? typedZero(type.of);
+            const before = this.problems.length, constant = this.constant(node, type.of, names) ?? typedZero(type.of);
             if (constant === null && this.problems.length === before) {
                 this.problems.push(problemAt("PTS0002", node, `A field that can be ${type.none === "undefined" ? "undefined" : "null"} must start at ${type.none === "undefined" ? "undefined" : "null"}. ${this.elsewhere(node)}`));
             }
@@ -153,11 +123,19 @@ export class Constants {
             return null;
         };
         const refuse = (expected: string) => said(`Expected ${expected}. ${this.elsewhere(node)}`), lacks = (why: string) => said(`Expected a constant. ${why}`);
+        const listed = (list: ts.ArrayLiteralExpression, of: PType): string | null => {
+            const items: string[] = [], elements = outside.items(list);
+            if (!elements || elements.some(e => e.parent !== list && sharesOne(e))) return refuse("a constant list");
+            for (const element of elements) {
+                const before = this.problems.length, item = this.constant(element, of, names);
+                if (this.problems.length !== before) return null;
+                items.push(item ?? zeroOf(of));
+            }
+            return items.length ? `[${items.join(", ")}]` : null;
+        };
         switch (type.k) {
         case "enum": {
-            let expr = resolveConst(node) ?? node;
-            while (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr)) expr = expr.expression;
-            const member = this.classes.enumMember(expr);
+            const member = this.classes.enumMember(named);
             if (member && sameType(member.type, type)) return member.code;
             return refuse(`a constant member of ${type.of.name.text}`);
         }
@@ -173,57 +151,34 @@ export class Constants {
                 return null;
             }
             if (!Number.isFinite(Math.fround(n))) return refuse("a number that fits in an f32");
-            if (n === 0) return null;
+            if (n === 0) return type.k === "float" && Object.is(n, -0) ? "-0.0" : null;
             return type.k === "int" ? intText(n) : floatText(n);
         }
         case "bool": {
-            const expr = resolveConst(node) ?? node;
-            if (expr.kind === ts.SyntaxKind.TrueKeyword) return "true";
-            if (expr.kind === ts.SyntaxKind.FalseKeyword) return null;
-            return refuse("true or false");
+            const value = outside.value(node);
+            return typeof value !== "boolean" ? refuse("true or false") : value ? "true" : null;
         }
         case "text": {
-            // Written there, or a constant (local or imported: const CALLED = "bumper")
-            const written: ts.Expression = resolveConst(node) ?? node;
-            const text = textOf(written);
-            if (text === null) return refuse("a constant string");
+            const text = outside.value(node); // Written there, or a constant (local or imported: const CALLED = "bumper")
+            if (typeof text !== "string") return refuse("a constant string");
             if (text === "") return null;
             return purrText(text) ?? refuse("text with no control characters");
         }
         case "list": {
-            if (!ts.isArrayLiteralExpression(node)) return refuse("a constant list");
-            const items: string[] = [];
-            for (const element of node.elements) {
-                const before = this.problems.length;
-                const item = ts.isSpreadElement(element) ? lacks("A spread isn't one.")
-                    : this.constant(element, type.of);
-                if (this.problems.length !== before) return null;
-                items.push(item ?? zeroOf(type.of));
-            }
-            return items.length ? `[${items.join(", ")}]` : null;
+            return ts.isArrayLiteralExpression(at) ? listed(at, type.of) : refuse("a constant list");
         }
         case "map": {
-            if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Map") {
-                if (!node.arguments || node.arguments.length === 0) return null;
+            if (ts.isNewExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "Map") {
+                if (!at.arguments || at.arguments.length === 0) return null;
                 return refuse("an empty Map");
             }
             return refuse("an empty Map");
         }
         case "set": {
-            if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Set") {
-                if (!node.arguments || node.arguments.length === 0) return null;
-                if (node.arguments.length === 1 && ts.isArrayLiteralExpression(node.arguments[0]!)) {
-                    const items: string[] = [];
-                    for (const element of node.arguments[0]!.elements) {
-                        const before = this.problems.length;
-                        const item = ts.isSpreadElement(element) ? lacks("A spread isn't one.")
-                            : this.constant(element, type.of);
-                        if (this.problems.length !== before) return null;
-                        items.push(item ?? zeroOf(type.of));
-                    }
-                    return items.length ? `[${items.join(", ")}]` : null;
-                }
-                return refuse("a constant Set");
+            if (ts.isNewExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "Set") {
+                if (!at.arguments || at.arguments.length === 0) return null;
+                const of = outside.literal(at.arguments[0]!);
+                if (at.arguments.length === 1 && of && ts.isArrayLiteralExpression(of)) return listed(of, type.of);
             }
             return refuse("a constant Set");
         }
@@ -234,7 +189,7 @@ export class Constants {
             if (ts.isIdentifier(node) && node.text === "noPlayer") return null;
             return refuse("noPlayer");
         case "vec2": case "vec3": case "quat": {
-            const text = node.getText().replace(/\s+/g, "");
+            const text = named.getText().replace(/\s+/g, "");
             const known: Record<string, string | null> = {
                 "Vec2.zero": null, "Vec3.zero": null, "Vec2.one": "float2(1, 1)", "Vec3.one": "float3(1, 1, 1)",
                 "Vec3.up": "float3(0, 1, 0)", "Vec3.down": "float3(0, -1, 0)", "Vec3.right": "float3(1, 0, 0)",
@@ -242,8 +197,8 @@ export class Constants {
                 "Quat.identity": "quaternion.identity",
             };
             if (text in known) return known[text]!;
-            if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)) {
-                const parts = (node.arguments ?? []).map(number);
+            if (ts.isNewExpression(named) && ts.isIdentifier(named.expression)) {
+                const parts = (named.arguments ?? []).map(number);
                 const size = type.k === "vec2" ? 2 : type.k === "vec3" ? 3 : 4;
                 if (parts.every(p => p !== null) && parts.length <= size) {
                     const values = parts as number[];
@@ -256,9 +211,7 @@ export class Constants {
         }
         case "struct": {
             // `{ x: 1, y: 2 }`: every field a constant, and Purr's struct literal of those that aren't the field's zero
-            let literal: ts.Expression = node;
-            while (ts.isParenthesizedExpression(literal) || ts.isAsExpression(literal) || ts.isSatisfiesExpression(literal)) literal = literal.expression;
-            const struct = type.of;
+            const literal = at, struct = type.of;
             if (struct.plain) {
                 if (struct.broken) return null;
                 if (struct.family && literal.kind === ts.SyntaxKind.NullKeyword) return null;
@@ -271,22 +224,18 @@ export class Constants {
             }
             if (!ts.isObjectLiteralExpression(literal)) return refuse(`a constant ${struct.said}, like { ${struct.fields[0]?.name ?? "x"}: ... }`);
             if (struct.broken) return null;
-            const given = new Map<string, ts.Expression>();
-            for (const property of literal.properties) {
-                const name = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : null;
-                if (!name || !ts.isPropertyAssignment(property)) return refuse(`a constant ${struct.said}, like { ${struct.fields[0]?.name ?? "x"}: ... }`);
-                if (!struct.fields.some(f => f.name === name)) {
-                    return lacks(`${struct.said} has no field ${name}.`);
-                }
-                given.set(name, property.initializer);
+            const given = outside.fields(literal);
+            if (!given || [...given.values()].some(e => (e.parent.parent !== literal || ts.isShorthandPropertyAssignment(e.parent)) && sharesOne(e))) {
+                return refuse(`a constant ${struct.said}, like { ${struct.fields[0]?.name ?? "x"}: ... }`);
             }
+            for (const name of given.keys()) if (!struct.fields.some(f => f.name === name)) return lacks(`${struct.said} has no field ${name}.`);
             const parts: string[] = [];
             for (const field of struct.fields) {
                 const value = given.get(field.name);
                 if (!value && maySkip(field.node)) continue;
                 if (!value) return lacks(`${struct.said}'s ${field.name} is missing.`);
                 const before = this.problems.length;
-                const constant = this.constant(value, field.type);
+                const constant = this.constant(value, field.type, names);
                 if (this.problems.length !== before) return null;
                 if (constant !== null) parts.push(`${purrWord(field.name)} = ${constant}`);
             }

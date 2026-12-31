@@ -1,0 +1,30 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// trap2d.gd in C#: an area that counts what comes and goes, whose `Monitoring` the switch sets, or its own code
+public partial class RigTrap2D : SimulatedArea2D
+{
+    [Export] public bool Itself;
+    public int Ticks, Came, Went;
+    public int Heard;   // The ticks it began with its `Monitoring` on
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Monitoring)
+            Heard++;
+        if (Itself && Ticks == 30)
+            Monitoring = false;
+        if (Itself && Ticks == 60)
+            this.Monitoring = !Monitoring;
+        if (Itself && Ticks == 90)
+            SetDeferred(PropertyName.Monitoring, false);
+    }
+
+    [On<Events.Touched2D>]
+    void OnTouched() => Came++;
+
+    [On<Events.Parted2D>]
+    void OnParted() => Went++;
+}

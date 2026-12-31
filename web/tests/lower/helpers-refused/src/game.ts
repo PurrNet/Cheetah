@@ -1,10 +1,10 @@
 // Where a helper method's error is: at the line where the match's work and the page's meet, and once.
+// (A message says the line of what it is about: count them again where one is put in above.)
 import * as THREE from "three";
 import { BehaviorStatus, BehaviorTree, command, local, on, Events, simulate, Simulated, view, View, type i32, type Sender } from "@purrnet/cheetah";
 import { heal } from "./page.js";
 
 const scene = new THREE.Scene();
-function twice(n: number): number { return n * 2; }
 
 export class Hero extends Simulated {
     hp: i32 = 100;
@@ -32,7 +32,7 @@ export class Hero extends Simulated {
     show() { this.flash(); }
     add(mesh: THREE.Mesh) { scene.add(mesh); }
     width(): i32 { return Math.trunc(window.innerWidth); }
-    doubled(): number { return twice(this.hp); }
+    doubled(): number { return parseFloat("2") * this.hp; }
 
     // The match's code calls the page's helper: at the call
     @simulate tick() {
@@ -40,7 +40,7 @@ export class Hero extends Simulated {
         this.flash(); // expect: PTS0007 includes: Simulated code can't call flash: it uses glow, a @local field (game.ts:31), which belongs to the page. Write View(() => this.flash()), or mark flash @viewCall.
         this.show(); // expect: PTS0007 includes: can't call show: it calls flash, which uses glow, a @local field (game.ts:31)
         this.hp = this.width(); // expect: PTS0007 includes: it uses window (game.ts:34), which belongs to the page. Read it on the page and send it in the player's Input or a @command.
-        if (this.doubled() > 1) this.hp = 1; // expect: PTS0007 includes: it calls twice (game.ts:35). Write what it needs as a method or a static method of a Simulated class.
+        if (this.doubled() > 1) this.hp = 1; // expect: PTS0007 includes: it uses parseFloat (game.ts:35). Write what it needs as a method or a static method of a Simulated class.
         for (const other of Hero.findAll()) other.flash(); // expect: PTS0007 includes: Write View(() => other.flash())
         this.chain();
         View(() => this.heal()); // expect: PTS0007 includes: View(() => ...) can't call heal: it changes hp (game.ts:27), which only the match can. Call it before View().

@@ -64,9 +64,9 @@ export function definesFields({ useDefineForClassFields, target }: ts.CompilerOp
  * Says which starts each class's constructor works out, and gives one to a class that has none written and needs it: a field
  * of it starts at what isn't known before the match (`shots = this.barrels * 2`), or a class above it has one.
  */
-export function addConstructors(checker: ts.TypeChecker, classes: Classes): void {
+export function addConstructors(classes: Classes): void {
     const { defines } = classes;
-    const said: Problem[] = [], constants = new Constants(checker, classes, said);
+    const said: Problem[] = [], constants = new Constants(classes, said);
     const worked = (field: SimField): boolean => {
         said.length = 0;
         constants.constant(field.node.initializer!, field.type);

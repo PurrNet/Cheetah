@@ -108,7 +108,7 @@ namespace PurrNet.Cheetah
             get { shownHorizon = Setting("sight.horizon", horizon); return shownHorizon; }
             set { if (!Kept("set TimeHorizonAgents")) horizon = value; }
         }
-        /// <summary>...at the <see cref="NavigationObstacle3D"/>s that have corners. At 0, it goes along one only when it touches it.</summary>
+        /// <summary>How far ahead in time it looks at the <see cref="NavigationObstacle3D"/>s that have corners. At 0, it goes along one only when it touches it.</summary>
         [Export(PropertyHint.Range, "0,10,0.01,or_greater,suffix:s")] public float TimeHorizonObstacles
         {
             get { shownObstacles = Setting("sight.obstacles", obstacles); return shownObstacles; }

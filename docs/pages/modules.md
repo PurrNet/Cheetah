@@ -749,6 +749,35 @@ A method that calls handed code runs on one thread, which a hint says (PCS0936).
 | Fields and methods every script of a kind has | [A base class](inheritance.md) |
 | Behavior that runs by itself on objects of many kinds | A script of its own on the object ([Code over many objects](scripts.md#code-over-many-objects)) |
 
+:::web
+A calculation can also be a function of a module, or a method of a constant object. The page and the match call the same one:
+
+```ts web file=tank.ts
+import { Simulated, simulate, view, type i32 } from "@purrnet/cheetah";
+
+export const wrap = (angle: number) => angle > Math.PI ? angle - Math.PI * 2 : angle;
+
+export function hurt(tank: Tank, by: i32) {
+    tank.hp = Math.max(0, tank.hp - by);
+}
+
+export class Tank extends Simulated {
+    hp: i32 = 100;
+    angle = 0;
+
+    @simulate turn() {
+        this.angle = wrap(this.angle + 0.1);
+        if (this.position.y < 0) hurt(this, 1);
+    }
+
+    @view draw() { document.title = `${wrap(this.angle + 1)}`; }
+}
+```
+
+- One that changes the match, like `hurt`, is for simulated code. One that uses the page, like `document`, is for the page.
+- A value that changes can't be a `let` of the module: make it a static field of a `Simulated` class.
+:::
+
 :::unreal
 A Blueprint shares calculations with a Function Library or a macro. A Blueprint struct has no functions, so what keeps
 values between ticks is a `USimulatedComponent`, or a C++ struct the Actor steps in C++.
@@ -774,8 +803,8 @@ values between ticks is a `USimulatedComponent`, or a C++ struct the Actor steps
 :::
 
 :::web
-- **A generic class, or a function handed to a method** (PTS0001): write the class for the type it holds, and give back
-  what happened, as `use()` does.
+- **A generic class or function, or a function handed to a method** (PTS0001): write it for the type it holds, and give
+  back what happened, as `use()` does.
 :::
 
 :::unreal
