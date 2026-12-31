@@ -590,6 +590,8 @@ export class Code {
     private readonly hands: readonly Hand[] | null;
     /** The calls that were done before their statement, and what each gave: an expression may be asked twice. */
     private readonly done = new Map<ts.Node, Value>();
+    /** Whether each call that was asked about only asks: onlyAsks. */
+    private readonly harmless = new Map<ts.Node, boolean>();
     /** What each expression was last made into: inTurn. */
     private readonly made = new Map<ts.Node, Value>();
     /** The expressions that are asked whether they have a value (asItIs). */
@@ -808,7 +810,10 @@ export class Code {
 
     /** Whether nothing is lost with `node`: a call that only works out a value or looks something up, a `new` that only makes one (harmless.ts). */
     private onlyAsks(node: ts.Node): boolean {
-        return (ts.isCallExpression(node) || ts.isNewExpression(node)) && isHarmless(this.checker, node);
+        if (!ts.isCallExpression(node) && !ts.isNewExpression(node)) return false;
+        let is = this.harmless.get(node);
+        if (is === undefined) this.harmless.set(node, is = isHarmless(this.checker, node));
+        return is;
     }
 
     /** Marks each call or change in `body` that was dropped from the line it's in. */

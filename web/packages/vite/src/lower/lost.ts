@@ -30,10 +30,16 @@ export function holdsChain(node: ts.Node): boolean {
 }
 
 export function isEffect(node: ts.Node): boolean {
-    if (ts.isPostfixUnaryExpression(node)) return true;
-    if (ts.isPrefixUnaryExpression(node)) return node.operator === ts.SyntaxKind.PlusPlusToken || node.operator === ts.SyntaxKind.MinusMinusToken;
-    if (ts.isBinaryExpression(node)) return isAssignment(node.operatorToken.kind);
-    return ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isAwaitExpression(node);
+    switch (node.kind) { // Asked of every node of the match's code, several times over
+        case ts.SyntaxKind.PostfixUnaryExpression: case ts.SyntaxKind.CallExpression: case ts.SyntaxKind.NewExpression: case ts.SyntaxKind.AwaitExpression:
+            return true;
+        case ts.SyntaxKind.PrefixUnaryExpression: {
+            const { operator } = node as ts.PrefixUnaryExpression;
+            return operator === ts.SyntaxKind.PlusPlusToken || operator === ts.SyntaxKind.MinusMinusToken;
+        }
+        case ts.SyntaxKind.BinaryExpression: return isAssignment((node as ts.BinaryExpression).operatorToken.kind);
+        default: return false;
+    }
 }
 
 /** A call's name: `raise` of `other?.raise(1)`. */
@@ -131,6 +137,7 @@ export class Effects {
      * carry a mark: each is in the statement's `own` lines by its name, as often as it's called.
      */
     wroteByName(of: ts.Node, own: readonly string[]): void {
+        if (!own.length) return;
         const all: (ts.CallExpression | ts.NewExpression)[] = [];
         const visit = (n: ts.Node): void => {
             if (ts.isCallExpression(n) || ts.isNewExpression(n)) all.push(n);
