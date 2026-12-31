@@ -219,6 +219,12 @@ if(PURR_TEST_INSTALLATION)
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 --work "${CMAKE_CURRENT_BINARY_DIR}/consensus_rooms")
         set_tests_properties(purr_godot_consensus_rooms PROPERTIES TIMEOUT 1800 LABELS godot)
+        # Play, Stop and Play again: a new test room, without the stopped Play's players
+        add_test(NAME purr_godot_play_again
+            COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/play_again.mjs" --godot "${PURR_GODOT}"
+                --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+                --work "${CMAKE_CURRENT_BINARY_DIR}/play_again")
+        set_tests_properties(purr_godot_play_again PROPERTIES TIMEOUT 600 LABELS godot)
         add_test(NAME purr_godot_start_flags
             COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/start_flags.mjs" --godot "${PURR_GODOT}"
                 --addon "${CMAKE_BINARY_DIR}/godot/addons/purr" --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
