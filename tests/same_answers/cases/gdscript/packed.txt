@@ -298,3 +298,22 @@ func go() -> void:
 	var c := b
 	b += [7]
 	print("CrossConcatArray ", b.size(), " ", c.size())
+
+### lambda_of_an_inner_class
+class Price:
+	var parts: Array[int] = [1, 2]
+class Till:
+	var paid: Array[int] = [5]
+	func add_size(list: Array[int]) -> int:
+		paid.append(list.size())
+		return paid.size()
+var beside: PackedInt32Array = [1]
+var prices: Array[Price] = [Price.new(), Price.new()]
+var till := Till.new()
+func go() -> void:
+	var sizes := prices.map(func(one: Price) -> int: return till.add_size(one.parts))
+	var same := prices.map(func(one: Price) -> Price: return one)
+	till.add_size(same[0].parts)
+	var parts := prices.map(func(one: Price) -> Array[int]: return one.parts)
+	till.add_size(parts[1])
+	print("lambda_of_an_inner_class ", sizes, till.paid, parts[0], beside.size())
