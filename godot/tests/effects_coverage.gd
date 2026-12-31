@@ -208,16 +208,119 @@ func _lowered(some: Array) -> PurrLower:
 	return lower if refused == 0 else null
 
 
+# Godot's own functions that are GDScript's, which its extension API doesn't name
+const GDSCRIPTS := ["char", "convert", "is_instance_of", "len", "load", "ord", "preload", "range", "type_exists"]
+var unlisted := 0
+
+
+# The one list of what does nothing (purr_lower_harmless.gd): each name is a member there is, and what isn't on it does something
+func _only_listed_is_harmless(api: Dictionary) -> void:
+	var there := {}
+	for type: Dictionary in api.builtin_classes:
+		there["new " + type.name] = true
+		for method: Dictionary in type.get("methods", []):
+			there["%s.%s" % [type.name, method.name]] = true
+	for function: Dictionary in api.utility_functions:
+		there["." + function.name] = true
+	for function in GDSCRIPTS:
+		there["." + function] = true
+	var scripts := {}
+	for script: Dictionary in ProjectSettings.get_global_class_list():
+		if script.path.begins_with("res://addons/purr/runtime/"):
+			scripts[script["class"]] = load(script.path)
+			var inner: Dictionary = scripts[script["class"]].get_script_constant_map()
+			for name in inner:
+				if inner[name] is GDScript:
+					scripts["%s.%s" % [script["class"], name]] = inner[name]
+	for name: String in scripts:
+		there["new " + name] = true
+		for method: Dictionary in scripts[name].get_script_method_list():
+			there["%s.%s" % [name, method.name]] = true
+	for name: String in PurrLowerHarmless.names():
+		var of := name.get_slice(".", 0)
+		if not there.has(name) and not ClassDB.class_has_method(of, name.get_slice(".", 1)) and not ClassDB.class_exists(name.trim_prefix("new ")):
+			unlisted += 1
+			printerr("FAIL purr_lower_harmless.gd lists `%s`, which is nowhere" % name)
+
+	# The game's own with a listed name, and members that no list has
+	var lower := PurrLower.new()
+	lower.lower([{"path": "res://named.gd", "text": """class_name Named
+extends SimulatedCharacterBody3D
+class Made:
+	var a: int = 1
+	func _init(by: int) -> void:
+		a = by
+	func size() -> int:
+		return a
+var marks: Array[int]
+var map: Dictionary[int, int]
+var at: Vector3
+var made: Made = Made.new(1)
+var other: Named
+@onready var agent: PurrNavigationAgent3D = $Agent
+func get_parent_node_3d() -> int:
+	return 1
+#@simulate
+func listed(_delta: float) -> void:
+	absf(1.0)
+	Vector3(1, 2, 3)
+	marks.size()
+	marks.filter(func(x: int) -> bool: return x > 1)
+	map.get(1, 2)
+	at.dot(at)
+	"a".length()
+	is_on_floor()
+	other.get_child_count()
+	agent.is_target_reached()
+	get_viewport().get_camera_3d()
+	Input.is_action_pressed("jump")
+#@simulate
+func others(_delta: float) -> void:
+	randi()
+	randf_range(1.0, 2.0)
+	seed(1)
+	made.size()
+	Made.new(1)
+	marks.push_back(1)
+	marks.pop_front()
+	marks.shuffle()
+	map.get_or_add(1, 2)
+	map.erase(1)
+	give_ownership(1)
+	other.give_ownership(1)
+	move_and_slide()
+	queue_free()
+	get_parent_node_3d()
+	other.get_parent_node_3d()
+	agent.get_next_path_position()
+	push_error("a")
+	unknown.size()
+"""}], [], {}, "Test")
+	var ctx := PurrLowerCtx.new(lower, lower._classes.Named, "system")
+	for f: Dictionary in lower._classes.Named.funcs:
+		if not f.name in ["listed", "others"]:
+			continue
+		if f.body.size() < 12:
+			unlisted += 1
+			printerr("FAIL `%s` has only %d lines" % [f.name, f.body.size()])
+		for s: Dictionary in f.body:
+			if PurrLowerHarmless.has(ctx, s.e) != (f.name == "listed"):
+				unlisted += 1
+				printerr("FAIL `%s`, by its name `%s`, counts as %s" % [PurrLowerOrder.text(s.e), PurrLowerHarmless.full_name(ctx, s.e), "doing something" if f.name == "listed" else "harmless"])
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var from := Time.get_ticks_msec()
 	_members(JSON.parse_string(FileAccess.get_file_as_string(args[0])))
+	if args.size() < 2 or args[1].begins_with("1/"):
+		_only_listed_is_harmless(JSON.parse_string(FileAccess.get_file_as_string(args[0])))
 	const EACH := 400
 	if args.size() > 1:
 		var part := int(args[1].get_slice("/", 0)) - 1
 		var parts := int(args[1].get_slice("/", 1))
 		uses.assign(range(uses.size()).filter(func(i: int) -> bool: return i / EACH % parts == part).map(func(i: int) -> Dictionary: return uses[i]))
-	var failed := 0
+	var failed := unlisted
 	var at := 0
 	while at < uses.size():
 		var some := uses.slice(at, at + EACH)

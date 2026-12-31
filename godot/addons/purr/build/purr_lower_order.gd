@@ -34,7 +34,7 @@ func _calls_in(node, inside: String, out: Dictionary) -> void:
 		for part in node:
 			_calls_in(part, inside, out)
 		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
+	if not node is Dictionary:
 		return
 	if node.get("k", "") == "call":
 		_merge(out, _call(node, inside))
@@ -106,7 +106,7 @@ func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Arra
 		for part in node:
 			_in_body(part, inside, held, out, ask)
 		return
-	if not node is Dictionary or node.get("k", "") == "lambda":
+	if not node is Dictionary:
 		return
 	match node.get("k", ""):
 		"var", "for":

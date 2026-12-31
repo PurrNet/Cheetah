@@ -7,28 +7,16 @@
 class_name PurrLowerEffects
 extends RefCounted
 
-# A mark is a call's place in the script between these two characters, which no text has: Unicode has none there
-const OPEN := "\uFDD0"
-const CLOSE := "\uFDD1"
-
-# Godot's own methods that only look something up or work it out, by how their names begin, and by name. Any other may
-# do something
-const LOOKS_UP := ["get_", "is_", "has_", "find", "to_", "intersect_", "distance_", "angle", "direction_", "project_", "unproject_", "from_", "looking_at", "rotated", "limit_"]
-const ASKS := ["get", "has", "size", "length", "length_squared", "count", "keys", "values", "duplicate", "slice", "new", "create", "create_timer", "instantiate",
-	"back", "front", "max", "min", "map", "filter", "any", "all", "reduce", "hash", "normalized", "dot", "cross", "abs", "floor", "ceil", "round", "sign",
-	"lerp", "slerp", "clamp", "snapped", "move_toward", "bounce", "slide", "reflect", "orthogonal", "inverse", "xform", "contains", "begins_with", "ends_with",
-	"split", "join", "substr", "left", "right", "strip_edges", "replace", "format", "pad_zeros", "pad_decimals", "rfind", "bsearch", "cast_motion", "collide_shape",
-	"rest_info", "load", "aspect", "test_move", "translated", "translated_local", "scaled", "scaled_local", "affine_inverse", "orthonormalized", "conjugated"]
-# A node's own that does something, called with no name before it
-const NODES := ["CharacterBody3D", "RigidBody3D", "AnimatableBody3D", "VehicleBody3D", "Area3D", "CharacterBody2D", "RigidBody2D", "AnimatableBody2D", "Area2D"]
-const SAYS := ["assert", "push_error", "push_warning", "printerr"]
-
-static var _of_nodes := {}   # a function's name: whether a node of Godot's has it
+# A mark is a call's place in the script between these two: control characters, which Purr's text can't hold and the lowering
+# refuses in the game's (PGD0029), so no text is taken for one
+const OPEN := "\u0002"
+const CLOSE := "\u0003"
 
 var on := false    # a function's body is being written
 var wrote := 0     # lines that the calls inside the one being lowered needed ahead of theirs
 var _tried := {}   # the place of each call an expression was made of
 var _came := {}    # ...of each that is in a line, or that a reason was given for
+var _does := {}    # ...and whether each does something, as what it's asked of is known while its line is lowered
 
 
 static func place_of(e: Dictionary) -> String:
@@ -41,7 +29,8 @@ func marked(ctx: PurrLowerCtx, e: Dictionary, r: Array, own_lines: bool) -> Arra
 	if not on:
 		return r
 	var place := place_of(e)
-	if not acts(ctx.lower, e):
+	_does[place] = acts(ctx, e)
+	if not _does[place]:
 		_tried[place] = true
 		return r
 	var stated: bool = r[0] != "" and r[0] == "(%s)" % ctx._at_call
@@ -92,40 +81,35 @@ func let_be(node) -> void:
 		_came[place_of(e)] = true
 
 
+## What each call in the statement `s` that no expression was made of is, while its locals are known
+func settle(ctx: PurrLowerCtx, s: Dictionary) -> void:
+	for e: Dictionary in _calls(s, func(e: Dictionary) -> bool: return not _does.has(place_of(e)) and not _came.has(place_of(e))):
+		_does[place_of(e)] = acts(ctx, e)
+
+
 ## The calls in `stmts` that do something and came to nothing
-func lost(lower: PurrLower, stmts: Array) -> Array:
-	return _calls(stmts, func(e: Dictionary) -> bool: return not _came.has(place_of(e)) and acts(lower, e))
+func lost(stmts: Array) -> Array:
+	return _calls(stmts, func(e: Dictionary) -> bool: return not _came.has(place_of(e)) and _does.get(place_of(e), true))
 
 
 ## Whether a call anywhere in `node` may do something
-static func act_in(lower: PurrLower, node) -> bool:
-	return not PurrLowerEffects.new()._calls(node, func(e: Dictionary) -> bool: return acts(lower, e)).is_empty()
+func act_in(ctx: PurrLowerCtx, node) -> bool:
+	return not _calls(node, func(e: Dictionary) -> bool: return acts(ctx, e)).is_empty()
 
 
-## Whether a call may do something, so that it isn't the same whether it's made or not
-static func acts(lower: PurrLower, e: Dictionary) -> bool:
-	var c: Dictionary = e.callee
-	var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
-	if fn == "super" or lower.has_function(fn):
-		return true
-	if c.k == "name" and not _of_nodes.has(fn):
-		_of_nodes[fn] = NODES.any(func(of: String) -> bool: return ClassDB.class_has_method(of, fn))
-	if c.k == "name" and not _of_nodes[fn]:
-		return fn in SAYS or PurrLowerCtx.PRINTS.has(fn)   # another is GDScript's own function, or makes a value of a type
-	return not fn in ASKS and not LOOKS_UP.any(func(start: String) -> bool: return fn.begins_with(start))
+## Whether a call may do something, so that it isn't the same whether it's made or not: any but those of the one list
+func acts(ctx: PurrLowerCtx, e: Dictionary) -> bool:
+	var place := place_of(e)
+	return _does[place] if _does.has(place) else not PurrLowerHarmless.has(ctx, e)
 
 
-# The calls in `node` that are `wanted`. A function written in it is the match's where some call in it was lowered, or a
-# list's method takes it
-func _calls(node, wanted: Callable, had := []) -> Array:
+# The calls in `node` that are `wanted`, those of the functions written in it too: a list's method runs them there
+static func _calls(node, wanted: Callable, had := []) -> Array:
 	if node is Array:
 		for part in node:
 			_calls(part, wanted, had)
 	elif node is Dictionary:
-		var k: String = node.get("k", "")
-		if k == "lambda" and not _calls([node.get("body"), node.get("value")], func(e: Dictionary) -> bool: return _tried.has(place_of(e))).size():
-			return had
-		if k == "call" and wanted.call(node):
+		if node.get("k", "") == "call" and wanted.call(node):
 			had.append(node)
 		for key in node:
 			if node[key] is Array or node[key] is Dictionary:

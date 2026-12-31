@@ -11,6 +11,7 @@ var other: Gate
 var made: Dictionary[int, int] = {1: 2}
 var corners: PackedVector3Array
 var turn: Quaternion
+var text := ""
 
 
 func bump(n: int) -> int:
@@ -33,6 +34,8 @@ func make(_delta: float) -> void:
 	add_sibling(next, bump(3) > 0)
 	var last := GATE.instantiate() as Gate
 	pick(5).add_child(last, bump(4) > 0)
+	var one := GATE.instantiate() as Gate
+	add_child(one, marks.any(func(x: int) -> bool: return bump(x) > 5))
 
 
 #@simulate
@@ -88,6 +91,29 @@ func either(_delta: float) -> void:
 			age = 2
 		2, 3 when age > 1 or marks.is_empty():
 			age = 3
+	match age:
+		1 when turned() > 100:
+			shots = 1
+		_:
+			shots = 2
+		4 when bump(1) > 0:
+			shots = 3
+
+
+func turned() -> int:
+	other = self if other != self else null
+	age += 100
+	return age
+
+
+# Which node it is comes before the value that may put another there, but for one named alone, which Godot reads last
+#@simulate
+func whose(_delta: float) -> void:
+	(self if age > 1 else other).age += turned()
+	pick(1).other.age += turned()
+	self.other.age = turned()
+	other.age += turned()
+	age = shots + marks.filter(func(x: int) -> bool: return bump(x) > 1).size()
 
 
 # What a call is asked of comes after what it's given, and what is looked in after what is looked for
@@ -124,3 +150,12 @@ func leaves(_delta: float) -> void:
 	made.has(bump(3))
 	Vector3(bump(4), 1, 2).normalized()
 	pick(5).marks.has(6)
+	marks.filter(func(x: int) -> bool: return bump(x) > 1)
+	marks.size()
+	randi()
+
+
+# No text is taken for what the lowering marks a call by
+#@simulate
+func marked(_delta: float) -> void:
+	text = "\uFDD0" + str(bump(1)) + "\uFDD1"

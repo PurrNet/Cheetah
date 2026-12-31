@@ -136,6 +136,7 @@ func _begin_stmt(s: Dictionary) -> void:
 func _end_stmt(s: Dictionary, out: Array, began: int, pad: String) -> void:
 	if planning:
 		return
+	effects.settle(self, s)
 	if _reason != "":
 		lower.nothing.append({"file": lower._file, "line": s.get("line", 0), "col": s.get("col", 1), "why": _reason})
 		effects.came_with(s, true)
@@ -264,7 +265,7 @@ func run(stmts: Array) -> void:
 			code.append({"text": "    " + LOST, "line": s.get("line", 0)})
 			effects.let_be(s)
 		if lower.errors.is_empty():
-			for e: Dictionary in effects.lost(lower, stmts):
+			for e: Dictionary in effects.lost(stmts):
 				code.append({"text": "    " + LOST, "line": e.line, "col": e.col})
 	if worker:
 		_worker_reach({})
@@ -571,9 +572,12 @@ func _block(stmts: Array, depth: int) -> Array:
 					var stated: String = _at_call if r[0] == "(%s)" % _at_call else r[0]
 					var semi := "" if stated.ends_with("}") else ";"
 					var its := PurrLowerLists.written(s.e)   # `bump() + 1`: what it's made of does something, and nothing takes its value
-					if not (its.k == "call" and PurrLowerEffects.acts(lower, its)) and PurrLowerEffects.act_in(lower, its):
+					var typed: bool = r[1] != "void" and lower.purr_of_ctx(r[1]) != ""
+					# ...or it does nothing at all, as in Godot, and a number that's rolled is the match's next one
+					if stated.begins_with("Random.") and typed or not (its.k == "call" and effects.acts(self, its)) and (typed or effects.act_in(self, its)):
 						# (a list's type is that of what it's kept in)
-						stated = "_ = " + (_kept_ahead(its, stated, r[1], "made") if its.k == "array" and lower.purr_of_ctx(r[1]) != "" else stated)
+						stated = "_ = " + (_kept_ahead(its, stated, r[1], "made") if its.k == "array" and typed else stated)
+						semi = ";"
 					var put := stated.rfind(".SetParent(") if s.e.k == "call" else -1
 					out.append({"text": pad + (stated + semi if put <= 0 else PurrLowerOff.moves(stated + semi, put)), "line": s.line})
 			"await":
@@ -797,7 +801,7 @@ func _in_place(s: Dictionary) -> Dictionary:
 			and _late(s.value) == "" and _changed_by(s.value, target.index))
 	if first and not plain and target.k in ["attr", "index"] \
 			and (_runs_code(target.obj) or _changed_by(target.obj, s.value)):
-		target = target.merged({"obj": _settled_place(target.obj)}, true)
+		target = target.merged({"obj": _settled_place(target.obj, s.value)}, true)
 		s = s.merged({"target": target}, true)
 	if first and (s.op != "=" or not plain):
 		if _runs_code(target) or _changed_by(target, s.value):
@@ -845,7 +849,7 @@ func _args_first(e: Dictionary) -> Dictionary:
 # What a call is given that says nothing in the match: only what it's worked out with is done, ahead of the line
 func _done_only(args: Array, line: int) -> void:
 	for a: Dictionary in args:
-		var r := expr(a) if a.k == "data_raw" or PurrLowerEffects.act_in(lower, a) else ["", ""]
+		var r := expr(a) if a.k == "data_raw" or effects.act_in(self, a) else ["", ""]
 		if r[0] != "":
 			_ahead.append({"text": "_ = %s;" % r[0], "line": line})
 
@@ -968,22 +972,23 @@ func _taken_out(e: Dictionary, type: String) -> Array:
 	return [name, type]
 
 
-# A place whose index is worked out once, and the node a call gives that it is of
-func _settled_place(e: Dictionary) -> Dictionary:
+# A place whose index is worked out once, and the node a call gives that it is of. `value`: what is worked out before the
+# place is set, and may put another node there: `(a if near else b).hp += turn()`. (Godot reads a field's own name after it)
+func _settled_place(e: Dictionary, value := {}) -> Dictionary:
 	while e.k == "paren":
 		e = e.e
+	if e.k in ["call", "ternary", "binary"] or not value.is_empty() and e.k in ["attr", "index"] and _changed_by(e, value):   # (`nearest() as Enemy`)
+		var type: String = _quietly(e)[1]
+		if type.begins_with("Entity") and (_runs_code(e) or not value.is_empty() and _changed_by(e, value)):
+			return _raw(e, _kept_ahead(e, expr(e)[0], type, "node"), type)
 	match e.k:
-		"call", "ternary", "binary":   # (`nearest() as Enemy`)
-			var type: String = _quietly(e)[1]
-			if type.begins_with("Entity") and _runs_code(e):
-				return _raw(e, _kept_ahead(e, expr(e)[0], type, "node"), type)
 		"attr":
-			return e.merged({"obj": _settled_place(e.obj)}, true)
+			return e.merged({"obj": _settled_place(e.obj, value)}, true)
 		"data_some":
-			return e.merged({"e": _settled_place(e.e)}, true)
+			return e.merged({"e": _settled_place(e.e, value)}, true)
 		"index", "data_get":
 			var index: Dictionary = e.index
-			var obj := _settled_place(e.obj)   # (whose place it is comes before the index, as Godot finds it)
+			var obj := _settled_place(e.obj, value)   # (whose place it is comes before the index, as Godot finds it)
 			if not index.k in ["num", "str", "data_raw"] and not (index.k == "name" and locals.has(index.id) and not assigned.has(index.id)):
 				var r := expr(index)
 				if r[0] != "":
@@ -2046,6 +2051,7 @@ func _match_branches(s: Dictionary, test: Callable, pad: String, depth: int, out
 	for b in s.branches:
 		if all_taken:   # by a `_` with no `when` above, as in GDScript
 			_never_run(b.body, "a `_` above it takes every value")
+			effects.let_be([b.patterns, b.guard])
 			continue
 		var tests := []
 		var rest := false
@@ -6853,8 +6859,14 @@ func _quietly(e: Dictionary) -> Array:
 	var said := lower.errors.size()
 	var backs := _put_backs.map(func(of: Array) -> Array: return of.duplicate())   # (the lines in it are the same ones as in `_ahead`)
 	var valueless := _valueless
+	var account := [effects.on, effects.wrote, _put, _reason]
+	effects.on = false
 	_ahead = []
 	var r := expr(e)
+	effects.on = account[0]
+	effects.wrote = account[1]
+	_put = account[2]
+	_reason = account[3]
 	_ahead = ahead
 	_put_backs = backs
 	_valueless = valueless
