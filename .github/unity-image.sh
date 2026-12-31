@@ -30,6 +30,12 @@ purr() {
     rm -rf build/purr
     cmake --install build/stage/unity --prefix "$PWD/build/purr" --component purr
     build/purr/bin/purr --version
+    # The engine and the physics compiled for editors, as a release has them (cmake/package.cmake), so that no project
+    # below compiles them again. An editor's image with another clang doesn't take them, and compiles its own
+    rm -rf build/editor-libraries
+    mkdir -p build/editor-libraries build/purr/lib
+    (cd build/editor-libraries && ../purr/bin/purr --precompile-editor "$LLVM_ROOT/bin/llvm-ar" > made.txt) || { cat build/editor-libraries/made.txt; exit 1; }
+    mv build/editor-libraries/editor build/purr/lib/editor
     tar -C build -czf build/purr.tar.gz purr
 }
 
@@ -96,6 +102,11 @@ test_project() {
     if [[ "$project" == Identities ]]; then limit=5400; fi
     node unity/tests/run.mjs --editor "/opt/editors/$editor/Editor/Unity" --purr "$PWD/build/purr/bin/purr" \
         --purrnet "$PWD/build/PurrNet/Assets/PurrNet" --project "unity/$project" --work "$PWD/build/unity-work" --limit "$limit" ${part:+--part "$part"}
+    if [ -f "build/unity-work/$editor/$project/Assets/.purr/native-debug/editor-engine.check" ]; then
+        echo "unity tests: the engine came compiled with purr"
+    else
+        echo "unity tests: the engine was compiled here, as this image's clang isn't the one of purr's job"
+    fi
 }
 
 test_player() {
