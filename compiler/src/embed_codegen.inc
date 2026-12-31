@@ -1234,15 +1234,17 @@ static void gen_embed_entity_loops(gen *g, const int from, const int to)
         }
         if (sharded(g) ? owner >= 0 && arch_stores(g, a, owner) : owned) {
             const char *type = type_cname(prog->owner);
+            const bool far = far_drawn(g, prog->owner);
             if (!sharded(g)) {
-                sb_printf(o, "        if (%s) {\n            const %s o = purr_lanes_%s(purr_owner, purr_r);\n",
-                          comp_sparse(g, owner) ? "purr_owned && purr_owned[purr_r]" : "purr_owner_col != UINT16_MAX", type, type);
+                sb_printf(o, "        if (%s) {\n            %s%s o = purr_lanes_%s(purr_owner, purr_r);\n",
+                          comp_sparse(g, owner) ? "purr_owned && purr_owned[purr_r]" : "purr_owner_col != UINT16_MAX", far ? "" : "const ", type, type);
             } else {
                 if (comp_sparse(g, owner)) sb_printf(o, "        if (%s) {\n", presence_cell(g, "w", a, owner, "i", false));
                 else sb_put(o, "        {\n");
-                sb_printf(o, "            const %s o = purr_row_%s(&w->%s, %s, %d, i);\n", type, type,
+                sb_printf(o, "            %s%s o = purr_row_%s(&w->%s, %s, %d, i);\n", far ? "" : "const ", type, type,
                           arch_name(g, a), arch_columns(g, a), arch_column(g, a, owner));
             }
+            if (far) sb_printf(o, "            (void)purr_far_drawn_%s(w, e, &o);\n", type);
             sb_printf(o, "            if (!purr_player_is_null(o.%s)) flags |= 2u;\n"
                          "            if (!purr_player_is_null(o.%s) && purr_player_equal(o.%s, me)) flags |= 1u;\n        }\n",
                       field_cname(&prog->owner->fields.items[0]), field_cname(&prog->owner->fields.items[0]),

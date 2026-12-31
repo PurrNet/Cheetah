@@ -19,7 +19,7 @@ component Body { [Position] float2 position; int ticks; Entity target; }
 singleton Score { float level; int ticks; }
 singleton Active { float level; }
 input Controls { int step; }
-local singleton Drawn { int shown; int mark; int other; int mine; int linked; int asked; int count; float lens; float level; int ticks; float active; float x; }
+local singleton Drawn { int shown; int mark; int claimed; int other; int mine; int linked; int asked; int count; float lens; float level; int ticks; float active; float x; }
 scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
@@ -32,6 +32,10 @@ system Count(mut Score score) { score.level++; score.ticks++; }
 
 local event(Shown) Arrive(Badge badge, mut Drawn drawn) { drawn.shown = badge.number; }
 view Mark(Badge badge, mut Drawn drawn) { drawn.mark = badge.number; }
+view Claim(Body body, mut Drawn drawn, with ownership)
+{
+    if (body.position.x >= 10) drawn.claimed = body.ticks;
+}
 view Show(Body body, World world, mut Drawn drawn)
 {
     if (body.position.x < 10 && body.target != default)

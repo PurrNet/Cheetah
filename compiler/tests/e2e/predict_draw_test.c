@@ -342,3 +342,25 @@ PURR_TEST(draw_command_brings_near)
     PURR_CHECK(!same());
     finish();
 }
+
+PURR_TEST(draw_owner)
+{
+    start();
+    const purr_player_id me = purr_player_from_index(0);
+    purr_local_set_session(&local, PURR_SESSION_CONNECTED, me, 0, false, false, "");
+    const purr_entity other = purr_entity_in_slot(&q.entities, 1);
+    purr_set_Owner(&q, other, (Owner){.player = me});
+    purr_frame(&p, NULL, 1, &q, &prev, 0.25f, &local, &views);
+    PURR_CHECK(local.Drawn.claimed == 9);
+    purr_game_embed.view(&p, NULL, 1, &local, 0, &packet);
+    uint32_t flags = 0;
+    bool found = false;
+    for (uint32_t i = 0; i < purr_entity_slots_used(&q.entities); i++) {
+        if (purr_entity_equal(other, purr_packet_entity(packet.bytes, packet.size, i, &flags))) {
+            found = true;
+            break;
+        }
+    }
+    PURR_CHECK(found && (flags & 3u) == 3u);
+    finish();
+}

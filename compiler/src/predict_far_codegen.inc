@@ -534,7 +534,7 @@ static bool far_available(const program *p, const decl *d)
             if (v->type.decl == d) return true;
             if (v->type.kind == TY_QUERY && d->kind == DECL_COMPONENT && mask_has(v->query_need_mask, d->index)) return true;
         }
-        if (d == p->owner) return true;
+        if (d == p->owner && h->ownership != OWNERSHIP_NONE) return true;
     }
     return false;
 }
@@ -546,6 +546,7 @@ static bool far_lookup(const program *p, const decl *d)
     if (d->is_local || d == p->predict_far) return false;
     for (int i = 0; i < p->views.count; i++) {
         const decl *v = p->views.items[i];
+        if (d == p->owner && v->ownership != OWNERSHIP_NONE) return true;
         for (int k = 0; k < v->world_uses.count; k++) if (v->world_uses.items[k].component == d) return true;
     }
     return far_available(p, d) || (d == p->transform && p->hierarchy[0]);
