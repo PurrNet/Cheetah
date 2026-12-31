@@ -103,18 +103,16 @@ namespace PurrNet.Cheetah.CSharp
         // What this code can't give a function it calls, said at the call
         void Gives(Facts callee, SyntaxNode at)
         {
-            if (callee == null || callee.Entry)
+            if (callee == null || callee.Entry || !callee.Hidden)
                 return;
-            if (!callee.Hidden)
-                return;
-            if (localCode && code != null && !Has(code.Method, "View") && callee.World != Access.None)
-                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match."), new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+            if (localCode && code != null && !Has(code.Method, "View"))
+                CantSayBelow(callee, new LoweringDiagnostic(at.GetLocation(), "PCS0946", "A `[Local]` method can't read another object of the match."), f => f.World != Access.None);
             if (code == null)
             {
                 int before = diagnostics.Count;
                 Report(at, "PCS0521", $"`{callee.Said}` needs the tick's clock or its entity's components, which this code doesn't have. Call it from a method instead.");
                 if (diagnostics.Count > before)
-                    CantSayBelow(callee, diagnostics[before], new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+                    CantSayBelow(callee, diagnostics[before], f => f.Hidden);
                 return;
             }
             int said = diagnostics.Count;
@@ -123,7 +121,7 @@ namespace PurrNet.Cheetah.CSharp
             if (ScreenHanded(callee))
                 ScreenPassed(callee, at);
             if (diagnostics.Skip(said).FirstOrDefault(d => !d.IsHint) is LoweringDiagnostic refused)
-                CantSayBelow(callee, refused, new HashSet<ISymbol>(SymbolEqualityComparer.Default));
+                CantSayBelow(callee, refused, f => f.Devices || f.Screen);
             LentAtOnce(callee, at);
         }
 

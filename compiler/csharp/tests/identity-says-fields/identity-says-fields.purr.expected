@@ -8,6 +8,15 @@ settings
 component Booth
 {
     Fee fee;
+    Toll toll;
+
+    string Sign
+    {
+        get
+        {
+            return "no toll";
+        }
+    }
 }
 
 event Dealt
@@ -15,6 +24,8 @@ event Dealt
     Note note;
     Memo memo;
     Stamp stamp;
+    Place place;
+    Swing swing;
 }
 
 local event(Dealt dealt) Table_Heard()
@@ -29,6 +40,8 @@ component Dealer
     Pile pile;
     Trick trick;
     Season season;
+    Prize prize;
+    Badge badge;
     Chip chip;
     Hand hand;
     Deal deal;
@@ -36,7 +49,10 @@ component Dealer
     Seat seat;
     Sight sight;
     Note note;
+    Place place;
+    Swing swing;
     Entity<Booth> booth;
+    Entity labelled;
     int dealt;
     local float glow;
 
@@ -58,13 +74,20 @@ component Dealer
 }
 
 [Tick]
-system Dealer_Run(mut Dealer dealer, Time time, World world)
+system Dealer_Run(mut Dealer dealer, Time time, World world, RanksStatics ranksStatics)
 {
     dealer.dealt++;
     dealer.shift.seconds += time.delta;
-    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.suit} {dealer.pile} {dealer.trick} {dealer.season} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted}");
-    if (time.tick == 2 && world.Has<Booth>(dealer.booth)) Debug.Log(Dealer_Charged());
+    if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.suit} {dealer.pile} {dealer.trick} {dealer.season} {dealer.prize} {dealer.badge} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted} {dealer.place.ToString(ranksStatics)}");
+    if (time.tick == 2 && world.Has<Booth>(dealer.booth)) Debug.Log(Dealer_Charged() + (Booth_Sign_any() at dealer.booth));
+    if (time.tick == 2 && ILabelled_has(dealer.labelled, world)) Debug.Log((ILabelled_Label_any() at dealer.labelled));
     if (time.tick == 3) Send(Dealt { note = dealer.note });
+}
+
+[Each]
+event(Dealt dealt) Dealer_Heard(with Dealer)
+{
+    Debug.Log(Dealer_Swung(dealt));
 }
 
 scene Main { }
@@ -106,7 +129,18 @@ event(Struck struck) Rules_Heard()
     Debug.Log($"{struck}, {Rules_Words(struck)}");
 }
 
-component Kiosk { }
+component Kiosk
+{
+    Ticket ticket;
+
+    string Label
+    {
+        get
+        {
+            return $"{ticket}";
+        }
+    }
+}
 
 component Runner
 {
@@ -156,6 +190,11 @@ struct Fee
     float seconds;
 }
 
+struct Toll
+{
+    float seconds;
+}
+
 struct Note
 {
     Entity<Dealer> from;
@@ -171,9 +210,24 @@ struct Stamp
     float seconds;
 }
 
-string Table_Read(Dealt dealt)
+struct Place
 {
-    return $"{dealt.memo}";
+    int at;
+
+    string ToString(RanksStatics ranksStatics)
+    {
+        return ranksStatics.Names[at];
+    }
+}
+
+struct Swing
+{
+    int hits;
+}
+
+string Table_Read(Dealt dealt) given (RanksStatics ranksStatics)
+{
+    return $"{dealt.memo} {dealt.place.ToString(ranksStatics)}";
 }
 
 struct Card
@@ -199,6 +253,16 @@ struct Trick
 struct Season
 {
     int at;
+}
+
+struct Prize
+{
+    int place;
+}
+
+struct Badge
+{
+    int worn;
 }
 
 struct Chip
@@ -259,9 +323,24 @@ string Dealer_Charged() given (Dealer dealer, World world)
     return (Booth_Words_any() at dealer.booth);
 }
 
+string Kiosk_Sign() given (Booth booth)
+{
+    return $"{booth.toll}";
+}
+
+string Dealer_Swung(Dealt dealt) given (RanksStatics ranksStatics)
+{
+    return $"{dealt.swing} {dealt.place.ToString(ranksStatics)}";
+}
+
 string Rules_Words(Struck struck)
 {
     return $"hit for {struck.damage}";
+}
+
+struct Ticket
+{
+    float seconds;
 }
 
 struct Clock
@@ -362,8 +441,33 @@ string Times_At(Late late)
     return $"at {late}";
 }
 
+// `Booth.Sign` called for an entity: the body that runs for its class
+string Booth_Sign_any() given (Entity<Booth> self) = Kiosk: Kiosk_Sign, Booth_Sign_any_Booth;
+string Booth_Sign_any_Booth() given (Booth booth)
+{
+    return booth.Sign;
+}
+
 // `Booth.Words` called for an entity: the body that runs for its class
 string Booth_Words_any() given (Entity<Booth> self) = Kiosk: Kiosk_Words, Booth_Words;
+
+// `ILabelled.Label` read of an entity: the property of its class
+string ILabelled_Label_any() given (Entity self, World world)
+{
+    return world.Get<Kiosk>(Entity<Kiosk>(self)).Label;
+}
+
+// Whether the entity is an `ILabelled`: whether it has the class that implements it
+bool ILabelled_has(Entity self, World world)
+{
+    return world.Has<Kiosk>(self);
+}
+
+// The statics of `Ranks` that the simulation's code reads or writes: one value each for the match
+singleton RanksStatics
+{
+    List<string> Names = ["two", "three"];
+}
 
 // .NET's string.Join, of a list of what is no text: each as text shows it.
 string TextJoinOf<T>(string separator, List<T> parts)

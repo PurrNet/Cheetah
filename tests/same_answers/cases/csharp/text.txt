@@ -125,9 +125,12 @@ public struct ItGrade
     public override string ToString() { int at = 0; while (at < Steps.Length && points >= Steps[at]) at++; return $"{points}{Unit}, grade {at}, from {Home}"; }
 }
 public struct ItKept { public int coins; public override string ToString() => $"{ItSafe.Words[coins]} of {ItSafe.Most}"; }
+public struct ItWare { public int at; public override string ToString() => $"{ItSafe.Wares[at].name} for {ItSafe.Wares[at].cost}, {ItSafe.Signs[at].Item1}{ItSafe.Rows[at].left}"; }
 public static class ItSafe
 {
     public static readonly Dictionary<int, string> Words = new Dictionary<int, string> { { 3, "three" }, { 4, "four" } }; public const int Most = 9;
+    public static readonly (string name, int cost)[] Wares = { ("Sword", 5), ("Bow", 8) }; public static readonly List<(char, bool)> Signs = new List<(char, bool)> { ('s', true), ('b', false) };
+    public static readonly Dictionary<int, (string row, int left)> Rows = new Dictionary<int, (string, int)> { [0] = ("a", 4), [1] = ("b", 6) };
     public static ItKept Held => new ItKept { coins = 3 }; public static string Said => $"{Held}";
 }
 public class It
@@ -136,8 +139,24 @@ public class It
     void Run()
     {
         grade.points = 60; Say($"{grade} {new ItGrade { points = 95 }} {new ItGrade()}");
-        string a = ItSafe.Said; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}, {new ItKept { coins = 4 }}");
+        string a = ItSafe.Said; Say($"{a}, {ItSafe.Said}, {ItSafe.Held}, {new ItKept { coins = 4 }}"); Say($"{new ItWare()}|{new ItWare { at = 1 }}");
     }
+}
+
+### SaysOfStatics
+public struct ItKept
+{
+    public int coins;
+    public override string ToString() => $"{coins} of {It.most}";
+    public int Left() => It.most - coins; public ItKept With(int more) => new ItKept { coins = coins + more + It.most };
+}
+public static class ItSafe { static ItKept Held => new ItKept { coins = 3 }; public static string Said => Held.ToString(); public static int Left => Held.Left(); public static string More => Held.With(2).ToString(); }
+public class It
+{
+    public static int most;
+    void Grow(int by) { most += by; }
+    string Tell() => ItSafe.Said; string More() => ItSafe.More; int Left() => ItSafe.Left;
+    void Run() { Grow(9); Say($"{Tell()} {Left()} {More()}"); Grow(11); string a = Tell(), b = More(); Say($"{a} {b} {Left()}"); }
 }
 
 ### SaysOfData

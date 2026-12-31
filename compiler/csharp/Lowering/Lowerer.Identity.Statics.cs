@@ -623,9 +623,12 @@ namespace PurrNet.Cheetah.CSharp
             if (!seen.Add(property.OriginalDefinition))
                 return;
             var m = ModelOf(value.SyntaxTree);
-            foreach (var says in SaidIn(value.Parent, m))
-                if ((studied ? FactsOf(says) : Learn(says)) != null && !f.Calls.Any(site => Same(site.Callee, says)))
-                    f.Calls.Add(new CallSite { Callee = says });
+            // What it calls of a value, `it.Words()`, the method that reads it calls: also a `ToString`, unless that is left out
+            var called = value.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Select(call => m.GetSymbolInfo(call).Symbol?.OriginalDefinition).OfType<IMethodSymbol>()
+                .Where(method => IsMember(method) && (!Same(ItsToString(method.ContainingType), method) || OwnToString(method.ContainingType) != null));
+            foreach (var callee in SaidIn(value.Parent, m).Concat(called))
+                if ((studied ? FactsOf(callee) : Learn(callee)) != null && !f.Calls.Any(site => Same(site.Callee, callee)))
+                    f.Calls.Add(new CallSite { Callee = callee });
             foreach (var name in value.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {
                 var named = m.GetSymbolInfo(name).Symbol;

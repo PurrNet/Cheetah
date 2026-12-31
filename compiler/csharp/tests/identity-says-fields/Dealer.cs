@@ -8,6 +8,8 @@ public class Dealer : SimulatedIdentity
     public Pile pile;
     public Trick trick;
     public Season season;
+    public Prize prize;
+    public Badge badge;
     public Chip chip;
     public Hand hand;
     public Deal deal;
@@ -15,7 +17,10 @@ public class Dealer : SimulatedIdentity
     public Seat seat;
     public Sight sight;
     public Note note;
+    public Place place;
+    public Swing swing;
     public Booth booth;
+    public ILabelled labelled;
     public int dealt;
     [Local] public float glow;
 
@@ -29,10 +34,17 @@ public class Dealer : SimulatedIdentity
         dealt++;
         shift.seconds += Match.deltaTime;
         if (Match.tick == 2)
-            Debug.Log($"{card} {suit} {pile} {trick} {season} {chip} {hand.Now} {deal} {Since} {seat} {Sighted}");
+            Debug.Log($"{card} {suit} {pile} {trick} {season} {prize} {badge} {chip} {hand.Now} {deal} {Since} {seat} {Sighted} {place}");
         if (Match.tick == 2 && booth != null)
-            Debug.Log(Charged);
+            Debug.Log(Charged + booth.Sign);
+        if (Match.tick == 2 && labelled != null)
+            Debug.Log(labelled.Label);
         if (Match.tick == 3)
             Match.Send(new Dealt { note = note });
     }
+
+    [On<Dealt>]
+    void Heard(Dealt dealt) => Debug.Log(Swung(dealt));
+
+    string Swung(Dealt dealt) => $"{dealt.swing} {dealt.place}";
 }

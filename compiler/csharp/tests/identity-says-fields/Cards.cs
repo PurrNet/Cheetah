@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using PurrNet.Cheetah;
 using UnityEngine;
 
@@ -58,6 +59,33 @@ public static class Seasons
 {
     public static readonly string[] Names = Make();
     static string[] Make() => new[] { "spring", "summer" };
+}
+
+// ...nor one with a key that a method makes
+public struct Prize
+{
+    public int place;
+    public override string ToString() => Prizes.Names[place];   // expect: PCS0946
+}
+
+public static class Prizes
+{
+    public static readonly Dictionary<int, string> Names = new Dictionary<int, string> { [First()] = "gold" };
+    static int First() => 1;
+}
+
+// ...nor a value whose constructor makes text
+public struct Badge
+{
+    static readonly Ribbon Plain = new Ribbon(3);
+    public int worn;
+    public override string ToString() => $"{Plain.text}, worn {worn}";   // expect: PCS0946
+}
+
+public struct Ribbon
+{
+    public string text;
+    public Ribbon(int stars) { text = stars + " stars"; }
 }
 
 // Names in a static class are the match's to ask, which a property can't do, nor a method it calls
@@ -123,6 +151,20 @@ public struct Memo
     public override string ToString() => $"memo from {from.dealt}";   // expect: PCS0946
 }
 
+// Its own words, also beside a Memo's or a Swing's: a [Local] method, and one that an event calls, can read a list of names
+public struct Place
+{
+    public int at;
+    public override string ToString() => Ranks.Names[at];
+}
+
+// Asks a player's keys, which nothing hands a method that an event calls
+public struct Swing
+{
+    public int hits;
+    public override string ToString() => Input.GetKey(KeyCode.A) ? "swings" : $"hit {hits}";   // expect: PCS0946
+}
+
 // ...and a frame has no time of its own there
 public struct Stamp
 {
@@ -135,10 +177,26 @@ public struct Dealt : IEvent
     public Note note;
     public Memo memo;
     public Stamp stamp;
+    public Place place;
+    public Swing swing;
 }
 
 // Only a property calls the method that makes text of one, by the class that Kiosk derives from
 public struct Fee
+{
+    public float seconds;
+    public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");   // expect: PCS0946
+}
+
+// ...or reads the property that does
+public struct Toll
+{
+    public float seconds;
+    public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");   // expect: PCS0946
+}
+
+// ...or by an interface of it
+public struct Ticket
 {
     public float seconds;
     public override string ToString() => TimeSpan.FromSeconds(seconds).ToString(@"m\:ss");   // expect: PCS0946
@@ -151,5 +209,5 @@ public static class Table
     [On<Dealt>, Local]
     static void Heard(Dealt dealt) => Debug.Log($"{dealt.note}, {Read(dealt)}, {dealt.stamp}");
 
-    static string Read(Dealt dealt) => $"{dealt.memo}";
+    static string Read(Dealt dealt) => $"{dealt.memo} {dealt.place}";
 }

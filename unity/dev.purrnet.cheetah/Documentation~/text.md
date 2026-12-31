@@ -64,7 +64,8 @@ fields. It's one that:
 - uses what the match doesn't have, such as a `TimeSpan`
 - reads a `static readonly` that isn't written out as plain values: `{ 10, 50 }` is, `MakeSteps()` isn't
 - reads a `static readonly` list of texts or dictionary of its own struct: keep those in a static class
-- reads another object or a static class's table, where a property, an operator or a `string.Join` makes the text
+- reads another object, input, a static that changes or a static class's table, where a property, an operator or a
+  `string.Join` makes the text
 - reads another object, where a `[Local]` method makes the text
 
 ## What text can do

@@ -1100,7 +1100,7 @@ namespace PurrNet.Cheetah.CSharp
             if (callee.Devices || callee.Screen)
             {
                 string reads = $"{said} reads player input, which it can't do when `{h.Event.Name}` calls it. Do that in a [Simulate] method of `{c.ContainingType.Name}`, and store what it needs in a field.";
-                CantSayBelow(callee, new LoweringDiagnostic(c.Locations[0], "PCS0946", reads), new HashSet<ISymbol>(SymbolEqualityComparer.Default)); // (Lowerer.Text.Own.cs)
+                CantSayBelow(callee, new LoweringDiagnostic(c.Locations[0], "PCS0946", reads), f => f.Devices || f.Screen); // (Lowerer.Text.Own.cs)
                 return reads;
             }
             if (c.Parameters.Length != invoke.Parameters.Length && !OnlyInspector(h, c))
