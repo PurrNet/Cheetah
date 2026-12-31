@@ -51,6 +51,22 @@ What it must keep: a hinge or a parallel joint whose bodies' rotations have the 
 unless one was placed with the other, and any other joint of a body that turns, gives the same bits as before. But for such
 thin poles.
 
+### Thin poles on a joint (2026-12-31)
+
+- **`b3InvertSymmetric`** (`math_functions.h`) makes what a weld, a slider, a motor joint, and a ball's spring and motor hold
+  their bodies' turning by. Upstream divides by a determinant (`b3InvertMatrix`, still so in 2026-12), and a pole turns
+  thousands of times as easily about itself as across: a float's rounding makes that up to 18% wrong for a pole 100 times as
+  long as it's thick, and leaves nothing right of it for one of 200 times, which was thrown off a weld, a slider, a motor
+  joint and a ball's spring within ten seconds in 11 or 12 of the 40 directions tried. Now the easiest axis is taken out
+  first, and what's left is two by two: at most 0.05% off at 200 times.
+
+What it must keep: any two bodies but a pole or a plank more than about 18 times as long as it's wide give the same bits as
+before. `purr_box3d_holds` holds poles of 2 m by 8 mm by each of the four, and by a hinge.
+
+What it leaves: a spring still loses a thinner pole, whatever its length: a round one of 8 mm or less at 5 hertz, of 25 mm or
+less at 2 hertz. What turns a body is worked out once a step, and by the later substeps the pole has moved on. In steps of
+5 ms with one substep it's held.
+
 ### The spin that a hard hit gives (2026-12-30)
 
 Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of

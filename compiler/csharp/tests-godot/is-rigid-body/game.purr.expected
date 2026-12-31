@@ -1,0 +1,106 @@
+settings
+{
+    title = "Rigid bodies asked for";
+    tickRate = 60;
+}
+
+component Car
+{
+    int Hits;
+}
+
+component Crate
+{
+    int Hits;
+}
+
+component Hero
+{
+    int Hits;
+}
+
+component Lift
+{
+    int Hits;
+}
+
+scene Main { }
+
+component Magnet
+{
+    Entity Thing;
+    Entity<Crate> Held;
+    int Loose;
+    int Others;
+}
+
+event(EarlySpawned) Magnet_Setup(with Main)
+{
+    Spawn(Magnet, Box3D.Body);
+    Spawn(Crate, Box3D.Body, Godot.RigidBody3D);
+    Spawn(Car, Box3D.Body, Godot.RigidBody3D, Vehicles.Vehicle);
+    Spawn(Hero, Box3D.Body, Godot.Character3D);
+    Spawn(Lift, Box3D.Body);
+}
+
+event(Box3D.Touched t) Magnet_Pull(mut Magnet magnet, Time time, mut World world)
+{
+    var rb = t.other;
+    if (world.Has<Godot.RigidBody3D>(rb)) GodotPushImpulseOther3D(world, rb, float3(0, 1, 0), time.dt);
+    if (!world.Has<Godot.RigidBody3D>(t.other)) magnet.Others += 1;
+}
+
+[Tick]
+system Magnet_Look(mut Magnet magnet, Time time, mut World world)
+{
+    magnet.Loose = 0;
+    if (world.Has<Godot.RigidBody3D>(magnet.Thing)) magnet.Loose += 1;
+    if (Magnet_Pushable(magnet.Thing)) magnet.Loose += 1;
+    if (world.Has<Godot.RigidBody3D>(magnet.Held)) magnet.Loose += 1;
+    var body = GodotAsRigidBody3D(world, magnet.Thing);
+    if (world.Exists(body)) magnet.Loose += 1;
+    if (world.Exists(Magnet_Found(magnet.Thing)) && world.Exists(Magnet_Loosest())) magnet.Loose += 1;
+    if (UnityKept(Bodies_Loosened(magnet.Thing), out var rigidBody3D) && world.Exists(rigidBody3D)) GodotPushImpulseOther3D(world, rigidBody3D, float3(0, 1, 0), time.dt);
+}
+
+bool Magnet_Pushable(Entity node) given (World world)
+{
+    return world.Has<Godot.RigidBody3D>(node);
+}
+
+Entity Magnet_Found(Entity node) given (World world)
+{
+    return GodotAsRigidBody3D(world, node);
+}
+
+Entity Magnet_Loosest() given (Magnet magnet, World world)
+{
+    return GodotAsRigidBody3D(world, magnet.Thing);
+}
+
+Entity Bodies_Loosened(Entity node) given (World world)
+{
+    return GodotAsRigidBody3D(world, node);
+}
+
+// Which nodes are a RigidBody3D, frozen ones too
+namespace Godot
+{
+    component RigidBody3D { }
+}
+
+// The node, where it's a RigidBody3D
+Entity GodotAsRigidBody3D(World world, Entity node) { return world.Has<Godot.RigidBody3D>(node) ? node : default; }
+
+// Godot's ApplyCentralImpulse of another entity's body
+void GodotPushImpulseOther3D(mut World world, Entity other, float3 push, float dt)
+{
+    world.Edit<Box3D.Body>(other, body) { body.impulse += push * Godot.Kept(body.linearDamping, dt); }
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

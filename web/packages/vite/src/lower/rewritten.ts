@@ -36,7 +36,7 @@ interface Part {
 }
 
 /** Before what a loop is over that goes no further than the list had as it began, as `forEach` doesn't. */
-const NO_FURTHER = "/*forEach*/";
+const NO_FURTHER = "/*purr:forEach*/";
 /** A count's type, in a file that may import no i32. */
 const COUNT = 'import("@purrnet/cheetah").i32';
 const PAGES = /\b(view|viewCall|local)\b/;
@@ -336,7 +336,9 @@ class Rewriter {
     }
 
     private or(value: readonly Piece[], other: ts.Expression): Piece[] {
-        return [...this.put("(", other), ...value, ...this.put(" ?? ", other), ...this.bare(other), ...this.put(")", other)];
+        // ({ hp = this.on ? 3 : 1 }: what is written with less than a ?? holds is one value beside it)
+        const loose = ts.isConditionalExpression(other) || ts.isBinaryExpression(other) || ts.isArrowFunction(other);
+        return [...this.put("(", other), ...value, ...this.put(loose ? " ?? (" : " ?? ", other), ...this.bare(other), ...this.put(loose ? "))" : ")", other)];
     }
 
     /** Whether `e` is the same each time it's worked out, where nothing runs in between: a variable, a field of it. */

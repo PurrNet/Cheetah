@@ -430,9 +430,11 @@ namespace PurrNet.Cheetah.CSharp
             && !(call.Ancestors().OfType<TypeDeclarationSyntax>().LastOrDefault() is TypeDeclarationSyntax around && IsInputAction(ModelOf(tree).GetDeclaredSymbol(around) as ITypeSymbol))
             && ModelOf(tree).GetTypeInfo(on.Expression).Type is ITypeSymbol type && (IsInputAction(type) || type.ContainingType != null && IsInputAction(type.ContainingType))));
 
-        string PlaceSaid(SyntaxNode at)
+        string PlaceSaid(SyntaxNode at) => PlaceSaid(at.GetLocation());
+
+        string PlaceSaid(Location at)
         {
-            var span = (sentMessages?.Back(at.GetLocation()) ?? at.GetLocation()).GetLineSpan();
+            var span = (sentMessages?.Back(at) ?? at).GetLineSpan();
             return System.IO.Path.GetFileName(span.Path) + " line " + (span.StartLinePosition.Line + 1).ToString(CultureInfo.InvariantCulture);
         }
 

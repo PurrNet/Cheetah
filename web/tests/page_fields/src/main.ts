@@ -18,10 +18,12 @@ if (room) Session.join(room);
 else Session.open();
 
 const keys = new Keys();
-let cycle = 0, frames = 0, most = 0;
+let cycle = 0, frames = 0, most = 0, missed: number | null = null; // The ghosts that had come and gone before this page saw the match
 setInterval(() => {
     sim.frame();
     const own = sim.entities(Player).find(p => p.isOwner), lamp = sim.entities(Lamp)[0];
+    const ghosts = sim.entities(Ghost).length, ghostsMade = sim.entities(Player).reduce((all, p) => all + p.ghosts, 0);
+    if (lamp) missed ??= ghostsMade - ghosts;
     if (!room && own) { // Lets go just before the 20th tick, and each third time only after it
         const until = cycle % 3 === 2 ? 26 : 16;
         if (keys.held && own.held >= until) {
@@ -34,6 +36,6 @@ setInterval(() => {
     most = Math.max(most, scene.children.length);
     if (frames % 12) return;
     (window as unknown as { report(body: unknown): void }).report({ who: room ? "joiner" : "host", ...sim.status, heard, made, most, now: scene.children.length,
-        ghosts: sim.entities(Ghost).length, came: sim.entities(Player).reduce((all, p) => all + p.ghosts, 0),
+        ghosts, came: ghostsMade - (missed ?? 0),
         lamp: lamp && { lit: lamp.lit, marked: !!lamp.mark, bulb: lamp.bulb?.userData.lit ?? null } });
 }, 16);

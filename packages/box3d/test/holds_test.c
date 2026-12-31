@@ -3,7 +3,7 @@
 // way its frame and its other body are turned. A joint of the box's own (Measured.own) leaves out what a hinge's, a
 // slider's and a ball's motor, spring and drive give, as Unity's joints do (measured in Unity 6000.3.27f1: currentForce,
 // currentTorque, and which of them Break Force and Break Torque break). A box that can't turn is held as well, with no
-// torque. A wheel's motor turns it as hard as it's told. A thin pole's hinge holds it in every step.
+// torque. A wheel's motor turns it as hard as it's told. A thin pole's joint holds it in every step.
 
 #include <math.h>
 #include <stdbool.h>
@@ -112,11 +112,14 @@ PURR_TEST(box3d_joints_say_what_they_hold)
         if (broke != breaks[i]) printf("    breaking %d: %s\n", i, broke ? "broke" : "held");
         PURR_CHECK(broke == breaks[i]);
     }
-    // The hinges of thin poles held them all the while: one that lets go for a step has several times the weight in the next
-    int broken = 0;
-    for (int i = 0; i < 40; i++) broken += !purr_has_Box3D_Joint(&w, at(w.Rigs.poles, i));
-    if (broken) printf("    %d of 40 thin poles' hinges broke\n", broken);
-    PURR_CHECK(broken == 0);
+    // The joints of thin poles held them all the while: one that lets go for a step has several times the weight in the next
+    static const char *const poles[] = {"hinge", "weld", "slider", "motor joint", "ball"};
+    for (int i = 0; i < (int)(sizeof poles / sizeof *poles); i++) {
+        int broken = 0;
+        for (int j = 0; j < 40; j++) broken += !purr_has_Box3D_Joint(&w, at(w.Rigs.poles, 40 * i + j));
+        if (broken) printf("    %d of 40 thin poles broke off their %s\n", broken, poles[i]);
+        PURR_CHECK(broken == 0);
+    }
     purr_world_free(&w);
 }
 

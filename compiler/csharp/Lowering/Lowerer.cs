@@ -51,10 +51,11 @@ namespace PurrNet.Cheetah.CSharp
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
-        // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown)
+        // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
+        // text of a value whose own `ToString` the match can't run: Text.Own)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id == "PCS0944" || id == Lowerer.UnshownId;
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or Lowerer.UnshownId;
 
         public override string ToString()
         {
@@ -229,18 +230,24 @@ namespace PurrNet.Cheetah.CSharp
             // place said again where the game's text has it
             var reading = new Reading(compilation, root, inProject, cancel, models, checkedTreePaths == null ? null : new HashSet<SyntaxTree>(compilation.SyntaxTrees.Where(tree => checkedTreePaths.Contains(tree.FilePath ?? ""))), ahead: true);
             var sent = Read(reading);
+            var unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
             Lowerer lowerer = null;
-            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting, keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal) };
-            try
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting, keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal), unsaid = unsaid };
+            do
             {
-                Studying(make, l => l.Begin());
-                lowerer.Run(studied);
+                try
+                {
+                    Studying(make, l => l.Begin());
+                    lowerer.Run(studied);
+                }
+                catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
+                {
+                }
+                if (lowerer.ReachedErrors())
+                    return new LoweringResult("", Array.Empty<LoweringDiagnostic>(), new Dictionary<int, Location>(), hasCSharpError: true);
+                studied = null;
             }
-            catch (Exception e) when (!(e is OperationCanceledException) && lowerer.ReachedErrors())
-            {
-            }
-            if (lowerer.ReachedErrors())
-                return new LoweringResult("", Array.Empty<LoweringDiagnostic>(), new Dictionary<int, Location>(), hasCSharpError: true);
+            while (lowerer.AnyUnsaid()); // Once more without a `ToString` that turned out to use what the simulation hasn't (Lowerer.Text.Own.cs)
             lowerer.NameThreadHints();
             var text = lowerer.Text();
             GC.KeepAlive(reading); // (the files' lists of nodes)
@@ -342,6 +349,7 @@ namespace PurrNet.Cheetah.CSharp
             ScanSubscriptions(); Did?.Invoke("ScanSubscriptions");
             ViewCallRules(); Did?.Invoke("ViewCallRules"); // What a [ViewCall] can't be or take (Identity.ViewCall)
             DevRules(); Did?.Invoke("DevRules");
+            UnsaidText();
             Unview(); Did?.Invoke("Unview"); // The facts as studied, for what is written of them after (Identity.Inherit)
         }
 
@@ -368,6 +376,10 @@ namespace PurrNet.Cheetah.CSharp
                         // A closed hierarchy of the game's data, one struct for all its classes (Lowerer.Values.Hierarchy.cs)
                         case INamedTypeSymbol type when KeptFamily(type) is Family family:
                             FamilyData(family);
+                            break;
+                        // What a value of the game's says of itself, a method of its type (Lowerer.Text.Own.cs)
+                        case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
+                            Says(s, says);
                             break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
@@ -663,6 +675,32 @@ namespace PurrNet.Cheetah.CSharp
             if (added != 0 && lineSources.TryGetValue(space, out var list))
                 for (int i = list.Count - 1; i >= 0 && list[i].Key >= after; i--)
                     list[i] = new KeyValuePair<int, Location>(list[i].Key + added, list[i].Value);
+            foreach (var says in textRooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
+                textRooms[says] = (output, textRooms[says].At + with.Length - length);
+        }
+
+        // What was written last, from `from` on, put further up instead, with the C# each of its lines came from
+        void MoveUp(int from, int to)
+        {
+            string text = output.ToString(from, output.Length - from);
+            int total = LinesIn(output), first = total - text.Count(c => c == '\n'), at = output.ToString(0, to).Count(c => c == '\n');
+            var moved = new List<KeyValuePair<int, Location>>();
+            if (lineSources.TryGetValue(space, out var list))
+            {
+                int its = list.FindIndex(line => line.Key >= first);
+                if (its >= 0)
+                {
+                    moved = list.GetRange(its, list.Count - its);
+                    list.RemoveRange(its, list.Count - its);
+                }
+            }
+            output.Length = from;
+            lineCounts[output] = (from, first);
+            WriteOver(to, 0, text);
+            if (moved.Count == 0)
+                return;
+            int below = list.FindIndex(line => line.Key >= at);
+            list.InsertRange(below < 0 ? list.Count : below, moved.Select(line => new KeyValuePair<int, Location>(line.Key - first + at, line.Value)));
         }
 
         // ---- What things are ----

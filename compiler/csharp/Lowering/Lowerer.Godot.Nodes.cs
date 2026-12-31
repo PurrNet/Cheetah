@@ -261,20 +261,49 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
             model = saved;
-            foreach (var isExpr in f.Code.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
+            foreach (var asks in f.Code.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
             {
-                if (!isExpr.IsKind(SyntaxKind.IsExpression)) continue;
-                var lt = m.GetTypeInfo(isExpr.Left).Type;
+                if (!asks.IsKind(SyntaxKind.IsExpression) && !asks.IsKind(SyntaxKind.AsExpression)) continue;
+                var lt = m.GetTypeInfo(asks.Left).Type;
+                var rt = m.GetTypeInfo(asks.Right).Type;
                 if (lt != null && (IsGodotEntityNode(lt) || IsIdentity(lt)))
-                    f.World = Max(f.World, Access.Read);
+                {
+                    if (asks.IsKind(SyntaxKind.IsExpression) || IsGodotEntityNode(rt)) f.World = Max(f.World, Access.Read); // (GodotIsType, GodotAsType)
+                    GodotLearnRigid(f, rt);
+                }
             }
             foreach (var pat in f.Code.DescendantNodesAndSelf().OfType<IsPatternExpressionSyntax>())
             {
                 var lt = m.GetTypeInfo(pat.Expression).Type;
                 if (lt != null && (IsGodotEntityNode(lt) || IsIdentity(lt)))
+                {
                     f.World = Max(f.World, Access.Read);
+                    GodotLearnRigid(f, ClassOf(pat.Pattern is UnaryPatternSyntax not ? not.Pattern : pat.Pattern, m));
+                }
             }
         }
+
+        // The code that asks whether a node is a RigidBody3D or a RigidBody2D (`is`, `as`), and which
+        readonly List<(Facts By, string Class)> godotRigidAsked = new List<(Facts, string)>();
+
+        void GodotLearnRigid(Facts f, ITypeSymbol asked)
+        {
+            if (IsGodot(asked) && asked.Name is "RigidBody3D" or "RigidBody2D")
+                godotRigidAsked.Add((f, asked.Name));
+        }
+
+        bool GodotAsksRigid(string rigid) => rigid != null && godotRigidAsked.Any(asked => (asked.By.Match || asked.By.Local) && asked.Class == rigid);
+
+        static string GodotRigidClass(ITypeSymbol type) => GodotBodyKind(type) switch { "Dynamic3D" => "RigidBody3D", "Dynamic2D" => "RigidBody2D", _ => null };
+
+        // What a rigid body has where the simulation asks for one: a CharacterBody3D and an AnimatableBody3D have a Box3D.Body
+        // too. The bake gives it to the scenes' bodies (purr_build_csharp.gd, _rigid)
+        string GodotRigid(string rigid) => Use("Godot." + rigid,
+            "// Which nodes are a " + rigid + ", frozen ones too\n" +
+            "namespace Godot\n" +
+            "{\n" +
+            "    component " + rigid + " { }\n" +
+            "}\n");
 
         // A static entry has no implicit instance. Its bound node parameter still represents
         // the current entity, so physics access uses the same component as an instance call.
@@ -1879,8 +1908,7 @@ namespace PurrNet.Cheetah.CSharp
         // The component that says an entity is a node of a type. Null where none does
         string GodotNodeComponent(ITypeSymbol type) => IsIdentity(type) ? ComponentName(type) : !IsGodot(type) ? null : type.Name switch
         {
-            "RigidBody3D" => "Box3D.Body",
-            "RigidBody2D" => "Box2D.Body",
+            "RigidBody3D" or "RigidBody2D" => GodotRigid(type.Name),
             "VehicleBody3D" => "Vehicles.Vehicle",
             "VehicleWheel3D" => "Vehicles.VehicleWheel",
             "CollisionShape3D" or "CollisionShape2D" or "CollisionPolygon2D" when GodotShapesReached() => "Godot.CollisionShape",

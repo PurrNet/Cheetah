@@ -120,6 +120,20 @@ namespace PurrNet.Cheetah.CSharp
             return name != null && NumbersOf.TryGetValue(name, out int count) ? name + "(" + string.Join(", ", Enumerable.Repeat("0", count)) + ")" : null;
         }
 
+        // The `default` that a constructor is handed, with its type: `at.x` and `"Costs " + price` say none
+        string TypedDefault(ITypeSymbol type, SyntaxNode at) =>
+            type.SpecialType == SpecialType.System_String ? "\"\"" : !(type is INamedTypeSymbol { IsGenericType: false } named) ? "default"
+            : MadeOfNothing(named, at) ?? ZeroOf(named, at) ?? (StartsInConstructor(named) ? TypeName(named, at) + " { }" : IsGodot(named) && named.Name == "Quaternion" ? "quaternion(0, 0, 0, 0)" : "default");
+
+        // Whether a name is part of a longer expression, and not all that a field is set to or a method is handed
+        static bool StandsInMore(ExpressionSyntax name)
+        {
+            var around = name.Parent;
+            while (around is ParenthesizedExpressionSyntax)
+                around = around.Parent;
+            return around is ExpressionSyntax && !(around is AssignmentExpressionSyntax) && !(around is InitializerExpressionSyntax);
+        }
+
         // `phase++`, `phase += 2` of an enum, and any sum a char is given: Purr's only takes an int's, so it is the int it is
         // worked out as, made one again. Null for any other step.
         string StepOf(ExpressionSyntax step)

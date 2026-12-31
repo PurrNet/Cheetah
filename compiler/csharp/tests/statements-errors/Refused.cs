@@ -19,6 +19,10 @@ public struct Point
         a = x;
         b = y;
     }
+
+    // Its own hash is C#'s alone
+    public override int GetHashCode() => x * 31 + y;
+    public int Key() => GetHashCode(); // expect: PCS0200
 }
 
 public struct Box : IComponent
