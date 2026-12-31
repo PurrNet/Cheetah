@@ -127,3 +127,16 @@ public class It
     List<ItSlot> bag = new List<ItSlot>();
     void Run() { bag.Add(new ItSlot { item = 1 }); bag.Add(new ItSlot { item = 1 }); var a = bag[0]; int n = 0; foreach (var s in bag) if (s != a) n++; Say($"{n}"); }
 }
+### EitherClass
+public abstract class ItMachine : object { public int N = 1; public abstract int Gives(); } public class ItBelt : ItMachine { public override int Gives() => N; }
+public class ItCrafter : ItMachine { public override int Gives() => N * 2; } public class ItFast : ItCrafter { public override int Gives() => N * 5; } public class ItChest : ItMachine { public override int Gives() => 0; }
+public class It
+{
+    List<ItMachine> all = new() { new ItBelt(), new ItCrafter { N = 3 }, new ItChest(), new ItFast { N = 2 }, new ItBelt { N = 7 } };
+    void Run()
+    {
+        Say($"{all.Where(m => m is ItCrafter or ItChest).Sum(m => m.Gives())} {all.Count(m => m is not (ItCrafter or ItChest))} {all.Count(m => m is ItCrafter and not ItFast)} {all.Count(m => m is not ItBelt and not ItChest)}");
+        for (int i = 0; i < all.Count; i++) { var m = all[i]; if (m is ItBelt or ItFast) { m.N++; Say($"{i} {m.Gives()}"); } }
+        ItMachine none = null; Say($"{(none is ItBelt or ItChest ? 1 : 0)} {(none is null or ItChest ? 1 : 0)}");
+    }
+}
