@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://tests/disabled/switch2d.gd" id="switch"]
 [ext_resource type="Script" path="res://tests/disabled/counter2d.gd" id="counter"]
+[ext_resource type="Script" path="res://tests/disabled/trap2d.gd" id="trap"]
 
 [sub_resource type="RectangleShape2D" id="floor"]
 size = Vector2(4000, 40)
@@ -20,11 +21,12 @@ position = Vector2(0, 520)
 [node name="Shape" type="CollisionShape2D" parent="Floor"]
 shape = SubResource("floor")
 
-[node name="Switch" type="Node2D" parent="." node_paths=PackedStringArray("above", "ball", "eye")]
+[node name="Switch" type="Node2D" parent="." node_paths=PackedStringArray("above", "ball", "trap", "eye")]
 script = ExtResource("switch")
 eye = NodePath("../Above/Eye")
 above = NodePath("../Above")
 ball = NodePath("../Ball")
+trap = NodePath("../Trap")
 
 [node name="Above" type="Node2D" parent="."]
 position = Vector2(0, 200)
@@ -52,4 +54,34 @@ shape = SubResource("ball")
 position = Vector2(600, 0)
 
 [node name="Shape" type="CollisionShape2D" parent="Ball"]
+shape = SubResource("ball")
+
+[node name="Trap" type="Area2D" parent="."]
+position = Vector2(-1200, -300)
+monitoring = false
+script = ExtResource("trap")
+
+[node name="Shape" type="CollisionShape2D" parent="Trap"]
+shape = SubResource("panel")
+
+[node name="TrapBall" type="RigidBody2D" parent="."]
+position = Vector2(-1200, -300)
+gravity_scale = 0.0
+
+[node name="Shape" type="CollisionShape2D" parent="TrapBall"]
+shape = SubResource("ball")
+
+[node name="Snare" type="Area2D" parent="."]
+position = Vector2(-1800, -300)
+script = ExtResource("trap")
+itself = true
+
+[node name="Shape" type="CollisionShape2D" parent="Snare"]
+shape = SubResource("panel")
+
+[node name="SnareBall" type="RigidBody2D" parent="."]
+position = Vector2(-1800, -300)
+gravity_scale = 0.0
+
+[node name="Shape" type="CollisionShape2D" parent="SnareBall"]
 shape = SubResource("ball")

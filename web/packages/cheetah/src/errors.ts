@@ -17,7 +17,7 @@ export type PurrErrorCode =
     | "PWB0012" // Something that isn't one of this simulation's entities, where one was asked for
     | "PWB0013" // A command's, a worker's or an input's values, or a command's target, are wrong
     | "PWB0014" // The match didn't take a command or a Session call: the message has its own words for why
-    | "PWB0015" // The page did what simulated code does (made, changed or destroyed one of the match's entities)
+    | "PWB0015" // The page did what simulated code does (made, changed or destroyed one of the match's entities, or changed a constant that the match reads)
     | "PWB0016" // A simulated or input class the build bound no game to
     | "PWB0017" // The game's authenticator isn't one, or answered what it can't
     | "PWB0018" // A worker couldn't be started (no game is running, or the running game hasn't it)

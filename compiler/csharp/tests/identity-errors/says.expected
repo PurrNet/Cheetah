@@ -193,7 +193,7 @@ PCS0536 To change `Crate` values in a loop, loop over the stored list directly: 
 PCS0536 `crates.Add(new Crate())` changes the list while `foreach` is looping over it. Use `for (int i = crates.Count - 1; i >= 0; i--)` instead.
 PCS0536 `Load` changes its argument, so store it in a local first: `var made = new Crate();`
 PCS0536 This statement changes an element of `crates` and reads `crates` from the same list. Read it into a local first.
-PCS0536 `crates[0]` can't be changed inside a condition. Use an `if`, and change it in the body.
+PCS0536 `tagged["a"]` can't be changed inside a condition. Use an `if`, and change it in the body.
 PCS0536 Store the index in a local first: `int index = Pick();`
 PCS0536 `Describe()` can read `crates` while this statement changes it. Call `Describe` in its own statement first, then use the result.
 PCS0536 This statement changes `at` and also uses it as an index. Change `at` in its own statement.

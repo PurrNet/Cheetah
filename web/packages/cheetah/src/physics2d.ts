@@ -604,7 +604,7 @@ export namespace Physics2D {
     export interface SweepOptions {
         /** Where the body starts: where it is, if left out. */
         readonly from?: Vec2;
-        /** ...and how it's turned there. */
+        /** How the body is turned: as it is, if left out. */
         readonly angle?: f32;
         /** Also hit triggers (default `false`). */
         readonly includeSensors?: boolean;
@@ -673,7 +673,7 @@ export namespace Physics2D {
         throw simulatedOnly("Physics2D.sweep(...)");
     }
 
-    /** ...and all hits, nearest-first: one for each of the body's colliders that hits. Only in simulated code. */
+    /** What a body would hit if it moved along `way`, without moving it: all hits, nearest-first, one for each of the body's colliders that hits. Only in simulated code. */
     export function sweepAll(_body: EntityTarget, _way: Vec2, _options?: SweepOptions): RayHit[] {
         throw simulatedOnly("Physics2D.sweepAll(...)");
     }

@@ -7155,6 +7155,7 @@ static bool expr_waits(const expr *e)
     if (expr_waits(e->object) || expr_waits(e->lhs) || expr_waits(e->rhs) || expr_waits(e->cond)) return true; // (a list method's block can't)
     for (int i = 0; i < e->args.count; i++) if (expr_waits(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_waits(e->inits.items[i].value)) return true;
+    for (int i = 0; e->kind == E_BLOCK && i < e->block->stmts.count; i++) if (expr_waits(e->block->stmts.items[i]->value)) return true; // (but its list can)
     return false;
 }
 

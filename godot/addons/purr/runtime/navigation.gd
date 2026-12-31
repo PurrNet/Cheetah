@@ -6,9 +6,13 @@ extends RefCounted
 
 const _Only = preload("res://addons/purr/runtime/simulated_only.gd")
 
+## How far a path goes.
 enum PathStatus {
+	## All the way to the end.
 	COMPLETE = 0,
+	## To the nearest point that can be walked to, as the end can't be.
 	PARTIAL = 1,
+	## Nowhere: there is no ground to walk on.
 	INVALID = 2,
 }
 
@@ -97,7 +101,7 @@ class _Link extends RefCounted:
 	## Where it begins, from the node's own place, which it turns with. It joins the nearest ground within the project's Default Link
 	## Connection Radius.
 	var start_position: Vector3 = Vector3.ZERO
-	## ...and where it leads.
+	## Where it leads, from the node's own place.
 	var end_position: Vector3 = Vector3.ZERO
 	## What going into it costs a path, in meters of walking.
 	var enter_cost: float = 0.0
@@ -132,10 +136,15 @@ static func nearest(_point: Vector3, _mask: int = -1) -> _NearestPoint:
 const NavMesh = _NavMesh
 # (the class itself is _NavMesh: Godot refuses an inner class named like a game's own class_name)
 class _NavMesh extends RefCounted:
+	## The points of the ground.
 	var vertices: Array[Vector3] = []
+	## The triangles, as three indices into [member vertices] each.
 	var indices: Array[int] = []
+	## Each triangle's area, from 0 to 31. Empty means they are all 0.
 	var areas: Array[int] = []
+	## What a meter costs in each area, 1 or more. Paths avoid areas that cost more. Empty means they all cost 1.
 	var costs: Array[float] = []
+	## Whether [method build] has run, so paths can be found.
 	var built: bool = false
 
 	## Builds a NavMesh from a [Geometry.MeshData] surface.

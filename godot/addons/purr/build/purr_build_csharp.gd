@@ -1847,8 +1847,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 # What a C# game's code does of collision layers, for PurrLowerLayers.resolve: Lowerer.Godot.cs says a query's mask that may
 # leave layer 1 out in a line, `// @layers masks`
 static func _layers_in_code(game_text: String) -> Dictionary:
-	var sets := game_text.contains("Godot.SetLayer(") or game_text.contains("Godot.SetMask(")
-	return {"kept": sets or game_text.contains("Godot.Layers"), "masked": game_text.contains("// @layers masks"), "tagged": sets}
+	var sets := game_text.contains("Godot.SetLayer(") or game_text.contains("Godot.SetMask(") or game_text.contains("Godot.SetMonitoring(")
+	return {"kept": sets or game_text.contains("Godot.Layers") or game_text.contains("Godot.Monitoring("), "masked": game_text.contains("// @layers masks"), "tagged": sets}
 
 
 # What the numbers of a scene's nodes stand for, said over its fill: the nodes the runner shows, and the shapes code can reach.

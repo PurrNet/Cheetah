@@ -1,3 +1,3 @@
 export function steer(value: number): number {
-    return -value;
+    return value * window.devicePixelRatio;
 }

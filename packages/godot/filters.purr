@@ -3,12 +3,22 @@
 // character's own casts what their own mask has. Box's shapes meet where each one's category is in the other's mask. So
 // a body's category is its layer and, 32 bits up, its mask, and its mask is its mask and, 32 bits up, its layer: each
 // half of Box's test then asks Godot's question whole. A body physics doesn't move is written with no mask. An Area's mask is its own alone. A query is of every category,
-// which asks nothing of a shape's mask (an Area with none is found), with the mask it was given. The scenes' are written
+// which asks nothing of a shape's mask (an Area with none is found), with the mask it was given. An Area whose Monitoring
+// is off hears nothing: its filter has no mask, whatever its own is. The scenes' are written
 // worked out (PurrLowerLayers in purr_lower_layers.gd)
 namespace Godot;
 
 #if PACKAGE_NAMED_Layers || PACKAGE_NAMED_Area
-component Layers { long layer; long mask; } // A body's, where code reads or sets them: its CollisionFilter follows
+// A body's, where code reads or sets them: its CollisionFilter follows
+component Layers
+{
+    long layer;
+    long mask;
+#if PACKAGE_NAMED_deaf || PACKAGE_NAMED_Monitoring || PACKAGE_NAMED_SetMonitoring
+    bool deaf; // An Area whose Monitoring is off
+#endif
+}
+
 component Area { } // An Area's body, where code asks which bodies are
 #endif
 
@@ -45,6 +55,15 @@ system WheelsMeet(Box3D.Part part, mut Box3D.Wheel wheel, World world)
 
 #endif
 #if PACKAGE_NAMED_Layers
+// The mask an Area hears by: its own, and none while its Monitoring is off
+long Hears(Layers layers)
+{
+#if PACKAGE_NAMED_deaf || PACKAGE_NAMED_Monitoring || PACKAGE_NAMED_SetMonitoring
+    if (layers.deaf) return 0;
+#endif
+    return layers.mask;
+}
+
 #if PACKAGE_BOX3D
 long Asked(World world, Box3D.Body body, Entity e, long mask) { return body.type == Box3D.BodyType.Dynamic || world.Has<Area>(e) ? mask : 0; }
 
@@ -63,10 +82,11 @@ void SetLayers(mut World world, Entity e, long layer, long mask)
         layers.layer = layer;
         layers.mask = mask;
     }
+    long heard = Hears(world.Get<Layers>(e));
 #if PACKAGE_BOX3D
     if (world.Has<Box3D.CollisionFilter>(e))
     {
-        long asked = world.TryGet<Box3D.Body>(e, out var body3) ? Asked(world, body3, e, mask) : mask;
+        long asked = world.TryGet<Box3D.Body>(e, out var body3) ? Asked(world, body3, e, heard) : heard;
         world.Edit<Box3D.CollisionFilter>(e, filter) { SetFilter(filter, layer, asked, world.Has<Area>(e)); }
     }
 #if PACKAGE_NAMED_Character3D && (PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask)
@@ -76,7 +96,7 @@ void SetLayers(mut World world, Entity e, long layer, long mask)
 #if PACKAGE_BOX2D
     if (world.Has<Box2D.CollisionFilter>(e))
     {
-        long asked = world.TryGet<Box2D.Body>(e, out var body2) ? Asked(world, body2, e, mask) : mask;
+        long asked = world.TryGet<Box2D.Body>(e, out var body2) ? Asked(world, body2, e, heard) : heard;
         world.Edit<Box2D.CollisionFilter>(e, filter) { SetFilter(filter, layer, asked, world.Has<Area>(e)); }
     }
 #if PACKAGE_NAMED_Character2D && (PACKAGE_NAMED_meets || PACKAGE_NAMED_SetMask)
@@ -96,4 +116,18 @@ void SetMask(mut World world, Entity e, long mask)
     Expected(e);
     if (world.TryGet<Layers>(e, out var now)) SetLayers(world, e, now.layer, mask);
 }
+
+#if PACKAGE_NAMED_deaf || PACKAGE_NAMED_Monitoring || PACKAGE_NAMED_SetMonitoring
+// An Area's Monitoring: turned off, those in it leave it, and turned on, those in it come into it, at the next step
+bool Monitoring(World world, Entity e) { return world.TryGet<Layers>(e, out var layers) && !layers.deaf; }
+
+void SetMonitoring(mut World world, Entity e, bool on)
+{
+    Expected(e);
+    if (!world.TryGet<Layers>(e, out var now) || now.deaf != on) return;
+    world.Edit<Layers>(e, layers) { layers.deaf = !on; }
+    SetLayers(world, e, now.layer, now.mask);
+}
+
+#endif
 #endif
