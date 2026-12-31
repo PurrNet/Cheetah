@@ -136,6 +136,7 @@ public class Bodies2D : Cases2D
         Scenario("damping/spins_fast", 1, "A box spins at 1500 degrees a second.", Turn(20));
         Watch(Script(Body(Box("Box", V(0, 0), Vector2.one), 1, 0), "Spinner2D", "spin", 1500f), "turn");
         Scenario("damping/spins_faster", 1, "A box spins at 4000 degrees a second, 80 a step: a new project's Max Rotation Speed is 360 a step.");
+        After(0.04f);
         Watch(Script(Script(Body(Box("Box", V(0, 0), Vector2.one), 1, 0), "BodyReader2D"), "Spinner2D", "spin", 4000f, "when", 2), "spin");
     }
 
