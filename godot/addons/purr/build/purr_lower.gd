@@ -1879,23 +1879,27 @@ func _hand_over(cls: String, fn: String, pi: int) -> void:
 # The first line that changes what `name` holds in place, -1 for none
 func _written_at(node, name: String) -> int:
 	var at := _changed_at(node, name)
-	for other in _named_again(node, name):   # `var mine := list`, and `mine` changed
-		var found := _changed_at(node, other)
+	for again: Array in _named_again(node, name):   # `var mine := list`, and `mine` changed
+		var found := _changed_at(again[1], again[0])
 		if found >= 0 and (at < 0 or found < at):
 			at = found
 	return at
 
 
 # The locals given an array another name holds, `var mine := list`: the same one. Or one of its object's, `var theirs :=
-# box.cards` (`steady` is PurrLowerData's)
-func _named_again(node, name: String) -> Array:
+# box.cards` (`steady` is PurrLowerData's). Each with the statements after it in its block, as another block may have another of
+# its name: [[name, those]]
+func _named_again(stmts: Array, name: String) -> Array:
 	var out := []
-	for pair in _ctx_script._all_stmts(node):
-		var s: Dictionary = pair[0]
-		if s.k == "var" and s.value != null and not out.has(s.name):
+	for i in stmts.size():
+		var s: Dictionary = stmts[i]
+		if s.k == "var" and s.value != null:
 			var from := PurrLowerLists.written(s.value)
-			if from.k == "name" and (from.id == name or out.has(from.id)) or s.has("steady") and _place_root(from) == name:
-				out.append(s.name)
+			if from.k == "name" and from.id == name or s.has("steady") and _place_root(from) == name:
+				out.append([s.name, stmts.slice(i + 1)])
+				out.append_array(_named_again(stmts.slice(i + 1), s.name))
+		for block in _ctx_script.blocks_in(s):
+			out.append_array(_named_again(block, name))
 	return out
 
 

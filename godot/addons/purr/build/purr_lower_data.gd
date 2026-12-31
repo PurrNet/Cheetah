@@ -21,6 +21,7 @@ var lower: PurrLower
 var types := {}         # "Backpack_Slot": {name, owner, said (as a script names it), fields: {name: field}, funcs: {name: function}, line, col, file}
 var returns := {}       # a worker (`Terrain_build`) that returns one or some: the type (PurrLower._worker)
 var _scripts := {}      # class: its script, parsed
+var _function_names := {}   # each of their functions, by name
 var _facts := {}        # what the rounds found: "changed:<type>", "null:<slot>", "own:<function>#<parameter>"
 var _effects := {}      # "<Class>.<function>": {reads, writes, moves, takes: {place: true}}, a place being "Backpack.slots/[]/.reward". `renamed`: those of the writes that an object's function does by a local name
 var _copies := {}       # "<function>#<parameter>": {place: true}, those it is handed copies of (`total(slots.filter(...))`)
@@ -65,6 +66,8 @@ func prepare(l: PurrLower, scripts: Array, others: Array) -> bool:
 	lower = l
 	for c in scripts + others:
 		_scripts[c.name] = c
+		for f in c.funcs:
+			_function_names[f.name] = true
 	for c in scripts + others:
 		for d in c.classes:
 			var type := "%s_%s" % [c.name, d.name]
@@ -243,7 +246,7 @@ func found_twice() -> Array:
 		var cls := key.get_slice(".", 0)
 		for f: Dictionary in _scripts[cls].funcs.filter(func(one: Dictionary) -> bool: return one.name == key.get_slice(".", 1)):
 			for path: String in _also_at[slot]:
-				var by := func(kind: String, inside: String) -> bool: return _effects[key][kind].keys().any(func(p: String) -> bool: return _covers(inside, p))
+				var by := func(kind: String, inside: String) -> bool: return _effects.get(key, {}).get(kind, {}).keys().any(func(p: String) -> bool: return _covers(inside, p))
 				var in_object := path.contains("/")
 				var object := path.get_slice("/", 0).substr(1).to_int() if path.begins_with("#") else -1
 				out.append({"cls": cls, "f": f, "param": slot.get_slice("#", 1).to_int(), "object": object, "field": path.substr(path.rfind("/.") + 2) if in_object else f.params[object].name,
@@ -473,6 +476,8 @@ func _fact(what: String) -> void:
 	if not _facts.has(what):
 		_facts[what] = true
 		_more = true
+		if what.begins_with("changed:"):   # (what was handed on as a copy, while its class wasn't known as one that's changed, may be the thing itself)
+			_copies.clear()
 
 
 func _err(at: Dictionary, code: String, message: String) -> void:
@@ -2218,7 +2223,7 @@ func _given(e: Dictionary, callee: Dictionary, found: Array, on: Array, args: Ar
 					if j != i and rs[j].path != "" and _meets(rs[j].path, from):
 						_copy_of("%s#%d" % [k, i], "#%d" % j)
 		nodes.append(_fits(r, ats[i], nullable))
-	_check_reach(found, keys, rs, ats, parts)
+	_check_reach(found, keys, rs, ats, parts, since.is_empty() or since.back() == since[0])
 	for k in keys:
 		var does: Dictionary = _effects.get(k, {})
 		for kind in does:
@@ -2308,6 +2313,11 @@ func _part_of(rs: Array, i: int, key: String) -> Dictionary:
 		if not out.is_empty() or way.contains("[") or _facts.has("null:%s#%d" % [key, j]) or _facts.has("own:%s#%d" % [key, j]):
 			return {}
 		out = {"array": i, "object": j, "fields": Array(way.split("."))}
+		var on: Dictionary = _look(rs[i].n.id).line.steady if rs[i].n.k == "name" and _look(rs[i].n.id).has("names") else rs[i].n
+		for n in out.fields.size() - 1:
+			on = on.get("obj", {})
+			if on.get("k", "") == "data_some":   # (an object on the way may be null: Purr has no place in one)
+				return {}
 	return out
 
 
@@ -2317,14 +2327,15 @@ func _twins(rs: Array, i: int) -> Array:
 	return range(rs.size()).filter(func(j: int) -> bool: return j != i and its != "" and PurrLower.by_reference(rs[j].t) and _as_written(rs[j]) == its)
 
 
-# How the line writes the place `r`. "" where that may be another each time it's worked out
+# How the line writes the place `r`. "" where that may be another each time it's worked out, as by a function or a property's `get`
 func _as_written(r: Dictionary) -> String:
 	var n: Dictionary = r.n
 	var b := _look(n.id) if n.k == "name" else {}
 	if b.has("names"):   # (`var mine := cards`)
 		n = b.line.steady
 	var text := PurrLowerOrder.text(n)
-	return "" if r.path == "" or text.contains("(") or text.contains("...") else text
+	var got := func(name: String) -> bool: return _function_names.has(PurrGDParser.GETTER % name)
+	return "" if r.path == "" or text.contains("(") or text.contains("...") or PurrLowerOrder.names_in(n).keys().any(got) else text
 
 
 # The other ways the functions `keys` have to the array they're handed as their parameter `i`: by the object it's one of's (`whole`,
@@ -2389,8 +2400,9 @@ func _from_here(path: String, rs: Array) -> String:
 	return rs[i].path + path.substr(path.get_slice("/", 0).length())
 
 
-# A function handed an element has it by itself while it runs, so it can't also reach it where it is
-func _check_reach(found: Array, keys: Array, rs: Array, ats: Array, parts: Dictionary) -> void:
+# A function handed an element has it by itself while it runs, so it can't also reach it where it is. `still`: nothing changes
+# between the first thing it's handed and the last
+func _check_reach(found: Array, keys: Array, rs: Array, ats: Array, parts: Dictionary, still: bool) -> void:
 	var f: Dictionary = found[0][1]
 	for i in rs.size():
 		var r: Dictionary = rs[i]
@@ -2407,7 +2419,7 @@ func _check_reach(found: Array, keys: Array, rs: Array, ats: Array, parts: Dicti
 				for path: String in does.get(kind, {}):
 					if path == root or path.begins_with(root + "/"):
 						continue
-					if path.begins_with("#") and _may_have_both(k, found[n][1], rs, i, path.get_slice("/", 0).substr(1).to_int(), parts):
+					if path.begins_with("#") and _may_have_both(k, found[n][1], rs, i, path.get_slice("/", 0).substr(1).to_int(), parts, still):
 						continue
 					var here := _from_here(path, rs)
 					if here == "" or not (_covers(here, r.path) or _covers(r.path, here)):
@@ -2429,10 +2441,10 @@ func _root_named(path: String) -> String:
 # Whether the function `f` may change its parameter `by`, an array, with the object `i` beside it that may be the one that has it:
 # they're surely one place, which it leaves where it is (Purr hands both as that), or it does nothing to the object. And it goes no
 # other way to the array, but by another parameter that surely is that array too
-func _may_have_both(key: String, f: Dictionary, rs: Array, i: int, by: int, parts: Dictionary) -> bool:
-	if by >= f.params.size() or f.params[by].has("of") or _again.get(key, {}).has(f.params[by].name):
+func _may_have_both(key: String, f: Dictionary, rs: Array, i: int, by: int, parts: Dictionary, still: bool) -> bool:
+	if by >= mini(f.params.size(), rs.size()) or f.params[by].has("of") or _again.get(key, {}).has(f.params[by].name):
 		return false
-	var twins := _twins(rs, by)
+	var twins := _twins(rs, by) if still else []
 	for j in mini(rs.size(), f.params.size()):
 		if j != by and not f.params[j].has("of") and PurrLower.by_reference(f.params[j].type) and rs[j].path != "" and _meets(rs[j].path, rs[by].path) and (not twins.has(j) or _again.get(key, {}).has(f.params[j].name)):
 			return false
@@ -2442,7 +2454,7 @@ func _may_have_both(key: String, f: Dictionary, rs: Array, i: int, by: int, part
 	for kind in _effects.get(key, {}):
 		for path: String in _effects[key][kind]:
 			var root := path.get_slice("/", 0)
-			if root != "#%d" % by and not (own and root == "#%d" % i) and _meets(_from_here(path, rs), rs[by].path):
+			if root != "#%d" % by and not twins.any(func(j: int) -> bool: return root == "#%d" % j) and not (own and root == "#%d" % i) and _meets(_from_here(path, rs), rs[by].path):
 				return false
 	return true
 

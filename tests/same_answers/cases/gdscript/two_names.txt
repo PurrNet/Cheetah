@@ -991,3 +991,258 @@ class Shelf:
 var shelf := Shelf.new()
 func go() -> void:
 	print("a_name_for_what_it_is_handed_of_a_box ", shelf.top_up_and_count(shelf.boxes[1].cards), shelf.boxes[1].cards)
+
+### loops_by_the_size_of_one_that_changes
+class Hand:
+	var cards: Array[int] = [3, 1, 2]
+	var thrown: Array[int] = []
+	func throw_each(list: Array[int]) -> void:
+		for i in list.size():
+			thrown.append(cards.pop_back())
+	func add_smaller(list: Array[int]) -> void:
+		for i in range(1, list.size()):
+			cards.append(list[i] - 1)
+	func add_by_a_name() -> void:
+		var mine := cards
+		for i in mine.size():
+			cards.append(i)
+var hands: Array[Hand] = [Hand.new(), Hand.new(), Hand.new()]
+var cards: Array[int] = [5, 1]
+func add_larger(list: Array[int]) -> void:
+	for i in list.size():
+		cards.append(list[i] + 1)
+func add_larger_to(hand: Hand, list: Array[int]) -> void:
+	for i in list.size():
+		hand.cards.append(list[i] + 1)
+func add_as_long(list: Array[int]) -> void:
+	for i in cards.size():
+		list.append(i)
+func go() -> void:
+	hands[0].throw_each(hands[0].cards)
+	hands[1].add_smaller(hands[1].cards)
+	hands[2].add_by_a_name()
+	add_larger_to(hands[2], hands[2].cards)
+	add_larger(cards)
+	add_as_long(cards)
+	print("loops_by_the_size_of_one_that_changes ", hands[0].cards, hands[0].thrown, hands[1].cards, hands[2].cards, cards)
+
+### handed_twice_and_changed_where_it_is
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var by: Dictionary[String, Box] = {}
+var at := 1
+func add_both_sizes(one: Array[int], other: Array[int]) -> void:
+	boxes[at].cards.append(one.size() * 10 + other.size())
+func add_both_by_key(one: Array[int], other: Array[int]) -> void:
+	by["a"].cards.append(one.max() + other.min())
+func go() -> void:
+	by["a"] = Box.new()
+	add_both_by_key(by["a"].cards, by["a"].cards)
+	add_both_sizes(boxes[1].cards, boxes[1].cards)
+	for box in boxes:
+		add_both_sizes(box.cards, box.cards)
+	print("handed_twice_and_changed_where_it_is ", boxes[0].cards, boxes[1].cards, by["a"].cards)
+
+### handed_twice_with_a_call_beside: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func add_and_count(one: Array[int], other: Array[int], by: int) -> int:
+		one.append(by)
+		return other.size()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var ids := 0
+func next_id_beside() -> int:
+	ids += 1
+	return ids
+func go() -> void:
+	print("handed_twice_with_a_call_beside ", boxes[1].add_and_count(boxes[1].cards, boxes[1].cards, next_id_beside()), boxes[1].cards)
+
+### a_default_array_left_out
+class Bag:
+	var items: Array[int] = [3, 1]
+	func take_into(n: int, into: Array[int] = []) -> int:
+		into.append(n)
+		items.append(n)
+		return into.size()
+var bag := Bag.new()
+func go() -> void:
+	print("a_default_array_left_out ", bag.take_into(6), bag.take_into(7, bag.items), bag.items)
+
+### only_read_and_with_no_place
+const START: Array[int] = [7, 8, 9]
+class Price:
+	var parts: Array[int] = [1, 2]
+	var cost := 4
+class Till:
+	var paid: Array[int] = [5]
+	func add_size(list: Array[int]) -> int:
+		paid.append(list.size())
+		return paid.size()
+var prices: Array[Price] = [Price.new(), Price.new()]
+var till := Till.new()
+var hand: Array[int] = [1, 2, 3, 4]
+var in_hand: Array[int]:
+	get:
+		return hand
+func second_price() -> Price:
+	return prices[1]
+func go() -> void:
+	till.add_size(till.paid)
+	till.add_size(START)
+	till.add_size(in_hand)
+	till.add_size(second_price().parts)
+	for price in prices:
+		till.add_size(price.parts)
+	for price in prices.filter(func(one: Price) -> bool: return one.cost > 3):
+		var mine: Array[int] = price.parts
+		till.add_size(mine)
+	var sizes := prices.map(func(one: Price) -> int: return till.add_size(one.parts))
+	print("only_read_and_with_no_place ", till.paid, sizes)
+
+### a_loops_name_again
+class Price:
+	var parts: Array[int] = [1, 2]
+	var cost := 4
+	func add_a_part(list: Array[int]) -> int:
+		parts.append(7)
+		return list.size()
+var prices: Array[Price] = [Price.new(), Price.new()]
+var total := 0
+func go() -> void:
+	for price in prices:
+		total += price.cost
+	var price := Price.new()
+	total = total * 100 + price.add_a_part(price.parts)
+	for one in prices:
+		total += one.cost
+	for one in 2:
+		total = total * 10 + prices[one].add_a_part(prices[one].parts)
+	print("a_loops_name_again ", total, price.parts)
+
+### an_object_on_the_way_that_may_be_null
+class Inner:
+	var cards: Array[int] = [3, 1, 2]
+class Outer:
+	var inner: Inner = null
+	func add_to_inner(list: Array[int]) -> void:
+		if inner != null:
+			inner.cards.append(list.size())
+var held := Outer.new()
+func go() -> void:
+	held.inner = Inner.new()
+	if held.inner != null:
+		held.add_to_inner(held.inner.cards)
+		print("an_object_on_the_way_that_may_be_null ", held.inner.cards)
+
+### an_index_that_counts: refused PGD0125
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	func add_its_size(list: Array[int]) -> int:
+		list.append(cards.size())
+		return cards.size()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var asked := 0
+var next_at: int:
+	get:
+		asked += 1
+		return asked % 2
+func go() -> void:
+	boxes[next_at].add_its_size(boxes[next_at].cards)
+	print("an_index_that_counts ", boxes[0].cards, boxes[1].cards, asked)
+
+### one_name_in_two_blocks
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var full := false
+var boxes: Array[Box] = [Box.new(), Box.new()]
+func size_or_one(box: Box) -> int:
+	if box.full:
+		var it := box.cards
+		return it.size()
+	var some := 0
+	if not box.full:
+		var it: Array[int] = []
+		it.append(1)
+		some = it.size()
+	return some
+func go() -> void:
+	boxes[1].full = true
+	boxes[1].cards.append(4)
+	var sum := 0
+	for box in boxes.filter(func(one: Box) -> bool: return one.cards.size() < 5):
+		sum = sum * 10 + size_or_one(box)
+	print("one_name_in_two_blocks ", sum)
+
+### a_loop_over_its_own_objects
+class Cell:
+	var marks: Array[int] = [1]
+	var sum := 0
+	func mark_and_count(list: Array[int], n: int) -> void:
+		list.append(n)
+		sum += marks.size()
+class Row:
+	var cells: Array[Cell] = [Cell.new(), Cell.new()]
+	func mark_its_cells(n: int) -> void:
+		for cell in cells:
+			cell.mark_and_count(cell.marks, n)
+var row := Row.new()
+func go() -> void:
+	row.mark_its_cells(4)
+	print("a_loop_over_its_own_objects ", row.cells[0].marks, row.cells[1].marks, row.cells[0].sum)
+
+### one_dictionary_for_both
+class Bag:
+	var items: Dictionary[String, int] = {"wood": 5}
+	var made := 0
+	func craft_plank(from: Dictionary[String, int], into: Dictionary[String, int]) -> bool:
+		if from.get("wood", 0) < 2:
+			return false
+		from["wood"] -= 2
+		into["plank"] = into.get("plank", 0) + 1
+		made += items["wood"]
+		return true
+	func craft_all() -> void:
+		while craft_plank(items, items):
+			made += 100
+var bag := Bag.new()
+var chest := Bag.new()
+func go() -> void:
+	bag.craft_all()
+	bag.craft_plank(chest.items, bag.items)
+	print("one_dictionary_for_both ", bag.items["wood"], bag.items["plank"], bag.made, chest.items["wood"], chest.items.size())
+
+### a_loop_over_one_that_is_replaced: refused PGD0124
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+	var sum := 0
+	func read_and_replace(list: Array[int]) -> void:
+		for card in list:
+			sum = sum * 10 + card
+			cards.append(9)
+			cards = [7]
+	func replace_own() -> void:
+		read_and_replace(cards)
+var held := Box.new()
+func go() -> void:
+	held.replace_own()
+	print("a_loop_over_one_that_is_replaced ", held.sum, held.cards)
+
+### packed_ones_filled_by_a_function
+class Path:
+	var points := PackedInt32Array()
+	func add_point(n: int) -> void:
+		points.append(n)
+var paths: Array[Path] = []
+var last: Path = null
+func made_path(n: int) -> Path:
+	var path := Path.new()
+	for i in n:
+		path.add_point(i)
+	return path
+func go() -> void:
+	paths.append(made_path(3))
+	paths.append(made_path(1))
+	last = made_path(2)
+	last.points.push_back(9)
+	print("packed_ones_filled_by_a_function ", paths[0].points.size(), paths[1].points.size(), last.points.size())

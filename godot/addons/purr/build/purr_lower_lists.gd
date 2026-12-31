@@ -349,12 +349,15 @@ static func _applied(ctx: PurrLowerCtx, fn: Dictionary, name: String, given: Arr
 			args.append({"k": "name", "id": "given__%d" % i, "line": fn.line, "col": fn.col})
 		value = {"k": "call", "callee": fn, "args": args, "line": fn.line, "col": fn.col}
 	var had := {}
+	var copies := ctx._read_only.duplicate()
 	for i in takes:
 		had[names[i]] = [ctx.locals.get(names[i]), ctx.renamed.get(names[i])]
 		ctx.locals[names[i]] = given[i][1]
 		ctx.renamed[names[i]] = given[i][0]
+		ctx._read_only[names[i]] = true
 	var r := ctx._yes(value, true) if name in ["filter", "any", "all", "find_custom", "sort_custom"] else ctx.expr(value)
 	ctx._unbind(had)
+	ctx._read_only = copies
 	return r
 
 
