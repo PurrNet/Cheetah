@@ -1090,6 +1090,7 @@ An `int` and a `float` of the match have 32 bits, where Godot's have 64:
 | `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
 | `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
 | `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `INF` | past every number, and prints as `inf` | the largest `float`, `3.4028235e38`: `var far := INF`, `far == INF` |
 | `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
 
 A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
@@ -1138,6 +1139,7 @@ Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 | `a % b` and `Math.trunc(a / b)` of `i32`s where `b` is 0 | `NaN`, `Infinity` | `0` |
 | `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
 | `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
+| `Infinity` | past every number, and shows as `Infinity` | the largest 32-bit float, `3.4028235e38`: `let far = Infinity`, `far === Infinity` |
 
 A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: Vec3 | null = null`,
 `hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:
