@@ -51,6 +51,17 @@ What it must keep: a hinge or a parallel joint whose bodies' rotations have the 
 unless one was placed with the other, and any other joint of a body that turns, gives the same bits as before. But for such
 thin poles.
 
+### Thin poles on a joint (2026-12-31)
+
+- **`b3InvertSymmetric`** (`math_functions.h`) makes what a weld, a slider, a motor joint and a ball's spring hold their
+  bodies' turning by. Upstream divides by a determinant (`b3InvertMatrix`, still so in 2026-12), and a pole turns thousands of
+  times as easily about itself as across: a float's rounding makes that up to 18% wrong for a pole of 1:100, and leaves
+  nothing right of it for one of 1:200, which was thrown off each of the four within ten seconds in 11 or 12 of the 40
+  directions tried. Now the easiest axis is taken out first, and what's left is two by two: at most 0.05% off at 1:200.
+
+What it must keep: any two bodies but a pole thinner than about 1:20 give the same bits as before. `purr_box3d_holds` holds
+poles of 1:250 by each of the four, and by a hinge.
+
 ### The spin that a hard hit gives (2026-12-30)
 
 Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
