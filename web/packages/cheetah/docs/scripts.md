@@ -226,8 +226,8 @@ does as it goes belongs in the method that hears it destroyed ([When it is made,
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
-through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. For a remainder, give the local an
-integer type. For example, `const gate: i32 = Math.floor(this.age / 120)` lets you use `gate % 2`.
+through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. `%` works on both, with JavaScript's sign: `-5 % 3` is
+`-2`, and `5.5 % 2` is `1.5`.
 
 Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 
