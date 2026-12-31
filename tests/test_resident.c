@@ -4,6 +4,10 @@
 #include "purr/resident.h"
 #include "purr_test.h"
 
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#endif
+
 // Resident state (purr/resident.h): the arena a library allocates from, what
 // a commit keeps of it and what a restore brings back, and the field's own
 // functions. No library here: the test stands in for one.
@@ -440,6 +444,71 @@ PURR_TEST(resident_registry_is_adopted_with_its_arenas)
     memset(&table, 0xa5, sizeof table);
     PURR_CHECK(purr_resident_arena(purr_resident_kind_of("kept")) == a);
 }
+
+static int relinks;
+static purr_arena *relinked_as;
+
+static void count_relink(void *context, purr_arena *a)
+{
+    (void)context;
+    relinks++;
+    relinked_as = a;
+}
+
+// A library is told to take an arena over when another build left what's in it, and not when the registry only moves to
+// another local state: it has what it left there, and may have let go of it since
+PURR_TEST(resident_arena_is_taken_over_only_from_another_build)
+{
+    const purr_resident_kind k = {.name = "states", .relink = count_relink}; // (Another test's kind)
+    const uint64_t kind = purr_resident_register(&k);
+    purr_arena *own = purr_resident_arena(kind);
+    relinks = 0;
+    purr_residents first = {0}, second = {0};
+    purr_residents_adopt(&first);
+    PURR_CHECK(purr_resident_arena(kind) == own);
+    purr_residents_adopt(&second);
+    PURR_CHECK(purr_resident_arena(kind) == own);
+    purr_residents_release(&second);
+    purr_residents_adopt(&second); // With its arenas in it, as a match's own is once frames of another tick had theirs
+    PURR_CHECK(purr_resident_arena(kind) == own);
+    PURR_CHECK(relinks == 0);
+
+    // A registry with another arena in it, as the host hands the next build
+    purr_residents theirs = second;
+    purr_arena *left = arena_of("kept");
+    for (int i = 0; i < PURR_RESIDENT_KINDS; i++) {
+        if (theirs.arena[i] == own) theirs.arena[i] = left;
+    }
+    purr_residents_adopt(&theirs);
+    PURR_CHECK(purr_resident_arena(kind) == left && relinks == 1 && relinked_as == left);
+    PURR_CHECK(purr_resident_arena(kind) == left && relinks == 1);
+    // ...and one that's emptied before anything asked for it has nothing to take over
+    purr_residents_adopt(&second);
+    purr_resident_arenas_drop(kind);
+    PURR_CHECK(purr_resident_arena(kind) == own && relinks == 1);
+    purr_residents_release(&theirs);
+    purr_residents_release(&second);
+    purr_residents_release(&first);
+    arena_of("states");
+}
+
+#if __has_feature(address_sanitizer)
+// What an arena doesn't hold can't be read: the sanitizer says so where the system has zeros there
+PURR_TEST(resident_arena_let_go_of_is_out_of_reach)
+{
+    purr_arena *a = arena_of("states");
+    const uint64_t kind = purr_resident_kind_of("states");
+    purr_resident_arenas_drop(kind);
+    uint8_t *block = purr_arena_alloc(a, 3u * PURR_ARENA_PAGE);
+    PURR_CHECK(!__asan_region_is_poisoned(block, 3u * PURR_ARENA_PAGE));
+    PURR_CHECK(__asan_address_is_poisoned((const uint8_t *)purr_arena_page_at(a, 0) + ((size_t)64 << 20) - 1u));
+    purr_resident_arenas_drop(kind);
+    PURR_CHECK(__asan_address_is_poisoned(block) && __asan_address_is_poisoned(block + 3u * PURR_ARENA_PAGE - 1u));
+    block = purr_arena_alloc(a, 3u * PURR_ARENA_PAGE);
+    PURR_CHECK(!__asan_region_is_poisoned(block, 3u * PURR_ARENA_PAGE));
+    purr_resident_arenas_drop(kind);
+}
+#endif
 
 static bool registered(const purr_residents *t, const purr_arena *a)
 {
