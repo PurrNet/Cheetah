@@ -572,6 +572,25 @@ if(NOT PURR_WEB AND NOT PURR_IOS AND NOT PURR_ANDROID)
     add_test(NAME purr_platform_embed_work_one_core COMMAND purr_platform_embed_work_one_core
         "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_work_one_core-run" ${rebuilds})
     set_tests_properties(purr_platform_embed_work_one_core PROPERTIES TIMEOUT 120)
+    # Objects two places have, which a new build of the game takes over as its match goes on: one with a field more in
+    # them, one with a type less, and back
+    add_executable(purr_platform_embed_objects_reload tests/embed_objects_reload.c)
+    target_link_libraries(purr_platform_embed_objects_reload PRIVATE purr_platform)
+    set(rebuilds "")
+    foreach(build first more less)
+        set(defines "")
+        if(NOT build STREQUAL "first")
+            string(TOUPPER "${build}" change)
+            set(defines DEFINES ${change})
+        endif()
+        purr_add_game(purr_platform_embed_objects_${build} SOURCES tests/embed_objects_reload.purr NAME game EMBED LIBRARY
+            HOST tests/embed_work_library.c ${defines})
+        target_link_libraries(purr_platform_embed_objects_${build} PRIVATE purr_platform)
+        list(APPEND rebuilds $<TARGET_FILE:purr_platform_embed_objects_${build}>)
+    endforeach()
+    add_test(NAME purr_platform_embed_objects_reload COMMAND purr_platform_embed_objects_reload
+        "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_objects_reload-run" ${rebuilds})
+    set_tests_properties(purr_platform_embed_objects_reload PROPERTIES TIMEOUT 120)
 endif()
 
 # A game in a library of its own, whose code runs on that library's copy of the engine: what a host sets for it reaches

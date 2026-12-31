@@ -45,6 +45,7 @@ typedef struct new_store {
     bool numbered; // Collections some places of which say what their numbers are, which this build has otherwise
     placed *places; // ...and by an object's number less one, the first place that said so of it
     uint32_t place_room;
+    bool told; // Every key of those of the match's that this machine's places have was said (tell_key)
 } new_store;
 
 // An object being copied out as a plain value, and those it's in: one that holds itself can't be one
@@ -701,13 +702,17 @@ static uint64_t mixed(uint64_t h)
 }
 
 // ...of object `id`, made here: another than every other's, by when it is, the type and the number it has here
+static uint64_t made_key(const carry *c, const purr_layout_type *t, const uint32_t id)
+{
+    const uint64_t of = mixed(UINT64_C(0x6d696772617465) ^ mixed((uint64_t)(t - c->to->types) << 32 | id) ^ mixed((uint64_t)c->now << 32 | c->own));
+    return of ? of : 1u;
+}
+
 static void key_now(const carry *c, const purr_layout_type *t, const uint32_t id, uint8_t *data)
 {
     const purr_layout_field *key = key_of(t);
-    if (!key) return;
-    uint64_t of = mixed(UINT64_C(0x6d696772617465) ^ mixed((uint64_t)(t - c->to->types) << 32 | id) ^ mixed((uint64_t)c->now << 32 | c->own));
-    if (!of) of = 1u;
-    memcpy(data + key->offset, &of, sizeof of);
+    const uint64_t of = made_key(c, t, id);
+    if (key) memcpy(data + key->offset, &of, sizeof of);
 }
 
 // An object that has `data`, after those the store has: its number there
@@ -1284,6 +1289,31 @@ static void fresh(const carry *c, const purr_layout_field *f, uint8_t *to)
     for (uint32_t i = 0; f->kind == PURR_LAYOUT_ARRAY && i < f->dim; i++) fresh(c, &t->fields[0], to + (size_t)i * t->size);
 }
 
+// The object an entry's key at `at` names, `tf`: a map or a set finds it by a key of its own (purr_objects_key), which the
+// build's engine can't look up here
+static void tell_key(carry *c, const purr_layout_field *tf, const uint8_t *at)
+{
+    uint32_t id;
+    memcpy(&id, at, sizeof id);
+    new_store *const s = id && !(id & c->own) ? store_of(c, tf->decl) : NULL;
+    const purr_layout_field *const key = s ? key_of(s->type) : NULL, *const had = key && s->was ? key_of(s->was->type) : NULL;
+    if (!key || s->told) return;
+    const uint32_t store = (uint32_t)(s - c->stores);
+    if (c->own) { // Those of the match's: as the old build packed them (purr_objects_lent_pack)
+        purr_reader r = {.data = had ? s->was->lent : NULL, .size = had ? s->was->lent_count * PURR_LENT_BYTES : 0u};
+        while (r.at < r.size) {
+            const uint32_t one = purr_read_u32(&r);
+            (void)purr_read_u64(&r);
+            c->binding->carry->object(c->heaps, store, one, purr_read_u64(&r));
+        }
+        s->told = true;
+        return;
+    }
+    uint64_t of = made_key(c, s->type, id);
+    if (had && had_object(s->was, id)) memcpy(&of, s->was->columns[had - s->was->type->fields] + (size_t)(id - 1u) * sizeof of, sizeof of);
+    c->binding->carry->object(c->heaps, store, id, of);
+}
+
 // An element of a list or a grid, or an entry of a map (purr_carry_each): false for one whose key is gone
 static bool carry_element(void *context, void *to, const void *from)
 {
@@ -1296,7 +1326,9 @@ static bool carry_element(void *context, void *to, const void *from)
         fresh(h->c, tf, at);
         const bool whole = !ff || carry_field(h->c, tf, at, ff, (const uint8_t *)from + ff->offset);
         fill_field(h->c, tf, at, !ff ? (carried_from){NULL, true} : from_type_of(h->c, ff->kind == tf->kind ? ff->decl : -1));
-        if (strcmp(tf->name, "key") == 0) kept = whole;
+        if (strcmp(tf->name, "key") != 0) continue;
+        kept = whole;
+        if (kept && tf->kind == PURR_LAYOUT_OBJECT) tell_key(h->c, tf, at);
     }
     return kept;
 }
