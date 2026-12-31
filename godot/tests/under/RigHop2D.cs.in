@@ -1,0 +1,20 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// hop2d.gd in C#: goes from the plain node it's under in the scene to a simulated one, and moves on on that
+public partial class RigHop2D : SimulatedIdentity2D
+{
+    [Export] public RigCart2D To;
+    [Export] public bool Keep;
+    public int Ticks;
+    public Vector2 At;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 6 && To != null) Reparent(To, Keep);
+        else if (Ticks <= 20) Position += new Vector2(1, 0);
+        At = Position;
+    }
+}

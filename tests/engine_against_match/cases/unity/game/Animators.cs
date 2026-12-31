@@ -258,6 +258,28 @@ public class Animators : CasesGame
         Watch(with != null ? with(made) : made, "place turn");
     }
 
+    static GameObject Stands(GameObject it, float turned)
+    {
+        it.transform.localEulerAngles = V(0, turned);
+        return it;
+    }
+
+    static GameObject Tilts(GameObject it)
+    {
+        it.transform.localEulerAngles = V(10, 20, 30);
+        return it;
+    }
+
+    // Turned about every axis and sized in one that's turned, flipped and uneven
+    static GameObject Flipped(bool uneven)
+    {
+        var outer = Thing("Outer", V(1, 0), V(10, 40, -20));
+        outer.transform.localScale = uneven ? V(-3, 1, 0.5f) : V(-1, 1, 1);
+        var inner = Thing("Inner", V(1, 0), V(20, 60, -30), outer);
+        if (uneven) inner.transform.localScale = V(1, 2, 0.75f);
+        return inner;
+    }
+
     void Roots()
     {
         var walks = new[] { ("", "m_LocalPosition.x", Line(0, 0, 1)), ("", "m_LocalPosition.y", Line(0, 0, 1)), ("", "m_LocalPosition.z", Line(0, 2, 1)) };
@@ -269,6 +291,25 @@ public class Animators : CasesGame
         Root("scaled", "On an object scaled 2.", walks, null, it => { it.transform.localScale = V(2, 2, 2); return it; });
         Root("with_body", "On a body, on a floor.", walks, () => { Ground(); return null; }, it => Upright(it, 0.5f), 2, true, Place(0.15f, 2), Turn(4, 2));
         Root("into_a_wall", "On a body, into a wall.", walks, () => { Ground(); Box("Wall", V(1, 1, 3), V(4, 2, 1)); return null; }, it => Upright(it, 0.52f), 2.5f, true, Place(0.15f, 3), Turn(6, 3));
+        // How far it goes under what has a scale of its own, an object that stands turned in there and one that turns as it goes
+        Root("turned_under_uneven", "An object that stands a quarter turned under an uneven parent.", walks, () => Parent("uneven"), it => Stands(it, 90));
+        Root("tilted_under_uneven", "...tilted.", turns, () => Parent("uneven"), it => { it.transform.localEulerAngles = V(20, 40, 10); return it; });
+        Root("under_two", "...under a turned parent in an uneven one.", turns, () => Thing("Inner", V(1, 0), V(0, 60), Parent("uneven")));
+        Root("sized_under_uneven", "...with a scale of its own.", turns, () => Parent("uneven"), it => { it.transform.localScale = V(0.5f, 1, 2); return it; });
+        Root("body_under_scaled", "On a body under a parent scaled 2.", walks, () => Parent("scaled"), it => Body(it, 1, false), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("body_under_uneven", "...under an uneven one.", turns, () => Parent("uneven"), it => Body(it, 1, false), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("body_under_two", "...under a turned one in an uneven one.", turns, () => Thing("Inner", V(1, 0), V(0, 60), Parent("uneven")), it => Body(it, 1, false), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("body_turned_under_uneven", "...that stands a quarter turned there.", walks, () => Parent("uneven"), it => Body(Stands(it, 90), 1, false), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("kinematic_under_uneven", "On a kinematic body under an uneven parent.", turns, () => Parent("uneven"), it => Body(it, 1, false, true), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("controller_under_two", "On a CharacterController under a turned parent in an uneven one.", turns, () => { Ground(-0.1875f); return Thing("Inner", V(1, 0), V(0, 60), Parent("uneven")); }, it => { it.AddComponent<CharacterController>().center = V(0, 1.08f); return it; }, 2, true, Place(0.1f, 2), Turn(4, 2));
+        Root("body_under_flipped", "On a body that stands tilted under a flipped parent.", turns, () => Parent("mirrored"), it => Body(Tilts(it), 1, false), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("kinematic_under_flipped", "...on a kinematic one.", turns, () => Parent("mirrored"), it => Body(Tilts(it), 1, false, true), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("under_two_flipped", "Under a turned parent in a flipped one.", turns, () => Flipped(false));
+        Root("under_two_flipped_uneven", "...that are both uneven.", turns, () => Flipped(true), Tilts);
+        Root("kinematic_under_two_flipped", "On a kinematic body that stands tilted under a turned parent in a flipped one, both uneven.", turns, () => Flipped(true), it => Body(Tilts(it), 1, false, true), 2.5f, true, Place(0.15f, 2), Turn(4, 2));
+        Root("controller_under_two_flipped", "On a CharacterController that stands turned under a turned parent in a flipped one.", turns, () => { Ground(); return Thing("Inner", V(1, 0), V(0, 60), Parent("mirrored")); }, it => { Stands(it, 30).AddComponent<CharacterController>().center = V(0, 1.08f); return it; }, 2, true, Place(0.1f, 2), Turn(4, 2));
+        Root("controller_scaled", "On a CharacterController scaled 1.5.", walks, () => { Ground(); return null; }, it => { it.transform.localScale = V(1.5f, 1.5f, 1.5f); it.AddComponent<CharacterController>().center = V(0, 1.08f); return it; }, 2, true, Place(0.1f, 2), Turn(4, 2));
+        Root("controller_under_scaled", "...under a parent scaled 2.", walks, () => { Ground(); return Parent("scaled"); }, it => { it.AddComponent<CharacterController>().center = V(0, 1.08f); return it; }, 2, true, Place(0.1f, 2), Turn(4, 2));
         Root("kinematic", "On a kinematic body.", walks, null, it => Body(it, 1, false, true));
         Root("with_controller", "On a CharacterController.", walks, () => { Ground(); return null; }, it => { it.AddComponent<CharacterController>().center = V(0, 1.08f); return it; }, 2, true, Place(0.1f, 2), Turn(4, 2));
     }

@@ -83,6 +83,8 @@ namespace PurrNet.Cheetah.Unity
             return row < (uint)carriedBelow ? (int)row : row < (uint)carriedWas ? rowNow[row] : -1;
         }
 
+        Func<uint, int> carriedNow; // Now, as a value
+
         // Finds the frame's objects from the last frame's: false, with nothing done, where it can't (rows of a
         // Source that are not in the entities' order).
         bool Carry(int count)
@@ -219,7 +221,7 @@ namespace PurrNet.Cheetah.Unity
                         var sv = sourceNowValues + ks * (long)stride;
                         var asset = *(int*)(sv + sourceAsset);
                         var node = *(int*)(sv + sourceNode);
-                        if (!IsSceneContainer(map, asset, node)) need.Add(i);
+                        if (!ShownByNone(map, asset, node)) need.Add(i);
                     }
                     else if (views.Count != 0)
                     {
@@ -316,6 +318,7 @@ namespace PurrNet.Cheetah.Unity
             eachWas.AddRange(placedEachFrame);
             placedEachFrame.Clear();
             placingWhole = true;
+            StandsMove(carriedNow ??= Now);
             for (var k = 0; k < eachWas.Count; k++)
             {
                 var i = Now((uint)eachWas[k]);
@@ -333,6 +336,7 @@ namespace PurrNet.Cheetah.Unity
                 var view = byRow[reparented[k]];
                 if (view != null) Place(view, reparented[k]);
             }
+            StandsSettle();
 
             // The Transforms of the rows before the first that differs: the same rows of the same entities, held
             // against each other as a quiet frame's are

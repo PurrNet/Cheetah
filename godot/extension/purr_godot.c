@@ -498,6 +498,7 @@ typedef struct controller_bones {
 typedef struct purr_simulation {
     GDExtensionObjectPtr object;
     purr_embed *embed;
+    int32_t menu_level; // 0 outside a menu build
     purr_native_fn native_call;
     bool standalone;
     void *native_library;
@@ -820,6 +821,7 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
             // An exported game's library, linked in; the editor's folder, whose newest build the embed loads and
             // swaps for the next
             .game = process.game,
+            .start_held = self->menu_level > 0,
             .pack = process.pack,
             .pack_size = process.pack_size,
             .library_dir = process.game ? NULL : folder,
@@ -907,6 +909,27 @@ static void input_read(purr_embed_input *in)
     in->touch_count = 0;
 }
 
+static bool refresh_schema(purr_simulation *self);
+
+static void m_menu_level(purr_simulation *self, const void *const *args, void *ret)
+{
+    gd.variant_new_nil(ret);
+    self->menu_level = (int32_t)variant_int(args[0]);
+}
+
+static void menu_opening(purr_simulation *self)
+{
+    if (self->menu_level > 0) {
+        purr_embed_status status;
+        process.api.status_of(self->embed, &status);
+        if (status.start_held && (self->schema || refresh_schema(self))) {
+            const purr_view_type *type = purr_view_schema_find_type(self->schema, "Godot.Levels.Begin");
+            if (!type || !process.api.opening(self->embed, type->id, &self->menu_level, sizeof self->menu_level))
+                say(self, "Purr: could not select the opening level. Rebuild the game.");
+        }
+    }
+}
+
 static void m_frame(purr_simulation *self, const void *const *args, void *ret)
 {
     if (!running(self, "frame()")) {
@@ -916,6 +939,7 @@ static void m_frame(purr_simulation *self, const void *const *args, void *ret)
     const double seconds = variant_float(args[0]);
     const double width = variant_float(args[1]), height = variant_float(args[2]);
     lose_packet(self);
+    menu_opening(self);
     const double next = process.api.frame(self->embed, (float)seconds, &self->input, (float)width, (float)height);
     input_read(&self->input);
     set_float(ret, next);
@@ -929,6 +953,7 @@ static void m_frame_begin(purr_simulation *self, const void *const *args, void *
         set_bool(ret, false);
         return;
     }
+    menu_opening(self);
     const bool begun = process.api.frame_begin(self->embed, (float)variant_float(args[0]), &self->input,
                                                (float)variant_float(args[1]), (float)variant_float(args[2]));
     if (begun) input_read(&self->input);
@@ -5119,6 +5144,7 @@ static void m_request(purr_simulation *self, const void *const *args, void *ret)
     const int64_t kind = variant_int(args[0]);
     char *text = variant_text(args[1]);
     const int64_t number = variant_int(args[2]);
+    menu_opening(self);
     const uint32_t request = process.api.request(self->embed, (purr_session_request_kind)kind, text && text[0] ? text : NULL,
                                                  (uint32_t)number);
     if (!request) say(self, "Purr: %s", process.api.refused(self->embed));
@@ -6148,6 +6174,7 @@ static const method methods[] = {
     {"send_packet", m_send_packet, T(BOOL), 4, {T(INT), T(BOOL), T(PACKED_INT32_ARRAY), T(PACKED_BYTE_ARRAY)},
      {"type", "everyone", "players", "bytes"}},
     {"packet_next", m_packet_next, T(ARRAY), 0, {0}, {0}},
+    {"menu_level", m_menu_level, T(NIL), 1, {T(INT)}, {"level"}},
     {"request", m_request, T(INT), 3, {T(INT), T(STRING), T(INT)}, {"kind", "text", "number"}},
     {"command", m_command, T(BOOL), 4, {T(INT), T(INT), T(INT), T(PACKED_BYTE_ARRAY)}, {"type", "birth", "lineage", "value"}},
     {"send_command", m_send_command, T(BOOL), 4, {T(STRING), T(INT), T(INT), T(ARRAY)},

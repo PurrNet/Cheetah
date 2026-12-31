@@ -138,11 +138,11 @@ scene loaded beside the others doesn't: its objects find the players already the
 
 :::godot godot-csharp
 - **The match plays the project's main scene** (right-click a scene in the FileSystem dock > **Set as Main Scene**), once
-  [something starts it](network.md#what-starts-a-match).
+  [something starts it](network.md#what-starts-a-match). If it is a plain menu, the match plays the level you select below.
   Its simulated nodes, physics bodies and joints are the match's, and so are its plain `StaticBody3D`, `StaticBody2D`
   and `TileMapLayer` nodes: walls and floors need no script. Simulated code can change a layer's tiles
   ([Tilemaps](tilemaps.md)).
-- **Play another scene** and the game says so: run the main scene, or make that scene the main scene.
+- **Play Scene** can run a gameplay level directly when the project starts in a plain menu. It uses the project’s start flags.
 - **A scene simulated code changes to** (`change_scene_to_file`, `change_scene_to_packed`, `reload_current_scene`;
   in C# `ChangeSceneToFile`, `ChangeSceneToPacked`, `ReloadCurrentScene`) is the match's: changed on every machine at
   one tick ([Restarting, the next level, and scenes beside each other](scene-loads.md)).
@@ -158,9 +158,52 @@ scene loaded beside the others doesn't: its objects find the players already the
 :::godot godot-csharp
 ## A menu before the match
 
-A match plays the main scene. If that is a plain menu whose button changes to the level itself, the level opens
-on this machine alone: nobody gets a player and nothing moves. The game warns that the match doesn't have that scene.
-Write the menu in one of these two ways.
+**A standalone menu.** Set a plain menu with no simulated nodes as the main scene. Use a plain root
+for each gameplay level and put the simulated nodes under it. The build finds these levels in the project.
+The menu ignores the testing start flags. Pass the level path to the session call, so the menu stays
+visible until you enter the match. A guest follows the host's level. Without a path, a menu starts the first
+gameplay level in the build. Standalone dedicated servers start that first level.
+
+```gdscript godot file=menu.gd project=menu
+extends Control
+
+
+func play() -> void:
+	Session.start("res://arena.tscn")
+
+
+func host() -> void:
+	var result := await Session.open_async(0, "", "res://arena.tscn")
+	if not result.ok:
+		print(result.message)
+
+
+func join_room(code: String) -> void:
+	var result := await Session.join_async(code, "res://arena.tscn")
+	if not result.ok:
+		print(result.message)
+```
+
+```csharp godot-csharp file=Menu.cs project=menu
+public partial class Menu : Control
+{
+    public void Play() => Session.Start(scene: "res://arena.tscn");
+
+    public async void Host()
+    {
+        var result = await Session.OpenAsync(scene: "res://arena.tscn");
+        if (!result.Ok) GD.Print(result.Message);
+    }
+
+    public async void Join(string code)
+    {
+        var result = await Session.JoinAsync(code, scene: "res://arena.tscn");
+        if (!result.Ok) GD.Print(result.Message);
+    }
+}
+```
+
+To return to the menu, leave the match and load the menu with Godot's scene tree.
 
 **A menu over the level.** The level is the main scene, and the menu is a `CanvasLayer` in it with a plain script. Clear the
 [start flags](network.md#what-starts-a-match), so no match runs under the menu until it starts one. A join can still fail
@@ -601,17 +644,32 @@ public:
   place is worked out from the world's as the tick ends, which would undo a local position or rotation written after
   it.
 
+:::unity godot godot-csharp unreal
+- **An object that isn't simulated counts as a parent too, as in your engine**: what is under it has its local place on it.
+  The match has it where your scene does. Code outside the simulation that moves it changes nothing in the match, only what is
+  seen of the objects on it.
+:::
+
 :::unity
 - Writing `localPosition` or `localRotation` after `SetParent(parent)` is an error (PCS0589) at the `SetParent`.
 - **Put back under the parent it had in the scene or the prefab**, the object is back where it was in Unity's
   hierarchy, under the same plain GameObjects and among the same siblings. So is one the match lets go of.
-- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.** One in a plain
-  GameObject has a parent there too, but the match has nothing of that GameObject: not its place, nor which one it is.
+- **At the top of its scene, `transform.parent` is `null` and `transform.root` is the object itself.**
+- `transform.parent` names a plain GameObject too. A script outside the simulation that turns it off or destroys it changes
+  nothing in the match either.
 - **Destroying a parent destroys what is under it.** Call `SetParent(null)` first for what should stay.
 :::
 
 :::godot-csharp
 - Writing `Position` or `Quaternion` after `Reparent(parent)` is an error (PCS0589) at the `Reparent`.
+:::
+
+:::godot
+- `get_parent()` gives the nearest simulated node above, past any that isn't, and `null` where there is none.
+:::
+
+:::godot-csharp
+- `GetParent()` gives the nearest simulated node above, past any that isn't, and `null` where there is none.
 :::
 
 :::godot godot-csharp
@@ -620,6 +678,8 @@ public:
 :::
 
 :::unreal
+- `GetAttachParentActor()` gives the nearest simulated Actor above, past any that isn't, and null where there is none. An Actor
+  that isn't simulated is in the match, and is given, where a `UPROPERTY` that simulated code reads points at it.
 - `SetActorRelativeLocation` after an attach with `KeepWorldTransform`, and `SetActorLocation` after one of the others, is an
   error (PUE0010) at that line.
 - **Destroying a parent leaves what is on it where it is**, as in Unreal. Destroy those too for what should go with it.

@@ -55,7 +55,8 @@ A body's speed and place are the match's like any field: a snapshot, a rollback 
 Move a body by its own members (its place, its speed, a push), not by the object's transform, which the physics writes
 from the body after each step.
 
-In simulated C# code, `Position` and `GlobalPosition` on a physics body both read and write world coordinates.
+In simulated C# code, `Position` and `GlobalPosition` on a physics body, and on a `TileMapLayer` whose tiles collide, both
+read and write world coordinates.
 For a child body at local X = 2 under a parent translated by 10 along X, both read 12. Use `GlobalPosition`
 to make that explicit. On a node without a body, `Position` is parent-relative. Ordinary Godot view code
 also uses parent-relative `Position` on a body.

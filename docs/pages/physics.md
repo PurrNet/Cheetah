@@ -291,8 +291,16 @@ the body turns as its colliders make it, as Unity's **Automatic Tensor** does, a
 `Rigidbody` that had one.
 :::
 
+:::godot
+In simulated code, `position` and `global_position` of a physics body are both its place in the world, and so are those of a
+`TileMapLayer` whose tiles collide. For a body at x = 2 under a parent that is moved by 10 along x, both are 12. Write
+`global_position` to make that explicit. On a node without a body, `position` is its place on its parent. In `_process` and
+other code of Godot's own, a body's `position` is that too.
+:::
+
 :::godot-csharp
-In simulated C# code, `Position` and `GlobalPosition` on a physics body both read and write world coordinates.
+In simulated C# code, `Position` and `GlobalPosition` on a physics body, and on a `TileMapLayer` whose tiles collide, both
+read and write world coordinates.
 For a child body at local X = 2 under a parent translated by 10 along X, both read 12. Use `GlobalPosition`
 to make that explicit. On a node without a body, `Position` is parent-relative. Ordinary Godot view code
 also uses parent-relative `Position` on a body.
@@ -3181,6 +3189,10 @@ its Type Kinematic. `Past` has every trace and overlap `Match` has. In a Bluepri
   point zero, and passes it by in its single form; a ray never meets what it starts inside.
 - **An overlap gives each body once**, as the object of its `PurrRigidbody` (or of its collider, for scenery), where
   Unity's gives each collider: a body of three colliders in the sphere is one element, not three.
+- **Scenery is placed by its body.** An object with a collider and no `PurrRigidbody` on it or above it, with nothing
+  under it and no script of your game's on it, never moves, so the simulation keeps no Transform of it. What a query met
+  there has Unity's `hit.transform.position` and `rotation`, but its `lossyScale` reads 1 and its local values
+  (`localPosition`, `localRotation`, `localScale`) read zero. Read the world's values of what a query met.
 - **`FindObjectsByType<PurrRigidbody>(...)` finds the bodies in the order the simulation keeps them**, the same on
   every machine and every run, where Unity's goes by instance IDs.
 - **A CharacterController's `Move` meets the world as the last step left it.** Walkers moved in one tick each meet

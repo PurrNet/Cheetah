@@ -1208,6 +1208,10 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   point zero, and passes it by in its single form; a ray never meets what it starts inside.
 - **An overlap gives each body once**, as the object of its `PurrRigidbody` (or of its collider, for scenery), where
   Unity's gives each collider: a body of three colliders in the sphere is one element, not three.
+- **Scenery is placed by its body.** An object with a collider and no `PurrRigidbody` on it or above it, with nothing
+  under it and no script of your game's on it, never moves, so the simulation keeps no Transform of it. What a query met
+  there has Unity's `hit.transform.position` and `rotation`, but its `lossyScale` reads 1 and its local values
+  (`localPosition`, `localRotation`, `localScale`) read zero. Read the world's values of what a query met.
 - **`FindObjectsByType<PurrRigidbody>(...)` finds the bodies in the order the simulation keeps them**, the same on
   every machine and every run, where Unity's goes by instance IDs.
 - **A CharacterController's `Move` meets the world as the last step left it.** Walkers moved in one tick each meet

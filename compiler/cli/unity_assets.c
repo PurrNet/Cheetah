@@ -205,6 +205,7 @@ typedef struct map_component {
     bool switches_controller; // ...and turns its object's CharacterController off and on (`switchesController`)
     bool children; // ...whose code asks what is under its own object (the facts' `children`): unity_children.inc
     bool finds;    // ...and finds under it by name (the facts' `finds`): unity_names.inc
+    bool asks_place, asks_above, asks_siblings; // ...and what the plain GameObjects above it answer: unity_plain.inc
     char *keeps;   // ...and keeps its own object across scene loads (DontDestroyOnLoad(gameObject), the facts' `keeps`):
     int keeps_line; // the C# file and line of the first, which an object not at the top of its scene can't (check_identities)
     bool moves_scene; // ...or code moves its objects to another scene (MoveGameObjectToScene, the facts' `movesScene`)
@@ -839,6 +840,10 @@ static void active_read(const json *facts);
 // The game's code asks what is under an object that may be any entity's (unity_children.inc)
 static bool children_any;
 static void children_read(const json *facts);
+// ...or what the plain GameObjects above one answer (unity_plain.inc)
+static void plain_reset(void);
+static void plain_read(const json *facts);
+static void plain_read_class(map_component *m, const json *identity);
 // ...and reads or sets what breaks a joint, or connects one elsewhere (unity_joints.inc)
 static bool joints_measured, joints_reconnected, joints_sprung, joints_driven;
 static void joints_read(const json *facts);
@@ -936,6 +941,7 @@ static void read_identities(void *user, const char *path)
             m->children = children && children->kind == JSON_TRUE;
             const json *finds = json_get(j, "finds");
             m->finds = finds && finds->kind == JSON_TRUE;
+            plain_read_class(m, j);
             const json *keeps = json_get(j, "keeps"); // Its code keeps its object across scene loads (check_identities)
             free(m->keeps);
             m->keeps = keeps ? json_dup(keeps, "file") : NULL;
@@ -1003,6 +1009,7 @@ static void read_identities(void *user, const char *path)
         read_layers(p, facts);
         active_read(facts); // Whether its code turns objects off (unity_active.inc)
         children_read(facts); // ...and asks what is under an object that may be any entity's (unity_children.inc)
+        plain_read(facts); // ...and what the plain GameObjects above one answer (unity_plain.inc)
         joints_read(facts); // ...and measures joints or connects them elsewhere (unity_joints.inc)
         const json *scales = json_get(facts, "scalesSet");
         scales_set = scales_set || (scales && scales->kind == JSON_TRUE); // ...and sets a Transform's scale
@@ -1311,6 +1318,7 @@ static void read_components(project *p)
     memset(&every_collider, 0, sizeof every_collider);
     active_kept = false; // ...until an assembly's facts say its code turns objects off (unity_active.inc)
     children_any = false; // ...or asks what is under any entity's object (unity_children.inc)
+    plain_reset(); // ...or what the plain GameObjects above one answer (unity_plain.inc)
     joints_measured = joints_reconnected = joints_sprung = joints_driven = false; // ...or measures, connects or springs joints (unity_joints.inc)
     scales_set = false; // ...or sets a Transform's scale (unity_physics.inc)
     memset(&moves, 0, sizeof moves); // ...or moves an object by its Transform, or sizes it (unity_moved.inc)
@@ -2149,6 +2157,10 @@ struct node {
     const node *posed_by; // The object of the PurrAnimator it's a bone of, or NULL (unity_posed.inc)
     int posed_bone;       // ...which bone
     bool carries_posed;   // ...and an entity that is no bone is on it: it's an entity too
+    bool plain;         // An entity for what code asks of a plain GameObject alone (unity_plain.inc)
+    bool plain_named;   // ...which code can name
+    bool plain_besides; // ...and it would be one without that
+    signed char plain_stays; // ...which it can't be, 1, or can, -1: 0 until it's asked
     bool unitys_agent; // Has a NavMeshAgent, Unity's own
     bool blocked; // Its agent and its carving obstacle are both on in the prefab it came from, which says so itself (obstacle_blocks)
     bool leads; // ...or to an object under it, both off where nothing turns objects off: in the match, off (in_match)
@@ -3303,6 +3315,7 @@ static bool has_collider(const node *n, const char *name);
 static int colliders_had(const node *n, const char *names[COLLIDER_NAMES]);
 static bool has_implementer(const node *n, const char *name);
 static bool emitted_entity(const node *n);
+static bool plain_unnamed(const node *n); // One the match only has the place of, which no code can name (unity_plain.inc)
 static bool in_match(const node *n); // On, or kept off (unity_active.inc)
 static bool physics_has_body(const node *n);
 static const owned *animator_owned(const node *n); // Its PurrAnimator (unity_animators.inc)
@@ -4023,6 +4036,7 @@ typedef struct emitter {
     bool row; // A data type's row is being written, `root` its asset (write_rows)
     const char *start; // What the value being written starts with (map_field.starts), NULL for zeros
     text carried; // The numbers of a scene's nodes that can outlive it (carried)
+    text plain, plain_places, plain_reached; // Those of the plain ones that are entities, where each is, and the ones code can name (unity_plain.inc)
     text numbered; // Each node's key and name, as [Numbered] has a thing's parts (node_numbered)
     size_t line;   // ...and where its last line began
 } emitter;
@@ -4970,7 +4984,7 @@ static char *write_rows(project *p)
         }
         free(x.refs);
         owned *o = &n->owned[0];
-        emitter e = {p, a, n, {0}, 0, {0}, 0, NULL, "", false, true, NULL, {0}, {0}, 0};
+        emitter e = {.p = p, .file = a, .root = n, .folders = "", .row = true};
         text values = {0};
         puts_(&values, "");
         // Its name, Object.name, where the class has no field of that name
@@ -5638,13 +5652,19 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
 // saved off with an entity under it (unity_active.inc), or by being the bone of a PurrAnimator's that one is on
-// (unity_posed.inc).
+// (unity_posed.inc), or as code asks what a plain one answers (unity_plain.inc).
+static bool emitted_besides(const node *n)
+{
+    return entity_itself(n) || children_entity(n) || named_entity(n) || active_between(n) || n->carries_posed;
+}
+
 static bool emitted_entity(const node *n)
 {
-    return (entity_itself(n) || children_entity(n) || named_entity(n) || active_between(n) || n->carries_posed) && in_match(n);
+    return (n->plain || emitted_besides(n)) && in_match(n);
 }
 
 #include "unity_posed.inc"
+#include "unity_plain.inc"
 
 static void name_children(node *n);
 static void write_entity(emitter *e, node *n, trs placement, const int depth, const bool transform);
@@ -5794,6 +5814,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     free(path.s);
     if (carried(e, n)) putf(&e->carried, "%s%d", e->carried.n ? ", " : "", e->node_count);
     indent(&e->out, depth);
+    plain_write(e, n, placement, e->node_count); // ...which the match only has the place of (unity_plain.inc)
     putf(&e->out, "UnityEngine.Source { asset = %d, node = %d };\n", e->asset, e->node_count++);
     // Its tag, where the game's simulated C# names it
     if (n->tag) {
@@ -5862,6 +5883,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics_write(e, n, depth); // Unity's own Rigidbody and colliders (unity_physics.inc)
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
+    plain_sized_above(e, n, depth); // ...and an agent's or an obstacle's size where its own Transform doesn't say it (unity_plain.inc)
     navmesh_write(e, n, depth, !transform); // ...the NavMeshes baked for it, its PurrNavMeshAgent, its NavMeshObstacle and its links (unity_navmeshes.inc)
     tilemap_write(e, n, depth); // ...its Tilemap and its Grid, where the code uses those (unity_tilemaps.inc)
     // ...and the bone it is of one (unity_posed.inc)
@@ -6000,8 +6022,18 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     for (int i = 0; i < count; i++) {
         if (roots[i] == held_root || in_match(roots[i])) posed_marks(roots[i]);
     }
+    emitter e = {p, a, roots[0], {0}, number, {0}, 0, NULL, NULL, scene, false};
+    const bool under_one = scene || count != 1;
+    if (under_one) {
+        // A scene's roots go under an entity of its own: the scene's
+        e.root = new_node();
+        for (int i = 0; i < count; i++) {
+            roots[i]->parent = NULL;
+            add_child(e.root, roots[i]);
+        }
+    }
+    plain_marks(&e);
     warn_tagged(p, a, roots, count);
-    emitter e = {p, a, NULL, {0}, number, {0}, 0, NULL, NULL, scene, false};
     puts_(&e.nodes, "");
     puts_(&e.numbered, "");
     char *name = asset_name(a->local);
@@ -6013,16 +6045,10 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     putf(&e.out, "namespace UnityEngine.%s%s%s;\n\n", scene ? "SceneContents" : "Prefabs", folders[0] ? "." : "", folders);
     const size_t declared = e.out.n;
     putf(&e.out, "prefab %s\n{\n", name);
-    if (scene || count != 1) {
-        // A scene's roots go under an entity of its own: the scene's
-        node *top = new_node();
+    if (under_one) {
+        node *top = e.root;
         free(top->name);
         top->name = dup(name);
-        for (int i = 0; i < count; i++) {
-            roots[i]->parent = NULL;
-            add_child(top, roots[i]);
-        }
-        e.root = top;
         number_children(top);
         name_children(top);
         write_entity(&e, top, trs_of(top), 1, false);
@@ -6067,9 +6093,14 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
     put_json(map, untitled(a->local) ? "" : a->local);
     putf(map, ", \"scene\": %s, \"nodes\": [%s]", scene ? "true" : "false", e.nodes.s);
     if (e.carried.n) putf(map, ", \"carried\": [%s]", e.carried.s);
+    if (e.plain.n) putf(map, ", \"plain\": [%s], \"plainPlaces\": [%s]", e.plain.s, e.plain_places.s);
+    if (e.plain_reached.n) putf(map, ", \"plainReached\": [%s]", e.plain_reached.s);
     puts_(map, "}");
     free(e.nodes.s);
     free(e.carried.s);
+    free(e.plain.s);
+    free(e.plain_places.s);
+    free(e.plain_reached.s);
     return whole.s;
 }
 

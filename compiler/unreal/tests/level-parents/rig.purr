@@ -1,0 +1,24 @@
+event(EarlySpawned) Rig(with Main)
+{
+    quaternion quarter = quaternion.AxisAngle(float3(0, 0, 1), Math.Radians(90));
+    var cart = Spawn(ASimulatedActor, AShelfCart, UnrealLifeSpan, Transform { localPosition = float3(200, 0, 0), localRotation = quarter, localScale = float3(2) });
+    var last = Spawn(ASimulatedActor, AShelfBook { Called = "mirrored" }, Transform { localPosition = float3(480, 0, 0) }, PlainParents.Parent { at = float3(500, 0, 0), scale = float3(-1, 1, 1) });
+    var uneven = Spawn(ASimulatedActor, AShelfBook { Called = "uneven", Next = last }, Transform { localPosition = float3(480, 0, 30), localRotation = quarter }, PlainParents.Parent { at = float3(500, 0, 0), turn = quarter, scale = float3(1, 2, 3) });
+    Spawn(ASimulatedActor, AShelfBook { Called = "larger", Cart = cart, Next = uneven }, Transform { localPosition = float3(500, 100, 20) }, PlainParents.Parent { at = float3(500, 0, 0), turn = quarter, scale = float3(2) });
+    Spawn(ASimulatedActor, AShelfCrate, Transform { localPosition = float3(0, 0, 500) }, PlainParents.Parent { at = float3(100, 0, 0) });
+    // What's on a shelf that's on a cart is on the cart in the match
+    var goes = Spawn(ASimulatedActor, AShelfCart { GoesAt = 4 }, UnrealLifeSpan, Transform { localPosition = float3(1000, 0, 0), localRotation = quarter, localScale = float3(2) });
+    var jar = Spawn(ASimulatedActor, AShelfJar, Transform { localPosition = float3(20, 0, 5) }, PlainParents.Parent { at = float3(10, 0, 0) });
+    Entity<AShelfJar>(jar).SetParent(Entity<AShelfCart>(goes), false);
+    var ends = Spawn(ASimulatedActor, AShelfCart { Lasts = 0.05 }, UnrealLifeSpan, Transform { localPosition = float3(2000, 0, 0), localRotation = quarter, localScale = float3(-2, 2, 2) });
+    var other = Spawn(ASimulatedActor, AShelfJar, Transform { localPosition = float3(20, 0, 5) }, PlainParents.Parent { at = float3(10, 0, 0) });
+    Entity<AShelfJar>(other).SetParent(Entity<AShelfCart>(ends), false);
+}
+
+// As the editor writes a class with a body that doesn't simulate
+event(EarlySpawned) Body(with AShelfCrate, without Box3D.Body)
+{
+    this.Add(Box3D.Body { type = Box3D.BodyType.Kinematic });
+    this.Add(Box3D.Target);
+    this.Add(Box3D.Box { size = float3(20, 20, 20), density = 0.001 });
+}

@@ -1,5 +1,6 @@
 #include "purr/grid.h"
 #include "purr/internal/count_text.h"
+#include "purr/jobs.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -120,22 +121,30 @@ static uint64_t make_room(purr_grid *g, purr_heap *heap)
     return grown;
 }
 
-// A new chunk at (cx, cy, cz), in chunks, with `cells` in it (NULL: zero).
-// Returns its cells.
-static uint8_t *add_chunk(purr_grid *g, purr_heap *heap, const int32_t cx, const int32_t cy, const int32_t cz,
-                          const void *cells, const purr_grid_shape *s)
+// A new chunk at (cx, cy, cz), in chunks: its block. `unset`: its cells are whatever was in memory, for a caller
+// that writes them all.
+static uint64_t chunk_block(purr_grid *g, purr_heap *heap, const int32_t cx, const int32_t cy, const int32_t cz,
+                            const purr_grid_shape *s, const bool unset)
 {
-    const uint32_t bytes = purr_grid_chunk_bytes(s);
-    const uint64_t chunk = purr_heap_alloc(heap, bytes - (uint32_t)sizeof(purr_block));
-    uint8_t *to = (uint8_t *)purr_heap_write(heap, chunk);
-    if (cells) memcpy(to, cells, bytes);
-    else memset(to, 0, sizeof(purr_block)); // Its header is cells now; the rest was zero
+    const uint32_t bytes = purr_grid_chunk_bytes(s) - (uint32_t)sizeof(purr_block);
+    const uint64_t chunk = purr_heap_alloc_unzeroed(heap, bytes, unset ? bytes : 0u);
     const uint64_t block = make_room(g, heap);
     purr_grid_dir *d = dir_at(heap, block);
     purr_grid_records(d)[d->records] = (purr_grid_record){{cx, cy, cz}, 0u, chunk};
     insert(d, d->records++);
     __atomic_add_fetch(&heap->moves, 1u, __ATOMIC_RELAXED); // A cache that found no chunk here is out of date
-    return (uint8_t *)purr_heap_write(heap, chunk); // Making room can give the heap another page
+    return chunk;
+}
+
+// ...with `cells` in it (NULL: zero). Returns its cells.
+static uint8_t *add_chunk(purr_grid *g, purr_heap *heap, const int32_t cx, const int32_t cy, const int32_t cz,
+                          const void *cells, const purr_grid_shape *s)
+{
+    const uint64_t chunk = chunk_block(g, heap, cx, cy, cz, s, cells != NULL);
+    uint8_t *to = (uint8_t *)purr_heap_write(heap, chunk);
+    if (cells) memcpy(to, cells, purr_grid_chunk_bytes(s));
+    else memset(to, 0, sizeof(purr_block)); // Its header is cells now; the rest was zero
+    return to;
 }
 
 // The heap a world's grid gets new blocks from (chunks, and a directory with more room): its own, where this
@@ -282,6 +291,79 @@ void *purr_grid_poke_slow(purr_grid *g, const int32_t x, const int32_t y, const 
     if (i) return (uint8_t *)purr_heap_write(heap, purr_grid_records(d)[i - 1u].block) + purr_grid_place(s, x, y, z);
     if (!make) return NULL;
     return add_chunk(g, grid_home(g, s), cx, cy, cz, NULL, s) + purr_grid_place(s, x, y, z);
+}
+
+// The cache is of `g`, with what it holds of it where it still was, else with nothing held. False for a grid none
+// is of: an empty one, or the scratch area's.
+static bool cache_of(purr_grid_cache *c, const purr_grid g)
+{
+    if (purr_grid_cache_fresh(c, g.at)) return true;
+    const purr_heap *heap = purr_heap_read(purr_handle_where(g.at));
+    // A grid of the pack (purr/pack.h) is cached too, against a heap that never moves
+    if (!heap && purr_pack_holds(g.at)) heap = &purr_pack_still;
+    if (!heap || !g.at) return false;
+    const uint32_t moves = __atomic_load_n(&heap->moves, __ATOMIC_RELAXED); // Before anything of it is looked up
+    const purr_grid_dir *d = purr_grid_dir_of(g);
+    if (!d) return false;
+    c->at = g.at;
+    c->heap = heap;
+    c->dir = d;
+    c->moves = moves;
+    c->holds = 0u;
+    return true;
+}
+
+static void cache_hold(purr_grid_cache *c, const int32_t cx, const int32_t cy, const int32_t cz, const uint8_t *cells, const bool written)
+{
+    const uint32_t k = purr_grid_cache_slot(cx, cy, cz);
+    c->held[k] = (purr_grid_held){{cx, cy, cz}, written, cells};
+    c->holds |= 1u << k;
+}
+
+// A chunk's cells, to read, as purr_grid_chunk_at finds them, but without its page's header, which is seldom in the
+// CPU's caches where code goes over a big grid in no order. That says which place the page starts at, and a block
+// starts at its page's first place, or in a page of one.
+static const uint8_t *chunk_cells(const purr_heap *heap, const uint64_t block)
+{
+    if (heap == &purr_pack_still) return purr_grid_chunk_at(NULL, block);
+    purr_page *const *pages = __atomic_load_n(&heap->page, __ATOMIC_ACQUIRE);
+    const purr_page *p = __atomic_load_n(&pages[block >> PURR_HEAP_PAGE_SHIFT], __ATOMIC_ACQUIRE);
+    return (const uint8_t *)purr_page_data(p) + (size_t)(block & ((1u << PURR_HEAP_PAGE_SHIFT) - 1u));
+}
+
+const void *purr_grid_cached_peek_slow(purr_grid_cache *c, const purr_grid g, const int32_t x, const int32_t y, const int32_t z,
+                                       const purr_grid_shape *s)
+{
+    if (!cache_of(c, g)) return purr_grid_peek(g, x, y, z, s);
+    const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
+    const uint32_t i = purr_grid_find(c->dir, cx, cy, cz);
+    const uint8_t *cells = i ? chunk_cells(c->heap, purr_grid_records(c->dir)[i - 1u].block) : NULL;
+    cache_hold(c, cx, cy, cz, cells, false);
+    return cells && purr_grid_inside(c->dir, x, y, z) ? cells + purr_grid_place(s, x, y, z) : NULL;
+}
+
+void *purr_grid_cached_poke_slow(purr_grid_cache *c, purr_grid *g, const int32_t x, const int32_t y, const int32_t z,
+                                 const purr_grid_shape *s, const bool make, const uint32_t where)
+{
+    const int32_t cx = x >> s->shift[0], cy = y >> s->shift[1], cz = z >> s->shift[2];
+    // The grid's own heap may be another run's than `where`'s (purr/heap.h, A heap in runs)
+    const bool ours = where != PURR_IN_SCRATCH && g->at && purr_handle_in(g->at, where);
+    uint8_t *cell = NULL;
+    if (ours && cache_of(c, *g)) {
+        if (!purr_grid_inside(c->dir, x, y, z)) return NULL;
+        const uint32_t i = purr_grid_find(c->dir, cx, cy, cz);
+        if (!i && !make) return NULL;
+        if (i) {
+            purr_heap *heap = purr_heap_of(purr_handle_where(g->at));
+            cell = (uint8_t *)purr_heap_write(heap, purr_grid_records(c->dir)[i - 1u].block) + purr_grid_place(s, x, y, z);
+        }
+    }
+    if (!cell) cell = purr_grid_poke_slow(g, x, y, z, s, make, where);
+    // The chunk is this world's own now. Making it so, or making it, moved blocks: what the cache held is looked up again
+    if (cell && where != PURR_IN_SCRATCH && purr_handle_in(g->at, where) && cache_of(c, *g)) {
+        cache_hold(c, cx, cy, cz, cell - purr_grid_place(s, x, y, z), true);
+    }
+    return cell;
 }
 
 purr_grid purr_grid_new(const uint32_t dims, const int32_t x, const int32_t y, const int32_t z)
@@ -1013,6 +1095,234 @@ void purr_par_end(purr_par_loop *l)
     l->tiles = NULL;
 }
 
+// ---------------------------------------------------------------------------
+// Loops over rows that write grids at a cell each row works out (see purr/grid.h)
+
+// A chunk's cells in its buffer, past its place in the chain
+#define SCATTER_HEAD ((uint32_t)((sizeof(purr_grid_scatter_chunk) + 63u) & ~(size_t)63u))
+#define SCATTER_NEVER UINT64_MAX // No write has made the chunk yet
+
+static uint8_t *scatter_cells(purr_grid_scatter_chunk *c)
+{
+    return (uint8_t *)c + SCATTER_HEAD;
+}
+
+bool purr_grid_scatter_begin(purr_grid_scatter_table *t, purr_grid *g, const purr_grid_shape *s, const uint32_t where)
+{
+    *t = (purr_grid_scatter_table){.grid = g, .shape = s, .where = where};
+    if (!purr_heap_of(where) || (g->at && !purr_handle_in(g->at, where))) return false;
+    if (g->at) {
+        t->heap = purr_heap_of(purr_handle_where(g->at));
+        t->dir = dir_of(t->heap, *g);
+    }
+    t->chains = purr_scratch_memory(PURR_GRID_SCATTER_CHAINS * sizeof *t->chains);
+    memset(t->chains, 0, PURR_GRID_SCATTER_CHAINS * sizeof *t->chains);
+    return true;
+}
+
+static purr_grid_scatter_chunk **scatter_chain(const purr_grid_scatter_table *t, const int32_t c[3])
+{
+    return &t->chains[purr_grid_hash(c[0], c[1], c[2]) & (PURR_GRID_SCATTER_CHAINS - 1u)];
+}
+
+// The buffer of the chunk at `c` among those from `from` up to `end` in its chain, or NULL
+static purr_grid_scatter_chunk *scatter_find(purr_grid_scatter_chunk *from, const purr_grid_scatter_chunk *end, const int32_t c[3])
+{
+    for (; from != end; from = from->next) {
+        if (from->chunk[0] == c[0] && from->chunk[1] == c[1] && from->chunk[2] == c[2]) return from;
+    }
+    return NULL;
+}
+
+// The chunk at `c` as the loop found it, or NULL for none
+static const uint8_t *scatter_was(const purr_grid_scatter_table *t, const int32_t c[3])
+{
+    const uint32_t i = t->dir && t->dir->records ? purr_grid_find(t->dir, c[0], c[1], c[2]) : 0u;
+    return i ? purr_grid_chunk_at(t->heap, purr_grid_records(t->dir)[i - 1u].block) : NULL;
+}
+
+const void *purr_grid_scatter_peek_slow(purr_grid_scatter_cache *cache, const purr_grid_scatter_table *t, const int32_t x,
+                                        const int32_t y, const int32_t z)
+{
+    const purr_grid_shape *s = t->shape;
+    const int32_t c[3] = {x >> s->shift[0], y >> s->shift[1], z >> s->shift[2]};
+    purr_grid_scatter_chunk *made = scatter_find(__atomic_load_n(scatter_chain(t, c), __ATOMIC_ACQUIRE), NULL, c);
+    if (made) purr_memory_sync(); // On another thread, maybe
+    // (Its buffer isn't this share's to write in until a write has said it makes the chunk: poke_slow. And where another
+    // share makes one meanwhile, this one's cells of the chunk are still as the loop found them)
+    const uint8_t *cells = made ? scatter_cells(made) : scatter_was(t, c);
+    *purr_grid_scatter_at(cache, c[0], c[1], c[2]) = (purr_grid_scatter_held){{c[0], c[1], c[2]}, true, cells, NULL};
+    return cells ? cells + purr_grid_place(s, x, y, z) : NULL;
+}
+
+void *purr_grid_scatter_poke_slow(purr_grid_scatter_cache *cache, const purr_grid_scatter_table *t, const int32_t x, const int32_t y,
+                                  const int32_t z, const bool make, const uint64_t write)
+{
+    const purr_grid_shape *s = t->shape;
+    const int32_t c[3] = {x >> s->shift[0], y >> s->shift[1], z >> s->shift[2]};
+    purr_grid_scatter_chunk **chain = scatter_chain(t, c);
+    purr_grid_scatter_chunk *head = __atomic_load_n(chain, __ATOMIC_ACQUIRE);
+    purr_grid_scatter_chunk *made = scatter_find(head, NULL, c);
+    if (!made) {
+        const uint8_t *was = scatter_was(t, c);
+        if (!was && !make) return NULL;
+        const uint32_t bytes = purr_grid_chunk_bytes(s);
+        purr_grid_scatter_chunk *mine = (purr_grid_scatter_chunk *)(void *)pool_take(SCATTER_HEAD + bytes);
+        *mine = (purr_grid_scatter_chunk){.chunk = {c[0], c[1], c[2]}, .there = was != NULL, .first = SCATTER_NEVER};
+        if (was) memcpy(scatter_cells(mine), was, bytes);
+        else memset(scatter_cells(mine), 0, bytes);
+        while (!made) {
+            mine->next = head;
+            if (__atomic_compare_exchange_n(chain, &head, mine, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) made = mine;
+            else made = scatter_find(head, mine->next, c); // Another share's got there first, with this chunk or another
+        }
+        if (made != mine) pool_give((uint8_t *)mine, SCATTER_HEAD + bytes);
+    }
+    purr_memory_sync(); // On another thread, maybe
+    if (!made->there) {
+        if (make) {
+            uint64_t first = __atomic_load_n(&made->first, __ATOMIC_RELAXED);
+            while (write < first && !__atomic_compare_exchange_n(&made->first, &first, write, true, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+            }
+        } else {
+            return scatter_cells(made) + purr_grid_place(s, x, y, z); // Not held: a write to come may be the first that makes it
+        }
+    }
+    uint8_t *cells = scatter_cells(made);
+    *purr_grid_scatter_at(cache, c[0], c[1], c[2]) = (purr_grid_scatter_held){{c[0], c[1], c[2]}, true, cells, cells};
+    return cells + purr_grid_place(s, x, y, z);
+}
+
+// A chunk to make, and once it is, the block it's in
+typedef struct scatter_new {
+    purr_grid_scatter_table *table;
+    purr_grid_scatter_chunk *chunk;
+    purr_heap *heap;
+    uint64_t block;
+    uint8_t *to;
+} scatter_new;
+
+static int compare_first(const void *a, const void *b)
+{
+    const uint64_t p = ((const scatter_new *)a)->chunk->first, q = ((const scatter_new *)b)->chunk->first;
+    return p < q ? -1 : p > q;
+}
+
+#define SCATTER_COPIES 16u // Chunks a task copies
+
+typedef struct scatter_copies {
+    const scatter_new *made;
+    uint32_t count;
+} scatter_copies;
+
+static void copy_chunks(void *context, const uint32_t task)
+{
+    const scatter_copies *c = context;
+    const uint32_t from = task * SCATTER_COPIES, to = c->count - from > SCATTER_COPIES ? from + SCATTER_COPIES : c->count;
+    for (uint32_t i = from; i < to; i++) {
+        memcpy(c->made[i].to, scatter_cells(c->made[i].chunk), purr_grid_chunk_bytes(c->made[i].table->shape));
+    }
+}
+
+void purr_grid_scatter_commit(purr_grid_scatter_table *tables, const uint32_t count)
+{
+    purr_memory_sync(); // What the shares made on other threads
+    uint32_t news = 0;
+    uint64_t bytes = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        purr_grid_scatter_table *t = &tables[i];
+        for (uint32_t k = 0; k < PURR_GRID_SCATTER_CHAINS; k++) {
+            for (purr_grid_scatter_chunk *c = t->chains[k]; c; c = c->next) {
+                if (c->there) { // Where it was: writing in it moves nothing
+                    purr_heap *heap = grid_home(t->grid, t->shape);
+                    const purr_grid_dir *d = dir_of(heap, *t->grid);
+                    const uint64_t block = purr_grid_records(d)[purr_grid_find(d, c->chunk[0], c->chunk[1], c->chunk[2]) - 1u].block;
+                    const uint32_t size = purr_grid_chunk_bytes(t->shape);
+                    if (!purr_same_bytes(purr_grid_chunk_at(heap, block), scatter_cells(c), size)) {
+                        memcpy(purr_heap_write(heap, block), scatter_cells(c), size);
+                    }
+                } else if (c->first != SCATTER_NEVER) {
+                    news++;
+                    bytes += purr_grid_chunk_bytes(t->shape);
+                }
+            }
+        }
+    }
+    if (news) {
+        scatter_new *made = purr_scratch_memory(news * sizeof *made);
+        uint32_t n = 0;
+        for (uint32_t i = 0; i < count; i++) {
+            for (uint32_t k = 0; k < PURR_GRID_SCATTER_CHAINS; k++) {
+                for (purr_grid_scatter_chunk *c = tables[i].chains[k]; c; c = c->next) {
+                    if (!c->there && c->first != SCATTER_NEVER) made[n++] = (scatter_new){.table = &tables[i], .chunk = c};
+                }
+            }
+        }
+        qsort(made, news, sizeof *made, compare_first);
+        for (uint32_t i = 0; i < news; i++) { // As purr_grid_poke_slow makes one
+            purr_grid *g = made[i].table->grid;
+            const purr_grid_shape *s = made[i].table->shape;
+            const int32_t *c = made[i].chunk->chunk;
+            if (!g->at) {
+                const int32_t open[3] = {0, 0, 0};
+                g->at = purr_handle_of(made[i].table->where, new_dir(purr_heap_of(made[i].table->where), open, s));
+            }
+            made[i].heap = grid_home(g, s);
+            made[i].block = chunk_block(g, made[i].heap, c[0], c[1], c[2], s, true);
+        }
+        for (uint32_t i = 0; i < news; i++) made[i].to = (uint8_t *)purr_heap_write(made[i].heap, made[i].block);
+        scatter_copies copies = {made, news};
+        purr_parallel_for((news + SCATTER_COPIES - 1u) / SCATTER_COPIES, copy_chunks, &copies, bytes / 2u);
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        for (uint32_t k = 0; k < PURR_GRID_SCATTER_CHAINS; k++) {
+            for (purr_grid_scatter_chunk *c = tables[i].chains[k], *next; c; c = next) {
+                next = c->next;
+                pool_give((uint8_t *)c, SCATTER_HEAD + purr_grid_chunk_bytes(tables[i].shape));
+            }
+        }
+    }
+}
+
+void purr_scatter_buckets_begin(purr_scatter_buckets *b, const uint32_t total, const uint32_t tasks)
+{
+    b->total = total;
+    b->tasks = tasks;
+    b->counts = purr_scratch_memory((size_t)tasks * PURR_GRID_SCATTER_SHARES * sizeof *b->counts);
+    memset(b->counts, 0, (size_t)tasks * PURR_GRID_SCATTER_SHARES * sizeof *b->counts);
+    b->raw = purr_scratch_memory((size_t)total * sizeof *b->raw);
+    b->sorted = purr_scratch_memory((size_t)total * sizeof *b->sorted);
+}
+
+// A task's rows, each to the next place of its share that's the task's
+static void sort_rows(void *context, const uint32_t task)
+{
+    purr_scatter_buckets *b = context;
+    const uint32_t each = (b->total + b->tasks - 1u) / b->tasks;
+    const uint32_t from = task * each, to = from + each < b->total ? from + each : b->total;
+    uint32_t *next = &b->counts[task * PURR_GRID_SCATTER_SHARES];
+    for (uint32_t i = from; i < to; i++) {
+        if (b->raw[i].bucket != UINT32_MAX) b->sorted[next[b->raw[i].bucket]++] = b->raw[i];
+    }
+}
+
+void purr_scatter_buckets_sort(purr_scatter_buckets *b)
+{
+    uint32_t sum = 0;
+    for (uint32_t share = 0; share < PURR_GRID_SCATTER_SHARES; share++) {
+        b->bucket_start[share] = sum;
+        for (uint32_t task = 0; task < b->tasks; task++) {
+            uint32_t *here = &b->counts[task * PURR_GRID_SCATTER_SHARES + share];
+            const uint32_t rows = *here;
+            *here = sum;
+            sum += rows;
+        }
+    }
+    b->bucket_start[PURR_GRID_SCATTER_SHARES] = sum;
+    purr_parallel_for(b->tasks, sort_rows, b, (uint64_t)b->total * 20u);
+}
+
+// ---------------------------------------------------------------------------
 // In order, a row at a time
 
 // The cells of chunk place `c` along axis `a`, within the grid's size there:

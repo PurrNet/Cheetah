@@ -26,8 +26,8 @@
 #   purr_godot_headless: a project set up with no editor (the plugin on in project.godot, no autoload), built by a script,
 #     a test that adds the main scene, a run and the editor, each with no error, warning or leak (headless.mjs)
 #   purr_godot_menu_scene, purr_godot_csharp_menu_scene: a game that opens in a menu, with the scripts of docs/pages/scenes.md:
-#     the menu over the level, a lobby whose command opens the level, and a menu whose plain script opens it, which the
-#     build and the running game say (menu_scene.mjs)
+#     the menu over the level, a lobby whose command opens the level, and a standalone menu that selects a level
+#     after a failed join (menu_scene.mjs)
 #   purr_godot_resume, purr_godot_csharp_resume: Play stopped and pressed again in a real editor goes on with its match, or
 #     starts over and says why (resume.mjs)
 #   purr_godot_inspect, purr_godot_csharp_inspect: values of a played game's nodes changed in a real editor's Inspector: each
@@ -88,6 +88,9 @@
 #     later ones, which have more scenes before those (numbers/), and one whose scene is gone is named and not shown
 #   purr_godot_pointed, purr_godot_pointed2d, purr_godot_csharp_pointed, purr_godot_csharp_pointed2d: plain nodes that
 #     simulated fields are set to (pointed/) are in the match for their places, go with what they're under and are shown there
+#   purr_godot_under, purr_godot_under2d, purr_godot_csharp_under, purr_godot_csharp_under2d: nodes under plain ones that
+#     are moved, turned and scaled in the scene (under/) have the place on them that Godot gives, read and set, by their
+#     own code and by another's, and as they go under a simulated node or are made there
 #   purr_godot_csharp_objects: objects of the game's own classes that the match keeps (objects/), alone, of a family and in each
 #     collection, as a HUD in plain C# reads them in each frame
 #   purr_godot_rays, purr_godot_rays2d, purr_godot_csharp_rays, purr_godot_csharp_rays2d: RayCast nodes simulated code asks
@@ -312,7 +315,7 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_physics2d PROPERTIES TIMEOUT 600 LABELS godot)
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers tiles2d)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers tiles2d)
         add_test(NAME purr_godot_${rig}
             COMMAND ${purr_godot_run} -DMODE=${rig} "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
@@ -466,7 +469,7 @@ if(PURR_GODOT_DOTNET AND PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_csharp_run} -DMODE=spawner_csharp
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spawner_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_csharp_spawner PROPERTIES TIMEOUT 600 LABELS "godot;godot-csharp")
-    foreach(rig shapes shapes2d carried carried2d pointed pointed2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers objects tiles2d)
+    foreach(rig shapes shapes2d carried carried2d pointed pointed2d under under2d made made2d rays rays2d disabled disabled2d navigation agents angles angles2d numbers objects tiles2d)
         add_test(NAME purr_godot_csharp_${rig}
             COMMAND ${purr_godot_csharp_run} -DMODE=${rig}_csharp
                 "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/${rig}_csharp" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

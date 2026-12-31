@@ -13,6 +13,8 @@ static func tick(scene: Node, scenario: Dictionary, trace: Dictionary) -> void:
 	for value: String in scenario.reads:
 		var from: Array = scenario.reads[value]
 		var node := scene.get_node_or_null(NodePath(from[0]))
+		if node == null:   # (code may have put it under another)
+			node = scene.find_child((from[0] as String).get_file(), true, false)
 		trace[value].append(_plain(_bone(node, from[2], from[1]) if from.size() > 2 else _read(node, from[1])))
 
 

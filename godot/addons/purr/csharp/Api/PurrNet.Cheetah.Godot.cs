@@ -321,9 +321,11 @@ namespace PurrNet.Cheetah
         /// </summary>
         public static string Region => PurrGodotBridge.SessionRegion();
         /// <summary>Starts a match of this machine's own, leaving any current one. <c>Open</c> lets others join it.</summary>
-        public static bool Start() => PurrGodotBridge.SessionRequest(1);
-        public static bool Join(string code) => PurrGodotBridge.SessionRequest(2, code);
-        public static bool ConnectTo(string address, int port = 7777) => PurrGodotBridge.SessionRequest(3, address, port);
+        public static bool Start() => Start("");
+        public static bool Start(string scene) => PurrGodotBridge.SessionRequest(1, scene: scene);
+        public static bool Join(string code) => Join(code, "");
+        public static bool Join(string code, string scene) => PurrGodotBridge.SessionRequest(2, code, scene: scene);
+        public static bool ConnectTo(string address, int port = 7777, string scene = "") => PurrGodotBridge.SessionRequest(3, address, port, scene: scene);
         /// <summary>Leaves this match. This machine is then in none, until <c>Start</c>, <c>Open</c> or a join.</summary>
         public static bool Leave() => PurrGodotBridge.SessionRequest(4);
         /// <summary>
@@ -332,7 +334,7 @@ namespace PurrNet.Cheetah
         /// open and <c>Disconnected</c> says so.
         /// <code>Session.Open(code: "K7QF2M");</code>
         /// </summary>
-        public static bool Open(int port = 0, string code = "") => PurrGodotBridge.SessionRequest(5, code, port);
+        public static bool Open(int port = 0, string code = "", string scene = "") => PurrGodotBridge.SessionRequest(5, code, port, scene: scene);
         public static bool Close() => PurrGodotBridge.SessionRequest(6);
         public static bool Kick(PlayerID player, string message = "") => PurrGodotBridge.SessionRequest(7, message, (int)player.Id);
         public static bool KickAll(string message = "") => PurrGodotBridge.SessionRequest(8, message);
@@ -346,17 +348,18 @@ namespace PurrNet.Cheetah
         /// <code>var result = await Session.JoinAsync(code);
         /// if (!result.Ok) status.Text = result.Message;</code>
         /// </summary>
-        public static Task<SessionResult> JoinAsync(string code) => PurrGodotBridge.SessionRequestAsync(2, code);
+        public static Task<SessionResult> JoinAsync(string code) => JoinAsync(code, "");
+        public static Task<SessionResult> JoinAsync(string code, string scene) => PurrGodotBridge.SessionRequestAsync(2, code, scene: scene);
 
         /// <summary>
         /// Lets others join this match, like <c>Open</c>, and returns once they can, with the code in <c>Room</c>.
         /// </summary>
-        public static Task<SessionResult> OpenAsync(int port = 0, string code = "") => PurrGodotBridge.SessionRequestAsync(5, code, port);
+        public static Task<SessionResult> OpenAsync(int port = 0, string code = "", string scene = "") => PurrGodotBridge.SessionRequestAsync(5, code, port, scene: scene);
 
         /// <summary>
         /// Connects directly to a match, like <c>ConnectTo</c>, and tells you how it went, like <c>JoinAsync</c>.
         /// </summary>
-        public static Task<SessionResult> ConnectToAsync(string address, int port = 7777) => PurrGodotBridge.SessionRequestAsync(3, address, port);
+        public static Task<SessionResult> ConnectToAsync(string address, int port = 7777, string scene = "") => PurrGodotBridge.SessionRequestAsync(3, address, port, scene: scene);
 
         /// <summary>
         /// Every player in the match, this machine's included. Empty when this machine is in no match.

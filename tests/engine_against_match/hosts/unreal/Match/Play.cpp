@@ -9,7 +9,9 @@
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "Internationalization/Regex.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "PurrBuild.h"
 #include "PurrDrawing.h"
@@ -107,6 +109,8 @@ namespace
 		IFileManager::Get().DeleteDirectory(*To, false, true);
 		IFileManager::Get().MakeDirectory(*To, true);
 		for (const FString& File : Files) IFileManager::Get().Copy(*(To / File), *PlaceOf(File, Level[0]->Game));
+		FString Beside; // One more class in every match, which no scene has
+		if (FParse::Value(FCommandLine::Get(), TEXT("Beside="), Beside)) IFileManager::Get().Copy(*(To / Beside + TEXT(".h")), *(FPaths::GameSourceDir() / TEXT("Against/Cases/beside") / Beside + TEXT(".h")));
 		FPurrBuild::OtherSource = To;
 		const double Began = FPlatformTime::Seconds();
 		Out.bBuilt = FPurrBuild::Build(World);

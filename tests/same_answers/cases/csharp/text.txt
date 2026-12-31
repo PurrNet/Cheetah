@@ -225,3 +225,17 @@ public class It
         string d = $"{some}{none}" + some + none + some.ToString() + none.ToString(); Say($"{d} {half:F1}|{none:D3}|{some:D3}");
     }
 }
+
+### MadeByCalls
+public struct ItRoom
+{
+    public string name, sign; public int area;
+    public ItRoom(string name, int wide, int deep) { this.name = name; area = Area(wide, deep); sign = name + " hall"; }
+    static int Area(int wide, int deep) => wide * deep;
+}
+public static class ItMap { public static readonly ItRoom Great = new ItRoom("Great", 4, 5); }
+public class It
+{
+    static readonly ItRoom Small = new ItRoom("Small", 2, 3); ItRoom kept; string label;
+    void Run() { kept = ItMap.Great; label = Small.sign; Say($"{ItMap.Great.name} {ItMap.Great.area} {Small.name} {Small.area}"); Say($"{kept.sign} {kept.area} {label}"); }
+}

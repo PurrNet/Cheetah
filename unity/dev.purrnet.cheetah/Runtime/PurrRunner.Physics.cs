@@ -345,14 +345,23 @@ namespace PurrNet.Cheetah.Unity
         static readonly List<MonoBehaviour> touchScripts = new List<MonoBehaviour>(), touchBeside = new List<MonoBehaviour>();
         static readonly List<Collider> touchColliders = new List<Collider>();
 
+        // The entity's object a collider is in: not a plain one, which moves nothing (PurrRunner.Plain.cs)
+        static PurrEntity Over(Collider collider)
+        {
+            var over = collider.GetComponentInParent<PurrEntity>(true);
+            while (over != null && over.Plain) over = over.transform.parent != null ? over.transform.parent.GetComponentInParent<PurrEntity>(true) : null;
+            return over;
+        }
+
         static void PhysicsUnheard(PurrEntity view)
         {
+            if (view.Plain) return;
             view.GetComponentsInChildren(true, touchColliders);
             var simulated = (PurrBodyClass != null && view.TryGetComponent(PurrBodyClass, out _))
                 || (PurrControllerClass != null && view.TryGetComponent(PurrControllerClass, out _));
             foreach (var collider in touchColliders)
             {
-                if (collider.GetComponentInParent<PurrEntity>(true) != view) continue; // Another entity's
+                if (Over(collider) != view) continue; // Another entity's
                 if (collider.gameObject == view.gameObject) simulated = true;
                 else Unheard(view, collider.gameObject);
             }

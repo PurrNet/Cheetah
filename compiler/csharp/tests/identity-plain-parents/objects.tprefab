@@ -1,0 +1,14 @@
+// What Unity's bake writes of a scene with an object of each class
+prefab Yard
+{
+    entity Slider { offered Transform { localPosition = float3(1, 0, 0) }; Slider; }
+    entity Turner { offered Transform { localPosition = float3(1, 0, 0) }; Turner; }
+    entity Grower { offered Transform { localPosition = float3(1, 0, 0) }; Grower; }
+    entity Setter { offered Transform { localPosition = float3(1, 0, 0) }; Setter; }
+    entity Leaver { offered Transform { localPosition = float3(1, 0, 0) }; Leaver; }
+    entity Finder { offered Transform { localPosition = float3(1, 0, 0) }; Finder; }
+    entity Counted { offered Transform { localPosition = float3(1, 0, 0) }; Counted; }
+    entity Walker { offered Transform { localPosition = float3(1, 0, 0) }; Walker; }
+    entity Target { offered Transform { localPosition = float3(1, 0, 0) }; Target; }
+    entity Hunter { offered Transform { localPosition = float3(1, 0, 0) }; Hunter { yard = Yard, target = Target }; }
+}

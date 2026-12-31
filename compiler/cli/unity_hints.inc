@@ -352,7 +352,7 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
 {
     int notes = 0;
     for (int i = 0; i < hints_note_count; i++) notes += hints_notes[i].n == n && strcmp(hints_notes[i].guid, e->file->guid) == 0;
-    const bool entity = reached && (root || emitted_entity(n));
+    const bool entity = reached && (root || (emitted_entity(n) && !plain_unnamed(n)));
     if (!entity && !notes && !hints_has_kinds(n)) return;
     bool off = false;
     for (const node *up = n; up; up = up->parent) off |= !up->active;
@@ -381,6 +381,7 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
     if (children_entity(n)) hints_list_item(&hints_out, &count, "children");
     if (named_entity(n)) hints_list_item(&hints_out, &count, "named");
     if (n->referenced) hints_list_item(&hints_out, &count, "referenced");
+    if (n->plain_named) hints_list_item(&hints_out, &count, "above");
     if (!reached) hints_list_item(&hints_out, &count, "off");
     else if (off) hints_list_item(&hints_out, &count, "keptOff");
     if (physics_unity_only(n) && hints_physics(n)) hints_list_item(&hints_out, &count, "unityOnly");

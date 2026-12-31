@@ -62,6 +62,13 @@ purr_add_game(purr_statemachines SOURCES statemachines/test/game.purr NAME game
 target_include_directories(purr_statemachines PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_statemachines COMMAND purr_statemachines)
 
+# Places under a parent the match doesn't have: the sums Unreal's front end and Godot's both write calls of
+purr_add_game(purr_plainparents SOURCES plainparents/test/game.purr NAME game
+    PACKAGES PlainParents plainparents/plainparents.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" plainparents/test/game_test.c)
+target_include_directories(purr_plainparents PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_plainparents COMMAND purr_plainparents)
+
 # Paths over a walkable surface: nearest points, A* and the funnel, a ray along it
 purr_add_game(purr_navigation SOURCES navigation/test/game.purr NAME game
     PACKAGES Navigation navigation/navigation.purr Geometry geometry/geometry.purr
@@ -2028,6 +2035,13 @@ purr_add_game(purr_animator_root_apart SOURCES box3d/bridge.c animator/animator_
 target_include_directories(purr_animator_root_apart PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_root_apart PRIVATE purr_box3d)
 add_test(NAME purr_animator_root_apart COMMAND purr_animator_root_apart)
+# ...and on bodies whose object something above it sizes, which an engine's bake marks
+purr_add_game(purr_animator_bodies_sized SOURCES box2d/bridge.c box3d/bridge.c animator/animator_bridge.c animator/test/bodies_sized.purr NAME bodies_sized
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/bodies_sized_test.c)
+target_include_directories(purr_animator_bodies_sized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_bodies_sized PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_animator_bodies_sized COMMAND purr_animator_bodies_sized)
 # ...and shapes on the bones of an animator whose object a Unity project's code moves and sizes, with Box3D's glue for one
 purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_moved.purr NAME bones_moved
     PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.moved.purr"

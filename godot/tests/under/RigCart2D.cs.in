@@ -1,0 +1,15 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// cart2d.gd in C#: moves, and RigHop2D goes under it
+public partial class RigCart2D : SimulatedIdentity2D
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks <= 30) Position += new Vector2(0, 1);
+    }
+}

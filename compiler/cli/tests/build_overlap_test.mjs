@@ -270,12 +270,15 @@ try {
             },
         };
         const result = await run(["unity", game, "-o", out], {
-            PURR_JOBS: "1", PURR_TEST_BUILD_EVENTS: events,
+            PURR_JOBS: "1", PURR_TEST_BUILD_EVENTS: events, PURR_TEST_BUILD_REQUIRE_VARIABLES: "1",
             PURR_TEST_BUILD_LIBRARY: schemaLibrary, PURR_TEST_UNITY_SCHEMA: sampleSchema,
         });
         assert(!active.error, active.error?.stack);
         assert(active.requested, "unity-serial: asset barrier wasn't exercised");
-        assert.equal(result.code, 0, result.said);
+        assert.equal(result.code, 0, result.said); // (14: a file whose debug info isn't what it should have)
+        for (const name of [/_plumbing_code\d+\.c$/, /_plumbing\.c$/]) {
+            assert(readdirSync(events).some(file => name.test(file)), `unity-serial: a ${name} was compiled`);
+        }
         assert(existsSync(join(out, embedLibrary)), "unity-serial: purr_embed was linked");
         console.log("  unity-serial passed");
     }

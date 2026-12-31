@@ -58,11 +58,25 @@ static bool query_binding_previous(const param *q, const param *selection, const
     return false;
 }
 
+static int previous_kept_count(const gen *g)
+{
+    int n = 0;
+    for (int a = 0; a < g->prog->archetypes.count; a++) n += arch_keeps(g, a);
+    return n;
+}
+
+static int previous_kept_slot(const gen *g, const int target)
+{
+    int n = 0;
+    for (int a = 0; a < target; a++) n += arch_keeps(g, a);
+    return arch_keeps(g, target) ? n : -1;
+}
+
 // The kept table of archetype `a` in world `world`, as C.
-static const char *previous_table(const char *world, const int a)
+static const char *previous_table(const gen *g, const char *world, const int a)
 {
     sb b = {0};
-    sb_printf(&b, "&%s->purr_previous->kept%d", world, a);
+    sb_printf(&b, "&%s->purr_previous->tables[%d]", world, previous_kept_slot(g, a));
     return b.data;
 }
 
@@ -158,6 +172,37 @@ static void gen_previous_keep(gen *g)
     const bool heap = previous_heap(g);
     const bool late = prog->keeps_previous_entities;
     const uint64_t plan = previous_plan(g);
+    const int kept_count = previous_kept_count(g);
+    if (kept_count > 0) {
+        sb_put(o, "static const uint32_t purr_kept_cols[] = {");
+        int total_cols = 0;
+        VEC(int) starts = {0};
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (!arch_keeps(g, a)) continue;
+            vec_push(starts, total_cols);
+            sb_printf(o, "%s0u", total_cols++ ? ", " : "");
+            for (int c = 0; c < prog->components.count; c++) {
+                if (!arch_stores(g, a, c)) continue;
+                const decl *d = prog->components.items[c];
+                if (comp_sparse(g, c)) {
+                    sb_printf(o, ", %du", arch_presence(g, a, c));
+                    total_cols++;
+                }
+                if (!d->kept_previous) continue;
+                // The lanes some code reads of the tick's start, and no others: a lane nobody reads is nobody's to keep
+                for (int k = 0; k < comp_lanes(d); k++) {
+                    if (previous_wanted(g, d, k)) {
+                        sb_printf(o, ", %du", arch_column(g, a, c) + k);
+                        total_cols++;
+                    }
+                }
+            }
+        }
+        vec_push(starts, total_cols);
+        sb_printf(o, "};\nstatic const uint32_t purr_kept_starts[%d] = {", kept_count + 1);
+        for (int i = 0; i < starts.count; i++) sb_printf(o, "%s%du", i ? ", " : "", starts.items[i]);
+        sb_put(o, "};\n\n");
+    }
     sb_put(o, "// Serial, before the tick's systems: what they read as the tick started\n"
               "static void purr_previous_keep(purr_world *w)\n{\n"
               "    struct purr_previous *p = w->purr_previous;\n");
@@ -165,21 +210,12 @@ static void gen_previous_keep(gen *g)
     sb_printf(o, "    if (p && p->plan != %lluull) {\n        free(p);\n        p = NULL;\n    }\n"
                  "    if (!p) {\n        w->purr_previous = p = purr_alloc_zeroed(1u, sizeof *p);\n        p->plan = %lluull;\n    }\n",
               (unsigned long long)plan, (unsigned long long)plan);
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        if (!arch_keeps(g, a)) continue;
-        sb_printf(o, "    {\n        static const uint32_t purr_kept[] = {0u");
-        for (int c = 0; c < prog->components.count; c++) {
-            if (!arch_stores(g, a, c)) continue;
-            const decl *d = prog->components.items[c];
-            if (comp_sparse(g, c)) sb_printf(o, ", %du", arch_presence(g, a, c));
-            if (!d->kept_previous) continue;
-            // The lanes some code reads of the tick's start, and no others: a lane nobody reads is nobody's to keep
-            for (int k = 0; k < comp_lanes(d); k++) {
-                if (previous_wanted(g, d, k)) sb_printf(o, ", %du", arch_column(g, a, c) + k);
-            }
-        }
-        sb_printf(o, "};\n        purr_table_keep(&p->kept%d, &w->%s, %s, purr_kept, (uint32_t)(sizeof purr_kept / sizeof *purr_kept));\n    }\n",
-                  a, arch_name(g, a), arch_columns(g, a));
+    if (kept_count > 0) {
+        sb_printf(o, "    for (uint32_t purr_ki = 0u; purr_ki < %du; purr_ki++) {\n"
+                     "        const uint16_t purr_a = purr_kept_arches[purr_ki];\n"
+                     "        purr_table_keep(&p->tables[purr_ki], purr_arch_table(w, purr_a), purr_arches[purr_a].columns,\n"
+                     "                        purr_kept_cols + purr_kept_starts[purr_ki], purr_kept_starts[purr_ki + 1u] - purr_kept_starts[purr_ki]);\n"
+                     "    }\n", kept_count);
     }
     if (heap) {
         // Each kept owner's heap, once: those C can write, and every owner of a game of one heap, are in the match's
@@ -201,7 +237,7 @@ static void gen_previous_keep(gen *g)
 
 }
 
-// The struct, and keeping and letting go, once the archetypes' columns are written.
+// The struct, and keeping and letting go, once the archetypes' columns and component tables are written.
 static void gen_previous_helpers(gen *g)
 {
     const program *prog = g->prog;
@@ -210,20 +246,26 @@ static void gen_previous_helpers(gen *g)
     const bool heap = previous_heap(g);
     const bool late = prog->keeps_previous_entities;
     const uint64_t plan = previous_plan(g);
+    const int kept_count = previous_kept_count(g);
     sb_put(o, "// Components as the tick started, for queries' `previous` bindings: pages kept while the tick's systems run\n"
               "struct purr_previous {\n    uint64_t plan; // Which tables these are\n");
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        if (arch_keeps(g, a)) sb_printf(o, "    purr_table kept%d; // %s\n", a, arch_label(g, a));
-    }
+    if (kept_count > 0) sb_printf(o, "    purr_table tables[%d];\n", kept_count);
     if (heap) sb_put(o, "    purr_heaps heap; // ...and the heaps their text and lists are in, as they were\n");
     if (late) sb_put(o, "    purr_entities entities; // ...and where each entity was: a handler finds one by it once rows have moved\n");
     sb_put(o, "    bool kept;\n};\n\n");
-    // ...and where in it each archetype's table is, for a loop many of them share (loop_layouts_codegen.inc)
-    sb_put(o, "static const uint32_t purr_kept_offsets[PURR_ARCHETYPE_COUNT] __attribute__((unused)) = {");
-    for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
-        if (arch_keeps(g, a)) sb_printf(o, "%s[%d] = (uint32_t)offsetof(struct purr_previous, kept%d)", n++ ? ", " : "", a, a);
+    if (kept_count > 0) {
+        // Where in purr_previous.kept each archetype's table is, for shared loops and component lookups
+        sb_put(o, "static const uint16_t purr_kept_index[PURR_ARCHETYPE_COUNT] __attribute__((unused)) = {");
+        for (int a = 0, slot = 0; a < prog->archetypes.count; a++) {
+            if (arch_keeps(g, a)) sb_printf(o, "%s%du", a ? ", " : "", slot++);
+            else sb_printf(o, "%sUINT16_MAX", a ? ", " : "");
+        }
+        sb_printf(o, "};\nstatic const uint16_t purr_kept_arches[%d] __attribute__((unused)) = {", kept_count);
+        for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
+            if (arch_keeps(g, a)) sb_printf(o, "%s%du", n++ ? ", " : "", a);
+        }
+        sb_put(o, "};\n\n");
     }
-    sb_put(o, "};\n\n");
 
     // (Defined once every loop is written, when the lanes they read are known: gen_previous_keep)
     sb_put(o, "static void purr_previous_keep(purr_world *w);\n\n");
@@ -234,8 +276,10 @@ static void gen_previous_helpers(gen *g)
     sb_printf(o, "    if (!p) return;\n    if (p->plan != %lluull) { // Another build's (a reload): nothing of it is known\n"
                  "        if (all) {\n            free(p);\n            w->purr_previous = NULL;\n        }\n        return;\n    }\n",
               (unsigned long long)plan);
-    for (int a = 0; a < prog->archetypes.count; a++) {
-        if (arch_keeps(g, a)) sb_printf(o, "    purr_table_unkeep(&p->kept%d, %s, all);\n", a, arch_columns(g, a));
+    if (kept_count > 0) {
+        sb_printf(o, "    for (uint32_t purr_ki = 0u; purr_ki < %du; purr_ki++)\n"
+                     "        purr_table_unkeep(&p->tables[purr_ki], purr_arches[purr_kept_arches[purr_ki]].columns, all);\n",
+                  kept_count);
     }
     if (heap) sb_put(o, "    if (p->kept || all) purr_heaps_free(&p->heap);\n");
     if (late) sb_put(o, "    if (p->kept || all) purr_entities_free(&p->entities);\n");
@@ -250,36 +294,43 @@ static void gen_previous_helpers(gen *g)
         const decl *d = prog->components.items[c];
         if (!d->kept_previous || d->is_local) continue;
         const char *name = type_cname(d);
-        bool put = decl_has_text(d); // Whether anything is put in *out: not for a component with no fields, or that no entity has
+        const bool has_any = kept_count > 0 && comp_stored_count(g, c) > 0;
         sb_printf(o, "// An entity's %s as the tick started, into *out (NULL: only whether it had one): false when it had none, or\n"
                      "// nothing is kept (outside a tick, or once its changes are in)\n"
-                     "PURR_HELPER bool purr_previous_%s(const purr_world *w, const purr_entity e, %s *out)\n{\n"
-                     "    const struct purr_previous *p = w->purr_previous;\n"
-                     "    if (!p || !p->kept) return false;\n"
-                     "    const purr_location at = purr_entity_location(&%s->entities, e);\n"
-                     "    switch (at.archetype) {\n", name, name, name, late ? "p" : "w");
-        for (int a = 0; a < prog->archetypes.count; a++) {
-            if (arch_local(g, a) || !arch_stores(g, a, c)) continue;
-            sb_printf(o, "    case %d: {\n        const purr_table *t = &p->kept%d;\n        if (at.row >= t->count) return false;\n", a, a);
-            if (comp_sparse(g, c)) {
-                sb_printf(o, "        if (!*(const uint8_t *)purr_table_get(t, %s, at.row, %d)) return false;\n", arch_columns(g, a),
-                          arch_presence(g, a, c));
+                     "PURR_HELPER bool purr_previous_%s(const purr_world *w, const purr_entity e, %s *out)\n{\n", name, name, name);
+        if (!has_any) {
+            sb_put(o, "    (void)w;\n    (void)e;\n    (void)out;\n    return false;\n}\n\n");
+        } else {
+            sb_printf(o, "    const struct purr_previous *p = w->purr_previous;\n"
+                         "    if (!p || !p->kept) return false;\n"
+                         "    const purr_location at = purr_entity_location(&%s->entities, e);\n"
+                         "    if (at.archetype >= PURR_ARCHETYPE_COUNT) return false;\n"
+                         "    const uint16_t slot = purr_kept_index[at.archetype];\n"
+                         "    if (slot == UINT16_MAX) return false;\n"
+                         "    const uint16_t col = purr_comp_col_%s[at.archetype];\n"
+                         "    if (col == UINT16_MAX) return false;\n"
+                         "    const purr_table *t = &p->tables[slot];\n"
+                         "    if (at.row >= t->count) return false;\n",
+                      late ? "p" : "w", name);
+            if (comp_sparse(g, c) || comp_lanes(d) > 0) {
+                sb_put(o, "    const purr_columns *cols = purr_arches[at.archetype].columns;\n");
             }
+            if (comp_sparse(g, c)) {
+                sb_put(o, "    if (!*(const uint8_t *)purr_table_get(t, cols, at.row, col - 1u)) return false;\n");
+            }
+            bool put = decl_has_text(d);
             if (comp_lanes(d) > 0) {
                 put = true;
-                sb_printf(o, "        if (out) purr_table_gather(t, %s, at.row, %d, %du, %du, out);\n", arch_columns(g, a),
-                          arch_column(g, a, c), comp_lanes(d), comp_width(d));
+                sb_printf(o, "    if (out) purr_table_gather(t, cols, at.row, col, %du, %du, out);\n", comp_lanes(d), comp_width(d));
             }
-            sb_put(o, "        break;\n    }\n");
+            if (decl_has_text(d)) {
+                sb_put(o, "    if (out) {\n");
+                gen_confirmed_copy(o, d, "(*out)", "        ");
+                sb_put(o, "    }\n");
+            }
+            if (!put) sb_put(o, "    (void)out;\n");
+            sb_put(o, "    return true;\n}\n\n");
         }
-        sb_put(o, "    default: return false;\n    }\n");
-        if (decl_has_text(d)) {
-            sb_put(o, "    if (out) {\n");
-            gen_confirmed_copy(o, d, "(*out)", "        ");
-            sb_put(o, "    }\n");
-        }
-        if (!put) sb_put(o, "    (void)out;\n");
-        sb_put(o, "    return true;\n}\n\n");
         sb_printf(o, "PURR_HELPER %s purr_previous_get_%s(const purr_world *w, const purr_entity e)\n{\n    %s v;\n"
                      "    memset(&v, 0, sizeof v);\n    (void)purr_previous_%s(w, e, &v);\n    return v;\n}\n\n", name, name, name, name);
     }

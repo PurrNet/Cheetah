@@ -1,0 +1,29 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// tile2d.gd in C#: moves and turns a TileMapLayer on a plain node, puts a tile in another, and says where they are
+public partial class RigTile2D : SimulatedIdentity2D
+{
+    [Export] public TileMapLayer Ground;
+    [Export] public TileMapLayer Wall;
+    public int Ticks;
+    public Vector2 At;
+    public float Turn;
+    public Vector2 CellAt;
+    public Vector2 WallAt;
+    public Vector2I WallCell;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks <= 20) Ground.Position += new Vector2(1, 0.5f);
+        if (Ticks == 5) Ground.Rotation = 0.4f;
+        if (Ticks == 8) Wall.SetCell(new Vector2I(2, 1), 0, new Vector2I(0, 0));
+        At = Ground.Position;
+        Turn = Ground.Rotation;
+        CellAt = Ground.ToGlobal(Ground.MapToLocal(new Vector2I(2, 1)));
+        WallAt = Wall.ToGlobal(Wall.MapToLocal(new Vector2I(2, 1)));
+        WallCell = Wall.LocalToMap(Wall.ToLocal(WallAt));
+    }
+}

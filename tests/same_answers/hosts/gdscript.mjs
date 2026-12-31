@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,8 @@ const write = writer({
         throw Error(node.k);
     },
 });
+// A Dictionary that gets longer or shorter in its own loop is Godot's own "unpredictable"
+const LOOPS = { over: ["all", "few", "by"], sized: "live", mapSized: "stops", given: "another", ordered: true, keysOnly: true };
 let hidden = new Set(); // The locals so far that have a field's name
 
 const types = { int: "int", float: "float", bool: "bool", text: "String", ints: "Array[int]" };
@@ -100,7 +103,7 @@ export default function gdscript(options) {
     function ask(what, list) {
         const [given, made] = [join(options.work, what + ".in.json"), join(options.work, what + ".out.json")];
         rmSync(made, { force: true });
-        writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source }))));
+        writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source: source.replace(/\bIt\b/g, name) }))));
         const said = godot(300, "--script", "res://gdscript.gd", "--", what, given, made);
         if (!existsSync(made)) throw Error(`gdscript.gd wrote nothing:\n${said}`);
         // Godot writes a control character of a text as it is, which JSON doesn't have
@@ -126,7 +129,7 @@ export default function gdscript(options) {
             if (lowered.together) throw Error("lowered alone they are right, and together they aren't: " + lowered.together.join("; "));
             writeFileSync(join(game, "game.purr"), lowered.purr);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
-            const run = spawnSync(options.purr, ["run", game, "--frames", String(left.length + 5)],
+            const run = spawnSync(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))],
                 { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, env: { ...process.env, PURR_HIDDEN: "1" } });
             const said = (run.stdout + run.stderr).replace(/\r/g, "");
             const leaks = new Map();
@@ -156,6 +159,7 @@ export default function gdscript(options) {
         source,
         host: async list => new Map(Object.entries(ask("run", list))),
         match,
-        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }],
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.gdscript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }],
     };
 }
