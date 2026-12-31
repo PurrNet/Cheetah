@@ -1,0 +1,16 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://tests/resources/blade.gd" id="blade"]
+[ext_resource type="Resource" path="res://tests/resources/data/knife.tres" id="knife"]
+[ext_resource type="PackedScene" path="res://tests/resources/spark.tscn" id="spark"]
+
+[sub_resource type="GradientTexture2D" id="icon"]
+
+[resource]
+script = ExtResource("blade")
+damage = 5
+title = "Sword"
+upgrades = Array[int]([1, 4])
+next = ExtResource("knife")
+shot = ExtResource("spark")
+icon = SubResource("icon")

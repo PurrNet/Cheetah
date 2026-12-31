@@ -201,7 +201,7 @@ namespace PurrNet.Cheetah.CSharp
                         var held = member is IFieldSymbol field ? field.Type : member is IPropertySymbol auto && IsAutoProperty(auto) ? auto.Type : null;
                         if (held == null)
                             continue;
-                        if (IsLocalList(member, held) || HoldsData(held))
+                        if (IsLocalList(member, held) || HoldsData(held) || HoldsGodotAsset(held))
                             spelled.Add(member.Name);
                     }
                 }
@@ -218,7 +218,7 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     var symbol = m.GetSymbolInfo(name).Symbol;
                     var type = symbol is IFieldSymbol field ? field.Type : symbol is IPropertySymbol property && IsAutoProperty(property) ? property.Type : null;
-                    if (type == null || symbol.IsStatic || !IsIdentity(symbol.ContainingType) || (!IsLocalList(symbol, type) && !HoldsData(type)))
+                    if (type == null || symbol.IsStatic || !IsIdentity(symbol.ContainingType) || (!IsLocalList(symbol, type) && !HoldsData(type) && !HoldsGodotAsset(type)))
                         continue;
                     dataFields.Add(symbol);
                 }
