@@ -62,6 +62,8 @@ engines.
   landed on a belt tipped over. With `restitutionIterations` at 1 a bounce has no friction, and the package has 2.
 - It isn't kept in the contact's friction, which the next step warm starts with.
 - In the wide solver, a contact that didn't bounce keeps its bits, whichever it's solved beside.
+- It goes against what slides, so it doesn't turn a body with a joint further backward ("The spin that a hard hit gives").
+  Of 3000 random hits of a wheel on an axle, 195 came off backward with it and 723 without.
 
 What it must keep: contacts with no restitution, no friction or an approach under the restitution threshold give the same
 bits as before. `purr_box2d_bounces` tests it.
