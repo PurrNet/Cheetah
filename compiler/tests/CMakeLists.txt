@@ -3109,6 +3109,7 @@ purr_e2e_test(objects_own)     # This machine's own objects: its state, componen
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
+purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
 purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
 purr_e2e_test(objects_shards)  # ...in a split world, of the other shards' worlds it draws
 purr_add_game(purrc_e2e_objects_glide_embed EMBED SOURCES e2e/objects_glide.purr NAME game
@@ -3154,6 +3155,7 @@ purr_test_parallel_work(purrc_e2e_objects_parallel 20000000u) # What a desktop t
 purr_add_game(purrc_e2e_objects_parallel_hiding SOURCES e2e/objects_parallel.purr NAME game DEFINES HIDES
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_parallel_test.c") # ...in a game that hides things
 target_include_directories(purrc_e2e_objects_parallel_hiding PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+purr_test_parallel_work(purrc_e2e_objects_parallel_hiding 20000000u)
 add_test(NAME purrc_e2e_objects_parallel_hiding COMMAND purrc_e2e_objects_parallel_hiding)
 purr_e2e_test(objects_once)    # What a loop finds once before it runs, where another name, a call or a longer list could move it
 purr_e2e_test(objects_sides)   # ...and one made where code runs only at times or more than once: `?:`, `&&`, `||`, `??`, a loop's condition
