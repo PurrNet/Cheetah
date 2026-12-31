@@ -2388,7 +2388,7 @@ func _spawn_start(s: Dictionary, cls: String, scene: String, rest: Array, pad: S
 # node is where the script added it, as spawning.md says.
 func _added_under(e: Dictionary, how: String, cls: String) -> Array:
 	var to: String = PurrLowerMade.tree_of(e.callee.obj) if e.callee.k == "attr" else ""
-	if to != "" and not (to == "owner" and locals.has("owner") and e.callee.obj.get("id", "") == "owner"):
+	if to != "" and not (to == "owner" and (locals.has("owner") and e.callee.obj.get("id", "") == "owner" or PurrLowerAgent.is_owner(self, PurrLowerMade.uncast(e.callee.obj)))):
 		return _added_in_tree(e, how, cls, to)
 	return _added_to(e, how, cls) + [""]
 
@@ -2785,7 +2785,7 @@ func _record_slot(e: Dictionary, cur_type: String, incoming: String) -> bool:
 func _gd_text(t: Dictionary) -> String:
 	match t.k:
 		"name":
-			return t.id
+			return t.get("said", t.id)
 		"attr":
 			return "%s.%s" % [_gd_text(t.obj), t.name]
 	return "it"
@@ -3154,7 +3154,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 				return _ray_field(e, e.obj.id, e.index.text)
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "ShapeHit" and e.index.k == "str":   # `r["collider"]`
 				return _shape_hit_field(e, e.obj.id, e.index.text, target)
-			if e.obj.k == "name" and locals.get(e.obj.id, "") == PurrLowerAgent.WAYPOINT:
+			if PurrLowerAgent.tells(self, e.obj):
 				return PurrLowerAgent.detail(self, e, target)
 			# cast_motion's [safe, unsafe] fractions, one in the match
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "Motion" and e.index.k == "num" and not e.index.is_float and not target:
@@ -3239,7 +3239,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 			err(e, "PGD0062", "Simulated code takes no awaited value. Await on a line of its own: a timer, `get_tree().physics_frame` or an async helper on this script.")
 			return ["", ""]
 	if e.k == "scene_node":
-		err(e, "PGD0035", ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if e.car
+		err(e, "PGD0035", PurrLowerObstacle.no_node(self, e) + ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if e.car
 			else "`$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node")
 			+ ", assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.", e.text)
 		return ["", ""]
@@ -3573,6 +3573,8 @@ func _binary(e: Dictionary) -> Array:
 	var op: String = {"and": "&&", "or": "||", "&&": "&&", "||": "||"}.get(e.op, e.op)
 	if op == "is" or op == "as":
 		return _is_as(e, op)
+	if op in ["==", "!=", "in"] and PurrLowerObstacle.never_same(self, e):
+		return ["", ""]
 	if op in ["==", "!="] and (PurrLowerLists.written(e.l).k == "null") != (PurrLowerLists.written(e.r).k == "null"):
 		var none := _asks_none(e, e.r if PurrLowerLists.written(e.l).k == "null" else e.l)
 		if not none.is_empty():
@@ -3595,6 +3597,8 @@ func _binary(e: Dictionary) -> Array:
 			return placed
 	if op == "%" and e.l.k == "str":
 		return _format(e)
+	if op == "in" and PurrLowerAgent.tells(self, e.r) and e.l.k == "str":
+		return PurrLowerAgent.has(self, e.r, e.l.text)
 	if op == "in" and PurrLowerLists.is_range(e.r):
 		return PurrLowerLists.in_range(self, e)
 	var truth: bool = op in ["&&", "||"]
@@ -4144,7 +4148,7 @@ func _is_one(e: Dictionary, node: String, cls: String) -> String:
 		return "world.Has<Godot.RayCast>(%s)" % node
 	if cls in PurrLowerObstacle.TYPES:
 		lower.navigation.named[cls] = true
-		return "world.Has<Godot.%s>(%s)" % [cls.trim_suffix("3D"), node]
+		return "world.Has<%s>(%s)" % [PurrLowerObstacle.component_of(cls), node]
 	if cls == PurrLowerTiles.LAYER:
 		PurrLowerTiles.uses(lower)
 		return "world.Has<Godot.TileMapLayer>(%s)" % node
@@ -4223,8 +4227,8 @@ func _name(e: Dictionary, target: bool) -> Array:
 		return _input_value(e, renamed.get(id, id), locals[id], target)
 	if locals.get(id, "") == "Alias":
 		return expr(aliases[id], target)
-	if locals.get(id, "") == PurrLowerAgent.WAYPOINT:
-		err(e, PurrLowerAgent.CODE, "`%s` is a Dictionary of what happened, which the match has the `position` of. Write `%s.position`." % [id, id])
+	if PurrLowerAgent.tells(self, e):
+		err(e, PurrLowerAgent.CODE, "`%s` says what happened, and code can only read it here, by its keys. Take what you need of it: `%s.position`." % [id, id])
 		return ["", ""]
 	if renamed.has(id):
 		return [renamed[id], locals.get(id, "")]
@@ -4367,7 +4371,7 @@ func _name(e: Dictionary, target: bool) -> Array:
 	return ["", ""]
 
 
-# A field that holds a wheel, a collision shape, a RayCast, an obstacle or a region is used here first
+# A field that holds a wheel, a collision shape, a RayCast, an obstacle, a region or a link is used here first
 func _made_after(field: Dictionary, e: Dictionary) -> void:
 	var shape := PurrLowerShape.holds(field.type)
 	var ray := PurrLowerRay.holds(field.type)
@@ -5128,7 +5132,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 	# What a shape overlapped, `for r in hits: r.collider`: the entity itself
 	if obj.k == "name" and locals.get(obj.id, "") == "ShapeHit":
 		return _shape_hit_field(e, obj.id, name, target)
-	if obj.k == "name" and locals.get(obj.id, "") == PurrLowerAgent.WAYPOINT:
+	if obj.k == "name" and obj.id == "NavigationPathQueryResult3D" and PurrLowerAgent.SEGMENTS.has(name):
+		return [str(PurrLowerAgent.SEGMENTS[name]), "int"]
+	if PurrLowerAgent.tells(self, obj):
 		return PurrLowerAgent.detail(self, e, target)
 	# A node found by Simulated.find_all: its fields read, its signals emitted
 	if obj.k == "name" and str(locals.get(obj.id, "")).begins_with("Row:"):
@@ -5192,8 +5198,10 @@ func _attr(e: Dictionary, target: bool) -> Array:
 		var nm := {"vertices": "Array[Vector3]", "indices": "Array[int]", "areas": "Array[int]", "costs": "Array[float]", "built": "bool"}
 		if nm.has(name):
 			return ["%s.%s" % [o[0], name], nm[name]]
-	if o[1] == PurrLowerObstacle.VALUE and PurrLowerObstacle.SETTINGS.has(name):
-		return ["%s.%s" % [o[0], name], PurrLowerObstacle.SETTINGS[name]]
+	if PurrLowerObstacle.VALUES.has(o[1]):
+		var of_shape := PurrLowerObstacle.of_value(o, name)
+		if not of_shape.is_empty():
+			return of_shape
 	if o[1] == "Navigation.Hit":
 		if name == "hit":
 			return ["%s.hit" % o[0], "bool"]
@@ -5499,7 +5507,7 @@ func _called(e: Dictionary) -> Array:
 			return ["%s.count" % callee.obj.id, "int"]
 		err(e, "PGD0089", "Shape query results support `size()`, `is_empty()` and `for r in %s:`." % callee.obj.id)
 		return ["", ""]
-	if callee.k == "attr" and callee.obj.k == "name" and locals.get(callee.obj.id, "") == PurrLowerAgent.WAYPOINT:
+	if callee.k == "attr" and PurrLowerAgent.tells(self, callee.obj):
 		return PurrLowerAgent.detail(self, e)
 	if callee.k == "attr" and callee.obj.k == "name" and callee.name == "new" and PurrLowerObstacle.MAKES.has(callee.obj.id):
 		err(e, PurrLowerAgent.CODE, "`%s.new()` makes a node that the match hasn't got. %s" % [callee.obj.id, PurrLowerObstacle.MAKES[callee.obj.id]])
@@ -5642,9 +5650,9 @@ func _called(e: Dictionary) -> Array:
 			if m[0] == "":
 				return ["", ""]
 			return ["Navigation.FromMesh(%s)" % m[0], "Navigation.NavMesh"]
-	if callee.k == "attr" and callee.name == "new" and callee.obj.k == "attr" and _dotted(callee.obj) == PurrLowerObstacle.VALUE:
-		lower.navigation.named[PurrLowerObstacle.OBSTACLE] = true
-		return [PurrLowerObstacle.STRUCT + " { }", PurrLowerObstacle.VALUE] if e.args.is_empty() else _bad_arity(e, PurrLowerObstacle.VALUE + ".new", 0)
+	if callee.k == "attr" and callee.name == "new" and callee.obj.k == "attr" and PurrLowerObstacle.VALUES.has(_dotted(callee.obj)):
+		var value := _dotted(callee.obj)
+		return [PurrLowerObstacle.made(lower, value), value] if e.args.is_empty() else _bad_arity(e, value + ".new", 0)
 	# Navigation.find_path / raycast / nearest, over the NavigationRegion3Ds of the match's scenes
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Navigation" and not locals.has("Navigation"):
 		return _navigation_call(e, callee.name)
@@ -5941,7 +5949,7 @@ func _called(e: Dictionary) -> Array:
 			return ["", ""]
 		if _without(e, name):
 			return ["", ""]
-		err(e, "PGD0021", "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
+		err(e, "PGD0021", PurrLowerObstacle.no_node(self, e) + "Cannot call `%s` in simulation. Move local work to a view or `_process`.%s" % [name, extra_hint], name)
 		return ["", ""]
 	var mutating_recv: bool = name in PurrLower.MUTATING_METHODS
 	var o := _receiver(callee.obj, name)
@@ -8793,13 +8801,14 @@ func _navigation_call(e: Dictionary, name: String) -> Array:
 		return gives
 	var takes: Array = {"find_path": [3, "from, to, corners"], "raycast": [2, "from, to"], "nearest": [1, "point"]}.get(name, [])
 	if takes.is_empty():
-		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest`, `set_ground`, `set_obstacle` or `remove_obstacle`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
+		err(e, "PGD0022", "`Navigation` has no method `%s`. Use `find_path`, `raycast`, `nearest`, `set_ground`, `set_obstacle`, `remove_obstacle` or `set_links`, or make a mesh of code's own with `Navigation.NavMesh.from_mesh`." % name)
 		return ["", ""]
 	if args.size() < takes[0] or args.size() > takes[0] + 1:
 		err(e, "PGD0022", "`Navigation.%s(%s[, mask])` takes %d or %d arguments." % [name, takes[1], takes[0], takes[0] + 1])
 		return ["", ""]
 	var mask: String = args[takes[0]][0] if args.size() > takes[0] else "-1"
 	var ask := {"agent": "", "said": "Navigation." + name, "at": "%s:%d:%d" % [lower._file.trim_prefix("res://"), e.get("line", 0), e.get("col", 1)], "class": _whose()}
+	lower.navigation.layers_set = true   # (by any layers)
 	if not planning and not lower.navigation_asks.has(ask):   # (an ancestor's function is lowered for each class that has it)
 		lower.navigation_asks.append(ask)
 	match name:
@@ -9709,7 +9718,7 @@ func _gd_src(e: Dictionary) -> String:
 		"str":
 			return "\"%s\"" % e.text
 		"name":
-			return e.id
+			return e.get("said", e.id)
 		"paren":
 			return "(%s)" % _gd_src(e.e)
 		"unary":

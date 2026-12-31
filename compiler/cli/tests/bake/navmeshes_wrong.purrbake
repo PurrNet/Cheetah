@@ -11,6 +11,8 @@
       { "name": "Said", "vertices": [], "indices": [], "colour": 1 },
       { "name": "Many", "vertices": [0,0,0, 0,0,4, 4,0,0], "indices": [0,1,2], "regions": [{ "triangles": 2 }] },
       { "name": "Few", "vertices": [0,0,0, 0,0,4, 4,0,0], "indices": [0,1,2], "regions": [{ "triangles": 0 }] },
+      { "name": "Nowhere", "vertices": [], "indices": [], "links": [{ "start": [0, 0], "end": [0, 0, 1] }, { "start": [1, 0, 1], "end": [1, 0, 1] }] },
+      { "name": "Linked", "vertices": [], "indices": [], "links": [{ "start": [0, 0, 0], "end": [0, 0, 1], "width": -1, "reach": -2, "rise": -3, "area": 32, "mask": 0, "kind": 0.5, "both": true }] },
       { "name": "Twice", "vertices": [], "indices": [] },
       { "name": "Twice", "vertices": [], "indices": [] }
     ]

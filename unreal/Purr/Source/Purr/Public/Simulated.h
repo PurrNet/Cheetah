@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "AI/Navigation/NavAreaBase.h"
+#include "AI/Navigation/NavLinkDefinition.h"
 #include "AI/Navigation/NavigationAvoidanceTypes.h"
 #include "CollisionQueryParams.h"
 #include "Engine/HitResult.h"
@@ -469,6 +470,23 @@ struct FMatchNavigation
 	static void SetObstacle(ASimulatedActor* Actor, const FMatchNavObstacle& Obstacle) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetObstacle")); }
 	/** Takes away what SetObstacle gave it. */
 	static void RemoveObstacle(ASimulatedActor* Actor) { Purr::OnlySimulated(TEXT("FMatchNavigation::RemoveObstacle")); }
+	/**
+	 * Gives an Actor links that paths go over from the next tick on, as a Nav Link Proxy's simple ones, in the Actor's own space:
+	 * FMatchNavigation::SetLinks(this, { FNavigationLink(FVector(0, 0, 0), FVector(400, 0, -300)) }). They go where the Actor does and
+	 * with it. Others take the place of those it was given, and an empty list takes them away.
+	 */
+	static void SetLinks(ASimulatedActor* Actor, const TArray<FNavigationLink>& Links) { Purr::OnlySimulated(TEXT("FMatchNavigation::SetLinks")); }
+};
+
+/** What of an FPurrWay's path is past a link: in the space of the ground there, in meters and with Y up. */
+USTRUCT()
+struct FPurrLeg
+{
+	GENERATED_BODY()
+
+	UPROPERTY() TArray<FVector> Corners;
+	UPROPERTY() FVector Position = FVector::ZeroVector;
+	UPROPERTY() FQuat Rotation = FQuat::Identity;
 };
 
 /** The path of an FPurrWay: in the space of the ground it's on, in meters and with Y up. */
@@ -479,6 +497,16 @@ struct FPurrRoute
 
 	UPROPERTY() EPathStatus Status = EPathStatus::Invalid;
 	UPROPERTY() TArray<FVector> Corners;
+	UPROPERTY() TArray<FPurrLeg> Ahead;
+};
+
+/** The link an FPurrWay is on. */
+USTRUCT()
+struct FPurrOver
+{
+	GENERATED_BODY()
+
+	UPROPERTY() bool bAny = false;
 };
 
 /** The way a Purr Path Following goes, as the match has it: that component's alone. */
@@ -488,6 +516,7 @@ struct FPurrWay
 	GENERATED_BODY()
 
 	UPROPERTY() FPurrRoute Route;
+	UPROPERTY() FPurrOver Over;
 	UPROPERTY() FName Type; // Whose ground it walks
 	UPROPERTY() FVector GroundPosition = FVector::ZeroVector;
 	UPROPERTY() FQuat GroundRotation = FQuat::Identity;
@@ -496,9 +525,16 @@ struct FPurrWay
 	void WalksFor(FName Agent, float Radius, float Height) { Purr::OnlySimulated(TEXT("FPurrWay::WalksFor")); }
 	void WalksOver(int32 AreaMask) { Purr::OnlySimulated(TEXT("FPurrWay::WalksOver")); }
 	void Sends(const FVector& To) { Purr::OnlySimulated(TEXT("FPurrWay::Sends")); }
-	void SetsOff(bool bAnew) { Purr::OnlySimulated(TEXT("FPurrWay::SetsOff")); }
+	/** bStands: it's on the ground, and so not on its way over a link. */
+	void SetsOff(bool bAnew, bool bStands) { Purr::OnlySimulated(TEXT("FPurrWay::SetsOff")); }
 	/** Takes it on from where its Actor's feet are: false where there's no ground under it, or no way. */
-	bool Heads(const FVector& Feet, float Height, float Near) { return Purr::Outside<bool>(TEXT("FPurrWay::Heads")); }
+	bool Heads(const FVector& Feet, float Height, float Near, bool bStands) { return Purr::Outside<bool>(TEXT("FPurrWay::Heads")); }
+	/** Whether it's between a link's two ends. */
+	bool IsOnLink() const { return Over.bAny; }
+	/** Has Who hear ON(SmartLinkReached) where it just came to a smart link. Up is from its feet to its own place. */
+	void TellsOfLink(AActor* Who, float Up) { Purr::OnlySimulated(TEXT("FPurrWay::TellsOfLink")); }
+	/** Whether it knows its way from where it is. */
+	bool IsFound() const { return Purr::Outside<bool>(TEXT("FPurrWay::IsFound")); }
 	FVector NextPoint() const { return Purr::Outside<FVector>(TEXT("FPurrWay::NextPoint")); }
 	FVector LastPoint() const { return Purr::Outside<FVector>(TEXT("FPurrWay::LastPoint")); }
 	/** Where it was sent, which goes with the ground it's on. */
@@ -689,6 +725,8 @@ namespace Purr
 	PURR_API void PackObject(FArgument& To, const UClass* Type, const UObject* Object);
 	/** What implements an interface: its Actor, whose entity it is. */
 	PURR_API void PackInterface(FArgument& To, const UObject* Is);
+	/** A NavMesh area's class, by the match's number of it. */
+	PURR_API void PackArea(FArgument& To, const UClass* Area);
 	PURR_API void PackText(FArgument& To, const FString& Text);
 	PURR_API void PackText(FArgument& To, FName Name);
 	/** A USTRUCT's fields, which the match lays out as it has them. False for a field it can't take, with an error said where bSay. */
@@ -723,6 +761,8 @@ namespace Purr
 		else if constexpr (std::is_same_v<T, FRotator>) To.Add(FVector3f(Value.Pitch, Value.Yaw, Value.Roll));
 		else if constexpr (std::is_same_v<T, FPlayerID>) To.Add(Value.Number);
 		else if constexpr (std::is_same_v<T, FNavAvoidanceMask>) To.Add(Value.Packed);
+		else if constexpr (std::is_same_v<T, FNavAgentSelector>) To.Add(int32(Value.GetAgentBits()));
+		else if constexpr (std::is_same_v<T, TSubclassOf<UNavArea>>) PackArea(To, Value.Get());
 		else if constexpr (std::is_same_v<T, FString> || std::is_same_v<T, FName>) PackText(To, Value);
 		else if constexpr (requires { typename T::InterfaceType; }) PackInterface(To, Value.GetObject());
 		else if constexpr (requires { typename std::remove_pointer_t<T>::UClassType; Value->_getUObject(); }) PackInterface(To, Value ? Value->_getUObject() : nullptr);
@@ -731,7 +771,7 @@ namespace Purr
 		{
 			static_assert(!std::is_same_v<FItem, FString> && !std::is_same_v<FItem, FName>, "A command can't take a TArray of FString or FName. Send one, or a command for each");
 			if constexpr (bUnreals<FItem>) PackStructs(To, *TBaseStructure<FItem>::Get(), Value.GetData(), Value.Num(), sizeof(FItem));
-			else if constexpr (!std::is_same_v<FItem, FPlayerID> && !std::is_same_v<FItem, FNavAvoidanceMask> && !bCurve<FItem> && requires { FItem::StaticStruct(); })
+			else if constexpr (!std::is_same_v<FItem, FPlayerID> && !std::is_same_v<FItem, FNavAvoidanceMask> && !std::is_same_v<FItem, FNavAgentSelector> && !bCurve<FItem> && requires { FItem::StaticStruct(); })
 			{
 				PackStructs(To, *FItem::StaticStruct(), Value.GetData(), Value.Num(), sizeof(FItem));
 			}
@@ -840,11 +880,13 @@ namespace Purr
 	}
 
 	/** Whether an Actor is one of those a Level Instance holds, whose names each instance of that level has. */
-	PURR_API bool IsInInstance(const ASimulatedActor& Actor);
+	PURR_API bool IsInInstance(const AActor& Actor);
 	/** Which of its level's Actors this is, the same in the editor, in Play and in a build. */
 	PURR_API uint64 LevelActorKey(const ASimulatedActor& Actor);
-	/** ...and which one whose class isn't simulated is, by the simulated Actor of its level that points at it. */
+	/** ...and which one whose class isn't simulated is, by the simulated Actor of its level that points at it. By is 0 for one that none does. */
 	PURR_API uint64 PlainActorKey(uint64 By, const AActor& Actor);
+	/** Where that one is, on what it's attached to: by its name and this each machine finds it. */
+	PURR_API FVector PlainPlace(const AActor& Actor);
 
 	/**
 	 * What Session::SetInput does, for a USTRUCT known by its UScriptStruct. In: anything of the game whose match it is. Without
@@ -1001,7 +1043,7 @@ private:
 
 	friend class FPurrMirror;
 	friend class UPurrWheelComponent;
-	friend bool Purr::IsInInstance(const ASimulatedActor& Actor);
+	friend bool Purr::IsInInstance(const AActor& Actor);
 	friend uint64 Purr::LevelActorKey(const ASimulatedActor& Actor);
 	friend void Purr::PackActor(Purr::FArgument& To, const ASimulatedActor* Actor);
 	friend void Purr::SendNamed(const ASimulatedActor& To, const FString& Name, TConstArrayView<Purr::FArgument> Arguments);

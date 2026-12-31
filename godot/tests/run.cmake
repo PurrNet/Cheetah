@@ -583,7 +583,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|a
                 set(walked Layers Shaft Chest)
             endif()
             if(rigs STREQUAL "agents")
-                set(walked Goals Speed Strays Narrows Goal Made Raft Crew Walker Meets Shuts Opens Gate)
+                set(walked Goals Speed Strays Narrows Goal Made Raft Crew Walker Meets Shuts Opens Gate Detour Crosser Turner Span Plank)
                 string(REPLACE "runtime/purr_navigation_agent_3d.gd" "csharp/PurrNavigationAgent3D.cs" scene "${scene}")
                 foreach(setting path_desired_distance:PathDesiredDistance target_desired_distance:TargetDesiredDistance path_max_distance:PathMaxDistance
                         path_height_offset:PathHeightOffset navigation_layers:NavigationLayers   # (a region has layers too)
@@ -601,7 +601,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|a
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
                     Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them
                 string(TOLOWER "${field}" name)
-                if(NOT field MATCHES "Crate|Hero|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew|Bolt")   # (a scene, not a node's path)
+                if(NOT field MATCHES "Crate|Hero|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew|Bolt|Span")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")
                 endif()
                 string(REPLACE "\n${name} = " "\n${field} = " scene "${scene}")

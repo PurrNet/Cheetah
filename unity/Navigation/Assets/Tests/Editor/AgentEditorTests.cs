@@ -36,6 +36,7 @@ public class AgentEditorTests
         agent.avoidancePriority = 20;
         agent.areaMask = 1 | 1 << 3;
         agent.autoRepath = false;
+        agent.autoTraverseOffMeshLink = false;
         agent.enabled = false;
         return agent;
     }
@@ -80,6 +81,7 @@ public class AgentEditorTests
         Assert.AreEqual(20, made.avoidancePriority);
         Assert.AreEqual(1 | 1 << 3, made.areaMask);
         Assert.IsFalse(made.autoRepath);
+        Assert.IsFalse(made.autoTraverseOffMeshLink);
         Assert.IsFalse(made.enabled);
     }
 
@@ -164,24 +166,6 @@ public class AgentEditorTests
         }
     }
 
-    // A box the package's has none of. Unticked, it asked for something the match's agents don't do
-    [Test]
-    public void WhatTheMatchsAgentsDontDoIsSaid()
-    {
-        var agent = Unitys("Enemy");
-        agent.autoTraverseOffMeshLink = false;
-        var on = agent.gameObject;
-        try
-        {
-            LogAssert.Expect(LogType.Warning, new Regex("Enemy's Auto Traverse Off Mesh Link was off"));
-            Same((PurrNavMeshAgent)PurrAgentMenu.MakeSimulated(agent, false));
-        }
-        finally
-        {
-            Object.DestroyImmediate(on);
-        }
-    }
-
     static IEnumerator Frames(int count)
     {
         for (var i = 0; i < count; i++) yield return null;
@@ -226,6 +210,7 @@ public class AgentEditorTests
                 s.FindProperty("m_AvoidancePriority").intValue = 7;
                 s.FindProperty("m_WalkableMask").intValue = ~(1 << 3);
                 s.FindProperty("m_AutoRepath").boolValue = false;
+                s.FindProperty("m_AutoTraverseOffMeshLink").boolValue = false;
             });
             yield return Frames(2);
             Assert.AreEqual(9, agent.speed, "the match's speed");
@@ -235,6 +220,7 @@ public class AgentEditorTests
             Assert.AreEqual(7, agent.avoidancePriority);
             Assert.AreEqual(~(1 << 3), agent.areaMask);
             Assert.IsFalse(agent.autoRepath);
+            Assert.IsFalse(agent.autoTraverseOffMeshLink);
 
             // What the object was left with is the match's again as it's looked at
             var stale = new SerializedObject(agent);

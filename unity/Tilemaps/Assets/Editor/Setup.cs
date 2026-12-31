@@ -81,10 +81,9 @@ public static class Setup
         var dock = new GameObject("Dock").AddComponent<Dock>();
         dock.raftPrefab = prefab;
         const string path = "Assets/Scenes/Tilemaps.unity";
-        foreach (var map in Object.FindObjectsByType<Tilemap>(FindObjectsSortMode.None))
-        {
-            if (map.GetUsedTilesCount() == 0) throw new System.InvalidOperationException($"{map.name} has no tiles");
-        }
+        foreach (var root in scene.GetRootGameObjects())
+            foreach (var map in root.GetComponentsInChildren<Tilemap>())
+                if (map.GetUsedTilesCount() == 0) throw new System.InvalidOperationException($"{map.name} has no tiles");
         EditorSceneManager.SaveScene(scene, path);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(path, true) };
         AssetDatabase.SaveAssets();

@@ -150,6 +150,24 @@ MyVehicleBody3D: 16 members, 195 cases
   Mass left out: PCS0510: `RigidBody3D.Mass` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+NavigationLink3D: 15 members, 182 cases
+  Bidirectional: 6
+  Enabled: 6
+  EndPosition: 18
+  EnterCost: 7
+  GlobalPosition: 18
+  GlobalRotation: 18
+  GlobalRotationDegrees: 18
+  NavigationLayers: 4
+  Position: 18
+  ProcessMode: 4
+  Quaternion: 4
+  Rotation: 18
+  RotationDegrees: 18
+  StartPosition: 18
+  TravelCost: 7
+  Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 NavigationObstacle3D: 16 members, 178 cases
   AffectNavigationMesh: 10
   AvoidanceEnabled: 10

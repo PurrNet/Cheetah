@@ -30,16 +30,16 @@ static func prepare(scripts: Array) -> void:
 				if f.read:
 					var taken: Dictionary = PurrLowerData._set_again(f.body)
 					for p: Dictionary in f.params:
-						taken[p.name] = true
+						taken[p.name] = p.type
 					f.body = _plain(f.body, taken)
 
 
-# `taken`: the names that aren't one thing all through the function, its parameters among them
+# `taken`: the names that aren't one thing all through the function, its parameters among them, each with its type
 static func _plain(stmts: Array, taken: Dictionary) -> Array:
 	var out := []
 	for i in stmts.size():
 		var s: Dictionary = stmts[i]
-		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (taken.has("owner") and tree_of(s.value) == "owner")):
+		if s.k == "var" and s.value != null and not taken.has(s.name) and (is_get_tree(s.value) or tree_of(s.value) != "" and not (tree_of(s.value) == "owner" and (taken.has("owner") or _told(s.value, taken)))):
 			var rest := stmts.slice(i + 1)
 			if not _in_view(rest, s.name):
 				return out + _plain(_put_for(rest, s.name, s.value), taken)
@@ -61,6 +61,11 @@ static func _plain(stmts: Array, taken: Dictionary) -> Array:
 	return out
 
 
+# Whether an `owner` is one of the things a signal tells, and no node's: `details.owner`, the link that an agent got to
+static func _told(e: Dictionary, taken: Dictionary) -> bool:
+	return str(taken.get(owned_by(e).get("id", ""), "-")) in ["", "Dictionary"]
+
+
 # The call that a deferred one makes, where that adds a node
 static func _at_once(e: Dictionary) -> Dictionary:
 	var c: Dictionary = e.callee
@@ -77,8 +82,8 @@ static func _at_once(e: Dictionary) -> Dictionary:
 		to = to.callee.obj
 	if to.get("k", "") == "call" and to.callee.k == "name" and to.callee.id == "Callable" and to.args.size() == 2 and to.args[1].k == "str":
 		to = {"k": "attr", "obj": to.args[0], "name": to.args[1].text, "line": to.line, "col": to.col}   # `Callable(self, "add_child")`
-	if to.get("k", "") == "paren" and given.is_empty() and _uncast(to).k == "lambda":   # `(func(): add_child(b)).call_deferred()`
-		var fn := _uncast(to)
+	if to.get("k", "") == "paren" and given.is_empty() and uncast(to).k == "lambda":   # `(func(): add_child(b)).call_deferred()`
+		var fn := uncast(to)
 		var body: Array = fn.get("body", [])
 		var does: Dictionary = fn.get("does", body[0].e if body.size() == 1 and body[0].k == "expr" else {})
 		if does.get("k", "") == "call":
@@ -115,7 +120,7 @@ static func _put_for(node: Variant, name: String, value: Dictionary) -> Variant:
 
 ## Which of the tree's own nodes an expression is, "" for none: "root", "current_scene", or "owner" of a node (owned_by)
 static func tree_of(e: Dictionary) -> String:
-	e = _uncast(e)
+	e = uncast(e)
 	var called: bool = e.k == "call" and e.args.is_empty()
 	var c: Dictionary = e.callee if called else e
 	var name: String = c.name if c.k == "attr" else c.id if c.k == "name" else ""
@@ -126,7 +131,7 @@ static func tree_of(e: Dictionary) -> String:
 
 ## Whose `owner` an expression that is one is, {} for this node's
 static func owned_by(e: Dictionary) -> Dictionary:
-	e = _uncast(e)
+	e = uncast(e)
 	var of: Dictionary = (e.callee if e.k == "call" else e).get("obj", {})
 	return {} if of.get("k", "") == "name" and of.id == "self" else of
 
@@ -139,7 +144,8 @@ static func is_get_tree(e: Dictionary) -> bool:
 	return c.k == "name" and c.id == "get_tree" or c.k == "attr" and c.name == "get_tree" and c.obj.k == "name" and c.obj.id == "self"
 
 
-static func _uncast(e: Dictionary) -> Dictionary:
+## An expression without its casts and parentheses
+static func uncast(e: Dictionary) -> Dictionary:
 	while e.k == "paren" or e.k == "binary" and e.op == "as":
 		e = e.e if e.k == "paren" else e.l
 	return e

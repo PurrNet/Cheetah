@@ -17,13 +17,7 @@ namespace PurrNet.Cheetah.Editor
         static readonly string[] Same =
         {
             "m_AgentTypeID", "m_BaseOffset", "m_Speed", "m_AngularSpeed", "m_Acceleration", "m_StoppingDistance", "m_AutoBraking",
-            "m_Radius", "m_Height", "m_ObstacleAvoidanceType", "m_AutoRepath", "m_WalkableMask", "m_Enabled",
-        };
-
-        // ...and what Unity's has besides, on unless it was turned off: what's said of one that was
-        static readonly (string field, string says)[] Unitys =
-        {
-            ("m_AutoTraverseOffMeshLink", "Auto Traverse Off Mesh Link was off, but the match's agents don't cross links yet. To take one over a gap, call Warp with a point on the other side."),
+            "m_Radius", "m_Height", "m_ObstacleAvoidanceType", "m_AutoTraverseOffMeshLink", "m_AutoRepath", "m_WalkableMask", "m_Enabled",
         };
 
         // The package's component: the editor's assembly is built without the game's API, which has it
@@ -63,10 +57,6 @@ namespace PurrNet.Cheetah.Editor
             foreach (var name in Same) Copy(name, name);
             Copy("avoidancePriority", "m_AvoidancePriority"); // (which is the name of a property of the component's)
             to.ApplyModifiedPropertiesWithoutUndo();
-            foreach (var (field, says) in Unitys)
-            {
-                if (from.FindProperty(field)?.boolValue == false) Debug.LogWarning($"Purr: {agent.name}'s {says}", made);
-            }
             var blocking = RequiredBy(agent);
             using var going = PurrOverrides.Replacing(new[] { PurrOverrides.Of(agent, made, fields, blocking != null) });
             if (blocking != null)

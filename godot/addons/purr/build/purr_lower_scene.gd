@@ -357,6 +357,8 @@ static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: D
 		parts.append(PurrLowerRay.component(lower, n.ray, names))
 	if n.has("obstacle"):
 		parts.append(PurrLowerObstacle.component(lower, n.obstacle))
+	if n.has("link"):
+		parts.append(PurrLowerObstacle.link(lower, n.link))
 	if n.has("region"):
 		var on: String = n.region.get("on", n.path)
 		parts.append(PurrLowerObstacle.region(lower.navigation.numbered(n.region), "" if on == n.path else names[on] if on != "" else "this"))

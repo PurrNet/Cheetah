@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://leaper.gd" id="1"]
+
+[node name="Pit" type="Node3D"]
+
+[node name="Leaper" type="CharacterBody3D" parent="."]
+script = ExtResource("1")
+
+[node name="NavigationAgent3D" type="NavigationAgent3D" parent="Leaper"]
+
+[node name="Ladder" type="NavigationLink3D" parent="."]

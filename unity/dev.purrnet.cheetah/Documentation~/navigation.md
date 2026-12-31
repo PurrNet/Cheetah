@@ -104,13 +104,10 @@ public class Chaser : SimulatedIdentity
 - **One you just made can be sent at once**: `wolf.GetComponent<PurrNavMeshAgent>().SetDestination(den);` works on the line
   after `var wolf = Instantiate(wolfPrefab);`, and so does everything else of the agent.
 
+- **It crosses [links](#jumps-and-ladders)**: a jump, a ladder or a drop between two pieces of ground.
 - **A HUD or an animation reads it** on any machine as simulated code does. To send it somewhere from there, send a
   [command](commands.md).
-
-What agents don't do yet:
-
 - **A crowd sent to one spot doesn't settle there.** It pushes and circles, so send each agent to a place of its own.
-- **They don't cross links**: a jump, a ladder or a drop between two pieces of ground.
 
 ### Doors and crates
 
@@ -146,6 +143,54 @@ public class Door : SimulatedIdentity
   and defaults of Unity's, and `Navigation.RemoveObstacle(this);` takes it away.
 - **Somebody who falls can lie in the way.** Give them an obstacle that's off, and turn it on once the agent is off:
   `agent.enabled = false; body.enabled = true;`.
+
+### Jumps and ladders
+
+A **NavMesh Link** takes the match's agents from one piece of ground to another: over a gap, up a ladder, down from a roof.
+Add Unity's own to any object, also to one that's only scenery. Agents go over it by themselves, in a straight line at their
+own speed, one at a time.
+
+For a crossing of your own, untick the agent's **Auto Traverse Off Mesh Link**. It then stops where a link begins, and your
+code takes it over, here in a leap:
+
+```csharp
+using PurrNet.Cheetah;
+using UnityEngine;
+
+public class Leaper : SimulatedIdentity
+{
+    public Transform goal;
+    PurrNavMeshAgent agent;
+    Vector3 from;
+    float t;
+
+    [On<Events.Spawned>]
+    void Setup()
+    {
+        agent = GetComponent<PurrNavMeshAgent>();
+        agent.SetDestination(goal.position);
+    }
+
+    [Simulate]
+    void Leap()
+    {
+        if (!agent.isOnOffMeshLink) { t = 0; from = transform.position; return; }
+        t = Mathf.Min(1, t + Match.deltaTime / 0.5f);
+        var to = agent.currentOffMeshLinkData.endPos + Vector3.up * agent.baseOffset;
+        transform.localPosition = Vector3.Lerp(from, to, t) + Vector3.up * (8f * (t - t * t));
+        if (t >= 1) agent.CompleteOffMeshLink();
+    }
+}
+```
+
+- **Your code opens and closes a link**: `bridge.activated = lowered;`, with `bridge` a `NavMeshLink` field (before Unity 6,
+  it's `bridge.enabled`). Who's on their way to a closed one finds another way, or stops as near as they get. Who's on it
+  already still gets over.
+- **The links a bake makes** work too: tick **Generate Links** on the NavMesh Surface, and give the agent type a **Drop
+  Height** or a **Jump Distance** in the Navigation window.
+- **What code makes** can have links: `Navigation.SetLinks(this, links);`, with `links` a list of `Navigation.Link`. Each has
+  the names and defaults of Unity's, and an empty list takes them away.
+- **An older scene's Off Mesh Link** works as it is.
 
 ## Ground your code gives
 

@@ -1,0 +1,55 @@
+// What the editor writes: a gate over water, two bridges, and a ferry with a ramp of its own. The links as they are for each agent, and
+// what's given an Actor, are said as they change
+prefab PurrWheels0
+{
+    ASimulatedActor;
+    APunt { Ramp = PurrLink0 };
+    entity PurrLink0
+    {
+        Transform;
+        UNavLinkCustomComponent { Which = 1, Link = FNavigationLink { Left = float3(70, 0, 0), Right = float3(-70, 0, 0) } };
+        Navigation.Links { zUp = true, all = [Navigation.LinkInfo { start = float3(0.7, 0, 0), end = float3(-0.7, 0, 0), smart = true, reach = 0.3, rise = -1, mask = 1, area = 0 }] };
+    }
+}
+
+List<string> UnrealNavAgents() { return ["", "large"]; }
+int UnrealNavAgentsHere() { return 3; }
+const int UnrealNavClass_UNavArea_Default = 1;
+const int UnrealNavClass_UNavArea_Obstacle = 2;
+
+event(EarlySpawned) Rig(with Main)
+{
+    Entity gate = Proxy(float3(100, 0, 0), 11, UNavLinkCustomComponent { Which = 11, EnabledArea = 3, Link = FNavigationLink { Left = float3(50, 0, 0), Right = float3(-50, 0, 0) } }, 2);
+    List<Entity> bridges = [Proxy(float3(500, 0, 0), 12, UNavLinkCustomComponent { Which = 12 }, 0), Proxy(float3(700, 0, 0), 13, UNavLinkCustomComponent { Which = 13, Relevant = false, Enabled = false }, 0)];
+    Entity ferry = Spawn(PurrWheels0, Transform { localPosition = float3(0, 900, 0) });
+    Spawn(ASimulatedActor, AHarbour { Gate = gate, Bridges = bridges, Ferry = ferry, Water = 3, Jetty = FNavigationLink { Left = float3(100, 0, 0), Right = float3(200, 0, 0) } }, Transform);
+}
+
+Entity Proxy(float3 at, long which, UNavLinkCustomComponent link, int area)
+{
+    Entity made = Spawn(ASimulatedActor, PurrPlainActor { Which = which }, Transform { localPosition = at }, link);
+    if (link.Relevant) made.Add(Navigation.Links { zUp = true, all = [Navigation.LinkInfo { start = link.Link.Left.xzy / 100, end = link.Link.Right.xzy / 100, smart = true, reach = 0.3, rise = -1, mask = 1 << area, area = area }] });
+    return made;
+}
+
+[Stage(Navigation.ObstacleStages.Cut, 100)]
+system Says(with Main, Time time, World world, query (Navigation.Links links) rows)
+{
+    if (time.tick != 1 && time.tick != 3 && time.tick != 5 && time.tick != 9) return;
+    foreach (var whose in ["the ferry", "the harbour", "proxy 11", "proxy 12", "proxy 13"])
+        foreach (var row in rows)
+            if (Whose(world, row.entity) == whose) Debug.Log($"tick {time.tick}, links of {whose}:{Said(row.links)}");
+}
+
+string Whose(World world, Entity e)
+{
+    return world.Has<PurrPlainActor>(e) ? $"proxy {world.Get<PurrPlainActor>(e).Which}" : world.Has<AHarbour>(e) ? "the harbour" : "the ferry";
+}
+
+string Said(Navigation.Links links)
+{
+    mut string all = "";
+    foreach (var one in links.all)
+        all += $" [{one.start} {one.end} {(one.everyAgent ? "all" : $"'{one.agent}'")} mask {one.mask} area {one.area} reach {one.reach} rise {(one.rise ?? -9)} falls {one.startFalls} {one.endFalls}{(one.bothWays ? " both" : "")}{(one.enabled ? "" : " off")}{(one.smart ? " smart" : "")}]";
+    return all;
+}

@@ -635,7 +635,31 @@ namespace Godot
         public Rid GetNavigationMap() => default;
         public Rid GetRid() => default;
     }
+    public class NavigationLink3D : Node3D
+    {
+        public bool Enabled { get; set; }
+        public bool Bidirectional { get; set; }
+        public uint NavigationLayers { get; set; }
+        public Vector3 StartPosition { get; set; }
+        public Vector3 EndPosition { get; set; }
+        public float EnterCost { get; set; }
+        public float TravelCost { get; set; }
+        public bool GetNavigationLayerValue(int layerNumber) => default;
+        public void SetNavigationLayerValue(int layerNumber, bool value) { }
+        public Vector3 GetGlobalStartPosition() => default;
+        public void SetGlobalStartPosition(Vector3 position) { }
+        public Vector3 GetGlobalEndPosition() => default;
+        public void SetGlobalEndPosition(Vector3 position) { }
+        public void SetNavigationMap(Rid navigationMap) { }
+        public Rid GetNavigationMap() => default;
+        public Rid GetRid() => default;
+    }
+    public class NavigationPathQueryResult3D : RefCounted
+    {
+        public enum PathSegmentType : long { Region = 0, Link = 1 }
+    }
     public class NavigationObstacle2D : Node2D { }
+    public class NavigationLink2D : Node2D { }
     public class NavigationAgent3D : Node
     {
         public Vector3 TargetPosition { get; set; }
