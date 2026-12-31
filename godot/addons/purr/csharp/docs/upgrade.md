@@ -92,6 +92,10 @@ where one whose TileSet has two physics layers was two bodies.
 **`test_move` and `move_and_collide(motion, true)`** of a `RigidBody2D` along a floor made of several bodies now go on to the
 wall, as in Godot, where the next body of the floor stopped them before.
 
+**Constant Linear** and **Constant Angular Velocity** of a static or animatable body, and a tile's **Linear Velocity**, now work:
+what's on it is carried, as in Godot. If your code pushed what's on a belt to make up for it, take that out, or it goes twice
+as fast.
+
 **A node's `Rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
 node. Before, it was worked out from how the node is turned, so `Rotation.X` stayed within 90 degrees and the others within
 180. If your code counts on that, wrap the angle where you read it: `Mathf.Wrap(Rotation.Y, -Mathf.Pi, Mathf.Pi)`.
