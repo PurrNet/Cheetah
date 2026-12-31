@@ -173,16 +173,13 @@ public class Bodies3D : Cases3D
 
     void Tops()
     {
-        const float Given = 0.04f; // Whether one script reads the spin another sets in the same step is Unity's order of the two
         Scenario("tops/given", 1, "A box is given a spin of 80 radians a second: a new project's Default Max Angular Speed is 50.");
-        After(Given);
+        After(0.04f); // Whether one script reads the spin another sets in the same step is Unity's order of the two
         Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "Spinner", "spin", V(0, 80, 0), "when", 2), "spin");
         Scenario("tops/own", 1.5f, "A box spins as fast as its own maxAngularVelocity of 65 lets it, set as it plays, and then of 5.");
-        After(Given);
-        Watch(Script(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "TopSpin", "own", 65f, "when", 20, "next", 5f, "later", 40), "Spinner", "spin", V(0, 80, 0), "always", true), "spin may project");
+        Watch(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "TopSpin", "own", 65f, "when", 20, "next", 5f, "later", 40), "spin may project");
         Scenario("tops/none", 1, "A box whose maxAngularVelocity is 0 doesn't turn, whatever its script sets.");
-        After(Given);
-        Watch(Script(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "TopSetter", "top", 0f), "Spinner", "spin", V(0, 20, 0), "always", true), "turn spin");
+        Watch(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "TopSetter", "top", 0f), "TopSpin"), "turn spin may");
         Scenario("tops/default_changed", 1, "A script sets Physics.defaultMaxAngularSpeed to 20 as it plays: the box made after has it, and those there keep theirs.");
         Script(Thing("World"), "TopDefault", "standard", 20f, "when", 10);
         Watch(SlowTops3D.Maker(), "placedMay firstMay secondMay placedSpin firstSpin secondSpin");

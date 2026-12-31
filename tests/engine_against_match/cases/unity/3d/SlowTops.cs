@@ -24,8 +24,7 @@ public class SlowTops3D : Cases3D
         Ramp(20);
         Watch(Script(Body(Ball("Ball", V(18, 6.8f), 0.2f)), "BodyReader"), "place spin");
         Scenario("slow_tops/own", 1.5f, "A box spins as fast as its own maxAngularVelocity of 25 lets it, set as it plays, and then of 3.");
-        After(Given);
-        Watch(Script(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "TopSpin", "own", 25f, "when", 20, "next", 3f, "later", 40), "Spinner", "spin", V(0, 40, 0), "always", true), "spin may project");
+        Watch(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "TopSpin", "own", 25f, "when", 20, "next", 3f, "later", 40), "spin may project");
         Scenario("slow_tops/own_from_the_start", 1, "A box's script gives it a maxAngularVelocity of 20 as it starts.");
         After(Given);
         Watch(Script(Script(Script(Body(Box("Box", V(0, 0), Vector3.one), 1, false), "BodyReader"), "TopSetter", "top", 20f), "Spinner", "spin", V(0, 18, 0), "when", 2), "spin");
@@ -38,8 +37,8 @@ public class SlowTops3D : Cases3D
     /// <summary>What makes two boxes that spin fast, and one that's in the scene from the start.</summary>
     public static GameObject Maker()
     {
-        var top = Prefab(Script(Body(Box("Top", V(0, 0), Vector3.one), 1, false), "Spinner", "spin", V(0, 80, 0), "always", true));
-        var placed = Script(Body(Box("Placed", V(0, 0), Vector3.one), 1, false), "Spinner", "spin", V(0, 80, 0), "always", true);
+        var top = Prefab(Script(Body(Box("Top", V(0, 0), Vector3.one), 1, false), "Named"));
+        var placed = Body(Box("Placed", V(0, 0), Vector3.one), 1, false);
         return Script(Thing("Maker"), "TopMaker", "prefab", top, "placed", placed);
     }
 }
