@@ -437,3 +437,54 @@ public class It
         Say($"{hp} {asked}");
     }
 }
+
+### NoBodyAhead
+public class ItThing : object { public int n; }
+public class It
+{
+    int asked, count = 3;
+    public List<ItThing> things = new List<ItThing> { new ItThing { n = 1 }, new ItThing { n = 2 } };
+    public Dictionary<int, int> prices = new Dictionary<int, int> { { 1, 5 } };
+    partial void Seen(int by);
+    int Next() { asked++; return asked; }
+    static int Worn(ItThing by) { by.n++; return by.n; }
+    void Run()
+    {
+        Seen(Worn(new ItThing { n = Next() }));
+        Seen(System.Math.Clamp(min: Next(), max: 9, value: Next()));
+        Seen(prices.GetValueOrDefault(Next()));
+        Seen(things.Find(one => one.n >= Next())?.n ?? 0);
+        if (count > 2) Seen(things.Find(one => one.n >= Next())?.n ?? 0); else count = 1;
+        Say($"{asked} {count}");
+        Say($"{Worn(new ItThing { n = Next() })} {System.Math.Clamp(min: Next(), max: 9, value: Next())} {asked}");
+    }
+}
+
+### NoBodyBare
+public class ItThing : object
+{
+    public int n;
+    public int Up() { n++; return n; }
+    public int Hurt(int by, out int dealt) { n -= by; dealt = by; return n; }
+}
+public class It
+{
+    int count = 3;
+    public List<ItThing> things = new List<ItThing> { new ItThing { n = 1 }, new ItThing { n = 2 } };
+    partial void Seen(int by);
+    void Run()
+    {
+        for (int i = 0; i < 2; i++) Seen(things[i].Up());
+        count += 1;
+        if (count > 90) Seen(things[0].Up()); else count += 10;
+        if (count > 90) count = 0; else Seen(things[0].Up());
+        count += 100;
+        foreach (var one in things) Seen(one.Up());
+        count += 1000;
+        if (count > 9000) things[0].Hurt(1, out int dealt);
+        if (count > 9000) if (things[1].Up() is int up && up > 1) count = up;
+        for (int i = 0; i < 2; i++) things[1].Hurt(3, out int dealt);
+        count += 10000;
+        Say($"{count} {things[0].n} {things[1].n}");
+    }
+}

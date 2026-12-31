@@ -378,11 +378,17 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             // A statement written with an element out of its list is a block of its own, and so is one written with
-            // the loop of its search
+            // the loop of its search. Not one that declares a name, which is a few lines, nor a call that C# leaves out,
+            // which is none: without braces the line after it would be the body
             if (DataTakes(body) || ArrayMakes(body) || SearchKept(body, out _) != null || LastSiblingCall(body) != null)
             {
+                bool one = TakenIn(body)?.Under<SingleVariableDesignationSyntax>().Any() != true && !(body is ExpressionStatementSyntax call && IsLeftOut(call.Expression));
                 Line(depth, head);
-                Statement(body, depth);
+                if (!one)
+                    Line(depth, "{");
+                Statement(body, one ? depth : depth + 1);
+                if (!one)
+                    Line(depth, "}");
                 return;
             }
             if (GodotWrites(body))

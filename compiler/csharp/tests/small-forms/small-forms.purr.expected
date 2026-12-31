@@ -773,9 +773,9 @@ void Pack_Renamed() given (mut Pack pack)
     for (int i = 0; i < rows.count; i++)
     {
         rows[i].Add(pack.over);
-        //purr:read row rows i
+        //purr:read rows i
         rows[0].Add(i);
-        //purr:read spot rows
+        //purr:read rows
     }
     for (int turn = 0; pack.over % 4 != 0; turn++)
     {
@@ -786,21 +786,31 @@ void Pack_Renamed() given (mut Pack pack)
     foreach (var of2 in rows)
     {
         rows[1].Add(of2.count);
-        //purr:read kept rows
+        //purr:read rows
     }
     pack.over += kept + rows[1].count;
     List<int> all = [pack.over];
-    //purr:read also all
+    //purr:read all
     mut var full = Sack { };
     full.Fill(1);
     full.Fill(2);
     //purr:read full
+    mut int first = 0;
+    int tall = pack.over;
+    var topIndex = first++;
+    //purr:read rows topIndex first
+    //purr:read Twice tall
 }
 
 void Pack_Hushed(int by)
 {
     mut int by2 = by;
     //purr:read by2
+}
+
+int Pack_Renamed_Twice(int tall)
+{
+    return tall * 2;
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.

@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
                 IPropertySymbol { IsIndexer: true } indexer when IsLibrary(indexer) => indexer.Parameters,
                 _ => default,
             };
-            if (parameters.IsDefaultOrEmpty)
+            if (parameters.IsDefaultOrEmpty || InCallLeftOut(list))
                 return null;
             var given = list.Arguments;
             var places = given.Select((a, i) => a.NameColon == null ? i : parameters.ToList().FindIndex(p => p.Name == a.NameColon.Name.Identifier.ValueText)).ToList();
@@ -268,7 +268,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var list in body.Under<ArgumentListSyntax>())
                 if (list.Arguments.FirstOrDefault(a => a.NameColon != null) is ArgumentSyntax named && model.GetSymbolInfo(list.Parent).Symbol is IMethodSymbol method
-                    && IsLibrary(method) && !IsPurrApi(method))
+                    && IsLibrary(method) && !IsPurrApi(method) && !InCallLeftOut(list))
                     NamedRefused(named, list, method);
         }
 
