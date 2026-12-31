@@ -310,6 +310,10 @@ static bool cache_of(purr_grid_cache *c, const purr_grid g)
     c->dir = d;
     c->moves = moves;
     c->holds = 0u;
+    c->size[0] = d->size[0];
+    c->size[1] = d->size[1];
+    c->size[2] = d->size[2];
+    c->bounded = (uint32_t)(d->size[0] | d->size[1] | d->size[2]);
     return true;
 }
 
