@@ -688,17 +688,24 @@ static const char *const cpp_flags[] = {"-std=c++20",      "-nostdinc++",       
 // is compiled again at an edit, so it has a level that is quicker to make.
 typedef enum c_kind {
     C_GAME,      // The game's own, left as written for its debugger
-    C_GENERATED, // The generated plumbing, and with it code lowered from C#, C++, GDScript or TypeScript (splits_plumbing)
+    C_GENERATED, // The generated plumbing
+    C_LOWERED,   // ...and its parts with code lowered from C#, C++, GDScript or TypeScript (splits_plumbing)
     C_ENGINE,    // The engine's and packages'
 } c_kind;
 
-static const char *const debug_levels[] = {[C_GAME] = "-O0", [C_GENERATED] = "-O2", [C_ENGINE] = "-O3"};
+static const char *const debug_levels[] = {[C_GAME] = "-O0", [C_GENERATED] = "-O2", [C_LOWERED] = "-O2", [C_ENGINE] = "-O3"};
+
+// What a file purrc generated is: `plumbing` for one compiled with the plumbing (splits_plumbing)
+static c_kind generated_kind(const char *source, const bool plumbing)
+{
+    return !plumbing ? C_GAME : strstr(path_base(source), "_plumbing_code") ? C_LOWERED : C_GENERATED;
+}
 
 // PURR_TEST_QUICK_BUILD: an editor's tests build a hundred games and play each for a second, so they compile the same
 // plumbing without optimizing it, which was most of their time.
 static const char *debug_level(const c_kind kind)
 {
-    return kind == C_GENERATED && sys_env("PURR_TEST_QUICK_BUILD") ? "-O0" : debug_levels[kind];
+    return (kind == C_GENERATED || kind == C_LOWERED) && sys_env("PURR_TEST_QUICK_BUILD") ? "-O0" : debug_levels[kind];
 }
 
 // Optimization is independent of symbols, assertions and shipping policy.
@@ -708,9 +715,9 @@ static const char *debug_level(const c_kind kind)
 static void build_flags(args *a, const build_options *opts, const c_kind kind)
 {
     arg(a, opts->optimization ? opts->optimization : opts->distribution || opts->release ? "-O3" : debug_level(kind));
-    // Generated plumbing, and lowered code in an engine or web page, isn't stepped through in a C debugger:
-    // names and lines, for a stack, compile and link faster, while game.c (C_GAME) keeps full debug info.
-    const bool lines = kind == C_GENERATED;
+    // The plumbing, and a page's lowered code, are stepped through by nobody: names and lines, for a stack, are quicker to
+    // compile and link. Lowered code elsewhere has its variables too: a native debugger stops on its C# or GDScript lines.
+    const bool lines = kind == C_GENERATED || (kind == C_LOWERED && opts->web && opts->embed);
     arg(a, opts->distribution ? "-DNDEBUG" : lines ? "-gline-tables-only" : "-g");
 }
 
@@ -1009,7 +1016,7 @@ static void config_flags(args *a, const build *b, const bool cpp, const c_kind k
     // (a list's element, a map's entry) would otherwise be left out with the plumbing's debug info.
     // No columns: generated C's would point into .purr lines at places that mean nothing there.
     if (!b->opts->distribution && kind == C_GAME) arg(a, "-fno-eliminate-unused-debug-types");
-    if (!b->opts->distribution && (kind == C_GAME || kind == C_GENERATED)) arg(a, "-gno-column-info");
+    if (!b->opts->distribution && kind != C_ENGINE) arg(a, "-gno-column-info");
     if (b->opts->release || b->opts->server) arg_list(a, release_sections);
     // A library's code works wherever it's loaded, and a Unity Android player's game is a library.
     // On Linux and Android, a function whose locals take more than a page
@@ -1991,7 +1998,7 @@ static void queue_unless_stamped(const build *b, compiles *list, const char *sou
         // A failed compile may leave a partial object: never reuse it, even
         // if the source is then put back exactly as it was before the failure.
         // The stamp goes as the compile starts (run_compiles).
-        compile_job *job = queue_compile_as(list, b, source, object, gen, false, optimized ? C_GENERATED : C_GAME);
+        compile_job *job = queue_compile_as(list, b, source, object, gen, false, generated_kind(source, optimized));
         if (thin) arg(&job->a, "-flto=thin");
         if (thin || optimized) job->size = sys_file_size(source);
         // Every type the game declares is in game.o's debug info (config_flags): once is enough
@@ -2030,7 +2037,7 @@ static bool generated_text_stamp(const build *b, const char *source, const uint6
 {
     char *text = sys_read_file(source, NULL);
     if (!text) return false;
-    char *flags = stamp_of(b, plumbing ? C_GENERATED : C_GAME, false);
+    char *flags = stamp_of(b, generated_kind(source, plumbing), false);
     uint64_t h = hash_text(0xCBF29CE484222325ull, flags);
     if (thin) h = hash_text(h, "ThinLTO partitions v1");
     if (lean) h = hash_text(h, "a part of the code");
@@ -2104,7 +2111,7 @@ static void part_stamp_work(void *context, const uint32_t i)
 // What a part's stamp is made of besides its own text: the flags it compiles with, how it's cut, and the header.
 static uint64_t part_stamp_with(const build *b, const part_stamp *p)
 {
-    char *flags = stamp_of(b, p->plumbing ? C_GENERATED : C_GAME, false);
+    char *flags = stamp_of(b, generated_kind(p->source, p->plumbing), false);
     uint64_t h = hash_text(0xCBF29CE484222325ull, flags);
     free(flags);
     const char marks[] = {(char)('0' + p->thin), (char)('0' + p->lean), (char)('0' + p->first), (char)('0' + p->plumbing), 0};
