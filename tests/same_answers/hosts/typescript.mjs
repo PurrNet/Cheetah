@@ -111,6 +111,7 @@ class Vec2 {}
 class Quat {}
 class Simulated {
     static spawn(values) { return Object.assign(new this(), values); }
+    get alive() { return true; } // (No case destroys one)
 }
 `;
 

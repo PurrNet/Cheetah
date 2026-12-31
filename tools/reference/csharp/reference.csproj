@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Reads a C# API for tools/reference.mjs: its public types and their summaries, as JSON -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+    <!-- The engines' types the APIs name, copied beside this and read as files: two of them have types of one name -->
+    <ProjectReference Include="../../../compiler/csharp/UnityStubs/UnityStubs.csproj" Aliases="unity" />
+    <ProjectReference Include="../../../compiler/csharp/MathematicsStubs/MathematicsStubs.csproj" Aliases="mathematics" />
+    <ProjectReference Include="../../../compiler/csharp/PurrNetStubs/PurrNetStubs.csproj" Aliases="purrnet" />
+    <ProjectReference Include="../../../compiler/csharp/GodotStubs/GodotStubs.csproj" Aliases="godot" />
+  </ItemGroup>
+</Project>

@@ -21,6 +21,10 @@ using Component = UnityEngine.Component;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// A wheel of the <see cref="PurrRigidbody"/> on this object or above it, the same on every machine. It has the
+    /// members of Unity's WheelCollider. Drive it in simulated code: plain C# can only read it while a match runs.
+    /// </summary>
     [DisallowMultipleComponent]
     [AddComponentMenu("PurrNet Cheetah/Purr Wheel Collider")]
     public sealed class PurrWheelCollider : MonoBehaviour
@@ -179,6 +183,7 @@ namespace PurrNet.Cheetah
 
         void OnTransformParentChanged() => body = null;
 
+        /// <summary>The body it's a wheel of.</summary>
         public PurrRigidbody attachedRigidbody => Body;
 
         // How large the object is along its suspension, which its radius and its travel are sized by in the match
@@ -200,14 +205,32 @@ namespace PurrNet.Cheetah
             return transform.InverseTransformPoint(on.TransformPoint(new Vector3(Unscaled(point.x, size.x), Unscaled(point.y, size.y), Unscaled(point.z, size.z))));
         }
 
+        /// <summary>Whether it holds the body up and drives it.</summary>
         public new bool enabled { get => Shown ? match.Enabled : base.enabled; set { if (!Kept("enabled")) base.enabled = value; } }
+
+        /// <summary>Its mass in kilograms.</summary>
         public float mass { get => Shown ? match.Mass : m_Mass; set => Set(ref m_Mass, Mathf.Max(LeastMass, value), "mass"); }
+
+        /// <summary>Its radius.</summary>
         public float radius { get => Shown ? Unscaled(match.Radius, Scale) : m_Radius; set => Set(ref m_Radius, Mathf.Max(0f, value), "radius"); }
+
+        /// <summary>How quickly its turning slows down by itself.</summary>
         public float wheelDampingRate { get => Shown ? match.DampingRate : m_WheelDampingRate; set => Set(ref m_WheelDampingRate, Mathf.Max(LeastDamping, value), "wheelDampingRate"); }
+
+        /// <summary>How far its suspension can move, from pushed all the way in to hanging free.</summary>
         public float suspensionDistance { get => Shown ? Unscaled(match.SuspensionDistance, Scale) : m_SuspensionDistance; set => Set(ref m_SuspensionDistance, Mathf.Max(0f, value), "suspensionDistance"); }
+
+        /// <summary>
+        /// How far above the wheel's lowest point its forces push the body. Higher makes a car lean less.
+        /// </summary>
         public float forceAppPointDistance { get => Shown ? Unscaled(match.ForceAppPointDistance, Scale) : m_ForceAppPointDistance; set => Set(ref m_ForceAppPointDistance, value, "forceAppPointDistance"); }
+
+        /// <summary>The middle of the wheel, in the object's own space.</summary>
         public Vector3 center { get => Shown ? InThis(match.Center) : m_Center; set => Set(ref m_Center, value, "center"); }
 
+        /// <summary>
+        /// Its suspension's spring and damper, and where it rests: 0 is hanging free, and 1 is pushed all the way in.
+        /// </summary>
         public JointSpring suspensionSpring
         {
             get => Shown ? new JointSpring { spring = match.Spring, damper = match.Damper, targetPosition = match.TargetPosition }
@@ -215,23 +238,51 @@ namespace PurrNet.Cheetah
             set => Set(ref m_SuspensionSpring, Held(new Spring { spring = value.spring, damper = value.damper, targetPosition = value.targetPosition }), "suspensionSpring");
         }
 
+        /// <summary>How it grips when it speeds up or brakes.</summary>
         public WheelFrictionCurve forwardFriction { get => Shown ? match.ForwardFriction : Of(m_ForwardFriction); set => Set(ref m_ForwardFriction, Of(value), "forwardFriction"); }
+
+        /// <summary>How it grips in a turn.</summary>
         public WheelFrictionCurve sidewaysFriction { get => Shown ? match.SidewaysFriction : Of(m_SidewaysFriction); set => Set(ref m_SidewaysFriction, Of(value), "sidewaysFriction"); }
+
+        /// <summary>The layers it doesn't touch.</summary>
         public LayerMask excludeLayers { get => Shown ? (LayerMask)(int)~match.Mask : m_ExcludeLayers; set => Set(ref m_ExcludeLayers, value, "excludeLayers"); }
 
         // What drives a wheel is the match's alone, zero as it starts: nothing of it is saved, as Unity saves none
+        /// <summary>The torque that turns it, in newton meters. Below 0 drives backward.</summary>
         public float motorTorque { get => Shown ? match.MotorTorque : 0; set => Kept("motorTorque"); }
+
+        /// <summary>The torque that brakes it, in newton meters.</summary>
         public float brakeTorque { get => Shown ? match.BrakeTorque : 0; set => Kept("brakeTorque"); }
+
+        /// <summary>How far it's steered, in degrees.</summary>
         public float steerAngle { get => Shown ? match.SteerAngle : 0; set => Kept("steerAngle"); }
+
+        /// <summary>Whether its suspension pushes out only as fast as its spring can move it.</summary>
         public bool suspensionExpansionLimited { get => Shown && match.ExpansionLimited; set => Kept("suspensionExpansionLimited"); }
 
         // ...and how it is, as the last step left it
+        /// <summary>How fast it turns, in degrees per second.</summary>
         public float rotationSpeed { get => Shown ? match.Spin * Mathf.Rad2Deg : 0; set => Kept("rotationSpeed"); }
+
+        /// <summary>How fast it turns, in turns per minute.</summary>
         public float rpm => Shown ? match.Spin * 9.549296f : 0;
+
+        /// <summary>How much of the body's mass it holds up, in kilograms.</summary>
         public float sprungMass { get => Shown ? match.SprungMass : 0; set => Kept("sprungMass"); }
+
+        /// <summary>Whether it touches the ground.</summary>
         public bool isGrounded => Shown && match.Grounded;
 
+        /// <summary>
+        /// How many steps the body's wheels take in a tick, below a speed and above it. More is steadier and costs
+        /// more. Simulated code only.
+        /// </summary>
         public void ConfigureVehicleSubsteps(float speedThreshold, int stepsBelowThreshold, int stepsAboveThreshold) => Kept("ConfigureVehicleSubsteps", true);
+
+        /// <summary>
+        /// Shares the body's mass between its wheels again, after you set <c>sprungMass</c> yourself. Simulated code
+        /// only.
+        /// </summary>
         public void ResetSprungMasses() => Kept("ResetSprungMasses", true);
 
         /// <summary>What the wheel stands on, as the match's last step left it. False in the air.</summary>
