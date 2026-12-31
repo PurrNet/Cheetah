@@ -111,7 +111,7 @@ static void gen_far_rows(gen *g, const int a, const char *pad, const bool places
     }
     const char *in = pad;
     if (prog->hierarchy[0]) {
-        sb_printf(o, "%s            if (!purr_entity_is_null(purr_parent_of(w, ent[i]))) placed = purr_far_where(w, ent[i], p);\n"
+        sb_printf(o, "%s            if (!purr_entity_is_null(purr_far_parent(w, ent[i]))) placed = purr_far_where(w, ent[i], p);\n"
                      "%s            else {\n", pad, pad);
     }
     const decl *d = prog->components.items[source];
@@ -625,7 +625,37 @@ static void gen_far_helpers(gen *g)
             "            if ((tags[i] != 0u) == is_far) continue;\n"
             "            if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);\n"
             "            tags_rw[i] = is_far ? 1u : 0u;\n        }\n    }\n"
-            "    return any;\n}\n\n");
+            "    return any;\n}\n\n"
+            "PURR_HELPER bool purr_predict_same_cols(const purr_table *const a, const purr_table *const b, const purr_columns *const cols,\n"
+            "    const uint32_t pres_col, const uint32_t first_col, const uint32_t lane_count)\n{\n"
+            "    if (a->count != b->count || a->chunks != b->chunks || a->holes != b->holes) return false;\n"
+            "    for (uint32_t c = 0u; c < a->chunks; c++) {\n"
+            "        const size_t base = (size_t)c * cols->count;\n"
+            "        if (a->pages[base] != b->pages[base]) return false;\n"
+            "        if (pres_col != UINT32_MAX && a->pages[base + pres_col] != b->pages[base + pres_col]) return false;\n"
+            "        for (uint32_t k = 0u; k < lane_count; k++)\n"
+            "            if (a->pages[base + first_col + k] != b->pages[base + first_col + k]) return false;\n"
+            "    }\n    return true;\n}\n\n");
+        if (g->prog->hierarchy[0]) {
+            sb_put(o,
+                "PURR_HELPER bool purr_predict_same_list(const purr_heaps *const ha, const purr_list a, const purr_heaps *const hb, const purr_list b,\n"
+                "    const uint32_t elem_size)\n{\n"
+                "    if (!a.at && !b.at) return true;\n"
+                "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+                "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                "    purr_list_view va, vb;\n"
+                "    purr_text_use((purr_heaps *)(uintptr_t)ha, saved_local);\n"
+                "    purr_list_view_find(&va, a, elem_size);\n"
+                "    purr_text_use((purr_heaps *)(uintptr_t)hb, saved_local);\n"
+                "    purr_list_view_find(&vb, b, elem_size);\n"
+                "    purr_text_use(saved_match, saved_local);\n"
+                "    if (va.count != vb.count) return false;\n"
+                "    for (uint32_t i = 0u; i < va.count; ) {\n"
+                "        const uint32_t run = purr_list_view_shared(&va, &vb, i, elem_size);\n"
+                "        if (!run) return false;\n"
+                "        i += run;\n"
+                "    }\n    return true;\n}\n\n");
+        }
     } else {
         sb_put(o,
             "typedef struct purr_far_box_ctx {\n"
@@ -733,6 +763,13 @@ static void gen_far_asks(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
+    if (prog->hierarchy[0]) {
+        sb_printf(o, "PURR_HELPER purr_entity purr_far_parent(const purr_world *w, purr_entity e)\n{\n%s"
+                     "    const purr_entity parent = purr_parent_of(w, e);\n%s    return parent;\n}\n\n",
+                  prog->uses_heap ? "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                                    "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n" : "",
+                  prog->uses_heap ? "    purr_world_heaps[PURR_IN_MATCH] = match;\n" : "");
+    }
     if (prog->owned_prediction) {
         sb_put(o, "PURR_HELPER bool purr_predict_owned(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
                   "    (void)w; (void)e; (void)player;\n");
@@ -742,7 +779,7 @@ static void gen_far_asks(gen *g)
             sb_printf(o, "        if (purr_has_%s(w, e)) return purr_player_equal(purr_get_%s(w, e).%s, player);\n",
                       type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
             if (prog->hierarchy[0]) {
-                sb_put(o, "        e = purr_parent_of(w, e);\n        if (purr_entity_is_null(e)) break;\n");
+                sb_put(o, "        e = purr_far_parent(w, e);\n        if (purr_entity_is_null(e)) break;\n");
             } else sb_put(o, "        break;\n");
             sb_put(o, "    }\n");
         }
@@ -754,11 +791,16 @@ static void gen_far_asks(gen *g)
               "PURR_HELPER bool purr_far_where(const purr_world *w, purr_entity e, double p[3])\n{\n");
     if (prog->hierarchy[0]) {
         sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) { // A hierarchy is never deeper, but nothing loops forever\n"
-                  "        const purr_entity parent = purr_parent_of(w, e);\n"
+                  "        const purr_entity parent = purr_far_parent(w, e);\n"
                   "        if (purr_entity_is_null(parent)) break;\n"
                   "        e = parent;\n    }\n");
     }
-    sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
+    if (prog->hierarchy[0] && prog->uses_heap) {
+        sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                  "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n"
+                  "    const bool placed = purr_shard_where(w, e, p);\n"
+                  "    purr_world_heaps[PURR_IN_MATCH] = match;\n    return placed;\n}\n\n");
+    } else sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
 }
 
 // purr_game_predict_far(world, player, near): tags each entity this player's
@@ -834,7 +876,33 @@ static void gen_predict_far(gen *g)
     sb_put(o, "    (void)near;\n");
     if (prog->owned_prediction) {
         sb_put(o, "    w->purr_owned_predicting = true;\n    (void)any;\n    return true; // Singleton work can be excluded even without a Far entity.\n}\n\n"
-                  "static void purr_game_predict_continue(void *world)\n{\n    ((purr_world *)world)->purr_owned_predicting = true;\n}\n\n");
+                  "static bool purr_game_predict_continue(void *world, const void *prev)\n{\n"
+                  "    if (!prev) return false;\n"
+                  "    purr_world *const w = world;\n    const purr_world *const p = prev;\n    (void)p;\n");
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (arch_local(g, a)) continue;
+            const bool has_owner = prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index);
+            if (has_owner) {
+                const int oi = prog->owner->index;
+                const uint32_t first = (uint32_t)arch_column(g, a, oi);
+                const uint32_t lanes = (uint32_t)comp_lanes(prog->owner);
+                if (comp_sparse(g, oi)) {
+                    sb_printf(o, "    if (!purr_predict_same_cols(&w->%s, &p->%s, %s, %du, %du, %du)) return false;\n",
+                              arch_name(g, a), arch_name(g, a), arch_columns(g, a), (uint32_t)arch_presence(g, a, oi), first, lanes);
+                } else {
+                    sb_printf(o, "    if (!purr_predict_same_cols(&w->%s, &p->%s, %s, UINT32_MAX, %du, %du)) return false;\n",
+                              arch_name(g, a), arch_name(g, a), arch_columns(g, a), first, lanes);
+                }
+            } else if (arch_stores(g, a, far)) {
+                sb_printf(o, "    if (!purr_predict_same_cols(&w->%s, &p->%s, %s, UINT32_MAX, 0u, 0u)) return false;\n",
+                          arch_name(g, a), arch_name(g, a), arch_columns(g, a));
+            }
+        }
+        if (prog->hierarchy[0]) {
+            const int mid = prog->hierarchy[0]->fields.items[0].type.decl->index;
+            sb_printf(o, "    if (!purr_predict_same_list(&w->heap, w->purr_hierarchy.nodes.entries, &p->heap, p->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry))) return false;\n", mid);
+        }
+        sb_put(o, "    w->purr_owned_predicting = true;\n    return true;\n}\n\n");
     } else sb_put(o, "    return any;\n}\n\n");
     gen_near_same(g);
 }

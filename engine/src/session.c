@@ -10797,19 +10797,24 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     // confirmed it, from the verified world each run of predictions starts
     // from, which has none tagged. While nothing is far, each tick looks again.
     if (c->far_from < c->verified || c->far_from >= tick + 1u) c->far_from = UINT32_MAX; // No tick before this one was
-    if (g->predict_far && (tick == c->verified || c->far_from == UINT32_MAX)) {
-        purr_player_set near = {0};
-        const purr_engine *const engine = purr_engine_of(g);
-        const purr_jobs *const loops = engine->loops_enter(c->desc.jobs);
-        const bool tagged = g->predict_far(world, purr_player_from_index(c->player), &near);
-        engine->loops_leave(loops);
-        if (tagged && c->far_from == UINT32_MAX) {
-            c->far_from = tick;
-            c->far_since = c->verified;
-            c->near_players = near;
-        } else purr_players_union(&c->near_players, &near);
-    } else if (g->predict_continue) {
-        g->predict_continue(world);
+    if (g->predict_far) {
+        const void *const prev = g->predict_continue && rewrite && tick > c->verified
+            && c->far_from != UINT32_MAX && tick > c->far_from && world_kept(c, tick - 1u)
+            && world == world_at(c, tick + 1u) ? world_at(c, tick - 1u) : NULL;
+        const bool need_tag = tick == c->verified || c->far_from == UINT32_MAX
+            || (g->predict_continue && (!prev || !g->predict_continue(world, prev)));
+        if (need_tag) {
+            purr_player_set near = {0};
+            const purr_engine *const engine = purr_engine_of(g);
+            const purr_jobs *const loops = engine->loops_enter(c->desc.jobs);
+            const bool tagged = g->predict_far(world, purr_player_from_index(c->player), &near);
+            engine->loops_leave(loops);
+            if (tagged && c->far_from == UINT32_MAX) {
+                c->far_from = tick;
+                c->far_since = c->verified;
+                c->near_players = near;
+            } else purr_players_union(&c->near_players, &near);
+        }
     }
     if (c->early) early_use(c, world, tick);
     bool changed = false;
