@@ -1,7 +1,14 @@
 // Two players side by side who only look about, and one far off who presses another thing each tick, in a game whose match
-// reads no camera: every input has one, and it's another each tick, that no one hears before the tick has run
-// (predict_camera_test.c)
-settings { maxPlayers = 4; predictionRange = 20; earlyInputs = false; }
+// reads no camera: every input has one, and it's another each tick, that no one hears before the tick has run, but with
+// EARLY (predict_camera_test.c)
+settings
+{
+    maxPlayers = 4;
+    predictionRange = 20;
+#if !EARLY
+    earlyInputs = false;
+#endif
+}
 scene Main { }
 
 input Hand { int held; }

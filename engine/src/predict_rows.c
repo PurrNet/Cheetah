@@ -754,6 +754,38 @@ bool purr_near_same_range(const purr_table *const s, const purr_table *const t, 
     return true;
 }
 
+static bool lane_waits(const uint8_t *const x, const uint8_t *const y, const uint32_t width, const purr_entity *const ent,
+                       const uint8_t *const tags, const uint16_t *const idx, const uint32_t count, const bool whole,
+                       bool (*const waits)(void *context, purr_entity e), void *const context)
+{
+    for (uint32_t k = 0u; k < count; k++) {
+        const uint32_t i = idx ? idx[k] : k;
+        if (memcmp(x + (size_t)i * width, y + (size_t)i * width, width) == 0) continue;
+        if ((!whole && purr_row_gone(&ent[i])) || (!idx && tags && tags[i])) continue;
+        if (!waits(context, ent[i])) return false;
+    }
+    return true;
+}
+
+bool purr_near_same_range_but(const purr_table *const s, const purr_table *const t, const purr_columns *const cols,
+                              const uint32_t chunk, const uint32_t first, const uint32_t cols_n,
+                              const purr_entity *const ent, const uint8_t *const tags, const uint16_t *const idx,
+                              const uint32_t count, const bool whole,
+                              bool (*const waits)(void *context, purr_entity e), void *const context)
+{
+    const size_t base = (size_t)chunk * cols->count;
+    for (uint32_t col = first; col < first + cols_n; col++) {
+        const purr_page *const px = s->pages[base + col], *const py = t->pages[base + col];
+        if (px == py) continue;
+        const uint8_t *const x = purr_page_data(px), *const y = purr_page_data(py);
+        const uint32_t width = cols->sizes[col];
+        if (!purr_near_same_lane(x, y, width, ent, tags, idx, count, whole)
+            && !lane_waits(x, y, width, ent, tags, idx, count, whole, waits, context))
+            return false;
+    }
+    return true;
+}
+
 bool purr_near_same_presence(const uint8_t *const here, const uint8_t *const there, const purr_entity *const ent,
                              const uint8_t *const tags, const uint16_t *const idx, const uint32_t count,
                              const bool whole)

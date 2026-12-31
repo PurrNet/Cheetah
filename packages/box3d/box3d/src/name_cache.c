@@ -5,6 +5,8 @@
 
 #include "recording.h"
 
+#include "box3d/box3d.h"
+
 #include <string.h>
 
 #define NAME b3NameMap
@@ -173,6 +175,35 @@ void b3NameCacheMapRange( const b3NameCache* cache, int which, const void** star
 	{
 		*start = map->buckets;
 		*size = b3NameMap_total_alloc_size( (b3NameMap*)cache->map );
+	}
+}
+
+static void* b3NameMoved( const b3MovedRange* moved, int count, const void* p )
+{
+	for ( int i = 0; i < count; ++i )
+	{
+		uintptr_t offset = (uintptr_t)p - (uintptr_t)moved[i].from;
+		if ( offset < moved[i].size )
+		{
+			return (void*)( (const char*)moved[i].to + offset );
+		}
+	}
+	return (void*)p;
+}
+
+void b3NameCacheMove( b3NameCache* cache, const b3MovedRange* moved, int count )
+{
+	cache->entries.data = b3NameMoved( moved, count, cache->entries.data );
+	for ( int i = 0; i < cache->entries.count; ++i )
+	{
+		cache->entries.data[i].name = b3NameMoved( moved, count, cache->entries.data[i].name );
+	}
+	cache->map = b3NameMoved( moved, count, cache->map );
+	b3NameMap* map = cache->map;
+	if ( map != NULL && map->buckets_mask != 0 )
+	{
+		map->buckets = b3NameMoved( moved, count, map->buckets );
+		map->metadata = b3NameMoved( moved, count, map->metadata );
 	}
 }
 

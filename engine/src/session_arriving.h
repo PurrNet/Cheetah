@@ -267,12 +267,22 @@ static void ghost_times(purr_client *c)
     }
 }
 
+// Which tick of a neighbour's goes with one of its own. Asked before the ticks beside run too (session_anew.h): it looks at
+// confirmed worlds, which those have none of. False where no ghost is held
+static bool ghosts_timed(purr_client *c)
+{
+    const struct arrivals *a = c->arrivals;
+    const purr_shard_game *api = c->game->shards;
+    if (!a || !api->pull || !api->held || !c->peer_count) return false;
+    if (a->ghost_tick != c->verified) ghost_times(c);
+    return true;
+}
+
 static void ghosts_before(purr_client *c, void *world, uint32_t tick)
 {
     struct arrivals *a = c->arrivals;
     const purr_shard_game *api = c->game->shards;
-    if (!a || !api->pull || !api->held || !c->peer_count) return;
-    if (a->ghost_tick != c->verified) ghost_times(c);
+    if (!ghosts_timed(c)) return;
     for (uint32_t i = 0; i < c->peer_count; i++) {
         ghost_time *time = &a->times[i];
         if (!time->known) continue;

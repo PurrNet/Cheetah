@@ -44,8 +44,9 @@ system Mark(mut Ball ball, Body body, query (Body b, with Ball, with Far) far, q
 }
 
 // All there is touches the floor
-system MarkFloor(mut Floor floor, query (with Body, with Far) far, Time time)
+system MarkFloor(mut Floor floor, query (with Body, with Far) far, query (Ball l) all, Time time)
 {
+    foreach (var row in all) if (row.l.tainted != 0) floor.tainted = time.tick + 1;
     foreach (var row in far) floor.tainted = time.tick + 1;
 }
 

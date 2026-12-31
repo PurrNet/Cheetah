@@ -158,6 +158,11 @@ bool purr_near_same_lane(const uint8_t *x, const uint8_t *y, uint32_t width, con
 bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
                           uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint8_t *tags,
                           const uint16_t *idx, uint32_t count, bool whole);
+// ...but for the rows that differ and `waits` says may
+bool purr_near_same_range_but(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
+                              uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint8_t *tags,
+                              const uint16_t *idx, uint32_t count, bool whole,
+                              bool (*waits)(void *context, purr_entity e), void *context);
 bool purr_near_same_presence(const uint8_t *here, const uint8_t *there, const purr_entity *ent, const uint8_t *tags,
                              const uint16_t *idx, uint32_t count, bool whole);
 typedef struct purr_row_pair {

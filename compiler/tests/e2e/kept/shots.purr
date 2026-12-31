@@ -3,7 +3,7 @@
 
 component Shot { [Position] float2 at; float2 way; int left; [Native] long tainted; }
 component Mob { [Position] float2 at; float2 way; int health; int age; int life; [Native] long tainted; }
-component Nest { [Position] float2 at; int every; int until; int made; }
+component Nest { [Position] float2 at; int every; int until; int made; [Native] long tainted; }
 singleton Score { int hatched; int killed; [Native] long tainted; }
 event Hit { int harm; }
 local singleton Heard { int hits; int sure; }
@@ -78,7 +78,7 @@ system Hatch(mut Nest nest, mut Score score, query (Hero hero) heroes, Time time
     score.hatched += 1;
     // One about as far as what's near goes, from a hero or a shot of theirs, may be far for a machine still or no more, and
     // so hatch in one alone
-    mut var mark = 0;
+    mut var mark = nest.tainted;
     foreach (var row in heroes) if (AtEdge(nest.at, row.hero.at)) mark = time.tick + 1;
     if (mark != 0) score.tainted = mark;
     Spawn(Mob { tainted = mark, at = nest.at, way = float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.1, health = 3, life = 200 + Random.NextInt(300) });

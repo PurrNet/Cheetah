@@ -818,6 +818,12 @@ target_include_directories(purr_box3d_allocators PRIVATE "${PROJECT_SOURCE_DIR}/
 target_include_directories(purr_box3d_allocators SYSTEM PRIVATE box3d/box3d/src)
 target_link_libraries(purr_box3d_allocators PRIVATE purr purr_box3d)
 add_test(NAME purr_box3d_allocators COMMAND purr_box3d_allocators)
+# A world taken to another address, on Box3D alone (box3d/test/rebase_test.c)
+add_executable(purr_box3d_rebase "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/rebase_test.c)
+target_include_directories(purr_box3d_rebase PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_include_directories(purr_box3d_rebase SYSTEM PRIVATE box3d/box3d/src)
+target_link_libraries(purr_box3d_rebase PRIVATE purr purr_box3d)
+add_test(NAME purr_box3d_rebase COMMAND purr_box3d_rebase)
 add_executable(purr_perf_box3d_bullets EXCLUDE_FROM_ALL box3d/test/bullets_perf.c)
 target_include_directories(purr_perf_box3d_bullets SYSTEM PRIVATE box3d/box3d/src)
 target_link_libraries(purr_perf_box3d_bullets PRIVATE purr purr_box3d)
@@ -935,6 +941,17 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_parts COMMAND purr_box3d_parts)
 set_tests_properties(purr_box3d_parts PROPERTIES TIMEOUT 300)
+# Its state taken from one arena to another
+purr_add_game(purr_box3d_arenas SOURCES box3d/bridge.c box3d/test/arenas.purr NAME arenas PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/arenas_test.c)
+target_include_directories(purr_box3d_arenas PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_arenas PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_arenas PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_arenas PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_arenas COMMAND purr_box3d_arenas)
+set_tests_properties(purr_box3d_arenas PROPERTIES TIMEOUT 300)
 # What OverlapParts gives: the entity of each shape met, a part's for a part's shape, as Unity's Physics overlaps give
 # the child collider (the C# front end's Overlap helpers ask it)
 purr_add_game(purr_box3d_overlap_parts SOURCES box3d/bridge.c box3d/test/overlap_parts.purr NAME overlapping_parts3d PACKAGES Box3D box3d/box3d.purr
@@ -1673,17 +1690,20 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
-# ...and keep their predicted ticks, whatever moved far away.
+# ...and keep their predicted ticks, whatever moved far away: also with lists and text in the same heap.
 foreach(dimension 2 3)
-    purr_add_game(purr_box${dimension}d_predict_kept
-        SOURCES box${dimension}d/bridge.c test/predict_kept.purr
-        NAME predict_kept DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
-        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
-    target_include_directories(purr_box${dimension}d_predict_kept PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_compile_definitions(purr_box${dimension}d_predict_kept PRIVATE PREDICT_KEPT_${dimension}D=1)
-    target_link_libraries(purr_box${dimension}d_predict_kept PRIVATE purr_box${dimension}d)
-    add_test(NAME purr_box${dimension}d_predict_kept COMMAND purr_box${dimension}d_predict_kept)
-    set_tests_properties(purr_box${dimension}d_predict_kept PROPERTIES TIMEOUT 120)
+    foreach(lists "" _LISTS)
+        string(TOLOWER "purr_box${dimension}d_predict_kept${lists}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/predict_kept.purr
+            NAME predict_kept DEFINES IN_${dimension}D WITH${lists} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_kept_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE PREDICT_KEPT_${dimension}D=1 $<$<BOOL:${lists}>:PREDICT_KEPT_LISTS=1>)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
 endforeach()
 
 # Which bodies a hold holds, on Box2D and Box3D alone.

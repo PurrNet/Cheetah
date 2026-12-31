@@ -16,7 +16,7 @@
 //   what is far from the player in that tick; in `again`, as the last confirmed tick has it. So a far row isn't left
 //   out of the comparison: it is held against the match itself. All but one marked `touched` of late: near code, a task or
 //   code that runs for nothing in particular wrote it in a predicted tick.
-// - Each third time near_same says a confirmed tick came out as predicted, every field of every near entity and of
+// - Each time near_same says a confirmed tick came out as predicted (each third with Prediction.Owned), every field of every near entity and of
 //   every singleton that predicted ticks write must be the same in the two worlds it was asked about, and no near entity may be in one
 //   alone: of those only the confirmed one has, by where that world has them. Nothing marked is left out of this: how
 //   something far changed what's near is known once the tick is confirmed.
@@ -36,6 +36,17 @@
 // - For some seconds, how far behind the confirmed ticks the two draw what is far: the clock for that goes by how many
 //   stood ready in each frame, and one of the two may have run fewer in one. Each is still held against its own worlds.
 //
+// The edge of predictionRange waits (purr_row_waits in the game's C; take this paragraph, `waiting` and all that asks for it out
+// with that rule): in a tick near_same keeps, the values of what is in the outermost tenth of the range, in the predicted
+// world and the confirmed one both and no farther apart in them than a hundredth of the range (astray), may differ, until the predictions run again, a quarter of a second after they last did
+// at most (or half a one with --spread: the old ones stand, and what waits in them does, until others have taken their place.
+// So each run of them from a confirmed world has a number, which its worlds carry, and what waits is noted by it). The checker has its own idea of where that is (box_of, held against what predict_far tags), asks each time
+// near_same says yes, and lets nothing else differ: not what is there, what it's made of, what it's under, whose it is, nor
+// anything the player's own, of a player not predicted, or a singleton. (Not looked at: an entity's snaps, of which a packet says
+// nothing, and its scene, as these games have one.) Such a row is marked as `tainted` in both clients'
+// predicted ticks, and what it may have changed is as with what is far. The end tells how many waited, how long, and
+// the farthest what waited was drawn from where it is drawn with all run again.
+//
 // Left out, each counted and told at the end:
 // - An entity far in one and near in the other, or ended there. It crossed the edge since the tick `kept` has what's far
 //   from, which the check above holds to a quarter of a second. Only with predictionRange, and never one the player owns. While there is
@@ -51,7 +62,8 @@
 // - What a predicted tick gave the player while it was far, until that is confirmed: it goes on from as old as it was, or
 //   without it (`--strict-given` has it fail).
 // - With predictionRange, what became far in a predicted tick, when nothing was in the confirmed one: left as that tick had
-//   it, which is no confirmed one's. In a sharded world, what comes from another shard too.
+//   it, which is no confirmed one's. In a sharded world, what comes from another shard too, and there another player's
+//   things while the two guess that player's inputs otherwise (guessed_apart).
 // - With early inputs, the near rows after a frame shorter than a tick: what came of others' inputs has ticks run again once
 //   a tick at most (early_predict_from in session_early.h), or sooner with any other run, so `again` may have used it a
 //   frame before `kept`. After a frame of a tick or longer nothing waits, and those are compared. And, with them, where the
@@ -64,11 +76,15 @@
 // shards drawn beside the player's own.
 //
 //     purrc_kept_ticks_<game>_<mode> [--seeds n] [--from seed] [--seed seed] [--frames n] [--seconds n] [--strict]
-//                              [--strict-given] [--broken] [--broken-drawn guess|late|frame] [--tell n]
+//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray] [--tell n]
 //
-// --seed plays one and tells every line. --seconds goes on with new seeds until then. --broken has every confirmed tick
+// --seed plays one and tells every line. --seconds goes on with new seeds until then. --spread has `kept` run its predicted
+// ticks again for their age a few an update (session_anew.h), as a machine they're too much for in one: they may be twice as
+// old. --broken has every confirmed tick
 // keep the predicted ones, and --broken-drawn has `kept` draw all from the predicted worlds, all a tick late, or its frame
-// alone without the confirmed ones: each is then wrong if nothing is found.
+// alone without the confirmed ones: each is then wrong if nothing is found. So with --broken-edge, which has what is just inside
+// the edge, in the tenth of the range before it, wait too, what is farther from its confirmed place than may, or what waits go on
+// with its old values when the predictions run again.
 
 #include <math.h>
 #include <stdio.h>
@@ -114,12 +130,35 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 
 #define PLAYERS 4u
 #define RING 64u
-#define STALE_SECONDS 0.25 // session.c's FAR_STALE_SECONDS
+#define STALE_SECONDS (spreads ? 0.5 : 0.25) // session.c's FAR_STALE_SECONDS, or twice that
 #define NAMES 256u
+#define RANGE 20.0 // base.purr's predictionRange
+#define EDGE (RANGE / 10.0)
+#define WITHIN (RANGE / 100.0) // How far from its confirmed place what waits may be predicted
+#define WAITING 256u
+
+// What may be marked, in each game
+#if KEPT_KIND_CROWD
+#define EACH_MARKED(X) X(Hero) X(Unit)
+#elif KEPT_KIND_SHOTS
+#define EACH_MARKED(X) X(Hero) X(Shot) X(Mob) X(Nest)
+#elif KEPT_KIND_LINKS
+#define EACH_MARKED(X) X(Hero) X(Thing) X(Follower)
+#elif KEPT_KIND_OWNERS
+#define EACH_MARKED(X) X(Hero) X(Crate)
+#elif KEPT_KIND_MANAGERS
+#define EACH_MARKED(X) X(Hero) X(Leaf) X(Lamp)
+#elif KEPT_KIND_SIGHT
+#define EACH_MARKED(X) X(Hero) X(Ghost) X(Post)
+#elif KEPT_KIND_BALLS
+#define EACH_MARKED(X) X(Hero) X(Ball) X(Pusher) X(Floor)
+#endif
 
 static int frames_each = 480, tell_most = 6;
+static bool spreads; // --spread
 static bool strict, strict_given, broken;
 static enum { DRAWS_RIGHT, DRAWS_GUESS, DRAWS_LATE, DRAWS_FRAME } draws; // What --broken-drawn has `kept` draw wrong
+static enum { EDGE_RIGHT, EDGE_INSIDE, EDGE_LONG, EDGE_ASTRAY } edges; // ...and --broken-edge has wait
 
 #define MUST(condition) \
     do { \
@@ -155,6 +194,8 @@ static uint8_t writers[NAMES][64]; // A singleton's: the systems that write it, 
 static bool always[NAMES];         // ...and code that isn't a system's may
 static bool skipped_field[NAMES][64], skipped_type[NAMES], of_match[NAMES]; // ...and a singleton that is the match's, not a machine's
 static int32_t looked_at[NAMES]; // Where a component has the position views tell of (base.purr): -1 for none
+static int32_t placed_at[NAMES]; // ...or any
+static uint8_t placed_dims[NAMES];
 
 static int by_entity(const void *x, const void *y)
 {
@@ -228,11 +269,11 @@ static void learn_types(void)
     for (uint32_t i = 0; i < purr_game_layout.match.singleton_count; i++) of_match[purr_game_layout.match.singletons[i].type] = true;
     purr_local_init(&quiet);
     // A package's own handles, which its C keeps ([Native]), and the marks
-    static const char *const natives[] = {"tainted", "touched", "id", "cache", "settingsApplied", "box", "sphere", "capsule", "mesh", "hull",
+    static const char *const natives[] = {"tainted", "touched", "run", "id", "cache", "settingsApplied", "box", "sphere", "capsule", "mesh", "hull",
                                           "heightField", "body"};
     for (uint32_t t = 0; t < purr_game_layout.type_count; t++) {
         const purr_layout_type *type = &purr_game_layout.types[t];
-        mark_at[t] = touch_at[t] = looked_at[t] = -1;
+        mark_at[t] = touch_at[t] = looked_at[t] = placed_at[t] = -1;
         skipped_type[t] = !strcmp(type->name, "purr_far"); // (Tags are compared by themselves)
         bool own = false; // Box3D's Physics: all of it from `bodies` on is its C's
         for (uint32_t f = 0; f < type->field_count && f < 64u; f++) {
@@ -240,9 +281,13 @@ static void learn_types(void)
             if (!strcmp(type->fields[f].name, "touched")) touch_at[t] = (int32_t)type->fields[f].offset;
             if (type->fields[f].kind == PURR_LAYOUT_FLOAT && type->fields[f].dim >= 2
                 && (!strcmp(type->fields[f].name, "at") || !strcmp(type->fields[f].name, "localPosition"))) looked_at[t] = (int32_t)type->fields[f].offset;
+            if (looked_at[t] == (int32_t)type->fields[f].offset || (!strcmp(type->name, "Box3D.Body") && !strcmp(type->fields[f].name, "position"))) {
+                placed_at[t] = (int32_t)type->fields[f].offset;
+                placed_dims[t] = (uint8_t)(type->fields[f].dim < 3u ? type->fields[f].dim : 3u);
+            }
             for (uint32_t n = 0; n < sizeof natives / sizeof *natives; n++) {
                 if (!strcmp(type->fields[f].name, natives[n]) && type->fields[f].kind == PURR_LAYOUT_LONG) skipped_field[t][f] = true;
-                if ((n == 3u || n == 4u) && !strcmp(type->fields[f].name, natives[n])) skipped_field[t][f] = true;
+                if ((n == 4u || n == 5u) && !strcmp(type->fields[f].name, natives[n])) skipped_field[t][f] = true;
             }
             own |= !strcmp(type->name, "Box3D.Physics") && !strcmp(type->fields[f].name, "bodies");
             own |= !strcmp(type->name, "purr_shard_state"); // What a shard has for others, of far things too: a client sends none
@@ -351,12 +396,20 @@ typedef struct found {
     uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two, births, births_out;
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
+    uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
+    uint32_t waited_most, waited_frames;         // Ticks one waited, and frames in a row it was drawn elsewhere
+    uint64_t waited_tenth, waited_half, waited_unit; // ...those off by more than a tenth of a unit, than half a one and than one
+    double waited_off, waited_own, waited_long;  // How far, how far something of the player's own was meanwhile, and for how many seconds
+    uint64_t handed;                             // Another's rows whose inputs the two guess otherwise, in a sharded world
+    double waited_near;                          // How near the player's own one was that was off by more than a tenth
+    uint64_t waited_seed;
     tally wrongs[32], marks[32];
 } found;
 
 static found all;
 static uint64_t now_seed;
 static bool two_matches; // Nothing more of this seed can be compared
+static double now_time;
 static int now_frame, now_client, told, seed_wrong;
 static bool verbose;
 
@@ -494,6 +547,27 @@ static bool same_rows(const seen *a, const purr_packet *pa, const seen *b, const
     return same;
 }
 
+// Where an entity's root is, if anywhere
+static bool root_is(const seen *s, uint32_t place, double at[3])
+{
+    for (uint32_t up = place, depth = 0; depth < 64u && up < s->count; depth++) {
+        place = up;
+        memcpy(&up, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof up);
+    }
+    uint32_t from = 0;
+    for (purr_packet_part part; purr_packet_next(s->match.bytes, s->match.size, &from, &part);) {
+        if (part.kind != PURR_PACKET_COMPONENT || placed_at[part.type] < 0) continue;
+        for (uint32_t i = 0; i < part.count; i++) {
+            if (part.rows[i] != place) continue;
+            float is[3] = {0};
+            memcpy(is, part.values + (size_t)i * part.stride + placed_at[part.type], placed_dims[part.type] * sizeof *is);
+            for (int k = 0; k < 3; k++) at[k] = (double)is[k];
+            return true;
+        }
+    }
+    return false;
+}
+
 // Whose an entity is, itself or by what it is under
 static purr_player_id whose(const seen *s, uint32_t place, const void *world)
 {
@@ -508,6 +582,7 @@ static purr_player_id whose(const seen *s, uint32_t place, const void *world)
 // Whether anything is far in one and near in the other: what is gone there, though the last confirmed tick has it, ended
 // there, and so ran
 static const seen *confirmed;
+static bool any_waits; // Something waits at the edge in the client looked at
 static bool any_crossed(const seen *s, const seen *o)
 {
     for (int n = 0; !KEPT_OWNED && n < 2; n++) {
@@ -556,7 +631,7 @@ static bool far_close(const seen *s, const uint32_t place, const seen *o)
     float at[2], there[2];
     if (!o || !o->there || !where_is(s, place, at)) return false;
     for (uint32_t i = 0; i < o->count; i++) { // (Within, in base.purr, of a shot's reach)
-        if (o->far[i] && where_is(o, i, there) && hypotf(at[0] - there[0], at[1] - there[1]) < 5.0f) return true;
+        if ((o->far[i] || (any_waits && o->marked[i])) && where_is(o, i, there) && hypotf(at[0] - there[0], at[1] - there[1]) < 5.0f) return true;
     }
     return false;
 }
@@ -575,6 +650,26 @@ static bool crossed_by(const seen *s, const uint32_t place, const seen *x, const
         if (hypotf(at[0] - from[0] - along * way[0], at[1] - from[1] - along * way[1]) < 5.0f) return true; // (As far_close)
     }
     return false;
+}
+
+// Whether another player's thing is guessed on from other inputs in the two worlds, in a sharded world. What a player far
+// away presses changes no predicted tick, so none looks at it; when their hero is handed over near in the middle of a run,
+// it goes on with what that run last had of them, until the next confirmed tick has their inputs count
+static bool guessed_apart(const void *x, const void *y, const purr_player_id of, const purr_player_id other, const purr_player_id me)
+{
+#if KEPT_SHARDS
+    const int32_t who = purr_player_index(of);
+    if (!x || !y || who < 0 || !purr_player_equal(of, other) || purr_player_equal(of, me)) return false;
+    Controls u, v;
+    purr_game_api.world_input(x, (uint32_t)who, &u);
+    purr_game_api.world_input(y, (uint32_t)who, &v);
+    if (!memcmp(&u, &v, sizeof u)) return false;
+    all.handed++;
+    return true;
+#else
+    (void)x; (void)y; (void)of; (void)other; (void)me;
+    return false;
+#endif
 }
 
 // How same_rows is to take each entity of the kept world: and tells of those only one has, or that crossed
@@ -608,7 +703,8 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
                                              || (a->touched[j] && purr_player_equal(whose(a, j, guessed2), me)));
         all.given += given;
         // Given or taken in one alone: what did that chose among all there are, far ones too
-        bool marked = k->marked[i] || a->marked[j] || given || k->touched[i] != a->touched[j], far = k->far[i], crossed = k->far[i] != a->far[j];
+        bool marked = k->marked[i] || a->marked[j] || given || k->touched[i] != a->touched[j]
+                      || (!k->far[i] && !a->far[j] && guessed_apart(guessed, guessed2, whose(k, i, guessed), whose(a, j, guessed2), me)), far = k->far[i], crossed = k->far[i] != a->far[j];
 #if KEPT_SHARDS
         // A predicted handover can replace a confirmed ghost. Its [Native] marks stay on the shard it left.
         marked |= sure && purr_has_purr_ghost(sure, e);
@@ -703,6 +799,8 @@ typedef struct watched {
     seen now[2], before[2];
     purr_entity *odd; // Far or marked in either's predicted world of the frame before: an event heard now may be of that one
     uint32_t odds, odd_room;
+    struct { purr_entity entity; uint32_t frames; double from; } off[WAITING]; // What waited and was drawn elsewhere in the last frame
+    uint32_t offs;
 } watched;
 
 static uint64_t mix(uint64_t x)
@@ -882,9 +980,15 @@ static double tick_seconds;
 typedef struct starts {
     void *worlds[RING];
     uint32_t ticks[RING], count;
-    void *predicted[RING], *confirmed[RING]; // ...and the worlds near_same said are the same
-    uint32_t said;
-    purr_player_id player; // ...asked for
+    struct run { // Of predicted ticks, from a confirmed world on
+        int32_t number;    // Hero.run in each of its worlds
+        uint32_t again_at; // The confirmed tick it started from
+        struct waiting { purr_entity entity; uint32_t since; } waits[WAITING]; // At the edge, and not as confirmed in the last tick kept
+        uint32_t wait_count;
+        void *held; // --broken-edge long: the predicted world they were in
+    } runs[RING];
+    int32_t numbers;
+    struct run *used, *last; // The one the client goes by after its update, and the one near_same was last asked about
 } starts;
 
 #if KEPT_SHARDS
@@ -894,6 +998,57 @@ static purr_client *updating;
 #endif
 static starts *started;
 
+// The number of the run a world is of, or gives it that
+static int32_t run_in(void *world, const int32_t gives)
+{
+    const purr_world *w = world;
+    int32_t number = 0;
+    for (uint32_t i = 0; w && (gives || !number) && i < purr_entity_slots_used(&w->entities); i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (!purr_entity_alive(&w->entities, e) || !purr_has_Hero(w, e)) continue;
+        Hero hero = purr_get_Hero(w, e);
+        number = (int32_t)hero.run;
+        if (!gives) continue;
+        hero.run = gives;
+        purr_set_Hero(world, e, hero);
+    }
+    return number;
+}
+
+static struct run *run_of(starts *of, const void *world)
+{
+    const int32_t number = run_in((void *)world, 0);
+    struct run *at = &of->runs[(uint32_t)number % RING];
+    return number && at->number == number ? at : NULL;
+}
+
+// A run starts in `world`. Those in use stay, however many start beside them
+static struct run *run_starts(starts *of, void *world, const uint32_t tick)
+{
+    if (of->used && (uint32_t)(of->numbers + 1) % RING == (uint32_t)of->used->number % RING) of->numbers++;
+    struct run *at = &of->runs[(uint32_t)++of->numbers % RING];
+    if (at->held) {
+        purr_game_api.free_world(at->held);
+        free(at->held);
+    }
+    *at = (struct run){.number = of->numbers, .again_at = tick};
+    run_in(world, of->numbers);
+    return at;
+}
+
+static void runs_end(starts *of)
+{
+    for (uint32_t i = 0; i < RING; i++) {
+        if (of->runs[i].held) {
+            purr_game_api.free_world(of->runs[i].held);
+            free(of->runs[i].held);
+        }
+        of->runs[i] = (struct run){0};
+    }
+    of->used = of->last = NULL;
+}
+static struct run *seeding; // Whose waiting things the client that runs all again marks as it starts to
+
 static void *copied(const void *world)
 {
     void *copy = calloc(1, purr_game_api.world_size);
@@ -902,36 +1057,357 @@ static void *copied(const void *world)
     return copy;
 }
 
-// The one place that goes by the arguments of purr_game.near_same
-static bool said_same(const void *predicted, const void *confirmed, const purr_player_set *near, const purr_player_id player)
+static purr_entity parent_in(const seen *s, const uint32_t place)
 {
-    static uint32_t times;
-    if (!broken && !purr_game_api.near_same(predicted, confirmed, near, player)) return false;
-    if (updating && started->said < RING && ++times % 3u == 0u) {
-        started->player = player;
-        started->predicted[started->said] = copied(predicted);
-        started->confirmed[started->said++] = copied(confirmed);
+    uint32_t up;
+    memcpy(&up, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof up);
+    return up < s->count ? purr_packet_entity(s->match.bytes, s->match.size, up, NULL) : (purr_entity){0};
+}
+
+static void *tagged_copy(const void *world, const purr_player_id me)
+{
+    void *copy = copied(world);
+    if (!KEPT_ALL) purr_game_api.predict_far(copy, me, NULL);
+    return copy;
+}
+
+static void let_go(void *world)
+{
+    purr_game_api.free_world(world);
+    free(world);
+}
+
+// ---------------------------------------------------------------------------
+// The edge of predictionRange
+
+typedef struct box { double lo[3], hi[3]; bool placed; } box;
+
+// What a player predicts by where it is: RANGE from any of their own
+static box box_of(const seen *s, const void *world, const purr_player_id me)
+{
+    box of = {0};
+    for (uint32_t i = 0; i < s->count; i++) {
+        const purr_entity e = purr_packet_entity(s->match.bytes, s->match.size, i, NULL);
+        double at[3];
+        if (!purr_has_Owner(world, e) || !purr_player_equal(purr_get_Owner(world, e).player, me) || !root_is(s, i, at)) continue;
+        for (int k = 0; k < 3; k++) {
+            if (!of.placed || at[k] - RANGE < of.lo[k]) of.lo[k] = at[k] - RANGE;
+            if (!of.placed || at[k] + RANGE > of.hi[k]) of.hi[k] = at[k] + RANGE;
+        }
+        of.placed = true;
+    }
+    return of;
+}
+
+// Whether what is at `place` is in the box, and not in the one `deep` smaller on each side
+static bool in_edge(const seen *s, const uint32_t place, const box *of, const double deep)
+{
+    double at[3];
+    if (!of->placed || !root_is(s, place, at)) return false;
+    bool in = true, inner = true;
+    for (int k = 0; k < 3; k++) {
+        in &= at[k] >= of->lo[k] && at[k] <= of->hi[k];
+        inner &= at[k] >= of->lo[k] + deep && at[k] <= of->hi[k] - deep;
+    }
+    return in && !inner;
+}
+
+// Marks what is marked in the games themselves. What has no mark of its own has the one of what it is under
+static void mark(void *world, const purr_entity e, const int64_t at)
+{
+#define X(T) if (purr_has_##T(world, e)) { T v = purr_get_##T(world, e); v.tainted = at; purr_set_##T(world, e, v); }
+    EACH_MARKED(X)
+#undef X
+}
+
+// How far apart two worlds have the roots of something
+static double astray(const seen *x, const uint32_t i, const seen *y, const uint32_t j)
+{
+    double a[3], b[3];
+    if (!root_is(x, i, a) || !root_is(y, j, b)) return 0.0;
+    return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+}
+
+static void mark_place(void *world, const seen *s, uint32_t place, const int64_t at)
+{
+    for (int depth = 0; depth < 64 && place < s->count; depth++) {
+        mark(world, purr_packet_entity(s->match.bytes, s->match.size, place, NULL), at);
+        memcpy(&place, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof place);
+    }
+}
+
+static void mark_waiting(void *world, const struct run *of, const uint32_t tick)
+{
+    static seen s;
+    if (!of->wait_count) return;
+    see(&s, world, tick, 0);
+    for (uint32_t i = 0; i < of->wait_count; i++) mark_place(world, &s, place_in(&s, of->waits[i].entity), (int64_t)tick + 1);
+}
+
+// Which near rows of `x` aren't as in `y`: 1 where only values are, 2 where it is more than that
+static uint8_t *unlike_in(const seen *x, const void *predicted, const seen *y, const void *confirmed_world, const purr_player_set *near, const purr_player_id me)
+{
+    static uint8_t *how;
+    static uint32_t room, row_room;
+    static uint32_t *row_of;
+    if (room < x->count + 1u) how = realloc(how, room = x->count * 2u + 1u);
+    if (row_room < y->count + 1u) row_of = realloc(row_of, (row_room = y->count * 2u + 1u) * sizeof *row_of);
+    MUST(how && row_of);
+    memset(how, 0, x->count);
+    uint32_t *had = calloc(x->count + 1u, sizeof *had); // Components, in the one less in the other
+    MUST(had);
+    uint32_t at = 0;
+    purr_packet_part part, other;
+    while (purr_packet_next(x->match.bytes, x->match.size, &at, &part)) {
+        if (part.kind != PURR_PACKET_COMPONENT || skipped_type[part.type]) continue;
+        const bool owner = !strcmp(purr_game_layout.types[part.type].name, "Owner");
+        memset(row_of, 0xff, y->count * sizeof *row_of);
+        if (section_of(&y->match, PURR_PACKET_COMPONENT, part.type, &other)) for (uint32_t i = 0; i < other.count; i++) row_of[other.rows[i]] = i;
+        for (uint32_t i = 0; i < part.count; i++) {
+            const uint32_t place = part.rows[i];
+            const purr_entity e = purr_packet_entity(x->match.bytes, x->match.size, place, NULL);
+            const uint32_t to = place_in(y, e);
+            if (x->far[place] || to == UINT32_MAX) continue;
+            had[place]++;
+            if (row_of[to] == UINT32_MAX) how[place] = 2;
+            else if (!same_fields(x, &x->match, &y->match, part.type, part.values + (size_t)i * part.stride,
+                                  other.values + (size_t)row_of[to] * other.stride, e, "", NULL)) how[place] = owner ? 2 : how[place] ? how[place] : 1;
+        }
+    }
+    at = 0;
+    while (purr_packet_next(y->match.bytes, y->match.size, &at, &part)) {
+        if (part.kind != PURR_PACKET_COMPONENT || skipped_type[part.type]) continue;
+        for (uint32_t i = 0; i < part.count; i++) {
+            const uint32_t place = place_in(x, purr_packet_entity(y->match.bytes, y->match.size, part.rows[i], NULL));
+            if (place != UINT32_MAX && !x->far[place]) had[place]--;
+        }
+    }
+    for (uint32_t i = 0; i < x->count; i++) {
+        const uint32_t to = place_in(y, purr_packet_entity(x->match.bytes, x->match.size, i, NULL));
+        if (!how[i] || to == UINT32_MAX) continue;
+        const purr_player_id is = whose(y, to, confirmed_world);
+        const int32_t who = purr_player_index(is);
+        const purr_entity up = parent_in(x, i), up2 = parent_in(y, to);
+        if (had[i] || up.birth != up2.birth || up.lineage != up2.lineage || purr_player_equal(is, me) || purr_player_equal(whose(x, i, predicted), me)
+            || (near && who >= 0 && !purr_players_has(near, (uint32_t)who))) how[i] = 2;
+    }
+    free(had);
+    return how;
+}
+
+// Two worlds near_same said are the same, or would have, held against each other. What may wait at the edge is noted
+static bool check_said(struct run *of, const void *predicted, const void *sure, const purr_player_set *near, const purr_player_id me, const double deep, const double within, const bool asks)
+{
+    static seen worlds[2];
+    static uint8_t *how;
+    static uint32_t room;
+    seen *const x = &worlds[0], *const y = &worlds[1];
+    const uint32_t tick = (uint32_t)((const purr_world *)sure)->Time.tick;
+    see(x, predicted, tick, 0);
+    void *tagged = tagged_copy(sure, me); // (By its own places)
+    see(y, tagged, tick, 0);
+    let_go(tagged);
+    const uint8_t *unlike = KEPT_OWNED ? NULL : unlike_in(x, predicted, y, sure, near, me);
+    const box was = box_of(x, predicted, me), is = box_of(y, sure, me);
+    if (asks) { // --broken-edge inside: whether all that isn't the same is at an edge that much wider
+        for (uint32_t i = 0; i < x->count; i++) {
+            const uint32_t j = place_in(y, purr_packet_entity(x->match.bytes, x->match.size, i, NULL));
+            if (x->far[i] && (j == UINT32_MAX || y->far[j] || !purr_player_equal(whose(y, j, sure), me))) continue;
+            if (x->far[i] || j == UINT32_MAX || (unlike[i] && (unlike[i] > 1u || !in_edge(x, i, &was, deep) || !in_edge(y, j, &is, deep) || astray(x, i, y, j) > within))) return false;
+        }
+        for (uint32_t j = 0; j < y->count; j++) {
+            if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) return false;
+        }
+        uint32_t from = 0; // Nothing else: near_same said no for those rows alone
+        for (purr_packet_part a, b; purr_packet_next(x->match.bytes, x->match.size, &from, &a);) {
+            if (a.kind != PURR_PACKET_SINGLETON || !a.count || !of_match[a.type] || !section_of(&y->match, PURR_PACKET_SINGLETON, a.type, &b)) continue;
+            if (predicts(predicted, a.type) && !same_fields(x, &x->match, &y->match, a.type, a.values, b.values, (purr_entity){0}, "", NULL)) return false;
+        }
+        for (uint32_t i = 0; purr_game_api.world_input && i < PLAYERS; i++) {
+            Controls one, other;
+            purr_game_api.world_input(predicted, i, &one);
+            purr_game_api.world_input(sure, i, &other);
+            if (near && purr_players_has(near, i) && memcmp(&one, &other, sizeof one)) return false;
+        }
+        return true;
+    }
+    if (room < x->count + 1u) {
+        room = x->count * 2u + 1u;
+        how = realloc(how, room);
+        MUST(how);
+    }
+    all.said++;
+    struct waiting waits[WAITING];
+    uint32_t count = 0;
+    for (uint32_t j = 0; !KEPT_OWNED && !KEPT_SHARDS && is.placed && j < y->count; j++) { // The box is where predict_far has it
+        double at[3];
+        bool in = true;
+        if (!root_is(y, j, at)) continue;
+        for (int k = 0; k < 3; k++) in &= at[k] >= is.lo[k] && at[k] <= is.hi[k];
+        MUST(in == !y->far[j]);
+    }
+    for (uint32_t i = 0; i < x->count; i++) {
+        const purr_entity e = purr_packet_entity(x->match.bytes, x->match.size, i, NULL);
+        const uint32_t j = place_in(y, e);
+        how[i] = !x->far[i];
+        if (j == UINT32_MAX) {
+            if (!x->far[i]) wrong("kept", tick, "an entity only predicted", "");
+        } else if (x->far[i] && !y->far[j] && purr_player_equal(whose(y, j, sure), me)) {
+            wrong("kept", tick, "the player's own, and left out", "");
+        } else if (!x->far[i] && unlike && unlike[i] == 1u && in_edge(x, i, &was, EDGE) && in_edge(y, j, &is, EDGE)
+                   && astray(x, i, y, j) <= WITHIN * (1.0 + 1e-6)) {
+            how[i] = 0;
+            MUST(count < WAITING);
+            waits[count] = (struct waiting){e, tick};
+            for (uint32_t n = 0; n < of->wait_count; n++) if (purr_entity_equal(of->waits[n].entity, e)) waits[count].since = of->waits[n].since;
+            if (tick - waits[count].since > all.waited_most) all.waited_most = tick - waits[count].since;
+            count++;
+        }
+    }
+    all.waited += count;
+    all.waited_ticks += count > 0;
+    if (count && tick - of->again_at > (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6)) wrong("kept", tick, "waits at the edge for longer than a quarter of a second", "");
+    memcpy(of->waits, waits, count * sizeof *waits);
+    of->wait_count = count;
+    for (uint32_t j = 0; j < y->count; j++) { // What is far may come and go
+        if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) wrong("kept", tick, "an entity only confirmed", "");
+    }
+    same_rows(x, &x->match, y, &y->match, how, false, "kept");
+    uint32_t at = 0;
+    for (purr_packet_part a, b; purr_packet_next(x->match.bytes, x->match.size, &at, &a);) {
+        if (a.kind != PURR_PACKET_SINGLETON || !a.count || !of_match[a.type] || !section_of(&y->match, PURR_PACKET_SINGLETON, a.type, &b)) continue;
+        if (!strcmp(purr_game_layout.types[a.type].name, "purr_command_state") || !predicts(predicted, a.type)) continue;
+        same_fields(x, &x->match, &y->match, a.type, a.values, b.values, (purr_entity){0}, "kept", wrong);
     }
     return true;
 }
 
+// Whether a world is the one its player plays in: a client of a sharded world has one of each shard near too
+static bool of_home(const void *world)
+{
+#if KEPT_SHARDS
+    const purr_client *const of = purr_shard_client_home(updating);
+    const purr_world *const sure = of ? purr_client_verified_world(of) : NULL;
+    return sure && sure->purr_shard_state.shard == ((const purr_world *)world)->purr_shard_state.shard;
+#else
+    (void)world;
+    return true;
+#endif
+}
+
+// The one place that goes by the arguments of purr_game.near_same. All it says is looked at where things may wait at the
+// edge, as what the predicted ticks do from there on goes by that, and each third time where none may
+static bool said_same(const void *predicted, const void *confirmed_world, const purr_player_set *near, const purr_player_id player)
+{
+    static uint32_t times;
+    struct run *const run = updating ? run_of(started, predicted) : NULL;
+    if (!broken && !purr_game_api.near_same(predicted, confirmed_world, near, player)
+        && !(edges == EDGE_INSIDE && run && check_said(run, predicted, confirmed_world, near, player, 2.0 * EDGE, WITHIN, true))
+        && !(edges == EDGE_ASTRAY && run && check_said(run, predicted, confirmed_world, near, player, EDGE, RANGE, true))) return false;
+    if (!run || !of_home(confirmed_world)) return true;
+    started->last = run;
+    if (!KEPT_OWNED || ++times % 3u == 0u) check_said(run, predicted, confirmed_world, near, player, EDGE, WITHIN, false);
+    if (edges == EDGE_LONG) {
+        if (run->held) let_go(run->held);
+        run->held = run->wait_count ? copied(predicted) : NULL;
+    }
+    return true;
+}
+
+// The predicted ticks a confirmed one keeps: what waits is marked in each, and what is by it then. What was run already
+// went by it, and what runs from here on goes by the marks
+static bool carries(void *later, const void *predicted, const void *confirmed_world)
+{
+    static seen s;
+    static purr_entity *by;
+    static uint32_t count, room;
+    if (purr_game_api.near_carry && !purr_game_api.near_carry(later, predicted, confirmed_world)) return false;
+    const uint32_t tick = (uint32_t)((const purr_world *)later)->Time.tick, from = (uint32_t)((const purr_world *)confirmed_world)->Time.tick;
+    const struct run *const run = updating ? run_of(started, predicted) : NULL;
+    if (!run || !run->wait_count) return true;
+    if (tick == from + 1u) count = 0;
+    see(&s, later, tick, tick - from);
+    if (room < s.count + count + WAITING) {
+        room = (s.count + count + WAITING) * 2u;
+        by = realloc(by, room * sizeof *by);
+        MUST(by);
+    }
+    if (!count) for (uint32_t n = 0; n < run->wait_count; n++) by[count++] = run->waits[n].entity;
+    const uint32_t had = count;
+    for (uint32_t i = 0; i < s.count; i++) {
+        const purr_entity e = purr_packet_entity(s.match.bytes, s.match.size, i, NULL);
+        double at[3], there[3];
+        bool is = false, near = false;
+        for (uint32_t n = 0; n < had; n++) is |= purr_entity_equal(by[n], e);
+        for (uint32_t n = 0; !is && !near && !s.far[i] && root_is(&s, i, at) && n < had; n++) {
+            const uint32_t o = place_in(&s, by[n]);
+            near = o != UINT32_MAX && root_is(&s, o, there) && hypot(at[0] - there[0], at[1] - there[1]) < 5.0; // (As far_close)
+        }
+        if (near) by[count++] = e;
+        if (is || near) mark_place(later, &s, i, (int64_t)tick);
+    }
+    return true;
+}
+
+// --broken-edge long: what waits goes on with its old values from a confirmed world, where it is still at the edge
+static void stay(void *world, const struct run *of, const uint32_t tick, const purr_player_id me)
+{
+    static seen s;
+    see(&s, world, tick, 0);
+    const box is = box_of(&s, world, me);
+    for (uint32_t i = 0; i < of->wait_count; i++) {
+        const purr_entity e = of->waits[i].entity;
+        const uint32_t place = place_in(&s, e);
+        if (place == UINT32_MAX || !in_edge(&s, place, &is, EDGE)) continue; // It would be found for being far, or near
+#if KEPT_KIND_LINKS // A list stays in its world
+        if (!purr_has_Follower(world, e) || !purr_has_Follower(of->held, e)) continue;
+        Follower now = purr_get_Follower(world, e);
+        const Follower was = purr_get_Follower(of->held, e);
+        now.at = was.at;
+        now.last = was.last;
+        now.looked = was.looked;
+        purr_set_Follower(world, e, now);
+#else
+#define X(T) if (purr_has_##T(world, e) && purr_has_##T(of->held, e)) purr_set_##T(world, e, purr_get_##T(of->held, e));
+        EACH_MARKED(X)
+#undef X
+#endif
+    }
+}
+
 static bool starts_from(void *world, const purr_player_id player, purr_player_set *near)
 {
-    if (updating && started->count < RING) {
+    if (updating && started->count < RING && of_home(world)) {
 #if KEPT_SHARDS
         const purr_client *const of = purr_shard_client_home(updating);
-        const void *const sure = of ? purr_client_verified_world(of) : NULL;
-        if (!sure || purr_game_api.hash_world(sure) != purr_game_api.hash_world(world)) return purr_game_api.predict_far(world, player, near);
 #else
         const purr_client *const of = updating;
 #endif
         const uint32_t tick = purr_client_status_of(of).verified_tick;
+        const bool again = (uint32_t)((const purr_world *)world)->Time.tick == tick;
+        struct run *const last = started->last;
+#if KEPT_SHARDS
+        if (purr_game_api.hash_world(purr_client_verified_world(of)) == purr_game_api.hash_world(world)) // (But for what came from another)
+#endif
         if ((uint32_t)((const purr_world *)world)->Time.tick == tick && (!started->count || started->ticks[started->count - 1u] != tick)) {
             started->worlds[started->count] = copied(world);
             started->ticks[started->count++] = tick;
         }
+        if (again && edges == EDGE_LONG && last && last->held) stay(world, last, tick, player);
+        if (!purr_game_api.predict_far(world, player, near)) return false;
+        // Only a run with something far has a number: a tick without is confirmed by its hash, which the number is in
+        if (again || !run_in(world, 0)) run_starts(started, world, tick);
+        return true;
     }
     return purr_game_api.predict_far(world, player, near);
+}
+
+// The client that runs all again: what waits in `kept` is marked as it starts
+static bool marks_from(void *world, const purr_player_id player, purr_player_set *near)
+{
+    const bool any = purr_game_api.predict_far(world, player, near);
+    if (any && seeding && seeding->wait_count) mark_waiting(world, seeding, (uint32_t)((const purr_world *)world)->Time.tick); // (Marks are hashed)
+    return any;
 }
 
 static void note_sure(watched *w, void *world, const uint32_t tick, const purr_player_id me)
@@ -941,51 +1417,6 @@ static void note_sure(watched *w, void *world, const uint32_t tick, const purr_p
     if (!KEPT_ALL) purr_game_api.predict_far(world, me, NULL);
     see(&at->has, world, tick, 0);
     at->there = true;
-}
-
-// What near_same said are the same, held against each other, and all it noted let go of
-static void check_said(starts *of)
-{
-    static seen worlds[2];
-    static uint8_t *how;
-    static uint32_t room;
-    for (uint32_t n = 0; n < of->said; n++) {
-        const uint32_t tick = (uint32_t)((const purr_world *)of->confirmed[n])->Time.tick;
-        seen *const x = &worlds[0], *const y = &worlds[1];
-        see(x, of->predicted[n], tick, 0);
-        purr_game_api.predict_far(of->confirmed[n], of->player, NULL); // (A copy, by its own places)
-        see(y, of->confirmed[n], tick, 0);
-        if (room < x->count + 1u) {
-            room = x->count * 2u + 1u;
-            how = realloc(how, room);
-            MUST(how);
-        }
-        all.said++;
-        for (uint32_t i = 0; i < x->count; i++) {
-            const uint32_t j = place_in(y, purr_packet_entity(x->match.bytes, x->match.size, i, NULL));
-            how[i] = !x->far[i];
-            if (j == UINT32_MAX) {
-                if (!x->far[i]) wrong("kept", tick, "an entity only predicted", "");
-            } else if (x->far[i] && !y->far[j] && purr_player_equal(whose(y, j, of->confirmed[n]), of->player)) {
-                wrong("kept", tick, "the player's own, and left out", "");
-            }
-        }
-        for (uint32_t j = 0; j < y->count; j++) { // What is far may come and go
-            if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) wrong("kept", tick, "an entity only confirmed", "");
-        }
-        same_rows(x, &x->match, y, &y->match, how, false, "kept");
-        uint32_t at = 0;
-        for (purr_packet_part a, b; purr_packet_next(x->match.bytes, x->match.size, &at, &a);) {
-            if (a.kind != PURR_PACKET_SINGLETON || !a.count || !of_match[a.type] || !section_of(&y->match, PURR_PACKET_SINGLETON, a.type, &b)) continue;
-            if (!strcmp(purr_game_layout.types[a.type].name, "purr_command_state") || !predicts(of->predicted[n], a.type)) continue;
-            same_fields(x, &x->match, &y->match, a.type, a.values, b.values, (purr_entity){0}, "kept", wrong);
-        }
-        purr_game_api.free_world(of->predicted[n]);
-        purr_game_api.free_world(of->confirmed[n]);
-        free(of->predicted[n]);
-        free(of->confirmed[n]);
-    }
-    of->said = 0;
 }
 
 // Whether nothing was far from the player in a confirmed tick its predicted ones may go by. The first predicted tick where
@@ -1003,19 +1434,6 @@ static bool none_far(const watched *w, const uint32_t from, const uint32_t verif
     (void)w, (void)from, (void)verified;
 #endif
     return false;
-}
-
-static void *tagged_copy(const void *world, const purr_player_id me)
-{
-    void *copy = copied(world);
-    if (!KEPT_ALL) purr_game_api.predict_far(copy, me, NULL);
-    return copy;
-}
-
-static void let_go(void *world)
-{
-    purr_game_api.free_world(world);
-    free(world);
 }
 
 // One frame of a client's, as an engine has it: its views, then its packet. What the views saw has to be what the packet has
@@ -1057,13 +1475,6 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
     char more[120];
     snprintf(more, sizeof more, "%d rows, %lld and %d rows, %lld", local->Looked.rows, (long long)local->Looked.sum, rows, (long long)sum);
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
-}
-
-static purr_entity parent_in(const seen *s, const uint32_t place)
-{
-    uint32_t up;
-    memcpy(&up, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof up);
-    return up < s->count ? purr_packet_entity(s->match.bytes, s->match.size, up, NULL) : (purr_entity){0};
 }
 
 // Only the birth position decides admission in Range. On later ticks the tag records it.
@@ -1205,6 +1616,9 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         wrong("the clients", k.verified_tick, "are at other ticks", more);
         return;
     }
+    static const struct run none;
+    const struct run *const run = began->used ? began->used : &none;
+    any_waits = run->wait_count != 0;
     const bool waiting = brief || k.verified_tick < w->unlike;
     const void *const sure = purr_client_verified_world(ck), *const sure2 = purr_client_verified_world(ca);
     if (k.state != PURR_SESSION_CONNECTED || !sure || !sure2) return;
@@ -1349,6 +1763,45 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             d->touched[i] |= of->touched[p];
         }
     }
+    // How far off what waits is drawn, and the player's own meanwhile
+    uint32_t offs = 0;
+    static uint32_t frames[WAITING];
+    static double from[WAITING];
+    const box own = any_waits ? box_of(nk, vk.current, k.player) : (box){0};
+    static purr_entity off[WAITING];
+    for (uint32_t i = 0; any_waits && i < dk->count; i++) {
+        const purr_entity e = purr_packet_entity(dk->match.bytes, dk->match.size, i, NULL);
+        const uint32_t j = place_in(da, e);
+        double at[3], there[3];
+        if (j == UINT32_MAX || dk->far[i] || da->far[j] || !root_is(dk, i, at) || !root_is(da, j, there)) continue;
+        const double by = sqrt((at[0] - there[0]) * (at[0] - there[0]) + (at[1] - there[1]) * (at[1] - there[1]) + (at[2] - there[2]) * (at[2] - there[2]));
+        bool waits = false;
+        for (uint32_t n = 0; n < run->wait_count; n++) waits |= purr_entity_equal(run->waits[n].entity, e);
+        if (purr_player_equal(whose(nk, place_in(nk, e), vk.current), k.player) && by > all.waited_own) all.waited_own = by;
+        if (!waits || by < 0.001) continue;
+        all.waited_drawn++;
+        if (by > all.waited_off) all.waited_off = by, all.waited_seed = now_seed;
+        off[offs] = e;
+        frames[offs] = 1;
+        from[offs] = now_time;
+        for (uint32_t n = 0; n < w->offs; n++) if (purr_entity_equal(w->off[n].entity, e)) frames[offs] += w->off[n].frames, from[offs] = w->off[n].from;
+        if (now_time - from[offs] > all.waited_long) all.waited_long = now_time - from[offs];
+        if (by > 0.1) {
+            double apart = 0.0; // As predictionRange goes: along the axis it is farthest on
+            for (int a2 = 0; a2 < 3; a2++) apart = fmax(apart, fmax(own.lo[a2] + RANGE - at[a2], at[a2] - own.hi[a2] + RANGE));
+            if (!all.waited_tenth++ || apart < all.waited_near) all.waited_near = apart;
+            all.waited_half += by > 0.5;
+            all.waited_unit += by > 1.0;
+        }
+        if (frames[offs] > all.waited_frames) all.waited_frames = frames[offs];
+        offs++;
+    }
+    for (uint32_t n = 0; n < offs; n++) {
+        w->off[n].entity = off[n];
+        w->off[n].frames = frames[n];
+        w->off[n].from = from[n];
+    }
+    w->offs = offs;
     uint8_t *how = kinds_of(dk, da, bk->there ? bk : NULL, ba->there ? ba : NULL, (const seen *const[2]){nk, na}, sure, vk.current, va.current, k.player, "drawn");
     for (uint32_t i = 0; i < dk->count; i++) if (how[i] == 3) how[i] = 1; // From the confirmed worlds, which are the same for both
     same_rows(dk, &dk->match, da, &da->match, how, false, "drawn");
@@ -1432,9 +1885,9 @@ static void play(const uint64_t seed)
         s->game.shards = &s->api;
 #endif
         if (!KEPT_ALL) {
-            if (!n) s->game.predict_far = starts_from;
-            if (n) s->game.near_same = NULL;
-            else s->game.near_same = said_same;
+            s->game.predict_far = n ? marks_from : starts_from;
+            s->game.near_same = n ? NULL : said_same;
+            if (!n) s->game.near_carry = carries;
         }
         s->net = purr_loopback_create(seed);
         purr_loopback_set_conditions(s->net, (purr_net_conditions){latency, jitter, loss});
@@ -1457,6 +1910,7 @@ static void play(const uint64_t seed)
     uint64_t cookies[2][PLAYERS] = {{0}};
 #endif
     double dark_until = 0.0;
+    for (uint32_t i = 0; i < PLAYERS; i++) watching[i].offs = 0;
     for (int f = 0; f < frames_each; f++) {
         now_frame = f;
         static const double steps[] = {1.0 / 60.0, 1.0 / 30.0, 1.0 / 144.0, 0.011};
@@ -1464,7 +1918,7 @@ static void play(const uint64_t seed)
         if (style == 3u && f & 1) step = 0.022;
         if (style == 2u && f % 8 == 7) step = 0.017;
         if (roll(200) == 0) step = 0.05 + roll(150) * 0.001; // A hitch
-        now += step;
+        now_time = now += step;
         // Now and then the network carries nothing for a while: past how long a guess goes on
         if (now > dark_until && roll(240) == 0) dark_until = now + 0.05 + roll(350) * 0.001;
         const purr_net_conditions net = {latency, jitter, now < dark_until ? 1.0 : loss};
@@ -1488,14 +1942,18 @@ static void play(const uint64_t seed)
                     s->reaches[i].player = i;
                     s->players[i] = purr_shard_client_create(&(purr_shard_client_desc){
                         .client = {.game = &s->game, .transport = purr_loopback_endpoint(s->net, 100u + i * 100u), .server = purr_loopback_address(1),
-                                   .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs},
+                                   .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs, .resim_budget = spreads && !n ? -1.0 : 0.0},
                         .reach = shard_reach, .user = &s->reaches[i]}, now);
                     MUST(s->players[i]);
                 }
+                now_client = (int)i;
                 if (!n) updating = s->players[i], started = &began[i];
+                else seeding = began[i].used;
                 if (s->players[i]) purr_shard_client_update(s->players[i], now);
                 updating = NULL;
+                seeding = NULL;
                 s->clients[i] = s->players[i] ? purr_shard_client_home(s->players[i]) : NULL;
+                if (!n) began[i].used = s->clients[i] ? run_of(&began[i], purr_client_world(s->clients[i])) : NULL;
                 const uint32_t home = s->players[i] ? purr_shard_client_home_shard(s->players[i]) : 0;
                 if (n && (!sides[0].clients[i] != !s->clients[i] || (s->players[i] && home != purr_shard_client_home_shard(sides[0].players[i])))) {
                     now_client = (int)i;
@@ -1516,7 +1974,7 @@ static void play(const uint64_t seed)
                     s->logs[i].taken = true;
                     s->clients[i] = purr_client_create(&(purr_client_desc){.game = &s->game, .transport = purr_loopback_endpoint(s->net, 2u + i),
                         .server = purr_loopback_address(1), .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs,
-                        .cookie = cookies[n][i], .events = &s->logs[i]}, now);
+                        .cookie = cookies[n][i], .events = &s->logs[i], .resim_budget = spreads && !n ? -1.0 : 0.0}, now);
                     MUST(s->clients[i]);
                 }
                 if (s->clients[i]) {
@@ -1527,9 +1985,13 @@ static void play(const uint64_t seed)
                         purr_client_send_command(s->clients[i], bytes, size);
                     }
 #endif
+                    now_client = (int)i;
                     if (!n) updating = s->clients[i], started = &began[i];
+                    else seeding = began[i].used;
                     purr_client_update(s->clients[i], now);
+                    if (!n) began[i].used = run_of(&began[i], purr_client_world(s->clients[i]));
                     updating = NULL;
+                    seeding = NULL;
                 }
             }
 #endif
@@ -1544,7 +2006,6 @@ static void play(const uint64_t seed)
                 free(began[i].worlds[k]);
             }
             began[i].count = 0;
-            check_said(&began[i]);
         }
         if (two_matches) {
             all.two++;
@@ -1563,6 +2024,7 @@ static void play(const uint64_t seed)
         }
         watching[i].apart = watching[i].same_moment = watching[i].unlike = 0;
         watching[i].now[0].there = watching[i].now[1].there = false;
+        runs_end(&began[i]);
         for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
     }
     for (int n = 0; n < 2; n++) {
@@ -1595,10 +2057,16 @@ int main(const int argc, char **argv)
         const char *a = argv[i], *value = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--strict")) strict = true;
         else if (!strcmp(a, "--strict-given")) strict_given = true;
+        else if (!strcmp(a, "--spread")) spreads = true;
         else if (!strcmp(a, "--broken")) broken = true;
         else if (!strcmp(a, "--broken-drawn")) {
             draws = !strcmp(value, "guess") ? DRAWS_GUESS : !strcmp(value, "late") ? DRAWS_LATE : !strcmp(value, "frame") ? DRAWS_FRAME : DRAWS_RIGHT;
             MUST(draws != DRAWS_RIGHT);
+            i++;
+        }
+        else if (!strcmp(a, "--broken-edge")) {
+            edges = !strcmp(value, "inside") ? EDGE_INSIDE : !strcmp(value, "long") ? EDGE_LONG : !strcmp(value, "astray") ? EDGE_ASTRAY : EDGE_RIGHT;
+            MUST(edges != EDGE_RIGHT && !KEPT_OWNED);
             i++;
         }
         else if (!strcmp(a, "--seeds")) seeds = strtoull(value, NULL, 10), i++;
@@ -1618,7 +2086,7 @@ int main(const int argc, char **argv)
     const uint64_t began = purr_time_now_ns();
     for (uint64_t s = from;; s++) {
         if (seconds > 0.0 ? (double)(purr_time_now_ns() - began) * 1e-9 >= seconds : s - from >= seeds) break;
-        if ((broken || draws) && all.wrong) break;
+        if ((broken || draws || edges) && all.wrong) break;
         play(s);
     }
     printf("%s: %llu seeds, %llu frames; the same: %llu near rows, %llu inputs, %llu views; far: %llu rows, at most %u ticks old\n", KEPT_GAME,
@@ -1628,6 +2096,15 @@ int main(const int argc, char **argv)
            (unsigned long long)all.kept, (unsigned long long)all.confirmed, (unsigned long long)all.said, (unsigned long long)all.events, (unsigned long long)all.edge,
            (unsigned long long)all.newer, (unsigned long long)all.plain,
            (unsigned long long)all.marked, (unsigned long long)all.marked_off);
+    printf("  %.2f%% of the near rows compared\n", all.rows ? 100.0 * (double)all.rows / (double)(all.rows + all.marked) : 0.0);
+    if (all.waited) {
+        printf("  %llu waited at the edge, in %llu ticks kept, %u ticks at most; %llu drawn elsewhere, %.3f at most (seed %llu), %u frames and %.2f s in a row,\n"
+               "  %llu by over 0.1, the nearest %.1f from the player, %llu by over 0.5, %llu by over 1; the player's own by %.3f\n",
+               (unsigned long long)all.waited, (unsigned long long)all.waited_ticks, all.waited_most, (unsigned long long)all.waited_drawn, all.waited_off,
+               (unsigned long long)all.waited_seed, all.waited_frames, all.waited_long, (unsigned long long)all.waited_tenth, all.waited_near,
+               (unsigned long long)all.waited_half, (unsigned long long)all.waited_unit, all.waited_own);
+    }
+    if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);
     if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",
                            (unsigned long long)all.births, (unsigned long long)all.births_out);
     if (all.given || all.later || all.waiting || all.apart) {
@@ -1642,7 +2119,7 @@ int main(const int argc, char **argv)
     for (int i = 0; i < 32 && all.wrongs[i].count; i++) {
         printf("  WRONG %-52s %8llu, first in seed %llu\n", all.wrongs[i].name, (unsigned long long)all.wrongs[i].count, (unsigned long long)all.wrongs[i].seed);
     }
-    if (broken || draws) {
+    if (broken || draws || edges) {
         printf(all.wrong ? "ok: it finds what was made wrong\n" : "WRONG: it found nothing of what was made wrong\n");
         return all.wrong ? 0 : 1;
     }

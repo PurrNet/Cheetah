@@ -1,0 +1,98 @@
+using Box3D;
+
+// A match for the test that its state goes to other arenas (arenas_test.c): everything Box3D's state has a pointer to.
+// Bodies of each shape fall on a terrain, a mesh and a hull, chained by each kind of joint, come to rest and are woken
+// again, and some leave as others come
+
+scene Main { }
+
+component Thing
+{
+    int number;
+}
+
+component Link { }
+
+singleton Script
+{
+    int tick;
+    int made;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    mut List<float> heights = [];
+    for (int i = 0; i < 17 * 17; i++) heights.Add(0.4 + 0.4 * Math.Sin(i * 0.7));
+    Spawn(Body { type = BodyType.Static, position = float3(-16, -1, -8) },
+          HeightFieldCollider { heights = heights, columns = 17, rows = 17 });
+    mut List<float3> vertices = [];
+    mut List<int> indices = [];
+    for (int z = 0; z <= 16; z++)
+        for (int x = 0; x <= 16; x++)
+            vertices.Add(float3(x, 0.3 * Math.Sin(x * 0.9) * Math.Cos(z * 0.6), z - 8));
+    for (int z = 0; z < 16; z++)
+        for (int x = 0; x < 16; x++)
+        {
+            int at = z * 17 + x;
+            indices.Add(at); indices.Add(at + 17); indices.Add(at + 1);
+            indices.Add(at + 1); indices.Add(at + 17); indices.Add(at + 18);
+        }
+    Spawn(Body { type = BodyType.Static }, MeshCollider { vertices = vertices, indices = indices });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -3, 0) }, Box { size = float3(80, 1, 80) });
+    Spawn(Body { type = BodyType.Static, position = float3(0, 1, 0) }, Box { size = float3(20, 2, 2), sensor = true });
+    Spawn(Body { type = BodyType.Static, position = float3(-4, 0, 3) }, HullCollider {
+        vertices = [float3(-1, 0, -1), float3(1, 0, -1), float3(0, 0, 1), float3(0, 2, 0)] });
+}
+
+Entity Drop(int number, float3 at, mut Script script)
+{
+    script.made += 1;
+    var body = Body { position = at, angularVelocity = float3(1, 0.5, 0) };
+    int shape = number % 5;
+    if (shape == 0) return Spawn(body, Box { size = float3(0.6) }, Thing { number = number });
+    if (shape == 1) return Spawn(body, Sphere { radius = 0.35 }, Thing { number = number });
+    if (shape == 2) return Spawn(body, Capsule { radius = 0.25, height = 1 }, Thing { number = number });
+    if (shape == 3)
+        return Spawn(body, HullCollider { vertices = [float3(-0.4, 0, -0.4), float3(0.4, 0, -0.4), float3(0, 0, 0.4), float3(0, 0.7, 0)] },
+                     Thing { number = number });
+    var whole = Spawn(body, Box { size = float3(0.5) }, Thing { number = number });
+    Spawn(Part { of = whole }, Sphere { radius = 0.3, offset = float3(0, 0.4, 0) });
+    return whole;
+}
+
+[Before(PhysicsStages.Step)]
+system Rain(mut Script script)
+{
+    script.tick += 1;
+    if (script.tick % 5 != 1 || script.made > 220) return;
+    int row = script.tick / 5;
+    float3 at = float3((row * 7) % 24 - 12, 3, (row * 5) % 10 - 5);
+    var a = Drop(script.made, at, script);
+    var b = Drop(script.made, at + float3(0, 1.2, 0), script);
+    var joint = Joint { a = a, b = b, anchorA = float3(0, 0.6, 0), anchorB = float3(0, -0.6, 0) };
+    int kind = row % 9;
+    if (kind == 0) Spawn(joint, DistanceJoint, Link);
+    if (kind == 1) Spawn(joint, MotorJoint { linearHertz = 5, linearDampingRatio = 1, maxSpringForce = 50 }, Link);
+    if (kind == 2) Spawn(joint, FilterJoint, Link);
+    if (kind == 3) Spawn(joint, ParallelJoint, Link);
+    if (kind == 4) Spawn(joint, PrismaticJoint { enableLimit = true, lowerTranslation = -0.3, upperTranslation = 0.3 }, Link);
+    if (kind == 5) Spawn(joint, RevoluteJoint { enableMotor = true, maxMotorTorque = 2, motorSpeed = 2 }, Link);
+    if (kind == 6) Spawn(joint, SphericalJoint { enableConeLimit = true, coneAngle = 0.5 }, Link);
+    if (kind == 7) Spawn(joint, WeldJoint, Link);
+    if (kind == 8) Spawn(joint, WheelJoint { enableSpinMotor = true, maxSpinTorque = 2, spinSpeed = 2 }, Link);
+}
+
+// Some of those at rest go, and what they held up falls; some are pushed
+[Before(PhysicsStages.Step)]
+system Stir(mut Body body, Thing thing, Script script)
+{
+    int turn = script.tick + thing.number * 13;
+    if (turn % 401 == 0) this.Destroy();
+    else if (turn % 173 == 0) body.velocity += float3(0, 4, 1);
+}
+
+[Before(PhysicsStages.Step)]
+system Cut(Joint joint, World world, with Link)
+{
+    if (!world.Exists(joint.a) || !world.Exists(joint.b)) this.Destroy();
+}

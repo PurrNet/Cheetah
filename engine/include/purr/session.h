@@ -430,8 +430,13 @@ typedef struct purr_game {
     // commands, singletons, tasks, the inputs of the server and of
     // the players in `near` (predict_far's), and reachable heap values. Skip
     // far rows' private tasks and anchors, and packages'
-    // [Native] fields, which are C's own. Then the predicted ticks after it
-    // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
+    // [Native] fields, which are C's own. With predictionRange, values of
+    // what is in the outermost tenth of the range in both may differ, if
+    // it is no farther apart in the two than a hundredth of the range: they
+    // are put right as the predicted ticks run again for their age, within
+    // a quarter of a second (half a one where that takes some frames). The
+    // ticks after it may take it farther off until then. Never anything the
+    // player owns. Then the predicted ticks after it can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Brings the singletons near_same ignored up to date in `later`, a predicted tick after `predicted` that stands. False
     // when `later` used one that changed: it has to run again. Asked of those ticks in order. NULL: none to bring.
@@ -1078,7 +1083,9 @@ typedef struct purr_client_desc {
     // clock, so no delay but what the game's prediction setting asks, and a
     // run is the same however fast the machine (benchmarks and tests).
     uint64_t (*now_ns)(void);
-    double resim_budget; // Seconds a frame may spend running predicted ticks again; 0 for 0.004
+    // Seconds a frame may spend running predicted ticks again; 0 for 0.004. Below 0 it's that too, but those that run again
+    // for their age alone are always spread over several, clock or not
+    double resim_budget;
     // How long it guesses that another player's input stays as it was, past
     // the last tick the server confirmed: 0 for 0.15 seconds. Further ahead
     // than that, it predicts with the others having let go

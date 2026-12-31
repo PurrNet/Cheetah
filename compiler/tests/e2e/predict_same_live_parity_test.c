@@ -231,6 +231,49 @@ PURR_TEST(same_live_random_parity)
     PURR_CHECK(count_false > 20u);
 }
 
+#ifndef OWNED
+// Units on both sides of where the range's outermost tenth begins and of where it ends: what differs of one there may wait
+PURR_TEST(same_live_at_the_edge)
+{
+    uint64_t rng = UINT64_C(0x3d6e00f5a7b1c924);
+    const purr_player_id me = purr_player_from_index(0);
+    uint32_t waited = 0u, counted = 0u;
+    for (uint32_t trial = 0u; trial < 300u; trial++) {
+        purr_world base = {0}, p = {0}, q = {0};
+        purr_world_init(&base, 1.0f / 60.0f);
+        const bool link = rng_u32(&rng, 3u) == 0u;
+        run_op(&base, (Op){.kind = 1, .x = 20.75f, .hp = 1, .owner = rng_u32(&rng, 3u) == 0u ? 1 : -1, .count = trial % 50u ? 12 : 600,
+                           .withPadded = rng_u32(&rng, 3u) == 0u, .withLink = link, .withTag = !link && rng_u32(&rng, 2u),
+                           .withNotes = !link && rng_u32(&rng, 2u)});
+        purr_world_copy(&p, &base);
+        purr_world_copy(&q, &base);
+        purr_player_set near = {0};
+        purr_game_api.predict_far(&p, me, &near);
+        const purr_entity e = pick_alive(&p, &rng, true, false, &p);
+        static const int kinds[] = {3, 3, 3, 4, 5, 6, 7, 8};
+        const int kind = kinds[rng_u32(&rng, 8u)];
+        // Where it is but for a little, which may wait, or anywhere
+        const float beside = purr_has_Transform(&p, e) && rng_u32(&rng, 2u) ? purr_get_Transform(&p, e).localPosition.x + 0.1f : 0.0f;
+        run_op(&p, (Op){0});
+        run_op(&q, (Op){.kind = kind, .target = e, .hp = 1 + (int32_t)rng_u32(&rng, 9u), .owner = (int32_t)rng_u32(&rng, 3u) - 1,
+                        .x = kind != 3 ? 1.0f : beside > 0.0f ? beside : 20.75f + 0.5f * (float)rng_u32(&rng, 12u)});
+        for (int cmd = 0; cmd < 2; cmd++) {
+            const purr_player_set *nset = (trial & 1u) ? &near : NULL;
+            const bool fast = purr_test_same_live_fast(&p, &q, nset, me, cmd != 0);
+            PURR_REQUIRE(fast == purr_test_same_live_slow(&p, &q, nset, me, cmd != 0));
+            const bool differs = purr_entity_alive(&q.entities, e) && kind == 3; // Its hp, whatever else
+            if (differs && fast) waited++;
+            else if (differs) counted++;
+        }
+        purr_world_free(&q);
+        purr_world_free(&p);
+        purr_world_free(&base);
+    }
+    PURR_CHECK(counted > 10u);
+    PURR_CHECK(waited > 10u);
+}
+#endif
+
 PURR_TEST(predict_born_random_parity)
 {
     uint64_t rng = UINT64_C(0xdeadbeef1337c0de);

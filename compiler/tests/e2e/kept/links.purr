@@ -9,6 +9,7 @@ component Thing
     string name;
     List<int> seen;
     Map<int, int> tally;
+    [Native] long tainted;
 }
 
 component Follower
@@ -47,9 +48,10 @@ system Wander(mut Thing thing, Time time)
     thing.name = "thing {thing.number} turned {thing.turns}";
 }
 
-system Mark(mut Follower follower, query (with Thing, with Far) things, Time time)
+system Mark(mut Follower follower, query (with Thing, with Far) things, query (Thing t) all, Time time)
 {
     foreach (var row in things) if (row.entity == follower.target) follower.tainted = time.tick + 1;
+    foreach (var row in all) if (row.t.tainted != 0 && row.entity == follower.target) follower.tainted = time.tick + 1;
 }
 
 [After(Mark), After(Wander)]
@@ -82,9 +84,10 @@ system Kick(Controls input, mut Hero hero, with Owner, query (Thing t) things)
 }
 
 [Before(Kick)]
-system MarkHeroes(mut Hero hero, query (Thing t, with Far) things, Time time)
+system MarkHeroes(mut Hero hero, query (Thing t, with Far) things, query (Thing t) all, Time time)
 {
     foreach (var row in things) if (Within(row.t.at, hero.at, 3)) hero.tainted = time.tick + 1;
+    foreach (var row in all) if (row.t.tainted != 0 && Within(row.t.at, hero.at, 3)) hero.tainted = time.tick + 1;
 }
 
 view LookThings(Thing it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

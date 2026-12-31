@@ -3656,6 +3656,13 @@ purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME 
 target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
+purr_e2e_test(predict_edge_tasks) # ...and what a task there holds, plain or in a list
+purr_add_game(purrc_e2e_predict_edge_tasks_lists SOURCES e2e/predict_edge_tasks.purr NAME game DEFINES LISTS
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_edge_tasks_test.c)
+target_include_directories(purrc_e2e_predict_edge_tasks_lists PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_edge_tasks_lists COMMAND purrc_e2e_predict_edge_tasks_lists)
+purr_e2e_test(predict_anew) # ...which they do a few a frame where that's too much for one
 purr_e2e_test(predict_near_work) # ...and predicted ticks touch only near rows and modified lanes, single- and multi-threaded
 target_link_libraries(purrc_e2e_predict_near_work PRIVATE purr_platform)
 purr_e2e_test(predict_whose) # ...whatever a player with nothing near presses, and the same with Prediction.Owned
@@ -3734,7 +3741,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
         target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
-            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1>)
         if(PURR_PLATFORM)
@@ -3756,9 +3763,22 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
+        if(kind MATCHES "^(crowd|owners|managers|balls|shards)$") # Run again for their age a few an update, with seeds where that once went wrong
+            add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
+            set_tests_properties(${target}_spread PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1") # Each run's worlds park the tasks of what is far by themselves
+        endif()
         foreach(drawn guess late frame) # Drawn from the wrong worlds
             add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
         endforeach()
+        if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links|sight)$") # What waits at the edge of the range, where enough does
+            add_test(NAME ${target}_finds_inside COMMAND ${target} --broken-edge inside --seeds 20)
+        endif()
+        if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links|shards)$") # Farther from its confirmed place than may wait
+            add_test(NAME ${target}_finds_astray COMMAND ${target} --broken-edge astray --seeds 40)
+        endif()
+        if(mode STREQUAL "RANGE" AND kind MATCHES "^(crowd|links)$")
+            add_test(NAME ${target}_finds_long COMMAND ${target} --broken-edge long --seeds 20)
+        endif()
     endforeach()
 endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
@@ -3810,8 +3830,13 @@ endforeach()
 # ...and near ticks stand through it too, and are given it, whatever someone far off pressed
 purr_add_game(purrc_e2e_predict_camera EMBED SOURCES e2e/predict_camera.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
-target_include_directories(purrc_e2e_predict_camera PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-add_test(NAME purrc_e2e_predict_camera COMMAND purrc_e2e_predict_camera)
+purr_add_game(purrc_e2e_predict_camera_early EMBED SOURCES e2e/predict_camera.purr NAME game DEFINES EARLY
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
+target_compile_definitions(purrc_e2e_predict_camera_early PRIVATE EARLY)
+foreach(game predict_camera predict_camera_early)
+    target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
+endforeach()
 purr_e2e_test(big_world)
 purr_e2e_test(crlf) # Windows line endings, kept by .gitattributes
 purr_e2e_test(directives) # #if and the rest: what other versions of purr read is left out

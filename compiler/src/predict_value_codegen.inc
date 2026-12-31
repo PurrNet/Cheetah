@@ -132,17 +132,39 @@ static void gen_near_values(gen *g, const client_codec *types)
     }
 }
 
-static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far)
+// Whether a task's fields can be compared as bytes
+static bool near_plain_frame(const decl *frame)
+{
+    for (int k = 0; k < frame->fields.count; k++) {
+        if (!frame->fields.items[k].native && near_plain_bytes(frame->fields.items[k].type) <= 0) return false;
+    }
+    return true;
+}
+
+// Each task whose frame isn't plain bytes and whose owner may wait (purr_row_waits): whether two of its frames are the same
+static void gen_near_frames(gen *g, const client_codec *types)
+{
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
+        if (!task_table_in(fn, false) || !prediction_plan_of(g)->private_tasks[i] || near_plain_frame(frame)) continue;
+        sb_printf(&g->c, "PURR_HELPER bool purr_near_same_frame_%s(const purr_world *p, const purr_world *q, const purr_task_%s *a, const purr_task_%s *b)\n{\n    (void)p; (void)q; (void)a; (void)b;\n",
+                  task_id(fn), task_id(fn), task_id(fn));
+        gen_near_same_value(g, types, frame, "a->frame", "b->frame", "    ");
+        sb_put(&g->c, "    return true;\n}\n\n");
+    }
+}
+
+// `waits`: a task that is in both worlds but came out otherwise may wait as its owner's values may
+static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far, bool waits)
 {
     sb *o = &g->c;
+    static const char owner_waits[] = "a->task.order == b->task.order && purr_entity_alive(&p->entities, a->task.owner) && purr_row_waits(&edge, a->task.owner)";
     for (int i = 0; i < g->tasks.count; i++) {
         const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
         if (!task_table_in(fn, false)) continue;
         const char *id = task_id(fn);
         const bool local = stored_far && prediction_plan_of(g)->private_tasks[i];
-        bool plain_frame = true; // Its fields can be compared as bytes
-        for (int k = 0; k < frame->fields.count; k++)
-            plain_frame &= frame->fields.items[k].native || near_plain_bytes(frame->fields.items[k].type) > 0;
+        const bool plain_frame = near_plain_frame(frame);
         sb_printf(o, "    {\n        const purr_table *const x = &p->purr_tasks_%s, *const y = &q->purr_tasks_%s;\n"
                      "        const purr_columns *const cols = &purr_columns_tasks_%s;\n"
                      "        const uint32_t shift = cols->shift, mask = (1u << shift) - 1u;\n"
@@ -179,13 +201,18 @@ static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far)
                               fnm, fnm, fnm);
                 }
                 sb_put(o, "                if (same) { i++; j++; continue; }\n"
-                          "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n"
-                          "                return false;\n"
-                          "            }\n");
+                          "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n");
+                if (waits) sb_printf(o, "                if (%s) { i++; j++; continue; }\n", owner_waits);
+                sb_put(o, "                return false;\n            }\n");
             } else {
-                sb_put(o, "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n"
-                          "                if (memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
-                gen_near_same_value(g, types, frame, "a->frame", "b->frame", "                ");
+                sb_put(o, "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n");
+                if (waits) {
+                    sb_printf(o, "                if ((memcmp(&a->task, &b->task, sizeof a->task) || !purr_near_same_frame_%s(p, q, a, b))\n"
+                                 "                    && !(%s)) return false;\n", id, owner_waits);
+                } else {
+                    sb_put(o, "                if (memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
+                    gen_near_same_value(g, types, frame, "a->frame", "b->frame", "                ");
+                }
                 sb_put(o, "                i++; j++; continue;\n"
                           "            }\n");
             }
