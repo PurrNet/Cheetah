@@ -276,8 +276,8 @@ PURR_TEST(unity_own_physics_mass_without_a_solid_collider)
 // Shapes as Unity makes them (Shapes.unity and Dumbbell.prefab, MakeFixture.cs.txt's MakeShapes): each collider
 // where and as turned as Unity has it on its body, through objects turned and scaled between; capsules along X and Z;
 // scales that aren't the same on every axis; several colliders of a kind on one object, in a prefab and as its
-// instances change them; a Rigidbody's own mass and center of mass; and Physics Materials, said where Unity's mixing
-// would be far from the simulation's
+// instances change them; a Rigidbody's own mass and center of mass; and Physics Materials,
+// whose combine modes are the match's (Mixing)
 PURR_TEST(unity_own_physics_shapes)
 {
     unity_sources s;
@@ -324,25 +324,17 @@ PURR_TEST(unity_own_physics_shapes)
     // A PurrRigidbody of 5 kilograms with its own center of mass
     PURR_CHECK(has(shapes, "        Box3D.Body { angularDamping = 0.05, mass = 5, automaticCenterOfMass = false, "
                            "centerOfMass = float3(0, -0.25, 0) };\n        Box3D.Box;\n"));
-    // Materials: their Dynamic Friction and Bounciness. Ice's Minimum and Glue's Multiply are said, with what Unity's
-    // mixing would give against the default material; Even's Minimum, of Unity's default friction, and Felt's Average
-    // and Maximum aren't
+    // Materials: their Dynamic Friction and Bounciness, and how they combine: Ice's Minimum, Glue's Multiply of both,
+    // Even's Minimum of both, and Felt's Maximum, whose Average is Unity's default and written nowhere
     PURR_CHECK(has(shapes, "        Box3D.Body { type = Box3D.BodyType.Static, position = float3(-8, 0.5, -8) };\n"
-                           "        Box3D.Box { friction = 0.05 };\n"));
-    PURR_CHECK(has(shapes, "        Box3D.Box { friction = 1, bounce = 0.5 };\n"));
-    PURR_CHECK(has(shapes, "        Box3D.Body { type = Box3D.BodyType.Static, position = float3(-4, 0.5, -8) };\n        Box3D.Box;\n"));
-    PURR_CHECK(has(shapes, "        Box3D.Box { friction = 0.3, bounce = 0.2 };\n"));
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes.unity: warning: IceBox (\"IceBox\") has a BoxCollider whose Physics "
-                         "Material Ice combines friction by Minimum, which the simulation doesn't support. Friction "
-                         "against Unity's default material is 0.173 instead of 0.05. Set Dynamic Friction to 0.00417 "
-                         "to match Unity, or Friction Combine to Average\n"));
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes.unity: warning: GlueBox (\"GlueBox\") has a BoxCollider whose Physics "
-                         "Material Glue combines friction by Multiply, "));
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes.unity: warning: GlueBox (\"GlueBox\") has a BoxCollider whose Physics "
-                         "Material Glue combines bounciness by Multiply, which the simulation doesn't support. It "
-                         "bounces by 0.5 against Unity's default material, where Unity doesn't bounce. Set Bounciness "
-                         "to 0 to match Unity, or Bounce Combine to Maximum\n"));
-    PURR_CHECK(lacks(said, "EvenBox") && lacks(said, "FeltBox"));
+                           "        Box3D.Box { friction = 0.05 };\n"
+                           "        Box3D.Mixing { friction = Box3D.Mix.Minimum };\n"));
+    PURR_CHECK(has(shapes, "        Box3D.Box { friction = 1, bounce = 0.5 };\n"
+                           "        Box3D.Mixing { friction = Box3D.Mix.Multiply, bounce = Box3D.Mix.Multiply };\n"));
+    PURR_CHECK(has(shapes, "        Box3D.Body { type = Box3D.BodyType.Static, position = float3(-4, 0.5, -8) };\n        Box3D.Box;\n"
+                           "        Box3D.Mixing { friction = Box3D.Mix.Minimum, bounce = Box3D.Mix.Minimum };\n"));
+    PURR_CHECK(has(shapes, "        Box3D.Box { friction = 0.3, bounce = 0.2 };\n        Box3D.Mixing { bounce = Box3D.Mix.Maximum };\n"));
+    PURR_CHECK(lacks(said, "IceBox") && lacks(said, "GlueBox") && lacks(said, "EvenBox") && lacks(said, "FeltBox"));
     // The dumbbell prefab: its second sphere one more part. An instance that makes that sphere larger and adds a third
     // has both, each its own; one that takes the first off has the second as the object's own, and no part. The
     // dumbbell is on layer 9, and each part with it, as a second collider is on its GameObject's
@@ -534,6 +526,57 @@ static int times(const char *in, const char *what)
     int count = 0;
     for (const char *at = in ? strstr(in, what) : NULL; at; at = strstr(at + 1, what)) count++;
     return count;
+}
+
+// An entity's Mixing is all its shapes', so of one object's colliders those whose materials combine otherwise than the first
+// solid one's are each a part of their own, with its own: a box of no material, a sphere of Ice, which combines friction by
+// Minimum, and a trigger capsule of Ice, which mixes with nothing. Where they combine alike, both are the object's.
+PURR_TEST(unity_own_physics_colliders_that_combine_otherwise)
+{
+    char *root = scratch("combine");
+    put(root, "Assets/Ice.physicMaterial", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!134 &13400000\nPhysicMaterial:\n"
+                                           "  m_Name: Ice\n  dynamicFriction: 0.05\n  staticFriction: 0.05\n  bounciness: 0\n"
+                                           "  frictionCombine: 2\n  bounceCombine: 0\n");
+    put(root, "Assets/Ice.physicMaterial.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+#define ICE "  m_Material: {fileID: 13400000, guid: 7e570000000000000000000000000009, type: 2}\n"
+#define ITS(id, type, material, trigger)                                                                                \
+    "--- !u!65 &" id "\n" type "Collider:\n  m_GameObject: {fileID: 100}\n" material "  m_IsTrigger: " trigger "\n  m_Enabled: 1\n"
+    put(root, "Assets/Crate.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n"
+        "  - component: {fileID: 102}\n  - component: {fileID: 103}\n  - component: {fileID: 104}\n  m_Name: Crate\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        ITS("102", "Box", "", "0") ITS("103", "Sphere", ICE, "0") ITS("104", "Capsule", ICE, "1"));
+    put(root, "Assets/Crate.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    put(root, "Assets/Icy.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n"
+        "  - component: {fileID: 102}\n  - component: {fileID: 103}\n  m_Name: Crate\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        ITS("102", "Box", ICE, "0") ITS("103", "Sphere", ICE, "0"));
+    put(root, "Assets/Icy.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000002\n");
+#undef ITS
+#undef ICE
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, both, 2, &s, said, sizeof said));
+    const char *crate = text_of(&s, "Assets/Crate.prefab");
+    PURR_CHECK(has(crate, "    Box3D.Box;\n    Box3D.Capsule { friction = 0.05, sensor = true };\n    Box3D.CollisionFilter "));
+    PURR_CHECK(has(crate, "    entity SphereCollider_1 // Crate's first SphereCollider\n"));
+    PURR_CHECK(has(crate, "        Box3D.Part;\n        Box3D.Sphere { friction = 0.05 };\n"
+                          "        Box3D.Mixing { friction = Box3D.Mix.Minimum };\n        Box3D.CollisionFilter "));
+    PURR_CHECK(times(crate, "Box3D.Mixing") == 1);
+    const char *icy = text_of(&s, "Assets/Icy.prefab");
+    PURR_CHECK(has(icy, "    Box3D.Box { friction = 0.05 };\n    Box3D.Sphere { friction = 0.05 };\n"
+                        "    Box3D.Mixing { friction = Box3D.Mix.Minimum };\n"));
+    PURR_CHECK(lacks(icy, "Box3D.Part") && times(icy, "Box3D.Mixing") == 1);
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
 }
 
 // A Rigidbody and a joint of Unity's own are Unity's physics', and the match has none of them: Joints.unity and

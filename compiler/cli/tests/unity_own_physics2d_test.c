@@ -303,12 +303,13 @@ PURR_TEST(unity_own_physics2d_shapes)
                            "        Box2D.Segment { a = float2(0.5, 0), b = float2(2, 0), friction = 0.4 };\n"));
     // Materials: the collider's own ("Bouncer ... friction 0.1 bounce 0.8"), its Rigidbody2D's where it has none
     // ("Slider ... friction 0 bounce 0"), its own over its Rigidbody2D's ("Both ... friction 0.1 bounce 0.8"), and one
-    // that mixes otherwise as it is ("Oddity ... friction 0.9 bounce 0.5")
+    // that combines friction by Minimum and bounciness by Average, and mixes so (Mixing) ("Oddity ... friction 0.9 bounce 0.5")
     PURR_CHECK(has(shapes, "        Box2D.Circle { density = 1.27323954, friction = 0.1, bounce = 0.8 };\n"));
     PURR_CHECK(has(shapes, "        Box2D.Box { friction = 0 };\n"));
     PURR_CHECK(has(shapes, "        Box2D.Box { friction = 0.1, bounce = 0.8 };\n"));
     PURR_CHECK(has(shapes, "        Box2D.Body { type = Box2D.BodyType.Static, position = float2(46, 0) };\n"
-                           "        Box2D.Box { friction = 0.9, bounce = 0.5 };\n"));
+                           "        Box2D.Box { friction = 0.9, bounce = 0.5 };\n"
+                           "        Box2D.Mixing { friction = Box2D.Mix.Minimum, bounce = Box2D.Mix.Average };\n"));
     // A one-way platform as Unity adds one (a PlatformEffector2D whose Surface Arc is 180 and whose sides, a degree
     // each, have no friction or bounce), its collider Used By Effector: the box with Box2D's OneWay, nothing said of it
     PURR_CHECK(has(shapes, "        Box2D.Body { type = Box2D.BodyType.Static, position = float2(50, 2) };\n"
@@ -337,17 +338,9 @@ PURR_TEST(unity_own_physics2d_shapes)
                          "supported yet, so it has no effect. Instead, add other.gameObject to a List<GameObject> in "
                          "OnTriggerEnter2D, remove it in OnTriggerExit2D, and in a [Simulate] method AddForce on each "
                          "one's PurrRigidbody2D. Or add UnityOnlyPhysics to keep Unity's physics\n"));
-    // A material that combines friction by Minimum and bounciness by Average, where the simulation mixes as Unity's
-    // defaults do, Mean and Maximum: each said, with what to set
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes2D.unity: warning: Oddity (\"Oddity\") has a BoxCollider2D whose "
-                         "Physics Material 2D Odd combines friction by Minimum, but the simulation always uses Mean. "
-                         "Set the material's Friction Combine to Mean to match\n"));
-    PURR_CHECK(has(said, "Assets/Fixture/Shapes2D.unity: warning: Oddity (\"Oddity\") has a BoxCollider2D whose "
-                         "Physics Material 2D Odd combines bounciness by Average, but the simulation always uses "
-                         "Maximum. Set the material's Bounce Combine to Maximum to match\n"));
     // ...and nothing else
     static const char *const quiet[] = {"Ell", "Pair", "Frame", "Wheel", "Block", "Spinner", "Ground", "Rounded", "Stick",
-                                        "Bouncer", "Slider", "Both", "error"};
+                                        "Bouncer", "Slider", "Both", "Oddity", "error"};
     for (size_t i = 0; i < sizeof quiet / sizeof quiet[0]; i++) PURR_CHECK(lacks(said, quiet[i]));
     unity_sources_free(&s);
 }
@@ -1313,8 +1306,8 @@ PURR_TEST(unity_own_physics2d_the_pieces_of_a_collider)
 // Lowerer.Unity.Physics2D.Materials.cs) has the collider's Offset and its object's axes on its body after its shape, in
 // the object's UnityCollider2DShape, through which the code moves it: left out where they're Unity's defaults, the axes
 // scaled by the object's scale. Its field of a PhysicsMaterial2D (the form "material2d") holds the friction and
-// bounciness of the asset it names, and is none where it names none or one not in the project (said); one
-// whose combine modes Box2D doesn't mix by is said as a collider's is. A circle beside the box is a part with its own
+// bounciness of the asset it names, and its combine modes where they aren't Unity's defaults, and is none where it names
+// none or one not in the project (said). A circle beside the box is a part with its own
 // UnityCollider2DShape. An object with no collider needs none. A scene's
 // instance of the prefab that sets the field to another material, or to none, has that one's numbers.
 PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
@@ -1392,7 +1385,7 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
     const char *lone = text_of(&s, "Assets/Lone.prefab");
     PURR_CHECK(has(lone, "    Box2D.Box { friction = 0.4 };\n    UnityCollider2DShape;\n"));
-    PURR_CHECK(has(lone, "ice = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, which = 0x3388d9b8f0e3f537 }"));
+    PURR_CHECK(has(lone, "ice = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, frictionCombine = 2, which = 0x3388d9b8f0e3f537 }"));
     PURR_CHECK(has(lone, "none = UnityPhysicsMaterial2D { friction = 0.4, bounciness = 0 }"));
     PURR_CHECK(has(lone, "gone = UnityPhysicsMaterial2D { friction = 0.4, bounciness = 0 }"));
     PURR_CHECK(has(text_of(&s, "Assets/Moved.prefab"),
@@ -1401,23 +1394,23 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     PURR_CHECK(lacks(text_of(&s, "Assets/Bare.prefab"), "UnityCollider2DShape"));
     PURR_CHECK(has(text_of(&s, "Assets/Wide.prefab"),
                    "UnityCollider2DShape { offset = float2(1, 0), x = float2(2, 0) };\n"));
-    PURR_CHECK(has(said, " has Kicker.ice whose Physics Material 2D Ice combines friction by Multiply, but the "
-                         "simulation always uses Mean. Set the material's Friction Combine to Mean to match"));
+    PURR_CHECK(lacks(said, "Kicker.ice"));
     PURR_CHECK(has(said, " has Kicker.gone, whose Physics Material 2D isn't in the project, so it's null, "
                          "and a collider given it uses its Rigidbody2D's. Set the field to a Physics Material 2D in Assets\n"));
     // A box of no material on a Rigidbody2D that has one: that one's numbers are its own now, and what code gives it back
     // with null; one that has a material says which, by the number a field of the same asset has
     PURR_CHECK(has(text_of(&s, "Assets/Slab.prefab"), "    Box2D.Box { friction = 0, bounce = 0.5 };\n"
-                                                      "    UnityCollider2DShape { friction = 0, bounce = 0.5 };\n"));
+                                                      "    Box2D.Mixing { friction = Box2D.Mix.Multiply };\n"
+                                                      "    UnityCollider2DShape { friction = 0, bounce = 0.5, frictionCombine = 2 };\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Icy.prefab"), "    Box2D.Box { friction = 0, bounce = 0.5 };\n"
+                                                     "    Box2D.Mixing { friction = Box2D.Mix.Multiply };\n"
                                                      "    UnityCollider2DShape { material = 0x3388d9b8f0e3f537 };\n"));
     PURR_CHECK(lacks(said, "(\"\") has Kicker.none"));
     PURR_CHECK(has(text_of(&s, "Assets/Rink.unity"),
                    "Kicker { ice = UnityPhysicsMaterial2D { friction = 1, bounciness = 0.25, which = 0x2210427670a9e305 }, "
-                   "none = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, which = 0x3388d9b8f0e3f537 }, "
+                   "none = UnityPhysicsMaterial2D { friction = 0, bounciness = 0.5, frictionCombine = 2, which = 0x3388d9b8f0e3f537 }, "
                    "gone = UnityPhysicsMaterial2D { friction = 0.4, bounciness = 0 } };\n"));
-    PURR_CHECK(has(said, "Assets/Rink.unity: warning: Lone (\"Lone\") has Kicker.none whose Physics Material 2D Ice "
-                         "combines friction by Multiply"));
+    PURR_CHECK(lacks(said, "Rink.unity: warning: Lone (\"Lone\") has Kicker.none"));
     PURR_CHECK(lacks(said, "Rink.unity: warning: Lone (\"Lone\") has Kicker.gone"));
     PURR_CHECK(lacks(said, "error"));
     unity_sources_free(&s);
@@ -1430,6 +1423,45 @@ PURR_TEST(unity_own_physics2d_a_class_that_shapes_its_collider)
     PURR_CHECK(has(text_of(&s, "Assets/Pair.prefab"), "    Box2D.Box { friction = 0.4 };\n    UnityCollider2DShape;\n"));
     PURR_CHECK(has(text_of(&s, "Assets/Pair.prefab"),
                    "        Box2D.Part;\n        Box2D.Circle { friction = 0.4 };\n        UnityCollider2DShape;\n    }\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// An entity's Mixing is all its shapes', so of one object's colliders those whose materials combine otherwise than the first
+// solid one's are each a part of their own, with its own: a circle of Slick, which combines both by Average, on a body whose
+// own material, Grip, combines friction by Maximum and is the box's, which names none.
+PURR_TEST(unity_own_physics2d_colliders_that_combine_otherwise)
+{
+    char *root = scratch("combine");
+    put(root, "Assets/Slick.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                                "PhysicsMaterial2D:\n  m_Name: Slick\n  friction: 0.1\n  bounciness: 0\n"
+                                                "  m_FrictionCombine: 0\n  m_BounceCombine: 0\n");
+    put(root, "Assets/Slick.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000008\n");
+    put(root, "Assets/Grip.physicsMaterial2D", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!62 &6200000\n"
+                                               "PhysicsMaterial2D:\n  m_Name: Grip\n  friction: 1\n  bounciness: 0\n"
+                                               "  m_FrictionCombine: 4\n  m_BounceCombine: 4\n");
+    put(root, "Assets/Grip.physicsMaterial2D.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    put(root, "Assets/Crate.prefab",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 102}\n"
+        "  - component: {fileID: 103}\n  - component: {fileID: 104}\n  m_Name: Crate\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+        "--- !u!114 &102\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 100}\n  m_BodyType: 1\n  m_Simulated: 1\n"
+        "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000009, type: 2}\n"
+        A_BOX(103, 100) A_CIRCLE(104, 100, "  m_Material: {fileID: 6200000, guid: 7e570000000000000000000000000008, type: 2}\n"));
+    put(root, "Assets/Crate.prefab.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    const char *crate = text_of(&s, "Assets/Crate.prefab");
+    PURR_CHECK(has(crate, "    Box2D.Box { density = 0.560099154, friction = 1 };\n    Box2D.Mixing { friction = Box2D.Mix.Maximum };\n"));
+    PURR_CHECK(has(crate, "    entity CircleCollider2D_1 // Crate's first CircleCollider2D\n"));
+    PURR_CHECK(has(crate, "        Box2D.Circle { density = 0.560099154, friction = 0.1 };\n"
+                          "        Box2D.Mixing { friction = Box2D.Mix.Average, bounce = Box2D.Mix.Average };\n"));
+    PURR_CHECK(lacks(said, "warning") && lacks(said, "error"));
     unity_sources_free(&s);
     free(assets);
     free(root);
