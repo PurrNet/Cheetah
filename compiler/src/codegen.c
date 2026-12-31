@@ -1165,13 +1165,15 @@ static const char *asset_cname(const decl *d)
     return b.data;
 }
 
-// What reads a constant build code made: in the program that runs build code, a variable it sets; in the game, a
-// value C has while compiling (a plain value's bytes, or text), or the pack's, for a list (gen_build_constants)
+// What reads a constant build code made (gen_build_constants). In the program that runs build code it's a variable that
+// program sets. In the game a list is the pack's, as an asset's is; a struct with texts in it comes from a call that
+// makes them (gen_build_whole); and text or a plain value is there as C compiles
 static const char *build_constant_cname(const decl *d)
 {
     sb b = {0};
     if (generating_build || d->return_type.kind == TY_STRING) sb_printf(&b, "purr_const_%s", decl_cname(d));
     else if (d->return_type.kind == TY_LIST) sb_printf(&b, "purr_asset_%s", decl_cname(d));
+    else if (type_has_text(d->return_type)) sb_printf(&b, "(*(%s[1]){purr_whole_%s()})", c_type(d->return_type), decl_cname(d));
     else sb_printf(&b, "(purr_const_%s.value)", decl_cname(d));
     return b.data;
 }
@@ -4254,6 +4256,31 @@ static const char *object_access(gen *g, const expr *obj)
     return b.data;
 }
 
+// The bytes of `e`, a struct with texts that build code made, or a struct or an array in it: what of it isn't text is read
+// there, so neither ITEM.price nor ITEM.parts[i].price makes any of ITEM's texts. NULL for anything else.
+static const char *build_constant_bytes(gen *g, const expr *e)
+{
+    if (generating_build || e->hoisted || e->kept || (e->type.kind != TY_STRUCT && e->type.kind != TY_ARRAY)) return NULL;
+    sb b = {0};
+    if (e->bind == BIND_CONST) {
+        if (!e->constant->build_fn || !type_has_text(e->constant->return_type)) return NULL;
+        sb_printf(&b, "(purr_const_%s.value)", decl_cname(e->constant));
+        return b.data;
+    }
+    const bool item = e->kind == E_INDEX && e->object->type.kind == TY_ARRAY;
+    if (!item && (e->kind != E_MEMBER || !e->field || e->property || e->local_field)) return NULL;
+    const char *of = build_constant_bytes(g, e->object);
+    if (!of) return NULL;
+    if (item) {
+        sb_printf(&b, "(*purr_array%d_ref(&%s, ", e->object->type.decl->index, of);
+        gen_expr(g, &b, e->lhs);
+        sb_put(&b, "))");
+    } else {
+        sb_printf(&b, "%s.%s", of, field_cname(e->field));
+    }
+    return b.data;
+}
+
 // Decimal literals keep their selected binary32/binary64 precision and a decimal point.
 static void gen_float_literal(sb *o, str text)
 {
@@ -7161,6 +7188,11 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
                           pname, sfx, lane, pname, sfx, lane + 1, pname, sfx, lane + 2, pname, sfx, lane + 3);
                 break;
             }
+        }
+        const char *bytes = e->field && !type_has_text(e->field->type) ? build_constant_bytes(g, e->object) : NULL;
+        if (bytes) {
+            sb_printf(o, "%s.%s", bytes, field_cname(e->field));
+            break;
         }
         const char *access = object_access(g, e->object);
         if (e->local_field) { // box.verts: in its local part, through the pointer that comes with `box`
