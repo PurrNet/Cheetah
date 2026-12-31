@@ -518,7 +518,7 @@ export class Code {
     private readonly scopes: Map<string, Local>[] = [new Map()];
     private temps = 0;
     /** The call a statement is made of, which may change another entity's components (other.damage(2);). */
-    private statementCall: ts.CallExpression | null = null;
+    private statementCall: ts.CallExpression | ts.PropertyAccessExpression | null = null;
     /** The call of an async method `await` is before. */
     private awaited: ts.CallExpression | null = null;
     /** The Edits that call asked for, which the statement wraps it in. */
@@ -816,7 +816,7 @@ export class Code {
 
     /** Marks each call or change in `body` that was dropped from the line it's in. */
     private effectsLost(body: ts.Node): void {
-        for (const node of this.effects?.lost(body, n => this.onlyAsks(n)) ?? []) this.out.lost(node);
+        for (const node of this.effects?.lost(body, n => this.onlyAsks(n) || ts.isCallExpression(n) && isCalmRead(n)) ?? []) this.out.lost(node);
     }
 
     /** Marks each statement in `node` that the lowering never came to. A function's are the match's where one of them is. */
@@ -2154,7 +2154,7 @@ export class Code {
             this.out.line(indent, "}", null);
             return;
         }
-        if (ts.isCallExpression(e)) {
+        if (ts.isCallExpression(e) || ts.isPropertyAccessExpression(e) && isEffect(e)) {
             this.callStatement(e, node, indent);
             return;
         }
@@ -2226,19 +2226,19 @@ export class Code {
     private readonly guarding = new Set<ts.Expression>();
 
     /** A line that is a call. */
-    private callStatement(e: ts.CallExpression, node: ts.Node, indent: number): void {
+    private callStatement(e: ts.CallExpression | ts.PropertyAccessExpression, node: ts.Node, indent: number): void {
         {
             this.statementCall = e;
             this.edits = [];
-            const acts = this.givenCall(e) && e.arguments.some(a => this.acts(a));
+            const acts = ts.isCallExpression(e) && this.givenCall(e) && e.arguments.some(a => this.acts(a));
             let value: Value;
             try {
-                value = this.inTurn(e);
+                value = ts.isCallExpression(e) ? this.inTurn(e) : this.expression(e);
             } finally {
                 this.statementCall = null;
             }
             if (!value.code) return; // Done before it (changePlain)
-            if (value.type.k !== "void" && isHarmless(this.checker, e)) {
+            if (value.type.k !== "void" && ts.isCallExpression(e) && isHarmless(this.checker, e)) {
                 const name = (e.expression as ts.PropertyAccessExpression).name?.text ?? "String";
                 throw this.refuse("PTS0002", e, name in LIST_BLOCKS ? `${name}(...) gives a value, and this line leaves it. To do something for each item, write for (const x of ${(e.expression as ts.PropertyAccessExpression).expression.getText()}) { ... }.`
                     : `${name}(...) only gives a value, and this line leaves it. Store what it gives, or remove the line.`);
@@ -6277,7 +6277,7 @@ export class Code {
         if (this.done.has(node)) return false;
         if (isEffect(node) && !this.onlyAsks(node)) {
             if (ts.isAwaitExpression(node)) return true;
-            if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+            if (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isPropertyAccessExpression(node)) {
                 const runs = this.ctx.helpers.callees(node);
                 if (!runs.length) return true;
                 for (const run of runs.filter(r => !seen.has(r))) {
@@ -6829,7 +6829,22 @@ export class Code {
             first.forEach((_, i) => args[i] = `purrGiven${n}_${i}`);
             const taken = [...first, `mut ${purrType(of)} ${item} = ${place};`, ran(item + inside), `${place} = ${item};`];
             lines.push(...has ? [has, "{", ...taken.map(l => `    ${l}`), "}"] : taken);
-        } else lines.push(ran(at(this.target(object))));
+        } else {
+            const place = this.target(object), last = place.kind === "edit" ? args.reduce((at, a, i) => a.includes("purrWorld.Get<") ? i : at, -1) : -1;
+            // `cell.grow(cell.size())` of another entity's cell: the lines of its Edit can't read it through the World too, so what they're given is worked out before
+            if (place.kind === "edit" && last >= 0) {
+                if (!/^\w+$/.test(place.entity)) {
+                    before(`var purrOn${n} = ${place.entity};`);
+                    place.entity = `purrOn${n}`;
+                }
+                for (let i = 0; i <= last; i++) {
+                    if (/^-?[\d.]+$/.test(args[i]!)) continue;
+                    before(`${purrType(method.params[i]!.type)} purrGiven${n}_${i} = ${args[i]!};`);
+                    args[i] = `purrGiven${n}_${i}`;
+                }
+            }
+            lines.push(ran(at(place)));
+        }
         if (gave) before(`mut ${purrType(type)} ${gave} = ${zeroOf(type)};`);
         const edited = edit as Extract<Target, { kind: "edit" }> | null;
         if (edited) {
