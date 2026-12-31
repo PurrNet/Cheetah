@@ -39,11 +39,11 @@ namespace PurrNet.Cheetah.Unity
             var index = now.TypeIndex("Box2D.CharacterController");
             var t = now.Type(index);
             if (t == null) return false;
-            bool Laid(string name, string kind, uint size, out int offset)
+            bool Laid(string name, string its, uint size, out int offset)
             {
                 var f = t.Field(name);
                 offset = f != null ? (int)f.offset : 0;
-                return f != null && f.kind == kind && f.size == size && f.offset + size <= t.size;
+                return f != null && f.type == its && f.size == size && f.offset + size <= t.size;
             }
             if (!Laid("slopeLimit", "float", 4, out slopeLimit) || !Laid("stickSpeed", "float", 4, out stickSpeed)
                 || !Laid("gravityScale", "float", 4, out gravityScale) || !Laid("layerMask", "int", 4, out layerMask)
