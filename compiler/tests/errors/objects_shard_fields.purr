@@ -1,7 +1,7 @@
-// expect: 'Mover.own' is an object the match has in another place too, and another server of the match can't be given one of those yet
-// expect: 'Hit.item' is an object the match has in another place too
-// expect: 'Library.item' is an object the match has in another place too, and another server of the match can't be given one of those yet
-// expect: 'Library.boxes' is an object the match has in another place too, and another server of the match can't be given one of those yet
+// expect: another server of the match can't hold 'Mover.own', because another place has it too
+// expect: another server of the match can't hold 'Hit.item', because another place has it too
+// expect: another server of the match can't hold 'Library.item', because another place has it too
+// expect: another server of the match can't hold 'Library.boxes', because another place has it too
 settings
 {
     shards = true;

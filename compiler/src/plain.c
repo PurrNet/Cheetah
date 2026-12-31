@@ -70,8 +70,8 @@ static bool make(program *prog, decl *d, const making *outer)
             if (!written) return false; // The field it's in says so
             f->plain_left = other = true;
             if (!for_engine) continue; // An inspector shows the rest
-            diag_error_rule(f->at, "'" STR_FMT "' can come to hold the object it's in, and the engine can't be given one of those yet", STR_ARG(f->name));
-            diag_note("keep the entity it means, or its index in a list of the component's");
+            diag_error_rule(f->at, "'" STR_FMT "' can hold the object it's in, which the engine can't be given", STR_ARG(f->name));
+            diag_note("keep the entity or its index");
             continue;
         }
         other |= plain_differs(f->type);

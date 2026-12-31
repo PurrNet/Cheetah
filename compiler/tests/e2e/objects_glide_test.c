@@ -94,6 +94,8 @@ PURR_TEST(objects_glide_where_a_field_holds_them)
     seen = next(); // Tick 10: another one where the last one was in the store
     PURR_CHECK(now.purr_stores[0].count == was.purr_stores[0].count && now.purr_stores[1].count == was.purr_stores[1].count);
     PURR_CHECK(seen->field == 5515.0f && seen->heat == 51.25f && seen->row == 37.0f);
+    purr_frame(&now, &was, 0.25f, &now, &was, 0.5f, &local, &views); // ...and what was kept is that one, whose number was the last one's
+    PURR_CHECK(seen->field == 5515.0f && seen->lastAt == 7000.0f && seen->lastHeat == 70.0f && seen->keptAt == 37.0f);
 
     purr_frame(&now, NULL, 1.0f, NULL, NULL, 1.0f, &local, &views); // Nothing to come from
     PURR_CHECK(seen->field == 7000.0f && seen->row == 40.0f && seen->lead == 40.0f && seen->keptAt == 40.0f && seen->alike == 11111);

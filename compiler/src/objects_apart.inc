@@ -201,17 +201,15 @@ static void whose_say(const whose_code *c, const loc at, const whose_wrong *w)
         if (had.file == at.file && had.line == at.line && had.col == at.col) return;
     }
     vec_push(whose.said, at);
-    const bool copies = !whose_object(w->of) || w->of.decl->is_object;
-    const char *copy = copies ? ", or give it one of its own with '.Copy()'" : "";
     const char *object = whose_object(w->of) && w->of.decl->is_box ? "this " : "the ", *type = type_name(w->of);
     if (w->kind == WRONG_CHANGE) {
-        diag_error_rule(at, "%s can't change %s%s here: it's an object of the match's, which only the match's own code changes", whose_name(c), object, type);
+        diag_error_rule(at, "%s can't change %s%s: it belongs to the match", whose_name(c), object, type);
     } else {
-        diag_error_rule(at, "%s can't read %s%s here: it's an object of the match's, and this runs with no match to read it in", whose_name(c), object, type);
+        diag_error_rule(at, "%s can't read %s%s here: there's no match yet", whose_name(c), object, type);
     }
     if (w->in != c->run->fn) diag_note_at(w->at, "'" STR_FMT "' does on line %d", STR_ARG(w->in->name), w->at.line);
-    if (w->kind == WRONG_CHANGE) diag_note("do it in a system, or where a command arrives%s", copy);
-    else diag_note("read it in a view, and keep what this needs of it");
+    if (w->kind == WRONG_CHANGE) diag_note("change it in a system");
+    else diag_note("read it in a view and keep what you need");
 }
 
 // The code can only do what it can't here: said at its own line, or where this machine's code calls it

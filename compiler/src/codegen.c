@@ -11164,9 +11164,27 @@ static const void *cost_leaves_with;
 // each round. A pointer into an outer list/map can be invalidated by the body.
 static const expr *foreach_place(gen *g, const expr *e)
 {
-    if (e->hoisted || (e->kind != E_MEMBER && e->kind != E_INDEX)) return e;
+    const bool got = !e->hoisted && gets_component(e); // `world.Get<Pile>(other)`: of the entity it names as the loop begins
+    if (e->hoisted || (!got && e->kind != E_MEMBER && e->kind != E_INDEX)) return e;
     expr *path = NEW(expr);
     *path = *e;
+    if (got) {
+        const expr *const of = e->args.items[0];
+        const char *const whose = made_up(g, "whose");
+        indent(g, &g->c);
+        sb_printf(&g->c, "%s = ", const_decl(of->type, whose));
+        gen_expr(g, &g->c, of);
+        sb_put(&g->c, ";\n");
+        task_declare(g, whose, of->type);
+        expr *const entity = NEW(expr);
+        *entity = *of;
+        entity->hoisted = whose;
+        entity->kept = true;
+        memset(&path->args, 0, sizeof path->args);
+        vec_push(path->args, entity);
+        for (int i = 1; i < e->args.count; i++) vec_push(path->args, e->args.items[i]);
+        return path;
+    }
     if (stored_field(e) && !(e->by_place && is_place(e->object))) { // Of the object it is now, whatever its place comes to hold
         const char *whose = made_up(g, "whose");
         indent(g, &g->c);
@@ -11204,10 +11222,21 @@ static bool foreach_looks(const gen *g, const stmt *s)
     return look && looked_unchanged(look, s);
 }
 
+// ...and whether it goes through one that its body may change, or a wait in it: read where the world has it each round, as
+// a loop over the code's own is. Of an entity that's gone there's nothing left to go through.
+static bool foreach_got(const stmt *s)
+{
+    const expr *look = s->value;
+    if (look->kept || look->copied || !is_got_place(look) || in_store(look)) return false;
+    for (; look->kind == E_MEMBER || look->kind == E_INDEX; look = look->object)
+        if (look->hoisted || (look->kind == E_MEMBER && (!look->field || look->property))) return false;
+    return !looked_unchanged(look, s);
+}
+
 // Whether a foreach goes over what it names where that is, rather than over a copy it makes first
 static bool foreach_in_place(const stmt *s)
 {
-    return !s->value->kept && (is_place(s->value) || (s->of_objects && in_store(s->value)));
+    return !s->value->kept && (is_place(s->value) || (s->of_objects && in_store(s->value)) || foreach_got(s));
 }
 
 // `view`: where a list that stays as it is for the whole loop is, found once (purr_list_loop); left as it was for any other
@@ -11435,7 +11464,7 @@ static bool foreach_borrows(const gen *g, const stmt *s, const type held)
     return !borrow_disturbed_stmt(s->then_stmt, src);
 }
 
-// foreach over an array in code of a language with objects, where an array is one: each round has what's in the array then
+// foreach over an array where it is, as one over a list goes: each round has what's in the array then
 static void gen_array_foreach(gen *g, const stmt *s)
 {
     sb *o = &g->c;
@@ -12707,7 +12736,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             gen_grid_foreach(g, s);
             break;
         }
-        if (s->value->type.kind == TY_ARRAY && s->of_objects && !array_unwritten(s->value->type.decl) && foreach_in_place(s) && !s->value->copied) {
+        if (s->value->type.kind == TY_ARRAY && !array_unwritten(s->value->type.decl) && foreach_in_place(s) && !s->value->copied) {
             gen_array_foreach(g, s);
             break;
         }
@@ -12719,7 +12748,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
             const char *index = made_up(g, "i");
             line(g, o, "{");
             g->indent++;
-            // The array as the loop found it: its lists copied too, unless the body can't change them (foreach_borrows,
+            // An array that no place has, or a copy: its lists copied too, unless the body can't change them (foreach_borrows,
             // which takes what's no place for the loop's own copy: a World look's is only that where nothing changes it)
             // (an array nothing writes has no copy, nor needs one)
             const bool deep = s->value->type.kind == TY_ARRAY && type_has_list(s->type) && !array_unwritten(array)
@@ -12809,7 +12838,13 @@ static void gen_stmt_now(gen *g, const stmt *s)
         line(g, o, "int32_t %s = 0;", index);
         task_declare_place(g, index, (type){TY_INT, NULL});
         if (view) line(g, o, "for (; %s < (int32_t)%s.count; %s++) {", index, view, index);
-        else line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
+        else if (foreach_got(s)) { // Its row, looked for once a round
+            const char *const now = made_up(g, "now");
+            line(g, o, "for (;; %s++) {", index);
+            line(g, o, "    const purr_list %s = %s;", now, list);
+            line(g, o, "    if (%s >= purr_list_count(%s)) break;", index, now);
+            list = now;
+        } else line(g, o, "for (; %s < purr_list_count(%s); %s++) {", index, list, index);
         g->indent++;
         const int round = task_mark(g);
         // Each element is a copy, or borrowed where nothing in the body can change it (foreach_borrows)
@@ -24183,6 +24218,11 @@ static void gen_map_foreach(gen *g, const stmt *s)
     (void)once_open(g, s, false);
     line(g, o, "for (;;) {");
     g->indent++;
+    if (foreach_got(s)) { // Its row, looked for once a round
+        const char *const now = made_up(g, "now");
+        line(g, o, "const purr_map %s = %s;", now, map);
+        map = now;
+    }
     line(g, o, "const int32_t %s = purr_map_next(%s, &purr_map%d_kind, &%s, &%s);", index, map, m->index, order, next);
     line(g, o, "if (%s < 0) break;", index);
     line(g, o, "const purr_map%d_entry *const %s = purr_map_entry(%s, %s, &purr_map%d_kind);", m->index, entry, map, index, m->index);
@@ -36286,7 +36326,7 @@ static void gen_assets(gen *g)
             defaults |= mesh_fills(f) == FILL_NONE && declared_default(f);
             const expr *const kept = mesh_fills(f) == FILL_NONE ? find_in_expr(f->default_value, gives_object, NULL) : NULL;
             if (!kept) continue;
-            diag_error_rule(kept->at, "a mesh's file is read before the match has anything, and this %s is an object of the match's", type_name(kept->type));
+            diag_error_rule(kept->at, "a mesh can't start with an object's value");
             diag_note("write the number the vertex starts with, or a constant that is one");
             defaults = false;
             break;

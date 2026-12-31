@@ -1,5 +1,5 @@
-// expect: an input's code can't read the Row here: it's an object of the match's, and this runs with no match to read it in
-// expect: read it in a view, and keep what this needs of it
+// expect: an input's code can't read the Row here: there's no match yet
+// expect: read it in a view and keep what you need
 struct Row { int count; }
 singleton Bag { Row a; Row b; }
 local singleton Fx { Row? picked; int count; }

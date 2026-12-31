@@ -1,4 +1,4 @@
-// expect: 'Rider' has its own Interpolate, and its 'part' is an object the match has in another place too, which that can't be given yet
+// expect: 'Rider' has its own Interpolate, which can't blend the object in 'part'
 // Its objects are as they are now in both of what it's given, so it can't say what one was: `Walker`'s only hands its own on
 struct Part { float x; }
 component Rider

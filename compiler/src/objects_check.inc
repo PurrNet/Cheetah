@@ -342,9 +342,9 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
     const decl *m = object_code(c);
     const char *what = place == ARG_KEY ? "a map's key"
         : place == ARG_CELL ? "a grid"
-        : native_code(m) ? "[Native] code" : "this";
-    diag_error_rule(at, "this %s is an object the match has in another place too, and %s can't hold one of those yet", type_name(t), what);
-    diag_note("give it one of its own with '.Copy()', or keep the index of the one it means");
+        : native_code(m) ? "[Native] code" : "this place";
+    diag_error_rule(at, "%s can't hold this %s, because another place has it too", what, type_name(t));
+    diag_note("copy it with '.Copy()'");
     return T_ERR;
 }
 
@@ -352,8 +352,8 @@ static type cant_keep(const checker *c, const type t, const type_place place, co
 static bool second_grid(const checker *c, const expr *e)
 {
     if (e->type.kind != TY_GRID || e->copied || !must_store(c, e->type) || fresh_grid(e, false)) return false;
-    diag_error_rule(e->at, "this %s is one another place has too, and a grid can't be in two places yet", type_name(e->type));
-    diag_note("give this place one of its own with '.Copy()', or use the grid where it is");
+    diag_error_rule(e->at, "two places can't have one grid");
+    diag_note("copy it with '.Copy()'");
     return true;
 }
 
@@ -616,9 +616,12 @@ static bool lost_object(const checker *c, const expr *e)
     if (e->copied || e->taken || local_code(c) || copies_objects(c)) return false; // (This machine's own code makes one of it, and so does Purr's)
     const char *of = lasting_place(e);
     if (!of) return false;
-    diag_error_rule(e->at, "the match would have this %s in more than one place, as an object, and %s can't hold one of those yet",
-               type_name(e->type), of);
-    diag_note("give the place one of its own with '.Copy()'");
+    const bool whole = e->kind == E_NAME, named = whole || e->kind == E_MEMBER;
+    sb what = {0};
+    if (named) sb_printf(&what, "'" STR_FMT "'", STR_ARG(whole ? e->name : e->member));
+    else sb_printf(&what, "this %s", type_name(e->type));
+    diag_error_rule(e->at, "%s is %s%s, so nothing else can hold it", what.data, whole ? "" : "in ", of);
+    diag_note("copy it with '.Copy()'");
     return true;
 }
 
@@ -735,17 +738,21 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
         return made;
     }
     if (!m->object_takes) return m;
+    int handed = 0; // The last of them
     for (int i = 0; i < e->args.count; i++) {
         const expr *arg = e->args.items[i];
         const param *p = &m->params.items[param_of[i]];
         if (!p->type_ref || arg->is_out || untyped_arg(arg) || arg->type.kind == TY_ERROR) continue;
-        if (p->mode == PARAM_MUT && is_value_of_object(p->type) && !same_type(p->type, arg->type) && same_but_kept(p->type, arg->type) && param_of[i] < 64) objects |= (uint64_t)1 << param_of[i];
+        if (p->mode == PARAM_MUT && is_value_of_object(p->type) && !same_type(p->type, arg->type) && same_but_kept(p->type, arg->type) && param_of[i] < 64) {
+            objects |= (uint64_t)1 << param_of[i];
+            handed = i;
+        }
     }
     if (!objects) return m;
     if (!m->body || m->is_virtual || m->is_override || m->is_worker || m->dispatch.count) {
-        diag_error_rule(e->at, "'" STR_FMT "' is handed an object the match has in another place too, and %s can't take one of those yet",
-                   STR_ARG(m->name), m->is_worker ? "a worker" : !m->body ? "a C function" : "a function that is one of several by what runs it");
-        diag_note("hand it a copy, '.Copy()'");
+        diag_error_rule(e->at, "%s can't hold this %s, because another place has it too",
+                   m->is_worker ? "a worker" : !m->body ? "C" : "a function with versions of its own", type_name(e->args.items[handed]->type));
+        diag_note("copy it with '.Copy()'");
         return NULL;
     }
     return generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, objects);
@@ -755,9 +762,8 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
 static bool object_to_c(const decl *m, const param *p, const expr *arg)
 {
     if (!m->is_extern || p->mode != PARAM_MUT || p->is_out || arg->kind != E_LITERAL || !arg->of_value) return false;
-    diag_error_rule(arg->at, "'" STR_FMT "' is C, which changes its '" STR_FMT "', and this %s is an object the match has in another place too: C can't "
-               "change one of those yet", STR_ARG(m->name), STR_ARG(p->name), type_name(arg->type));
-    diag_note("hand it a local with what C needs, and set the object's fields from that after");
+    diag_error_rule(arg->at, "'" STR_FMT "' is C and can't change an object of the match's", STR_ARG(m->name));
+    diag_note("hand it a local, then set the fields from that");
     return true;
 }
 
@@ -792,9 +798,8 @@ static type task_keeps(checker *c, expr *e, const type t)
 static bool kept_apart(const checker *c, const type a, const type b, const loc at)
 {
     if (!c->prog->objects || !a.decl || !b.decl || same_type(a, b) || !same_but_kept(a, b)) return false;
-    diag_error_rule(at, "one side of this has %s as an object the match has in another place too, and the other side makes a new one, which "
-               "can't go together here yet", type_name(a));
-    diag_note("put the new one in a local first: 'var made = ...;'");
+    diag_error_rule(at, "one side here is an object and the other is new");
+    diag_note("put the new one in a local first");
     return true;
 }
 

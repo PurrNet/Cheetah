@@ -12,8 +12,8 @@ static void hear(const int kind, const char *text, const char *file, const int l
     if (kind != PURR_DEBUG_ERROR) return;
     said++;
     static const char *const code[] = {"view 'Show'", "view 'Later'", "view 'Sure'", "view 'Tell'", "view 'Marks'", "local handler 'OnHit'"};
-    for (int i = 0; i < 6; i++) gone += strstr(text, "that this machine kept, and the match has it no more") && strstr(text, code[i]);
-    changed += strstr(text, "view 'Heal' changes an object of the match's") != NULL;
+    for (int i = 0; i < 6; i++) gone += strstr(text, "that the match no longer has. Keep a copy instead.") && strstr(text, code[i]);
+    changed += strstr(text, "view 'Heal' changed a") && strstr(text, " of the match's. Do it in a system.");
     PURR_CHECK(file && strstr(file, "objects_kept.purr") && line > 0);
 }
 

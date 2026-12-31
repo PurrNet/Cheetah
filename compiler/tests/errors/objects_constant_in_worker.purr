@@ -1,5 +1,5 @@
-// expect: the List<int> 'STEPS' is an object the match has in another place too, and a worker can't read the match's
-// expect: give it to the worker, as one of its arguments
+// expect: a worker can't read the constant 'STEPS', because the match can change it
+// expect: hand it to the worker
 const List<int> STEPS = [1, 2];
 singleton Bag { List<int> steps; int n; }
 local singleton Seen { int n; }

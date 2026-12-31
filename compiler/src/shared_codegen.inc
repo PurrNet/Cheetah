@@ -101,6 +101,12 @@ static void gen_store_holds(sb *o, const decl *d)
     }
     // (One that lasts longer than the frame says which object it has, and not on its way from which)
     const bool glides = d->leads_to_gliding;
+    sb kept[2] = {{0}, {0}};
+    for (int i = 0; i < 2; i++) {
+        const char *const at = i ? "value.id" : "v->id";
+        sb_put(&kept[i], "");
+        if (glides) sb_printf(&kept[i], "    if (where != PURR_IN_SCRATCH) %s = purr_objects_kept(%s, %s);\n", at, at, d->made_field || d->key_field ? "true" : "false");
+    }
     for (int k = 0; k < (decl_needs_own(d) ? 2 : 3); k++) {
         static const char *const ops[] = {"retain", "release", "release_now"};
         sb_printf(o, "PURR_INLINE_HELPER void purr_id_%s_%s(uint32_t id)\n{\n"
@@ -110,7 +116,7 @@ static void gen_store_holds(sb *o, const decl *d)
     }
     sb_printf(o, "PURR_INLINE_HELPER void purr_own_%s(%s *v, const uint32_t where)\n{\n%s"
                  "    if (purr_objects_holds(where, v->id)) purr_id_retain_%s(v->id);\n%s}\n\n", name, name,
-              glides ? "    if (where != PURR_IN_SCRATCH) v->id = purr_objects_kept(v->id);\n" : "", name, lent[0].data);
+              kept[0].data, name, lent[0].data);
     sb_printf(o, "PURR_INLINE_HELPER void purr_release_%s(%s *v, const uint32_t where)\n{\n"
                  "    if (where == PURR_IN_SCRATCH) return;\n"
                  "    if (purr_objects_holds(where, v->id)) purr_id_release_%s(v->id);\n%s    v->id = 0u;\n}\n\n", name, name, name, lent[1].data);
@@ -120,7 +126,7 @@ static void gen_store_holds(sb *o, const decl *d)
                      "    if (purr_objects_holds(where, value.id)) purr_id_retain_%s(value.id);\n%s"
                      "    if (purr_objects_holds(where, was)) purr_id_release_%s%s(was);\n%s%s}\n\n",
                   now ? "now_" : "", name, now ? "purr_store *st, " : "", name, glides ? "" : "const ", name,
-                  glides ? "    if (where != PURR_IN_SCRATCH) value.id = purr_objects_kept(value.id);\n" : "", name, lent[2].data, now ? "now_" : "", name, lent[3].data,
+                  kept[1].data, name, lent[2].data, now ? "now_" : "", name, lent[3].data,
                   now ? "    (void)st;\n" : "");
     }
     if (decl_needs_own(d)) return;
@@ -622,7 +628,7 @@ static void gen_shard_between(gen *g, const decl *view, const char *pad, const b
                        "purr_o->verified_alpha");
 }
 
-// The objects that fields of `d`, at `place`, hold glide from here on (`glide`), or are what the match says they are, for
+// The objects that fields of `d`, at `place`, hold glide from here on (`glide`: what they say then is `along`), or are what the match says they are, for
 // another program: a class's are values there (plain.h), but a shared struct's is its number
 static void gen_glide_fields(sb *o, const decl *d, const char *place, const bool glide, const char *pad)
 {
@@ -639,7 +645,7 @@ static void gen_glide_value(sb *o, const type t, const char *place, const bool g
 {
     if (!type_leads_to_gliding(t)) return;
     if (!t.decl->is_shared) gen_glide_fields(o, t.decl, place, glide, pad);
-    else if (glide) sb_printf(o, "%s%s.id = purr_objects_gliding(%s.id);\n", pad, place, place);
+    else if (glide) sb_printf(o, "%sif (%s.id) %s.id |= along;\n", pad, place, place);
     else sb_printf(o, "%s%s.id = purr_objects_itself(%s.id);\n", pad, place, place);
 }
 
@@ -669,6 +675,7 @@ static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
         }
         if (glides) {
             sb_printf(o, "    if (said & PURR_STORE_GLIDES && purr_objects_still(st, said, %du, %du, idx >> PURR_STORE_SHIFT)) {\n", d->shared_index, fi);
+            sb_printf(o, "        const uint32_t along = purr_objects_along(said, %du);\n", d->shared_index);
             gen_glide_value(o, f->type, "(*v)", true, "        ");
             sb_put(o, "    }\n");
         }

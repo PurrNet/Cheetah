@@ -418,17 +418,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "}");
         }
 
-        // A name for the list a foreach makes and reads, that nothing its code can name has: the loop's variable's,
-        // with `Items`, and a number where that's taken.
-        string LoopLocal(ForEachStatementSyntax fe)
-        {
-            string wanted = fe.Identifier.ValueText + "Items", name = wanted;
-            var member = fe.Ancestors().OfType<MemberDeclarationSyntax>().First();
-            for (int n = 2; member.DescendantTokens().Any(t => t.IsKind(SyntaxKind.IdentifierToken) && t.ValueText == name)
-                || model.LookupSymbols(fe.SpanStart, name: name).Length > 0; n++)
-                name = wanted + n;
-            return name;
-        }
+        // A name for the list a foreach makes and reads: the loop's variable's, with `Items`
+        string LoopLocal(ForEachStatementSyntax fe) => FreshName(fe, fe.Identifier.ValueText + "Items");
 
         void Switch(SwitchStatementSyntax sw, int depth)
         {

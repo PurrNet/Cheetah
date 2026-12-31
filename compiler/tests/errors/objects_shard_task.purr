@@ -1,5 +1,5 @@
-// expect: 'Later' has List<int> as it waits, an object the match has in another place too, and another server of the match can't be given one of those yet
-// expect: read what it needs of it before the wait, or give the task one of its own with '.Copy()'
+// expect: 'Later' can't keep the List<int> while it waits
+// expect: read what you need before the wait
 settings
 {
     shards = true;

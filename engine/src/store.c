@@ -952,10 +952,10 @@ const void *purr_objects_text_between(const uint32_t said, const uint32_t store,
 {
     if (!(said & PURR_STORE_GLIDES) || !purr_glides) return NULL;
     const purr_gliding_world *const world = &purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u];
-    if (!world->before) return NULL;
+    if (!world->before || purr_objects_anew(said, store)) return NULL;
     const purr_objects_desc *const desc = purr_glides->descs[store];
     const store_swap *const swap = said & PURR_STORE_SWAPPED ? swap_of(said) : NULL;
-    const uint32_t now = swap ? swap->now : said & ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES), was = swap ? swap->was : now;
+    const uint32_t now = swap ? swap->now : said & ~PURR_STORE_ELSEWHERE, was = swap ? swap->was : now;
     if (!swap && !(purr_objects_is_alive(&world->before[store], desc, was) && purr_objects_is_alive(&world->now[store], desc, now))) return NULL;
     return row_between(purr_glides, world, store, was, now, purr_scratch_memory(row_bytes(desc)), true)->rcols[col][0];
 }
@@ -1015,17 +1015,15 @@ typedef enum { WRONG_GONE, WRONG_NOWHERE, WRONG_CHANGE } wrong_use;
 static void said_wrong(const wrong_use what, const purr_objects_desc *desc)
 {
     const purr_objects_code *const code = purr_objects_runs;
-    const char *who = code ? code->what : "this machine's own code", *name = desc->name ? desc->name : "a class";
+    const char *who = code ? code->what : "This machine's code", *name = desc->name ? desc->name : "object";
+    const char *const a = name[0] && strchr("AEIOUaeiou", name[0]) ? "an" : "a";
     char text[640];
     if (what == WRONG_GONE) {
-        snprintf(text, sizeof text, "%s uses an object of the match's (%s) that this machine kept, and the match has it no more: it's empty from "
-                 "here on. Keep a copy, made with '.Copy()', of one that can go", who, name);
+        snprintf(text, sizeof text, "%s kept %s %s that the match no longer has. Keep a copy instead.", who, a, name);
     } else if (what == WRONG_NOWHERE) {
-        snprintf(text, sizeof text, "%s uses an object of the match's (%s) where there's no match to read it in, so it's empty: an input's code "
-                 "runs before the tick. Read it in a view, and keep what's needed of it", who, name);
+        snprintf(text, sizeof text, "%s read %s %s where there's no match. Read it in a view.", who, a, name);
     } else {
-        snprintf(text, sizeof text, "%s changes an object of the match's (%s), which only the match's own code can: it's left as it was. Do it in a "
-                 "system, or where a command arrives, or change a copy, made with '.Copy()'", who, name);
+        snprintf(text, sizeof text, "%s changed %s %s of the match's. Do it in a system.", who, a, name);
     }
     purr_debug_error_at(text, code ? code->file : NULL, code ? code->line + (code->from ? *code->from : 0) : 0);
 }
@@ -1109,6 +1107,18 @@ static uint64_t made_when(const purr_store *st, const purr_objects_desc *desc, c
     uint32_t made = 0u;
     if (at) memcpy(&made, at, sizeof made);
     return made;
+}
+
+// Whether one that a place of this machine's own keeps, `said`, has a number that was another object's the tick before
+bool purr_objects_anew(const uint32_t said, const uint32_t store)
+{
+    if (!(said & PURR_STORE_KEPT) || !purr_glides) return false;
+    const purr_gliding_world *const world = &purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u];
+    const purr_objects_desc *const desc = purr_glides->descs[store];
+    const uint32_t id = said & ~PURR_STORE_ELSEWHERE;
+    if (!world->before || !purr_objects_is_alive(&world->before[store], desc, id)) return false;
+    if (!desc->made && !desc->key) return true; // (It's in one that is, purr_objects_along, and nothing says when it was made)
+    return made_when(&world->before[store], desc, id) != made_when(&world->now[store], desc, id);
 }
 
 // The object of `st` made then, where it was `id` in another world of the match or before: that one, or, where they have keys,

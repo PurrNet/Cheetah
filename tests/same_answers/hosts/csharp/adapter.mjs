@@ -34,10 +34,13 @@ import { purrcSaid } from "../../purrc_said.mjs";
 import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
 import { queries, source as asQueries, smaller as fewerQueries } from "./queries.mjs";
+import * as loops from "../../loops.mjs";
 import * as objects from "../../named.mjs";
 
 const compiler = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../compiler/csharp");
 const USINGS = "using System;\nusing System.Collections.Generic;\nusing System.Linq;\n";
+// .NET stops a loop over a List whose items changed, and over a Dictionary or a HashSet that got a new one
+const LOOPS = { over: ["all", "few", "three", "by", "tags"], sized: "stops", mapSized: "stops", setStops: true, given: "another", ordered: false, dropsGoOn: true, arrays: ["few"], apart: true };
 const GAME = 300; // Programs a game has: its kinds of component are 1024 at most (MAX_COMPONENTS)
 
 // C#'s own strengths
@@ -142,6 +145,7 @@ const PART = `public struct Vector3
     public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b);
 }
 public class Transform { public Vector3 localPosition; }
+public sealed class LengthAttribute : Attribute { public LengthAttribute(int length) { } }
 public partial class Part
 {
     Part[] all;
@@ -362,5 +366,6 @@ export function csharp(options, { engine, print, nodes }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries },
-            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }, ...(nodes ? [nodes.table] : [])], effects };
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.csharp, smaller: body => loops.smaller(body, LOOPS) }, ...(nodes ? [nodes.table] : [])], effects };
 }

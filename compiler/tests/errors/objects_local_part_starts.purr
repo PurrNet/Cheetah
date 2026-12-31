@@ -1,4 +1,4 @@
-// expect: a view can't change this List<int> here: it's an object of the match's, which only the match's own code changes
+// expect: a view can't change this List<int>: it belongs to the match
 const List<int> STOCK = [1];
 component Box { local List<int> a = STOCK; }
 

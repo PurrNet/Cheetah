@@ -1674,9 +1674,8 @@ static void refuse_own_way(const decl *own, const decl *d, const str name)
     for (int i = 0; i < d->fields.count; i++) {
         const field *in = &d->fields.items[i];
         if (!mask_any(shared_type_mask(in->type))) continue;
-        diag_error_rule(own->at, "'" STR_FMT "' has its own Interpolate, and its '" STR_FMT "' is an object the match has in another place "
-                   "too, which that can't be given yet", STR_ARG(name), STR_ARG(in->name));
-        diag_note("blend what's in '" STR_FMT "' with an Interpolate of its own type, or give each its own with '.Copy()'", STR_ARG(in->name));
+        diag_error_rule(own->at, "'" STR_FMT "' has its own Interpolate, which can't blend the object in '" STR_FMT "'", STR_ARG(name), STR_ARG(in->name));
+        diag_note("give that type an Interpolate of its own");
         return;
     }
 }

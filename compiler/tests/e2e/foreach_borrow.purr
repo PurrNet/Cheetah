@@ -251,7 +251,7 @@ system Run(mut Pieces pieces, mut Results r)
     r.arrayBorrowedScratch = ScratchMark() - arrayBefore;
     Expect(r, arraySum == 2 * 64 + 3);
 
-    // ...and with the body replacing both elements: the array as the loop found it
+    // ...and with the body replacing both elements: each round has a copy of what the array has then, as with a list
     var arrayCopyBefore = ScratchMark();
     mut var arrayIds = 0;
     mut var arrayFaces = 0;
@@ -263,7 +263,7 @@ system Run(mut Pieces pieces, mut Results r)
         arrayFaces += piece.faces.count;
     }
     r.arrayCopiedScratch = ScratchMark() - arrayCopyBefore;
-    Expect(r, arrayIds == 3 && arrayFaces == 128 && pieces.pair[1].id == 1000);
+    Expect(r, arrayIds == 1001 && arrayFaces == 128 && pieces.pair[1].id == 1000);
 
     // A list of lists
     List<List<int>> rows = [[1, 2, 3], [4, 5]];

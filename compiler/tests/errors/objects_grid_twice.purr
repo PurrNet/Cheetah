@@ -1,5 +1,5 @@
-// expect: this Grid2<int> is one another place has too, and a grid can't be in two places yet
-// expect: give this place one of its own with '.Copy()', or use the grid where it is
+// expect: two places can't have one grid
+// expect: copy it with '.Copy()'
 component Board { Grid2<int> cells; }
 component Copied { Grid2<int> cells; int sum; }
 
