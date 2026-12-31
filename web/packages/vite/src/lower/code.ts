@@ -16,6 +16,7 @@ import type { Plan } from "./names.js";
 import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
+import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
 import {
@@ -290,6 +291,8 @@ type Target = ({ kind: "plain"; code: string } | { kind: "edit"; component: stri
     not?: boolean;
     /** A list's element (`items[i]`), or a place in one (`items[i].at.x`), which purr changes one plain field at a time. */
     element?: "is" | "in";
+    /** ...that list, and the place in it, of a list of this entity's own. */
+    in?: { readonly list: string; readonly at: string } | undefined;
     /** The function that sets it, `f(purrWorld, entity, value)`, where which component keeps it is known as the match runs (anyPose). */
     set?: string;
     /** A Map's value (`this.byId.get(id)!`): whether it has one, as Purr's Map makes one where it has none. */
@@ -1204,8 +1207,8 @@ export class Code {
                 const whole = type.k === "float" && (!!value.rounded || value.whole !== undefined || !!value.number) && this.writesWhole(d.name);
                 const purr = this.declare(d.name.text, type, d.name, whole);
                 // Its step changes it; its body may too, and then it's mut
-                const changedInBody = this.changes(node.statement, d.name);
-                init = `${changedInBody ? "mut " : ""}${purrType(type)} ${purr} = ${this.coerce(value, type, d.initializer)}`;
+                const changed = this.changes(node.statement, d.name) || !!node.condition && this.changes(node.condition, d.name);
+                init = `${changed ? "mut " : ""}${purrType(type)} ${purr} = ${this.coerce(value, type, d.initializer)}`;
             }
             const condition = node.condition ? this.condition(node.condition).code : "";
             const step = node.incrementor ? this.step(node.incrementor) : "";
@@ -2100,15 +2103,17 @@ export class Code {
             this.out.line(indent, `Time.SetScale(purrTimeScale, ${wanted}, "Match.timeScale");`, node);
             return;
         }
-        // A method's parameter is the caller's value: Purr's are read-only, so a change is made to a copy
-        if (ts.isIdentifier(cleanLeft) && this.method.params.some(p => p.name === cleanLeft.text) && this.find(cleanLeft.text)?.given) {
-            throw this.refuse("PTS0002", cleanLeft, `Parameters are read-only in simulated code. Copy ${cleanLeft.text} into a let ` +
-                `and change that: let ${cleanLeft.text}2 = ${cleanLeft.text};`);
-        }
+        this.ownParameter(cleanLeft);
         if (this.wheelAssignment(cleanLeft, operator, right, node, indent)) return;
         if (ts.isPropertyAccessExpression(cleanLeft) || ts.isElementAccessExpression(cleanLeft)) this.staysDuring(cleanLeft.expression, [right]);
         if (this.navAssignment(cleanLeft, operator, right, node, indent)) return;
         const place = this.place(left), target = operator === "=" ? place : this.within(place);
+        const on = ts.isPropertyAccessExpression(cleanLeft) || ts.isElementAccessExpression(cleanLeft) ? cleanLeft.expression : null;
+        if (target.kind === "edit" && (writesIn(right) || this.ctx.helpers.leaves(right) && !(on && this.steady(on)))) { // this.target.hp = this.next(), which may put another there
+            const kept = `purrOn${++this.temps}`;
+            this.out.line(indent, `var ${kept} = ${target.entity};`, node);
+            target.entity = kept;
+        }
         // A number or text that may be missing is changed whole: `best = best! + 1`
         const whole = target !== place;
         // `this.gold += await ...`: added to what it was before the wait, as in TypeScript
@@ -2164,6 +2169,13 @@ export class Code {
             this.out.line(indent, `${declType} ${given} = ${finalCode};`, node);
         }
         this.changeAt(target, n, indent, node, place => [set(place, given)]);
+    }
+
+    /** Refuses a change of a method's parameter, which is the caller's value: Purr's are read-only, so one is made to a copy. */
+    private ownParameter(node: ts.Expression): void {
+        if (!ts.isIdentifier(node) || !this.method.params.some(p => p.name === node.text) || !this.find(node.text)?.given) return;
+        throw this.refuse("PTS0002", node, `Parameters are read-only in simulated code. Copy ${node.text} into a let ` +
+            `and change that: let ${node.text}2 = ${node.text};`);
     }
 
     /** The lines that change what is at `target`, each written of the place: another entity's in an Edit of its component, a Map's value where it has one. */
@@ -2231,8 +2243,8 @@ export class Code {
             if (this.method.kind !== "native" && list.kind === "plain" && ts.isIdentifier(base) && this.find(base.text)?.given) {
                 throw this.refuse("PTS0002", node, `List parameters are copies. Set the field directly, or copy ${base.text} with [...${base.text}].`);
             }
-            const index = `[${keep ? keep(this.index(node.argumentExpression), INT) : this.index(node.argumentExpression)}]`;
-            return list.kind === "plain" ? { kind: "plain", code: list.code + index, type: list.type.of, element: "is" }
+            const at = keep ? keep(this.index(node.argumentExpression), INT) : this.index(node.argumentExpression), index = `[${at}]`;
+            return list.kind === "plain" ? { kind: "plain", code: list.code + index, type: list.type.of, element: "is", in: { list: list.code, at } }
                 : { ...list, field: list.field + index, type: list.type.of, element: "is" };
         }
         if (ts.isIdentifier(node)) {
@@ -2504,7 +2516,7 @@ export class Code {
             throw this.refuse("PTS0002", node.name, `${struct.said} has no field ${name}. It has ${struct.fields.map(f => f.name).join(", ")}.`);
         }
         const within = base.element ? { element: "in" as const } : {};
-        return base.kind === "plain" ? { ...base, code: `${base.code}.${name}`, type: field.type, ...within }
+        return base.kind === "plain" ? { ...base, code: `${base.code}.${name}`, type: field.type, in: undefined, ...within }
             : { ...base, field: `${base.field}.${name}`, type: field.type, ...within };
     }
 
@@ -3679,9 +3691,7 @@ export class Code {
         if (ts.isArrayLiteralExpression(node)) return this.listLiteral(node, want);
         if (ts.isElementAccessExpression(node)) return this.chained(node, this.element(node));
         if (ts.isObjectLiteralExpression(node)) return this.structLiteral(node, want);
-        if (ts.isPostfixUnaryExpression(node) || ts.isPrefixUnaryExpression(node)) {
-            throw this.refuse("PTS0002", node, "Put ++ and -- on their own line in simulated code");
-        }
+        if (ts.isPostfixUnaryExpression(node)) return this.stepped(node);
         throw this.refuse("PTS0002", node, "This isn't supported in simulated code");
     }
 
@@ -3730,7 +3740,7 @@ export class Code {
 
     /** Whether `node` can be worked out twice: it has no call in it but a Map's `get` and `has`. */
     private steadily(node: ts.Node): boolean {
-        const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n)
+        const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || !!writes(n)
             || ts.isCallExpression(n) && !(ts.isPropertyAccessExpression(n.expression) && ["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression))
             || !!ts.forEachChild(n, calls));
         return !calls(node);
@@ -5911,7 +5921,7 @@ export class Code {
 
     /** Whether `node` may be worked out twice: a variable, a field or an element, with no call in it but one done on a line before. */
     private placed(node: ts.Expression): boolean {
-        const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isCallExpression(n) || ts.isNewExpression(n) || !!ts.forEachChild(n, calls));
+        const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isCallExpression(n) || ts.isNewExpression(n) || !!writes(n) || !!ts.forEachChild(n, calls));
         return !calls(node);
     }
 
@@ -6124,7 +6134,7 @@ export class Code {
             if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isPrefixUnaryExpression(up)
                 || (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up) || ts.isCallExpression(up)) && up.expression === at) continue;
             if (ts.isBinaryExpression(up)) {
-                if (isAssignment(up.operatorToken.kind) ? up.right === at : up.left === at) continue;
+                if (isAssignment(up.operatorToken.kind) ? up.right === at && !callsIn(up.left) : up.left === at) continue;
                 return false;
             }
             if (ts.isVariableDeclaration(up)) return ts.isVariableDeclarationList(up.parent) && ts.isVariableStatement(up.parent.parent) && up.parent.declarations[0] === up;
@@ -8353,7 +8363,7 @@ export class Code {
     private runsLate(on: ts.Expression, given: readonly ts.Expression[]): boolean {
         const worksOut = (n: ts.CallExpression) => ts.isPropertyAccessExpression(n.expression) && (n.expression.expression.getText() === "Math" ? n.expression.name.text !== "random"
             : ["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression));
-        const runs = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || ts.isCallExpression(n) && !worksOut(n) || !!ts.forEachChild(n, runs));
+        const runs = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || !!writes(n) || ts.isCallExpression(n) && !worksOut(n) || !!ts.forEachChild(n, runs));
         const settled = (e: ts.Expression): boolean => {
             e = skipOuter(e);
             return ts.isLiteralExpression(e) || ts.isIdentifier(e) || e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.TrueKeyword || e.kind === ts.SyntaxKind.FalseKeyword
@@ -8425,7 +8435,7 @@ export class Code {
     private binary(node: ts.BinaryExpression, want?: PType): Value {
         const op = node.operatorToken.kind;
         const text = node.operatorToken.getText();
-        if (isAssignment(op)) throw this.refuse("PTS0002", node, "Put this assignment on its own line in simulated code");
+        if (isAssignment(op)) return this.assignedIn(node);
         if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) {
             // As a value it is one of the two, so each is a bool already
             const side = (e: ts.Expression) => {
@@ -8852,7 +8862,67 @@ export class Code {
             if (value.type.k !== "int") throw this.refuse("PTS0002", node, "~ needs a whole number. Declare it as i32.");
             return { code: `~${held(this.present(value, node.operand), STRENGTH["!"])}`, type: INT, strength: STRENGTH["!"] };
         }
-        throw this.refuse("PTS0002", node, "Put ++ and -- on their own line in simulated code");
+        return this.stepped(node);
+    }
+
+    /** `items[i++]`, `--this.lives`: Purr's own, which reads and writes in its turn, left to right as in TypeScript. */
+    private stepped(node: ts.PrefixUnaryExpression | ts.PostfixUnaryExpression): Value {
+        const text = node.operator === ts.SyntaxKind.PlusPlusToken ? "++" : "--", first = ts.isPrefixUnaryExpression(node), place = this.writtenIn(node, node.operand);
+        const { type } = place;
+        if (!isNumber(type)) throw this.refuse("PTS0002", node, `${text} only works on numbers, and this is ${spoken(type)}.`);
+        const was = this.expression(node.operand), rounded = was.rounded ? { rounded: true } : {};
+        if (place.kind === "plain") return { code: first ? `${text}${place.code}` : `${place.code}${text}`, type, strength: STRENGTH[first ? "!" : "."], ...rounded };
+        const now = this.setIn(place, `${was.code} ${text[0]} 1`);
+        if (!first) this.support.add("purrWas");
+        return { code: first ? now : `purrWas(${was.code}, ${now})`, type, ...rounded };
+    }
+
+    /** `if ((this.best = this.next()) > 0)`, `this.vx = this.vy = 0`: the place first, then the value, which is what it gives. */
+    private assignedIn(node: ts.BinaryExpression): Value {
+        const { left, right } = node, operator = node.operatorToken.getText(), place = this.writtenIn(node, left), { type } = place;
+        const text = operator === "+=" && type.k === "text", value = text && this.eitherText(right) || this.expression(right, type);
+        if (operator === "=") {
+            return this.read(node, { code: this.setIn(place, type.k === "entity" ? this.arm(value, type, right) : this.coerce(value, type, right)), type, ...(type.k === "float" && isWhole(value) ? { rounded: true } : {}) });
+        }
+        const by = text ? this.asText(value, right).code : this.changeBy(left, operator, right, type, value, node);
+        return { code: this.setIn(place, `${this.expression(left).code} ${operator.slice(0, -1)} (${by})`), type };
+    }
+
+    /** What gives `value` and has `place` have it by then. */
+    private setIn(place: Target, value: string): string {
+        const own = place.kind === "plain" && place.type.k === "maybe" ? /^(\w+)\.(\w+)$/.exec(place.code) : null;
+        if (own) { // Purr hands no `T?` field over to be changed, so what has it is
+            const of = this.plain?.name ?? this.owner.name, name = this.classes.functions.of(`purrSet_own_${of}_${own[2]}`, `purrSet own ${of}.${own[2]}`);
+            this.customSupport.set(name, setsOwnField(name, of, own[2]!, purrType(place.type)));
+            return `${name}(${own[1]}, ${value})`;
+        }
+        if (place.kind === "plain") {
+            const set = place.in ? "purrSetAt" : place.type.k === "maybe" ? "purrSetMaybe" : "purrSet";
+            this.support.add(set);
+            return `${set}<${purrType(valueOf(place.type))}>(${place.in ? `${place.in.list}, ${place.in.at}` : place.code}, ${value})`;
+        }
+        const { component, field } = place, name = this.classes.functions.of(`purrSet_${component}_${field.replaceAll(".", "_")}`, `purrSet ${component}.${field}`);
+        this.customSupport.set(name, setsField(name, component, field, purrType(place.type)));
+        return `${name}(purrWorld, ${place.entity}, ${value})`;
+    }
+
+    /** The place that `node`, a part of a line, writes. What more than that an assignment's own line does is left to one. */
+    private writtenIn(node: ts.PrefixUnaryExpression | ts.PostfixUnaryExpression | ts.BinaryExpression, at: ts.Expression): Target {
+        const alone = () => this.refuse("PTS0002", node, ts.isBinaryExpression(node) ? "Put this assignment on its own line in simulated code" : "Put ++ and -- on their own line in simulated code");
+        const place = skipOuter(at), given = ts.isBinaryExpression(node) ? node : null, only = given?.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+        const on = ts.isPropertyAccessExpression(place) || ts.isElementAccessExpression(place) ? skipOuter(place.expression) : null;
+        this.ownParameter(place);
+        if (!on && !ts.isIdentifier(place) || on && ts.isPropertyAccessExpression(place)
+            && (place.name.text === "length" || this.navOf(on) || this.isWheel(on) || ts.isPropertyAccessExpression(on) && this.isWheel(skipOuter(on.expression)) || this.classes.parenting && ["position", "rotation"].includes(place.name.text)
+                || ts.isIdentifier(on) && ownName(this.checker, this.checker.getSymbolAtLocation(on)) === "Match")) throw alone();
+        const target = only ? this.place(at) : this.target(at), edit = target.kind === "edit" ? target : null;
+        if (given && target.element && (!target.in || target.in.list.includes("["))) throw alone(); // (A `++` is Purr's own, there too)
+        if (target.guard || target.not || target.asLong || target.set || !VALUES.has(valueOf(target.type).k) || edit && !(/^\w+$/.test(edit.component) && /^[\w.]+$/.test(edit.field))) throw alone();
+        if (target.kind === "plain" && target.type.k === "maybe" && on && (on.kind !== ts.SyntaxKind.ThisKeyword || !this.plain && this.instanceField(this.owner, (place as ts.PropertyAccessExpression).name.text, place).owner !== this.owner)) throw alone();
+        // (What it was is read beside it, which finds the place again)
+        if (!only && (given || edit) && !this.placed(place)) throw alone();
+        if (given && on) this.staysDuring(on, [given.right]);
+        return target;
     }
 
     /** The type two numbers are worked in: i32 when both are (or an i32 with an integer literal), f32 otherwise. */
@@ -9268,6 +9338,7 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrFloat: ["float? purrFloat(int? x) { return x == null ? null : float(x!); }"],
     // A number in a condition: 0 is false, and so is NaN, which is equal to nothing
     purrTrue: ["bool purrTrue(float x) { return x != 0.0 && x == x; }"],
+    ...WRITES_SUPPORT,
     ...WHEEL_SUPPORT,
     ...OBSTACLE_SUPPORT,
     // The page's camera (PurrPageCamera, written by the page each frame) asked about a place on the screen: in clip
@@ -9753,7 +9824,7 @@ function awaitIn(node: ts.Node): ts.Node | undefined {
 
 /** Whether working `node` out runs code that may change something. */
 function callsIn(node: ts.Node): boolean {
-    return ts.isCallExpression(node) || ts.isAwaitExpression(node) || !!ts.forEachChild(node, callsIn);
+    return ts.isCallExpression(node) || ts.isAwaitExpression(node) || !!writes(node) || !!ts.forEachChild(node, callsIn);
 }
 
 /** `list.push(x)`, which moves nothing that is in the list. */
