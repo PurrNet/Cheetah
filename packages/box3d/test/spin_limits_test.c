@@ -70,7 +70,7 @@ PURR_TEST(box3d_a_body_spins_no_faster_than_it_may)
     static const float limits[] = {-1, 7, 0, 50, 1000, NAN};
     for (size_t i = 0; i < sizeof limits / sizeof *limits; i++) {
         purr_world_init(&w, 1.0f / RATE);
-        w.Box3D_Physics.engineSpinLimit = limits[i];
+        w.Box3D_Physics.maxAngularVelocity = limits[i];
         for (int tick = 0; tick < 5; tick++) {
             purr_world_tick(&w);
             PURR_CHECK(spins_right(&w, limits[i]));
@@ -85,7 +85,7 @@ PURR_TEST(box3d_the_ground_turns_a_ball_past_its_limit)
 {
     static purr_world w;
     purr_world_init(&w, 1.0f / RATE);
-    w.Box3D_Physics.engineSpinLimit = 7;
+    w.Box3D_Physics.maxAngularVelocity = 7;
     static const struct { int tick; float speed, spin; } unity[] = {{4, 19.529f, 4.709f}, {10, 18.823f, 8.177f}, {20, 17.646f, 8.177f}};
     size_t at = 0;
     for (int tick = 1; tick <= 20; tick++) {
@@ -114,7 +114,7 @@ PURR_TEST(box3d_a_limit_written_as_it_plays_is_rolled_back)
     b3t_forget();
     b3t_check(true, true);
     purr_world_init(&w, 1.0f / RATE);
-    w.Box3D_Physics.engineSpinLimit = 9;
+    w.Box3D_Physics.maxAngularVelocity = 9;
     float spin = 0;
     for (int tick = 0; tick < TICKS; tick++) {
         purr_world_tick(&w);
@@ -129,7 +129,7 @@ PURR_TEST(box3d_a_limit_written_as_it_plays_is_rolled_back)
     for (int run = 0; run < 3; run++) {
         purr_world_copy(&w, &kept);
         purr_world_copy(&other, &kept);
-        other.Box3D_Physics.engineSpinLimit = 2;
+        other.Box3D_Physics.maxAngularVelocity = 2;
         for (int tick = KEPT + 1; tick < TICKS; tick++) {
             if (run == 1) b3t_forget();
             // Another match from the same state, whose limit is another
@@ -150,7 +150,7 @@ PURR_TEST(box3d_a_limit_a_body_never_reaches_changes_nothing)
     static purr_world none, high;
     purr_world_init(&none, 1.0f / RATE);
     purr_world_init(&high, 1.0f / RATE);
-    high.Box3D_Physics.engineSpinLimit = 35;
+    high.Box3D_Physics.maxAngularVelocity = 35;
     float fastest = 0;
     for (int tick = 0; tick < 200; tick++) {
         purr_world_tick(&none);

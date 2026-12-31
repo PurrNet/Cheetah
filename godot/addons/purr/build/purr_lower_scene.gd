@@ -551,7 +551,7 @@ static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> Pack
 	if gravity is Vector3:
 		var out: PackedStringArray = ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
 		if top_spin >= 0.0:
-			out.append("physics.engineSpinLimit = %s;" % lower._float(top_spin))
+			out.append("Box3D.SetSpinLimit(physics, %s);" % lower._float(top_spin))
 		return out
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
 	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),

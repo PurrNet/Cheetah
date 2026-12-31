@@ -153,6 +153,14 @@ export function physicsComponentSpec(dim: PhysicsDim, tsName: string): PhysicsCo
     return (dim === 3 ? PHYSICS3D_COMPONENTS : PHYSICS2D_COMPONENTS)[tsName];
 }
 
+/** What's said of a name that isn't a component's. */
+export function noPhysicsMember(dim: PhysicsDim, tsName: string, what: "field" | "option", name: string): string {
+    if (dim === 2 && tsName === "Body" && (name === "maxSpin" || name === "maxAngularVelocity")) {
+        return "A 2D body has no spin limit of its own. Set Physics2D.maxSpin for all of them.";
+    }
+    return `Physics${dim}D.${tsName} has no ${what} ${name}`;
+}
+
 export function physicsComponentFromOwn(own: string | undefined): PhysicsCompSpec | undefined {
     if (!own) return undefined;
     if (own.startsWith("Physics3D.")) return PHYSICS3D_COMPONENTS[own.slice("Physics3D.".length)];

@@ -2078,7 +2078,7 @@ static value body_call(lowering *l, const expr *call, const str n, const char *e
         const char *const more = text("purrPhysics.SpinLimitOf(%s) + %s", b, str_eq_c(n, spins[2]) ? v : text("(%s)", v));
         const bool sets = strcmp(also, "false") == 0, adds = strcmp(also, "true") == 0; // bAddToCurrent
         if (!sets) reach(l, N_PHYSICS);
-        const char *const does = text("%s.engineOwnSpinLimit = Math.Abs(%s);", b, sets ? v : adds ? more : text("%s ? %s : %s", also, more, v));
+        const char *const does = text("%s.maxAngularVelocity = Math.Abs(%s);", b, sets ? v : adds ? more : text("%s ? %s : %s", also, more, v));
         if (e) put_edit(l, call->at, "Box3D.Body", e, does);
         else put(l, call->at, "%s", does);
         return made("", &t_void);
@@ -7214,7 +7214,7 @@ static void put_physics(lowering *l)
     put(l, (loc){0}, "    physics.contactSpeed = 300;");
     put(l, (loc){0}, "    physics.bounceSpeed = 100;");
     put(l, (loc){0}, "    physics.hitSpeed = 100;");
-    put(l, (loc){0}, "    physics.engineSpinLimit = %.9g;", (double)(l->top_spin * (3.14159265f / 180)));
+    put(l, (loc){0}, "    Box3D.SetSpinLimit(physics, %.9g);", (double)(l->top_spin * (3.14159265f / 180)));
     // An Actor hears of another once, as its own begin overlap does, whatever components of the two touch
     if (said_of_touch(l, "FTouched") || said_of_touch(l, "FParted") || said_of_touch(l, "FHit")) put(l, (loc){0}, "    physics.touchesPerBody = true;");
     put(l, (loc){0}, "    physics.dampOnce = true;"); // ...after what the step adds, as Unreal does

@@ -29,6 +29,11 @@ export namespace Physics3D {
     export let bounceSpeed: f32 = 1;
     /** Whether resting bodies fall asleep (default `true`). Read or write in simulated code. */
     export let sleeping = true;
+    /**
+     * The fastest a body with no `maxAngularVelocity` of its own spins, in radians/second. Below 0 for no limit (default
+     * `-1`). Read or write in simulated code.
+     */
+    export let maxAngularVelocity: f32 = -1;
 
     export interface BodyOptions {
         readonly type?: BodyType;
@@ -43,6 +48,8 @@ export namespace Physics3D {
         readonly asleep?: boolean;
         readonly rewind?: boolean;
         readonly mass?: f32;
+        /** The fastest it spins, in radians/second. Below 0 for `Physics3D.maxAngularVelocity` (default `-1`). */
+        readonly maxAngularVelocity?: f32;
         readonly layer?: i32;
         readonly mask?: i32;
         readonly group?: i32;
@@ -75,6 +82,8 @@ export namespace Physics3D {
         asleep: boolean;
         rewind: boolean;
         mass: f32;
+        /** The fastest it spins, in radians/second. Below 0 for `Physics3D.maxAngularVelocity` (default `-1`). */
+        maxAngularVelocity: f32;
         layer: i32;
         mask: i32;
         group: i32;
@@ -105,6 +114,7 @@ export namespace Physics3D {
             this.asleep = options.asleep ?? false;
             this.rewind = options.rewind ?? false;
             this.mass = options.mass ?? 0;
+            this.maxAngularVelocity = options.maxAngularVelocity ?? -1;
             this.layer = options.layer ?? 1;
             this.mask = options.mask ?? -1;
             this.group = options.group ?? 0;

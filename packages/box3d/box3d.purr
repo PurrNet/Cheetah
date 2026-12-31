@@ -9,11 +9,12 @@
 // happens in these systems, from what the components say: code that wants a
 // body to move writes its component.
 
-// How fast bodies may spin: a limit of the world's, which an engine's bake writes, and one of a body's own
-#if PACKAGE_NAMED_engineOwnSpinLimit
+// How fast bodies may spin, `maxAngularVelocity`: the world's, and a body's own. An engine's bake gives the world its project's
+// by SetSpinLimit, so that the bodies of a game that never names one's own hold nothing for it
+#if PACKAGE_NAMED_maxAngularVelocity
 #define OWN_SPINS
 #endif
-#if OWN_SPINS || PACKAGE_NAMED_engineSpinLimit || PACKAGE_NAMED_SpinLimitOf
+#if OWN_SPINS || PACKAGE_NAMED_SetSpinLimit || PACKAGE_NAMED_SpinLimit || PACKAGE_NAMED_SpinLimitOf
 #define WORLD_SPINS
 #endif
 
@@ -104,7 +105,7 @@ component Body
     float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
 #if OWN_SPINS
-    float engineOwnSpinLimit = -1; // The fastest it spins as a step starts, in radians a second: Physics.engineSpinLimit where negative
+    float maxAngularVelocity = -1; // The fastest it spins as a step starts, in radians a second: Physics.maxAngularVelocity where negative
 #endif
 }
 
@@ -447,18 +448,21 @@ singleton Physics
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
 #if WORLD_SPINS
-    // The fastest a dynamic body spins as a step starts, in radians a second, as the engine's project has it, and none where
-    // negative. What it touches and is joined to can spin it faster until the next step. A body turns by an eighth of a turn a step
-    // at most, or by what its limit makes of that, up to a quarter
-    float engineSpinLimit = -1;
+    // The fastest a dynamic body with no limit of its own spins as a step starts, in radians a second, and none where negative. What
+    // it touches and is joined to can spin it faster until the next step. A body turns by an eighth of a turn a step at most, or by
+    // what its limit makes of that, up to a quarter
+    float maxAngularVelocity = -1;
+
+    // For code that a front end writes: the field's name in a game gives each body one of its own
+    float SpinLimit() { return maxAngularVelocity; }
 
     // What a body's is: its own, or else the world's
     float SpinLimitOf(Body body)
     {
 #if OWN_SPINS
-        if (body.engineOwnSpinLimit >= 0) return body.engineOwnSpinLimit;
+        if (body.maxAngularVelocity >= 0) return body.maxAngularVelocity;
 #endif
-        return engineSpinLimit;
+        return maxAngularVelocity;
     }
 #endif
 
@@ -1638,11 +1642,19 @@ system RegisterShapes(mut Physics physics)
 [NativeName("b3t_record_parts")]
 extern system RecordParts(mut Part part, Physics physics);
 
+#if WORLD_SPINS
+// The world's limit, said by an engine's bake
+void SetSpinLimit(mut Physics physics, float most)
+{
+    physics.maxAngularVelocity = most;
+}
+#endif
+
 // The fastest a body with no limit of its own spins as the step starts, and -1 for any speed
-float SpinLimit(Physics physics)
+float StepSpinLimit(Physics physics)
 {
 #if WORLD_SPINS
-    return physics.engineSpinLimit;
+    return physics.maxAngularVelocity;
 #else
     return -1;
 #endif
@@ -1661,7 +1673,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
-                           physics.dampFirst, SpinLimit(physics));
+                           physics.dampFirst, StepSpinLimit(physics));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;

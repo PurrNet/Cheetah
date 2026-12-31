@@ -8,7 +8,7 @@ namespace UnityEngine
     {
         physics.gravity = float3(0, -20, 0);
         physics.bounceSpeed = 3;
-        physics.engineSpinLimit = 50;
+        Box3D.SetSpinLimit(physics, 50);
         physics.dampOnce = true;
     }
 }

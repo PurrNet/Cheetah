@@ -1,6 +1,6 @@
 using Box2D;
 
-// How fast bodies may spin, as an engine's project says (spin_limits_test.c)
+// How fast bodies may spin, as the game's code or an engine's project says (spin_limits_test.c)
 scene Main { }
 
 // A body that spins where it is
@@ -33,5 +33,7 @@ system Look(mut Spun spun, Body body)
 [Before(PhysicsStages.Step)]
 system Known(mut Physics physics, Time time)
 {
-    if (time.tick < 0) physics.engineTurnLimit = 0;
+    if (time.tick >= 0) return;
+    physics.engineTurnLimit = 0;
+    physics.maxSpin = 0;
 }

@@ -2236,9 +2236,9 @@ static char *physics_project_source(const project *p)
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
-        puts_(&t, ";\n        physics.engineSpinLimit = ");
+        puts_(&t, ";\n        Box3D.SetSpinLimit(physics, ");
         number(&t, top_spin <= NO_TOP_SPIN ? top_spin : NO_TOP_SPIN);
-        puts_(&t, ";\n        physics.dampOnce = true;\n    }\n}\n");
+        puts_(&t, ");\n        physics.dampOnce = true;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

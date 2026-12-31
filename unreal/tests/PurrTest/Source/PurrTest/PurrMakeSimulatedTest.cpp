@@ -148,7 +148,7 @@ bool FPurrMakeSimulatedTest::RunTest(const FString&)
 	}
 	TestTrue(TEXT("one that wasn't asked for is as it was"), Falls(Level, TEXT("Alone")) && Named(Level, TEXT("Alone"))->IsA<AStaticMeshActor>());
 	const FString Purr = FPurrBuild::LevelText(Level, { TEXT("physics") }).Purr;
-	TestTrue(FString::Printf(TEXT("the match has their bodies: %s"), *Purr.Left(3000)), Purr.Contains(TEXT("mass = 40")) && Purr.Contains(TEXT("mass = 90")) && Purr.Contains(TEXT("mass = 7")) && Purr.Contains(TEXT("engineOwnSpinLimit = 1.570796")));
+	TestTrue(FString::Printf(TEXT("the match has their bodies: %s"), *Purr.Left(3000)), Purr.Contains(TEXT("mass = 40")) && Purr.Contains(TEXT("mass = 90")) && Purr.Contains(TEXT("mass = 7")) && Purr.Contains(TEXT("maxAngularVelocity = 1.570796")));
 
 	TestTrue(TEXT("one Undo"), GEditor->UndoTransaction());
 	TestTrue(TEXT("brings back Unreal's own"), Named(Level, TEXT("One")) && Named(Level, TEXT("One"))->IsA<AStaticMeshActor>() && Falls(Level, TEXT("One")) && Falls(Level, TEXT("Counts")) && !BodyOf(Level, TEXT("Counts")));

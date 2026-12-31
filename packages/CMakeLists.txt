@@ -632,7 +632,7 @@ target_include_directories(purr_box2d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests"
 target_link_libraries(purr_box2d_spin PRIVATE purr_box2d)
 add_test(NAME purr_box2d_spin COMMAND purr_box2d_spin)
 
-# ...and how fast one may that the engine's project says a limit for (box2d/test/spin_limits_test.c)
+# ...and how fast one may that the game or the engine's project says a limit for (box2d/test/spin_limits_test.c)
 purr_add_game(purr_box2d_spin_limits SOURCES box2d/bridge.c box2d/test/spin_limits.purr NAME spin_limits PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/spin_limits_test.c)
 target_include_directories(purr_box2d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")

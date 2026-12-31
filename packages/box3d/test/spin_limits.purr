@@ -26,10 +26,10 @@ event(EarlySpawned) Setup(with Main, mut Physics physics)
     physics.gravity = float3(0, -9.81, 0);
     physics.sleeping = false;
     for (int i = 0; i < OWN.count; i++)
-        Spawn(Body { position = float3(i * 4, 100, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0, engineOwnSpinLimit = OWN[i] }, Sphere, Spun { ordinal = i });
-    Spawn(Body { type = BodyType.Kinematic, position = float3(0, 110, 0), angularVelocity = float3(0, 30, 0), engineOwnSpinLimit = 3 }, Sphere, Spun { ordinal = OWN.count });
+        Spawn(Body { position = float3(i * 4, 100, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0, maxAngularVelocity = OWN[i] }, Sphere, Spun { ordinal = i });
+    Spawn(Body { type = BodyType.Kinematic, position = float3(0, 110, 0), angularVelocity = float3(0, 30, 0), maxAngularVelocity = 3 }, Sphere, Spun { ordinal = OWN.count });
     // One that can't turn about x, with a spin about it that the limit doesn't count
-    Spawn(Body { position = float3(4, 110, 0), angularVelocity = float3(60, 5, 0), gravityScale = 0, engineOwnSpinLimit = 7 }, Sphere, BodySettings { lockRotationX = true },
+    Spawn(Body { position = float3(4, 110, 0), angularVelocity = float3(60, 5, 0), gravityScale = 0, maxAngularVelocity = 7 }, Sphere, BodySettings { lockRotationX = true },
           Spun { ordinal = OWN.count + 1 });
     Spawn(Body { position = float3(8, 110, 0), gravityScale = 0 }, Sphere, Driven);
     Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(400, 1, 40), friction = 0.6 });
@@ -49,12 +49,12 @@ system Look(mut Spun spun, Body body)
 system Drive(mut Body body, with Driven, Time time)
 {
     body.angularVelocity.y += 5;
-    body.engineOwnSpinLimit = time.tick < 10 ? 12 : time.tick < 20 ? 30 : time.tick < 30 ? 4 : -1;
+    body.maxAngularVelocity = time.tick < 10 ? 12 : time.tick < 20 ? 30 : time.tick < 30 ? 4 : -1;
 }
 
 // A game that never names the world's limit has none
 [Before(PhysicsStages.Step)]
 system Known(mut Physics physics, Time time)
 {
-    if (time.tick < 0) physics.engineSpinLimit = 0;
+    if (time.tick < 0) physics.maxAngularVelocity = 0;
 }

@@ -1,5 +1,6 @@
-// How fast a body spins where its engine's project says how fast it may (spin_limits.purr), as Unity's Max Rotation Speed does. Told of
-// no limit it's Box2D's own, an eighth of a turn a step, and told of a higher one no more than a quarter.
+// How fast a body spins where the game says how fast it may (Physics.maxSpin) or its engine's project does, as Unity's Max Rotation
+// Speed (spin_limits.purr). Told of no limit it's Box2D's own, an eighth of a turn a step, and told of a higher one no more than a
+// quarter.
 
 #include <math.h>
 #include <stdbool.h>
@@ -16,8 +17,8 @@ enum { RATE = 50 };
 #define PI 3.14159265f
 #define EIGHTH (0.25f * PI * RATE)
 
-// `limit` in degrees a step
-static bool spins_right(const purr_world *w, const float limit)
+// `most` in radians a second
+static bool spins_to(const purr_world *w, const float most)
 {
     bool right = true;
     int seen = 0;
@@ -27,17 +28,23 @@ static bool spins_right(const purr_world *w, const float limit)
         seen++;
         const Spun spun = purr_get_Spun(w, e);
         const Box2D_Body body = purr_get_Box2D_Body(w, e);
-        const float most = limit >= 0 ? fminf(limit / 45, 2) * EIGHTH : EIGHTH, want = fminf(spun.told, most);
+        const float want = fminf(spun.told, most);
         float by = body.angle - spun.before;
         if (by < 0) by += 2 * PI;
         // Each of its four substeps turns it by the arc whose tangent it would go: 5% less of a quarter
         const float turns = 4 * atanf(want / (4 * RATE)) * RATE;
         if (fabsf(body.spin - want) < 0.001f * want + 0.0001f && fabsf(by * RATE - turns) < 0.001f * turns + 0.01f) continue;
-        printf("    limit %g, told %g: it spins at %g and turned by %g a second, not %g and %g\n", (double)limit, (double)spun.told, (double)body.spin, (double)by * RATE,
+        printf("    at most %g, told %g: it spins at %g and turned by %g a second, not %g and %g\n", (double)most, (double)spun.told, (double)body.spin, (double)by * RATE,
                (double)want, (double)turns);
         right = false;
     }
     return right && seen == 4;
+}
+
+// ...and `limit` in degrees a step
+static bool spins_right(const purr_world *w, const float limit)
+{
+    return spins_to(w, limit >= 0 ? fminf(limit / 45, 2) * EIGHTH : EIGHTH);
 }
 
 PURR_TEST(box2d_a_body_spins_no_faster_than_it_may)
@@ -50,6 +57,24 @@ PURR_TEST(box2d_a_body_spins_no_faster_than_it_may)
         for (int tick = 0; tick < 5; tick++) {
             purr_world_tick(&w);
             PURR_CHECK(spins_right(&w, limits[i]));
+        }
+        purr_world_free(&w);
+    }
+}
+
+// The game's own is in radians a second, and goes over its project's
+PURR_TEST(box2d_a_body_spins_no_faster_than_the_game_says)
+{
+    static purr_world w;
+    static const float limits[] = {-1, 7, 0, 39, 50, 100000, NAN};
+    for (size_t i = 0; i < 2 * (sizeof limits / sizeof *limits); i++) {
+        const float limit = limits[i / 2], project = i % 2 ? 4.0f : -1.0f;
+        purr_world_init(&w, 1.0f / RATE);
+        w.Box2D_Physics.maxSpin = limit;
+        w.Box2D_Physics.engineTurnLimit = project;
+        for (int tick = 0; tick < 5; tick++) {
+            purr_world_tick(&w);
+            PURR_CHECK(limit >= 0 ? spins_to(&w, limit > EIGHTH ? fminf(limit, 2 * EIGHTH) : limit) : spins_right(&w, project));
         }
         purr_world_free(&w);
     }

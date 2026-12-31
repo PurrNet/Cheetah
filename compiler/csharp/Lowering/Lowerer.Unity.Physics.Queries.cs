@@ -341,7 +341,7 @@ namespace PurrNet.Cheetah.CSharp
         static readonly Dictionary<string, string> PhysicsSettings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["gravity"] = "gravity", ["bounceThreshold"] = "bounceSpeed", ["bounceTreshold"] = "bounceSpeed",
-            ["defaultMaxAngularSpeed"] = "engineSpinLimit", // (set: SpinDefaultAssignment)
+            ["defaultMaxAngularSpeed"] = "SpinLimit()", // (set: SpinDefaultAssignment)
         };
 
         const string NotTheSimulations = "isn't supported in simulated physics. Remove this line.";
@@ -505,7 +505,7 @@ namespace PurrNet.Cheetah.CSharp
             if (InstantiatesBefore(a))
                 return SpinDefaultTooLate(a);
             string value = Expression(a.Right);
-            return SetSpinDefault(CompoundOperator(a) is string worked ? code.PhysicsName + ".engineSpinLimit " + worked + " (" + value + ")" : value);
+            return SetSpinDefault(CompoundOperator(a) is string worked ? code.PhysicsName + ".SpinLimit() " + worked + " (" + value + ")" : value);
         }
 
         string SetSpinDefault(string value)
@@ -525,13 +525,13 @@ namespace PurrNet.Cheetah.CSharp
                 return null;
             string by = step.IsKind(SyntaxKind.PostIncrementExpression) || step.IsKind(SyntaxKind.PreIncrementExpression) ? " + 1" : " - 1";
             if (IsSpinDefault(property))
-                return InstantiatesBefore(step) ? SpinDefaultTooLate(step) : SetSpinDefault(code.PhysicsName + ".engineSpinLimit" + by);
+                return InstantiatesBefore(step) ? SpinDefaultTooLate(step) : SetSpinDefault(code.PhysicsName + ".SpinLimit()" + by);
             if (property.Name == "maxRotationSpeed" && IsUnityPhysics2D(property.ContainingType))
                 return SetTurn2D(code.Physics2DName + ".engineTurnLimit" + by);
             if (property.Name != "maxAngularVelocity" || !IsRigidbody(property.ContainingType))
                 return null;
             string body = RigidbodyOn(m.Expression, m, true);
-            return body == null ? "default" : body + ".engineOwnSpinLimit = Math.Abs(" + SpinLimitRead(body) + by + ")";
+            return body == null ? "default" : body + ".maxAngularVelocity = Math.Abs(" + SpinLimitRead(body) + by + ")";
         }
 
         string SpinDefaultTooLate(SyntaxNode line) =>
@@ -564,9 +564,9 @@ namespace PurrNet.Cheetah.CSharp
             $"void UnityDefaultMaxAngularSpeed(mut World world, mut Box3D.Physics physics, {rows}, float limit)\n" +
             "{\n" +
             "    foreach (var row in rows)\n" +
-            $"        if (!(row.{body}.engineOwnSpinLimit >= 0))\n" +
-            "            world.Edit<Box3D.Body>(row.entity, body) { body.engineOwnSpinLimit = physics.engineSpinLimit; }\n" +
-            "    physics.engineSpinLimit = Math.Abs(limit);\n" +
+            $"        if (!(row.{body}.maxAngularVelocity >= 0))\n" +
+            "            world.Edit<Box3D.Body>(row.entity, body) { body.maxAngularVelocity = physics.maxAngularVelocity; }\n" +
+            "    physics.maxAngularVelocity = Math.Abs(limit);\n" +
             "}\n");
 
         // ---- Calls ----

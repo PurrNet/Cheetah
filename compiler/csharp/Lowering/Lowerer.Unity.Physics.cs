@@ -212,7 +212,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "mass":
                     return body + ".mass = " + UnityMass() + "(" + body + ".mass, " + (worked ? body + ".mass " + CompoundOperator(a) + " (" + Expression(a.Right) + ")" : Expression(a.Right)) + ")";
                 case "maxAngularVelocity":
-                    return body + ".engineOwnSpinLimit = " + SpinLimitGiven(a, worked ? SpinLimitRead(body) : null);
+                    return body + ".maxAngularVelocity = " + SpinLimitGiven(a, worked ? SpinLimitRead(body) : null);
                 case "centerOfMass":
                     return UnityCenterOfMass() + "(" + body + ", " + Expression(a.Right) + ")";
                 case "isKinematic":

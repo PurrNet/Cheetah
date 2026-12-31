@@ -22,19 +22,19 @@ system ATop_Spin(ATop self, mut Box3D.Body purrBody, Time purrTime, Box3D.Physic
     }
     if (self.Which == 1)
     {
-        purrBody.engineOwnSpinLimit = Math.Abs((720) * Math.Radians(1.0));
+        purrBody.maxAngularVelocity = Math.Abs((720) * Math.Radians(1.0));
     }
     if (self.Which == 2)
     {
-        purrBody.engineOwnSpinLimit = Math.Abs(purrPhysics.SpinLimitOf(purrBody) + (10));
+        purrBody.maxAngularVelocity = Math.Abs(purrPhysics.SpinLimitOf(purrBody) + (10));
     }
     if (self.Which == 3)
     {
-        purrBody.engineOwnSpinLimit = Math.Abs(purrWorld.Has<ATop>(self.Next) ? purrPhysics.SpinLimitOf(purrBody) + (-180) * Math.Radians(1.0) : (-180) * Math.Radians(1.0));
+        purrBody.maxAngularVelocity = Math.Abs(purrWorld.Has<ATop>(self.Next) ? purrPhysics.SpinLimitOf(purrBody) + (-180) * Math.Radians(1.0) : (-180) * Math.Radians(1.0));
     }
     if (purrWorld.Has<ATop>(self.Next))
     {
-        purrWorld.Edit<Box3D.Body>(self.Next, purrOther) { purrOther.engineOwnSpinLimit = Math.Abs(self.Which == 3 ? purrPhysics.SpinLimitOf(purrOther) + (90) * Math.Radians(1.0) : (90) * Math.Radians(1.0)); }
+        purrWorld.Edit<Box3D.Body>(self.Next, purrOther) { purrOther.maxAngularVelocity = Math.Abs(self.Which == 3 ? purrPhysics.SpinLimitOf(purrOther) + (90) * Math.Radians(1.0) : (90) * Math.Radians(1.0)); }
     }
 }
 
@@ -55,7 +55,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
-    physics.engineSpinLimit = 25.1327419;
+    Box3D.SetSpinLimit(physics, 25.1327419);
     physics.dampOnce = true;
 }
 

@@ -156,7 +156,7 @@ namespace PurrNet.Cheetah.Unity
                 || !Laid("mass", "float", 4, out bodyMass) || !Laid("automaticCenterOfMass", "bool", 1, out bodyAutomaticCenter)
                 || !Laid("centerOfMass", "float3", 12, out bodyCenter) || !Laid("rewind", "bool", 1, out bodyRewind))
                 return;
-            if (!Laid("engineOwnSpinLimit", "float", 4, out bodySpinLimit)) bodySpinLimit = -1; // Only in a game whose code names one
+            if (!Laid("maxAngularVelocity", "float", 4, out bodySpinLimit)) bodySpinLimit = -1; // Only in a game whose code names one
             bodyType = index;
             index = schema.TypeIndex("Box3D.Joint");
             t = schema.Type(index);

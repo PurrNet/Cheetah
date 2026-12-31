@@ -37,7 +37,7 @@ component Manager
 
 event(EarlySpawned) Manager_OnEarlySpawned(mut Manager manager, query (Box3D.Body rigidbody, without Box3D.CharacterController) everyRigidbody, mut Box3D.Physics physics, mut World world)
 {
-    manager.project = physics.engineSpinLimit;
+    manager.project = physics.SpinLimit();
     UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, 20);
 }
 
@@ -51,12 +51,12 @@ system Manager_Run(mut Manager manager, query (Box3D.Body rigidbody, without Box
         manager.first = UnityRigidbodyOn(world, Spawn(manager.topPrefab, Transform { localPosition = float3(0, 10, 0), localRotation = quaternion.identity }));
         manager.firstAtOnce = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.first));
     }
-    if (manager.ticks == 3) UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.engineSpinLimit + (10));
+    if (manager.ticks == 3) UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.SpinLimit() + (10));
     if (manager.ticks == 4) manager.second = UnityRigidbodyOn(world, Spawn(manager.topPrefab, Transform { localPosition = float3(0, 20, 0), localRotation = quaternion.identity }));
     if (manager.ticks == 5)
     {
-        UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.engineSpinLimit - (4));
-        UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.engineSpinLimit - 1);
+        UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.SpinLimit() - (4));
+        UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.SpinLimit() - 1);
     }
     if (manager.ticks == 6)
     {
@@ -64,7 +64,7 @@ system Manager_Run(mut Manager manager, query (Box3D.Body rigidbody, without Box
         manager.secondMay = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.second));
         world.Edit<Box3D.Body>(manager.first, first)
         {
-            first.engineOwnSpinLimit = 3;
+            first.maxAngularVelocity = 3;
         }
         manager.own = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.first));
         manager.third = UnityRigidbodyOn(world, Spawn(manager.topPrefab, Transform { localPosition = float3(0, 30, 0), localRotation = quaternion.identity }));
@@ -74,7 +74,7 @@ system Manager_Run(mut Manager manager, query (Box3D.Body rigidbody, without Box
         manager.thirdMay = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.third));
         world.Edit<Box3D.Body>(manager.first, first)
         {
-            first.engineOwnSpinLimit = Math.Abs(physics.SpinLimitOf(first) * (4));
+            first.maxAngularVelocity = Math.Abs(physics.SpinLimitOf(first) * (4));
         }
         manager.scaled = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.first));
     }
@@ -82,16 +82,16 @@ system Manager_Run(mut Manager manager, query (Box3D.Body rigidbody, without Box
     {
         world.Edit<Box3D.Body>(manager.first, first)
         {
-            first.engineOwnSpinLimit = Math.Abs(-manager.scaled / 2);
+            first.maxAngularVelocity = Math.Abs(-manager.scaled / 2);
         }
         world.Edit<Box3D.Body>(manager.first, first)
         {
-            first.engineOwnSpinLimit = Math.Abs(physics.SpinLimitOf(first) + 1);
+            first.maxAngularVelocity = Math.Abs(physics.SpinLimitOf(first) + 1);
         }
         manager.turnedOver = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.first));
         world.Edit<Box3D.Body>(manager.third, third)
         {
-            third.engineOwnSpinLimit = 3.4028235E+38;
+            third.maxAngularVelocity = 3.4028235E+38;
         }
         manager.endless = physics.SpinLimitOf(world.Get<Box3D.Body>(manager.third));
     }
@@ -167,8 +167,8 @@ system Spinner_Run(mut Spinner spinner, mut Box3D.Body rb, query (Box3D.Body rig
     rb.angularVelocity = float3(0, 400, 0);
     if (spinner.ticks == 2)
     {
-        rb.engineOwnSpinLimit = 4;
-        UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.engineSpinLimit * (1));
+        rb.maxAngularVelocity = 4;
+        UnityDefaultMaxAngularSpeed(world, physics, everyRigidbody, physics.SpinLimit() * (1));
     }
     spinner.may = physics.SpinLimitOf(rb);
 }
@@ -180,9 +180,9 @@ component Top { }
 void UnityDefaultMaxAngularSpeed(mut World world, mut Box3D.Physics physics, query (Box3D.Body rigidbody, without Box3D.CharacterController) rows, float limit)
 {
     foreach (var row in rows)
-        if (!(row.rigidbody.engineOwnSpinLimit >= 0))
-            world.Edit<Box3D.Body>(row.entity, body) { body.engineOwnSpinLimit = physics.engineSpinLimit; }
-    physics.engineSpinLimit = Math.Abs(limit);
+        if (!(row.rigidbody.maxAngularVelocity >= 0))
+            world.Edit<Box3D.Body>(row.entity, body) { body.maxAngularVelocity = physics.maxAngularVelocity; }
+    physics.maxAngularVelocity = Math.Abs(limit);
 }
 
 // Unity's GetComponent<Rigidbody>() of an object: its entity, where it has a body that moves (dynamic or kinematic,

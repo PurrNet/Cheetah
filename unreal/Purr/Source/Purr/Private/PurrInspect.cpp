@@ -42,7 +42,7 @@ namespace
 		{ TEXT("bLockYRotation"), "Box3D.BodySettings", "lockRotationY", NotLocked },
 		{ TEXT("bLockZRotation"), "Box3D.BodySettings", "lockRotationZ", NotLocked },
 	};
-	const char* const OwnLimit = "engineOwnSpinLimit"; // Of a Box3D.Body, in radians a second: the project's where negative
+	const char* const OwnLimit = "maxAngularVelocity"; // Of a Box3D.Body, in radians a second: the project's where negative
 	enum : int32 { Static, Kinematic, Dynamic }; // Box3D.BodyType
 
 	template <typename T>
