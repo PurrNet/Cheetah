@@ -269,7 +269,7 @@ const exported = (p, at = project) => {
 };
 
 const played = {};
-for (const p of presets) {
+for (const p of process.platform === "darwin" ? [] : presets) {
     const { code, said } = exported(p);
     if (code !== 0 || !existsSync(program(p))) fail(`the ${p.name} export failed (${code}):\n${said}`);
     if (/Purr: /.test(said)) fail(`the ${p.name} export said something of Purr's:\n${said}`);
@@ -303,7 +303,7 @@ for (const p of presets) {
 const [one, ...others] = Object.entries(played);
 for (const other of others) same(one[1], other[1], `the ${one[0]} and the ${other[0]} players' matches`);
 
-for (const p of refused) {
+for (const p of process.platform === "darwin" ? [] : refused) {
     const { code, said } = exported(p);
     if (!p.says.test(said)) fail(`the ${p.name} export should say ${p.says}, and said:\n${said}`);
     if (code === 0) fail(`the ${p.name} export was refused, and Godot's exit code is 0: a build machine takes it for done\n${said}`);
@@ -365,3 +365,5 @@ for (const guest of hosts ? rpcs : []) {
     if (!/#rpc ok/.test(heard) || !/#rpc ok/.test(said) || /SCRIPT ERROR/.test(heard + said)) fail(`Godot's own multiplayer between two players, the guest on ${guest.system}:\n${heard}\n--- the host:\n${said}`);
     console.log(`godot exports: ${/#rpc ok: (.*)/.exec(heard)[1]}`);
 }
+
+if (process.platform === "darwin") await (await import("./ios_simulator.mjs")).onSimulator({ project, peers, work: options.work, templates: options.templates, godot, hostStarts: hosts.starts });
