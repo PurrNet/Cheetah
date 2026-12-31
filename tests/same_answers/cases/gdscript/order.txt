@@ -1,4 +1,5 @@
-Godot works a line out from left to right, but a field written alone is read after the calls beside it.
+Godot works a line out from left to right, but a field written alone is read after the calls beside it. What a call
+is handed comes before what it's called on, and a value before the last index of the place it goes to.
 
 ### read_order
 var n := 1
@@ -153,3 +154,177 @@ func arr() -> Array[int]:
 	return a
 func go() -> void:
 	print("neg_once ", arr()[-1], " ", n)
+
+
+### given_first
+class Box:
+	var cards: Array[int] = [7, 8]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	boxes[t(1)].cards.append(t(5))
+	boxes[t(0)].cards.insert(t(1), t(6))
+	print("given_first ", log, " ", boxes[1].cards[2], " ", boxes[0].cards[1], " ", boxes[0].cards.size())
+
+### put_in_turn
+class Box:
+	var cards: Array[int] = [7, 8]
+	var count := 3
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	boxes[t(1)].cards[t(0)] = t(6)
+	boxes[t(0)].cards[t(1)] += t(5)
+	boxes[t(1)].count -= t(2)
+	print("put_in_turn ", log, " ", boxes[1].cards[0], " ", boxes[0].cards[1], " ", boxes[1].count)
+
+### given_changes_it
+class Box:
+	var cards: Array[int] = [7, 8]
+	var count := 0
+	func pull() -> int:
+		count += 1
+		return cards.pop_back()
+	func first() -> int:
+		count += 10
+		return 0
+	func put(a: int, b: int) -> void:
+		cards.append(a * 100 + b + count)
+var box := Box.new()
+func go() -> void:
+	box.cards.append(box.pull())
+	box.cards[box.first()] += box.pull()
+	box.put(box.count, box.pull())
+	print("given_changes_it ", box.count, " ", box.cards.size(), " ", box.cards[0])
+
+### maybe_changes_it
+class Box:
+	var cards: Array[int] = [7, 8]
+	var count := 0
+	func pull() -> int:
+		count += 1
+		return cards.pop_back()
+	func first() -> int:
+		count += 10
+		return 0
+var held: Box = null
+func total(list: Array[int], more: int) -> int:
+	return list.size() * 100 + more
+func go() -> void:
+	held = Box.new()
+	held.cards[held.first()] = 5
+	held.cards[held.first()] += held.pull()
+	held.cards.append(held.pull())
+	var sum := total(held.cards, held.pull())
+	held.count += held.first()
+	print("maybe_changes_it ", held.count, " ", held.cards.size(), " ", sum)
+
+### none_of_anothers
+class Box:
+	var cards: Array[int] = [7, 8]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var held: Box = null
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	held = Box.new()
+	var none := 0
+	if boxes[t(1)].cards.pop_back() == null:
+		none += 1
+	if boxes[t(1)].cards.pop_at(t(0)) != null and boxes[1].cards.pop_front() == null:
+		none += 10
+	var got = held.cards.pop_front()
+	if got != null:
+		none += got * 100
+	got = held.cards.pop_at(got - 7)
+	if got != null:
+		none += got * 1000
+	while boxes[0].cards.pop_back() != null:
+		none += 10000
+	print("none_of_anothers ", none, " ", log, " ", boxes[1].cards.size(), held.cards.size(), boxes[0].cards.size())
+
+### changed_as_given
+class Box:
+	var cards: Array[int] = [7, 8]
+	func pull() -> int:
+		return cards.pop_back()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var hand: Array[int] = [1, 2, 3]
+func draw() -> int:
+	return hand.pop_back()
+func deal() -> int:
+	hand = [9]
+	return 1
+func total(list: Array[int], more: int) -> int:
+	return list.size() * 100 + more
+func go() -> void:
+	print("changed_as_given ", total(hand, draw()), " ", total(boxes[1].cards, boxes[1].pull()), " ", total(hand, deal()), " ", total(hand.duplicate(), draw()))
+
+### once_each
+var n := 1
+var log := 0
+func up() -> int:
+	n += 1
+	return n
+func t(by: int) -> int:
+	log = log * 10 + by
+	return by
+func go() -> void:
+	var by := {t(3): up()}
+	var many := 0
+	for i in range(n + 1, n + 1 + up()):
+		many += i
+	print("once_each ", n, " ", by[3], " ", many, " ", log)
+
+### in_what_changes
+var n := 1
+var list: Array[int] = [1, 2]
+func up() -> int:
+	n += 1
+	list.append(n + 10)
+	return n
+func go() -> void:
+	var out := 0
+	if n in [up(), 5]:
+		out += 1
+	if n + 0 in [up(), 2]:
+		out += 10
+	if up() + 10 in list:
+		out += 100
+	print("in_what_changes ", out, " ", n, " ", list.size())
+
+### a_copy_alone
+var cards: Array[int] = [3, 1, 2]
+var bag: Dictionary[int, int] = {1: 5, 2: 6}
+func go() -> void:
+	var last: int = cards.duplicate().pop_back()
+	cards.duplicate().append(9)
+	cards.duplicate().sort()
+	cards.duplicate()[0] = 8
+	bag.duplicate().erase(1)
+	var next = cards.duplicate().pop_front()
+	if next != null:
+		last += next * 10
+	last += cards.filter(func(n): return n > 1).pop_back() * 100 + bag.values().pop_front() * 1000 + bag.keys().pop_back() * 10000
+	print("a_copy_alone ", last, " ", cards[0], cards[1], cards[2], cards.size(), " ", bag.size(), " ", cards.pop_back() * 10 + cards.duplicate().pop_back())
+
+### own_by_self
+var cards: Array[int] = [1, 2]
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	self.cards.append(t(3))
+	self.cards.insert(t(0), t(4))
+	self.cards[t(1)] += t(5)
+	self.cards.erase(t(2))
+	print("own_by_self ", log, " ", cards.size(), " ", cards[0], cards[1], cards[2])

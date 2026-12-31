@@ -7,6 +7,8 @@ extends RefCounted
 ## How a name is changed: set to something else, or changed where it is (`tags.append(3)`, `tags[0] = 3`)
 const SET := 1
 const EDITED := 2
+## Beside EDITED, where an array or a dictionary may hold others after: `slots` by `slots.pop_back()`, not by `slots[0].take()`
+const REFILLED := 4
 
 # Godot's own calls that move a node, and what of it they set
 const MOVERS := ["move_and_slide", "move_and_collide", "translate", "global_translate", "rotate", "rotate_x", "rotate_y",
@@ -135,7 +137,7 @@ func _in_body(node, inside: String, held: Dictionary, out: Dictionary, ask: Arra
 					_mark(node.value, more)
 					held[name] = held[name].merged(more)
 			else:
-				_mark_held(root, held, out)
+				_mark_held(root.obj if root.k in ["index", "data_get"] else root, held, out)
 		"call":
 			var c: Dictionary = node.callee
 			var fn: String = c.id if c.k == "name" else (c.name if c.k == "attr" else "")
@@ -171,14 +173,17 @@ func _mark_held(e: Dictionary, held: Dictionary, out: Dictionary) -> void:
 	_mark(e, out)
 
 
-# Every name along a place, as changed where it is
+# Every name along a place, as changed where it is. Only the place itself may hold others after, not what it's found through
 static func _mark(e: Dictionary, out: Dictionary) -> void:
+	var how := EDITED | REFILLED
 	while e.k in ["attr", "index", "paren", "name", "data_get", "data_some"]:
 		if e.k == "name":
-			out[e.id] = out.get(e.id, 0) | EDITED
+			out[e.id] = out.get(e.id, 0) | how
 			return
 		if e.k == "attr":
-			out[e.name] = out.get(e.name, 0) | EDITED
+			out[e.name] = out.get(e.name, 0) | how
+		if not e.k in ["paren", "data_some"]:
+			how = EDITED
 		e = e.e if e.k in ["paren", "data_some"] else e.obj
 
 
@@ -497,7 +502,7 @@ func waiting(fn: String) -> Dictionary:
 			if param.type != "" and not PurrLower.by_reference(param.type):
 				continue
 			var names := {param.name: true}
-			var use := {"in": fn, "late": waits and _late(f.body, names, [false], fn), "edits": waits and changed_in(f.body, fn).get(param.name, 0) == EDITED}
+			var use := {"in": fn, "late": waits and _late(f.body, names, [false], fn), "edits": waits and changed_in(f.body, fn).get(param.name, 0) & (SET | EDITED) == EDITED}
 			_on(f.body, names, waits, use)
 			if use.late or use.edits:
 				out[i] = use
