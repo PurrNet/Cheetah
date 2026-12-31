@@ -98,6 +98,8 @@ static func _is_wheel(ctx: RefCounted, e: Dictionary) -> bool:
 
 
 static func _type_of(ctx: RefCounted, e: Dictionary) -> String:
+	if e.k == "data_raw":   # (a node in a local ahead of the line)
+		return e.type
 	if e.k == "name" and ctx.locals.has(e.id):
 		return ctx.locals[e.id]
 	var cls: String = ctx.info.get("name", "")

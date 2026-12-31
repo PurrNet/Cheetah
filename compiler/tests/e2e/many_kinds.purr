@@ -1,0 +1,174 @@
+// Per-entity systems in entity order, each starting with a test that lets few rows through on most ticks and half of
+// them on some, in a game with a few hundred kinds of entity: they first mark the rows with work, and the marks and
+// the loop that goes by them are written once for every kind (sys_arch_table in compiler/src/codegen.c). Written once
+// for each kind, such systems were 20 MB of C in a Unity project with 424 kinds, and its first Play took minutes.
+//
+// Every system has its twin, whose test isn't a leading return, so it marks nothing and goes through every row: the
+// two come to the same. many_kinds_codegen.cmake holds the size of the code.
+
+component Pad { int a; float3 b; }  // On half of them, declared first: it moves the columns after it
+component Unit
+{
+    int id;
+    bool dirty;
+    float heat;
+    int[12] seen;
+    int woke;
+    string name;
+}
+component Twin      // What Unit comes to, by the systems that mark nothing
+{
+    float heat;
+    int[12] seen;
+    int woke;
+    string name;
+}
+component M0 { }    // 256 kinds with Pad
+component M1 { }
+component M2 { }
+component M3 { }
+component M4 { }
+component M5 { }
+component M6 { }
+[Sparse] component Muted { } // A bit of the row: some systems leave these out
+
+singleton Log
+{
+    int marked;     // Ids in the order they came, by the system that marks and by its twin
+    int marked_twin;
+    int woke;
+    int woke_twin;
+    int count;
+    float total;    // A float sum: the order it's added in is its value
+    float total_twin;
+    int wrong;      // Units that aren't as their twins are
+    int spawned;
+    int gone;
+}
+
+event Woke { int id; }
+event WokeTwin { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 3000; i++)
+    {
+        var e = Spawn(Unit { id = i, heat = float(i) * 0.37 }, Twin { heat = float(i) * 0.37 });
+        var kind = i * 7 + i / 256;
+        if (kind % 2 == 1) e.Add(Pad { a = i });
+        if (kind / 2 % 2 == 1) e.Add(M0);
+        if (kind / 4 % 2 == 1) e.Add(M1);
+        if (kind / 8 % 2 == 1) e.Add(M2);
+        if (kind / 16 % 2 == 1) e.Add(M3);
+        if (kind / 32 % 2 == 1) e.Add(M4);
+        if (kind / 64 % 2 == 1) e.Add(M5);
+        if (kind / 128 % 2 == 1) e.Add(M6);
+        if (i % 5 == 0) e.Add(Muted);
+    }
+}
+
+// A few units dirty every tick, half of them on a tick in five, none on another
+system Stir(mut Unit unit, Time time)
+{
+    unit.dirty = time.tick % 5 == 3 ? unit.id % 2 == 0 : time.tick % 5 == 1 ? false : (unit.id + time.tick * 13) % 29 == 0;
+}
+
+// On one task: what it changes of a singleton goes by the order of its rows
+[After(Stir)]
+system Mark(Unit unit, mut Log log)
+{
+    if (!unit.dirty) return;
+    log.marked = log.marked * 31 + unit.id;
+    log.count++;
+}
+
+[After(Mark)]
+system MarkTwin(Unit unit, mut Log log)
+{
+    if (unit.dirty) { log.marked_twin = log.marked_twin * 31 + unit.id; }
+}
+
+// It writes its row and queues: the rows its test lets through are what its tasks are shares of
+[After(Stir)]
+system Wake(mut Unit unit, without Muted, Time time)
+{
+    if (!unit.dirty) return;
+    mut var heat = (unit.heat + float(time.tick)) * 0.001;
+    for (var i = 0; i < 60; i++) heat = Math.Sin(heat * 1.3 + 0.7) + Math.Cos(heat * 0.9);
+    unit.heat = heat;
+    unit.seen[time.tick % 12] = unit.seen[time.tick % 12] + unit.id;
+    unit.woke++;
+    Send(Woke { id = unit.id });
+}
+
+[After(Stir)]
+system WakeTwin(Unit unit, mut Twin twin, without Muted, Time time)
+{
+    if (unit.dirty)
+    {
+        mut var heat = (twin.heat + float(time.tick)) * 0.001;
+        for (var i = 0; i < 60; i++) heat = Math.Sin(heat * 1.3 + 0.7) + Math.Cos(heat * 0.9);
+        twin.heat = heat;
+        twin.seen[time.tick % 12] = twin.seen[time.tick % 12] + unit.id;
+        twin.woke++;
+        Send(WokeTwin { id = unit.id });
+    }
+}
+
+// Text: what its rows make goes in heaps by run
+[After(Wake)]
+system Name(mut Unit unit, Time time)
+{
+    if (!unit.dirty) return;
+    unit.name = $"unit {unit.id} on tick {time.tick}";
+}
+
+[After(WakeTwin)]
+system NameTwin(Unit unit, mut Twin twin, Time time)
+{
+    if (unit.dirty) { twin.name = $"unit {unit.id} on tick {time.tick}"; }
+}
+
+// It only adds to a singleton: its rows on threads, their changes from a log in their order
+[After(Name)]
+system Heat(Unit unit, mut Log log)
+{
+    if (!unit.dirty) return;
+    log.total += unit.heat;
+}
+
+[After(Heat)]
+system HeatTwin(Unit unit, mut Log log)
+{
+    if (unit.dirty) { log.total_twin += unit.heat; }
+}
+
+// Some go and some come, so rows move and tables have holes
+[After(HeatTwin)]
+system Turn(Unit unit, mut Log log, Time time)
+{
+    if (!unit.dirty || unit.id % 7 != time.tick % 7) return;
+    log.gone++;
+    if (unit.id % 3 != 0) Spawn(Unit { id = unit.id + 3000, heat = unit.heat }, Twin { heat = unit.heat }, M1, M4);
+    this.Destroy();
+}
+
+event(Woke woke) OnWoke(mut Log log)
+{
+    log.woke = log.woke * 31 + woke.id;
+}
+
+event(WokeTwin woke) OnWokeTwin(mut Log log)
+{
+    log.woke_twin = log.woke_twin * 31 + woke.id;
+}
+
+[After(Turn)]
+system Hold(Unit unit, Twin twin, mut Log log)
+{
+    mut var same = unit.heat == twin.heat && unit.woke == twin.woke && unit.name == twin.name;
+    for (var i = 0; i < 12; i++) if (unit.seen[i] != twin.seen[i]) same = false;
+    if (!same) { log.wrong++; }
+}

@@ -415,6 +415,20 @@ float purr_mod_f(const float a, const float b)
     }
 }
 
+double purr_mod_d(const double a, const double b)
+{
+    const double by = purr_abs_d(b);
+    double left = purr_abs_d(a);
+    if (!(by > 0.0) || !(left <= 1.7976931348623157e308)) return __builtin_nan("");
+    if (left < by) return a;
+    double step = by;
+    while (step + step <= left) step += step;
+    for (;; step *= 0.5) {
+        if (left >= step) left -= step;
+        if (step == by) return purr_copysign_d(left, a);
+    }
+}
+
 // pow with the C99 special cases.
 float purr_pow_f(const float x, const float y)
 {

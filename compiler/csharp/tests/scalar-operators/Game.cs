@@ -30,5 +30,7 @@ public static class Logic
         s.time = +s.ticks;
         s.time += s.ticks;
         s.time = s.ready ? s.time + s.ticks : s.ticks;
+        s.time %= 360;
+        s.time = s.ticks % s.time;
     }
 }
