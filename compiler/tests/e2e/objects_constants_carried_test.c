@@ -7,6 +7,7 @@
 #include "purr/debug.h"
 #include "purr/intake.h"
 #include "purr/migrate.h"
+#include "purr/session.h"
 #include "purr/timeline.h"
 #include "purr_test.h"
 
@@ -114,14 +115,22 @@ static bool replayed(purr_world *to, const purr_world *from, const purr_layout *
     return ok;
 }
 
-static bool carried(const way by, purr_world *to, const purr_world *from, const char *const *named)
+// The build before this one, which said something else of the constants `named`
+static bool built_before(purr_layout *old, purr_game *then, const char *const *named)
 {
     static purr_layout_type types[256];
     static purr_layout_field fields[32];
+    if (purr_layout_types_all(&purr_game_layout) > 256u || !build_before(old, types, fields, 32u, named)) return false;
+    *then = purr_game_api;
+    then->hash ^= 1u;
+    return true;
+}
+
+static bool carried(const way by, purr_world *to, const purr_world *from, const char *const *named)
+{
     purr_layout old;
-    if (purr_layout_types_all(&purr_game_layout) > 256u || !build_before(&old, types, fields, 32u, named)) return false;
-    purr_game then = purr_game_api;
-    then.hash ^= 1u;
+    purr_game then;
+    if (!built_before(&old, &then, named)) return false;
     purr_world_free(to);
     purr_world_init(to, 1.0f / 60.0f);
     return (by == RELOADED ? reloaded(to, from, &old) : by == SAVED ? saved(to, from, &old, &then) : replayed(to, from, &old, &then))
@@ -171,6 +180,76 @@ PURR_TEST(constants_are_who_they_were)
         PURR_CHECK(says(&to, before) && has(&to, held));
         PURR_CHECK(poked(&to, after) && has(&to, held_after));
     }
+}
+
+enum { GOES_ON = 60 };
+
+// By an edit that changes nothing the match reads, it goes on as one that no build changed: the same world tick for tick
+PURR_TEST(a_match_goes_on_as_if_no_build_had_changed)
+{
+    static purr_world w, never, to;
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 4; i++) purr_world_tick(&w);
+    for (way by = RELOADED; by <= SAVED; by++) {
+        PURR_REQUIRE(carried(by, &to, &w, (const char *const[]){NULL}));
+        purr_world_free(&never);
+        purr_world_init(&never, 1.0f / 60.0f);
+        PURR_REQUIRE(taken(&never, &w));
+        for (int i = 0; i <= GOES_ON; i++) {
+            if (purr_world_hash(&to) != purr_world_hash(&never)) printf("    %s: another world after %d ticks\n", by == SAVED ? "saved" : "reloaded", i);
+            PURR_REQUIRE(purr_world_hash(&to) == purr_world_hash(&never));
+            purr_world_tick(&to);
+            purr_world_tick(&never);
+        }
+        PURR_CHECK(never.Says.jade != before.jade && never.Says.ruby != before.ruby && never.Has.all > 5);
+    }
+}
+
+typedef struct { purr_timeline *timeline; purr_server *server; uint64_t hashes[256]; } recording;
+
+static void recorded(void *user, const uint32_t tick, const uint8_t *record, const uint32_t size)
+{
+    recording *const r = user;
+    const void *world = purr_server_world(r->server);
+    purr_timeline_tick(r->timeline, tick, record, size, world);
+    if (tick + 1u < 256u) r->hashes[tick + 1u] = purr_world_hash(world);
+}
+
+// ...and so does the replay of it, whose ticks this build runs
+PURR_TEST(a_replay_plays_as_the_build_that_recorded_it)
+{
+    static purr_world w;
+    static recording r;
+    purr_layout old;
+    purr_game then;
+    PURR_REQUIRE(built_before(&old, &then, (const char *const[]){NULL}));
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 4; i++) purr_world_tick(&w);
+    r.timeline = purr_timeline_create(&(purr_timeline_desc){.game = &then, .layout = &old});
+    r.server = purr_server_create(&(purr_server_desc){.game = &then, .tick_rate = 60u, .world = &w, .journal_user = &r, .journal = recorded}, 0.0);
+    PURR_REQUIRE(r.timeline && r.server);
+    const uint32_t first = purr_server_tick(r.server);
+    r.hashes[first] = purr_world_hash(purr_server_world(r.server));
+    purr_timeline_begin(r.timeline, purr_server_world(r.server), first);
+    for (int i = 1; i <= GOES_ON; i++) purr_server_update(r.server, i / 60.0 + 0.001);
+    uint32_t size = 0;
+    uint8_t *bytes = purr_timeline_save(r.timeline, 60u, 0, &size);
+    purr_timeline_destroy(r.timeline);
+    purr_server_destroy(r.server);
+    purr_timeline_about about = {0};
+    char why[240] = "";
+    purr_timeline *t = purr_timeline_load(&(purr_timeline_desc){.game = &purr_game_api, .layout = &purr_game_layout}, bytes, size, &about, why, sizeof why);
+    PURR_REQUIRE(t && about.other_layout);
+    PURR_CHECK(purr_timeline_first(t) == first && purr_timeline_last(t) >= first + GOES_ON - 1u);
+    for (uint32_t tick = first; tick <= purr_timeline_last(t); tick++) {
+        const purr_world *const now = purr_timeline_world(t, tick);
+        PURR_REQUIRE(now != NULL);
+        if (purr_world_hash(now) != r.hashes[tick]) printf("    another world after %u ticks\n", tick - first);
+        PURR_REQUIRE(purr_world_hash(now) == r.hashes[tick]);
+        if (tick == purr_timeline_last(t)) PURR_CHECK(now->Says.jade != before.jade && now->Says.ruby != before.ruby && now->Has.all > 5);
+    }
+    purr_timeline_destroy(t);
+    free(bytes);
 }
 
 // The new build says something else of some, or has them by another name: they're the new build's, with nothing of what the

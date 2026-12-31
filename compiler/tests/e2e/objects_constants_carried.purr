@@ -63,6 +63,20 @@ system Poke(mut Bag bag)
     bag.drops.Add(1);
 }
 
+// A match that goes on: what it does to the constants by one name shows by all of its others, and it makes more objects
+[Tick]
+system Later(mut Bag bag, Time time)
+{
+    if (time.tick < 20) return;
+    bag.jade.power++;
+    bag.chest[0].power += JADE.power % 7;
+    if (time.tick % 5 == 0) bag.all.Add(Gem { power = time.tick });
+    if (time.tick % 7 == 0) bag.chest.Add(bag.all[bag.all.count - 1]);
+    if (time.tick % 11 == 0) bag.spare = BOTH.right;
+    if (time.tick % 13 == 0) bag.all.RemoveAt(0);
+    bag.chest[bag.chest.count - 1].power += 3;
+}
+
 [Tick]
 system See(mut Says says)
 {
