@@ -722,7 +722,7 @@ endif()
 add_test(NAME purr_box2d_targets COMMAND purr_box2d_targets)
 set_tests_properties(purr_box2d_targets PROPERTIES TIMEOUT 120)
 
-# A ball that bounces with friction, turned the way the floor drags it and as fast (box2d/test/bounces_test.c)
+# How much a floor slows a ball that bounces on it with friction (box2d/test/bounces_test.c)
 purr_add_game(purr_box2d_bounces SOURCES box2d/bridge.c box2d/test/bounces.purr NAME bounces PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/bounces_test.c)
 target_include_directories(purr_box2d_bounces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
@@ -1155,7 +1155,7 @@ target_include_directories(purr_box3d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests"
 target_link_libraries(purr_box3d_spin PRIVATE purr_box3d)
 add_test(NAME purr_box3d_spin COMMAND purr_box3d_spin)
 
-# A ball that bounces with friction, turned the way the floor drags it and as fast (box3d/test/bounces_test.c)
+# How much a floor slows a ball that bounces on it with friction (box3d/test/bounces_test.c)
 purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/bounces_test.c)
 target_include_directories(purr_box3d_bounces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
