@@ -11129,7 +11129,7 @@ static type check_method(checker *c, expr *e)
     if (names_snapped_field(c, e, obj)) return check_field_snap(c, e);
     if (in_objects(c) && str_eq_c(e->name, "Copy") && !e->args.count && !e->block
         && (obj.kind == TY_LIST || obj.kind == TY_MAP || obj.kind == TY_SET || obj.kind == TY_ARRAY
-            || (obj.kind == TY_STRUCT && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
+            || (obj.kind == TY_STRUCT && (is_kept(obj) || !obj.decl->is_shared) && !find_method(obj.decl, e->name)))) { // The value itself, which the front end says is a copy
         const loc at = e->at;
         *e = *e->object;
         e->at = at;

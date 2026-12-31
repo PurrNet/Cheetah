@@ -960,6 +960,7 @@ static const char *shared_column_type(type t);
 static void gen_frame_stores(gen *g, const char *pad);
 static void gen_frame_between(gen *g, const char *pad, bool begin);
 static void gen_shard_between(gen *g, const decl *view, const char *pad, bool begin);
+static bool shard_between(const gen *g, const decl *view);
 static void gen_between_helpers(gen *g);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
 static void gen_glide_value(sb *o, type t, const char *place, bool glide, const char *pad);
@@ -14569,7 +14570,7 @@ static void gen_map_helpers(gen *g, const bool bodies)
         if (objects) {
             sb of = {0};
             if (key.decl->made_field) sb_printf(&of, "purr_store_key(purr_store_active(%du), &purr_store_desc_%s, *(const uint32_t *)", key.decl->shared_index, type_cname(key.decl));
-            else sb_put(&of, "(~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES) & *(const uint32_t *)");
+            else sb_put(&of, "~PURR_STORE_CONFIRMED & purr_store_itself(*(const uint32_t *)");
             sb_printf(o, "    const uint32_t id = %skey);\n    return purr_map_hash_bytes(&id, sizeof id);\n}\n\n", of.data);
             sb_printf(o, "static uint32_t purr_map%d_hash_probe(const void *probe)\n{\n    return purr_map%d_hash(probe);\n}\n\n", k, k);
             sb_printf(o, "static bool purr_map%d_equal(const void *key, const void *probe)\n{\n    return %s*(const uint32_t *)key, *(const uint32_t *)probe);\n}\n\n",
@@ -16172,7 +16173,7 @@ static void gen_blend_value(gen *g, const char *v, const char *before, const typ
             gen_blend_value(g, a, b, (type){TY_FLOAT, NULL});
         }
     } else if (t.kind == TY_STRUCT && t.decl->is_shared) { // What's read of its object is on its way as well
-        line(g, o, "%s.id = purr_store_gliding(%s.id);", v, v);
+        line(g, o, "%s.id = purr_store_glide(%s.id, %s.id, %du);", v, before, v, t.decl->shared_index);
     } else if (t.kind == TY_STRUCT) {
         line(g, o, "purr_blend_%s(&%s, &%s, t);", type_cname(t.decl), v, before);
     }
@@ -21403,10 +21404,7 @@ static capture_list par_captures(gen *g, const decl *sys, const stmt *loop)
         capture(&out, "purr_heaps *", "purr_heap_v");
         if (g->prog->uses_shared) capture(&out, "purr_store *", "purr_stores_f");
         if (confirms_objects(g)) capture(&out, "const purr_store *", "purr_stores_v");
-        if (g->prog->objects_glide) {
-            capture(&out, "const purr_store *", "purr_stores_g");
-            capture(&out, "const purr_store *", "purr_stores_gv");
-        }
+        if (g->prog->objects_glide) capture(&out, "purr_gliding *", "purr_stores_g");
     } else if (sys->is_handler) {
         capture(&out, ptr_type("", world_type(sys->is_local)), sys->is_local ? "purr_l" : "purr_w");
         capture(&out, ptr_type("const ", type_cname(sys->event)), trigger_cname(g, sys));
@@ -22501,7 +22499,7 @@ static void gen_par_local_use(gen *g, const decl *sys, sb *o)
     sb_put(o, "    purr_text_use(purr_heap_m, purr_heap_l);\n    purr_text_use_verified(purr_heap_v);\n");
     if (g->prog->uses_shared) sb_put(o, "    purr_stores_use(purr_stores_f);\n");
     if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(purr_stores_v);\n");
-    if (g->prog->objects_glide) sb_put(o, "    purr_stores_use_gliding(purr_stores_g, purr_stores_gv);\n");
+    if (g->prog->objects_glide) sb_put(o, "    purr_glides = purr_stores_g;\n");
     if (g->prog->assets.count) sb_put(o, "    purr_pack_use();\n");
 }
 
@@ -22755,7 +22753,7 @@ static void gen_parallel_call(gen *g, const stmt *s)
     line(g, o, "purr_heaps *const purr_heap_v = purr_world_heaps[PURR_IN_VERIFIED];");
     if (g->prog->uses_shared) line(g, o, "purr_store *const purr_stores_f = purr_active_stores;");
     if (confirms_objects(g)) line(g, o, "const purr_store *const purr_stores_v = purr_confirmed_stores;");
-    if (g->prog->objects_glide) line(g, o, "const purr_store *const purr_stores_g = purr_gliding_stores[0], *const purr_stores_gv = purr_gliding_stores[1];");
+    if (g->prog->objects_glide) line(g, o, "purr_gliding *const purr_stores_g = purr_glides;");
     gen_parallel_call_at(g, s);
     g->indent--;
     line(g, o, "}");
@@ -35717,8 +35715,6 @@ static void gen_api(gen *g)
     sb_printf(o, "%s purr_world_tick_%s(purr_world *w, const purr_jobs *jobs)\n{\n%s%s", sharded(g) ? "static void" : "void",
               sharded(g) ? "once" : "on", use_match,
               prog->uses_shared ? "    purr_stores_use(w->purr_stores);\n" : "");
-    const char *stamps = prog->objects_glide ? "    for (uint32_t i = 0; i < sizeof w->purr_stores / sizeof *w->purr_stores; i++) w->purr_stores[i].stamp++;\n" : "";
-    sb_put(o, stamps);
     if (prog->uses_finish) sb_put(o, "    if (w->purr_match_finish.finished) return;\n");
     // Scene.JoinAgain's scene, from the last tick: each player in the match joins it again, in player order, before
     // anything this tick sends, as a player's own join is
@@ -35846,7 +35842,6 @@ static void gen_api(gen *g)
                   "        abort();\n    }\n"
                   "#endif\n");
     }
-    sb_put(o, stamps); // (What's made between two ticks is told from what the last one made)
     sb_put(o, "    if (purr_p) purr_profile_tick(purr_p, purr_began, purr_ran);\n}\n\n");
 
     // The tick again, telling the game's local handlers what it sent: the log
@@ -36046,10 +36041,11 @@ static void gen_api(gen *g)
                           "        purr_far_vprev = purr_o->verified ? purr_o->verified_previous : NULL;\n"
                           "        purr_far_valpha = purr_o->verified ? purr_o->verified_alpha : 1.0f;\n");
             }
-            sb_printf(o, "        purr_run_view_%s(purr_o->current, purr_o->previous, purr_o->alpha, %slocal, views);\n    }\n",
+            sb_printf(o, "        purr_run_view_%s(purr_o->current, purr_o->previous, purr_o->alpha, %slocal, views);\n%s    }\n",
                       decl_cname(view),
                       view->takes_verified ? "purr_o->verified ? purr_o->verified : purr_o->current, purr_o->verified ? purr_o->verified_previous "
-                                             ": purr_o->previous, purr_o->verified ? purr_o->verified_alpha : purr_o->alpha, " : "");
+                                             ": purr_o->previous, purr_o->verified ? purr_o->verified_alpha : purr_o->alpha, " : "",
+                      prog->objects_glide && shard_between(g, view) ? "        purr_gliding_end(&purr_there);\n" : "");
             sb_put(o, "    if (purr_view_more_count) purr_view_switch(-1, local);\n");
             if (predicts_near(g)) sb_put(o, far_home);
             gen_shard_between(g, view, "    ", false);

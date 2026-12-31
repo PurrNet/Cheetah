@@ -1,0 +1,90 @@
+// A value that makes text and a list on its way between two ticks (objects_glide_words_values.purr), in a class that's a plain
+// value and in one the match has in a store: a view gets the same of both, on whichever thread it asks
+struct PlainHolder { Mark mark; float y; }
+struct StoredHolder { Mark mark; float y; }
+
+component Rider
+{
+    PlainHolder plain;
+    StoredHolder stored;
+}
+
+singleton Bag { int ticks; List<StoredHolder> marks; }
+
+local singleton Seen
+{
+    string label;
+    string sure;
+    int first;
+    int second;
+    int same;
+    List<int> sums;
+    int least;
+    int most;
+}
+
+scene Main { }
+
+Mark Marked(int number) { return Mark { label = $"{number}", values = [number], x = number * 10 }; }
+
+event(EarlySpawned) Setup(with Main, mut Bag bag)
+{
+    Mark none = Marked(0);
+    StoredHolder held = StoredHolder { mark = none };
+    bag.marks.Add(held);
+    Spawn(Rider { stored = held, plain = PlainHolder { mark = none } });
+}
+
+[Tick]
+system Go(mut Rider rider, mut Bag bag)
+{
+    bag.ticks += 1;
+    Mark made = Marked(bag.ticks == 4 ? 70 : bag.ticks);
+    if (bag.ticks == 4) // Another object
+    {
+        StoredHolder other = StoredHolder { mark = made };
+        bag.marks.Add(other);
+        rider.stored = other;
+        rider.plain = PlainHolder { mark = made };
+        return;
+    }
+    rider.plain.mark = made;
+    rider.stored.mark = made;
+}
+
+int Work(int seed)
+{
+    mut int sum = seed;
+    for (int i = 0; i < 2000; i++) sum = (sum * 31 + i) % 1009;
+    return sum;
+}
+
+int Sum(Mark mark) { return mark.label.length * 1000000 + mark.values[0] * 1000 + mark.values[1] * 10 + mark.values.count; }
+
+view Look(Rider rider, mut Seen seen)
+{
+    seen.label = rider.stored.mark.label;
+    seen.first = rider.stored.mark.values[0];
+    seen.second = rider.stored.mark.values[1];
+    seen.same = 0;
+    if (rider.plain.mark.label == rider.stored.mark.label) seen.same += 1;
+    if (rider.plain.mark.x == rider.stored.mark.x) seen.same += 10;
+    if (rider.plain.mark.values[0] == rider.stored.mark.values[0] && rider.plain.mark.values[1] == rider.stored.mark.values[1]) seen.same += 100;
+    if (seen.sums.count == 0) for (int i = 0; i < 64; i++) seen.sums.Add(0);
+    parallel (var i in seen.sums) seen.sums[i] = Sum(rider.stored.mark) + Work(i) - Work(i);
+    seen.least = seen.sums[0];
+    seen.most = seen.sums[0];
+    foreach (var one in seen.sums)
+    {
+        if (one < seen.least) seen.least = one;
+        if (one > seen.most) seen.most = one;
+    }
+}
+
+view Sure(verified Rider rider, mut Seen seen)
+{
+    seen.sure = rider.stored.mark.label;
+    if (rider.stored.mark.label == rider.plain.mark.label) seen.same += 1000;
+}
+
+// plain values:

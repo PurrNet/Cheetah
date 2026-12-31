@@ -635,77 +635,130 @@ PURR_TEST(store_objects_of_a_value_are_numbered_once)
     purr_scratch_reset(mark);
 }
 
+// purr_between_<Type> of the slots below: what the middle lane was, and `t` of the way from there to what it is
+static int slot_blends;
+static void slot_between(purr_store *to, const purr_store *before, const purr_store *now, const float t, purr_heaps *had, purr_heaps *has,
+                         const bool texts)
+{
+    (void)had;
+    (void)has;
+    slot_blends++;
+    for (uint32_t c = 0; c < now->chunks; c++) {
+        purr_store_rows rows;
+        if (!purr_store_col_changed(before, now, 1u, c) || !purr_store_rows_between(&rows, before, now, &slot_desc, c)) continue;
+        const int32_t *const was = (const int32_t *)(const void *)before->rcols[1][c];
+        int32_t *const is = (int32_t *)(void *)purr_store_between_col(to, now, &slot_desc, 1u, c);
+        PURR_STORE_EACH_ROW(rows, i) is[i] = was[i] + (int32_t)((float)(is[i] - was[i]) * t) + (texts ? 1000 : 0);
+    }
+}
+
+// What a frame reads of the middle lane, by what a place says
+static int32_t slot_read(uint32_t id)
+{
+    const purr_store *const st = purr_store_far(&id, 0u);
+    return st ? slot_count_of(st, id) : -1;
+}
+
 PURR_TEST(store_objects_a_frame_shows_between_two_ticks)
 {
-    static const purr_store_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 6u, .marked = true};
+    static const purr_store_desc *const descs[1] = {&slot_desc};
+    static const purr_between_fn betweens[1] = {slot_between};
     const uint64_t mark = purr_scratch_mark();
     purr_store before = {0}, now = {0};
-    now.stamp = 7u;
-    const uint32_t stays = purr_store_alloc_owned(&now, &desc), goes = purr_store_alloc_owned(&now, &desc);
+    const uint32_t stays = purr_store_alloc_owned(&now, &slot_desc), goes = purr_store_alloc_owned(&now, &slot_desc);
     slot_set(&now, stays, 1, 10, 0.f);
     slot_set(&now, goes, 1, 20, 0.f);
-    now.stamp++; // The tick ends, and the next one starts
-    purr_store_copy(&before, &now, &desc);
-    const uint64_t hash = purr_store_hash(1u, &now, &desc);
-    now.stamp++;
-    PURR_CHECK(purr_store_hash(1u, &now, &desc) == hash);
+    purr_store_copy(&before, &now, &slot_desc);
 
-    slot_set(&now, stays, 1, 11, 0.f);
-    purr_store_release(&now, &desc, goes);
-    purr_store_reclaim(&now, &desc, NULL, NULL);
-    const uint32_t next = purr_store_alloc_owned(&now, &desc), made = purr_store_alloc_owned(&now, &desc);
+    slot_set(&now, stays, 1, 14, 0.f);
+    purr_store_release(&now, &slot_desc, goes);
+    purr_store_reclaim(&now, &slot_desc, NULL, NULL);
+    const uint32_t next = purr_store_alloc_owned(&now, &slot_desc), made = purr_store_alloc_owned(&now, &slot_desc);
     PURR_CHECK(next == goes); // At the number of one there was
-    slot_set(&now, next, 1, 21, 0.f);
-    slot_set(&now, made, 1, 40, 0.f);
+    slot_set(&now, next, 1, 40, 0.f);
+    slot_set(&now, made, 7, 80, 0.f);
 
     purr_store_rows rows;
-    PURR_CHECK(purr_store_rows_between(&rows, &before, &now, &desc, 0u));
-    PURR_CHECK(rows.at[0] == 1u << (stays - 1u));
+    PURR_CHECK(purr_store_rows_between(&rows, &before, &now, &slot_desc, 0u));
+    PURR_CHECK(rows.at[0] == (1u << (stays - 1u) | 1u << (next - 1u)));
     PURR_CHECK(purr_store_col_changed(&before, &now, 1u, 0u));
 
+    // Which of the ticks and worlds a frame reads an object in goes by what the place that has it says
     purr_store shown[1] = {now};
-    const int32_t *const was = (const int32_t *)(const void *)before.rcols[1][0];
-    int32_t *own = (int32_t *)(void *)purr_store_between_col(&shown[0], &now, &desc, 1u, 0u);
-    uint32_t seen = 0u;
-    PURR_STORE_EACH_ROW(rows, i) {
-        own[i] = (own[i] + was[i]) * 10 / 2;
-        seen++;
-    }
-    PURR_CHECK(seen == 1u && slot_count_of(&shown[0], stays) == 105 && slot_count_of(&shown[0], next) == 21);
-    PURR_CHECK(slot_count_of(&shown[0], made) == 40 && slot_count_of(&now, stays) == 11); // The match has its own values
-
-    // Which of the two a frame reads an object in goes by what the place that has it says
-    const purr_store confirmed[1] = {before};
+    slot_between(shown, &before, &now, 0.5f, NULL, NULL, false);
+    PURR_CHECK(slot_count_of(&shown[0], made) == 80 && slot_count_of(&now, stays) == 14); // The match has its own values
     uint32_t id = purr_store_gliding(stays);
     PURR_CHECK(id != stays && id > now.count && purr_store_gliding(0u) == 0u && purr_store_same(id, stays) && !purr_store_same(id, next));
-    PURR_CHECK(purr_store_same(purr_store_confirmed(id), stays));
+    PURR_CHECK(purr_store_same(purr_store_confirmed(id), stays) && purr_store_itself(id) == stays && purr_store_kept(id) == id);
     purr_stores_use(&now);
     PURR_CHECK(purr_store_far(&id, 0u) == &now && id == stays); // No frame runs
-    purr_stores_use_gliding(shown, confirmed);
+    PURR_CHECK(purr_store_swap(stays, next, 0u) == next);
+    purr_gliding frame;
+    purr_gliding_begin(&frame, descs, betweens);
+    frame.worlds[0] = (purr_gliding_world){.stores = shown, .before = &before, .now = &now, .t = 0.5f};
+    frame.worlds[1] = (purr_gliding_world){.stores = &before, .now = &before};
     id = purr_store_gliding(stays);
-    PURR_CHECK(purr_store_far(&id, 0u) == &shown[0] && id == stays);
+    PURR_CHECK(purr_store_far(&id, 0u) == &shown[0] && id == stays && slot_count_of(&shown[0], id) == 12);
     PURR_CHECK(purr_store_far(&id, 0u) == NULL && id == stays); // It says neither
+    PURR_CHECK(slot_read(purr_store_gliding(next)) == 30);      // Another object at that number: the place's all the same
     id = purr_store_confirmed(purr_store_gliding(stays));
-    PURR_CHECK(purr_store_far(&id, 0u) == &confirmed[0] && id == stays);
+    PURR_CHECK(purr_store_far(&id, 0u) == &before && id == stays);
     purr_stores_use_confirmed(&before);
     id = purr_store_confirmed(stays);
     PURR_CHECK(purr_store_far(&id, 0u) == &before && id == stays);
-    purr_stores_use_gliding(NULL, NULL);
+
+    // A place that has another one than the tick before
+    const uint32_t swapped = purr_store_glide(stays, made, 0u), emptied = purr_store_glide(stays, 0u, 0u), filled = purr_store_glide(0u, made, 0u);
+    PURR_CHECK(purr_store_glide(made, made, 0u) == purr_store_gliding(made) && purr_store_glide(0u, 0u, 0u) == 0u);
+    PURR_CHECK(swapped != emptied && swapped != filled && emptied && purr_store_glide(stays, made, 0u) == swapped); // Told once
+    slot_blends = 0;
+    PURR_CHECK(slot_read(swapped) == 45 && slot_read(emptied) == 5 && slot_read(filled) == 40);
+    PURR_CHECK(slot_read(swapped) == 45 && slot_blends == 3); // ...and made once
+    id = swapped;
+    const purr_store *const row = purr_store_far(&id, 0u);
+    PURR_CHECK(*(const int32_t *)(const void *)purr_store_read_at(row, 0u, 4u, id) == 7); // What doesn't blend is as it is
+    PURR_CHECK(*(const int32_t *)purr_store_text_between(swapped, 0u, 1u) == 1045);
+    PURR_CHECK(*(const int32_t *)purr_store_text_between(purr_store_gliding(stays), 0u, 1u) == 1012);
+    PURR_CHECK(!purr_store_text_between(purr_store_gliding(made), 0u, 1u) && !purr_store_text_between(stays, 0u, 1u)); // It wasn't there before
+    // It's the one it has now, for whatever asks which, and for a place that lasts longer than the frame
+    PURR_CHECK(purr_store_same(swapped, made) && purr_store_same(filled, swapped) && !purr_store_same(swapped, stays));
+    PURR_CHECK(purr_store_itself(swapped) == made && purr_store_itself(purr_store_confirmed(swapped)) == purr_store_confirmed(made));
+    PURR_CHECK(purr_store_kept(swapped) == purr_store_gliding(made) && purr_store_kept(emptied) == 0u && purr_store_itself(emptied) == 0u);
+    PURR_CHECK(purr_store_kept(purr_store_confirmed(swapped)) == purr_store_confirmed(purr_store_gliding(made)));
+    purr_object_refs refs = {0};
+    PURR_CHECK(purr_object_refs_number(&refs, 0u, made) == 1u && purr_object_refs_number(&refs, 0u, purr_store_gliding(made)) == 1u);
+    PURR_CHECK(purr_object_refs_number(&refs, 0u, swapped) == 1u && purr_object_refs_number(&refs, 0u, stays) == 2u);
+
+    // As many as there are places
+    uint32_t told[500];
+    for (uint32_t i = 0; i < 500u; i++) told[i] = purr_store_swap(i + 100u, i % 2u ? made : stays, 0u);
+    for (uint32_t i = 0; i < 500u; i++) {
+        PURR_CHECK(purr_store_itself(told[i]) == (i % 2u ? made : stays) && purr_store_swap(i + 100u, i % 2u ? made : stays, 0u) == told[i]);
+        PURR_CHECK(i == 0u || told[i] != told[i - 1u]);
+    }
+    PURR_CHECK(slot_read(swapped) == 45);
+
+    // A frame inside it, for another world, has its own
+    purr_gliding other;
+    purr_gliding_begin(&other, descs, betweens);
+    other.worlds[0] = other.worlds[1] = (purr_gliding_world){.stores = &now, .now = &now}; // Nothing to come from
+    PURR_CHECK(slot_read(purr_store_glide(stays, made, 0u)) == 80);
+    purr_gliding_end(&other);
+    PURR_CHECK(purr_glides == &frame && slot_read(swapped) == 45);
+    purr_gliding_end(&frame);
+    PURR_CHECK(!purr_glides);
     purr_stores_use_confirmed(NULL);
     purr_stores_use(NULL);
-    purr_object_refs refs = {0};
-    PURR_CHECK(purr_object_refs_number(&refs, 0u, stays) == 1u && purr_object_refs_number(&refs, 0u, purr_store_gliding(stays)) == 1u);
-    purr_store_free(&now, &desc);
-    purr_store_free(&before, &desc);
+    purr_store_free(&now, &slot_desc);
+    purr_store_free(&before, &slot_desc);
     purr_scratch_reset(mark);
 }
 
 PURR_TEST(store_objects_of_this_machine_beside_the_matchs)
 {
-    static const purr_store_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 6u, .marked = true}, *const descs[1] = {&desc};
+    static const purr_store_desc desc = {.data_cols = 3u, .col_sizes = slot_sizes, .total_cols = 5u}, *const descs[1] = {&desc};
     purr_store match[1] = {0}, mine[1] = {0}, beside[1];
     purr_heaps heap = {0}, local = {0};
-    match[0].stamp = 1u;
     const uint32_t first = purr_store_alloc_owned(&match[0], &desc);
     slot_set(&match[0], first, 1, 10, 0.f);
     const uint32_t made = purr_store_alloc_owned(&mine[0], &desc);
@@ -871,7 +924,6 @@ PURR_TEST(store_objects_said_by_their_keys)
 {
     static const uint32_t sizes[2] = {4u, 8u};
     static const purr_store_desc desc = {.data_cols = 2u, .col_sizes = sizes, .total_cols = 4u, .made = 2u, .name = "Slot", .key = 2u};
-    static const purr_store_desc shown = {.data_cols = 2u, .col_sizes = sizes, .total_cols = 5u, .marked = true, .key = 2u};
     static const purr_store_desc *const descs[2] = {&desc, &desc};
     const uint64_t low = 7u, high = UINT64_C(7) << 32; // (Alike in how they're found in a table)
 
@@ -909,30 +961,9 @@ PURR_TEST(store_objects_said_by_their_keys)
     PURR_CHECK(purr_store_key(&beside[0], &desc, moved) != purr_store_key(&beside[0], &desc, other));
     purr_stores_use(NULL);
 
-    // Between two ticks: one that's another object by its key is shown as it is
-    const uint64_t mark = purr_scratch_mark();
-    purr_store before = {0}, now = {0};
-    now.stamp = 3u;
-    const uint32_t stays = keyed_one(&now, &shown, 1u, 10), turns = keyed_one(&now, &shown, 2u, 20);
-    now.stamp++;
-    purr_store_copy(&before, &now, &shown);
-    now.stamp++;
-    for (uint32_t id = 1; id <= 2u; id++) {
-        const int32_t value = 50;
-        memcpy(purr_store_write_at(&now, &shown, 0u, 4u, id), &value, sizeof value);
-    }
-    const uint64_t key = 9u;
-    memcpy(purr_store_write_at(&now, &shown, 1u, 8u, turns), &key, sizeof key);
-    purr_store_rows rows;
-    PURR_CHECK(purr_store_rows_between(&rows, &before, &now, &shown, 0u));
-    PURR_CHECK(rows.at[0] == 1u << (stays - 1u));
-    purr_scratch_reset(mark);
-
     purr_store_free(&two[0], &desc);
     purr_store_free(&two[1], &desc);
     purr_store_free(&match[0], &desc);
     purr_store_free(&next[0], &desc);
     purr_store_free(&mine[0], &desc);
-    purr_store_free(&before, &shown);
-    purr_store_free(&now, &shown);
 }

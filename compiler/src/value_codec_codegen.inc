@@ -160,7 +160,7 @@ static void gen_client_codec_value(gen *g, const client_codec *codec, const int 
             sb_printf(o, "    const uint32_t met = purr_value_objects.count, number = v->id ? purr_object_refs_number(&purr_value_objects, %du, v->id) : 0u;\n"
                          "    purr_write_varint(out, number);\n    if (number <= met) return;\n%s"
                          "    purr_write_%s(out, (%s)purr_sget_%s_%s(purr_store_active(%du), *v));\n",
-                      s, t.decl->key_field ? "" : "    purr_write_u32(out, v->id & ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES));\n", // (Its number would say how many others there are)
+                      s, t.decl->key_field ? "" : "    purr_write_u32(out, purr_store_itself(v->id) & ~PURR_STORE_CONFIRMED);\n", // (Its number would say how many others there are)
                       t.decl->key_field ? "u64" : "u32", t.decl->key_field ? "uint64_t" : "uint32_t", type_cname(t.decl), field_cname(made), s);
         }
     } else if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_INPUT || t.kind == TY_EVENT || t.kind == TY_RECORD) {

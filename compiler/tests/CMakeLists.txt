@@ -2922,6 +2922,7 @@ purr_e2e_test(objects_own)     # This machine's own objects: its state, componen
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
+purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
 purr_e2e_test(objects_shards)  # ...in a split world, of the other shards' worlds it draws
 purr_add_game(purrc_e2e_objects_glide_embed EMBED SOURCES e2e/objects_glide.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_glide_embed_test.c") # ...and is given of them
@@ -2973,6 +2974,19 @@ purr_test_parallel_work(purrc_e2e_objects_threads 100000u)
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_threads PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_objects_threads PRIVATE PURR_OBJECTS_THREADS=1)
+endif()
+# A view's loop on threads, which reads fields that have another object than the tick before
+purr_e2e_test(objects_glide_threads)
+purr_test_parallel_work(purrc_e2e_objects_glide_threads 100000u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_objects_glide_threads PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_objects_glide_threads PRIVATE PURR_OBJECTS_THREADS=1)
+endif()
+purr_e2e_test(objects_glide_words SOURCES e2e/objects_glide_words.purr e2e/objects_glide_words_values.purr) # ...with text made on the way
+purr_test_parallel_work(purrc_e2e_objects_glide_words 10000u)
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_objects_glide_words PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_objects_glide_words PRIVATE PURR_OBJECTS_THREADS=1)
 endif()
 purr_e2e_test(task_handles LAYOUT)
 purr_e2e_test(task_long_argument) # A list of hundreds of numbers, written where a task is given it

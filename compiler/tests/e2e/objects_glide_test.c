@@ -13,18 +13,19 @@ static void second_first(void *self, void (*work)(void *context, uint32_t thread
     (void)self;
     shared++;
     purr_store *const stores = purr_active_stores;
-    const purr_store *const confirmed = purr_confirmed_stores, *const gliding[2] = {purr_gliding_stores[0], purr_gliding_stores[1]};
+    const purr_store *const confirmed = purr_confirmed_stores;
+    purr_gliding *const glides = purr_glides;
     purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const mine = purr_world_heaps[PURR_IN_LOCAL];
     purr_stores_use(NULL);
     purr_stores_use_confirmed(NULL);
-    purr_stores_use_gliding(NULL, NULL);
+    purr_glides = NULL;
     purr_text_use(NULL, NULL);
     const purr_jobs *const were = purr_loops_enter(NULL);
     work(context, 1);
     purr_loops_leave(were);
     purr_stores_use(stores);
     purr_stores_use_confirmed(confirmed);
-    purr_stores_use_gliding(gliding[0], gliding[1]);
+    purr_glides = glides;
     purr_text_use(match, mine);
     work(context, 0);
 }
@@ -61,16 +62,23 @@ PURR_TEST(objects_glide_where_a_field_holds_them)
     PURR_CHECK(seen->got == 8.0f && seen->gotAngle == 8.0f);                      // World.Get gives what the match has
     PURR_CHECK(seen->alike == 11111);
     PURR_CHECK(seen->keptAt == 5.0f);                                             // As the field it was kept from
+    PURR_CHECK(seen->same == 1111 && seen->copied == 5.0f && seen->copiedHeat == 10.0f);
 
     PURR_CHECK(shared == 1u && seen->least == 50608.0f && seen->most == 50608.0f); // Every step: 5, the confirmed 6, and 8 in a list
 
-    seen = next(); // Tick 3: the field gets another one, which is on its own way
-    PURR_CHECK(seen->field == 1009.0f && seen->heat == 118.0f && seen->mount == 9.0f && seen->list == 12.0f);
+    seen = next(); // Tick 3: the field gets another one, and shows its values on the way there from the first one's
+    PURR_CHECK(seen->field == 259.0f && seen->heat == 43.0f && seen->mount == 9.0f && seen->list == 12.0f);
     PURR_CHECK(seen->keptAt == 9.0f && seen->alike == 11111);
+    PURR_CHECK(seen->same == 11111 && seen->copied == 259.0f);         // It's the other one all the same
+    PURR_CHECK(seen->lastAt == 9.0f && seen->lastHeat == 18.0f);                  // What was kept is the first one still
+    PURR_CHECK(seen->copiedHeat == 118.0f);                                       // ...and what a new object has is on its own way
 
-    seen = next(); // Tick 4: ...and a new one, which is where it is
-    PURR_CHECK(seen->field == 5000.0f && seen->whole == 5000.0f && seen->heat == 5.0f && seen->mount == 13.0f);
+    seen = next(); // Tick 4: ...and a new one, which was nowhere
+    PURR_CHECK(seen->field == 2009.0f && seen->whole == 2009.0f && seen->heat == 94.25f && seen->mount == 13.0f);
+    PURR_CHECK(seen->same == 30001 && seen->copied == 2009.0f);
+    PURR_CHECK(seen->lastAt == 1013.0f && seen->lastHeat == 126.0f);              // ...and the one kept then on its own way, not the field's
     seen = next();
+    PURR_CHECK(seen->lastAt == 5001.0f && seen->lastHeat == 7.0f && seen->copied == 5001.0f);
     PURR_CHECK(seen->field == 5001.0f && seen->heat == 7.0f && seen->charge == 8.0f && seen->flash == 4.0f);
 
     seen = next(); // Tick 6: the entity jumps, and what its fields hold with it: nowhere else
@@ -85,11 +93,11 @@ PURR_TEST(objects_glide_where_a_field_holds_them)
 
     seen = next(); // Tick 10: another one where the last one was in the store
     PURR_CHECK(now.purr_stores[0].count == was.purr_stores[0].count && now.purr_stores[1].count == was.purr_stores[1].count);
-    PURR_CHECK(seen->field == 7000.0f && seen->heat == 70.0f && seen->row == 37.0f);
+    PURR_CHECK(seen->field == 5515.0f && seen->heat == 51.25f && seen->row == 37.0f);
 
     purr_frame(&now, NULL, 1.0f, NULL, NULL, 1.0f, &local, &views); // Nothing to come from
     PURR_CHECK(seen->field == 7000.0f && seen->row == 40.0f && seen->lead == 40.0f && seen->keptAt == 40.0f && seen->alike == 11111);
-    PURR_CHECK(!purr_gliding_stores[0] && !purr_gliding_stores[1]);
+    PURR_CHECK(!purr_glides);
     purr_local_free(&local);
     purr_world_free(&was);
     purr_world_free(&now);

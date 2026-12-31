@@ -539,7 +539,7 @@ static void gen_embed_worlds_begin(gen *g)
     if (g->prog->plains.count && predicts_near(g) && confirms_objects(g)) {
         sb_put(&g->c, "        purr_stores_use_confirmed(purr_v->verified ? ((const purr_world *)purr_v->verified)->purr_stores : w->purr_stores);\n");
     }
-    gen_gliding_stores(g, "        ", "w", "previous", "alpha", predicts_near(g) ? "purr_v->verified" : NULL,
+    gen_gliding_stores(g, "        ", "purr_there", "w", "previous", "alpha", predicts_near(g) ? "purr_v->verified" : NULL,
                        "purr_v->verified_previous", "purr_v->verified_alpha");
     if (predicts_near(g)) {
         sb_put(&g->c, "        purr_far_verified = purr_v->verified;\n        purr_far_vprev = purr_v->verified ? purr_v->verified_previous : NULL;\n"
@@ -549,7 +549,9 @@ static void gen_embed_worlds_begin(gen *g)
 
 static void gen_embed_worlds_end(gen *g)
 {
-    if (sharded(g)) sb_put(&g->c, "        }\n        purr_view_switch(-1, (purr_local *)(uintptr_t)l);\n");
+    if (!sharded(g)) return;
+    if (g->prog->objects_glide) sb_put(&g->c, "        purr_gliding_end(&purr_there);\n");
+    sb_put(&g->c, "        }\n        purr_view_switch(-1, (purr_local *)(uintptr_t)l);\n");
 }
 
 // A sharded game's packet has a loop for each archetype, and this many archetypes a function: a loop for each, all in one
@@ -1406,7 +1408,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     }
     sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n");
     // As a frame's views see them (gen_frame_between)
-    gen_gliding_stores(g, "    ", "w", "previous", "alpha", predicts_near(g) ? "purr_far_verified" : NULL, "purr_far_vprev", "purr_far_valpha");
+    gen_gliding_stores(g, "    ", "purr_shown", "w", "previous", "alpha", predicts_near(g) ? "purr_far_verified" : NULL, "purr_far_vprev", "purr_far_valpha");
     if (sharded(g)) { // Every world the frame drew: the host gave the others again (purr_frame_shards)
         sb_put(o, "    const float home_alpha = alpha;\n"
                   "    purr_view_home = (purr_view_worlds){.current = w, .previous = previous, .alpha = alpha,\n"
@@ -1533,7 +1535,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
     // The other worlds were for this packet alone, as for a frame
     if (sharded(g)) sb_put(o, "    purr_view_more_count = 0u;\n    purr_view_home = (purr_view_worlds){0};\n    purr_view_drop_grids();\n");
     if (predicts_near(g)) sb_put(o, "    purr_far_verified = purr_far_vprev = NULL;\n");
-    if (prog->objects_glide) sb_put(o, "    purr_stores_use_gliding(NULL, NULL);\n");
+    if (prog->objects_glide) sb_put(o, "    purr_gliding_end(&purr_shown);\n");
     if ((prog->objects_glide && sharded(g)) || (prog->local_objects && prog->plains.count)) {
         sb_put(o, "    purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
         if (confirms_objects(g)) sb_put(o, "    purr_stores_use_confirmed(w->purr_stores);\n");

@@ -47,7 +47,7 @@ PURR_TEST(objects_glide_in_the_packet_of_a_frame)
         purr_world_tick(&now);
         purr_frame(&now, &was, 0.25f, &now, &was, 0.5f, &local, &views);
         purr_game_embed.view(&now, &was, 0.25f, &local, 0u, &packet);
-        PURR_CHECK(!purr_gliding_stores[0]);
+        PURR_CHECK(!purr_glides);
         plain_rider rider = {0};
         plain_other other = {0};
         shown("Rider", &rider, sizeof rider);

@@ -1,0 +1,79 @@
+// Fields that have another object each tick, read by a view's loop on many threads (objects_glide_threads_test.c): what such a
+// field shows on its way is made by the first thread that reads it, as is what the fields of that object show
+struct Core { float heat; string name; }
+struct Part { float2 at; Core core; Core? spare; }
+
+component Rider { Part part; int id; }
+
+singleton Bag { int ticks; List<Part> parts; List<Core> cores; }
+
+local singleton Seen
+{
+    List<float> many;
+    int count;
+    int sum;
+    int differ; // What this thread reads otherwise than the loop's steps did
+}
+
+scene Main { }
+
+const int RIDERS = 3000;
+
+event(EarlySpawned) Setup(with Main, mut Bag bag)
+{
+    for (int i = 0; i < 40; i++)
+    {
+        Core core = Core { heat = i * 10, name = "core {i}" };
+        bag.cores.Add(core);
+        bag.parts.Add(Part { at = float2(i * 100, 0), core = core });
+    }
+    for (int i = 0; i < RIDERS; i++) Spawn(Rider { id = i, part = bag.parts[i % 40] });
+}
+
+[Tick]
+system Move(mut Bag bag)
+{
+    bag.ticks += 1;
+    for (int i = 0; i < bag.parts.count; i++)
+    {
+        bag.parts[i].at += float2(4, 0);
+        bag.parts[i].core = bag.cores[(bag.ticks * 7 + i) % 40];
+    }
+    foreach (var core in bag.cores) core.heat += 8;
+}
+
+[Tick]
+[After(Move)]
+system Change(mut Rider rider, Bag bag)
+{
+    int to = rider.id + bag.ticks * 3;
+    if (to % 4 == 0) rider.part = Part { at = float2(to, 0), core = Core { heat = rider.id, name = "own {to}" } }; // A new one
+    else if (to % 4 != 1) rider.part = bag.parts[to % 40];
+}
+
+float Of(Part part, Part other)
+{
+    return part.at.x * 3 + part.core.heat + other.core.heat * 5 + part.core.name.length + other.at.x;
+}
+
+view Look(mut Seen seen, query (Rider rider) riders)
+{
+    seen.many.Clear();
+    mut List<Part> parts = [];
+    foreach (var row in riders)
+    {
+        parts.Add(row.rider.part);
+        seen.many.Add(0);
+    }
+    parallel (var i in seen.many) seen.many[i] = Of(parts[i], parts[(i * 13 + 5) % parts.count]);
+    seen.count = parts.count;
+    seen.sum = 0;
+    seen.differ = 0;
+    for (int i = 0; i < parts.count; i++)
+    {
+        seen.sum = seen.sum * 31 + int(seen.many[i] * 4);
+        if (seen.many[i] != Of(parts[i], parts[(i * 13 + 5) % parts.count])) seen.differ += 1;
+    }
+}
+
+// plain values:

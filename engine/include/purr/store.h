@@ -23,8 +23,6 @@
 //   data_cols          : alive bitmap (1 bit/slot, 64-bit words; hashed, packed, delta'd, COW)
 //   data_cols + 1      : refcounts (uint32_t/slot; COW-shared on snapshot copy, NOT hashed/packed/delta'd,
 //                        rebuilt deterministically on unpack from all live references)
-//   data_cols + 2      : in a `marked` store, when each object was made (uint32_t/slot; as the refcounts, never
-//                        hashed/packed/delta'd: only what a frame shows goes by it, purr_store_rows_between)
 //
 // Free-slot allocation always takes the lowest free slot (from `alive` via
 // per-chunk word masks and a chunk bitmap), so slot placement is 100%
@@ -49,8 +47,7 @@
 typedef struct purr_store_desc {
     uint32_t data_cols;
     const uint32_t *col_sizes;
-    uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts), + 1 in a marked one
-    bool marked;         // Frames show its objects between the match's last two ticks
+    uint32_t total_cols; // data_cols + 2 (alive bitmap, refcounts)
     uint32_t made;       // 1 + the lane that says when each was made (purr_store.now), where this machine keeps some; or 0
     const char *name;    // The type's, as the game calls it: for what's said of one
     uint32_t key;        // 1 + the lane that says which each is on every machine, in a match that hides things (8 bytes); or 0
@@ -93,7 +90,6 @@ typedef struct purr_store {
     uint32_t zct_count;
     uint32_t zct_room;
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t stamp;            // The mark of what's made now: counted up as a tick starts and as it ends
     uint32_t now;              // What the objects made now say of when they were (purr_store_desc.made): the match's clock
     purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
     uint32_t was_room;
@@ -140,21 +136,70 @@ static inline uint32_t purr_store_confirmed(const uint32_t id)
 }
 
 // An object a frame shows between the match's last two ticks, in either world. Blending what a view has of a component or a
-// singleton says so of those its own fields hold (codegen.c, gen_blend_value), and reading one that says it goes to the stores
-// made for that (purr_store_between_col), as what its own fields hold does. What's read out of a list, an array, a map or a
-// set doesn't, so it is as the last tick left it, whatever else has the same object.
+// singleton says so of those its own fields hold (codegen.c, gen_blend_value), and reading one that says it goes to what was
+// made for that (purr_gliding), as what its own fields hold does: a field's decimals are on their way from what it showed the
+// tick before, as those of a value there are. That's of the same object by its number (PURR_STORE_GLIDES), and where the field
+// had another, or none, of the two together (PURR_STORE_SWAPPED: the rest is which of the frame's `swaps`). What's read out of
+// a list, an array, a map or a set says neither, so it is as the last tick left it, whatever else has the same object.
 #define PURR_STORE_GLIDES 0x08000000u
-extern PURR_THREAD_LOCAL const purr_store *purr_gliding_stores[2]; // The shown world's and the confirmed one's, or NULL
+#define PURR_STORE_SWAPPED 0x04000000u // Only ever with the one above, and in no place that lasts longer than a frame (purr_store_kept)
 
-static inline void purr_stores_use_gliding(const purr_store *shown, const purr_store *confirmed)
-{
-    purr_gliding_stores[0] = shown;
-    purr_gliding_stores[1] = confirmed;
-}
+// purr_between_<Type>: the values objects of a type have `t` of the way from one tick to the next, in `to`, each tick's text
+// being in `had` and `has`. Text that's made on the way is the thread's that makes it, so only one that's reading it asks for
+// it (`texts`, purr_store_text_between).
+typedef void (*purr_between_fn)(struct purr_store *to, const purr_store *before, const purr_store *now, float t, purr_heaps *had,
+                                purr_heaps *has, bool texts);
+
+// The world a frame shows, or the confirmed one: its objects as they were and are, and between those by their numbers.
+// `before` is NULL where there's no tick before to come from, and `stores` is `now` then
+typedef struct purr_gliding_world {
+    const purr_store *stores, *before, *now;
+    purr_heaps *had, *has;
+    float t;
+} purr_gliding_world;
+
+// What a frame reads the objects that glide in, for as long as it runs, on all of its threads
+typedef struct purr_gliding {
+    purr_gliding_world worlds[2]; // The shown world and the confirmed one
+    const purr_store_desc *const *descs;
+    const purr_between_fn *between; // By type; NULL for one that doesn't glide
+    struct purr_store_swaps *swaps;
+    struct purr_gliding *was;       // What was in use before
+    uint32_t lock;
+} purr_gliding;
+
+extern PURR_THREAD_LOCAL purr_gliding *purr_glides; // The one in use, or NULL
+
+void purr_gliding_begin(purr_gliding *g, const purr_store_desc *const *descs, const purr_between_fn *between);
+void purr_gliding_end(purr_gliding *g);
+
+// (The rest of what's below, for a field that has another object than it had)
+PURR_STORE_COLD uint32_t purr_store_swap(uint32_t was, uint32_t now, uint32_t store);
+PURR_STORE_COLD uint32_t purr_store_swapped_to(uint32_t id);
+PURR_STORE_COLD const purr_store *purr_store_swapped(uint32_t *id, uint32_t store);
 
 static inline uint32_t purr_store_gliding(const uint32_t id)
 {
     return id ? id | PURR_STORE_GLIDES : 0u;
+}
+
+// What a field of store `store`'s says of the object it has, `now`, where it had `was` the tick before.
+static inline uint32_t purr_store_glide(const uint32_t was, const uint32_t now, const uint32_t store)
+{
+    return __builtin_expect(was == now, 1) ? purr_store_gliding(now) : purr_store_swap(was, now, store);
+}
+
+// The object itself, without how a frame shows it; and as a place that lasts longer than the frame has it.
+static inline uint32_t purr_store_itself(const uint32_t id)
+{
+    if (__builtin_expect(!(id & PURR_STORE_GLIDES), 1)) return id;
+    return id & PURR_STORE_SWAPPED ? purr_store_swapped_to(id) : id & ~PURR_STORE_GLIDES;
+}
+
+static inline uint32_t purr_store_kept(const uint32_t id)
+{
+    return __builtin_expect((id & (PURR_STORE_GLIDES | PURR_STORE_SWAPPED)) != (PURR_STORE_GLIDES | PURR_STORE_SWAPPED), 1)
+               ? id : purr_store_gliding(purr_store_swapped_to(id));
 }
 
 // Where a frame reads object `*id` of store `s` that says either: `*id` is its number there from here on. NULL: in none.
@@ -163,16 +208,28 @@ static inline const purr_store *purr_store_far(uint32_t *id, const uint32_t s)
 {
     const bool confirmed = (*id & PURR_STORE_CONFIRMED) != 0u, glides = (*id & PURR_STORE_GLIDES) != 0u;
     if (!confirmed && !glides) return NULL;
-    const purr_store *stores = glides ? purr_gliding_stores[confirmed] : NULL;
+    if (glides && *id & PURR_STORE_SWAPPED) return purr_store_swapped(id, s);
+    const purr_store *stores = glides && purr_glides ? purr_glides->worlds[confirmed].stores : NULL;
     if (!stores) stores = confirmed ? purr_confirmed_stores : purr_active_stores;
     *id &= ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES);
     return stores ? &stores[s] : NULL;
 }
 
+// Whether what an object that says it glides, `said`, has in column `col` of chunk `c` of `st` (purr_store_far) is what it had
+// the tick before, so the objects there glide by their numbers. Otherwise they say what they do.
+static inline bool purr_store_still(const purr_store *st, const uint32_t said, const uint32_t s, const uint32_t col, const uint32_t c)
+{
+    const purr_store *const now = purr_glides ? purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u].now : NULL;
+    return !now || st->rcols[col][c] == now[s].rcols[col][c];
+}
+
+// ...and what it has there with the text made on its way, in the scratch area. NULL: as it is.
+PURR_STORE_COLD const void *purr_store_text_between(uint32_t said, uint32_t s, uint32_t col);
+
 // Whether two references are to one object, whichever of the worlds and ways each reads it in.
 static inline bool purr_store_same(const uint32_t a, const uint32_t b)
 {
-    return ((a ^ b) & ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)) == 0u;
+    return ((purr_store_itself(a) ^ purr_store_itself(b)) & ~PURR_STORE_CONFIRMED) == 0u;
 }
 
 // An object of this machine's own, which the match knows nothing of, is in the stores of the local state, and a reference to
@@ -484,14 +541,6 @@ static inline uint8_t *purr_store_write_at(purr_store *st, const purr_store_desc
     return base + (size_t)(idx & PURR_STORE_MASK) * size;
 }
 
-// Marks object `id` of a marked store as made now: a frame doesn't show it on its way from what was at its place before
-// (purr_store_rows_between).
-static inline void purr_store_mark(purr_store *st, const purr_store_desc *desc, const uint32_t id)
-{
-    uint32_t *const at = (uint32_t *)(void *)purr_store_write_at(st, desc, desc->data_cols + 2u, 4u, id);
-    if (__builtin_expect(at != NULL, 1)) *at = st->stamp;
-}
-
 // Fast inline refcount retain/release/assign.
 static inline void purr_store_retain(purr_store *st, const purr_store_desc *desc, const uint32_t id)
 {
@@ -625,7 +674,6 @@ static inline uint32_t purr_store_alloc_raw(purr_store *st, const purr_store_des
             if (slot >= st->count) st->count = slot + 1u;
             st->live_count++;
             if (push_zct) purr_store_zct_push(st, slot);
-            if (desc->marked) purr_store_mark(st, desc, slot + 1u);
             return slot + 1u;
         }
     }
@@ -704,7 +752,8 @@ bool purr_store_add_ref_checked(purr_store *st, const purr_store_desc *desc, uin
 // columns of a chunk that changed since `before` and that blend, which are the frame's own, in the scratch area. It's a
 // copy of `now`'s struct, and code purrc writes for the type sets the values (purr_between_<Type>).
 //
-// The rows of a chunk to blend, a bit each: those that are one object in both.
+// The rows of a chunk to blend, a bit each: those that are an object's in both. (Where it's another's now, what a field that
+// had the one and has the other shows is on its way between them all the same.)
 typedef struct purr_store_rows {
     uint64_t at[PURR_STORE_BITMAP_WORDS];
 } purr_store_rows;
@@ -712,7 +761,7 @@ typedef struct purr_store_rows {
 // ...of chunk `c`; false when there's none.
 bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, const purr_store *now, const purr_store_desc *desc,
                              uint32_t c);
-// Column `col` of chunk `c` of `to` as the frame's own, with what `now` has there.
+// Column `col` of chunk `c` of `to` as the frame's own, with what `now` has there where it wasn't yet.
 uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const purr_store_desc *desc, uint32_t col, uint32_t c);
 
 // Whether column `col` of chunk `c` may have other values in it than before.

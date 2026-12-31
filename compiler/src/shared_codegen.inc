@@ -99,6 +99,8 @@ static void gen_store_holds(sb *o, const decl *d)
         if (i % 2 == 0) sb_printf(&lent[i], "&purr_store_desc_%s, ", name);
         sb_printf(&lent[i], "%s);\n", of[i]);
     }
+    // (One that lasts longer than the frame says which object it has, and not on its way from which)
+    const bool glides = d->leads_to_gliding;
     for (int k = 0; k < (decl_needs_own(d) ? 2 : 3); k++) {
         static const char *const ops[] = {"retain", "release", "release_now"};
         sb_printf(o, "PURR_INLINE_HELPER void purr_id_%s_%s(uint32_t id)\n{\n"
@@ -106,17 +108,19 @@ static void gen_store_holds(sb *o, const decl *d)
                      "    purr_store_%s(st, &purr_store_desc_%s, id);\n}\n\n",
                   ops[k], name, s, ops[k], name);
     }
-    sb_printf(o, "PURR_INLINE_HELPER void purr_own_%s(%s *v, const uint32_t where)\n{\n"
-                 "    if (purr_store_holds(where, v->id)) purr_id_retain_%s(v->id);\n%s}\n\n", name, name, name, lent[0].data);
+    sb_printf(o, "PURR_INLINE_HELPER void purr_own_%s(%s *v, const uint32_t where)\n{\n%s"
+                 "    if (purr_store_holds(where, v->id)) purr_id_retain_%s(v->id);\n%s}\n\n", name, name,
+              glides ? "    if (where != PURR_IN_SCRATCH) v->id = purr_store_kept(v->id);\n" : "", name, lent[0].data);
     sb_printf(o, "PURR_INLINE_HELPER void purr_release_%s(%s *v, const uint32_t where)\n{\n"
                  "    if (where == PURR_IN_SCRATCH) return;\n"
                  "    if (purr_store_holds(where, v->id)) purr_id_release_%s(v->id);\n%s    v->id = 0u;\n}\n\n", name, name, name, lent[1].data);
     for (int now = 0; now < (decl_needs_own(d) ? 1 : 2); now++) {
-        sb_printf(o, "PURR_INLINE_HELPER void purr_assign_%s%s(%s%s *to, const %s value, const uint32_t where)\n{\n"
+        sb_printf(o, "PURR_INLINE_HELPER void purr_assign_%s%s(%s%s *to, %s%s value, const uint32_t where)\n{\n%s"
                      "    const uint32_t was = to->id;\n    to->id = value.id;\n    if (was == value.id) return;\n"
                      "    if (purr_store_holds(where, value.id)) purr_id_retain_%s(value.id);\n%s"
                      "    if (purr_store_holds(where, was)) purr_id_release_%s%s(was);\n%s%s}\n\n",
-                  now ? "now_" : "", name, now ? "purr_store *st, " : "", name, name, name, lent[2].data, now ? "now_" : "", name, lent[3].data,
+                  now ? "now_" : "", name, now ? "purr_store *st, " : "", name, glides ? "" : "const ", name,
+                  glides ? "    if (where != PURR_IN_SCRATCH) value.id = purr_store_kept(value.id);\n" : "", name, lent[2].data, now ? "now_" : "", name, lent[3].data,
                   now ? "    (void)st;\n" : "");
     }
     if (decl_needs_own(d)) return;
@@ -143,8 +147,8 @@ static void gen_shared_store_helpers(gen *g)
         sb_printf(o, "static const uint32_t purr_store_sizes_%s[%d] = {", name, cols ? cols : 1);
         for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", type_layout(d->fields.items[k].type).size);
         if (!cols) sb_put(o, "0u"); // (C has no array of none)
-        sb_printf(o, "};\nstatic const purr_store_desc purr_store_desc_%s = {%du, purr_store_sizes_%s, %du, %s, %du, ",
-                  name, cols, name, cols + (d->glides ? 3 : 2), d->glides ? "true" : "false", d->made_field);
+        sb_printf(o, "};\nstatic const purr_store_desc purr_store_desc_%s = {%du, purr_store_sizes_%s, %du, %du, ",
+                  name, cols, name, cols + 2, d->made_field);
         if (prog->local_objects && !g->opts->strip_names) gen_c_raw_literal(o, str_from(type_name((type){TY_STRUCT, (decl *)(uintptr_t)d})));
         else sb_put(o, "NULL");
         sb_printf(o, ", %du", d->key_field);
@@ -433,21 +437,29 @@ static void gen_input_stores(gen *g, const decl *input, const bool sample, const
     sb_put(o, "purr_stores_alone_end(&purr_alone);\n");
 }
 
+// Whether a frame's objects of `d` have field `f` between the match's last two ticks: it blends, or has objects that do
+static bool field_between(const field *f)
+{
+    return f->glides || (!f->hidden && !field_snaps(f) && type_leads_to_gliding(f->type));
+}
+
+// Whether what it is then is given by an Interpolate that makes text, or lists: the object's own, or the field's
+static bool text_between(const decl *d, const field *f)
+{
+    if (d->value_of && d->value_of->interpolate) return type_has_text(f->type);
+    return f->glides && f->type.kind == TY_STRUCT && blend_reads_heap(f->type.decl);
+}
+
 // Whether blending objects of `d` reads what they keep in the match's heap, which each tick has its own of
 static bool between_reads_heap(const decl *d)
 {
     if (d->value_of && d->value_of->interpolate) return decl_has_text(d->value_of);
-    for (int i = 0; i < d->fields.count; i++) {
-        const field *f = &d->fields.items[i];
-        if (f->glides && f->type.kind == TY_STRUCT && blend_reads_heap(f->type.decl)) return true;
-    }
+    for (int i = 0; i < d->fields.count; i++) if (text_between(d, &d->fields.items[i])) return true;
     return false;
 }
 
-// purr_between_<Type>(to, before, now, t): the values objects have `t` of the way from one tick to the next, in `to`, the
-// frame's own store: each blends as a component's do (gen_blend_fields_of), where it is one object in both ticks, and only
-// in the chunks some value of changed in. And purr_between_stores(w, previous, t), every store that way: the match's own
-// where there's no tick before to come from.
+// purr_between_<Type> (purr_between_fn): each object blends as a component does (gen_blend_fields_of), only in the chunks some
+// value of changed in. And purr_gliding_worlds, what a frame that shows `w`, and `verified` (NULL: the same), reads them in.
 static void gen_between_helpers(gen *g)
 {
     const program *prog = g->prog;
@@ -455,18 +467,22 @@ static void gen_between_helpers(gen *g)
     sb *o = &g->c;
     for (int s = 0; s < prog->shared_structs.count; s++) {
         const decl *d = prog->shared_structs.items[s];
-        if (!d->glides) continue;
+        if (!d->leads_to_gliding) continue;
         const char *name = type_cname(d);
         const decl *own = d->value_of ? d->value_of->interpolate : NULL;
         const bool text = between_reads_heap(d);
-        sb_printf(o, "PURR_HELPER void purr_between_%s(purr_store *to, const purr_store *before, const purr_store *now, const float t%s)\n{\n"
+        sb_printf(o, "PURR_HELPER void purr_between_%s(purr_store *to, const purr_store *before, const purr_store *now, const float t, "
+                     "purr_heaps *had, purr_heaps *has, const bool texts)\n{\n    (void)t;\n%s"
                      "    for (uint32_t c = 0; c < now->chunks; c++) {\n        purr_store_rows rows;\n", name,
-                  text ? ", purr_heaps *had, purr_heaps *has" : "");
+                  text ? "" : "    (void)had;\n    (void)has;\n    (void)texts;\n");
         sb any = {0};
         for (int i = 0; i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
-            if (!f->glides) continue;
-            sb_printf(o, "        const bool go%d = purr_store_col_changed(before, now, %du, c);\n", i, i);
+            if (!field_between(f)) continue;
+            sb_printf(o, "        const bool go%d = %spurr_store_col_changed(before, now, %du, c)", i, !own && text_between(d, f) ? "texts && " : "", i);
+            // (One of another kind than it was has its objects as they are, the same ones too)
+            if (d->kind_field && type_leads_to_gliding(f->type)) sb_printf(o, " || purr_store_col_changed(before, now, %du, c)", d->kind_field - 1);
+            sb_put(o, ";\n");
             sb_printf(&any, "%sgo%d", any.len ? " || " : "", i);
         }
         sb_printf(o, "        if (!(%s) || !purr_store_rows_between(&rows, before, now, &purr_store_desc_%s, c)) continue;\n", any.data, name);
@@ -483,9 +499,12 @@ static void gen_between_helpers(gen *g)
             for (int i = 0; i < d->fields.count; i++) {
                 if (store_field(d, i)) continue; // (Its value hasn't those)
                 const char *ct = shared_column_type(d->fields.items[i].type);
+                sb as_is = {0}; // (Its text is made for who reads it)
+                sb_put(&as_is, "");
+                if (text_between(d, &d->fields.items[i])) sb_printf(&as_is, "!texts ? now->rcols[%d][c] : ", i);
                 sb_printf(o, "        const %s *const was%d = (const %s *)(const void *)before->rcols[%d][c];\n"
-                             "        %s *const is%d = (%s *)(void *)purr_store_between_col(to, now, &purr_store_desc_%s, %du, c);\n",
-                          ct, i, ct, i, ct, i, ct, name, i);
+                             "        %s *const is%d = (%s *)(void *)(%spurr_store_between_col(to, now, &purr_store_desc_%s, %du, c));\n",
+                          ct, i, ct, i, ct, i, ct, as_is.data, name, i);
             }
             sb_printf(o, "        PURR_STORE_EACH_ROW(rows, i) {\n            %s old = {0}, v = {0};\n", value);
             for (int i = 0; i < d->fields.count; i++) {
@@ -501,12 +520,14 @@ static void gen_between_helpers(gen *g)
                 gen_blend_snapshot(g, t, "v", 0);
             }
             sb_printf(o, "            v = %s(%sold, v, t);\n", routine_cname(own), takes_cause(own) ? "PURR_BY_THIS_MACHINE, " : "");
-            for (int i = 0; i < d->fields.count; i++) if (!store_field(d, i)) sb_printf(o, "            is%d[i] = v.%s;\n", i, field_cname(&d->fields.items[i]));
+            for (int i = 0; i < d->fields.count; i++) {
+                if (!store_field(d, i)) sb_printf(o, "            %sis%d[i] = v.%s;\n", text_between(d, &d->fields.items[i]) ? "if (texts) " : "", i, field_cname(&d->fields.items[i]));
+            }
             sb_put(o, "        }\n");
         } else {
             for (int i = 0; i < d->fields.count; i++) {
                 const field *f = &d->fields.items[i];
-                if (!f->glides) continue;
+                if (!field_between(f)) continue;
                 const char *ct = shared_column_type(f->type);
                 sb_printf(o, "        if (go%d) { // " STR_FMT "\n            const %s *const was = (const %s *)(const void *)before->rcols[%d][c];\n"
                              "            %s *const is = (%s *)(void *)purr_store_between_col(to, now, &purr_store_desc_%s, %du, c);\n"
@@ -515,7 +536,7 @@ static void gen_between_helpers(gen *g)
                 if (kind) sb_put(o, "                if (was_kind[i] != is_kind[i]) continue;\n");
                 if (f->view_correction == 2 && f->type.kind == TY_FLOAT) {
                     line(g, o, "is[i] = purr_correction_wrap(was[i]) + purr_correction_wrap(purr_correction_wrap(is[i]) - purr_correction_wrap(was[i])) * t;");
-                } else if (f->type.kind == TY_STRUCT && blend_reads_heap(f->type.decl)) { // An Interpolate in it reads each tick's own text
+                } else if (text_between(d, f)) { // An Interpolate in it reads each tick's own text
                     sb_printf(o, "                %s old = was[i], v = is[i];\n                purr_text_use(had, purr_world_heaps[PURR_IN_LOCAL]);\n", ct);
                     gen_blend_snapshot(g, f->type, "old", 0);
                     sb_put(o, "                purr_text_use(has, purr_world_heaps[PURR_IN_LOCAL]);\n");
@@ -529,37 +550,43 @@ static void gen_between_helpers(gen *g)
         g->indent = 0;
         sb_put(o, "    }\n}\n\n");
     }
-    sb_put(o, "PURR_HELPER const purr_store *purr_between_stores(const purr_world *w, const purr_world *previous, const float t)\n{\n"
-              "    if (!previous || !(t < 1.0f)) return w->purr_stores;\n"
-              "    purr_store *const to = purr_scratch_memory(sizeof w->purr_stores);\n    memcpy(to, w->purr_stores, sizeof w->purr_stores);\n");
     bool texts = false;
+    sb each = {0}, table = {0};
     for (int s = 0; s < prog->shared_structs.count; s++) {
         const decl *d = prog->shared_structs.items[s];
-        texts |= d->glides && between_reads_heap(d);
+        texts |= d->leads_to_gliding && between_reads_heap(d);
+        if (d->leads_to_gliding) {
+            sb_printf(&each, "    purr_between_%s(&to[%d], &at.before[%d], &at.now[%d], t, at.had, at.has, false);\n", type_cname(d), s, s, s);
+        }
+        sb_printf(&table, "%s%s%s", s ? ", " : "", d->leads_to_gliding ? "purr_between_" : "NULL", d->leads_to_gliding ? type_cname(d) : "");
     }
-    if (texts) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n");
-    for (int s = 0; s < prog->shared_structs.count; s++) {
-        const decl *d = prog->shared_structs.items[s];
-        if (!d->glides) continue;
-        const bool text = between_reads_heap(d);
-        sb_printf(o, "    purr_between_%s(&to[%d], &previous->purr_stores[%d], &w->purr_stores[%d], t%s);\n", type_cname(d), s, s, s,
-                  text ? ", (purr_heaps *)(uintptr_t)&previous->heap, (purr_heaps *)(uintptr_t)&w->heap" : "");
+    sb_put(o, "PURR_HELPER purr_gliding_world purr_between_ticks(const purr_world *w, const purr_world *previous, const float t)\n{\n"
+              "    purr_gliding_world at = {.stores = w->purr_stores, .now = w->purr_stores, .t = t};\n"
+              "    if (!previous || !(t < 1.0f)) return at;\n    at.before = previous->purr_stores;\n");
+    if (texts) {
+        sb_put(o, "    at.had = (purr_heaps *)(uintptr_t)&previous->heap;\n    at.has = (purr_heaps *)(uintptr_t)&w->heap;\n"
+                  "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];\n");
     }
-    if (texts) sb_put(o, "    purr_text_use(match, local);\n");
-    sb_put(o, "    return to;\n}\n\n");
+    sb_printf(o, "    purr_store *const to = purr_scratch_memory(sizeof w->purr_stores);\n    memcpy(to, w->purr_stores, sizeof w->purr_stores);\n%s%s"
+                 "    at.stores = to;\n    return at;\n}\n\n", each.data, texts ? "    purr_text_use(match, local);\n" : "");
+    sb_printf(o, "PURR_HELPER void purr_gliding_worlds(purr_gliding *g, const purr_world *w, const purr_world *previous, const float t,\n"
+                 "                                     const purr_world *verified, const purr_world *before, const float at)\n{\n"
+                 "    static const purr_between_fn between[%d] = {%s};\n"
+                 "    purr_gliding_begin(g, purr_store_descs, between);\n    if (!w) return;\n"
+                 "    g->worlds[0] = purr_between_ticks(w, previous, t);\n"
+                 "    g->worlds[1] = verified ? purr_between_ticks(verified, before, at) : g->worlds[0];\n}\n\n",
+              prog->shared_structs.count, table.data);
 }
 
-// Where a frame reads the objects that glide (purr_store_gliding), for the shown world `w`, `previous` and `alpha` and the
-// confirmed one `verified`, `before` and `at` (NULL: the shown one's too)
-static void gen_gliding_stores(gen *g, const char *pad, const char *w, const char *previous, const char *alpha,
+// What a frame reads the objects that glide in, `name`, from here to its purr_gliding_end, for the shown world `w`, `previous`
+// and `alpha` and the confirmed one `verified`, `before` and `at` (NULL: the shown one's too)
+static void gen_gliding_stores(gen *g, const char *pad, const char *name, const char *w, const char *previous, const char *alpha,
                                const char *verified, const char *before, const char *at)
 {
     if (!g->prog->objects_glide) return;
-    sb *o = &g->c;
-    sb_printf(o, "%s{\n%s    const purr_store *const purr_shown = purr_between_stores(%s, %s, %s);\n", pad, pad, w, previous, alpha);
-    if (!confirms_objects(g)) sb_printf(o, "%s    purr_stores_use_gliding(purr_shown, NULL);\n%s}\n", pad, pad);
-    else if (!verified) sb_printf(o, "%s    purr_stores_use_gliding(purr_shown, purr_shown);\n%s}\n", pad, pad);
-    else sb_printf(o, "%s    purr_stores_use_gliding(purr_shown, %s ? purr_between_stores(%s, %s, %s) : purr_shown);\n%s}\n", pad, verified, verified, before, at, pad);
+    const bool both = verified && confirms_objects(g);
+    sb_printf(&g->c, "%spurr_gliding %s;\n%spurr_gliding_worlds(&%s, %s, %s, %s, %s, %s, %s);\n", pad, name, pad, name, w, previous, alpha,
+              both ? verified : "NULL", both ? before : "NULL", both ? at : "1.0f");
 }
 
 // Around what a frame shows: the objects that glide are between the ticks its worlds are, in stores of its own for as long as
@@ -569,33 +596,30 @@ static void gen_frame_between(gen *g, const char *pad, const bool begin)
     if (!g->prog->objects_glide) return;
     sb *o = &g->c;
     if (!begin) {
-        sb_printf(o, "%spurr_stores_use_gliding(NULL, NULL);\n%spurr_scratch_reset(purr_shown_mark);\n", pad, pad);
+        sb_printf(o, "%spurr_gliding_end(&purr_shown);\n%spurr_scratch_reset(purr_shown_mark);\n", pad, pad);
         return;
     }
-    sb inner = {0};
-    sb_printf(&inner, "%s    ", pad);
-    sb_printf(o, "%sconst uint64_t purr_shown_mark = purr_scratch_mark();\n%sif (w) {\n", pad, pad);
-    gen_gliding_stores(g, inner.data, "w", "previous", "alpha", "verified", "verified_previous", "verified_alpha");
-    sb_printf(o, "%s}\n", pad);
-    if (sharded(g)) sb_printf(o, "%sconst purr_store *const purr_shown_gliding[2] = {purr_gliding_stores[0], purr_gliding_stores[1]};\n", pad);
+    sb_printf(o, "%sconst uint64_t purr_shown_mark = purr_scratch_mark();\n", pad);
+    gen_gliding_stores(g, pad, "purr_shown", "w", "previous", "alpha", "verified", "verified_previous", "verified_alpha");
 }
 
-// ...and around a view that runs for another shard's world, `purr_o`
+// ...and around a view that runs for another shard's world, `purr_o`; and once it has for all of them (not `begin`)
+static bool shard_between(const gen *g, const decl *view) { return g->prog->uses_shared && mask_any(view->shared_reads); }
+
 static void gen_shard_between(gen *g, const decl *view, const char *pad, const bool begin)
 {
-    if (!g->prog->uses_shared || !mask_any(view->shared_reads)) return;
-    sb *o = &g->c;
-    const bool glide = g->prog->objects_glide;
+    if (!shard_between(g, view)) return;
     if (!begin) {
         gen_frame_stores(g, pad);
-        if (glide) sb_printf(o, "%spurr_stores_use_gliding(purr_shown_gliding[0], purr_shown_gliding[1]);\n", pad);
         return;
     }
+    sb *o = &g->c;
     sb_printf(o, "%sconst purr_world *const purr_ow = purr_o->current%s;\n", pad, confirms_objects(g) ? ", *const purr_ov = purr_o->verified" : "");
     if (g->prog->local_objects) sb_printf(o, "%spurr_stores_with(purr_beside, purr_ow->purr_stores, local);\n", pad);
     else sb_printf(o, "%spurr_stores_use((purr_store *)(uintptr_t)purr_ow->purr_stores);\n", pad);
     if (confirms_objects(g)) sb_printf(o, "%spurr_stores_use_confirmed(purr_ov ? purr_ov->purr_stores : purr_ow->purr_stores);\n", pad);
-    gen_gliding_stores(g, pad, "purr_o->current", "purr_o->previous", "purr_o->alpha", "purr_o->verified", "purr_o->verified_previous", "purr_o->verified_alpha");
+    gen_gliding_stores(g, pad, "purr_there", "purr_o->current", "purr_o->previous", "purr_o->alpha", "purr_o->verified", "purr_o->verified_previous",
+                       "purr_o->verified_alpha");
 }
 
 // The objects that fields of `d`, at `place`, hold glide from here on (`glide`), or are what the match says they are, for
@@ -616,23 +640,25 @@ static void gen_glide_value(sb *o, const type t, const char *place, const bool g
     if (!type_leads_to_gliding(t)) return;
     if (!t.decl->is_shared) gen_glide_fields(o, t.decl, place, glide, pad);
     else if (glide) sb_printf(o, "%s%s.id = purr_store_gliding(%s.id);\n", pad, place, place);
-    else sb_printf(o, "%s%s.id &= ~PURR_STORE_GLIDES;\n", pad, place);
+    else sb_printf(o, "%s%s.id = purr_store_itself(%s.id);\n", pad, place, place);
 }
 
 // purr_sfar_<Type>_<field>: where the field of an object no place of the shown world has is to read, one of the confirmed
 // world's (PURR_STORE_CONFIRMED), one that glides (PURR_STORE_GLIDES), or none. What the field has in that world's heap or
-// stores says it's that world's too, and what glides along says so
+// stores says it's that world's too, and what glides along says so, where the frame's own (purr_between_<Type>) doesn't yet
 static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
 {
     const field *f = &d->fields.items[fi];
     const char *name = type_cname(d), *fn = field_cname(f), *ct = shared_column_type(f->type);
     const bool confirms = confirms_objects(g) && type_needs_own(f->type), glides = !f->hidden && !field_snaps(f) && type_leads_to_gliding(f->type);
+    const bool made = d->leads_to_gliding && field_between(f) && text_between(d, f);
     sb_printf(o, "PURR_STORE_COLD static const %s *purr_sfar_%s_%s(%s h)\n{\n", ct, name, fn, name);
-    if (confirms || glides) sb_put(o, "    const uint32_t said = h.id;\n");
+    if (confirms || glides || made) sb_put(o, "    const uint32_t said = h.id;\n");
     sb_printf(o, "    const purr_store *const st = purr_store_far(&h.id, %du);\n    const uint32_t idx = h.id - 1u;\n"
                  "    if (!st || idx >= st->count) return &purr_snone_%s_%s;\n"
-                 "    const %s *const at = &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n",
-              d->shared_index, name, fn, ct, ct, fi);
+                 "    const %s *%sat = &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n",
+              d->shared_index, name, fn, ct, made ? "" : "const ", ct, fi);
+    if (made) sb_printf(o, "    const void *const own = purr_store_text_between(said, %du, %du);\n    if (own) at = own;\n", d->shared_index, fi);
     if (confirms || glides) {
         sb_printf(o, "    if (!(said & %s)) return at;\n    %s *const v = purr_scratch_memory(sizeof *v);\n    *v = *at;\n",
                   !glides ? "PURR_STORE_CONFIRMED" : !confirms ? "PURR_STORE_GLIDES" : "(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)", ct);
@@ -642,7 +668,7 @@ static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
             sb_put(o, "    }\n");
         }
         if (glides) {
-            sb_put(o, "    if (said & PURR_STORE_GLIDES) {\n");
+            sb_printf(o, "    if (said & PURR_STORE_GLIDES && purr_store_still(st, said, %du, %du, idx >> PURR_STORE_SHIFT)) {\n", d->shared_index, fi);
             gen_glide_value(o, f->type, "(*v)", true, "        ");
             sb_put(o, "    }\n");
         }

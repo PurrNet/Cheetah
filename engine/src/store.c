@@ -10,7 +10,7 @@
 
 PURR_THREAD_LOCAL purr_store *purr_active_stores;
 PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
-PURR_THREAD_LOCAL const purr_store *purr_gliding_stores[2];
+PURR_THREAD_LOCAL purr_gliding *purr_glides;
 PURR_THREAD_LOCAL const purr_store_code *purr_store_runs;
 
 void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const uint32_t id)
@@ -27,7 +27,7 @@ void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const ui
 
 static uint32_t ref_place(const uint32_t store, const uint32_t id)
 {
-    const uint64_t n = ((uint64_t)store << 32 | (id & ~PURR_STORE_GLIDES)) * UINT64_C(0x9E3779B97F4A7C15);
+    const uint64_t n = ((uint64_t)store << 32 | purr_store_itself(id)) * UINT64_C(0x9E3779B97F4A7C15);
     return (uint32_t)(n >> 32);
 }
 
@@ -48,7 +48,7 @@ uint32_t purr_object_refs_number(purr_object_refs *refs, const uint32_t store, c
     uint32_t at = ref_place(store, id) & refs->mask;
     for (; refs->places[at]; at = (at + 1u) & refs->mask) {
         const purr_object_ref had = refs->items[refs->places[at] - 1u];
-        if (had.store == store && ((had.id ^ id) & ~PURR_STORE_GLIDES) == 0u) return refs->places[at];
+        if (had.store == store && purr_store_itself(had.id) == purr_store_itself(id)) return refs->places[at];
     }
     purr_object_refs_add(refs, store, id);
     refs->places[at] = refs->count;
@@ -525,7 +525,6 @@ void purr_store_copy(purr_store *to, const purr_store *from, const purr_store_de
     to->live_count = from->live_count;
     to->twice = from->twice;
     to->collect_at = from->collect_at;
-    to->stamp = from->stamp;
     to->now = from->now;
     to->first_free_chunk = from->first_free_chunk;
     if (from->zct_count) {
@@ -777,30 +776,13 @@ bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, co
                              const uint32_t c)
 {
     memset(rows, 0, sizeof *rows);
-    const uint32_t alive = desc->data_cols, marks = desc->data_cols + 2u;
+    const uint32_t alive = desc->data_cols;
     const uint32_t are = purr_store_chunk_rows(now, c), were = c < before->chunks ? purr_store_chunk_rows(before, c) : 0u;
-    const uint64_t *had = were ? (const uint64_t *)(const void *)before->rcols[alive][c] : NULL;
-    const uint64_t *has = (const uint64_t *)(const void *)now->rcols[alive][c];
-    const uint32_t *was = were ? (const uint32_t *)(const void *)before->rcols[marks][c] : NULL;
-    const uint32_t *is = (const uint32_t *)(const void *)now->rcols[marks][c];
+    if (!were) return false;
+    const uint64_t *const had = (const uint64_t *)(const void *)before->rcols[alive][c];
+    const uint64_t *const has = (const uint64_t *)(const void *)now->rcols[alive][c];
     uint64_t any = 0u;
-    for (uint32_t w = 0; w < (are + 63u) >> 6; w++) {
-        const uint64_t both = w < (were + 63u) >> 6 ? had[w] & has[w] : 0u;
-        uint64_t same = both;
-        for (uint64_t left = was == is ? both ^ has[w] : has[w]; left; left &= left - 1u) {
-            const uint32_t bit = (uint32_t)__builtin_ctzll(left), row = w << 6 | bit;
-            if (both >> bit & 1u && was[row] == is[row]) continue;
-            same &= ~(UINT64_C(1) << bit);
-        }
-        // (Two worlds of a player's machine can have two objects at one place, where the server put one right between them)
-        const uint8_t *const keys = desc->key ? now->rcols[desc->key - 1u][c] : NULL, *const keyed = desc->key && were ? before->rcols[desc->key - 1u][c] : NULL;
-        for (uint64_t left = keys != keyed ? same : 0u; left; left &= left - 1u) {
-            const size_t at = (size_t)(w << 6 | (uint32_t)__builtin_ctzll(left)) * 8u;
-            if (memcmp(keys + at, keyed + at, 8u)) same &= ~(left & (0u - left));
-        }
-        rows->at[w] = same;
-        any |= rows->at[w];
-    }
+    for (uint32_t w = 0; w < (are + 63u) >> 6 && w < (were + 63u) >> 6; w++) any |= rows->at[w] = had[w] & has[w];
     return any != 0u;
 }
 
@@ -817,11 +799,185 @@ uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const pur
         memcpy(chunks, now->rcols[col], now->chunks * sizeof *chunks);
         to->rcols[col] = chunks;
     }
+    if (to->rcols[col][c] != now->rcols[col][c]) return to->rcols[col][c];
     const uint32_t bytes = col_used_bytes(desc, col, purr_store_chunk_rows(now, c));
     uint8_t *own = purr_scratch_memory(bytes);
     memcpy(own, now->rcols[col][c], bytes);
     to->rcols[col][c] = own;
     return own;
+}
+
+// A field that has another object than the tick before (purr_store_glide): both, or 0 for none. Each is told of once, by
+// whichever of the frame's threads comes first, and what it shows is made when some code first reads it, as an object's own
+// fields can lead to more of them, in a ring even.
+typedef struct store_swap {
+    uint32_t store, was, now;
+    const purr_store *shown[2]; // In each world (purr_gliding.worlds): its one row, made with row_between
+} store_swap;
+
+#define SWAP_PAGE 64u
+struct purr_store_swaps {
+    store_swap *pages[27]; // Page n has SWAP_PAGE << n of them. None moves, so one that's told of is read without the lock
+    uint32_t count, mask, *places;
+};
+
+static store_swap *swap_at(const struct purr_store_swaps *all, const uint32_t i)
+{
+    const uint32_t page = 31u - (uint32_t)__builtin_clz(i / SWAP_PAGE + 1u);
+    return &all->pages[page][i - SWAP_PAGE * ((1u << page) - 1u)];
+}
+
+static const store_swap *swap_of(const uint32_t id)
+{
+    return purr_glides && purr_glides->swaps ? swap_at(purr_glides->swaps, (id & (PURR_STORE_SWAPPED - 1u)) - 1u) : NULL;
+}
+
+static uint32_t swap_place(const struct purr_store_swaps *all, const uint32_t was, const uint32_t now, const uint32_t store)
+{
+    const uint64_t n = (((uint64_t)was << 32 | now) + store) * UINT64_C(0x9E3779B97F4A7C15);
+    uint32_t at = (uint32_t)(n >> 32) & all->mask;
+    for (; all->places[at]; at = (at + 1u) & all->mask) {
+        const store_swap *const had = swap_at(all, all->places[at] - 1u);
+        if (had->was == was && had->now == now && had->store == store) break;
+    }
+    return at;
+}
+
+uint32_t purr_store_swap(const uint32_t was, const uint32_t now, const uint32_t store)
+{
+    purr_gliding *const g = purr_glides;
+    if (!g) return now;
+    while (__atomic_exchange_n(&g->lock, 1u, __ATOMIC_ACQUIRE)) while (__atomic_load_n(&g->lock, __ATOMIC_RELAXED)) {}
+    if (!g->swaps) g->swaps = purr_alloc_zeroed(1, sizeof *g->swaps);
+    struct purr_store_swaps *const all = g->swaps;
+    if ((all->count + 1u) * 2u > all->mask) {
+        free(all->places);
+        all->mask = all->mask ? all->mask * 2u + 1u : SWAP_PAGE * 2u - 1u;
+        all->places = purr_alloc_zeroed((size_t)all->mask + 1u, sizeof *all->places);
+        for (uint32_t i = 0; i < all->count; i++) {
+            const store_swap *const one = swap_at(all, i);
+            all->places[swap_place(all, one->was, one->now, one->store)] = i + 1u;
+        }
+    }
+    uint32_t *const place = &all->places[swap_place(all, was, now, store)];
+    if (!*place) {
+        const uint32_t i = all->count++, page = 31u - (uint32_t)__builtin_clz(i / SWAP_PAGE + 1u);
+        if (!all->pages[page]) all->pages[page] = purr_alloc_zeroed((size_t)SWAP_PAGE << page, sizeof **all->pages);
+        *swap_at(all, i) = (store_swap){.store = store, .was = was, .now = now};
+        *place = i + 1u;
+    }
+    const uint32_t number = *place;
+    __atomic_store_n(&g->lock, 0u, __ATOMIC_RELEASE);
+    return number | PURR_STORE_SWAPPED | PURR_STORE_GLIDES;
+}
+
+uint32_t purr_store_swapped_to(const uint32_t id)
+{
+    const store_swap *const swap = swap_of(id);
+    return swap && swap->now ? swap->now | (id & PURR_STORE_CONFIRMED) : 0u;
+}
+
+static size_t up_to_16(const size_t bytes) { return (bytes + 15u) & ~(size_t)15u; }
+
+static size_t row_head(const purr_store_desc *desc)
+{
+    return up_to_16(3u * (sizeof(purr_store) + desc->total_cols * (sizeof(uint8_t **) + sizeof(uint8_t *))));
+}
+
+static size_t row_bytes(const purr_store_desc *desc)
+{
+    size_t bytes = 0u, widest = 8u;
+    for (uint32_t k = 0; k < desc->data_cols; k++) {
+        bytes += up_to_16(desc->col_sizes[k]);
+        if (desc->col_sizes[k] > widest) widest = desc->col_sizes[k];
+    }
+    return row_head(desc) + bytes + up_to_16(widest);
+}
+
+// What a field shows on its way from object `was` to `now` (0: an empty one), as a store with that one row, in `memory`, which
+// has row_bytes
+static const purr_store *row_between(const purr_gliding *g, const purr_gliding_world *world, const uint32_t store, const uint32_t was,
+                                     const uint32_t now, void *memory, const bool texts)
+{
+    static const uint64_t alive = 1u;
+    const purr_store_desc *const desc = g->descs[store];
+    const uint32_t cols = desc->total_cols, data = desc->data_cols;
+    memset(memory, 0, row_bytes(desc));
+    purr_store *const rows = memory; // As it was, as it is, and as it's shown
+    uint8_t ***const columns = (uint8_t ***)(void *)(rows + 3), **const at = (uint8_t **)(void *)(columns + 3u * cols);
+    uint8_t *own = (uint8_t *)memory + row_head(desc), *empty = own;
+    for (uint32_t k = 0; k < data; k++) empty += up_to_16(desc->col_sizes[k]);
+    for (uint32_t r = 0; r < 3u; r++) {
+        rows[r] = (purr_store){.count = 1u, .chunks = 1u, .last_room = FIRST_ROOM, .rcols = columns + r * cols};
+        for (uint32_t k = 0; k < cols; k++) {
+            columns[r * cols + k] = &at[r * cols + k];
+            at[r * cols + k] = k == data ? (uint8_t *)(uintptr_t)&alive : empty;
+        }
+    }
+    for (uint32_t k = 0; k < data; k++) {
+        const uint32_t size = desc->col_sizes[k];
+        const uint8_t *const old = purr_store_read_at(&world->before[store], k, size, was), *const new = purr_store_read_at(&world->now[store], k, size, now);
+        if (old) at[k] = (uint8_t *)(uintptr_t)old;
+        if (new) memcpy(own, at[cols + k] = (uint8_t *)(uintptr_t)new, size);
+        at[2u * cols + k] = own;
+        own += up_to_16(size);
+    }
+    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const local = purr_world_heaps[PURR_IN_LOCAL];
+    if (g->between[store]) g->between[store](&rows[2], &rows[0], &rows[1], world->t, world->had, world->has, texts);
+    purr_text_use(match, local);
+    return &rows[2];
+}
+
+const purr_store *purr_store_swapped(uint32_t *id, const uint32_t store)
+{
+    store_swap *const swap = (store_swap *)(uintptr_t)swap_of(*id);
+    const bool confirmed = (*id & PURR_STORE_CONFIRMED) != 0u;
+    *id = 1u;
+    if (!swap || swap->store != store) return NULL;
+    const purr_gliding_world *const world = &purr_glides->worlds[confirmed];
+    if (!world->before) {
+        *id = swap->now;
+        return &world->stores[store];
+    }
+    const purr_store *shown = __atomic_load_n(&swap->shown[confirmed], __ATOMIC_ACQUIRE);
+    if (shown) return shown;
+    const purr_store *const made = row_between(purr_glides, world, store, swap->was, swap->now, purr_alloc(row_bytes(purr_glides->descs[store])), false);
+    if (__atomic_compare_exchange_n(&swap->shown[confirmed], &shown, made, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return made;
+    free((purr_store *)(uintptr_t)made - 2); // Another thread has made it since
+    return shown;
+}
+
+const void *purr_store_text_between(const uint32_t said, const uint32_t store, const uint32_t col)
+{
+    if (!(said & PURR_STORE_GLIDES) || !purr_glides) return NULL;
+    const purr_gliding_world *const world = &purr_glides->worlds[(said & PURR_STORE_CONFIRMED) != 0u];
+    if (!world->before) return NULL;
+    const purr_store_desc *const desc = purr_glides->descs[store];
+    const store_swap *const swap = said & PURR_STORE_SWAPPED ? swap_of(said) : NULL;
+    const uint32_t now = swap ? swap->now : said & ~(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES), was = swap ? swap->was : now;
+    if (!swap && !(purr_store_is_alive(&world->before[store], desc, was) && purr_store_is_alive(&world->now[store], desc, now))) return NULL;
+    return row_between(purr_glides, world, store, was, now, purr_scratch_memory(row_bytes(desc)), true)->rcols[col][0];
+}
+
+void purr_gliding_begin(purr_gliding *g, const purr_store_desc *const *descs, const purr_between_fn *between)
+{
+    *g = (purr_gliding){.descs = descs, .between = between, .was = purr_glides};
+    purr_glides = g;
+}
+
+void purr_gliding_end(purr_gliding *g)
+{
+    struct purr_store_swaps *const all = g->swaps;
+    purr_glides = g->was;
+    g->swaps = NULL;
+    if (!all) return;
+    for (uint32_t i = 0; i < all->count; i++) {
+        const store_swap *const one = swap_at(all, i);
+        for (uint32_t k = 0; k < 2u; k++) if (one->shown[k]) free((purr_store *)(uintptr_t)one->shown[k] - 2);
+    }
+    for (uint32_t p = 0; p < sizeof all->pages / sizeof *all->pages; p++) free(all->pages[p]);
+    free(all->places);
+    free(all);
 }
 
 static uint8_t ***blank_columns(purr_store *local, const uint32_t cols, const uint32_t chunks)
@@ -1108,7 +1264,7 @@ uint32_t purr_store_shown_elsewhere(const purr_store *st, const uint32_t id)
     const purr_store_desc *const desc = st->between;
     if (!desc) return !(id & PURR_STORE_CONFIRMED) || purr_confirmed_stores ? id : 0u;
     const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
-    const uint32_t at = id & ~PURR_STORE_ELSEWHERE;
+    const uint32_t at = purr_store_itself(id) & ~PURR_STORE_ELSEWHERE;
     if (!from || !purr_store_is_alive(from, desc, at)) return 0u;
     if (!st->local || !st->local->lent_count) return id;
     const purr_store_lent *const one = &st->local->lent[lent_at(st->local, id)]; // (Its place may have another by now)
@@ -1179,7 +1335,7 @@ void purr_store_copy_of(purr_store *st, const uint32_t id, const uint32_t of, co
 // Which of the match's objects `id` is or was, and when that was made
 static purr_store_origin origin_of(const purr_store *st, const purr_store_desc *desc, const uint32_t id)
 {
-    const uint32_t in = id & ~PURR_STORE_ELSEWHERE;
+    const uint32_t in = purr_store_itself(id) & ~PURR_STORE_ELSEWHERE;
     if (id & PURR_STORE_PAST) {
         const purr_store_lent *const one = st->local && st->local->lent_count ? &st->local->lent[lent_at(st->local, id)] : NULL;
         return one && one->id ? (purr_store_origin){one->was, one->made} : (purr_store_origin){0};
