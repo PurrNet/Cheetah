@@ -1259,7 +1259,7 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
             how[i] = 0;
             MUST(count < WAITING);
             waits[count] = (struct waiting){e, tick};
-            for (uint32_t n = 0; n < of->wait_count; n++) if (!by_entity(&of->waits[n].entity, &e)) waits[count].since = of->waits[n].since;
+            for (uint32_t n = 0; n < of->wait_count; n++) if (purr_entity_equal(of->waits[n].entity, e)) waits[count].since = of->waits[n].since;
             if (tick - waits[count].since > all.waited_most) all.waited_most = tick - waits[count].since;
             count++;
         }
@@ -1338,7 +1338,7 @@ static bool carries(void *later, const void *predicted, const void *confirmed_wo
         const purr_entity e = purr_packet_entity(s.match.bytes, s.match.size, i, NULL);
         double at[3], there[3];
         bool is = false, near = false;
-        for (uint32_t n = 0; n < had; n++) is |= !by_entity(&by[n], &e);
+        for (uint32_t n = 0; n < had; n++) is |= purr_entity_equal(by[n], e);
         for (uint32_t n = 0; !is && !near && !s.far[i] && root_is(&s, i, at) && n < had; n++) {
             const uint32_t o = place_in(&s, by[n]);
             near = o != UINT32_MAX && root_is(&s, o, there) && hypot(at[0] - there[0], at[1] - there[1]) < 5.0; // (As far_close)
@@ -1776,7 +1776,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         if (j == UINT32_MAX || dk->far[i] || da->far[j] || !root_is(dk, i, at) || !root_is(da, j, there)) continue;
         const double by = sqrt((at[0] - there[0]) * (at[0] - there[0]) + (at[1] - there[1]) * (at[1] - there[1]) + (at[2] - there[2]) * (at[2] - there[2]));
         bool waits = false;
-        for (uint32_t n = 0; n < run->wait_count; n++) waits |= !by_entity(&run->waits[n].entity, &e);
+        for (uint32_t n = 0; n < run->wait_count; n++) waits |= purr_entity_equal(run->waits[n].entity, e);
         if (purr_player_equal(whose(nk, place_in(nk, e), vk.current), k.player) && by > all.waited_own) all.waited_own = by;
         if (!waits || by < 0.001) continue;
         all.waited_drawn++;
@@ -1784,7 +1784,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         off[offs] = e;
         frames[offs] = 1;
         from[offs] = now_time;
-        for (uint32_t n = 0; n < w->offs; n++) if (!by_entity(&w->off[n].entity, &e)) frames[offs] += w->off[n].frames, from[offs] = w->off[n].from;
+        for (uint32_t n = 0; n < w->offs; n++) if (purr_entity_equal(w->off[n].entity, e)) frames[offs] += w->off[n].frames, from[offs] = w->off[n].from;
         if (now_time - from[offs] > all.waited_long) all.waited_long = now_time - from[offs];
         if (by > 0.1) {
             double apart = 0.0; // As predictionRange goes: along the axis it is farthest on
