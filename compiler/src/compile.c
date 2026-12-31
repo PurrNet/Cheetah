@@ -493,7 +493,7 @@ static bool game_names(const str word, const void *context)
         if (in->package) continue;
         size_t len = in->text ? strlen(in->text) : 0;
         const char *text = in->text ? in->text : read_file(in->path, &len);
-        if (text && lex_text_names(text, len, word)) return true;
+        if (text && lex_game_text_names(text, len, word)) return true;
     }
     return false;
 }

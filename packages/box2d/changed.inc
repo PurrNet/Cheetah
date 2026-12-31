@@ -251,6 +251,7 @@ void b2t_topology(purr_rows *rows, physics *p)
     tick.parts_said = true;
     tick.part_mark_count = 0;
     parts_start();
+    pieces_start();
     tick.change_count = tick.mark_count = tick.noted_count = tick.wrong_count = tick.found_count = 0;
     tick.match = p;
     // In a sharded world, an entity that came or went is looked over as one that changed
@@ -419,7 +420,7 @@ static bool fixtures_on(const fixture_entry *entry, const int64_t id)
     bool any = false;
     const int32_t kinds = purr_list_count(entry->shapes);
     purr_list_cache records = {0};
-    for (int32_t kind = 0; kind < kinds && kind < 6; kind++) {
+    for (int32_t kind = 0; kind < kinds; kind++) {
         const fixture_record *r = purr_list_cached_at(&records, entry->shapes, kind, sizeof *r);
         if (!r || !r->state.id) continue;
         if (r->state.body != id) return false;

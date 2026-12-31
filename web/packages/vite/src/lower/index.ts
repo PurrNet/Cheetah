@@ -22,7 +22,7 @@ import { Constants } from "./constants.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
-import { markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
+import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
 import { handedType, handsOf } from "./params.js";
 import { unsetOf, type Unset } from "./unset.js";
@@ -730,7 +730,7 @@ class Writer {
                 if (slot.tsName === "TilemapCollider" && !declared.has("PurrTiles")) {
                     declared.add("PurrTiles");
                     this.out.blank();
-                    for (const line of TILES) this.out.line(0, markPhysics(line), slot.node);
+                    for (const line of this.classes.digs ? DUG_TILES : TILES) this.out.line(0, markPhysics(line), slot.node);
                 }
                 this.out.blank();
                 this.out.line(0, `/// The ${slot.key} of an entity: a ${slot.tsName} that is a part of it, on an entity of its own`, slot.node);
@@ -1350,7 +1350,7 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
     const blank: { start: number; end: number }[] = [];
     const whole = (node: ts.Node) => blank.push({ start: node.getStart(file), end: node.end });
     const components = (m: SimMethod): Asked[] => m.params.filter(p => p.component).map(p => {
-        const of = p.type.k === "physicsComp" ? `Box${p.type.dim}D.${p.type.purr}` : p.type.k === "wheel" ? WHEEL_COMPONENT : asked(p);
+        const of = p.type.k === "physicsComp" ? p.type.name === "TilemapCollider" ? p.type.purr : `Box${p.type.dim}D.${p.type.purr}` : p.type.k === "wheel" ? WHEEL_COMPONENT : asked(p);
         return p.part ? { part: p.part, of } : of;
     });
     const withViews = new Set<ts.Node>(shown.map(s => s.in.node));

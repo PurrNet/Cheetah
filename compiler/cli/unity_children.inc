@@ -21,7 +21,7 @@ static void children_read(const json *facts)
 static bool children_entity(const node *n)
 {
     for (const node *up = n->parent; up; up = up->parent) {
-        if (!entity_itself(up)) continue;
+        if (!entity_itself(up) || !in_match(up)) continue;
         if (children_any) return true;
         // A class's, or its base's: an object of a derived class has the base's component too (`as`)
         for (int i = 0; i < up->owned_count; i++) {

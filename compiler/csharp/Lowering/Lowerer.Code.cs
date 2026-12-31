@@ -883,16 +883,38 @@ namespace PurrNet.Cheetah.CSharp
             // A local whose struct a call changes is changed too.
             foreach (var call in body.Under<InvocationExpressionSyntax>())
             {
-                if (call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access.Expression)
-                    && model.GetSymbolInfo(Root(access.Expression)).Symbol is ILocalSymbol local)
+                if (!(call.Expression is MemberAccessExpressionSyntax access) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol m) || !Changes(m, access.Expression))
+                    continue;
+                var root = model.GetSymbolInfo(Root(access.Expression)).Symbol;
+                if (root is ILocalSymbol local)
                 {
                     mutableLocals.Add(local);
                     if (RootOf(access.Expression) is ILocalSymbol under)
                         mutableLocals.Add(under);
                 }
+                // ...and so is a parameter's, which is the method's own copy in C# (`v.Normalize()`)
+                else if (root is IParameterSymbol { RefKind: RefKind.None } handed && !Same(handed, entityParameter) && ValueAll(access.Expression))
+                {
+                    if (!CopiedParameter(handed, body))
+                        Report(access.Expression, "PCS0015", $"`{Short(call)}` changes a copy of `{handed.Name}`, so the change is lost. Use a local (`var {handed.Name}Copy = {handed.Name};`), or take it as `ref` to change the caller's.");
+                    else if (!copiedParameters.Any(known => Same(known, handed)))
+                        copiedParameters.Add(handed);
+                }
                 else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
                     && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
                     Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
+            }
+        }
+
+        // Whether a place is a value in a value all the way to its root, with no object or list on the way
+        bool ValueAll(ExpressionSyntax place)
+        {
+            for (place = Strip(place); ; place = Strip(((MemberAccessExpressionSyntax)place).Expression))
+            {
+                if (model.GetTypeInfo(place).Type is not { IsValueType: true })
+                    return false;
+                if (!(place is MemberAccessExpressionSyntax))
+                    return place is IdentifierNameSyntax;
             }
         }
 
@@ -921,7 +943,7 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             // (`Slot<int>`'s method writes the fields its declaration has, `Slot<T>`'s)
             var owner = method.ContainingType.OriginalDefinition;
-            if (owner.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic")
+            if (owner.ContainingNamespace?.ToDisplayString() == "System.Collections.Generic" || IsCollection(owner, "List"))
                 return method.Name is "Add" or "Insert" or "RemoveAt" or "Remove" or "Clear" or "Sort" or "Reverse" or "TryAdd"
                     or "AddRange" or "RemoveAll" or "RemoveRange" or "InsertRange" or "UnionWith" or "ExceptWith" or "IntersectWith" or "RemoveWhere" or "SymmetricExceptWith"
                     or "Enqueue" or "Dequeue" or "TryDequeue" or "Push" or "Pop" or "TryPop";
@@ -947,6 +969,9 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             // A ContactFilter2D's SetLayerMask, SetNormalAngle and the like (Unity.Physics2D.Filters)
             if (ChangesContactFilter2D(method))
+                return true;
+            // ...and a BoundsInt's SetMinMax (Unity.Tilemaps)
+            if (ChangesBlock(method))
                 return true;
             if (method.IsExtensionMethod && method.Name == "Resize")
                 return true;

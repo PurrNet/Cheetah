@@ -174,6 +174,37 @@ if(NOT code EQUAL 0 OR NOT now STREQUAL "unity")
         "says '${now}' (${code}):\n${out}${err}")
 endif()
 
+# A search that takes the objects that are off too says so in the facts ("findsOff"), for the bake to keep the ones saved
+# off in the match (unity_referenced.inc); one that leaves them out doesn't, nor does one Unity's side makes
+foreach(search IN ITEMS "ON=GetComponentsInChildren<Names>(true).Length" "ON=FindObjectsByType<Names>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length"
+        "OFF=GetComponentsInChildren<Names>().Length" "OFF=FindObjectsByType<Names>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Length")
+    string(REGEX MATCH "^(ON|OFF)=(.*)$" matched "${search}")
+    set(wanted "${CMAKE_MATCH_1}")
+    file(WRITE "${WORK}/refs/Assets/Refs/Names.cs" "using PurrNet.Cheetah;
+using UnityEngine;
+namespace Game
+{
+    public class Names : SimulatedIdentity
+    {
+        public int there;
+
+        [Simulate]
+        void Count() => there = ${CMAKE_MATCH_2};
+
+        void Update() => Debug.Log(FindObjectsByType<Names>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length);
+    }
+}
+")
+    execute_process(COMMAND "${DOTNET}" "${WORK}/purr-cs/purr-cs.dll" "${WORK}/refs/Assets/Refs" --assembly Refs
+            --project "${WORK}/refs" -o "${WORK}/refs/Refs.purr"
+        RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    file(READ "${WORK}/refs/Refs.identities.json" lowered)
+    string(JSON finds ERROR_VARIABLE none GET "${lowered}" findsOff)
+    if(NOT code EQUAL 0 OR (wanted STREQUAL ON AND NOT finds STREQUAL ON) OR (wanted STREQUAL OFF AND none STREQUAL NOTFOUND))
+        message(FATAL_ERROR "The facts of '${search}' should have findsOff only where it is ON, and have '${finds}' (${code}):\n${out}${err}")
+    endif()
+endforeach()
+
 # Tags. Two assemblies of a project name one tag, and neither
 # declares its component: in a project the bake does, once, from what every assembly's facts name, in the Purr it
 # writes for the scenes and prefabs. So each assembly's Purr has no declaration, its facts list its tags, and the

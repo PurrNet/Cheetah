@@ -1,0 +1,63 @@
+scene Main;
+
+component Creep { int pace; }
+
+component Tower
+{
+    int ordinal;
+    float range = 2.6;
+    int inRange;
+    int runs;
+}
+
+[Sparse]
+component Asleep { }
+
+singleton Rules
+{
+    int towers = 5000;
+    int creeps = 900;
+    int step;
+}
+
+// One in forty at first, few enough that a task takes them alone, and later all but one in forty
+bool IsAwake(int ordinal, int step)
+{
+    return ((ordinal + step) % 40 == 0) == (step < 8);
+}
+
+system Setup(mut Rules rules)
+{
+    rules.step++;
+    if (rules.step > 1) return;
+    for (var i = 0; i < rules.creeps; i++)
+        Spawn(Creep { pace = i % 3 - 1 }, Transform { localPosition = float3(i * 7 % 60, 0, i * 11 % 50) });
+    for (var i = 0; i < rules.towers; i++)
+    {
+        var made = Spawn(Tower { ordinal = i }, Transform { localPosition = float3(i % 60, 0, i / 60 % 50) });
+        if (!IsAwake(i, 0)) made.Add(Asleep);
+    }
+}
+
+system Walk(Creep creep, mut Transform transform)
+{
+    transform.localPosition.x += creep.pace;
+}
+
+// Each tower searches for itself, and which of them do is kept from tick to tick
+system Scan(Transform transform, mut Tower tower, without Asleep, query (Transform place, with Creep) creeps)
+{
+    tower.runs++;
+    tower.inRange = 0;
+    foreach (var c in creeps)
+    {
+        if (Math.Distance(c.place.localPosition, transform.localPosition) < tower.range) tower.inRange++;
+    }
+}
+
+system Wake(Tower tower, Rules rules)
+{
+    if (rules.step % 3 != 0) return; // (what's kept is used again in the ticks between)
+    if (IsAwake(tower.ordinal, rules.step)) this.Remove(Asleep);
+    else this.Add(Asleep);
+}

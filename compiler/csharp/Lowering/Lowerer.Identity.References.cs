@@ -1357,6 +1357,13 @@ namespace PurrNet.Cheetah.CSharp
             var owner = method.ContainingType;
             if (method.DeclaringSyntaxReferences.Length > 0 || IsGenerated(method))
                 return false;
+            // What only reads a tilemap, or a box of cells (Unity.Tilemaps)
+            if (IsTiles(owner) || IsGridLayout(owner))
+                return TileMaps["Tilemap"].Asks.Contains(method.Name);
+            if (IsBlock(owner))
+                return !ChangesBlock(method);
+            if (IsGodotLayer(owner) || IsGodotTileData(owner) || IsGodotRectInt(owner) || IsGodot(owner) && (owner.Name == "Variant" || method.Name is "ToLocal" or "ToGlobal")) // (Godot.Tiles)
+                return !method.ReturnsVoid;
             string ns = owner.ContainingNamespace?.ToDisplayString() ?? "";
             if (ns == "Unity.Mathematics")
                 return true;
@@ -1551,7 +1558,8 @@ namespace PurrNet.Cheetah.CSharp
             else if (own)
                 ReportThread(at, "PCS0902", told($"`{code.Said}` changes its own `{what}` and {(test ? "checks whether another entity has one" : "reads another entity's")}, so it runs on one thread."
                     + (previous ? $" If the value at the start of the tick will do, {(test ? "check" : "read")} `{name}.Previous()`." : test ? "" : kept)), asks);
-            else if (!test && !held.Transform && code.Edited.Contains(held.Type))
+            // (not of a tilemap: what digs asks what's there first, and as the tick started two could take one tile)
+            else if (!test && !held.Transform && code.Edited.Contains(held.Type) && !IsTiles(held.Type))
                 ReportThread(at, "PCS0902", told($"`{code.Said}` reads a `{type}` and changes one through a reference, so it runs on one thread."
                     + (previous ? $" If the value at the start of the tick will do, read `{name}.Previous()`." : kept)), ReadsKeep(held));
             // ...and where the read is through a field or a parameter that says nothing, saying what it holds may be

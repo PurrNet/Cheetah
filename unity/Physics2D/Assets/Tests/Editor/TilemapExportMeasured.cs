@@ -85,7 +85,7 @@ namespace Yard2D.EditorTests
             var guid = AssetDatabase.AssetPathToGUID(ScenePath);
             var ids = colliders.Select(c => unchecked((long)GlobalObjectId.GetGlobalObjectIdSlow(c).targetObjectId)).ToList();
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); // ...and closed, as a build finds it
-            var wanted = new Dictionary<string, List<long>> { [guid] = ids };
+            var wanted = new Dictionary<string, List<(string, long)>> { [guid] = ids.Select(id => ("shapes2d", id)).ToList() };
 
             var first = new List<double>();
             var unchanged = new List<double>();

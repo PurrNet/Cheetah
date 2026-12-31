@@ -1,0 +1,640 @@
+#if PACKAGE_BOX2D
+namespace Tiles;
+
+using Box2D;
+
+// The colliders of the tilemaps an entity's collider takes in: a tilemap's own, or those a composite joins. They're
+// `Pieces` of the Box2D package, a group for each chunk, made before each step of the chunks that changed since the last.
+//
+// Cells are worked out in whole numbers, 1536 to a step, so that a corner two tiles share is the same point of both: what's
+// between two tiles is found by it, and nothing slides into a seam.
+
+enum TileJoin
+{
+    Apart, // Each tile is as it is alone. What slides over them may catch where two meet
+    Solid, // One surface round all that touch, solid inside
+    Rows, // ...each row of cells by itself, for what's solid from above alone: a row under another is stood on too
+    Outline // That surface alone, from both sides, and nothing inside it
+}
+
+struct TileSource
+{
+    Entity map; // Whose Tilemap, `default` for the entity's own
+    float4 turn = float4(1, 0, 0, 1); // From the map to the collider: where x goes, and y,
+    float2 move; // ...and how far over
+    int layer; // Which of its tiles' rings and pieces
+    int seen = -1; // The map's version the pieces are of. -1 before there are any, -2 for a map that's gone
+}
+
+component TileColliders
+{
+    List<TileSource> all; // The first group of the entity's Pieces is none of theirs: what else a composite takes in
+    TileJoin join;
+    float radius; // How far an Outline is rounded
+    float margin = 0.04; // How far under a surface what's inside starts at the least: more than Box2D's margins, which are a meter's
+    int made; // As what its body is they were made (JoinTiles)
+    float3 scale = float3(1, 1, 1); // The entity's in the world, by which each `turn` and `move` were worked out
+    bool follows; // Each `turn` and `move` is worked out again as the entities' Transforms go, by an engine's own code
+}
+
+const int STEP = 1536; // Halves, thirds and 2 to the 9th of it are whole
+const float NEAR = 8; // How near a corner or a side of its cell a tile's own shape is on it
+const int BORDER = 2; // How many cells around a chunk its colliders look at
+const int WIDE = SIDE + 2 * BORDER;
+
+// A map's layout in whole numbers, along the map's own x and y: where its cells don't lie along those (`Layout.axes`), a
+// whole cell is nothing there
+struct Grid
+{
+    float2 unit; // How much one of them is
+    int2 stepX;
+    int2 stepY;
+    int2 stepZ;
+    int2 oddRow;
+    int2 oddColumn;
+    List<int2> outline;
+    List<int4> beside; // How far the cell beside each side of the outline is, from one of an even row or column, and from an odd
+    bool square; // Its cells fill rows and columns, so that many are one shape
+}
+
+int2 PlaceOf(Grid grid, int3 cell)
+{
+    mut int2 place = grid.stepX * cell.x + grid.stepY * cell.y + grid.stepZ * cell.z;
+    if ((cell.y & 1) != 0) place += grid.oddRow;
+    if ((cell.x & 1) != 0) place += grid.oddColumn;
+    return place;
+}
+
+float2 Flat(Layout layout, float2 step, float depth) { return OnAxes(layout, float3(step, depth)).xy; }
+
+Grid GridOf(Layout layout)
+{
+    float2 stepX = Flat(layout, layout.stepX, 0);
+    float2 stepY = Flat(layout, layout.stepY, 0);
+    mut float2 most = Math.Max(Math.Abs(stepX), Math.Abs(stepY));
+    if (most.x == 0) most.x = 1;
+    if (most.y == 0) most.y = 1;
+    float2 unit = most / STEP;
+    mut var grid = Grid { unit = unit, stepX = int2(Math.Round(stepX / unit)), stepY = int2(Math.Round(stepY / unit)),
+        stepZ = int2(Math.Round(Flat(layout, layout.stepZ, layout.axes.z == 2 ? 0 : layout.depth) / unit)),
+        oddRow = int2(Math.Round(Flat(layout, layout.oddRow, 0) / unit)), oddColumn = int2(Math.Round(Flat(layout, layout.oddColumn, 0) / unit)) };
+    foreach (float2 corner in layout.outline) if (layout.axes.z == 2) grid.outline.Add(int2(Math.Round(corner / unit)));
+
+    int count = grid.outline.count;
+    bool columns = grid.oddColumn != int2(0);
+    for (int i = 0; i < count; i++)
+    {
+        mut int4 beside = int4(0);
+        for (int odd = 0; odd < 2; odd++)
+        {
+            int3 cell = columns ? int3(odd, 0, 0) : int3(0, odd, 0);
+            for (int y = -1; y <= 1; y++)
+                for (int x = -1; x <= 1; x++)
+                {
+                    int2 from = PlaceOf(grid, cell + int3(x, y, 0)) - PlaceOf(grid, cell);
+                    for (int k = 0; k < count; k++)
+                    {
+                        if (from + grid.outline[k] != grid.outline[(i + 1) % count] || from + grid.outline[(k + 1) % count] != grid.outline[i]) continue;
+                        if (odd == 0) beside.xy = int2(x, y);
+                        else beside.zw = int2(x, y);
+                    }
+                }
+        }
+        grid.beside.Add(beside);
+    }
+    grid.square = count == 4 && grid.oddRow == int2(0) && !columns && grid.outline[1] - grid.outline[0] == grid.stepX
+        && grid.outline[2] - grid.outline[1] == grid.stepY && grid.outline[3] - grid.outline[0] == grid.stepY;
+    return grid;
+}
+
+// What a kind of tile collides as, about its cell's place. The first of a chunk's is that of a cell with nothing to collide with
+struct Form
+{
+    int number; // The kind's,
+    int look; // ...and which of its tile's looks (LookAt)
+    bool any;
+    bool whole; // As the whole cell
+    int rings; // Its outlines in Forms.rings, from here,
+    int pieces; // ...and then its pieces from here
+    int end;
+}
+
+struct Forms
+{
+    List<Form> all;
+    List<int2> points;
+    List<Ring> rings;
+}
+
+// A piece of the outline of what's solid, which is on its left
+struct Edge
+{
+    int2 a;
+    int2 b;
+    int before; // The one that goes on to it, and the one it goes on to, or -1
+    int after;
+    int next; // Another that starts where it starts, or -1
+    int nextEnd; // ...that ends where it ends
+    bool mine; // Of the chunk, and not of the cells around it
+}
+
+int Cross(int2 a, int2 b) { return a.x * b.y - a.y * b.x; }
+int Dot(int2 a, int2 b) { return a.x * b.x + a.y * b.y; }
+
+// Which form a kind has, made once for a chunk. 0 for one that doesn't collide
+int FormOf(Tilemap map, Grid grid, int number, int look, int layer, bool joined, mut Forms forms)
+{
+    for (int i = 1; i < forms.all.count; i++) if (forms.all[i].number == number && forms.all[i].look == look) return forms.all[i].any ? i : 0;
+    var kind = AsLook(KindOf(map, number), look);
+    mut var form = Form { number = number, look = look, rings = forms.rings.count, pieces = forms.rings.count };
+    float4 turn = TurnOf(kind);
+    float2 move = MoveOf(kind).xy;
+    bool cell = ColliderOf(kind) == TileCollider.Cell;
+    if (cell && (grid.outline.count == 0 || turn == float4(1, 0, 0, 1) && move == float2(0, 0))) form.whole = grid.outline.count > 0;
+    else if (ColliderOf(kind) != TileCollider.None)
+    {
+        // A whole cell that's turned is its outline, turned about what its tile is placed by
+        Shape shape = cell ? default : ShapeOf(kind);
+        bool over = Cross(turn.xy, turn.zw) < 0;
+        for (int part = 0; part < 2; part++)
+        {
+            if (part == 1) form.pieces = forms.rings.count;
+            int rings = cell ? 1 : part == 0 ? shape.rings.count : shape.pieces.count;
+            for (int r = 0; r < rings; r++)
+            {
+                Ring ring = cell ? Ring { count = grid.outline.count, layer = layer } : part == 0 ? shape.rings[r] : shape.pieces[r];
+                if (ring.layer != layer) continue;
+                int from = forms.points.count;
+                for (int i = 0; i < ring.count; i++)
+                {
+                    int corner = ring.from + (over ? ring.count - 1 - i : i);
+                    float2 raw = cell ? float2(grid.outline[corner]) * grid.unit - map.layout.anchor : shape.points[corner];
+                    float2 at = map.layout.anchor + turn.xy * raw.x + turn.zw * raw.y + move;
+                    int2 point = joined ? OnCell(grid, at / grid.unit) : int2(Math.Round(at / grid.unit));
+                    if (forms.points.count == from || forms.points[forms.points.count - 1] != point) forms.points.Add(point);
+                }
+                while (forms.points.count > from + 1 && forms.points[forms.points.count - 1] == forms.points[from]) forms.points.RemoveAt(forms.points.count - 1);
+                if (forms.points.count - from < 3) forms.points.Resize(from);
+                else forms.rings.Add(Ring { from = from, count = forms.points.count - from });
+            }
+        }
+        form.whole = form.pieces == form.rings + 1 && IsCell(grid, forms, forms.rings[form.rings]);
+    }
+    form.end = forms.rings.count;
+    form.any = form.whole || form.end > form.rings;
+    forms.all.Add(form);
+    return form.any ? forms.all.count - 1 : 0;
+}
+
+// A point of a tile's shape in whole numbers, which is on its cell's corner or side where it's as good as on it: a sprite's
+// outline is as near as it was drawn
+int2 OnCell(Grid grid, float2 point)
+{
+    int count = grid.outline.count;
+    for (int i = 0; i < count; i++) if (Math.DistanceSq(point, float2(grid.outline[i])) <= NEAR * NEAR) return grid.outline[i];
+    for (int i = 0; i < count; i++)
+    {
+        float2 a = float2(grid.outline[i]);
+        float2 side = float2(grid.outline[(i + 1) % count]) - a;
+        float along = Math.Dot(point - a, side) / Math.LengthSq(side);
+        if (along > 0 && along < 1 && Math.DistanceSq(point, a + side * along) <= NEAR * NEAR) return int2(Math.Round(a + side * along));
+    }
+    return int2(Math.Round(point));
+}
+
+bool IsCell(Grid grid, Forms forms, Ring ring)
+{
+    int count = grid.outline.count;
+    if (ring.count != count) return false;
+    for (int first = 0; first < count; first++)
+    {
+        mut bool same = true;
+        for (int i = 0; i < count && same; i++) same = forms.points[ring.from + i] == grid.outline[(first + i) % count];
+        if (same) return true;
+    }
+    return false;
+}
+
+// What's not covered of a side by the sides of the cells around its own that lie along it the other way
+void AddOpen(mut List<Edge> edges, int2 a, int2 b, bool mine, int[WIDE * WIDE] cells, int x, int y, int3 cell, Grid grid, Forms forms, int rows)
+{
+    mut List<int2> left = [a, b];
+    int2 way = b - a;
+    int off = 2 * (Math.Abs(way.x) + Math.Abs(way.y)); // Two of our whole numbers off the same line at the most
+    for (int dy = -rows; dy <= rows && left.count > 0; dy++)
+        for (int dx = -1; dx <= 1 && left.count > 0; dx++)
+        {
+            int other = cells[(y + dy) * WIDE + x + dx];
+            if (other == 0 || dx == 0 && dy == 0) continue;
+            Form form = forms.all[other];
+            int2 place = PlaceOf(grid, cell + int3(dx, dy, 0));
+            for (int r = form.rings; r < (form.whole ? form.rings + 1 : form.pieces); r++)
+            {
+                int count = form.whole ? grid.outline.count : forms.rings[r].count;
+                int from = form.whole ? 0 : forms.rings[r].from;
+                for (int i = 0; i < count; i++)
+                {
+                    int2 c = place + (form.whole ? grid.outline[i] : forms.points[from + i]);
+                    int2 d = place + (form.whole ? grid.outline[(i + 1) % count] : forms.points[from + (i + 1) % count]);
+                    if (Dot(d - c, way) >= 0 || Math.Abs(Cross(way, c - a)) > off || Math.Abs(Cross(way, d - a)) > off) continue;
+                    Cut(left, a, way, c, d);
+                }
+            }
+        }
+    for (int i = 0; i + 1 < left.count; i += 2) edges.Add(Edge { a = left[i], b = left[i + 1], mine = mine });
+}
+
+// Takes what's between `d` and `c` out of the parts of a line
+void Cut(mut List<int2> parts, int2 a, int2 way, int2 c, int2 d)
+{
+    int from = Dot(d - a, way);
+    int to = Dot(c - a, way);
+    mut List<int2> now = [];
+    for (int i = 0; i + 1 < parts.count; i += 2)
+    {
+        int2 p = parts[i];
+        int2 q = parts[i + 1];
+        int start = Dot(p - a, way);
+        int end = Dot(q - a, way);
+        if (to <= start || from >= end) { now.Add(p); now.Add(q); continue; }
+        if (from > start) { now.Add(p); now.Add(d); }
+        if (to < end) { now.Add(c); now.Add(q); }
+    }
+    parts = now;
+}
+
+// How far left a line turns into another, from -2 for back along itself to just under 2
+float Bend(int2 way, int2 into)
+{
+    float across = float(way.x) * into.y - float(way.y) * into.x;
+    float along = float(way.x) * into.x + float(way.y) * into.y;
+    if (across == 0) return along > 0 ? 0 : -2;
+    float part = 1 - along / (Math.Abs(along) + Math.Abs(across));
+    return across > 0 ? part : -part;
+}
+
+// Which of the outline's edges goes on to which. Where two solids meet at a corner alone each goes on round itself
+void Link(mut List<Edge> edges)
+{
+    mut Map<int2, int> starts = [];
+    mut Map<int2, int> ends = [];
+    for (int i = 0; i < edges.count; i++)
+    {
+        edges[i].next = starts.TryGet(edges[i].a, out int start) ? start : -1;
+        edges[i].nextEnd = ends.TryGet(edges[i].b, out int end) ? end : -1;
+        starts[edges[i].a] = i;
+        ends[edges[i].b] = i;
+    }
+    for (int i = 0; i < edges.count; i++)
+    {
+        int2 way = edges[i].b - edges[i].a;
+        mut int after = -1;
+        mut float best = -3;
+        for (mut int k = starts.TryGet(edges[i].b, out int first) ? first : -1; k >= 0; k = edges[k].next)
+        {
+            float bend = Bend(way, edges[k].b - edges[k].a);
+            if (bend > best) { best = bend; after = k; }
+        }
+        mut int before = -1;
+        best = -3;
+        for (mut int k = ends.TryGet(edges[i].a, out int last) ? last : -1; k >= 0; k = edges[k].nextEnd)
+        {
+            float bend = Bend(edges[k].b - edges[k].a, way);
+            if (bend > best) { best = bend; before = k; }
+        }
+        edges[i].after = after;
+        edges[i].before = before;
+    }
+}
+
+// How a chunk's pieces are made
+struct Joining
+{
+    TileSource from;
+    TileJoin join;
+    bool plain; // On a Dynamic body, or a sensor, where no Edge can be
+    float radius;
+    float2 sized;
+    float inset; // How far under a surface what's inside starts, so that nothing on the surface touches it
+    bool over; // It's mirrored
+}
+
+float2 PointOf(Grid grid, Joining how, int2 point)
+{
+    float2 at = float2(point) * grid.unit;
+    return (how.from.turn.xy * at.x + how.from.turn.zw * at.y + how.from.move) * how.sized;
+}
+
+// A sixteenth of a cell, as far as that's more than the margin and leaves something inside
+float InsetOf(Grid grid, TileSource from, float margin, float2 sized = float2(1, 1))
+{
+    float2 x = float2(grid.stepX) * grid.unit;
+    float2 y = float2(grid.stepY) * grid.unit;
+    float cell = Math.Min(Math.Length((from.turn.xy * x.x + from.turn.zw * x.y) * sized), Math.Length((from.turn.xy * y.x + from.turn.zw * y.y) * sized));
+    return Math.Min(Math.Max(cell / 16, margin), cell / 4);
+}
+
+void AddSurface(mut PieceGroup group, Grid grid, Joining how, int2 before, int2 a, int2 b, int2 after)
+{
+    float2 from = PointOf(grid, how, how.over ? b : a);
+    float2 to = PointOf(grid, how, how.over ? a : b);
+    if (how.join == TileJoin.Outline && how.radius > 0) { group.AddCapsule(from, to, how.radius); return; }
+    if (how.join == TileJoin.Outline && how.plain) { group.AddSegment(from, to); return; }
+    float2 first = PointOf(grid, how, how.over ? after : before);
+    float2 last = PointOf(grid, how, how.over ? before : after);
+    group.AddEdge(first, from, to, last);
+    if (how.join == TileJoin.Outline) group.AddEdge(last, to, from, first);
+}
+
+// A convex piece, less what's within the inset of those of its sides that are a surface (`open`, a bit each)
+void AddSolid(mut PieceGroup group, Grid grid, Joining how, List<int2> corners, int open)
+{
+    int count = corners.count;
+    mut List<float2> full = [];
+    for (int i = 0; i < count; i++) full.Add(PointOf(grid, how, corners[how.over ? count - 1 - i : i]));
+    mut List<float2> rest = full;
+    for (int i = 0; i < count; i++)
+    {
+        if ((open >> (how.over ? (2 * count - 2 - i) % count : i) & 1) == 0) continue;
+        float2 a = full[i];
+        float2 side = full[(i + 1) % count] - a;
+        float2 inward = float2(-side.y, side.x) / Math.Length(side);
+        mut List<float2> kept = [];
+        for (int k = 0; k < rest.count; k++)
+        {
+            float2 p = rest[k];
+            float2 q = rest[(k + 1) % rest.count];
+            float deep = Math.Dot(p - a, inward) - how.inset;
+            float next = Math.Dot(q - a, inward) - how.inset;
+            if (deep >= 0) kept.Add(p);
+            if (deep >= 0 != next >= 0) kept.Add(p + (q - p) * (deep / (deep - next)));
+        }
+        rest = kept;
+    }
+    if (open != 0)
+    {
+        // Too thin a rest is none
+        mut float area = 0;
+        for (int i = rest.count - 1; i >= 0; i--)
+        {
+            area += Cross(rest[i], rest[(i + 1) % rest.count]);
+            if (Math.DistanceSq(rest[i], rest[(i + 1) % rest.count]) < 0.0001) rest.RemoveAt(i);
+        }
+        if (rest.count < 3 || area < 0.0005) return;
+    }
+    group.AddPolygon(rest);
+}
+
+// The pieces of one chunk's tiles
+PieceGroup Join(Tilemap map, Grid grid, Joining how, int3 at)
+{
+    mut var group = PieceGroup { };
+    bool joined = how.join != TileJoin.Apart;
+    bool rows = how.join == TileJoin.Rows;
+    bool surfaces = how.join == TileJoin.Outline || (how.join == TileJoin.Solid || rows) && !how.plain;
+
+    // Its cells, and those around them
+    mut int[WIDE * WIDE] cells = default;
+    mut var forms = Forms { all = [Form { }] };
+    for (int cy = joined ? -1 : 0; cy <= (joined ? 1 : 0); cy++)
+        for (int cx = joined ? -1 : 0; cx <= (joined ? 1 : 0); cx++)
+        {
+            int3 chunk = at + int3(cx, cy, 0);
+            bool changed = map.places.TryGet(chunk, out int place);
+            int first = (changed ? place : BakedChunk(map.baked, chunk)) * CELLS;
+            if (first < 0) continue;
+            mut int last = 0;
+            mut int form = 0;
+            mut Tile varies = default; // The last's tile, where what's around it matters
+            for (int y = Math.Max(cy * SIDE, -BORDER); y < Math.Min(cy * SIDE + SIDE, SIDE + BORDER); y++)
+                for (int x = Math.Max(cx * SIDE, -BORDER); x < Math.Min(cx * SIDE + SIDE, SIDE + BORDER); x++)
+                {
+                    int in = first + (y & SIDE - 1) * SIDE + (x & SIDE - 1);
+                    int number = changed ? map.cells[in] : map.baked.cells[in];
+                    if (number == 0) continue;
+                    if (number != last)
+                    {
+                        Tile tile = KindOf(map, number).tile;
+                        varies = tile.around.count > 0 ? tile : default;
+                    }
+                    int look = varies == default ? 0 : LookAt(map, int3(at.x * SIDE + x, at.y * SIDE + y, at.z), varies);
+                    if (number != last || look != 0) form = FormOf(map, grid, number, look, how.from.layer, joined, forms);
+                    last = number;
+                    cells[(y + BORDER) * WIDE + x + BORDER] = form;
+                }
+        }
+    if (forms.all.count == 1) return group;
+
+    // What of each cell's outline has nothing beside it, and what isn't a whole cell inside that
+    mut int[CELLS] open = default;
+    int passes = rows ? SIDE : 1;
+    for (int pass = 0; pass < passes; pass++) JoinCells(group, grid, how, at, cells, forms, open, rows ? pass : -1, surfaces, pass == passes - 1);
+    return group;
+}
+
+// ...of one of its rows, or of all of them where `row` is -1. `last`: the others are done
+void JoinCells(mut PieceGroup group, Grid grid, Joining how, int3 at, int[WIDE * WIDE] cells, Forms forms, mut int[CELLS] open, int row, bool surfaces, bool last)
+{
+    mut List<Edge> edges = [];
+    bool joined = how.join != TileJoin.Apart;
+    bool rows = row >= 0;
+    bool columns = grid.oddColumn != int2(0);
+    int around = surfaces ? 1 : 0;
+    for (int y = rows ? BORDER + row : BORDER - around; y < (rows ? BORDER + row + 1 : WIDE - BORDER + around); y++)
+        for (int x = BORDER - around; x < WIDE - BORDER + around; x++)
+        {
+            int number = cells[y * WIDE + x];
+            if (number == 0) continue;
+            Form form = forms.all[number];
+            int3 cell = int3(at.x * SIDE + x - BORDER, at.y * SIDE + y - BORDER, at.z);
+            int2 place = PlaceOf(grid, cell);
+            bool mine = x >= BORDER && x < WIDE - BORDER && y >= BORDER && y < WIDE - BORDER;
+            int count = grid.outline.count;
+            int before = edges.count;
+            if (form.whole)
+            {
+                mut int sides = 0;
+                for (int i = 0; surfaces && i < count; i++)
+                {
+                    int2 beside = ((columns ? cell.x : cell.y) & 1) != 0 ? grid.beside[i].zw : grid.beside[i].xy;
+                    int other = beside == int2(0) || rows && beside.y != 0 ? 0 : cells[(y + beside.y) * WIDE + x + beside.x];
+                    if (other != 0 && forms.all[other].whole) continue;
+                    int first = edges.count;
+                    int2 a = place + grid.outline[i];
+                    int2 b = place + grid.outline[(i + 1) % count];
+                    if (other == 0) edges.Add(Edge { a = a, b = b, mine = mine });
+                    else AddOpen(edges, a, b, mine, cells, x, y, cell, grid, forms, rows ? 0 : 1);
+                    if (edges.count > first) sides |= 1 << i;
+                }
+                if (!mine || how.join == TileJoin.Outline) continue;
+                open[(y - BORDER) * SIDE + x - BORDER] = sides;
+                if (joined && grid.square) continue; // Many at once, below
+                mut List<int2> corners = [];
+                foreach (int2 corner in grid.outline) corners.Add(place + corner);
+                AddSolid(group, grid, how, corners, sides);
+                continue;
+            }
+            for (int r = form.rings; surfaces && r < form.pieces; r++)
+            {
+                Ring ring = forms.rings[r];
+                for (int i = 0; i < ring.count; i++)
+                    AddOpen(edges, place + forms.points[ring.from + i], place + forms.points[ring.from + (i + 1) % ring.count], mine, cells, x, y, cell, grid, forms, rows ? 0 : 1);
+            }
+            for (int r = form.pieces; mine && how.join != TileJoin.Outline && r < form.end; r++)
+            {
+                Ring ring = forms.rings[r];
+                mut List<int2> corners = [];
+                mut int sides = 0;
+                for (int i = 0; i < ring.count; i++)
+                {
+                    int2 a = place + forms.points[ring.from + i];
+                    int2 way = place + forms.points[ring.from + (i + 1) % ring.count] - a;
+                    corners.Add(a);
+                    int off = 2 * (Math.Abs(way.x) + Math.Abs(way.y));
+                    for (int k = before; k < edges.count; k++)
+                    {
+                        if (Dot(edges[k].b - edges[k].a, way) <= 0 || Math.Abs(Cross(way, edges[k].a - a)) > off || Math.Abs(Cross(way, edges[k].b - a)) > off) continue;
+                        if (Dot(edges[k].b - a, way) > 0 && Dot(edges[k].a - a, way) < Dot(way, way)) sides |= 1 << i;
+                    }
+                }
+                AddSolid(group, grid, how, corners, sides);
+            }
+        }
+    if (last && (how.join == TileJoin.Solid || rows) && grid.square) AddBlocks(group, grid, how, at, cells, forms, open);
+    if (!surfaces) return;
+
+    // Each edge from where it isn't the one before it going straight on
+    Link(edges);
+    for (int i = 0; i < edges.count; i++)
+    {
+        if (!edges[i].mine || GoesOn(edges, edges[i].before, i)) continue;
+        mut int end = i;
+        while (GoesOn(edges, end, edges[end].after)) end = edges[end].after;
+        int before = edges[i].before;
+        int after = edges[end].after;
+        int2 way = edges[end].b - edges[i].a;
+        AddSurface(group, grid, how, before < 0 ? edges[i].a - way : edges[before].a, edges[i].a, edges[end].b, after < 0 ? edges[end].b + way : edges[after].b);
+    }
+}
+
+// Whether one edge goes straight on to another, both of the chunk
+bool GoesOn(List<Edge> edges, int from, int to)
+{
+    if (from < 0 || to < 0 || !edges[from].mine || !edges[to].mine || edges[from].after != to || edges[to].before != from) return false;
+    int2 way = edges[from].b - edges[from].a;
+    int2 on = edges[to].b - edges[to].a;
+    return long(way.x) * on.y == long(way.y) * on.x && Dot(way, on) > 0;
+}
+
+// The whole cells of a chunk, as few and as large as they go
+void AddBlocks(mut PieceGroup group, Grid grid, Joining how, int3 at, int[WIDE * WIDE] cells, Forms forms, int[CELLS] open)
+{
+    mut bool[CELLS] left = default;
+    for (int y = 0; y < SIDE; y++)
+        for (int x = 0; x < SIDE; x++) left[y * SIDE + x] = forms.all[cells[(y + BORDER) * WIDE + x + BORDER]].whole;
+    for (int y = 0; y < SIDE; y++)
+        for (int x = 0; x < SIDE; x++)
+        {
+            int first = y * SIDE + x;
+            if (!left[first]) continue;
+            // Along x as long as what's under and over them is alike, then up while the row's ends and its top are
+            int ends = open[first] & 5;
+            mut int wide = 1;
+            while (x + wide < SIDE && left[first + wide] && (open[first + wide] & 5) == ends) wide++;
+            int start = open[first] & 8;
+            int end = open[first + wide - 1] & 2;
+            mut int top = ends & 4;
+            mut int high = 1;
+            while (top == 0 && how.join != TileJoin.Rows && y + high < SIDE)
+            {
+                int row = first + high * SIDE;
+                int over = open[row] & 4;
+                mut bool same = (open[row] & 8) == start && (open[row + wide - 1] & 2) == end;
+                for (int i = 0; i < wide && same; i++) same = left[row + i] && (open[row + i] & 4) == over;
+                if (!same) break;
+                top = over;
+                high++;
+            }
+            for (int up = 0; up < high; up++) for (int i = 0; i < wide; i++) left[first + up * SIDE + i] = false;
+            int3 cell = int3(at.x * SIDE + x, at.y * SIDE + y, at.z);
+            int3 across = int3(wide - 1, 0, 0);
+            int3 up = int3(0, high - 1, 0);
+            AddSolid(group, grid, how, [PlaceOf(grid, cell) + grid.outline[0], PlaceOf(grid, cell + across) + grid.outline[1],
+                PlaceOf(grid, cell + across + up) + grid.outline[2], PlaceOf(grid, cell + up) + grid.outline[3]], ends & 1 | end | top | start);
+        }
+}
+
+// Which of a map's chunks one is, or -1 for one with nothing in it since the match started
+int NumberOf(Tilemap map, int3 at)
+{
+    return map.places.TryGet(at, out int place) ? map.chunks[place].number : BakedChunk(map.baked, at);
+}
+
+[Stage(PhysicsStages.Step, 1)]
+system JoinTiles(TileColliders tiles, mut World world)
+{
+    Entity owner = FixtureOwner(world, this);
+    if (owner == default || !world.TryGet<Body>(owner, out var body) || !world.TryGet<Pieces>(this, out var pieces)) return;
+    mut float2 sized = float2(1, 1);
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale
+    // Its pieces are sized with the entity's other shapes. What's made now is made at the size they are
+    if (!tiles.follows && world.TryGet<Transform>(this, out var transform))
+    {
+        float3 scale = ScaleOf(world, this, transform);
+        sized = SameScale(scale, tiles.scale) ? float2(1, 1) : scale.xy / tiles.scale.xy;
+    }
+#endif
+    bool plain = body.type == BodyType.Dynamic || pieces.sensor;
+    int made = plain ? 2 : 1;
+    mut bool same = tiles.made == made;
+    for (int i = 0; i < tiles.all.count && same; i++) same = VersionOf(world, MapOf(tiles.all[i], this)) == tiles.all[i].seen;
+    if (same) return;
+
+    for (int i = 0; i < tiles.all.count; i++)
+    {
+        TileSource from = tiles.all[i];
+        Entity of = MapOf(from, this);
+        int version = VersionOf(world, of);
+        if (tiles.made == made && version == from.seen) continue;
+        world.Edit<TileColliders>(this, now) { now.all[i].seen = version; }
+        if (!world.TryGet<Tilemap>(of, out var map))
+        {
+            world.Edit<Pieces>(this, now) { for (int g = 1 + i; g < now.groups.count; g += tiles.all.count) SetPieces(now, g, PieceGroup { }); }
+            continue;
+        }
+        Grid grid = GridOf(map.layout);
+        var how = Joining { from = from, join = tiles.join, plain = plain, radius = tiles.radius, sized = sized, inset = InsetOf(grid, from, tiles.margin, sized),
+            over = Cross(from.turn.xy, from.turn.zw) * sized.x * sized.y < 0 };
+        foreach (int3 at in tiles.made == made && from.seen >= 0 ? ChangedSince(map, from.seen) : ChunksOf(map))
+        {
+            var group = Join(map, grid, how, at);
+            int number = NumberOf(map, at);
+            world.Edit<Pieces>(this, now) { SetPieces(now, 1 + i + number * tiles.all.count, group); }
+        }
+    }
+    world.Edit<TileColliders>(this, now) { now.made = made; }
+}
+
+Entity MapOf(TileSource source, Entity self) { return source.map == default ? self : source.map; }
+int VersionOf(World world, Entity of) { return world.TryGet<Tilemap>(of, out var map) ? map.version : -2; }
+
+// The chunks whose colliders aren't what they were at a version: those a cell changed in, and the ones beside a cell that did
+List<int3> ChangedSince(Tilemap map, int seen)
+{
+    mut List<int3> all = [];
+    mut Set<int3> known = [];
+    foreach (var chunk in map.chunks)
+    {
+        if (chunk.changed <= seen) continue;
+        if (known.Add(chunk.at)) all.Add(chunk.at);
+        if (chunk.border <= seen) continue;
+        for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+            {
+                int3 at = chunk.at + int3(x, y, 0);
+                if (NumberOf(map, at) >= 0 && known.Add(at)) all.Add(at);
+            }
+    }
+    return all;
+}
+#endif

@@ -442,7 +442,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IArrayTypeSymbol array:
                     return IsUnityOwn(array.ElementType);
                 case INamedTypeSymbol named:
-                    if (IsIdentity(named) || IsCoroutineHandle(named) || IsAssetClass(named) || IsCurveValue(named) || IsPhysicsMaterial2D(named))
+                    if (IsIdentity(named) || IsCoroutineHandle(named) || IsAssetClass(named) || IsCurveValue(named) || IsPhysicsMaterial2D(named) || IsTileAsset(named))
                         return false;
                     if ((named.TypeKind == TypeKind.Class || named.TypeKind == TypeKind.Interface || named.TypeKind == TypeKind.Delegate)
                         && (NamespaceUnder(named.ContainingNamespace, "UnityEngine")
