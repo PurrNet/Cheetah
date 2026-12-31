@@ -723,6 +723,7 @@ static func _input_actions() -> Dictionary:
 
 static func _project_settings(lower: PurrLower) -> void:
 	lower.gravity = gravity_3d()
+	lower.top_spin = top_spin_3d()
 	lower.gravity_2d = (ProjectSettings.get_setting("physics/2d/default_gravity_vector", Vector2.DOWN) as Vector2) * \
 		float(ProjectSettings.get_setting("physics/2d/default_gravity", 980.0))
 	lower.host_migration = ProjectSettings.get_setting(PurrBuild.HOST_MIGRATION, false)
@@ -1947,10 +1948,9 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
 	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
 	if (d.a == "") != (d.b == ""):
-		var jolt := str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
 		var body: String = d.a + d.b
-		d.a = "" if jolt else body
-		d.b = body if jolt else ""
+		d.a = "" if is_jolt() else body
+		d.b = body if is_jolt() else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -2070,6 +2070,16 @@ static func _world_of(root: Node, node: Node3D) -> Transform3D:
 static func gravity_3d() -> Vector3:
 	return (ProjectSettings.get_setting("physics/3d/default_gravity_vector", Vector3.DOWN) as Vector3) * \
 		float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
+
+
+static func is_jolt() -> bool:
+	return str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
+
+
+## How fast the project lets a 3D body spin, in radians a second (Project Settings > Physics > Jolt Physics 3D > Limits), or
+## -1 with GodotPhysics, which has no limit
+static func top_spin_3d() -> float:
+	return maxf(float(ProjectSettings.get_setting("physics/jolt_physics_3d/limits/max_angular_velocity", deg_to_rad(2700.0))), 0.0) if is_jolt() else -1.0
 
 
 ## A RigidBody2D's or RigidBody3D's damping, linear and angular, as Godot's: the project's default and the body's

@@ -666,6 +666,11 @@ impulse) given in this tick's step, `gravityScale`, `linearDamping`, `angularDam
 rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `loop`) and `TilemapCollider`, each with
 `density`, `friction`, `bounce` and `trigger` (a segment, a chain and a tilemap have no density).
 
+`Physics2D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`, `sleeping` and `maxSpin` set the world, read and written in
+simulated code. A body turns up to 45 degrees a tick unless `Physics2D.maxSpin` says how fast bodies may spin, in radians a
+second: `Physics2D.maxSpin = 40;`. With a higher limit than 45 degrees a tick, they turn that far, up to 90. It's one limit
+for all of them: a 2D body has none of its own.
+
 `Physics2D.TilemapCollider` is a level of square tiles: cell `(col, row)` is `solid[row * columns + col]`, with its
 lowest corner at `offset + (col, row) * tileSize`. The build merges the solid cells into a few shapes, however many there
 are. On a static or kinematic body their surface is one outline, so nothing catches on the seams between tiles that lie
@@ -1626,11 +1631,12 @@ true` to the query.
 - **Damping is given in Box2D's four steps a tick**, so a damped body slows a hair more each tick than in Unity (two
   thousandths of its speed more at a damping of 4, 50 ticks a second).
 - **A Dynamic body sent to a place** (`MovePosition`) falls 5/8 of what Unity's does in that step (Box2D's four steps
-  a tick: 2.5 millimeters at 50 ticks a second where Unity's falls 3.9), turns no more than about 45 degrees a tick
-  where Unity's turns 90, and is stopped by a static wall in its way, where Unity's Discrete body goes through.
-- **A body turns at most an eighth of a turn a tick** (Box2D's cap: 39.27 radians, 2250 degrees, a second at 50 ticks
-  a second), where Unity's 2D lets it turn twice that. A push at a point that would spin a small body faster than that
-  spins it that fast. A body spinning fast turns a hair less a tick than Unity's (1% at 30 radians a second).
+  a tick: 2.5 millimeters at 50 ticks a second where Unity's falls 3.9), and is stopped by a static wall in its way,
+  where Unity's Discrete body goes through.
+- **A body turns at most a quarter of a turn a tick** (4500 degrees a second at 50 ticks a second), or as far as **Max
+  Rotation Speed** (Project Settings > Physics 2D) says where that is less. Unity's own default is 360 degrees, a whole turn.
+  A push at a point that would spin a small body faster than that spins it that fast. A body spinning fast turns a hair
+  less a tick than Unity's (1% at 30 radians a second).
 - **Discrete bodies are swept against static ones.** Box2D sweeps every fast body against scenery, so a Discrete ball
   doesn't pass through a thin wall where Unity's would; Continuous sweeps it against other bodies too.
 - **A rounded box turns as rounded.** It weighs what Unity weighs it (its box without the radius), but turns a little
@@ -1639,9 +1645,9 @@ true` to the query.
   reads the mass it last had in the Inspector.
 - **The tick an object is made, `inertia` is worked out by the build**, as the physics would, and can be a millionth
   from what it reads the next tick: 0.666666687 then 0.666666746 for a box a meter across that weighs 4.
-- **Solver settings aren't read**: Velocity and Position Iterations, the speed limits, Baumgarte and the rest of
-  Physics 2D's settings but Gravity, Bounce Threshold, the Layer Collision Matrix and the queries' two, which are
-  taken as on.
+- **Solver settings aren't read**: Velocity and Position Iterations, Max Translation Speed, Baumgarte and the rest of
+  Physics 2D's settings but Gravity, Bounce Threshold, Max Rotation Speed, the Layer Collision Matrix and the queries' two,
+  which are taken as on.
 - **A cast's `point` can be a centimeter from Unity's along a face.** `BoxCast`, `CircleCast`, `CapsuleCast` and a
   collider's or a body's `Cast` give the middle of where the two shapes meet, as Unity's do, with Unity's skin on boxes
   and polygons. Where a box's face lies along another's and runs past its end (a box half over a ledge's end), Unity's

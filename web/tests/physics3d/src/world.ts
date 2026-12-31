@@ -271,6 +271,24 @@ export const Floater = defineEntity({
     box: new Physics3D.BoxCollider({ size: new Vec3(1, 1, 1) }),
 });
 
+/** A top that starts faster than it may spin: seven radians a second, or as fast as the world has it. */
+export class TopState extends Simulated {
+    ticks: i32 = 0;
+    spin: f32 = 0;
+
+    @simulate @after(Stages.Physics) look(body: Physics3D.Body) {
+        this.ticks += 1;
+        this.spin = body.angularVelocity.y;
+        if (this.ticks === 60 && body.maxAngularVelocity > 0) body.maxAngularVelocity = 3;
+    }
+}
+
+export const Top = defineEntity({
+    state: TopState,
+    body: new Physics3D.Body({ type: "dynamic", gravityScale: 0, angularVelocity: new Vec3(0, 40, 0), maxAngularVelocity: 7 }),
+    ball: new Physics3D.SphereCollider({ radius: 0.5 }),
+});
+
 // --------------------------------------------------------------------------- External static ECS systems & handlers
 
 export class PhysicsWorld extends Simulated {
@@ -457,5 +475,8 @@ export class PhysicsWorld extends Simulated {
         Marble.spawn({ position: new Vec3(-3, 6.75, 12), state: { lane: 3 } });
         Sinker.spawn({ position: new Vec3(20, 0.6, -20) });
         Floater.spawn({ position: new Vec3(18, 4, 12) });
+        Physics3D.maxAngularVelocity = 20;
+        Top.spawn({ position: new Vec3(30, 4, 12) });
+        Top.spawn({ position: new Vec3(34, 4, 12), body: { maxAngularVelocity: -1 } });
     }
 }

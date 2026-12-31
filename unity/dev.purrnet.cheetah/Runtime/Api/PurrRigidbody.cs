@@ -76,6 +76,14 @@ namespace PurrNet.Cheetah
             }
         }
 
+        // Its own, where simulated code set one, or else the project's. As Unity's, it isn't in the Inspector
+        public float maxAngularVelocity
+        {
+            get => Shown(out var b) ? (b.MaxAngularVelocity >= 0 ? b.MaxAngularVelocity : Physics.defaultMaxAngularSpeed) : ownTopSpin ?? Physics.defaultMaxAngularSpeed;
+            set { if (!Kept("maxAngularVelocity", false)) ownTopSpin = Mathf.Abs(value); }
+        }
+        float? ownTopSpin;
+
         public Vector3 worldCenterOfMass => transform.TransformPoint(centerOfMass);
         public CollisionDetectionMode collisionDetectionMode { get => m_CollisionDetection; set { if (!Kept("collisionDetectionMode", false)) m_CollisionDetection = value; } }
         public RigidbodyConstraints constraints { get => m_Constraints; set { if (!Kept("constraints", false)) m_Constraints = value; } }
@@ -181,7 +189,6 @@ namespace PurrNet.Cheetah
         [EditorBrowsable(EditorBrowsableState.Never)] public LayerMask excludeLayers { get => default; set { } }
         [EditorBrowsable(EditorBrowsableState.Never)] public RigidbodyInterpolation interpolation { get => RigidbodyInterpolation.None; set { } }
         [EditorBrowsable(EditorBrowsableState.Never)] public float maxLinearVelocity { get => float.PositiveInfinity; set { } }
-        [EditorBrowsable(EditorBrowsableState.Never)] public float maxAngularVelocity { get => float.PositiveInfinity; set { } }
         [EditorBrowsable(EditorBrowsableState.Never)] public float maxDepenetrationVelocity { get => float.PositiveInfinity; set { } }
         [EditorBrowsable(EditorBrowsableState.Never)] public float sleepThreshold { get => 0; set { } }
         [EditorBrowsable(EditorBrowsableState.Never)] public int solverIterations { get => 0; set { } }

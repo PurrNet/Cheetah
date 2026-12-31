@@ -4,6 +4,7 @@
 #include "Engine/StaticMeshActor.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "Scene.h"
+#include "Tops.h"
 
 using namespace Against;
 
@@ -308,6 +309,14 @@ CASES(bodies)
 	Pushed(TEXT("heavier"), EPush::Heavier, TEXT("Its mass is set to four times as much, and then it's pushed."));
 	Pushed(TEXT("damp"), EPush::Damp, TEXT("Its dampings are set as it flies."), [](APushed& One) { One.Speed = V(300, 0, 300); One.Spin = V(0, 0, 90); });
 	Pushed(TEXT("center"), EPush::Center, TEXT("Its center of mass is moved, and then it's pushed."));
+	Scene(TEXT("tops/given"), 0.7, TEXT("It is given 7000 degrees a second. The project's Max Angular Velocity is Unreal's own, 3600."), []
+	{
+		Watch(TEXT("top"), Put<ATop>(V(0, 0, 0), [](ATop& One) { One.Spin = V(0, 0, 7000); }), TEXT("Turns May"));
+	});
+	Scene(TEXT("tops/set"), 0.7, TEXT("Its code gives it a Max Angular Velocity of 85 radians a second as it plays, which is 4870 degrees."), []
+	{
+		Watch(TEXT("top"), Put<ATop>(V(0, 0, 0), [](ATop& One) { One.Spin = V(0, 0, 7000); One.bAlways = true; One.Sets = ETop::Radians; One.To = 85; }), TEXT("Turns May"));
+	});
 	Scene(TEXT("pushed/another"), 0.7, TEXT("One Actor pushes another's body."), []
 	{
 		ACrate* Other = Put<ACrate>(V(300, 0, 0));

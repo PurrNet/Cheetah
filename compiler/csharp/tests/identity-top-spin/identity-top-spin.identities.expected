@@ -1,0 +1,65 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Level", "class": "Level", "file": "Level.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "court", "key": "court", "kind": "prefab", "serialized": true, "spawned": { "file": "Level.cs", "line": 10 }, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Level_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 10 }],
+      "commands": [] },
+    { "name": "Manager", "class": "Manager", "file": "Manager.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "topPrefab", "key": "topPrefab", "kind": "prefab", "serialized": true, "spawned": { "file": "Manager.cs", "line": 31 }, "shape": 1 },
+        { "name": "placed", "key": "placed", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "first", "key": "first", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "second", "key": "second", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "third", "key": "third", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "project", "key": "project", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "placedMay", "key": "placedMay", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "firstMay", "key": "firstMay", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "firstAtOnce", "key": "firstAtOnce", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "secondMay", "key": "secondMay", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "thirdMay", "key": "thirdMay", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "own", "key": "own", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "scaled", "key": "scaled", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "turnedOver", "key": "turnedOver", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "endless", "key": "endless", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Manager_OnEarlySpawned", "method": "OnEarlySpawned", "kind": "on", "line": 18 }, { "purr": "Manager_Run", "method": "Run", "kind": "simulate", "line": 25 }],
+      "commands": [] },
+    { "name": "Manager2D", "class": "Manager2D", "file": "Manager2D.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "wheel", "key": "wheel", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "project", "key": "project", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "tenth", "key": "tenth", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "least", "key": "least", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Manager2D_Run", "method": "Run", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Spinner", "class": "Spinner", "file": "Spinner.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "may", "key": "may", "kind": "state", "serialized": true, "shape": 4 }
+      ],
+      "requires": ["Box3D.Body"],
+      "methods": [{ "purr": "Spinner_Run", "method": "Run", "kind": "simulate", "line": 11 }],
+      "commands": [] },
+    { "name": "Top", "class": "Top", "file": "Top.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "prefab", "type": "Prefab" },
+    { "form": "prefab", "type": "Prefab<Top>", "of": "Top" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody" },
+    { "form": "number", "type": "int" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "PurrRigidbody2D" }
+  ],
+  "enums": [] }

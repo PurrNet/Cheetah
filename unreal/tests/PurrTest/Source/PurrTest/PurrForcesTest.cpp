@@ -14,6 +14,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "PhysicsEngine/PhysicsSettings.h"
 #include "PurrBody.h"
 #include "PurrBuild.h"
 #include "PurrCharacterMovement.h"
@@ -150,6 +151,34 @@ void CheckForces(UPurrMatch* Match, UWorld* World)
 			Drawn.Say(Turn, TEXT("bGravityEnabled"), On);
 		}
 	});
+	// Three that spin as fast as they may: by the project's Max Angular Velocity, by their Details', and by what their graph sets
+	const auto Top = [](const TCHAR* Name, float Own, const TCHAR* Sets)
+	{
+		return WithBody(Name, [Own](UPurrBodyComponent* Body)
+		{
+			Body->GravityScale = 0;
+			Body->bOverrideMaxAngularVelocity = Own > 0;
+			Body->MaxAngularVelocity = Own;
+		}, [Sets](FFlowDrawing& Drawn)
+		{
+			Drawn.Variable(TEXT("Turns"), FDrawing::Type(S::PC_Struct, TBaseStructure<FVector>::Get()));
+			Drawn.Compile();
+			Drawn.From(Drawn.Event(TEXT("SimulatedTick")));
+			UEdGraphNode* Is = Drawn.Call(UPurrBodyComponent::StaticClass(), TEXT("GetPhysicsAngularVelocityInDegrees"));
+			Drawn.Wire(Drawn.Get(TEXT("Body")), TEXT("Body"), Is, TEXT("self"));
+			Drawn.Wire(Is, TEXT("ReturnValue"), Drawn.Do(Drawn.Set(TEXT("Turns"))), TEXT("Turns"));
+			if (Sets)
+			{
+				UEdGraphNode* Limit = Drawn.Do(Drawn.Call(UPurrBodyComponent::StaticClass(), TEXT("SetPhysicsMaxAngularVelocityInDegrees")));
+				Drawn.Wire(Drawn.Get(TEXT("Body")), TEXT("Body"), Limit, TEXT("self"));
+				Drawn.Say(Limit, TEXT("NewMaxAngVel"), Sets);
+			}
+			UEdGraphNode* Spin = Drawn.Do(Drawn.Call(UPurrBodyComponent::StaticClass(), TEXT("SetPhysicsAngularVelocityInDegrees")));
+			Drawn.Wire(Drawn.Get(TEXT("Body")), TEXT("Body"), Spin, TEXT("self"));
+			Drawn.Say(Spin, TEXT("NewVelocity"), TEXT("0,0,9000"));
+		});
+	};
+	UClass* Tops[] = { Top(TEXT("BP_Top"), 0, nullptr), Top(TEXT("BP_TopOfItsOwn"), 720, nullptr), Top(TEXT("BP_TopThatSets"), 720, TEXT("360")) };
 	const FVector Beside(0, 1000, 0);
 	ASimulatedActor* Men[] = { World->SpawnActor<ASimulatedActor>(Pusher(TEXT("BP_PushesLow"), true), PusherAt, FRotator::ZeroRotator),
 		World->SpawnActor<ASimulatedActor>(Pusher(TEXT("BP_Pushes"), false), PusherAt + Beside, FRotator::ZeroRotator) };
@@ -157,6 +186,8 @@ void CheckForces(UPurrMatch* Match, UWorld* World)
 	ASimulatedActor* Pushed = World->SpawnActor<ASimulatedActor>(Barrel, FVector(100, 3000, 500), FRotator::ZeroRotator);
 	const FVector High(0, -2000, 6000);
 	ASimulatedActor* Falling[] = { World->SpawnActor<ASimulatedActor>(Feather, High, FRotator::ZeroRotator), World->SpawnActor<ASimulatedActor>(Balloon, High - Beside, FRotator::ZeroRotator) };
+	ASimulatedActor* Spinning[3];
+	for (int32 k = 0; k < 3; k++) Spinning[k] = World->SpawnActor<ASimulatedActor>(Tops[k], FVector(-3000, 500 * k, 3000), FRotator::ZeroRotator);
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a level with a character and what it pushes builds"));
 	for (int32 Frame = 0; Frame < 400 && Match->GetTick() < PushedFor; Frame++)
 	{
@@ -169,7 +200,12 @@ void CheckForces(UPurrMatch* Match, UWorld* World)
 			Men[k]->GetActorLocation().X);
 		Check(Unreals[k] > 300 && FMath::IsNearlyEqual(Went, Unreals[k], Unreals[k] * 0.25), k ? TEXT("and where it's met, as Unreal's does by default") : TEXT("a character pushes a crate as far as Unreal's own does"));
 	}
-	const auto Is = [Pushed](const TCHAR* Name) { return *Pushed->GetClass()->FindPropertyByName(Name)->ContainerPtrToValuePtr<FVector>(Pushed); };
+	const auto Has = [](const AActor* Of, const TCHAR* Name) { return *Of->GetClass()->FindPropertyByName(Name)->ContainerPtrToValuePtr<FVector>(Of); };
+	const auto Is = [&Has, Pushed](const TCHAR* Name) { return Has(Pushed, Name); };
+	const double Spins[] = { Has(Spinning[0], TEXT("Turns")).Z, Has(Spinning[1], TEXT("Turns")).Z, Has(Spinning[2], TEXT("Turns")).Z };
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      three bodies spin at %.1f, %.1f and %.1f degrees a second at most"), Spins[0], Spins[1], Spins[2]);
+	Check(FMath::IsNearlyEqual(Spins[0], double(UPhysicsSettings::Get()->MaxAngularVelocity), 1.0), TEXT("a body spins as fast as the project's Max Angular Velocity"));
+	Check(FMath::IsNearlyEqual(Spins[1], 720.0, 0.5) && FMath::IsNearlyEqual(Spins[2], 360.0, 0.5), TEXT("or its own, in its Details or as its graph sets it"));
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      the barrel is at %s, centered at %s, going at %s"), *Pushed->GetActorLocation().ToString(), *Is(TEXT("Middle")).ToString(), *Is(TEXT("Goes")).ToString());
 	Check(Is(TEXT("Goes")).X > 80 && Is(TEXT("Goes")).Z < -5, TEXT("a Blueprint's body is pushed away from a point, from where its Details center its weight"));
 	const double Under = Pushed->GetActorLocation().Z - Is(TEXT("Middle")).Z;
@@ -178,5 +214,6 @@ void CheckForces(UPurrMatch* Match, UWorld* World)
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      with a quarter of the gravity one falls %.0f cm, and %.0f where its graph turns it off and on"), Fell[0], Fell[1]);
 	Check(Fell[0] > 50 && FMath::IsNearlyEqual(Fell[0], Fell[1], 1.0), TEXT("gravity turned on again pulls as hard as its Details say"));
 	Match->Stop();
+	for (ASimulatedActor* One : Spinning) One->Destroy();
 	for (AActor* One : TArray<AActor*>{ Men[0], Men[1], Crates[0], Crates[1], Pushed, Falling[0], Falling[1], Floor }) One->Destroy();
 }

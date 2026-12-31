@@ -64,7 +64,7 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 
 	b2Vec2 gravity = context->world->gravity;
 	float h = context->h;
-	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
+	float maxAngularSpeed = context->maxAngularVelocity;
 
 	// Purr: damped as the step starts (b2World_DampFirst)
 	bool dampFirst = context->dampFirst;
@@ -130,7 +130,7 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 	const b2Body* bodies = context->world->bodies.data;
 	float h = context->h;
 	float maxLinearSpeed = context->maxLinearVelocity;
-	float maxAngularSpeed = B2_MAX_ROTATION * context->inv_dt;
+	float maxAngularSpeed = context->maxAngularVelocity;
 	float maxLinearSpeedSquared = maxLinearSpeed * maxLinearSpeed;
 	float maxAngularSpeedSquared = maxAngularSpeed * maxAngularSpeed;
 
@@ -821,7 +821,7 @@ static void b2FinalizeBodiesTask( int startIndex, int endIndex, int workerIndex,
 	float timeStep = stepContext->dt;
 	float invTimeStep = stepContext->inv_dt;
 	uint16_t worldId = world->worldId;
-	float maxAngularSpeed = B2_MAX_ROTATION * invTimeStep;
+	float maxAngularSpeed = stepContext->maxAngularVelocity;
 
 	// The body move event array should already have the correct size
 	b2BodyMoveEvent* moveEvents = world->bodyMoveEvents.data;
