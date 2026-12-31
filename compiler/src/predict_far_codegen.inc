@@ -177,14 +177,14 @@ static void gen_same_live(gen *g, const client_codec *types)
               "    purr_page *const *px = x->pages + (s->row >> cols->shift) * cols->count;\n"
               "    purr_page *const *py = y->pages + (t->row >> cols->shift) * cols->count;\n"
               "    for (uint32_t k = 1; k < cols->count; k++) {\n");
-    // Heap handles are compared through their heaps even when the page of
-    // handles is shared. Package handles can differ with no change of value.
+    const int far = g->prog->predict_far->index;
+    // Components that cannot be compared raw lane-by-lane (non-plain layout, padding,
+    // heap handles, native fields, or sparse presence with data lanes) go through
+    // field-by-field comparison.
     for (int i = 0; i < g->prog->components.count; i++) {
         const decl *d = g->prog->components.items[i];
-        if (d->is_local || !comp_lanes(d) || !comp_stored_count(g, i)) continue;
-        bool special = decl_has_text(d);
-        for (int f = 0; f < d->fields.count; f++) special |= d->fields.items[f].native;
-        if (!special) continue;
+        if (i == far || d->is_local || !comp_lanes(d) || !comp_stored_count(g, i)) continue;
+        if (comp_near_plain(d) && !comp_sparse(g, i)) continue;
         const char *name = type_cname(d);
         sb_printf(o, "        if (k == purr_comp_col_%s[a]) {\n"
                      "            %s u, v;\n"
@@ -282,11 +282,10 @@ static void gen_same_live(gen *g, const client_codec *types)
         for (int a = 0; a < g->prog->archetypes.count; a++) {
             bool spec = false;
             for (int ci = 0; !spec && !arch_local(g, a) && ci < g->prog->components.count; ci++) {
-                if (!arch_stores(g, a, ci)) continue;
+                if (ci == far || !arch_stores(g, a, ci)) continue;
                 const decl *d = g->prog->components.items[ci];
                 if (d->is_local || !comp_lanes(d)) continue;
-                if (decl_has_text(d)) spec = true;
-                for (int fi = 0; !spec && fi < d->fields.count; fi++) spec |= d->fields.items[fi].native;
+                if (!comp_near_plain(d) || comp_sparse(g, ci)) spec = true;
             }
             sb_printf(o, "%s%u", a ? ", " : "", spec ? 1u : 0u);
         }
@@ -445,11 +444,10 @@ static void gen_same_live(gen *g, const client_codec *types)
               "                        }\n"
               "                    } else {\n"
               "                        const bool idx_whole = whole || near_idx == purr_near_buf || near_idx == purr_same_buf;\n"
-              "                        if (far_col == UINT32_MAX) {\n"
-              "                            if (!purr_near_same_range(s, t, cols, c, 1u, cols->count - 1u, ent, tags, near_idx, near_n, idx_whole)) return false;\n"
-              "                        } else {\n"
-              "                            if (far_col > 1u && !purr_near_same_range(s, t, cols, c, 1u, far_col - 1u, ent, tags, near_idx, near_n, idx_whole)) return false;\n"
-              "                            if (far_col + 1u < cols->count && !purr_near_same_range(s, t, cols, c, far_col + 1u, cols->count - far_col - 1u, ent, tags, near_idx, near_n, idx_whole)) return false;\n"
+              "                        const uint32_t seg_from[2] = {1u, far_col != UINT32_MAX ? far_col + 1u : cols->count};\n"
+              "                        const uint32_t seg_to[2] = {far_col != UINT32_MAX ? far_col : cols->count, cols->count};\n"
+              "                        for (uint32_t seg = 0u; seg < 2u; seg++) {\n"
+              "                            if (seg_from[seg] < seg_to[seg] && !purr_near_same_range(s, t, cols, c, seg_from[seg], seg_to[seg] - seg_from[seg], ent, tags, near_idx, near_n, idx_whole)) return false;\n"
               "                        }\n"
               "                    }\n"
               "                }\n"
