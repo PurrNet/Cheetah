@@ -23,7 +23,7 @@ void b3t_check(bool on, bool whenever);
 void b3t_forget(void);
 void b3t_keep(bool on);
 
-#define PEDALS_HASH UINT64_C(0x4dedd71de694ef04)
+#define PEDALS_HASH UINT64_C(0x2ebc7e7d4c3af86c)
 
 static const float DT = 0.02f;
 
