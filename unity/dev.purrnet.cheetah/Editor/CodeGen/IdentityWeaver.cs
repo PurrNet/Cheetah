@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CodeGen
         const int AsBytes = 0, AsWhole = 1, AsText = 2, AsNone = 3, AsReference = 4, AsRow = 5, AsPlayer = 6, AsFields = 7, AsLetter = 9, AsList = 16, InLocal = 32;
         const int AsCollection = 8;
         const string ListName = "System.Collections.Generic.List`1";
-        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid, PurrCharacterController or CharacterController, ScriptableObject and tile assets, your own structs and classes, and arrays, lists, queues, stacks, dictionaries and sets of them";
+        const string ShownKinds = "numbers, bools, enums, characters, text, Unity and Unity.Mathematics vectors, Entity, references to simulated classes and to a PurrRigidbody, PurrRigidbody2D, PurrWheelCollider, PurrCar, PurrAnimator, PurrNavMeshAgent, NavMeshObstacle, NavMeshLink, Tilemap, Grid, PurrCharacterController, PurrCharacterController2D or CharacterController, ScriptableObject and tile assets, your own structs and classes, and arrays, lists, queues, stacks, dictionaries and sets of them";
 
         // A field of a simulated class that is the simulation's: the match's state, or this machine's ([Local])
         sealed class State
@@ -699,7 +699,7 @@ namespace PurrNet.Cheetah.CodeGen
         static bool IsBody(TypeReference type) =>
             type != null && !type.IsArray && !type.IsByReference
             && (type.Namespace == Space
-                ? type.Name == "PurrRigidbody" || type.Name == "PurrRigidbody2D" || type.Name == "PurrWheelCollider" || type.Name == "PurrCar" || type.Name == "PurrAnimator" || type.Name == "PurrNavMeshAgent" || type.Name == "PurrCharacterController"
+                ? type.Name == "PurrRigidbody" || type.Name == "PurrRigidbody2D" || type.Name == "PurrWheelCollider" || type.Name == "PurrCar" || type.Name == "PurrAnimator" || type.Name == "PurrNavMeshAgent" || type.Name == "PurrCharacterController" || type.Name == "PurrCharacterController2D"
                 : type.Namespace == "UnityEngine" && type.Name == "CharacterController" || IsUnitys(type.FullName));
 
         // ...and those that are Unity's own, which show what the match has of them
@@ -2253,7 +2253,7 @@ namespace PurrNet.Cheetah.CodeGen
                 // its PurrRigidbody2D, the same way (Lowerer.Unity.Physics2D.cs), and Box3D's CharacterController
                 // Unity's (Lowerer.Unity.Controller.cs), whose capsule and filter the bake writes with it. Box3D's Wheel
                 // is its PurrWheelCollider (Lowerer.Unity.Physics.Wheels.cs), and its Car the PurrCar
-                // (Lowerer.Unity.Physics.Cars.cs). Navigation's Agent is its PurrNavMeshAgent, its Obstacle Unity's
+                // (Lowerer.Unity.Physics.Cars.cs), and Box2D's CharacterController its PurrCharacterController2D. Navigation's Agent is its PurrNavMeshAgent, its Obstacle Unity's
                 // NavMeshObstacle, and its Link Unity's NavMeshLink, or the older OffMeshLink (Lowerer.Unity.Agents.cs).
                 // And Tiles' Tilemap and CellGrid are Unity's Tilemap and Grid (Lowerer.Unity.Tilemaps.cs)
                 string name;
@@ -2268,6 +2268,8 @@ namespace PurrNet.Cheetah.CodeGen
                     name = PurrWheelType;
                 else if (needed == "Box3D.Car")
                     name = PurrCarType;
+                else if (needed == "Box2D.CharacterController")
+                    name = PurrController2DType;
                 else if (needed == "Navigation.Agent")
                     name = PurrAgentType;
                 else if (needed == "Navigation.Obstacle")
@@ -2367,6 +2369,7 @@ namespace PurrNet.Cheetah.CodeGen
 
         const string PurrBodyType = "PurrNet.Cheetah.PurrRigidbody", PurrBody2DType = "PurrNet.Cheetah.PurrRigidbody2D";
         const string PurrControllerType = "PurrNet.Cheetah.PurrCharacterController", PurrWheelType = "PurrNet.Cheetah.PurrWheelCollider", PurrCarType = "PurrNet.Cheetah.PurrCar";
+        const string PurrController2DType = "PurrNet.Cheetah.PurrCharacterController2D";
         const string PurrAgentType = "PurrNet.Cheetah.PurrNavMeshAgent", ObstacleType = "UnityEngine.AI.NavMeshObstacle";
         const string LinkType = "Unity.AI.Navigation.NavMeshLink", OldLinkType = "UnityEngine.AI.OffMeshLink";
         const string TilemapType = "UnityEngine.Tilemaps.Tilemap", GridType = "UnityEngine.Grid", TileType = "UnityEngine.Tilemaps.TileBase";

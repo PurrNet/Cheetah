@@ -45,6 +45,9 @@ func _initialize() -> void:
 			printerr("FAIL %s: its scenes (%s) aren't in this project; run.cmake (MODE=docs) runs such a page in a project of its own" % [project, ", ".join(missing)])
 			continue
 		var lower := PurrLower.new()
+		lower.resource_scripts = PurrBuild.resource_scripts(scripts.map(func(s: Dictionary) -> Dictionary:
+			return {"path": s.path, "text": s.text, "header": PurrGDParser.read_header(s.text)}))
+		lower.resource_finder = func(types: Array, literal: Callable) -> PurrBuildResources: return PurrBuildResources.new(types, literal)
 		for s in _simulated(scripts):
 			if s.text.contains("\nextends SimulatedEvents") or s.text.begins_with("extends SimulatedEvents"):
 				lower.events_scripts.append({"path": s.path, "text": s.text, "autoload": s.path.get_file().get_basename().to_pascal_case()})
@@ -95,7 +98,13 @@ func _checked(lower: PurrLower, folder: String, purrc: String, packages: String)
 	f = FileAccess.open(game + ".map", FileAccess.WRITE)
 	f.store_string(PurrLineMap.text(lower.lines, lower.host_names(), lower.nothing))
 	f.close()
-	var ran := PurrSaid.run(purrc, PackedStringArray([game, "--schedule", "--packages", packages]))
+	var files := PackedStringArray([game])
+	if lower.resources.rows != null:   # what its code reads of the project's Resources, which a page has none of
+		files.append(folder.path_join(PurrBuildResources.FILE))
+		f = FileAccess.open(files[1], FileAccess.WRITE)
+		f.store_string(lower.resources.rows.text(lower.resources.found.keys()))
+		f.close()
+	var ran := PurrSaid.run(purrc, files + PackedStringArray(["--schedule", "--packages", packages]))
 	if ran.code == 0:
 		return []
 	var found := []

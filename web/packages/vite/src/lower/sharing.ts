@@ -151,7 +151,7 @@ export class Sharing {
         }
         if (ts.isSpreadElement(e)) return this.kept(e.expression, bare(e.expression));
         if (ts.isObjectLiteralExpression(e)) {
-            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e)
+            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e).filter(s => !isReplaced(p, s.path[0]!))
                 : ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) ? under(p.name.text, this.shared(p.initializer))
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
@@ -1127,6 +1127,12 @@ export function bare(node: ts.Expression): ts.Expression {
 /** An expression's code, the same for each way to write one place. */
 export function written(e: ts.Expression): string {
     return bare(e).getText().replace(/\s+|!(?!=)/g, "");
+}
+
+/** Whether the object that `...of` is in writes the field `name` after it: `{ ...slot, count: 1 }` has nothing of slot's count. */
+export function isReplaced(of: ts.SpreadAssignment, name: string): boolean {
+    const { properties } = of.parent;
+    return properties.slice(properties.indexOf(of) + 1).some(p => !ts.isSpreadAssignment(p) && p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name);
 }
 
 /** What a function gives: each `return`'s value, and none of a function's in it. */

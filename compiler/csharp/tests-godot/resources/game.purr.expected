@@ -1,0 +1,104 @@
+settings
+{
+    title = "Resources";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Display
+    {
+        int Turns;
+    }
+
+    [Tick]
+    system Display_Step(mut Display display)
+    {
+        display.Turns++;
+    }
+
+    component Fighter
+    {
+        WeaponData Weapon;
+        List<WeaponData> Shop;
+        List<WeaponData> Owned = [];
+        int Hurt;
+        float Reach;
+        string Shown = "";
+    }
+
+    [Tick]
+    system Fighter_Step(mut Fighter fighter)
+    {
+        if (fighter.Weapon == default) return;
+        fighter.Hurt += fighter.Weapon.Damage + WeaponData_DamageAt(fighter.Weapon, 1);
+        fighter.Reach = fighter.Weapon.Range + fighter.Weapon.Muzzle.x;
+        fighter.Shown = fighter.Weapon.Title;
+        if (WeaponData_Strong(fighter.Weapon) && fighter.Weapon.Rarity == Rarity.Rare) fighter.Hurt++;
+        foreach (var one in fighter.Shop)
+        {
+            if (one != default && !fighter.Owned.Contains(one)) fighter.Owned.Add(one);
+        }
+        var next = fighter.Weapon.Next;
+        if (next != default) fighter.Weapon = next;
+    }
+
+    command(WeaponData choice) Fighter_Pick(mut Fighter fighter, with ownership)
+    {
+        if (fighter.Owned.Contains(choice)) fighter.Weapon = choice;
+    }
+
+    component Shot
+    {
+        WeaponData From;
+        int Odd;
+        string Id = "bow";
+    }
+
+    [Tick]
+    system Shot_Fire(mut Shot shot, mut World world)
+    {
+        if (shot.From == default || shot.From.Shot == default) return;
+        Entity<Shot> made = Spawn(shot.From.Shot, Shot { From = shot.From });
+        Godot.PutUnder(world, made, this);
+        if (WeaponData.Row_weapons__sword == shot.From) shot.Odd++;
+        shot.From = GodotResources.Game_WeaponData($"res://weapons/{shot.Id}.tres");
+        if (shot.From == Shot_Plain) shot.Odd = Shot_Plain.Damage;
+        if (WeaponData.Row_weapons__bow_x2d_2 == shot.From || shot.From == WeaponData.Row_weapons__sword) shot.Odd++;
+    }
+
+    data WeaponData
+    {
+        int Damage = 3;
+        float Range = 1.5;
+        string Title = "";
+        Rarity Rarity;
+        float3 Muzzle;
+        List<int> Upgrades = [1, 2];
+        WeaponData Next;
+        Prefab<Shot> Shot;
+    }
+
+    enum Rarity
+    {
+        Common,
+        Rare,
+    }
+
+    int WeaponData_DamageAt(WeaponData self, int level)
+    {
+        return level < self.Upgrades.count ? self.Damage + self.Upgrades[level] : self.Damage;
+    }
+
+    bool WeaponData_Strong(WeaponData self)
+    {
+        return self.Damage > 5;
+    }
+
+    const WeaponData Shot_Plain = WeaponData.Row_weapons__plain;
+}
+
+// Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)
+component GodotScene { [Number("GodotScene")] int scene = -1; }

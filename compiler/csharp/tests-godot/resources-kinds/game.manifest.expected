@@ -1,0 +1,100 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [],
+  "loaded": [],
+  "loadedAs": [],
+  "rows": [
+    { "path": "res://weapons/sword.tres", "of": "Game.Sword", "made": "GD.Load<Sword>(\"res://weapons/sword.tres\")", "file": "Fighter.cs", "line": 42 }
+  ],
+  "rowsFound": ["Game.Sword", "Game.Weapon"],
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Game.Caster", "class": "Game.Caster", "file": "Caster.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "Cast", "key": "Cast", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "At", "key": "At", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "Paid", "key": "Paid", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Caster_Step", "method": "Step", "kind": "simulate", "line": 13 }],
+      "commands": [] },
+    { "name": "Game.Fighter", "class": "Game.Fighter", "file": "Fighter.cs", "line": 9, "transform": false,
+      "fields": [
+        { "name": "Held", "key": "Held", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "Spare", "key": "Spare", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "Rack", "key": "Rack", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "Owned", "key": "Owned", "kind": "state", "serialized": true, "shape": 5, "default": "[]" },
+        { "name": "Hurt", "key": "Hurt", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Swords", "key": "Swords", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Far", "key": "Far", "kind": "state", "serialized": true, "shape": 6 },
+        { "name": "Shown", "key": "Shown", "kind": "state", "serialized": true, "shape": 7, "default": "\"\"" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Game.Fighter_Step", "method": "Step", "kind": "simulate", "line": 21 }],
+      "commands": [{ "purr": "Game.Fighter_Pick", "method": "Pick", "payload": [4], "line": 48 }] },
+    { "name": "Game.Target", "class": "Game.Target", "file": "Target.cs", "line": 5, "transform": false,
+      "fields": [
+        { "name": "Hot", "key": "Hot", "kind": "state", "serialized": true, "shape": 6 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "data", "type": "Game.Effect" },
+    { "form": "entity", "type": "Entity", "of": "Game.Target" },
+    { "form": "number", "type": "int" },
+    { "form": "data", "type": "Game.Weapon" },
+    { "form": "data", "type": "Game.Weapon", "cs": "Game.Sword" },
+    { "form": "list", "type": "List<Game.Weapon>", "element": 3 },
+    { "form": "number", "type": "float" },
+    { "form": "string", "type": "string" }
+  ],
+  "enums": [],
+  "data": [
+    { "name": "Game.Bow", "class": "Game.Bow", "file": "Weapons.cs", "line": 34, "row": "Game.Weapon", "number": 2, "last": 2,
+      "fields": [
+        { "name": "Damage", "key": "Damage", "of": "Game.Weapon", "shape": 2 },
+        { "name": "Next", "key": "Next", "of": "Game.Weapon", "shape": 3 },
+        { "name": "Edge", "key": "Edge", "said": "Bow_Edge", "shape": 2 }
+      ] },
+    { "name": "Game.Burn", "class": "Game.Burn", "file": "Effects.cs", "line": 16, "row": "Game.Effect", "number": 2, "last": 2,
+      "fields": [
+        { "name": "Uses", "key": "Uses", "of": "Game.Effect", "shape": 2 },
+        { "name": "Cost", "key": "Cost", "said": "Burn_Cost", "shape": 2 },
+        { "name": "Heat", "key": "Heat", "said": "Burn_Heat", "shape": 6 }
+      ] },
+    { "name": "Game.Effect", "class": "Game.Effect", "file": "Effects.cs", "line": 7, "row": "Game.Effect", "number": 1, "last": 3,
+      "fields": [
+        { "name": "Uses", "key": "Uses", "shape": 2 }
+      ] },
+    { "name": "Game.Greatsword", "class": "Game.Greatsword", "file": "Weapons.cs", "line": 25, "row": "Game.Weapon", "number": 4, "last": 4,
+      "fields": [
+        { "name": "Damage", "key": "Damage", "of": "Game.Weapon", "shape": 2 },
+        { "name": "Next", "key": "Next", "of": "Game.Weapon", "shape": 3 },
+        { "name": "Edge", "key": "Edge", "said": "Sword_Edge", "of": "Game.Sword", "shape": 2 },
+        { "name": "Length", "key": "Length", "said": "Greatsword_Length", "shape": 6 }
+      ] },
+    { "name": "Game.Push", "class": "Game.Push", "file": "Effects.cs", "line": 30, "row": "Game.Effect", "number": 3, "last": 3,
+      "fields": [
+        { "name": "Uses", "key": "Uses", "of": "Game.Effect", "shape": 2 },
+        { "name": "Uses", "key": "Uses", "said": "Push_Uses", "shape": 2 }
+      ] },
+    { "name": "Game.Sword", "class": "Game.Sword", "file": "Weapons.cs", "line": 17, "row": "Game.Weapon", "number": 3, "last": 4,
+      "fields": [
+        { "name": "Damage", "key": "Damage", "of": "Game.Weapon", "shape": 2 },
+        { "name": "Next", "key": "Next", "of": "Game.Weapon", "shape": 3 },
+        { "name": "Edge", "key": "Edge", "said": "Sword_Edge", "shape": 2 }
+      ] },
+    { "name": "Game.Weapon", "class": "Game.Weapon", "file": "Weapons.cs", "line": 6, "row": "Game.Weapon", "number": 1, "last": 4,
+      "fields": [
+        { "name": "Damage", "key": "Damage", "shape": 2 },
+        { "name": "Next", "key": "Next", "shape": 3 }
+      ] }
+  ],
+  "changes": [
+    { "class": "Game.Fighter", "method": "Pick", "file": "Fighter.cs", "line": 48, "sent": true }
+  ] }
+
+}

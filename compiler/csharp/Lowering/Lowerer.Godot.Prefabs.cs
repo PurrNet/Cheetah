@@ -282,15 +282,18 @@ namespace PurrNet.Cheetah.CSharp
         // have one name, as it reads back from the left: `__` is `/`, `_x` and a hex digit start a character's code, which ends at
         // the next `_`, and any other `_` is itself. So a `_` that would read as one of those is written by its code, as is anything
         // but a letter and a digit, and only a last `.tscn` is left out. The addon has the same rule (PurrLowerScene.prefab_of)
-        internal static string GodotScenePrefab(string path)
+        internal static string GodotScenePrefab(string path) => GodotNameOf(path, "Scene_", ".tscn");
+
+        // The same of any file (PurrLowerScene.name_of), whose usual ending `ends` is left out
+        static string GodotNameOf(string path, string starts, string ends)
         {
             if (path.StartsWith("res://", StringComparison.Ordinal))
                 path = path.Substring(6);
-            if (path.EndsWith(".tscn", StringComparison.Ordinal))
-                path = path.Substring(0, path.Length - 5);
+            if (path.EndsWith(ends, StringComparison.Ordinal))
+                path = path.Substring(0, path.Length - ends.Length);
             bool plain(int at) => at >= 0 && at < path.Length && (path[at] >= 'a' && path[at] <= 'z' || path[at] >= 'A' && path[at] <= 'Z' || path[at] >= '0' && path[at] <= '9');
             bool hex(int at) => at < path.Length && (path[at] >= '0' && path[at] <= '9' || path[at] >= 'a' && path[at] <= 'f');
-            var name = new StringBuilder("Scene_");
+            var name = new StringBuilder(starts);
             for (int i = 0; i < path.Length; i++)
             {
                 char c = path[i];
@@ -1372,7 +1375,7 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(first ? "\n" : ",\n").Append("    { \"path\": ").Append(Json(loaded.Key.Path)).Append(", \"of\": ").Append(Json(loaded.Key.Of)).Append(GodotMadeAt(loaded.First().Call, path)).Append(" }");
                 first = false;
             }
-            json.Append(first ? "]" : "\n  ]");
+            json.Append(first ? "]" : "\n  ]").Append(GodotRowsFile(path));
             if (AnglesFile() is string angles)
                 json.Append(",\n  \"angles\": ").Append(angles);
             return json.ToString();

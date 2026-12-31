@@ -265,6 +265,19 @@ struct Enemy
     List<Kind>? drops;
 }
 
+struct Object_speed_volume_music
+{
+    float speed;
+    float volume;
+    Music music;
+}
+
+struct Music
+{
+    int track;
+    bool on;
+}
+
 struct Level
 {
     int hp;

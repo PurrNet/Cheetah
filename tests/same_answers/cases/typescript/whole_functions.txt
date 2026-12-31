@@ -1,0 +1,76 @@
+Functions outside the classes, and in a method, that give a whole number or a list of them by what a list's or a Map's own methods give: an i32's place takes it.
+
+### WholeSums
+type ItSpot = { by: i32; far: number };
+const itSum = (l: i32[]) => l.reduce((a, b) => a + b, 0);
+const itMost = (l: i32[]) => l.reduce((a, b) => Math.max(a, b));
+const itBy = (l: ItSpot[]) => l.reduce((a, b) => a + b.by, 0);
+const itFar = (l: ItSpot[]) => l.reduce((a, b) => a + b.far, 0);
+const itLetters = (l: string[]) => l.reduce((a, b) => a + b.length, 0);
+const itHalf = (l: i32[]) => l.reduce((a, b) => a + b / 2, 0);
+export class It extends Simulated {
+    out: string[] = []; w: i32 = 0; all: i32[] = [3, 1, 2]; spots: ItSpot[] = [{ by: 1, far: 0.5 }, { by: 2, far: 1.5 }];
+    @on(Events.Spawned) run() {
+        this.w = itSum(this.all); this.out.push(`${this.w} ${itSum(this.all) / 4}`);
+        this.w = itMost(this.all); this.out.push(`${this.w}`);
+        this.w = itBy(this.spots); this.out.push(`${this.w} ${itFar(this.spots)} ${itHalf(this.all)}`);
+        this.w = itLetters(["a", "bcd"]); this.out.push(`${this.w}`);
+        const f = (l: i32[]) => l.reduce((a, b) => a * b, 1); this.w = f(this.all); this.out.push(`${this.w}`);
+        this.w = itSum([]); this.out.push(`${this.w}`);
+    }
+}
+
+### WholeFound
+type ItSpot = { by: i32; far: number };
+const itFirst = (l: ItSpot[]) => l.find(p => p.by > 1)?.by ?? -1;
+const itOver = (l: i32[], v: i32) => l.find(p => p > v);
+const itPlace = (l: i32[], v: i32) => l.indexOf(v);
+const itWhere = (l: ItSpot[]) => l.findIndex(p => p.far > 1);
+const itOr = (a: i32, b: i32) => a || b;
+const itPop = (l: i32[]) => { const own = [...l]; return own.pop()!; };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; w: i32 = 0; all: i32[] = [3, 1, 2]; spots: ItSpot[] = [{ by: 1, far: 0.5 }, { by: 2, far: 1.5 }];
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.w = itFirst(this.spots); this.out.push(`${this.w} ${itFirst([]) / 2}`);
+        this.w = itOver(this.all, 1) ?? -1; this.out.push(`${this.w} ${itOver(this.all, 9) === undefined} ${itOver(this.all, this.next()) ?? 0} ${this.n}`);
+        this.w = itPlace(this.all, 2); this.out.push(`${this.w} ${itPlace(this.all, 9)} ${itWhere(this.spots)}`);
+        this.w = itOr(this.n, this.next()); this.out.push(`${this.w} ${this.n} ${itOr(0, 4)}`);
+        this.w = itPop(this.all); this.out.push(`${this.w} ${this.all.length}`);
+    }
+}
+
+### WholeListsGiven
+const itDoubled = (l: i32[]) => l.map(v => v * 2);
+const itOver = (l: i32[]) => l.filter(v => v > 1);
+const itHalves = (l: i32[]) => l.map(v => v / 2);
+export class It extends Simulated {
+    out: string[] = []; w: i32 = 0; all: i32[] = [3, 1, 2];
+    @on(Events.Spawned) run() {
+        const twice = itDoubled(this.all); this.w = twice[0]; this.out.push(`${this.w} ${twice.join()} ${twice[1] / 4}`);
+        const over = itOver(this.all); this.w = over[1]; this.out.push(`${this.w} ${over.length}`);
+        const halves = itHalves(this.all); this.out.push(`${halves[0]} ${halves.join()}`);
+        this.all = itDoubled(itOver(this.all)); this.out.push(`${this.all.join()}`);
+    }
+}
+
+### WholeOfMapsAndSets
+const itLeft = (m: Map<string, i32>, k: string) => m.get(k) ?? 0;
+const itAll = (m: Map<string, i32>) => { let s = 0; for (const [k, v] of m) s += k.length * v; return s; };
+const itKeys = (m: Map<i32, string>) => { let s = 0; for (const [k] of m) s += k; return s; };
+const itValues = (m: Map<string, i32>) => { let s = 0; for (const v of m.values()) s += v; return s; };
+const itSet = (l: Set<i32>) => { let s = 0; for (const v of l) s += v; return s; };
+const itSize = (m: Map<string, i32>) => m.size;
+const itFar = (m: Map<string, number>) => { let s = 0; for (const v of m.values()) s += v; return s; };
+export class It extends Simulated {
+    out: string[] = []; w: i32 = 0; left = new Map<string, i32>(); names = new Map<i32, string>(); seen = new Set<i32>(); far = new Map<string, number>();
+    @on(Events.Spawned) run() {
+        this.left.set("a", 3); this.left.set("bc", 4); this.names.set(5, "e"); this.names.set(6, "f"); this.seen.add(2); this.seen.add(7); this.far.set("a", 0.5); this.far.set("b", 0.25);
+        this.w = itLeft(this.left, "bc"); this.out.push(`${this.w} ${itLeft(this.left, "z")}`);
+        this.w = itAll(this.left); this.out.push(`${this.w} ${itAll(this.left) / 2}`);
+        this.w = itKeys(this.names); this.out.push(`${this.w}`);
+        this.w = itValues(this.left); this.out.push(`${this.w}`);
+        this.w = itSet(this.seen); this.out.push(`${this.w}`);
+        this.w = itSize(this.left); this.out.push(`${this.w} ${itFar(this.far)}`);
+    }
+}

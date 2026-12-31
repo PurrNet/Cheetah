@@ -16,8 +16,9 @@ import { NAV_PARTS, navNamed } from "./agents.js";
 import { isConstant } from "./helpers.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
+import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
-import { isAll, literalType } from "./literals.js";
+import { isAll, listed, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
     articled, CARRIED, docOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameKept, sameType, schemaName, spoken,
@@ -66,6 +67,12 @@ function isGetter(node: ts.Node): boolean {
 function isGames(node: ts.Node): boolean {
     const file = node.getSourceFile();
     return !file.isDeclarationFile && !OWN_FILE.test(file.fileName) && !/[\\/]node_modules[\\/]/.test(file.fileName);
+}
+
+/** What names `type`: what its alias does, and what `Readonly<Cell>` is of. */
+function nameOf(type: ts.Type): ts.Symbol | undefined {
+    const { aliasSymbol: alias, aliasTypeArguments: given } = type;
+    return alias?.name === "Readonly" && given?.length === 1 && alias.declarations?.[0]?.getSourceFile().isDeclarationFile ? nameOf(given[0]!) : alias ?? type.getSymbol();
 }
 
 /** What a variable names (Classes.named). `each`: one of those in `of`, which a loop goes over, or a copy of that: `for (const slot of [...this.bag])`. */
@@ -948,7 +955,10 @@ export class Classes {
     }
 
     private namedBy(made: ts.VariableDeclaration | ts.BindingElement): NamedPlace | null {
-        if (!ts.isIdentifier(made.name) || !this.isKept(this.checker.getTypeAtLocation(made.name))) return null;
+        if (!ts.isIdentifier(made.name)) return null;
+        // (A type that only a method's own variables have is read here, before the first of them is)
+        const type = this.checker.getTypeAtLocation(made.name);
+        if (!this.isKept(type) && !(this.typeQuietly(made.name, type) && this.isKept(type))) return null;
         // for (const [id, slot] of this.byId)
         const whole = ts.isBindingElement(made) ? made.parent.parent : made;
         if (!ts.isVariableDeclaration(whole)) return null;
@@ -1098,7 +1108,7 @@ export class Classes {
             const of = new Set(type.types.map(t => this.structOfType(t)));
             return of.size === 1 ? [...of][0] : undefined;
         }
-        const node = this.structNode(type.aliasSymbol ?? type.getSymbol());
+        const node = this.structNode(nameOf(type));
         return node ? this.structs.get(node) : undefined;
     }
 
@@ -1143,7 +1153,7 @@ export class Classes {
     structExpected(type: ts.Type | undefined, at: ts.Node): PType | null | undefined {
         if (!type) return undefined;
         type = this.checker.getNonNullableType(type);
-        return this.structOf(type.aliasSymbol ?? type.getSymbol(), at);
+        return this.structOf(nameOf(type), at);
     }
 
     /** Resolve through the member symbol so imports and namespace aliases keep the declaration's name. */
@@ -2501,16 +2511,13 @@ export class Classes {
             return null;
         }
         if (ts.isParenthesizedTypeNode(node)) return this.typeOfNode(node.type, at);
-        if (ts.isArrayTypeNode(node)) {
-            if (node.elementType.kind === ts.SyntaxKind.AnyKeyword || node.elementType.kind === ts.SyntaxKind.UnknownKeyword) {
+        const element = listed(node); // (That code only reads a list changes nothing in the match)
+        if (element) {
+            if (element.kind === ts.SyntaxKind.AnyKeyword || element.kind === ts.SyntaxKind.UnknownKeyword) {
                 this.problems.push(problemAt("PTS0001", node, `${node.getText()} needs an element type, like i32[] or Vec3[]`));
                 return null;
             }
-            return this.listOf(this.typeOfNode(node.elementType, at), node, at);
-        }
-        if (ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword) {
-            this.problems.push(problemAt("PTS0001", node, `Readonly lists aren't supported. Use ${node.type.getText()}.`));
-            return null;
+            return this.listOf(this.typeOfNode(element, at), node, at);
         }
         if (ts.isUnionTypeNode(node)) {
             // What may have no value: Runner | null, Vec3 | undefined
@@ -2607,26 +2614,22 @@ export class Classes {
             if (struct !== undefined) return struct;
             if (ts.isIdentifier(written)) {
                 const tn = written.text;
-                if (tn === "Array" && typeArguments?.length === 1) {
-                    const elem = typeArguments[0]!;
-                    if (elem.kind === ts.SyntaxKind.AnyKeyword || elem.kind === ts.SyntaxKind.UnknownKeyword) {
-                        this.problems.push(problemAt("PTS0001", node, `${node.getText()} needs an element type, like i32[] or Vec3[]`));
-                        return null;
-                    }
-                    return this.listOf(this.typeOfNode(elem, at), node, at);
+                if (tn === "Readonly" && typeArguments?.length === 1) {
+                    const of = this.typeOfNode(typeArguments[0]!, at);
+                    if (!of || of.k === "struct" || of.k === "list") return of;
                 }
-                if (tn === "Map") {
+                if (tn === "Map" || tn === "ReadonlyMap") {
                     const ta = typeArguments;
                     if (!ta || ta.length !== 2) {
-                        this.problems.push(problemAt("PTS0001", node, "Map needs key and value types, like Map<PlayerID, i32>"));
+                        this.problems.push(problemAt("PTS0001", node, `${tn} needs key and value types, like ${tn}<PlayerID, i32>`));
                         return null;
                     }
                     return this.mapOf(this.typeOfNode(ta[0]!, ta[0]!), this.typeOfNode(ta[1]!, ta[1]!), node);
                 }
-                if (tn === "Set") {
+                if (tn === "Set" || tn === "ReadonlySet") {
                     const ta = typeArguments;
                     if (!ta || ta.length !== 1) {
-                        this.problems.push(problemAt("PTS0001", node, "Set needs an element type, like Set<i32>"));
+                        this.problems.push(problemAt("PTS0001", node, `${tn} needs an element type, like ${tn}<i32>`));
                         return null;
                     }
                     return this.setOf(this.typeOfNode(ta[0]!, ta[0]!), node);
@@ -2634,8 +2637,7 @@ export class Classes {
             }
         }
         if (ts.isTypeLiteralNode(node)) {
-            this.problems.push(problemAt("PTS0001", node, "Name this type so the game can declare it: write type Cell = { x: i32; y: i32 } " +
-                "on its own, and Cell here."));
+            this.problems.push(problemAt("PTS0001", node, whyNameless(this.checker, node)));
             return null;
         }
         const type = this.checker.getTypeAtLocation(node), picked = this.pickedOf(type, at); // "idle", keyof typeof SPEEDS, (typeof KINDS)[number]
@@ -2714,11 +2716,10 @@ export class Classes {
             const group = of.size === 1 ? [...of][0] : undefined;
             if (group) return this.structOf(this.checker.getSymbolAtLocation(group.root.name!), at) ?? null;
         }
-        const struct = this.structOf(type.aliasSymbol ?? type.getSymbol(), at);
+        const struct = this.structOf(nameOf(type), at);
         if (struct !== undefined) return struct;
         if (type.flags & ts.TypeFlags.Object && (type as ts.ObjectType).objectFlags & ts.ObjectFlags.ObjectLiteral) {
-            this.problems.push(problemAt("PTS0001", at, `Give ${at.getText()} its type, so the game can declare it: write type Cell = { x: i32; y: i32 } ` +
-                `outside the class, and ${at.getText()}: Cell = { ... } here.`));
+            this.problems.push(problemAt("PTS0001", at, whyNameless(this.checker, type.getSymbol()?.declarations?.[0] ?? at)));
             return null;
         }
         this.refuseType(type.flags & ts.TypeFlags.StringLike ? "string"
@@ -2787,6 +2788,11 @@ export class Classes {
         const body = bodyOf(this.checker.getNonNullableType(type));
         if (!body && this.checker.getNonNullableType(type).isUnion()) {
             this.problems.push(problemAt("PTS0001", at, `The match can't hold ${written.replace(/\s+/g, " ")}. Pick one type.`));
+            return;
+        }
+        const made = type.getSymbol()?.declarations?.[0];
+        if (made && (!type.aliasSymbol || written.startsWith("{")) && (ts.isMappedTypeNode(made) || ts.isTypeLiteralNode(made)) && isGames(made)) {
+            this.problems.push(problemAt("PTS0001", at, whyNameless(this.checker, made)));
             return;
         }
         const fix = /^Record</.test(written) ? "Use Map<K, V>." : body ? `Use ${body}.`

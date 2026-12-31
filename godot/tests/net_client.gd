@@ -35,11 +35,18 @@ var told := []                  # what Session's other events said since it aske
 var sent := 0                   # the packets it sent beside the match, and the numbers of those that came back
 var back: Array[int] = []
 var wrong := []                 # ...with something else in them than it sent
+var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (CheetahMultiplayerPeer)
 
 
 func _initialize() -> void:
 	if "relay" in OS.get_cmdline_user_args():
 		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, 0)   # The room it joins is a Player Hosted one
+	game.name = "PeerGame"
+	root.add_child(game)
+	get_multiplayer().multiplayer_peer = CheetahMultiplayerPeer.new()
+	get_multiplayer().connected_to_server.connect(func() -> void:
+		game.chat.rpc("hello")
+		game.set_ready.rpc_id(1))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	Session.start()
 
@@ -121,6 +128,9 @@ func _process(_delta: float) -> bool:
 		# (one may be lost on its way, and those sent before the host's machine said what it hears go nowhere)
 		if back.is_empty() or not wrong.is_empty():
 			return _write(["sent the host %d packets, and %d came back, wrong ones %s" % [sent, back.size(), wrong]], runner)
+		var me: int = runner.status.player
+		if game.events != ["to server", "peer 1"] or game.multiplayer.get_unique_id() != me or game.heard != [[me, "hello"], ["start", 1]]:
+			return _write(["beside the match, Godot's multiplayer said %s to the peer %d, and its RPCs %s" % [game.events, game.multiplayer.get_unique_id(), game.heard]], runner)
 		if not migrate:
 			return _write([], runner)
 		if ready_at < 0:
@@ -139,6 +149,8 @@ func _process(_delta: float) -> bool:
 			var other: int = met[0] if met[0] != player_before else met[1]
 			if told != ["connected with 2", "host true"] or left != [other] or Session.players != [player_before]:
 				return _write(["this machine took the match over, and Session's events said %s, the players %s left and %s are in it" % [told, left, Session.players]], runner)
+			if not game.multiplayer.is_server() or game.events != ["to server", "peer 1", "no server"]:
+				return _write(["the host left, and Godot's multiplayer said %s and has the server %s" % [game.events, game.multiplayer.is_server()]], runner)
 			return _write([], runner)
 		if Time.get_ticks_msec() - ready_at > 30000:
 			return _write(["the host left 30 s ago and this machine didn't take the match over: status %s" % status], runner)

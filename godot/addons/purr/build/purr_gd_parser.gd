@@ -25,6 +25,7 @@ var _navs := {}          # ...and for an obstacle, a region of the ground or a l
 var kind_finder: Callable
 var _nodeless := false   # Reading a static function, which has no node for `$` to start from
 var _abstract := false   # An `@abstract` was read, and not yet the function or class it is of
+var _exported_here := false   # Reading an exported variable of a Resource's, whose file has its value whatever its setter does
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
@@ -100,21 +101,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 				continue
 			c.fields.append(f)
 		elif _is(t, "const"):
-			# `const NAME: T = value` / `const NAME := value`: a constant of the game, its value worked out as it's built
-			_i += 1
-			var name := _expect_ident()
-			var k := {"name": name.text, "type": "", "value": null, "line": t.line, "col": name.col}
-			if _accept(":="):
-				k.value = _expr()
-			else:
-				if _accept(":"):
-					k.type = _type()
-				_expect("=")
-				k.value = _expr()
-			_end_line()
-			if k.type == "":
-				k.type = _literal_type(k.value)
-			c.consts.append(k)
+			c.consts.append(_const_decl())
 		elif _is(t, "static"):
 			_i += 1
 			if _is(_peek(), "var"):
@@ -179,6 +166,94 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 			_error({"line": c.extends_line}, "PGD0035", ("This script has no `class_name`, and its file's name, `%s`, can't be one in a simulated script. "
 				+ "Give it a `class_name` with only the letters a to z, digits and `_`, e.g. `class_name Player`.") % file.get_file())
 	c.fields.append_array(_shapes.values() + _rays.values() + _navs.values())
+	return c
+
+
+# `const NAME: T = value` / `const NAME := value`: a constant of the game, its value worked out as it's built
+func _const_decl() -> Dictionary:
+	var t := _next()
+	var name := _expect_ident()
+	var k := {"name": name.text, "type": "", "value": null, "line": t.line, "col": name.col}
+	if _accept(":="):
+		k.value = _expr()
+	else:
+		if _accept(":"):
+			k.type = _type()
+		_expect("=")
+		k.value = _expr()
+	_end_line()
+	if k.type == "" and k.value != null:
+		k.type = _literal_type(k.value)
+	return k
+
+
+## A Resource's script, as the match has one (PurrLowerResources): {file, name, line, fields, funcs, consts, enums, problems, errors}.
+## A variable has whether it is exported at `export`. What the match can't have of it is no error, as only what simulated code uses
+## matters: a variable's reason is in `problems` by its name, and a function's in the function, at `problem`
+func resource_class(source: String, file: String, known := {}) -> Dictionary:
+	_file = file
+	_source = source
+	_toks = read(source, known)
+	_i = 0
+	_nodeless = true
+	var c := {"file": file, "name": "", "line": 1, "fields": [], "statics": [], "funcs": [], "consts": [], "enums": [], "classes": [], "problems": {}, "errors": errors}
+	if not errors.is_empty():
+		return c
+	var exported := false
+	while _peek().k != "eof":
+		var t: Dictionary = _peek()
+		var began := _i
+		if t.k == "annotation":
+			_i += 1
+			_abstract = _abstract or t.text == "@abstract"
+			exported = exported or t.text.begins_with("@export") and not t.text in ["@export_group", "@export_subgroup", "@export_category", "@export_tool_button"]
+			_skip_parens()
+			continue
+		elif _is(t, "class_name"):
+			_i += 1
+			c.name = _expect_ident().text
+			c.line = t.line
+			_abstract = false   # the class's own
+		elif _is(t, "var"):
+			_exported_here = exported
+			var v := _var_decl(true)
+			_exported_here = false
+			v["export"] = exported
+			if v.name.begins_with("_"):
+				c.problems[v.name] = "starts with `_`, which marks what only this machine has"
+			elif not errors.is_empty():
+				c.problems[v.name] = "can't be read: %s" % errors[0].message
+			elif v.has("unread"):
+				c.problems[v.name] = "has a getter, which only this machine runs. Make it a function, which simulated code can call"
+			elif v.has("getter"):
+				c.funcs.append(_getter(v))
+			else:
+				c.fields.append(v)
+			exported = false
+		elif _is(t, "const"):
+			var k := _const_decl()
+			if errors.is_empty():
+				c.consts.append(k)
+		elif _is(t, "enum"):
+			_parse_enum(c)
+		elif _is(t, "func") or _is(t, "static") and _is(_peek(1), "func"):
+			var fixed := _accept("static")
+			var fn: String = _peek(1).text
+			_bound_sim = {fn: true}   # whatever its name begins with
+			var f := _func(false, fixed)
+			_abstract = false
+			if not errors.is_empty():
+				f = {"name": fn, "params": [], "ret": "", "body": [], "line": t.line, "read": false, "static": fixed, "problem": errors[0]}
+			c.funcs.append(f)
+		elif t.k == "newline":
+			_i += 1
+		else:   # `extends`, a static variable, a signal, a class
+			_skip_func(false)
+		if not errors.is_empty():
+			errors.clear()
+			_i = began
+			_skip_func(false)
+		_i = maxi(_i, began + 1)
 	return c
 
 
@@ -1283,6 +1358,12 @@ func _property(v: Dictionary) -> bool:
 	if not _is(t, ":") or (not assigned_fn and _peek(1).k != "newline"):
 		return false
 	const SETTER := "A simulated field can't have a setter. Change `%s` in a function instead, e.g. `func change_%s(value: int) -> void:`, and call it."
+	if _exported_here:
+		var from := _skip_func(false)
+		for i in range(from, _i - 1):
+			if _toks[i].text == "get" and _toks[i + 1].text in [":", "="] and _toks[i - 1].k != "ident":
+				v["unread"] = true
+		return true
 	_i += 1
 	if assigned_fn:   # `var alive: bool: get = _alive`
 		var which: Dictionary = _next()
@@ -1604,6 +1685,7 @@ func _func(has_rpc: bool, is_static := false) -> Dictionary:
 	if _abstract and not _is(_peek(), ":"):
 		# `@abstract func points() -> int`: each class under this one gives it a body, so this one's never runs
 		_end_line()
+		f.abstract = true
 		if f.ret not in ["", "void"]:
 			f.body = [{"k": "abstract", "line": t.line, "col": t.col}]
 		f.tokens = _toks.slice(signature, _i)
