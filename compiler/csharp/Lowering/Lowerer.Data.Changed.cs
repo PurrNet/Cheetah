@@ -1216,7 +1216,10 @@ namespace PurrNet.Cheetah.CSharp
                 var plan = PlanOf(target.At, target.Whole, target.InPlace);
                 if (plan == null)
                     continue;
-                if (found != null && !(found.InPlace && plan.InPlace))
+                // `up ? room.Up() : room.Down()`: one element, out once for both
+                if (found != null && plan.Refused == null && Covers(found, plan))
+                    continue;
+                if (found != null && !(found.InPlace && plan.InPlace) && !(found.Refused == null && Covers(plan, found)))
                 {
                     found.Refused = $"This statement changes two list elements (`{Brief(found.Target)}` and `{Brief(target.At)}`). Split it into one statement for each.";
                     found.At = target.At;
@@ -1232,6 +1235,23 @@ namespace PurrNet.Cheetah.CSharp
                 TakeSound(e, found);
             return dataPlans[e] = found is { InPlace: true, Refused: null } ? null : found;
         }
+
+        // Whether what `one` takes out is what a local names, and `other` changes that too, and no element of a list in it.
+        bool Covers(DataTake one, DataTake other)
+        {
+            // The element the code says by the first step's local
+            static (ILocalSymbol Local, DataStep Step) of(DataTake plan) =>
+                plan.Steps[0].Each ? (plan.Steps[0].Alias, plan.Steps[0])
+                : plan.Steps[0].Alias != null && plan.Steps.Count > 1 ? (plan.Steps[0].Alias, plan.Steps[1]) : (null, null);
+            var (local, step) = of(one);
+            return local != null && !one.InPlace && one.Taken.Count == 1 && one.Taken[0] == step && Same(of(other).Local, local);
+        }
+
+        // Whether taking an element out and putting it back is nothing where it isn't there: a list's or an array's
+        // place outside it is read as zero and written as nothing, where a dictionary would get the key.
+        bool TakesNothing(DataTake plan) => plan.Taken.All(step => step.Each || plan.Steps[0].Alias != null
+            || (IsArray(step.Element.Expression) || IsCollection(model.GetTypeInfo(step.Element.Expression).Type, "List"))
+                && !step.Element.ArgumentList.DescendantNodes().Any(n => n.IsKind(SyntaxKind.DivideExpression) || n.IsKind(SyntaxKind.ModuloExpression)));
 
         // What has to hold for a statement to change what an element holds where it is: that the element is the one meant
         // when the change is made. C# finds it before the rest of the statement runs, Purr after the calls in it.
@@ -1289,8 +1309,8 @@ namespace PurrNet.Cheetah.CSharp
             var target = plan.Target;
             for (SyntaxNode at = target; at != e && at.Parent != null; at = at.Parent)
             {
-                bool may = at.Parent is BinaryExpressionSyntax both && both.Right == at && (both.IsKind(SyntaxKind.LogicalAndExpression) || both.IsKind(SyntaxKind.LogicalOrExpression) || both.IsKind(SyntaxKind.CoalesceExpression))
-                    || at.Parent is ConditionalExpressionSyntax either && either.Condition != at || at.Parent is ConditionalAccessExpressionSyntax asked && asked.WhenNotNull == at;
+                bool may = at.Parent is BinaryExpressionSyntax both && both.Right == at && (both.IsKind(SyntaxKind.LogicalAndExpression) || both.IsKind(SyntaxKind.LogicalOrExpression) || both.IsKind(SyntaxKind.CoalesceExpression)) && !TakesNothing(plan)
+                    || at.Parent is ConditionalExpressionSyntax either && either.Condition != at && !TakesNothing(plan) || at.Parent is ConditionalAccessExpressionSyntax asked && asked.WhenNotNull == at;
                 if (may)
                 {
                     plan.Refused = $"`{Brief(target)}` can't be changed inside a condition. Use an `if`, and change it in the body.";
@@ -1319,8 +1339,8 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             foreach (var name in e.DescendantNodesAndSelf().OfType<SimpleNameSyntax>())
             {
-                if (target.Span.Contains(name.Span) || !(model.GetSymbolInfo(name).Symbol is ISymbol symbol))
-                    continue;
+                if (target.Span.Contains(name.Span) || Counted(name) || !(model.GetSymbolInfo(name).Symbol is ISymbol symbol))
+                    continue; // (`i < foes.Count && foes[i].Hit(1)`: as many with one of them out)
                 bool same = lists.Contains(symbol);
                 if (!same && symbol is ILocalSymbol other && !named.Contains(other) && (dataAliases.ContainsKey(other) || dataLoops.ContainsKey(other)))
                 {
