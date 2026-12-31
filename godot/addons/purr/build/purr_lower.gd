@@ -54,6 +54,7 @@ var uses_chunks := false
 var uses_vehicles := false
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
 var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
+var rays_asked := false    # Whether code asks or sets a RayCast (PurrLowerRay)
 var rays_masked := false   # Whether code sets a RayCast's `collision_mask`, which may leave layer 1 out (PurrLowerRay)
 var turns := false          # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 var sharded := false        # Whether the world is split between servers by place (a C# game's `shards = true`)
@@ -299,7 +300,7 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 	for p in get_property_list():
 		if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			given[p.name] = _kept(get(p.name))
-	var ok := _lower(scripts, scene, actions, title)
+	var ok := _lower(scripts, scene.duplicate(true), actions, title)
 	_let_go()
 	# An `int` slot (field, static, local, parameter, return, signal, or container key/value/element) that's given a
 	# player holds one: the game is lowered again with it a PlayerID (or container of PlayerID), which views read as the
@@ -322,7 +323,7 @@ func _lower_whole(scripts: Array, scene: Array, actions: Dictionary, title: Stri
 			set(name, _kept(given[name]))
 		_tokens = tokens
 		_player_types = next
-		ok = _lower(scripts, scene, actions, title)
+		ok = _lower(scripts, scene.duplicate(true), actions, title)
 		_let_go()
 		if again == 7 and _player_found.keys().any(func(k: String) -> bool: return has_player_type(_player_found[k]) and merge_player_type(_player_types.get(k, ""), _player_found[k]) != _player_types.get(k, "")):
 			_stopped(doing, "which fields hold a player didn't settle")
@@ -631,7 +632,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 			for p in f.params:
 				if SYSTEM_BODY_BASES.has(p.type):
 					physics = true
-	_dimensions(everywhere, system_scripts)
+	_dimensions(everywhere, system_scripts, scripts)
 	for c in ordered:
 		_file = c.file
 		_cur_class = c.name
@@ -767,8 +768,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 
 
 # Whether the game's physics is 2D or 3D: its scripts' bases and the main scene's bodies and joints. Both is said
-# (PGD0091): Box2D's world and Box3D's are apart, and a 2D body can't meet a 3D one, as in Godot.
-func _dimensions(scene: Array, system_scripts: Array = []) -> void:
+# (PGD0091): Box2D's world and Box3D's are apart, and a 2D body can't meet a 3D one, as in Godot. With no body yet, the rays
+# that a 2D game's `scripts` ask look into a 2D world all the same.
+func _dimensions(scene: Array, system_scripts: Array = [], scripts: Array = []) -> void:
 	var flat_at := ""
 	var deep_at := ""
 	for name in _classes:
@@ -806,6 +808,9 @@ func _dimensions(scene: Array, system_scripts: Array = []) -> void:
 	var placed := scene.filter(func(n: Dictionary) -> bool: return n.has("position"))
 	flat_places = flat or (deep_at == "" and not "SimulatedIdentity" in bases and ("SimulatedIdentity2D" in bases
 		or placed.any(func(n: Dictionary) -> bool: return n.get("flat", false)) and placed.all(func(n: Dictionary) -> bool: return n.get("flat", false))))
+	if flat_places and not scene.any(func(n: Dictionary) -> bool: return n.has("ray") and not n.get("flat", false)):
+		flat = (flat or _classes.values().any(func(c: Dictionary) -> bool: return c.fields.values().any(func(f: Dictionary) -> bool: return PurrLowerRay.holds(f.type) and not "3D" in f.type))
+			or scripts.any(func(s: Dictionary) -> bool: return PurrGDParser.new().read(s.text, _tokens).any(func(t: Dictionary) -> bool: return t.k == "ident" and t.text == "RayCast2D")))
 	if flat_at != "" and deep_at != "":
 		_file = _scene_file()
 		_error(0, 0, "PGD0091", "Choose one physics dimension per match. Found 2D at %s and 3D at %s." % [flat_at, deep_at])
@@ -6174,6 +6179,8 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)
 	parts.append_array(navigation.of_made_root(scenes[i].path))
+	if info.has("ray"):
+		parts.append(PurrLowerRay.component(self, info.ray, {}))
 	parts.append_array(tiles.components(self, info))
 	parts.append("GodotScene { scene = %d }" % i)
 	if not info.get("body", {}).is_empty() and BASES.get(_classes[root].base, "") == "":

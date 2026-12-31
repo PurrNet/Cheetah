@@ -556,7 +556,7 @@ func _of_links(csharp: bool, scenes: Variant) -> Array:
 		for its: Dictionary in _links[path].values():
 			var set_to: Dictionary = its.its
 			var said := ""
-			if not set_to.enabled and not its.named:   # (it's off, as somebody wanted it)
+			if not set_to.enabled:   # (as somebody wanted it. Code that turns it on may place it too, and what's wrong then the match says)
 				continue
 			if set_to.start_position == set_to.end_position:
 				said = "%s has its Start Position and its End Position at the same place, so it leads nowhere. Move one to where it's to go." % its.said if its.leaves == "" else ""
