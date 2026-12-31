@@ -369,6 +369,15 @@ void b3PrepareSphericalJoint( b3JointSim* base, b3StepContext* context )
 		joint->lowerTwistImpulse = 0.0f;
 		joint->upperTwistImpulse = 0.0f;
 	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->motorImpulse = b3Vec3_zero;
+		joint->springImpulse = b3Vec3_zero;
+		joint->swingImpulse = 0.0f;
+		joint->lowerTwistImpulse = 0.0f;
+		joint->upperTwistImpulse = 0.0f;
+	}
 }
 
 void b3WarmStartSphericalJoint( b3JointSim* base, b3StepContext* context )

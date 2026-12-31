@@ -234,7 +234,15 @@ b3Vec3 b3GetRevoluteJointTorque( b3World* world, b3JointSim* base )
 {
 	b3RevoluteJoint* joint = &base->revoluteJoint;
 
-	b3Quat relQ = b3InvMulQuat( joint->frameA.q, joint->frameB.q );
+	// Purr: the nearer of the two ways round, as the solver takes it (see ../CHANGES.md, Joints past half a turn, or
+	// that can't turn)
+	b3Quat quatB = joint->frameB.q;
+	if ( b3DotQuat( joint->frameA.q, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
+
+	b3Quat relQ = b3InvMulQuat( joint->frameA.q, quatB );
 
 	// Purr: the two axes are worked out here and not written into the joint (see ../CHANGES.md, The same bytes
 	// whatever is in memory): a read of a joint between steps leaves the world as the step left it. The
@@ -304,7 +312,15 @@ void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
 		joint->rotationAxisZ = rotationAxisZ;
 	}
 
-	b3Quat relQ = b3InvMulQuat( joint->frameA.q, joint->frameB.q );
+	// Purr: the nearer of the two ways round, as the solver takes it (see ../CHANGES.md, Joints past half a turn, or
+	// that can't turn)
+	b3Quat quatB = joint->frameB.q;
+	if ( b3DotQuat( joint->frameA.q, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
+
+	b3Quat relQ = b3InvMulQuat( joint->frameA.q, quatB );
 
 	{
 		// These are needed for warm starting
@@ -319,6 +335,15 @@ void b3PrepareRevoluteJoint( b3JointSim* base, b3StepContext* context )
 	if ( context->enableWarmStarting == false )
 	{
 		joint->linearImpulse = b3Vec3_zero;
+		joint->perpImpulse = (b3Vec2){ 0.0f, 0.0f };
+		joint->motorImpulse = 0.0f;
+		joint->springImpulse = 0.0f;
+		joint->lowerImpulse = 0.0f;
+		joint->upperImpulse = 0.0f;
+	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
 		joint->perpImpulse = (b3Vec2){ 0.0f, 0.0f };
 		joint->motorImpulse = 0.0f;
 		joint->springImpulse = 0.0f;

@@ -351,6 +351,11 @@ void b3PreparePrismaticJoint( b3JointSim* base, b3StepContext* context )
 		joint->lowerImpulse = 0.0f;
 		joint->upperImpulse = 0.0f;
 	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->angularImpulse = b3Vec3_zero;
+	}
 }
 
 void b3WarmStartPrismaticJoint( b3JointSim* base, b3StepContext* context )
@@ -452,8 +457,10 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 	float ka = mA + mB + b3Dot( sAx, b3MulMV( iA, sAx ) ) + b3Dot( sBx, b3MulMV( iB, sBx ) );
 	float axialMass = ka > 0.0f ? 1.0f / ka : 0.0f;
 
+	// Purr: the spring, the motor and the limit slide and hold bodies that can't turn too (see ../CHANGES.md, Joints past
+	// half a turn, or that can't turn)
 	// Solve spring
-	if ( joint->enableSpring && joint->enableDrive == false && fixedRotation == false )
+	if ( joint->enableSpring && joint->enableDrive == false )
 	{
 		// Get the substep relative rotation
 		float c = jointTranslation - targetTranslation;
@@ -477,7 +484,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, LB ) );
 	}
 
-	// Purr: the drive, in the spring's place (see ../CHANGES.md, Drives), which slides bodies that can't turn too
+	// Purr: the drive, in the spring's place (see ../CHANGES.md, Drives)
 	if ( joint->enableDrive )
 	{
 		b3Vec3 vRel = b3Sub( b3Sub( b3Add( vB, b3Cross( wB, rB ) ), vA ), b3Cross( wA, b3Add( rA, d ) ) );
@@ -495,7 +502,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, LB ) );
 	}
 
-	if ( joint->enableMotor && fixedRotation == false )
+	if ( joint->enableMotor )
 	{
 		b3Vec3 vRel = b3Sub( b3Sub( b3Add( vB, b3Cross( wB, rB ) ), vA ), b3Cross( wA, b3Add( rA, d ) ) );
 		float cdot = b3Dot( vRel, jointAxis ) - joint->motorSpeed;
@@ -517,7 +524,7 @@ void b3SolvePrismaticJoint( b3JointSim* base, b3StepContext* context, bool useBi
 		wB = b3Add( wB, b3MulMV( iB, LB ) );
 	}
 
-	if ( joint->enableLimit && fixedRotation == false )
+	if ( joint->enableLimit )
 	{
 		float speculativeDistance = 0.25f * ( joint->upperTranslation - joint->lowerTranslation );
 

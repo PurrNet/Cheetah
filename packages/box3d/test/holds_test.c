@@ -2,7 +2,8 @@
 // where it is, for every kind of joint, by its locked axes, its limits, its springs, its motors and its drives, whichever
 // way its frame and its other body are turned. A joint of the box's own (Measured.own) leaves out what a hinge's, a
 // slider's and a ball's motor, spring and drive give, as Unity's joints do (measured in Unity 6000.3.27f1: currentForce,
-// currentTorque, and which of them Break Force and Break Torque break). A wheel's motor turns it as hard as it's told.
+// currentTorque, and which of them Break Force and Break Torque break). A box that can't turn is held as well, with no
+// torque. A wheel's motor turns it as hard as it's told.
 
 #include <math.h>
 #include <stdbool.h>
@@ -15,6 +16,7 @@ enum { KINDS = Kind_Weld + 1, REST = 250 };
 
 static const char *const names[KINDS] = {
     "hinge, lower limit", "hinge, upper limit", "hinge aslant", "hinge, motor", "hinge, spring", "hinge, drive", "hinge, motor into its limit",
+    "hinge past half a turn",
     "slider, lower limit", "slider, upper limit", "slider aslant", "slider, motor", "slider, spring", "slider, drive", "slider, motor into its limit",
     "ball, cone", "ball, lower twist", "ball, upper twist", "ball, cone and twist", "ball, motor", "ball, spring", "ball, drive", "ball, motor into its limit",
     "wheel, spring", "wheel, lower limit", "wheel, upper limit", "wheel, motor", "wheel, steered", "wheel, steering limit",
@@ -67,17 +69,20 @@ PURR_TEST(box3d_joints_say_what_they_hold)
     purr_world w = {0};
     purr_world_init(&w, 1.0f / 50.0f);
     for (int i = 0; i < REST; i++) purr_world_tick(&w);
-    for (int i = 0; i < 2 * KINDS; i++) {
-        const int kind = i % KINDS;
-        const bool own = i >= KINDS;
+    static const char *const sets[] = {"", ", its own", ", a box that can't turn any more", ", a box that can't turn"};
+    for (int i = 0; i < 4 * KINDS; i++) {
+        const int kind = i % KINDS, set = i / KINDS;
+        const bool own = set == 1, stiff = set > 1;
+        char rig[80];
+        snprintf(rig, sizeof rig, "%s%s", names[kind], sets[set]);
         const purr_entity joint = at(w.Rigs.joints, i);
         const Box3D_Joint j = purr_get_Box3D_Joint(&w, joint);
         const Box3D_Measured m = purr_get_Box3D_Measured(&w, joint);
         const Box3D_Body box = purr_get_Box3D_Body(&w, j.b);
         PURR_CHECK(fabsf(box.velocity.x) + fabsf(box.velocity.y) + fabsf(box.velocity.z) < 0.01f);
-        const purr_float3 holds = upright(&w, joint);
-        PURR_CHECK(is(names[kind], "Joint.force is", j.force, WEIGHT));
-        PURR_CHECK(is(names[kind], "Joint.torque is", j.torque, holds));
+        const purr_float3 holds = stiff ? NONE : upright(&w, joint);
+        PURR_CHECK(is(rig, "Joint.force is", j.force, WEIGHT));
+        PURR_CHECK(is(rig, "Joint.torque is", j.torque, holds));
         purr_float3 force = WEIGHT, torque = holds;
         // Its own: what holds a hinge's and a ball's turn, or how far a slider slid, isn't counted where a motor, a spring or
         // a drive does it; and a limit holds what the motor pushes into it too
@@ -87,18 +92,21 @@ PURR_TEST(box3d_joints_say_what_they_hold)
         if (own && kind == Kind_HingeBoth) torque = plus(torque, (purr_float3){0, 0, 10});
         if (own && kind == Kind_BallBoth) torque = plus(torque, (purr_float3){10, 0, 0});
         if (own && kind == Kind_SliderBoth) force = plus(force, (purr_float3){0, 10, 0});
-        PURR_CHECK(is(names[kind], own ? "its own Measured.force is" : "Measured.force is", m.force, force));
-        PURR_CHECK(is(names[kind], own ? "its own Measured.torque is" : "Measured.torque is", m.torque, torque));
+        PURR_CHECK(is(rig, "Measured.force is", m.force, force));
+        PURR_CHECK(is(rig, "Measured.torque is", m.torque, torque));
     }
     // Two joints of one box: the ball has its weight, and the ParallelJoint the torque
-    const purr_entity level = at(w.Rigs.levels, 0), ball = at(w.Rigs.levels, 1);
-    PURR_CHECK(is("parallel", "Joint.force is", purr_get_Box3D_Joint(&w, level).force, NONE));
-    PURR_CHECK(is("parallel", "Joint.torque is", purr_get_Box3D_Joint(&w, level).torque, upright(&w, ball)));
-    PURR_CHECK(is("its ball", "Joint.force is", purr_get_Box3D_Joint(&w, ball).force, WEIGHT));
-    PURR_CHECK(is("its ball", "Joint.torque is", purr_get_Box3D_Joint(&w, ball).torque, NONE));
+    static const char *const levels[] = {"parallel", "parallel past half a turn", "parallel, a box that can't turn any more"};
+    for (int i = 0; i < 3; i++) {
+        const purr_entity level = at(w.Rigs.levels, 2 * i), ball = at(w.Rigs.levels, 2 * i + 1);
+        PURR_CHECK(is(levels[i], "Joint.force is", purr_get_Box3D_Joint(&w, level).force, NONE));
+        PURR_CHECK(is(levels[i], "Joint.torque is", purr_get_Box3D_Joint(&w, level).torque, i == 2 ? NONE : upright(&w, ball)));
+        PURR_CHECK(is(levels[i], "its ball's Joint.force is", purr_get_Box3D_Joint(&w, ball).force, WEIGHT));
+        PURR_CHECK(is(levels[i], "its ball's Joint.torque is", purr_get_Box3D_Joint(&w, ball).torque, NONE));
+    }
     // Which broke: the hinge's limit past 8 newton meters and the slider's past 5 newtons, and past 8 the motor of a hinge that
     // isn't the box's own
-    static const bool breaks[] = {false, false, false, true, false, true, false, true};
+    static const bool breaks[] = {false, false, false, true, false, true, false, true, false};
     for (int i = 0; i < (int)(sizeof breaks / sizeof *breaks); i++) {
         const bool broke = !purr_has_Box3D_Joint(&w, at(w.Rigs.breaking, i));
         if (broke != breaks[i]) printf("    breaking %d: %s\n", i, broke ? "broke" : "held");

@@ -64,7 +64,15 @@ b3Vec3 b3GetParallelJointTorque( b3World* world, b3JointSim* base )
 
 	// Purr: the two axes are worked out here and not written into the joint (see ../CHANGES.md, The same bytes
 	// whatever is in memory): a read of a joint between steps leaves the world as the step left it.
-	b3Quat relQ = b3InvMulQuat( joint->quatA, joint->quatB );
+	// Purr: the nearer of the two ways round, as the solver takes it (see ../CHANGES.md, Joints past half a turn, or
+	// that can't turn)
+	b3Quat quatB = joint->quatB;
+	if ( b3DotQuat( joint->quatA, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
+
+	b3Quat relQ = b3InvMulQuat( joint->quatA, quatB );
 	b3Vec3 perpAxisX = b3MulSV( 0.5f, b3RotateVector( joint->quatA, b3Add( b3MulSV( relQ.s, b3Vec3_axisX ), b3Cross( relQ.v, b3Vec3_axisX ) ) ) );
 	b3Vec3 perpAxisY = b3MulSV( 0.5f, b3RotateVector( joint->quatA, b3Add( b3MulSV( relQ.s, b3Vec3_axisY ), b3Cross( relQ.v, b3Vec3_axisY ) ) ) );
 
@@ -108,7 +116,15 @@ void b3PrepareParallelJoint( b3JointSim* base, b3StepContext* context )
 	joint->quatA = b3MulQuat( bodySimA->transform.q, base->localFrameA.q );
 	joint->quatB = b3MulQuat( bodySimB->transform.q, base->localFrameB.q );
 
-	b3Quat relQ = b3InvMulQuat( joint->quatA, joint->quatB );
+	// Purr: the nearer of the two ways round, as the solver takes it (see ../CHANGES.md, Joints past half a turn, or
+	// that can't turn)
+	b3Quat quatB = joint->quatB;
+	if ( b3DotQuat( joint->quatA, quatB ) < 0.0f )
+	{
+		quatB = b3NegateQuat( quatB );
+	}
+
+	b3Quat relQ = b3InvMulQuat( joint->quatA, quatB );
 
 	{
 		// These are needed for warm starting
@@ -118,7 +134,8 @@ void b3PrepareParallelJoint( b3JointSim* base, b3StepContext* context )
 
 	joint->softness = b3MakeSoft( joint->hertz, joint->dampingRatio, context->h );
 
-	if ( context->enableWarmStarting == false )
+	// Purr: nor any torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	if ( context->enableWarmStarting == false || base->fixedRotation )
 	{
 		joint->perpImpulse = (b3Vec2){ 0.0f, 0.0f };
 	}

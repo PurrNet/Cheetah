@@ -235,6 +235,12 @@ void b3PrepareMotorJoint( b3JointSim* base, b3StepContext* context )
 		joint->linearSpringImpulse = b3Vec3_zero;
 		joint->angularSpringImpulse = b3Vec3_zero;
 	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->angularVelocityImpulse = b3Vec3_zero;
+		joint->angularSpringImpulse = b3Vec3_zero;
+	}
 }
 
 void b3WarmStartMotorJoint( b3JointSim* base, b3StepContext* context )

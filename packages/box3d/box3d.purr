@@ -2589,7 +2589,7 @@ system ReadJoints(mut Joint joint, Physics physics)
 // SETTLE_STEPS steps of the joint the world made for it, while Box3D's joint settles: a hinge holding 9.81 newton
 // meters reads 7.0, 13.2, 9.4 over its first steps and is within 1% from its sixth. A limit that isn't a number
 // never breaks the joint; one below zero breaks it as soon as it's tested. What the joint's motor, spring and
-// JointDrive give counts too, except for one that's `own`: in Unity it doesn't.
+// JointDrive give counts too, except on a hinge, a slider or a ball that's `own`: in Unity it doesn't.
 component Measured
 {
     float breakForce = 3.4028235e38;

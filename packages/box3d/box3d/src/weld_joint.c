@@ -145,6 +145,11 @@ void b3PrepareWeldJoint( b3JointSim* base, b3StepContext* context )
 		joint->linearImpulse = b3Vec3_zero;
 		joint->angularImpulse = b3Vec3_zero;
 	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->angularImpulse = b3Vec3_zero;
+	}
 }
 
 void b3WarmStartWeldJoint( b3JointSim* base, b3StepContext* context )

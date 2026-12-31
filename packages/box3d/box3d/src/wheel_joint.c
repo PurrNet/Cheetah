@@ -521,6 +521,15 @@ void b3PrepareWheelJoint( b3JointSim* base, b3StepContext* context )
 		joint->lowerSteeringImpulse = 0.0f;
 		joint->upperSteeringImpulse = 0.0f;
 	}
+	// Purr: no torque on bodies that can't turn (see ../CHANGES.md, Joints past half a turn, or that can't turn)
+	else if ( base->fixedRotation )
+	{
+		joint->angularImpulse = (b3Vec2){ 0.0f, 0.0f };
+		joint->spinImpulse = 0.0f;
+		joint->steeringSpringImpulse = 0.0f;
+		joint->lowerSteeringImpulse = 0.0f;
+		joint->upperSteeringImpulse = 0.0f;
+	}
 }
 
 void b3WarmStartWheelJoint( b3JointSim* base, b3StepContext* context )

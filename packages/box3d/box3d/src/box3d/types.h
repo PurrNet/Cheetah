@@ -48,7 +48,8 @@ typedef struct b3DebugShape b3DebugShape;
 /// relax solve the step adds the force and the torque the joint holds its second body by, as
 /// b3Joint_GetConstraintForce and b3Joint_GetConstraintTorque work them out, and sets `solved`: whoever asks zeroes
 /// the three first, and divides by the substeps for the step's mean. A joint whose bodies sleep isn't solved. Where
-/// `undriven` is set, what the joint's motor and spring give isn't added: null for none.
+/// `undriven` is set, what the motor, the spring and the drive of a hinge, a slider or a ball give isn't added: null
+/// for none.
 /// @ingroup world
 typedef struct b3JointMeasures
 {
