@@ -212,6 +212,12 @@ static void gen_near_same(gen *g)
         "PURR_HELPER bool purr_near_same_lane(const uint8_t *const x, const uint8_t *const y, const uint32_t width,\n"
         "    const purr_entity *const ent, const uint16_t *const idx, const uint32_t count, const bool whole)\n{\n"
         "    if (idx) {\n"
+        "        if (!whole) {\n"
+        "            for (uint32_t k = 0u; k < count; k++) {\n"
+        "                const uint32_t i = idx[k];\n"
+        "                if (purr_row_gone(&ent[i])) continue;\n"
+        "                if (memcmp(x + (size_t)i * width, y + (size_t)i * width, width) != 0) return false;\n"
+        "            }\n            return true;\n        }\n"
         "        if (width == 4u) {\n"
         "            for (uint32_t k = 0u; k < count; k++) {\n"
         "                const size_t at = (size_t)idx[k] * 4u;\n"
@@ -257,7 +263,7 @@ static void gen_near_same(gen *g)
                      "                                    const uint8_t *const here, const uint8_t *const there, const uint16_t *const idx, const uint32_t count, const bool whole)\n{\n"
                      "    for (uint32_t k = 0u; k < count; k++) {\n"
                      "        const uint32_t i = idx ? (uint32_t)idx[k] : k;\n"
-                     "        if (!idx && !whole && purr_row_gone(&ent[i])) continue;\n"
+                     "        if (!whole && purr_row_gone(&ent[i])) continue;\n"
                      "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
                      "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
                   type_cname(d), type_cname(d), type_cname(d), type_cname(d));
@@ -314,7 +320,7 @@ static void gen_near_same(gen *g)
         if (tagged) {
             sb_put(o, "            const uint16_t *near_idx = NULL;\n            uint32_t near_n = 0u;\n");
             if (plan_id >= 0) {
-                sb_printf(o, "            const purr_rows_chunk *const rc = whole ? purr_rows_cache_find(p->purr_rows_cache, %du, %du, s, %s, c, (const purr_rows_filter[]){{%du, 0u}}, 1u) : NULL;\n"
+                sb_printf(o, "            const purr_rows_chunk *const rc = purr_rows_cache_find(p->purr_rows_cache, %du, %du, s, %s, c, (const purr_rows_filter[]){{%du, 0u}}, 1u);\n"
                              "            if (rc) {\n"
                              "                if (!rc->pass) continue;\n"
                              "                if (rc->pass <= PURR_ROWS_CACHE_CAP) { near_idx = rc->selected; near_n = rc->pass; }\n"
@@ -435,7 +441,7 @@ static void gen_near_same(gen *g)
             if (sparse) {
                 if (tagged) {
                     sb_printf(o, "                if (near_idx) {\n"
-                                 "                    for (uint32_t m = 0u; m < near_n; m++) if (here[near_idx[m]] != there[near_idx[m]]) return false;\n"
+                                 "                    for (uint32_t m = 0u; m < near_n; m++) { const uint32_t i = near_idx[m]; if ((whole || !purr_row_gone(&ent[i])) && here[i] != there[i]) return false; }\n"
                                  "                } else {\n"
                                  "                    const uint8_t *const tags = purr_table_column(s, %s, c, %du);\n"
                                  "                    for (uint32_t i = 0u; i < n; i++) if (!purr_row_gone(&ent[i]) && !tags[i] && here[i] != there[i]) return false;\n"

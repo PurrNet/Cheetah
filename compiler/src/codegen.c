@@ -10252,6 +10252,7 @@ static void ix_check(gen *g, const stmt *s);
 static void gen_ix_par_marks(gen *g, const stmt *s);
 static void gen_query_walk(gen *g, const stmt *s, const char *gather);
 static void gen_sort_call(gen *g, const expr *sort);
+static uint64_t stmt_cost(const stmt *s);
 static uint64_t step_cost(const stmt *s);
 static uint64_t value_cost(const expr *e);
 // What a reckoning leaves out where it's asked what code costs without part of it (gather_row_cost: a gathering
@@ -21946,6 +21947,7 @@ static bool par_stays(gen *g, const decl *sys, const stmt *loop)
 // through the same keys by the same walk, reading the same lanes (gen_query_walk), so the schedule's reckoning
 // of the system holds for either. What the steps send is put in the rows' order (purr_loop_sends).
 
+static uint64_t stmt_cost(const stmt *s);
 static uint64_t step_cost(const stmt *s);
 
 // What code that hands a function its query is, where it's no system that runs once a tick
@@ -25213,8 +25215,11 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
                   sys->is_local ? "purr_l" : "purr_w", type_cname(sys->event), trigger_cname(g, sys));
     } else {
         // (The quick form goes into each of the loops over its rows, which hand it a row's copies: in registers there, and
-        // in memory for every row where it's called)
-        sb_printf(o, "%s%s %s purr_%s_%s(%spurr_world *purr_w", code_helper(g), quick ? " __attribute__((always_inline))" : "",
+        // in memory for every row where it's called. With partial prediction, small/medium per-entity systems have both
+        // filtered and cached row loops calling them, so keep them inlined into both.)
+        const bool force_inline = quick || (predicts_near(g) && (variant == BODY_SYSTEM || variant == BODY_DESTROYING)
+            && sys->per_entity && !sys->extern_system && !sys->starts_tasks && stmt_cost(sys->body) <= 2000u);
+        sb_printf(o, "%s%s %s purr_%s_%s(%spurr_world *purr_w", code_helper(g), force_inline ? " __attribute__((always_inline))" : "",
                   destroying || guard ? "bool" : "void",
                   guard ? "guard" : destroying ? "update" : rooted ? "rooted" : quick ? "quick" : "system", name, guard ? "const " : "");
     }
@@ -30941,6 +30946,7 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
         sb_put(o, "    for (uint32_t purr_pick = purr_from; purr_pick < purr_to; purr_pick++) {\n");
         if (prefetch) gen_rows_cache_prefetch(g, sys, a, false, cow_sel);
         sb_put(o, "            const uint32_t purr_i = purr_selected[purr_pick];\n");
+        if (predicts_near(g)) sb_put(o, "            if (__builtin_expect(purr_row_gone(&purr_ent[purr_i]), 0)) continue;\n");
     } else if (selection == ROWS_MASKED) {
         sb_put(o, "    for (uint32_t purr_base = purr_from; purr_base < purr_to;) {\n"
                   "        const uint32_t purr_end = purr_to - purr_base < 16u ? purr_to : purr_base + 16u;\n");
@@ -31646,7 +31652,7 @@ static bool rows_cache_cowable(const gen *g, const decl *sys, const int a)
 // The caller emitted the leading indentation or `else` already.
 static void gen_rows_in_place(gen *g, const decl *sys, const int a, const rows_set rows, const char *pad)
 {
-    if (rows.place_cached >= 0) {
+    if (rows.place_cached >= 0 && !predicts_near(g)) {
         sb_printf(&g->c, "if (purr_cache_rare) %spurr_rows_%s_%d(purr_w%s, purr_selected_from, purr_selected_to",
                   system_rests(g, sys) & REST_QUIET ? "purr_ran |= " : "", decl_cname(sys), rows.place_cached, g->prog->uses_text ? ", purr_mark" : "");
         gen_rows_columns(g, sys, a, false, ROWS_ARGS, true, false);
@@ -31731,18 +31737,41 @@ static void gen_run_body(gen *g, const decl *sys, const int a, const rows_set ro
 static void gen_chunk_runs(gen *g, const decl *sys, const int a, const rows_set rows, const char *pad, const bool part,
                            const sys_arch_table *sat)
 {
+    sb *o = &g->c;
+    const bool cached_outside = predicts_near(g) && rows.place_cached >= 0;
+    sb outer_pad = {0};
+    if (cached_outside) {
+        const bool some = (system_rests(g, sys) & REST_STILL) != 0;
+        sb_printf(o, "%sif (purr_cache_rare%s%s) {\n", pad, part ? " && !purr_apart" : "", some ? " && !purr_some" : "");
+        const int rooted = sat && sat->rooted ? sat->rooted->place_cached : -1;
+        const int general = sat && sat->rooted ? sat->general->place_cached : -1;
+        const bool two = rooted >= 0 && general >= 0 && rooted != general;
+        for (int form = two ? 0 : 1; form < 2; form++) {
+            sb_printf(o, "%s    %s%spurr_rows_%s_%d(purr_w%s, purr_selected_from, purr_selected_to", pad,
+                      !two ? "" : form ? "else " : "if (purr_sa->rooted) ",
+                      system_rests(g, sys) & REST_QUIET ? "purr_ran |= " : "", decl_cname(sys),
+                      !two ? rows.place_cached : form ? general : rooted, g->prog->uses_text ? ", purr_mark" : "");
+            gen_rows_columns(g, sys, a, false, ROWS_ARGS, true, false);
+            sb_put(o, ");\n");
+        }
+        sb_printf(o, "%s} else {\n", pad);
+        sb_printf(&outer_pad, "%s    ", pad);
+    } else {
+        sb_put(&outer_pad, pad);
+    }
     sb run = {0};
-    gen_runs_begin(g, sys, a, pad, &run);
+    gen_runs_begin(g, sys, a, outer_pad.data, &run);
     if (sat && sat->rooted) {
         sb in = {0};
         sb_printf(&in, "%s    ", run.data);
-        sb_printf(&g->c, "%sif (purr_sa->rooted) {\n", run.data);
+        sb_printf(o, "%sif (purr_sa->rooted) {\n", run.data);
         gen_run_body(g, sys, a, *sat->rooted, in.data, part);
-        sb_printf(&g->c, "%s} else {\n", run.data);
+        sb_printf(o, "%s} else {\n", run.data);
         gen_run_body(g, sys, a, *sat->general, in.data, part);
-        sb_printf(&g->c, "%s}\n", run.data);
+        sb_printf(o, "%s}\n", run.data);
     } else gen_run_body(g, sys, a, rows, run.data, part);
-    sb_printf(&g->c, "%s}\n", pad);
+    sb_printf(o, "%s}\n", outer_pad.data);
+    if (cached_outside) sb_printf(o, "%s}\n", pad);
 }
 
 // A lane's column for a system's chunk (gen_system_chunk), as C that takes the
@@ -34019,6 +34048,7 @@ static void gen_system_run(gen *g, const decl *sys)
         rows[a].place_selected = rows_selectable(g, sys, a)
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_SELECTED, &rows_made) : -1;
         rows[a].place_masked = rows_selectable(g, sys, a) && !scene_filtered(g, sys, a)
+            && !(predicts_near(g) && rows_cacheable(g, sys, a))
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_MASKED, &rows_made) : -1;
         rows[a].place_cached = rows_cacheable(g, sys, a)
             ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED, &rows_made) : -1;

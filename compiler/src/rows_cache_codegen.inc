@@ -315,7 +315,7 @@ static void gen_rows_cache_helpers_near(gen *g)
         "        if (p->pages[(size_t)chunk * filters + f] != t->pages[(size_t)chunk * c->count + filter[f].column]) return NULL;\n"
         "    return entry;\n}\n\n"
         "PURR_HELPER uint32_t purr_rows_cache_work(const struct purr_rows_cache *cache, const uint32_t id, const purr_table *t)\n{\n"
-        "    if (cache && cache->abi == PURR_ROWS_CACHE_ABI && id < cache->plans && !t->holes\n"
+        "    if (cache && cache->abi == PURR_ROWS_CACHE_ABI && id < cache->plans\n"
         "        && cache->plan[id].chunks == t->chunks && cache->plan[id].all_ready)\n"
         "        return cache->plan[id].total_pass;\n"
         "    return t->count;\n}\n\n"
@@ -580,7 +580,8 @@ static void gen_rows_cache_helpers(gen *g)
 static void gen_rows_cache_lookup(gen *g, const decl *sys, const int a, const char *pad, const sys_arch_table *sat)
 {
     sb *o = &g->c;
-    sb_printf(o, "%sconst purr_rows_chunk *purr_cached = !purr_table_whole(purr_t, purr_c) ? NULL : purr_rows_cache_find(purr_w->purr_rows_cache, ", pad);
+    sb_printf(o, "%sconst purr_rows_chunk *purr_cached = %spurr_rows_cache_find(purr_w->purr_rows_cache, ", pad,
+              predicts_near(g) ? "" : "!purr_table_whole(purr_t, purr_c) ? NULL : ");
     if (sat) {
         sb_printf(o, "purr_sa->plan, purr_sa->arch, purr_t, purr_cols, purr_c, purr_sa->pres, %du);\n", sat->pres_count);
         return;
