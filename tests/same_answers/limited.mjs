@@ -118,13 +118,13 @@ function kept() {
     };
 }
 
-// Elsewhere: the memory of each process of its group, asked a few times a second
-const largest = group => new Promise(done => {
-    const ps = spawn("ps", ["-A", "-o", "pgid=,rss="]);
+// Elsewhere: the memory of each process of its group by its id, asked a few times a second
+const memories = group => new Promise(done => {
+    const ps = spawn("ps", ["-A", "-o", "pgid=,pid=,rss="]);
     let said = "";
     ps.stdout.setEncoding("utf8").on("data", text => { said += text; });
-    ps.on("error", () => done(0));
-    ps.on("close", () => done(Math.max(0, ...said.split("\n").map(line => line.trim().split(/\s+/).map(Number)).filter(([its]) => its === group).map(([, kb]) => kb * 1024))));
+    ps.on("error", () => done(new Map()));
+    ps.on("close", () => done(new Map(said.split("\n").map(line => line.trim().split(/\s+/).map(Number)).filter(([its]) => its === group).map(([, pid, kb]) => [pid, kb * 1024]))));
 });
 
 let running = 0;
@@ -146,7 +146,7 @@ export async function limited(program, args, { env = process.env, begins, second
 
 async function run(program, args, env, begins, seconds) {
     const child = spawn(program, args, { env, windowsHide: true, detached: !windows, stdio: ["ignore", "pipe", "pipe"] });
-    let said = "", over = null, late, watch, begun = !begins, most = begins ? MOST_TO_BUILD : MOST_MEMORY;
+    let said = "", over = null, late, watch, built = new Map(), begun = !begins, most = begins ? MOST_TO_BUILD : MOST_MEMORY;
     const ended = new Promise((done, fail) => {
         child.on("error", e => fail(Error(`${program} doesn't run (${e.message})`)));
         child.on("close", (code, signal) => done(code ?? signal));
@@ -169,11 +169,15 @@ async function run(program, args, env, begins, seconds) {
             most = MOST_MEMORY;
             within(seconds);
             if (windows) kept()("begin", child.pid, most).catch(() => {}); // (said where it's asked for the peak)
+            else built = memories(child.pid); // What its processes had by then isn't the program's
         }
     });
     try {
         if (windows && child.pid) await kept()("hold", child.pid, most);
-        else if (child.pid) watch = setInterval(async () => { if (await largest(child.pid) > most) await stop(memory(most)); }, 250);
+        else if (child.pid) watch = setInterval(async () => {
+            const limit = most, before = await built; // (as it's asked: it may begin before `ps` answers)
+            for (const [pid, has] of await memories(child.pid)) if (has - (before.get(pid) ?? 0) > limit) return stop(memory(limit));
+        }, 250);
         const status = await ended;
         // One that is refused memory may end in any way of its own, or even go on
         if (windows && await kept()("peak", child.pid) > most * 0.95) over ??= memory(most);

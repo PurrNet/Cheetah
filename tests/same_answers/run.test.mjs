@@ -123,7 +123,7 @@ test("what builds a program may take more memory than the program", async () => 
     const node = code => limited(process.execPath, ["-e", code], { begins: "begun" });
     // (...or purr itself, which stays while its game runs)
     const itself = "let all = []; for (let i = 0; i < 77; i++) all.push(Buffer.alloc(1 << 24, 1)); all = null;";
-    const [built, alone, ran] = await Promise.all([node(`${takes} console.log("begun");`), node(`${itself} console.log("begun");`), node(`console.log("begun"); setTimeout(() => { ${takes} }, 500);`)]);
+    const [built, alone, ran] = await Promise.all([node(`${takes} console.log("begun");`), node(`${itself} console.log("begun"); setTimeout(() => {}, 1000);`), node(`console.log("begun"); setTimeout(() => { ${takes} }, 500);`)]);
     for (const right of [built, alone]) assert.deepEqual(right, { status: 0, said: "begun\n", over: null });
     assert.equal(ran.over, "1 GB of memory");
 });
