@@ -126,8 +126,8 @@ func _named_here() -> void:
 	var body := _node(RigidBody3D.new(), "Crate", s, [_shape("CollisionShape3D", BoxShape3D.new()), _shape("Lid", BoxShape3D.new(), true), _shape("Foot", SphereShape3D.new())])
 	_case("a shape named where it's used is a part of its own, and what no code names stays its body's", _lower(_root([body]), [s]), [
 		"Box3D.Sphere { radius = 0.5",
-		"var body_0_shape_0 = Spawn(Box3D.Part { of = body_0 }, Box3D.Box { size = float3(1.0, 1.0, 1.0) }, Godot.CollisionShape {  }, GodotSource { node = ",
-		"var body_0_shape_1 = Spawn(Box3D.Part { of = body_0 }, Box3D.Box { size = float3(1.0, 1.0, 1.0), off = true }, Godot.CollisionShape { disabled = true }, GodotSource { node = ",
+		"var body_0_shape_0 = Spawn(Box3D.Part { of = body_0 }, Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 1.0 }, Godot.CollisionShape {  }, GodotSource { node = ",
+		"var body_0_shape_1 = Spawn(Box3D.Part { of = body_0 }, Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 1.0, off = true }, Godot.CollisionShape { disabled = true }, GodotSource { node = ",
 		"godot_shape_0 = body_0_shape_0", "godot_shape_1 = body_0_shape_1",
 		".godot_shape_0, true);"], [], ["Box3D.Capsule { }", "Godot.ShapePiece", "Godot.MovesBy"])
 
@@ -163,7 +163,7 @@ func _others() -> void:
 func _loose() -> void:
 	var s := _script("extends SimulatedRigidBody3D" + TICKS + "\tapply_central_impulse(Vector3.UP)\n")
 	var body := _node(RigidBody3D.new(), "Crate", s, [_shape("On", BoxShape3D.new()), _shape("Off", BoxShape3D.new(), true)])
-	_case("a game that names no shape has none of it", _lower(_root([body]), [s]), ["Box3D.Box { size = float3(1.0, 1.0, 1.0) }"], [], ["Godot.CollisionShape", "off = true", "Box3D.Part"])
+	_case("a game that names no shape has none of it", _lower(_root([body]), [s]), ["Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 1.0 }"], [], ["Godot.CollisionShape", "off = true", "Box3D.Part"])
 
 
 func _missing() -> void:

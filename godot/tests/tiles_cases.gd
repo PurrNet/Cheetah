@@ -190,13 +190,14 @@ func _layered() -> void:
 	var ice := PhysicsMaterial.new()
 	ice.friction = 0.1
 	ice.bounce = 0.5
+	ice.absorbent = true
 	set.set_physics_layer_physics_material(1, ice)
 	_solid(_tile(set, 1), FULL, 1)
 	_solid(_tile(set, 1), TOP, 0, true)
 	var s := _script(DIGS)
 	_case("two physics layers and a one-way tile", _lower(_root([_node(Node2D.new(), "Digger", s, [_layer("Ground", set, {Vector2i(0, 0): 0})])], true), [s]), [
 		"Spawn(Box2D.Part { of = body_1 }, Box2D.Pieces { friction = 1.0 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 1, map = body_1 }], join = Tiles.TileJoin.Rows, margin = 2.56 }, Box2D.OneWay {",
-		"Spawn(Box2D.Part { of = body_1 }, Box2D.Pieces { friction = 0.1, bounce = 0.5 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 2, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.CollisionFilter {"], [], ["@@"])
+		"Spawn(Box2D.Part { of = body_1 }, Box2D.Pieces { friction = 0.1, bounce = 0.5 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 2, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.Mixing { bounce = Box2D.Mix.Taken }, Box2D.CollisionFilter {"], [], ["@@"])
 
 
 # Outlines that touch are one, with a hole where they leave one

@@ -166,6 +166,8 @@ event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
     physics.gravity = float3(0.0, -9.8, 0.0);
     physics.touchesPerBody = true;
     physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
 }
 
 // The scenes simulated code changes to, as Godot names them, by their numbers in SceneLoads (0: the main scene)

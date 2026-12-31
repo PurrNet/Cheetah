@@ -170,12 +170,13 @@ func shapes(lower: RefCounted, n: Dictionary) -> Array:
 		if _turned(its.local):
 			from.append("turn = " + _turn(lower, its.local))
 		var pieces := PackedStringArray(["friction = " + lower._float(group.friction)])
-		if group.bounce != 0.0:
+		if group.has("bounce"):
 			pieces.append("bounce = " + lower._float(group.bounce))
 		if not its.enabled or not its.collision_enabled:
 			pieces.append("off = true")
 		var parts := ["Box2D.Pieces { %s }" % ", ".join(pieces), "Tiles.TileColliders { all = [Tiles.TileSource { %s }], join = Tiles.TileJoin.%s, margin = 2.56 }" % [
 			", ".join(from), "Rows" if group.one_way else "Solid"]]
+		parts.append_array(PurrBuildFloors.mixing(group, "Box2D"))
 		if group.one_way:
 			parts.append("Box2D.OneWay { angle = %s, arc = 3.1 }" % lower._float(PurrBuild2D._up_of(its.local)))
 		if not out.is_empty():
@@ -290,9 +291,9 @@ func _set_of(set: TileSet, places: Dictionary, file: String) -> Dictionary:
 		its.tiles.append(one)
 	for number: int in range(set.get_physics_layers_count() * 2).filter(func(i: int) -> bool: return had.has(i)):
 		var l := number >> 1
-		var material: PhysicsMaterial = set.get_physics_layer_physics_material(l)
 		its.groups.append({"number": number, "one_way": number & 1 == 1, "layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l),
-			"type": "Static", "friction": material.friction if material else 1.0, "bounce": material.bounce if material else 0.0})
+			"type": "Static"})
+		PurrBuildFloors.rubs(its.groups[-1], set.get_physics_layer_physics_material(l))
 	for l in set.get_physics_layers_count():
 		if its.tiles.any(func(one: Dictionary) -> bool: return one.data != null and (one.data.get_constant_linear_velocity(l) != Vector2.ZERO or one.data.get_constant_angular_velocity(l) != 0.0)):
 			_say(file, "warning", "", "Tiles of %s have a Linear or Angular Velocity, which the match doesn't apply: what's on them stays put. Set it to 0 and put a SimulatedArea2D over them: keep what enters and leaves that in a list, and push each from its tick." % _called(set))

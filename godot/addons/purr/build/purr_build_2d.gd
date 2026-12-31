@@ -169,9 +169,7 @@ static func _body(root: Node, node: Node2D) -> Dictionary:
 		sized.merge({"local": local, "above": above})
 		for s in made:
 			s["sized"] = sized
-			s["friction"] = material.friction if material else 1.0
-			if material and material.bounce != 0.0:
-				s["bounce"] = material.bounce
+			PurrBuildFloors.rubs(s, material)
 			s.merge({"node": str(child.name), "unique": child.unique_name_in_owner, "at": shapes.size() + shapes_off.size()})
 			(shapes_off if child.disabled else shapes).append(s)
 	b["shapes"] = shapes
@@ -346,9 +344,7 @@ static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 		shapes = merged + shapes
 		var material: PhysicsMaterial = set.get_physics_layer_physics_material(l)
 		for s in shapes:
-			s["friction"] = material.friction if material else 1.0
-			if material and material.bounce != 0.0:
-				s["bounce"] = material.bounce
+			PurrBuildFloors.rubs(s, material)
 		var on := {"layer": set.get_physics_layer_collision_layer(l), "mask": set.get_physics_layer_collision_mask(l)}
 		if out.is_empty():
 			out = {"type": "Static", "shapes": shapes, "tiles": tiles}

@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_polygon()
 	_csg()
 	_grid()
+	_materials()
 	print("%d of %d scenes of ground as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -138,6 +139,36 @@ func _grid() -> void:
 		["Box3D.Box { size = float3(12.0, 0.5, 6.0), offset = float3(6.0, 0.25, 3.0)", "Box3D.Sphere { radius = 0.75, offset = float3(1.0, 3.0, 1.0)",
 			"category = 0x4", "Box3D.MeshCollider { vertices = ["])
 	_same("one box, one ball, one mesh", [lower.text.count("Box3D.Box {"), lower.text.count("Box3D.Sphere {"), lower.text.count("Box3D.MeshCollider {")], [2, 2, 2])
+
+
+# What a body rubs and bounces with, on each of its shapes: Godot's Friction of 1 where it has no PhysicsMaterial, and a
+# material's Rough and Absorbent, which say whose Friction holds and that the Bounce is taken away
+func _materials() -> void:
+	var box := BoxShape3D.new()
+	_case("no PhysicsMaterial: a friction of 1, as in Godot", _lower(box), ["Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 1.0 }", "physics.frictionMix = Box3D.Mix.Minimum;", "physics.bounceMix = Box3D.Mix.Added;"])
+	var sticky := PhysicsMaterial.new()
+	sticky.friction = 0.5
+	sticky.bounce = 0.25
+	sticky.rough = true
+	sticky.absorbent = true
+	var slab := StaticBody3D.new()
+	slab.name = "Slab"
+	slab.physics_material_override = sticky
+	for shape: Shape3D in [box, box, SphereShape3D.new(), HeightMapShape3D.new()]:
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		slab.add_child(collision)
+	var lower := _lowered(_level(slab))
+	const SAYS := "Box3D.Mixing { friction = Box3D.Mix.Own, bounce = Box3D.Mix.Taken }"
+	_case("a Rough and Absorbent one: beside a body's shapes, a second box's on its part, and a height field's", lower,
+		["}, " + SAYS + ", Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 0.5, bounce = 0.25 }, Box3D.Sphere {",
+			"Spawn(Box3D.Part { of = body_0 }, Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 0.5, bounce = 0.25 }, " + SAYS + ");",
+			"maximumHeight = 1.0, friction = 0.5, bounce = 0.25 }, " + SAYS + ");"])
+	_same("the body's, the part's and the height field's", lower.text.count(SAYS), 3)
+	var room := CSGBox3D.new()
+	room.name = "Room"
+	room.use_collision = true
+	_case("a CSG shape without one", _lowered(_level(room)), ["friction = 1.0"])
 
 
 # A big one is a file, once however many bodies have it: as Unity's export writes one

@@ -2164,9 +2164,7 @@ static func _body(node: Node) -> Dictionary:
 	for child in node.get_children():
 		if child is CollisionPolygon3D:
 			for s in PurrBuildFloors.polygon(child):
-				if material:
-					s["friction"] = material.friction
-					s["bounce"] = material.bounce
+				PurrBuildFloors.rubs(s, material)
 				shapes.append(s)
 		var c := child as CollisionShape3D
 		if c == null or c.shape == null:
@@ -2177,9 +2175,7 @@ static func _body(node: Node) -> Dictionary:
 		s.merge(PurrBuildFloors.shape(c.shape))
 		if s.kind == "Unsupported":
 			s["path"] = str(c.name)
-		if material:
-			s["friction"] = material.friction
-			s["bounce"] = material.bounce
+		PurrBuildFloors.rubs(s, material)
 		(shapes_off if c.disabled else shapes).append(s)
 	b["shapes"] = shapes
 	b["shapes_off"] = shapes_off

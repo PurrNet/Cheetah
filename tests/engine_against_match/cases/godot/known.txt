@@ -44,17 +44,6 @@
 3d/bodies_meet_2_2_0: differs: Godot pushes only the rigid body whose mask has the other one's layer, and the match pushes both
 
 # Rigid bodies
-2d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
-3d/both_bounce: differs: two bounces add up in Godot, and the match takes the larger. The page says so
-2d/absorbent_floor: differs: Absorbent does nothing
-3d/absorbent_floor: differs: Absorbent does nothing
-2d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-2d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-3d/slides_5_1: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-3d/slides_2_8: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-3d/slides_1_5: differs: Godot takes the lower of two frictions, and the match one between them. The page says so
-2d/slides_rough: differs: Rough does nothing. The page says so
-3d/slides_rough: differs: Rough does nothing. The page says so
 2d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
 3d/fast_at_a_thin_wall: differs: nothing goes through a thin wall in the match, also without Continuous CD
 2d/fast_at_a_thin_wall_ccd: differs: Godot 2D's Continuous CD (Cast Shape) lets a fast ball through a thin wall

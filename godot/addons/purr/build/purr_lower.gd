@@ -5596,7 +5596,8 @@ func _shapes_2d(n: Dictionary) -> Array:
 	var extra := []
 	var kinds := {}
 	# A OneWay is its entity's shapes' alike: the body's own where all of them are solid from the same side, else each
-	# one-way shape is a part of its own
+	# one-way shape is a part of its own. So is a Mixing: a tile map's layers each have a material
+	var mixes := []
 	var ways := {}
 	for s in body.get("shapes", []):
 		if not s.has("linked"):
@@ -5636,15 +5637,17 @@ func _shapes_2d(n: Dictionary) -> Array:
 		if s.has("off"):
 			f.append("off = true")
 		var text := "Box2D.%s { %s }" % [kind, ", ".join(f)]
+		var mixing := PurrBuildFloors.mixing(s, "Box2D")
 		# Solid all around its up but straight sideways (an arc of a half turn would stop what comes at its sides)
 		var way := ["Box2D.OneWay { angle = %s, arc = 3.1 }" % _float(s.one_way)] if s.has("one_way") else []
 		if s.has("linked"):
-			linked.append([s, [text] + way])
-		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer"):
-			extra.append([text] + way + [PurrLowerLayers.part(body, s)])
+			linked.append([s, [text] + mixing + way])
+		elif kinds.has(s.kind) or (not way.is_empty() and ways.size() > 1) or s.has("layer") or (not own.is_empty() and mixing != mixes):
+			extra.append([text] + mixing + way + [PurrLowerLayers.part(body, s)])
 		else:
 			if own.is_empty():
-				own.append_array(way)
+				own.append_array(way + mixing)
+				mixes = mixing
 			kinds[s.kind] = true
 			own.append(text)
 	n["linked_shapes"] = linked
@@ -5759,6 +5762,7 @@ func _height_fields(n: Dictionary, takes := false, called := "") -> PackedString
 			f.append("off = true")
 		var its := "Box3D.Body { type = Box3D.BodyType.Static, position = %s, rotation = %s }, %s, Box3D.HeightFieldCollider { %s }" % [
 			_float3(place), _quat(way), PurrLowerLayers.body(n.body), ", ".join(f)]
+		its = ", ".join([its] + PurrBuildFloors.mixing(s, "Box3D"))
 		if takes:
 			its = ", ".join([its, "Transform { localPosition = %s, localRotation = %s, localScale = %s }" % [_float3(place), _quat(way), _float3(scale)],
 				"GodotCarried"] + PurrLowerCarried.sized(self, n))
@@ -5918,11 +5922,14 @@ func _shapes(n: Dictionary) -> Array:
 		if s.has("off"):
 			f.append("off = true")
 		var text := "Box3D.%s { %s }" % [{"Hull": "HullCollider", "Mesh": "MeshCollider"}.get(s.kind, s.kind), ", ".join(f)]
+		var mixing := PurrBuildFloors.mixing(s, "Box3D")
 		if s.has("linked"):
-			linked.append([s, [text]])
+			linked.append([s, [text] + mixing])
 		elif kinds.has(s.kind):
-			extra.append([text, PurrLowerLayers.part(body)])
+			extra.append([text] + mixing + [PurrLowerLayers.part(body)])
 		else:
+			if own.is_empty():
+				own.append_array(mixing)
 			kinds[s.kind] = true
 			own.append(text)
 	n["linked_shapes"] = linked

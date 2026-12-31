@@ -23,6 +23,7 @@ func _of(friction: float, bounce := 0.0, rough := false, absorbent := false) -> 
 func cases() -> void:
 	_falls()
 	_slides()
+	_pairs()
 	_pushes()
 	_settings()
 	_together()
@@ -88,6 +89,30 @@ func _slides() -> void:
 			scenario("damped_%d_%s" % [damp, mode[0]], 2.0, "A body goes and turns with no gravity, its Linear and Angular Damp %d, Damp Mode %s." % [damp, (mode[0] as String).capitalize()], {"place": {"within": 10.0}, "turn": {"within": 4.0}})
 			watch(_rigid("Body", box(BOX), Vector2.ZERO, {"gravity_scale": 0.0, "linear_velocity": Vector2(400, 100), "angular_velocity": 2.0,
 				"linear_damp": damp, "angular_damp": damp, "linear_damp_mode": mode[1], "angular_damp_mode": mode[1]}), "place turn")
+
+
+# Every pair of a body's settings and its floor's: no PhysicsMaterial, one, and one that's Rough (or Absorbent)
+func _pairs() -> void:
+	for its: String in ["none", "plain", "rough"]:
+		for floors: String in ["none", "plain", "rough"]:
+			scenario("slides_%s_on_%s" % [its, floors], 2.0, "A box thrown along the floor at 500 px/s: its material %s (Friction 0.6) and the floor's %s (0.3)." % [its, floors], {"place": {"within": 15.0}, "turn": {"within": 4.0, "ticks": 4}})
+			var under := ground()
+			if floors != "none":
+				under.physics_material_override = _of(0.3, 0.0, floors == "rough")
+			var box_ := _rigid("Box", box(Vector2(100, 40)), Vector2(0, -20), {"linear_velocity": Vector2(500, 0)})
+			if its != "none":
+				box_.physics_material_override = _of(0.6, 0.0, its == "rough")
+			watch(box_, "place turn")
+	for its: String in ["none", "plain", "absorbent"]:
+		for floors: String in ["none", "plain", "absorbent"]:
+			scenario("bounces_%s_on_%s" % [its, floors], 3.0, "A ball falls 200 px onto a floor: its material %s (Bounce 0.7) and the floor's %s (0.2)." % [its, floors], {"place": {"within": 12.0, "ticks": 3}})
+			var under := ground()
+			if floors != "none":
+				under.physics_material_override = _of(1, 0.2, false, floors == "absorbent")
+			var ball_ := _rigid("Ball", ball(25), Vector2(0, -225))
+			if its != "none":
+				ball_.physics_material_override = _of(1, 0.7, false, its == "absorbent")
+			watch(ball_, "place")
 
 
 # How a script pushes a body: by what, where from its middle, and how much for those that turn it

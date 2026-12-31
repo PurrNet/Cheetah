@@ -209,6 +209,14 @@ func _bodies() -> void:
 	_case("a RigidBody2D: its mass over its shapes' area, damping added to the project's (combine) or its own (replace), locked turn, continuous, never asleep, its material", _lower(_root([r])),
 		["Box2D.Body { type = Box2D.BodyType.Dynamic, position = float2(0.0, -100.0), angle = 0.5, gravityScale = 0.5, linearDamping = 0.5, angularDamping = 2.0, sleepSpeed = 0.0, fixedRotation = true, bullet = true }",
 			"Box2D.Box { size = float2(20.0, 10.0), density = 0.02, friction = 0.3, bounce = 0.5 }", "GodotSource {"])
+	var sticky := _body(RigidBody2D) as RigidBody2D
+	sticky.physics_material_override = PhysicsMaterial.new()
+	sticky.physics_material_override.rough = true
+	sticky.physics_material_override.absorbent = true
+	_shape(sticky, _circle(5))
+	_shape(sticky, _circle(5), Vector2(20, 0))
+	_case("a material's Rough and Absorbent: beside each of its body's shapes, a second circle's on its part", _lower(_root([sticky])),
+		["Box2D.Mixing { friction = Box2D.Mix.Own, bounce = Box2D.Mix.Taken }, Box2D.Circle { radius = 5.0", "friction = 1.0 }, Box2D.Mixing { friction = Box2D.Mix.Own, bounce = Box2D.Mix.Taken });"])
 	var frozen := _body(RigidBody2D) as RigidBody2D
 	frozen.freeze = true
 	_shape(frozen, _circle(5))
@@ -240,7 +248,7 @@ func _bodies() -> void:
 	_shape(world, _rect(Vector2(10, 10)))
 	_case("a 2D game's world: Box2D, told a meter is 100 pixels before each step, Godot's gravity and speeds in pixels", _lower(_root([world])),
 		["[Before(Box2D.PhysicsStages.Step)]\nsystem Godot_Pixels()\n{\n    Box2D.UseLengthUnits(100.0);\n}",
-			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.touchesPerBody = true;\n    physics.dampFirst = true;\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
+			"event(EarlySpawned) FillMain(with Main, mut Box2D.Physics physics, mut GodotBuilt built)\n{\n    physics.gravity = float2(0.0, 980.0);\n    physics.touchesPerBody = true;\n    physics.dampFirst = true;\n    physics.frictionMix = Box2D.Mix.Minimum;\n    physics.bounceMix = Box2D.Mix.Added;\n    physics.contactSpeed = 300.0;\n    physics.bounceSpeed = 100.0;\n    physics.hitSpeed = 100.0;"])
 
 
 # A TileMapLayer's physics layer: its tiles' collision polygons, the full squares merged into boxes

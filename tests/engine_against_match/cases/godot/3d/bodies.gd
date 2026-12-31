@@ -22,6 +22,7 @@ func cases() -> void:
 	_falls()
 	_bounces()
 	_slides()
+	_pairs()
 	_damps()
 	_pushes()
 	_settings()
@@ -95,6 +96,30 @@ func _slides() -> void:
 	scenario("ball_rolls_along", 3.0, "A ball thrown along the floor at 4 m/s begins to roll.", {"place": {"within": 0.15}, "turn": {"within": 10.0, "ticks": 2}})
 	ground()
 	watch(_rigid("Ball", ball(0.5), Vector3(0, 0.5, 0), {"linear_velocity": Vector3(4, 0, 0)}), "place turn")
+
+
+# Every pair of a body's settings and its floor's: no PhysicsMaterial, one, and one that's Rough (or Absorbent)
+func _pairs() -> void:
+	for its: String in ["none", "plain", "rough"]:
+		for floors: String in ["none", "plain", "rough"]:
+			scenario("slides_%s_on_%s" % [its, floors], 2.0, "A box thrown along the floor at 5 m/s: its material %s (Friction 0.6) and the floor's %s (0.3)." % [its, floors], {"place": {"within": 0.15}, "turn": {"within": 4.0, "ticks": 4}})
+			var under := ground()
+			if floors != "none":
+				under.physics_material_override = _of(0.3, 0.0, floors == "rough")
+			var box_ := _rigid("Box", box(Vector3(1, 0.5, 1)), Vector3(0, 0.25, 0), {"linear_velocity": Vector3(5, 0, 0)})
+			if its != "none":
+				box_.physics_material_override = _of(0.6, 0.0, its == "rough")
+			watch(box_, "place turn")
+	for its: String in ["none", "plain", "absorbent"]:
+		for floors: String in ["none", "plain", "absorbent"]:
+			scenario("bounces_%s_on_%s" % [its, floors], 3.0, "A ball falls 2 m onto a floor: its material %s (Bounce 0.7) and the floor's %s (0.2)." % [its, floors], {"place": {"within": 0.12, "ticks": 3}})
+			var under := ground()
+			if floors != "none":
+				under.physics_material_override = _of(1, 0.2, false, floors == "absorbent")
+			var ball_ := _rigid("Ball", ball(0.5), Vector3(0, 2.5, 0))
+			if its != "none":
+				ball_.physics_material_override = _of(1, 0.7, false, its == "absorbent")
+			watch(ball_, "place")
 
 
 func _damps() -> void:
