@@ -97,6 +97,7 @@ export class Outside {
 
     private worked(e: ts.Expression): Known | undefined {
         if (ts.isNumericLiteral(e)) return Number(e.text.replace(/_/g, ""));
+        if (ts.isIdentifier(e) && e.text === "Infinity") return Infinity; // The match's largest number
         if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
         if (e.kind === ts.SyntaxKind.TrueKeyword) return true;
         if (e.kind === ts.SyntaxKind.FalseKeyword) return false;
