@@ -417,6 +417,39 @@ After a change, joining the room takes the code it runs now. Someone with the ol
 they have the change. A built game never changes code.
 :::
 
+:::unity
+## Change a value while you play
+
+Change a simulated field in the Inspector during Play, and it changes for everyone in the room. It works while everyone
+in it plays in the editor: see [Values in Play](hints.md#values-in-play).
+:::
+
+:::godot godot-csharp
+## Change a value while you play
+
+Select a simulated node in the Scene dock's **Remote** tree while the game runs, and change a field of its script in the
+Inspector. It changes for everyone in the room: each machine makes the change after the same tick, a moment later.
+
+It works while everyone in the room plays in the editor. Once somebody joins with an exported game, the match's fields are
+read only until they leave, and the Inspector says why. They're also read only while you pause the match on your machine.
+
+An exported release game can't join a room where values were changed, and says why. purrnet.dev can't
+[check](check-match.md) such a match.
+:::
+
+:::unreal
+## Change a value while you play
+
+Change a simulated Actor's variable in Details during Play, and it changes for everyone in the room: each machine makes
+the change after the same tick, a moment later, and the variable's `ON_CHANGED` functions run.
+
+It works while everyone in the room plays in the editor. Once somebody joins with a packaged game, the values are gray
+until they leave, and **In the Match** in Details says why. They're also gray while you pause the match on your machine.
+
+A packaged game can't join a room where values were changed, and says why. purrnet.dev can't [check](check-match.md)
+such a match.
+:::
+
 :::web
 While you're in a room, a change you save waits until you leave it. The match you're in plays on.
 :::

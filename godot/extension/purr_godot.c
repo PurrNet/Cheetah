@@ -826,6 +826,7 @@ static void m_open(purr_simulation *self, const void *const *args, void *ret)
             .project_key = project_key && project_key[0] ? project_key : NULL,
             .build_hint = "press Play or use Project > Tools > Cheetah: Build (outside the editor, PurrBuild.new().run(true) "
                           "from a script), then check the Cheetah panel",
+            .editor = !process.game, // Played from the editor, with the builds purr makes for it
         };
         self->embed = process.api.create(&desc);
         if (!self->embed) {
@@ -4768,6 +4769,51 @@ static int set_input(purr_simulation *self, const char *name, GDExtensionConstVa
     return INPUT_REFUSED;
 }
 
+// Why nothing of the match can be changed from here now, "" where it can: what Godot's Inspector says of the values it shows
+// of a played game's nodes (runtime/purr_inspected.gd)
+static void m_match_fixed(purr_simulation *self, const void *const *args, void *ret)
+{
+    (void)args;
+    const char *why = self->embed ? process.api.match_fixed(self->embed) : "the game isn't running.";
+    set_text(ret, why, strlen(why));
+}
+
+// Has a change made there go into the match: of the entity birth/lineage, the field of the type at a place of the schema,
+// one of its local fields' too, to the one value in an Array. Gives "", or why it wasn't changed.
+static void m_change_field(purr_simulation *self, const void *const *args, void *ret)
+{
+    char why[1024] = "the game isn't running.";
+    const purr_view_type *t = self->embed && (self->schema || refresh_schema(self)) ? purr_view_schema_type(self->schema, (uint32_t)variant_int(args[2])) : NULL;
+    char *name = variant_text(args[3]);
+    uint32_t at = 0;
+    const purr_view_field *f = t && name ? purr_view_type_find_field(t, name, &at) : NULL;
+    gd_ref values;
+    gd.to_type[GDEXTENSION_VARIANT_TYPE_ARRAY](&values, (GDExtensionVariantPtr)args[4]);
+    if (t && (!f || array_size_of(&values) != 1 || !purr_view_cmd_begin_change(&self->cmd_builder, self->schema, t->id))) {
+        snprintf(why, sizeof why, "the match has no such value.");
+    } else if (t) {
+        char subject[200];
+        purr_view_writer w;
+        const uint8_t *bytes = NULL;
+        uint32_t size = 0;
+        const uint64_t birth = (uint64_t)variant_int(args[0]), lineage = (uint64_t)variant_int(args[1]);
+        snprintf(subject, sizeof subject, "`%s`", t->kind == PURR_VIEW_TYPE_LOCAL && t->owner_type >= 0
+                     ? purr_view_schema_type(self->schema, (uint32_t)t->owner_type)->name : t->name);
+        purr_view_write_begin(&w, &self->cmd_builder, subject, godot_label, NULL);
+        if (!purr_view_write_field(&w, at) || !give(&w, gd.array_at_const(&values, 0))) {
+            snprintf(why, sizeof why, "%s.", w.why);
+        } else if (!purr_view_cmd_finish_field(&self->cmd_builder, at, &bytes, &size)) {
+            snprintf(why, sizeof why, "there is no memory left for it.");
+        } else {
+            const bool done = (t->kind == PURR_VIEW_TYPE_LOCAL ? process.api.local_field : process.api.match_field)(self->embed, t->id, f->offset, birth, lineage, bytes, size);
+            snprintf(why, sizeof why, "%s", done ? "" : process.api.refused(self->embed));
+        }
+    }
+    gd.destroy[GDEXTENSION_VARIANT_TYPE_ARRAY](&values);
+    free(name);
+    set_text(ret, why, strlen(why));
+}
+
 static void m_set_input(purr_simulation *self, const void *const *args, void *ret)
 {
     char *name = variant_text(args[0]);
@@ -6113,6 +6159,8 @@ static const method methods[] = {
     {"input_key", m_input_key, T(BOOL), 3, {T(INT), T(INT), T(BOOL)}, {"physical_keycode", "location", "held"}},
     {"local_singleton", m_local_singleton, T(BOOL), 2, {T(STRING), T(PACKED_FLOAT32_ARRAY)}, {"name", "values"}},
     {"set_input", m_set_input, T(INT), 2, {T(STRING), T(DICTIONARY)}, {"name", "fields"}},
+    {"_match_fixed", m_match_fixed, T(STRING), 0, {0}, {0}},
+    {"_change_field", m_change_field, T(STRING), 5, {T(INT), T(INT), T(INT), T(STRING), T(ARRAY)}, {"birth", "lineage", "type", "field", "value"}},
     {"input_mouse_press", m_input_mouse_press, T(NIL), 1, {T(INT)}, {"button_index"}},
     {"input_pad_press", m_input_pad_press, T(NIL), 1, {T(INT)}, {"button_index"}},
     {"input_mouse", m_input_mouse, T(NIL), 4, {T(FLOAT), T(FLOAT), T(INT), T(BOOL)}, {"x", "y", "button_mask", "locked"}},

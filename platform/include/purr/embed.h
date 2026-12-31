@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 71u
+#define PURR_EMBED_ABI 72u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -74,6 +74,9 @@ typedef struct purr_embed_desc {
     // use Project > Tools > Cheetah: Build"), said after "there's no build of the game in <library_dir> yet; "; NULL
     // for purr's own command (purr unity)
     const char *build_hint;
+    // The other program is the editor its game is made in, and this is its Play mode: the match in a Consensus room is
+    // changed from here too (purr_embed_match_field). Never for a build of the game
+    bool editor;
 } purr_embed_desc;
 
 // One finger's event this frame, as purr/devices.h's purr_touch_event takes it.
@@ -275,7 +278,8 @@ const uint8_t *purr_embed_view_more(purr_embed *e, const uint64_t *bits, uint32_
 // prefab's root, and the match's world unblended (the tick itself, alpha 1, no previous): the latest tick's, or the
 // tick time travel shows. It's a packet of its own: purr_embed_view's packet, what's read and the events it carries are
 // as they were (no EVENTS section here, and no heard event is used up by it). Outside a match, or once that frame's
-// worlds are gone (a request or a time travel call since), the local state alone, as a packet outside a match. Valid
+// worlds are gone (a request or a time travel call since), the local state alone, as a packet outside a match. What
+// purr_embed_match_field changed of a match in a Consensus room is in it at once, before the room has it. Valid
 // until the next call; NULL outside a running game or for a game built without purrc's --embed.
 const uint8_t *purr_embed_inspect(purr_embed *e, uint32_t *size);
 
@@ -764,7 +768,8 @@ bool purr_embed_show(purr_embed *e, uint32_t tick);
 // not paused, or showing a recording.
 bool purr_embed_continue(purr_embed *e);
 
-// Changes a field of the match for a debugger (Unity's inspector), on the machine that runs its server: the field at
+// Changes a field of the match for a debugger (Unity's inspector), on the machine that runs its server, or in a Consensus
+// room on any whose player is in an editor (purr_embed_desc.editor) while all the others are too: the field at
 // `offset` of `type` (the schema's: a match component's own type, of the entity `birth`/`lineage`, or a match
 // singleton's, zeros), laid out as purr_embed_local_field's value is (its text and containers after it; a field of
 // plain bytes is exactly its size). The world written is the tick shown while paused, else the latest; the match goes
@@ -773,10 +778,16 @@ bool purr_embed_continue(purr_embed *e);
 // let go. The handlers that watch the field (Changed<...>, C#'s [OnChanged]) run as if a tick had changed it: the
 // match's at once, on what's written, and each machine's local ones with its next frame. The game's components and
 // singletons of the match and Transform are written so (purr/embed_game.h, edit_match_field); a local part's fields are
-// purr_embed_local_field's. False, changing nothing and saying why in purr_embed_refused, on a client, in a sharded
-// match, while a recording shows, for what isn't such a field, or for bytes that aren't its.
+// purr_embed_local_field's. False, changing nothing and saying why in purr_embed_refused, while purr_embed_match_fixed has
+// a reason, for what isn't such a field, or for bytes that aren't its.
+// In a room the change goes to everyone, and is in each machine's match after the same tick, a moment from now: until then
+// purr_embed_inspect has it already, on this machine. One given again before it's out replaces the last, so dragging a
+// value sends as many as the room takes. It's lost, changing nothing anywhere, where somebody in no editor joins first.
 bool purr_embed_match_field(purr_embed *e, uint32_t type, uint32_t offset, uint64_t birth, uint64_t lineage,
                             const void *value, uint32_t size);
+// Why purr_embed_match_field can change nothing of the match now, for a debugger to show its fields as fixed with it: "the
+// match has ended." and the like, "" where it can. Valid until the next call.
+const char *purr_embed_match_fixed(purr_embed *e);
 
 // The match's recording, from its start: bytes for purr_embed_replay, on this
 // machine or another. Valid until the next call; NULL with nothing recorded.
