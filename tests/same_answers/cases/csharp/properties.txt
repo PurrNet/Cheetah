@@ -100,6 +100,23 @@ public class It
     }
 }
 
+### PropertyHandedSizedArrays
+public struct ItBag
+{
+    public int sets; public int[] costs; public int[,] cells;
+    public int[] Costs { get => costs; set { sets++; costs = new int[value.Length + 1]; foreach (int one in value) costs[0] += one + 1; } }
+    public int[,] Cells { get => cells; set { sets++; cells = (int[,])value.Clone(); } }
+}
+public class It
+{
+    int size = 3;
+    void Run()
+    {
+        var bag = new ItBag(); bag.Costs = new int[4]; Say($"{bag.sets} {bag.costs.Length} {bag.costs[0]}"); bag.Costs = new int[bag.Costs.Length * 2]; Say($"{bag.sets} {bag.costs.Length} {bag.costs[0]}"); bag.Costs = new int[0]; Say($"{bag.sets} {bag.costs.Length} {bag.costs[0]}");
+        var bags = new ItBag[2]; if (size > 2) bags[1].Costs = new int[size]; else bags[0].Costs = new int[1]; bags[1].Cells = new int[size, 2]; Say($"{bags[0].sets} {bags[1].sets} {bags[1].costs.Length} {bags[1].cells.Length} {bags[1].cells.GetLength(1)}");
+    }
+}
+
 ### PropertyHandedTheArrayItsIn: refused PCS0402
 public struct ItRow
 {
