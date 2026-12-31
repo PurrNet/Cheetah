@@ -896,8 +896,8 @@ export class Classes {
         const whole = ts.isBindingElement(made) ? made.parent.parent : made;
         if (!ts.isVariableDeclaration(whole)) return null;
         const loop = whole.parent.parent;
-        const from = ts.isForOfStatement(loop) ? loop.expression : whole.initializer, constant = from && this.outside.root(from);
-        if (constant && !this.outside.changed(constant)) return null; // (Nothing changes a constant, so a copy of one is as good)
+        const from = ts.isForOfStatement(loop) ? loop.expression : whole.initializer;
+        if (from && this.outside.root(from) && !this.outside.isChanged(from)) return null; // (Nothing changes a constant, so a copy of one is as good)
         if (ts.isForOfStatement(loop)) {
             const copied = this.copiedList(loop.expression);
             return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };

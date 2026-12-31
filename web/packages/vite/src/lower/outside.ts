@@ -1,10 +1,11 @@
 // What a class reads from outside it: `const TAU = Math.PI * 2;`, `const SPEEDS = [4, 6, 9];`, `const CONST = { ship: { size: 20 } };`,
 // a static readonly of a class of the page's. The match can't run the page's code, but what is worked out of constants alone is known as the
 // game is built: the number is written where it's read, and a list or a struct is a constant of Purr's. That holds while nothing changes it:
-// TypeScript has one object of it, and a line that changes that is found here.
+// TypeScript has one object of it, and a line that changes what is read of that is found (changes.ts). Of the ones that none finds, the
+// page's bundle locks what the match reads: `reads` is that.
 
 import ts from "@typescript/typescript6";
-import { bare, Changes } from "./changes.js";
+import { bare, Changes, isOf, keyOf, outer, stepOf, type At } from "./changes.js";
 
 /** What an expression of constants gives. */
 export type Known = number | string | boolean;
@@ -17,14 +18,18 @@ export interface Constant {
     readonly start: ts.Expression;
 }
 
+/** All of it. */
+const ALL: readonly At[] = [[]];
 /** Of Math's, those that aren't worked out of what they're given alone. */
 const CHANCE = new Set(["random"]);
 
 export class Outside {
     private readonly known = new Map<ts.Node, Known | null>();
     private readonly found = new Map<ts.Symbol, Constant | null>();
-    private readonly changes = new Map<ts.Symbol, ts.Node | null>();
-    private readonly anywhere = new Map<ts.Symbol, ts.Node | null>();
+    private readonly changes = new Map<ts.Symbol, readonly At[]>();
+    private readonly anywhere = new Map<ts.Symbol, readonly At[]>();
+    /** What the match reads of each constant that has an object. */
+    readonly reads = new Map<Constant, Map<string, At>>();
     private readonly follows: Changes;
 
     /**
@@ -69,11 +74,9 @@ export class Outside {
     /** `SPEED` of `const { SPEED } = CONFIG;`, as CONFIG has it. */
     private taken(e: ts.BindingElement): ts.Expression | undefined {
         const pattern = e.parent, on = pattern.parent, from = ts.isVariableDeclaration(on) ? on.initializer : ts.isBindingElement(on) ? this.taken(on) : undefined;
-        const whole = from && !e.dotDotDotToken && !e.initializer ? this.literal(from) : undefined;
-        if (!whole) return undefined;
-        if (ts.isArrayBindingPattern(pattern)) return this.member(whole, pattern.elements.indexOf(e));
-        const name = e.propertyName ?? e.name;
-        return ts.isIdentifier(name) || ts.isStringLiteral(name) ? this.member(whole, name.text) : undefined;
+        const key = ts.isArrayBindingPattern(pattern) ? pattern.elements.indexOf(e) : keyOf(e.propertyName ?? e.name);
+        const whole = from && key !== null && !e.dotDotDotToken && !e.initializer ? this.literal(from, [[typeof key === "string" ? key : null]]) : undefined;
+        return whole && this.member(whole, key!, ALL);
     }
 
     /** What `e` gives, where that is worked out of constants alone: a number, a text or a boolean. Undefined for anything else. */
@@ -138,7 +141,7 @@ export class Outside {
             if (typeof text === "string") return text.length;
             if (list && ts.isArrayLiteralExpression(list)) return this.items(list)?.length;
         }
-        const start = this.read(e);
+        const start = this.read(e, this.parts(e));
         return start && this.value(start);
     }
 
@@ -178,38 +181,69 @@ export class Outside {
         return ts.isIdentifier(e) && e.text === "Math" && !!this.checker.getSymbolAtLocation(e)?.declarations?.every(d => d.getSourceFile().isDeclarationFile);
     }
 
-    /** What the constant or the part of one that `e` names is written as: `20` for CONST.ship.size. Undefined where `e` names none, or one that changes. */
-    private read(e: ts.Expression): ts.Expression | undefined {
+    /**
+     * What the constant or the part of one that `e` names is written as: `20` for CONST.ship.size. Undefined where `e` names none, or one
+     * that a line changes in the `parts` that are read of it.
+     */
+    private read(e: ts.Expression, parts: readonly At[]): ts.Expression | undefined {
         const constant = this.named(e);
-        if (constant) return this.changed(constant) ? undefined : constant.start;
+        if (constant) return this.changed(constant, parts) ? undefined : constant.start;
         if (!ts.isPropertyAccessExpression(e) && !ts.isElementAccessExpression(e)) return undefined;
-        const of = this.literal(e.expression), key = ts.isPropertyAccessExpression(e) ? e.name.text : of && this.value(e.argumentExpression);
-        return of && key !== undefined && typeof key !== "boolean" ? this.member(of, key) : undefined;
+        const key = ts.isPropertyAccessExpression(e) ? e.name.text : this.value(e.argumentExpression);
+        const of = key === undefined || typeof key === "boolean" ? undefined : this.literal(e.expression, parts.map(p => [typeof key === "string" ? key : null, ...p]));
+        return of && this.member(of, key as string | number, parts);
     }
 
-    /** The constant that `e` names or is a part of: CONST of `CONST.ship.size`. */
-    root(e: ts.Expression): Constant | null {
-        for (e = bare(e); ; e = bare(e.expression)) {
-            const constant = this.named(e);
-            if (constant || !ts.isPropertyAccessExpression(e) && !ts.isElementAccessExpression(e)) return constant;
+    /**
+     * What is read of `e` where it's written: ["ship", "size"] of CONFIG in `CONFIG.ship.size`, a list's place as null, each name of
+     * `const { speed, lives } = RULES`, and [] where it's all of it, as for a method's call.
+     */
+    parts(e: ts.Expression): readonly At[] {
+        const at: (string | null)[] = [], names = (name: ts.BindingName): readonly At[] => !ts.isObjectBindingPattern(name) || name.elements.some(b => b.dotDotDotToken) ? ALL
+            : name.elements.flatMap(b => names(b.name).map(to => [keyOf(b.propertyName ?? b.name), ...to]));
+        for (;;) {
+            e = outer(e);
+            const up = e.parent;
+            if (!(ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) || up.expression !== e || ts.isCallExpression(up.parent) && up.parent.expression === up) {
+                return ts.isVariableDeclaration(up) && up.initializer === e ? names(up.name).map(to => [...at, ...to]) : [at];
+            }
+            at.push(stepOf(up));
+            e = up;
         }
     }
 
-    /** The constant that has the object `e` gives, by a search or by a variable's name too: `LEVELS.find(l => l.hp > 1)`, `level` of `for (const level of LEVELS)`. */
-    source(e: ts.Expression): Constant | null {
+    /** The constant that `e` names or is a part of, and the way to `e` from there: CONST of `CONST.ship.size`. */
+    private rooted(e: ts.Expression): { readonly constant: Constant; readonly at: At } | null {
+        const at: (string | null)[] = [];
+        for (e = bare(e); ; e = bare(e.expression)) {
+            const constant = this.named(e);
+            if (constant) return { constant, at };
+            if (!ts.isPropertyAccessExpression(e) && !ts.isElementAccessExpression(e)) return null;
+            at.unshift(stepOf(e));
+        }
+    }
+
+    root(e: ts.Expression): Constant | null {
+        return this.rooted(e)?.constant ?? null;
+    }
+
+    /** ...that has the object `e` gives, by a search or by a variable's name too: `LEVELS.find(l => l.hp > 1)`, `level` of `for (const level of LEVELS)`. */
+    source(e: ts.Expression): { readonly constant: Constant; readonly at: At } | null {
         const seen = new Set<ts.Node>();
+        let at: At = [];
         for (e = bare(e); !seen.has(e); e = bare(e)) {
             seen.add(e);
-            const root = this.root(e);
-            if (root) return root;
-            if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) e = e.expression;
-            else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && /^(?:find|findLast|at)$/.test(e.expression.name.text)) e = e.expression.expression;
+            const root = this.rooted(e);
+            if (root) return { constant: root.constant, at: [...root.at, ...at] };
+            if (ts.isPropertyAccessExpression(e) || ts.isElementAccessExpression(e)) [e, at] = [e.expression, [stepOf(e), ...at]];
+            else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && /^(?:find|findLast|at)$/.test(e.expression.name.text)) [e, at] = [e.expression.expression, [null, ...at]];
             else {
                 let made: ts.Node | undefined = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
-                while (made && ts.isBindingElement(made)) made = made.parent.parent;
+                for (; made && ts.isBindingElement(made); made = made.parent.parent) at = [ts.isArrayBindingPattern(made.parent) ? null : keyOf(made.propertyName ?? made.name), ...at];
                 if (!made || !ts.isVariableDeclaration(made) || !(ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const)) return null;
                 const loop = made.parent.parent, from = ts.isForOfStatement(loop) ? loop.expression : made.initializer;
                 if (!from) return null;
+                if (ts.isForOfStatement(loop)) at = [null, ...at];
                 e = from;
             }
         }
@@ -217,11 +251,11 @@ export class Outside {
     }
 
     /** `e` itself, or what the constant it names is written as, through every name on the way. */
-    follow(e: ts.Expression): ts.Expression {
+    follow(e: ts.Expression, parts = this.parts(e)): ts.Expression {
         const seen = new Set<ts.Node>();
         for (e = bare(e); !seen.has(e); ) {
             seen.add(e);
-            const next = this.read(e) ?? this.frozen(e);
+            const next = this.read(e, parts) ?? this.frozen(e);
             if (!next) return e;
             e = bare(next);
         }
@@ -234,13 +268,13 @@ export class Outside {
     }
 
     /** The list or the object that `e` is or names. */
-    literal(e: ts.Expression): ts.ArrayLiteralExpression | ts.ObjectLiteralExpression | undefined {
-        const at = this.follow(e);
+    literal(e: ts.Expression, parts?: readonly At[]): ts.ArrayLiteralExpression | ts.ObjectLiteralExpression | undefined {
+        const at = this.follow(e, parts);
         return ts.isArrayLiteralExpression(at) || ts.isObjectLiteralExpression(at) ? at : undefined;
     }
 
-    /** The items of a list, those of `...OTHER` too. Undefined where some aren't known. */
-    items(list: ts.ArrayLiteralExpression): readonly ts.Expression[] | undefined {
+    /** The items of a list, those of `...OTHER` too, of which `parts` are read. Undefined where some aren't known. */
+    items(list: ts.ArrayLiteralExpression, parts = ALL): readonly ts.Expression[] | undefined {
         const items: ts.Expression[] = [];
         for (const e of list.elements) {
             if (ts.isOmittedExpression(e)) return undefined;
@@ -248,7 +282,7 @@ export class Outside {
                 items.push(e);
                 continue;
             }
-            const of = this.literal(e.expression), more = of && ts.isArrayLiteralExpression(of) ? this.items(of) : undefined;
+            const of = this.literal(e.expression, parts), more = of && ts.isArrayLiteralExpression(of) ? this.items(of, parts) : undefined;
             if (!more) return undefined;
             items.push(...more);
         }
@@ -256,11 +290,11 @@ export class Outside {
     }
 
     /** What each name of an object is, those of `...BASE` too, the last of a name's. Undefined where some aren't known. */
-    fields(object: ts.ObjectLiteralExpression): ReadonlyMap<string, ts.Expression> | undefined {
+    fields(object: ts.ObjectLiteralExpression, parts = ALL): ReadonlyMap<string, ts.Expression> | undefined {
         const fields = new Map<string, ts.Expression>();
         for (const p of object.properties) {
             if (ts.isSpreadAssignment(p)) {
-                const of = this.literal(p.expression), more = of && ts.isObjectLiteralExpression(of) ? this.fields(of) : undefined;
+                const of = this.literal(p.expression, parts), more = of && ts.isObjectLiteralExpression(of) ? this.fields(of, parts) : undefined;
                 if (!more) return undefined;
                 for (const [name, value] of more) fields.set(name, value);
                 continue;
@@ -272,24 +306,41 @@ export class Outside {
         return fields;
     }
 
-    private member(of: ts.ArrayLiteralExpression | ts.ObjectLiteralExpression, key: string | number): ts.Expression | undefined {
-        if (ts.isArrayLiteralExpression(of)) return typeof key === "number" ? this.items(of)?.[key] : undefined;
-        return this.fields(of)?.get(`${key}`);
+    private member(of: ts.ArrayLiteralExpression | ts.ObjectLiteralExpression, key: string | number, parts: readonly At[]): ts.Expression | undefined {
+        if (ts.isArrayLiteralExpression(of)) return typeof key === "number" ? this.items(of, parts.map(p => [null, ...p]))?.[key] : undefined;
+        return this.fields(of, parts.map(p => [`${key}`, ...p]))?.get(`${key}`);
     }
 
     /**
-     * The first line that changes `constant` or what is in it. Null where none does. `everywhere`: by what the match's own code puts it in
+     * Whether a line changes one of these `parts` of `constant`, or what is in one. `everywhere`: by what the match's own code puts it in
      * too, which `Sharing` asks of where it's put there. Where not even that changes it, the match's copy is as good as the one TypeScript has.
      */
-    changed(constant: Constant, everywhere = false): ts.Node | null {
+    changed(constant: Constant, parts: readonly At[], everywhere = false): boolean {
+        if (!parts.length) return false;
         const { symbol, node } = constant, changes = everywhere ? this.anywhere : this.changes;
         let found = changes.get(symbol);
-        if (found !== undefined) return found;
-        changes.set(symbol, null);
-        const holds = this.follows.holds(this.checker.getTypeOfSymbol(symbol)), fixed = ts.isExportAssignment(node) || ts.isPropertyDeclaration(node)
-            || (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
-        found = !holds && fixed ? null : this.follows.of(symbol, everywhere);
-        changes.set(symbol, found);
-        return found;
+        if (!found) {
+            changes.set(symbol, []);
+            const holds = this.follows.holds(this.checker.getTypeOfSymbol(symbol)), fixed = ts.isExportAssignment(node) || ts.isPropertyDeclaration(node)
+                || (ts.getCombinedNodeFlags(node) & ts.NodeFlags.Const) !== 0;
+            changes.set(symbol, found = !holds && fixed ? [] : this.follows.of(symbol, everywhere));
+        }
+        return found.some(change => parts.some(read => isOf(change, read)));
+    }
+
+    /** ...of the constant that `e` is or is a part of, in what is read of it there. */
+    isChanged(e: ts.Expression): boolean {
+        const root = this.rooted(e);
+        return !!root && this.changed(root.constant, this.parts(e).map(to => [...root.at, ...to]));
+    }
+
+    /** The match has what `e` reads of constants, as it's written: `parts` of the one that `e` is, or each that it names. */
+    use(e: ts.Expression, parts?: readonly At[]): void {
+        const constant = this.named(e);
+        if (!constant) return void ts.forEachChild(e, n => { if (!ts.isTypeNode(n)) this.use(n as ts.Expression, parts); });
+        if (!ts.isPropertyDeclaration(constant.node) && !this.follows.holds(this.checker.getTypeOfSymbol(constant.symbol))) return;
+        const reads = this.reads.get(constant) ?? new Map<string, At>();
+        this.reads.set(constant, reads);
+        for (const at of this.parts(e).flatMap(at => (parts ?? ALL).map(to => [...at, ...to]))) reads.set(JSON.stringify(at), at);
     }
 }

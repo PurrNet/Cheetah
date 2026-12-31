@@ -96,6 +96,7 @@ run('time travel & inspect (tests/time_travel.mjs)', process.execPath, [join(web
 run('a project lowered again as it changes (tests/relower.mjs)', process.execPath, [join(web, 'tests', 'relower.mjs')]);
 run("an animator's clips, sampled for purr (tests/animator_clips.mjs)", process.execPath, [join(web, 'tests', 'animator_clips.mjs'), '--purr', resolve(purr)]);
 run('a dev server started again (tests/restart.mjs)', process.execPath, [join(web, 'tests', 'restart.mjs'), '--purr', resolve(purr)]);
+run('what the match reads of a constant, which the page can\'t change (tests/locks.mjs)', process.execPath, [join(web, 'tests', 'locks.mjs'), '--purr', resolve(purr)]);
 run('TypeScript language-service plugin (tests/ts_plugin.mjs)', process.execPath, [join(web, 'tests', 'ts_plugin.mjs')]);
 run('live hot reload & checkpoint migration (tests/hot_reload.mjs)', process.execPath, [join(web, 'tests', 'hot_reload.mjs')]);
 run("the wheels of a car's model (tests/wheel_meshes.mjs)", process.execPath, [join(web, 'tests', 'wheel_meshes.mjs')]);

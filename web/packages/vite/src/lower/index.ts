@@ -23,6 +23,7 @@ import { Errors } from "./errors.js";
 import { addConstructors, definesFields } from "./making.js";
 import { CARVING_OPTIONS } from "./obstacles.js";
 import { loadsOf, opensRooms, type Load } from "./loads.js";
+import { locksOf, type Lock } from "./locks.js";
 import { wasWritten } from "./accessors.js";
 import { oneEach } from "./symbols.js";
 import { rewritten, type Written } from "./rewritten.js";
@@ -94,8 +95,8 @@ export type Asked = string | { readonly part: string; readonly of: string };
 /** What the page's bundle keeps of a simulated class or defined entity, and what it's bound to in the game's module. */
 export interface Binding {
     readonly name: string;
-    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. `packet`: one the page sends others' pages. */
-    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain" | "packet";
+    /** `plain`: a class of the page's too, whose objects the match keeps (Machine): what the page reads of one has its methods. `packet`: one the page sends others' pages. `constant`: one of the page's that the match reads. */
+    readonly kind: "simulated" | "input" | "event" | "entity" | "console" | "plain" | "packet" | "constant";
     readonly locals?: { start: number; end: number; body: number; name: string; isStatic: boolean;
         args: { name: string; type: string; values?: Record<string, number | string> }[] }[];
     /** Where the class or entity declaration ends in its file: the binding's call goes after the file. */
@@ -157,6 +158,8 @@ export interface Binding {
     readonly family?: string;
     /** For `kind === "packet"`: its name to other machines and its fields. None for one that others extend. */
     readonly packet?: PacketBinding;
+    /** For `kind === "constant"`: what of it no line may change. */
+    readonly lock?: Lock;
 }
 
 export interface Lowered {
@@ -396,6 +399,13 @@ export class Frontend {
             const list = bindings.get(file.fileName) ?? [];
             list.push({ name, kind: "packet", end, blank: [], fields: {}, staticFields: {}, commands: [], views: [], staticViews: [],
                 waits: [], workers: [], heard: [], shown: [], called: [], ...(packet ? { packet } : {}) });
+            bindings.set(file.fileName, list);
+        }
+        for (const { file, name, lock } of locksOf(classes.outside)) {
+            texts.set(file.fileName, file.text);
+            const list = bindings.get(file.fileName) ?? [];
+            list.push({ name, kind: "constant", end: lock.end, blank: [], fields: {}, staticFields: {}, commands: [], views: [], staticViews: [],
+                waits: [], workers: [], heard: [], shown: [], called: [], lock });
             bindings.set(file.fileName, list);
         }
         // The library's functions are the match's alone: the page has no JavaScript for them. Only allow them in source
@@ -654,7 +664,7 @@ class Writer {
         private readonly settings: Settings,
     ) {
         this.sharing = new Sharing(checker, classes, helpers, helpers.sources);
-        this.constants = new Constants(classes, problems);
+        this.constants = new Constants(classes, problems, true);
     }
 
     write(): Out {

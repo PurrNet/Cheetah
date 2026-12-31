@@ -4300,6 +4300,7 @@ export class Code {
         const orNone = this.unsure.has(node) || this.absentToo(node), table = this.ctx.helpers.wholes.tables.of(node, orNone, want);
         if (typeof table === "string") throw this.refuse(table.includes("no type of its own") ? "PTS0003" : "PTS0002", node, table);
         if (!table) return null;
+        this.classes.outside.use(node);
         this.customSupport.set(table.name, table.lines);
         const keys = table.keys.map(k => this.coerce(this.expression(k.node, k.type), k.type, k.node));
         return { code: `${table.name}(${keys.join(", ")})`, type: table.type, ...(orNone ? { optional: true } : {}) };
@@ -4905,7 +4906,7 @@ export class Code {
         const held = asked ? this.classes.heldAt(e) : null, constant = this.classes.outside.root(e);
         if (held && (constant || !(ts.isIdentifier(held) && !this.find(held.text))) && this.goesInPlace(node)) return;
         const source = this.classes.outside.source(e);
-        if (source && !this.classes.outside.changed(source, true)) return; // (Nothing ever changes it, so the match's copy is as good)
+        if (source && !this.classes.outside.changed(source.constant, [source.at], true)) return; // (Nothing ever changes it, so the match's copy is as good)
         if (ts.isConditionalExpression(e)) {
             this.notShared(e.whenTrue, value, named);
             this.notShared(e.whenFalse, value, named);
@@ -5193,6 +5194,7 @@ export class Code {
     private spreadInto(node: ts.SpreadAssignment, struct: SimStruct, given: Map<string, string>): void {
         const parts = this.ctx.helpers.wholes.parts(node.expression, struct);
         if (parts) { // A constant's, which has them or hasn't
+            this.classes.outside.use(node.expression, [...parts.keys()].map(name => [name]));
             for (const [name, code] of parts) given.set(name, code);
             return;
         }
@@ -5350,6 +5352,7 @@ export class Code {
             return typeof member === "string" ? this.textLiteral(member, node) : null;
         }
         const value = outside.value(node), at = outside.follow(node);
+        if (value !== undefined) outside.use(node);
         const member = value === undefined ? undefined : this.classes.enumMember(at);
         if (member) return member;
         if (typeof value === "string") return this.textLiteral(value, node);
@@ -5364,6 +5367,7 @@ export class Code {
         }
         const whole = wholes.of(node, want);
         if (whole) {
+            outside.use(node);
             for (const [name, lines] of whole.lines) this.customSupport.set(name, lines);
             const { code, type, each, cell, count } = whole;
             return { code, type, ...(each ? { count: `${count}`, each: i => ({ code: `${each}(${i})`, ...(cell ? { each: j => ({ code: `${cell}(${i}, ${j})` }) } : {}) }) } : {}) };
@@ -6800,7 +6804,10 @@ export class Code {
     /** `Math.max(a, b, c)` and `Math.max(0, ...this.scores)`. */
     private most(name: string, purr: string, node: ts.CallExpression, want?: PType): Value {
         const args = node.arguments, alone = args.length ? args.find(a => !ts.isSpreadElement(a)) : node, known = alone ? undefined : this.classes.outside.value(node);
-        if (typeof known === "number") return this.number(`${known}`, node, want); // Math.max(...STEPS)
+        if (typeof known === "number") {
+            this.classes.outside.use(node);
+            return this.number(`${known}`, node, want); // Math.max(...STEPS)
+        }
         if (!alone || alone === node) { // (Of nothing at all it's -Infinity, which the match hasn't)
             throw this.refuse("PTS0002", node, alone ? `Math.${name} needs a value. Write Math.${name}(a, b).` : `${(args[0] as ts.SpreadElement).expression.getText()} may be empty. Write Math.${name}(0, ${args.map(a => a.getText()).join(", ")}).`);
         }

@@ -19,6 +19,13 @@ component Game
     List<string> said;
 }
 
+component Parts
+{
+    float n = 4.0;
+    int at;
+    List<int> list;
+}
+
 component Kept
 {
     int at;
@@ -79,6 +86,30 @@ void Game_constructor() given (mut Game purrSelf)
     purrSelf.said = default;
 }
 
+event(EarlySpawned) Parts_start(with Main)
+{
+    Spawn(Parts, Transform);
+}
+
+[Tick]
+system Parts_reads(mut Parts purrSelf)
+{
+    purrSelf.n = 4.0 + 4.0 + 4.0 + 4.0 + 4.0 + 4.0 + 1.0 + 3.0;
+    if (true)
+    {
+        purrSelf.n += 1.0;
+    }
+    float speed = 4.0;
+    bool on = true;
+    purrSelf.n += on ? speed : 0.0;
+    purrSelf.n += purrConst_LEVELS_at(purrSelf.at).hp + 2 + 4 + 1;
+    purrSelf.list = purrConst_LEVELS_0_gaps;
+    foreach (var gap in purrConst_LEVELS_0_gaps)
+    {
+        purrSelf.n += gap;
+    }
+}
+
 event(EarlySpawned) Kept_start(with Main)
 {
     Spawn(Kept, Transform);
@@ -136,6 +167,23 @@ const List<float> purrConst_GIVEN = [9.0, 1.0];
 const List<float> purrConst_HELD = [5.0, 6.0];
 
 const List<float> purrConst_KEPT = [4.0, 5.0];
+
+List<Level> purrConst_LEVELS()
+{
+    return [Level { hp = 3, gaps = [1] }, Level { hp = 4, seen = true }];
+}
+
+const List<int> purrConst_LEVELS_0_gaps = [1];
+
+Level purrConst_LEVELS_at(int i)
+{
+    return i switch
+    {
+        0 => Level { hp = 3, gaps = [1] },
+        1 => Level { hp = 4, seen = true },
+        _ => default
+    };
+}
 
 Set<int> purrConst_LUCKY()
 {
@@ -215,4 +263,11 @@ struct Enemy
     int hp;
     string name;
     List<Kind>? drops;
+}
+
+struct Level
+{
+    int hp;
+    bool seen;
+    List<int> gaps;
 }

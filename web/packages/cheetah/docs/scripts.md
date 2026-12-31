@@ -264,7 +264,9 @@ object or a list of those. Give a list of objects a type, as `WAVES` has, so tha
 
 - An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS: Record<Kind, Stat> = { rat: { ... } }`.
 - What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
-  line changes: a value that changes belongs in a field or a static field.
+  line changes: a value that changes belongs in a field or a static field. The page can still change what the match doesn't
+  read: `SETTINGS.volume` where the match reads only `SETTINGS.speed`.
+- What the match reads can't change on the page either. Where a library tries, that line throws an error as it runs.
 - A field can start at one, `current = WAVES[0]!`, and a method can return one, as long as nothing changes it. To
   change it, copy it: `{ ...WAVES[0]! }`.
 

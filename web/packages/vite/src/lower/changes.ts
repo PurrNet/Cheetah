@@ -5,8 +5,14 @@
 import ts from "@typescript/typescript6";
 import { ownName } from "./classes.js";
 
-/** From what a name has to the object, or to a part of it: each step a field's name, or null for any place in a list. */
-type At = readonly (string | null)[];
+/** From what a name has to an object in it, or to a part of one: each step a field's name, or null for any place in a list. */
+export type At = readonly (string | null)[];
+
+/** An object that is followed: `at` is the way to it from what is looked at, and `into` that from the constant, of which it's a part. */
+interface Way {
+    readonly at: At;
+    readonly into: At;
+}
 
 /** The methods that change the list, Map or Set they're called on. */
 const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
@@ -22,11 +28,13 @@ const CHANGE = /^(?:Reflect\.(?:set|deleteProperty|defineProperty|setPrototypeOf
 const MEMBER = ts.SymbolFlags.Property | ts.SymbolFlags.Accessor;
 /** An object in more others than this is followed no further: `list.push(list)`. */
 const DEEPEST = 6;
+/** ...and of what is deeper in the constant than this, only what it's in is known. */
+const PART = 4;
 
 export class Changes {
     private readonly called = new Map<ts.SourceFile, Map<ts.Symbol, Set<string>>>();
-    private readonly written = new Map<boolean, { readonly fields: ReadonlyMap<ts.Node, ts.Node>; readonly types: ReadonlyMap<ts.Type, ts.Node> }>();
     private readonly seen = new Map<ts.Symbol, Set<string>>();
+    private readonly found = new Map<string, At>();
     /** Whether the match's own code is followed all the way too. */
     private everywhere = false;
 
@@ -34,13 +42,19 @@ export class Changes {
     constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[], private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {}
 
     /**
-     * The first line that gives `symbol` another value, or changes the object it has. Null where none does. What the match's code puts in
-     * a field or in a list is `Sharing`'s to find, unless it's looked for `everywhere`.
+     * What a line changes of the object that `symbol` has: ["volume"] for `SETTINGS.volume = 1`, and [] where it's given another one. What
+     * the match's code puts in a field or in a list is `Sharing`'s to find, unless it's looked for `everywhere`.
      */
-    of(symbol: ts.Symbol, everywhere = false): ts.Node | null {
+    of(symbol: ts.Symbol, everywhere = false): readonly At[] {
         this.seen.clear();
+        this.found.clear();
         this.everywhere = everywhere;
-        return this.by(symbol, [], true);
+        this.by(symbol, { at: [], into: [] }, true);
+        return [...this.found.values()];
+    }
+
+    private hit(into: At): void {
+        this.found.set(JSON.stringify(into), into);
     }
 
     /** Whether a value of `type` is an object that a line can change: not a text or a number, and not a Vec3, which never changes. */
@@ -54,30 +68,27 @@ export class Changes {
     // ---------------------------------------------------------------------------------------------------- by a name
 
     /** ...by each use of the name `symbol`. `itself`: it's the object's own name, so another value for it is a change too. */
-    private by(symbol: ts.Symbol | undefined, at: At, itself = false): ts.Node | null {
-        const key = JSON.stringify(at), seen = symbol && (this.seen.get(symbol) ?? new Set());
-        if (!symbol || !seen || seen.has(key) || at.length > DEEPEST || this.isMatchs(symbol)) return null;
+    private by(symbol: ts.Symbol | undefined, way: Way, itself = false): void {
+        const key = JSON.stringify(way), seen = symbol && (this.seen.get(symbol) ?? new Set());
+        if (!symbol || !seen || seen.has(key) || way.at.length > DEEPEST || this.isMatchs(symbol)) return;
         this.seen.set(symbol, seen.add(key));
         for (const file of this.sources) {
             const names = this.namesIn(file, symbol);
             if (![...names].some(name => file.text.includes(name))) continue;
-            let found: ts.Node | null = null;
             const visit = (n: ts.Node): void => {
-                if (found || ts.isTypeNode(n) || ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
+                if (ts.isTypeNode(n) || ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
                 if (ts.isBindingElement(n) && ts.isObjectBindingPattern(n.parent) && names.has((n.propertyName ?? n.name).getText()) && this.isTaken(n, symbol)) {
-                    found = this.named(n.name, at); // const { list } = this;
+                    this.named(n.name, way); // const { list } = this;
                 }
                 if ((ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) && names.has(n.text) && n.parent !== symbol.valueDeclaration && this.is(n, symbol)) {
                     const use = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n ? n.parent : n as ts.Identifier;
-                    if (itself || !isGiven(use)) found = this.at(use, at); // (One that is given another object from there on changes none)
+                    if (itself || !isGiven(use)) this.at(use, way); // (One that is given another object from there on changes none)
                     return;
                 }
                 ts.forEachChild(n, visit);
             };
             visit(file);
-            if (found) return found;
         }
-        return null;
     }
 
     private is(n: ts.Identifier | ts.PrivateIdentifier, symbol: ts.Symbol): boolean {
@@ -117,143 +128,168 @@ export class Changes {
     }
 
     /** ...by what the names in `name` are given: a variable's, a parameter's, those of `{ size, speed }`. */
-    private named(name: ts.BindingName, at: At): ts.Node | null {
-        if (ts.isIdentifier(name)) return this.holds(this.checker.getTypeAtLocation(name)) ? this.by(this.checker.getSymbolAtLocation(name), at) : null;
+    private named(name: ts.BindingName, way: Way): void {
+        if (ts.isIdentifier(name)) {
+            if (this.holds(this.checker.getTypeAtLocation(name))) this.by(this.checker.getSymbolAtLocation(name), way);
+            return;
+        }
         for (const e of name.elements) {
             if (!ts.isBindingElement(e)) continue;
-            const key = ts.isArrayBindingPattern(name) || e.dotDotDotToken ? null : keyOf(e.propertyName ?? e.name);
-            if (at.length && !isStep(at[0]!, key)) continue;
-            const found = this.named(e.name, e.dotDotDotToken ? inNew(at) : at.slice(1));
-            if (found) return found;
+            if (e.dotDotDotToken) {
+                const others = new Set(name.elements.map(o => ts.isBindingElement(o) && o !== e && ts.isObjectBindingPattern(name) ? keyOf(o.propertyName ?? o.name) : null));
+                for (const to of this.copies(this.checker.getTypeAtLocation(name), way, others)) this.named(e.name, to);
+                continue;
+            }
+            const to = stepIn(way, ts.isArrayBindingPattern(name) ? null : keyOf(e.propertyName ?? e.name));
+            if (to) this.named(e.name, to);
         }
-        return null;
+    }
+
+    /** Where what is in an object or a list of `type` is in a new one of the same things: `{ ...RULES }` has none of RULES itself. `without`: the names it has others for. */
+    private copies(type: ts.Type, way: Way, without: ReadonlySet<string | null> = new Set()): readonly Way[] {
+        if (way.at.length) return typeof way.at[0] === "string" && without.has(way.at[0]) ? [] : [way];
+        const names = this.namesOf(type);
+        return names ? names.filter(name => !without.has(name)).map(name => part(way, name)) : [part(way, null)];
+    }
+
+    /** The names of what an object of `type` has. Null for a list, and where TypeScript can't say. */
+    private namesOf(type: ts.Type): readonly string[] | null {
+        type = this.checker.getNonNullableType(type);
+        const names = type.getProperties().map(p => p.name);
+        return !names.length || type.isUnion() || this.checker.isArrayType(type) || this.checker.isTupleType(type) || this.checker.getIndexInfosOfType(type).length ? null : names;
     }
 
     // ---------------------------------------------------------------------------------------------------- by an expression
 
-    /** ...by what is done with `e`, in which the object is `at`. */
-    private at(e: ts.Expression, at: At): ts.Node | null {
+    /** ...by what is done with `e`, in which the object is `way.at`. */
+    private at(e: ts.Expression, way: Way): void {
         for (;;) {
-            const up = e.parent;
+            const up = e.parent, typed = this.checker.getTypeAtLocation(e);
             if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isSatisfiesExpression(up) || ts.isTypeAssertionExpression(up) || ts.isAwaitExpression(up)) {
                 e = up;
                 continue;
             }
-            if (isGiven(e)) return at.length ? null : e;
-            if (!this.holds(this.checker.getTypeAtLocation(e))) return null;
+            if (isGiven(e)) return way.at.length ? undefined : this.hit(way.into);
+            if (!this.holds(typed)) return;
             if ((ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) && up.expression === e) {
                 const call = ts.isCallExpression(up.parent) && up.parent.expression === up ? up.parent : null;
-                if (call) {
-                    const next = this.method(call, ts.isPropertyAccessExpression(up) ? up.name.text : "", at);
-                    if (!Array.isArray(next)) return next as ts.Node | null;
-                    [e, at] = [call, next];
-                    continue;
-                }
-                if (at.length) {
-                    if (!isStep(at[0]!, ts.isPropertyAccessExpression(up) ? up.name.text : ts.isStringLiteralLike(up.argumentExpression) ? up.argumentExpression.text : null)) return null;
-                    if (at.length === 1 && isGiven(outer(up))) return null; // (Another object in its place)
-                }
-                [e, at] = [up, at.slice(1)];
+                const next = call ? this.method(call, ts.isPropertyAccessExpression(up) ? up.name.text : "", way) : stepIn(way, stepOf(up));
+                if (!next || !call && way.at.length === 1 && isGiven(outer(up))) return; // (Another object in its place)
+                [e, way] = [call ?? up, next];
             } else if (ts.isBinaryExpression(up) && /^(?:\|\||&&|\?\?|,)$/.test(up.operatorToken.getText()) || ts.isConditionalExpression(up) && up.condition !== e) e = up;
-            else if ((ts.isVariableDeclaration(up) || ts.isParameter(up) || ts.isBindingElement(up)) && up.initializer === e) return this.named(up.name, at);
-            else if (ts.isForOfStatement(up) && up.expression === e) return ts.isVariableDeclarationList(up.initializer) ? this.named(up.initializer.declarations[0]!.name, at.slice(1)) : this.put(up.initializer, at.slice(1));
-            else if ((ts.isCallExpression(up) || ts.isNewExpression(up)) && up.arguments?.includes(e)) {
-                const next = this.given(up, up.arguments.indexOf(e), e, at);
-                if (!Array.isArray(next)) return next as ts.Node | null;
-                [e, at] = [up, next];
-            } else if (ts.isReturnStatement(up) || ts.isArrowFunction(up)) return this.result(up, e, at);
-            else if (this.inMatch(e)) return ts.isBinaryExpression(up) && up.right === e && isPut(up) && ts.isIdentifier(bare(up.left)) ? this.put(up.left, at) : null; // (Sharing finds these)
-            else if (ts.isPropertyDeclaration(up) && up.initializer === e) return this.by(this.checker.getSymbolAtLocation(up.name), at);
+            else if ((ts.isVariableDeclaration(up) || ts.isParameter(up) || ts.isBindingElement(up)) && up.initializer === e) return this.named(up.name, way);
+            else if (ts.isForOfStatement(up) && up.expression === e) {
+                const one = stepIn(way, null)!;
+                return ts.isVariableDeclarationList(up.initializer) ? this.named(up.initializer.declarations[0]!.name, one) : this.put(up.initializer, one);
+            } else if ((ts.isCallExpression(up) || ts.isNewExpression(up)) && up.arguments?.includes(e)) {
+                const next = this.given(up, up.arguments.indexOf(e), e, way);
+                if (!next) return;
+                [e, way] = [up, next];
+            } else if (ts.isReturnStatement(up) || ts.isArrowFunction(up)) return this.result(up, e, way);
+            else if (this.inMatch(e)) return ts.isBinaryExpression(up) && up.right === e && isPut(up) && ts.isIdentifier(bare(up.left)) ? this.put(up.left, way) : undefined; // (Sharing finds these)
+            else if (ts.isPropertyDeclaration(up) && up.initializer === e) return this.by(this.checker.getSymbolAtLocation(up.name), way);
             else if (ts.isBinaryExpression(up) && up.right === e && isPut(up)) {
-                const found = this.put(up.left, at);
-                if (found) return found;
+                this.put(up.left, way);
                 e = up;
-            } else if (ts.isArrayLiteralExpression(up)) [e, at] = [up, [null, ...at]];
-            else if (ts.isPropertyAssignment(up) || ts.isShorthandPropertyAssignment(up)) [e, at] = [up.parent, [keyOf(up.name), ...at]];
-            else if (ts.isSpreadAssignment(up)) return this.spread(up, inNew(at));
-            else if (ts.isSpreadElement(up)) {
-                if (ts.isArrayLiteralExpression(up.parent)) [e, at] = [up.parent, inNew(at)];
+            } else if (ts.isArrayLiteralExpression(up)) [e, way] = [up, within(way, null)];
+            else if (ts.isPropertyAssignment(up) || ts.isShorthandPropertyAssignment(up)) [e, way] = [up.parent, within(way, keyOf(up.name))];
+            else if (ts.isSpreadAssignment(up)) { // { ...RULES, gaps: [] }: all that RULES has but what is written after it
+                const all = up.parent.properties, after = new Set(all.slice(all.indexOf(up) + 1).map(p => p.name && keyOf(p.name) || null));
+                for (const to of this.copies(typed, way, after)) this.at(up.parent, to);
+                return;
+            } else if (ts.isSpreadElement(up)) {
+                if (ts.isArrayLiteralExpression(up.parent)) [e, way] = [up.parent, copied(way)];
                 else if (ts.isCallExpression(up.parent) || ts.isNewExpression(up.parent)) { // add(...STEPS)
-                    const next = this.given(up.parent, up.parent.arguments!.indexOf(up), up, at.slice(1));
-                    if (!Array.isArray(next)) return next as ts.Node | null;
-                    [e, at] = [up.parent, next];
-                } else return this.lost(e);
-            } else return ts.isJsxExpression(up) || ts.isYieldExpression(up) ? this.lost(e) : null;
+                    const next = this.given(up.parent, up.parent.arguments!.indexOf(up), up, stepIn(way, null)!);
+                    if (!next) return;
+                    [e, way] = [up.parent, next];
+                } else return;
+            } else return;
         }
-    }
-
-    /** ...by what is done with `{ ...RULES, gaps: [] }`, which has all that RULES has but what is written after it. */
-    private spread(e: ts.SpreadAssignment, at: At): ts.Node | null {
-        const all = e.parent.properties, after = new Set(all.slice(all.indexOf(e) + 1).map(p => p.name && keyOf(p.name)));
-        const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(e.expression)), names = type.getProperties().map(p => p.name);
-        if (!names.length || type.isUnion()) return this.at(e.parent, at);
-        for (const name of names) {
-            const found = isStep(at[0]!, name) && !after.has(name) && this.at(e.parent, [name, ...at.slice(1)]);
-            if (found) return found;
-        }
-        return null;
     }
 
     /** ...by a method called on it, or where the object is in what the method gives. */
-    private method(call: ts.CallExpression, name: string, at: At): ts.Node | null | At {
-        if (!at.length && CHANGES.has(name)) return call;
-        const each = EACH[name], by = each === undefined ? null : this.functionOf(call.arguments[0]);
-        for (const [param, to] of by ? [[by.parameters[each!], at.slice(1)], [by.parameters[each! + 2], at]] as const : []) {
-            const found = param && this.named(param.name, to);
-            if (found) return found;
+    private method(call: ts.CallExpression, name: string, way: Way): Way | null {
+        if (!way.at.length && CHANGES.has(name)) {
+            this.hit(way.into);
+            return null;
         }
-        if (name === "sort" && by === null && call.arguments[0]) return at;
-        return NEW.has(name) ? inNew(at) : name === "entries" ? [null, ...inNew(at)] : SAME.has(name) ? at : at.slice(1);
+        const each = EACH[name], by = each === undefined ? null : this.functionOf(call.arguments[0]), one = stepIn(way, null)!;
+        for (const [param, to] of by ? [[by.parameters[each!], one], [by.parameters[each! + 2], way]] as const : []) if (param) this.named(param.name, to);
+        return NEW.has(name) ? copied(way) : name === "entries" ? within(copied(way), null) : SAME.has(name) ? way : one;
     }
 
     /** ...by a place that is given it: `this.steps = STEPS`, `all[2] = STEPS`. */
-    private put(to: ts.Expression, at: At): ts.Node | null {
+    private put(to: ts.Expression, way: Way): void {
         to = bare(to);
-        if (ts.isIdentifier(to)) return this.by(this.checker.getSymbolAtLocation(to), at);
-        if (ts.isPropertyAccessExpression(to)) return this.by(this.checker.getSymbolAtLocation(to.name), at);
+        if (ts.isIdentifier(to)) return this.by(this.checker.getSymbolAtLocation(to), way);
+        if (ts.isPropertyAccessExpression(to)) return this.by(this.checker.getSymbolAtLocation(to.name), way);
         if (ts.isElementAccessExpression(to)) {
-            const key = ts.isStringLiteralLike(to.argumentExpression) ? to.argumentExpression.text : null, field = key === null ? undefined : this.checker.getTypeAtLocation(to.expression).getProperty(key);
-            return field ? this.by(field, at) : this.put(to.expression, [key, ...at]);
+            const key = stepOf(to), field = key === null ? undefined : this.checker.getTypeAtLocation(to.expression).getProperty(key);
+            return field ? this.by(field, way) : this.put(to.expression, within(way, key));
         }
         const from = ts.isCallExpression(to) && ts.isPropertyAccessExpression(to.expression) ? to.expression : null;
-        return from && !CHANGES.has(from.name.text) ? this.put(from.expression, [null, ...at]) : null; // this.byName.get("a")!.push(STEPS)
+        if (from && !CHANGES.has(from.name.text)) this.put(from.expression, within(way, null)); // this.byName.get("a")!.push(STEPS)
     }
 
     /** ...by what a call does with what it's given at `n`, or where the object is in what it gives. */
-    private given(call: ts.CallExpression | ts.NewExpression, n: number, given: ts.Expression, at: At): ts.Node | null | At {
+    private given(call: ts.CallExpression | ts.NewExpression, n: number, given: ts.Expression, way: Way): Way | null {
         const declared = this.checker.getResolvedSignature(call)?.declaration;
-        if (declared && this.sources.includes(declared.getSourceFile())) {
-            const all = ts.isMethodDeclaration(declared) || ts.isMethodSignature(declared) || ts.isPropertySignature(declared.parent) ? [declared, ...this.methodsLike(declared)] : [declared];
-            if (all.every(f => !(f as ts.FunctionLikeDeclaration).body)) return this.lost(given);
+        const all = !declared || !this.sources.includes(declared.getSourceFile()) ? []
+            : ts.isMethodDeclaration(declared) || ts.isMethodSignature(declared) || ts.isPropertySignature(declared.parent) ? [declared, ...this.methodsLike(declared)] : [declared];
+        if (all.some(f => (f as ts.FunctionLikeDeclaration).body)) {
             for (const { parameters } of all) {
                 const param = parameters[n] ?? (parameters.at(-1) as ts.ParameterDeclaration | undefined);
                 if (!param || !ts.isParameter(param) || !parameters[n] && !param.dotDotDotToken) continue;
-                const to = param.dotDotDotToken ? [null, ...at] : at;
-                const found = this.named(param.name, to) ?? (ts.isParameterPropertyDeclaration(param, param.parent) && ts.isIdentifier(param.name)
-                    ? this.by(this.checker.getSymbolsOfParameterPropertyDeclaration(param, param.name.text).find(s => s.flags & ts.SymbolFlags.Property), to) : null);
-                if (found) return found;
+                const to = param.dotDotDotToken ? within(way, null) : way;
+                this.named(param.name, to);
+                if (ts.isParameterPropertyDeclaration(param, param.parent) && ts.isIdentifier(param.name)) {
+                    this.by(this.checker.getSymbolsOfParameterPropertyDeclaration(param, param.name.text).find(s => s.flags & ts.SymbolFlags.Property), to);
+                }
             }
             return null;
         }
         const name = call.expression.getText().replace(/\s+/g, ""), last = name.slice(name.lastIndexOf(".") + 1), on = ts.isPropertyAccessExpression(call.expression) ? call.expression.expression : null;
+        const args = call.arguments ?? [], type = this.checker.getTypeAtLocation(given), one = stepIn(way, null)!;
         if (CHANGE.test(name)) {
-            if (n === 0) return at.length ? at : call;
-            return name === "Object.assign" && !this.inMatch(call) ? this.put(call.arguments![0]!, inNew(at)) ?? inNew(at) : null;
+            if (n === 0) {
+                if (!way.at.length) for (const key of this.changedBy(name, args)) this.hit(part(way, key).into);
+                return way;
+            }
+            if (name === "Object.assign" && !this.inMatch(call)) {
+                for (const to of this.copies(type, way)) {
+                    this.put(args[0]!, to);
+                    this.at(call, to);
+                }
+            }
+            return null;
         }
-        if (/\.(?:call|apply|bind)$/.test(name)) return this.lost(given);
         if (/^(?:Object\.(?:values|entries|freeze|seal)|Array\.(?:from|of))$/.test(name)) {
-            return last === "freeze" || last === "seal" ? at : last === "of" ? [null, ...at] : last === "from" ? inNew(at) : last === "values" ? [null, ...at.slice(1)] : [null, null, ...at.slice(1)];
+            return last === "freeze" || last === "seal" ? way : last === "of" ? within(way, null) : last === "from" ? copied(way) : last === "values" ? within(one, null) : within(within(one, null), null);
         }
-        if (ts.isNewExpression(call) && /^(?:Weak)?(?:Map|Set)$/.test(name)) return name.endsWith("Set") ? inNew(at) : [null, ...at.slice(2)];
-        if (on && PUTS.has(last) && this.holds(this.checker.getTypeAtLocation(on))) return this.inMatch(call) ? null : this.put(on, [null, ...at]);
-        if (on && last === "concat") return inNew(at);
+        if (ts.isNewExpression(call) && /^(?:Weak)?(?:Map|Set)$/.test(name)) return name.endsWith("Set") ? copied(way) : within(stepIn(one, null)!, null);
+        if (on && PUTS.has(last) && this.holds(this.checker.getTypeAtLocation(on))) {
+            if (!this.inMatch(call)) this.put(on, within(way, null));
+            return null;
+        }
+        if (on && last === "concat") return copied(way);
         if (on && (last === "reduce" || last === "reduceRight") && n === 1) {
-            const first = this.functionOf(call.arguments![0])?.parameters[0];
-            return first && this.named(first.name, at) || at;
+            const first = this.functionOf(args[0])?.parameters[0];
+            if (first) this.named(first.name, way);
+            return way;
         }
         // gui.add(CONFIG, "speed"): a panel that sets a part of it by its name
-        const has = this.checker.getNonNullableType(this.checker.getTypeAtLocation(given));
-        return !at.length && !name.startsWith("Object.") && (call.arguments ?? []).some(a => a !== given && ts.isStringLiteralLike(a) && !!has.getProperty(a.text)) ? call : null;
+        const has = this.checker.getNonNullableType(type);
+        if (!way.at.length && !name.startsWith("Object.")) for (const a of args) if (a !== given && ts.isStringLiteralLike(a) && has.getProperty(a.text)) this.hit(part(way, a.text).into);
+        return null;
+    }
+
+    /** What `Reflect.set(RULES, "lives", 4)` and the others of `CHANGE` change of what they're given first. Null for what isn't known. */
+    private changedBy(name: string, [, by]: readonly ts.Expression[]): readonly (string | null)[] {
+        if (!by) return [];
+        if (!/\.(?:assign|defineProperties)$/.test(name)) return [ts.isStringLiteralLike(by) ? by.text : null];
+        const all = (by.parent as ts.CallExpression).arguments.slice(1).map(a => ts.isSpreadElement(a) ? null : this.namesOf(this.checker.getTypeAtLocation(a)));
+        return all.every(names => names !== null) ? all.flat() : [null];
     }
 
     /** Whether the call `n` may run `f`. */
@@ -305,32 +341,29 @@ export class Changes {
     }
 
     /** ...by what is done with what the function around `e` gives, at each call of it. */
-    private result(from: ts.ReturnStatement | ts.ArrowFunction, e: ts.Expression, at: At): ts.Node | null {
+    private result(from: ts.ReturnStatement | ts.ArrowFunction, e: ts.Expression, way: Way): void {
         const f = ts.isArrowFunction(from) ? from : ts.findAncestor(from, ts.isFunctionLike), up = f?.parent;
-        if (!f || !up) return null;
-        if (ts.isGetAccessor(f)) return this.by(this.checker.getSymbolAtLocation(f.name), at);
+        if (!f || !up) return;
+        if (ts.isGetAccessor(f)) return this.by(this.checker.getSymbolAtLocation(f.name), way);
         const given = ts.isCallExpression(up) && ts.isPropertyAccessExpression(up.expression) && up.arguments[0] === f ? up.expression.name.text : null;
-        if (given && !this.inMatch(e)) return given === "map" || given === "flatMap" ? this.at(up as ts.CallExpression, given === "map" ? [null, ...at] : at) : given in EACH ? null : this.lost(e);
+        if (given && !this.inMatch(e)) return given === "map" || given === "flatMap" ? this.at(up as ts.CallExpression, given === "map" ? within(way, null) : way) : undefined;
         const name = "name" in f && f.name ? f.name as ts.Node : (ts.isVariableDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isPropertyAssignment(up)) ? up.name : undefined;
-        if (!name || !ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return this.lost(e);
-        const seen = this.seen.get(this.checker.getSymbolAtLocation(name)!) ?? new Set(), key = `() ${JSON.stringify(at)}`;
-        if (seen.has(key) || at.length > DEEPEST) return null;
-        this.seen.set(this.checker.getSymbolAtLocation(name)!, seen.add(key));
+        if (!name || !ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return;
+        const symbol = this.checker.getSymbolAtLocation(name)!, seen = this.seen.get(symbol) ?? new Set(), key = `() ${JSON.stringify(way)}`;
+        if (seen.has(key) || way.at.length > DEEPEST) return;
+        this.seen.set(symbol, seen.add(key));
         for (const file of this.sources) {
             if (!file.text.includes(name.text)) continue;
-            let found: ts.Node | null = null;
             const visit = (n: ts.Node): void => {
-                if (found || ts.isTypeNode(n)) return;
+                if (ts.isTypeNode(n)) return;
                 if (ts.isCallExpression(n)) {
                     const callee = bare(n.expression), called = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : null;
-                    if ((called === name.text || called !== null && this.namesIn(file, this.checker.getSymbolAtLocation(name)!).has(called)) && this.runs(n, f)) found = this.at(n, at);
+                    if ((called === name.text || called !== null && this.namesIn(file, symbol).has(called)) && this.runs(n, f)) this.at(n, way);
                 }
-                if (!found) ts.forEachChild(n, visit);
+                ts.forEachChild(n, visit);
             };
             visit(file);
-            if (found) return found;
         }
-        return null;
     }
 
     /** Whether the match runs `e`: `Sharing` finds what that puts in a second place. */
@@ -349,42 +382,6 @@ export class Changes {
         const node = symbol.valueDeclaration, cls = node && (ts.isParameter(node) ? node.parent.parent : node.parent);
         return !this.everywhere && !!cls && ts.isClassDeclaration(cls) && !!(symbol.flags & ts.SymbolFlags.Property) && this.simulates(cls) && !isMarked(node, "local");
     }
-
-    // ---------------------------------------------------------------------------------------------------- by its type alone
-
-    /** The page's line that changes something of `e`'s type, by whatever has it: `e` went where nothing follows it. */
-    private lost(e: ts.Expression): ts.Node | null {
-        if (this.inMatch(e)) return null;
-        let written = this.written.get(this.everywhere);
-        if (!written) {
-            const fields = new Map<ts.Node, ts.Node>(), types = new Map<ts.Type, ts.Node>();
-            const field = (symbol: ts.Symbol | undefined, n: ts.Node): void => { for (const d of symbol?.declarations ?? []) if (!fields.has(d)) fields.set(d, n); };
-            const visit = (n: ts.Node): void => {
-                if (ts.isTypeNode(n)) return;
-                if (ts.isPropertyAccessExpression(n) && isGiven(n) && !this.inMatch(n)) field(this.checker.getSymbolAtLocation(n.name), n);
-                const changed = ts.isElementAccessExpression(n) && isGiven(n) ? n.expression
-                    : ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && CHANGES.has(n.expression.name.text) ? n.expression.expression : null;
-                if (changed && !this.inMatch(n)) {
-                    const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(changed));
-                    if (ts.isElementAccessExpression(n) && ts.isStringLiteralLike(n.argumentExpression)) field(type.getProperty(n.argumentExpression.text), n);
-                    else types.set(type, n);
-                }
-                ts.forEachChild(n, visit);
-            };
-            for (const file of this.sources) visit(file);
-            this.written.set(this.everywhere, written = { fields, types });
-        }
-        const { fields, types } = written, seen = new Set<ts.Type>(), look = (type: ts.Type): ts.Node | null => {
-            type = this.checker.getNonNullableType(type);
-            if (seen.has(type) || !this.holds(type)) return null;
-            seen.add(type);
-            const parts = this.checker.isArrayType(type) || this.checker.isTupleType(type) ? this.checker.getTypeArguments(type as ts.TypeReference).map(look)
-                : type.getProperties().filter(p => p.valueDeclaration && this.sources.includes(p.valueDeclaration.getSourceFile()))
-                    .map(p => p.declarations!.map(d => fields.get(d)).find(Boolean) ?? look(this.checker.getTypeOfSymbol(p)));
-            return types.get(type) ?? parts.find(Boolean) ?? null;
-        };
-        return look(this.checker.getTypeAtLocation(e));
-    }
 }
 
 /** What has the name of the function `f`: itself, or the field or the variable that it's the value of. */
@@ -393,20 +390,45 @@ function named(f: ts.Node): ts.NamedDeclaration & { readonly name: ts.Node } | n
     return has && (has as ts.NamedDeclaration).name ? has as ts.NamedDeclaration & { readonly name: ts.Node } : null;
 }
 
-/** Where the object is in a new list or object of the same things: `[...STEPS]` has none of it, but what is in it. */
-function inNew(at: At): At {
-    return at.length ? at : [null];
+/** The part `key` of what has the object: a part of the object from there on, or what still has it. Null where that has none of it. */
+function stepIn(way: Way, key: string | null): Way | null {
+    return !way.at.length ? { at: [], into: [...way.into, key].slice(0, PART) } : isStep(way.at[0]!, key) ? { at: way.at.slice(1), into: way.into } : null;
+}
+
+/** ...what has it as its `key`. */
+function within(way: Way, key: string | null): Way {
+    return { at: [key, ...way.at], into: way.into };
+}
+
+/** A part of the object in a new one, by the same name. */
+function part(way: Way, key: string | null): Way {
+    return within(stepIn(way, key)!, key);
+}
+
+/** Where the object is in a new list of the same things: `[...STEPS]` has none of it, but what is in it. */
+function copied(way: Way): Way {
+    return way.at.length ? way : part(way, null);
+}
+
+/** Whether a change of the part `change` of an object is one of what is read of it. */
+export function isOf(change: At, read: At): boolean {
+    return read.every((key, i) => i >= change.length || isStep(change[i]!, key) && !(key === "length" && change[i] === null && change.length > i + 1)); // (Not of a list's length: LIST[0].hp = 1)
 }
 
 function isStep(one: string | null, key: string | null): boolean {
     return one === null || key === null || one === key;
 }
 
+/** What `CONFIG.ship`, `CONFIG["ship"]` reads. Null for a place that isn't written there. */
+export function stepOf(e: ts.PropertyAccessExpression | ts.ElementAccessExpression): string | null {
+    return ts.isPropertyAccessExpression(e) ? e.name.text : ts.isStringLiteralLike(e.argumentExpression) ? e.argumentExpression.text : null;
+}
+
 function isOne(a: ts.Symbol | undefined, b: ts.Symbol): boolean {
     return a === b || !!a?.valueDeclaration && a.valueDeclaration === b.valueDeclaration;
 }
 
-function keyOf(name: ts.PropertyName | ts.BindingName): string | null {
+export function keyOf(name: ts.PropertyName | ts.BindingName): string | null {
     return ts.isIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name) || ts.isPrivateIdentifier(name) ? name.text : null;
 }
 
@@ -421,7 +443,7 @@ function isMarked(node: ts.Node, ...names: readonly string[]): boolean {
 }
 
 /** `e` with the parentheses and the types around it. */
-function outer(e: ts.Expression): ts.Expression {
+export function outer(e: ts.Expression): ts.Expression {
     for (let up = e.parent; ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isSatisfiesExpression(up); up = up.parent) e = up;
     return e;
 }

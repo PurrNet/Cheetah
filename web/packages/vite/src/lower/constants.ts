@@ -10,7 +10,8 @@ import { namesNone, nothing } from "./maybe.js";
 import { OWN_ENUMS, ownEnumNames, problemAt, purrWord, sameType, type Problem, type PType, type SimPlain } from "./model.js";
 
 export class Constants {
-    constructor(private readonly classes: Classes, private readonly problems: Problem[]) {}
+    /** `matchs`: what it gives is the match's, and not only tried. */
+    constructor(private readonly classes: Classes, private readonly problems: Problem[], private readonly matchs = false) {}
 
     /** Where code gives the field that starts at `node` a value it works out. */
     private elsewhere(node: ts.Node): string {
@@ -105,6 +106,7 @@ export class Constants {
             const value = outside.value(e);
             return typeof value === "number" ? value : null;
         };
+        if (this.matchs) outside.use(node);
         // (What never changes is the same by any name. A list or an object is one, which another name shares)
         const named = outside.follow(node), at = names ? named : bare(node), sharesOne = (e: ts.Expression) => !names && at !== e && !!outside.literal(e);
         if (type.k === "maybe") { // It starts at none, or at what's written

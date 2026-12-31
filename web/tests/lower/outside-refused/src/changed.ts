@@ -63,11 +63,9 @@ export function changeMore(last: Row) {
 
 interface Shows { show(list: Row): void }
 class Board implements Shows { show(list: Row) { list.shift(); } }
-const SHOWN: Row = [1], VIEWED: Row = [1], LOCAL: Row = [1], TYPED: { deep: { row: Row } } = { deep: { row: [1] } };
+const SHOWN: Row = [1], VIEWED: Row = [1], LOCAL: Row = [1];
 const board: Shows = new Board();
 board.show(SHOWN);
-export function deep(use: (o: { row: Row }) => void) { use(TYPED.deep); }
-export function onDeep(o: { row: Row }) { o.row = []; }
 
 export class Changed extends Simulated {
     sum = 0; at: i32 = 0;
@@ -90,14 +88,14 @@ export class Changed extends Simulated {
         this.sum = MAPPED[this.at]!; // expect: PTS0003 includes: MAPPED changes while the game runs.
         this.sum = IN_SET[this.at]!; // expect: PTS0003 includes: IN_SET changes while the game runs.
         this.sum = LATER.lives; // expect: PTS0003 includes: LATER changes while the game runs.
-        this.sum = SPREAD.lives; // expect: PTS0003 includes: SPREAD changes while the game runs.
+        this.sum = SPREAD.gaps[this.at]!; // expect: PTS0003 includes: SPREAD changes while the game runs.
         this.sum = KEYED[this.at]!; // expect: PTS0003 includes: KEYED changes while the game runs.
     }
     @simulate results() {
         this.sum = RESULT[this.at]!; // expect: PTS0003 includes: RESULT changes while the game runs.
         this.sum = GOT[this.at]!; // expect: PTS0003 includes: GOT changes while the game runs.
         this.sum = TAKEN[this.at]!; // expect: PTS0003 includes: TAKEN changes while the game runs.
-        this.sum = PART.lives; // expect: PTS0003 includes: PART changes while the game runs.
+        this.sum = PART.gaps[this.at]!; // expect: PTS0003 includes: PART changes while the game runs.
         this.sum = CHAINED[this.at]!; // expect: PTS0003 includes: CHAINED changes while the game runs.
         this.sum = EITHER[this.at]!; // expect: PTS0003 includes: EITHER changes while the game runs.
         this.sum = REST[this.at]!; // expect: PTS0003 includes: REST changes while the game runs.
@@ -107,7 +105,6 @@ export class Changed extends Simulated {
         this.sum = SHOWN[this.at]!; // expect: PTS0003 includes: SHOWN changes while the game runs.
         this.sum = VIEWED[this.at]!; // expect: PTS0003 includes: VIEWED changes while the game runs.
         this.sum = LOCAL[this.at]!; // expect: PTS0003 includes: LOCAL changes while the game runs.
-        this.sum = TYPED.deep.row[this.at]!; // expect: PTS0003 includes: TYPED changes while the game runs.
     }
 }
 

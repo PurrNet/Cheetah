@@ -201,7 +201,8 @@ export class Wholes {
 
     /** Each field of `struct` that the constant `e` has: `...RULES`. Null where it's no constant, or one of its fields is none. */
     parts(e: ts.Expression, struct: SimStruct): ReadonlyMap<string, string> | null {
-        const { outside } = this.classes, at = outside.root(e) && outside.literal(e), fields = at && ts.isObjectLiteralExpression(at) ? outside.fields(at) : undefined;
+        const { outside } = this.classes, names = struct.fields.map(f => [f.name]);
+        const at = outside.root(e) && outside.literal(e, names), fields = at && ts.isObjectLiteralExpression(at) ? outside.fields(at, names) : undefined;
         if (!fields || struct.plain) return null;
         const parts = new Map<string, string>();
         for (const { name, type } of struct.fields) {
@@ -241,7 +242,7 @@ export class Wholes {
         const { outside } = this.classes, constant = outside.root(e);
         if (!constant) return null;
         const { name } = constant;
-        if (outside.changed(constant) && this.isData(constant.start)) return `${name} changes while the game runs. Make it a static field of a simulated class.`;
+        if (outside.isChanged(e) && (this.isData(constant.start) || this.isData(outside.follow(e, [])))) return `${name} changes while the game runs. Make it a static field of a simulated class.`;
         if (outside.named(e) !== constant) return null;
         const start = outside.literal(e);
         if (start && this.isData(start)) {
