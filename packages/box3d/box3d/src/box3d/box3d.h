@@ -595,6 +595,19 @@ B3_API b3WorldId b3World_StructLoad( int worldId, const void* in );
 /// After a struct was put back, or a build took the arena over from another: the scratch this process has
 /// (the stack, the workers' arenas, the mutex), this build's callbacks and constants.
 B3_API void b3World_Relink( b3WorldId worldId, b3EnqueueTaskCallback* enqueue, b3FinishTaskCallback* finish, void* context );
+/// Leaves the slot of a world whose state's memory its owner lets go of whole: the scratch is freed, and nothing of the
+/// state is read, written or freed.
+B3_API void b3World_Abandon( b3WorldId worldId );
+/// Memory whose bytes were copied from `from` to `to`.
+typedef struct b3MovedRange
+{
+	const void* from;
+	const void* to;
+	size_t size;
+} b3MovedRange;
+/// After a struct was put back whose state's memory was copied to another address, all of it or a part: every pointer of
+/// the state's into one of the ranges points to the same place in its copy. Other pointers stay.
+B3_API void b3World_Rebase( b3WorldId worldId, const b3MovedRange* moved, int count );
 /// Says through b3SetTouchHooks what of the state may have been written since the last time: the bodies, shapes
 /// and contacts the snapshot track marked, with their manifolds, and the rest of the state whole, but for what
 /// holds nothing between steps. Then starts the marks over, as an image does. A world that had something done

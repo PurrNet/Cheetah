@@ -458,6 +458,19 @@ needed: two runs of one tick can have different local pages.
   keeps the scratch this process has after every step, so restoring old
   pages doesn't restore old system allocations. A build taking over an arena
   makes scratch of its own and supplies its own callbacks.
+- **A state can go to another arena (2026-12-31).** A client that predicts
+  has a state at each end of what it guesses, and each stays in an arena of
+  its own (`purr/resident.h`, Several arenas of a kind). They have the one
+  world slot: turning to another arena is `b3World_StructLoad` and
+  `b3World_Relink`, with the same scratch. Where a page restored into an
+  arena was made in another, `b3World_Rebase` (`world_snapshot.c`) sets every
+  pointer of the state's to the same place in its copy: a new field of the
+  state's that is a pointer goes there too. It comes before
+  `b3World_Relink`, which writes to the workers' contexts by them. A released
+  block's link in `block_allocator.c` is the distance to the next one
+  (`b3NextFree`), so the lists needn't be walked. `b3World_Abandon`
+  (`physics_world.c`) empties the slot and leaves the state's memory as it
+  is, where `b3DestroyWorld` frees each block of it.
 - **`world_snapshot.c`: `b3World_TouchChanged` reuses the image writer's
   marks.** It marks the bodies, shapes and contacts that may have changed,
   with their materials and manifolds, and the other arrays that may have

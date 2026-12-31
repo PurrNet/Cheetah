@@ -927,6 +927,17 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_box3d_parts COMMAND purr_box3d_parts)
 set_tests_properties(purr_box3d_parts PROPERTIES TIMEOUT 300)
+# Its state taken from one arena to another
+purr_add_game(purr_box3d_arenas SOURCES box3d/bridge.c box3d/test/arenas.purr NAME arenas PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/arenas_test.c)
+target_include_directories(purr_box3d_arenas PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_arenas PRIVATE purr_box3d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box3d_arenas PRIVATE BOX3D_TEST_JOBS)
+    target_link_libraries(purr_box3d_arenas PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box3d_arenas COMMAND purr_box3d_arenas)
+set_tests_properties(purr_box3d_arenas PROPERTIES TIMEOUT 300)
 # What OverlapParts gives: the entity of each shape met, a part's for a part's shape, as Unity's Physics overlaps give
 # the child collider (the C# front end's Overlap helpers ask it)
 purr_add_game(purr_box3d_overlap_parts SOURCES box3d/bridge.c box3d/test/overlap_parts.purr NAME overlapping_parts3d PACKAGES Box3D box3d/box3d.purr
