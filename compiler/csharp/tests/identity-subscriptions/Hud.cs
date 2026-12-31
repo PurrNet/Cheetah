@@ -4,7 +4,7 @@ using PurrNet.Cheetah;
 // Plain-C# MonoBehaviour subscribing directly via PurrEvents and SimulatedIdentity.Subscribe:
 // built-in events emit [Embed] taps (predicted, verified, or both for a runtime bool; scoped `with Fighter`
 // when subscribed on a concrete SimulatedIdentity subclass, untargeted otherwise), while user events (`Hit`)
-// emit no [Embed] tap because purrc --embed taps them automatically.
+// emit one that only notes that C# hears them, because purrc --embed taps them automatically.
 public class Hud : MonoBehaviour
 {
     public Fighter fighter;

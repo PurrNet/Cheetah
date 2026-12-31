@@ -26052,7 +26052,8 @@ static void check_shown_attribute(decl *d, const attribute *attr)
 // event as it hears the game's own; in any other build it is an empty local handler. The game's own events are tapped
 // already, and Spawned, EarlySpawned and Destroyed with nothing of the match are the local world's: a `with` filter of a
 // match component makes them the match's, `[Embed] local event(Spawned heard) PurrEmbed_Spawned(with Ball) { }`, as
-// Godot's lowering writes them.
+// Godot's lowering writes them. Of an event of the game's own it's a note alone, which the lowering writes as well: the
+// other program's code hears that one, so a split world's regions tell each other of it (decl.embed_hears).
 static void check_embed_attribute(const program *prog, decl *d, const attribute *attr)
 {
     // On a view: the other program runs it after its own views of the frame (purr_embed_late_views), and purr_frame
@@ -26100,8 +26101,9 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
         const param *p = &d->params.items[i];
         filters_only = (p->mode == PARAM_WITH || p->mode == PARAM_WITHOUT) && p->type.kind == TY_COMPONENT;
     }
-    if (d->kind != DECL_SYSTEM || !d->is_handler || !d->listens || !filters_only || !d->event || !d->event->builtin) {
-        diag_error(attr->at, "Embed only works on views, local workers and local handlers of built-in match events, not '" STR_FMT
+    const bool own = d->event && !d->event->builtin;
+    if (d->kind != DECL_SYSTEM || !d->is_handler || !d->listens || !filters_only || !d->event || (own && d->params.count > 1)) {
+        diag_error(attr->at, "Embed only works on views, local workers and local handlers of match events, not '" STR_FMT
                    "'", STR_ARG(d->name));
         diag_note("a handler with it can only take the event and 'with'/'without' filters: '[Embed] local event(Hit "
                   "heard) PurrEmbed_Hit() { }'");
@@ -26111,7 +26113,20 @@ static void check_embed_attribute(const program *prog, decl *d, const attribute 
         diag_error(attr->at, "Embed takes no arguments here: '[Embed]'");
         return;
     }
+    if (own) d->event->embed_hears = true;
     if (prog->embedding) d->embed_tap = true;
+}
+
+// An [Embed] handler of an event of the game's own has said what it says, and runs nowhere
+static void drop_embed_notes(program *prog)
+{
+    int kept = 0;
+    for (int i = 0; i < prog->handlers.count; i++) {
+        decl *h = prog->handlers.items[i];
+        if (h->event && h->event->embed_hears && attribute_named(h, "Embed")) continue;
+        prog->handlers.items[kept++] = h;
+    }
+    prog->handlers.count = kept;
 }
 
 // [Made] on a function that says what a component of a new entity starts as, from the others it's spawned with and where it
@@ -29266,6 +29281,7 @@ bool check(program *prog)
     }
 
     check_attributes(&c);
+    drop_embed_notes(prog);
     settle_client_runs(&c); // Once [Secret] is read, and what every piece of code does is known
     if (!diag_error_count()) check_native_entries(prog);
     check_embed_workers(&c);

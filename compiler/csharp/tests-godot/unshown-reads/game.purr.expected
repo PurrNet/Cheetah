@@ -217,6 +217,10 @@ local event(Changed<Hero.Bag> heard) PurrEmbed_Changed_Hero_Bag__Hero(with Hero)
 [Embed]
 local event(Changed<Hero.Mood> heard) PurrEmbed_Changed_Hero_Mood__Hero(with Hero) { }
 
+// C# of the game hears `Paid` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Paid heard) PurrEmbed_Paid() { }
+
 // A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
 struct PurrHeard
 {

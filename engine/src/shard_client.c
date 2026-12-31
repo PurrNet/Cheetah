@@ -14,22 +14,41 @@
 #define FOLLOWS_MOST 64u // Shards a route names that it reads
 
 // What's sent to the match for every machine to hear is in each shard's ticks:
-// in those of the shard it was sent on, and as that told the others
-// (PURR_SHARD_TOLD). It's heard from the home's, where it comes in the order it
-// happened in, and what the others say of it is held for when one of them is
-// the home. This is what's been heard of what each shard told, twice: for the
-// handlers that hear a tick as predicted, and as verified. Ticks are the
-// world's (Time.tick), which every shard's are close to.
+// in those of the shard it was sent on (PURR_HEARD_TELLS), and as that told
+// the others (PURR_HEARD_TOLD). It has a number of the shard that sent it, the
+// same everywhere once it's confirmed, and a machine hears each number once.
+// - What a region's code sent (PURR_HEARD_NEAR) is heard from that region's log
+//   where this machine follows it, as soon as its tick runs. Otherwise from the
+//   home's, once that shard was told.
+// - The root's code's, and the engine's own (PlayerJoined, a singleton's
+//   Changed), from the home's log alone, where they come in the order they
+//   happened in, whichever shard sent them.
+// What another log says of it meanwhile is held: that shard may be the home
+// next, or the one that sent it no longer followed.
+//
+// Handlers that hear a tick as predicted hear what a followed shard guessed,
+// before it has a number. A guess that isn't confirmed when this machine stops
+// following that shard is kept, as the shard may tell the home of it yet.
+typedef struct guess {
+    uint32_t tick; // The world's
+    uint32_t what; // Its event and what it carries, hashed
+    bool old;      // The client that heard it is gone: another of the same shard hears its ticks anew
+} guess;
+
+// What was heard of what a shard sent of one kind: the home's alone, or near
+enum { HEARD_ORDERED, HEARD_NEAR, HEARD_KINDS };
+typedef struct heard_of {
+    bool any[2]; // Whether there was one: as predicted, of what the home was told, and as verified
+    uint32_t number[2], tick[2]; // The last one, and the tick it was sent in
+    guess *guesses;
+    uint32_t count, room;
+} heard_of;
+
 typedef struct told_by {
-    uint32_t ahead;     // The world's ticks before its server's first: a region that started later counts its own from 0
-    uint32_t own[2];    // While it was the home, the ticks before this one were heard from it...
-    uint32_t last[2];   // ...and the ticks up to the last that told something, of those that aren't verified yet
-    uint32_t number[2]; // The last of its messages heard from another home,
-    uint32_t tick[2];   // ...the tick that was sent in,
-    uint32_t count[2];  // ...and how many of that tick's were heard
-    uint32_t at[2];     // The last tick its own log said it told something in,
-    uint32_t nth[2];    // ...and how many things
-    purr_event_log held; // What its log said that the home's may not have yet. A record's purr_pad: which of its tick's it is
+    uint32_t ahead;  // The world's ticks before its server's first: a region that started later counts its own from 0
+    uint32_t passed; // The world's tick its log was heard up to
+    heard_of of[HEARD_KINDS];
+    purr_event_log held; // What its log said that isn't heard from there, or not yet
 } told_by;
 
 struct purr_shard_client {
@@ -116,6 +135,7 @@ void purr_shard_client_destroy(purr_shard_client *c)
         if (c->logs[i]) purr_event_log_free(c->logs[i]);
         free(c->logs[i]);
         purr_event_log_free(&c->told[i].held);
+        for (uint32_t k = 0; k < HEARD_KINDS; k++) free(c->told[i].of[k].guesses);
     }
     free(c->clients);
     free(c->logs);
@@ -127,11 +147,6 @@ void purr_shard_client_destroy(purr_shard_client *c)
 static bool connected(const purr_client *client)
 {
     return client && purr_client_status_of(client).state == PURR_SESSION_CONNECTED;
-}
-
-static uint32_t later(const uint32_t a, const uint32_t b)
-{
-    return a > b ? a : b;
 }
 
 // The world's tick a client has confirmed the ones before of
@@ -148,24 +163,18 @@ static uint32_t tick_of(const purr_shard_client *c, const uint32_t shard, const 
 
 static void pass_heard(purr_shard_client *c);
 
-// Another shard is the home from here on: what was heard from this one stays heard
-static void leave_home(purr_shard_client *c)
-{
-    told_by *t = &c->told[c->home];
-    for (uint32_t k = 0; k < 2u; k++) {
-        t->own[k] = later(t->own[k], later(t->last[k], verified_tick(c, c->home)));
-        t->last[k] = 0;
-    }
-}
-
 // It stops following a shard
 static void leave(purr_shard_client *c, const uint32_t shard)
 {
-    if (shard == c->home) leave_home(c);
+    told_by *t = &c->told[shard];
     purr_client_destroy(c->clients[shard]);
     c->clients[shard] = NULL;
     if (c->logs[shard]) purr_event_log_clear(c->logs[shard]);
-    purr_event_log_clear(&c->told[shard].held);
+    purr_event_log_clear(&t->held);
+    t->passed = 0;
+    for (uint32_t k = 0; k < HEARD_KINDS; k++) {
+        for (uint32_t i = 0; i < t->of[k].count; i++) t->of[k].guesses[i].old = true;
+    }
 }
 
 // A client of a shard its route names, as the same player
@@ -205,35 +214,102 @@ static told told_of(const purr_heard *r, const uint32_t tick)
                   (uint32_t)r->same & 0xFFFFFFFu};
 }
 
-// Whether something every machine hears, in `shard`'s log, was heard already.
-// `nth`: of what the shard told in that tick, which it is.
-static bool heard_already(purr_shard_client *c, const uint32_t shard, const purr_heard *r, const uint32_t nth)
+// Whether message number `a` comes after `b`, of a shard's, whose numbers go round after PURR_HEARD_NUMBER
+static bool after(const uint32_t a, const uint32_t b)
+{
+    return (int32_t)((a - b) << 4) > 0;
+}
+
+static uint32_t what_of(const purr_heard *r, const uint32_t fields)
+{
+    return fields * 0x9E3779B1u ^ r->event;
+}
+
+// Whether this was heard as a guess, which it then no longer is. `old`: only by a client that's gone
+static bool take_guess(heard_of *of, const uint32_t tick, const uint32_t what, const bool old)
+{
+    for (uint32_t i = 0; i < of->count; i++) {
+        const guess *g = &of->guesses[i];
+        if (g->tick != tick || g->what != what || (old && !g->old)) continue;
+        memmove(&of->guesses[i], &of->guesses[i + 1u], (of->count - i - 1u) * sizeof *of->guesses);
+        of->count--;
+        return true;
+    }
+    return false;
+}
+
+static void add_guess(heard_of *of, const uint32_t tick, const uint32_t what)
+{
+    if (of->count == of->room) {
+        const uint32_t room = of->room ? of->room * 2u : 8u;
+        of->guesses = purr_realloc(of->guesses, (size_t)of->room * sizeof *of->guesses, (size_t)room * sizeof *of->guesses);
+        of->room = room;
+    }
+    of->guesses[of->count++] = (guess){.tick = tick, .what = what};
+}
+
+// The guesses about ticks that are settled go
+static void drop_guesses(purr_shard_client *c, const uint32_t shard)
+{
+    told_by *t = &c->told[shard];
+    const uint32_t now = verified_tick(c, c->home);
+    for (uint32_t k = 0; k < HEARD_KINDS; k++) {
+        heard_of *of = &t->of[k];
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < of->count; i++) {
+            const guess g = of->guesses[i];
+            const bool told = (of->any[0] && g.tick < of->tick[0]) || (of->any[1] && g.tick < of->tick[1]);
+            const bool sure = k == HEARD_NEAR && !g.old && g.tick < t->passed; // Its own log said which were so
+            if (!told && !sure && g.tick + PURR_HEARD_TICKS >= now) of->guesses[kept++] = g;
+        }
+        of->count = kept;
+    }
+}
+
+static void settle(heard_of *of, const uint32_t k, const uint32_t tick, const uint32_t number)
+{
+    of->any[k] = true;
+    of->tick[k] = tick;
+    of->number[k] = number;
+}
+
+// What becomes of a record for every machine, in `shard`'s log
+typedef enum fate { DROPPED, HELD, HEARD } fate;
+
+static fate fate_of(purr_shard_client *c, const uint32_t shard, const purr_heard *r)
 {
     const uint32_t k = r->as == PURR_HEARD_VERIFIED, tick = tick_of(c, shard, r);
+    const uint32_t kind = r->purr_pad & PURR_HEARD_NEAR ? HEARD_NEAR : HEARD_ORDERED;
     if (r->wants & PURR_HEARD_TELLS) {
-        const told_by *t = &c->told[shard];
-        return tick < t->own[k] || tick < t->tick[k] || (tick == t->tick[k] && nth <= t->count[k]);
+        heard_of *of = &c->told[shard].of[kind];
+        const uint32_t number = r->purr_pad & PURR_HEARD_NUMBER, what = what_of(r, purr_heard_fold(r->same));
+        if (k) {
+            if (of->any[1] && !after(number, of->number[1])) return DROPPED;
+        } else { // Its number is a guess too: only that of a tick heard of otherwise tells
+            for (uint32_t n = 0; n < 2u; n++) {
+                if (of->any[n] && (tick < of->tick[n] || (tick == of->tick[n] && !after(number, of->number[n])))) return DROPPED;
+            }
+            if (take_guess(of, tick, what, true)) {
+                add_guess(of, tick, what); // This client's from now on
+                return DROPPED;
+            }
+        }
+        if (kind == HEARD_ORDERED && shard != c->home) return HELD;
+        if (k) settle(of, 1u, tick, number);
+        else add_guess(of, tick, what);
+        return HEARD;
     }
     const told m = told_of(r, tick);
     make_room(c, m.from);
-    const told_by *t = &c->told[m.from];
-    const uint32_t own = m.from == c->home ? later(t->own[k], verified_tick(c, c->home)) : t->own[k];
-    return (int32_t)((m.number - t->number[k]) << 4) <= 0 || m.tick < own;
-}
-
-// The home's log says it: it's heard from there
-static void hear(purr_shard_client *c, const purr_heard *r)
-{
-    const uint32_t k = r->as == PURR_HEARD_VERIFIED, tick = tick_of(c, c->home, r);
-    if (r->wants & PURR_HEARD_TELLS) {
-        c->told[c->home].last[k] = later(c->told[c->home].last[k], tick + 1u);
-        return;
-    }
-    const told m = told_of(r, tick);
-    told_by *t = &c->told[m.from];
-    t->count[k] = m.tick == t->tick[k] && t->number[k] ? t->count[k] + 1u : 1u;
-    t->tick[k] = m.tick;
-    t->number[k] = m.number;
+    const told_by *by = &c->told[m.from];
+    heard_of *of = &c->told[m.from].of[kind];
+    if (of->any[1] && !after(m.number, of->number[1])) return DROPPED;
+    if (!k && of->any[0] && !after(m.number, of->number[0])) return DROPPED;
+    if (shard != c->home) return HELD;
+    // Its own log says it once this machine has confirmed that tick there
+    if (kind == HEARD_NEAR && connected(c->clients[m.from]) && m.tick >= by->passed) return HELD;
+    settle(of, k, m.tick, m.number);
+    return !k && take_guess(of, m.tick, what_of(r, r->purr_pad & ~PURR_HEARD_NEAR), false) ? DROPPED : HEARD;
 }
 
 // Whether two records are of one run of a tick, whose rows come after its events
@@ -242,37 +318,50 @@ static bool same_run(const purr_heard *a, const purr_heard *b)
     return b && a->tick == b->tick && a->as == b->as;
 }
 
-// Of what a shard's log said to every machine, some is kept: what the home's log hasn't said yet, or for the shard that's
-// the home now, nothing, as what wasn't heard is heard now
+// A record goes on to the host, as any other
+static void pass(purr_shard_client *c, const purr_event_log *from, const purr_heard *r)
+{
+    purr_event_log_copy(c->heard, from, r, r->as);
+    ((purr_heard *)(c->heard->bytes + c->heard->size - r->size))->purr_pad = 0;
+}
+
+// Of what a shard's log said to every machine and is held, what can be heard is heard, and what was heard since goes
 static void pass_held(purr_shard_client *c, const uint32_t shard)
 {
     purr_event_log was = c->told[shard].held;
     if (!was.count) return;
-    const bool home = shard == c->home;
+    c->told[shard].held = (purr_event_log){0};
     purr_event_log keep = {0};
     const uint32_t now = verified_tick(c, shard);
-    bool reads = false; // The rows after what's kept are what its handlers read (purr_event_log_rows)
+    bool heard = false, held = false; // One that reads its tick's rows, which come after the tick's events (purr_event_log_rows)
     uint32_t at = 0;
     const purr_heard *before = NULL;
     for (const purr_heard *r; (r = purr_event_log_next(&was, &at)); before = r) {
-        reads = reads && same_run(r, before);
-        if (r->event != PURR_HEARD_ROWS) {
-            // One the home never says, its world having come with that done: long past, it isn't news any more
-            if (tick_of(c, shard, r) + PURR_HEARD_TICKS < now || heard_already(c, shard, r, r->purr_pad)) continue;
-            if (home) hear(c, r);
-            reads |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
-        } else if (!reads) continue;
-        if (home) ((purr_heard *)(uintptr_t)r)->purr_pad = 0;
-        purr_event_log_copy(home ? c->heard : &keep, &was, r, r->as);
+        if (!same_run(r, before)) heard = held = false;
+        if (r->event == PURR_HEARD_ROWS) {
+            if (held) purr_event_log_copy(&keep, &was, r, r->as);
+            if (heard) pass(c, &was, r);
+            continue;
+        }
+        const bool reads = (r->wants & PURR_HEARD_READS_ROWS) != 0u;
+        const fate f = fate_of(c, shard, r);
+        // One the home never says, its world having come with that done: long past, it isn't news any more
+        if (f == HELD && (shard == c->home || tick_of(c, shard, r) + PURR_HEARD_TICKS >= now)) {
+            purr_event_log_copy(&keep, &was, r, r->as);
+            held |= reads;
+        } else if (f == HEARD) {
+            pass(c, &was, r);
+            heard |= reads;
+        }
     }
     purr_event_log_free(&was);
     c->told[shard].held = keep;
 }
 
 // What each shard it follows heard goes on to the host, the home's first: the
-// events its code sent, each where it ran, and from the home's what's for every
-// machine (told_by). What's available in each world (Shown and Hidden) is the
-// home's alone: the frame works it out across every world it draws
+// events its code sent, each where it ran, and what's for every machine once
+// (told_by). What's available in each world (Shown and Hidden) is the home's
+// alone: the frame works it out across every world it draws
 // (purr_frame_shards), as an entity is in several at once.
 static void pass_heard(purr_shard_client *c)
 {
@@ -291,36 +380,29 @@ static void pass_heard(purr_shard_client *c)
         purr_event_log *log = c->logs[i];
         if (!log || (n && i == c->home)) continue;
         uint32_t at = 0;
-        bool reads = false; // Something held, of this tick, reads its rows
+        bool held = false; // Something held, of this tick, reads its rows
         const purr_heard *before = NULL;
         for (const purr_heard *r; c->clients[i] && (r = purr_event_log_next(log, &at)); before = r) {
-            reads = reads && same_run(r, before);
+            if (!same_run(r, before)) held = false;
             if (i != c->home && (r->wants & PURR_HEARD_AVAILABILITY)) continue;
             if (!(r->wants & (PURR_HEARD_TELLS | PURR_HEARD_TOLD))) {
-                if (r->event == PURR_HEARD_ROWS && reads) purr_event_log_copy(&c->told[i].held, log, r, r->as);
+                if (r->event == PURR_HEARD_ROWS && held) purr_event_log_copy(&c->told[i].held, log, r, r->as);
                 purr_event_log_copy(c->heard, log, r, r->as);
                 continue;
             }
-            told_by *t = &c->told[i];
-            const uint32_t k = r->as == PURR_HEARD_VERIFIED;
-            if (r->wants & PURR_HEARD_TELLS) {
-                t->nth[k] = r->tick == t->at[k] ? t->nth[k] + 1u : 1u;
-                t->at[k] = r->tick;
-            }
-            const uint32_t nth = t->nth[k];
-            if (heard_already(c, i, r, nth)) continue;
-            if (i == c->home) {
-                hear(c, r);
-                purr_event_log_copy(c->heard, log, r, r->as);
-                continue;
-            }
-            ((purr_heard *)(uintptr_t)r)->purr_pad = nth;
+            const fate f = fate_of(c, i, r);
+            if (f == HEARD) pass(c, log, r);
+            if (f != HELD) continue;
             purr_event_log_copy(&c->told[i].held, log, r, r->as);
-            reads |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
+            held |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
         }
         purr_event_log_clear(log);
+        if (c->clients[i]) c->told[i].passed = verified_tick(c, i);
         if (n) pass_held(c, i);
     }
+    // What the home was told of ticks that the shards they ran on have confirmed here by now
+    pass_held(c, c->home);
+    for (uint32_t i = 0; i < c->room; i++) drop_guesses(c, i);
 }
 
 // The shards whose regions are within the game's reach of the area it
@@ -402,7 +484,6 @@ void purr_shard_client_update(purr_shard_client *c, const double now)
     c->wanted = next_home;
     // Its home moves once it plays in the next one: then local code sees that one
     if (next_home != c->home && next_home < c->room && connected(c->clients[next_home])) {
-        leave_home(c);
         c->home = next_home;
         c->moves++;
     }

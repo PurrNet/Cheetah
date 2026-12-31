@@ -17,6 +17,7 @@
 #define RINGS (40 + 30 + 25 + 20)
 #define LETTERS (40 * 6 + 30 * 7 + 25 * 7 + 20 * 4)
 #define ROOT_RINGS 20
+#define BIT_FROM_1(n) ((INT64_C(1) << ((n) + 1)) - 2)
 #define GUSTS (2 * (8 * 40 + 24 * 25 + 192)) // Two storms'
 
 static const char *test; // Which one runs, for what it prints
@@ -195,16 +196,29 @@ static void check_heard(const int joins, const int left)
     PURR_CHECK(t.tally.joined == joins && t.tally.left == left && t.tally.rung == RINGS);
 }
 
-// A machine that was there for all the rings heard the root's once each, the regions' it followed too, and the tally as it is
+static int heard_known, heard_far; // Chimes of a bell that the machine that heard them had in a world of its own, and hadn't
+
+// Of a bell's rings, those a machine missed
+static int missed(const Heard *heard, const int rings)
+{
+    int n = 0;
+    for (int64_t left = BIT_FROM_1(rings) & ~(heard->sure & heard->guessed); left; left &= left - 1) n++;
+    return n;
+}
+
+// A machine that was there for all the rings heard each once, whichever region it was in, and the tally as it is
 static void check_ears(const uint32_t index)
 {
     const Ears *ears = &machines[index].local.Ears;
-    PURR_CHECK(ears->rings >= ROOT_RINGS && ears->sure == ROOT_RINGS);
-    PURR_CHECK(ears->near > 0 && ears->near <= RINGS - ROOT_RINGS && ears->again == 0);
-    PURR_CHECK(ears->rung == RINGS);
-    if (ears->rings < ROOT_RINGS || ears->sure != ROOT_RINGS || ears->again || ears->rung != RINGS || !ears->near)
-        printf("%s: machine %u: %d rings, %d sure, %d near, %d again, %d rung, %d changes\n", test, index, ears->rings, ears->sure,
-               ears->near, ears->again, ears->rung, ears->changed);
+    const int rings = missed(&ears->root, ROOT_RINGS) + missed(&ears->bell7, 40) + missed(&ears->bell11, 30) + missed(&ears->bell13, 25);
+    const int chimes = missed(&ears->chime7, 40) + missed(&ears->chime11, 30) + missed(&ears->chime13, 25);
+    PURR_CHECK(ears->sure == ROOT_RINGS && ears->near == RINGS - ROOT_RINGS && ears->tally == RINGS);
+    PURR_CHECK(rings == 0 && chimes == 0 && ears->again == 0 && ears->back == 0 && ears->wrong == 0);
+    heard_known += ears->known;
+    heard_far += ears->far;
+    if (ears->sure != ROOT_RINGS || ears->near != RINGS - ROOT_RINGS || ears->tally != RINGS || rings || chimes || ears->again || ears->back)
+        printf("%s: machine %u: %d rings and %d chimes missed, %d again, %d back, %d of the root's, %d of the regions', %d tally, %d changes\n",
+               test, index, rings, chimes, ears->again, ears->back, ears->sure, ears->near, ears->tally, ears->changed);
 }
 
 // ...and every machine did, and its worlds are its shards'
@@ -214,7 +228,7 @@ static void check_machines(void)
         const machine *m = &machines[i];
         if (!m->client) continue;
         check_ears(i);
-        PURR_CHECK(m->local.Ears.rings == ROOT_RINGS); // Nothing foretold went otherwise
+        PURR_CHECK(m->local.Ears.rings == ROOT_RINGS && m->local.Ears.guessed == 0); // Nothing foretold went otherwise
         for (uint32_t k = 0; k < purr_shards_count(shards); k++) {
             const purr_client *c = purr_shard_client_session(m->client, k);
             if (!c) continue;
@@ -263,6 +277,7 @@ PURR_TEST(shards_every_region_hears_what_the_match_is_told)
     join(3);
     run(2.0);
     check_heard(4, 1);
+    PURR_CHECK(heard_known > 0 && heard_far > 0);
     PURR_CHECK(machines[0].local.Ears.joined == machines[2].local.Ears.joined);
     PURR_CHECK(machines[0].local.Ears.left == 1 && machines[2].local.Ears.left == 1);
     PURR_CHECK(purr_shard_dropped() == dropped);

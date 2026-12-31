@@ -87,13 +87,33 @@ static bool shard_library_event(const program *prog, const decl *event)
     return false;
 }
 
-// Whether local handlers of an event sent to the match hear it on every machine, whichever shards it follows: the
-// engine's own (PlayerJoined, a singleton's Changed) from any shard, and a game's from the root, which runs the code of
-// no entity. What a region's code sends is heard by the machines that follow it.
-static bool shard_heard_by_all(const program *prog, const decl *event)
+// Whether a game's event was lowered from C#, which says the ones its plain code hears (decl.embed_hears)
+static bool shard_event_of_csharp(const decl *event)
+{
+    const source *src = event->unit ? event->unit->src : NULL;
+    for (int i = 0; src && src->line_files && i < src->line_count; i++) {
+        if (src->line_files[i]) return lines_path_host(src->line_files[i]) == DIAG_HOST_UNITY;
+    }
+    return false;
+}
+
+// Whether some code of the game hears an event on its machine. Another program is handed every event the game declares
+// (purrc --embed's taps), whether or not it does anything with it
+static bool shard_listened(const decl *event)
+{
+    if (event->embed_hears) return true;
+    const bool said = !event->builtin && shard_event_of_csharp(event);
+    for (int i = 0; i < event->listeners.count; i++) {
+        if (!said || !event->listeners.items[i]->embed_tap) return true;
+    }
+    return false;
+}
+
+// Whether local handlers of an event sent to the match hear it on every machine, whichever shards it follows
+bool shard_heard_by_all(const program *prog, const decl *event)
 {
     const bool of_entity = event->shown_line && event->fields.count > 0 && event->fields.items[0].type.kind == TY_ENTITY;
-    return event->listeners.count > 0 && !of_entity && !shard_library_event(prog, event);
+    return shard_listened(event) && !of_entity && !shard_library_event(prog, event);
 }
 
 // Whether an event sent to the match (to no entity) is told every other shard (PURR_SHARD_TOLD): its [Each] handlers run
@@ -699,14 +719,6 @@ static void gen_shard_told_prototypes(gen *g)
         }
     }
     sb_put(o, "\n");
-}
-
-// Whether the local handlers of what this shard sends to the match hear it on every machine, not only on those that
-// follow this one: a C condition over the world `w`
-static const char *shard_heard_here(const program *prog, const decl *event)
-{
-    if (!shard_heard_by_all(prog, event)) return "false";
-    return event->builtin ? "true" : "(w->purr_shard_state.role == PURR_SHARD_ROOT_ROLE)";
 }
 
 // What another shard told this one was sent to the match, as its tick takes it: its [Each] handlers, for each entity here

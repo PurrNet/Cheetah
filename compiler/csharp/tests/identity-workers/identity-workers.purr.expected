@@ -151,3 +151,7 @@ float Noise_At(int seed, int x)
 const float Noise_Scale = 0.1;
 
 const int Noise_Octaves = 3;
+
+// C# of the game hears `Dug` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Dug heard) PurrEmbed_Dug() { }

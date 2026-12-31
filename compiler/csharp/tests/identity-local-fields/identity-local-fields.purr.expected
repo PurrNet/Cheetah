@@ -32,6 +32,10 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Keeper);
 }
 
+// C# of the game hears `GameOver` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(GameOver heard) PurrEmbed_GameOver() { }
+
 [Shown]
 event PurrShown_Game_int
 {
