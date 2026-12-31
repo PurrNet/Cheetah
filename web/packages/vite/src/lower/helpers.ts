@@ -13,6 +13,7 @@ import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
 import { isAll } from "./literals.js";
+import { isAssignment } from "./lost.js";
 import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
 import { ModuleFunctions } from "./modules.js";
 import { lineOf } from "./rewritten.js";
@@ -491,10 +492,11 @@ export class Helpers {
         return found;
     }
 
-    /** Whether `n` is `kept = ...`. */
+    /** Whether `n` is `kept = ...`, `kept += ...` or `kept++`. */
     private gives(n: ts.Node, kept: ts.Symbol): boolean {
-        if (!ts.isBinaryExpression(n) || n.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false;
-        const left = n.left;
+        const steps = ts.isPostfixUnaryExpression(n) || ts.isPrefixUnaryExpression(n) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken);
+        const left = ts.isBinaryExpression(n) && isAssignment(n.operatorToken.kind) ? n.left : steps ? (n as ts.PostfixUnaryExpression).operand : null;
+        if (!left) return false;
         return this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(left) ? left.name : left) === kept;
     }
 

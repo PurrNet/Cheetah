@@ -349,7 +349,7 @@ class Rewriter {
         if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : [...this.identifier(node), ...this.isSure(node) ? this.close(`${ts.isShorthandPropertyAssignment(node.parent) && !this.read.size ? `: ${node.text}` : ""}!`, node) : []];
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
         const other = this.changed(node), all = other ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
-        if (other && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isBinaryExpression(node))) this.lines.push({ of: node, as: [...all] });
+        if (other && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isBinaryExpression(node) || ts.isObjectLiteralExpression(node))) this.lines.push({ of: node, as: [...all] });
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
         const left = this.leftBy.get(node);
         if (left) return [...this.put("{ ", node), ...all, ...this.close(` ${left.join(" ")} }`, node)];

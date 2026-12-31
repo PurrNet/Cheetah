@@ -2484,7 +2484,7 @@ export class Code {
             open = true;
         }
         // `this.gold += this.next()?.gold ?? 0`: what is asked with ?. is found on a line before, which may change it
-        const asked = target.kind === "plain" && holdsChain(right) && this.changedBy(cleanLeft, right);
+        const changed = target.kind === "plain" && operator !== "=" && this.changedBy(cleanLeft, right), asked = changed && holdsChain(right);
         if (operator !== "=" && (asked || !ts.isIdentifier(cleanLeft) && (awaitIn(right) && !this.steady(left) || target.kind === "edit" && this.changesMatch(right)))) {
             const value = this.expression(left);
             was = { ...value, code: `purrWas${++this.temps}`, strength: undefined };
@@ -2493,7 +2493,20 @@ export class Code {
         // `this.target.hp -= this.hit()`: what it was is read before that runs, so in the value and not in the Edit
         let before = was?.code ?? null;
         if (runs && !was && operator !== "=" && target.kind === "edit") before = `purrWorld.Get<${target.component}>(${target.entity}).${target.field}`;
+        const moved = target.kind === "plain" && this.acts(right) ? placesIn(left).filter(p => !this.done.has(p) && this.mayMove(p, [right])) : [], from = this.out.at;
         const value = operator === "+=" && target.type.k === "text" && this.eitherText(right) || this.expression(right, target.type);
+        if ((moved.length || changed && !was) && this.out.at[0] > from[0]) {
+            // `this.marks[this.n] = { ...this.next() }.a`: what the value is made of is on lines before, so what the place is, and had, is on lines before those
+            const ahead = this.out.cut(from);
+            for (const part of moved) this.keptFirst(part, node, indent);
+            if (moved.length) target = operator === "=" ? this.place(left) : this.within(this.place(left));
+            if (changed && !was) {
+                const had = this.expression(left);
+                before = `purrWas${++this.temps}`;
+                this.out.line(indent, `var ${before} = ${had.code};`, node);
+            }
+            this.out.put(ahead);
+        }
         if (operator === "=") {
             this.notShared(right, value);
             this.notHalved(value.type, () => this.ctx.sharing.halvedBy(right.parent, right));
@@ -11348,4 +11361,12 @@ function fileLine(node: ts.Node): string {
 function isEmptyList(node: ts.Expression): boolean {
     const e = skipOuter(node);
     return ts.isArrayLiteralExpression(e) && !e.elements.length;
+}
+
+/** What the place `left` is found by: `this.at` of `this.rows[this.at]!.hp` and of `this.ranks.get(this.at)!.hp`. */
+function placesIn(left: ts.Expression): ts.Expression[] {
+    const e = skipOuter(left);
+    if (ts.isElementAccessExpression(e)) return [...placesIn(e.expression), e.argumentExpression];
+    if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "get") return [...placesIn(e.expression.expression), ...e.arguments];
+    return ts.isPropertyAccessExpression(e) ? placesIn(e.expression) : [];
 }
