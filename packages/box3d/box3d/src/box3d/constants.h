@@ -75,6 +75,11 @@ B3_API float b3GetStallThreshold( void );
 /// @warning increasing this to 0.5f * B3_PI or greater will break continuous collision.
 #define B3_MAX_ROTATION ( 0.25f * B3_PI )
 
+/// Purr: ...and of one whose limit allows more (b3World_LimitSpin)
+#ifndef B3_MAX_FAST_ROTATION
+#define B3_MAX_FAST_ROTATION ( 0.5f * B3_PI )
+#endif
+
 /// @warning modifying this can have a significant impact on performance and stability
 #ifndef B3_SPECULATIVE_DISTANCE
 #define B3_SPECULATIVE_DISTANCE ( 4.0f * B3_LINEAR_SLOP )

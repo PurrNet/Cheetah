@@ -14,7 +14,7 @@ simulated objects are the match's, placed as the scene places them, with the val
 - **A scene simulated code changes to** (`change_scene_to_file`, `change_scene_to_packed`, `reload_current_scene`;
   in C# `ChangeSceneToFile`, `ChangeSceneToPacked`, `ReloadCurrentScene`) is the match's: changed on every machine at
   one tick ([Restarting, the next level, and scenes beside each other](scene-loads.md)).
-- **A scene your simulated code instantiates** (a `PackedScene` set in the Inspector, or preloaded) is read too: its
+- **A scene your simulated code instantiates** (a `PackedScene` set in the Inspector, preloaded, or loaded by its path) is read too: its
   root's values are the scene's, and its nodes come with it when it spawns (see [Spawning](spawning.md)).
 
 - A `SimulatedComponent` child of a simulated node adds its fields to that node's entity, in the main scene and in a

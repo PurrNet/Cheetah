@@ -886,6 +886,14 @@ static void suggest_fields(suggestion *s, const decl *d)
     for (int i = 0; i < d->fields.count; i++) suggest_consider(s, d->fields.items[i].name);
 }
 
+// A limit on how fast one 2D body spins, which a 3D one has: Box2D has the world's alone. Returns whether it said so
+static bool refused_spin_limit(const decl *d, const str name, const loc at)
+{
+    if (!str_eq_c(d->qualified, "Box2D.Body") || (!str_eq_c(name, "maxAngularVelocity") && !str_eq_c(name, "maxSpin"))) return false;
+    diag_error_purr(at, "a 2D body has no spin limit of its own. Set 'physics.maxSpin' for all of them");
+    return true;
+}
+
 static bool check_reserved(const str name, const loc at)
 {
     if (str_starts_with_c(name, "purr_")) {
@@ -3801,6 +3809,7 @@ static type check_literal(checker *c, expr *e)
                            "it in a .tweaks file", STR_ARG(init->name), STR_ARG(d->name));
                 continue;
             }
+            if (refused_spin_limit(d, init->name, init->at)) continue;
             diag_error_purr(init->at, "%s '" STR_FMT "' has no field '" STR_FMT "'",
                        d->kind == DECL_STRUCT ? "struct" : d->kind == DECL_EVENT ? "event" : "component", STR_ARG(d->name),
                        STR_ARG(init->name));
@@ -12513,6 +12522,7 @@ static type check_member(checker *c, expr *e)
         if (tweak) {
             return use_constant(c, e, tweak);
         }
+        if (refused_spin_limit(obj.decl, e->member, e->at)) return T_ERR;
         diag_error_purr(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
         if (obj.kind == TY_RECORD && str_eq_c(obj.decl->name, "Button") && str_eq_c(e->member, "released")) {
             diag_note("'up' is true on the tick the button is released");

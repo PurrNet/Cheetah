@@ -23,6 +23,7 @@ namespace Against
 			return Out;
 		}
 		const TCHAR* Saying = nullptr;
+		float SayingTopSpin = 0;
 		FScenario* Now = nullptr;
 		UWorld* In = nullptr;
 
@@ -185,6 +186,7 @@ namespace Against
 			for (const auto& One : Games())
 			{
 				Saying = One.Key;
+				SayingTopSpin = FScenario().TopSpin;
 				One.Value();
 			}
 		}
@@ -203,6 +205,7 @@ namespace Against
 		One.Name = One.Game + TEXT("/") + Name;
 		One.Says = Says;
 		One.Seconds = Seconds;
+		One.TopSpin = SayingTopSpin;
 		One.Make = MoveTemp(Make);
 		// Round the level's middle, ring after ring: far from it a place is less exact. It's the scene's for good, with whom it is played as well
 		int32 At = 0;
@@ -222,6 +225,8 @@ namespace Against
 		All().Last().bAlone = true;
 		All().Last().Middle = FVector::ZeroVector;
 	}
+
+	void ProjectTopSpin(float Degrees) { SayingTopSpin = Degrees; }
 
 	void MakeIn(FScenario& One, UWorld* Level)
 	{
