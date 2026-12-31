@@ -67,6 +67,10 @@ node. Before, it was worked out from how the node is turned, so `rotation.x` sta
 **`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
 Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
 
+**With Jolt Physics, a `RigidBody3D` spins as fast as the project's Max Angular Velocity lets it** (Project Settings > Physics >
+Jolt Physics 3D > Limits), as in Godot, where each could turn 45 degrees a tick before. At 60 ticks a second and Godot's default
+of 2700 degrees that is the same.
+
 **A frozen `RigidBody2D` whose Freeze Mode is Kinematic**, moved by its position, now goes there over the step and pushes
 what is in its way, as in Godot and as in 3D.
 

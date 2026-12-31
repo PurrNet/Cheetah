@@ -76,6 +76,7 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | **Continuous CD**, **Can Sleep** off, **Sleeping** | Swept against every body, never sleeps, starts asleep |
 | A frozen `RigidBody3D` | A static or kinematic body by its **Freeze Mode** |
 | The project's **Default Gravity** and **Default Gravity Vector** | The match's gravity |
+| With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
@@ -732,6 +733,9 @@ shot (or set `Rewind = true` in its code). `Simulated.Rewind3D()` gives a space 
   place from the match, with the scale the scene gives it.
 - **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far, whatever its Linear Damp.
+- **A body turns only so far in a tick**: an eighth of a turn with Godot Physics and in 2D, which let it spin without end
+  in Godot. With Jolt Physics it's the project's Max Angular Velocity, up to a quarter of a turn. The default of 2700 degrees
+  a second is an eighth of a turn at 60 ticks a second.
 - **A cylinder is a hull of 32 points**: its sides are flat between them.
 - **Only a static body has a concave shape or a height map**, as Box3D's are static only.
 - **A slider doesn't turn about its axis**, and a `Generic6DOFJoint3D` doesn't both move and turn on its free axes:
