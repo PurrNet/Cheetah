@@ -6038,12 +6038,15 @@ static void lower_each(lowering *l, const stmt *s)
     const expr *picks = e;
     while (picks->kind == E_PAREN) picks = picks->a;
     if (picks->kind == E_COND && is_kept(l, picks)) { // Of what ?: gives the match has a copy: a loop for each of the two
-        stmt *const first = NEW(stmt), *const second = NEW(stmt), *const either = NEW(stmt);
+        stmt *const first = NEW(stmt), *const second = NEW(stmt);
         *first = *second = *s;
         first->e = picks->b;
         second->e = picks->c;
-        *either = (stmt){.kind = S_IF, .at = s->at, .e = picks->a, .body = first, .other = second};
-        lower_stmt(l, either);
+        char *const test = condition(l, picks->a);
+        put(l, s->at, "if (%s)", test);
+        lower_body(l, first);
+        put(l, (loc){0}, "else");
+        lower_body(l, second);
         return;
     }
     const expr *through = e->kind == E_CALL ? actors_through(l, e->type, e, e->at) : NULL;
