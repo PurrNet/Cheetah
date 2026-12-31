@@ -1,8 +1,9 @@
 // Guards cold-build codegen invariants for games with many archetypes:
 // - unused split partitions are omitted from manifest-driven builds
 // - archetype column enums in game.h stay guarded by #ifndef PURR_GENERATED_C
-// - previous-tick tables, plain spawns, prefab-ready flags, plain embed view/edit writers,
-//   and hierarchy parent tables stay indexed/shared and keep sized const tables in data.
+// - previous-tick tables, plain spawns, prefab-ready flags, field edit writers,
+//   and hierarchy parent tables stay indexed/shared and keep sized const tables in data;
+// - the view a frame draws keeps a writer of its own for each component.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -89,12 +90,13 @@ try {
     assert.match(dataC, /purr_comp_col_Body\[PURR_ARCHETYPE_COUNT\]\s*=/);
     assert.doesNotMatch(nonDataC, /purr_comp_col_Body\[PURR_ARCHETYPE_COUNT\]\s*=/);
 
-    // 5. Plain embed view and match field edits use shared table-driven writers.
-    assert.match(allC, /purr_embed_view_shared\(/);
+    // 5. Plain field edits share a table-driven writer. What a frame draws doesn't: each component has a writer of its
+    // own there, as one for all of them took half as long again.
     assert.match(allC, /purr_embed_edit_plain\(/);
     assert.doesNotMatch(allC, /purr_embed_edit_Body\(/);
     assert.doesNotMatch(allC, /purr_embed_edit_Meter\(/);
     assert.doesNotMatch(allC, /purr_embed_edit_Hull\(/);
+    assert.match(allC, /purr_embed_view_c\d+\(w, [^\n]*\/\/ Body\n/);
 
     // 6. Plain spawns and prefab-ready flags stay table-driven.
     assert.match(allC, /purr_apply_spawn_plain\(/);
