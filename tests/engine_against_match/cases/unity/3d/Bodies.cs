@@ -89,6 +89,17 @@ public class Bodies3D : Cases3D
         var most = Made("Bouncy", 0, 1);
         Of(Wall(4), most);
         Watch(Script(Of(Body(Ball("Ball", V(0, 1)), 1, false), most), "Spinner", "speed", V(8, 0, 2)), "place");
+        // PhysX turns a ball by where the tick that finds it in the floor has it, so by up to a fifth less or more
+        foreach (var (name, says, radius, speed, spin, seconds, number) in new[] {
+            ("thrown_at_rough_floor", "A ball thrown at a floor they rub on bounces twice, slowed and turned by each", 0.5f, V(16, -3), 0f, 1.5f, 4f),
+            ("thrown_fast_at_rough_floor", "A ball of 25 cm at 30 m/s bounces, and turns as fast as it may the way the floor drags it", 0.25f, V(28, -10), 0f, 1.2f, 15f),
+            ("thrown_with_backspin", "A ball thrown with a backspin of 20 radians a second bounces back", 0.5f, V(3, -4), 20f, 1.5f, 2f) })
+        {
+            Scenario("bounces/" + name, seconds, says + ".", Place(0.3f, 2), Number(number, 2));
+            var rough = Made("Rough", 0.4f, 0.6f);
+            Of(Ground(), rough);
+            Watch(Script(Script(Of(Body(Ball("Ball", V(0, 1.5f), radius)), rough), "BodyReader"), "Spinner", "speed", speed, "spin", V(0, 0, spin), "when", 2), "place spin");
+        }
     }
 
     void Slides()
