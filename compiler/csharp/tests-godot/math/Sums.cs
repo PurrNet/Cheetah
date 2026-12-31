@@ -19,6 +19,7 @@ public struct Sums : ISingleton
     public Rect2 ahead, behind, both;
     public Quaternion arc, arcBack, arcSide, arcSame, arcFar;
     public int order, orderFlat;
+    public int halfFlat, halfDeep;
     public int hashCell, hashAt, hashZero, hashNegative, hashGd, hashTurn, hashTint, hashNumber;
     // GD.RandRange(int, int) at int's ends: how many of 64 rolls gave each end (both ends included)
     public int top, belowTop, bottom, aboveBottom, swappedLow, swappedHigh, swappedOut, wholeNegative, wholePositive;
@@ -109,6 +110,10 @@ public static class Logic
         if (new Vector2I(1, 5) >= new Vector2I(1, 5)) s.orderFlat |= 2;
         if (new Vector3I(1, 5, 2) > new Vector3I(1, 5, 1)) s.orderFlat |= 4;
         if (v < side) s.orderFlat |= 8;
+
+        // Whole numbers, so half of one is cut short
+        s.halfFlat = new Vector2I(3, 4).LengthSquared() / 2;
+        s.halfDeep = new Vector3I(1, 2, 2).LengthSquared() / 2;
 
         s.hashCell = new Vector3I(1, 2, 3).GetHashCode();
         s.hashAt = (w + Vector3.Up).GetHashCode();
