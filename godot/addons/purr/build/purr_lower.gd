@@ -78,6 +78,9 @@ var level_reader: Callable
 var levels_finder: Callable
 ## Whether a scene of the project has the addon's PurrCar, for one that no script names
 var pedals_finder: Callable
+## What a node that a script names is in them (PurrGDParser.kind_finder)
+var kind_finder: Callable
+var unmet := {}   # [class, field]: [the field, what's said] of a `get_node_or_null` that finds none in the scenes so far; [] once one has
 ## The main scene, the match's first level (the project's run/main_scene)
 var main_scene := ""
 ## The scenes simulated code changes to (get_tree().change_scene_to_file, change_scene_to_packed, reload_current_scene),
@@ -534,7 +537,9 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	var inherited := _inherited(scripts, _tokens)
 	for s in scripts:
 		_file = s.path
-		var c := PurrGDParser.new().parse(s.text, s.path, inherited[s.path], _tokens)
+		var parser := PurrGDParser.new()
+		parser.kind_finder = kind_finder
+		var c := parser.parse(s.text, s.path, inherited[s.path], _tokens)
 		for e in c.errors:
 			errors.append(e)
 		if c.errors.is_empty():
@@ -699,12 +704,18 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	navigation.moves = moves
 	navigation.links_on = _links_on
 	navigation.classes_on = _classes_on
+	unmet.clear()
 	for cls: String in _classes:
 		for field: String in _classes[cls].agents:
 			navigation.askers[cls] = "whose `%s` is a PurrNavigationAgent3D" % field
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	for of: Array in unmet:
+		if not unmet[of].is_empty():
+			_file = _classes[of[0]].file
+			_error(unmet[of][0].line, unmet[of][0].col, "PGD0130" if unmet[of][0].has("rays") else PurrLowerAgent.CODE, unmet[of][1])
+	_file = ""
 	if tiles.used:
 		_emit(tiles.text(self), "", 0)
 	if not navigation.named.is_empty():
@@ -915,7 +926,7 @@ const MAP_KEY_PURR := ["int", "string", "int2", "int3", "PlayerID", "Entity"]
 const NODE_TYPES := ["Node", "Node3D", "SimulatedIdentity", "SimulatedIdentity2D", "SimulatedRigidBody3D", "SimulatedAnimatableBody3D",
 	"SimulatedVehicleBody3D", "VehicleBody3D", "VehicleWheel3D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon2D", "CollisionShape",
 	"SimulatedCharacterBody3D", "SimulatedArea3D", "PhysicsBody3D", "RigidBody3D", "CollisionObject3D", "Area3D", "StaticBody3D", "AnimatableBody3D", "CharacterBody3D",
-	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "TileMapLayer", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
+	"RayCast3D", "RayCast2D", "RayCast", "NavigationObstacle3D", "NavigationRegion3D", "NavigationLink3D", "TileMapLayer", "Marker3D", "Marker2D", "Node2D", "SimulatedRigidBody2D", "SimulatedAnimatableBody2D", "SimulatedCharacterBody2D", "SimulatedArea2D",
 	"PhysicsBody2D", "RigidBody2D", "CollisionObject2D", "Area2D", "StaticBody2D", "AnimatableBody2D", "CharacterBody2D"]
 
 
@@ -1504,8 +1515,8 @@ func _purr_type(t: String, ctx_cls := "") -> String:
 		return "Geometry.Bounds"
 	if t == "Navigation.NavMesh":
 		return "Navigation.NavMesh"
-	if t == PurrLowerObstacle.VALUE:
-		return PurrLowerObstacle.STRUCT
+	if PurrLowerObstacle.VALUES.has(t):
+		return PurrLowerObstacle.VALUES[t][0]
 	if t == PurrLowerTiles.DATA:
 		PurrLowerTiles.uses(self)
 		return "Tiles.Tile"
@@ -1569,7 +1580,7 @@ func _ctx_type(t: String, ctx_cls := "") -> String:
 		return "Enum:" + ek
 	if t == "Geometry.Mesh" or t == "Geometry.MeshData" or t == "Geometry.Bounds":
 		return "Geometry.Mesh" if t == "Geometry.MeshData" else t
-	if t == "Navigation.NavMesh" or t == "Navigation.Hit" or t == "Navigation.NearestPoint" or t == PurrLowerObstacle.VALUE:
+	if t == "Navigation.NavMesh" or t == "Navigation.Hit" or t == "Navigation.NearestPoint" or PurrLowerObstacle.VALUES.has(t):
 		return t
 	if t == "Chunks.Chunk":
 		uses_chunks = true
@@ -1621,8 +1632,8 @@ func purr_of_ctx(t: String) -> String:
 		return "Geometry.Mesh" if t == "Geometry.MeshData" else t
 	if t == "Navigation.NavMesh":
 		return t
-	if t == PurrLowerObstacle.VALUE:
-		return PurrLowerObstacle.STRUCT
+	if PurrLowerObstacle.VALUES.has(t):
+		return PurrLowerObstacle.VALUES[t][0]
 	if t == PurrLowerTiles.DATA:
 		return "Tiles.Tile"
 	if t == PurrLowerTiles.SET:   # (what a layer's `tile_set` is asked by)
@@ -1703,7 +1714,7 @@ func has_property(cls: String, name: String) -> bool:
 ## Whether GDScript hands a value of this type as itself, so what a function does to it the caller's has: an array, a
 ## dictionary, a mesh. Any other is a value, copied.
 static func by_reference(t: String) -> bool:
-	return t.begins_with("Array") or t.begins_with("Dictionary") or PACKED_ARRAYS.has(t) or t in ["Geometry.Mesh", "Geometry.MeshData", PurrLowerObstacle.VALUE]
+	return t.begins_with("Array") or t.begins_with("Dictionary") or PACKED_ARRAYS.has(t) or PurrLowerObstacle.VALUES.has(t) or t in ["Geometry.Mesh", "Geometry.MeshData"]
 
 
 # What a function is known by in `_written`: a class's with its ancestors' and children's of the same name, since a
@@ -2194,7 +2205,7 @@ func _no_input_marks(c: Dictionary) -> void:
 
 static func _watchable(ftype: String) -> bool:
 	return not (ftype == "String" or ftype.begins_with("Array") or ftype.begins_with("Dictionary") or ftype.begins_with("Packed") \
-			or ftype in ["Geometry.Mesh", "Navigation.NavMesh", PurrLowerObstacle.VALUE, "Navigation.Path", "BehaviorTree"] or ftype in PARTS_OF_NODE)
+			or ftype in ["Geometry.Mesh", "Navigation.NavMesh", "Navigation.Path", "BehaviorTree"] or PurrLowerObstacle.VALUES.has(ftype) or ftype in PARTS_OF_NODE)
 
 
 func _validate_changed_binding(info: Dictionary, c: Dictionary, b: Dictionary, attempted_bound: Dictionary) -> void:
@@ -3662,8 +3673,10 @@ func _handler(info: Dictionary, f: Dictionary, event: String, var_name: String, 
 				_error(p.line, p.col, "PGD0053", "`%s` hands `%s` a %s. Write `%s: %s`." % [binding.sig_name, f.name, t, p.name, t])
 				return
 			if t == PurrLowerAgent.DETAILS:
-				t = PurrLowerAgent.WAYPOINT
-				fields = ["position"]
+				t = PurrLowerAgent.told_as(binding.sig_name)
+				ctx.locals[p.name] = t
+				ctx.renamed[p.name] = var_name
+				continue
 		elif binding.get("sig_name", "") != "" and _signals.has(binding.sig_name):
 			var sp: Dictionary = _signals[binding.sig_name].params[i]
 			var sp_t := _ctx_type(sp.type)
@@ -7322,8 +7335,9 @@ func _system_handler(sys: Dictionary, f: Dictionary, event: String, var_name: St
 		var p: Dictionary = f.params[i]
 		var t: String = event_types[i]
 		if t == PurrLowerAgent.DETAILS and binding.kind == "agent_event":
-			t = PurrLowerAgent.WAYPOINT
-			fields = ["position"]
+			ctx.locals[p.name] = PurrLowerAgent.told_as(binding.sig_name)
+			ctx.renamed[p.name] = var_name
+			continue
 		elif not (event.begins_with("Box3D.") or event.begins_with("Box2D.")) and p.type != "":
 			var pt := _ctx_type(p.type)
 			if pt != "" and not has_player_type(t):

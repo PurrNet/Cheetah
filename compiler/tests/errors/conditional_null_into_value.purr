@@ -1,0 +1,7 @@
+// expect: this is int?, which may be nothing, so unwrap it first
+scene Main { }
+int Next(bool ready)
+{
+    int best = ready ? 5 : null;
+    return best;
+}

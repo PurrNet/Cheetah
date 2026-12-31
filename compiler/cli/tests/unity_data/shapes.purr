@@ -1,0 +1,143 @@
+// What a game's values are made of, each beside another of its kind, for the C# purr unity writes of a game's types
+// (unity_data_test.cmake): the reads and writes of them are lines in one method, whose locals must not meet.
+
+enum Rank { Bronze, Silver, Gold }
+
+struct Limits { int min = 1; int max = 8; }
+
+// Two values that may not be there, of two types and of one
+struct Maybe
+{
+    float3? pushes;
+    bool? under;
+    bool? over;
+    Rank? rank;
+    Entity? other;
+    PlayerID? owner;
+    Limits? limits;
+    char? letter;
+    long? big;
+    string? note;
+    string? title;
+    List<int>? picks;
+    List<string>? lines;
+    Set<int>? seen;
+    Map<string, int>? counts;
+}
+
+// A field that says what it is, and fields that jump
+struct Spot
+{
+    [Kind] int kind;
+    [Snap] float3 from;
+    [Snap] float3 to;
+    bool? shut;
+    float? far;
+    [Snap] float beyond;
+    List<float3> corners;
+}
+
+// What a command can hold: no map, set or grid
+struct Order
+{
+    float3? to;
+    int? count;
+    string? said;
+    List<int>? picks;
+}
+
+struct Leg
+{
+    Spot spot;
+    Maybe maybe;
+    List<Spot> spots;
+    List<Maybe> maybes;
+}
+
+// Containers of those, one in another
+struct Way
+{
+    Leg leg;
+    Leg? before;
+    Leg? after;
+    List<Leg> legs;
+    Map<string, Leg> named;
+    Map<int, List<Leg>> grouped;
+    Map<Rank, Maybe> ranked;
+    List<List<Maybe>> nested;
+    Set<Entity> gone;
+    Spot[2] ends;
+    Maybe[3] each;
+    List<int>[2] rows;
+    int[3]? cells;
+}
+
+component Walker
+{
+    Way way;
+    float3? sent;
+    bool? late;
+    Maybe[2] maybes;
+    [Snap] float3 asked;
+    [Snap] float3 goal;
+    local float? glow;
+    local string? heard;
+    local Maybe shown;
+    local List<Way> trail;
+}
+
+// A local entity's alone
+component Glow
+{
+    float? dim;
+    int? steps;
+    Spot spot;
+}
+
+singleton Field
+{
+    Grid2<int> cells;
+    Grid2<Limits> bounds;
+    int? best;
+    int? worst;
+}
+
+local singleton Screen
+{
+    LocalEntity glow;
+    int? chosen;
+    string? typed;
+    Way way;
+    List<Maybe> maybes;
+}
+
+event Passed { Maybe maybe; int? by; int? at; }
+input Hand { bool? held; float2? aim; }
+
+scene Main { int? side; int? turn; }
+
+prefab Runner { Walker { }; }
+prefab Spark { Glow { }; }
+
+event(EarlySpawned) Begin(with Main)
+{
+    Spawn(Runner);
+}
+
+system Step(mut Walker walker, mut Field field)
+{
+    walker.late = walker.sent is float3;
+    field.best = field.worst;
+}
+
+command(Order order, int? by, int? at) Ask(mut Walker walker, PlayerID sender)
+{
+    walker.sent = order.to;
+    Send(Passed { maybe = walker.maybes[0], by = by, at = at });
+}
+
+view Show(mut Screen screen)
+{
+    if (screen.chosen == null) screen.glow = local Spawn(Spark);
+    screen.chosen = 1;
+}

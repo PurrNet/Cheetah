@@ -167,7 +167,7 @@ static func may_name(script: Script, node: Node) -> bool:
 
 
 ## What code names by where its node is: what the build has a node of it as, by the types of a field that holds one
-const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "tilemap": ["TileMapLayer"]}
+const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "link": ["NavigationLink3D"], "tilemap": ["TileMapLayer"]}
 
 
 ## Which of those a node of a scene is; "" for any other
@@ -178,7 +178,7 @@ static func kind_of(n: Dictionary) -> String:
 	return ""
 
 
-## Fills each field that names its ray, its obstacle or its region by where the node is (the parser's `rays` and `navs`), and
+## Fills each field that names its ray, its obstacle, its region or its link by where the node is (the parser's `rays` and `navs`), and
 ## leaves out of `nodes`, a scene's, those that no field names. `root`: what they're under, where it isn't one of them
 static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> void:
 	var all := ([root] if not root.is_empty() else []) + nodes
@@ -215,10 +215,10 @@ static func asked_in(text: String) -> bool:
 
 
 ## Leaves out of a scene's nodes the rays and the regions that are there only as code might name them, where it doesn't, and the
-## obstacles that are in nobody's way in this match (PurrBuildNavigation.takes) either: what was under one is under what that
-## was. One with a script or a component of its own stays, as a node like any other. `say`: takes each thing the build has to
-## say of one, of those that stay or have something under them that does. `path`: the scene's file. `fixed`: the static bodies
-## that a C# game's build keeps apart from `nodes`
+## obstacles that are in nobody's way in this match and the links that nobody goes over (PurrBuildNavigation.takes) either: what was
+## under one is under what that was. One with a script or a component of its own stays, as a node like any other. `say`: takes each
+## thing the build has to say of one, of those that stay or have something under them that does. `path`: the scene's file. `fixed`:
+## the static bodies that a C# game's build keeps apart from `nodes`
 static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: RefCounted, path: String, fixed := []) -> void:
 	var all := nodes.duplicate()
 	all.reverse()   # (what's under one before that one)
@@ -226,19 +226,19 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 		var kind := kind_of(n)
 		if kind == "":
 			continue
-		if kind in ["obstacle", "region"]:
+		if kind in ["obstacle", "region", "link"]:
 			navigation.met(path, n, named.has(n.path))
 		if not n[kind].has("asked"):
 			continue
 		if named.has(n.path) and n[kind].has("moved"):
 			say.call(n[kind].moved)
-		var used: bool = named.has(n.path) or kind == "obstacle" and navigation.takes(n)
+		var used: bool = named.has(n.path) or navigation.takes(n)
 		var stays: bool = used or not n.get("pointed", false)
 		if stays or (nodes + fixed).any(func(other: Dictionary) -> bool: return PurrLowerCarried.up(other) == n.path):
 			for one: Dictionary in n[kind].get("said", []):
 				say.call(one)
 		if stays:
-			if not used and kind in ["obstacle", "region"] and not KINDS[kind].any(func(type: String) -> bool: return navigation.named.has(type)):
+			if not used and kind in ["obstacle", "region", "link"] and not KINDS[kind].any(func(type: String) -> bool: return navigation.named.has(type)):
 				n.erase(kind)   # (nothing asks for it, so the package that has it may not be there)
 			continue
 		nodes.erase(n)
@@ -256,6 +256,9 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 	var kind: String = KINDS.keys().filter(func(one: String) -> bool: return type in KINDS[one])[0]
 	for path: String in field.get("rays", field.get("navs", [])):
 		var to := find(at[kind], holder.get("path", "."), path)
+		if to == "" and field.get("maybe", false):   # `get_node_or_null("Ladder")`: null in this scene, if another has it
+			lower.unmet.get_or_add([cls, name], [field, not_found(at[kind].keys(), holder.get("path", "."), "get_node_or_null(\"%s\")" % path, file, type)])
+			continue
 		if to == "":
 			var was: String = lower._file
 			lower._file = lower._classes[cls].file
@@ -264,6 +267,9 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 			lower._file = was
 			return
 		found.append(to)
+	if found.is_empty():
+		return
+	lower.unmet[[cls, name]] = []
 	if not holder.has("links"):
 		holder["links"] = {}
 	holder.links[name] = found if field.type.begins_with("Array") else found[0]

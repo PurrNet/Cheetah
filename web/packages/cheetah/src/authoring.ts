@@ -694,12 +694,12 @@ export type FieldsOf<T> = { -readonly [K in keyof T as K extends keyof Simulated
     : T[K] extends Function ? never : K]: T[K] };
 
 /** A class that extends Simulated. */
-export type SimulatedClass<T extends Simulated = Simulated> = (abstract new () => T) & typeof Simulated;
+export type SimulatedClass<T extends Simulated = Simulated> = (abstract new (...args: never[]) => T) & Pick<typeof Simulated, keyof typeof Simulated>;
 
 /** @internal Install compiled worker calls on either an ordinary class or a simulated class. */
 export function bindWorkers(type: Function, info: Pick<SimulatedInfo, "workers" | "game" | "name">, standalone?: WorkerHost): void {
     // A @worker: the build left its body out of the bundle (the game has it), and its call starts it there
-    for (const { method, worker, values: named, priority } of info.workers ?? []) {
+    for (const { method, worker, values: named, loose = [], priority } of info.workers ?? []) {
         const values = Object.keys(named), sentAs = Object.values(named);
         const asking = `${info.name}.${method}`;
         const own = priority ? PRIORITIES.indexOf(priority) : 0;
@@ -713,8 +713,8 @@ export function bindWorkers(type: Function, info: Pick<SimulatedInfo, "workers" 
             }
             const sent: Record<string, unknown> = {};
             for (let i = 0; i < values.length; i++) {
-                if (given[i] === undefined) throw new PurrError("PWB0013", `${asking} needs ${values[i]}. It takes ${values.join(", ")}.`);
-                sent[sentAs[i]!] = given[i];
+                if (given[i] !== undefined) sent[sentAs[i]!] = given[i];
+                else if (!loose.includes(values[i]!)) throw new PurrError("PWB0013", `${asking} needs ${values[i]}. It takes ${values.join(", ")}.`);
             }
             if (given.length > values.length) {
                 throw new PurrError("PWB0013", `${asking} takes ${values.length ? values.join(", ") : "nothing"}, ` +
@@ -767,6 +767,8 @@ export interface SimulatedInfo {
         readonly method: string;
         readonly worker: string;
         readonly values: Readonly<Record<string, string>>;
+        /** Those a call may leave out: `seed?: i32`, `seed: i32 = 2`. */
+        readonly loose?: readonly string[];
         readonly priority?: "urgent" | "background";
     }[];
     /** Its `@on(...) @local` methods: the event's name in the game, and whether the method is static. */
@@ -810,6 +812,8 @@ export interface SimulatedHost {
     valuesByName(entity: object, componentName: string): Record<string, unknown> | undefined;
     /** One field of an entity's built-in component by its name in the game, or of what only this machine keeps of it (`local`). */
     componentField(entity: object, componentName: string, name: string): unknown;
+    /** Every entity with a built-in component, by its name in the game. */
+    entitiesOf(componentName: string): object[];
     singleValues(singleton: Singleton): Record<string, unknown> | undefined;
     singleValuesByName(singletonName: string): Record<string, unknown> | undefined;
     parentOf(entity: object): Entity | null;
@@ -841,7 +845,7 @@ export interface SimulatedHost {
     /** One of an entity's built-in components as the page reads it: `part` names the component that keeps one that is an entity of its own. */
     componentOf(entity: object, componentName: string, part?: string | null): object | undefined;
     /** The page's object for an entity and class. */
-    simulatedFor<T extends Simulated>(type: abstract new () => T, entity: object): T;
+    simulatedFor<T extends Simulated>(type: abstract new (...args: never[]) => T, entity: object): T;
 }
 
 /** @internal Tag for built-in physics component instances used inside `defineEntity({ ... })`. */
@@ -874,17 +878,17 @@ export interface EntityHandle extends Entity {
 export type EntityTarget = Simulated | EntityHandle | PhysicsComponent;
 
 /** One component in `defineEntity({ ... })`: a `Simulated` class or a built-in component. */
-export type EntitySlot = (abstract new () => Simulated) | PhysicsComponent;
+export type EntitySlot = (abstract new (...args: never[]) => Simulated) | PhysicsComponent;
 
 /** The named components of an entity in `defineEntity({ ... })`. */
 export type EntityDefinition = Record<string, EntitySlot>;
 
 /** A component's type on an entity instance. */
-export type ResolvedSlot<S> = S extends abstract new () => infer T ? T : S;
+export type ResolvedSlot<S> = S extends abstract new (...args: never[]) => infer T ? T : S;
 
 /** The fields `spawn` can set on one component. */
 export type SlotOverride<S> =
-    S extends abstract new () => infer T ? Partial<FieldsOf<T>>
+    S extends abstract new (...args: never[]) => infer T ? Partial<FieldsOf<T>>
     : S extends PhysicsComponent<infer O> ? O
     : Record<string, unknown>;
 
@@ -921,7 +925,7 @@ export interface DefinedEntity<D extends EntityDefinition = EntityDefinition> {
 export interface DefinedEntitySlotInfo {
     readonly key: string;
     readonly kind: "simulated" | "component";
-    readonly simulated?: abstract new () => Simulated;
+    readonly simulated?: abstract new (...args: never[]) => Simulated;
     readonly componentName?: string;
     /** For a collider that is an entity of its own (a wheel, a second one of a kind): the component that keeps it, null where the game keeps none. */
     readonly part?: string | null;
@@ -936,7 +940,7 @@ export interface DefinedEntityInfo {
     readonly game: Game;
     readonly component: Component;
     readonly slots: readonly DefinedEntitySlotInfo[];
-    readonly views: readonly { readonly simulated: abstract new () => Simulated; readonly names: readonly string[] }[];
+    readonly views: readonly { readonly simulated: abstract new (...args: never[]) => Simulated; readonly names: readonly string[] }[];
 }
 
 /** @internal */
@@ -965,9 +969,8 @@ export abstract class Simulated {
 
     constructor() {
         if (!making) {
-            const name = new.target ? nameOf(new.target) : "A simulated class";
-            throw new PurrError("PWB0015", `${name} is an entity, so it can't be made with new. Use ${name}.spawn({ ... }) in simulated code, ` +
-                `and sim.entities(${name}) on the page.`);
+            const name = new.target ? nameOf(new.target) : "simulated class";
+            throw new PurrError("PWB0015", `The page can't make ${/^[AEIOU]/i.test(name) ? "an" : "a"} ${name}. Make it in a @simulate, @on or @command method.`);
         }
     }
 
@@ -1032,12 +1035,12 @@ export abstract class Simulated {
     destroy(): void { throw simulatedOnly(`${nameOf(this.constructor)}.destroy()`); }
 
     /** Spawns one at the end of the tick with these fields. Only in simulated code. */
-    static spawn<T extends Simulated>(this: abstract new () => T, _values?: SpawnValues<T>): T {
+    static spawn<T extends Simulated>(this: abstract new (...args: never[]) => T, _values?: SpawnValues<T>): T {
         throw simulatedOnly(`${nameOf(this)}.spawn(...)`);
     }
 
     /** Every entity of this class. Only in simulated code. The page uses `sim.entities(Runner)`. */
-    static findAll<T extends Simulated>(this: abstract new () => T): T[] {
+    static findAll<T extends Simulated>(this: abstract new (...args: never[]) => T): T[] {
         throw simulatedOnly(`${nameOf(this)}.findAll()`, `On the page, use sim.entities(${nameOf(this)}).`);
     }
 }
@@ -1151,7 +1154,7 @@ export function fieldsAreComponents(type: Function): boolean {
 const ownFields = new WeakMap<Function, boolean>();
 
 /** @internal The object of `type` that stands for `entity` on `host`'s page: made once an entity. */
-export function simulatedObject<T extends Simulated | SharedComponent>(type: abstract new () => T, entity: object, host: SimulatedHost): T {
+export function simulatedObject<T extends Simulated | SharedComponent>(type: abstract new (...args: never[]) => T, entity: object, host: SimulatedHost): T {
     making = true;
     try {
         const object = new (type as unknown as new () => T)();
@@ -1262,7 +1265,7 @@ export function definedEntityObject<D extends EntityDefinition>(
 }
 
 /** @internal The classes bound so far, which the page's simulation hears events for. */
-export const boundClasses: { readonly type: abstract new () => Simulated; readonly info: SimulatedInfo }[] = [];
+export const boundClasses: { readonly type: abstract new (...args: never[]) => Simulated; readonly info: SimulatedInfo }[] = [];
 /** @internal The event classes bound so far, by their name in the game. */
 export const boundEvents = new Map<string, { readonly type: Function; readonly info: EventInfo }>();
 
@@ -1355,12 +1358,12 @@ export function sendsToMatch(asking: string, command: Command, named: Readonly<R
  * @internal What @purrnet/vite's build adds after a simulated class: binds it to its component, singleton and commands
  * in the game's module, so the page reads its fields from the match and its commands are sent. A .purr component's too.
  */
-export function bindSimulated(type: abstract new () => Simulated | SharedComponent, info: SimulatedInfo): void {
+export function bindSimulated(type: abstract new (...args: never[]) => Simulated | SharedComponent, info: SimulatedInfo): void {
     Object.defineProperty(type, SIMULATED, { configurable: true, value: Object.freeze(info) });
     classFields.delete(type);
     ownFields.delete(type);
     const simulated = type.prototype instanceof Simulated;
-    if (simulated) boundClasses.push({ type: type as abstract new () => Simulated, info });
+    if (simulated) boundClasses.push({ type: type as abstract new (...args: never[]) => Simulated, info });
     const proto = type.prototype as unknown as Record<string, unknown>;
     for (const [field, purr] of Object.entries(info.fields)) bindField(proto, field, info.component, purr);
     for (const [field, purr] of Object.entries(info.staticFields)) {
@@ -1369,8 +1372,8 @@ export function bindSimulated(type: abstract new () => Simulated | SharedCompone
             configurable: true,
             get() {
                 const host = hosts.find(h => h.matchesGame(info.game));
-                const val = host && info.statics ? host.singleValues(info.statics)?.[purr] : undefined;
-                return val !== undefined ? val : fallback;
+                const all = host && info.statics ? host.singleValues(info.statics) : undefined;
+                return all && purr in all ? all[purr] : fallback;
             },
             set(_: unknown) {
                 throw new PurrError("PWB0015", `The page can't set ${info.name}.${field}. Change it in a @command method the page calls.`);

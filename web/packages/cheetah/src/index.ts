@@ -61,6 +61,8 @@ export { PurrNavMeshAgent } from "./nav-agent.js";
 export type { PurrNavMeshAgentOptions } from "./nav-agent.js";
 export { NavMeshObstacleShape, PurrNavMeshObstacle } from "./nav-obstacle.js";
 export type { PurrNavMeshObstacleOptions } from "./nav-obstacle.js";
+export { PurrNavMeshLink } from "./nav-link.js";
+export type { OffMeshLinkData, PurrNavMeshLinkOptions } from "./nav-link.js";
 export { Chunk, Chunks, Int3 } from "./chunks.js";
 export { Audience, Visibility, VisibilityGroup } from "./visibility.js";
 export { BehaviorStatus, BehaviorTree } from "./behavior-trees.js";

@@ -104,11 +104,24 @@ namespace PurrNet.Cheetah.CSharp
                 godotGroundNamed.Add(GodotObstacle);
                 return "Godot.Obstacle";
             }
+            if (IsGodotLinkValue(named))
+            {
+                godotGroundNamed.Add(GodotLink);
+                return "Navigation.LinkInfo";
+            }
             if (IsMadeObstacle(named)) // (Unity.Agents)
             {
                 return "Navigation.Obstacle";
             }
-            if (IsObstacleAvoidanceType(named) || IsNavMeshObstacleShape(named))
+            if (IsMadeLink(named)) // (Unity.Links)
+            {
+                return UnityLink();
+            }
+            if (IsLinkData(named))
+            {
+                return "Navigation.LinkCrossing";
+            }
+            if (IsObstacleAvoidanceType(named) || IsNavMeshObstacleShape(named) || IsOffMeshLinkType(named))
             {
                 return "int";
             }
@@ -145,7 +158,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 return fields.Count == 0 ? "Navigation.NavMesh { }" : "Navigation.NavMesh { " + string.Join(", ", fields) + " }";
             }
-            return IsMadeObstacle(type) ? ObstacleCreation(creation) : GodotObstacleMade(creation, type);
+            return IsMadeObstacle(type) ? ObstacleCreation(creation) : IsMadeLink(type) ? LinkCreation(creation) : GodotObstacleMade(creation, type);
         }
 
         // `new Navigation.Obstacle { size = door, carving = true }`: what it isn't given is as Unity's NavMeshObstacle has it, and
@@ -197,9 +210,17 @@ namespace PurrNet.Cheetah.CSharp
             {
                 return AgentProperty(m, symbol);
             }
-            // A quality and a shape of Unity's (Unity.Agents), and `NavMesh.AllAreas`, are Unity's numbers for them
+            if (IsMadeLink(symbol.ContainingType))
+            {
+                return Expression(m.Expression) + "." + symbol.Name;
+            }
+            if (IsLinkData(symbol.ContainingType))
+            {
+                return LinkDataMember(m, symbol);
+            }
+            // A quality, a shape and a kind of link of Unity's (Unity.Agents), and `NavMesh.AllAreas`, are Unity's numbers for them
             bool unitys = IsUnityNavMesh(symbol.ContainingType);
-            if (symbol is IFieldSymbol { HasConstantValue: true } number && (unitys || IsObstacleAvoidanceType(number.ContainingType) || IsNavMeshObstacleShape(number.ContainingType)))
+            if (symbol is IFieldSymbol { HasConstantValue: true } number && (unitys || IsObstacleAvoidanceType(number.ContainingType) || IsNavMeshObstacleShape(number.ContainingType) || IsOffMeshLinkType(number.ContainingType)))
             {
                 return Convert.ToInt32(number.ConstantValue, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
             }
@@ -221,7 +242,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (field != null)
                     return Expression(m.Expression) + "." + field;
             }
-            return IsGodotObstacleValue(symbol.ContainingType) && GodotObstacleSettings.TryGetValue(symbol.Name, out string its) ? Expression(m.Expression) + "." + its : null;
+            return (IsGodotObstacleValue(symbol.ContainingType) || IsGodotLinkValue(symbol.ContainingType)) && GodotGroundSettings(symbol.ContainingType).TryGetValue(symbol.Name, out string its)
+                ? Expression(m.Expression) + "." + its : null;
         }
 
         string NavigationCall(InvocationExpressionSyntax call, IMethodSymbol method)
@@ -243,12 +265,17 @@ namespace PurrNet.Cheetah.CSharp
                     return entity + ".Remove(Navigation.Obstacle)";
                 if (method.Name == "SetObstacle")
                     return "Navigation.SetObstacle(" + entity + ", " + Expression(ArgumentFor(call, method, 1)) + ")";
+                if (method.Name == "SetLinks")
+                    return UnitySetLinks() + "(" + entity + ", " + Expression(ArgumentFor(call, method, 1)) + ")";
                 groundBy.Add(NavigationAsker(call));
-                string radius = NavigationArguments(call, method)[2] is ArgumentSyntax wide ? ", radius: " + Expression(wide.Expression) : ""; // (of who walks it)
-                return "Navigation.SetGround(" + entity + ", " + Expression(ArgumentFor(call, method, 1)) + radius + ")";
+                // (of who walks it)
+                string walkers = string.Concat(NavigationArguments(call, method).Skip(2).Select((of, i) => of == null ? "" : (i == 0 ? ", radius: " : ", step: ") + Expression(of.Expression)));
+                return "Navigation.SetGround(" + entity + ", " + Expression(ArgumentFor(call, method, 1)) + walkers + ")";
             }
             if (AsksBakedNavMesh(method))
                 return BakedNavigationCall(call, method);
+            if (NavMeshNameAsked(call, method) is string area) // (Unity.Links)
+                return area;
             if (!IsNavigationNavMesh(owner) || call.Expression is not MemberAccessExpressionSyntax onNav)
                 return null;
             var args = call.ArgumentList.Arguments;
@@ -269,11 +296,11 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        // ---- The ground code gives an object, and the obstacle ----
+        // ---- The ground code gives an object, the obstacle and the links ----
 
         readonly List<INamedTypeSymbol> groundBy = new List<INamedTypeSymbol>(); // Whose code gives an object ground (NavigationAsker), so a call that asks the baked NavMeshes may walk that alone
 
-        static bool IsPutOnObject(IMethodSymbol method) => method.Name is "SetGround" or "SetObstacle" or "RemoveObstacle" && IsNavigationType(method.ContainingType);
+        static bool IsPutOnObject(IMethodSymbol method) => method.Name is "SetGround" or "SetObstacle" or "RemoveObstacle" or "SetLinks" && IsNavigationType(method.ContainingType);
 
         // `Navigation.SetGround(this, mesh)`: the entity the method runs for (Identity.Facts, Call)
         void NavigationCallFacts(Facts f, InvocationExpressionSyntax call, IMethodSymbol method)
@@ -281,6 +308,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsPutOnObject(method))
                 return;
             asksForObstacles |= method.Name == "SetObstacle" && !IsGodotHost; // (a hole is cut for who walks the NavMesh, so the bake says how large that is)
+            asksForLinks |= method.Name == "SetLinks" && !IsGodotHost; // (...and how wide they are and how high they step)
             if (ArgumentFor(call, method, 0) is ExpressionSyntax on && SelfEntity(on, f))
                 f.Entity = true;
         }
@@ -360,10 +388,12 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append(",\n  \"navigation_agents\": true"); // The match's agents walk them (Unity.Agents)
             if (asksForObstacles)
                 json.Append(",\n  \"navigation_obstacles\": true"); // ...and the code turns what they go around
+            if (asksForLinks)
+                json.Append(",\n  \"navigation_links\": true"); // ...or over
             if (asksForTiles)
                 json.Append(",\n  \"tilemaps\": true"); // The match has the scenes' tilemaps (Unity.Tilemaps)
             json.Append(VelocitiesFacts(path));
-            json.Append(GodotGroundFacts()); // ...and the obstacles and regions code has (Godot.Obstacles)
+            json.Append(GodotGroundFacts()); // ...and the obstacles, regions and links code has (Godot.Obstacles)
             json.Append(GodotTileFacts(path)); // ...and that it has layers of tiles, with what it asks of one (Godot.Tiles)
             if (groundBy.Count > 0)
                 json.Append(",\n  \"navigation_ground\": [").Append(string.Join(", ", groundBy.Select(BakedFor).Distinct().OrderBy(by => by, StringComparer.Ordinal).Select(by => by == "" ? "null" : Json(by)))).Append("]"); // ...or the ground the code makes, so one that isn't baked is no fault

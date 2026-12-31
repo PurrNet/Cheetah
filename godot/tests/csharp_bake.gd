@@ -64,6 +64,7 @@ func _initialize() -> void:
 	_baked_ground()
 	_agents()
 	_obstacles()
+	_nav_links()
 	_tile_layers()
 	_said_once()
 	_own_rays()
@@ -133,12 +134,20 @@ func _baked_ground() -> void:
 	var placing := PurrLowerCarried.moves(start + "    world.Edit<Box3D.Body>(made, purrEd)\n    {\n    }\n    Godot.SetPositionOf(world, made, float3(0));\n    made.SetParent(world.Parent(this), false);\n}\n")
 	var later := PurrLowerCarried.moves(start + "}\n\nsystem B_Go(A a, mut World world)\n{\n    world.Edit<Transform>(made, purrEd) { }\n}\n")
 	var given := PurrLowerCarried.moves(start + "    made = b.held;\n    Godot.SetPositionOf(world, made, float3(0));\n}\n")
+	var spawns := "system B_Go(mut B b, mut World world)\n{\n    if (b.held == default)\n    {\n        b.held = Spawn(b.scene);\n%s    }\n%s}\n"
+	var puts_it := "    world.Edit<Transform>(b.held, purrEd) { }\n    b.held.SetParent(world.Parent(this), false);\n"
+	var in_field := PurrLowerCarried.moves(spawns % [puts_it.indent("    "), ""])
+	var past := PurrLowerCarried.moves(spawns % ["", puts_it])
+	var maybe := PurrLowerCarried.moves("system B_Go(mut B b, mut World world)\n{\n    if (b.on) b.held = Spawn(b.scene);\n%s}\n" % puts_it)
+	var called := PurrLowerCarried.moves(spawns % ["        Swap(b, a);\n" + puts_it.indent("    "), ""])
 	var flat := PurrLowerCarried.moves("system B_Go(A a, mut World world)\n{\n    Godot.SetLocalPositionOf2D(world, a.held, float2(0));\n}\n")
 	var waited := PurrLowerCarried.moves(start + "    while (true)\n    {\n        Godot.SetPositionOf(world, made, float3(0));\n        await Tick();\n    }\n}\n")
 	var under := PurrLowerCarried.moves("system B_Go(B b, mut World world)\n{\n    var made__ent = GodotScenes.SpawnB(0);\n    Godot.PutUnder(world, made__ent, a.held);\n}\n")
 	var other := PurrLowerCarried.moves(start + "    foreach (var made in rows)\n    {\n        Godot.SetPositionOf(world, made.entity, float3(0));\n    }\n}\n")
 	_check("...nor does one placed on any line of the code that made it", not placing.others and later.others and given.others and flat.others and waited.others
 		and not under.others and not under.gives and under.under and other.others, "%s %s %s %s %s %s %s" % [placing, later, given, flat, waited, under, other])
+	_check("...one in a field too, up to the end of the block that made it, or a call that may give the field another", not in_field.others and not in_field.gives and in_field.under
+		and past.others and past.gives and maybe.others and called.others, "%s %s %s %s" % [in_field, past, maybe, called])
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	raft.free()
@@ -303,6 +312,100 @@ func _obstacles() -> void:
 	_check("obstacles: nobody goes around Post, which code may see to", not idle.any(func(one: String) -> bool: return "Post" in one), "\n".join(idle))
 	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
 		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
+	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	made_root.free()
+
+
+# NavigationLink3Ds in a C# game: one its class finds by its path, one of a list, one no code names, those that nobody goes over
+# and those of a scene code makes, each from what it's under, in a root with a scale. How far they reach is the project's setting
+func _nav_links() -> void:
+	var link := func(name: String, settings: Dictionary) -> NavigationLink3D:
+		var one := NavigationLink3D.new()
+		one.name = name
+		for setting: String in settings:
+			one.set(setting, settings[setting])
+		return one
+	var root := Node3D.new()
+	var gate := Node3D.new()
+	gate.name = "Gate"
+	gate.position = Vector3(5, 0, 0)
+	gate.set_script(_script("res://Gate.cs", "extends Node3D\n@export var Ways: Array[Node]\n# GetNode<NavigationLink3D>(\"Over\").Enabled = true;\n"))
+	root.add_child(gate)
+	gate.add_child(link.call("Over", {"enabled": false, "end_position": Vector3(0, 0, -4)}))
+	var side: NavigationLink3D = link.call("Side", {"bidirectional": false, "navigation_layers": 6, "start_position": Vector3(1, 0, 0), "end_position": Vector3(1, 2, 0), "enter_cost": 2.0, "travel_cost": 0.5})
+	root.add_child(side)
+	gate.Ways = [side, null] as Array[Node]
+	root.add_child(link.call("Jump", {"end_position": Vector3(0, 3, 0)}))
+	root.add_child(link.call("Off", {"enabled": false, "end_position": Vector3(0, 0, 7)}))
+	root.add_child(link.call("Nowhere", {}))
+	var bare := Node3D.new()   # (a crate with no ramp)
+	bare.set_script(_script("res://Crate.cs", "extends Node3D\n"))
+	root.add_child(bare)
+	var made_root := Node3D.new()
+	made_root.set_script(_script("res://Crate.cs", "extends Node3D\n"))
+	made_root.add_child(link.call("Ramp", {"end_position": Vector3(0, 0, 9)}))
+	made_root.scale = Vector3(2, 1, 1.5)
+	var arm := Node3D.new()
+	arm.name = "Arm"
+	arm.position = Vector3(1, 0, 2)
+	arm.rotation.y = PI / 2
+	made_root.add_child(arm)
+	var over: NavigationLink3D = link.call("Over", {"end_position": Vector3(0, 0, 8)})
+	over.position = Vector3(0, 0, 4)
+	arm.add_child(over)
+	var block := NavigationObstacle3D.new()
+	block.name = "Block"
+	block.radius = 0.5
+	block.affect_navigation_mesh = true
+	arm.add_child(block)
+	var by_path := {"res://gate.cs": {"name": "Gate", "file": "Gate.cs", "requires": [], "fields": [{"name": "Ways", "kind": "state", "serialized": true, "shape": 0}],
+		"rays": [{"name": "godot_link_0", "path": "Over", "file": "Gate.cs", "line": 9, "type": "NavigationLink3D"}, {"name": "godot_link_1", "path": "../Gone", "file": "Gate.cs", "line": 11, "type": "NavigationLink3D"},
+			{"name": "godot_link_2", "path": "../Secret", "file": "Gate.cs", "line": 12, "type": "NavigationLink3D", "maybe": true}]},
+		"res://crate.cs": {"name": "Crate", "file": "Crate.cs", "fields": [], "requires": [],
+			"rays": [{"name": "godot_link_0", "path": "Ramp", "file": "Crate.cs", "line": 7, "type": "NavigationLink3D", "maybe": true}]}}
+	var by_name := {"Gate": by_path["res://gate.cs"], "Crate": by_path["res://crate.cs"]}
+	var main := PurrLower.main_scene_path()
+	var reach: Variant = ProjectSettings.get_setting(PurrLowerObstacle.REACH)
+	ProjectSettings.set_setting(PurrLowerObstacle.REACH, 1.5)
+	var bake := PurrBuildCSharp.new()
+	bake._navigation = PurrBuildNavigation.new()
+	bake._navigation.asked = true
+	bake._navigation.walks = true
+	bake._navigation.named = {"NavigationLink3D": true, "NavigationObstacle3D": true}
+	bake._navigation.classes_on = PurrBuildCSharp._classes_on
+	bake._navigation.links_on = PurrBuildCSharp._links_on
+	var before := bake.diagnostics.size()
+	var nodes := []
+	bake._read_scene(root, by_path, by_name, [{"form": "list", "of": 1}, {"form": "entity"}], nodes, [], [])
+	bake._link_rays(root, nodes, [], main)
+	bake._navigation.settle(main, nodes)
+	var its := _made("res://crate.tscn", false, {"class": "Crate", "typed_body": false, "scale": made_root.scale})
+	bake._read_scene(made_root, by_path, by_name, [], its.nodes, [], [])
+	bake._from_root(made_root, its)
+	bake._link_rays(made_root, its.nodes, [], "res://crate.tscn", its.root.merged({"path": "."}, true))
+	bake._navigation.settle("res://crate.tscn", its.nodes, its.root)
+	bake._say_unmet()
+	var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Gate\n{\n    List<Entity> Ways;\n    Entity godot_link_0;\n    Entity godot_link_1;\n    Entity godot_link_2;\n}\ncomponent Crate\n{\n    Entity godot_link_0;\n}\n", nodes, [], [], [its], [], "none")
+	for one: Array in [["one code finds by its path, off, a node of its own under the class'", "Navigation.LinkInfo { enabled = false, mask = 1, end = float3(0.0, 0.0, -4.0), reach = 1.5 }", 1],
+			["one of a list, with each setting", "Navigation.LinkInfo { bothWays = false, mask = 6, start = float3(1.0, 0.0, 0.0), end = float3(1.0, 2.0, 0.0), entering = 2.0, cost = 0.5, reach = 1.5 }", 1],
+			["one no code names", "Navigation.LinkInfo { mask = 1, end = float3(0.0, 3.0, 0.0), reach = 1.5 }", 1],
+			["one that's off, which no code turns on", "float3(0.0, 0.0, 7.0)", 0],
+			["all of them", "Navigation.Link {", 5]]:
+		_check("links: " + one[0], purr.count(one[1]) == one[2], purr)
+	var crate := purr.substr(maxi(purr.find("prefab Scene_crate"), 0))
+	const TURNED := "localRotation = quaternion(0.0, 0.70710677, 0.0, 0.70710677), localScale = float3(1.0, 1.0, 1.0) };"
+	for one: Array in [["one of a scene code makes", "// Ramp", "localPosition = float3(0.0, 0.0, 0.0), localRotation = quaternion", "end = float3(0.0, 0.0, 9.0)"],
+			["one under a node of it that's turned", "// Arm/Over", "localPosition = float3(5.0, 0.0, 1.9999999), " + TURNED, "end = float3(0.0, 0.0, 8.0)"],
+			["what's in the way there", "// Arm/Block", "localPosition = float3(1.0, 0.0, 2.0), " + TURNED, "Godot.Obstacle { radius = 0.5, affect_navigation_mesh = true }"]]:
+		var own := crate.get_slice(one[1], 1).get_slice("entity ", 0)
+		_check("links: " + one[0], crate.count(one[1]) == 1 and own.contains(one[2]) and own.contains(one[3]), purr)
+	_check("links: ...whose root has the scale", crate.contains("Transform { localPosition = float3(0.0, 0.0, 0.0), localRotation = quaternion(0.0, 0.0, 0.0, 1.0), localScale = float3(2.0, 1.0, 1.5) };"), purr)
+	_check("links: the class' fields are theirs", purr.contains("godot_link_0 = ") and purr.contains("Ways = ["), purr)
+	var said := bake.diagnostics.slice(before).map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+	_check("links: a path that finds none", said.size() == 2 and said[0].begins_with("res://Gate.cs:11 PGC0097 `GetNode(\"../Gone\")` names no NavigationLink3D"), "\n".join(said))
+	_check("links: GetNodeOrNull finds one in some scene, not in each", said.size() == 2 and said[1].begins_with("res://Gate.cs:12 PGC0097 `GetNodeOrNull(\"../Secret\")` names no NavigationLink3D"), "\n".join(said))
+	ProjectSettings.set_setting(PurrLowerObstacle.REACH, reach)
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	made_root.free()

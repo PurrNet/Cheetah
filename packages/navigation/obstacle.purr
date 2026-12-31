@@ -11,7 +11,10 @@
 // What's cut in a ground is kept with the ground, in its own space: its holes go where it goes, and whoever joins has them. The
 // mesh that's walked in its stead is worked out from those (cut.purr), and kept where nobody is sent it (CutMeshes).
 
-#if PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#if PACKAGE_NAMED_Link || PACKAGE_NAMED_LinkInfo || PACKAGE_NAMED_SetLinks || PACKAGE_NAMED_LinkReached || PACKAGE_NAMED_LinkCrossing || PACKAGE_NAMED_LinkOf || PACKAGE_NAMED_NextLink || PACKAGE_NAMED_OnLink || PACKAGE_NAMED_CompleteLink || PACKAGE_NAMED_crossesLinks || PACKAGE_NAMED_LinkBusy || PACKAGE_NAMED_BakedLink || PACKAGE_NAMED_CloseLink || PACKAGE_NAMED_LinkCame || PACKAGE_NAMED_overLink || PACKAGE_DECLARED
+#define LINKS
+#endif
+#if LINKS || PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers
 #define OBSTACLES
 #endif
 #if PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
@@ -72,6 +75,7 @@ component Obstacle
     bool steps;
 
     // The package's own from here
+    int set; // the last SetObstacle that changed it (KeptObstacles.sets)
     int looked = -2; // the tick it was last there in: one that wasn't there in the last is cut at once
     bool carved; // ...and whether it carved then
     int like; // a hash of what it's like
@@ -385,41 +389,209 @@ float4 BoundsOf(Obstacle obstacle, Stand over, float by)
 // ---------------------------------------------------------------- what it's told
 
 // Puts an obstacle on an object, or changes the one it has. `on.Remove(Obstacle)` takes it away, and its hole with it
-void SetObstacle(Entity on, Obstacle obstacle) given (mut World purrWorld)
+void SetObstacle(Entity on, Obstacle obstacle) given (mut World purrWorld, mut KeptObstacles purrKept)
 {
     if (!Shaped(obstacle, on, false)) return;
-    if (!purrWorld.Has<Obstacle>(on))
+    mut Obstacle its = obstacle;
+    its.set = ++purrKept.sets;
+    bool has = purrWorld.Has<Obstacle>(on);
+    if (has)
     {
-        on.Add(obstacle);
-        return;
+        purrWorld.Edit<Obstacle>(on, had)
+        {
+            had.enabled = its.enabled;
+            had.shape = its.shape;
+            had.center = its.center;
+            had.size = its.size;
+            had.radius = its.radius;
+            had.height = its.height;
+            had.outline = its.outline;
+            had.upright = its.upright;
+            had.of = its.of;
+            had.zUp = its.zUp;
+            had.avoided = its.avoided;
+            had.layers = its.layers;
+            had.volume = its.volume;
+            had.pushes = its.pushes;
+            had.carves = its.carves;
+            had.onlyStationary = its.onlyStationary;
+            had.moveThreshold = its.moveThreshold;
+            had.timeToStationary = its.timeToStationary;
+            had.grows = its.grows;
+            had.area = its.area;
+            had.kinds = its.kinds;
+            had.under = its.under;
+            had.steps = its.steps;
+            had.set = its.set;
+        }
+        on.Send(KeepObstacle { });
     }
-    Obstacle its = obstacle;
-    purrWorld.Edit<Obstacle>(on, had)
+    on.Add(its);
+    if (has) on.Send(PutObstacleBack { like = AllOf(its), of = its.of, set = its.set });
+}
+
+// What an object has may be on its way out: Remove only takes it away as the tick ends, and it's there to be changed until then. So it's
+// changed, and given anew as well, in the order that code said. Where it's still there by then, that puts nothing in its place but what
+// the same code changed of it since: from there on that sees the one it gave
+event KeepObstacle { }
+event PutObstacleBack
+{
+    int like; // AllOf the one that was given,
+    Entity of; // ...whose place that has,
+    int set; // ...and which SetObstacle it was
+}
+
+// A hash of all that's set of one, but for that
+int AllOf(Obstacle its)
+{
+    int bits = (its.enabled ? 1 : 0) + (its.avoided ? 2 : 0) + (its.volume ? 4 : 0) + (its.carves ? 8 : 0) + (its.onlyStationary ? 16 : 0) + (its.pushes is float3 ? 32 : 0);
+    mut int like = Math.Hash(int4(LikeOf(its), bits, its.layers, Math.Hash(its.pushes ?? float3(0))));
+    like = Math.Hash(int4(like, Math.Hash(its.size), Math.Hash(float4(its.radius, its.height, its.moveThreshold, its.timeToStationary)), 0));
+    foreach (var p in its.outline) like = Math.Hash(int2(like, Math.Hash(p)));
+    return like;
+}
+
+// All that's in an Obstacle, as no list or field holds one
+struct ObstacleKept
+{
+    bool enabled;
+    ObstacleShape shape;
+    float3 center;
+    float3 size;
+    float radius;
+    float height;
+    List<float2> outline;
+    bool upright;
+    Entity of;
+    bool zUp;
+    bool avoided;
+    int layers;
+    bool volume;
+    float3? pushes;
+    bool carves;
+    bool onlyStationary;
+    float moveThreshold;
+    float timeToStationary;
+    bool grows;
+    int area;
+    int kinds;
+    bool? under;
+    bool steps;
+    int set;
+    int looked;
+    bool carved;
+    int like;
+    int refused;
+    Stand stood;
+    Stand rests;
+    float still;
+    float3 velocity;
+    float spin;
+    List<ObstacleOver> over;
+#if AVOIDANCE
+    bool seen;
+    List<Entity> above;
+    float2 middle;
+    float4 around;
+    float low;
+    float high;
+    float thick;
+    List<float2> sides;
+    List<int> ends;
+    List<float2> parts;
+    List<int> partEnds;
+#endif
+}
+
+singleton KeptObstacles
+{
+    int sets; // how many times one was set
+    List<ObstacleKept> all; // (none between ticks)
+}
+
+event(KeepObstacle) KeepOne(Obstacle obstacle, mut KeptObstacles kept)
+{
+    mut ObstacleKept its = ObstacleKept
     {
-        had.enabled = its.enabled;
-        had.shape = its.shape;
-        had.center = its.center;
-        had.size = its.size;
-        had.radius = its.radius;
-        had.height = its.height;
-        had.outline = its.outline;
-        had.upright = its.upright;
-        had.of = its.of;
-        had.zUp = its.zUp;
-        had.avoided = its.avoided;
-        had.layers = its.layers;
-        had.volume = its.volume;
-        had.pushes = its.pushes;
-        had.carves = its.carves;
-        had.onlyStationary = its.onlyStationary;
-        had.moveThreshold = its.moveThreshold;
-        had.timeToStationary = its.timeToStationary;
-        had.grows = its.grows;
-        had.area = its.area;
-        had.kinds = its.kinds;
-        had.under = its.under;
-        had.steps = its.steps;
+        enabled = obstacle.enabled, shape = obstacle.shape, center = obstacle.center, size = obstacle.size, radius = obstacle.radius,
+        height = obstacle.height, outline = obstacle.outline, upright = obstacle.upright, of = obstacle.of, zUp = obstacle.zUp,
+        avoided = obstacle.avoided, layers = obstacle.layers, volume = obstacle.volume, pushes = obstacle.pushes, carves = obstacle.carves,
+        onlyStationary = obstacle.onlyStationary, moveThreshold = obstacle.moveThreshold, timeToStationary = obstacle.timeToStationary,
+        grows = obstacle.grows, area = obstacle.area, kinds = obstacle.kinds, under = obstacle.under, steps = obstacle.steps,
+        set = obstacle.set, looked = obstacle.looked, carved = obstacle.carved, like = obstacle.like, refused = obstacle.refused, stood = obstacle.stood,
+        rests = obstacle.rests, still = obstacle.still, velocity = obstacle.velocity, spin = obstacle.spin, over = obstacle.over
+    };
+#if AVOIDANCE
+    its.seen = obstacle.seen;
+    its.above = obstacle.above;
+    its.middle = obstacle.middle;
+    its.around = obstacle.around;
+    its.low = obstacle.low;
+    its.high = obstacle.high;
+    its.thick = obstacle.thick;
+    its.sides = obstacle.sides;
+    its.ends = obstacle.ends;
+    its.parts = obstacle.parts;
+    its.partEnds = obstacle.partEnds;
+#endif
+    kept.all = [its];
+}
+
+event(PutObstacleBack its) PutOneBack(mut Obstacle obstacle, mut KeptObstacles kept)
+{
+    if (kept.all.count == 0) return;
+    ObstacleKept had = kept.all[0];
+    kept.all = [];
+    if (had.set >= its.set && AllOf(obstacle) == its.like && obstacle.of == its.of)
+    {
+        obstacle.set = had.set;
+        obstacle.enabled = had.enabled;
+        obstacle.shape = had.shape;
+        obstacle.center = had.center;
+        obstacle.size = had.size;
+        obstacle.radius = had.radius;
+        obstacle.height = had.height;
+        obstacle.outline = had.outline;
+        obstacle.upright = had.upright;
+        obstacle.of = had.of;
+        obstacle.zUp = had.zUp;
+        obstacle.avoided = had.avoided;
+        obstacle.layers = had.layers;
+        obstacle.volume = had.volume;
+        obstacle.pushes = had.pushes;
+        obstacle.carves = had.carves;
+        obstacle.onlyStationary = had.onlyStationary;
+        obstacle.moveThreshold = had.moveThreshold;
+        obstacle.timeToStationary = had.timeToStationary;
+        obstacle.grows = had.grows;
+        obstacle.area = had.area;
+        obstacle.kinds = had.kinds;
+        obstacle.under = had.under;
+        obstacle.steps = had.steps;
     }
+    obstacle.looked = had.looked;
+    obstacle.carved = had.carved;
+    obstacle.like = had.like;
+    obstacle.refused = had.refused;
+    obstacle.stood = had.stood;
+    obstacle.rests = had.rests;
+    obstacle.still = had.still;
+    obstacle.velocity = had.velocity;
+    obstacle.spin = had.spin;
+    obstacle.over = had.over;
+#if AVOIDANCE
+    obstacle.seen = had.seen;
+    obstacle.above = had.above;
+    obstacle.middle = had.middle;
+    obstacle.around = had.around;
+    obstacle.low = had.low;
+    obstacle.high = had.high;
+    obstacle.thick = had.thick;
+    obstacle.sides = had.sides;
+    obstacle.ends = had.ends;
+    obstacle.parts = had.parts;
+    obstacle.partEnds = had.partEnds;
+#endif
 }
 
 // Unity's has one size, whatever its shape: a Box's height is how high it is, and one that's made round is as big as it was. So
@@ -820,15 +992,23 @@ system CutBaked(mut Surfaces surfaces, HoleOrders orders, mut CutNews news, Time
     }
 }
 
-// Whether whose a hole is has no obstacle any more, or is off. (One that's not told of here cuts what it did)
-bool Lost(Entity whose) given (World purrWorld) { return purrWorld.Exists(whose) && (!purrWorld.Has<Obstacle>(whose) || purrWorld.Has<Off>(whose)); }
+// Whether whose a hole is has no obstacle any more, or is off, or has another that cuts nothing here. (One that's not told of here cuts
+// what it did)
+bool Lost(Entity whose, int id) given (World purrWorld)
+{
+    if (!purrWorld.Exists(whose)) return false;
+    if (!purrWorld.Has<Obstacle>(whose) || purrWorld.Has<Off>(whose)) return true;
+    foreach (var its in purrWorld.Get<Obstacle>(whose).over)
+        if (its.id == id) return false;
+    return true;
+}
 
 bool Changes(Cuts cuts, HoleOrders orders) given (World purrWorld)
 {
     foreach (var order in orders.all)
         if (order.id == cuts.id) return true;
     foreach (var whose in cuts.whose)
-        if (Lost(whose)) return true;
+        if (Lost(whose, cuts.id)) return true;
     return false;
 }
 
@@ -836,7 +1016,7 @@ bool Changes(Cuts cuts, HoleOrders orders) given (World purrWorld)
 void Change(mut Cuts cuts, NavMesh mesh, HoleOrders orders) given (World purrWorld)
 {
     for (var i = cuts.holes.count - 1; i >= 0; i--)
-        if (Lost(cuts.whose[i])) Fill(cuts, i);
+        if (Lost(cuts.whose[i], cuts.id)) Fill(cuts, i);
     foreach (var order in orders.all)
     {
         if (order.id != cuts.id) continue;
@@ -945,8 +1125,12 @@ void Holed(mut SurfaceNear on, Cuts cuts) given (CutPlaces purrPlaces)
     on.cut = cuts.number == 0 ? 0 : PlaceOf(purrPlaces.all, cuts.id) + 1;
 }
 
+#if LINKS
+void HoledOwn(mut SurfaceNear on) given (World purrWorld) { Holed(on, purrWorld.Get<Ground>(on.entity).cuts); } // (Links know a ground by its `id`)
+#else
 // (With nothing cut in the match yet, not even its ground is asked)
 void HoledOwn(mut SurfaceNear on) given (World purrWorld, CutNews purrNews) { if (purrNews.tick >= 0) Holed(on, purrWorld.Get<Ground>(on.entity).cuts); }
+#endif
 
 int PlaceOf(List<CutPlace> places, int id)
 {
@@ -2117,6 +2301,8 @@ singleton PathTurns
 {
     long asked;
     long served;
+    int tick; // when some last had theirs...
+    long spent; // ...and how many triangles those were, in that tick
 }
 
 const long SEARCHES = 20000L;
@@ -2126,36 +2312,79 @@ const long SEARCHES = 20000L;
 , Before(AvoidanceStages.See)
 #endif
 ]
-system GiveTurns(mut PathTurns turns) { if (turns.served < turns.asked) turns.served = Math.Min(turns.asked, turns.served + SEARCHES); }
+system GiveTurns(mut PathTurns turns) { GiveSome(turns); }
 
+// (One that's led by code asks after that: it has its turn at once where this tick has some left)
+void GiveSome(mut PathTurns turns) given (Time purrTime)
+{
+    if (turns.served >= turns.asked) return;
+    long spent = turns.tick == purrTime.tick ? turns.spent : 0L;
+    long most = Math.Min(turns.asked - turns.served, SEARCHES - spent);
+    turns.tick = purrTime.tick;
+    turns.spent = spent + most;
+    turns.served += most;
+}
+
+#if LINKS
+bool Due(Walker way) given (PathTurns purrTurns, Time purrTime) { return way.route.stale && way.repaths && way.route.turn <= purrTurns.served && (way.route.lost.legs.count == 0 || purrTime.tick >= way.route.lost.until); }
+#else
 bool Due(Walker way) given (PathTurns purrTurns) { return way.route.stale && way.repaths && way.route.turn <= purrTurns.served; }
+#endif
 
 // Whether one that's told where to go looks for the way again even where it goes there already: it wouldn't by itself
 bool Anew(Walker way) { return way.route.stale && !way.repaths; }
 
 #if PACKAGE_NAMED_Agent || PACKAGE_DECLARED
 [Stage(ObstacleStages.Cut, 5), Before(AgentStages.Walk)]
-system TellAgents(mut Agent agent, mut PathTurns turns, CutNews news, Time time, World world, without Off)
+system TellAgents(mut Agent agent, mut PathTurns turns, CutNews news, Time time, World world,
+#if LINKS
+    LinkNews links,
+#endif
+    without Off)
 {
+#if LINKS
+    if ((news.tick != time.tick && agent.way.heard == links.changes && agent.way.opened == links.opens) || !agent.way.placed) return;
+    SurfaceNear ground = GroundWalked(agent.way);
+    if (ground.found) HearsLinks(agent.way, ground, turns);
+#else
     if (news.tick != time.tick || !agent.way.placed) return;
     SurfaceNear ground = GroundWalked(agent.way);
+#endif
     if (ground.found && agent.way.told != ground.changes) Hears(agent.way, ground, agent.way.at, turns);
 }
 #endif
 
 #if PACKAGE_NAMED_Follower || PACKAGE_DECLARED
 [Stage(ObstacleStages.Cut, 5)]
-system TellFollowers(mut Follower follower, mut PathTurns turns, CutNews news, Time time, World world, without Off)
+system TellFollowers(mut Follower follower, mut PathTurns turns, CutNews news, Time time, World world,
+#if LINKS
+    LinkNews links,
+#endif
+    without Off)
 {
+#if LINKS
+    if ((news.tick != time.tick && follower.way.heard == links.changes && follower.way.opened == links.opens) || !follower.way.placed || !follower.way.wants) return;
+    SurfaceNear ground = GroundOf(follower.way);
+    if (ground.found) HearsLinks(follower.way, ground, turns);
+    if (follower.way.route.ahead.count > 0) follower.last = false; // (What it waited for goes on)
+    if (!ground.found || follower.way.told == ground.changes) return;
+    float3 at = follower.way.over.any ? follower.way.at : Into(ground, StandsAt(this));
+#else
     if (news.tick != time.tick || !follower.way.placed || !follower.way.wants) return;
     SurfaceNear ground = GroundOf(follower.way);
     if (!ground.found || follower.way.told == ground.changes) return;
     float3 at = Into(ground, StandsAt(this));
+#endif
     if (!Finite(at)) return;
     Hears(follower.way, ground, at, turns);
     if (!follower.way.out) return;
     // Out of the hole it's in first: a corner of its path as any
     follower.way.out = false;
+#if LINKS
+    // (One that's on a link comes into it there)
+    if (follower.way.route.any && follower.way.over.any && follower.way.route.next == 0) follower.way.route.corners.Insert(1, follower.way.exit);
+    else
+#endif
     if (follower.way.route.any) follower.way.route.corners.Insert(follower.way.route.next, follower.way.exit);
 }
 #endif
@@ -2167,7 +2396,13 @@ void Hears(mut Walker way, SurfaceNear ground, float3 at, mut PathTurns turns) g
     else HearsOf(way, ground, purrWorld.Get<Surfaces>(ground.entity).all[ground.index].cuts, at, ground.baked.mesh.TriangleCount(), turns);
 }
 
+#endif
+
+#if WALKERS || LINKS
 int SizeOf(SurfaceNear ground) given (World purrWorld) { return purrWorld.Get<Ground>(ground.entity).mesh.TriangleCount(); }
+#endif
+
+#if WALKERS
 
 void HearsOf(mut Walker way, SurfaceNear ground, Cuts cuts, float3 at, int size, mut PathTurns turns) given (World purrWorld)
 {
@@ -2198,6 +2433,12 @@ void HearsOf(mut Walker way, SurfaceNear ground, Cuts cuts, float3 at, int size,
         return;
     }
     mut bool stale = way.out;
+#if LINKS
+    // (Only one whose goal is on this ground may come nearer to it as something here is whole again)
+    bool more = way.route.ahead.count > 0;
+    float3 goal = OutOfLast(way, way.route.goal);
+    float3 asked = OutOfLast(way, way.route.asked);
+#endif
     mut float2 low = Math.Min(at.xz, from.xz);
     mut float2 high = Math.Max(at.xz, from.xz);
     for (var i = way.route.next; i < way.route.corners.count; i++)
@@ -2208,7 +2449,15 @@ void HearsOf(mut Walker way, SurfaceNear ground, Cuts cuts, float3 at, int size,
     float4 around = float4(low, high);
     if (missed)
     {
-        stale = stale || way.route.status != PathStatus.Complete || Nearer(way.route, ground);
+        stale = stale || way.route.status != PathStatus.Complete
+#if LINKS
+            || (!more
+#endif
+            || Nearer(way.route, ground)
+#if LINKS
+            )
+#endif
+            ;
         for (var i = 0; i < cuts.holes.count; i++) stale = Stops(way.route, ground, cuts.holes[i], from, around) || stale;
 #if LAYERS_SET
         stale = StopsAtClosed(way.route, ground, from) || stale;
@@ -2218,20 +2467,32 @@ void HearsOf(mut Walker way, SurfaceNear ground, Cuts cuts, float3 at, int size,
         for (var i = cuts.lately.count - news; i < cuts.lately.count; i++)
         {
             if (!cuts.lately[i].opens) stale = Stops(way.route, ground, cuts.lately[i].hole, from, around) || stale;
+#if LINKS
+            else if (more) stale = stale || way.route.status != PathStatus.Complete;
+#endif
             else stale = stale || way.route.status != PathStatus.Complete || Frees(way.route, cuts.lately[i].hole);
         }
+#if LINKS
+    if (more && way.route.ahead.count == 0) GoesFor(way, goal, asked);
+#endif
     if (stale) Stales(way, size, turns);
 }
 
 // Its path is searched for again, once it's its turn
 void Stales(mut Walker way, int size, mut PathTurns turns)
 {
+#if LINKS
+    way.route.lost.legs.Clear();
+#endif
     if (way.route.stale) return;
     way.route.stale = true;
     turns.asked += long(size + 200);
     way.route.turn = turns.asked;
 }
 
+#endif
+
+#if WALKERS || LINKS
 float4 BoundsOf(Hole hole)
 {
     mut float2 low = hole.outline[0];
@@ -2243,7 +2504,9 @@ float4 BoundsOf(Hole hole)
     }
     return float4(low, high);
 }
+#endif
 
+#if WALKERS
 bool IsBy(Hole hole, float3 at)
 {
     float4 bounds = BoundsOf(hole);
@@ -2290,11 +2553,17 @@ bool Leaves(mut Walker way, SurfaceNear ground, float3 was) given (World purrWor
     return false;
 }
 
+#endif
+
+#if WALKERS || LINKS
 int NearestAt(SurfaceNear ground, float3 p, out float3 on) given (World purrWorld)
 {
     if (ground.index < 0) return NearestOn(ground, purrWorld.Get<Ground>(ground.entity).mesh, p, out on);
     return NearestOn(ground, ground.baked.mesh, p, out on);
 }
+#endif
+
+#if WALKERS
 
 // Whether one walks straight from a place to another where nothing is cut
 bool WasClear(SurfaceNear ground, float3 from, float3 to) given (World purrWorld)
@@ -2407,6 +2676,11 @@ void EndsAt(mut Route route, int corner, float3 hit)
 {
     route.beyond += Math.Distance(hit, route.corners[corner]);
     for (var k = corner + 1; k < route.corners.count; k++) route.beyond += Math.Distance(route.corners[k - 1], route.corners[k]);
+#if LINKS
+    route.beyond += route.after;
+    route.after = 0;
+    route.ahead.Clear();
+#endif
     route.corners[corner] = hit;
     route.corners.Resize(corner + 1);
 }

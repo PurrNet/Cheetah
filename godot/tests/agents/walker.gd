@@ -14,8 +14,9 @@ extends SimulatedIdentity
 var ticks := 0
 var leg := -1
 var trail: Array[Vector3] = []
-var told: Array[Vector3] = []   # what, in which tick, on which leg: 1 path_changed, 2 waypoint_reached, 3 target_reached, 4 navigation_finished
+var told: Array[Vector3] = []   # what, in which tick, on which leg: 1 path_changed, 2 waypoint_reached, 3 target_reached, 4 navigation_finished, 5 link_reached
 var corners: Array[Vector3] = []   # where each waypoint_reached was
+var links: Array[Vector3] = []   # where each link it reached begins and where it leads
 var ends: Array[Vector3] = []   # where each leg's path ends, as it was asked
 var reachable: Array[bool] = []
 
@@ -49,6 +50,13 @@ func _changed() -> void:
 func _passed(details: Dictionary) -> void:
 	told.append(Vector3(2, ticks, leg))
 	corners.append(details.position)
+
+
+#@on(agent.link_reached)
+func _crosses(details: Dictionary) -> void:
+	told.append(Vector3(5, ticks, leg))
+	links.append(details.link_entry_position)
+	links.append(details.link_exit_position)
 
 
 #@on(agent.target_reached)

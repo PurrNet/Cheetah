@@ -7,7 +7,7 @@ Wrong.h:20:24: error: PUE0005: this is AWrong*, and FVector goes here
 Wrong.h:21:9: error: PUE0002: simulated code can't call MoveTo here
    21 | 		Path->MoveTo(Foe);
       | 		      ^
-      = note: a UPurrPathFollowing has MoveToActor, MoveToLocation, StopMovement, PauseMove, ResumeMove, GetMoveStatus, HasPartialPath, DidMoveReachGoal, GetImmediateMoveDestination and GetPathPoints
+      = note: a UPurrPathFollowing has MoveToActor, MoveToLocation, StopMovement, PauseMove, ResumeMove, GetMoveStatus, HasPartialPath, DidMoveReachGoal, GetImmediateMoveDestination, IsCurrentSegmentNavigationLink and GetPathPoints
 Wrong.h:23:17: error: PUE0002: simulated code can't call MoveToActor here
    23 | 		AIController->MoveToActor(Foe);
       | 		              ^

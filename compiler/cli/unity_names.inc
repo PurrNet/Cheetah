@@ -136,7 +136,7 @@ static bool finder(const node *n)
 {
     if (!n || scene_top(n)) return false;
     if (finds_any) return emitted_entity(n);
-    if (!entity_itself(n)) return false;
+    if (!entity_itself(n) || !in_match(n)) return false;
     // A class's, or its base's (unity_children.inc, children_entity)
     for (int i = 0; i < n->owned_count; i++) {
         if (!n->owned[i].removed && n->owned[i].component->identity && n->owned[i].component->finds) return true;
@@ -169,16 +169,20 @@ static bool path_holds(const node *n, const path_found *p, const int at)
     return path_below(n, p, at + 1);
 }
 
-// Whether an object is an entity for being on a path the code finds by
-static bool named_entity(const node *n)
+// Whether an object is on a path the code finds by: `off`, on one of `transform.Find`'s, which finds what is off too
+static bool on_path(const node *n, const bool off)
 {
     for (int i = 0; i < paths_count; i++) {
+        if (off && paths_found[i].scene) continue;
         for (int k = 0; k < paths_found[i].count; k++) {
             if (named_as(n, paths_found[i].parts[k]) && path_holds(n, &paths_found[i], k)) return true;
         }
     }
     return false;
 }
+
+// Whether an object is an entity for that
+static bool named_entity(const node *n) { return on_path(n, false); }
 
 static bool emitted_entity(const node *n);
 

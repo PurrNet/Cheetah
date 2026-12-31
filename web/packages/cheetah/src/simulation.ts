@@ -50,7 +50,7 @@ import { f32, textAt, u32, utf8, type PageCalls, type PageHost, type PageWork } 
 import { ComponentRows } from "./rows.js";
 import { countMatch, transportOf, type Counts } from "./telemetry.js";
 import type { Command, Component, Entity, Game, GameEvent, Singleton } from "./types.js";
-import { hasClasses, keepFamilies, Values, type FieldAt, type SchemaEnum, type SchemaShape, type SchemaType } from "./values.js";
+import { hasClasses, keepStructs, Values, type FieldAt, type SchemaEnum, type SchemaShape, type SchemaType } from "./values.js";
 
 declare const __PURR_CONSOLE__: boolean;
 /** What the page may send of its match (telemetry.ts), null where the project turned it off. A page built without @purrnet/vite has none. */
@@ -535,7 +535,7 @@ export interface ListenOptions {
 type SendArguments<V> = {} extends V ? [values?: V, target?: Entity] : [values: V, target?: Entity];
 
 /** What `entities`, `get` and a binding's `models` take: one of the module's components, a simulated class, a .purr component, or a defined entity. */
-export type ComponentOf<V> = Component<V> | (abstract new () => (Simulated | SharedComponent) & V) | DefinedEntity;
+export type ComponentOf<V> = Component<V> | (abstract new (...args: never[]) => (Simulated | SharedComponent) & V) | DefinedEntity;
 
 /** The names of `V`'s fields, without its methods and what every `Base` has. */
 type OwnFields<V, Base> = { [K in Exclude<keyof V, keyof Base>]: V[K] extends (...given: never[]) => unknown ? never : K }[Exclude<keyof V, keyof Base>] & string;
@@ -910,7 +910,7 @@ export class Simulation implements SimulatedHost {
             this.endAsked("The game was built again before this was done. Try again.");
         }
         keepAuthenticator(this._game, nextGame);
-        keepFamilies(this._game, nextGame);
+        keepStructs(this._game, nextGame);
         this._game = nextGame;
         this.page = page;
         this.packet.hold(schema.typesHash === this.schema.typesHash);
@@ -1926,7 +1926,7 @@ export class Simulation implements SimulatedHost {
      * one per entity each frame.
      */
     entities<D extends EntityDefinition>(def: DefinedEntity<D>): EntityInstance<D>[];
-    entities<T extends Simulated | SharedComponent>(type: abstract new () => T): T[];
+    entities<T extends Simulated | SharedComponent>(type: abstract new (...args: never[]) => T): T[];
     entities<V>(component: Component<V>): Entity[];
     entities(component: ComponentOf<unknown>): Entity[] {
         const def = entityInfo(component, "entities");
@@ -1972,7 +1972,7 @@ export class Simulation implements SimulatedHost {
         let objects = this.objects.get(type);
         if (!objects) this.objects.set(type, objects = new WeakMap());
         let object = objects.get(entity);
-        if (!object) objects.set(entity, object = simulatedObject(type as abstract new () => Simulated, entity, this));
+        if (!object) objects.set(entity, object = simulatedObject(type as abstract new (...args: never[]) => Simulated, entity, this));
         return object;
     }
 
@@ -2223,13 +2223,22 @@ export class Simulation implements SimulatedHost {
         return this.fieldOf(entity, field);
     }
 
+    /** @internal SimulatedHost's. */
+    entitiesOf(componentName: string): object[] {
+        const type = this.typeOf.get(componentName);
+        if (type === undefined) return [];
+        this.atHand();
+        this.wantType(type);
+        return this.packet.entitiesWith(type, []);
+    }
+
     /** @internal SimulatedHost's: one of an entity's built-in components, with the members TypeScript has of it. */
     componentOf(entity: object, componentName: string, part?: string | null): object | undefined {
         return part ? partView(this, entity, part, componentName) : componentView(this, entity, componentName);
     }
 
     /** @internal SimulatedHost's: live Simulated object for an entity. */
-    simulatedFor<T extends Simulated>(type: abstract new () => T, entity: object): T {
+    simulatedFor<T extends Simulated>(type: abstract new (...args: never[]) => T, entity: object): T {
         return this.objectOf(type, entity as PacketEntity) as T;
     }
 
