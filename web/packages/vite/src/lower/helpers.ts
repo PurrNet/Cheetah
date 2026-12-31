@@ -1471,7 +1471,7 @@ export class Helpers {
     }
 }
 
-const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+export const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
 
 /** The browser's or a library's type that `node` names. Null for the game's own, @purrnet/cheetah's and the language's. */
 export function libraryType(checker: ts.TypeChecker, node: ts.TypeReferenceNode): ts.Symbol | null {

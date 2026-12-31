@@ -6,7 +6,7 @@
  */
 import ts from "@typescript/typescript6";
 import { outer } from "./changes.js";
-import { libraryType } from "./helpers.js";
+import { FRAMEWORK, libraryType } from "./helpers.js";
 import { isReplaced, returnsOf } from "./sharing.js";
 import { Whole, WHOLE, type Filled } from "./whole.js";
 
@@ -64,6 +64,9 @@ export class Objects {
     private readonly outer = new Set<ts.Node>();
     private readonly tables = new Set<ts.Node>();
     private readonly wholes = new Set<ts.Node>();
+    /** The object types with no name that the match's code says, and the types of the game's that it names. */
+    private readonly asked = new Set<ts.TypeLiteralNode>();
+    private readonly named = new Set<ts.Node>();
     private looked = false;
 
     /** `files`: those that are read so. `isMatchs`: whether a place in them is the match's, and `isPages` whether it begins what is the page's. */
@@ -78,16 +81,18 @@ export class Objects {
     private look(): void {
         if (this.looked) return;
         this.looked = true;
-        const types: ts.TypeLiteralNode[] = [], later: ts.Node[] = [], sets: [ts.PropertyAccessExpression, ts.Expression | null][] = [];
+        const later: ts.VariableDeclaration[] = [], sets: [ts.PropertyAccessExpression, ts.Expression | null][] = [];
         const visit = (n: ts.Node, mine: boolean): void => {
-            if (ts.isTypeLiteralNode(n)) types.push(n);
             if (this.isPages(n)) mine = false;
             else if (!mine && (ts.isClassLike(n) || ts.isFunctionLike(n) && this.isMatchs(n))) mine = true;
             if (mine) this.linksOf(n, sets, later);
             ts.forEachChild(n, child => visit(child, mine));
         };
         for (const file of this.files) visit(file, false);
-        for (const made of later) visit((made as ts.VariableDeclaration).initializer!, true); // (Which grows as it goes)
+        for (const { type, initializer } of later) { // (Which grows as it goes)
+            if (type) visit(type, true);
+            if (!this.isMade(initializer!)) visit(initializer!, true);
+        }
         for (const [place, value] of sets) {
             for (const of of this.namelessIn(this.checker.getTypeAtLocation(place.expression))) this.put(of, place.name.text, value);
         }
@@ -95,13 +100,14 @@ export class Objects {
             const start = ts.isVariableDeclaration(made) || ts.isPropertyAssignment(made) ? this.tableOf(made.initializer) : null;
             for (const p of start?.properties ?? []) this.link(this.checker.getTypeAtLocation((start!.properties[0] as ts.PropertyAssignment).initializer), this.checker.getTypeAtLocation((p as ts.PropertyAssignment).initializer));
         }
-        for (const node of types) this.typed(node);
+        for (const node of this.asked) this.typed(node);
         for (const group of [...this.groups.values()]) this.shapeOf(group);
     }
 
     /** What `n`, which is the match's, gives to what. `later`: the constants outside the classes that it reads. */
-    private linksOf(n: ts.Node, sets: [ts.PropertyAccessExpression, ts.Expression | null][], later: ts.Node[]): void {
+    private linksOf(n: ts.Node, sets: [ts.PropertyAccessExpression, ts.Expression | null][], later: ts.VariableDeclaration[]): void {
         const { checker } = this, typeOf = (e: ts.Node): ts.Type => checker.getTypeAtLocation(e);
+        if (ts.isTypeNode(n)) this.typesIn(n);
         if (ts.isIdentifier(n)) this.reads(n, later);
         if (ts.isFunctionLike(n) && !n.type && "body" in n && n.body) for (const e of returnsOf(n)) this.link(checker.getSignatureFromDeclaration(n)!.getReturnType(), typeOf(e));
         if (ts.isClassLike(n)) this.inherits(n);
@@ -124,8 +130,27 @@ export class Objects {
         if (asked) this.link(typeOf(n), asked);
     }
 
+    /** The object types in `node`, which the match says, and in what the types of the game's that it names are. */
+    private typesIn(node: ts.Node): void {
+        if (ts.isTypeLiteralNode(node)) this.asked.add(node);
+        let symbol = ts.isTypeReferenceNode(node) ? this.checker.getSymbolAtLocation(node.typeName) : ts.isExpressionWithTypeArguments(node) ? this.checker.getSymbolAtLocation(node.expression) : undefined;
+        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+        for (const made of symbol?.declarations ?? []) {
+            if (!ts.isInterfaceDeclaration(made) && !ts.isTypeAliasDeclaration(made) || this.named.has(made) || !this.files.has(made.getSourceFile())) continue;
+            this.named.add(made);
+            this.typesIn(made);
+        }
+        ts.forEachChild(node, n => this.typesIn(n));
+    }
+
+    /** Whether `start` is what one of our functions makes of what it's given: `defineEntity({ state: Runner })`. */
+    private isMade(start: ts.Expression): boolean {
+        const runs = ts.isCallExpression(start) ? this.checker.getResolvedSignature(start)?.declaration : undefined;
+        return !!runs && FRAMEWORK.test(runs.getSourceFile().fileName);
+    }
+
     /** The constant outside the classes that `name` reads is the match's too, and what it starts as. */
-    private reads(name: ts.Identifier, later: ts.Node[]): void {
+    private reads(name: ts.Identifier, later: ts.VariableDeclaration[]): void {
         let symbol = ts.isShorthandPropertyAssignment(name.parent) ? this.checker.getShorthandAssignmentValueSymbol(name.parent) : this.checker.getSymbolAtLocation(name);
         if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
         const made = symbol?.valueDeclaration;
@@ -304,6 +329,7 @@ export class Objects {
         let shape = this.nodes.get(node);
         if (shape !== undefined) return shape;
         this.nodes.set(node, null);
+        if (!this.asked.has(node)) return null;
         const up = above(node);
         if (ts.isTypeAliasDeclaration(up) || ts.isIntersectionTypeNode(up) || isOneOf(node) || !node.members.length) return null;
         const fields = this.fieldsOf(node);
