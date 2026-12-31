@@ -1243,7 +1243,7 @@ static void lent_find(purr_store *own, const purr_store *from, const purr_object
         purr_objects_lent *const one = &own->lent[i];
         if (one->sought != world) continue;
         one->to = purr_object_keys_find(&sought, one->key, 0u);
-        if (one->to) one->to |= (one->id & PURR_STORE_PAST ? one->was : one->id) & PURR_STORE_LASTS;
+        if (one->to) one->to |= one->was & PURR_STORE_LASTS;
     }
     purr_object_keys_free(&sought);
 }
@@ -1274,16 +1274,17 @@ bool purr_objects_lent_check(purr_store *own, const purr_store *match, const pur
         if (!one->refs || one->over) continue;
         const bool past = one->id & PURR_STORE_PAST;
         const uint32_t said = past ? one->was : one->id, id = said & ~PURR_STORE_ELSEWHERE;
-        const uint8_t world = said & PURR_STORE_CONFIRMED ? 1u : 0u;
+        const uint32_t says = confirmed || !match ? said : said & ~PURR_STORE_CONFIRMED; // What its place is to say of it here
+        const uint8_t world = says & PURR_STORE_CONFIRMED ? 1u : 0u;
         const purr_store *const from = world ? confirmed : match;
         const uint64_t key = from && id && purr_objects_is_alive(from, desc, id) ? key_of(from, desc, id) : 0u;
         if (one->unread) one->key = key;
         one->unread = false;
         const bool there = key && key == one->key;
-        if (there && !past) continue;
-        if (!past) one->was = one->id;
+        if (there && !past && says == said) continue;
+        one->was = says;
         if (!from) one->over = over = over ? over : ++own->past; // (Each match that ends has one of its own)
-        one->to = there ? said : 0u;
+        one->to = there ? says : 0u;
         one->gone = there || !past;
         if (from && !there && one->key) {
             one->sought = world + 1u;

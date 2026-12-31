@@ -27,8 +27,16 @@ shared struct Gem { int worth; Box? on; }
 bool Same(Gem a, Gem b) { return a == b; }
 #endif
 
-// This machine keeps some of these in the build with a field more alone: what finds one in a map is another thing there
+// This machine keeps some of these in the build with a field more alone, and in the one of plain values: what finds one in a
+// map is another thing there
 shared struct Nut { int size; }
+
+// The match's, which this machine has too: a plain value with maps of its own there, whose keys are still the match's
+#if PLAIN
+struct Crate { Map<Nut, int> nuts; Map<Box, int> boxes; }
+#else
+shared struct Crate { Map<Nut, int> nuts; Map<Box, int> boxes; }
+#endif
 
 component Holder
 {
@@ -54,6 +62,8 @@ singleton State
     Set<Box> known;
     Map<Nut, int> nuts;
     List<Nut> bag;
+    Crate? crate;
+    Box? lone;      // That only the crate's map has beside it
     local List<Box> seen;
 }
 
@@ -69,9 +79,21 @@ local singleton Ui
 #endif
     Box? mine;      // This machine's own, which two places have
     Box? also;
+    Crate? crate;   // The match's
 #if !LESS
     Gem? gem;       // The match's
     Gem? ours;      // ...and one of its own, which has one of the match's
+#endif
+}
+
+// What a view of the confirmed world keeps, which only the first build has: the match's own in the others
+local singleton Sure
+{
+    Box? kept;
+    List<Box> list;
+    Map<Box, int> scores;
+#if !LESS
+    Gem? gem;
 #endif
 }
 
@@ -93,6 +115,8 @@ local singleton Seen // What the last frame found
     int ranks;
     int nuts;
     int extra;
+    int crate;
+    int sure;
 }
 
 scene Main { }
@@ -120,6 +144,10 @@ event(EarlySpawned) Begin(with Main, mut State state)
 #if MANY
     for (int i = 0; i <= 1048576; i++) state.many.Add(state.gem!);
 #endif
+    state.lone = Box { hp = 9 };
+    state.crate = Crate { };
+    state.crate!.nuts[state.bag[3]] = 44;
+    state.crate!.boxes[state.lone!] = 5500;
     Spawn(Holder { box = state.boxes[3] });
 }
 
@@ -155,6 +183,7 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
         ui.also = ui.mine;
         ui.mine!.beside.Add(ui.mine!);
         state.seen.Add(state.boxes[1]);
+        ui.crate = state.crate;
 #if !LESS
         ui.gem = state.gem;
         ui.ours = Gem { worth = 7, on = top };
@@ -166,7 +195,18 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
     foreach (var one in holders) if (one.holder.last == null) one.holder.last = one.holder.box;
 }
 
-[After(Keep)] view Look(State state, Ui ui, mut Seen seen, query(Holder holder) holders)
+#if !MORE && !LESS && !PLAIN
+view Confirm(verified State state, mut Sure sure)
+{
+    if (sure.kept != null || state.top == null) return;
+    sure.kept = state.top;
+    sure.list.Add(state.boxes[2]);
+    sure.scores[state.top!] = 300;
+    sure.gem = state.gem;
+}
+#endif
+
+[After(Keep)] view Look(State state, Ui ui, Sure sure, mut Seen seen, query(Holder holder) holders)
 {
 #if MORE
     seen.build = 2;
@@ -212,6 +252,18 @@ view Keep(mut State state, mut Ui ui, query(mut Holder holder) holders)
 #if MORE
     if (ui.nut is Nut nut && state.nuts.TryGet(nut, out var six) && six == 6) seen.nuts += 10000;
 #endif
+    seen.sure = 0;
+    if (sure.kept is Box sured && sured == state.top! && sure.list[0] == state.boxes[2] && sure.scores.TryGet(state.top!, out var three))
+        seen.sure = three + sured.hp - state.top!.hp + sure.list[0].hp;
+#if !LESS
+    if (sure.gem is Gem known && state.gem is Gem now && Same(known, now) && known.on! == state.top!) seen.sure += 1000;
+#endif
+    seen.crate = 0;
+    if (ui.crate is Crate crate)
+    {
+        if (crate.nuts.TryGet(state.bag[3], out var few)) seen.crate += few;
+        if (state.lone is Box lone && crate.boxes.TryGet(lone, out var lots)) seen.crate += lots;
+    }
     seen.held = 0;
     foreach (var one in holders) if (one.holder.last is Box last && last == one.holder.box && last == state.boxes[3]) seen.held += last.hp;
 #if !LESS

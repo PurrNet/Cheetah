@@ -641,11 +641,12 @@ static const char *carries_nothing(const purr_host_game *next)
     return NULL;
 }
 
-// What `local` keeps of the match's objects is as the match is now
-static void lent_now(const purr_host_game *game, void *local)
+// What `local` keeps of the match's objects is as the match is now. `alone`: those of the confirmed world too, by the world
+// that's shown
+static void lent_now(const purr_host_game *game, void *local, const bool alone)
 {
     const purr_view_worlds shown = purr_run_session ? purr_session_view(purr_run_session) : (purr_view_worlds){0};
-    if (game->local_lent) game->local_lent(local, shown.current, shown.verified);
+    if (game->local_lent) game->local_lent(local, shown.current, alone ? shown.current : shown.verified);
 }
 
 // The local state, carried over to `next`'s data layout into `local`, zeroed
@@ -653,7 +654,7 @@ static bool carry_local(const purr_host_game *next, void *local, purr_migration 
 {
     const purr_host_game *old = purr_run_game;
     purr_run_bind_io(next, local);
-    lent_now(old, purr_run_local);
+    lent_now(old, purr_run_local, true);
     // Its places can have objects of the match's, which the next build may have as values of its own
     const void *const shown = purr_run_session && purr_layout_local_objects(old->layout) ? purr_session_view(purr_run_session).current : NULL;
     uint32_t match_size = 0;
@@ -689,7 +690,7 @@ static bool carry_over(const purr_host_game *next)
         free(start);
         return false;
     }
-    lent_now(next, local);
+    lent_now(next, local, false);
     old->local_free(purr_run_local);
     free(purr_run_local);
     free(purr_run_start);

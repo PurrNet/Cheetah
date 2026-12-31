@@ -1,0 +1,122 @@
+// The match's objects as the keys of what this machine keeps (objects_keys_test.c). One that's gone is no other's key once
+// another has its place in the store, however it got in the map. Each way there is a type of its own, as one says enough of a
+// type for all of them
+shared struct Put { int hp; }
+shared struct Deep { int hp; }
+shared struct Given { int hp; }
+shared struct Moved { int hp; }
+shared struct Inside { int hp; }
+shared struct Both { int hp; }
+shared struct Part { int hp; }
+shared struct Out { int hp; }
+shared struct Listed { int hp; }
+shared struct Added { int hp; }
+
+shared struct Mine { int hp; Map<Inside, int> keys; }
+
+singleton State
+{
+    int tick;
+    Put? put;
+    Deep? deep;
+    Given? given;
+    Moved? moved;
+    Inside? inside;
+    Both? both;
+    Part? part;
+    Out? out_;
+    Listed? listed;
+    Added? added;
+}
+
+component Tag { int of; local Map<Part, int> keys; }
+
+local singleton Ui
+{
+    Map<Put, int> put;
+    Map<int, Map<Deep, int>> deep;
+    Map<Given, int> given;
+    Map<Moved, int> moved;
+    Mine? mine;
+    Map<Both, Mine> both;
+    Map<Out, int> out_;
+    Map<Listed, int> listed;
+    Set<Added> added;
+    int found;  // Which of the maps have the match's own: a digit each
+    int count;  // How many keys there are in all
+}
+
+system Play(mut State s)
+{
+    s.tick += 1;
+    if (s.tick == 2)
+    {
+        s.put = null;
+        s.deep = null;
+        s.given = null;
+        s.moved = null;
+        s.inside = null;
+        s.both = null;
+        s.part = null;
+        s.out_ = null;
+        s.listed = null;
+        s.added = null;
+        return;
+    }
+    if (s.tick > 3) return;
+    int hp = s.tick * 10;
+    s.put = Put { hp = hp };
+    s.deep = Deep { hp = hp };
+    s.given = Given { hp = hp };
+    s.moved = Moved { hp = hp };
+    s.inside = Inside { hp = hp };
+    s.both = Both { hp = hp };
+    s.part = Part { hp = hp };
+    s.out_ = Out { hp = hp };
+    s.listed = Listed { hp = hp };
+    s.added = Added { hp = hp };
+}
+
+void Take(mut Map<Given, int> keys, Given key) { keys[key] = 3; }
+bool Read(State s, out int score) { score = 8; return true; }
+
+view Keep(State s, mut Ui ui)
+{
+    if (s.tick != 1 || ui.put.count > 0) return;
+    ui.put[s.put!] = 1;
+    ui.deep[7] = [];
+    ui.deep[7][s.deep!] = 2;
+    Take(ui.given, s.given!);
+    mut Map<Moved, int> moved = [];
+    moved[s.moved!] = 4;
+    ui.moved = moved;
+    ui.mine = Mine { hp = 5 };
+    ui.mine!.keys[s.inside!] = 5;
+    ui.both[s.both!] = Mine { hp = 6 };
+    Read(s, out ui.out_[s.out_!]);
+    ui.listed = [s.listed!: 9];
+    ui.added.Add(s.added!);
+}
+
+view KeepPart(State s, mut Tag tag) { if (s.tick == 1) tag.keys[s.part!] = 7; }
+
+[After(Keep), After(KeepPart)]
+view Show(State s, mut Ui ui, query (Tag tag) tags)
+{
+    ui.found = 0;
+    if (s.put is Put put && ui.put.Has(put)) ui.found += 1;
+    if (s.deep is Deep deep && ui.deep.Has(7) && ui.deep[7].Has(deep)) ui.found += 10;
+    if (s.given is Given given && ui.given.Has(given)) ui.found += 100;
+    if (s.moved is Moved moved && ui.moved.Has(moved)) ui.found += 1000;
+    if (s.inside is Inside inside && ui.mine is Mine mine && mine.keys.Has(inside)) ui.found += 10000;
+    if (s.both is Both both && ui.both.Has(both)) ui.found += 100000;
+    foreach (var row in tags) if (s.part is Part part && row.tag.keys.Has(part)) ui.found += 1000000;
+    if (s.out_ is Out one && ui.out_.Has(one)) ui.found += 10000000;
+    if (s.listed is Listed listed && ui.listed.Has(listed)) ui.found += 100000000;
+    if (s.added is Added added && ui.added.Has(added)) ui.found += 1000000000;
+    ui.count = ui.put.count + ui.given.count + ui.moved.count + ui.both.count + ui.out_.count + ui.listed.count + ui.added.count;
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Tag { of = 1 }); }
+
+scene Main { }

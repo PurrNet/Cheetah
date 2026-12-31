@@ -77,6 +77,7 @@ static struct {
 } whose;
 
 static int whose_value(whose_code *c, const expr *e);
+static void whose_store(whose_code *c, const expr *e, int is, bool all);
 static void whose_stmt(whose_code *c, const stmt *s);
 static int whose_starts(const field *f);
 
@@ -241,6 +242,7 @@ static bool whose_placed(const expr *e)
 static void whose_change(whose_code *c, const expr *e)
 {
     for (const expr *p = e; p; p = p->object) {
+        if (p->kind == E_INDEX && p->object->type.kind == TY_MAP && whose_has(p->lhs->type)) whose_store(c, p->object, whose_value(c, p->lhs), false); // The map keeps the key
         if (p->kind == E_NAME && p->bind == BIND_FIELD && c->run->fn->owner && c->run->fn->owner->is_shared) {
             whose_changed(c, c->self, (type){TY_STRUCT, c->run->fn->owner}, e->at);
             return;

@@ -347,7 +347,7 @@ static void carry_object(purr_carry *c, const uint32_t store, const uint32_t id,
         c->store_count = count;
         purr_stores_use(more);
     }
-    purr_objects_told(&c->stores[c->store_count + store], id, key);
+    if (id) purr_objects_told(&c->stores[c->store_count + store], id, key);
 }
 
 const purr_carry_api purr_carry_heaps = {carry_begin, carry_copies, carry_text, carry_list, carry_map, carry_grid, carry_size, carry_end, carry_beside, carry_object};

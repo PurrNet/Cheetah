@@ -3096,11 +3096,13 @@ purr_e2e_test(objects_constants_inside) # ...and one with another's object in it
 purr_e2e_test(objects_constants_built) # ...and those that code makes
 purr_e2e_test(objects_assets) # ...and a file the game is built with, which nothing changes: each place has an object of its own
 purr_e2e_test(objects_local)   # ...which this machine's own code reads as they are
+purr_e2e_test(objects_keys)    # ...and keeps as the keys of its maps, however they get there
 purr_e2e_test(objects_lists)   # A list two places have, whose methods run code that puts another there
 purr_e2e_test(objects_copied SOURCES e2e/objects_copied.purr e2e/objects_copied_values.purr) # ...and Purr's own code, where '=' copies
 purr_e2e_test(objects_order)   # Which object a line writes to, where what it runs puts another in its place
 purr_e2e_test(objects_overrides SOURCES e2e/objects_overrides/game.purr PACKAGES Base e2e/objects_overrides/Base/base.purr) # A package's class whose methods the game overrides, held in two places
 purr_e2e_test(objects_loops) # A loop goes over an array itself, as over a list, whoever changes it
+purr_e2e_test(objects_looked) # ...and over an object's, where the code comes to it through another entity or a function
 purr_e2e_test(objects_waits) # What a task that waits keeps of the objects it had
 purr_e2e_test(objects_functions) # A class with a function in a field, which two places of this machine have
 purr_e2e_test(objects_rings SOURCES e2e/objects_rings.purr e2e/objects_rings_values.purr) # Objects that hold each other, copied and said as values
@@ -3134,6 +3136,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_carried PRIVATE purr_platform)
     purr_e2e_test(objects_carried_new LAYOUT) # ...to one whose new fields start with objects
     target_link_libraries(purrc_e2e_objects_carried_new PRIVATE purr_platform)
+    purr_e2e_test(objects_carried_local LAYOUT) # ...and with them what this machine's own maps find by them
+    target_link_libraries(purrc_e2e_objects_carried_local PRIVATE purr_platform)
     purr_e2e_test(objects_constants_carried LAYOUT) # ...and what it has of the game's constants, where the two builds say the same
     target_link_libraries(purrc_e2e_objects_constants_carried PRIVATE purr_platform)
     purr_e2e_test(objects_ring_kinds LAYOUT) # Objects that lead back to themselves in each kind of code and state

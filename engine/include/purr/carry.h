@@ -55,7 +55,9 @@ typedef struct purr_carry_api {
     // until `end`. What a handle of the match's names is read there while something is copied. False: not heaps.
     bool (*beside)(purr_carry *c, const void *heaps, uint32_t size);
     // Object `id` of the match's, of the build's type `store` of those, has that key (purr_objects_desc.key), which maps and
-    // sets find it by: said before `each` ends that made it an entry's key, as there's no match here to ask
+    // sets find it by: said before `each` ends that made it an entry's key, as there's no match here to ask. With no `id`, that
+    // the build has a type `store`: said of its last one first, as a key that nothing was said of, one of a state that's
+    // damaged, is looked up too, and found nowhere
     void (*object)(purr_carry *c, uint32_t store, uint32_t id, uint64_t key);
 } purr_carry_api;
 

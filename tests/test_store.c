@@ -861,6 +861,15 @@ PURR_TEST(store_the_matchs_objects_this_machine_keeps)
     PURR_CHECK(!purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
     PURR_CHECK(!purr_objects_let_go(&mine[0], &a) && a == kept);
 
+    // A build that has nothing of the confirmed world: what another one's places have of it is the match's own from then on
+    uint32_t sure = other | PURR_STORE_CONFIRMED;
+    purr_objects_lend(&beside[0], &desc, sure);
+    PURR_CHECK(!purr_objects_lent_check(&mine[0], &match[0], &match[0], &desc)); // (One that has, where it's the match)
+    PURR_CHECK(purr_objects_lent_check(&mine[0], &match[0], NULL, &desc) && purr_objects_let_go(&mine[0], &sure) && !purr_objects_let_go(&mine[0], &c));
+    purr_objects_lent_end(&mine[0]);
+    PURR_CHECK(sure == other && !purr_objects_lent_check(&mine[0], &match[0], NULL, &desc));
+    purr_objects_give_back(&beside[0], sure);
+
     // It goes, and another gets its number: the places that had it say so, and the other one's don't
     purr_objects_release_now(&match[0], &desc, kept);
     PURR_REQUIRE(purr_objects_alloc_owned(&match[0], &desc) == kept);
