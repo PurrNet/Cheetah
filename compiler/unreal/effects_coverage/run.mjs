@@ -88,6 +88,10 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
     }
 }
 
+// What a member writes in what it's given, by the names members.txt has for it
+const LOCALS = [['Hit', 'FHitResult Hit; '], ['Hits', 'TArray<FHitResult> Hits; '], ['Others', 'TArray<AActor*> Others; '], ['Point', 'FVector Point; '], ['Points', 'TArray<FVector> Points; '],
+    ['Where', 'int32 Where = 0; '], ['Torque', 'FVector Torque; ']];
+
 // ---------------------------------------------------------------------------
 // The calls the lowering takes to do nothing (harmless.inc), each by its class and its name, and any other to do something
 
@@ -100,6 +104,11 @@ for (const line of readFileSync(join(here, 'members.txt'), 'utf8').split(/\r?\n/
     const parts = { Box: 'UPrimitiveComponent', Ball: 'UPrimitiveComponent', Pill: 'UPrimitiveComponent', Body: 'UPurrBodyComponent', Hinge: 'UPhysicsConstraintComponent', Rig: 'UPurrAnimatorComponent',
         Tar: 'UNavModifierComponent', Smart: 'UNavLinkCustomComponent', Gate: 'ANavLinkProxy', Ints: 'TArray', Nexts: 'TArray', Places: 'TArray', Texts: 'TArray' };
     const does = new Set(uses.filter(u => u.does).map(({ member }) => /^(\w+)\*?(?:->(\w+))?(?:\.|::)(\w+)/.exec(member)).filter(m => m).map(([, on, part, name]) => `${part ? parts[part] : on === 'AUses' ? 'AActor' : on}::${name}`));
+    // ...and one that writes in what it's given, however it's written (`Find(Item, Index)` is a list's other Find: fills)
+    const named = uses.map(({ member }) => [/^(\w+)\*?(?:->(\w+))?(?:\.|::)(\w+)\(/.exec(member), new RegExp(`=(?:${LOCALS.map(([name]) => name).join('|')})\\b`).test(member)]).filter(([m]) => m)
+        .map(([[, on, part, name], fills]) => [`${part ? parts[part] : on === 'AUses' ? 'AActor' : on}::${name}`, fills]);
+    const reads = new Set(named.filter(([, fills]) => !fills).map(([one]) => one));
+    for (const [one, fills] of named) if (fills && !reads.has(one)) does.add(one);
     const changes = [.../static const char \*const changes\[\] = \{([^}]*)\}/.exec(sources)[1].matchAll(/"(\w+)"/g)].map(m => m[1]);
     for (const one of listed) {
         const [of, name] = one.split('::'), said = new RegExp(`\\b${name}\\b`);
@@ -195,8 +204,7 @@ public:
         if (call) line(`    UPROPERTY() ${held} Held${i};\n    ${type} T${i}(int32 N) { Number += N; return Held${i}; }`, `T${i}(`);
     });
     for (const u of left) {
-        const by = [['Hit', 'FHitResult Hit; '], ['Hits', 'TArray<FHitResult> Hits; '], ['Others', 'TArray<AActor*> Others; '], ['Point', 'FVector Point; '], ['Points', 'TArray<FVector> Points; ']];
-        line(`    SIMULATE() void Case${uses.indexOf(u)}() { ${by.filter(([name]) => new RegExp(`\\b${name}\\b`).test(u.code)).map(([, made]) => made).join('')}${u.code} }`, u);
+        line(`    SIMULATE() void Case${uses.indexOf(u)}() { ${LOCALS.filter(([name]) => new RegExp(`\\b${name}\\b`).test(u.code)).map(([, made]) => made).join('')}${u.code} }`, u);
     }
     line('};');
     rmSync(folder, { recursive: true, force: true });

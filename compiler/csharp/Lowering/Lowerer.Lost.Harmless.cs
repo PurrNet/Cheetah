@@ -213,14 +213,15 @@ namespace PurrNet.Cheetah.CSharp
             method = (method.ReducedFrom ?? method).OriginalDefinition;
             var type = method.ContainingType;
             var members = type == null ? none : (quiet ? quietOf : lookUpOf).GetValue(type, of => (quiet ? quietMembers : lookUpMembers).TryGetValue(NamedInList(of), out var its) ? its : none);
-            if (members.Count == 0)
+            // (`text.TryCopyTo(span)` gives a value, and writes)
+            if (members.Count == 0 || method.ReturnsVoid || method.Parameters.Any(p => p.Type is IPointerTypeSymbol || p.Type is INamedTypeSymbol { Name: "Span" or "Memory" }))
                 return false;
             // (one that fills what it's given does something, but for those that give what they found so)
             if (method.Parameters.Any(p => p.RefKind == RefKind.Out))
                 return members.Contains(method.Name + "(out)");
             if (method.Parameters.Skip(method.IsExtensionMethod ? 1 : 0).Any(p => p.RefKind == RefKind.Ref || (p.Type is IArrayTypeSymbol || IsCollection(p.Type, "List")) && !NamespaceEquals(type.ContainingNamespace, "Godot") && !NamespaceEquals(type.ContainingNamespace, "System") && !NamespaceEquals(type.ContainingNamespace, "System.Linq")))
                 return false;
-            return members.Contains(method.Name) || method.Parameters.Length == 0 && members.Contains(method.Name + "()") || members.Contains("*") && !method.ReturnsVoid;
+            return members.Contains(method.Name) || method.Parameters.Length == 0 && members.Contains(method.Name + "()") || members.Contains("*");
         }
 
         // A method that isn't the game's own, and only gives a value

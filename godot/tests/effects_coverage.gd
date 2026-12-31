@@ -241,6 +241,14 @@ func _only_listed_is_harmless(api: Dictionary) -> void:
 		if not there.has(name) and not ClassDB.class_has_method(of, name.get_slice(".", 1)) and not ClassDB.class_exists(name.trim_prefix("new ")):
 			unlisted += 1
 			printerr("FAIL purr_lower_harmless.gd lists `%s`, which is nowhere" % name)
+		# One that is given what it may write in: these only read it (and PurrLowerHarmless.has knows of test_move's third)
+		if name.get_slice(".", 1) in ["get_path_to", "is_ancestor_of", "is_greater_than", "overlaps_area", "overlaps_body", "cast_motion", "collide_shape", "get_rest_info", "intersect_point",
+				"intersect_ray", "intersect_shape", "create", "test_move"] or not ClassDB.class_exists(of):
+			continue
+		for method in ClassDB.class_get_method_list(of, true):
+			if method.name == name.get_slice(".", 1) and method.args.any(func(given: Dictionary) -> bool: return given.type in [TYPE_OBJECT, TYPE_ARRAY, TYPE_DICTIONARY] or given.type >= TYPE_PACKED_BYTE_ARRAY):
+				unlisted += 1
+				printerr("FAIL purr_lower_harmless.gd lists `%s`, which may write in what it's given" % name)
 
 	# The game's own with a listed name, and members that no list has
 	var lower := PurrLower.new()
@@ -270,6 +278,7 @@ func listed(_delta: float) -> void:
 	at.dot(at)
 	"a".length()
 	is_on_floor()
+	test_move(global_transform, at)
 	other.get_child_count()
 	agent.is_target_reached()
 	get_viewport().get_camera_3d()
@@ -289,6 +298,7 @@ func others(_delta: float) -> void:
 	give_ownership(1)
 	other.give_ownership(1)
 	move_and_slide()
+	test_move(global_transform, at, met)
 	queue_free()
 	get_parent_node_3d()
 	other.get_parent_node_3d()

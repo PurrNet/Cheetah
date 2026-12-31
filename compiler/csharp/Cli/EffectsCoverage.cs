@@ -148,6 +148,13 @@ static partial class Program
         var there = new HashSet<string>(known.SelectMany(host => within(host.GlobalNamespace)).SelectMany(type => type.GetMembers().OfType<IMethodSymbol>().Where(Lowerer.IsHarmless)
             .SelectMany(method => new[] { method.Name, "*" }).Select(name => Lowerer.NamedInList(type) + "." + name)));
         wrong.AddRange(Lowerer.HarmlessMembers.Where(member => !there.Contains(member)).Select(member => $"`{member}` is listed as harmless, and no engine has it"));
+        // One that writes in what it's given does something. These take a list or an array too, and only read it
+        const string reading = " System.String System.Array System.BitConverter System.Linq.Enumerable Godot.Variant Godot.TileMapLayer Godot.PhysicsRayQueryParameters2D Godot.PhysicsRayQueryParameters3D PurrNet.Cheetah.ParallelLoops ";
+        static bool written(IParameterSymbol p) => p.RefKind == RefKind.Ref || p.Type is IPointerTypeSymbol || p.Type is INamedTypeSymbol { Name: "Span" or "Memory" };
+        static bool filled(IParameterSymbol p) => !p.IsParams && (p.Type is IArrayTypeSymbol || p.Type is INamedTypeSymbol { Name: "List" or "Array" or "Dictionary" or "HashSet" or "IList" or "ICollection" or "StringBuilder" });
+        wrong.AddRange(known.SelectMany(host => within(host.GlobalNamespace)).SelectMany(type => type.GetMembers().OfType<IMethodSymbol>().Where(Lowerer.IsHarmless)
+            .Where(method => method.ReturnsVoid || method.Parameters.Any(p => written(p) || filled(p) && !reading.Contains(" " + Lowerer.NamedInList(type) + " "))))
+            .Select(method => $"`{method.ToDisplayString()}` is listed as harmless, and may write in what it's given").Distinct());
         string members = string.Join(" ", Lowerer.HarmlessMembers.Select(member => member.Substring(member.LastIndexOf('.') + 1)).Where(name => name != "*").Distinct()
             .Select(name => $"public static int {name}(int by) => by; public int {name}() => 1; public static bool {name}<T>(out T found) {{ found = default; return true; }}"));
         var spaces = Lowerer.HarmlessMembers.Select(member => Regex.Match(member, @"^(System(\.\w+)*|UnityEngine|Unity\.Mathematics|Godot|PurrNet\.Cheetah)(?=\.\w+\.[\w*]+$)").Value).Where(space => space.Length > 0).Distinct();
