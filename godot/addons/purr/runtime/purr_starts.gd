@@ -24,6 +24,13 @@ enum Start { NONE, ALONE, HOST, SERVE, JOIN, CONNECT, SERVER_PLAYED, SERVER }
 const _LETTERS := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # PURR_ROOM_CODE_LETTERS
 static var _asked := false
 static var _hosting: TCPServer   # held while this game hosts, so that the next one on this computer joins it
+## A Consensus test room is of the games that run at once. The editor's Stop ends them with no word to their room, which
+## keeps their players until it misses them, so the next Play needs another room. The first game picks the room and says
+## which in ROOM_FILE, with a port that answers while it runs: a word a stopped one left isn't taken for a room to join
+const ROOM_FILE := "user://purr_test_room"
+static var _picked := ""        # what sets this game's test room apart from the ones before, "" for none
+static var _alive: TCPServer
+static var _looks := 0          # when keep() looks next
 
 
 ## What this game does as it starts, once: a match opened later is what the game's own code asks
@@ -43,6 +50,7 @@ static func ask(arguments: PackedStringArray, mode: PurrRunner.HostingMode) -> S
 		PurrRunner.HostingMode.SINGLE_PLAYER:
 			return Start.ALONE
 		PurrRunner.HostingMode.CONSENSUS:
+			_meet()
 			return Start.HOST   # No player hosts: whoever is first makes the room, and to open it is to join it
 		PurrRunner.HostingMode.DEDICATED_SERVER:
 			if serves and here == EDITOR:
@@ -91,25 +99,70 @@ static func _first_here() -> bool:
 	if _hosting.listen(port(), "127.0.0.1") == OK:
 		return true
 	_hosting = null
+	return not _answers(port())   # Else the system keeps the port from everyone
+
+
+# Whether a game on this computer listens at `at`
+static func _answers(at: int) -> bool:
 	var other := StreamPeerTCP.new()
-	if other.connect_to_host("127.0.0.1", port()) != OK:
-		return true
+	if other.connect_to_host("127.0.0.1", at) != OK:
+		return false
 	for i in 20:
 		other.poll()
 		if other.get_status() != StreamPeerTCP.STATUS_CONNECTING:
 			break
 		OS.delay_msec(10)
-	return other.get_status() != StreamPeerTCP.STATUS_CONNECTED   # Else the system keeps the port from everyone
+	return other.get_status() == StreamPeerTCP.STATUS_CONNECTED
 
 
-## This game hosts no more
+# The test room of the games that run now, or a new one where this is the first
+static func _meet() -> void:
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		return
+	for i in 20:   # The first may not have said its room yet
+		if _first_here():
+			if _hosting != null:
+				_picked = Crypto.new().generate_random_bytes(8).hex_encode()
+				_tell()
+			return
+		var said := FileAccess.get_file_as_string(ROOM_FILE).split(" ") if FileAccess.file_exists(ROOM_FILE) else PackedStringArray()
+		if said.size() == 2 and _answers(said[0].to_int()):
+			_picked = said[1]
+			return
+		OS.delay_msec(10)
+
+
+# Says the test room to the games that start after this one
+static func _tell() -> void:
+	_alive = TCPServer.new()
+	if _alive.listen(0, "127.0.0.1") != OK:
+		return
+	var file := FileAccess.open(ROOM_FILE, FileAccess.WRITE)
+	if file != null:
+		file.store_string("%d %s" % [_alive.get_local_port(), _picked])
+
+
+## Each frame: once the game that picked the test room is gone, one of those still in it says it to the next
+static func keep() -> void:
+	if _picked == "" or _hosting != null or Time.get_ticks_msec() < _looks:
+		return
+	_looks = Time.get_ticks_msec() + 1000
+	var place := TCPServer.new()
+	if place.listen(port(), "127.0.0.1") == OK:
+		_hosting = place
+		_tell()
+
+
+## This game hosts no more, or left the test room
 static func left() -> void:
 	_hosting = null
+	_alive = null
+	_picked = ""
 
 
 ## The test room's code
 static func room() -> String:
-	var bytes := _of()
+	var bytes := _of() if _picked == "" else (_of().hex_encode() + _picked).sha256_buffer()
 	var code := ""
 	for i in 6:
 		code += _LETTERS[bytes[i] & 31]
