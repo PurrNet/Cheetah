@@ -70,7 +70,7 @@ PURR_TEST(many_kinds_mark_as_their_twins_go)
     const purr_jobs fake = {.threads = 8u, .run = second_first};
     rounds = 0;
     on_threads(&fake, MANY_KINDS_HASH);
-    PURR_CHECK(rounds >= (uint32_t)TICKS / 2u); // Ticks were worth threads
+    PURR_CHECK(rounds >= (uint32_t)TICKS); // Every tick went to threads (purr_test_parallel_work)
 }
 
 #ifdef PURR_MANY_KINDS_THREADS

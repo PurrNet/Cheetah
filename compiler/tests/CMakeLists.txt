@@ -3281,6 +3281,8 @@ purr_add_game(purrc_e2e_many_kinds_play ENGINE_DEV SOURCES e2e/many_kinds.purr N
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds_test.c")
 target_include_directories(purrc_e2e_many_kinds_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_many_kinds_play COMMAND purrc_e2e_many_kinds_play)
+purr_test_parallel_work(purrc_e2e_many_kinds 1u)
+purr_test_parallel_work(purrc_e2e_many_kinds_play 1u)
 if(PURR_PLATFORM)
     foreach(target purrc_e2e_many_kinds purrc_e2e_many_kinds_play)
         target_link_libraries(${target} PRIVATE purr_platform)
