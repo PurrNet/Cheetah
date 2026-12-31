@@ -122,7 +122,7 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
 class Rewriter {
     private readonly names = new Map<string, string>();
     private readonly known = new Map<ts.Node, boolean>();
-    private readonly eachs = new Map<ts.ExpressionStatement, Each | null>();
+    private readonly eachs = new Map<ts.Node, Each | null>();
     /** The parameter that a destructured one is read as. */
     private readonly taken = new Map<ts.ParameterDeclaration, string>();
     /** What the names of a function that is one expression are read as in it: `given1.x` */
@@ -271,7 +271,8 @@ class Rewriter {
     /** The body of a loop, after `first`. */
     private turn(body: ts.Node, first: readonly Piece[]): Piece[] {
         if (ts.isBlock(body)) return this.block(body, first);
-        return [...this.put("{ ", body), ...first, ...this.bare(body), ...this.put(ts.isExpression(body) ? "; }" : " }", body)];
+        const more = ts.isExpression(body) ? this.eachOf(body) : null; // units.forEach(u => u.guns.forEach(...))
+        return [...this.put("{ ", body), ...first, ...more ? this.each(body, more) : this.bare(body), ...this.put(ts.isExpression(body) && !more ? "; }" : " }", body)];
     }
 
     /** A name for a value that is worked out once, said as what it's of. */
@@ -482,15 +483,15 @@ class Rewriter {
         return { before: [...this.put("{ let ", given), ...name, ...this.put(`: ${COUNT} = -1; `, given)], first: [...name, ...this.put("++; ", given), ...first], after: this.put(" }", given) };
     }
 
-    /** `this.items.forEach((item, i) => { ... });`, where a loop does the same. */
-    private eachOf(node: ts.ExpressionStatement): Each | null {
+    /** `this.items.forEach((item, i) => { ... });`, where a loop does the same: a line, or all that the function of another one does. */
+    private eachOf(node: ts.ExpressionStatement | ts.Expression): Each | null {
         let known = this.eachs.get(node);
         if (known === undefined) this.eachs.set(node, known = this.eachRead(node));
         return known;
     }
 
-    private eachRead(node: ts.ExpressionStatement): Each | null {
-        const call = bare(node.expression);
+    private eachRead(node: ts.ExpressionStatement | ts.Expression): Each | null {
+        const call = bare(ts.isExpressionStatement(node) ? node.expression : node);
         if (!ts.isCallExpression(call) || call.questionDotToken || call.arguments.length !== 1 || !ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "forEach") return null;
         const f = bare(call.arguments[0]!), list = call.expression.expression, over = this.kindOf(list), maybe = !!call.expression.questionDotToken;
         if (!over || !ts.isArrowFunction(f) && !(ts.isFunctionExpression(f) && !f.name && !f.asteriskToken && !asksItself(f.body)) || f.modifiers?.length || maybe && !this.stays(list)) return null;
@@ -529,7 +530,7 @@ class Rewriter {
         return look(body, false) ? found : null;
     }
 
-    private each(node: ts.ExpressionStatement, { over, list, maybe, body, value, key, leaves }: Each): Piece[] {
+    private each(node: ts.Node, { over, list, maybe, body, value, key, leaves }: Each): Piece[] {
         const one = this.oneOf(value, body, list), count = this.countOf(over === "list" ? key : undefined, body);
         const by = over === "map" && key ? this.oneOf(key, body, key) : null;
         for (const r of leaves) this.turns.add(r);
