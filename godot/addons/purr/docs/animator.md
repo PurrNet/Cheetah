@@ -28,7 +28,8 @@ back and replayed with the match, it follows the match's time scale, and the bon
    **Triggers** lists the parameters that reset once a transition uses them (those your code sets with a trigger call
    are added for you).
 
-Godot's own playback is turned off for these nodes, and the bones follow the match.
+Godot's own playback is turned off for these nodes, and the bones follow the match. A blend space's animations go in step, as
+with Godot's **Sync Mode: Cyclic Mutable**. Set it to that, and the editor's preview plays them the same way.
 
 **To move the node by its animation**, choose the root bone's track in the `AnimationTree`'s **Root Motion > Track**, and
 turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move as the bone does, and a
