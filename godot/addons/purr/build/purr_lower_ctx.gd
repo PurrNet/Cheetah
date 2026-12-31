@@ -6413,7 +6413,7 @@ func _kept_turned(e: Dictionary, of := "", type := "") -> String:
 
 # ...of another node, through the World
 func _move_other(e: Dictionary, entity: String, type: String, name: String) -> Array:
-	var a = _move_values(e, name, lower.flat)
+	var a = _move_values(e, name, lower.flat_places)
 	if a == null:
 		return ["", ""]
 	if _reparented_keep.has(entity) and name not in ["global_translate", "look_at"]:
@@ -6425,9 +6425,9 @@ func _move_other(e: Dictionary, entity: String, type: String, name: String) -> A
 	var read := func(helper: String, more := "") -> String:
 		lower._helpers_used[helper] = true
 		return "Godot.%s(world, %s%s)" % [helper, entity, more]
-	if not lower.flat:
+	if not lower.flat_places:
 		_lets_go(e, entity, type)
-	if lower.flat:
+	if lower.flat_places:
 		match name:
 			"translate", "global_translate":
 				var at: String = "PositionOf2D" if name == "global_translate" else "LocalPositionOf2D"
