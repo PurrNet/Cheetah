@@ -4611,6 +4611,23 @@ func _renumber() -> void:
 	simulation._renumber(scenes, parts)
 
 
+# A packet the game sends once this frame's datagrams went goes at the frame's end, not with the next one's. (A step that
+# runs beside the frame has them until it ends)
+var _flushes := false
+
+
+func _flush_soon() -> void:
+	if _network and not _flushes:
+		_flushes = true
+		_flush.call_deferred()
+
+
+func _flush() -> void:
+	_flushes = false
+	if _network and not _stepping and simulation != null and simulation.is_running():
+		_network.flush(simulation)
+
+
 # What a frame left is taken and shown
 func _frame_after(delta: float, poll_us: int) -> void:
 	if _network:
