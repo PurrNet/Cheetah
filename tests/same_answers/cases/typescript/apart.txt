@@ -237,3 +237,34 @@ export class It extends Simulated {
         this.empty.forEach(() => this.out.push("never"));
     }
 }
+
+### ApartDefaultOfTwo
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; opt?: i32; not?: i32; both?: boolean;
+    next(): i32 { return this.n++; }
+    @on(Events.Spawned) run() {
+        this.opt = 3;
+        const { opt = this.n ? this.next() : 0, not = this.n ? this.next() * 10 : 0 } = this; this.out.push(`${opt} ${not} ${this.n}`);
+        const { both = this.n > 5 || this.next() > 1 } = this; this.out.push(`${both} ${this.n}`);
+        this.both = false; const { both: again = this.n > 5 || this.next() > 1 } = this; this.out.push(`${again} ${this.n}`);
+        const list: i32[] = [7]; const [first = this.n ? this.next() : 0, second = this.n ? this.next() : 0] = list; this.out.push(`${first} ${second} ${this.n}`);
+    }
+}
+
+### LoopBesideComment
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; xs: i32[] = [2, 3];
+    @on(Events.Spawned) run() { for (const v of /*forEach*/this.xs) { if (v === 2) this.xs.push(4); this.n += v; } this.out.push(`${this.n}`); }
+}
+
+### ApartDefaultOfSet
+type ItOpts = { opt?: i32; n?: i32 };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; opt: i32 = 0; from: ItOpts = { opt: 4 };
+    next(): i32 { return this.n++; }
+    given({ opt = this.n > 1 ? this.next() : 50, n = this.n > 1 ? this.next() : 60 }: ItOpts): i32 { return opt * 100 + n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.given(this.from)} ${this.n}`); this.n = 5; this.out.push(`${this.given(this.from)} ${this.n}`);
+        let opt: i32 = 0, n: i32 = 0; ({ opt = this.n ? this.next() : 0, n = this.n ? this.next() : 0 } = this.from); this.out.push(`${opt} ${n} ${this.n}`);
+    }
+}
